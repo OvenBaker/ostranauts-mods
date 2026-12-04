@@ -281,4 +281,4 @@ So you know what is and is not physics:
 - **A battery died:** it overheated during a deep recharge. Keep the battery room pressurised and cooled, or avoid running batteries flat.
 - **Something else looks wrong:** switch parts off one at a time in the tuning window to find which one, and open an issue with what you saw and the readings from the window.
 
-Development notes, with the reasoning and working behind each part, are in [NOTES.md](NOTES.md).
+Development notes, with the reasoning and working behind each part, are in [NOTES.md](NOTES.md). Ideas for later versions are in [ROADMAP.md](ROADMAP.md).
