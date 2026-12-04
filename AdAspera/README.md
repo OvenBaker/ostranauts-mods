@@ -1,44 +1,227 @@
-# Ad Aspera Per Ostra: Realistic Gas, Heat and Sunlight
+# Ad Aspera Per Ostra
 
-Ostranauts mod, BepInEx plugin, version 0.7.5.
+**Realistic gas, heat and sunlight for Ostranauts.** Version 0.7.5, for game version 1.1.0.4.
 
-Realistic gas, heat and sunlight. "Per aspera ad astra" turned round: to hardship, through Ostra. Your ship's air, tanks, hull and batteries now follow physics, and keeping them alive takes more care.
+"Per aspera ad astra" turned round: to hardship, through Ostra. Your ship's air, tanks, hull and batteries follow physics, and keeping them alive takes more care.
 
-REQUIRES BepInEx 5 and the "BepInEx Mod Loader" Workshop item (it copies this mod's DLL into BepInEx). Without them the mod does nothing.
+> **Early version.** The physics works and has had a day of play. The balance is still being tuned, and some parts have only been checked by calculation (they are marked below). Back up your save before trying it.
 
-EARLY VERSION. The physics works; the balance is still being tuned. Back up your save before trying it.
+Contents: [Install](#install) · [What changes](#what-changes) · [Seeing temperatures](#seeing-temperatures) · [Tuning window](#tuning-window) · [Settings](#settings) · [Saves and compatibility](#saves-and-compatibility) · [Not modelled yet](#not-modelled-yet) · [Troubleshooting](#troubleshooting)
 
-## Gas
-- Air moves between rooms at a rate set by the size of the opening and the rooms, not instantly. A door equalises two small rooms in a few seconds; a vent is slower.
-- Gas heats when compressed and cools when it expands. A tank you fill quickly runs hot and reads high, then sags as it cools. A tank you drain gets cold.
-- Canisters, bottles and tanks slowly take the temperature of the room they stand in.
-- Pressure vessels tolerate 10% over their rated pressure before they are damaged. Pumps have no cutoff, so an unattended fill can still burst a tank.
-- Station refills deliver gas at room temperature, to the rated pressure.
+## Install
 
-## Heat
-- Every room has a structure (walls, deck) that holds heat and trades it with the air.
-- Outer walls lose heat to space through insulation. Inner walls conduct between rooms.
-- Open doors mix air, and heat, between rooms. A room heated only through its doorway sits a little cooler.
+You need BepInEx 5 (x64) in the Ostranauts game folder.
 
-## Sunlight
-- The sun's direction comes from where your ship really is and which way it points.
-- Outer walls facing the sun gain heat, unless the ship itself, a docked ship or station, or a planet or moon is in the way.
-- Strength falls with distance: strong at Mercury, about break-even at Venus, weak at Mars and beyond.
-- The game's own sun lighting now comes from the true direction and goes out in a planet's shadow.
+- **Steam Workshop:** subscribe to this mod and to "BepInEx Mod Loader", which copies the mod's DLL into BepInEx when the game starts.
+- **By hand:** put `AdAspera.dll` in `Ostranauts\BepInEx\plugins`.
 
-## Batteries
-- Installed ship batteries turn 5% of the energy they charge or discharge into heat.
-- Their fans dump that heat into the room's air. In thin air or vacuum the fans do nothing, and a deep recharge will cook the battery. Damage starts at 90 C.
-- Recharging at a station does not heat them.
+It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Ad Aspera Per Ostra 0.7.5 loaded" and F8 opens the tuning window in game.
 
-## Seeing it
-- Hover a battery, canister, bottle or tank to read its temperature.
-- The PDA's heat overlay shows hot batteries and tanks.
+To remove it, delete the DLL. See [Saves and compatibility](#saves-and-compatibility).
 
-## Tuning
-Press F8 in game for a plain tuning window: every value as a slider, each part with its own on/off switch, and live readings for the room you are in (air, structure, sun) and your ship's batteries. Settings are saved to BepInEx\config\com.badmojo.ostranauts.adaspera.cfg.
+## What changes
 
-## Saves
-Code only, no new items. Safe to add to an existing save and to remove. Structure and battery temperatures are not stored in the save: after loading they start at room temperature.
+### Air flow between rooms
 
-Development notes, with the reasoning and numbers behind each part, are in [NOTES.md](NOTES.md).
+In the stock game every gas moves a fixed fraction towards balance each half second, whatever the size of the rooms. Here, flow depends on the opening and on the two volumes.
+
+- An open door passes 3 m³ of gas per second at full pressure difference. Vents and damaged walls pass the same fraction of that as they do in the stock game (a vent is one fifth of a door).
+- Two 25-tile rooms equalise through a door in about 3.5 seconds; two 500-tile halls take about a minute; a vent between small rooms takes about 16 seconds.
+- Gas that flows carries its temperature with it.
+- Rooms at equal pressure still swap air through an open door (0.3 m³/s), which evens out composition and temperature. A room heated only through its doorway sits a degree or two cooler than the room heating it.
+
+Only room-to-room flow is changed. Leaks to vacuum and leaking vessels use the game's own rules.
+
+### Compression and expansion
+
+Gas heats when compressed and cools when it expands.
+
+- **Filling a tank** heats the gas in it. A fast fill reads high, then the pressure sags as the tank cools. Filling an empty tank quickly can raise its temperature by up to 40%.
+- **Draining a tank** cools what is left.
+- This applies to canisters, bottles and tanks that stand on their own. Vessels fitted inside another item, and anything a crew member is carrying, are left as the game has them.
+
+### Tanks and room temperature
+
+A canister, bottle or tank slowly takes the temperature of the room it stands in: through the air when there is air, and by radiation to the room's walls always. A full standard canister takes roughly an hour and a half to follow a change.
+
+Pressure follows temperature, so a full tank in a warm room reads higher than the same tank in a cold one.
+
+### Burst margin
+
+The stock game damages a vessel as soon as its pressure passes its rating, and sells canisters filled to exactly that rating at 20 °C. With gas that now warms and cools, that would destroy every full canister in an ordinary room.
+
+So vessels tolerate **10% over their rated pressure** before the game's damage applies. A full standard canister (rated 41,400 kPa) is safe to about 49 °C and fails above 45,540 kPa.
+
+- Pumps have no pressure cutoff. An unattended fill will still burst a tank, and a turbo pump will do it twenty times faster.
+- You can deliberately overfill by up to 10% at room temperature, but a tank at the limit has no headroom left if the room warms.
+- A full tank left in a hot room will burst. That is intended.
+
+### Station refills
+
+A station delivers gas already cooled, so a station fill causes no compression heating. After a refill, each tank holds no more than its rated pressure. A tank that was colder than the room beforehand is brought up to room temperature (at least 20 °C) first, so it cannot go over its rating as it warms. A tank that was warmer keeps its temperature.
+
+The station's price is still worked out by the game before this adjustment, so a tank that was very cold beforehand costs slightly more than the gas it ends up holding.
+
+### Walls and structure
+
+Every sealed room has a structure (walls, deck, fittings) with its own temperature.
+
+- Air trades heat with the structure. Heating a room means heating its structure too, so rooms respond over minutes, not seconds.
+- Outer walls, and by default every deck and overhead, lose heat to space through insulation comparable to a real spacecraft's. A 25-tile room at 20 °C loses about 260 W.
+- A wall shared by two rooms conducts heat between them.
+- An unheated room cools slowly: about 3 °C in the first hour for a 25-tile room.
+
+The game's heaters, coolers and thermostats are unchanged. They act on the air, and the structure follows.
+
+### Sunlight
+
+- The sun's direction is worked out from where the ship really is in the system and which way it is pointing.
+- An outer wall gains heat if it faces the sun and nothing is in the way. Shadows are cast by the ship's own hull, by fixtures on it, and by anything docked to it.
+- A planet or moon between the ship and the sun puts the whole ship in shadow. On a surface, only the day side is lit.
+- Everything lies in the orbital plane, so only side walls catch the sun. Decks and overheads are edge-on to it.
+- Strength falls with the square of the distance from the sun.
+
+Calculated for a 25-tile room with one side in full sun, losing 260 W at 20 °C:
+
+| At | Sun gain | An unheated room settles near |
+|---|---|---|
+| Mercury | 860 W | 120 °C |
+| Venus | 250 W | 17 °C |
+| Earth | 130 W | −27 °C |
+| Mars | 57 W | −73 °C |
+| Jupiter | 5 W | −165 °C |
+
+So near Earth the sun roughly halves the heating a lit room needs, at Venus it about cancels it, and near Mercury you need cooling.
+
+The game's own sun lighting is also moved to match: light now arrives from the true direction and goes out in a planet's shadow. (The stock game always lights ships from the same side.) The backdrop art is not changed, so a painted sun may not line up with the light.
+
+*Checked by calculation and by reading the game's code. The direction and eclipse behaviour have had little play testing.*
+
+### Batteries
+
+Installed ship batteries (the three hull-mounted sizes) have a temperature.
+
+- 5% of every kWh charged or discharged becomes heat in the battery.
+- The battery's fans pass that heat to the room's air. Fans need air: the thinner the air, the less they shed, and in vacuum they do nothing. The case also radiates a little.
+- Damage starts at 90 °C. A battery held 30 °C over that is destroyed in five minutes, faster if hotter.
+- Recharging at a station does not heat a battery.
+- Tool and suit batteries are not affected.
+
+Calculated for the standard ship battery in a 25-tile room:
+
+| Recharge | Room cooled to 20 °C | Uncooled room | Vacuum |
+|---|---|---|---|
+| From empty | peaks 75 °C, no damage | peaks 103 °C, destroyed | peaks 195 °C, destroyed |
+| From half | peaks 48 °C, no damage | peaks 62 °C, no damage | peaks 117 °C, destroyed |
+
+Normal discharge at a few kilowatts warms a battery by a degree or two. The danger is a deep recharge in a room that cannot get rid of the heat. A full recharge also puts enough heat into an uncooled 25-tile room to warm it by about 35 °C.
+
+*Checked by calculation. Not yet play tested.*
+
+## Seeing temperatures
+
+- **Hover** over a battery, canister, bottle or tank: the tooltip has a `Temp:` line, in your chosen temperature unit.
+- **PDA heat overlay:** hot batteries and tanks show on the game's own heat overlay.
+- **Tuning window (F8):** shows the air and structure temperature of the room the selected crew member is in, the sun's state, and every battery on the ship.
+
+## Tuning window
+
+Press **F8** in game.
+
+- Every number is a slider with a box for typing an exact value. A button beside any changed value restores the standard one.
+- Each part of the mod (Flow, Thermal, Walls, Sun, Batteries) has its own on/off switch. If something misbehaves, switch parts off one at a time to find it.
+- Hover over a setting's name to read what it does.
+- **Readings** show, for the selected crew member: the room's air temperature, pressure and structure temperature; whether the ship is sunlit and from which direction; how much wall is in sun; and each battery's temperature, charge and condition.
+- Changes apply immediately and are saved when the window is closed.
+
+It is a plain grey panel, not in the game's style. Clicks on it may also reach the game behind it.
+
+## Settings
+
+Settings are stored in `BepInEx\config\com.badmojo.ostranauts.adaspera.cfg`, created the first time the mod runs. Everything can be changed in the tuning window. Temperatures are in kelvin (20 °C = 293 K).
+
+This table is generated from the source by `tools/settings_table.py`, so it matches the version above.
+
+<!-- SETTINGS:START -->
+### [Flow]
+
+| Setting | Standard | Range | What it does |
+|---|---|---|---|
+| `Enabled` | on | on / off | Room-to-room flow by pressure difference and volume. Off = the game's own exchange. |
+| `DoorFlow` | 3 | 0.1 to 20 | Flow capacity of one open door, in cubic metres of gas per second. Vents and damaged walls pass their usual fraction of this. A room tile holds 0.256 cubic metres. |
+| `DoorMixing` | 0.3 | 0 to 3 | How fast two rooms at equal pressure swap gas through one open door, in cubic metres per second. Sets how quickly composition and temperature even out. |
+
+### [Thermal]
+
+| Setting | Standard | Range | What it does |
+|---|---|---|---|
+| `Enabled` | on | on / off | Pressure vessels cool when emptied, heat when filled, and drift back to room temperature. |
+| `Gamma` | 1.4 | 1 to 1.67 | Heat capacity ratio used for expansion cooling and compression heating. 1.0 disables the effect; 1.4 is air. |
+| `Convection` | 8 | 0 to 50 | Heat transfer between a vessel and the room's air, in watts per square metre per kelvin at one atmosphere. It falls with the room's pressure and is zero in vacuum. |
+| `Emissivity` | 0.8 | 0 to 1 | How well a vessel's surface radiates heat, 0 to 1. Radiation works in vacuum too. |
+| `HullTemp` | 280 | 3 to 350 | Temperature, in kelvin, that a vessel radiates to when it is not inside a sealed room (or when walls are turned off). Also what a room's structure starts at if its air has no temperature. |
+| `BurstMargin` | 1.1 | 1 to 3 | How far over its rated pressure a canister, bottle or tank can go before it is damaged. The game's own limit is the rated pressure itself, and its canisters are sold full to exactly that at 293 K, so with gas that follows room temperature they would fail in any warm room. 1.1 lets a full canister reach about 49 C (322 K) and leaves 10% for deliberate overfilling; 1.0 is the game's limit. |
+
+### [Walls]
+
+| Setting | Standard | Range | What it does |
+|---|---|---|---|
+| `Enabled` | on | on / off | Rooms have a structure (walls, deck, fittings) with its own temperature. Air exchanges heat with it, shared walls conduct between rooms, and the hull radiates to space. |
+| `HullEmittance` | 0.03 | 0 to 1 | Effective emittance of the insulated outer hull, 0 to 1. Real multi-layer insulation is about 0.01 to 0.05; a bare painted wall is about 0.9. Higher = colder ships. |
+| `InteriorWallU` | 1.0 | 0 to 20 | Heat conducted through a wall shared by two rooms, in watts per square metre per kelvin. Higher = neighbouring rooms even out faster. |
+| `StructureHeat` | 10 | 0.5 to 100 | Heat capacity of a room's structure, in kilojoules per kelvin per floor tile. An arbitrary figure, to be tuned for play. Higher = temperatures change more slowly and heaters feel more sluggish; lower = rooms respond faster but a hot tank swings them further. The air itself is about 0.2. |
+| `DecksRadiate` | on | on / off | Count the deck and overhead of every room as outer hull. Off = only outer side walls lose heat. |
+
+### [Sun]
+
+| Setting | Standard | Range | What it does |
+|---|---|---|---|
+| `Enabled` | on | on / off | Sunlight warms outer walls that face the sun and are not in shadow. Off = the hull only ever loses heat. |
+| `MatchLight` | on | on / off | The game's own sun lighting comes from where the sun really is, and goes out in a planet's shadow. Off = the game's fixed sun direction. |
+| `SolarRatio` | 1.0 | 0 to 5 | How strongly the hull's outer surface absorbs sunlight compared with how well it radiates heat. About 0.25 for white paint, 1 for grey, 3 or more for bare metal. Higher = sunlit walls gain more. The gain also scales with HullEmittance, since the same insulation that keeps heat in keeps the sun out. |
+
+### [Batteries]
+
+| Setting | Standard | Range | What it does |
+|---|---|---|---|
+| `Enabled` | on | on / off | Installed ship batteries warm up as they charge and discharge, and are damaged if they overheat. |
+| `Loss` | 0.05 | 0 to 0.3 | Share of the energy moved in or out of a battery that turns into heat inside it, 0 to 1. Recharging at a station does not count: the station is assumed to cool the battery. |
+| `FanCooling` | 150 | 0 to 500 | Heat a battery's fans shed to the room's air, in watts per kelvin at one atmosphere. It falls in proportion to air pressure and is zero in vacuum. |
+| `SpecificHeat` | 1.0 | 0.1 to 5 | Heat capacity of a battery, in kilojoules per kilogram per kelvin. Higher = it warms more slowly. |
+| `DamageTemp` | 363 | 300 to 600 | Battery temperature, in kelvin, above which it takes damage (363 K = 90 C). |
+| `CookTime` | 300 | 0 to 3600 | Seconds for a battery held 30 K above DamageTemp to be destroyed. Damage is faster the hotter it gets. 0 = overheating does no damage. |
+
+### [Tuning]
+
+| Setting | Standard | What it does |
+|---|---|---|
+| `Key` | F8 | Key that opens and closes the in-game tuning window. |
+<!-- SETTINGS:END -->
+
+## Saves and compatibility
+
+- **Code only.** No new items, conditions or data files.
+- **Adding to a save:** safe. Tanks and rooms start from the temperatures the save already has.
+- **Removing:** safe. Nothing the mod stores is needed by the game. Tanks keep whatever temperature and pressure they had, so check for any that are over their rating before removing it, because the stock game has no burst margin.
+- **Not kept in the save:** room structure temperatures and battery temperatures. After loading, a structure starts at its room's air temperature and a battery at room temperature.
+- **Other mods:** it changes the game's gas exchange between rooms, the pressure-damage check for vessels, station refills, the hover tooltip and the sun light. A mod that changes the same things may conflict.
+
+## Not modelled yet
+
+So you know what is and is not physics:
+
+- **Equipment heat.** Only batteries produce heat from the power they handle. Everything else, including the fusion reactor, still uses the game's own fixed heat sources.
+- **Coolers have no radiator.** A cooler dumping heat to vacuum works the same in sun or shadow.
+- **Fast-forward.** Jumps of more than five seconds add no battery heat, so a recharge during fast-forward cannot cook a battery.
+- **Partial shadow.** An eclipse is all or nothing.
+- **Windows** lose heat like any other wall.
+- **Fires** are unchanged.
+
+## Troubleshooting
+
+- **F8 does nothing:** check `BepInEx\LogOutput.log` for "Ad Aspera Per Ostra". If it is not there, BepInEx is not installed or the DLL is not in `BepInEx\plugins`. If F8 clashes with something, change `Key` under `[Tuning]` in the config file.
+- **A tank burst:** it went more than 10% over its rating, from overfilling or from heat. Hover over tanks to check their temperature and pressure.
+- **A battery died:** it overheated during a deep recharge. Keep the battery room pressurised and cooled, or avoid running batteries flat.
+- **Something else looks wrong:** switch parts off one at a time in the tuning window to find which one, and open an issue with what you saw and the readings from the window.
+
+Development notes, with the reasoning and working behind each part, are in [NOTES.md](NOTES.md).

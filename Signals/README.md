@@ -1,9 +1,25 @@
-# Signals (Ostranauts mod) — v0.4.2: tunable alarms and thermostat
+# Signals
+
+**Tunable alarms and thermostat for Ostranauts.** Version 0.4.2, for game version 1.1.0.4.
+
+The stock O2, N2 and CO2 alarms and the thermostat have fixed trip points. Signals bolts a small control plate beside each panel so you can set them.
+
+## Install
+
+You need BepInEx 5 (x64) in the Ostranauts game folder.
+
+- **Steam Workshop:** subscribe to this mod and to "BepInEx Mod Loader", which copies the mod's DLL into BepInEx when the game starts.
+- **By hand:** put `Signals.dll` in `Ostranauts\BepInEx\plugins`.
+
+Then open any O2, N2 or CO2 alarm, or a thermostat. The plate is on the left of the panel.
+
+## Reference
 
 BepInEx plugin, code only. Adds a "SET POINT" plate beside the panel of the stock O2, N2 and CO2
 alarms and the thermostat. Smoke and contaminant alarms are left stock.
 
-Gas alarms
+### Gas alarms
+
 - Slider: the trip point in kPa. Shift = fine steps. A yellow line marks the default.
 - RESET knob: how far the reading must recover past the trip point before the alarm clears.
   Left click turns it one position on, right click one back.
@@ -15,13 +31,18 @@ Gas alarms
   CO2 trips at 0.3, clears at 0.2 (0/0.05/0.1/0.2). For stock behaviour set O2 to 20, N2 to 75
   or CO2 to 0.3 with the knob at 0.
 
-Thermostat (electronic: readouts with down/up buttons; hold a button to run faster)
+### Thermostat
+
+Electronic: readouts with down and up buttons. Hold a button to run faster.
+
 - ROOM: the room's temperature to 0.1 K.
 - MIDPOINT: the target, 0.1 K per step. W and S also step it while the panel is open.
 - RANGE: how far either side of the midpoint counts as fine, 0.5 K per step.
 - RESET: how far back inside the range the room must come before it reads fine again, 0.5 K per step.
 - LEDs: blue = too cold, white = fine, red = too warm.
 - Defaults are the game's own behaviour: midpoint 297.5, range 1.5, reset 0 (fine from 296 to 299).
+
+### Things to know
 
 Every O2, N2 and CO2 alarm in the game uses these defaults, so they behave slightly differently
 from stock even if you never open the plate. Thermostats are unchanged until you adjust one.
@@ -30,5 +51,4 @@ Settings live in the item's "Panel A" settings (sigSet, sigBand, sigDir, sigAler
 with it. The state is the item's own colour variant. Removing the mod leaves the extra keys unused
 in the save and everything returns to stock thresholds.
 
-Build: compiled with Roslyn against the game's Managed DLLs and BepInEx core.
-Install: copy Signals.dll to BepInEx\plugins.
+The thermostat always shows kelvin, whatever temperature unit the game is set to.
