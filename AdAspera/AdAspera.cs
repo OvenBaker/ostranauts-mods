@@ -31,6 +31,9 @@ namespace AdAspera
     /// 6. Sunlight warms the outer walls that face the sun and are not shaded by the ship itself,
     ///    by a docked ship or by a planet or moon. Strength falls with distance from the sun.
     ///
+    /// 7. Crew outside the hull are warmed by direct sunlight unless something shades them. A
+    ///    cooled suit carries the heat away up to a limit, at a cost in suit battery.
+    ///
     /// Code only: no new items and nothing extra stored in the save.
     /// </summary>
     [BepInPlugin(Guid, Title, Version)]
@@ -38,7 +41,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.7.5";
+        public const string Version = "0.8.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -47,6 +50,8 @@ namespace AdAspera
         internal static ConfigEntry<float> HullEmittance, InteriorWallU, StructureHeat;
         internal static ConfigEntry<bool> SunEnabled, SunLight;
         internal static ConfigEntry<float> SolarRatio;
+        internal static ConfigEntry<bool> CrewEnabled, CrewOthers;
+        internal static ConfigEntry<float> SuitAbsorb, BodyArea, SuitCooling, CoolingPower, BodyHeating;
         internal static ConfigEntry<bool> BatteriesEnabled;
         internal static ConfigEntry<float> BatteryLoss, BatteryFanCooling, BatterySpecificHeat, BatteryDamageTemp, BatteryCookTime;
 
@@ -109,6 +114,20 @@ namespace AdAspera
                 "The game's own sun lighting comes from where the sun really is, and goes out in a planet's shadow. Off = the game's fixed sun direction.");
             SolarRatio = Num("Sun", "SolarRatio", 1.0f, 0f, 5f,
                 "How strongly the hull's outer surface absorbs sunlight compared with how well it radiates heat. About 0.25 for white paint, 1 for grey, 3 or more for bare metal. Higher = sunlit walls gain more. The gain also scales with HullEmittance, since the same insulation that keeps heat in keeps the sun out.");
+            CrewEnabled = Flag("Crew", "Enabled", true,
+                "Crew outside the hull are warmed by direct sunlight. Shade from the ship, a docked ship or station, or a planet stops it. Needs Sun enabled.");
+            CrewOthers = Flag("Crew", "Others", false,
+                "Also apply sunlight to people who are not your crew. Off = only you and your crew.");
+            SuitAbsorb = Num("Crew", "SuitAbsorb", 0.2f, 0f, 1f,
+                "Share of the sunlight falling on an EVA suit that it absorbs. About 0.2 for a white suit. Someone outside without a suit absorbs 0.7.");
+            BodyArea = Num("Crew", "BodyArea", 1.0f, 0.2f, 2f,
+                "Area a person presents to the sun, in square metres.");
+            SuitCooling = Num("Crew", "SuitCooling", 600f, 0f, 3000f,
+                "Most sun heat a cooled suit can carry away, in watts. Anything above this warms the wearer.");
+            CoolingPower = Num("Crew", "CoolingPower", 0.2f, 0f, 1f,
+                "Extra electricity the suit's cooling loop draws from the suit battery, in watts per watt of sun heat it carries away. The suit's normal draw is 100 W.");
+            BodyHeating = Num("Crew", "BodyHeating", 0.025f, 0f, 0.2f,
+                "How fast uncooled sun heat raises body temperature, in kelvin per hour per watt. The game's own recovery pulls body temperature back at 15 K per hour, so about 600 W of uncooled heat is break-even. (The physical figure for a 70 kg body is about 0.015.)");
             BatteriesEnabled = Flag("Batteries", "Enabled", true,
                 "Installed ship batteries warm up as they charge and discharge, and are damaged if they overheat.");
             BatteryLoss = Num("Batteries", "Loss", 0.05f, 0f, 0.3f,
@@ -1111,6 +1130,10 @@ namespace AdAspera
                 GUILayout.Label("Sunlit wall: this room " + lit.ToString("0.0") + " m2, whole ship " + total.ToString("0.0")
                     + " m2 of " + (geo.Faces.Count * 0.64).ToString("0") + " m2 outer wall");
             }
+            CrewSunPatch.Reading sun;
+            if (CrewSunPatch.Readings.TryGetValue(crew, out sun))
+                GUILayout.Label("Crew: " + sun.Note + (sun.Lit ? ", absorbing " + sun.Absorbed.ToString("0") + " W, suit carries away " + sun.Cooled.ToString("0")
+                    + " W for " + sun.Electric.ToString("0") + " W of battery" : "") + "; body " + crew.GetCondAmount("StatSolidTemp").ToString("0.00") + " K");
             bool any = false;
             for (int i = BatteryThermal.Known.Count - 1; i >= 0; i--)
             {
@@ -1213,6 +1236,38 @@ namespace AdAspera
                 if (along <= 0.0 || along >= r) continue;
                 double offX = bx - along * ux, offY = by - along * uy;
                 if (offX * offX + offY * offY < radius * radius) { shade = bo.strName; break; }
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Whether direct sunlight reaches a point beside the ship: false if it is under a deck,
+        /// or if a ray towards the sun (wx, wy on the deck plan) meets the ship or anything docked.
+        /// </summary>
+        public static bool Exposed(Ship ship, Vector3 at, double wx, double wy)
+        {
+            Tile here = ship.GetTileAtWorldCoords1(at.x, at.y, true);
+            if (here != null && here.IsShipTileOrSub) return false;
+            float minX, maxX, minY, maxY;
+            Box(ship, out minX, out maxX, out minY, out maxY);
+            IReadOnlyList<Ship> docked = ship.GetAllDockedShips();
+            if (docked != null)
+                for (int i = 0; i < docked.Count; i++)
+                {
+                    if (docked[i] == null) continue;
+                    float a, b, c, d;
+                    Box(docked[i], out a, out b, out c, out d);
+                    minX = Math.Min(minX, a); maxX = Math.Max(maxX, b); minY = Math.Min(minY, c); maxY = Math.Max(maxY, d);
+                }
+            double major = Math.Max(Math.Abs(wx), Math.Abs(wy));
+            if (!(major > 1e-9)) return false;
+            double sx = wx / major, sy = wy / major, x = at.x, y = at.y;
+            for (int step = 0; step < 2000; step++)
+            {
+                x += sx; y += sy;
+                if (x < minX || x > maxX || y < minY || y > maxY) return true;
+                Tile tile = ship.GetTileAtWorldCoords1((float)x, (float)y, true);
+                if (tile != null && tile.IsShipTileOrSub) return false;
             }
             return true;
         }
@@ -1428,6 +1483,89 @@ namespace AdAspera
             {
                 Plugin.Log.LogError("Tooltip temperature failed: " + e);
             }
+        }
+    }
+
+    /// <summary>
+    /// Sunlight on crew outside the hull. Runs after the game's own body-temperature step.
+    /// Someone in a sealed room, under a deck, behind the hull or in a planet's shadow gets none.
+    /// A cooled suit carries sun heat away up to its limit and pays for it from the suit battery;
+    /// what it cannot carry away warms the wearer, against the game's own temperature recovery.
+    /// </summary>
+    [HarmonyPatch(typeof(BodyTemp), "Exposure")]
+    internal static class CrewSunPatch
+    {
+        internal class Reading { public bool Lit; public double Absorbed, Cooled, Electric; public string Note = ""; }
+        internal static readonly ConditionalWeakTable<CondOwner, Reading> Readings = new ConditionalWeakTable<CondOwner, Reading>();
+        private const double BareAbsorb = 0.7;
+
+        private static void Postfix(double fHoursPassed, CondOwner ___coUs)
+        {
+            try
+            {
+                CondOwner co = ___coUs;
+                if (co == null) return;
+                Reading r = Readings.GetOrCreateValue(co);
+                r.Lit = false; r.Absorbed = r.Cooled = r.Electric = 0.0; r.Note = "off";
+                if (!Plugin.SunEnabled.Value || !Plugin.CrewEnabled.Value || co.ship == null || co.tf == null) return;
+                if (!Plugin.CrewOthers.Value && !co.HasCond("IsPlayer") && !co.HasCond("IsPlayerCrew")) { r.Note = "not your crew"; return; }
+                double hours = Math.Min(fHoursPassed, 0.25);
+                if (!(hours > 0.0)) return;
+
+                Vector3 at = co.tf.position;
+                Room room = co.ship.GetRoomAtWorldCoords1(at, true);
+                if (room != null && !room.Void) { r.Note = "indoors"; return; }
+                double wx, wy, dist;
+                string shade;
+                if (!Sun.Direction(co.ship, out wx, out wy, out dist, out shade)) { r.Note = "no sun found"; return; }
+                if (shade != null) { r.Note = "in the shadow of " + shade; return; }
+                if (!Sun.Exposed(co.ship, at, wx, wy)) { r.Note = "shaded by the hull"; return; }
+
+                bool suited = co.HasCond("IsWearingEVASuit");
+                double absorbed = Sun.FluxAtOneAU / (dist * dist) * Plugin.BodyArea.Value * (suited ? Plugin.SuitAbsorb.Value : BareAbsorb);
+                double cooled = co.HasCond("IsWearingSuitCooled") ? Math.Min(absorbed, Plugin.SuitCooling.Value) : 0.0;
+                r.Lit = true; r.Absorbed = absorbed; r.Note = "in direct sun";
+
+                // The cooling loop works harder: extra draw on the suit's own battery. No charge, no cooling.
+                if (cooled > 0.0 && Plugin.CoolingPower.Value > 0f)
+                {
+                    double watts = cooled * Plugin.CoolingPower.Value;
+                    if (Draw(co, watts * hours / 1000.0)) r.Electric = watts;
+                    else cooled = 0.0;
+                }
+                r.Cooled = cooled;
+
+                double excess = absorbed - cooled;
+                if (excess > 0.0 && Plugin.BodyHeating.Value > 0f)
+                {
+                    co.AddCondAmount("StatSolidTemp", excess * Plugin.BodyHeating.Value * hours);
+                    if (co.mapInfo != null) co.mapInfo["Body Temp"] = MathUtils.GetTemperatureString(co.GetCondAmount("StatSolidTemp"));
+                }
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogError("Crew sunlight step failed: " + e);
+            }
+        }
+
+        /// <summary>Takes energy (kWh) from the battery fitted in the worn suit. False if there is none with charge.</summary>
+        private static bool Draw(CondOwner crew, double kWh)
+        {
+            CondTrigger isSuitBattery = DataHandler.GetCondTrigger("TIsPowerStorageEVA");
+            if (isSuitBattery == null) return false;
+            List<CondOwner> batteries = crew.GetCOs(true, isSuitBattery);
+            if (batteries == null) return false;
+            for (int i = 0; i < batteries.Count; i++)
+            {
+                CondOwner battery = batteries[i];
+                // Only a battery fitted in a powered item (the suit), not a spare in a pocket.
+                if (battery == null || battery.objCOParent == null || battery.objCOParent.Pwr == null) continue;
+                double charge = battery.GetCondAmount("StatPower");
+                if (!(charge > 0.0)) continue;
+                battery.AddCondAmount("StatPower", -Math.Min(charge, kWh));
+                return true;
+            }
+            return false;
         }
     }
 }

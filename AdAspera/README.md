@@ -1,6 +1,6 @@
 # Ad Aspera Per Ostra
 
-**Realistic gas, heat and sunlight for Ostranauts.** Version 0.7.5, for game version 1.1.0.4.
+**Realistic gas, heat and sunlight for Ostranauts.** Version 0.8.0, for game version 1.1.0.4.
 
 "Per aspera ad astra" turned round: to hardship, through Ostra. Your ship's air, tanks, hull and batteries follow physics, and keeping them alive takes more care.
 
@@ -15,7 +15,7 @@ You need BepInEx 5 (x64) in the Ostranauts game folder.
 - **Steam Workshop:** subscribe to this mod and to "BepInEx Mod Loader", which copies the mod's DLL into BepInEx when the game starts.
 - **By hand:** put `AdAspera.dll` in `Ostranauts\BepInEx\plugins`.
 
-It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Ad Aspera Per Ostra 0.7.5 loaded" and F8 opens the tuning window in game.
+It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Ad Aspera Per Ostra 0.8.0 loaded" and F8 opens the tuning window in game.
 
 To remove it, delete the DLL. See [Saves and compatibility](#saves-and-compatibility).
 
@@ -118,18 +118,42 @@ Normal discharge at a few kilowatts warms a battery by a degree or two. The dang
 
 *Checked by calculation. Not yet play tested.*
 
+### Crew in sunlight
+
+A crew member outside the hull is warmed by direct sunlight.
+
+- **Shade stops it.** Being inside a sealed room, under any deck (including inside a breached derelict), behind the hull or a docked ship, or in a planet's shadow all count as shade. Shade is exactly as the stock game has it.
+- **A suit absorbs about a fifth of the sunlight that falls on it.** Someone outside without a suit absorbs most of it.
+- **A cooled suit carries the heat away, up to 600 W,** and its cooling loop draws extra power from the suit battery to do it: 0.2 W of electricity per watt of heat, on top of the suit's normal 100 W.
+- **Anything the suit cannot carry away warms the wearer.** The game's usual sweating and heat-illness thresholds then apply.
+- By default this applies to you and your crew only.
+
+Calculated for a suit in continuous direct sun:
+
+| At | Heat absorbed | Suit battery life | Cooled suit keeps up? |
+|---|---|---|---|
+| In shade | 0 W | 8.2 h | yes |
+| OKLG at game start | 81 W | 7.1 h | yes |
+| Earth | 272 W | 5.3 h | yes |
+| Venus | 525 W | 4.0 h | yes, just |
+| Mercury | 1,790 W | 3.7 h | no |
+
+So for most of the system the cost of working in the sun is battery life, and working on the shaded side of a hull gets it back. Inside roughly 0.67 AU a cooled suit can no longer keep up, and near Mercury you overheat in direct sun: work in shadow or keep sunlit stints short.
+
+*New and not yet play tested. In particular, how quickly an uncooled or overloaded suit warms you depends on whether the game's own body-temperature recovery applies in vacuum, which is not confirmed.*
+
 ## Seeing temperatures
 
 - **Hover** over a battery, canister, bottle or tank: the tooltip has a `Temp:` line, in your chosen temperature unit.
 - **PDA heat overlay:** hot batteries and tanks show on the game's own heat overlay.
-- **Tuning window (F8):** shows the air and structure temperature of the room the selected crew member is in, the sun's state, and every battery on the ship.
+- **Tuning window (F8):** shows the air and structure temperature of the room the selected crew member is in, the sun's state, whether that crew member is in sun or shade and what their suit is doing about it, and every battery on the ship.
 
 ## Tuning window
 
 Press **F8** in game.
 
 - Every number is a slider with a box for typing an exact value. A button beside any changed value restores the standard one.
-- Each part of the mod (Flow, Thermal, Walls, Sun, Batteries) has its own on/off switch. If something misbehaves, switch parts off one at a time to find it.
+- Each part of the mod (Flow, Thermal, Walls, Sun, Crew, Batteries) has its own on/off switch. If something misbehaves, switch parts off one at a time to find it.
 - Hover over a setting's name to read what it does.
 - **Readings** show, for the selected crew member: the room's air temperature, pressure and structure temperature; whether the ship is sunlit and from which direction; how much wall is in sun; and each battery's temperature, charge and condition.
 - Changes apply immediately and are saved when the window is closed.
@@ -179,6 +203,18 @@ This table is generated from the source by `tools/settings_table.py`, so it matc
 | `Enabled` | on | on / off | Sunlight warms outer walls that face the sun and are not in shadow. Off = the hull only ever loses heat. |
 | `MatchLight` | on | on / off | The game's own sun lighting comes from where the sun really is, and goes out in a planet's shadow. Off = the game's fixed sun direction. |
 | `SolarRatio` | 1.0 | 0 to 5 | How strongly the hull's outer surface absorbs sunlight compared with how well it radiates heat. About 0.25 for white paint, 1 for grey, 3 or more for bare metal. Higher = sunlit walls gain more. The gain also scales with HullEmittance, since the same insulation that keeps heat in keeps the sun out. |
+
+### [Crew]
+
+| Setting | Standard | Range | What it does |
+|---|---|---|---|
+| `Enabled` | on | on / off | Crew outside the hull are warmed by direct sunlight. Shade from the ship, a docked ship or station, or a planet stops it. Needs Sun enabled. |
+| `Others` | off | on / off | Also apply sunlight to people who are not your crew. Off = only you and your crew. |
+| `SuitAbsorb` | 0.2 | 0 to 1 | Share of the sunlight falling on an EVA suit that it absorbs. About 0.2 for a white suit. Someone outside without a suit absorbs 0.7. |
+| `BodyArea` | 1.0 | 0.2 to 2 | Area a person presents to the sun, in square metres. |
+| `SuitCooling` | 600 | 0 to 3000 | Most sun heat a cooled suit can carry away, in watts. Anything above this warms the wearer. |
+| `CoolingPower` | 0.2 | 0 to 1 | Extra electricity the suit's cooling loop draws from the suit battery, in watts per watt of sun heat it carries away. The suit's normal draw is 100 W. |
+| `BodyHeating` | 0.025 | 0 to 0.2 | How fast uncooled sun heat raises body temperature, in kelvin per hour per watt. The game's own recovery pulls body temperature back at 15 K per hour, so about 600 W of uncooled heat is break-even. (The physical figure for a 70 kg body is about 0.015.) |
 
 ### [Batteries]
 

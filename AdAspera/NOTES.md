@@ -1,4 +1,4 @@
-# Ad Aspera Per Ostra: Realistic Gas, Heat and Sunlight (Ostranauts mod) — v0.7.5
+# Ad Aspera Per Ostra: Realistic Gas, Heat and Sunlight (Ostranauts mod) — v0.8.0
 
 Formerly "Gas Physics". Plugin `AdAspera.dll`, id `com.badmojo.ostranauts.adaspera`, config `BepInEx\config\com.badmojo.ostranauts.adaspera.cfg`. 0.7.0 is 0.6.2 renamed; nothing else changed.
 
@@ -93,3 +93,12 @@ Found in play: a station refill left tanks over their rating, at the edge of the
 
 - The hover tooltip gains a `Temp:` line for tracked batteries and for canisters, bottles and tanks (`GUITooltip.TooltipTextFormat1`). It uses the game's temperature-unit setting.
 - Battery temperature is written to the battery's `StatSolidTemp`, which is what the game's PDA heat overlay reads (it colours each item by the highest of its solid temperature, its gas temperature and its room's air temperature, 293 to 673 K). Tanks already show there through their gas temperature. The stock battery "glow" also reads that value, so a hot battery adds a few extra watts to its room.
+
+
+## Crew in sunlight (0.8.0)
+
+Postfix on `BodyTemp.Exposure`. A crew member who is not in a sealed room, not under a deck tile, not eclipsed, and whose ray to the sun clears the ship and anything docked, absorbs flux x `BodyArea` x `SuitAbsorb` (0.7 without a suit). With `IsWearingSuitCooled` the suit carries away up to `SuitCooling` watts and draws `CoolingPower` watts of electricity per watt from the EVA battery fitted in the suit (stock suit draw is 100 W from a 0.82 kWh battery). The rest raises `StatSolidTemp` by `BodyHeating` K per hour per watt. Shade is left exactly as the stock game has it. Only the player and player crew unless `Crew.Others` is on.
+
+Calculated: absorbed 81 W at OKLG's start distance, 272 W at Earth, 525 W at Venus, 1,790 W at Mercury. Suit battery life in continuous sun: 7.1 h, 5.3 h, 4.0 h, 3.7 h (8.2 h in shade). A cooled suit only fails to keep up inside about 0.67 AU.
+
+Unknown until played: whether the game's 15 K/h body-temperature recovery applies in vacuum. It only runs when the surrounding "air" temperature is in the suit's safe range, and I have not confirmed what temperature an airless room reports. If it applies, uncooled heat below 600 W does nothing; if not, an uncooled suit in Earth-distance sun gains about 7 K per hour.
