@@ -1,4 +1,4 @@
-# Ad Aspera Per Ostra: Realistic Gas, Heat and Sunlight (Ostranauts mod) — v0.8.0
+# Ad Aspera Per Ostra: Realistic Gas, Heat and Sunlight (Ostranauts mod) — v0.8.1
 
 Formerly "Gas Physics". Plugin `AdAspera.dll`, id `com.badmojo.ostranauts.adaspera`, config `BepInEx\config\com.badmojo.ostranauts.adaspera.cfg`. 0.7.0 is 0.6.2 renamed; nothing else changed.
 
@@ -104,3 +104,9 @@ Calculated: absorbed 81 W at OKLG's start distance, 272 W at Earth, 525 W at Ven
 Stock behaviour in vacuum, from `BodyTemp.Exposure`, `Room`, `BodyOrbit.GetAtmosphereAtDistance`: tiles outside the hull belong to an "Outside" room of effectively infinite volume, synced to the local atmosphere, which in space is 2.725 K at zero pressure. With EVA suit 01 (insulation 0.05 + 0.75, safe range 93.9 to 416.5 K) the cold-exposure term is scaled by (1 - insulation) and by pressure clamped to 0.1 kPa, so it comes to about -0.04 K/h. When body temperature is at or above 310.16 K the recovery branch runs instead and pulls it down at `StatPassiveRewarmTemp` = 15 K/h. A suit with insulation of 0.8 or more and no cooling adds 15 x insulation K/h below 101.3 kPa, which the recovery cancels above normal. So the stock game holds body temperature at about 310.16 K in vacuum whether or not the suit is cooled.
 
 Consequence: sun heat only wins when more than 15 / `BodyHeating` = 600 W is left after cooling. Cooled suit: absorbed over 1,200 W, flux over 6,000 W/m2, inside 0.48 AU. Cooling off: absorbed over 600 W, inside 0.67 AU. At Mercury (0.39 AU, 8,948 W/m2): cooled suit nets +14.7 K/h (Overheating 310.9 K at 3 min, Heat Exhaustion 312 K at 7.5 min, Heat Stroke 314.3 K at 17 min, Organ Failure 315.7 K at 23 min); cooling off nets +29.7 K/h (2, 4, 8 and 11 min).
+
+## Suit heat (0.8.1)
+
+`Crew.SuitHeat`. The stock recovery makes suit cooling pointless: with cooling off you still hover at 310.16 K. Confirmed that cooling follows the suit's power state: the switched-off suit variant (`OutfitEVA01AOff`, loot `CONDEVASuit01Off`) lacks `IsWearingSuitCooled` and `IsBodySealed`. Now, for a wearer with `IsWearingEVASuit` and without `IsWearingSuitCooled`, body temperature after each step is at least its value before the step plus `StatPassiveRewarmTemp` x insulation x (1 - pressure/101.3) x hours, so the game's own uncooled-suit heating (12 K/h for suit 01 in vacuum) is kept and the recovery cannot undo it. A Harmony prefix records the temperature before the step. Sun heat is added on top. Cooled suits are untouched.
+
+From normal in vacuum, cooling off: shade 12 K/h (Overheating 4 min, Heat Exhaustion 9, Heat Stroke 21, Organ Failure 28); Earth-distance sun 18.8 K/h (2, 6, 13, 18); Venus 25.1 K/h (2, 4, 10, 13); Mercury 56.8 K/h (1, 2, 4, 6).

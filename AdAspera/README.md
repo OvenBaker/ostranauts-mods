@@ -1,6 +1,6 @@
 # Ad Aspera Per Ostra
 
-**Realistic gas, heat and sunlight for Ostranauts.** Version 0.8.0, for game version 1.1.0.4.
+**Realistic gas, heat and sunlight for Ostranauts.** Version 0.8.1, for game version 1.1.0.4.
 
 "Per aspera ad astra" turned round: to hardship, through Ostra. Your ship's air, tanks, hull and batteries follow physics, and keeping them alive takes more care.
 
@@ -15,7 +15,7 @@ You need BepInEx 5 (x64) in the Ostranauts game folder.
 - **Steam Workshop:** subscribe to this mod and to "BepInEx Mod Loader", which copies the mod's DLL into BepInEx when the game starts.
 - **By hand:** put `AdAspera.dll` in `Ostranauts\BepInEx\plugins`.
 
-It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Ad Aspera Per Ostra 0.8.0 loaded" and F8 opens the tuning window in game.
+It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Ad Aspera Per Ostra 0.8.1 loaded" and F8 opens the tuning window in game.
 
 To remove it, delete the DLL. See [Saves and compatibility](#saves-and-compatibility).
 
@@ -128,30 +128,38 @@ A crew member outside the hull is warmed by direct sunlight.
 - **Anything the suit cannot carry away warms the wearer.** The game's usual sweating and heat-illness thresholds then apply.
 - By default this applies to you and your crew only.
 
-Calculated for a suit in continuous direct sun:
+Calculated for a suit in continuous direct sun, with its cooling on:
 
-| At | Heat absorbed | Suit battery life | Cooled suit | Suit with cooling off |
-|---|---|---|---|---|
-| In shade | 0 W | 8.2 h | fine | fine |
-| OKLG at game start | 81 W | 7.1 h | fine | fine |
-| Earth | 272 W | 5.3 h | fine | fine |
-| Venus | 525 W | 4.0 h | fine | fine, just |
-| Mercury | 1,790 W | 3.7 h | overheats | overheats fast |
+| At | Heat absorbed | Suit battery life | Does the suit keep up? |
+|---|---|---|---|
+| In shade | 0 W | 8.2 h | yes |
+| OKLG at game start | 81 W | 7.1 h | yes |
+| Earth | 272 W | 5.3 h | yes |
+| Venus | 525 W | 4.0 h | yes, just |
+| Mercury | 1,790 W | 3.7 h | no |
 
 So for almost all of the system the cost of working in the sun is battery life, and working on the shaded side of a hull gets it back. Short EVAs will barely notice.
 
-**Why you can absorb hundreds of watts and stay fine.** The stock game already steadies body temperature in vacuum. Space is treated as 2.7 K at zero pressure, so almost no heat moves between you and your surroundings, and whenever you are warmer than normal the game pulls you back at 15 °C per hour. That recovery is worth about 600 W, so sun heat only gets ahead of it when more than 600 W is left over after the suit's cooling: inside about 0.48 AU with a cooled suit, or inside about 0.67 AU with cooling off.
+Near Mercury a cooled suit cannot keep up in direct sun. From normal: overheating in 3 minutes, heat exhaustion in 8, heat stroke in 17, organ failure in 23. Step into shadow and you recover.
 
-**Near Mercury** it does get ahead. In direct sun, starting from normal:
+### Suit cooling now matters
+
+In the stock game, body temperature recovers by itself whenever you are warmer than normal, even in vacuum where the heat has nowhere to go. A suit's cooling therefore does nothing: you can switch it off for a whole EVA and stay at 37 °C.
+
+With this mod, a suit with its cooling off in thin air or vacuum traps your own body heat. Your temperature climbs at the game's own rate for an uncooled suit, with no automatic recovery, and sunlight adds to it. From normal, in vacuum, with cooling off:
 
 | | Overheating | Heat exhaustion | Heat stroke | Organ failure |
 |---|---|---|---|---|
-| Cooled suit | 3 min | 8 min | 17 min | 23 min |
-| Cooling off | 2 min | 4 min | 8 min | 11 min |
+| In shade | 4 min | 9 min | 21 min | 28 min |
+| Sun at Earth's distance | 2 min | 6 min | 13 min | 18 min |
+| Sun at Venus | 2 min | 4 min | 10 min | 13 min |
+| Sun at Mercury | 1 min | 2 min | 4 min | 6 min |
 
-Step into shadow and you recover at the game's normal rate.
+A suit's cooling goes off when the suit is switched off or its battery runs flat, and a suit in that state has stopped being sealed too, so in practice the air runs out first. The rising temperature is one more warning that the suit is dead. With cooling on, nothing here changes.
 
-*The stock behaviour above is from the game's code. The sun heating is new and not yet play tested.*
+`SuitHeat` under Crew turns this off.
+
+*The stock behaviour is from the game's code. The changes are new and not yet play tested.*
 
 ## Seeing temperatures
 
@@ -221,6 +229,7 @@ This table is generated from the source by `tools/settings_table.py`, so it matc
 |---|---|---|---|
 | `Enabled` | on | on / off | Crew outside the hull are warmed by direct sunlight. Shade from the ship, a docked ship or station, or a planet stops it. Needs Sun enabled. |
 | `Others` | off | on / off | Also apply sunlight to people who are not your crew. Off = only you and your crew. |
+| `SuitHeat` | on | on / off | In thin air or vacuum, an EVA suit with its cooling off traps the wearer's own body heat: body temperature climbs at the game's own rate (15 K per hour times insulation) with no automatic recovery. Off = the game's behaviour, where body temperature recovers by itself even in vacuum. Works without Sun enabled. |
 | `SuitAbsorb` | 0.2 | 0 to 1 | Share of the sunlight falling on an EVA suit that it absorbs. About 0.2 for a white suit. Someone outside without a suit absorbs 0.7. |
 | `BodyArea` | 1.0 | 0.2 to 2 | Area a person presents to the sun, in square metres. |
 | `SuitCooling` | 600 | 0 to 3000 | Most sun heat a cooled suit can carry away, in watts. Anything above this warms the wearer. |

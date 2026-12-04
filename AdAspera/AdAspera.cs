@@ -41,7 +41,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.8.0";
+        public const string Version = "0.8.1";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -50,7 +50,7 @@ namespace AdAspera
         internal static ConfigEntry<float> HullEmittance, InteriorWallU, StructureHeat;
         internal static ConfigEntry<bool> SunEnabled, SunLight;
         internal static ConfigEntry<float> SolarRatio;
-        internal static ConfigEntry<bool> CrewEnabled, CrewOthers;
+        internal static ConfigEntry<bool> CrewEnabled, CrewOthers, SuitHeat;
         internal static ConfigEntry<float> SuitAbsorb, BodyArea, SuitCooling, CoolingPower, BodyHeating;
         internal static ConfigEntry<bool> BatteriesEnabled;
         internal static ConfigEntry<float> BatteryLoss, BatteryFanCooling, BatterySpecificHeat, BatteryDamageTemp, BatteryCookTime;
@@ -118,6 +118,8 @@ namespace AdAspera
                 "Crew outside the hull are warmed by direct sunlight. Shade from the ship, a docked ship or station, or a planet stops it. Needs Sun enabled.");
             CrewOthers = Flag("Crew", "Others", false,
                 "Also apply sunlight to people who are not your crew. Off = only you and your crew.");
+            SuitHeat = Flag("Crew", "SuitHeat", true,
+                "In thin air or vacuum, an EVA suit with its cooling off traps the wearer's own body heat: body temperature climbs at the game's own rate (15 K per hour times insulation) with no automatic recovery. Off = the game's behaviour, where body temperature recovers by itself even in vacuum. Works without Sun enabled.");
             SuitAbsorb = Num("Crew", "SuitAbsorb", 0.2f, 0f, 1f,
                 "Share of the sunlight falling on an EVA suit that it absorbs. About 0.2 for a white suit. Someone outside without a suit absorbs 0.7.");
             BodyArea = Num("Crew", "BodyArea", 1.0f, 0.2f, 2f,
@@ -1133,7 +1135,7 @@ namespace AdAspera
             CrewSunPatch.Reading sun;
             if (CrewSunPatch.Readings.TryGetValue(crew, out sun))
                 GUILayout.Label("Crew: " + sun.Note + (sun.Lit ? ", absorbing " + sun.Absorbed.ToString("0") + " W, suit carries away " + sun.Cooled.ToString("0")
-                    + " W for " + sun.Electric.ToString("0") + " W of battery" : "") + "; body " + crew.GetCondAmount("StatSolidTemp").ToString("0.00") + " K");
+                    + " W for " + sun.Electric.ToString("0") + " W of battery" : "") + (sun.Trapped ? "; suit cooling off, body heat building" : "") + "; body " + crew.GetCondAmount("StatSolidTemp").ToString("0.00") + " K");
             bool any = false;
             for (int i = BatteryThermal.Known.Count - 1; i >= 0; i--)
             {
@@ -1495,25 +1497,50 @@ namespace AdAspera
     [HarmonyPatch(typeof(BodyTemp), "Exposure")]
     internal static class CrewSunPatch
     {
-        internal class Reading { public bool Lit; public double Absorbed, Cooled, Electric; public string Note = ""; }
+        internal class Reading { public bool Lit, Trapped; public double Absorbed, Cooled, Electric; public string Note = ""; }
         internal static readonly ConditionalWeakTable<CondOwner, Reading> Readings = new ConditionalWeakTable<CondOwner, Reading>();
         private const double BareAbsorb = 0.7;
 
-        private static void Postfix(double fHoursPassed, CondOwner ___coUs)
+        private static void Prefix(CondOwner ___coUs, out double __state)
+        {
+            __state = ___coUs != null ? ___coUs.GetCondAmount("StatSolidTemp") : 0.0;
+        }
+
+        private static void Postfix(double fHoursPassed, CondOwner ___coUs, double __state)
         {
             try
             {
                 CondOwner co = ___coUs;
                 if (co == null) return;
                 Reading r = Readings.GetOrCreateValue(co);
-                r.Lit = false; r.Absorbed = r.Cooled = r.Electric = 0.0; r.Note = "off";
-                if (!Plugin.SunEnabled.Value || !Plugin.CrewEnabled.Value || co.ship == null || co.tf == null) return;
+                r.Lit = false; r.Absorbed = r.Cooled = r.Electric = 0.0; r.Note = "off"; r.Trapped = false;
+                if (!Plugin.CrewEnabled.Value || co.ship == null || co.tf == null) return;
                 if (!Plugin.CrewOthers.Value && !co.HasCond("IsPlayer") && !co.HasCond("IsPlayerCrew")) { r.Note = "not your crew"; return; }
                 double hours = Math.Min(fHoursPassed, 0.25);
                 if (!(hours > 0.0)) return;
 
                 Vector3 at = co.tf.position;
                 Room room = co.ship.GetRoomAtWorldCoords1(at, true);
+
+                // A suit with its cooling off, in thin air: body heat has nowhere to go. The game adds
+                // this heat itself but then cancels it with an automatic recovery; here it is kept.
+                if (Plugin.SuitHeat.Value && __state > 1.0 && co.HasCond("IsWearingEVASuit") && !co.HasCond("IsWearingSuitCooled"))
+                {
+                    double pressure = room != null && room.CO != null ? room.CO.GetCondAmount("StatGasPressure") : 0.0;
+                    double thin = 1.0 - Math.Min(1.0, Math.Max(0.0, pressure / Heat.Atmosphere));
+                    double insulation = Math.Min(1.0, Math.Max(0.0, co.GetCondAmount("StatBodyInsulation")));
+                    double gain = co.GetCondAmount("StatPassiveRewarmTemp") * insulation * thin * hours;
+                    if (gain > 0.0)
+                    {
+                        double now = co.GetCondAmount("StatSolidTemp");
+                        double floor = __state + gain;
+                        if (now < floor) co.AddCondAmount("StatSolidTemp", floor - now);
+                        if (co.mapInfo != null) co.mapInfo["Body Temp"] = MathUtils.GetTemperatureString(co.GetCondAmount("StatSolidTemp"));
+                        r.Trapped = true;
+                    }
+                }
+                if (!Plugin.SunEnabled.Value) { r.Note = "sun off"; return; }
+
                 if (room != null && !room.Void) { r.Note = "indoors"; return; }
                 double wx, wy, dist;
                 string shade;
