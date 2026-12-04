@@ -1,0 +1,1433 @@
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using BepInEx;
+using BepInEx.Configuration;
+using BepInEx.Logging;
+using HarmonyLib;
+using UnityEngine;
+
+namespace AdAspera
+{
+    /// <summary>
+    /// Ad Aspera Per Ostra: realistic gas, heat and sunlight for Ostranauts. (Formerly "Gas Physics".)
+    ///
+    /// 1. Room to room: gas flows by total pressure difference at a rate set by the opening, and
+    ///    each room's pressure changes by flow / its own volume. A small room equalises quickly;
+    ///    a large one barely notices one opening. With no pressure difference the two rooms still
+    ///    swap gas slowly, so composition and temperature mix over time.
+    /// 2. Anything involving vacuum, a missing hull section or a leaking vessel is left to the game.
+    /// 3. Pressure vessels (canisters, bottles): gas drawn out cools what is left behind, gas
+    ///    pushed in heats the contents, and the contents exchange heat with their surroundings by
+    ///    convection to the room's air and by radiation to the room's structure.
+    /// 4. Rooms have a structure temperature. Air exchanges heat with it, shared walls conduct
+    ///    between neighbouring rooms, and the outer hull radiates to space.
+    ///
+    /// 5. Ship batteries lose a share of every kWh moved in or out as heat. They are fan cooled,
+    ///    so they need air around them: in thin air or vacuum they can only radiate, and a deep
+    ///    recharge will cook them.
+    ///
+    /// 6. Sunlight warms the outer walls that face the sun and are not shaded by the ship itself,
+    ///    by a docked ship or by a planet or moon. Strength falls with distance from the sun.
+    ///
+    /// Code only: no new items and nothing extra stored in the save.
+    /// </summary>
+    [BepInPlugin(Guid, Title, Version)]
+    public class Plugin : BaseUnityPlugin
+    {
+        public const string Guid = "com.badmojo.ostranauts.adaspera";
+        public const string Title = "Ad Aspera Per Ostra";
+        public const string Version = "0.7.5";
+
+        internal static ManualLogSource Log;
+        internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
+        internal static ConfigEntry<float> DoorFlow, DoorMixing, Gamma, Convection, Emissivity, HullTemp, BurstMargin;
+        internal static ConfigEntry<bool> WallsEnabled, DecksRadiate;
+        internal static ConfigEntry<float> HullEmittance, InteriorWallU, StructureHeat;
+        internal static ConfigEntry<bool> SunEnabled, SunLight;
+        internal static ConfigEntry<float> SolarRatio;
+        internal static ConfigEntry<bool> BatteriesEnabled;
+        internal static ConfigEntry<float> BatteryLoss, BatteryFanCooling, BatterySpecificHeat, BatteryDamageTemp, BatteryCookTime;
+
+        internal static ConfigEntry<KeyCode> TuneKey;
+        internal static Plugin Instance;
+
+        private ConfigEntry<float> Num(string section, string key, float value, float min, float max, string description)
+        {
+            ConfigEntry<float> entry = Config.Bind(section, key, value,
+                new ConfigDescription(description, new AcceptableValueRange<float>(min, max)));
+            Tuner.Entries.Add(entry);
+            return entry;
+        }
+
+        private ConfigEntry<bool> Flag(string section, string key, bool value, string description)
+        {
+            ConfigEntry<bool> entry = Config.Bind(section, key, value, description);
+            Tuner.Entries.Add(entry);
+            return entry;
+        }
+
+        private void Awake()
+        {
+            Log = Logger;
+            Instance = this;
+            Config.SaveOnConfigSet = false;       // the tuning window saves when it closes
+            TuneKey = Config.Bind("Tuning", "Key", KeyCode.F8,
+                "Key that opens and closes the in-game tuning window.");
+            FlowEnabled = Flag("Flow", "Enabled", true,
+                "Room-to-room flow by pressure difference and volume. Off = the game's own exchange.");
+            DoorFlow = Num("Flow", "DoorFlow", 3f, 0.1f, 20f,
+                "Flow capacity of one open door, in cubic metres of gas per second. Vents and damaged walls pass their usual fraction of this. A room tile holds 0.256 cubic metres.");
+            DoorMixing = Num("Flow", "DoorMixing", 0.3f, 0f, 3f,
+                "How fast two rooms at equal pressure swap gas through one open door, in cubic metres per second. Sets how quickly composition and temperature even out.");
+            ThermalEnabled = Flag("Thermal", "Enabled", true,
+                "Pressure vessels cool when emptied, heat when filled, and drift back to room temperature.");
+            Gamma = Num("Thermal", "Gamma", 1.4f, 1f, 1.67f,
+                "Heat capacity ratio used for expansion cooling and compression heating. 1.0 disables the effect; 1.4 is air.");
+            Convection = Num("Thermal", "Convection", 8f, 0f, 50f,
+                "Heat transfer between a vessel and the room's air, in watts per square metre per kelvin at one atmosphere. It falls with the room's pressure and is zero in vacuum.");
+            Emissivity = Num("Thermal", "Emissivity", 0.8f, 0f, 1f,
+                "How well a vessel's surface radiates heat, 0 to 1. Radiation works in vacuum too.");
+            HullTemp = Num("Thermal", "HullTemp", 280f, 3f, 350f,
+                "Temperature, in kelvin, that a vessel radiates to when it is not inside a sealed room (or when walls are turned off). Also what a room's structure starts at if its air has no temperature.");
+            BurstMargin = Num("Thermal", "BurstMargin", 1.1f, 1f, 3f,
+                "How far over its rated pressure a canister, bottle or tank can go before it is damaged. The game's own limit is the rated pressure itself, and its canisters are sold full to exactly that at 293 K, so with gas that follows room temperature they would fail in any warm room. 1.1 lets a full canister reach about 49 C (322 K) and leaves 10% for deliberate overfilling; 1.0 is the game's limit.");
+            WallsEnabled = Flag("Walls", "Enabled", true,
+                "Rooms have a structure (walls, deck, fittings) with its own temperature. Air exchanges heat with it, shared walls conduct between rooms, and the hull radiates to space.");
+            HullEmittance = Num("Walls", "HullEmittance", 0.03f, 0f, 1f,
+                "Effective emittance of the insulated outer hull, 0 to 1. Real multi-layer insulation is about 0.01 to 0.05; a bare painted wall is about 0.9. Higher = colder ships.");
+            InteriorWallU = Num("Walls", "InteriorWallU", 1.0f, 0f, 20f,
+                "Heat conducted through a wall shared by two rooms, in watts per square metre per kelvin. Higher = neighbouring rooms even out faster.");
+            StructureHeat = Num("Walls", "StructureHeat", 10f, 0.5f, 100f,
+                "Heat capacity of a room's structure, in kilojoules per kelvin per floor tile. An arbitrary figure, to be tuned for play. Higher = temperatures change more slowly and heaters feel more sluggish; lower = rooms respond faster but a hot tank swings them further. The air itself is about 0.2.");
+            DecksRadiate = Flag("Walls", "DecksRadiate", true,
+                "Count the deck and overhead of every room as outer hull. Off = only outer side walls lose heat.");
+            SunEnabled = Flag("Sun", "Enabled", true,
+                "Sunlight warms outer walls that face the sun and are not in shadow. Off = the hull only ever loses heat.");
+            SunLight = Flag("Sun", "MatchLight", true,
+                "The game's own sun lighting comes from where the sun really is, and goes out in a planet's shadow. Off = the game's fixed sun direction.");
+            SolarRatio = Num("Sun", "SolarRatio", 1.0f, 0f, 5f,
+                "How strongly the hull's outer surface absorbs sunlight compared with how well it radiates heat. About 0.25 for white paint, 1 for grey, 3 or more for bare metal. Higher = sunlit walls gain more. The gain also scales with HullEmittance, since the same insulation that keeps heat in keeps the sun out.");
+            BatteriesEnabled = Flag("Batteries", "Enabled", true,
+                "Installed ship batteries warm up as they charge and discharge, and are damaged if they overheat.");
+            BatteryLoss = Num("Batteries", "Loss", 0.05f, 0f, 0.3f,
+                "Share of the energy moved in or out of a battery that turns into heat inside it, 0 to 1. Recharging at a station does not count: the station is assumed to cool the battery.");
+            BatteryFanCooling = Num("Batteries", "FanCooling", 150f, 0f, 500f,
+                "Heat a battery's fans shed to the room's air, in watts per kelvin at one atmosphere. It falls in proportion to air pressure and is zero in vacuum.");
+            BatterySpecificHeat = Num("Batteries", "SpecificHeat", 1.0f, 0.1f, 5f,
+                "Heat capacity of a battery, in kilojoules per kilogram per kelvin. Higher = it warms more slowly.");
+            BatteryDamageTemp = Num("Batteries", "DamageTemp", 363f, 300f, 600f,
+                "Battery temperature, in kelvin, above which it takes damage (363 K = 90 C).");
+            BatteryCookTime = Num("Batteries", "CookTime", 300f, 0f, 3600f,
+                "Seconds for a battery held 30 K above DamageTemp to be destroyed. Damage is faster the hotter it gets. 0 = overheating does no damage.");
+            GameObject host = new GameObject("AdAsperaTuner");
+            host.hideFlags = HideFlags.HideAndDontSave;
+            DontDestroyOnLoad(host);
+            host.AddComponent<Tuner>();
+            Config.Save();
+            new Harmony(Guid).PatchAll(typeof(Plugin).Assembly);
+            Log.LogInfo(Title + " " + Version + " loaded.");
+        }
+    }
+
+    /// <summary>Room-to-room exchange.</summary>
+    [HarmonyPatch(typeof(GasExchange), "CalcMoleDiff")]
+    internal static class RoomFlowPatch
+    {
+        private const double R = 0.0083140004426240921;     // the game's gas constant: kPa m3 / (mol K)
+        private const string Total = "StatGasMolTotal";
+
+        private static readonly MethodInfo AddGasPuff = AccessTools.Method(typeof(GasExchange), "AddGasPuff");
+        private static readonly MethodInfo PlayAudio = AccessTools.Method(typeof(GasExchange), "PlayAudio");
+        private static readonly MethodInfo StopAudio = AccessTools.Method(typeof(GasExchange), "StopAudio");
+        private static readonly List<string> Keys = new List<string>();
+
+        private static bool Prefix(GasExchange __instance, double fVolA, double fVolB, CondOwner coA, bool roomAIsVoid,
+            CondOwner coB, bool roomBIsVoid, float fWall, double fTime, Vector2 ___ptA, Vector2 ___ptB, AudioSource ___srcLow)
+        {
+            try
+            {
+                if (!Plugin.FlowEnabled.Value) return true;
+                // Only two real, pressurisable rooms. Vacuum, open space and vessels stay stock.
+                if (coA == null || coB == null || roomAIsVoid || roomBIsVoid) return true;
+                if (!(fVolA > 0.0) || !(fVolB > 0.0) || double.IsInfinity(fVolA) || double.IsInfinity(fVolB)) return true;
+                if (!(fWall > 0f) || !(fTime > 0.0)) return true;
+                if (!coA.HasCond("IsRoom") || !coB.HasCond("IsRoom")) return true;
+                GasContainer gcA = coA.GasContainer, gcB = coB.GasContainer;
+                if (gcA == null || gcB == null || gcA.IsVoid || gcB.IsVoid) return true;
+
+                Dictionary<string, double> molsA = gcA.mapGasMols1, molsB = gcB.mapGasMols1;
+                double nA = Get(molsA, Total), nB = Get(molsB, Total);
+                if (nA < 0.0 || nB < 0.0 || nA + nB <= 0.0) return true;
+                double tA = GasExchange.GetStatGasTemp(coA), tB = GasExchange.GetStatGasTemp(coB);
+                double pA = nA * R * tA / fVolA, pB = nB * R * tB / fVolB;
+
+                // Two volumes joined by an opening settle with a time constant of
+                // (their reduced volume) / (the opening's capacity).
+                double reduced = fVolA * fVolB / (fVolA + fVolB);
+                double flowShare = 1.0 - Math.Exp(-fTime * Plugin.DoorFlow.Value * fWall / reduced);
+                double mixShare = 1.0 - Math.Exp(-fTime * Plugin.DoorMixing.Value * fWall / reduced);
+
+                // Bulk flow: from the higher pressure room, carrying that room's mix and temperature.
+                bool aHigh = pA >= pB;
+                double tHigh = aHigh ? tA : tB;
+                double nHigh = aHigh ? nA : nB, nLow = aHigh ? nB : nA;
+                double bulk = Math.Abs(pA - pB) / (R * tHigh * (1.0 / fVolA + 1.0 / fVolB)) * flowShare;
+                if (bulk > nHigh) bulk = nHigh;
+                if (double.IsNaN(bulk) || bulk < 0.0) bulk = 0.0;
+
+                Keys.Clear();
+                foreach (KeyValuePair<string, double> kv in molsA) if (kv.Key != Total) Keys.Add(kv.Key);
+                foreach (KeyValuePair<string, double> kv in molsB) if (kv.Key != Total && !molsA.ContainsKey(kv.Key)) Keys.Add(kv.Key);
+
+                // Mixing: equal amounts swap both ways, so each gas moves by its difference in share.
+                double nReduced = nA + nB > 0.0 ? nA * nB / (nA + nB) : 0.0;
+                double outOfA = 0.0, intoA = 0.0;
+                foreach (string key in Keys)
+                {
+                    double a = Get(molsA, key), b = Get(molsB, key);
+                    double xA = nA > 0.0 ? a / nA : 0.0, xB = nB > 0.0 ? b / nB : 0.0;
+                    // Positive = leaves A for B.
+                    double move = (aHigh ? bulk * xA : -bulk * xB) + nReduced * (xA - xB) * mixShare;
+                    if (double.IsNaN(move) || move == 0.0) continue;
+                    if (move > a) move = a;
+                    if (move < -b) move = -b;
+                    AddDelta(gcA, coA, molsA, key, -move);
+                    AddDelta(gcB, coB, molsB, key, move);
+                    if (move > 0.0) outOfA += move; else intoA -= move;
+                }
+
+                // Temperature: the bulk flow arrives at the source room's temperature, and the
+                // mixing swap carries heat both ways.
+                double dTA = 0.0, dTB = 0.0;
+                if (bulk > 0.0)
+                {
+                    double warm = bulk * (tHigh - (aHigh ? tB : tA)) / (nLow + bulk);
+                    if (aHigh) dTB += warm; else dTA += warm;
+                }
+                if (nA + nB > 0.0)
+                {
+                    dTA += (tB - tA) * nB / (nA + nB) * mixShare;
+                    dTB += (tA - tB) * nA / (nA + nB) * mixShare;
+                }
+                if (!double.IsNaN(dTA)) gcA.fDGasTemp += dTA;
+                if (!double.IsNaN(dTB)) gcB.fDGasTemp += dTB;
+
+                Effects(__instance, ___ptA, ___ptB, ___srcLow, outOfA, intoA, fWall, fTime);
+                gcA.Run();
+                gcB.Run();
+                return false;
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogError("Room flow failed, falling back to the game's exchange: " + e);
+                return true;
+            }
+        }
+
+        private static double Get(Dictionary<string, double> map, string key)
+        {
+            double v;
+            return map.TryGetValue(key, out v) ? v : 0.0;
+        }
+
+        // Queue a change the way the game does: into the container's pending changes, never
+        // taking more than it holds.
+        private static void AddDelta(GasContainer gc, CondOwner co, Dictionary<string, double> mols, string key, double delta)
+        {
+            double pending;
+            gc.mapDGasMols.TryGetValue(key, out pending);
+            pending += delta;
+            double have = Get(mols, key);
+            if (pending < -have) pending = -have;
+            gc.mapDGasMols[key] = pending;
+            if (pending != 0.0) co.GasChanged = true;
+        }
+
+        // The game's own gas puffs and rushing-air sound, driven by how much actually moved.
+        private static void Effects(GasExchange exchange, Vector2 ptA, Vector2 ptB, AudioSource srcLow, double outOfA, double intoA, float fWall, double fTime)
+        {
+            try
+            {
+                bool moving = outOfA > 0.1 || intoA > 0.1;
+                float volume = 1f;
+                if (outOfA > 0.1)
+                {
+                    AddGasPuff.Invoke(exchange, new object[] { new Vector4(ptA.x, ptA.y, ptB.x, ptB.y) });
+                    volume = (float)outOfA / 200f / (fWall * fWall);
+                }
+                if (intoA > 0.1)
+                {
+                    AddGasPuff.Invoke(exchange, new object[] { new Vector4(ptB.x, ptB.y, ptA.x, ptA.y) });
+                    volume = (float)intoA / 200f / (fWall * fWall);
+                }
+                if (srcLow == null) return;
+                if (moving) PlayAudio.Invoke(exchange, new object[] { Mathf.Clamp(1.16f - fWall, 0f, 1f), Mathf.Clamp(volume, 0f, 1f), fTime / 2.0 });
+                else StopAudio.Invoke(exchange, new object[] { fTime / 2.0 });
+            }
+            catch (Exception)
+            {
+                // Sound and puffs are dressing; never let them stop the air moving.
+            }
+        }
+    }
+
+    /// <summary>
+    /// Pressure vessels. Runs just before the game applies a container's pending changes, which
+    /// catches every way gas enters or leaves one (pumps, scrubbers, breathing, leaks) in one place.
+    /// </summary>
+    [HarmonyPatch(typeof(GasContainer), "Run")]
+    internal static class VesselThermalPatch
+    {
+        private const string Total = "StatGasMolTotal";
+
+        private class State
+        {
+            public bool Checked, IsVessel, IsRoom;
+            public double NextRelax, LastRelax;
+        }
+
+        private static readonly ConditionalWeakTable<GasContainer, State> States = new ConditionalWeakTable<GasContainer, State>();
+
+        private static void Prefix(GasContainer __instance, CondOwner ___co, bool ___bRequiresInit)
+        {
+            try
+            {
+                if (!Plugin.ThermalEnabled.Value) return;
+                CondOwner co = ___co;
+                if (___bRequiresInit || co == null || co.ship == null) return;
+                State state = States.GetOrCreateValue(__instance);
+                if (!state.Checked)
+                {
+                    state.Checked = true;
+                    // A sealed container with a rated pressure and a real volume, and not a room.
+                    state.IsRoom = co.HasCond("IsRoom");
+                    state.IsVessel = co.GetCondAmount("StatGasPressureMax") > 0.0 && co.HasCond("IsAirtight")
+                        && !state.IsRoom && co.GetCondAmount("StatVolume") > 0.0;
+                }
+                if (state.IsRoom)
+                {
+                    if (!Plugin.WallsEnabled.Value) return;
+                    double epoch = co.Clock.Epoch;
+                    if (epoch < state.NextRelax) return;
+                    double elapsed = state.LastRelax > 0.0 ? epoch - state.LastRelax : 0.0;
+                    state.LastRelax = epoch;
+                    state.NextRelax = epoch + 1.0;
+                    if (elapsed > 0.0) RoomThermal.Step(__instance, co, Math.Min(elapsed, 3600.0));
+                    return;
+                }
+                if (!state.IsVessel) return;
+                // Only vessels standing in the world: ones carried, worn or slotted keep stock behaviour.
+                if (co.objCOParent != null || co.Crew != null || co.HasCond("IsGasRequiresInit")) return;
+
+                if (StationRefuelPatch.Filling)
+                {
+                    // A station fill: the station delivers conditioned gas, so no compression heating,
+                    // and the result is settled once the fill is finished.
+                    if (co.GasChanged && !StationRefuelPatch.Touched.Contains(__instance)) StationRefuelPatch.Touched.Add(__instance);
+                    return;
+                }
+                if (co.GasChanged) Adiabatic(__instance, co);
+
+                double now = co.Clock.Epoch;
+                if (now >= state.NextRelax)
+                {
+                    double dt = state.LastRelax > 0.0 ? now - state.LastRelax : 0.0;
+                    state.LastRelax = now;
+                    state.NextRelax = now + 1.0;
+                    if (dt > 0.0) HeatExchange(__instance, co, Math.Min(dt, 3600.0));
+                }
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogError("Vessel thermal step failed: " + e);
+            }
+        }
+
+        // Gas leaving does work on its way out, so what stays behind cools. Gas forced in is
+        // compressed, so the contents end up warmer than a plain blend of old and new.
+        private static void Adiabatic(GasContainer gc, CondOwner co)
+        {
+            double gamma = Plugin.Gamma.Value;
+            if (!(gamma > 1.0)) return;
+            double n;
+            if (!gc.mapGasMols1.TryGetValue(Total, out n) || n < 0.0) return;
+            double dn = 0.0;
+            foreach (KeyValuePair<string, double> kv in gc.mapDGasMols) if (kv.Key != Total) dn += kv.Value;
+            if (double.IsNaN(dn) || Math.Abs(dn) < 1e-9) return;
+            double t = co.GetCondAmount("StatGasTemp") + gc.fDGasTemp;      // after the game's own blending
+            if (!(t > 1.0)) return;
+
+            double extra;
+            if (dn < 0.0)
+            {
+                if (n + dn <= 1e-9 || n <= 1e-9) return;                    // emptied: nothing left to cool
+                extra = t * Math.Pow((n + dn) / n, gamma - 1.0) - t;
+            }
+            else
+            {
+                extra = (gamma - 1.0) * dn * t / (n + dn);
+            }
+            if (double.IsNaN(extra) || double.IsInfinity(extra)) return;
+            // Keep the result physical whatever the inputs were.
+            double result = Math.Max(20.0, Math.Min(2000.0, t + extra));
+            gc.fDGasTemp += result - t;
+        }
+
+        // Heat flows between the vessel's gas and its surroundings through the vessel's surface:
+        // convection to the room's air (weaker in thin air, none in vacuum) and radiation to the
+        // room's structure (which works in vacuum too). How fast the gas follows depends on how
+        // much gas there is to heat: a full tank takes hours, a nearly empty one minutes.
+        // The heat the vessel gives up goes into the room, and the other way round.
+        private static void HeatExchange(GasContainer gc, CondOwner co, double dt)
+        {
+            if (co.tf == null) return;
+            double n;
+            if (!gc.mapGasMols1.TryGetValue(Total, out n) || !(n > 1e-6)) return;
+            double t = co.GetCondAmount("StatGasTemp") + gc.fDGasTemp;
+            if (!(t > 1.0)) return;
+            double volume = co.GetCondAmount("StatVolume");
+            if (!(volume > 0.0)) return;
+            double area = 4.836 * Math.Pow(volume, 2.0 / 3.0);     // surface of a sphere of that volume, m2
+            double capacity = n * Heat.Cv;
+
+            Room room = co.ship.GetRoomAtWorldCoords1(co.tf.position, false);
+            bool inRoom = room != null && !room.Void && room.CO != null && room.CO.GasContainer != null;
+            bool walls = inRoom && Plugin.WallsEnabled.Value;
+
+            // Convection with the room's air.
+            if (inRoom)
+            {
+                CondOwner roomCo = room.CO;
+                GasContainer roomGc = roomCo.GasContainer;
+                double roomPressure = roomCo.GetCondAmount("StatGasPressure");
+                double roomT = roomCo.GetCondAmount("StatGasTemp") + roomGc.fDGasTemp;
+                double roomN;
+                roomGc.mapGasMols1.TryGetValue(Total, out roomN);
+                if (roomPressure > 1.0 && roomT > 1.0 && roomN > 1e-6)
+                {
+                    double g = Heat.Convection(roomPressure) * area;
+                    if (walls)
+                    {
+                        double q = Heat.Exchange(roomT, roomN * Heat.Cv, t, capacity, g, dt);      // joules into the vessel
+                        t += q / capacity;
+                        gc.fDGasTemp += q / capacity;
+                        roomGc.fDGasTemp -= q / (roomN * Heat.Cv);
+                    }
+                    else
+                    {
+                        double step = (roomT - t) * (1.0 - Math.Exp(-g * dt / capacity));
+                        t += step;
+                        gc.fDGasTemp += step;
+                    }
+                }
+            }
+
+            // Radiation: to the room's structure if it has one, otherwise to the nominal hull temperature.
+            double emissivity = Mathf.Clamp01(Plugin.Emissivity.Value);
+            if (!(emissivity > 0.0)) return;
+            if (walls)
+            {
+                double structure = RoomThermal.StructureTemp(room.CO);
+                double structureCapacity = RoomThermal.StructureCapacity(room, co.ship);
+                double g = Heat.Radiative(emissivity, t, structure) * area;
+                double q = Heat.Exchange(structure, structureCapacity, t, capacity, g, dt);
+                gc.fDGasTemp += q / capacity;
+                room.CO.SetCondAmount(RoomThermal.StructureStat, structure - q / structureCapacity);
+            }
+            else
+            {
+                double surroundings = Plugin.HullTemp.Value;
+                if (!(surroundings > 1.0)) return;
+                double g = Heat.Radiative(emissivity, t, surroundings) * area;
+                double step = (surroundings - t) * (1.0 - Math.Exp(-g * dt / capacity));
+                if (!double.IsNaN(step)) gc.fDGasTemp += step;
+            }
+        }
+    }
+
+    /// <summary>Shared heat-transfer arithmetic.</summary>
+    internal static class Heat
+    {
+        public const double Sigma = 5.670374e-8;        // Stefan-Boltzmann, W / (m2 K4)
+        public const double Cv = 20.8;                  // heat capacity of gas, J / (mol K)
+        public const double Atmosphere = 101.3;         // kPa
+
+        /// <summary>Convection coefficient at this air pressure, W / (m2 K).</summary>
+        public static double Convection(double pressure)
+        {
+            if (!(pressure > 0.0)) return 0.0;
+            return Plugin.Convection.Value * Math.Sqrt(Math.Min(pressure, 2.0 * Atmosphere) / Atmosphere);
+        }
+
+        /// <summary>Radiation between two temperatures, as a conductance per square metre, W / (m2 K).</summary>
+        public static double Radiative(double emissivity, double a, double b)
+        {
+            double mean = 0.5 * (a + b);
+            return 4.0 * emissivity * Sigma * mean * mean * mean;
+        }
+
+        /// <summary>
+        /// Heat, in joules, that flows from body A into body B over dt seconds through a link of
+        /// conductance g (W/K), given each body's temperature and heat capacity (J/K). Exact for
+        /// two bodies, so it cannot overshoot however long the step.
+        /// </summary>
+        public static double Exchange(double tA, double cA, double tB, double cB, double g, double dt)
+        {
+            if (!(cA > 0.0) || !(cB > 0.0) || !(g > 0.0) || !(dt > 0.0)) return 0.0;
+            double inverse = 1.0 / cA + 1.0 / cB;
+            double q = (tA - tB) * (1.0 - Math.Exp(-g * inverse * dt)) / inverse;
+            return double.IsNaN(q) || double.IsInfinity(q) ? 0.0 : q;
+        }
+    }
+
+    /// <summary>
+    /// A room's structure: its walls, deck and fittings, with one temperature and far more heat
+    /// capacity than the air. The temperature is kept in the game's own solid-temperature stat on
+    /// the room.
+    /// </summary>
+    internal static class RoomThermal
+    {
+        public const string StructureStat = "StatSolidTemp";
+        private const string Total = "StatGasMolTotal";
+        private const double WallArea = 0.64;       // one wall tile: 0.4 m wide by 1.6 m high
+        private const double DeckArea = 0.32;       // one floor tile, deck plus overhead: 2 x 0.4 m x 0.4 m
+        private const double SpaceTemp = 3.0;
+
+        internal class RoomGeo
+        {
+            public int Boundary, Exterior;
+            public readonly Dictionary<string, int> Shared = new Dictionary<string, int>();
+        }
+
+        internal struct Face
+        {
+            public float X, Y;          // the outer wall tile
+            public int NX, NY;          // which way the face looks
+            public string Room;
+        }
+
+        internal class ShipGeo
+        {
+            public bool Dirty = true;       // survey needed: first sight, or rooms, plan or docking changed
+            public int Rooms = -1;
+            public int Surveys;
+            public readonly List<Face> Faces = new List<Face>();
+            public readonly Dictionary<string, double> SunArea = new Dictionary<string, double>();
+            public int FaceHash, LitHash;
+            public double LitAngle = 1000.0, SunAngle, SunFlux, SunDistance, SunEpoch = -1.0;
+            public string SunNote = "";
+            public readonly Dictionary<string, RoomGeo> Geo = new Dictionary<string, RoomGeo>();
+            public readonly Dictionary<string, Room> ById = new Dictionary<string, Room>();
+        }
+
+        internal static readonly ConditionalWeakTable<Ship, ShipGeo> Ships = new ConditionalWeakTable<Ship, ShipGeo>();
+        private static readonly List<string> Ids = new List<string>();
+
+        // Which walls bound which rooms. The game already records, on every wall and door tile,
+        // the sealed rooms that touch it: one room means the other side is space, two means a
+        // shared wall. Rebuilt every few seconds or when the ship's rooms change.
+        private static ShipGeo Geometry(Ship ship)
+        {
+            ShipGeo g = Ships.GetOrCreateValue(ship);
+            int rooms = ship.aRooms != null ? ship.aRooms.Count : 0;
+            if (!g.Dirty && rooms == g.Rooms) return g;
+            g.Dirty = false;
+            g.Surveys++;
+            g.Rooms = rooms;
+            g.Geo.Clear();
+            g.ById.Clear();
+            g.Faces.Clear();
+            int hash = 17;
+            if (ship.aRooms != null)
+                foreach (Room r in ship.aRooms)
+                    if (r != null && r.CO != null) g.ById[r.CO.strID] = r;
+            if (ship.aTiles == null) return g;
+            foreach (Tile tile in ship.aTiles)
+            {
+                if (tile == null || !(tile.IsWall || tile.IsPortal) || tile.aAdjRooms == null || tile.aAdjRooms.Count == 0) continue;
+                Ids.Clear();
+                foreach (string id in tile.aAdjRooms)
+                    if (id != null && !Ids.Contains(id)) Ids.Add(id);
+                foreach (string id in Ids)
+                {
+                    RoomGeo rg = Get(g, id);
+                    rg.Boundary++;
+                    if (Ids.Count == 1)
+                    {
+                        rg.Exterior++;
+                        // Faces of this outer wall that look out on open space.
+                        if (tile.tf != null)
+                        {
+                            Vector3 at = tile.tf.position;
+                            for (int d = 0; d < 4; d++)
+                            {
+                                Tile beyond = ship.GetTileAtWorldCoords1(at.x + DirX[d], at.y + DirY[d], true);
+                                if (beyond != null && beyond.IsShipTileOrSub) continue;
+                                g.Faces.Add(new Face { X = at.x, Y = at.y, NX = DirX[d], NY = DirY[d], Room = id });
+                                unchecked { hash = hash * 31 + Mathf.RoundToInt(at.x) * 7919 + Mathf.RoundToInt(at.y) * 104729 + d; }
+                            }
+                        }
+                        continue;
+                    }
+                    foreach (string other in Ids)
+                    {
+                        if (other == id) continue;
+                        int count;
+                        rg.Shared.TryGetValue(other, out count);
+                        rg.Shared[other] = count + 1;
+                    }
+                }
+            }
+            g.FaceHash = hash;
+            return g;
+        }
+
+        private static readonly int[] DirX = { 1, 0, -1, 0 };
+        private static readonly int[] DirY = { 0, 1, 0, -1 };
+
+        /// <summary>The hull has changed: survey this ship again next time it is needed.</summary>
+        internal static void Invalidate(Ship ship)
+        {
+            ShipGeo g;
+            if (ship != null && Ships.TryGetValue(ship, out g)) g.Dirty = true;
+        }
+
+        /// <summary>The same, for the ship and everything docked to it, since each can face or shade the others.</summary>
+        internal static void InvalidateGroup(Ship ship)
+        {
+            if (ship == null) return;
+            Invalidate(ship);
+            try
+            {
+                IReadOnlyList<Ship> docked = ship.GetAllDockedShips();
+                if (docked != null)
+                    for (int i = 0; i < docked.Count; i++) Invalidate(docked[i]);
+            }
+            catch (Exception) { }
+        }
+
+        private static RoomGeo Get(ShipGeo g, string id)
+        {
+            RoomGeo rg;
+            if (!g.Geo.TryGetValue(id, out rg)) g.Geo[id] = rg = new RoomGeo();
+            return rg;
+        }
+
+        /// <summary>The room's structure temperature, starting from its air temperature the first time.</summary>
+        public static double StructureTemp(CondOwner roomCo)
+        {
+            double t = roomCo.GetCondAmount(StructureStat);
+            if (t > 1.0) return t;
+            t = roomCo.GetCondAmount("StatGasTemp");
+            if (!(t > 50.0)) t = Plugin.HullTemp.Value;
+            roomCo.SetCondAmount(StructureStat, t);
+            return t;
+        }
+
+        /// <summary>Heat capacity of the room's structure, J / K.</summary>
+        public static double StructureCapacity(Room room, Ship ship)
+        {
+            int tiles = room.aTiles != null ? room.aTiles.Count : 0;
+            RoomGeo rg;
+            int boundary = Geometry(ship).Geo.TryGetValue(room.CO.strID, out rg) ? rg.Boundary : 0;
+            return Math.Max(1.0, Plugin.StructureHeat.Value * 1000.0 * (tiles + 0.5 * boundary));
+        }
+
+        /// <summary>One thermal step for a room: air with structure, structure with neighbours, hull to space.</summary>
+        public static void Step(GasContainer gc, CondOwner co, double dt)
+        {
+            Ship ship = co.ship;
+            ShipGeo g = Geometry(ship);
+            Room room;
+            if (!g.ById.TryGetValue(co.strID, out room) || room == null || room.Void || room.aTiles == null) return;
+            int tiles = room.aTiles.Count;
+            if (tiles <= 0) return;
+            RoomGeo rg = Get(g, co.strID);
+
+            double structure = StructureTemp(co);
+            double capacity = StructureCapacity(room, ship);
+
+            // Air with structure: convection over the deck, overhead and walls.
+            double n;
+            gc.mapGasMols1.TryGetValue(Total, out n);
+            double air = co.GetCondAmount("StatGasTemp") + gc.fDGasTemp;
+            double pressure = co.GetCondAmount("StatGasPressure");
+            if (n > 1e-6 && air > 1.0 && pressure > 0.0)
+            {
+                double inside = tiles * DeckArea + rg.Boundary * WallArea;
+                double q = Heat.Exchange(structure, capacity, air, n * Heat.Cv, Heat.Convection(pressure) * inside, dt);
+                gc.fDGasTemp += q / (n * Heat.Cv);
+                structure -= q / capacity;
+            }
+
+            // Hull to space: outer walls, and the deck and overhead if counted as hull.
+            double outside = rg.Exterior * WallArea + (Plugin.DecksRadiate.Value ? tiles * DeckArea : 0.0);
+            double emittance = Mathf.Clamp01(Plugin.HullEmittance.Value);
+            if (outside > 0.0 && emittance > 0.0)
+            {
+                double conductance = Heat.Radiative(emittance, structure, SpaceTemp) * outside;
+                structure += (SpaceTemp - structure) * (1.0 - Math.Exp(-conductance * dt / capacity));
+            }
+
+            // Sunlight on outer walls. The insulation that limits heat loss limits the gain the same way.
+            if (Plugin.SunEnabled.Value && emittance > 0.0)
+            {
+                Sun.Update(ship, g, co.Clock.Epoch);
+                double lit;
+                if (g.SunFlux > 0.0 && g.SunArea.TryGetValue(co.strID, out lit) && lit > 0.0)
+                    structure += emittance * Plugin.SolarRatio.Value * g.SunFlux * lit * dt / capacity;
+            }
+
+            // Shared walls: conduction to each neighbour's structure. Each pair is handled once,
+            // by whichever room has the lower id.
+            double u = Plugin.InteriorWallU.Value;
+            if (u > 0.0)
+            {
+                foreach (KeyValuePair<string, int> shared in rg.Shared)
+                {
+                    if (string.CompareOrdinal(co.strID, shared.Key) >= 0) continue;
+                    Room other;
+                    if (!g.ById.TryGetValue(shared.Key, out other) || other == null || other.Void || other.CO == null) continue;
+                    double otherT = StructureTemp(other.CO);
+                    double otherCapacity = StructureCapacity(other, ship);
+                    double q = Heat.Exchange(structure, capacity, otherT, otherCapacity, u * shared.Value * WallArea, dt);
+                    structure -= q / capacity;
+                    other.CO.SetCondAmount(StructureStat, otherT + q / otherCapacity);
+                }
+            }
+
+            if (double.IsNaN(structure) || structure < SpaceTemp) structure = SpaceTemp;
+            co.SetCondAmount(StructureStat, structure);
+        }
+    }
+
+    [HarmonyPatch(typeof(Powered), "Run")]
+    internal static class PoweredRunPatch
+    {
+        private static void Postfix(Powered __instance)
+        {
+            try
+            {
+                if (Plugin.BatteriesEnabled.Value) BatteryThermal.Step(__instance);
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogError("Battery thermal step failed: " + e);
+            }
+        }
+    }
+
+    /// <summary>
+    /// A station refill. Battery charge written by the station is not counted as heat. Gas is
+    /// delivered conditioned: no compression heating, and each vessel ends up at room temperature
+    /// holding no more than its rated pressure at that temperature. (The game fills to rated
+    /// pressure at whatever temperature the gas happens to be, so a vessel still cold from being
+    /// drained would otherwise be overfilled and go over its rating as it warmed.)
+    /// </summary>
+    [HarmonyPatch(typeof(GUIStationRefuel), "OnSubmit")]
+    internal static class StationRefuelPatch
+    {
+        private const string Total = "StatGasMolTotal";
+        private const double R = 0.008314;              // kPa m3 / (mol K)
+        internal static bool Filling;
+        internal static readonly List<GasContainer> Touched = new List<GasContainer>();
+        private static readonly List<string> Keys = new List<string>();
+
+        private static void Prefix()
+        {
+            BatteryThermal.ExternalFill++;
+            Touched.Clear();
+            Filling = true;
+        }
+
+        private static void Finalizer()
+        {
+            try
+            {
+                for (int i = 0; i < Touched.Count; i++) Settle(Touched[i]);
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogError("Station fill settle failed: " + e);
+            }
+            finally
+            {
+                Touched.Clear();
+                Filling = false;
+            }
+        }
+
+        private static void Settle(GasContainer gc)
+        {
+            if (gc == null) return;
+            CondOwner co = gc.GetComponent<CondOwner>();
+            if (co == null || co.ship == null || co.tf == null) return;
+            double volume = co.GetCondAmount("StatVolume");
+            double rated = co.GetCondAmount("StatGasPressureMax");
+            double temp = co.GetCondAmount("StatGasTemp") + gc.fDGasTemp;
+            if (!(volume > 0.0) || !(rated > 0.0) || !(temp > 1.0)) return;
+
+            // Room temperature where the vessel stands, never less than the game's standard 293 K.
+            double reference = 293.0;
+            Room room = co.ship.GetRoomAtWorldCoords1(co.tf.position, false);
+            if (room != null && !room.Void && room.CO != null && room.CO.GetCondAmount("StatGasPressure") > 1.0)
+                reference = Math.Max(reference, room.CO.GetCondAmount("StatGasTemp"));
+            if (temp < reference)
+            {
+                gc.fDGasTemp += reference - temp;
+                temp = reference;
+            }
+
+            double n;
+            if (!gc.mapGasMols1.TryGetValue(Total, out n) || !(n > 0.0)) { gc.Run(); return; }
+            double most = rated * volume / (R * temp);
+            if (n > most)
+            {
+                double keep = most / n;
+                Keys.Clear();
+                foreach (KeyValuePair<string, double> kv in gc.mapGasMols1) if (kv.Key != Total) Keys.Add(kv.Key);
+                foreach (string key in Keys)
+                {
+                    double have = gc.mapGasMols1[key];
+                    if (!(have > 0.0)) continue;
+                    double change;
+                    gc.mapDGasMols.TryGetValue(key, out change);
+                    gc.mapDGasMols[key] = change - have * (1.0 - keep);
+                }
+                co.GasChanged = true;
+            }
+            gc.Run();           // still inside the fill, so this is not treated as expansion
+        }
+    }
+
+    /// <summary>
+    /// Installed ship batteries. Each has its own temperature. A share of every kWh that goes in
+    /// or out becomes heat in the battery; its fans pass that heat to the room's air, and its
+    /// case radiates to the room's structure. Above the damage temperature it takes damage.
+    /// The temperature is not stored in the save: after loading, a battery starts at room temperature.
+    /// </summary>
+    internal static class BatteryThermal
+    {
+        private const string Total = "StatGasMolTotal";
+        private const double MinCapacityKWh = 5.0;      // ship batteries only, not tool or suit cells
+        private const double JoulesPerKWh = 3.6e6;
+        private const double DamageSpan = 30.0;         // kelvin over the limit at which CookTime applies
+
+        internal static int ExternalFill;
+
+        internal class State
+        {
+            public bool Checked, IsBattery;
+            public double Temp, LastPower, LastEpoch, Mass, Area;
+            public int Fill;
+        }
+
+        internal static readonly ConditionalWeakTable<Powered, State> States = new ConditionalWeakTable<Powered, State>();
+        internal static readonly List<Powered> Known = new List<Powered>();
+
+        public static void Step(Powered powered)
+        {
+            CondOwner co = powered.co;
+            if (co == null || co.ship == null || co.tf == null) return;
+            State state = States.GetOrCreateValue(powered);
+            if (!state.Checked)
+            {
+                state.Checked = true;
+                state.IsBattery = co.HasCond("IsPowerStorage") && co.HasCond("IsInstalled")
+                    && co.GetCondAmount("StatPowerMax") >= MinCapacityKWh;
+                state.Mass = co.GetCondAmount("StatMass");
+                state.Area = co.GetCondAmount("StatHeatArea");
+                if (!(state.Area > 0.0)) state.Area = 2.0;
+                if (state.IsBattery) Known.Add(powered);
+            }
+            if (!state.IsBattery || !(state.Mass > 0.0)) return;
+
+            // Surroundings.
+            Room room = co.ship.GetRoomAtWorldCoords1(co.tf.position, false);
+            bool inRoom = room != null && !room.Void && room.CO != null && room.CO.GasContainer != null;
+            bool walls = inRoom && Plugin.WallsEnabled.Value;
+            CondOwner roomCo = inRoom ? room.CO : null;
+            GasContainer roomGc = inRoom ? roomCo.GasContainer : null;
+            double roomT = 0.0, roomN = 0.0, roomPressure = 0.0;
+            if (inRoom)
+            {
+                roomPressure = roomCo.GetCondAmount("StatGasPressure");
+                roomT = roomCo.GetCondAmount("StatGasTemp") + roomGc.fDGasTemp;
+                roomGc.mapGasMols1.TryGetValue(Total, out roomN);
+            }
+
+            double epoch = co.Clock.Epoch;
+            double power = co.GetCondAmount("StatPower");
+            double max = co.GetCondAmount("StatPowerMax");
+            double dt = epoch - state.LastEpoch;
+            bool first = !(state.LastEpoch > 0.0);
+            // After a station fill, a long jump in time or a first sighting, only catch up: no heat.
+            bool counted = !first && state.Fill == ExternalFill && dt > 0.0 && dt <= 5.0;
+            double moved = Math.Abs(power - state.LastPower);
+            state.LastPower = power;
+            state.LastEpoch = epoch;
+            state.Fill = ExternalFill;
+
+            if (!(state.Temp > 1.0))
+            {
+                if (roomT > 50.0 && roomPressure > 1.0) state.Temp = roomT;
+                else if (walls) state.Temp = RoomThermal.StructureTemp(roomCo);
+                else state.Temp = Plugin.HullTemp.Value;
+            }
+            if (first || !(dt > 0.0)) { Show(co, state.Temp); return; }
+            dt = Math.Min(dt, 3600.0);
+
+            double capacity = Math.Max(1.0, state.Mass * Plugin.BatterySpecificHeat.Value * 1000.0);
+            double t = state.Temp;
+
+            // Losses. A jump of more than 5% of capacity in a second is not ordinary charging.
+            if (counted && moved <= 0.05 * max * Math.Max(1.0, dt))
+                t += moved * Mathf.Clamp01(Plugin.BatteryLoss.Value) * JoulesPerKWh / capacity;
+
+            // Fans: forced air, so the heat carried scales with how much air there is.
+            if (inRoom && roomPressure > 0.0 && roomT > 1.0 && roomN > 1e-6)
+            {
+                double g = Plugin.BatteryFanCooling.Value * Math.Min(1.0, roomPressure / Heat.Atmosphere);
+                double q = Heat.Exchange(roomT, roomN * Heat.Cv, t, capacity, g, dt);       // joules into the battery
+                t += q / capacity;
+                roomGc.fDGasTemp -= q / (roomN * Heat.Cv);
+            }
+
+            // Case radiation: works with or without air.
+            double emissivity = Mathf.Clamp01(Plugin.Emissivity.Value);
+            if (emissivity > 0.0)
+            {
+                if (walls)
+                {
+                    double structure = RoomThermal.StructureTemp(roomCo);
+                    double structureCapacity = RoomThermal.StructureCapacity(room, co.ship);
+                    double g = Heat.Radiative(emissivity, t, structure) * state.Area;
+                    double q = Heat.Exchange(structure, structureCapacity, t, capacity, g, dt);
+                    t += q / capacity;
+                    roomCo.SetCondAmount(RoomThermal.StructureStat, structure - q / structureCapacity);
+                }
+                else
+                {
+                    double surroundings = Plugin.HullTemp.Value;
+                    if (surroundings > 1.0)
+                    {
+                        double g = Heat.Radiative(emissivity, t, surroundings) * state.Area;
+                        t += (surroundings - t) * (1.0 - Math.Exp(-g * dt / capacity));
+                    }
+                }
+            }
+
+            if (double.IsNaN(t) || double.IsInfinity(t)) t = state.Temp;
+            t = Math.Max(3.0, Math.Min(3000.0, t));
+            state.Temp = t;
+            Show(co, t);
+
+            // Overheating.
+            double limit = Plugin.BatteryDamageTemp.Value;
+            double cook = Plugin.BatteryCookTime.Value;
+            double damageMax = co.GetCondAmount("StatDamageMax");
+            if (cook > 0.0 && t > limit && damageMax > 0.0)
+            {
+                double damage = damageMax * (t - limit) / DamageSpan / cook * Math.Min(dt, 60.0);
+                co.AddCondAmount("StatDamage", damage);
+                // A damaged battery holds less; the game trims a full one to fit. That is not discharge.
+                double trimmed = powered.PowerStoredMax;
+                if (state.LastPower > trimmed) state.LastPower = trimmed;
+            }
+        }
+
+        private static void Show(CondOwner co, double t)
+        {
+            if (co.mapInfo != null) co.mapInfo["Temp"] = MathUtils.GetTemperatureString(t);
+            // The game's PDA heat overlay colours each item by this value.
+            co.SetCondAmount("StatSolidTemp", t);
+        }
+
+        /// <summary>The battery's temperature, if this is a battery the mod is tracking.</summary>
+        public static bool TryGetTemp(CondOwner co, out double temp)
+        {
+            temp = 0.0;
+            if (co == null) return false;
+            Powered powered = co.Pwr;
+            State state;
+            if (powered == null || !States.TryGetValue(powered, out state) || !state.IsBattery || !(state.Temp > 1.0)) return false;
+            temp = state.Temp;
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// In-game tuning window: every number and switch in the config, live, plus readings for the
+    /// selected crew member's room and the batteries on their ship. Changes take effect at once
+    /// and are written to the config file when the window closes.
+    /// </summary>
+    internal class Tuner : MonoBehaviour
+    {
+        internal static readonly List<ConfigEntryBase> Entries = new List<ConfigEntryBase>();
+
+        private readonly Dictionary<ConfigEntryBase, string> text = new Dictionary<ConfigEntryBase, string>();
+        private bool open;
+        private Rect window = new Rect(20f, 20f, 520f, 760f);
+        private Vector2 scroll;
+        private GUIStyle header, note;
+        private string tip = "";
+
+        private void OnGUI()
+        {
+            Event e = Event.current;
+            if (e != null && e.type == EventType.KeyDown && e.keyCode != KeyCode.None && e.keyCode == Plugin.TuneKey.Value)
+            {
+                open = !open;
+                e.Use();
+                if (!open) Save();
+            }
+            if (!open) return;
+            if (header == null)
+            {
+                header = new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold };
+                note = new GUIStyle(GUI.skin.label) { wordWrap = true };
+            }
+            float scale = Mathf.Max(1f, Screen.height / 1080f);
+            Matrix4x4 old = GUI.matrix;
+            GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
+            window.height = Mathf.Min(760f, Screen.height / scale - 40f);
+            window = GUILayout.Window(0x6A5F11, window, Draw, Plugin.Title + " " + Plugin.Version + " tuning  (" + Plugin.TuneKey.Value + " closes)");
+            GUI.matrix = old;
+        }
+
+        private void OnApplicationQuit()
+        {
+            Save();
+        }
+
+        private static void Save()
+        {
+            try { Plugin.Instance.Config.Save(); }
+            catch (Exception e) { Plugin.Log.LogError("Could not save config: " + e); }
+        }
+
+        private static string Format(float value)
+        {
+            return value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        private void Draw(int id)
+        {
+            scroll = GUILayout.BeginScrollView(scroll);
+            string section = null;
+            foreach (ConfigEntryBase entry in Entries)
+            {
+                if (entry.Definition.Section != section)
+                {
+                    section = entry.Definition.Section;
+                    GUILayout.Space(6f);
+                    GUILayout.Label(section, header);
+                }
+                GUILayout.BeginHorizontal();
+                GUILayout.Label(new GUIContent(entry.Definition.Key, entry.Description.Description), GUILayout.Width(120f));
+                ConfigEntry<float> number = entry as ConfigEntry<float>;
+                ConfigEntry<bool> flag = entry as ConfigEntry<bool>;
+                if (number != null)
+                {
+                    AcceptableValueRange<float> range = entry.Description.AcceptableValues as AcceptableValueRange<float>;
+                    float min = range != null ? range.MinValue : 0f, max = range != null ? range.MaxValue : 1f;
+                    float value = number.Value;
+                    float slid = GUILayout.HorizontalSlider(value, min, max, GUILayout.Width(200f));
+                    string shown;
+                    if (!text.TryGetValue(entry, out shown)) shown = Format(value);
+                    if (slid != value)
+                    {
+                        number.Value = slid;
+                        shown = Format(number.Value);
+                    }
+                    string typed = GUILayout.TextField(shown, GUILayout.Width(70f));
+                    if (typed != shown)
+                    {
+                        float parsed;
+                        if (float.TryParse(typed, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out parsed)
+                            && parsed >= min && parsed <= max)
+                            number.Value = parsed;
+                        shown = typed;
+                    }
+                    text[entry] = shown;
+                    float standard = (float)entry.DefaultValue;
+                    if (number.Value != standard)
+                    {
+                        if (GUILayout.Button(new GUIContent("std " + Format(standard), "Back to the standard value."), GUILayout.Width(80f)))
+                        {
+                            number.Value = standard;
+                            text[entry] = Format(standard);
+                        }
+                    }
+                }
+                else if (flag != null)
+                {
+                    flag.Value = GUILayout.Toggle(flag.Value, flag.Value ? " on" : " off");
+                }
+                GUILayout.EndHorizontal();
+            }
+
+            GUILayout.Space(6f);
+            GUILayout.Label("Readings", header);
+            try { Readings(); }
+            catch (Exception e) { GUILayout.Label("Readings unavailable: " + e.Message, note); }
+            GUILayout.EndScrollView();
+
+            if (Event.current.type == EventType.Repaint) tip = GUI.tooltip ?? "";
+            GUILayout.Label(tip, note, GUILayout.Height(64f));
+            GUI.DragWindow();
+        }
+
+        private void Readings()
+        {
+            CondOwner crew = CrewSim.GetSelectedCrew();
+            if (crew == null || crew.ship == null || crew.tf == null)
+            {
+                GUILayout.Label("No crew member selected.");
+                return;
+            }
+            Room room = crew.ship.GetRoomAtWorldCoords1(crew.tf.position, false);
+            if (room == null || room.CO == null) GUILayout.Label("Room: none");
+            else if (room.Void) GUILayout.Label("Room: open to space");
+            else
+            {
+                CondOwner rc = room.CO;
+                int tiles = room.aTiles != null ? room.aTiles.Count : 0;
+                GUILayout.Label("Room (" + tiles + " tiles): air " + rc.GetCondAmount("StatGasTemp").ToString("0.0") + " K, "
+                    + rc.GetCondAmount("StatGasPressure").ToString("0.0") + " kPa; structure "
+                    + rc.GetCondAmount(RoomThermal.StructureStat).ToString("0.0") + " K");
+            }
+            RoomThermal.ShipGeo geo;
+            if (RoomThermal.Ships.TryGetValue(crew.ship, out geo) && geo.SunEpoch >= 0.0)
+            {
+                double lit = 0.0, total = 0.0;
+                if (room != null && room.CO != null) geo.SunArea.TryGetValue(room.CO.strID, out lit);
+                foreach (KeyValuePair<string, double> kv in geo.SunArea) total += kv.Value;
+                GUILayout.Label("Sun: " + geo.SunNote + ", " + geo.SunDistance.ToString("0.00") + " AU, "
+                    + geo.SunFlux.ToString("0") + " W/m2, from " + (geo.SunAngle * 180.0 / Math.PI).ToString("0") + " deg on the deck plan (0 = right, 90 = up)");
+                GUILayout.Label("Hull surveys of this ship so far: " + geo.Surveys);
+                GUILayout.Label("Sunlit wall: this room " + lit.ToString("0.0") + " m2, whole ship " + total.ToString("0.0")
+                    + " m2 of " + (geo.Faces.Count * 0.64).ToString("0") + " m2 outer wall");
+            }
+            bool any = false;
+            for (int i = BatteryThermal.Known.Count - 1; i >= 0; i--)
+            {
+                Powered p = BatteryThermal.Known[i];
+                if (p == null || p.co == null) { BatteryThermal.Known.RemoveAt(i); continue; }
+                if (p.co.ship != crew.ship) continue;
+                BatteryThermal.State state;
+                if (!BatteryThermal.States.TryGetValue(p, out state)) continue;
+                any = true;
+                GUILayout.Label(p.co.strNameFriendly + ": " + state.Temp.ToString("0.0") + " K, charge "
+                    + (p.PowerStoredPercent * 100.0).ToString("0") + "%, condition " + (p.co.GetDamageState() * 100.0).ToString("0") + "%");
+            }
+            if (!any) GUILayout.Label("Batteries: none seen on this ship yet.");
+        }
+    }
+
+    /// <summary>
+    /// Where the sun is for a ship, how strong it is there, whether a planet or moon is in the
+    /// way, and which outer wall faces it actually reaches. Everything lies in the orbital plane,
+    /// so decks and overheads are edge-on to the sun and only side walls catch it.
+    /// </summary>
+    internal static class Sun
+    {
+        public const double FluxAtOneAU = 1361.0;       // W / m2
+        private const double WallArea = 0.64;           // matches RoomThermal
+        private const double Redraw = 2.0 * Math.PI / 180.0;
+
+        public static void Update(Ship ship, RoomThermal.ShipGeo g, double epoch)
+        {
+            if (epoch >= g.SunEpoch && epoch - g.SunEpoch < 1.0) return;
+            g.SunEpoch = epoch;
+            g.SunFlux = 0.0;
+            double wx, wy, r;
+            string shade;
+            if (!Direction(ship, out wx, out wy, out r, out shade))
+            {
+                g.SunNote = "no sun found";
+                return;
+            }
+            g.SunDistance = r;
+            g.SunAngle = Math.Atan2(wy, wx);
+            if (shade != null)
+            {
+                g.SunNote = "in the shadow of " + shade;
+                return;
+            }
+            g.SunFlux = FluxAtOneAU / (r * r);
+            g.SunNote = "lit";
+
+            // Which faces the light reaches. Only redone when the sun has moved round the ship or the hull has changed.
+            int layout = g.FaceHash;
+            IReadOnlyList<Ship> docked = ship.GetAllDockedShips();
+            if (docked != null)
+                for (int i = 0; i < docked.Count; i++)
+                    if (docked[i] != null)
+                        unchecked { layout = layout * 31 + Mathf.RoundToInt(docked[i].vShipPos.x) * 13 + Mathf.RoundToInt(docked[i].vShipPos.y) * 17 + docked[i].nCols; }
+            double moved = Math.Abs(Math.Atan2(Math.Sin(g.SunAngle - g.LitAngle), Math.Cos(g.SunAngle - g.LitAngle)));
+            if (layout == g.LitHash && g.LitAngle < 100.0 && moved < Redraw) return;
+            g.LitHash = layout;
+            g.LitAngle = g.SunAngle;
+            Shadows(ship, g, docked, wx, wy);
+        }
+
+        /// <summary>
+        /// Direction to the sun on the ship's deck plan (unit vector), its distance in AU, and the
+        /// name of any planet or moon that is in the way. False if there is no sun to find.
+        /// </summary>
+        public static bool Direction(Ship ship, out double wx, out double wy, out double r, out string shade)
+        {
+            wx = wy = r = 0.0;
+            shade = null;
+            StarSystem system = CrewSim.system;
+            BodyOrbit sol;
+            if (ship == null || system == null || system.aBOs == null || ship.objSS == null
+                || !system.aBOs.TryGetValue("Sol", out sol) || sol == null) return false;
+            double px = ship.objSS.vPosx, py = ship.objSS.vPosy;
+            double vx = sol.dXReal - px, vy = sol.dYReal - py;
+            r = Math.Sqrt(vx * vx + vy * vy);
+            if (!(r > 1e-6)) return false;
+            double ux = vx / r, uy = vy / r;
+
+            // Into the deck plan: undo the ship's heading, then the quarter turns its plan has been given.
+            double turn = -ship.objSS.fRot - ship.nGridRotation * Math.PI / 180.0;
+            wx = ux * Math.Cos(turn) - uy * Math.Sin(turn);
+            wy = ux * Math.Sin(turn) + uy * Math.Cos(turn);
+
+            // Eclipse: a planet or moon between the ship and the sun, or the night side of one we sit on.
+            foreach (BodyOrbit bo in system.aBOs.Values)
+            {
+                if (bo == null || bo == sol || bo.IsPlaceholder() || bo.IsAsteroidField || !(bo.fRadiusKM > 1.0)) continue;
+                double bx = bo.dXReal - px, by = bo.dYReal - py;
+                double radius = bo.fRadius;
+                if (bx * bx + by * by <= radius * radius * 1.0002)
+                {
+                    // On or in the body: lit only on the day side.
+                    if (-bx * (sol.dXReal - bo.dXReal) + -by * (sol.dYReal - bo.dYReal) <= 0.0) { shade = bo.strName; break; }
+                    continue;
+                }
+                double along = bx * ux + by * uy;                  // how far towards the sun the body lies
+                if (along <= 0.0 || along >= r) continue;
+                double offX = bx - along * ux, offY = by - along * uy;
+                if (offX * offX + offY * offY < radius * radius) { shade = bo.strName; break; }
+            }
+            return true;
+        }
+
+        private static void Shadows(Ship ship, RoomThermal.ShipGeo g, IReadOnlyList<Ship> docked, double wx, double wy)
+        {
+            g.SunArea.Clear();
+            // The box that holds this ship and everything docked to it: beyond it nothing can cast a shadow.
+            float minX, maxX, minY, maxY;
+            Box(ship, out minX, out maxX, out minY, out maxY);
+            if (docked != null)
+                for (int i = 0; i < docked.Count; i++)
+                {
+                    if (docked[i] == null) continue;
+                    float a, b, c, d;
+                    Box(docked[i], out a, out b, out c, out d);
+                    minX = Math.Min(minX, a); maxX = Math.Max(maxX, b); minY = Math.Min(minY, c); maxY = Math.Max(maxY, d);
+                }
+            // Step one tile at a time along whichever axis the light travels fastest.
+            double major = Math.Max(Math.Abs(wx), Math.Abs(wy));
+            if (!(major > 1e-9)) return;
+            double sx = wx / major, sy = wy / major;
+
+            for (int i = 0; i < g.Faces.Count; i++)
+            {
+                RoomThermal.Face f = g.Faces[i];
+                double facing = f.NX * wx + f.NY * wy;
+                if (facing <= 0.01) continue;                       // looks away from the sun
+                double x = f.X + f.NX, y = f.Y + f.NY;              // the open tile in front of the face
+                bool blocked = false;
+                for (int step = 0; step < 2000; step++)
+                {
+                    x += sx; y += sy;
+                    if (x < minX || x > maxX || y < minY || y > maxY) break;
+                    Tile tile = ship.GetTileAtWorldCoords1((float)x, (float)y, true);
+                    if (tile != null && tile.IsShipTileOrSub) { blocked = true; break; }
+                }
+                if (blocked) continue;
+                double area;
+                g.SunArea.TryGetValue(f.Room, out area);
+                g.SunArea[f.Room] = area + WallArea * facing;
+            }
+        }
+
+        private static void Box(Ship ship, out float minX, out float maxX, out float minY, out float maxY)
+        {
+            minX = ship.vShipPos.x - 0.5f;
+            maxX = ship.vShipPos.x + ship.nCols - 0.5f;
+            maxY = ship.vShipPos.y + 0.5f;
+            minY = ship.vShipPos.y - ship.nRows + 0.5f;
+        }
+    }
+
+    /// <summary>
+    /// The game lights ships with a sun that always sits up and to the left of the ship's heading.
+    /// This turns that light to where the sun really is on the deck plan, and puts it out when a
+    /// planet or moon is in the way. The lights themselves are the game's own.
+    /// </summary>
+    [HarmonyPatch(typeof(ParallaxController), "Update")]
+    internal static class SunLightPatch
+    {
+        private const float StockBearing = 135f;        // the game's sun lights sit at (-250, 250)
+        private static float lastAngle = 1000f;
+        private static bool lastDark, wasOn;
+
+        private static void Postfix(HashSet<Visibility> ___aLightsSuns)
+        {
+            try
+            {
+                if (___aLightsSuns == null || CrewSim.goSun == null) return;
+                bool on = Plugin.SunEnabled.Value && Plugin.SunLight.Value;
+                if (!on)
+                {
+                    if (wasOn) Apply(___aLightsSuns, false, true);      // hand the lights back as the game had them
+                    wasOn = false;
+                    return;
+                }
+                CondOwner crew = CrewSim.GetSelectedCrew();
+                Ship ship = crew != null ? crew.ship : null;
+                double wx, wy, r;
+                string shade;
+                if (!Sun.Direction(ship, out wx, out wy, out r, out shade)) return;
+                wasOn = true;
+                float angle = (float)(Math.Atan2(wy, wx) * 180.0 / Math.PI) - StockBearing;
+                CrewSim.goSun.transform.rotation = Quaternion.AngleAxis(angle, Vector3.forward);
+                bool dark = shade != null;
+                bool turned = Mathf.Abs(Mathf.DeltaAngle(angle, lastAngle)) > 0.2f;
+                bool changed = turned || dark != lastDark;
+                if (changed)
+                {
+                    lastAngle = angle;
+                    lastDark = dark;
+                }
+                Apply(___aLightsSuns, dark, changed);       // every frame, so lights made for a new backdrop follow too
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogError("Sun light step failed: " + e);
+            }
+        }
+
+        private static void Apply(HashSet<Visibility> lights, bool dark, bool redraw)
+        {
+            foreach (Visibility light in lights)
+            {
+                if (light == null || light.GO == null) continue;
+                if (light.GO.activeSelf == dark) light.GO.SetActive(!dark);
+                if (redraw) light.bRedraw = true;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The hull survey is only redone when the game rebuilds a ship's rooms (a compartment sealed,
+    /// breached, built or removed), turns its deck plan, or docks or undocks it.
+    /// </summary>
+    [HarmonyPatch(typeof(Ship), "CreateRooms")]
+    internal static class RoomsRebuiltPatch
+    {
+        private static void Postfix(Ship __instance) { RoomThermal.InvalidateGroup(__instance); }
+    }
+
+    [HarmonyPatch(typeof(Ship), "RotateCW")]
+    internal static class PlanTurnedPatch
+    {
+        private static void Postfix(Ship __instance) { RoomThermal.InvalidateGroup(__instance); }
+    }
+
+    [HarmonyPatch(typeof(Ship), "Dock", new Type[] { typeof(Ship), typeof(bool), typeof(string), typeof(string) })]
+    internal static class DockedPatch
+    {
+        private static void Postfix(Ship __instance, Ship dockingTarget)
+        {
+            RoomThermal.InvalidateGroup(__instance);
+            RoomThermal.InvalidateGroup(dockingTarget);
+        }
+    }
+
+    [HarmonyPatch(typeof(Ship), "Undock")]
+    internal static class UndockedPatch
+    {
+        private static void Prefix(Ship __instance, Ship objShip)
+        {
+            // Before they part, while each still knows who it is docked to.
+            RoomThermal.InvalidateGroup(__instance);
+            RoomThermal.InvalidateGroup(objShip);
+        }
+
+        private static void Postfix(Ship __instance, Ship objShip)
+        {
+            RoomThermal.Invalidate(__instance);
+            RoomThermal.Invalidate(objShip);
+        }
+    }
+
+    /// <summary>
+    /// The game damages a vessel once its pressure is more than its rating (plus 150 kPa) above
+    /// the room's. Stock canisters are full to exactly their rating at 293 K, which was harmless
+    /// while their gas never changed temperature. Now that it follows the room, a full canister
+    /// in a room at 297 K is already over. This gives vessels a margin above their rating, as
+    /// real cylinders have, so overpressure is still a hazard but an ordinary warm room is not.
+    /// Walls and doors keep the game's limit.
+    /// </summary>
+    [HarmonyPatch(typeof(GasContainer), "CheckPressureDifference", new Type[] { typeof(GasContainer), typeof(GasContainer), typeof(Vector2), typeof(CondOwner) })]
+    internal static class BurstMarginPatch
+    {
+        private static bool Prefix(GasContainer a, GasContainer b, CondOwner coContainer)
+        {
+            try
+            {
+                if (coContainer == null || a == null || b == null || !Plugin.ThermalEnabled.Value) return true;
+                double margin = Plugin.BurstMargin.Value;
+                if (!(margin > 1.0)) return true;
+                double rated = coContainer.GetCondAmount("StatGasPressureMax", false);
+                if (!(rated > 0.0)) return true;
+                CondOwner roomCo = b.GetComponent<CondOwner>();
+                if (roomCo == null) return true;
+                double difference = Math.Abs(coContainer.GetCondAmount("StatGasPressure") - roomCo.GetCondAmount("StatGasPressure"));
+                return difference > rated * margin + 150.0;      // within the margin: no damage
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogError("Burst margin check failed: " + e);
+                return true;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The hover tooltip gains a temperature line for things whose temperature now matters:
+    /// tracked batteries, and canisters, bottles and tanks (the game already shows their pressure).
+    /// </summary>
+    [HarmonyPatch(typeof(GUITooltip), "TooltipTextFormat1")]
+    internal static class TooltipTempPatch
+    {
+        private static void Postfix(CondOwner condOwner, ref string __result)
+        {
+            try
+            {
+                if (condOwner == null || __result == null) return;
+                double temp;
+                if (Plugin.BatteriesEnabled.Value && BatteryThermal.TryGetTemp(condOwner, out temp))
+                {
+                    __result += "\nTemp: " + MathUtils.GetTemperatureString(temp);
+                    return;
+                }
+                if (!Plugin.ThermalEnabled.Value || condOwner.GasContainer == null || condOwner.HasCond("IsRoom")) return;
+                if (!(condOwner.GetCondAmount("StatGasPressureMax") > 0.0) || !(condOwner.GetCondAmount("StatGasPressure") > 0.0)) return;
+                temp = condOwner.GetCondAmount("StatGasTemp");
+                if (temp > 1.0) __result += "\nTemp: " + MathUtils.GetTemperatureString(temp);
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogError("Tooltip temperature failed: " + e);
+            }
+        }
+    }
+}

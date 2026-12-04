@@ -1,0 +1,95 @@
+# Ad Aspera Per Ostra: Realistic Gas, Heat and Sunlight (Ostranauts mod) — v0.7.5
+
+Formerly "Gas Physics". Plugin `AdAspera.dll`, id `com.badmojo.ostranauts.adaspera`, config `BepInEx\config\com.badmojo.ostranauts.adaspera.cfg`. 0.7.0 is 0.6.2 renamed; nothing else changed.
+
+BepInEx plugin, code only. No new items.
+
+Room to room
+- Gas flows by total pressure difference. One open door passes 3 cubic metres of gas a second;
+  a vent passes a fifth of that and a damaged wall or window about a sixth. Several openings add up.
+- Each room's pressure changes by flow / its own volume (a tile is 0.256 cubic metres), so small
+  rooms equalise in a couple of seconds and large halls take around a minute.
+- At equal pressure the rooms still swap gas slowly, so composition and temperature even out.
+- Anything involving vacuum, a missing hull section or a leaking vessel is left to the game.
+
+Pressure vessels (canisters, bottles standing in a room)
+- Gas drawn out cools what is left; gas pumped in heats the contents (pressure rises with it).
+- The contents exchange heat through the vessel's surface: convection with the room's air (weaker
+  in thin air, none in vacuum) and radiation with the room's structure. The room receives the heat.
+  A full tank takes hours to settle; a nearly empty one, minutes.
+- Vessels that are carried, worn or slotted into something are left stock.
+
+Walls
+- Every sealed room has a structure temperature (walls, deck, fittings), stored in the game's
+  solid-temperature stat on the room. It starts at the room's air temperature.
+- Air and structure exchange heat by convection. Structure holds far more heat than air
+  (10 kJ/K per floor tile, an arbitrary figure to tune), so room temperatures change slowly.
+- Walls shared by two rooms conduct between their structures (1 W/m2K).
+- Outer hull radiates to space at an effective emittance of 0.03. Outer side walls count, and so
+  do the deck and overhead of every room (can be turned off).
+- With the defaults an unheated 25-tile room with hull on all sides loses about 275 W:
+  about 3 K in the first hour.
+- Not modelled yet: sunlight, eclipses, windows leaking more than plain wall.
+
+Config: BepInEx\config\com.badmojo.ostranauts.adaspera.cfg. Flow, vessel thermal and walls can
+each be turned off. Adjustable: door capacity, mixing rate, gamma, convection, vessel emissivity,
+hull emittance, interior wall conduction, structure heat capacity.
+
+Removing the mod returns all behaviour to stock. A vessel that was hot or cold at that moment
+keeps that temperature, because the stock game never changes it.
+
+Install: copy GasPhysics.dll to BepInEx\plugins.
+
+## Batteries (0.4.0)
+
+Installed ship batteries (5 kWh and up) have their own temperature, shown as "Temp" in the item info.
+
+- 5% of every kWh charged or discharged becomes heat in the battery (`Batteries.Loss`).
+- Fans pass that heat to the room's air: 150 W/K at one atmosphere, falling with pressure, nothing in vacuum (`FanCooling`). The case also radiates to the room's structure.
+- Above 90 C (`DamageTemp`, 363 K) the battery takes damage; held 30 K over, it is destroyed in `CookTime` seconds (300).
+- Station recharges are not counted. Charge jumps of more than 5% of capacity per second, and time skips over 5 seconds, are also not counted.
+- Battery temperature is not saved: after loading, a battery starts at room temperature.
+
+Simulated outside the game (standard ship battery, 25-tile room): refill from empty peaks at 75 C with the air held at 20 C, 103 C in an uncooled room (which itself reaches 56 C), 195 C in vacuum.
+
+## Tuning window (0.5.0)
+
+Press F8 in game (`Tuning.Key` in the config) to open a window with every number and switch in the config as a slider or toggle, plus a typed-value box and a button back to the standard value. Changes apply immediately and are written to the config file when the window closes. Hover a name for its description.
+
+The Readings section shows the selected crew member's room (air temperature, pressure, structure temperature) and each battery on their ship (temperature, charge, condition).
+
+## Sunlight (0.6.0)
+
+- The sun's direction comes from the ship's real position and heading, turned into the deck plan (heading, then the plan's quarter turns). Everything is in the orbital plane, so only side walls catch the sun; decks and overheads are edge-on.
+- Every outer wall face that looks on open space is tested: it must face the sun, and a ray stepped tile by tile towards the sun must leave the ship (and anything docked) without hitting a wall, floor or fixture.
+- Eclipse: a planet or moon on the line to the sun shades the whole ship; a ship on a body's surface is lit only on the day side. No penumbra.
+- Gain per room = HullEmittance x SolarRatio x 1361 / AU^2 x sunlit projected wall area. Shadows are redone when the sun moves 2 degrees round the ship or the hull or docking changes.
+- `Sun.Enabled`, `Sun.SolarRatio` (absorptance over emittance of the outer surface; 1.0).
+
+Estimated for a 25-tile all-hull room at 20 C (loss 261 W): gain side-on is 859 W at Mercury, 252 W at Venus, 131 W at Earth, 57 W at Mars, 5 W at Jupiter.
+
+## Sun light matches the real sun (0.6.1)
+
+The game's sun lighting always comes from up and to the left of the ship's heading (lights at (-250, 250) in a group turned by minus the heading, set in `CollisionManager.CheckCollisions`). With `Sun.MatchLight` on, that group is turned so the light comes from the sun's real bearing on the deck plan, using the selected crew member's ship, and the lights are switched off while a planet or moon shades the ship. The backdrop art is not changed.
+
+## Hull survey on change only (0.6.2)
+
+The survey of a ship's outer walls and open faces runs when the ship is first seen and then only when the game rebuilds its rooms (`Ship.CreateRooms`), turns its deck plan (`RotateCW`), or docks or undocks it. It no longer reruns on a timer. The tuning window shows how many surveys the current ship has had.
+
+
+## Burst margin (0.7.1)
+
+Found in play: full N2 canisters were damaged. The game damages a vessel when its pressure exceeds the room's by more than its rating + 150 kPa, and stock canisters are full to exactly their rating at 293 K (a full canister is over the limit at 294.8 K, or 294.1 K in a depressurised room). With canister gas now following room temperature, any thermostat-held room (296 to 299 K) destroys full canisters after about 45 minutes. `Thermal.BurstMargin` (1.25) lets vessels go that far over rating before the game's damage applies. Walls and doors are unchanged.
+
+0.7.2: `BurstMargin` default lowered from 1.25 to 1.10 (limit 45,540 kPa; a full stock canister is safe to about 49 C).
+
+## Station fills (0.7.3)
+
+Found in play: a station refill left tanks over their rating, at the edge of the burst margin. Two causes. The station's fill was being treated as compression, heating the gas (a quarter-empty tank refilled gains about 29 K, which is 1.10 x rating). And the game fills to rated pressure at the gas's current temperature, so a tank still cold from being drained is overfilled and goes over as it warms. Now, during `GUIStationRefuel.OnSubmit`, there is no compression heating, and afterwards each vessel the fill touched is brought up to room temperature (at least 293 K) and trimmed to its rated pressure at that temperature. The station still charges for what it calculated, so a cold tank is slightly overcharged.
+
+0.7.4: plugin id changed to `com.badmojo.ostranauts.adaspera` (config file renamed to match). No other change.
+
+## Seeing temperatures (0.7.5)
+
+- The hover tooltip gains a `Temp:` line for tracked batteries and for canisters, bottles and tanks (`GUITooltip.TooltipTextFormat1`). It uses the game's temperature-unit setting.
+- Battery temperature is written to the battery's `StatSolidTemp`, which is what the game's PDA heat overlay reads (it colours each item by the highest of its solid temperature, its gas temperature and its room's air temperature, 293 to 673 K). Tanks already show there through their gas temperature. The stock battery "glow" also reads that value, so a hot battery adds a few extra watts to its room.
