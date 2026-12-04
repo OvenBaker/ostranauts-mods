@@ -125,6 +125,7 @@ A crew member outside the hull is warmed by direct sunlight.
 - **Shade stops it.** Being inside a sealed room, under any deck (including inside a breached derelict), behind the hull or a docked ship, or in a planet's shadow all count as shade. Shade is exactly as the stock game has it.
 - **A suit absorbs about a fifth of the sunlight that falls on it.** Someone outside without a suit absorbs most of it.
 - **A cooled suit carries the heat away, up to 600 W,** and its cooling loop draws extra power from the suit battery to do it: 0.2 W of electricity per watt of heat, on top of the suit's normal 100 W.
+- **How the suit gets rid of it.** The game does not say, so this mod assumes what real suits do: a water loop carries heat to the backpack, where a little water is boiled off into space. The game does not track water, and a few litres would last a whole battery charge, so only the electricity for the loop is counted.
 - **Anything the suit cannot carry away warms the wearer.** The game's usual sweating and heat-illness thresholds then apply.
 - By default this applies to you and your crew only.
 
