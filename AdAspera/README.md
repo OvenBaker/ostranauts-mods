@@ -130,17 +130,28 @@ A crew member outside the hull is warmed by direct sunlight.
 
 Calculated for a suit in continuous direct sun:
 
-| At | Heat absorbed | Suit battery life | Cooled suit keeps up? |
-|---|---|---|---|
-| In shade | 0 W | 8.2 h | yes |
-| OKLG at game start | 81 W | 7.1 h | yes |
-| Earth | 272 W | 5.3 h | yes |
-| Venus | 525 W | 4.0 h | yes, just |
-| Mercury | 1,790 W | 3.7 h | no |
+| At | Heat absorbed | Suit battery life | Cooled suit | Suit with cooling off |
+|---|---|---|---|---|
+| In shade | 0 W | 8.2 h | fine | fine |
+| OKLG at game start | 81 W | 7.1 h | fine | fine |
+| Earth | 272 W | 5.3 h | fine | fine |
+| Venus | 525 W | 4.0 h | fine | fine, just |
+| Mercury | 1,790 W | 3.7 h | overheats | overheats fast |
 
-So for most of the system the cost of working in the sun is battery life, and working on the shaded side of a hull gets it back. Inside roughly 0.67 AU a cooled suit can no longer keep up, and near Mercury you overheat in direct sun: work in shadow or keep sunlit stints short.
+So for almost all of the system the cost of working in the sun is battery life, and working on the shaded side of a hull gets it back. Short EVAs will barely notice.
 
-*New and not yet play tested. In particular, how quickly an uncooled or overloaded suit warms you depends on whether the game's own body-temperature recovery applies in vacuum, which is not confirmed.*
+**Why you can absorb hundreds of watts and stay fine.** The stock game already steadies body temperature in vacuum. Space is treated as 2.7 K at zero pressure, so almost no heat moves between you and your surroundings, and whenever you are warmer than normal the game pulls you back at 15 °C per hour. That recovery is worth about 600 W, so sun heat only gets ahead of it when more than 600 W is left over after the suit's cooling: inside about 0.48 AU with a cooled suit, or inside about 0.67 AU with cooling off.
+
+**Near Mercury** it does get ahead. In direct sun, starting from normal:
+
+| | Overheating | Heat exhaustion | Heat stroke | Organ failure |
+|---|---|---|---|---|
+| Cooled suit | 3 min | 8 min | 17 min | 23 min |
+| Cooling off | 2 min | 4 min | 8 min | 11 min |
+
+Step into shadow and you recover at the game's normal rate.
+
+*The stock behaviour above is from the game's code. The sun heating is new and not yet play tested.*
 
 ## Seeing temperatures
 
