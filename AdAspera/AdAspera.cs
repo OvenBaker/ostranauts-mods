@@ -1080,6 +1080,42 @@ namespace AdAspera
                         .Append(",\"w\":").Append(N(kv.Value.KWh * 3.6e6 / dt)).Append('}');
                 }
             }
+            B.Append(']');
+
+            // Thermostats, heaters and coolers with their panel settings and links, to trace who is listening to whom.
+            B.Append(",\"ctl\":[");
+            {
+                int n = 0;
+                foreach (KeyValuePair<string, Draw> kv in Draws)
+                {
+                    CondOwner co = kv.Value.Co;
+                    if (co == null || co.ship != ship) continue;
+                    CoolerPatch.Reading hv;
+                    bool thermo = co.HasCond("IsAlarmTemp");
+                    if (!thermo && !CoolerPatch.Readings.TryGetValue(co, out hv)) continue;
+                    if (n++ > 0) B.Append(',');
+                    string id = co.strID ?? "";
+                    B.Append("{\"n\":").Append(Q(co.strName)).Append(",\"id\":").Append(Q(id.Length > 8 ? id.Substring(0, 8) : id)).Append(",\"room\":").Append(Q(RoomOf(co)));
+                    if (thermo) B.Append(",\"state\":").Append(Q(co.HasCond("IsBlue") ? "cold" : (co.HasCond("IsRed") ? "warm" : "fine")));
+                    B.Append(",\"on\":").Append(co.HasCond("IsOverrideOn") ? "\"override on\"" : (co.HasCond("IsOverrideOff") ? "\"override off\"" : "\"auto\""));
+                    B.Append(",\"maps\":{");
+                    if (co.mapGUIPropMaps != null)
+                    {
+                        int m = 0;
+                        foreach (KeyValuePair<string, Dictionary<string, string>> map in co.mapGUIPropMaps)
+                        {
+                            if (map.Value == null) continue;
+                            foreach (KeyValuePair<string, string> e in map.Value)
+                            {
+                                if (m++ > 0) B.Append(',');
+                                string v = e.Value ?? "";
+                                B.Append(Q(map.Key + "." + e.Key)).Append(':').Append(Q(v.Length > 40 ? v.Substring(0, 40) : v));
+                            }
+                        }
+                    }
+                    B.Append("}}");
+                }
+            }
             Draws.Clear();
             B.Append(']');
 
