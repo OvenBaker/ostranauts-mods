@@ -1,6 +1,6 @@
 # Ad Aspera Per Ostra
 
-**Realistic gas, heat and sunlight for Ostranauts.** Version 0.8.1, for game version 1.1.0.4.
+**Realistic gas, heat and sunlight for Ostranauts.** Version 0.9.0, for game version 1.1.0.4.
 
 "Per aspera ad astra" turned round: to hardship, through Ostra. Your ship's air, tanks, hull and batteries follow physics, and keeping them alive takes more care.
 
@@ -15,7 +15,7 @@ You need BepInEx 5 (x64) in the Ostranauts game folder.
 - **Steam Workshop:** subscribe to this mod and to "BepInEx Mod Loader", which copies the mod's DLL into BepInEx when the game starts.
 - **By hand:** put `AdAspera.dll` in `Ostranauts\BepInEx\plugins`.
 
-It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Ad Aspera Per Ostra 0.8.1 loaded" and F8 opens the tuning window in game.
+It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Ad Aspera Per Ostra 0.9.0 loaded" and F8 opens the tuning window in game.
 
 To remove it, delete the DLL. See [Saves and compatibility](#saves-and-compatibility).
 
@@ -71,7 +71,7 @@ Every sealed room has a structure (walls, deck, fittings) with its own temperatu
 - A wall shared by two rooms conducts heat between them.
 - An unheated room cools slowly: about 3 °C in the first hour for a 25-tile room.
 
-The game's heaters, coolers and thermostats are unchanged. They act on the air, and the structure follows.
+The game's heaters and thermostats are unchanged. They act on the air, and the structure follows. Coolers are changed: see below.
 
 ### Sunlight
 
@@ -96,6 +96,33 @@ So near Earth the sun roughly halves the heating a lit room needs, at Venus it a
 The game's own sun lighting is also moved to match: light now arrives from the true direction and goes out in a planet's shadow. (The stock game always lights ships from the same side.) The backdrop art is not changed, so a painted sun may not line up with the light.
 
 *Checked by calculation and by reading the game's code. The direction and eclipse behaviour have had little play testing.*
+
+### Coolers
+
+In the stock game a cooler that vents outside makes heat vanish, at a flat 274 W. Here a cooler is a heat pump: the heat it takes from a room, plus the electricity it uses, has to leave by its hot side.
+
+- **Hot side facing outside:** it is a radiator. It can only shed so much, and every watt of sunlight it soaks up is a watt it cannot shed.
+- **Hot side in another room:** the heat, and the electricity, go into that room.
+- **Both sides in the same room:** it cools nothing and warms the room by what it draws.
+- **Power follows the work.** It moves 3 W of heat per watt of electricity, never drawing less than the standard 274 W.
+- **Thin air:** less cooling, as in the stock game.
+
+Calculated for one cooler with its radiator face-on to the sun:
+
+| Radiator | Cooling | Power drawn |
+|---|---|---|
+| In shade | 1,960 W | 653 W |
+| Sun at OKLG's start distance | 1,838 W | 613 W |
+| Sun at Mars | 1,783 W | 594 W |
+| Sun at Earth | 1,551 W | 517 W |
+| Sun at Venus | 1,172 W | 391 W |
+| Sun at Mercury | none | 274 W |
+
+In shade that is about what the stock cooler manages in a 25-tile room, for more than twice the power. In sun it falls away, and near Mercury a sunlit radiator is swamped and does nothing.
+
+So where a cooler is mounted matters, and so does which way the ship faces. A radiator on the sunward side loses capacity; one in the ship's own shadow, or shaded by a station you are docked to, keeps it. You cannot turn a docked ship, so a berth in the sun near Venus is a real problem.
+
+*Calculated, and not yet play tested. The stock cooler's figures are from the game's code and data.*
 
 ### Batteries
 
@@ -166,14 +193,14 @@ A suit's cooling goes off when the suit is switched off or its battery runs flat
 
 - **Hover** over a battery, canister, bottle or tank: the tooltip has a `Temp:` line, in your chosen temperature unit.
 - **PDA heat overlay:** hot batteries and tanks show on the game's own heat overlay.
-- **Tuning window (F8):** shows the air and structure temperature of the room the selected crew member is in, the sun's state, whether that crew member is in sun or shade and what their suit is doing about it, and every battery on the ship.
+- **Tuning window (F8):** shows the air and structure temperature of the room the selected crew member is in, the sun's state, whether that crew member is in sun or shade and what their suit is doing about it, and every battery and cooler on the ship.
 
 ## Tuning window
 
 Press **F8** in game.
 
 - Every number is a slider with a box for typing an exact value. A button beside any changed value restores the standard one.
-- Each part of the mod (Flow, Thermal, Walls, Sun, Crew, Batteries) has its own on/off switch. If something misbehaves, switch parts off one at a time to find it.
+- Each part of the mod (Flow, Thermal, Walls, Sun, Crew, Coolers, Batteries) has its own on/off switch. If something misbehaves, switch parts off one at a time to find it.
 - Hover over a setting's name to read what it does.
 - **Readings** show, for the selected crew member: the room's air temperature, pressure and structure temperature; whether the ship is sunlit and from which direction; how much wall is in sun; and each battery's temperature, charge and condition.
 - Changes apply immediately and are saved when the window is closed.
@@ -237,6 +264,16 @@ This table is generated from the source by `tools/settings_table.py`, so it matc
 | `CoolingPower` | 0.2 | 0 to 1 | Extra electricity the suit's cooling loop draws from the suit battery, in watts per watt of sun heat it carries away. The suit's normal draw is 100 W. |
 | `BodyHeating` | 0.025 | 0 to 0.2 | How fast uncooled sun heat raises body temperature, in kelvin per hour per watt. The game's own recovery pulls body temperature back at 15 K per hour, so about 600 W of uncooled heat is break-even. (The physical figure for a 70 kg body is about 0.015.) |
 
+### [Coolers]
+
+| Setting | Standard | Range | What it does |
+|---|---|---|---|
+| `Enabled` | on | on / off | Coolers work as heat pumps: heat taken from the cold side, plus the electricity used, has to go out of the hot side. A hot side that faces outside is a radiator, which sheds less when the sun is on it. Off = the game's cooler, where heat sent outside simply vanishes. |
+| `Capacity` | 2000 | 0 to 10000 | Most heat a cooler can take out of a room, in watts, at one atmosphere. Less in thin air. |
+| `Efficiency` | 3 | 0.5 to 10 | Watts of heat moved per watt of electricity. The cooler never draws less than the game's standard 274 W; it draws more when the heat it moves needs it. |
+| `RadiatorTemp` | 400 | 300 to 700 | Temperature a cooler's outside radiator runs at, in kelvin. Hotter = it sheds more heat. At 400 K its 2 square metres shed about 2,600 W in shade. |
+| `RadiatorAbsorb` | 0.2 | 0 to 1 | Share of the sunlight falling on a radiator that it absorbs. Every watt absorbed is a watt it can no longer shed. |
+
 ### [Batteries]
 
 | Setting | Standard | Range | What it does |
@@ -261,7 +298,7 @@ This table is generated from the source by `tools/settings_table.py`, so it matc
 - **Adding to a save:** safe. Tanks and rooms start from the temperatures the save already has.
 - **Removing:** safe. Nothing the mod stores is needed by the game. Tanks keep whatever temperature and pressure they had, so check for any that are over their rating before removing it, because the stock game has no burst margin.
 - **Not kept in the save:** room structure temperatures and battery temperatures. After loading, a structure starts at its room's air temperature and a battery at room temperature.
-- **Other mods:** it changes the game's gas exchange between rooms, the pressure-damage check for vessels, station refills, the hover tooltip and the sun light. A mod that changes the same things may conflict.
+- **Other mods:** it changes the game's gas exchange between rooms, the pressure-damage check for vessels, station refills, coolers, crew body temperature, the hover tooltip and the sun light. A mod that changes the same things may conflict.
 
 ## Not modelled yet
 

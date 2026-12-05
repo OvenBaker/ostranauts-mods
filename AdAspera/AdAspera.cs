@@ -34,6 +34,9 @@ namespace AdAspera
     /// 7. Crew outside the hull are warmed by direct sunlight unless something shades them. A
     ///    cooled suit carries the heat away up to a limit, at a cost in suit battery.
     ///
+    /// 8. Coolers are heat pumps. One that vents outside rejects heat through a radiator, so what
+    ///    it can cool depends on the radiator's temperature and on whether the sun is on it.
+    ///
     /// Code only: no new items and nothing extra stored in the save.
     /// </summary>
     [BepInPlugin(Guid, Title, Version)]
@@ -41,7 +44,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.8.1";
+        public const string Version = "0.9.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -52,6 +55,8 @@ namespace AdAspera
         internal static ConfigEntry<float> SolarRatio;
         internal static ConfigEntry<bool> CrewEnabled, CrewOthers, SuitHeat;
         internal static ConfigEntry<float> SuitAbsorb, BodyArea, SuitCooling, CoolingPower, BodyHeating;
+        internal static ConfigEntry<bool> CoolersEnabled;
+        internal static ConfigEntry<float> CoolerCapacity, CoolerEfficiency, RadiatorTemp, RadiatorAbsorb;
         internal static ConfigEntry<bool> BatteriesEnabled;
         internal static ConfigEntry<float> BatteryLoss, BatteryFanCooling, BatterySpecificHeat, BatteryDamageTemp, BatteryCookTime;
 
@@ -130,6 +135,16 @@ namespace AdAspera
                 "Extra electricity the suit's cooling loop draws from the suit battery, in watts per watt of sun heat it carries away. The suit's normal draw is 100 W.");
             BodyHeating = Num("Crew", "BodyHeating", 0.025f, 0f, 0.2f,
                 "How fast uncooled sun heat raises body temperature, in kelvin per hour per watt. The game's own recovery pulls body temperature back at 15 K per hour, so about 600 W of uncooled heat is break-even. (The physical figure for a 70 kg body is about 0.015.)");
+            CoolersEnabled = Flag("Coolers", "Enabled", true,
+                "Coolers work as heat pumps: heat taken from the cold side, plus the electricity used, has to go out of the hot side. A hot side that faces outside is a radiator, which sheds less when the sun is on it. Off = the game's cooler, where heat sent outside simply vanishes.");
+            CoolerCapacity = Num("Coolers", "Capacity", 2000f, 0f, 10000f,
+                "Most heat a cooler can take out of a room, in watts, at one atmosphere. Less in thin air.");
+            CoolerEfficiency = Num("Coolers", "Efficiency", 3f, 0.5f, 10f,
+                "Watts of heat moved per watt of electricity. The cooler never draws less than the game's standard 274 W; it draws more when the heat it moves needs it.");
+            RadiatorTemp = Num("Coolers", "RadiatorTemp", 400f, 300f, 700f,
+                "Temperature a cooler's outside radiator runs at, in kelvin. Hotter = it sheds more heat. At 400 K its 2 square metres shed about 2,600 W in shade.");
+            RadiatorAbsorb = Num("Coolers", "RadiatorAbsorb", 0.2f, 0f, 1f,
+                "Share of the sunlight falling on a radiator that it absorbs. Every watt absorbed is a watt it can no longer shed.");
             BatteriesEnabled = Flag("Batteries", "Enabled", true,
                 "Installed ship batteries warm up as they charge and discharge, and are damaged if they overheat.");
             BatteryLoss = Num("Batteries", "Loss", 0.05f, 0f, 0.3f,
@@ -1149,6 +1164,16 @@ namespace AdAspera
                     + (p.PowerStoredPercent * 100.0).ToString("0") + "%, condition " + (p.co.GetDamageState() * 100.0).ToString("0") + "%");
             }
             if (!any) GUILayout.Label("Batteries: none seen on this ship yet.");
+            for (int i = CoolerPatch.Known.Count - 1; i >= 0; i--)
+            {
+                CondOwner c = CoolerPatch.Known[i];
+                if (c == null) { CoolerPatch.Known.RemoveAt(i); continue; }
+                if (c.ship != crew.ship) continue;
+                CoolerPatch.Reading cr;
+                if (!CoolerPatch.Readings.TryGetValue(c, out cr)) continue;
+                GUILayout.Label("Cooler: " + cr.Note + ", cooling " + cr.Cooling.ToString("0") + " W, shedding " + cr.Shed.ToString("0")
+                    + " W" + (cr.Outside ? ", sun on radiator " + cr.SunLoad.ToString("0") + " W" : "") + ", drawing " + cr.Electric.ToString("0") + " W");
+            }
         }
     }
 
@@ -1593,6 +1618,173 @@ namespace AdAspera
                 return true;
             }
             return false;
+        }
+    }
+
+    /// <summary>
+    /// Coolers (the game's Heater component with both a cold and a hot side). The game cools the
+    /// cold side by a fixed-temperature formula and, when the hot side faces outside, lets the heat
+    /// vanish. Here the heat taken out, plus the electricity used, must leave by the hot side:
+    /// into the room there if it is a sealed room, otherwise through a radiator that radiates at
+    /// RadiatorTemp and loses capacity to any sunlight falling on it. Plain heaters are untouched.
+    /// </summary>
+    [HarmonyPatch(typeof(Heater), "Heat")]
+    internal static class CoolerPatch
+    {
+        internal class Reading
+        {
+            public string Note = "";
+            public double Cooling, Electric, Shed, SunLoad;
+            public bool Outside;
+        }
+
+        internal static readonly ConditionalWeakTable<CondOwner, Reading> Readings = new ConditionalWeakTable<CondOwner, Reading>();
+        internal static readonly List<CondOwner> Known = new List<CondOwner>();
+        private const string Total = "StatGasMolTotal";
+        private const double Sigma = 5.67e-8, RadiatorEmissivity = 0.9, CoolestAir = 250.0;
+
+        private static bool Prefix(double fTimePassed, CondOwner ___coUs, string ___strSubPoint, string ___strAddPoint,
+            string ___strSignalCond, string ___strRemoteID)
+        {
+            if (!Plugin.CoolersEnabled.Value || ___coUs == null || ___coUs.ship == null) return true;
+            if (string.IsNullOrEmpty(___strSubPoint) || string.IsNullOrEmpty(___strAddPoint)
+                || ___strSubPoint == "ignore" || ___strAddPoint == "ignore") return true;         // a heater, not a cooler
+            try
+            {
+                Step(___coUs, fTimePassed, ___strSubPoint, ___strAddPoint, ___strSignalCond, ___strRemoteID);
+                return false;
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogError("Cooler step failed: " + e);
+                return true;
+            }
+        }
+
+        private static void Step(CondOwner co, double dt, string coldPoint, string hotPoint, string signal, string remoteId)
+        {
+            Reading r;
+            if (!Readings.TryGetValue(co, out r))
+            {
+                r = Readings.GetOrCreateValue(co);
+                Known.Add(co);
+            }
+            r.Cooling = r.Electric = r.Shed = r.SunLoad = 0.0;
+            r.Outside = false;
+
+            // On or off, by the game's own rules.
+            bool on = false;
+            if (co.HasCond("IsOverrideOn")) on = true;
+            else if (co.HasCond("IsOverrideOff")) on = false;
+            else if (remoteId == null || remoteId == co.strID) on = signal != null && co.HasCond(signal);
+            else
+            {
+                CondOwner remote = co.ship.GetCOByID(remoteId);
+                on = remote != null && signal != null && remote.HasCond(signal);
+            }
+            if (co.mapInfo != null) co.mapInfo.Remove("Status");
+            if (!on || !(dt > 0.0))
+            {
+                if (co.mapInfo != null) co.mapInfo["Status"] = "Idle";
+                r.Note = "idle";
+                return;
+            }
+
+            Ship ship = co.ship;
+            Vector2 coldAt = co.GetPos(coldPoint), hotAt = co.GetPos(hotPoint);
+            Room cold = ship.GetRoomAtWorldCoords1(coldAt, false);
+            if (cold == null || cold.Void || cold.CO == null || cold.CO.GasContainer == null)
+            {
+                if (co.mapInfo != null) co.mapInfo["Status"] = "Idle";
+                r.Note = "no room on the cold side";
+                return;
+            }
+            GasContainer coldGas = cold.CO.GasContainer;
+            double n, airT = cold.CO.GetCondAmount("StatGasTemp") + coldGas.fDGasTemp, pressure = cold.CO.GetCondAmount("StatGasPressure");
+            coldGas.mapGasMols1.TryGetValue(Total, out n);
+            if (!(n > 1e-6) || !(airT > CoolestAir))
+            {
+                if (co.mapInfo != null) co.mapInfo["Status"] = "Idle";
+                r.Note = !(n > 1e-6) ? "no air on the cold side" : "cold side already very cold";
+                return;
+            }
+            double airCapacity = n * Heat.Cv;
+            double want = Plugin.CoolerCapacity.Value * Math.Min(1.0, pressure / Heat.Atmosphere);
+            want = Math.Min(want, (airT - CoolestAir) * airCapacity / dt);          // never drag the air below the plate
+            double cop = Math.Max(0.1, Plugin.CoolerEfficiency.Value);
+
+            Room hot = ship.GetRoomAtWorldCoords1(hotAt, false);
+            double standardWatts = co.Pwr != null && co.Pwr.jsonPI != null ? co.Pwr.jsonPI.fAmount * 3.6e6 : 0.0;
+            if (hot == cold)
+            {
+                // Both sides in one room: it moves heat in a circle and only adds its own electricity.
+                coldGas.fDGasTemp += standardWatts * dt / airCapacity;
+                r.Electric = standardWatts;
+                r.Note = "both sides in the same room";
+                if (co.mapInfo != null) co.mapInfo["Status"] = "Idle";
+                return;
+            }
+            bool indoors = hot != null && !hot.Void && hot.CO != null && hot.CO.GasContainer != null;
+            double cooling;
+            if (indoors)
+            {
+                // Room to room: the hot room's air has to be there to take the heat.
+                double hotN;
+                hot.CO.GasContainer.mapGasMols1.TryGetValue(Total, out hotN);
+                double hotPressure = hot.CO.GetCondAmount("StatGasPressure");
+                cooling = hotN > 1e-6 ? want * Math.Min(1.0, hotPressure / Heat.Atmosphere) : 0.0;
+                double shed = cooling * (1.0 + 1.0 / cop);
+                if (cooling > 0.0) hot.CO.GasContainer.fDGasTemp += shed * dt / (hotN * Heat.Cv);
+                r.Shed = shed;
+                r.Note = "venting into the next room";
+            }
+            else
+            {
+                // Outside: a radiator. What it sheds, less the sunlight it soaks up, is all it can pass on.
+                r.Outside = true;
+                double area = co.GetCondAmount("StatHeatArea");
+                if (!(area > 0.0)) area = 2.0;
+                double tr = Plugin.RadiatorTemp.Value;
+                double emit = RadiatorEmissivity * Sigma * area * tr * tr * tr * tr;
+                double sunLoad = 0.0;
+                string note = "radiator in shade";
+                if (Plugin.SunEnabled.Value)
+                {
+                    double wx, wy, dist;
+                    string shade;
+                    if (Sun.Direction(ship, out wx, out wy, out dist, out shade))
+                    {
+                        if (shade != null) note = "radiator in the shadow of " + shade;
+                        else
+                        {
+                            double nx = hotAt.x - coldAt.x, ny = hotAt.y - coldAt.y;
+                            double len = Math.Sqrt(nx * nx + ny * ny);
+                            double facing = len > 1e-6 ? (nx * wx + ny * wy) / len : 0.0;
+                            if (facing > 0.01 && Sun.Exposed(ship, new Vector3(hotAt.x, hotAt.y, 0f), wx, wy))
+                            {
+                                sunLoad = Plugin.RadiatorAbsorb.Value * Sun.FluxAtOneAU / (dist * dist) * area * facing;
+                                note = "radiator in sun";
+                            }
+                        }
+                    }
+                }
+                double net = Math.Max(0.0, emit - sunLoad);
+                cooling = Math.Min(want, net * cop / (cop + 1.0));
+                r.Shed = cooling * (1.0 + 1.0 / cop);
+                r.SunLoad = sunLoad;
+                r.Note = net <= 0.0 ? "radiator swamped by the sun" : note;
+            }
+
+            if (cooling > 0.0) coldGas.fDGasTemp -= cooling * dt / airCapacity;
+            r.Cooling = cooling;
+
+            // Electricity: the game already charges the standard draw; add what the work needs beyond it.
+            double standard = standardWatts;
+            double needed = cooling / cop;
+            r.Electric = Math.Max(standard, needed);
+            if (needed > standard && co.Pwr != null) co.Pwr.UserPowerExt((needed - standard) * dt / 3.6e6);
+
+            if (co.mapInfo != null) co.mapInfo["Status"] = cooling > 0.0 ? "Cooling" : "Idle";
         }
     }
 }

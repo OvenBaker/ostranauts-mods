@@ -1,4 +1,4 @@
-# Ad Aspera Per Ostra: Realistic Gas, Heat and Sunlight (Ostranauts mod) — v0.8.1
+# Ad Aspera Per Ostra: Realistic Gas, Heat and Sunlight (Ostranauts mod) — v0.9.0
 
 Formerly "Gas Physics". Plugin `AdAspera.dll`, id `com.badmojo.ostranauts.adaspera`, config `BepInEx\config\com.badmojo.ostranauts.adaspera.cfg`. 0.7.0 is 0.6.2 renamed; nothing else changed.
 
@@ -112,3 +112,13 @@ Consequence: sun heat only wins when more than 15 / `BodyHeating` = 600 W is lef
 From normal in vacuum, cooling off: shade 12 K/h (Overheating 4 min, Heat Exhaustion 9, Heat Stroke 21, Organ Failure 28); Earth-distance sun 18.8 K/h (2, 6, 13, 18); Venus 25.1 K/h (2, 4, 10, 13); Mercury 56.8 K/h (1, 2, 4, 6).
 
 Assumed cooling mechanism: a sublimator, as on real suits (about 600 W, roughly half a kilogram of water an hour). Water is not modelled by the game and a 4 litre bladder would outlast the battery, so only pump and fan power is charged (`CoolingPower`). Capacity is the same in sun and shade. A heat pump with a hot radiator was the alternative: no consumable, but 0.5 W or more of electricity per watt and less capacity in sunlight.
+
+## Coolers as heat pumps (0.9.0)
+
+Prefix on `Heater.Heat`, taking over only when the component has both a cold (`strSubPoint`) and a hot (`strAddPoint`) point, which is the cooler; plain heaters run the stock code. Stock cooler: 0.9 sigma A (600^4 - T_hot_side^4) with A = 2 m2, about 13.2 kW, applied to each side divided by that side's room volume (about 2 kW out of a 25-tile room); the two sides are not balanced, a vacuum hot side has effectively infinite volume so the heat vanishes, and the draw is a flat 274 W.
+
+New: on/off by the stock rules. Cooling wanted = `Capacity` x min(1, pressure/101.3), never taking the air below 250 K. Hot side in a sealed room: cooling x (1 + 1/`Efficiency`) goes into that room's air, scaled by its pressure. Hot side outside: radiator emits 0.9 sigma A `RadiatorTemp`^4 (2,613 W at 400 K), less `RadiatorAbsorb` x flux x A x cos(angle) when the hot point faces the sun, is not eclipsed and its ray clears the hull; cooling = min(wanted, net x COP/(COP+1)). Both points in one room: no cooling, the standard draw is added to the room as heat. Electricity: the stock draw stays, and the excess of cooling/`Efficiency` over it is taken with `Powered.UserPowerExt`.
+
+Calculated per cooler, radiator face-on to the sun: shade 1,960 W for 653 W; OKLG start 1,838 W; Mars 1,783 W; Earth 1,551 W; Venus 1,172 W; Mercury 0 W.
+
+Agreed for a later version: separate cooling plates from radiator fins.

@@ -7,10 +7,10 @@ A working list, not a promise. The test for each: does it follow from physics th
 ## First tier: closes a gap in what is already there
 
 ### 1. Equipment heat from electricity
-Every powered device turns the power it draws into heat in its room, replacing the stock fixed-temperature glows. The game already records real wattage for everything (nav station 2 kW, radar 7 kW, big scrubber 4 kW). Hull loss is only a few hundred watts per room, so a working ship would need active cooling, as real spacecraft do. Checked: power draw goes through one function. Batteries already work this way.
+Every powered device turns the power it draws into heat in its room, replacing the stock fixed-temperature glows. (Batteries and coolers already do.) The game already records real wattage for everything (nav station 2 kW, radar 7 kW, big scrubber 4 kW). Hull loss is only a few hundred watts per room, so a working ship would need active cooling, as real spacecraft do. Checked: power draw goes through one function. Batteries already work this way.
 
-### 2. Coolers as heat pumps with a radiator
-Today a cooler venting to vacuum makes heat vanish. Give it a radiator: what it can reject depends on the radiator's temperature and on whether it is in sun or shade, and moving heat costs electricity. This is what makes idea 1 playable, and it makes ship heading matter: point the radiator away from the sun. Checked: the stock cooler moves heat from one side to the other. Unchecked: how it decides which side is which.
+### 2. Separate cooling plates from radiator fins
+Coolers are heat pumps with a radiator as of 0.9.0: one unit holds both the cold plate and the radiator, so it has to sit in an outer wall. Splitting them would let a plate cool a room deep in the ship while its fins sit wherever there is shade, and would let fins be sized, added and damaged separately. This needs new parts, so it is the first idea that is not code only.
 
 ### 3. Hull in an atmosphere or on the ground
 The hull currently always radiates to deep space. A ship in an atmosphere should trade heat with the air outside, and a ground station's deck sits on rock, not vacuum. There are 20 ground stations (Mars, Luna, Ceres, Europa, Ganymede, Deimos, 1036 Ganymed), so OKLG itself is affected. Checked: the game gives the outside a temperature and pressure taken from the local atmosphere. Unchecked: where atmosphere temperatures are defined.
