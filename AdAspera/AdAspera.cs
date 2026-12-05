@@ -44,7 +44,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.9.3";
+        public const string Version = "0.9.4";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -1276,7 +1276,7 @@ namespace AdAspera
             // Eclipse: a planet or moon between the ship and the sun, or the night side of one we sit on.
             foreach (BodyOrbit bo in system.aBOs.Values)
             {
-                if (bo == null || bo == sol || bo.IsPlaceholder() || bo.IsAsteroidField || !(bo.fRadiusKM > 1.0)) continue;
+                if (bo == null || bo == sol || bo.IsPlaceholder() || bo.IsAsteroidField || !(bo.fRadiusKM > 2.0)) continue;   // stations are bodies of 1 km or less
                 double bx = bo.dXReal - px, by = bo.dYReal - py;
                 double radius = bo.fRadius;
                 if (bx * bx + by * by <= radius * radius * 1.0002)
@@ -1337,20 +1337,25 @@ namespace AdAspera
         /// gives how high the sun is (1 = overhead, 0 = on the horizon, negative = night) and the
         /// body's name. The upper hull is taken to face straight up, away from the body's centre.
         /// </summary>
+        const double SurfaceKM = 10.0;
+
         public static bool Grounded(Ship ship, out double sunHeight, out string body)
         {
             sunHeight = 0.0;
             body = null;
             if (ship == null || ship.objSS == null) return false;
-            bool onGround = ship.IsGroundStation();
-            if (!onGround)
+            // The game's own "ground station" class is unreliable: OKLG, Europa and parts of Ganymede sit on
+            // the surface with no class at all. So a ship counts as landed when it is, or is docked to, a
+            // station that rests within a few km of a body's surface.
+            Ship station = ship.objSS.bIsBO || ship.IsGroundStation() ? ship : null;
+            if (station == null)
             {
                 IReadOnlyList<Ship> docked = ship.GetAllDockedShips();
                 if (docked != null)
                     for (int i = 0; i < docked.Count; i++)
-                        if (docked[i] != null && docked[i].IsGroundStation()) { onGround = true; break; }
+                        if (docked[i] != null && docked[i].objSS != null && (docked[i].objSS.bIsBO || docked[i].IsGroundStation())) { station = docked[i]; break; }
             }
-            if (!onGround) return false;
+            if (station == null) return false;
             StarSystem system = CrewSim.system;
             BodyOrbit sol;
             if (system == null || system.aBOs == null || !system.aBOs.TryGetValue("Sol", out sol) || sol == null) return false;
@@ -1359,12 +1364,12 @@ namespace AdAspera
             double nearest = double.MaxValue;
             foreach (BodyOrbit bo in system.aBOs.Values)
             {
-                if (bo == null || bo == sol || bo.IsPlaceholder() || bo.IsAsteroidField || !(bo.fRadiusKM > 1.0)) continue;
+                if (bo == null || bo == sol || bo.IsPlaceholder() || bo.IsAsteroidField || !(bo.fRadiusKM > 2.0)) continue;   // stations are bodies of 1 km or less
                 double dx = px - bo.dXReal, dy = py - bo.dYReal;
                 double gap = Math.Sqrt(dx * dx + dy * dy) - bo.fRadius;      // distance above its surface
                 if (gap < nearest) { nearest = gap; under = bo; }
             }
-            if (under == null) return false;
+            if (under == null || nearest * 149597872.0 > SurfaceKM) return false;      // an orbiting station
             double ux = px - under.dXReal, uy = py - under.dYReal;
             double ul = Math.Sqrt(ux * ux + uy * uy);
             double sx = sol.dXReal - px, sy = sol.dYReal - py;
@@ -1372,6 +1377,12 @@ namespace AdAspera
             if (!(ul > 0.0) || !(sl > 0.0)) return false;
             sunHeight = (ux * sx + uy * sy) / (ul * sl);
             body = under.strName;
+            string scene = station.strParallax;
+            if (scene != null && (scene.IndexOf("Sub", StringComparison.OrdinalIgnoreCase) >= 0 || scene.IndexOf("Underwater", StringComparison.OrdinalIgnoreCase) >= 0))
+            {
+                sunHeight = -1.0;                       // docks below the surface never see the sun
+                body = under.strName + " (under cover)";
+            }
             return true;
         }
 

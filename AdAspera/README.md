@@ -1,6 +1,6 @@
 # Ad Aspera Per Ostra
 
-**Realistic gas, heat and sunlight for Ostranauts.** Version 0.9.3, for game version 1.1.0.4.
+**Realistic gas, heat and sunlight for Ostranauts.** Version 0.9.4, for game version 1.1.0.4.
 
 "Per aspera ad astra" turned round: to hardship, through Ostra. Your ship's air, tanks, hull and batteries follow physics, and keeping them alive takes more care.
 
@@ -15,7 +15,7 @@ You need BepInEx 5 (x64) in the Ostranauts game folder.
 - **Steam Workshop:** subscribe to this mod and to "BepInEx Mod Loader", which copies the mod's DLL into BepInEx when the game starts.
 - **By hand:** put `AdAspera.dll` in `Ostranauts\BepInEx\plugins`.
 
-It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Ad Aspera Per Ostra 0.9.3 loaded" and F8 opens the tuning window in game.
+It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Ad Aspera Per Ostra 0.9.4 loaded" and F8 opens the tuning window in game.
 
 To remove it, delete the DLL. See [Saves and compatibility](#saves-and-compatibility).
 
@@ -93,7 +93,7 @@ Calculated for a 25-tile room with one side in full sun, losing 260 W at 20 °C:
 
 So near Earth the sun roughly halves the heating a lit room needs, at Venus it about cancels it, and near Mercury you need cooling.
 
-**On the ground.** At a ground station such as OKLG, and in any ship docked to one, the upper hull faces the sky. By day the sun falls on the whole upper hull, more strongly the higher it is, and the walls get none. At night, when the body you are sitting on is between you and the sun, there is no sunlight at all. OKLG's asteroid turns once in about ten hours, so that is the length of its day. Cooler radiators are taken to be on the upper hull, in the open all day. The underside still loses heat as before: ships stand on legs.
+**On the ground.** At a ground station such as OKLG, and in any ship docked to one, the upper hull faces the sky. By day the sun falls on the whole upper hull, more strongly the higher it is, and the walls get none. At night, when the body you are sitting on is between you and the sun, there is no sunlight at all. OKLG's asteroid turns once in about ten hours, so that is the length of its day. Cooler radiators are taken to be on the upper hull, in the open all day. The underside still loses heat as before: ships stand on legs. This applies at every station that rests on a surface: Luna, Mars, Deimos, Ceres, 1036 Ganymed (OKLG), Ganymede and Europa. Docks below the surface (Heifei District on Mars, Lemuria Terminal on Europa) never see the sun. Stations in orbit, and the Venus cloud cities, use the normal flying model.
 
 For a 185-tile room at OKLG's start distance, that is about 360 W with the sun overhead, about 180 W with it 30 degrees up, and none at night.
 
