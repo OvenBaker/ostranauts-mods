@@ -44,7 +44,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.9.1";
+        public const string Version = "0.9.2";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -55,7 +55,8 @@ namespace AdAspera
         internal static ConfigEntry<float> SolarRatio;
         internal static ConfigEntry<bool> CrewEnabled, CrewOthers, SuitHeat;
         internal static ConfigEntry<float> SuitAbsorb, BodyArea, SuitCooling, CoolingPower, BodyHeating;
-        internal static ConfigEntry<bool> CoolersEnabled;
+        internal static ConfigEntry<bool> CoolersEnabled, HeatersEnabled;
+        internal static ConfigEntry<float> HeaterOutput;
         internal static ConfigEntry<float> CoolerCapacity, CoolerEfficiency, RadiatorTemp, RadiatorAbsorb;
         internal static ConfigEntry<bool> BatteriesEnabled;
         internal static ConfigEntry<float> BatteryLoss, BatteryFanCooling, BatterySpecificHeat, BatteryDamageTemp, BatteryCookTime;
@@ -135,6 +136,10 @@ namespace AdAspera
                 "Extra electricity the suit's cooling loop draws from the suit battery, in watts per watt of sun heat it carries away. The suit's normal draw is 100 W.");
             BodyHeating = Num("Crew", "BodyHeating", 0.025f, 0f, 0.2f,
                 "How fast uncooled sun heat raises body temperature, in kelvin per hour per watt. The game's own recovery pulls body temperature back at 15 K per hour, so about 600 W of uncooled heat is break-even. (The physical figure for a 70 kg body is about 0.015.)");
+            HeatersEnabled = Flag("Heaters", "Enabled", true,
+                "A heater gives out the heat of the electricity it draws (3,960 W for the standard heater), the same in any size of room. Off = the game's heater, which is several times stronger in a small room and weaker in a large one.");
+            HeaterOutput = Num("Heaters", "Output", 1f, 0.1f, 5f,
+                "Heat a heater gives out, as a multiple of the electricity it draws. 1 = a plain electric heater.");
             CoolersEnabled = Flag("Coolers", "Enabled", true,
                 "Coolers work as heat pumps: heat taken from the cold side, plus the electricity used, has to go out of the hot side. A hot side that faces outside is a radiator, which sheds less when the sun is on it. Off = the game's cooler, where heat sent outside simply vanishes.");
             CoolerCapacity = Num("Coolers", "PlateCapacity", 1000f, 0f, 10000f,
@@ -1171,6 +1176,11 @@ namespace AdAspera
                 if (c.ship != crew.ship) continue;
                 CoolerPatch.Reading cr;
                 if (!CoolerPatch.Readings.TryGetValue(c, out cr)) continue;
+                if (cr.IsHeater)
+                {
+                    GUILayout.Label("Heater: " + cr.Note + ", giving " + cr.Shed.ToString("0") + " W of heat for " + cr.Electric.ToString("0") + " W");
+                    continue;
+                }
                 GUILayout.Label("Cooler: " + cr.Note + ", cooling " + cr.Cooling.ToString("0") + " W, shedding " + cr.Shed.ToString("0")
                     + " W" + (cr.Outside ? ", sun on radiator " + cr.SunLoad.ToString("0") + " W" : "") + ", hot side " + cr.HotTemp.ToString("0") + " K, drawing " + cr.Electric.ToString("0") + " W");
             }
@@ -1635,7 +1645,7 @@ namespace AdAspera
         {
             public string Note = "";
             public double Cooling, Electric, Shed, SunLoad, HotTemp;
-            public bool Outside;
+            public bool Outside, IsHeater;
         }
 
         internal static readonly ConditionalWeakTable<CondOwner, Reading> Readings = new ConditionalWeakTable<CondOwner, Reading>();
@@ -1659,12 +1669,20 @@ namespace AdAspera
         private static bool Prefix(double fTimePassed, CondOwner ___coUs, string ___strSubPoint, string ___strAddPoint,
             string ___strSignalCond, string ___strRemoteID)
         {
-            if (!Plugin.CoolersEnabled.Value || ___coUs == null || ___coUs.ship == null) return true;
-            if (string.IsNullOrEmpty(___strSubPoint) || string.IsNullOrEmpty(___strAddPoint)
-                || ___strSubPoint == "ignore" || ___strAddPoint == "ignore") return true;         // a heater, not a cooler
+            if (___coUs == null || ___coUs.ship == null) return true;
+            bool twoSided = !string.IsNullOrEmpty(___strSubPoint) && !string.IsNullOrEmpty(___strAddPoint)
+                && ___strSubPoint != "ignore" && ___strAddPoint != "ignore";
             try
             {
-                Step(___coUs, fTimePassed, ___strSubPoint, ___strAddPoint, ___strSignalCond, ___strRemoteID);
+                if (twoSided)
+                {
+                    if (!Plugin.CoolersEnabled.Value) return true;
+                    Step(___coUs, fTimePassed, ___strSubPoint, ___strAddPoint, ___strSignalCond, ___strRemoteID);
+                    return false;
+                }
+                // One-sided: only the heater itself. Other things that give off heat this way are left to the game.
+                if (!Plugin.HeatersEnabled.Value || !___coUs.HasCond("IsHeater")) return true;
+                HeaterStep(___coUs, fTimePassed, ___strAddPoint, ___strSignalCond, ___strRemoteID);
                 return false;
             }
             catch (Exception e)
@@ -1672,6 +1690,66 @@ namespace AdAspera
                 Plugin.Log.LogError("Cooler step failed: " + e);
                 return true;
             }
+        }
+
+        private static bool IsOn(CondOwner co, string signal, string remoteId)
+        {
+            if (co.HasCond("IsOverrideOn")) return true;
+            if (co.HasCond("IsOverrideOff")) return false;
+            if (remoteId == null || remoteId == co.strID) return signal != null && co.HasCond(signal);
+            CondOwner remote = co.ship.GetCOByID(remoteId);
+            return remote != null && signal != null && remote.HasCond(signal);
+        }
+
+        /// <summary>
+        /// A plain electric heater: the electricity it draws comes out as heat in its room, whatever
+        /// the room's size. With no air to warm, the heat goes into the room's structure.
+        /// </summary>
+        private static void HeaterStep(CondOwner co, double dt, string point, string signal, string remoteId)
+        {
+            Reading r;
+            if (!Readings.TryGetValue(co, out r))
+            {
+                r = Readings.GetOrCreateValue(co);
+                Known.Add(co);
+            }
+            r.IsHeater = true;
+            r.Cooling = r.Electric = r.Shed = r.SunLoad = r.HotTemp = 0.0;
+            if (co.mapInfo != null) co.mapInfo.Remove("Status");
+            if (!IsOn(co, signal, remoteId) || !(dt > 0.0))
+            {
+                if (co.mapInfo != null) co.mapInfo["Status"] = "Idle";
+                r.Note = "idle";
+                return;
+            }
+            Vector2 at = !string.IsNullOrEmpty(point) && point != "ignore" ? co.GetPos(point) : (Vector2)co.tf.position;
+            Room room = co.ship.GetRoomAtWorldCoords1(at, false);
+            if (room == null || room.Void) room = co.ship.GetRoomAtWorldCoords1(co.tf.position, false);
+            double electric = co.Pwr != null && co.Pwr.jsonPI != null ? co.Pwr.jsonPI.fAmount * 3.6e6 : 0.0;       // watts
+            double heat = electric * Plugin.HeaterOutput.Value;
+            r.Electric = electric;
+            if (co.mapInfo != null) co.mapInfo["Status"] = "Heating";
+            if (room == null || room.Void || room.CO == null || room.CO.GasContainer == null || !(heat > 0.0))
+            {
+                r.Note = "no room to heat";
+                return;
+            }
+            double n;
+            room.CO.GasContainer.mapGasMols1.TryGetValue(Total, out n);
+            double pressure = room.CO.GetCondAmount("StatGasPressure");
+            if (n > 1e-6 && pressure > 1.0)
+            {
+                room.CO.GasContainer.fDGasTemp += heat * dt / (n * Heat.Cv);
+                r.Note = "heating the air";
+            }
+            else if (Plugin.WallsEnabled.Value)
+            {
+                double capacity = RoomThermal.StructureCapacity(room, co.ship);
+                room.CO.SetCondAmount(RoomThermal.StructureStat, RoomThermal.StructureTemp(room.CO) + heat * dt / capacity);
+                r.Note = "no air: heating the walls";
+            }
+            else r.Note = "no air to heat";
+            r.Shed = heat;
         }
 
         private static void Step(CondOwner co, double dt, string coldPoint, string hotPoint, string signal, string remoteId)
@@ -1685,16 +1763,7 @@ namespace AdAspera
             r.Cooling = r.Electric = r.Shed = r.SunLoad = r.HotTemp = 0.0;
             r.Outside = false;
 
-            // On or off, by the game's own rules.
-            bool on = false;
-            if (co.HasCond("IsOverrideOn")) on = true;
-            else if (co.HasCond("IsOverrideOff")) on = false;
-            else if (remoteId == null || remoteId == co.strID) on = signal != null && co.HasCond(signal);
-            else
-            {
-                CondOwner remote = co.ship.GetCOByID(remoteId);
-                on = remote != null && signal != null && remote.HasCond(signal);
-            }
+            bool on = IsOn(co, signal, remoteId);
             if (co.mapInfo != null) co.mapInfo.Remove("Status");
             if (!on || !(dt > 0.0))
             {

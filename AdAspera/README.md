@@ -1,6 +1,6 @@
 # Ad Aspera Per Ostra
 
-**Realistic gas, heat and sunlight for Ostranauts.** Version 0.9.1, for game version 1.1.0.4.
+**Realistic gas, heat and sunlight for Ostranauts.** Version 0.9.2, for game version 1.1.0.4.
 
 "Per aspera ad astra" turned round: to hardship, through Ostra. Your ship's air, tanks, hull and batteries follow physics, and keeping them alive takes more care.
 
@@ -15,7 +15,7 @@ You need BepInEx 5 (x64) in the Ostranauts game folder.
 - **Steam Workshop:** subscribe to this mod and to "BepInEx Mod Loader", which copies the mod's DLL into BepInEx when the game starts.
 - **By hand:** put `AdAspera.dll` in `Ostranauts\BepInEx\plugins`.
 
-It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Ad Aspera Per Ostra 0.9.1 loaded" and F8 opens the tuning window in game.
+It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Ad Aspera Per Ostra 0.9.2 loaded" and F8 opens the tuning window in game.
 
 To remove it, delete the DLL. See [Saves and compatibility](#saves-and-compatibility).
 
@@ -71,7 +71,7 @@ Every sealed room has a structure (walls, deck, fittings) with its own temperatu
 - A wall shared by two rooms conducts heat between them.
 - An unheated room cools slowly: about 3 °C in the first hour for a 25-tile room.
 
-The game's heaters and thermostats are unchanged. They act on the air, and the structure follows. Coolers are changed: see below.
+The game's thermostats are unchanged. Heaters and coolers act on the air, and the structure follows; both are changed, see below.
 
 ### Sunlight
 
@@ -96,6 +96,18 @@ So near Earth the sun roughly halves the heating a lit room needs, at Venus it a
 The game's own sun lighting is also moved to match: light now arrives from the true direction and goes out in a planet's shadow. (The stock game always lights ships from the same side.) The backdrop art is not changed, so a painted sun may not line up with the light.
 
 *Checked by calculation and by reading the game's code. The direction and eclipse behaviour have had little play testing.*
+
+### Heaters
+
+The stock heater draws a flat 3,960 W, but the heat it gives out is divided by the room's volume: about 21,000 W in a 25-tile cabin, 2,800 W in a 185-tile hold, 1,300 W in a 400-tile one. Here it is a plain electric heater: **3,960 W of heat for 3,960 W of electricity, in any room.**
+
+- Small rooms warm more slowly than before; large rooms warm faster.
+- With the structure soaking up heat as well, a 25-tile room gains about a degree every minute and a half, and a 185-tile room about a degree every eleven minutes.
+- In a room with no air, the heat goes into the walls.
+
+Other things that give off heat in the stock game (scrubbers, the RTG, reactor parts) still use the stock rule.
+
+*Calculated, and not yet play tested.*
 
 ### Coolers
 
@@ -195,14 +207,14 @@ A suit's cooling goes off when the suit is switched off or its battery runs flat
 
 - **Hover** over a battery, canister, bottle or tank: the tooltip has a `Temp:` line, in your chosen temperature unit.
 - **PDA heat overlay:** hot batteries and tanks show on the game's own heat overlay.
-- **Tuning window (F8):** shows the air and structure temperature of the room the selected crew member is in, the sun's state, whether that crew member is in sun or shade and what their suit is doing about it, and every battery and cooler on the ship.
+- **Tuning window (F8):** shows the air and structure temperature of the room the selected crew member is in, the sun's state, whether that crew member is in sun or shade and what their suit is doing about it, and every battery, heater and cooler on the ship.
 
 ## Tuning window
 
 Press **F8** in game.
 
 - Every number is a slider with a box for typing an exact value. A button beside any changed value restores the standard one.
-- Each part of the mod (Flow, Thermal, Walls, Sun, Crew, Coolers, Batteries) has its own on/off switch. If something misbehaves, switch parts off one at a time to find it.
+- Each part of the mod (Flow, Thermal, Walls, Sun, Crew, Heaters, Coolers, Batteries) has its own on/off switch. If something misbehaves, switch parts off one at a time to find it.
 - Hover over a setting's name to read what it does.
 - **Readings** show, for the selected crew member: the room's air temperature, pressure and structure temperature; whether the ship is sunlit and from which direction; how much wall is in sun; and each battery's temperature, charge and condition.
 - Changes apply immediately and are saved when the window is closed.
@@ -266,6 +278,13 @@ This table is generated from the source by `tools/settings_table.py`, so it matc
 | `CoolingPower` | 0.2 | 0 to 1 | Extra electricity the suit's cooling loop draws from the suit battery, in watts per watt of sun heat it carries away. The suit's normal draw is 100 W. |
 | `BodyHeating` | 0.025 | 0 to 0.2 | How fast uncooled sun heat raises body temperature, in kelvin per hour per watt. The game's own recovery pulls body temperature back at 15 K per hour, so about 600 W of uncooled heat is break-even. (The physical figure for a 70 kg body is about 0.015.) |
 
+### [Heaters]
+
+| Setting | Standard | Range | What it does |
+|---|---|---|---|
+| `Enabled` | on | on / off | A heater gives out the heat of the electricity it draws (3,960 W for the standard heater), the same in any size of room. Off = the game's heater, which is several times stronger in a small room and weaker in a large one. |
+| `Output` | 1 | 0.1 to 5 | Heat a heater gives out, as a multiple of the electricity it draws. 1 = a plain electric heater. |
+
 ### [Coolers]
 
 | Setting | Standard | Range | What it does |
@@ -300,7 +319,7 @@ This table is generated from the source by `tools/settings_table.py`, so it matc
 - **Adding to a save:** safe. Tanks and rooms start from the temperatures the save already has.
 - **Removing:** safe. Nothing the mod stores is needed by the game. Tanks keep whatever temperature and pressure they had, so check for any that are over their rating before removing it, because the stock game has no burst margin.
 - **Not kept in the save:** room structure temperatures and battery temperatures. After loading, a structure starts at its room's air temperature and a battery at room temperature.
-- **Other mods:** it changes the game's gas exchange between rooms, the pressure-damage check for vessels, station refills, coolers, crew body temperature, the hover tooltip and the sun light. A mod that changes the same things may conflict.
+- **Other mods:** it changes the game's gas exchange between rooms, the pressure-damage check for vessels, station refills, heaters, coolers, crew body temperature, the hover tooltip and the sun light. A mod that changes the same things may conflict.
 
 ## Not modelled yet
 
