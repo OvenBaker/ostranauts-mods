@@ -44,7 +44,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.9.0";
+        public const string Version = "0.9.1";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -137,14 +137,14 @@ namespace AdAspera
                 "How fast uncooled sun heat raises body temperature, in kelvin per hour per watt. The game's own recovery pulls body temperature back at 15 K per hour, so about 600 W of uncooled heat is break-even. (The physical figure for a 70 kg body is about 0.015.)");
             CoolersEnabled = Flag("Coolers", "Enabled", true,
                 "Coolers work as heat pumps: heat taken from the cold side, plus the electricity used, has to go out of the hot side. A hot side that faces outside is a radiator, which sheds less when the sun is on it. Off = the game's cooler, where heat sent outside simply vanishes.");
-            CoolerCapacity = Num("Coolers", "Capacity", 2000f, 0f, 10000f,
-                "Most heat a cooler can take out of a room, in watts, at one atmosphere. Less in thin air.");
-            CoolerEfficiency = Num("Coolers", "Efficiency", 3f, 0.5f, 10f,
-                "Watts of heat moved per watt of electricity. The cooler never draws less than the game's standard 274 W; it draws more when the heat it moves needs it.");
-            RadiatorTemp = Num("Coolers", "RadiatorTemp", 400f, 300f, 700f,
-                "Temperature a cooler's outside radiator runs at, in kelvin. Hotter = it sheds more heat. At 400 K its 2 square metres shed about 2,600 W in shade.");
+            CoolerCapacity = Num("Coolers", "PlateCapacity", 1000f, 0f, 10000f,
+                "Heat a cooler's cold plate takes out of a room, in watts, at one atmosphere. It is the same in any size of room. Less in thin air.");
+            CoolerEfficiency = Num("Coolers", "IdealShare", 0.5f, 0.1f, 1f,
+                "How close the cooler comes to a perfect heat pump, 0 to 1. Power drawn = heat moved x (hot side temperature - cold plate temperature) / cold plate temperature / this. So the hotter the radiator has to run, the more power it takes. The cooler never draws less than the game's standard 274 W.");
+            RadiatorTemp = Num("Coolers", "RadiatorMaxTemp", 450f, 300f, 700f,
+                "Hottest a cooler's outside radiator can run, in kelvin. The radiator runs only as hot as it needs to shed the load; if even this is not enough, the cooler moves less heat.");
             RadiatorAbsorb = Num("Coolers", "RadiatorAbsorb", 0.2f, 0f, 1f,
-                "Share of the sunlight falling on a radiator that it absorbs. Every watt absorbed is a watt it can no longer shed.");
+                "Share of the sunlight falling on a radiator that it absorbs. The radiator has to run hotter to shed it, which costs power, until it reaches RadiatorMaxTemp.");
             BatteriesEnabled = Flag("Batteries", "Enabled", true,
                 "Installed ship batteries warm up as they charge and discharge, and are damaged if they overheat.");
             BatteryLoss = Num("Batteries", "Loss", 0.05f, 0f, 0.3f,
@@ -1172,7 +1172,7 @@ namespace AdAspera
                 CoolerPatch.Reading cr;
                 if (!CoolerPatch.Readings.TryGetValue(c, out cr)) continue;
                 GUILayout.Label("Cooler: " + cr.Note + ", cooling " + cr.Cooling.ToString("0") + " W, shedding " + cr.Shed.ToString("0")
-                    + " W" + (cr.Outside ? ", sun on radiator " + cr.SunLoad.ToString("0") + " W" : "") + ", drawing " + cr.Electric.ToString("0") + " W");
+                    + " W" + (cr.Outside ? ", sun on radiator " + cr.SunLoad.ToString("0") + " W" : "") + ", hot side " + cr.HotTemp.ToString("0") + " K, drawing " + cr.Electric.ToString("0") + " W");
             }
         }
     }
@@ -1634,7 +1634,7 @@ namespace AdAspera
         internal class Reading
         {
             public string Note = "";
-            public double Cooling, Electric, Shed, SunLoad;
+            public double Cooling, Electric, Shed, SunLoad, HotTemp;
             public bool Outside;
         }
 
@@ -1642,6 +1642,19 @@ namespace AdAspera
         internal static readonly List<CondOwner> Known = new List<CondOwner>();
         private const string Total = "StatGasMolTotal";
         private const double Sigma = 5.67e-8, RadiatorEmissivity = 0.9, CoolestAir = 250.0;
+        private const double PlateDrop = 10.0, MinLift = 20.0;
+
+        /// <summary>Heat moved per unit of electricity: a share of the ideal, which falls as the lift grows.</summary>
+        private static double Cop(double share, double cold, double hot)
+        {
+            return Math.Min(12.0, share * cold / Math.Max(MinLift, hot - cold));
+        }
+
+        /// <summary>What a radiator at this temperature can shed beyond what the load needs (watts).</summary>
+        private static double Spare(double k, double th, double sunLoad, double cooling, double share, double cold)
+        {
+            return k * th * th * th * th - sunLoad - cooling * (1.0 + 1.0 / Cop(share, cold, th));
+        }
 
         private static bool Prefix(double fTimePassed, CondOwner ___coUs, string ___strSubPoint, string ___strAddPoint,
             string ___strSignalCond, string ___strRemoteID)
@@ -1669,7 +1682,7 @@ namespace AdAspera
                 r = Readings.GetOrCreateValue(co);
                 Known.Add(co);
             }
-            r.Cooling = r.Electric = r.Shed = r.SunLoad = 0.0;
+            r.Cooling = r.Electric = r.Shed = r.SunLoad = r.HotTemp = 0.0;
             r.Outside = false;
 
             // On or off, by the game's own rules.
@@ -1711,7 +1724,9 @@ namespace AdAspera
             double airCapacity = n * Heat.Cv;
             double want = Plugin.CoolerCapacity.Value * Math.Min(1.0, pressure / Heat.Atmosphere);
             want = Math.Min(want, (airT - CoolestAir) * airCapacity / dt);          // never drag the air below the plate
-            double cop = Math.Max(0.1, Plugin.CoolerEfficiency.Value);
+            double share = Math.Min(1.0, Math.Max(0.05, Plugin.CoolerEfficiency.Value));
+            double plate = Math.Max(200.0, airT - PlateDrop);        // the cold plate runs a little below the air
+            double cop;
 
             Room hot = ship.GetRoomAtWorldCoords1(hotAt, false);
             double standardWatts = co.Pwr != null && co.Pwr.jsonPI != null ? co.Pwr.jsonPI.fAmount * 3.6e6 : 0.0;
@@ -1733,6 +1748,9 @@ namespace AdAspera
                 hot.CO.GasContainer.mapGasMols1.TryGetValue(Total, out hotN);
                 double hotPressure = hot.CO.GetCondAmount("StatGasPressure");
                 cooling = hotN > 1e-6 ? want * Math.Min(1.0, hotPressure / Heat.Atmosphere) : 0.0;
+                double hotSide = hot.CO.GetCondAmount("StatGasTemp") + PlateDrop;      // the hot plate runs a little above that room's air
+                cop = Cop(share, plate, hotSide);
+                r.HotTemp = hotSide;
                 double shed = cooling * (1.0 + 1.0 / cop);
                 if (cooling > 0.0) hot.CO.GasContainer.fDGasTemp += shed * dt / (hotN * Heat.Cv);
                 r.Shed = shed;
@@ -1744,8 +1762,6 @@ namespace AdAspera
                 r.Outside = true;
                 double area = co.GetCondAmount("StatHeatArea");
                 if (!(area > 0.0)) area = 2.0;
-                double tr = Plugin.RadiatorTemp.Value;
-                double emit = RadiatorEmissivity * Sigma * area * tr * tr * tr * tr;
                 double sunLoad = 0.0;
                 string note = "radiator in shade";
                 if (Plugin.SunEnabled.Value)
@@ -1768,11 +1784,30 @@ namespace AdAspera
                         }
                     }
                 }
-                double net = Math.Max(0.0, emit - sunLoad);
-                cooling = Math.Min(want, net * cop / (cop + 1.0));
+                // The radiator runs as hot as it must to shed the heat taken, the electricity used and the
+                // sunlight soaked up. Hotter means a bigger lift and more electricity, so solve for the
+                // coolest temperature that balances; at the limit, move less heat instead.
+                double k = RadiatorEmissivity * Sigma * area;
+                double top = Math.Max(plate + MinLift, Plugin.RadiatorTemp.Value);
+                double lo = plate + MinLift, hi = top, th;
+                if (Spare(k, lo, sunLoad, want, share, plate) >= 0.0) th = lo;
+                else if (Spare(k, hi, sunLoad, want, share, plate) < 0.0) th = hi;
+                else
+                {
+                    for (int i = 0; i < 40; i++)
+                    {
+                        double mid = 0.5 * (lo + hi);
+                        if (Spare(k, mid, sunLoad, want, share, plate) >= 0.0) hi = mid; else lo = mid;
+                    }
+                    th = hi;
+                }
+                cop = Cop(share, plate, th);
+                double net = Math.Max(0.0, k * th * th * th * th - sunLoad);
+                cooling = Math.Min(want, net / (1.0 + 1.0 / cop));
                 r.Shed = cooling * (1.0 + 1.0 / cop);
                 r.SunLoad = sunLoad;
-                r.Note = net <= 0.0 ? "radiator swamped by the sun" : note;
+                r.HotTemp = th;
+                r.Note = net <= 0.0 ? "radiator swamped by the sun" : (cooling < want - 1.0 ? note + ", at its limit" : note);
             }
 
             if (cooling > 0.0) coldGas.fDGasTemp -= cooling * dt / airCapacity;

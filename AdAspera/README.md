@@ -1,6 +1,6 @@
 # Ad Aspera Per Ostra
 
-**Realistic gas, heat and sunlight for Ostranauts.** Version 0.9.0, for game version 1.1.0.4.
+**Realistic gas, heat and sunlight for Ostranauts.** Version 0.9.1, for game version 1.1.0.4.
 
 "Per aspera ad astra" turned round: to hardship, through Ostra. Your ship's air, tanks, hull and batteries follow physics, and keeping them alive takes more care.
 
@@ -15,7 +15,7 @@ You need BepInEx 5 (x64) in the Ostranauts game folder.
 - **Steam Workshop:** subscribe to this mod and to "BepInEx Mod Loader", which copies the mod's DLL into BepInEx when the game starts.
 - **By hand:** put `AdAspera.dll` in `Ostranauts\BepInEx\plugins`.
 
-It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Ad Aspera Per Ostra 0.9.0 loaded" and F8 opens the tuning window in game.
+It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Ad Aspera Per Ostra 0.9.1 loaded" and F8 opens the tuning window in game.
 
 To remove it, delete the DLL. See [Saves and compatibility](#saves-and-compatibility).
 
@@ -99,30 +99,32 @@ The game's own sun lighting is also moved to match: light now arrives from the t
 
 ### Coolers
 
-In the stock game a cooler that vents outside makes heat vanish, at a flat 274 W. Here a cooler is a heat pump: the heat it takes from a room, plus the electricity it uses, has to leave by its hot side.
+In the stock game a cooler draws a flat 274 W, its output shrinks as the room gets bigger, and if it vents outside the heat simply vanishes. Here a cooler is a heat pump.
 
-- **Hot side facing outside:** it is a radiator. It can only shed so much, and every watt of sunlight it soaks up is a watt it cannot shed.
-- **Hot side in another room:** the heat, and the electricity, go into that room.
+- **The cold plate is a fixed size.** It takes up to 1,000 W out of a room, whatever the room's size. Less in thin air.
+- **The heat has to go somewhere.** What it takes out, plus the electricity it uses, leaves by the hot side.
+- **Hot side facing outside:** it is a radiator, and it runs as hot as it must to shed the load. Sunlight on it has to be shed too, so in sun it runs hotter.
+- **Power follows the temperature difference.** The hotter the hot side has to run above the cold plate, the more electricity each watt of cooling costs. It never draws less than the standard 274 W.
+- **There is a limit.** The radiator cannot run hotter than 177 °C. If that is not enough, the cooler moves less heat.
+- **Hot side in another room:** the heat and the electricity go into that room. The difference is small, so this is cheap.
 - **Both sides in the same room:** it cools nothing and warms the room by what it draws.
-- **Power follows the work.** It moves 3 W of heat per watt of electricity, never drawing less than the standard 274 W.
-- **Thin air:** less cooling, as in the stock game.
 
-Calculated for one cooler with its radiator face-on to the sun:
+Calculated for one cooler holding a room at 24 °C, with its radiator face-on to the sun:
 
-| Radiator | Cooling | Power drawn |
-|---|---|---|
-| In shade | 1,960 W | 653 W |
-| Sun at OKLG's start distance | 1,838 W | 613 W |
-| Sun at Mars | 1,783 W | 594 W |
-| Sun at Earth | 1,551 W | 517 W |
-| Sun at Venus | 1,172 W | 391 W |
-| Sun at Mercury | none | 274 W |
+| Radiator | Cooling | Power drawn | Radiator runs at |
+|---|---|---|---|
+| In shade | 1,000 W | 366 W | 67 °C |
+| Sun at OKLG's start distance | 1,000 W | 476 W | 83 °C |
+| Sun at Mars | 1,000 W | 519 W | 89 °C |
+| Sun at Earth | 1,000 W | 670 W | 111 °C |
+| Sun at Venus | 1,000 W | 858 W | 138 °C |
+| Sun at Mercury | 284 W | 321 W | 177 °C (limit) |
 
-In shade that is about what the stock cooler manages in a 25-tile room, for more than twice the power. In sun it falls away, and near Mercury a sunlit radiator is swamped and does nothing.
+So sunlight on a radiator first costs power, and only close to the sun does it cost cooling. A radiator in the ship's own shadow, or shaded by a station you are docked to, is cheap to run. You cannot turn a docked ship, so which side your coolers are on matters.
 
-So where a cooler is mounted matters, and so does which way the ship faces. A radiator on the sunward side loses capacity; one in the ship's own shadow, or shaded by a station you are docked to, keeps it. You cannot turn a docked ship, so a berth in the sun near Venus is a real problem.
+Compared with the stock cooler: in a small room it now removes half as much heat for more power; in a large room it removes several times more, because its output no longer shrinks with the room.
 
-*Calculated, and not yet play tested. The stock cooler's figures are from the game's code and data.*
+*Calculated, and not yet play tested. The stock cooler's behaviour is from the game's code and data.*
 
 ### Batteries
 
@@ -269,10 +271,10 @@ This table is generated from the source by `tools/settings_table.py`, so it matc
 | Setting | Standard | Range | What it does |
 |---|---|---|---|
 | `Enabled` | on | on / off | Coolers work as heat pumps: heat taken from the cold side, plus the electricity used, has to go out of the hot side. A hot side that faces outside is a radiator, which sheds less when the sun is on it. Off = the game's cooler, where heat sent outside simply vanishes. |
-| `Capacity` | 2000 | 0 to 10000 | Most heat a cooler can take out of a room, in watts, at one atmosphere. Less in thin air. |
-| `Efficiency` | 3 | 0.5 to 10 | Watts of heat moved per watt of electricity. The cooler never draws less than the game's standard 274 W; it draws more when the heat it moves needs it. |
-| `RadiatorTemp` | 400 | 300 to 700 | Temperature a cooler's outside radiator runs at, in kelvin. Hotter = it sheds more heat. At 400 K its 2 square metres shed about 2,600 W in shade. |
-| `RadiatorAbsorb` | 0.2 | 0 to 1 | Share of the sunlight falling on a radiator that it absorbs. Every watt absorbed is a watt it can no longer shed. |
+| `PlateCapacity` | 1000 | 0 to 10000 | Heat a cooler's cold plate takes out of a room, in watts, at one atmosphere. It is the same in any size of room. Less in thin air. |
+| `IdealShare` | 0.5 | 0.1 to 1 | How close the cooler comes to a perfect heat pump, 0 to 1. Power drawn = heat moved x (hot side temperature - cold plate temperature) / cold plate temperature / this. So the hotter the radiator has to run, the more power it takes. The cooler never draws less than the game's standard 274 W. |
+| `RadiatorMaxTemp` | 450 | 300 to 700 | Hottest a cooler's outside radiator can run, in kelvin. The radiator runs only as hot as it needs to shed the load; if even this is not enough, the cooler moves less heat. |
+| `RadiatorAbsorb` | 0.2 | 0 to 1 | Share of the sunlight falling on a radiator that it absorbs. The radiator has to run hotter to shed it, which costs power, until it reaches RadiatorMaxTemp. |
 
 ### [Batteries]
 

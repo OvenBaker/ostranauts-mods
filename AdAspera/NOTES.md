@@ -1,4 +1,4 @@
-# Ad Aspera Per Ostra: Realistic Gas, Heat and Sunlight (Ostranauts mod) — v0.9.0
+# Ad Aspera Per Ostra: Realistic Gas, Heat and Sunlight (Ostranauts mod) — v0.9.1
 
 Formerly "Gas Physics". Plugin `AdAspera.dll`, id `com.badmojo.ostranauts.adaspera`, config `BepInEx\config\com.badmojo.ostranauts.adaspera.cfg`. 0.7.0 is 0.6.2 renamed; nothing else changed.
 
@@ -122,3 +122,9 @@ New: on/off by the stock rules. Cooling wanted = `Capacity` x min(1, pressure/10
 Calculated per cooler, radiator face-on to the sun: shade 1,960 W for 653 W; OKLG start 1,838 W; Mars 1,783 W; Earth 1,551 W; Venus 1,172 W; Mercury 0 W.
 
 Agreed for a later version: separate cooling plates from radiator fins.
+
+## Cooler power follows the lift (0.9.1)
+
+0.9.0 used a fixed 3 W of heat per watt and a fixed 400 K radiator, which is above the Carnot limit (about 2.9) for that lift. Now: cold plate = room air - 10 K. COP = `IdealShare` x T_plate / (T_hot - T_plate), lift never taken as less than 20 K, COP capped at 12. Outside: the radiator temperature is solved (bisection) as the lowest at which 0.9 sigma A T^4 - sun load >= cooling x (1 + 1/COP), up to `RadiatorMaxTemp`; at the limit, cooling is reduced to fit. Room to room: hot side = that room's air + 10 K. Cold-side rating is `PlateCapacity` (1,000 W), independent of room size. Setting keys were renamed so stale 0.9.0 values are not picked up.
+
+Calculated, one cooler, room at 297.5 K, radiator face-on to the sun: shade 1,000 W for 366 W (radiator 67 C); OKLG start 476 W (83 C); Mars 519 W (89 C); Earth 670 W (111 C); Venus 858 W (138 C); Mercury 284 W of cooling for 321 W (177 C, at its limit). Room to room with both rooms at 297.5 K needs 139 W, so it pays the standard 274 W.
