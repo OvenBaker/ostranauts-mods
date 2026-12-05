@@ -36,11 +36,11 @@ alarms and the thermostat. Smoke and contaminant alarms are left stock.
 Electronic: readouts with down and up buttons. Hold a button to run faster.
 
 - ROOM: the room's temperature to 0.1 K.
-- MIDPOINT: the target, 0.1 K per step.
-- DEADBAND: the width of the zone that counts as fine, centred on the midpoint, 0.5 K per step. Midpoint 296 with a deadband of 4 is fine from 294 to 298.
-- RESET: how far back inside the deadband the room must come before it reads fine again, 0.5 K per step (at most half the deadband, which brings it back to the midpoint).
+- SETPOINT: the target, 0.1 K per step.
+- DEADBAND: the width of the zone that counts as fine, centred on the setpoint, 0.5 K per step. Setpoint 296 with a deadband of 4 is fine from 294 to 298.
+- RESET: how far back inside the deadband the room must come before it reads fine again, 0.5 K per step (at most half the deadband, which brings it back to the setpoint).
 - LEDs: blue = too cold, white = fine, red = too warm.
-- Defaults are the game's own behaviour: midpoint 297.5, deadband 3, reset 0 (fine from 296 to 299).
+- Defaults are the game's own behaviour: setpoint 297.5, deadband 3, reset 0 (fine from 296 to 299).
 
 ### Things to know
 

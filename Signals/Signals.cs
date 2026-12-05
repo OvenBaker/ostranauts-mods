@@ -523,7 +523,7 @@ namespace Signals
             }
 
             _roomText = MakeReadout(group, boxSrc, "ROOM", 0.07f, 0.31f, 0.61f, 0.74f, 0.07f, 0.31f);
-            _midText = MakeReadout(group, boxSrc, "MIDPOINT", 0.38f, 0.64f, 0.61f, 0.74f, 0.38f, 0.86f);
+            _midText = MakeReadout(group, boxSrc, "SETPOINT", 0.38f, 0.64f, 0.61f, 0.74f, 0.38f, 0.86f);
             MakeStepper(group, keyDown, keyUp, "Mid", 0.66f, 0.76f, 0.61f, 0.74f, StepMid);
             _rangeText = MakeReadout(group, boxSrc, "DEADBAND", 0.07f, 0.25f, 0.23f, 0.36f, 0.07f, 0.47f);
             MakeStepper(group, keyDown, keyUp, "Range", 0.27f, 0.37f, 0.23f, 0.36f, StepRange);
