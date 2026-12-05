@@ -23,7 +23,7 @@ namespace Signals
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.signals";
-        public const string Version = "0.4.2";
+        public const string Version = "0.4.3";
 
         internal static ManualLogSource Log;
 
@@ -366,8 +366,6 @@ namespace Signals
         private GameObject _thermoGroup, _gasGroup;
         private TMP_Text _title, _roomText, _midText, _rangeText, _resetText;
         private string _roomShown;
-        private int _keyDir;
-        private float _keyNext, _keyInterval;
         private const string BatteryPrefab = "GUIShip/GUIBattery";
         private const string ReadoutPath = "CurrentLoad";
         private const string KeysPrefab = "GUIShip/prefabPnlWASD";
@@ -579,6 +577,10 @@ namespace Signals
                     go.name = id;
                     btn = Fill((RectTransform)go.transform, x, y0, x + w, y1);
                     foreach (Graphic g in go.GetComponentsInChildren<Graphic>(true)) g.raycastTarget = false;
+                    // The borrowed keycaps carry the letters S and W; these are plain down and up buttons.
+                    string mark = dir < 0 ? "-" : "+";
+                    foreach (TMP_Text t in go.GetComponentsInChildren<TMP_Text>(true)) t.text = mark;
+                    foreach (Text t in go.GetComponentsInChildren<Text>(true)) t.text = mark;
                     face = go.GetComponent<Image>();
                 }
                 else
@@ -622,37 +624,6 @@ namespace Signals
             if (Mathf.Approximately(v, _t.Reset)) return;
             _t.Reset = v;
             Commit();
-        }
-
-        // W and S nudge the thermostat's midpoint up and down, as they do the ship's throttle.
-        // One step per press; held, it repeats and speeds up.
-        private void Keys()
-        {
-            try
-            {
-                UnityEngine.InputSystem.Keyboard kb = UnityEngine.InputSystem.Keyboard.current;
-                if (kb == null) return;
-                int dir = kb.wKey.isPressed ? 1 : (kb.sKey.isPressed ? -1 : 0);
-                if (dir == 0) { _keyDir = 0; return; }
-                float now = Time.unscaledTime;
-                if (dir != _keyDir)
-                {
-                    _keyDir = dir;
-                    _keyInterval = HoldButton.FirstInterval;
-                    _keyNext = now + HoldButton.Delay;
-                    StepMid(dir);
-                }
-                else if (now >= _keyNext)
-                {
-                    StepMid(dir);
-                    _keyInterval = Mathf.Max(HoldButton.FastestInterval, _keyInterval * HoldButton.SpeedUp);
-                    _keyNext = now + _keyInterval;
-                }
-            }
-            catch (Exception)
-            {
-                // Keyboard nudging is a convenience; the buttons still work without it.
-            }
         }
 
         // Three LEDs in the top right corner.
@@ -729,7 +700,6 @@ namespace Signals
         private void Update()
         {
             if (_gui == null || _spec == null || _t == null) return;
-            if (_spec.Thermo) Keys();
             if (Time.unscaledTime < _ledNext) return;
             _ledNext = Time.unscaledTime + 0.25f;
             CondOwner co = _gui.COSelf;
@@ -861,7 +831,6 @@ namespace Signals
             _t = Tuning.Read(gui.GetPropMap(), spec);
             _point = Probe.PointOf(gui.COSelf);
             _roomShown = null;
-            _keyDir = 0;
             _ledLit = -1;
             _ledNext = 0f;
             Redraw();
