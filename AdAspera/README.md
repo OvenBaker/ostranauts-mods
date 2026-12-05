@@ -1,6 +1,6 @@
 # Ad Aspera Per Ostra
 
-**Realistic gas, heat and sunlight for Ostranauts.** Version 0.9.5, for game version 1.1.0.4.
+**Realistic gas, heat and sunlight for Ostranauts.** Version 0.9.6, for game version 1.1.0.4.
 
 "Per aspera ad astra" turned round: to hardship, through Ostra. Your ship's air, tanks, hull and batteries follow physics, and keeping them alive takes more care.
 
@@ -15,7 +15,7 @@ You need BepInEx 5 (x64) in the Ostranauts game folder.
 - **Steam Workshop:** subscribe to this mod and to "BepInEx Mod Loader", which copies the mod's DLL into BepInEx when the game starts.
 - **By hand:** put `AdAspera.dll` in `Ostranauts\BepInEx\plugins`.
 
-It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Ad Aspera Per Ostra 0.9.5 loaded" and F8 opens the tuning window in game.
+It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Ad Aspera Per Ostra 0.9.6 loaded" and F8 opens the tuning window in game.
 
 To remove it, delete the DLL. See [Saves and compatibility](#saves-and-compatibility).
 
@@ -299,6 +299,13 @@ This table is generated from the source by `tools/settings_table.py`, so it matc
 | `RadiatorMaxTemp` | 450 | 300 to 700 | Hottest a cooler's outside radiator can run, in kelvin. The radiator runs only as hot as it needs to shed the load; if even this is not enough, the cooler moves less heat. |
 | `RadiatorAbsorb` | 0.2 | 0 to 1 | Share of the sunlight falling on a radiator that it absorbs. The radiator has to run hotter to shed it, which costs power, until it reaches RadiatorMaxTemp. |
 
+### [Debug]
+
+| Setting | Standard | Range | What it does |
+|---|---|---|---|
+| `Log` | off | on / off | Measure only: every few seconds write what each device on your ship drew, room and battery temperatures, sun, heaters and coolers to BepInEx\\AdAsperaLog.jsonl. Changes nothing in the game. |
+| `LogInterval` | 5 | 1 to 60 | Game seconds between log samples. |
+
 ### [Batteries]
 
 | Setting | Standard | Range | What it does |
@@ -316,6 +323,10 @@ This table is generated from the source by `tools/settings_table.py`, so it matc
 |---|---|---|
 | `Key` | F8 | Key that opens and closes the in-game tuning window. |
 <!-- SETTINGS:END -->
+
+## Debug log
+
+For anyone tuning or reporting a problem: tick `Debug.Log` in the tuning window and the mod writes a sample every few seconds to `BepInEx\AdAsperaLog.jsonl` (device power draw, room and battery temperatures, sun, heaters and coolers for your current ship). It changes nothing in the game. Untick it when done; the file rolls over at 20 MB.
 
 ## Saves and compatibility
 

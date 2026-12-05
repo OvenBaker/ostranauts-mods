@@ -44,7 +44,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.9.5";
+        public const string Version = "0.9.6";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -61,6 +61,8 @@ namespace AdAspera
         internal static ConfigEntry<bool> BatteriesEnabled;
         internal static ConfigEntry<float> BatteryLoss, BatteryFanCooling, BatterySpecificHeat, BatteryDamageTemp, BatteryCookTime;
 
+        internal static ConfigEntry<bool> LogEnabled;
+        internal static ConfigEntry<float> LogInterval;
         internal static ConfigEntry<KeyCode> TuneKey;
         internal static Plugin Instance;
 
@@ -150,6 +152,10 @@ namespace AdAspera
                 "Hottest a cooler's outside radiator can run, in kelvin. The radiator runs only as hot as it needs to shed the load; if even this is not enough, the cooler moves less heat.");
             RadiatorAbsorb = Num("Coolers", "RadiatorAbsorb", 0.2f, 0f, 1f,
                 "Share of the sunlight falling on a radiator that it absorbs. The radiator has to run hotter to shed it, which costs power, until it reaches RadiatorMaxTemp.");
+            LogEnabled = Flag("Debug", "Log", false,
+                "Measure only: every few seconds write what each device on your ship drew, room and battery temperatures, sun, heaters and coolers to BepInEx\\AdAsperaLog.jsonl. Changes nothing in the game.");
+            LogInterval = Num("Debug", "LogInterval", 5f, 1f, 60f,
+                "Game seconds between log samples.");
             BatteriesEnabled = Flag("Batteries", "Enabled", true,
                 "Installed ship batteries warm up as they charge and discharge, and are damaged if they overheat.");
             BatteryLoss = Num("Batteries", "Loss", 0.05f, 0f, 0.3f,
@@ -760,6 +766,193 @@ namespace AdAspera
         }
     }
 
+    /// <summary>Counts what each device asks for, for the debug log. Measures only.</summary>
+    [HarmonyPatch(typeof(Powered), "UsePower")]
+    internal static class PowerUsePatch
+    {
+        private static void Prefix(CondOwner coUs, double fAmount)
+        {
+            if (fAmount > 0.0 && coUs != null && Plugin.LogEnabled.Value) Recorder.Drew(coUs, fAmount);
+        }
+    }
+
+    /// <summary>
+    /// Debug log: one JSON line per sample to BepInEx\AdAsperaLog.jsonl, for the ship the selected
+    /// crew member is on and anything docked to it. Changes nothing in the game.
+    /// </summary>
+    internal static class Recorder
+    {
+        private class Draw { public CondOwner Co; public double KWh; }
+        private static readonly Dictionary<string, Draw> Draws = new Dictionary<string, Draw>();
+        private static readonly System.Text.StringBuilder B = new System.Text.StringBuilder(8192);
+        private static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
+        private static double last = -1.0;
+        private static bool started;
+        private const long MaxBytes = 20L * 1024 * 1024;
+
+        private static string File { get { return System.IO.Path.Combine(Paths.BepInExRootPath, "AdAsperaLog.jsonl"); } }
+
+        internal static void Drew(CondOwner co, double kWh)
+        {
+            string id = co.strID;
+            if (id == null) return;
+            Draw d;
+            if (!Draws.TryGetValue(id, out d)) { d = new Draw { Co = co }; Draws[id] = d; }
+            d.KWh += kWh;
+        }
+
+        private static string N(double v) { return double.IsNaN(v) || double.IsInfinity(v) ? "0" : v.ToString("0.###", Inv); }
+        private static string Q(string v)
+        {
+            if (v == null) return "\"\"";
+            return "\"" + v.Replace("\\", "\\\\").Replace("\"", "'").Replace("\n", " ").Replace("\r", " ") + "\"";
+        }
+        private static string RoomId(Room room)
+        {
+            if (room == null || room.CO == null) return "none";
+            if (room.Void) return "void";
+            string id = room.CO.strID;
+            return id != null && id.Length > 8 ? id.Substring(0, 8) : (id ?? "none");
+        }
+        private static string RoomOf(CondOwner co)
+        {
+            if (co == null || co.ship == null || co.tf == null) return "none";
+            return RoomId(co.ship.GetRoomAtWorldCoords1(co.tf.position, false));
+        }
+
+        internal static void Tick()
+        {
+            if (!Plugin.LogEnabled.Value) { if (Draws.Count > 0) Draws.Clear(); last = -1.0; return; }
+            double now = StarSystem.fEpoch;
+            if (last < 0.0 || now < last) { last = now; Draws.Clear(); return; }
+            double dt = now - last;
+            if (dt < Plugin.LogInterval.Value) return;
+            last = now;
+
+            CondOwner crew = CrewSim.GetSelectedCrew();
+            Ship ship = crew != null ? crew.ship : null;
+            if (ship == null) { Draws.Clear(); return; }
+            IReadOnlyList<Ship> docked = ship.GetAllDockedShips();
+
+            B.Length = 0;
+            if (!started)
+            {
+                started = true;
+                B.Append("{\"session\":").Append(Q(DateTime.Now.ToString("s", Inv))).Append(",\"ver\":").Append(Q(Plugin.Version)).Append(",\"cfg\":{");
+                bool firstCfg = true;
+                foreach (ConfigEntryBase e in Tuner.Entries)
+                {
+                    if (!firstCfg) B.Append(',');
+                    firstCfg = false;
+                    B.Append(Q(e.Definition.Section + "." + e.Definition.Key)).Append(':').Append(Q(Convert.ToString(e.BoxedValue, Inv)));
+                }
+                B.Append("}}\n");
+            }
+
+            B.Append("{\"t\":").Append(N(now)).Append(",\"dt\":").Append(N(dt)).Append(",\"ship\":").Append(Q(ship.strRegID))
+                .Append(",\"model\":").Append(Q(ship.make + " " + ship.model)).Append(",\"docked\":[");
+            if (docked != null)
+                for (int i = 0, n = 0; i < docked.Count; i++)
+                    if (docked[i] != null) { if (n++ > 0) B.Append(','); B.Append(Q(docked[i].strRegID)); }
+            B.Append(']');
+
+            RoomThermal.ShipGeo geo;
+            bool haveGeo = RoomThermal.Ships.TryGetValue(ship, out geo);
+            if (haveGeo) B.Append(",\"sun\":{\"note\":").Append(Q(geo.SunNote)).Append(",\"flux\":").Append(N(geo.SunFlux)).Append(",\"au\":").Append(N(geo.SunDistance)).Append('}');
+
+            B.Append(",\"crew\":{\"room\":").Append(Q(RoomOf(crew))).Append(",\"body\":").Append(N(crew.GetCondAmount("StatSolidTemp")));
+            CrewSunPatch.Reading sun;
+            if (CrewSunPatch.Readings.TryGetValue(crew, out sun)) B.Append(",\"note\":").Append(Q(sun.Note)).Append(",\"absorbed\":").Append(N(sun.Absorbed));
+            B.Append('}');
+
+            B.Append(",\"rooms\":[");
+            if (ship.aRooms != null)
+            {
+                int n = 0;
+                foreach (Room room in ship.aRooms)
+                {
+                    if (room == null || room.CO == null || room.Void) continue;
+                    CondOwner rc = room.CO;
+                    double lit = 0.0;
+                    if (haveGeo) geo.SunArea.TryGetValue(rc.strID, out lit);
+                    if (n++ > 0) B.Append(',');
+                    B.Append("{\"id\":").Append(Q(RoomId(room))).Append(",\"tiles\":").Append(room.aTiles != null ? room.aTiles.Count : 0)
+                        .Append(",\"air\":").Append(N(rc.GetCondAmount("StatGasTemp"))).Append(",\"kpa\":").Append(N(rc.GetCondAmount("StatGasPressure")))
+                        .Append(",\"struct\":").Append(N(rc.GetCondAmount(RoomThermal.StructureStat))).Append(",\"sunm2\":").Append(N(lit)).Append('}');
+                }
+            }
+            B.Append(']');
+
+            // What each device asked for since the last sample, as average watts.
+            B.Append(",\"dev\":[");
+            {
+                int n = 0;
+                foreach (KeyValuePair<string, Draw> kv in Draws)
+                {
+                    CondOwner co = kv.Value.Co;
+                    if (co == null || co.ship == null) continue;
+                    bool ours = co.ship == ship;
+                    if (!ours && docked != null)
+                        for (int i = 0; i < docked.Count; i++) if (docked[i] == co.ship) { ours = true; break; }
+                    if (!ours) continue;
+                    if (n++ > 0) B.Append(',');
+                    B.Append("{\"n\":").Append(Q(co.strName)).Append(",\"ship\":").Append(Q(co.ship.strRegID)).Append(",\"room\":").Append(Q(RoomOf(co)))
+                        .Append(",\"w\":").Append(N(kv.Value.KWh * 3.6e6 / dt)).Append('}');
+                }
+            }
+            Draws.Clear();
+            B.Append(']');
+
+            B.Append(",\"batt\":[");
+            {
+                int n = 0;
+                for (int i = 0; i < BatteryThermal.Known.Count; i++)
+                {
+                    Powered p = BatteryThermal.Known[i];
+                    if (p == null || p.co == null || p.co.ship != ship) continue;
+                    BatteryThermal.State state;
+                    if (!BatteryThermal.States.TryGetValue(p, out state)) continue;
+                    if (n++ > 0) B.Append(',');
+                    B.Append("{\"room\":").Append(Q(RoomOf(p.co))).Append(",\"kwh\":").Append(p.co.GetCondAmount("StatPower").ToString("0.#####", Inv))
+                        .Append(",\"max\":").Append(N(p.co.GetCondAmount("StatPowerMax"))).Append(",\"temp\":").Append(N(state.Temp)).Append('}');
+                }
+            }
+            B.Append(']');
+
+            B.Append(",\"hvac\":[");
+            {
+                int n = 0;
+                for (int i = 0; i < CoolerPatch.Known.Count; i++)
+                {
+                    CondOwner c = CoolerPatch.Known[i];
+                    if (c == null || c.ship != ship) continue;
+                    CoolerPatch.Reading r;
+                    if (!CoolerPatch.Readings.TryGetValue(c, out r)) continue;
+                    if (n++ > 0) B.Append(',');
+                    B.Append("{\"kind\":").Append(Q(r.IsHeater ? "heater" : "cooler")).Append(",\"n\":").Append(Q(c.strName)).Append(",\"room\":").Append(Q(RoomOf(c)))
+                        .Append(",\"note\":").Append(Q(r.Note)).Append(",\"cooling\":").Append(N(r.Cooling)).Append(",\"shed\":").Append(N(r.Shed))
+                        .Append(",\"elec\":").Append(N(r.Electric)).Append(",\"hot\":").Append(N(r.HotTemp)).Append(",\"sun\":").Append(N(r.SunLoad)).Append('}');
+                }
+            }
+            B.Append("]}\n");
+
+            string path = File;
+            try
+            {
+                System.IO.FileInfo info = new System.IO.FileInfo(path);
+                if (info.Exists && info.Length > MaxBytes)
+                {
+                    string old = path + ".old";
+                    if (System.IO.File.Exists(old)) System.IO.File.Delete(old);
+                    System.IO.File.Move(path, old);
+                    started = false;
+                }
+            }
+            catch (Exception) { }
+            System.IO.File.AppendAllText(path, B.ToString());
+        }
+    }
+
     /// <summary>
     /// A station refill. Battery charge written by the station is not counted as heat. Gas is
     /// delivered conditioned: no compression heating, and each vessel ends up at room temperature
@@ -1036,6 +1229,12 @@ namespace AdAspera
             window.height = Mathf.Min(760f, Screen.height / scale - 40f);
             window = GUILayout.Window(0x6A5F11, window, Draw, Plugin.Title + " " + Plugin.Version + " tuning  (" + Plugin.TuneKey.Value + " closes)");
             GUI.matrix = old;
+        }
+
+        private void Update()
+        {
+            try { Recorder.Tick(); }
+            catch (Exception e) { Plugin.Log.LogError("Log sample failed, logging switched off: " + e); Plugin.LogEnabled.Value = false; }
         }
 
         private void OnApplicationQuit()

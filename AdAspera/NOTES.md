@@ -1,4 +1,4 @@
-# Ad Aspera Per Ostra: Realistic Gas, Heat and Sunlight (Ostranauts mod) — v0.9.5
+# Ad Aspera Per Ostra: Realistic Gas, Heat and Sunlight (Ostranauts mod) — v0.9.6
 
 Formerly "Gas Physics". Plugin `AdAspera.dll`, id `com.badmojo.ostranauts.adaspera`, config `BepInEx\config\com.badmojo.ostranauts.adaspera.cfg`. 0.7.0 is 0.6.2 renamed; nothing else changed.
 
@@ -152,3 +152,9 @@ Not handled: heat exchange with an atmosphere (Mars surface, Venus cloud cities,
 ### Crew on a landed ship or station (0.9.5)
 
 Verified in play (0.9.4): at OKLG the Sun line reads "on 1036 Ganymed, sun 82 deg above the horizon". But crew outside were reported "shaded by the hull", because any floor tile counted as cover and open yards are floor. From 0.9.5 a landed spot is roofed only when walls or doors close it in on three of four sides within 12 tiles; the note then reads "under a roof". Untested.
+
+## Debug log (0.9.6)
+
+`Debug.Log` in the tuning window (off by default) writes one JSON line every `Debug.LogInterval` game seconds to `BepInEx\AdAsperaLog.jsonl`, for the ship the selected crew member is on. It measures only. Each line: time, ship, docked ships, sun, crew, every sealed room (tiles, air, pressure, structure, sunlit area), every device's average requested draw in watts since the last sample (from a prefix on `Powered.UsePower`, so it includes duty cycles; "requested" is not necessarily delivered if the batteries are flat), batteries (charge, temperature), heaters and coolers. The first line of a session records the version and all settings. The file rolls to `.old` at 20 MB.
+
+Purpose: sizing "equipment heat from electricity" against real ships. Offline tally of stock ship files (nameplate, everything on, heaters and reactor parts excluded): Salvage Pod 12.1 kW of which antenna 8.9; Local Ferry 21.5 (antennas 17.9); Vector3 36.5 (antennas 32.3). Without antennas a starter pod is about 3 kW.
