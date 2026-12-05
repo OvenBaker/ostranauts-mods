@@ -1,4 +1,4 @@
-# Ad Aspera Per Ostra: Realistic Gas, Heat and Sunlight (Ostranauts mod) — v0.9.7
+# Ad Aspera Per Ostra: Realistic Gas, Heat and Sunlight (Ostranauts mod) — v0.9.8
 
 Formerly "Gas Physics". Plugin `AdAspera.dll`, id `com.badmojo.ostranauts.adaspera`, config `BepInEx\config\com.badmojo.ostranauts.adaspera.cfg`. 0.7.0 is 0.6.2 renamed; nothing else changed.
 
@@ -172,3 +172,11 @@ All of it is a prefix on `Powered.UsePower(coUs, ref fAmount)`:
 - **Coolers**: `PlateCapacity` default 3,000 W (was 1,000; saved configs keep the old value) and `RadiatorArea` 3 x the stock 2 m2.
 
 Decisions: nav stays at the stock 2 kW; RCS untouched; the 8-hour battery figure was a guess, not a target. Offline model of 17 stock ships is in `balance/model.py` (rough: hull loss 5 W per tile, devices placed by type). Untested in game.
+
+## Tooltips and time skips (0.9.8)
+
+Hover tooltips: coolers show cooling and power, radiator temperature (with "in sun" / "at its limit"), and duty; heaters show output and duty; antennas show primary or backup and their draw. Duty is a running average over about ten minutes (`Worked`), so it starts at zero after a load.
+
+Antenna facts: the stock game has an Off variant (`ItmAntenna01Off`) but no control of its own for it. The standard antenna is `IsSignalable`, so a wired switch turns it off (`IsSignalOff` makes `Powered.Run` shut it down); the hardened antenna is not signalable. An Off antenna does not count for the transponder (`TIsXPDRAntOn` forbids `IsOff`). Switching the primary off makes a backup take over within five seconds.
+
+Time skips: after a skip `CondOwner.CatchUp` resets each heater's clock (so heaters and coolers do nothing for the gap) but `Powered.Run` charges the whole gap in one call. From 0.9.8 a power call covering more than five seconds gives no equipment heat (the electricity is still charged, at the adjusted antenna and idle rates). Batteries already ignore steps over five seconds. Net effect: thermal state is frozen across a skip.

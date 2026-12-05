@@ -44,7 +44,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.9.7";
+        public const string Version = "0.9.8";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -793,12 +793,15 @@ namespace AdAspera
     {
         private static bool warned;
 
-        private static void Prefix(Powered __instance, CondOwner coUs, ref double fAmount)
+        private static void Prefix(Powered __instance, CondOwner coUs, ref double fAmount, double ___fUpdateLast)
         {
             if (!(fAmount > 0.0) || coUs == null) return;
             try
             {
-                if (!CoolerPatch.TopUp) fAmount = Equipment.Adjust(__instance, coUs, fAmount);
+                // After a time skip the game charges the whole gap in one go. The electricity is still
+                // charged, but no heat is given: the ship's thermal state is taken to have held steady.
+                bool skip = coUs.Clock != null && coUs.Clock.Epoch - ___fUpdateLast > 5.0;
+                if (!CoolerPatch.TopUp) fAmount = Equipment.Adjust(__instance, coUs, fAmount, skip);
             }
             catch (Exception e)
             {
@@ -816,7 +819,8 @@ namespace AdAspera
 
         internal class Info
         {
-            public bool Checked, Antenna, Skip, Installed;
+            public bool Checked, Antenna, Skip, Installed, Primary;
+            public double Watts;
             public Room Room;
             public double RoomEpoch = -1e30;
         }
@@ -830,7 +834,7 @@ namespace AdAspera
         private static double rolled = -1.0;
         internal static double AtcKm = -1.0, AntennaWatts;
 
-        internal static double Adjust(Powered pwr, CondOwner co, double kWh)
+        internal static double Adjust(Powered pwr, CondOwner co, double kWh, bool skip)
         {
             if (co.ship == null || co.tf == null) return kWh;
             Info info = Infos.GetOrCreateValue(co);
@@ -855,7 +859,8 @@ namespace AdAspera
                 if (sender.Id == co.strID || now - sender.Epoch > 5.0 || now < sender.Epoch) { sender.Id = co.strID; sender.Epoch = now; }
                 double standby = Math.Min(rated, Plugin.AntennaStandby.Value);
                 double watts = standby;
-                if (sender.Id == co.strID)
+                info.Primary = sender.Id == co.strID;
+                if (info.Primary)
                 {
                     double frac = 1.0;
                     Ship atc = AIShipManager.ShipATCLast;
@@ -868,8 +873,9 @@ namespace AdAspera
                     watts = standby + (rated - standby) * frac;
                     if (co.ship.IsPlayerShip()) AntennaWatts = watts;
                 }
+                info.Watts = watts;
                 kWh *= watts / rated;
-                if (Plugin.AntennaIndoor.Value > 0f && !(co.ship.objSS != null && co.ship.objSS.bIsBO)) Give(NearRoom(co, info), co.ship, kWh * 3.6e6 * Plugin.AntennaIndoor.Value);
+                if (!skip && Plugin.AntennaIndoor.Value > 0f && !(co.ship.objSS != null && co.ship.objSS.bIsBO)) Give(NearRoom(co, info), co.ship, kWh * 3.6e6 * Plugin.AntennaIndoor.Value);
                 return kWh;
             }
 
@@ -883,7 +889,7 @@ namespace AdAspera
 
             // Stations are left alone: they are assumed to have their own cooling plant.
             bool station = co.ship.objSS != null && co.ship.objSS.bIsBO;
-            if (Plugin.EquipmentEnabled.Value && info.Installed && !info.Skip && !station)
+            if (!skip && Plugin.EquipmentEnabled.Value && info.Installed && !info.Skip && !station)
                 Give(OwnRoom(co, info), co.ship, kWh * 3.6e6 * Plugin.EquipmentShare.Value);
             return kWh;
         }
@@ -1579,7 +1585,7 @@ namespace AdAspera
                     }
                 GUILayout.Label("Equipment heat: this room " + eq.ToString("0") + " W, whole ship " + eqAll.ToString("0") + " W");
                 if (Plugin.AntennasEnabled.Value && Equipment.AtcKm >= 0.0)
-                    GUILayout.Label("Antenna: transmitting on " + Equipment.AntennaWatts.ToString("0") + " W, traffic control " + Equipment.AtcKm.ToString("#,0") + " km away");
+                    GUILayout.Label("Antenna: primary drawing " + Equipment.AntennaWatts.ToString("0") + " W, traffic control " + Equipment.AtcKm.ToString("#,0") + " km away");
             }
             CrewSunPatch.Reading sun;
             if (CrewSunPatch.Readings.TryGetValue(crew, out sun))
@@ -2039,6 +2045,27 @@ namespace AdAspera
                     __result += "\nTemp: " + MathUtils.GetTemperatureString(temp);
                     return;
                 }
+                CoolerPatch.Reading hv;
+                if (CoolerPatch.Readings.TryGetValue(condOwner, out hv))
+                {
+                    string duty = "\nDuty: " + (hv.Duty * 100.0).ToString("0") + "%";
+                    if (hv.IsHeater)
+                        __result += (hv.Shed > 0.0 ? "\nHeating: " + hv.Shed.ToString("#,0") + " W" : "\nIdle") + duty;
+                    else if (hv.Cooling > 0.0)
+                        __result += "\nCooling: " + hv.Cooling.ToString("#,0") + " W for " + hv.Electric.ToString("#,0") + " W"
+                            + (hv.Outside ? "\nRadiator: " + MathUtils.GetTemperatureString(hv.HotTemp) + (hv.SunLoad > 0.0 ? ", in sun" : "")
+                                + (hv.Note != null && hv.Note.IndexOf("limit", StringComparison.Ordinal) >= 0 ? ", at its limit" : "") : "")
+                            + duty;
+                    else
+                        __result += "\nIdle" + (string.IsNullOrEmpty(hv.Note) || hv.Note == "idle" ? "" : ": " + hv.Note) + duty;
+                    return;
+                }
+                Equipment.Info eq;
+                if (Plugin.AntennasEnabled.Value && Equipment.Infos.TryGetValue(condOwner, out eq) && eq.Antenna && eq.Watts > 0.0 && !condOwner.HasCond("IsOff"))
+                {
+                    __result += "\nAntenna: " + (eq.Primary ? "primary" : "backup") + ", " + eq.Watts.ToString("#,0") + " W";
+                    return;
+                }
                 if (!Plugin.ThermalEnabled.Value || condOwner.GasContainer == null || condOwner.HasCond("IsRoom")) return;
                 if (!(condOwner.GetCondAmount("StatGasPressureMax") > 0.0) || !(condOwner.GetCondAmount("StatGasPressure") > 0.0)) return;
                 temp = condOwner.GetCondAmount("StatGasTemp");
@@ -2175,7 +2202,7 @@ namespace AdAspera
         internal class Reading
         {
             public string Note = "";
-            public double Cooling, Electric, Shed, SunLoad, HotTemp;
+            public double Cooling, Electric, Shed, SunLoad, HotTemp, Duty;
             public bool Outside, IsHeater;
         }
 
@@ -2198,6 +2225,15 @@ namespace AdAspera
             return k * th * th * th * th - sunLoad - cooling * (1.0 + 1.0 / Cop(share, cold, th));
         }
 
+        /// <summary>Share of recent time spent working: a running average over about ten minutes.</summary>
+        private static void Worked(CondOwner co, double dt)
+        {
+            Reading r;
+            if (!(dt > 0.0) || !Readings.TryGetValue(co, out r)) return;
+            double on = (r.IsHeater ? r.Shed : r.Cooling) > 0.0 ? 1.0 : 0.0;
+            r.Duty += (on - r.Duty) * Math.Min(1.0, dt / 600.0);
+        }
+
         private static bool Prefix(double fTimePassed, CondOwner ___coUs, string ___strSubPoint, string ___strAddPoint,
             string ___strSignalCond, string ___strRemoteID)
         {
@@ -2210,11 +2246,13 @@ namespace AdAspera
                 {
                     if (!Plugin.CoolersEnabled.Value) return true;
                     Step(___coUs, fTimePassed, ___strSubPoint, ___strAddPoint, ___strSignalCond, ___strRemoteID);
+                    Worked(___coUs, fTimePassed);
                     return false;
                 }
                 // One-sided: only the heater itself. Other things that give off heat this way are left to the game.
                 if (!Plugin.HeatersEnabled.Value || !___coUs.HasCond("IsHeater")) return true;
                 HeaterStep(___coUs, fTimePassed, ___strAddPoint, ___strSignalCond, ___strRemoteID);
+                Worked(___coUs, fTimePassed);
                 return false;
             }
             catch (Exception e)
