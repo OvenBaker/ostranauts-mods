@@ -1,6 +1,6 @@
 # Ad Aspera Per Ostra
 
-**Realistic gas, heat and sunlight for Ostranauts.** Version 0.9.8, for game version 1.1.0.4.
+**Realistic gas, heat and sunlight for Ostranauts.** Version 0.9.9, for game version 1.1.0.4.
 
 "Per aspera ad astra" turned round: to hardship, through Ostra. Your ship's air, tanks, hull and batteries follow physics, and keeping them alive takes more care.
 
@@ -15,7 +15,7 @@ You need BepInEx 5 (x64) in the Ostranauts game folder.
 - **Steam Workshop:** subscribe to this mod and to "BepInEx Mod Loader", which copies the mod's DLL into BepInEx when the game starts.
 - **By hand:** put `AdAspera.dll` in `Ostranauts\BepInEx\plugins`.
 
-It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Ad Aspera Per Ostra 0.9.8 loaded" and F8 opens the tuning window in game.
+It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Ad Aspera Per Ostra 0.9.9 loaded" and F8 opens the tuning window in game.
 
 To remove it, delete the DLL. See [Saves and compatibility](#saves-and-compatibility).
 
@@ -352,7 +352,7 @@ This table is generated from the source by `tools/settings_table.py`, so it matc
 
 **Coolers** take 3 kW out of a room by default and have a radiator three times the stock size, so stock ships can shed the heat their equipment now makes.
 
-Hover over a cooler, heater or antenna to see what it is doing: cooling and power, radiator temperature, how much of the last ten minutes it has spent working, and for antennas whether it is the primary or a backup. To make a backup the primary, switch the primary off (the standard antenna can be wired to a switch).
+Hover over a cooler, heater or antenna to see what it is doing: cooling and power, radiator temperature, how much of the last ten minutes it has spent working, and for antennas whether it is the primary or a backup. Antennas get a control panel with an on/off knob, which the stock game lacks. To make a backup the primary, switch the primary off. With every antenna off the ship is flying dark.
 
 After a time skip the electricity for the gap is charged but temperatures are left as they were.
 

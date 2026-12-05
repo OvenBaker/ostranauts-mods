@@ -44,7 +44,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.9.8";
+        public const string Version = "0.9.9";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -776,6 +776,7 @@ namespace AdAspera
             try
             {
                 if (Plugin.BatteriesEnabled.Value) BatteryThermal.Step(__instance);
+                if (Plugin.AntennasEnabled.Value) AntennaPanel.Ensure(__instance.co);
             }
             catch (Exception e)
             {
@@ -1174,6 +1175,53 @@ namespace AdAspera
             System.IO.File.AppendAllText(path, B.ToString());
         }
     }
+
+    /// <summary>
+    /// Gives transponder antennas the game's plain on/off control panel, which they lack. The knob
+    /// sets the game's own override flag, so an antenna switched off stays off and a backup takes over.
+    /// </summary>
+    internal static class AntennaPanel
+    {
+        private const string Action = "GUIAdAsperaAntenna", PanelKey = "Panel A";
+        private static readonly ConditionalWeakTable<CondOwner, object> Done = new ConditionalWeakTable<CondOwner, object>();
+        private static bool failed;
+
+        internal static void Ensure(CondOwner co)
+        {
+            if (failed || co == null) return;
+            object seen;
+            if (Done.TryGetValue(co, out seen)) return;
+            Done.Add(co, Done);                       // checked once per item, antenna or not
+            try
+            {
+                if (!co.HasCond("IsAntennaXPDR") || !co.HasCond("IsInstalled") || co.aInteractions == null || co.mapGUIPropMaps == null) return;
+                if (!DataHandler.dictInteractions.ContainsKey(Action))
+                {
+                    JsonInteraction src;
+                    if (!DataHandler.dictInteractions.TryGetValue("GUISensor", out src) || src == null) { failed = true; return; }
+                    JsonInteraction mine = src.Clone();
+                    mine.strName = Action;
+                    mine.CTTestThem = "TIsXPDRAnt";       // any installed transponder antenna
+                    DataHandler.dictInteractions[Action] = mine;
+                }
+                if (!co.mapGUIPropMaps.ContainsKey(PanelKey))
+                {
+                    Dictionary<string, string> map = DataHandler.GetGUIPropMap("SensorUI");
+                    if (map == null) { failed = true; return; }
+                    map["strTitle"] = "Antenna";
+                    map["strFriendlyName"] = "Antenna";
+                    co.mapGUIPropMaps[PanelKey] = map;
+                }
+                if (!co.aInteractions.Contains(Action)) co.aInteractions.Add(Action);
+            }
+            catch (Exception e)
+            {
+                failed = true;
+                Plugin.Log.LogError("Could not add the antenna control panel: " + e);
+            }
+        }
+    }
+
 
     /// <summary>
     /// A station refill. Battery charge written by the station is not counted as heat. Gas is

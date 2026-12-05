@@ -1,4 +1,4 @@
-# Ad Aspera Per Ostra: Realistic Gas, Heat and Sunlight (Ostranauts mod) — v0.9.8
+# Ad Aspera Per Ostra: Realistic Gas, Heat and Sunlight (Ostranauts mod) — v0.9.9
 
 Formerly "Gas Physics". Plugin `AdAspera.dll`, id `com.badmojo.ostranauts.adaspera`, config `BepInEx\config\com.badmojo.ostranauts.adaspera.cfg`. 0.7.0 is 0.6.2 renamed; nothing else changed.
 
@@ -180,3 +180,7 @@ Hover tooltips: coolers show cooling and power, radiator temperature (with "in s
 Antenna facts: the stock game has an Off variant (`ItmAntenna01Off`) but no control of its own for it. The standard antenna is `IsSignalable`, so a wired switch turns it off (`IsSignalOff` makes `Powered.Run` shut it down); the hardened antenna is not signalable. An Off antenna does not count for the transponder (`TIsXPDRAntOn` forbids `IsOff`). Switching the primary off makes a backup take over within five seconds.
 
 Time skips: after a skip `CondOwner.CatchUp` resets each heater's clock (so heaters and coolers do nothing for the gap) but `Powered.Run` charges the whole gap in one call. From 0.9.8 a power call covering more than five seconds gives no equipment heat (the electricity is still charged, at the adjusted antenna and idle rates). Batteries already ignore steps over five seconds. Net effect: thermal state is frozen across a skip.
+
+## Antenna control panel (0.9.9)
+
+Stock antennas have no interactions, so nothing can switch them off or link to them. `AntennaPanel.Ensure` (from the `Powered.Run` postfix, once per item) adds, per installed antenna: an interaction `GUIAdAsperaAntenna` (a clone of `GUISensor` with `CTTestThem = TIsXPDRAnt`, registered in `DataHandler.dictInteractions` on first use) and a "Panel A" settings map copied from `SensorUI` (prefab `GUIOnOff`, title "Antenna"). The knob sets the game's own `IsOverrideOff` / `IsOverrideOn`; `Powered.Run` then shuts the antenna down to its Off variant, which does not count for the transponder. The game copies the settings map across the variant swap; the interaction is re-added to the new item on its next power tick. No signal input was added. Unverified: whether the "use" point (half a tile from the antenna, outside the hull) can be reached from indoors; the interaction allows two tiles.
