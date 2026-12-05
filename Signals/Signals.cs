@@ -23,7 +23,7 @@ namespace Signals
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.signals";
-        public const string Version = "0.4.3";
+        public const string Version = "0.4.4";
 
         internal static ManualLogSource Log;
 
@@ -61,14 +61,14 @@ namespace Signals
         };
 
         /// <summary>
-        /// The thermostat: a midpoint, a range either side of it, and a reset. It reads too cold
+        /// The thermostat: a midpoint, a deadband centred on it (full width), and a reset. It reads too cold
         /// below midpoint - range and too warm above midpoint + range, and goes back to fine once
         /// the room has come back inside the range by the reset amount. The defaults are the
         /// game's own behaviour: fine from 296 to 299 K with no reset margin.
         /// </summary>
         public static readonly AlarmSpec Thermostat = new AlarmSpec { Thermo = true, Unit = "K", Stat = "StatGasTemp", Title = "temperature",
-            Min = 273f, Max = 323f, DefSet = 297.5f, DefRange = 1.5f, DefReset = 0f, Bands = new[] { 0f }, DefBand = 0 };
-        public const float SetStep = 0.1f, RangeStep = 0.5f, RangeMin = 0.5f, RangeMax = 10f;
+            Min = 273f, Max = 323f, DefSet = 297.5f, DefRange = 3f, DefReset = 0f, Bands = new[] { 0f }, DefBand = 0 };
+        public const float SetStep = 0.1f, RangeStep = 0.5f, RangeMin = 1f, RangeMax = 20f;
 
         public static AlarmSpec For(string ctClear)
         {
@@ -120,7 +120,7 @@ namespace Signals
                 if (map.TryGetValue(KeyRange, out s) && float.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out f))
                     t.Range = Mathf.Clamp(f, AlarmSpec.RangeMin, AlarmSpec.RangeMax);
                 if (map.TryGetValue(KeyReset, out s) && float.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out f))
-                    t.Reset = Mathf.Clamp(f, 0f, t.Range);
+                    t.Reset = Mathf.Clamp(f, 0f, t.Range * 0.5f);
             }
             return t;
         }
@@ -160,12 +160,12 @@ namespace Signals
 
         /// <summary>
         /// Thermostat: -1 too cold, 0 fine, +1 too warm, given the temperature and the state it is in now.
-        /// It leaves "fine" when the room goes outside midpoint +/- range, and returns to "fine"
+        /// It leaves "fine" when the room goes outside the deadband (its full width, centred on the midpoint), and returns to "fine"
         /// once the room is back inside that range by the reset amount (0 = at the edge, as stock).
         /// </summary>
         public int DecideThermo(double reading, int now)
         {
-            double low = Set - Range, high = Set + Range;
+            double low = Set - Range * 0.5, high = Set + Range * 0.5;     // Range is the deadband: the full width
             if (reading < low) return -1;
             if (reading >= high) return 1;
             if (now < 0) return reading < low + Reset ? -1 : 0;
@@ -493,7 +493,7 @@ namespace Signals
 
         // The thermostat's controls are electronic: readout boxes borrowed from the battery panel,
         // each setting with the nav station's down and up keycaps. Top row: the room's temperature and the
-        // midpoint. Bottom row: the range either side of the midpoint, and the reset margin.
+        // midpoint. Bottom row: the deadband (full width, centred on the midpoint), and the reset margin.
         private void MakeThermostat(RectTransform plateRt)
         {
             RectTransform group = Fill(NewRect("grpThermo", plateRt), 0f, 0f, 1f, 1f);
@@ -525,7 +525,7 @@ namespace Signals
             _roomText = MakeReadout(group, boxSrc, "ROOM", 0.07f, 0.31f, 0.61f, 0.74f, 0.07f, 0.31f);
             _midText = MakeReadout(group, boxSrc, "MIDPOINT", 0.38f, 0.64f, 0.61f, 0.74f, 0.38f, 0.86f);
             MakeStepper(group, keyDown, keyUp, "Mid", 0.66f, 0.76f, 0.61f, 0.74f, StepMid);
-            _rangeText = MakeReadout(group, boxSrc, "RANGE", 0.07f, 0.25f, 0.23f, 0.36f, 0.07f, 0.47f);
+            _rangeText = MakeReadout(group, boxSrc, "DEADBAND", 0.07f, 0.25f, 0.23f, 0.36f, 0.07f, 0.47f);
             MakeStepper(group, keyDown, keyUp, "Range", 0.27f, 0.37f, 0.23f, 0.36f, StepRange);
             _resetText = MakeReadout(group, boxSrc, "RESET", 0.53f, 0.71f, 0.23f, 0.36f, 0.53f, 0.93f);
             MakeStepper(group, keyDown, keyUp, "Reset", 0.73f, 0.83f, 0.23f, 0.36f, StepReset);
@@ -613,14 +613,14 @@ namespace Signals
             float v = Mathf.Clamp(_t.Range + dir * AlarmSpec.RangeStep, AlarmSpec.RangeMin, AlarmSpec.RangeMax);
             if (Mathf.Approximately(v, _t.Range)) return;
             _t.Range = v;
-            _t.Reset = Mathf.Min(_t.Reset, v);
+            _t.Reset = Mathf.Min(_t.Reset, v * 0.5f);
             Commit();
         }
 
         private void StepReset(int dir)
         {
             if (_t == null) return;
-            float v = Mathf.Clamp(_t.Reset + dir * AlarmSpec.RangeStep, 0f, _t.Range);
+            float v = Mathf.Clamp(_t.Reset + dir * AlarmSpec.RangeStep, 0f, _t.Range * 0.5f);
             if (Mathf.Approximately(v, _t.Reset)) return;
             _t.Reset = v;
             Commit();

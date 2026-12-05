@@ -1,6 +1,6 @@
 # Signals
 
-**Tunable alarms and thermostat for Ostranauts.** Version 0.4.3, for game version 1.1.0.4.
+**Tunable alarms and thermostat for Ostranauts.** Version 0.4.4, for game version 1.1.0.4.
 
 The stock O2, N2 and CO2 alarms and the thermostat have fixed trip points. Signals bolts a small control plate beside each panel so you can set them.
 
@@ -37,10 +37,10 @@ Electronic: readouts with down and up buttons. Hold a button to run faster.
 
 - ROOM: the room's temperature to 0.1 K.
 - MIDPOINT: the target, 0.1 K per step.
-- RANGE: how far either side of the midpoint counts as fine, 0.5 K per step.
-- RESET: how far back inside the range the room must come before it reads fine again, 0.5 K per step.
+- DEADBAND: the width of the zone that counts as fine, centred on the midpoint, 0.5 K per step. Midpoint 296 with a deadband of 4 is fine from 294 to 298.
+- RESET: how far back inside the deadband the room must come before it reads fine again, 0.5 K per step (at most half the deadband, which brings it back to the midpoint).
 - LEDs: blue = too cold, white = fine, red = too warm.
-- Defaults are the game's own behaviour: midpoint 297.5, range 1.5, reset 0 (fine from 296 to 299).
+- Defaults are the game's own behaviour: midpoint 297.5, deadband 3, reset 0 (fine from 296 to 299).
 
 ### Things to know
 
