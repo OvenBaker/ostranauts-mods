@@ -1,4 +1,4 @@
-# Ad Aspera Per Ostra: Realistic Gas, Heat and Sunlight (Ostranauts mod) — v0.9.2
+# Ad Aspera Per Ostra: Realistic Gas, Heat and Sunlight (Ostranauts mod) — v0.9.3
 
 Formerly "Gas Physics". Plugin `AdAspera.dll`, id `com.badmojo.ostranauts.adaspera`, config `BepInEx\config\com.badmojo.ostranauts.adaspera.cfg`. 0.7.0 is 0.6.2 renamed; nothing else changed.
 
@@ -132,3 +132,11 @@ Calculated, one cooler, room at 297.5 K, radiator face-on to the sun: shade 1,00
 ## Heaters (0.9.2)
 
 Same `Heater.Heat` prefix. One-sided components carrying `IsHeater` (the heater item) no longer use the stock formula, 0.9 sigma x 2 m2 x (1073^4 - T^4) = 134.5 kW divided by room volume (21 kW in 25 tiles, 2.8 kW in 185, 1.3 kW in 400), against a flat 3.96 kW draw. They now add `Output` x the device's own draw (`jsonPI.fAmount`, 3,960 W) to the room's air; with no air, to the room's structure. Other one-sided users of the component (batteries, scrubbers, RTG, reactor parts) are left to the stock code until equipment heat is done.
+
+## On the ground (0.9.3)
+
+OKLG and 19 other stations are `GROUND` type; 1036 Ganymed turns once in 0.416 days, carrying OKLG round it in the orbital plane. A ship counts as on the ground if `Ship.IsGroundStation()` is true for it or anything docked to it (the game's own test in `StarSystem`). The body underneath is the one whose surface is nearest. Sun height = cos of the angle between "up" (from the body's centre through the ship) and the direction to the sun.
+
+On the ground: the upper hull is taken to face straight up. Sun gain per room = HullEmittance x SolarRatio x flux x tiles x 0.16 m2 x height (needs `DecksRadiate`); walls get none; height <= 0 is night and counts as the body's shadow (sun light off too). Cooler radiators are taken to be on the upper hull: sun load = RadiatorAbsorb x flux x area x height, no hull shading. Crew outside are in sun unless under a deck tile. The underside still radiates as before: ships stand on legs.
+
+Calculated for a 185-tile room at 401 W/m2: 356 W with the sun overhead, 178 W at 30 degrees, none at night; averaged over a full turn about a third of the noon figure. Previously the orbital model gave that room 83 W from one side.

@@ -1,6 +1,6 @@
 # Ad Aspera Per Ostra
 
-**Realistic gas, heat and sunlight for Ostranauts.** Version 0.9.2, for game version 1.1.0.4.
+**Realistic gas, heat and sunlight for Ostranauts.** Version 0.9.3, for game version 1.1.0.4.
 
 "Per aspera ad astra" turned round: to hardship, through Ostra. Your ship's air, tanks, hull and batteries follow physics, and keeping them alive takes more care.
 
@@ -15,7 +15,7 @@ You need BepInEx 5 (x64) in the Ostranauts game folder.
 - **Steam Workshop:** subscribe to this mod and to "BepInEx Mod Loader", which copies the mod's DLL into BepInEx when the game starts.
 - **By hand:** put `AdAspera.dll` in `Ostranauts\BepInEx\plugins`.
 
-It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Ad Aspera Per Ostra 0.9.2 loaded" and F8 opens the tuning window in game.
+It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Ad Aspera Per Ostra 0.9.3 loaded" and F8 opens the tuning window in game.
 
 To remove it, delete the DLL. See [Saves and compatibility](#saves-and-compatibility).
 
@@ -77,7 +77,7 @@ The game's thermostats are unchanged. Heaters and coolers act on the air, and th
 
 - The sun's direction is worked out from where the ship really is in the system and which way it is pointing.
 - An outer wall gains heat if it faces the sun and nothing is in the way. Shadows are cast by the ship's own hull, by fixtures on it, and by anything docked to it.
-- A planet or moon between the ship and the sun puts the whole ship in shadow. On a surface, only the day side is lit.
+- A planet or moon between the ship and the sun puts the whole ship in shadow.
 - Everything lies in the orbital plane, so only side walls catch the sun. Decks and overheads are edge-on to it.
 - Strength falls with the square of the distance from the sun.
 
@@ -92,6 +92,10 @@ Calculated for a 25-tile room with one side in full sun, losing 260 W at 20 °C:
 | Jupiter | 5 W | −165 °C |
 
 So near Earth the sun roughly halves the heating a lit room needs, at Venus it about cancels it, and near Mercury you need cooling.
+
+**On the ground.** At a ground station such as OKLG, and in any ship docked to one, the upper hull faces the sky. By day the sun falls on the whole upper hull, more strongly the higher it is, and the walls get none. At night, when the body you are sitting on is between you and the sun, there is no sunlight at all. OKLG's asteroid turns once in about ten hours, so that is the length of its day. Cooler radiators are taken to be on the upper hull, in the open all day. The underside still loses heat as before: ships stand on legs.
+
+For a 185-tile room at OKLG's start distance, that is about 360 W with the sun overhead, about 180 W with it 30 degrees up, and none at night.
 
 The game's own sun lighting is also moved to match: light now arrives from the true direction and goes out in a planet's shadow. (The stock game always lights ships from the same side.) The backdrop art is not changed, so a painted sun may not line up with the light.
 

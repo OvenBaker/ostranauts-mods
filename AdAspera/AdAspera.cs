@@ -44,7 +44,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.9.2";
+        public const string Version = "0.9.3";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -1149,8 +1149,8 @@ namespace AdAspera
                 GUILayout.Label("Sun: " + geo.SunNote + ", " + geo.SunDistance.ToString("0.00") + " AU, "
                     + geo.SunFlux.ToString("0") + " W/m2, from " + (geo.SunAngle * 180.0 / Math.PI).ToString("0") + " deg on the deck plan (0 = right, 90 = up)");
                 GUILayout.Label("Hull surveys of this ship so far: " + geo.Surveys);
-                GUILayout.Label("Sunlit wall: this room " + lit.ToString("0.0") + " m2, whole ship " + total.ToString("0.0")
-                    + " m2 of " + (geo.Faces.Count * 0.64).ToString("0") + " m2 outer wall");
+                GUILayout.Label("Sunlit hull (walls in flight, upper hull on the ground): this room " + lit.ToString("0.0") + " m2, whole ship " + total.ToString("0.0")
+                    + " m2; outer wall " + (geo.Faces.Count * 0.64).ToString("0") + " m2");
             }
             CrewSunPatch.Reading sun;
             if (CrewSunPatch.Readings.TryGetValue(crew, out sun))
@@ -1196,6 +1196,7 @@ namespace AdAspera
     {
         public const double FluxAtOneAU = 1361.0;       // W / m2
         private const double WallArea = 0.64;           // matches RoomThermal
+        private const double UpperDeck = 0.16;          // top face of one floor tile: 0.4 m x 0.4 m
         private const double Redraw = 2.0 * Math.PI / 180.0;
 
         public static void Update(Ship ship, RoomThermal.ShipGeo g, double epoch)
@@ -1219,6 +1220,21 @@ namespace AdAspera
             }
             g.SunFlux = FluxAtOneAU / (r * r);
             g.SunNote = "lit";
+
+            // On the ground the upper hull faces the sky, so the sun falls on that and not on the walls.
+            double height;
+            string ground;
+            if (Grounded(ship, out height, out ground))
+            {
+                g.SunArea.Clear();
+                g.LitAngle = 1000.0;        // redo the wall shadows once it is flying again
+                g.SunNote = "on " + ground + ", sun " + (Math.Asin(Math.Max(-1.0, Math.Min(1.0, height))) * 180.0 / Math.PI).ToString("0") + " deg above the horizon";
+                if (height > 0.0 && Plugin.DecksRadiate.Value && ship.aRooms != null)
+                    foreach (Room room in ship.aRooms)
+                        if (room != null && !room.Void && room.CO != null && room.aTiles != null)
+                            g.SunArea[room.CO.strID] = room.aTiles.Count * UpperDeck * height;
+                return;
+            }
 
             // Which faces the light reaches. Only redone when the sun has moved round the ship or the hull has changed.
             int layout = g.FaceHash;
@@ -1274,6 +1290,13 @@ namespace AdAspera
                 double offX = bx - along * ux, offY = by - along * uy;
                 if (offX * offX + offY * offY < radius * radius) { shade = bo.strName; break; }
             }
+            if (shade == null)
+            {
+                // Sitting on a body with the sun below the horizon.
+                double height;
+                string ground;
+                if (Grounded(ship, out height, out ground) && height <= 0.0) shade = ground;
+            }
             return true;
         }
 
@@ -1307,6 +1330,56 @@ namespace AdAspera
                 if (tile != null && tile.IsShipTileOrSub) return false;
             }
             return true;
+        }
+
+        /// <summary>
+        /// Whether the ship is on the surface of a body: a ground station, or docked to one. If so,
+        /// gives how high the sun is (1 = overhead, 0 = on the horizon, negative = night) and the
+        /// body's name. The upper hull is taken to face straight up, away from the body's centre.
+        /// </summary>
+        public static bool Grounded(Ship ship, out double sunHeight, out string body)
+        {
+            sunHeight = 0.0;
+            body = null;
+            if (ship == null || ship.objSS == null) return false;
+            bool onGround = ship.IsGroundStation();
+            if (!onGround)
+            {
+                IReadOnlyList<Ship> docked = ship.GetAllDockedShips();
+                if (docked != null)
+                    for (int i = 0; i < docked.Count; i++)
+                        if (docked[i] != null && docked[i].IsGroundStation()) { onGround = true; break; }
+            }
+            if (!onGround) return false;
+            StarSystem system = CrewSim.system;
+            BodyOrbit sol;
+            if (system == null || system.aBOs == null || !system.aBOs.TryGetValue("Sol", out sol) || sol == null) return false;
+            double px = ship.objSS.vPosx, py = ship.objSS.vPosy;
+            BodyOrbit under = null;
+            double nearest = double.MaxValue;
+            foreach (BodyOrbit bo in system.aBOs.Values)
+            {
+                if (bo == null || bo == sol || bo.IsPlaceholder() || bo.IsAsteroidField || !(bo.fRadiusKM > 1.0)) continue;
+                double dx = px - bo.dXReal, dy = py - bo.dYReal;
+                double gap = Math.Sqrt(dx * dx + dy * dy) - bo.fRadius;      // distance above its surface
+                if (gap < nearest) { nearest = gap; under = bo; }
+            }
+            if (under == null) return false;
+            double ux = px - under.dXReal, uy = py - under.dYReal;
+            double ul = Math.Sqrt(ux * ux + uy * uy);
+            double sx = sol.dXReal - px, sy = sol.dYReal - py;
+            double sl = Math.Sqrt(sx * sx + sy * sy);
+            if (!(ul > 0.0) || !(sl > 0.0)) return false;
+            sunHeight = (ux * sx + uy * sy) / (ul * sl);
+            body = under.strName;
+            return true;
+        }
+
+        /// <summary>Whether a point is under a deck (inside the ship's footprint).</summary>
+        public static bool UnderDeck(Ship ship, Vector3 at)
+        {
+            Tile here = ship.GetTileAtWorldCoords1(at.x, at.y, true);
+            return here != null && here.IsShipTileOrSub;
         }
 
         private static void Shadows(Ship ship, RoomThermal.ShipGeo g, IReadOnlyList<Ship> docked, double wx, double wy)
@@ -1581,7 +1654,10 @@ namespace AdAspera
                 string shade;
                 if (!Sun.Direction(co.ship, out wx, out wy, out dist, out shade)) { r.Note = "no sun found"; return; }
                 if (shade != null) { r.Note = "in the shadow of " + shade; return; }
-                if (!Sun.Exposed(co.ship, at, wx, wy)) { r.Note = "shaded by the hull"; return; }
+                double up;
+                string ground;
+                bool landed = Sun.Grounded(co.ship, out up, out ground);
+                if (landed ? Sun.UnderDeck(co.ship, at) : !Sun.Exposed(co.ship, at, wx, wy)) { r.Note = "shaded by the hull"; return; }
 
                 bool suited = co.HasCond("IsWearingEVASuit");
                 double absorbed = Sun.FluxAtOneAU / (dist * dist) * Plugin.BodyArea.Value * (suited ? Plugin.SuitAbsorb.Value : BareAbsorb);
@@ -1839,7 +1915,15 @@ namespace AdAspera
                     string shade;
                     if (Sun.Direction(ship, out wx, out wy, out dist, out shade))
                     {
+                        double up;
+                        string ground;
                         if (shade != null) note = "radiator in the shadow of " + shade;
+                        else if (Sun.Grounded(ship, out up, out ground))
+                        {
+                            // Landed: the radiator is on the upper hull, open to the sky all day.
+                            sunLoad = Plugin.RadiatorAbsorb.Value * Sun.FluxAtOneAU / (dist * dist) * area * Math.Max(0.0, up);
+                            note = "radiator on the upper hull, in sun";
+                        }
                         else
                         {
                             double nx = hotAt.x - coldAt.x, ny = hotAt.y - coldAt.y;
