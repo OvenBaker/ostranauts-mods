@@ -4,9 +4,11 @@
 
 "Per aspera ad astra" turned round: to hardship, through Ostra. Your ship's air, tanks, hull and batteries follow physics, and keeping them alive takes more care.
 
-> **Early version.** The physics works and has had a day of play. The balance is still being tuned, and some parts have only been checked by calculation (they are marked below). Back up your save before trying it.
+> **Early version.** Air flow, tanks, walls, the burst margin, station refills and sunlight direction have been played. Heaters, coolers, equipment heat, antennas and the crew changes have only been checked by calculation and by reading the game's code; they are marked below. Back up your save before trying it.
 
-Contents: [Install](#install) · [What changes](#what-changes) · [Seeing temperatures](#seeing-temperatures) · [Tuning window](#tuning-window) · [Settings](#settings) · [Saves and compatibility](#saves-and-compatibility) · [Not modelled yet](#not-modelled-yet) · [Troubleshooting](#troubleshooting)
+Contents: [Install](#install) · [What changes](#what-changes) · [Seeing what is going on](#seeing-what-is-going-on) · [Tuning window](#tuning-window) · [Settings](#settings) · [Debug log](#debug-log) · [Saves and compatibility](#saves-and-compatibility) · [Not modelled yet](#not-modelled-yet) · [Troubleshooting](#troubleshooting)
+
+Further reading: [how the stock game behaves](docs/STOCK-1.1.0.4.md) · [design notes](docs/DESIGN.md) · [what to check when the game updates](docs/GAME-UPDATES.md) · [version history](docs/HISTORY.md) · [ideas for later](ROADMAP.md)
 
 ## Install
 
@@ -109,7 +111,7 @@ The stock heater draws a flat 3,960 W, but the heat it gives out is divided by t
 - With the structure soaking up heat as well, a 25-tile room gains about a degree every minute and a half, and a 185-tile room about a degree every eleven minutes.
 - In a room with no air, the heat goes into the walls.
 
-Other things that give off heat in the stock game (scrubbers, the RTG, reactor parts) still use the stock rule.
+- A heater that is switched on but not needed draws 10 W. The stock game charges the full 3,960 W the whole time.
 
 *Calculated, and not yet play tested.*
 
@@ -117,30 +119,55 @@ Other things that give off heat in the stock game (scrubbers, the RTG, reactor p
 
 In the stock game a cooler draws a flat 274 W, its output shrinks as the room gets bigger, and if it vents outside the heat simply vanishes. Here a cooler is a heat pump.
 
-- **The cold plate is a fixed size.** It takes up to 1,000 W out of a room, whatever the room's size. Less in thin air.
+- **The cold plate is a fixed size.** It takes up to 3,000 W out of a room, whatever the room's size. Less in thin air.
 - **The heat has to go somewhere.** What it takes out, plus the electricity it uses, leaves by the hot side.
-- **Hot side facing outside:** it is a radiator, and it runs as hot as it must to shed the load. Sunlight on it has to be shed too, so in sun it runs hotter.
-- **Power follows the temperature difference.** The hotter the hot side has to run above the cold plate, the more electricity each watt of cooling costs. It never draws less than the standard 274 W.
+- **Hot side facing outside:** it is a radiator, three times the size of the stock one, and it runs as hot as it must to shed the load. Sunlight on it has to be shed too, so in sun it runs hotter.
+- **Power follows the temperature difference.** The hotter the hot side has to run above the cold plate, the more electricity each watt of cooling costs. While working it never draws less than the standard 274 W.
 - **There is a limit.** The radiator cannot run hotter than 177 °C. If that is not enough, the cooler moves less heat.
 - **Hot side in another room:** the heat and the electricity go into that room. The difference is small, so this is cheap.
 - **Both sides in the same room:** it cools nothing and warms the room by what it draws.
+- **Idle costs almost nothing.** A cooler that is switched on but not needed draws 10 W. The stock game charges the full rate the whole time.
 
-Calculated for one cooler holding a room at 24 °C, with its radiator face-on to the sun:
+Calculated for one cooler running flat out in a room at 24 °C, with its radiator face-on to the sun:
 
 | Radiator | Cooling | Power drawn | Radiator runs at |
 |---|---|---|---|
-| In shade | 1,000 W | 366 W | 67 °C |
-| Sun at OKLG's start distance | 1,000 W | 476 W | 83 °C |
-| Sun at Mars | 1,000 W | 519 W | 89 °C |
-| Sun at Earth | 1,000 W | 670 W | 111 °C |
-| Sun at Venus | 1,000 W | 858 W | 138 °C |
-| Sun at Mercury | 284 W | 321 W | 177 °C (limit) |
+| In shade | 3,000 W | 1,100 W | 67 °C |
+| Sun at OKLG's start distance | 3,000 W | 1,430 W | 83 °C |
+| Sun at Mars | 3,000 W | 1,560 W | 89 °C |
+| Sun at Earth | 3,000 W | 2,010 W | 111 °C |
+| Sun at Venus | 3,000 W | 2,570 W | 137 °C |
+| Sun at Mercury | 850 W | 960 W | 177 °C (limit) |
 
-So sunlight on a radiator first costs power, and only close to the sun does it cost cooling. A radiator in the ship's own shadow, or shaded by a station you are docked to, is cheap to run. You cannot turn a docked ship, so which side your coolers are on matters.
+A thermostat switches the cooler on and off, so these are the rates while it runs, not all the time. Sunlight on a radiator first costs power, and only close to the sun does it cost cooling. A radiator in the ship's own shadow, or shaded by a station you are docked to, is cheap to run. You cannot turn a docked ship, so which side your coolers are on matters.
 
-Compared with the stock cooler: in a small room it now removes half as much heat for more power; in a large room it removes several times more, because its output no longer shrinks with the room.
+The capacity is three times the first version's because equipment now heats its room (below), and stock ships carry only one or two coolers.
 
 *Calculated, and not yet play tested. The stock cooler's behaviour is from the game's code and data.*
+
+### Equipment heat
+
+In the stock game most equipment gives off almost no heat. Here, installed equipment warms the room it sits in by the electricity it draws: a nav station is a 2 kW heater on the bridge.
+
+- Equipment in vacuum, or mounted in a wall, warms nothing indoors.
+- Stations are left alone; they are taken to have their own cooling plant.
+- Batteries, heaters and coolers have their own rules. Reactor parts and the RTG still use the stock rule.
+- After a time skip, the electricity for the gap is charged but temperatures are left as they were.
+
+The first thing you will notice is the heater running less; a ship with a lot of equipment in a small room needs its coolers.
+
+*Sized from a logged flight and a model of the stock ship files. Not yet play tested.*
+
+### Antennas
+
+In the stock game every transponder antenna draws its full rating all the time (8.9 kW, or 16.1 kW for the hardened type), and a second antenna does nothing except draw again. On most small ships the antennas are over two thirds of all the power used.
+
+- **One antenna is the primary; any others are backups** on 150 W standby. If the primary is switched off, damaged or loses power, a backup takes over within five seconds.
+- **Power follows distance to traffic control.** Around a station the primary draws only the 150 W standby. The draw rises with the square of the distance and reaches the full rating about 3 million km out.
+- **A tenth of the draw** warms the nearest sealed room. The rest leaves as radio or is shed by the antenna outside.
+- **Antennas get a control panel** with an on/off knob, which the stock game lacks. With every antenna off the ship is flying dark, exactly as if it had none.
+
+*From the game's code and a logged flight. Not yet play tested. The panel may only be reachable from outside the hull.*
 
 ### Batteries
 
@@ -207,18 +234,22 @@ A suit's cooling goes off when the suit is switched off or its battery runs flat
 
 *The stock behaviour is from the game's code. The changes are new and not yet play tested.*
 
-## Seeing temperatures
+## Seeing what is going on
 
 - **Hover** over a battery, canister, bottle or tank: the tooltip has a `Temp:` line, in your chosen temperature unit.
+- **Hover over a cooler:** cooling and power drawn, radiator temperature (with "in sun" or "at its limit" when they apply), and duty.
+- **Hover over a heater:** its output, or idle, and duty.
+- **Hover over an antenna:** primary or backup, and its average draw.
+- **Duty** is the share of roughly the last ten minutes the unit spent working. It starts at zero after loading a save.
 - **PDA heat overlay:** hot batteries and tanks show on the game's own heat overlay.
-- **Tuning window (F8):** shows the air and structure temperature of the room the selected crew member is in, the sun's state, whether that crew member is in sun or shade and what their suit is doing about it, and every battery, heater and cooler on the ship.
+- **Tuning window (F8):** shows the air and structure temperature of the room the selected crew member is in, the sun's state, equipment heat, the antenna's draw and distance to traffic control, whether that crew member is in sun or shade, and every battery, heater and cooler on the ship.
 
 ## Tuning window
 
 Press **F8** in game.
 
 - Every number is a slider with a box for typing an exact value. A button beside any changed value restores the standard one.
-- Each part of the mod (Flow, Thermal, Walls, Sun, Crew, Heaters, Coolers, Batteries) has its own on/off switch. If something misbehaves, switch parts off one at a time to find it.
+- Each part of the mod (Flow, Thermal, Walls, Sun, Crew, Heaters, Coolers, Equipment, Antennas, Batteries) has its own on/off switch. If something misbehaves, switch parts off one at a time to find it.
 - Hover over a setting's name to read what it does.
 - **Readings** show, for the selected crew member: the room's air temperature, pressure and structure temperature; whether the ship is sunlit and from which direction; how much wall is in sun; and each battery's temperature, charge and condition.
 - Changes apply immediately and are saved when the window is closed.
@@ -342,22 +373,6 @@ This table is generated from the source by `tools/settings_table.py`, so it matc
 | `Key` | F8 | Key that opens and closes the in-game tuning window. |
 <!-- SETTINGS:END -->
 
-## Equipment and antennas
-
-**Equipment heat.** Installed equipment warms the room it sits in by the electricity it draws: a nav station is a 2 kW heater on the bridge. Equipment in vacuum or mounted in a wall warms nothing indoors. Stations are left alone. Batteries, heaters, coolers and reactor parts have their own rules.
-
-**Antennas.** In the stock game every transponder antenna draws its full rating all the time (8.9 or 16.1 kW), and a second antenna does nothing except draw again. Here one antenna transmits and any others stand by as spares at 150 W. Transmit power rises with the square of the distance to traffic control: around a station it is the 150 W standby, and it reaches the full rating about 3 million km out. A tenth of the draw warms the nearest room.
-
-**Idle heaters and coolers** draw 10 W. In the stock game a switched-on heater draws its full 4 kW whether or not the thermostat wants heat.
-
-**Coolers** take 3 kW out of a room by default and have a radiator three times the stock size, so stock ships can shed the heat their equipment now makes.
-
-Hover over a cooler, heater or antenna to see what it is doing: cooling and power, radiator temperature, how much of the last ten minutes it has spent working, and for antennas whether it is the primary or a backup. Antennas get a control panel with an on/off knob, which the stock game lacks. To make a backup the primary, switch the primary off. With every antenna off the ship is flying dark.
-
-After a time skip the electricity for the gap is charged but temperatures are left as they were.
-
-The tuning window shows equipment heat per room and what the antenna is drawing.
-
 ## Debug log
 
 For anyone tuning or reporting a problem: tick `Debug.Log` in the tuning window and the mod writes a sample every few seconds to `BepInEx\AdAsperaLog.jsonl` (device power draw, room and battery temperatures, sun, heaters and coolers for your current ship). It changes nothing in the game. Untick it when done; the file rolls over at 20 MB.
@@ -366,20 +381,23 @@ For anyone tuning or reporting a problem: tick `Debug.Log` in the tuning window 
 
 - **Code only.** No new items, conditions or data files.
 - **Adding to a save:** safe. Tanks and rooms start from the temperatures the save already has.
-- **Removing:** safe. Nothing the mod stores is needed by the game. Tanks keep whatever temperature and pressure they had, so check for any that are over their rating before removing it, because the stock game has no burst margin.
+- **Removing:** safe. Nothing the mod stores is needed by the game. Tanks keep whatever temperature and pressure they had, so check for any that are over their rating before removing it, because the stock game has no burst margin. Antennas lose their control panel; one left switched off stays off until it loses and regains power.
 - **Not kept in the save:** room structure temperatures and battery temperatures. After loading, a structure starts at its room's air temperature and a battery at room temperature.
-- **Other mods:** it changes the game's gas exchange between rooms, the pressure-damage check for vessels, station refills, heaters, coolers, crew body temperature, the hover tooltip and the sun light. A mod that changes the same things may conflict.
+- **Other mods:** it changes the game's gas exchange between rooms, the pressure-damage check for vessels, station refills, heaters, coolers, what every powered device is charged, crew body temperature, the hover tooltip and the sun light, and it adds a control panel to antennas. A mod that changes the same things may conflict.
+- **Game updates:** written against game version 1.1.0.4. See [what to check when the game updates](docs/GAME-UPDATES.md).
 
 ## Not modelled yet
 
 So you know what is and is not physics:
 
-- **Equipment heat.** Only batteries produce heat from the power they handle. Everything else, including the fusion reactor, still uses the game's own fixed heat sources.
-- **Coolers have no radiator.** A cooler dumping heat to vacuum works the same in sun or shadow.
-- **Fast-forward.** Jumps of more than five seconds add no battery heat, so a recharge during fast-forward cannot cook a battery.
+- **Reactor parts and the RTG** still use the game's own fixed heat sources.
+- **Atmospheres.** A ship on Mars or in the Venus clouds still loses heat as if it were in space.
+- **Radiators are part of the cooler.** They cannot be placed, sized or damaged separately.
+- **Time skips** freeze temperatures: a jump of more than five seconds adds no heat from batteries or equipment.
 - **Partial shadow.** An eclipse is all or nothing.
-- **Windows** lose heat like any other wall.
+- **Windows** lose heat like any other wall and let no sunlight in.
 - **Fires** are unchanged.
+- **RCS** is unchanged. The game multiplies its thrust a hundredfold, and this mod leaves that alone.
 
 ## Troubleshooting
 
@@ -388,4 +406,4 @@ So you know what is and is not physics:
 - **A battery died:** it overheated during a deep recharge. Keep the battery room pressurised and cooled, or avoid running batteries flat.
 - **Something else looks wrong:** switch parts off one at a time in the tuning window to find which one, and open an issue with what you saw and the readings from the window.
 
-Development notes, with the reasoning and working behind each part, are in [NOTES.md](NOTES.md). Ideas for later versions are in [ROADMAP.md](ROADMAP.md).
+The reasoning behind each part is in the [design notes](docs/DESIGN.md), the stock behaviour it was measured against is in [how the stock game behaves](docs/STOCK-1.1.0.4.md), and the working for each version is in the [version history](docs/HISTORY.md). Ideas for later versions are in [ROADMAP.md](ROADMAP.md).

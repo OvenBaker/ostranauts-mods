@@ -52,3 +52,5 @@ with it. The state is the item's own colour variant. Removing the mod leaves the
 in the save and everything returns to stock thresholds.
 
 The thermostat always shows kelvin, whatever temperature unit the game is set to.
+
+The reasoning behind the controls, known issues and history are in the [design notes](DESIGN.md).

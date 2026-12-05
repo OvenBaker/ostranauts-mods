@@ -1,0 +1,102 @@
+# What to check when the game updates
+
+Both mods are written against Ostranauts 1.1.0.4. They reach into the game by name: methods, private fields, conditions and data entries. A game update can rename or remove any of them, change what they mean, or add a native version of something a mod does. This page lists what each part depends on so the damage can be found quickly.
+
+The aim is to give way gracefully. When the game gains a mechanism that covers one of ours, we switch ours off by default, then remove it.
+
+## After a game update
+
+1. **Start the game with both mods and read `BepInEx\LogOutput.log`.** A Harmony patch whose target has gone fails at load with the method name. Both mods also log their own failures: search for "failed" and "Could not".
+2. **Decompile the new `Assembly-CSharp.dll`** and compare the methods in the tables below with the old ones. A method that still exists but works differently is the dangerous case, because nothing fails.
+3. **Re-read the data** this page names: `powerinfos`, the heater, cooler, antenna and thermostat entries in `condowners`, `guipropmaps`, `star_systems`.
+4. **Re-run the ship model** (`tools/balance/model.py`) against the new ship files to see whether stock loads or cooler counts moved.
+5. **Fly with the debug log on** for ten minutes and check that device draw still matches battery loss.
+6. **Write the new baseline.** Copy `STOCK-1.1.0.4.md` to a file named for the new version and record what changed. Keep the old one.
+7. **Read the patch notes for anything that overlaps.** See "Signs the game has caught up" below.
+
+Each part of Ad Aspera has its own on/off switch in the tuning window. If something misbehaves after an update, switch parts off one at a time to find it; that is also the quickest workaround for players until a fix is out.
+
+## Ad Aspera: hooks
+
+| Part | Game method | How it is used | Private fields and arguments read |
+|---|---|---|---|
+| Air flow | `GasExchange.CalcMoleDiff` | Replaces the room-to-room exchange | its arguments (the two rooms, whether each is void, the opening `fWall`, `fTime`); `ptA`, `ptB`, `srcLow` for the game's own sound and effects |
+| Vessels | `GasContainer.Run` | Prefix: compression, expansion, exchange with the room | `co`, `bRequiresInit` |
+| Burst margin | `GasContainer.CheckPressureDifference(GasContainer, GasContainer, Vector2, CondOwner)` | Prefix: skips damage inside the margin | `coContainer` being null means a wall or door, left alone |
+| Station refills | `GUIStationRefuel.OnSubmit` | Prefix and finalizer around the whole fill | relies on the fill calling `GasContainer.Run` on each vessel |
+| Batteries, antenna panel | `Powered.Run` | Postfix, once a second per powered item | `Powered.co`, `jsonPI` |
+| Equipment heat, antennas, idle draw, log | `Powered.UsePower(CondOwner coUs, double fAmount)` | Prefix that changes `fAmount` | `fUpdateLast` (to detect time skips); `Powered.UserPowerExt` for a cooler's extra draw |
+| Heaters, coolers | `Heater.Heat(double fTimePassed)` | Prefix that replaces it for the heater and for two-sided units | `coUs`, `strSubPoint`, `strAddPoint`, `strSignalCond`, `strRemoteID` |
+| Sun light | `ParallaxController.Update` | Postfix that turns the sun lights | `aLightsSuns`; `CrewSim.goSun`; `Visibility.bRedraw` |
+| Hull survey | `Ship.CreateRooms`, `Ship.RotateCW`, `Ship.Dock(Ship, bool, string, string)`, `Ship.Undock(Ship)` | Mark the hull survey stale | `Ship.aRooms`, `GetAllDockedShips`, `nGridRotation` |
+| Crew | `BodyTemp.Exposure(double fHoursPassed)` | Prefix records body temperature, postfix adjusts it | `coUs` |
+| Tooltips | `GUITooltip.TooltipTextFormat1(CondOwner)` | Postfix appends lines | the returned string |
+
+Other game members used directly: `StarSystem.fEpoch`, `CrewSim.system.aBOs` (the body named "Sol"), `BodyOrbit.dXReal`, `dYReal`, `fRadius`, `IsPlaceholder`, `IsAsteroidField`; `ShipSitu.vPosx`, `vPosy`, `fRot`, `bIsBO`, `GetDistance`; `Ship.GetTileAtWorldCoords1`, `GetRoomAtWorldCoords1`, `strParallax`, `IsPlayerShip`, `strRegID`; `Tile.IsShipTileOrSub`, `IsWall`, `IsPortal`; `Room.Void`, `Room.CO`, `aTiles`; `GasContainer.fDGasTemp`, `mapGasMols1`; `AIShipManager.ShipATCLast`; `CrewSim.GetSelectedCrew`; `DataHandler.dictInteractions`, `GetGUIPropMap`; `JsonInteraction.Clone`; `CondOwner.aInteractions`, `mapGUIPropMaps`, `mapInfo`, `Clock.Epoch`.
+
+## Ad Aspera: conditions and data names
+
+Conditions tested or set: `IsRoom`, `IsAirtight`, `IsInstalled`, `IsOff`, `IsHeater`, `IsPowerStorage`, `IsFusionCoreModule`, `IsAntennaXPDR`, `IsOverrideOn`, `IsOverrideOff`, `IsPlayer`, `IsPlayerCrew`, `IsWearingEVASuit`, `IsWearingSuitCooled`.
+
+Stats read or written: `StatGasTemp`, `StatGasPressure`, `StatGasPressureMax`, `StatGasMolTotal`, `StatVolume`, `StatSolidTemp` (written on rooms as structure temperature and on batteries), `StatHeatArea`, `StatMass`, `StatPower`, `StatPowerMax`, `StatDamage`, `StatDamageMax`, `StatBodyInsulation`, `StatPassiveRewarmTemp`.
+
+Data entries relied on by name: condition trigger `TIsPowerStorageEVA` (the suit battery) and `TIsXPDRAnt` (any installed antenna); interaction `GUISensor` and settings map `SensorUI` (cloned for the antenna panel); backdrop scene names containing "Sub" or "Underwater".
+
+Numbers copied from the game, which would silently go stale:
+
+| Number | Where it came from | Used for |
+|---|---|---|
+| 0.256 m³ per tile, 0.16 m² floor, 1.6 m height | room volume in `Room` | everything thermal |
+| 101.3 kPa | the game's own pressure scaling in `Heater` | fan, plate and convection scaling |
+| 0.0668 AU | `CrewSim.ATC_MAX_RANGE` | antenna power scale |
+| 1.5 km station height, 10 km landed test | `StarSystem.AddGroundStation` | landed detection |
+| 20.8 J/mol K | heat capacity of gas at constant volume; the game's `Heater` uses 20.7 | all air heating |
+| 150 kPa | `GasContainer.CheckPressureDifference` | burst margin |
+| 15 K/h | `StatPassiveRewarmTemp` | the 600 W break-even quoted for suits (the code reads the stat) |
+| Item names containing "Fusion" or "Reactor" | `condowners` | left out of equipment heat |
+
+## Signals: hooks
+
+| Part | Game method | How it is used | Private fields read |
+|---|---|---|---|
+| Gas alarms | `GasPressureSense.Run` | Prefix that replaces the trip test | `co`, `strPoint`, `strSignalCond`, `strCTClear`, `strInteractionAlarm`, `strInteractionClear` |
+| Thermostat | `Sensor.Run` | Prefix that replaces it for items with `IsAlarmTemp` | `coUs`, `strPoint`, `mapTests`, `dfEpochLast` |
+| Plate | `GUIOnOff.Init(CondOwner, Dictionary, string)` | Postfix that builds and loads the plate | `GUIData.SetPropMapData`, `COSelf` |
+
+Data and art relied on by name:
+
+- Conditions `IsAlarmTemp`, `IsAlarm2`, `IsBlue`, `IsRed`, `IsYellow`; condition trigger `TIsRoom`.
+- The thermostat's test names `TIsTempLow`, `TIsTempMid`, `TIsTempHigh` in its sensor settings. If any is missing the thermostat falls back to stock.
+- Settings stored on each alarm under "Panel A": `sigSet`, `sigBand`, `sigDir`, `sigAlert`, `sigRange`, `sigReset`.
+- Borrowed art, loaded by path: `GUIShip/GUIBattery` (readout box `CurrentLoad`), `GUIShip/prefabPnlWASD` (keycaps `bmpKeyW`, `bmpKeyS`), `GUIShip/GUIOrbitDraw/DockingModEngineMode` (slider handle), and the alarm panel's own knob. If any is missing the plate falls back to plain boxes and logs a warning.
+- Stock thresholds the defaults are built round: O2 20 kPa, N2 75, CO2 0.3, thermostat 296 to 299 K.
+
+## Signs the game has caught up
+
+If a patch note or the code shows any of these, the matching part should be switched off by default and then retired.
+
+| If the game gains | Retire |
+|---|---|
+| Room exchange that depends on room volume or opening size | `Flow` |
+| Vessel temperature that changes with filling, draining or surroundings | `Thermal` |
+| A different pressure-damage rule, or canisters sold below rating | `BurstMargin` |
+| Heat loss through hulls, or structure temperature | `Walls` |
+| Solar heating, or sun lighting from the true direction | `Sun` |
+| Heater output independent of room volume | `Heaters` |
+| Heat rejection for coolers, radiators as parts | `Coolers` |
+| Device power becoming room heat | `Equipment` |
+| Antenna power that varies, primary and backup antennas, or antenna controls | `Antennas` and the antenna panel |
+| Thermostat-aware power draw for heaters and coolers | `Equipment.IdleDraw` |
+| Battery heat | `Batteries` |
+| Suit cooling that matters, or solar heating of crew | `Crew` |
+| Adjustable alarm thresholds, hysteresis or thermostat settings | Signals |
+| Item temperatures in tooltips | the tooltip lines |
+
+Two cases need care because a native mechanism plus ours would double up: equipment heat (two sources of the same heat) and the burst margin (if the game raises its own limit, ours multiplies it).
+
+## Tools
+
+- **Debug log.** `Debug.Log` in the tuning window. The quickest way to see real behaviour after an update.
+- **Ship model.** `tools/balance/model.py` reads the stock ship files and estimates power, indoor heat, cooling and endurance per ship. Paths at the top need pointing at a copy of the game's data. It is rough: hull loss is a flat 5 W per tile and devices are placed indoors or outdoors by type.
+- **Settings table.** `tools/settings_table.py` regenerates the settings table in the Ad Aspera README from the source.
+- **Build.** `GAME="<game folder>" ./build.sh` compiles both DLLs against the game's own assemblies.

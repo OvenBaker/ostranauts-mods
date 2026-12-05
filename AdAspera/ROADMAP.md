@@ -1,25 +1,33 @@
 # Ad Aspera Per Ostra: ideas for later
 
-A working list, not a promise. The test for each: does it follow from physics the mod already has, does it give the player a decision to make, and does it still feel like Ostranauts? Nothing here is built.
+A working list, not a promise. The test for each: does it follow from physics the mod already has, does it give the player a decision to make, and does it still feel like Ostranauts? Nothing below the "done" list is built.
 
 "Checked" means the relevant game code or data has been read. "Unchecked" means the idea rests on an assumption that needs reading first.
 
+## Done since this list was first written
+
+- **Equipment heat from electricity** (0.9.7). Installed devices warm their room by what they draw. Reactor parts and the RTG are still stock; see idea 3.
+- **Antenna power** (0.9.7 to 0.9.9). One primary, backups on standby, power by distance to traffic control, and an on/off panel. Not on the original list; it came out of measuring where the power went.
+- **Idle heaters and coolers** no longer draw their full rate (0.9.7).
+- **Landed ships** take sun on the upper hull by day (0.9.3 to 0.9.5).
+- **Tooltips** for coolers, heaters and antennas (0.9.8), part of idea 11.
+
 ## First tier: closes a gap in what is already there
 
-### 1. Equipment heat from electricity
-Every powered device turns the power it draws into heat in its room, replacing the stock fixed-temperature glows. (Batteries and coolers already do.) The game already records real wattage for everything (nav station 2 kW, radar 7 kW, big scrubber 4 kW). Hull loss is only a few hundred watts per room, so a working ship would need active cooling, as real spacecraft do. Checked: power draw goes through one function. Batteries already work this way.
+### 1. Separate cooling plates from radiator fins
+Coolers are heat pumps with a radiator: one unit holds both the cold plate and the radiator, so it has to sit in an outer wall. Splitting them would let a plate cool a room deep in the ship while its fins sit wherever there is shade, and would let fins be sized, added and damaged separately. The 0.9.7 radiator-area setting is a stand-in for this. It needs new parts, so it is the first idea that is not code only.
 
-### 2. Separate cooling plates from radiator fins
-Coolers are heat pumps with a radiator as of 0.9.0: one unit holds both the cold plate and the radiator, so it has to sit in an outer wall. Splitting them would let a plate cool a room deep in the ship while its fins sit wherever there is shade, and would let fins be sized, added and damaged separately. This needs new parts, so it is the first idea that is not code only.
+### 2. Hull in an atmosphere
+A ship in an atmosphere should trade heat with the air outside instead of radiating to deep space, and its radiators should shed into that air. Checked: the game gives the outside a temperature and pressure from per-body altitude tables. It matters at the Venus cloud cities (about 140 kPa of CO2 at 335 K), which are a fleshed-out part of the game; barely on the Mars surface (0.6 kPa); and nowhere a cold-gas ship can reach. Open: how much the cloud deck dims the sun.
 
-### 3. Hull in an atmosphere
-As of 0.9.3 a landed ship takes sun on its upper hull by day and none at night. Still missing: a ship in an atmosphere should trade heat with the air outside instead of radiating to deep space. Checked: the game gives the outside a temperature and pressure taken from the local atmosphere. Unchecked: where atmosphere temperatures are defined.
+### 3. Fusion reactor and RTG heat
+Reactor parts and the RTG are still stock fixed-temperature surfaces, unrelated to the power involved. Tie reactor-room heat to what the reactor is doing, and let the cryo system reject it. An RTG makes heat as a side effect of power whether or not the power is drawn, so it would be a fixed leak into its room. Needs its own pass; the reactor has its own abstract core temperature already.
 
-### 4. Fusion reactor heat
-Reactor parts are still stock fixed-temperature surfaces, unrelated to the hundreds of kilowatts involved. Tie reactor-room heat to what the reactor is actually doing, and let the cryo system reject it. Needs its own pass; the reactor has its own abstract core temperature already.
-
-### 5. Temperatures that survive a save
+### 4. Temperatures that survive a save
 Room structure and battery temperatures reset on load. A small data file defining persistent values would fix that. It would be the mod's first non-code content, which slightly weakens "safe to remove".
+
+### 5. Antenna panel reachable from inside
+The on/off panel uses the antenna's repair point, which is outside the hull. Give the panel its own access point a tile or two inboard, and consider a signal input so a switch or alarm can drive it.
 
 ## Second tier: new decisions for the player
 
@@ -33,13 +41,16 @@ A fire should heat its room's air and structure, raise pressure, and burst nearb
 A window wall should lose more heat than insulated hull and let sunlight straight in. A sunlit window warms the room; a shaded one chills it. Checked: three window wall types exist.
 
 ### 9. Crew body heat
-Each person adds about 100 W to the room they are in. Small alone, noticeable in a crowded sealed room with the heater off. Fits with idea 1.
+Each person adds about 100 W to the room they are in. Small alone, noticeable in a crowded sealed room with the heater off. Follows from equipment heat.
 
 ### 10. Battery behaviour
 Charging loses more than discharging (real lithium-oxygen cells are like this); a battery past about 180 C catches fire and, carrying its own oxygen, keeps burning in vacuum; a very cold battery delivers less. Discussed and deferred.
 
 ### 11. Decompression rate
 Room-to-vacuum flow still uses the stock rule. A proper flow limit would make a small hole a slow leak and a blown door a fast one, in step with room-to-room flow.
+
+### 11b. RCS propellant heating
+The game multiplies RCS thrust by 100 and calls it cold gas. Heating the propellant electrically to about 2,000 K would be an honest power sink that scales with manoeuvring and not with time (about 0.5 kWh per kg; a pod's full tank is about 370 kWh), with the heat leaving through the nozzle. It explains only a small part of the factor and contradicts the game's description. Discussed and left for now.
 
 ## Third tier: making it visible in the game's own style
 
@@ -65,3 +76,5 @@ Sun or shade, and how hard the cooling is working, on the helmet display.
 
 - A timing readout, to measure what the mod costs per frame instead of estimating it.
 - Play testing of everything marked untested in the README.
+- Log RCS propellant use, to size idea 11b if it is ever wanted.
+- A proper roof rule for crew on a landed ship; the walled-in test is a guess.

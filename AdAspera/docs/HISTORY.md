@@ -1,8 +1,10 @@
-# Ad Aspera Per Ostra: Realistic Gas, Heat and Sunlight (Ostranauts mod) — v0.9.9
+# Ad Aspera Per Ostra: version history
 
-Formerly "Gas Physics". Plugin `AdAspera.dll`, id `com.badmojo.ostranauts.adaspera`, config `BepInEx\config\com.badmojo.ostranauts.adaspera.cfg`. 0.7.0 is 0.6.2 renamed; nothing else changed.
+Working notes for each version, oldest first: what was found, what was changed and the numbers behind it. Kept as written at the time, so earlier entries describe behaviour that later ones replace. For how things stand now, read the [design notes](DESIGN.md).
 
-BepInEx plugin, code only. No new items.
+Formerly "Gas Physics". Plugin `AdAspera.dll`, id `com.badmojo.ostranauts.adaspera`, config `BepInEx\config\com.badmojo.ostranauts.adaspera.cfg`.
+
+## Flow, vessels and walls (0.1 to 0.3)
 
 Room to room
 - Gas flows by total pressure difference. One open door passes 3 cubic metres of gas a second;
@@ -37,8 +39,6 @@ hull emittance, interior wall conduction, structure heat capacity.
 
 Removing the mod returns all behaviour to stock. A vessel that was hot or cold at that moment
 keeps that temperature, because the stock game never changes it.
-
-Install: copy GasPhysics.dll to BepInEx\plugins.
 
 ## Batteries (0.4.0)
 
