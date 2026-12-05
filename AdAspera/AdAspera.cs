@@ -44,7 +44,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.9.6";
+        public const string Version = "0.9.7";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -61,6 +61,8 @@ namespace AdAspera
         internal static ConfigEntry<bool> BatteriesEnabled;
         internal static ConfigEntry<float> BatteryLoss, BatteryFanCooling, BatterySpecificHeat, BatteryDamageTemp, BatteryCookTime;
 
+        internal static ConfigEntry<bool> EquipmentEnabled, AntennasEnabled;
+        internal static ConfigEntry<float> EquipmentShare, IdleDraw, AntennaStandby, AntennaMargin, AntennaIndoor, RadiatorArea;
         internal static ConfigEntry<bool> LogEnabled;
         internal static ConfigEntry<float> LogInterval;
         internal static ConfigEntry<KeyCode> TuneKey;
@@ -144,7 +146,7 @@ namespace AdAspera
                 "Heat a heater gives out, as a multiple of the electricity it draws. 1 = a plain electric heater.");
             CoolersEnabled = Flag("Coolers", "Enabled", true,
                 "Coolers work as heat pumps: heat taken from the cold side, plus the electricity used, has to go out of the hot side. A hot side that faces outside is a radiator, which sheds less when the sun is on it. Off = the game's cooler, where heat sent outside simply vanishes.");
-            CoolerCapacity = Num("Coolers", "PlateCapacity", 1000f, 0f, 10000f,
+            CoolerCapacity = Num("Coolers", "PlateCapacity", 3000f, 0f, 10000f,
                 "Heat a cooler's cold plate takes out of a room, in watts, at one atmosphere. It is the same in any size of room. Less in thin air.");
             CoolerEfficiency = Num("Coolers", "IdealShare", 0.5f, 0.1f, 1f,
                 "How close the cooler comes to a perfect heat pump, 0 to 1. Power drawn = heat moved x (hot side temperature - cold plate temperature) / cold plate temperature / this. So the hotter the radiator has to run, the more power it takes. The cooler never draws less than the game's standard 274 W.");
@@ -152,6 +154,22 @@ namespace AdAspera
                 "Hottest a cooler's outside radiator can run, in kelvin. The radiator runs only as hot as it needs to shed the load; if even this is not enough, the cooler moves less heat.");
             RadiatorAbsorb = Num("Coolers", "RadiatorAbsorb", 0.2f, 0f, 1f,
                 "Share of the sunlight falling on a radiator that it absorbs. The radiator has to run hotter to shed it, which costs power, until it reaches RadiatorMaxTemp.");
+            RadiatorArea = Num("Coolers", "RadiatorArea", 3f, 0.5f, 10f,
+                "Size of a cooler's outside radiator, as a multiple of the stock 2 square metres. A bigger radiator sheds the same heat at a lower temperature, which costs less power.");
+            EquipmentEnabled = Flag("Equipment", "Enabled", true,
+                "Installed equipment warms the room it sits in by the electricity it draws. Equipment in vacuum or mounted in a wall warms nothing. Heaters, coolers, batteries and reactor parts are handled separately.");
+            EquipmentShare = Num("Equipment", "Share", 1f, 0f, 1f,
+                "Share of a device's electricity that ends up as heat in its room, 0 to 1.");
+            IdleDraw = Num("Equipment", "IdleDraw", 10f, 0f, 500f,
+                "Power a heater or cooler draws while switched on but not working, in watts. The game charges the full rate all the time.");
+            AntennasEnabled = Flag("Antennas", "Enabled", true,
+                "Transponder antennas use only the power the link needs: one transmits, any others stand by as spares, and transmit power rises with the square of the distance to traffic control. Off = the game's flat full draw for every antenna.");
+            AntennaStandby = Num("Antennas", "Standby", 150f, 0f, 2000f,
+                "Power an antenna draws for its electronics however little it transmits, in watts. Spare antennas draw this too.");
+            AntennaMargin = Num("Antennas", "Margin", 10f, 1f, 100f,
+                "Transmit power as a multiple of the bare minimum for the link. At 1, full rated power is reached at the edge of traffic control's range (10 million km); at 10, at about a third of that.");
+            AntennaIndoor = Num("Antennas", "IndoorHeat", 0.1f, 0f, 1f,
+                "Share of an antenna's draw that becomes heat in the nearest sealed room. The rest leaves as radio or is shed by the antenna itself.");
             LogEnabled = Flag("Debug", "Log", false,
                 "Measure only: every few seconds write what each device on your ship drew, room and battery temperatures, sun, heaters and coolers to BepInEx\\AdAsperaLog.jsonl. Changes nothing in the game.");
             LogInterval = Num("Debug", "LogInterval", 5f, 1f, 60f,
@@ -766,13 +784,171 @@ namespace AdAspera
         }
     }
 
-    /// <summary>Counts what each device asks for, for the debug log. Measures only.</summary>
+    /// <summary>
+    /// Every device's power use passes through here. Antennas are cut to what the link needs, idle
+    /// heaters and coolers to a trickle, and what installed equipment draws is added to its room as heat.
+    /// </summary>
     [HarmonyPatch(typeof(Powered), "UsePower")]
     internal static class PowerUsePatch
     {
-        private static void Prefix(CondOwner coUs, double fAmount)
+        private static bool warned;
+
+        private static void Prefix(Powered __instance, CondOwner coUs, ref double fAmount)
         {
-            if (fAmount > 0.0 && coUs != null && Plugin.LogEnabled.Value) Recorder.Drew(coUs, fAmount);
+            if (!(fAmount > 0.0) || coUs == null) return;
+            try
+            {
+                if (!CoolerPatch.TopUp) fAmount = Equipment.Adjust(__instance, coUs, fAmount);
+            }
+            catch (Exception e)
+            {
+                if (!warned) { warned = true; Plugin.Log.LogError("Equipment power step failed (reported once): " + e); }
+            }
+            if (fAmount > 0.0 && Plugin.LogEnabled.Value) Recorder.Drew(coUs, fAmount);
+        }
+    }
+
+    /// <summary>Equipment heat, antenna power and idle draw.</summary>
+    internal static class Equipment
+    {
+        private const string Total = "StatGasMolTotal";
+        private const double AtcRangeAU = 0.06684587;        // the game's own limit for traffic control
+
+        internal class Info
+        {
+            public bool Checked, Antenna, Skip, Installed;
+            public Room Room;
+            public double RoomEpoch = -1e30;
+        }
+        private class Sender { public string Id; public double Epoch; }
+
+        internal static readonly ConditionalWeakTable<CondOwner, Info> Infos = new ConditionalWeakTable<CondOwner, Info>();
+        private static readonly Dictionary<string, Sender> Senders = new Dictionary<string, Sender>();
+        // Heat given to each room, for the readings and the log.
+        private static readonly Dictionary<string, double> Acc = new Dictionary<string, double>();
+        internal static readonly Dictionary<string, double> Watts = new Dictionary<string, double>();
+        private static double rolled = -1.0;
+        internal static double AtcKm = -1.0, AntennaWatts;
+
+        internal static double Adjust(Powered pwr, CondOwner co, double kWh)
+        {
+            if (co.ship == null || co.tf == null) return kWh;
+            Info info = Infos.GetOrCreateValue(co);
+            if (!info.Checked)
+            {
+                info.Checked = true;
+                string name = co.strName ?? "";
+                info.Antenna = co.HasCond("IsAntennaXPDR");
+                info.Installed = co.HasCond("IsInstalled");
+                info.Skip = co.HasCond("IsPowerStorage") || co.HasCond("IsFusionCoreModule")
+                    || name.IndexOf("Fusion", StringComparison.Ordinal) >= 0 || name.IndexOf("Reactor", StringComparison.Ordinal) >= 0;
+            }
+            double rated = pwr != null && pwr.jsonPI != null ? pwr.jsonPI.fAmount * 3.6e6 : 0.0;      // watts
+
+            if (info.Antenna)
+            {
+                if (!Plugin.AntennasEnabled.Value || !(rated > 0.0)) return kWh;
+                double now = StarSystem.fEpoch;
+                string key = co.ship.strRegID ?? "";
+                Sender sender;
+                if (!Senders.TryGetValue(key, out sender)) { sender = new Sender { Id = co.strID, Epoch = now }; Senders[key] = sender; }
+                if (sender.Id == co.strID || now - sender.Epoch > 5.0 || now < sender.Epoch) { sender.Id = co.strID; sender.Epoch = now; }
+                double standby = Math.Min(rated, Plugin.AntennaStandby.Value);
+                double watts = standby;
+                if (sender.Id == co.strID)
+                {
+                    double frac = 1.0;
+                    Ship atc = AIShipManager.ShipATCLast;
+                    if (atc != null && atc.objSS != null && co.ship.objSS != null)
+                    {
+                        double d = co.ship.objSS.GetDistance(atc.objSS);
+                        frac = Math.Min(1.0, Plugin.AntennaMargin.Value * (d / AtcRangeAU) * (d / AtcRangeAU));
+                        if (co.ship.IsPlayerShip()) AtcKm = d * 149597872.0;
+                    }
+                    watts = standby + (rated - standby) * frac;
+                    if (co.ship.IsPlayerShip()) AntennaWatts = watts;
+                }
+                kWh *= watts / rated;
+                if (Plugin.AntennaIndoor.Value > 0f && !(co.ship.objSS != null && co.ship.objSS.bIsBO)) Give(NearRoom(co, info), co.ship, kWh * 3.6e6 * Plugin.AntennaIndoor.Value);
+                return kWh;
+            }
+
+            CoolerPatch.Reading hvac;
+            if (CoolerPatch.Readings.TryGetValue(co, out hvac))
+            {
+                // A heater or cooler that is switched on but has nothing to do.
+                if (rated > 0.0 && !(hvac.Electric > 0.0)) kWh *= Math.Min(1.0, Plugin.IdleDraw.Value / rated);
+                return kWh;
+            }
+
+            // Stations are left alone: they are assumed to have their own cooling plant.
+            bool station = co.ship.objSS != null && co.ship.objSS.bIsBO;
+            if (Plugin.EquipmentEnabled.Value && info.Installed && !info.Skip && !station)
+                Give(OwnRoom(co, info), co.ship, kWh * 3.6e6 * Plugin.EquipmentShare.Value);
+            return kWh;
+        }
+
+        private static Room OwnRoom(CondOwner co, Info info)
+        {
+            double now = StarSystem.fEpoch;
+            if (now - info.RoomEpoch > 30.0 || now < info.RoomEpoch)
+            {
+                info.RoomEpoch = now;
+                info.Room = co.ship.GetRoomAtWorldCoords1(co.tf.position, false);
+            }
+            return info.Room;
+        }
+
+        /// <summary>The sealed room an outside-mounted device backs onto, if any, within three tiles.</summary>
+        private static Room NearRoom(CondOwner co, Info info)
+        {
+            double now = StarSystem.fEpoch;
+            if (now - info.RoomEpoch > 30.0 || now < info.RoomEpoch)
+            {
+                info.RoomEpoch = now;
+                info.Room = null;
+                Vector2 at = co.tf.position;
+                for (int step = 0; step <= 3 && info.Room == null; step++)
+                    for (int d = 0; d < (step == 0 ? 1 : 8) && info.Room == null; d++)
+                    {
+                        float dx = d == 0 || d == 4 || d == 5 ? 1f : (d == 1 || d == 6 || d == 7 ? -1f : 0f);
+                        float dy = d == 2 || d == 4 || d == 6 ? 1f : (d == 3 || d == 5 || d == 7 ? -1f : 0f);
+                        Room room = co.ship.GetRoomAtWorldCoords1(new Vector2(at.x + dx * step, at.y + dy * step), false);
+                        if (room != null && !room.Void && room.CO != null) info.Room = room;
+                    }
+            }
+            return info.Room;
+        }
+
+        /// <summary>Puts heat into a sealed room: its air, or its structure when there is no air.</summary>
+        internal static void Give(Room room, Ship ship, double joules)
+        {
+            if (!(joules > 0.0) || room == null || room.Void || room.CO == null || room.CO.GasContainer == null) return;
+            GasContainer gc = room.CO.GasContainer;
+            double n;
+            gc.mapGasMols1.TryGetValue(Total, out n);
+            if (n > 1e-6 && room.CO.GetCondAmount("StatGasPressure") > 1.0) gc.fDGasTemp += joules / (n * Heat.Cv);
+            else if (Plugin.WallsEnabled.Value)
+                room.CO.SetCondAmount(RoomThermal.StructureStat, RoomThermal.StructureTemp(room.CO) + joules / RoomThermal.StructureCapacity(room, ship));
+            else return;
+            string id = room.CO.strID;
+            if (id == null) return;
+            double had;
+            Acc.TryGetValue(id, out had);
+            Acc[id] = had + joules;
+        }
+
+        /// <summary>Turns the heat given over the last few seconds into watts per room.</summary>
+        internal static void Roll()
+        {
+            double now = StarSystem.fEpoch;
+            if (rolled < 0.0 || now < rolled) { rolled = now; Acc.Clear(); return; }
+            double dt = now - rolled;
+            if (dt < 5.0) return;
+            rolled = now;
+            Watts.Clear();
+            foreach (KeyValuePair<string, double> kv in Acc) Watts[kv.Key] = kv.Value / dt;
+            Acc.Clear();
         }
     }
 
@@ -860,6 +1036,7 @@ namespace AdAspera
             bool haveGeo = RoomThermal.Ships.TryGetValue(ship, out geo);
             if (haveGeo) B.Append(",\"sun\":{\"note\":").Append(Q(geo.SunNote)).Append(",\"flux\":").Append(N(geo.SunFlux)).Append(",\"au\":").Append(N(geo.SunDistance)).Append('}');
 
+            B.Append(",\"atc\":{\"km\":").Append(N(Equipment.AtcKm)).Append(",\"antw\":").Append(N(Equipment.AntennaWatts)).Append('}');
             B.Append(",\"crew\":{\"room\":").Append(Q(RoomOf(crew))).Append(",\"body\":").Append(N(crew.GetCondAmount("StatSolidTemp")));
             CrewSunPatch.Reading sun;
             if (CrewSunPatch.Readings.TryGetValue(crew, out sun)) B.Append(",\"note\":").Append(Q(sun.Note)).Append(",\"absorbed\":").Append(N(sun.Absorbed));
@@ -878,7 +1055,10 @@ namespace AdAspera
                     if (n++ > 0) B.Append(',');
                     B.Append("{\"id\":").Append(Q(RoomId(room))).Append(",\"tiles\":").Append(room.aTiles != null ? room.aTiles.Count : 0)
                         .Append(",\"air\":").Append(N(rc.GetCondAmount("StatGasTemp"))).Append(",\"kpa\":").Append(N(rc.GetCondAmount("StatGasPressure")))
-                        .Append(",\"struct\":").Append(N(rc.GetCondAmount(RoomThermal.StructureStat))).Append(",\"sunm2\":").Append(N(lit)).Append('}');
+                        .Append(",\"struct\":").Append(N(rc.GetCondAmount(RoomThermal.StructureStat))).Append(",\"sunm2\":").Append(N(lit));
+                    double eqw;
+                    Equipment.Watts.TryGetValue(rc.strID ?? "", out eqw);
+                    B.Append(",\"eqw\":").Append(N(eqw)).Append('}');
                 }
             }
             B.Append(']');
@@ -1233,6 +1413,7 @@ namespace AdAspera
 
         private void Update()
         {
+            try { Equipment.Roll(); } catch (Exception) { }
             try { Recorder.Tick(); }
             catch (Exception e) { Plugin.Log.LogError("Log sample failed, logging switched off: " + e); Plugin.LogEnabled.Value = false; }
         }
@@ -1350,6 +1531,19 @@ namespace AdAspera
                 GUILayout.Label("Hull surveys of this ship so far: " + geo.Surveys);
                 GUILayout.Label("Sunlit hull (walls in flight, upper hull on the ground): this room " + lit.ToString("0.0") + " m2, whole ship " + total.ToString("0.0")
                     + " m2; outer wall " + (geo.Faces.Count * 0.64).ToString("0") + " m2");
+            }
+            {
+                double eq = 0.0, eqAll = 0.0;
+                if (room != null && room.CO != null && room.CO.strID != null) Equipment.Watts.TryGetValue(room.CO.strID, out eq);
+                if (crew.ship.aRooms != null)
+                    foreach (Room other in crew.ship.aRooms)
+                    {
+                        double w;
+                        if (other != null && other.CO != null && other.CO.strID != null && Equipment.Watts.TryGetValue(other.CO.strID, out w)) eqAll += w;
+                    }
+                GUILayout.Label("Equipment heat: this room " + eq.ToString("0") + " W, whole ship " + eqAll.ToString("0") + " W");
+                if (Plugin.AntennasEnabled.Value && Equipment.AtcKm >= 0.0)
+                    GUILayout.Label("Antenna: transmitting on " + Equipment.AntennaWatts.ToString("0") + " W, traffic control " + Equipment.AtcKm.ToString("#,0") + " km away");
             }
             CrewSunPatch.Reading sun;
             if (CrewSunPatch.Readings.TryGetValue(crew, out sun))
@@ -1951,6 +2145,7 @@ namespace AdAspera
 
         internal static readonly ConditionalWeakTable<CondOwner, Reading> Readings = new ConditionalWeakTable<CondOwner, Reading>();
         internal static readonly List<CondOwner> Known = new List<CondOwner>();
+        internal static bool TopUp;       // true while a cooler is charging its extra electricity
         private const string Total = "StatGasMolTotal";
         private const double Sigma = 5.67e-8, RadiatorEmissivity = 0.9, CoolestAir = 250.0;
         private const double PlateDrop = 10.0, MinLift = 20.0;
@@ -2132,6 +2327,7 @@ namespace AdAspera
                 r.Outside = true;
                 double area = co.GetCondAmount("StatHeatArea");
                 if (!(area > 0.0)) area = 2.0;
+                area *= Plugin.RadiatorArea.Value;
                 double sunLoad = 0.0;
                 string note = "radiator in shade";
                 if (Plugin.SunEnabled.Value)
@@ -2195,7 +2391,12 @@ namespace AdAspera
             double standard = standardWatts;
             double needed = cooling / cop;
             r.Electric = Math.Max(standard, needed);
-            if (needed > standard && co.Pwr != null) co.Pwr.UserPowerExt((needed - standard) * dt / 3.6e6);
+            if (needed > standard && co.Pwr != null)
+            {
+                TopUp = true;
+                try { co.Pwr.UserPowerExt((needed - standard) * dt / 3.6e6); }
+                finally { TopUp = false; }
+            }
 
             if (co.mapInfo != null) co.mapInfo["Status"] = cooling > 0.0 ? "Cooling" : "Idle";
         }

@@ -1,6 +1,6 @@
 # Ad Aspera Per Ostra
 
-**Realistic gas, heat and sunlight for Ostranauts.** Version 0.9.6, for game version 1.1.0.4.
+**Realistic gas, heat and sunlight for Ostranauts.** Version 0.9.7, for game version 1.1.0.4.
 
 "Per aspera ad astra" turned round: to hardship, through Ostra. Your ship's air, tanks, hull and batteries follow physics, and keeping them alive takes more care.
 
@@ -15,7 +15,7 @@ You need BepInEx 5 (x64) in the Ostranauts game folder.
 - **Steam Workshop:** subscribe to this mod and to "BepInEx Mod Loader", which copies the mod's DLL into BepInEx when the game starts.
 - **By hand:** put `AdAspera.dll` in `Ostranauts\BepInEx\plugins`.
 
-It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Ad Aspera Per Ostra 0.9.6 loaded" and F8 opens the tuning window in game.
+It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Ad Aspera Per Ostra 0.9.7 loaded" and F8 opens the tuning window in game.
 
 To remove it, delete the DLL. See [Saves and compatibility](#saves-and-compatibility).
 
@@ -294,10 +294,28 @@ This table is generated from the source by `tools/settings_table.py`, so it matc
 | Setting | Standard | Range | What it does |
 |---|---|---|---|
 | `Enabled` | on | on / off | Coolers work as heat pumps: heat taken from the cold side, plus the electricity used, has to go out of the hot side. A hot side that faces outside is a radiator, which sheds less when the sun is on it. Off = the game's cooler, where heat sent outside simply vanishes. |
-| `PlateCapacity` | 1000 | 0 to 10000 | Heat a cooler's cold plate takes out of a room, in watts, at one atmosphere. It is the same in any size of room. Less in thin air. |
+| `PlateCapacity` | 3000 | 0 to 10000 | Heat a cooler's cold plate takes out of a room, in watts, at one atmosphere. It is the same in any size of room. Less in thin air. |
 | `IdealShare` | 0.5 | 0.1 to 1 | How close the cooler comes to a perfect heat pump, 0 to 1. Power drawn = heat moved x (hot side temperature - cold plate temperature) / cold plate temperature / this. So the hotter the radiator has to run, the more power it takes. The cooler never draws less than the game's standard 274 W. |
 | `RadiatorMaxTemp` | 450 | 300 to 700 | Hottest a cooler's outside radiator can run, in kelvin. The radiator runs only as hot as it needs to shed the load; if even this is not enough, the cooler moves less heat. |
 | `RadiatorAbsorb` | 0.2 | 0 to 1 | Share of the sunlight falling on a radiator that it absorbs. The radiator has to run hotter to shed it, which costs power, until it reaches RadiatorMaxTemp. |
+| `RadiatorArea` | 3 | 0.5 to 10 | Size of a cooler's outside radiator, as a multiple of the stock 2 square metres. A bigger radiator sheds the same heat at a lower temperature, which costs less power. |
+
+### [Equipment]
+
+| Setting | Standard | Range | What it does |
+|---|---|---|---|
+| `Enabled` | on | on / off | Installed equipment warms the room it sits in by the electricity it draws. Equipment in vacuum or mounted in a wall warms nothing. Heaters, coolers, batteries and reactor parts are handled separately. |
+| `Share` | 1 | 0 to 1 | Share of a device's electricity that ends up as heat in its room, 0 to 1. |
+| `IdleDraw` | 10 | 0 to 500 | Power a heater or cooler draws while switched on but not working, in watts. The game charges the full rate all the time. |
+
+### [Antennas]
+
+| Setting | Standard | Range | What it does |
+|---|---|---|---|
+| `Enabled` | on | on / off | Transponder antennas use only the power the link needs: one transmits, any others stand by as spares, and transmit power rises with the square of the distance to traffic control. Off = the game's flat full draw for every antenna. |
+| `Standby` | 150 | 0 to 2000 | Power an antenna draws for its electronics however little it transmits, in watts. Spare antennas draw this too. |
+| `Margin` | 10 | 1 to 100 | Transmit power as a multiple of the bare minimum for the link. At 1, full rated power is reached at the edge of traffic control's range (10 million km); at 10, at about a third of that. |
+| `IndoorHeat` | 0.1 | 0 to 1 | Share of an antenna's draw that becomes heat in the nearest sealed room. The rest leaves as radio or is shed by the antenna itself. |
 
 ### [Debug]
 
@@ -323,6 +341,18 @@ This table is generated from the source by `tools/settings_table.py`, so it matc
 |---|---|---|
 | `Key` | F8 | Key that opens and closes the in-game tuning window. |
 <!-- SETTINGS:END -->
+
+## Equipment and antennas
+
+**Equipment heat.** Installed equipment warms the room it sits in by the electricity it draws: a nav station is a 2 kW heater on the bridge. Equipment in vacuum or mounted in a wall warms nothing indoors. Stations are left alone. Batteries, heaters, coolers and reactor parts have their own rules.
+
+**Antennas.** In the stock game every transponder antenna draws its full rating all the time (8.9 or 16.1 kW), and a second antenna does nothing except draw again. Here one antenna transmits and any others stand by as spares at 150 W. Transmit power rises with the square of the distance to traffic control: around a station it is the 150 W standby, and it reaches the full rating about 3 million km out. A tenth of the draw warms the nearest room.
+
+**Idle heaters and coolers** draw 10 W. In the stock game a switched-on heater draws its full 4 kW whether or not the thermostat wants heat.
+
+**Coolers** take 3 kW out of a room by default and have a radiator three times the stock size, so stock ships can shed the heat their equipment now makes.
+
+The tuning window shows equipment heat per room and what the antenna is drawing.
 
 ## Debug log
 

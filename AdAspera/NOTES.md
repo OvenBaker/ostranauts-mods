@@ -1,4 +1,4 @@
-# Ad Aspera Per Ostra: Realistic Gas, Heat and Sunlight (Ostranauts mod) — v0.9.6
+# Ad Aspera Per Ostra: Realistic Gas, Heat and Sunlight (Ostranauts mod) — v0.9.7
 
 Formerly "Gas Physics". Plugin `AdAspera.dll`, id `com.badmojo.ostranauts.adaspera`, config `BepInEx\config\com.badmojo.ostranauts.adaspera.cfg`. 0.7.0 is 0.6.2 renamed; nothing else changed.
 
@@ -158,3 +158,17 @@ Verified in play (0.9.4): at OKLG the Sun line reads "on 1036 Ganymed, sun 82 de
 `Debug.Log` in the tuning window (off by default) writes one JSON line every `Debug.LogInterval` game seconds to `BepInEx\AdAsperaLog.jsonl`, for the ship the selected crew member is on. It measures only. Each line: time, ship, docked ships, sun, crew, every sealed room (tiles, air, pressure, structure, sunlit area), every device's average requested draw in watts since the last sample (from a prefix on `Powered.UsePower`, so it includes duty cycles; "requested" is not necessarily delivered if the batteries are flat), batteries (charge, temperature), heaters and coolers. The first line of a session records the version and all settings. The file rolls to `.old` at 20 MB.
 
 Purpose: sizing "equipment heat from electricity" against real ships. Offline tally of stock ship files (nameplate, everything on, heaters and reactor parts excluded): Salvage Pod 12.1 kW of which antenna 8.9; Local Ferry 21.5 (antennas 17.9); Vector3 36.5 (antennas 32.3). Without antennas a starter pod is about 3 kW.
+
+## Equipment heat, antennas, idle draw (0.9.7)
+
+Measured on the author's ship with the 0.9.6 log (two antennas, no active sensors): 26.8 kW requested, 26.7 kW lost by the batteries. Antennas 17.8 kW continuous (outside the hull), heater 3.95 kW while idle, nav 2.0, two idle coolers 0.55, turbo pump 0.54, optical + IR sensors 0.9.
+
+Game facts: a transponder antenna only sets one flag (`bXPDRAntenna`); nothing counts them. Patrols notice a ship with an antenna at 450 km. `CrewSim.ATC_MAX_RANGE` = 0.0668 AU (10 million km). `AIShipManager.ShipATCLast` is the player's current traffic control. `Ship.RCS_FUDGE = 100` multiplies RCS thrust (left alone).
+
+All of it is a prefix on `Powered.UsePower(coUs, ref fAmount)`:
+- **Antennas** (`IsAntennaXPDR`): one per ship transmits, the others draw `Antennas.Standby`. The sender draws standby + (rated - standby) x min(1, Margin x (d / 10 million km)^2), d = distance to traffic control. `Antennas.IndoorHeat` (10%) of the draw goes to the nearest sealed room within three tiles.
+- **Idle heaters and coolers** draw `Equipment.IdleDraw` (10 W) instead of the full rate.
+- **Equipment heat**: any other installed device adds what it draws x `Equipment.Share` to its room's air (structure if no air). Devices in vacuum or in a wall give nothing. Skipped: batteries, reactor parts, anything on a station (assumed to have its own cooling plant).
+- **Coolers**: `PlateCapacity` default 3,000 W (was 1,000; saved configs keep the old value) and `RadiatorArea` 3 x the stock 2 m2.
+
+Decisions: nav stays at the stock 2 kW; RCS untouched; the 8-hour battery figure was a guess, not a target. Offline model of 17 stock ships is in `balance/model.py` (rough: hull loss 5 W per tile, devices placed by type). Untested in game.
