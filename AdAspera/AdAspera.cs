@@ -44,7 +44,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.9.4";
+        public const string Version = "0.9.5";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -1389,8 +1389,23 @@ namespace AdAspera
         /// <summary>Whether a point is under a deck (inside the ship's footprint).</summary>
         public static bool UnderDeck(Ship ship, Vector3 at)
         {
+            // Landed, the sun comes from above, and the game has no roofs. Standing on a floor is not
+            // enough: landing pads and open yards are floor too. A spot counts as roofed when walls
+            // close it in on at least three of four sides within a dozen tiles.
             Tile here = ship.GetTileAtWorldCoords1(at.x, at.y, true);
-            return here != null && here.IsShipTileOrSub;
+            if (here == null || !here.IsShipTileOrSub) return false;
+            int closed = 0;
+            for (int d = 0; d < 4; d++)
+            {
+                float dx = d == 0 ? 1f : d == 1 ? -1f : 0f, dy = d == 2 ? 1f : d == 3 ? -1f : 0f;
+                for (int step = 1; step <= 12; step++)
+                {
+                    Tile t = ship.GetTileAtWorldCoords1(at.x + dx * step, at.y + dy * step, true);
+                    if (t == null || !t.IsShipTileOrSub) break;             // open ground that way
+                    if (t.IsWall || t.IsPortal) { closed++; break; }
+                }
+            }
+            return closed >= 3;
         }
 
         private static void Shadows(Ship ship, RoomThermal.ShipGeo g, IReadOnlyList<Ship> docked, double wx, double wy)
@@ -1668,7 +1683,7 @@ namespace AdAspera
                 double up;
                 string ground;
                 bool landed = Sun.Grounded(co.ship, out up, out ground);
-                if (landed ? Sun.UnderDeck(co.ship, at) : !Sun.Exposed(co.ship, at, wx, wy)) { r.Note = "shaded by the hull"; return; }
+                if (landed ? Sun.UnderDeck(co.ship, at) : !Sun.Exposed(co.ship, at, wx, wy)) { r.Note = landed ? "under a roof" : "shaded by the hull"; return; }
 
                 bool suited = co.HasCond("IsWearingEVASuit");
                 double absorbed = Sun.FluxAtOneAU / (dist * dist) * Plugin.BodyArea.Value * (suited ? Plugin.SuitAbsorb.Value : BareAbsorb);

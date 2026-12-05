@@ -1,4 +1,4 @@
-# Ad Aspera Per Ostra: Realistic Gas, Heat and Sunlight (Ostranauts mod) — v0.9.4
+# Ad Aspera Per Ostra: Realistic Gas, Heat and Sunlight (Ostranauts mod) — v0.9.5
 
 Formerly "Gas Physics". Plugin `AdAspera.dll`, id `com.badmojo.ostranauts.adaspera`, config `BepInEx\config\com.badmojo.ostranauts.adaspera.cfg`. 0.7.0 is 0.6.2 renamed; nothing else changed.
 
@@ -148,3 +148,7 @@ The game's `GroundStation` class is not set for every surface station: OKLG, Eur
 Surface stations in the stock data: Luna (Port Shajiang), Mars (Port Yangshan, Royal Carriers Launch Facility, Arsia Mons Landing Zone), Deimos (Upsilon Docking and annexes), Ceres (Port Mojave, The Mouth, The Sarcophagus), 1036 Ganymed (OKLG), Ganymede (Port Independence, Capitol District), Europa (Atlantis Landing Zone). Docks whose scene name contains "Sub" or "Underwater" (Heifei District on Mars, Lemuria Terminal on Europa) are treated as under cover: never any sun.
 
 Not handled: heat exchange with an atmosphere (Mars surface, Venus cloud cities, Titan); the hull still radiates as if to space.
+
+### Crew on a landed ship or station (0.9.5)
+
+Verified in play (0.9.4): at OKLG the Sun line reads "on 1036 Ganymed, sun 82 deg above the horizon". But crew outside were reported "shaded by the hull", because any floor tile counted as cover and open yards are floor. From 0.9.5 a landed spot is roofed only when walls or doors close it in on three of four sides within 12 tiles; the note then reads "under a roof". Untested.
