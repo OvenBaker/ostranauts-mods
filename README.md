@@ -4,8 +4,8 @@ Two BepInEx mods for [Ostranauts](https://store.steampowered.com/app/1022980/Ost
 
 | Mod | Version | What it does |
 |---|---|---|
-| [Signals](Signals/) | 0.4.4 | Tunable O2, N2 and CO2 alarms and a tunable thermostat, on a small control plate beside each panel. |
-| [Ad Aspera Per Ostra](AdAspera/) | 0.9.9 | Realistic gas, heat and sunlight: room-to-room air flow, compression heating, hull heat loss, sunlight with shadows and eclipses, heaters and coolers that obey physics, equipment that warms its room, antennas that use only the power they need, and batteries that can overheat. |
+| [Signals](Signals/) | 0.4.5 | Tunable O2, N2 and CO2 alarms and a tunable thermostat, on a small control plate beside each panel. |
+| [Ad Aspera Per Ostra](AdAspera/) | 0.9.10 | Realistic gas, heat and sunlight: room-to-room air flow, compression heating, hull heat loss, sunlight with shadows and eclipses, heaters and coolers that obey physics, equipment that warms its room, antennas that use only the power they need, and batteries that can overheat. |
 
 Both are code only: no new items, safe to add to or remove from an existing save.
 
@@ -23,6 +23,7 @@ For anyone curious about the reasoning, or maintaining the mods:
 - [Ad Aspera design notes](AdAspera/docs/DESIGN.md) and [Signals design notes](Signals/DESIGN.md): what each change replaces, why, and how its numbers were chosen.
 - [What to check when the game updates](AdAspera/docs/GAME-UPDATES.md): every hook into the game, and the signs that the game has caught up with a change so it can be retired.
 - [Ideas for later](AdAspera/ROADMAP.md).
+- [Releasing](RELEASING.md): how a version gets to the Workshop and to GitHub.
 
 The game will change. Some of what these mods do will clash with new mechanisms or balance, and they will be adjusted to fit. The hope is that one day none of it is needed.
 
@@ -35,9 +36,14 @@ You need **BepInEx 5** (x64) installed in the Ostranauts game folder. Then eithe
 
 ## Building
 
-Each mod is a single C# file compiled against the game's own assemblies and BepInEx. `build.sh` shows the compiler call; point `GAME` at your Ostranauts folder (with BepInEx installed) and run it. It needs the .NET SDK for its C# compiler, and writes the DLLs to `out/`.
+Each mod is a single C# file compiled against the game's own assemblies and BepInEx. `build.sh` shows the compiler call; point `GAME` at your Ostranauts folder (with BepInEx installed) and run it. It needs the .NET SDK for its C# compiler, and writes the DLLs to `out/`. `tools/package.sh` also lays out the Workshop folders and hand-install zips in `dist/`.
 
 No game code or assets are included in this repository.
+
+## Branches
+
+- `main` holds released versions only. Each release is tagged.
+- `dev` is the working branch. It can be ahead of what is published and may be untested.
 
 ## Status
 

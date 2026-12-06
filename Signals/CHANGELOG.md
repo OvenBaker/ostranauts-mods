@@ -2,6 +2,12 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
+## 0.4.5
+
+- The lamps on a plate now respond at once when you change a setting, showing what the alarm or thermostat makes of the room with the new values. Before, they showed the device's own state, which only changes while time is running, so with the game paused they appeared stuck.
+- If a game update removes something the mod hooks into, only that part switches off and the log names it.
+- A fault is logged once instead of every tick.
+
 ## 0.4.4
 
 - Thermostat labels now use the standard terms: MIDPOINT is SETPOINT and RANGE is DEADBAND.

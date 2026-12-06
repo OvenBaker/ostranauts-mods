@@ -206,7 +206,9 @@ Flight in an atmosphere: there is no "atmosphere rated" flag. Near a body the ga
 - A control panel is opened by an interaction on the item (for example `GUISensor`), whose follow-up interaction names a settings map on the item (`strRaiseUI`, normally "Panel A"). That map's `strGUIPrefab` picks the panel.
 - `GUIOnOff` is the plain on/off panel used by alarms and sensors. Its knob sets `IsOverrideOff` or `IsOverrideOn` on the item.
 - When an item changes state the game makes a new item and copies the old one's settings maps to it. Interactions come from the new state's definition.
-- The hover tooltip is built by `GUITooltip.TooltipTextFormat1`.
+- `GUITooltip.TooltipTextFormat1` builds the item tooltip for inventory and trade windows only. Items standing in the world do not use it.
+- Selecting an item opens the info panel (`Ostranauts.UI.MegaToolTip`). Its `NumberModule` lists every condition on the item whose definition has display type 1, refreshed twice a second. Only four conditions qualify: gas temperature and the liquid deuterium, liquid helium and He-3 amounts. Pointing at a row shows the condition's description.
+- Opening a panel can pause the game (`GUIData.bPausesGame`). `GUIData.COSelf` re-finds its item by id if the game has replaced it.
 - The PDA heat overlay colours each item by the highest of its solid temperature, its gas temperature and its room's air temperature, over 293 to 673 K.
 - Batteries show their own charge and draw. Tanks show pressure as a percentage of rating.
 

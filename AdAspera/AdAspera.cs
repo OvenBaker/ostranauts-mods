@@ -6,7 +6,10 @@ using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
 using HarmonyLib;
+using Ostranauts.UI.MegaToolTip.DataModules;
+using Ostranauts.UI.MegaToolTip.DataModules.SubElements;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace AdAspera
 {
@@ -44,7 +47,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.9.9";
+        public const string Version = "0.9.10";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -62,7 +65,7 @@ namespace AdAspera
         internal static ConfigEntry<float> BatteryLoss, BatteryFanCooling, BatterySpecificHeat, BatteryDamageTemp, BatteryCookTime;
 
         internal static ConfigEntry<bool> EquipmentEnabled, AntennasEnabled;
-        internal static ConfigEntry<float> EquipmentShare, IdleDraw, AntennaStandby, AntennaMargin, AntennaIndoor, RadiatorArea;
+        internal static ConfigEntry<float> EquipmentShare, EquipmentLargest, IdleDraw, AntennaStandby, AntennaMargin, AntennaIndoor, RadiatorArea;
         internal static ConfigEntry<bool> LogEnabled;
         internal static ConfigEntry<float> LogInterval;
         internal static ConfigEntry<KeyCode> TuneKey;
@@ -160,6 +163,8 @@ namespace AdAspera
                 "Installed equipment warms the room it sits in by the electricity it draws. Equipment in vacuum or mounted in a wall warms nothing. Heaters, coolers, batteries and reactor parts are handled separately.");
             EquipmentShare = Num("Equipment", "Share", 1f, 0f, 1f,
                 "Share of a device's electricity that ends up as heat in its room, 0 to 1.");
+            EquipmentLargest = Num("Equipment", "Largest", 10000f, 0f, 1000000f,
+                "Devices rated above this many watts are left to the game's own heat rule. This keeps reactor parts, field coils, laser arrays and the cargo AI, which draw tens or hundreds of kilowatts, from cooking their room.");
             IdleDraw = Num("Equipment", "IdleDraw", 10f, 0f, 500f,
                 "Power a heater or cooler draws while switched on but not working, in watts. The game charges the full rate all the time.");
             AntennasEnabled = Flag("Antennas", "Enabled", true,
@@ -191,8 +196,33 @@ namespace AdAspera
             DontDestroyOnLoad(host);
             host.AddComponent<Tuner>();
             Config.Save();
-            new Harmony(Guid).PatchAll(typeof(Plugin).Assembly);
-            Log.LogInfo(Title + " " + Version + " loaded.");
+            // Each hook is applied on its own, so that one the game no longer has (after an update)
+            // costs only that part of the mod and says which.
+            Harmony harmony = new Harmony(Guid);
+            int failed = 0;
+            foreach (Type type in AccessTools.GetTypesFromAssembly(typeof(Plugin).Assembly))
+            {
+                if (type.GetCustomAttributes(typeof(HarmonyPatch), false).Length == 0) continue;
+                try { harmony.CreateClassProcessor(type).Patch(); }
+                catch (Exception e)
+                {
+                    failed++;
+                    Log.LogError("Part unavailable (" + type.Name + "): the game has changed under it. " + e.Message);
+                }
+            }
+            Log.LogInfo(Title + " " + Version + " loaded" + (failed > 0 ? " with " + failed + " part(s) unavailable." : "."));
+        }
+    }
+
+    /// <summary>Reports a fault once per place it happens, so a broken part cannot flood the log every tick.</summary>
+    internal static class Report
+    {
+        private static readonly HashSet<string> Seen = new HashSet<string>();
+
+        internal static void Once(string what, Exception e)
+        {
+            if (!Seen.Add(what)) return;
+            Plugin.Log.LogError(what + " (reported once): " + e);
         }
     }
 
@@ -286,7 +316,7 @@ namespace AdAspera
             }
             catch (Exception e)
             {
-                Plugin.Log.LogError("Room flow failed, falling back to the game's exchange: " + e);
+                Report.Once("Room flow failed, falling back to the game's exchange", e);
                 return true;
             }
         }
@@ -379,7 +409,7 @@ namespace AdAspera
                     double elapsed = state.LastRelax > 0.0 ? epoch - state.LastRelax : 0.0;
                     state.LastRelax = epoch;
                     state.NextRelax = epoch + 1.0;
-                    if (elapsed > 0.0) RoomThermal.Step(__instance, co, Math.Min(elapsed, 3600.0));
+                    if (elapsed > 0.0 && elapsed <= Heat.LongestStep) RoomThermal.Step(__instance, co, elapsed);
                     return;
                 }
                 if (!state.IsVessel) return;
@@ -401,12 +431,12 @@ namespace AdAspera
                     double dt = state.LastRelax > 0.0 ? now - state.LastRelax : 0.0;
                     state.LastRelax = now;
                     state.NextRelax = now + 1.0;
-                    if (dt > 0.0) HeatExchange(__instance, co, Math.Min(dt, 3600.0));
+                    if (dt > 0.0 && dt <= Heat.LongestStep) HeatExchange(__instance, co, dt);
                 }
             }
             catch (Exception e)
             {
-                Plugin.Log.LogError("Vessel thermal step failed: " + e);
+                Report.Once("Vessel thermal step failed", e);
             }
         }
 
@@ -518,6 +548,8 @@ namespace AdAspera
         public const double Sigma = 5.670374e-8;        // Stefan-Boltzmann, W / (m2 K4)
         public const double Cv = 20.8;                  // heat capacity of gas, J / (mol K)
         public const double Atmosphere = 101.3;         // kPa
+        // A gap longer than this between steps is a time skip: temperatures are left as they were.
+        public const double LongestStep = 60.0;
 
         /// <summary>Convection coefficient at this air pressure, W / (m2 K).</summary>
         public static double Convection(double pressure)
@@ -592,7 +624,7 @@ namespace AdAspera
 
         // Which walls bound which rooms. The game already records, on every wall and door tile,
         // the sealed rooms that touch it: one room means the other side is space, two means a
-        // shared wall. Rebuilt every few seconds or when the ship's rooms change.
+        // shared wall. Rebuilt only when the hull changes (see the survey hooks) or the room count does.
         private static ShipGeo Geometry(Ship ship)
         {
             ShipGeo g = Ships.GetOrCreateValue(ship);
@@ -780,7 +812,7 @@ namespace AdAspera
             }
             catch (Exception e)
             {
-                Plugin.Log.LogError("Battery thermal step failed: " + e);
+                Report.Once("Battery or antenna panel step failed", e);
             }
         }
     }
@@ -792,8 +824,6 @@ namespace AdAspera
     [HarmonyPatch(typeof(Powered), "UsePower")]
     internal static class PowerUsePatch
     {
-        private static bool warned;
-
         private static void Prefix(Powered __instance, CondOwner coUs, ref double fAmount, double ___fUpdateLast)
         {
             if (!(fAmount > 0.0) || coUs == null) return;
@@ -806,7 +836,7 @@ namespace AdAspera
             }
             catch (Exception e)
             {
-                if (!warned) { warned = true; Plugin.Log.LogError("Equipment power step failed (reported once): " + e); }
+                Report.Once("Equipment power step failed", e);
             }
             if (fAmount > 0.0 && Plugin.LogEnabled.Value) Recorder.Drew(coUs, fAmount);
         }
@@ -864,15 +894,17 @@ namespace AdAspera
                 if (info.Primary)
                 {
                     double frac = 1.0;
+                    CondOwner crew = CrewSim.GetSelectedCrew();
+                    bool mine = crew != null && crew.ship == co.ship;
                     Ship atc = AIShipManager.ShipATCLast;
                     if (atc != null && atc.objSS != null && co.ship.objSS != null)
                     {
                         double d = co.ship.objSS.GetDistance(atc.objSS);
                         frac = Math.Min(1.0, Plugin.AntennaMargin.Value * (d / AtcRangeAU) * (d / AtcRangeAU));
-                        if (co.ship.IsPlayerShip()) AtcKm = d * 149597872.0;
+                        if (mine) AtcKm = d * 149597872.0;
                     }
                     watts = standby + (rated - standby) * frac;
-                    if (co.ship.IsPlayerShip()) AntennaWatts = watts;
+                    if (mine) AntennaWatts = watts;
                 }
                 info.Watts = watts;
                 kWh *= watts / rated;
@@ -890,7 +922,7 @@ namespace AdAspera
 
             // Stations are left alone: they are assumed to have their own cooling plant.
             bool station = co.ship.objSS != null && co.ship.objSS.bIsBO;
-            if (!skip && Plugin.EquipmentEnabled.Value && info.Installed && !info.Skip && !station)
+            if (!skip && Plugin.EquipmentEnabled.Value && info.Installed && !info.Skip && !station && rated <= Plugin.EquipmentLargest.Value)
                 Give(OwnRoom(co, info), co.ship, kWh * 3.6e6 * Plugin.EquipmentShare.Value);
             return kWh;
         }
@@ -1254,7 +1286,7 @@ namespace AdAspera
             }
             catch (Exception e)
             {
-                Plugin.Log.LogError("Station fill settle failed: " + e);
+                Report.Once("Station fill settle failed", e);
             }
             finally
             {
@@ -1344,7 +1376,11 @@ namespace AdAspera
                 state.Mass = co.GetCondAmount("StatMass");
                 state.Area = co.GetCondAmount("StatHeatArea");
                 if (!(state.Area > 0.0)) state.Area = 2.0;
-                if (state.IsBattery) Known.Add(powered);
+                if (state.IsBattery)
+                {
+                    Known.RemoveAll(p => p == null);        // drop batteries the game has since destroyed
+                    Known.Add(powered);
+                }
             }
             if (!state.IsBattery || !(state.Mass > 0.0)) return;
 
@@ -1380,8 +1416,7 @@ namespace AdAspera
                 else if (walls) state.Temp = RoomThermal.StructureTemp(roomCo);
                 else state.Temp = Plugin.HullTemp.Value;
             }
-            if (first || !(dt > 0.0)) { Show(co, state.Temp); return; }
-            dt = Math.Min(dt, 3600.0);
+            if (first || !(dt > 0.0) || dt > Heat.LongestStep) { Show(co, state.Temp); return; }
 
             double capacity = Math.Max(1.0, state.Mass * Plugin.BatterySpecificHeat.Value * 1000.0);
             double t = state.Temp;
@@ -1733,28 +1768,37 @@ namespace AdAspera
             Shadows(ship, g, docked, wx, wy);
         }
 
+        /// <summary>Direction to the sun on the ship's deck plan (unit vector) and its distance in AU. False if there is no sun to find.</summary>
+        public static bool Bearing(Ship ship, out double wx, out double wy, out double r)
+        {
+            wx = wy = r = 0.0;
+            StarSystem system = CrewSim.system;
+            BodyOrbit sol;
+            if (ship == null || system == null || system.aBOs == null || ship.objSS == null
+                || !system.aBOs.TryGetValue("Sol", out sol) || sol == null) return false;
+            double vx = sol.dXReal - ship.objSS.vPosx, vy = sol.dYReal - ship.objSS.vPosy;
+            r = Math.Sqrt(vx * vx + vy * vy);
+            if (!(r > 1e-6)) return false;
+            double ux = vx / r, uy = vy / r;
+            // Into the deck plan: undo the ship's heading, then the turn (in degrees) its plan has been given.
+            double turn = -ship.objSS.fRot - ship.nGridRotation * Math.PI / 180.0;
+            wx = ux * Math.Cos(turn) - uy * Math.Sin(turn);
+            wy = ux * Math.Sin(turn) + uy * Math.Cos(turn);
+            return true;
+        }
+
         /// <summary>
         /// Direction to the sun on the ship's deck plan (unit vector), its distance in AU, and the
         /// name of any planet or moon that is in the way. False if there is no sun to find.
         /// </summary>
         public static bool Direction(Ship ship, out double wx, out double wy, out double r, out string shade)
         {
-            wx = wy = r = 0.0;
             shade = null;
+            if (!Bearing(ship, out wx, out wy, out r)) return false;
             StarSystem system = CrewSim.system;
-            BodyOrbit sol;
-            if (ship == null || system == null || system.aBOs == null || ship.objSS == null
-                || !system.aBOs.TryGetValue("Sol", out sol) || sol == null) return false;
+            BodyOrbit sol = system.aBOs["Sol"];
             double px = ship.objSS.vPosx, py = ship.objSS.vPosy;
-            double vx = sol.dXReal - px, vy = sol.dYReal - py;
-            r = Math.Sqrt(vx * vx + vy * vy);
-            if (!(r > 1e-6)) return false;
-            double ux = vx / r, uy = vy / r;
-
-            // Into the deck plan: undo the ship's heading, then the quarter turns its plan has been given.
-            double turn = -ship.objSS.fRot - ship.nGridRotation * Math.PI / 180.0;
-            wx = ux * Math.Cos(turn) - uy * Math.Sin(turn);
-            wy = ux * Math.Sin(turn) + uy * Math.Cos(turn);
+            double ux = (sol.dXReal - px) / r, uy = (sol.dYReal - py) / r;
 
             // Eclipse: a planet or moon between the ship and the sun, or the night side of one we sit on.
             foreach (BodyOrbit bo in system.aBOs.Values)
@@ -1815,13 +1859,13 @@ namespace AdAspera
             return true;
         }
 
+        private const double SurfaceKM = 10.0;      // surface stations sit 1.5 km up; the nearest others are tens of km
+
         /// <summary>
         /// Whether the ship is on the surface of a body: a ground station, or docked to one. If so,
         /// gives how high the sun is (1 = overhead, 0 = on the horizon, negative = night) and the
         /// body's name. The upper hull is taken to face straight up, away from the body's centre.
         /// </summary>
-        const double SurfaceKM = 10.0;
-
         public static bool Grounded(Ship ship, out double sunHeight, out string body)
         {
             sunHeight = 0.0;
@@ -1869,7 +1913,7 @@ namespace AdAspera
             return true;
         }
 
-        /// <summary>Whether a point is under a deck (inside the ship's footprint).</summary>
+        /// <summary>Whether a point on a landed ship or station is under a roof, as far as that can be told.</summary>
         public static bool UnderDeck(Ship ship, Vector3 at)
         {
             // Landed, the sun comes from above, and the game has no roofs. Standing on a floor is not
@@ -1950,7 +1994,9 @@ namespace AdAspera
     {
         private const float StockBearing = 135f;        // the game's sun lights sit at (-250, 250)
         private static float lastAngle = 1000f;
-        private static bool lastDark, wasOn;
+        private static bool lastDark, wasOn, shaded;
+        private static float shadeChecked = -10f;
+        private static Ship shadeShip;
 
         private static void Postfix(HashSet<Visibility> ___aLightsSuns)
         {
@@ -1967,12 +2013,20 @@ namespace AdAspera
                 CondOwner crew = CrewSim.GetSelectedCrew();
                 Ship ship = crew != null ? crew.ship : null;
                 double wx, wy, r;
-                string shade;
-                if (!Sun.Direction(ship, out wx, out wy, out r, out shade)) return;
+                if (!Sun.Bearing(ship, out wx, out wy, out r)) return;
+                // Which way the light falls is cheap and has to follow the ship as it turns. Whether a
+                // planet is in the way means walking every body in the system, so that is checked less often.
+                if (ship != shadeShip || Time.unscaledTime - shadeChecked > 0.5f || Time.unscaledTime < shadeChecked)
+                {
+                    string shade;
+                    shadeShip = ship;
+                    shadeChecked = Time.unscaledTime;
+                    shaded = Sun.Direction(ship, out wx, out wy, out r, out shade) && shade != null;
+                }
                 wasOn = true;
                 float angle = (float)(Math.Atan2(wy, wx) * 180.0 / Math.PI) - StockBearing;
                 CrewSim.goSun.transform.rotation = Quaternion.AngleAxis(angle, Vector3.forward);
-                bool dark = shade != null;
+                bool dark = shaded;
                 bool turned = Mathf.Abs(Mathf.DeltaAngle(angle, lastAngle)) > 0.2f;
                 bool changed = turned || dark != lastDark;
                 if (changed)
@@ -1984,7 +2038,7 @@ namespace AdAspera
             }
             catch (Exception e)
             {
-                Plugin.Log.LogError("Sun light step failed: " + e);
+                Report.Once("Sun light step failed", e);
             }
         }
 
@@ -2069,59 +2123,134 @@ namespace AdAspera
             }
             catch (Exception e)
             {
-                Plugin.Log.LogError("Burst margin check failed: " + e);
+                Report.Once("Burst margin check failed", e);
                 return true;
             }
         }
     }
 
     /// <summary>
-    /// The hover tooltip gains a temperature line for things whose temperature now matters:
-    /// tracked batteries, and canisters, bottles and tanks (the game already shows their pressure).
+    /// The item info panel (the one that lists a selected item's gas temperature and contents) gains
+    /// rows for what this mod tracks: battery temperature, what a heater or cooler is doing, and an
+    /// antenna's role and draw. The rows are built from the panel's own row prefab.
     /// </summary>
-    [HarmonyPatch(typeof(GUITooltip), "TooltipTextFormat1")]
-    internal static class TooltipTempPatch
+    internal static class InfoRows
     {
-        private static void Postfix(CondOwner condOwner, ref string __result)
+        internal class Row
         {
-            try
+            public NumbElement Element;
+            public string Label, Help;
+            public Func<string> Value;
+        }
+
+        private static readonly ConditionalWeakTable<NumberModule, List<Row>> Shown = new ConditionalWeakTable<NumberModule, List<Row>>();
+        private static bool warned;
+        private const string Key = "AdAspera";          // stands in for a condition name; never looked up
+
+        private static string Watts(double w) { return w.ToString("#,0") + " W"; }
+
+        /// <summary>The rows for one item, or none.</summary>
+        private static List<Row> For(CondOwner co)
+        {
+            List<Row> rows = new List<Row>();
+            double temp;
+            if (Plugin.BatteriesEnabled.Value && BatteryThermal.TryGetTemp(co, out temp))
             {
-                if (condOwner == null || __result == null) return;
-                double temp;
-                if (Plugin.BatteriesEnabled.Value && BatteryThermal.TryGetTemp(condOwner, out temp))
+                rows.Add(new Row
                 {
-                    __result += "\nTemp: " + MathUtils.GetTemperatureString(temp);
-                    return;
-                }
-                CoolerPatch.Reading hv;
-                if (CoolerPatch.Readings.TryGetValue(condOwner, out hv))
-                {
-                    string duty = "\nDuty: " + (hv.Duty * 100.0).ToString("0") + "%";
-                    if (hv.IsHeater)
-                        __result += (hv.Shed > 0.0 ? "\nHeating: " + hv.Shed.ToString("#,0") + " W" : "\nIdle") + duty;
-                    else if (hv.Cooling > 0.0)
-                        __result += "\nCooling: " + hv.Cooling.ToString("#,0") + " W for " + hv.Electric.ToString("#,0") + " W"
-                            + (hv.Outside ? "\nRadiator: " + MathUtils.GetTemperatureString(hv.HotTemp) + (hv.SunLoad > 0.0 ? ", in sun" : "")
-                                + (hv.Note != null && hv.Note.IndexOf("limit", StringComparison.Ordinal) >= 0 ? ", at its limit" : "") : "")
-                            + duty;
-                    else
-                        __result += "\nIdle" + (string.IsNullOrEmpty(hv.Note) || hv.Note == "idle" ? "" : ": " + hv.Note) + duty;
-                    return;
-                }
-                Equipment.Info eq;
-                if (Plugin.AntennasEnabled.Value && Equipment.Infos.TryGetValue(condOwner, out eq) && eq.Antenna && eq.Watts > 0.0 && !condOwner.HasCond("IsOff"))
-                {
-                    __result += "\nAntenna: " + (eq.Primary ? "primary" : "backup") + ", " + eq.Watts.ToString("#,0") + " W";
-                    return;
-                }
-                if (!Plugin.ThermalEnabled.Value || condOwner.GasContainer == null || condOwner.HasCond("IsRoom")) return;
-                if (!(condOwner.GetCondAmount("StatGasPressureMax") > 0.0) || !(condOwner.GetCondAmount("StatGasPressure") > 0.0)) return;
-                temp = condOwner.GetCondAmount("StatGasTemp");
-                if (temp > 1.0) __result += "\nTemp: " + MathUtils.GetTemperatureString(temp);
+                    Label = "Temperature",
+                    Help = "The battery warms as it charges and discharges. Its fans shed the heat to the room's air, so it runs hot in thin air and cooks in vacuum. Damage starts at " + MathUtils.GetTemperatureString(Plugin.BatteryDamageTemp.Value) + ".",
+                    Value = () => { double t; return BatteryThermal.TryGetTemp(co, out t) ? MathUtils.GetTemperatureString(t) : "-"; }
+                });
+                return rows;
             }
-            catch (Exception e)
+
+            CoolerPatch.Reading hv;
+            if (CoolerPatch.Readings.TryGetValue(co, out hv))
             {
-                Plugin.Log.LogError("Tooltip temperature failed: " + e);
+                if (hv.IsHeater)
+                {
+                    rows.Add(new Row { Label = "Heating", Help = "Heat going into the room now. A heater gives out the power it draws.",
+                        Value = () => hv.Shed > 0.0 ? Watts(hv.Shed) : "idle" });
+                }
+                else
+                {
+                    rows.Add(new Row { Label = "Cooling", Help = "Heat being taken out of the room now.",
+                        Value = () => hv.Cooling > 0.0 ? Watts(hv.Cooling) : (string.IsNullOrEmpty(hv.Note) ? "idle" : hv.Note) });
+                    rows.Add(new Row { Label = "Power", Help = "Electricity drawn now. The hotter the radiator has to run, the more each watt of cooling costs.",
+                        Value = () => Watts(hv.Electric > 0.0 ? hv.Electric : Plugin.IdleDraw.Value) });
+                    rows.Add(new Row { Label = "Radiator", Help = "How hot the outside radiator is running to shed the heat. Sunlight on it makes it run hotter. At its limit the cooler moves less heat.",
+                        Value = () => !hv.Outside || !(hv.Cooling > 0.0) ? "-" : MathUtils.GetTemperatureString(hv.HotTemp)
+                            + (hv.Note != null && hv.Note.IndexOf("limit", StringComparison.Ordinal) >= 0 ? " (limit)" : (hv.SunLoad > 0.0 ? " (in sun)" : "")) });
+                }
+                rows.Add(new Row { Label = "Duty", Help = "Share of roughly the last ten minutes spent working. Near 100% means this unit cannot keep up alone.",
+                    Value = () => (hv.Duty * 100.0).ToString("0") + "%" });
+                return rows;
+            }
+
+            Equipment.Info eq;
+            if (Plugin.AntennasEnabled.Value && co.HasCond("IsAntennaXPDR") && co.HasCond("IsInstalled"))
+            {
+                rows.Add(new Row { Label = "Role", Help = "One antenna is the primary. Any others are backups, and one takes over if the primary stops.",
+                    Value = () => co.HasCond("IsOff") ? "off" : (Equipment.Infos.TryGetValue(co, out eq) && eq.Watts > 0.0 ? (eq.Primary ? "primary" : "backup") : "-") });
+                rows.Add(new Row { Label = "Power", Help = "Average electricity drawn. It rises with distance from traffic control.",
+                    Value = () => !co.HasCond("IsOff") && Equipment.Infos.TryGetValue(co, out eq) && eq.Watts > 0.0 ? Watts(eq.Watts) : "-" });
+            }
+            return rows;
+        }
+
+        [HarmonyPatch(typeof(NumberModule), "SetData")]
+        internal static class Build
+        {
+            private static readonly System.Reflection.FieldInfo Marked = AccessTools.Field(typeof(ModuleBase), "_IsMarkedForDestroy");
+
+            private static void Postfix(NumberModule __instance, CondOwner co, Transform ____tfNumbContainer, GameObject ____numberElement)
+            {
+                try
+                {
+                    if (co == null || ____tfNumbContainer == null || ____numberElement == null) return;
+                    List<Row> rows = For(co);
+                    if (rows.Count == 0) return;
+                    Condition like = DataHandler.GetCond("StatGasTemp");
+                    Color colour = like != null ? DataHandler.GetColor(like.strColor) : Color.white;
+                    foreach (Row row in rows)
+                    {
+                        row.Element = UnityEngine.Object.Instantiate(____numberElement, ____tfNumbContainer).GetComponent<NumbElement>();
+                        if (row.Element == null) continue;
+                        row.Element.SetData(row.Label, Key, row.Value(), row.Help, colour);
+                        row.Element.ForceMeshUpdate();
+                    }
+                    Shown.Remove(__instance);
+                    Shown.Add(__instance, rows);
+                    if (Marked != null) Marked.SetValue(__instance, false);     // the panel drops this section when the item has no stats of its own
+                    LayoutRebuilder.ForceRebuildLayoutImmediate(__instance.transform as RectTransform);
+                    LayoutRebuilder.ForceRebuildLayoutImmediate(__instance.transform.parent as RectTransform);
+                }
+                catch (Exception e)
+                {
+                    if (!warned) { warned = true; Plugin.Log.LogError("Info panel rows failed (reported once): " + e); }
+                }
+            }
+        }
+
+        [HarmonyPatch(typeof(NumberModule), "OnUpdateUI")]
+        internal static class Refresh
+        {
+            private static void Postfix(NumberModule __instance)
+            {
+                try
+                {
+                    List<Row> rows;
+                    if (!Shown.TryGetValue(__instance, out rows)) return;
+                    Condition like = DataHandler.GetCond("StatGasTemp");
+                    Color colour = like != null ? DataHandler.GetColor(like.strColor) : Color.white;
+                    foreach (Row row in rows)
+                        if (row.Element != null) row.Element.SetData(row.Label, Key, row.Value(), row.Help, colour);
+                }
+                catch (Exception e)
+                {
+                    if (!warned) { warned = true; Plugin.Log.LogError("Info panel rows failed (reported once): " + e); }
+                }
             }
         }
     }
@@ -2212,7 +2341,7 @@ namespace AdAspera
             }
             catch (Exception e)
             {
-                Plugin.Log.LogError("Crew sunlight step failed: " + e);
+                Report.Once("Crew sunlight step failed", e);
             }
         }
 
@@ -2238,11 +2367,11 @@ namespace AdAspera
     }
 
     /// <summary>
-    /// Coolers (the game's Heater component with both a cold and a hot side). The game cools the
-    /// cold side by a fixed-temperature formula and, when the hot side faces outside, lets the heat
-    /// vanish. Here the heat taken out, plus the electricity used, must leave by the hot side:
-    /// into the room there if it is a sealed room, otherwise through a radiator that radiates at
-    /// RadiatorTemp and loses capacity to any sunlight falling on it. Plain heaters are untouched.
+    /// Heaters and coolers, both of which are the game's Heater component. A cooler has a cold and
+    /// a hot side: the heat taken out, plus the electricity used, must leave by the hot side, into
+    /// the room there if it is a sealed room, otherwise through a radiator whose temperature is
+    /// solved for and which has to shed any sunlight falling on it as well. A heater has one side
+    /// and gives out the electricity it draws. Other one-sided heat sources are left to the game.
     /// </summary>
     [HarmonyPatch(typeof(Heater), "Heat")]
     internal static class CoolerPatch
@@ -2305,7 +2434,7 @@ namespace AdAspera
             }
             catch (Exception e)
             {
-                Plugin.Log.LogError("Cooler step failed: " + e);
+                Report.Once("Heater or cooler step failed, falling back to the game's", e);
                 return true;
             }
         }
@@ -2329,6 +2458,7 @@ namespace AdAspera
             if (!Readings.TryGetValue(co, out r))
             {
                 r = Readings.GetOrCreateValue(co);
+                Known.RemoveAll(c => c == null);
                 Known.Add(co);
             }
             r.IsHeater = true;
@@ -2376,6 +2506,7 @@ namespace AdAspera
             if (!Readings.TryGetValue(co, out r))
             {
                 r = Readings.GetOrCreateValue(co);
+                Known.RemoveAll(c => c == null);
                 Known.Add(co);
             }
             r.Cooling = r.Electric = r.Shed = r.SunLoad = r.HotTemp = 0.0;

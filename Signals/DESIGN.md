@@ -1,6 +1,6 @@
 # Signals: design notes
 
-Why Signals exists, what it replaces and what it depends on. As of Signals 0.4.4 against Ostranauts 1.1.0.4. The stock behaviour it was built against is recorded in [how the stock game behaves](../AdAspera/docs/STOCK-1.1.0.4.md) under "Alarms and thermostats", and the hooks it relies on are in [what to check when the game updates](../AdAspera/docs/GAME-UPDATES.md).
+Why Signals exists, what it replaces and what it depends on. As of Signals 0.4.5 against Ostranauts 1.1.0.4. The stock behaviour it was built against is recorded in [how the stock game behaves](../AdAspera/docs/STOCK-1.1.0.4.md) under "Alarms and thermostats", and the hooks it relies on are in [what to check when the game updates](../AdAspera/docs/GAME-UPDATES.md).
 
 ## Aims
 
@@ -40,6 +40,7 @@ A small reset holds a room at whichever edge it last hit. With a deadband of 4 a
 
 - **Controls match the game's look.** The thermostat's readout boxes are borrowed from the battery panel, its buttons from the nav station's keycaps, the gas alarms' slider from the throttle. Labels are English only. A bit of jank is acceptable.
 - **No explanatory text and no live gauges on the plates**, beyond the ROOM readout and the status lamps.
+- **Lamps show the decision, not the device.** They show what the current settings make of the current reading, so tuning gives instant feedback even with the game paused.
 - **Range became deadband** (0.4.4). It was first a distance either side of the midpoint, labelled RANGE, which read naturally as a full width and misled its own author. It is now the full width and uses the standard term. MIDPOINT became SETPOINT at the same time.
 - **Kelvin only.** The game's range for comfortable rooms is narrow in any unit, and a second unit needs a switch on the plate.
 - **Keyboard stepping removed** (0.4.3). W and S used to nudge the setpoint; with settings in a human range the buttons are enough, and the borrowed keycaps no longer show their letters.
@@ -47,7 +48,7 @@ A small reset holds a room at whichever edge it last hit. With a deadband of 4 a
 
 ## Known issues
 
-- Reported once: a thermostat's lamp showed "too cold" at a reading that should have been "fine" while its panel was open. Suspected cause, unconfirmed: the plate keeps a reference to the item as it was when the panel opened, and the game replaces the item when its state changes. Closing and reopening the panel is the test. The Ad Aspera debug log records each thermostat's real state and saved settings to settle it.
+- Fixed in 0.4.5, cause inferred and not yet confirmed in play: a thermostat's lamp showed "too cold" at a reading that should have been "fine" while its panel was open. The lamp showed the item's own colour, and the item only re-checks while time runs; a panel can pause the game, so the lamp lagged behind the controls. The lamps now show what the current settings make of the current reading. (The panel does follow the item when the game replaces it on a state change: `GUIData.COSelf` looks it up again by id.)
 - The thermostat shows kelvin whatever the game's temperature unit.
 
 ## Ideas
