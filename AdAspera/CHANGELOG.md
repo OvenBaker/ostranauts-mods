@@ -4,6 +4,15 @@ What changed for players in each version, newest first. For game version 1.1.0.4
 
 A note on settings: when a version changes a standard value, a config file you already have keeps your old value. Press "std" beside the setting in the tuning window (F8) to pick up the new one.
 
+## 0.9.10
+
+- **Readings now appear where you can see them.** Select a battery, cooler, heater or antenna and the game's item info panel shows its temperature, cooling, power, radiator temperature, duty, or antenna role. Point at a row for an explanation. Earlier versions put these in a tooltip the game only uses in inventory and trade screens, so they never showed.
+- **Reactor rooms are safe.** Devices rated above 10 kW (reactor parts, field coils, laser arrays, the cargo AI) no longer count as equipment heat; they keep the game's own rule. Without this a running reactor would have cooked its room. New setting `Largest` under Equipment.
+- A time skip of more than a minute now leaves room, tank and battery temperatures exactly as they were.
+- If a game update removes something the mod hooks into, only that part switches off and the log names it; the rest keeps working.
+- A fault is logged once instead of every tick.
+- Less work every frame for the sun lighting.
+
 ## 0.9.9
 
 - Antennas have a control panel with an on/off knob. The stock game gives them no controls at all. Switch the primary off and a backup takes over; switch them all off and you are flying dark.

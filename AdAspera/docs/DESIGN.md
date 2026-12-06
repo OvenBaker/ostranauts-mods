@@ -1,6 +1,6 @@
 # Ad Aspera Per Ostra: design notes
 
-Why each part of the mod exists, what it replaces, and how its numbers were chosen. This describes the mod as of 0.9.9 against Ostranauts 1.1.0.4.
+Why each part of the mod exists, what it replaces, and how its numbers were chosen. This describes the mod as of 0.9.10 against Ostranauts 1.1.0.4.
 
 Companion documents:
 
@@ -165,7 +165,7 @@ Crew outside on the ground are in sun unless walls or doors close them in on thr
 
 **Now.** Any installed device adds what it draws, times `Equipment.Share`, to the room it sits in. A device in vacuum or mounted in a wall gives nothing indoors, which falls out of the rule and needs no list.
 
-**Left alone.** Batteries, heaters and coolers (their own rules), reactor parts and the RTG (stock rule, awaiting their own pass), and everything on a station. Stations are full of powered devices and are assumed to have their own cooling plant.
+**Left alone.** Batteries, heaters and coolers (their own rules); any device rated above `Equipment.Largest` (10 kW), which covers reactor parts, field coils, laser arrays and the cargo AI at tens to hundreds of kilowatts each (stock rule, awaiting their own pass); the RTG, which generates and so never passes through the power hook; and everything on a station. Stations are full of powered devices and are assumed to have their own cooling plant.
 
 **How it was sized.** The worry was turning stock ships into furnaces. Two tools settled it: the debug log on a real flight, and a model over the stock ship files (`tools/balance/model.py`). The findings:
 
@@ -175,7 +175,7 @@ Crew outside on the ground are in sun unless walls or doors close them in on thr
 
 **Decisions.** The nav station stays at the stock 2 kW, judged reasonable for inertial and active positioning, sensor integration and displays. An "eight hours per battery" target was a guess and was dropped as a goal; this is not a tuning exercise. The battery's job is partly reserve: with nav and sensors off a ship runs air and thermals for days.
 
-**Time skips.** After a skip the game charges powered devices for the whole gap in one call while heaters and coolers do nothing for it. Any power call covering more than five seconds therefore gives no heat. Temperatures are frozen across a skip.
+**Time skips.** After a skip the game charges powered devices for the whole gap in one call while heaters and coolers do nothing for it. Any power call covering more than five seconds therefore gives no heat, and room, vessel and battery steps covering more than a minute are dropped. Temperatures are frozen across a skip.
 
 **Status.** Calculated.
 
@@ -237,8 +237,10 @@ Crew outside on the ground are in sun unless walls or doors close them in on thr
 
 **Principle.** A hazard the player cannot see is a bug. Each new quantity is shown somewhere the game already shows things.
 
-- Tooltips: temperature on batteries and vessels; cooling, power, radiator temperature and duty on coolers; output and duty on heaters; primary or backup and draw on antennas.
+- The item info panel (select an item): temperature on batteries; cooling, power, radiator temperature and duty on coolers; heating and duty on heaters; role and power on antennas. The rows are made from the panel's own row prefab, and pointing at one gives a sentence of explanation, which is where explanatory text belongs. Vessels need nothing: the panel already shows gas temperature.
 - The PDA heat overlay for batteries and vessels.
+
+A mistake worth recording: these were first added to `GUITooltip.TooltipTextFormat1`, which the game only uses in inventory and trade windows. Items standing in the world never show it, so nothing appeared, and it was not caught until play.
 - Not duplicated, because the game already shows them: battery draw, and tank pressure as a share of rating.
 
 The F8 tuning window is a debug tool and is not in the game's style. A wall panel in the game's style is on the list.

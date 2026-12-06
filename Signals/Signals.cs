@@ -23,15 +23,36 @@ namespace Signals
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.signals";
-        public const string Version = "0.4.4";
+        public const string Version = "0.4.5";
 
         internal static ManualLogSource Log;
 
         private void Awake()
         {
             Log = Logger;
-            new Harmony(Guid).PatchAll(typeof(Plugin).Assembly);
-            Log.LogInfo("Signals " + Version + " loaded.");
+            // Each hook is applied on its own, so that one the game no longer has (after an update)
+            // costs only that part of the mod and says which.
+            Harmony harmony = new Harmony(Guid);
+            int failed = 0;
+            foreach (Type type in AccessTools.GetTypesFromAssembly(typeof(Plugin).Assembly))
+            {
+                if (type.GetCustomAttributes(typeof(HarmonyPatch), false).Length == 0) continue;
+                try { harmony.CreateClassProcessor(type).Patch(); }
+                catch (Exception e)
+                {
+                    failed++;
+                    Log.LogError("Part unavailable (" + type.Name + "): the game has changed under it. " + e.Message);
+                }
+            }
+            Log.LogInfo("Signals " + Version + " loaded" + (failed > 0 ? " with " + failed + " part(s) unavailable." : "."));
+        }
+
+        private static readonly HashSet<string> Reported = new HashSet<string>();
+
+        /// <summary>Reports a fault once per place it happens, so a broken part cannot flood the log every tick.</summary>
+        internal static void Once(string what, Exception e)
+        {
+            if (Reported.Add(what)) Log.LogError(what + " (reported once): " + e);
         }
     }
 
@@ -189,13 +210,15 @@ namespace Signals
     /// <summary>What an alarm is reading right now.</summary>
     public static class Probe
     {
+        private static readonly List<CondOwner> Rooms = new List<CondOwner>();      // reused: these checks run for every alarm every second
+
         /// <summary>The room's gas partial pressure (kPa) or temperature (K) at the alarm's sensing point. Zero if there is no room.</summary>
         public static double Reading(CondOwner co, AlarmSpec spec, string point)
         {
             if (co == null || co.ship == null || string.IsNullOrEmpty(point)) return 0.0;
-            List<CondOwner> rooms = new List<CondOwner>();
-            co.ship.GetCOsAtWorldCoords1(co.GetPos(point), DataHandler.GetCondTrigger("TIsRoom"), true, false, rooms);
-            return rooms.Count > 0 ? rooms[0].GetCondAmount(spec.Stat) : 0.0;
+            Rooms.Clear();
+            co.ship.GetCOsAtWorldCoords1(co.GetPos(point), DataHandler.GetCondTrigger("TIsRoom"), true, false, Rooms);
+            return Rooms.Count > 0 ? Rooms[0].GetCondAmount(spec.Stat) : 0.0;
         }
 
         /// <summary>The name of the alarm's sensing point, read from its sensor component.</summary>
@@ -258,7 +281,7 @@ namespace Signals
             }
             catch (Exception e)
             {
-                Plugin.Log.LogError("Tuned alarm check failed, leaving the alarm on stock behaviour: " + e);
+                Plugin.Once("Tuned alarm check failed, leaving the alarm on stock behaviour", e);
                 return true;
             }
         }
@@ -271,6 +294,8 @@ namespace Signals
     [HarmonyPatch(typeof(global::Sensor), "Run")]
     internal static class SensorRunPatch
     {
+        private static readonly List<CondOwner> Found = new List<CondOwner>();
+
         private static bool Prefix(CondOwner ___coUs, string ___strPoint, Dictionary<string, string> ___mapTests, ref double ___dfEpochLast)
         {
             try
@@ -286,7 +311,8 @@ namespace Signals
                 if (co.mapGUIPropMaps != null) co.mapGUIPropMaps.TryGetValue(Tuning.PanelKey, out map);
                 Tuning t = Tuning.Read(map, spec);
 
-                List<CondOwner> rooms = new List<CondOwner>();
+                List<CondOwner> rooms = Found;
+                rooms.Clear();
                 co.ship.GetCOsAtWorldCoords1(co.GetPos(___strPoint), DataHandler.GetCondTrigger("TIsRoom"), false, false, rooms);
                 if (rooms.Count > 0)
                 {
@@ -301,7 +327,7 @@ namespace Signals
             }
             catch (Exception e)
             {
-                Plugin.Log.LogError("Tuned thermostat check failed, leaving it on stock behaviour: " + e);
+                Plugin.Once("Tuned thermostat check failed, leaving it on stock behaviour", e);
                 return true;
             }
         }
@@ -713,14 +739,22 @@ namespace Signals
                     _roomShown = room;
                     _roomText.text = room;
                 }
-                // Blue too cold, white fine, red too warm: the thermostat's own three colours.
-                lit = co.HasCond("IsBlue") ? 0 : (co.HasCond("IsRed") ? 2 : 1);
+                // Blue too cold, white fine, red too warm: the thermostat's own three colours. The lamp
+                // shows what these settings make of the room now, which is what the thermostat will
+                // switch to on its next check. Opening a panel can pause the game, and the thermostat
+                // itself only changes while time runs, so its own colour would lag behind the controls.
+                int now = co.HasCond("IsBlue") ? -1 : (co.HasCond("IsRed") ? 1 : 0);
+                lit = 1 + _t.DecideThermo(Probe.Reading(co, _spec, _point), now);
             }
-            else if (co.HasCond("IsRed") || co.HasCond("IsYellow"))
+            else
             {
                 double reading = Probe.Reading(co, _spec, _point);
-                bool stillBad = _t.Low ? reading < _t.Set : reading > _t.Set;
-                lit = stillBad ? 2 : 1;
+                bool tripped = co.HasCond("IsRed") || co.HasCond("IsYellow");
+                if (_t.Decide(reading, tripped, _spec))
+                {
+                    bool stillBad = _t.Low ? reading < _t.Set : reading > _t.Set;
+                    lit = stillBad ? 2 : 1;
+                }
             }
             if (lit == _ledLit) return;
             _ledLit = lit;

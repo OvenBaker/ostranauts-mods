@@ -4,8 +4,8 @@ Two BepInEx mods for [Ostranauts](https://store.steampowered.com/app/1022980/Ost
 
 | Mod | Version | What it does |
 |---|---|---|
-| [Signals](Signals/) | 0.4.4 | Tunable O2, N2 and CO2 alarms and a tunable thermostat, on a small control plate beside each panel. |
-| [Ad Aspera Per Ostra](AdAspera/) | 0.9.9 | Realistic gas, heat and sunlight: room-to-room air flow, compression heating, hull heat loss, sunlight with shadows and eclipses, heaters and coolers that obey physics, equipment that warms its room, antennas that use only the power they need, and batteries that can overheat. |
+| [Signals](Signals/) | 0.4.5 | Tunable O2, N2 and CO2 alarms and a tunable thermostat, on a small control plate beside each panel. |
+| [Ad Aspera Per Ostra](AdAspera/) | 0.9.10 | Realistic gas, heat and sunlight: room-to-room air flow, compression heating, hull heat loss, sunlight with shadows and eclipses, heaters and coolers that obey physics, equipment that warms its room, antennas that use only the power they need, and batteries that can overheat. |
 
 Both are code only: no new items, safe to add to or remove from an existing save.
 

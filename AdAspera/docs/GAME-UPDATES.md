@@ -6,7 +6,7 @@ The aim is to give way gracefully. When the game gains a mechanism that covers o
 
 ## After a game update
 
-1. **Start the game with both mods and read `BepInEx\LogOutput.log`.** A Harmony patch whose target has gone fails at load with the method name. Both mods also log their own failures: search for "failed" and "Could not".
+1. **Start the game with both mods and read `BepInEx\LogOutput.log`.** Each hook is applied separately. One whose target has gone is reported as "Part unavailable (name)" and only that part is lost; the load line then says how many parts are unavailable. Both mods also log their own faults once each: search for "failed" and "Could not".
 2. **Decompile the new `Assembly-CSharp.dll`** and compare the methods in the tables below with the old ones. A method that still exists but works differently is the dangerous case, because nothing fails.
 3. **Re-read the data** this page names: `powerinfos`, the heater, cooler, antenna and thermostat entries in `condowners`, `guipropmaps`, `star_systems`.
 4. **Re-run the ship model** (`tools/balance/model.py`) against the new ship files to see whether stock loads or cooler counts moved.
@@ -30,7 +30,7 @@ Each part of Ad Aspera has its own on/off switch in the tuning window. If someth
 | Sun light | `ParallaxController.Update` | Postfix that turns the sun lights | `aLightsSuns`; `CrewSim.goSun`; `Visibility.bRedraw` |
 | Hull survey | `Ship.CreateRooms`, `Ship.RotateCW`, `Ship.Dock(Ship, bool, string, string)`, `Ship.Undock(Ship)` | Mark the hull survey stale | `Ship.aRooms`, `GetAllDockedShips`, `nGridRotation` |
 | Crew | `BodyTemp.Exposure(double fHoursPassed)` | Prefix records body temperature, postfix adjusts it | `coUs` |
-| Tooltips | `GUITooltip.TooltipTextFormat1(CondOwner)` | Postfix appends lines | the returned string |
+| Info panel rows | `NumberModule.SetData(CondOwner)`, `NumberModule.OnUpdateUI` (in `Ostranauts.UI.MegaToolTip.DataModules`) | Postfixes add and refresh rows | `_tfNumbContainer`, `_numberElement`; `ModuleBase._IsMarkedForDestroy`; `NumbElement.SetData` |
 
 Other game members used directly: `StarSystem.fEpoch`, `CrewSim.system.aBOs` (the body named "Sol"), `BodyOrbit.dXReal`, `dYReal`, `fRadius`, `IsPlaceholder`, `IsAsteroidField`; `ShipSitu.vPosx`, `vPosy`, `fRot`, `bIsBO`, `GetDistance`; `Ship.GetTileAtWorldCoords1`, `GetRoomAtWorldCoords1`, `strParallax`, `IsPlayerShip`, `strRegID`; `Tile.IsShipTileOrSub`, `IsWall`, `IsPortal`; `Room.Void`, `Room.CO`, `aTiles`; `GasContainer.fDGasTemp`, `mapGasMols1`; `AIShipManager.ShipATCLast`; `CrewSim.GetSelectedCrew`; `DataHandler.dictInteractions`, `GetGUIPropMap`; `JsonInteraction.Clone`; `CondOwner.aInteractions`, `mapGUIPropMaps`, `mapInfo`, `Clock.Epoch`.
 
@@ -53,7 +53,7 @@ Numbers copied from the game, which would silently go stale:
 | 20.8 J/mol K | heat capacity of gas at constant volume; the game's `Heater` uses 20.7 | all air heating |
 | 150 kPa | `GasContainer.CheckPressureDifference` | burst margin |
 | 15 K/h | `StatPassiveRewarmTemp` | the 600 W break-even quoted for suits (the code reads the stat) |
-| Item names containing "Fusion" or "Reactor" | `condowners` | left out of equipment heat |
+| Item names containing "Fusion" or "Reactor", and the 10 kW `Equipment.Largest` line | `condowners`, `powerinfos` | left out of equipment heat; a new large indoor device under 10 kW would be counted |
 
 ## Signals: hooks
 

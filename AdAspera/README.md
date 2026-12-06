@@ -1,6 +1,6 @@
 # Ad Aspera Per Ostra
 
-**Realistic gas, heat and sunlight for Ostranauts.** Version 0.9.9, for game version 1.1.0.4.
+**Realistic gas, heat and sunlight for Ostranauts.** Version 0.9.10, for game version 1.1.0.4.
 
 "Per aspera ad astra" turned round: to hardship, through Ostra. Your ship's air, tanks, hull and batteries follow physics, and keeping them alive takes more care.
 
@@ -17,7 +17,7 @@ You need BepInEx 5 (x64) in the Ostranauts game folder.
 - **Steam Workshop:** subscribe to this mod and to "BepInEx Mod Loader", which copies the mod's DLL into BepInEx when the game starts.
 - **By hand:** put `AdAspera.dll` in `Ostranauts\BepInEx\plugins`.
 
-It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Ad Aspera Per Ostra 0.9.9 loaded" and F8 opens the tuning window in game.
+It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Ad Aspera Per Ostra 0.9.10 loaded" and F8 opens the tuning window in game.
 
 To remove it, delete the DLL. See [Saves and compatibility](#saves-and-compatibility).
 
@@ -151,7 +151,7 @@ In the stock game most equipment gives off almost no heat. Here, installed equip
 
 - Equipment in vacuum, or mounted in a wall, warms nothing indoors.
 - Stations are left alone; they are taken to have their own cooling plant.
-- Batteries, heaters and coolers have their own rules. Reactor parts and the RTG still use the stock rule.
+- Batteries, heaters and coolers have their own rules. Anything rated above 10 kW (reactor parts, field coils, laser arrays, the cargo AI) and the RTG still use the stock rule, so a reactor room is no hotter than before.
 - After a time skip, the electricity for the gap is charged but temperatures are left as they were.
 
 The first thing you will notice is the heater running less; a ship with a lot of equipment in a small room needs its coolers.
@@ -236,11 +236,15 @@ A suit's cooling goes off when the suit is switched off or its battery runs flat
 
 ## Seeing what is going on
 
-- **Hover** over a battery, canister, bottle or tank: the tooltip has a `Temp:` line, in your chosen temperature unit.
-- **Hover over a cooler:** cooling and power drawn, radiator temperature (with "in sun" or "at its limit" when they apply), and duty.
-- **Hover over a heater:** its output, or idle, and duty.
-- **Hover over an antenna:** primary or backup, and its average draw.
+Select an item to open the game's info panel, the one that already lists a tank's gas temperature. It gains rows for what this mod tracks, and pointing at a row explains it:
+
+- **Battery:** temperature.
+- **Canister, bottle or tank:** the game's own gas temperature row, which now changes.
+- **Cooler:** cooling, power drawn, radiator temperature (marked "in sun" or "limit" when they apply) and duty.
+- **Heater:** heating, or idle, and duty.
+- **Antenna:** role (primary, backup or off) and average power.
 - **Duty** is the share of roughly the last ten minutes the unit spent working. It starts at zero after loading a save.
+
 - **PDA heat overlay:** hot batteries and tanks show on the game's own heat overlay.
 - **Tuning window (F8):** shows the air and structure temperature of the room the selected crew member is in, the sun's state, equipment heat, the antenna's draw and distance to traffic control, whether that crew member is in sun or shade, and every battery, heater and cooler on the ship.
 
@@ -337,6 +341,7 @@ This table is generated from the source by `tools/settings_table.py`, so it matc
 |---|---|---|---|
 | `Enabled` | on | on / off | Installed equipment warms the room it sits in by the electricity it draws. Equipment in vacuum or mounted in a wall warms nothing. Heaters, coolers, batteries and reactor parts are handled separately. |
 | `Share` | 1 | 0 to 1 | Share of a device's electricity that ends up as heat in its room, 0 to 1. |
+| `Largest` | 10000 | 0 to 1000000 | Devices rated above this many watts are left to the game's own heat rule. This keeps reactor parts, field coils, laser arrays and the cargo AI, which draw tens or hundreds of kilowatts, from cooking their room. |
 | `IdleDraw` | 10 | 0 to 500 | Power a heater or cooler draws while switched on but not working, in watts. The game charges the full rate all the time. |
 
 ### [Antennas]
@@ -383,17 +388,17 @@ For anyone tuning or reporting a problem: tick `Debug.Log` in the tuning window 
 - **Adding to a save:** safe. Tanks and rooms start from the temperatures the save already has.
 - **Removing:** safe. Nothing the mod stores is needed by the game. Tanks keep whatever temperature and pressure they had, so check for any that are over their rating before removing it, because the stock game has no burst margin. Antennas lose their control panel; one left switched off stays off until it loses and regains power.
 - **Not kept in the save:** room structure temperatures and battery temperatures. After loading, a structure starts at its room's air temperature and a battery at room temperature.
-- **Other mods:** it changes the game's gas exchange between rooms, the pressure-damage check for vessels, station refills, heaters, coolers, what every powered device is charged, crew body temperature, the hover tooltip and the sun light, and it adds a control panel to antennas. A mod that changes the same things may conflict.
+- **Other mods:** it changes the game's gas exchange between rooms, the pressure-damage check for vessels, station refills, heaters, coolers, what every powered device is charged, crew body temperature, the item info panel and the sun light, and it adds a control panel to antennas. A mod that changes the same things may conflict.
 - **Game updates:** written against game version 1.1.0.4. See [what to check when the game updates](docs/GAME-UPDATES.md).
 
 ## Not modelled yet
 
 So you know what is and is not physics:
 
-- **Reactor parts and the RTG** still use the game's own fixed heat sources.
+- **Reactor parts, other very large loads and the RTG** still use the game's own fixed heat sources.
 - **Atmospheres.** A ship on Mars or in the Venus clouds still loses heat as if it were in space.
 - **Radiators are part of the cooler.** They cannot be placed, sized or damaged separately.
-- **Time skips** freeze temperatures: a jump of more than five seconds adds no heat from batteries or equipment.
+- **Time skips** freeze temperatures: a jump of more than five seconds adds no heat from batteries or equipment, and a jump of more than a minute leaves rooms, tanks and batteries as they were.
 - **Partial shadow.** An eclipse is all or nothing.
 - **Windows** lose heat like any other wall and let no sunlight in.
 - **Fires** are unchanged.
@@ -402,7 +407,7 @@ So you know what is and is not physics:
 ## Troubleshooting
 
 - **F8 does nothing:** check `BepInEx\LogOutput.log` for "Ad Aspera Per Ostra". If it is not there, BepInEx is not installed or the DLL is not in `BepInEx\plugins`. If F8 clashes with something, change `Key` under `[Tuning]` in the config file.
-- **A tank burst:** it went more than 10% over its rating, from overfilling or from heat. Hover over tanks to check their temperature and pressure.
+- **A tank burst:** it went more than 10% over its rating, from overfilling or from heat. Select a tank to check its temperature and pressure.
 - **A battery died:** it overheated during a deep recharge. Keep the battery room pressurised and cooled, or avoid running batteries flat.
 - **Something else looks wrong:** switch parts off one at a time in the tuning window to find which one, and open an issue with what you saw and the readings from the window.
 
