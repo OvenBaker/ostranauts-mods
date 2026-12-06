@@ -1,0 +1,94 @@
+# Ad Aspera Per Ostra: changelog
+
+What changed for players in each version, newest first. For game version 1.1.0.4.
+
+A note on settings: when a version changes a standard value, a config file you already have keeps your old value. Press "std" beside the setting in the tuning window (F8) to pick up the new one.
+
+## 0.9.9
+
+- Antennas have a control panel with an on/off knob. The stock game gives them no controls at all. Switch the primary off and a backup takes over; switch them all off and you are flying dark.
+
+## 0.9.8
+
+- Hover over a cooler to see its cooling, power, radiator temperature and how much of the last ten minutes it has been working. Heaters show output and duty. Antennas show whether they are the primary or a backup, and their draw.
+- Fixed: after a time skip, a room could be hit with hours of equipment heat at once. Temperatures are now left as they were across a skip.
+
+## 0.9.7
+
+- **Equipment warms its room.** Installed equipment gives off the electricity it draws as heat: a nav station is a 2 kW heater on the bridge. Equipment in vacuum or mounted in a wall warms nothing indoors. Stations are unaffected.
+- **Antennas use far less power.** One antenna is the primary and any others are backups on 150 W. The primary's power rises with distance from traffic control: 150 W around a station, the full stock rating about 3 million km out. Expect a small ship's battery to last several times longer near a station.
+- **Idle heaters and coolers draw 10 W.** The stock game charges them the full rate whenever they are switched on.
+- **Coolers are stronger.** Each takes 3,000 W out of a room (was 1,000) and has a radiator three times the size, so stock ships can shed the heat their equipment now makes. New setting `RadiatorArea`. If you have an older config, press "std" beside `PlateCapacity`.
+- The tuning window shows equipment heat per room and what the antenna is drawing.
+
+## 0.9.6
+
+- Debug log: tick `Log` under Debug in the tuning window to record what every device draws, room and battery temperatures, sun, heaters and coolers to `BepInEx\AdAsperaLog.jsonl`. It changes nothing in the game. Useful when reporting a problem.
+
+## 0.9.5
+
+- Fixed: crew standing outside at a ground station were always counted as shaded. On the ground you are now in the sun unless walls close you in.
+
+## 0.9.4
+
+- Fixed: sunlight for landed ships did not apply at OKLG and several other surface stations. It now applies at every station that rests on a surface. Docks below ground or under water never see the sun.
+
+## 0.9.3
+
+- **Landed ships.** At a ground station the upper hull faces the sky: sun by day, stronger the higher it is, and none at night. OKLG's day is about ten hours. The underside still loses heat, since ships stand on legs.
+
+## 0.9.2
+
+- **Heaters** are plain electric heaters: 3,960 W of heat for 3,960 W of electricity in any room. The stock heater is several times stronger in a small room and much weaker in a large one.
+
+## 0.9.1
+
+- Cooler power now depends on how hot the radiator has to run: cheap in shade, costly in sun. Settings renamed: `PlateCapacity`, `IdealShare`, `RadiatorMaxTemp`.
+
+## 0.9.0
+
+- **Coolers are heat pumps.** Heat taken from a room, plus the electricity used, has to leave by the hot side. A hot side facing outside is a radiator, and sunlight on it makes the cooler work harder. Which side of the ship your coolers are on now matters.
+
+## 0.8.1
+
+- **Suit cooling matters.** A suit with its cooling off in vacuum traps your body heat. In the stock game body temperature recovers by itself even in vacuum. Setting `SuitHeat` turns this off.
+
+## 0.8.0
+
+- **Crew in sunlight.** Crew outside the hull in direct sun are warmed by it. A cooled suit carries the heat away and uses extra suit battery to do it. Shade is unchanged.
+- The plugin id changed to `com.badmojo.ostranauts.adaspera`. Settings from an older config file are not carried over.
+
+## 0.7.5
+
+- Battery and tank temperatures show in the hover tooltip and on the PDA heat overlay.
+
+## 0.7.3
+
+- Fixed: buying gas at a station could fill a tank far over its rating and burst it. A station now delivers gas at room temperature, and a refilled tank holds no more than its rated pressure.
+
+## 0.7.1
+
+- Fixed: full canisters could burst in an ordinary warm room. Tanks now tolerate 10% over their rated pressure. (An earlier build allowed 25%; if your config still says 1.25, press "std" beside `BurstMargin`.)
+
+## 0.7.0
+
+- Renamed from "Gas Physics" to "Ad Aspera Per Ostra". The DLL is now `AdAspera.dll`; delete `GasPhysics.dll` if you have it.
+
+## 0.6
+
+- **Sunlight.** Outer walls facing the sun gain heat, with shadows from the ship's own hull and from anything docked, and eclipses behind planets and moons. Strength falls with distance from the sun.
+- The game's sun lighting now comes from where the sun really is.
+
+## 0.5
+
+- Tuning window (F8): every setting as a slider, with live readings.
+
+## 0.4
+
+- **Batteries** warm up as they charge and discharge, shed heat through fans that need air, and are damaged if they overheat.
+
+## 0.1 to 0.3
+
+- **Air flow** between rooms depends on the opening and the size of the rooms.
+- **Tanks** heat when filled, cool when drained, and drift towards the temperature of their room.
+- **Walls and structure.** Rooms have a structure that stores heat, shared walls conduct it, and the hull loses it to space.

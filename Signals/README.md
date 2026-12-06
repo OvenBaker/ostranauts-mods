@@ -53,4 +53,4 @@ in the save and everything returns to stock thresholds.
 
 The thermostat always shows kelvin, whatever temperature unit the game is set to.
 
-The reasoning behind the controls, known issues and history are in the [design notes](DESIGN.md).
+The reasoning behind the controls and known issues are in the [design notes](DESIGN.md). What changed in each version is in the [changelog](CHANGELOG.md).

@@ -15,13 +15,13 @@ For players:
 
 - [Ad Aspera Per Ostra guide](AdAspera/README.md): what changes, how to see it, every setting.
 - [Signals guide](Signals/README.md).
+- Changelogs: [Ad Aspera](AdAspera/CHANGELOG.md), [Signals](Signals/CHANGELOG.md).
 
 For anyone curious about the reasoning, or maintaining the mods:
 
 - [How the stock game behaves](AdAspera/docs/STOCK-1.1.0.4.md): a record of the unmodded game's rules in the areas these mods touch, from its code, its data and measurement. This is the baseline.
 - [Ad Aspera design notes](AdAspera/docs/DESIGN.md) and [Signals design notes](Signals/DESIGN.md): what each change replaces, why, and how its numbers were chosen.
 - [What to check when the game updates](AdAspera/docs/GAME-UPDATES.md): every hook into the game, and the signs that the game has caught up with a change so it can be retired.
-- [Version history](AdAspera/docs/HISTORY.md): the working for each version.
 - [Ideas for later](AdAspera/ROADMAP.md).
 
 The game will change. Some of what these mods do will clash with new mechanisms or balance, and they will be adjusted to fit. The hope is that one day none of it is needed.

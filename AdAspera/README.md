@@ -8,7 +8,7 @@
 
 Contents: [Install](#install) · [What changes](#what-changes) · [Seeing what is going on](#seeing-what-is-going-on) · [Tuning window](#tuning-window) · [Settings](#settings) · [Debug log](#debug-log) · [Saves and compatibility](#saves-and-compatibility) · [Not modelled yet](#not-modelled-yet) · [Troubleshooting](#troubleshooting)
 
-Further reading: [how the stock game behaves](docs/STOCK-1.1.0.4.md) · [design notes](docs/DESIGN.md) · [what to check when the game updates](docs/GAME-UPDATES.md) · [version history](docs/HISTORY.md) · [ideas for later](ROADMAP.md)
+[Changelog](CHANGELOG.md). Further reading: [how the stock game behaves](docs/STOCK-1.1.0.4.md) · [design notes](docs/DESIGN.md) · [what to check when the game updates](docs/GAME-UPDATES.md) · [ideas for later](ROADMAP.md)
 
 ## Install
 
@@ -406,4 +406,4 @@ So you know what is and is not physics:
 - **A battery died:** it overheated during a deep recharge. Keep the battery room pressurised and cooled, or avoid running batteries flat.
 - **Something else looks wrong:** switch parts off one at a time in the tuning window to find which one, and open an issue with what you saw and the readings from the window.
 
-The reasoning behind each part is in the [design notes](docs/DESIGN.md), the stock behaviour it was measured against is in [how the stock game behaves](docs/STOCK-1.1.0.4.md), and the working for each version is in the [version history](docs/HISTORY.md). Ideas for later versions are in [ROADMAP.md](ROADMAP.md).
+The reasoning behind each part is in the [design notes](docs/DESIGN.md) and the stock behaviour it was measured against is in [how the stock game behaves](docs/STOCK-1.1.0.4.md). What changed in each version is in the [changelog](CHANGELOG.md). Ideas for later versions are in [ROADMAP.md](ROADMAP.md).

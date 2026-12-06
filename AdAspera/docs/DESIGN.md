@@ -6,7 +6,7 @@ Companion documents:
 
 - [How the stock game behaves](STOCK-1.1.0.4.md): the baseline every change here is measured against.
 - [What to check when the game updates](GAME-UPDATES.md): the hooks each part depends on.
-- [Version history](HISTORY.md): the working for each version, including approaches that were replaced.
+- [Changelog](../CHANGELOG.md): what changed for players in each version.
 
 ## Aims
 
