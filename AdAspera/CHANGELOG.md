@@ -12,7 +12,7 @@ A note on settings: when a version changes a standard value, a config file you a
   - a ring round the sun means a planet or moon is in the way, and names it;
   - landed, a ground line is drawn under the sun and the ray is drawn at the sun's height above the horizon, since the light then falls on the upper hull. Night shows the ring.
 - These are markers only. Nothing about the heat itself has changed.
-- **Experimental, off by default: reflected sunlight.** Where a sunbeam comes in through a gap in a hull, crosses floor and lands on a wall, the compartment round that spot is softly lit by the reflection, in the colour of the surface it landed on. A dark hull reflects little. Switch it on with `Enabled` under Bounce in F8, and watch your frame rate near big wrecks; `MostLamps` caps the cost. It does not yet shine through windows or open doors, and it is off when landed.
+- **Experimental, off by default: reflected sunlight.** Where a sunbeam comes in through a gap in a hull, crosses floor and lands on a wall, the compartment round that spot is softly lit by the reflection, in the colour of the surface it landed on. A dark hull reflects little. Switch it on with `Enabled` under Bounce in F8, and watch your frame rate near big wrecks; `MostLamps` caps the cost. Light passes windows and open doors, as it does for the game's own lamps. It is off when landed.
 - `SunMarkers` under Display turns them off; `SunIconX` and `SunIconY` move the indicator.
 - The F8 help for equipment heat now says where the heat goes in a room with no air.
 

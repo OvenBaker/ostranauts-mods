@@ -241,7 +241,7 @@ Select an item to open the game's info panel, the one that already lists a tank'
   - In space: a ray gives the direction the light travels across the deck plan, with its strength in W/m².
   - Eclipsed: a ring round the sun, and the name of the planet or moon in the way.
   - Landed: a ground line under the sun, with the ray drawn at the sun's height above the horizon, because the light then falls on the upper hull and not the walls. At night the ring shows.
-- **Reflected sunlight (experimental, off by default):** switch on `Enabled` under Bounce. Where a sunbeam enters through a gap in a hull and lands on a wall, the lit spot softly lights the compartment round it, tinted by the surface it landed on. It uses the game's own lamps, a capped number of them. Not through windows or open doors yet, and not when landed.
+- **Reflected sunlight (experimental, off by default):** switch on `Enabled` under Bounce. Where a sunbeam enters through a gap in a hull and lands on a wall, the lit spot softly lights the compartment round it, tinted by the surface it landed on. It uses the game's own lamps, a capped number of them. Light passes windows and open doors, as for the game's own lamps. Not when landed.
 - **Tuning window (F8):** shows the air and structure temperature of the room the selected crew member is in, the sun's state, equipment heat, the antenna's draw and distance to traffic control, whether that crew member is in sun or shade, and every battery, heater and cooler on the ship.
 
 ## Tuning window

@@ -2398,6 +2398,7 @@ namespace AdAspera
                 foreach (Ship s in loaded)
                     if (Counts(s))
                         unchecked { key = key * 31 + s.aTiles.Count * 7 + Mathf.RoundToInt(s.vShipPos.x) * 13 + Mathf.RoundToInt(s.vShipPos.y) * 17 + (s.aRooms != null ? s.aRooms.Count : 0); }
+                unchecked { key = key * 31 + (CrewSim.blocks != null ? CrewSim.blocks.Count : 0); }     // a door opening or closing changes what stops light
                 double angle = Math.Atan2(wy, wx);
                 double moved = Math.Abs(Math.Atan2(Math.Sin(angle - surveyAngle), Math.Cos(angle - surveyAngle)));
                 bool tuned = lastStrength != Plugin.BounceStrength.Value || lastReach != Plugin.BounceReach.Value || lastMost != Plugin.BounceLamps.Value;
@@ -2409,6 +2410,7 @@ namespace AdAspera
                 System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
                 spots.Clear();
                 Rays = 0;
+                Blocks();
                 foreach (Ship s in loaded)
                     if (Counts(s)) Walk(s, wx, wy);
                 spots.Sort((a, b) => b.Rays.CompareTo(a.Rays));
@@ -2434,7 +2436,62 @@ namespace AdAspera
             return true;
         }
 
-        /// <summary>Sends parallel rays across the ship from the sun's side and notes where one crosses floor and then meets a wall.</summary>
+        // What stops light, taken from the game's own list: the same blocks its lamps are clipped by.
+        // Glass is left out, as the game leaves it out, and an open door has no block at all.
+        private readonly Dictionary<long, List<Block>> solid = new Dictionary<long, List<Block>>();
+        private readonly Stack<List<Block>> spare = new Stack<List<Block>>();
+        private readonly HashSet<long> glass = new HashSet<long>();
+
+        private static long Cell(int x, int y) { return ((long)x << 32) ^ (uint)y; }
+
+        private void Blocks()
+        {
+            foreach (List<Block> list in solid.Values) { list.Clear(); spare.Push(list); }
+            solid.Clear();
+            glass.Clear();
+            if (CrewSim.blocks == null) return;
+            foreach (Block block in CrewSim.blocks)
+            {
+                if (block == null) continue;
+                if (block.bIsGlass)
+                {
+                    glass.Add(Cell(Mathf.FloorToInt(block.x), Mathf.FloorToInt(block.y)));
+                    continue;
+                }
+                int x0 = Mathf.FloorToInt(block.x - block.rx), x1 = Mathf.FloorToInt(block.x + block.rx);
+                int y0 = Mathf.FloorToInt(block.y - block.ry), y1 = Mathf.FloorToInt(block.y + block.ry);
+                if (x1 - x0 > 8 || y1 - y0 > 8) continue;              // nothing that size is a wall or a door
+                for (int x = x0; x <= x1; x++)
+                    for (int y = y0; y <= y1; y++)
+                    {
+                        long key = Cell(x, y);
+                        List<Block> list;
+                        if (!solid.TryGetValue(key, out list))
+                        {
+                            list = spare.Count > 0 ? spare.Pop() : new List<Block>(2);
+                            solid[key] = list;
+                        }
+                        list.Add(block);
+                    }
+            }
+        }
+
+        private bool Stops(double x, double y)
+        {
+            List<Block> list;
+            if (!solid.TryGetValue(Cell((int)Math.Floor(x), (int)Math.Floor(y)), out list)) return false;
+            for (int i = 0; i < list.Count; i++)
+            {
+                Block b = list[i];
+                if (Math.Abs(x - b.x) <= b.rx && Math.Abs(y - b.y) <= b.ry) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Sends parallel rays across the ship from the sun's side and notes where one crosses floor
+        /// and then meets something solid. Windows and open doors let the light through.
+        /// </summary>
         private void Walk(Ship ship, double wx, double wy)
         {
             float minX = ship.vShipPos.x - 0.5f, maxX = ship.vShipPos.x + ship.nCols - 0.5f;
@@ -2443,28 +2500,43 @@ namespace AdAspera
             double reach = 0.5 * Math.Sqrt((maxX - minX) * (maxX - minX) + (maxY - minY) * (maxY - minY)) + 1.0;
             double dx = -wx, dy = -wy;              // the way the light travels
             double px = -dy, py = dx;               // across the beam
-            const double across = 0.5, along = 0.5;
+            const double across = 0.5, along = 0.25;
             for (double k = -reach; k <= reach; k += across)
             {
                 double x = cx + px * k - dx * reach, y = cy + py * k - dy * reach;
                 Tile last = null, floor = null;
+                bool lastOutside = true;
                 int crossed = 0;
                 Rays++;
                 for (double t = 0.0; t <= 2.0 * reach; t += along, x += dx * along, y += dy * along)
                 {
                     if (x < minX || x > maxX || y < minY || y > maxY) { if (crossed > 0) break; continue; }
+                    if (Stops(x, y))
+                    {
+                        // Solid. If the ray reached it across floor, that is a beam landing inside the hull.
+                        if (crossed > 0 && floor != null && floor.tf != null && Own(ship, floor))
+                        {
+                            Tile hit = ship.GetTileAtWorldCoords1((float)x, (float)y, true);
+                            Land(ship, floor, hit != null && hit.coProps != null ? hit : floor);
+                        }
+                        break;
+                    }
                     Tile tile = ship.GetTileAtWorldCoords1((float)x, (float)y, true);
-                    if (tile == last) continue;
+                    if (tile == last && !lastOutside) continue;
                     last = tile;
                     if (tile == null || !tile.IsShipTileOrSub)
                     {
+                        lastOutside = true;
                         crossed = 0;                // out the far side of an open deck: nothing to land on
                         floor = null;
                         continue;
                     }
-                    if (tile.IsWall || tile.IsPortal)
+                    lastOutside = false;
+                    if (tile.IsPortal) continue;                     // a door with nothing stopping light is open: the light carries on
+                    if (tile.IsWall)
                     {
-                        // Solid. If the ray reached it across floor, that is a beam landing inside the hull.
+                        // A wall with no block of its own still stops light unless it is glass.
+                        if (glass.Contains(Cell((int)Math.Floor(x), (int)Math.Floor(y)))) continue;
                         if (crossed > 0 && floor != null && floor.tf != null && Own(ship, floor)) Land(ship, floor, tile);
                         break;
                     }
