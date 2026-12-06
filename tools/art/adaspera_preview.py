@@ -147,14 +147,7 @@ for r in range(rows):
         if ch == ".":
             me = room_of[(c, r)]
             col = colour[me]
-            for dc, dr in DOORS:
-                a, b = side_rooms(dc, dr)
-                if me not in (a, b) or a is None or b is None: continue
-                other = b if me == a else a
-                dist = math.hypot(c - dc, (r - dr) * 1.25)
-                col = mix(col, colour[other], 0.7 * math.exp(-dist / 2.3))
-            shade = 0.94 + 0.06 * ((c * 7 + r * 13) % 5) / 4.0          # a little texture
-            col = tuple(int(v * shade) for v in col)
+            # One temperature per room: the mod has no per-tile temperature, so no gradients.
             d.rectangle([x0, y0, x0 + T, y0 + T], fill=col + (255,))
             d.rectangle([x0, y0, x0 + T, y0 + T], outline=(10, 12, 18, 80), width=S)
         elif ch == "#":
@@ -224,12 +217,6 @@ for i in range(1, n):
 # Cold plate: the cooler's indoor face, on the inside of the same wall, icy blue with a faint chill.
 cx1 = ox + (cols - 1) * T - T * 0.06
 cx0 = cx1 - T * 0.3
-chill = Image.new("RGBA", img.size, (0, 0, 0, 0))
-cd = ImageDraw.Draw(chill)
-cd.rectangle([cx0 - T * 0.7, ya - T * 0.15, cx1, yb + T * 0.15], fill=(150, 215, 255, 110))
-chill = chill.filter(ImageFilter.GaussianBlur(8 * S))
-img.paste(chill, (0, 0), chill)
-d = ImageDraw.Draw(img, "RGBA")
 d.rectangle([cx0, ya, cx1, yb], fill=(176, 226, 255, 255))
 d.rectangle([cx0, ya, cx1, yb], outline=(40, 80, 130, 255), width=S)
 for i in range(1, n):
