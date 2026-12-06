@@ -1,3 +1,2 @@
 out/
-*.dll
-*.bak
+dist/

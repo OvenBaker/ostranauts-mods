@@ -23,6 +23,7 @@ For anyone curious about the reasoning, or maintaining the mods:
 - [Ad Aspera design notes](AdAspera/docs/DESIGN.md) and [Signals design notes](Signals/DESIGN.md): what each change replaces, why, and how its numbers were chosen.
 - [What to check when the game updates](AdAspera/docs/GAME-UPDATES.md): every hook into the game, and the signs that the game has caught up with a change so it can be retired.
 - [Ideas for later](AdAspera/ROADMAP.md).
+- [Releasing](RELEASING.md): how a version gets to the Workshop and to GitHub.
 
 The game will change. Some of what these mods do will clash with new mechanisms or balance, and they will be adjusted to fit. The hope is that one day none of it is needed.
 
@@ -35,7 +36,7 @@ You need **BepInEx 5** (x64) installed in the Ostranauts game folder. Then eithe
 
 ## Building
 
-Each mod is a single C# file compiled against the game's own assemblies and BepInEx. `build.sh` shows the compiler call; point `GAME` at your Ostranauts folder (with BepInEx installed) and run it. It needs the .NET SDK for its C# compiler, and writes the DLLs to `out/`.
+Each mod is a single C# file compiled against the game's own assemblies and BepInEx. `build.sh` shows the compiler call; point `GAME` at your Ostranauts folder (with BepInEx installed) and run it. It needs the .NET SDK for its C# compiler, and writes the DLLs to `out/`. `tools/package.sh` also lays out the Workshop folders and hand-install zips in `dist/`.
 
 No game code or assets are included in this repository.
 
