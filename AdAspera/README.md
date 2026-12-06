@@ -111,8 +111,6 @@ The stock heater draws a flat 3,960 W, but the heat it gives out is divided by t
 
 - A heater that is switched on but not needed draws 10 W. The stock game charges the full 3,960 W the whole time.
 
-*Calculated, and not yet play tested.*
-
 ### Coolers
 
 In the stock game a cooler draws a flat 274 W, its output shrinks as the room gets bigger, and if it vents outside the heat simply vanishes. Here a cooler is a heat pump.
@@ -153,8 +151,6 @@ In the stock game most equipment gives off almost no heat. Here, installed equip
 - After a time skip, the electricity for the gap is charged but temperatures are left as they were.
 
 The first thing you will notice is the heater running less; a ship with a lot of equipment in a small room needs its coolers.
-
-*Sized from a logged flight and a model of the stock ship files. Not yet play tested.*
 
 ### Antennas
 
