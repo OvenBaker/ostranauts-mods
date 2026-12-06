@@ -12,7 +12,7 @@ for r in mscorlib System System.Core netstandard UnityEngine UnityEngine.CoreMod
          UnityEngine.UIModule Unity.TextMeshPro UnityEngine.TextRenderingModule Unity.InputSystem \
          UnityEngine.InputLegacyModule UnityEngine.AudioModule UnityEngine.Physics2DModule \
          UnityEngine.PhysicsModule UnityEngine.AnimationModule UnityEngine.IMGUIModule \
-         Assembly-CSharp Assembly-CSharp-firstpass; do
+         Assembly-CSharp Assembly-CSharp-firstpass Vectrosity; do
   refs+=("-r:$M/$r.dll")
 done
 mkdir -p out
