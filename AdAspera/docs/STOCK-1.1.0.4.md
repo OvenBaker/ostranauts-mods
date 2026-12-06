@@ -219,3 +219,16 @@ Flight in an atmosphere: there is no "atmosphere rated" flag. Near a body the ga
 - BepInEx 5 plugins load from `BepInEx\plugins`.
 - The Workshop "BepInEx Mod Loader" is a preloader patcher. It must sit in the game's `BepInEx\patchers`; it reads `loading_order.json` and copies each Workshop item's BepInEx files into the game.
 - A mod folder needs `mod_info.json`, a `data` folder (it can hold just a readme) and optionally `preview.png`.
+
+## Light shader (`Sprites/LoSPass`)
+
+*Compiled shader: read from `resources.assets` (Unity 6000.3.27f2) by decompressing the shader's code block and disassembling its pixel program. Code: `Visibility`, `GameRenderer`.*
+
+Every lamp, the sun included, is a flat mesh clipped by walls and drawn with this one shader into a shared light image.
+
+- **Inputs.** The scene's colour image, the scene's normal image, and the lamp's cookie texture (white unless set). Per lamp: colour, a "height" (`fLightZ`, 0.25), a falloff factor (`nLightFalloff`, 3) and a rotation. The last three are private fields on `Visibility`.
+- **Per pixel.** With `d` the offset from the lamp's centre as a fraction of its diameter (0 at the centre, 0.5 at the radius): `L = falloff x (d.x, d.y, height)`; brightness `= max(N.L/|L|, 0) / (|L|^2 + 0.1)`, where `N` is the normal image's x and y with z fixed at 1.
+- **Output.** `scene colour x brightness x lamp colour x lamp alpha x cookie alpha + scene colour x ambient`. The ambient term is added once per lamp, inside that lamp's own lit shape, so it is not a global fill.
+- **Stacking.** Blend is `OneMinusDstColor One` (a "screen" blend): overlapping lamps add, but the sum eases toward white and cannot overshoot. No depth test or write.
+- **Shape with the stock values.** On a flat floor the brightness is 1.51 at the centre, 1.11 at a quarter of the radius, 0.58 at half, 0.29 at three quarters and 0.15 at the edge, where the mesh simply stops. A higher lamp with a lower falloff is much flatter: height 1 and falloff 1 give 0.91 at the centre and 0.66 at the edge.
+- **The sun.** 354 tiles away with a 1,000-tile radius, so a flat floor gets 0.86 of the sun colour, nearly even across a ship, and surfaces whose normal leans toward the sun are brighter.
