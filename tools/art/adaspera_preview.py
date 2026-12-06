@@ -221,6 +221,23 @@ for i in range(1, n):
     y = ya + (yb - ya) * i / n
     d.line([x0, y, x0 + T * 0.3, y], fill=(90, 34, 24, 255), width=S)
 
+# Cold plate: the cooler's indoor face, on the inside of the same wall, icy blue with a faint chill.
+cx1 = ox + (cols - 1) * T - T * 0.06
+cx0 = cx1 - T * 0.3
+chill = Image.new("RGBA", img.size, (0, 0, 0, 0))
+cd = ImageDraw.Draw(chill)
+cd.rectangle([cx0 - T * 0.7, ya - T * 0.15, cx1, yb + T * 0.15], fill=(150, 215, 255, 110))
+chill = chill.filter(ImageFilter.GaussianBlur(8 * S))
+img.paste(chill, (0, 0), chill)
+d = ImageDraw.Draw(img, "RGBA")
+d.rectangle([cx0, ya, cx1, yb], fill=(176, 226, 255, 255))
+d.rectangle([cx0, ya, cx1, yb], outline=(40, 80, 130, 255), width=S)
+for i in range(1, n):
+    y = ya + (yb - ya) * i / n
+    d.line([cx0, y, cx1, y], fill=(40, 80, 130, 255), width=S)
+# The link through the wall between plate and radiator.
+d.rectangle([cx1, (ya + yb) / 2 - T * 0.09, x0, (ya + yb) / 2 + T * 0.09], fill=(120, 126, 140, 255))
+
 # Title block.
 d.text((56 * S, 54 * S), "AD ASPERA", font=font(MONO_B, 86), fill=(240, 240, 234, 255))
 d.text((56 * S, 148 * S), "PER OSTRA", font=font(MONO_B, 86), fill=(255, 196, 64, 255))
