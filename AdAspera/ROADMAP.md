@@ -14,6 +14,9 @@ A working list, not a promise. The test for each: does it follow from physics th
 
 ## First tier: closes a gap in what is already there
 
+### 0. Equipment that cooks itself
+Every powered device makes heat, wherever it is. Today that heat goes to the room's air, or to the room's structure when there is no air, and a device open to space gives nothing; the device itself has no temperature. It should: a device warms by what it draws, sheds to the air around it and by radiation, and takes damage past a limit, as batteries already do. In vacuum or thin air it would run hot and, with nowhere for the heat to go, cook. Unchecked: which devices the game lets take heat damage, and what limits are fair for each.
+
 ### 1. Separate cooling plates from radiator fins
 Coolers are heat pumps with a radiator: one unit holds both the cold plate and the radiator, so it has to sit in an outer wall. Splitting them would let a plate cool a room deep in the ship while its fins sit wherever there is shade, and would let fins be sized, added and damaged separately. The 0.9.7 radiator-area setting is a stand-in for this. It needs new parts, so it is the first idea that is not code only.
 

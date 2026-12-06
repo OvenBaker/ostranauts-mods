@@ -149,7 +149,9 @@ The capacity is three times the first version's because equipment now heats its 
 
 In the stock game most equipment gives off almost no heat. Here, installed equipment warms the room it sits in by the electricity it draws: a nav station is a 2 kW heater on the bridge.
 
-- Equipment in vacuum, or mounted in a wall, warms nothing indoors.
+- In a sealed room with no air, the heat goes into the room's walls and deck instead.
+- Only equipment open to space, or mounted on the outside of the hull, warms nothing indoors.
+- Devices have no temperature of their own yet, so equipment that cannot shed its heat does not overheat.
 - Stations are left alone; they are taken to have their own cooling plant.
 - Batteries, heaters and coolers have their own rules. Anything rated above 10 kW (reactor parts, field coils, laser arrays, the cargo AI) and the RTG still use the stock rule, so a reactor room is no hotter than before.
 - After a time skip, the electricity for the gap is charged but temperatures are left as they were.

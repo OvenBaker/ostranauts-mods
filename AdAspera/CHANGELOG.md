@@ -24,7 +24,7 @@ A note on settings: when a version changes a standard value, a config file you a
 
 ## 0.9.7
 
-- **Equipment warms its room.** Installed equipment gives off the electricity it draws as heat: a nav station is a 2 kW heater on the bridge. Equipment in vacuum or mounted in a wall warms nothing indoors. Stations are unaffected.
+- **Equipment warms its room.** Installed equipment gives off the electricity it draws as heat: a nav station is a 2 kW heater on the bridge. In a sealed room with no air the heat goes into the room's walls and deck instead. Only equipment open to space or mounted on the outside of the hull warms nothing indoors. Devices have no temperature of their own yet, so they do not overheat. Stations are unaffected.
 - **Antennas use far less power.** One antenna is the primary and any others are backups on 150 W. The primary's power rises with distance from traffic control: 150 W around a station, the full stock rating about 3 million km out. Expect a small ship's battery to last several times longer near a station.
 - **Idle heaters and coolers draw 10 W.** The stock game charges them the full rate whenever they are switched on.
 - **Coolers are stronger.** Each takes 3,000 W out of a room (was 1,000) and has a radiator three times the size, so stock ships can shed the heat their equipment now makes. New setting `RadiatorArea`. If you have an older config, press "std" beside `PlateCapacity`.

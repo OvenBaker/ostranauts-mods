@@ -163,7 +163,7 @@ Crew outside on the ground are in sun unless walls or doors close them in on thr
 
 **Problem.** Electricity disappears. With walls that lose heat, a working ship ought to be warmed by its own equipment and need cooling, as real spacecraft do.
 
-**Now.** Any installed device adds what it draws, times `Equipment.Share`, to the room it sits in. A device in vacuum or mounted in a wall gives nothing indoors, which falls out of the rule and needs no list.
+**Now.** Any installed device adds what it draws, times `Equipment.Share`, to the room it sits in. In a sealed room with no air the heat goes into that room's structure instead. A device open to space or mounted on the outside of the hull gives nothing indoors, which falls out of the rule and needs no list. Devices carry no temperature of their own, so one that cannot shed its heat does not yet cook itself; that is on the roadmap.
 
 **Left alone.** Batteries, heaters and coolers (their own rules); any device rated above `Equipment.Largest` (10 kW), which covers reactor parts, field coils, laser arrays and the cargo AI at tens to hundreds of kilowatts each (stock rule, awaiting their own pass); the RTG, which generates and so never passes through the power hook; and everything on a station. Stations are full of powered devices and are assumed to have their own cooling plant.
 
