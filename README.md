@@ -39,6 +39,11 @@ Each mod is a single C# file compiled against the game's own assemblies and BepI
 
 No game code or assets are included in this repository.
 
+## Branches
+
+- `main` holds released versions only. Each release is tagged.
+- `dev` is the working branch. It can be ahead of what is published and may be untested.
+
 ## Status
 
 Ad Aspera is an early version. The air, tank, wall and sunlight parts have been played; the heater, cooler, equipment and antenna parts have so far only been checked by calculation. Back up your save before trying it.
