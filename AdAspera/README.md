@@ -4,7 +4,7 @@
 
 "Per aspera ad astra" turned round: to hardship, through Ostra. Your ship's air, tanks, hull and batteries follow physics, and keeping them alive takes more care.
 
-> **Early version.** Air flow, tanks, walls, the burst margin, station refills and sunlight direction have been played. Heaters, coolers, equipment heat, antennas and the crew changes have only been checked by calculation and by reading the game's code; they are marked below. Back up your save before trying it.
+> **Early version.** It's stable for me, and safe to add to or remove from your game. Keep auto-saves going for safety.
 
 Contents: [Install](#install) · [What changes](#what-changes) · [Seeing what is going on](#seeing-what-is-going-on) · [Tuning window](#tuning-window) · [Settings](#settings) · [Debug log](#debug-log) · [Saves and compatibility](#saves-and-compatibility) · [Not modelled yet](#not-modelled-yet) · [Troubleshooting](#troubleshooting)
 
@@ -101,8 +101,6 @@ For a 185-tile room at OKLG's start distance, that is about 360 W with the sun o
 
 The game's own sun lighting is also moved to match: light now arrives from the true direction and goes out in a planet's shadow. (The stock game always lights ships from the same side.) The backdrop art is not changed, so a painted sun may not line up with the light.
 
-*Checked by calculation and by reading the game's code. The direction and eclipse behaviour have had little play testing.*
-
 ### Heaters
 
 The stock heater draws a flat 3,960 W, but the heat it gives out is divided by the room's volume: about 21,000 W in a 25-tile cabin, 2,800 W in a 185-tile hold, 1,300 W in a 400-tile one. Here it is a plain electric heater: **3,960 W of heat for 3,960 W of electricity, in any room.**
@@ -143,8 +141,6 @@ A thermostat switches the cooler on and off, so these are the rates while it run
 
 The capacity is three times the first version's because equipment now heats its room (below), and stock ships carry only one or two coolers.
 
-*Calculated, and not yet play tested. The stock cooler's behaviour is from the game's code and data.*
-
 ### Equipment heat
 
 In the stock game most equipment gives off almost no heat. Here, installed equipment warms the room it sits in by the electricity it draws: a nav station is a 2 kW heater on the bridge.
@@ -169,7 +165,7 @@ In the stock game every transponder antenna draws its full rating all the time (
 - **A tenth of the draw** warms the nearest sealed room. The rest leaves as radio or is shed by the antenna outside.
 - **Antennas get a control panel** with an on/off knob, which the stock game lacks. With every antenna off the ship is flying dark, exactly as if it had none.
 
-*From the game's code and a logged flight. Not yet play tested. The panel may only be reachable from outside the hull.*
+The panel may only be reachable from outside the hull.
 
 ### Batteries
 
@@ -189,8 +185,6 @@ Calculated for the standard ship battery in a 25-tile room:
 | From half | peaks 48 °C, no damage | peaks 62 °C, no damage | peaks 117 °C, destroyed |
 
 Normal discharge at a few kilowatts warms a battery by a degree or two. The danger is a deep recharge in a room that cannot get rid of the heat. A full recharge also puts enough heat into an uncooled 25-tile room to warm it by about 35 °C.
-
-*Checked by calculation. Not yet play tested.*
 
 ### Crew in sunlight
 
@@ -233,8 +227,6 @@ With this mod, a suit with its cooling off in thin air or vacuum traps your own 
 A suit's cooling goes off when the suit is switched off or its battery runs flat, and a suit in that state has stopped being sealed too, so in practice the air runs out first. The rising temperature is one more warning that the suit is dead. With cooling on, nothing here changes.
 
 `SuitHeat` under Crew turns this off.
-
-*The stock behaviour is from the game's code. The changes are new and not yet play tested.*
 
 ## Seeing what is going on
 
