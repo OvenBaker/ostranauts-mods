@@ -14,7 +14,7 @@ Contents: [Install](#install) · [What changes](#what-changes) · [Seeing what i
 
 You need BepInEx 5 (x64) in the Ostranauts game folder.
 
-- **Steam Workshop:** subscribe to this mod and to "BepInEx Mod Loader", which copies the mod's DLL into BepInEx when the game starts.
+- **Steam Workshop:** subscribe to [this mod](https://steamcommunity.com/sharedfiles/filedetails/?id=3851671729) and to [BepInEx Mod Loader](https://steamcommunity.com/sharedfiles/filedetails/?id=3741030124), which copies the mod's DLL into BepInEx when the game starts.
 - **By hand:** put `AdAspera.dll` in `Ostranauts\BepInEx\plugins`.
 
 It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Ad Aspera Per Ostra 0.9.10 loaded" and F8 opens the tuning window in game.

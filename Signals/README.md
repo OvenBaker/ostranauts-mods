@@ -8,7 +8,7 @@ The stock O2, N2 and CO2 alarms and the thermostat have fixed trip points. Signa
 
 You need BepInEx 5 (x64) in the Ostranauts game folder.
 
-- **Steam Workshop:** subscribe to this mod and to "BepInEx Mod Loader", which copies the mod's DLL into BepInEx when the game starts.
+- **Steam Workshop:** subscribe to [this mod](https://steamcommunity.com/sharedfiles/filedetails/?id=3851670668) and to [BepInEx Mod Loader](https://steamcommunity.com/sharedfiles/filedetails/?id=3741030124), which copies the mod's DLL into BepInEx when the game starts.
 - **By hand:** put `Signals.dll` in `Ostranauts\BepInEx\plugins`.
 
 Then open any O2, N2 or CO2 alarm, or a thermostat. The plate is on the left of the panel.
