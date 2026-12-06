@@ -40,21 +40,28 @@ img.paste(glow, (0, 0), glow)
 d = ImageDraw.Draw(img, "RGBA")
 
 # Ship plan: '#' wall, '.' floor, 'D' door, ' ' space. Top-down, like the game's deck view.
-PLAN = [
+PLAN = [list(r) for r in [
     "      #######       ",
     "    ###.....###     ",
     "  ###.........#     ",
     "  #...........##### ",
-    "###.....#.........##",
-    "#.......#..........#",
-    "#.......D..........#",
-    "#.......#..........#",
-    "###.....#.........##",
+    "###...............##",
+    "#..................#",
+    "#..................#",
+    "#..................#",
+    "###...............##",
     "  #...........##### ",
     "  ###.........#     ",
     "    ###.....###     ",
     "      #######       ",
-]
+]]
+# Inner bulkheads split the hull into four compartments, joined by doors.
+for r in range(1, 12): PLAN[r][8] = "#"
+for c in range(8, 15): PLAN[6][c] = "#"
+for r in range(3, 10): PLAN[r][14] = "#"
+DOORS = [(8, 4), (8, 8), (14, 5), (14, 7)]
+for c, r in DOORS: PLAN[r][c] = "D"
+PLAN = ["".join(r) for r in PLAN]
 T = 34 * S
 cols, rows = len(PLAN[0]), len(PLAN)
 ox, oy = (W * S - cols * T) // 2 + 34 * S, 388 * S
@@ -108,30 +115,69 @@ def lit(c, r, nx, ny):
 def mix(a, b, t): return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
 WARM, MID, COLD = (214, 120, 52), (96, 92, 98), (44, 70, 110)
 
-# Floors coloured by temperature: warm towards the sunlit side, cold in the lee.
+# Compartments: flood-fill the floor into rooms, each with its own air temperature.
+room_of = {}
+rooms = []
+for r in range(rows):
+    for c in range(cols):
+        if cell(c, r) == "." and (c, r) not in room_of:
+            idx = len(rooms); stack = [(c, r)]; cells = []
+            while stack:
+                x, y = stack.pop()
+                if (x, y) in room_of or cell(x, y) != ".": continue
+                room_of[(x, y)] = idx; cells.append((x, y))
+                stack += [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)]
+            rooms.append(cells)
+HOT, WARM, MILD, COOL = (226, 86, 40), (188, 92, 62), (72, 96, 150), (36, 74, 150)
+def room_colour(cells):
+    cx = sum(x for x, _ in cells) / len(cells); cy = sum(y for _, y in cells) / len(cells)
+    if cx < 8: return HOT                       # the sunlit side
+    if cx > 14: return COOL                     # the lee side, by the radiator
+    return WARM if cy < 6 else MILD
+colour = [room_colour(cells) for cells in rooms]
+
+# Air mixing: near an open door each room takes on some of its neighbour's temperature.
+def side_rooms(c, r):
+    a = room_of.get((c - 1, r)); b = room_of.get((c + 1, r))
+    return a, b
 for r in range(rows):
     for c in range(cols):
         ch = cell(c, r)
         x0, y0 = ox + c * T, oy + r * T
-        if ch in ".D":
-            along = ((c + 0.5) - cols / 2) * lx + ((r + 0.5) - rows / 2) * ly      # distance down-light
-            t = max(0.0, min(1.0, 0.5 + along / 13.0))
-            col = mix(WARM, MID, t * 2) if t < 0.5 else mix(MID, COLD, (t - 0.5) * 2)
-            if c > 8: col = mix(col, COLD, 0.25)                                    # the far room runs cooler
+        if ch == ".":
+            me = room_of[(c, r)]
+            col = colour[me]
+            for dc, dr in DOORS:
+                a, b = side_rooms(dc, dr)
+                if me not in (a, b) or a is None or b is None: continue
+                other = b if me == a else a
+                dist = math.hypot(c - dc, (r - dr) * 1.25)
+                col = mix(col, colour[other], 0.7 * math.exp(-dist / 2.3))
+            shade = 0.94 + 0.06 * ((c * 7 + r * 13) % 5) / 4.0          # a little texture
+            col = tuple(int(v * shade) for v in col)
             d.rectangle([x0, y0, x0 + T, y0 + T], fill=col + (255,))
-            d.rectangle([x0, y0, x0 + T, y0 + T], outline=(10, 12, 18, 90), width=S)
+            d.rectangle([x0, y0, x0 + T, y0 + T], outline=(10, 12, 18, 80), width=S)
         elif ch == "#":
             d.rectangle([x0, y0, x0 + T, y0 + T], fill=(58, 64, 76, 255))
             d.rectangle([x0, y0, x0 + T, y0 + T], outline=(22, 25, 32, 255), width=S)
 
-# Door: a gap in the inner wall with air moving through it.
-dc, dr = 8, 6
-x0, y0 = ox + dc * T, oy + dr * T
-d.rectangle([x0 + T * 0.3, y0, x0 + T * 0.7, y0 + T], fill=(20, 22, 28, 255))
-for i, a in enumerate([200, 140, 80]):
-    ax = x0 + T * (1.25 + i * 0.75)
-    d.line([ax - T * 0.28, y0 + T * 0.5, ax + T * 0.18, y0 + T * 0.5], fill=(235, 240, 250, a), width=3 * S)
-    d.polygon([(ax + T * 0.3, y0 + T * 0.5), (ax + T * 0.06, y0 + T * 0.3), (ax + T * 0.06, y0 + T * 0.7)], fill=(235, 240, 250, a))
+# Doors: an open gap in the bulkhead, with warm air going one way and cool air coming back.
+def arrow(x, y, direction, colour_rgba):
+    length, head = T * 0.95, T * 0.2
+    x1 = x + direction * length
+    d.line([x, y, x1 - direction * head * 0.6, y], fill=colour_rgba, width=3 * S)
+    d.polygon([(x1, y), (x1 - direction * head, y - head * 0.75), (x1 - direction * head, y + head * 0.75)], fill=colour_rgba)
+for dc, dr in DOORS:
+    x0, y0 = ox + dc * T, oy + dr * T
+    a, b = side_rooms(dc, dr)
+    d.rectangle([x0, y0, x0 + T, y0 + T], fill=mix(colour[a], colour[b], 0.5) + (255,))
+    d.rectangle([x0 + T * 0.38, y0, x0 + T * 0.62, y0 + T * 0.08], fill=(58, 64, 76, 255))
+    d.rectangle([x0 + T * 0.38, y0 + T * 0.92, x0 + T * 0.62, y0 + T], fill=(58, 64, 76, 255))
+    warm_from_left = sum(colour[a]) - colour[a][2] * 2 > sum(colour[b]) - colour[b][2] * 2
+    warm_dir = 1 if warm_from_left else -1
+    cx = x0 + T * 0.5
+    arrow(cx - warm_dir * T * 0.55, y0 + T * 0.30, warm_dir, (255, 96, 60, 255))
+    arrow(cx + warm_dir * T * 0.55, y0 + T * 0.70, -warm_dir, (110, 180, 255, 255))
 
 # Outer faces: bright where the sun lands, dim blue in shadow.
 edge = 5 * S
@@ -158,22 +204,22 @@ bloom = bloom.filter(ImageFilter.GaussianBlur(10 * S))
 img.paste(bloom, (0, 0), bloom)
 d = ImageDraw.Draw(img, "RGBA")
 
-# Radiator on the shaded side: a finned panel glowing as it sheds heat.
-rc, rr = 19, 6
-x0, y0 = ox + (rc + 1) * T, oy + (rr - 1) * T
+# Cooler radiator: a flat plate mounted on the shaded outer wall, dull red as it sheds heat.
+# Deliberately a wall plate, not anything that could be read as an engine.
+x0 = ox + cols * T + T * 0.12
+ya, yb = oy + 5 * T + T * 0.15, oy + 8 * T - T * 0.15
 rad = Image.new("RGBA", img.size, (0, 0, 0, 0))
 rd = ImageDraw.Draw(rad)
-rd.ellipse([x0 - T * 0.6, y0 - T * 0.4, x0 + T * 2.6, y0 + T * 3.4], fill=(255, 80, 40, 110))
-rad = rad.filter(ImageFilter.GaussianBlur(16 * S))
+rd.rectangle([x0 - T * 0.1, ya - T * 0.2, x0 + T * 0.9, yb + T * 0.2], fill=(255, 70, 40, 90))
+rad = rad.filter(ImageFilter.GaussianBlur(9 * S))
 img.paste(rad, (0, 0), rad)
 d = ImageDraw.Draw(img, "RGBA")
-d.rectangle([x0, y0 + T * 1.3, x0 + T * 0.35, y0 + T * 1.7], fill=(58, 64, 76, 255))
-for i in range(7):
-    fy = y0 + T * 0.1 + i * T * 0.42
-    d.rectangle([x0 + T * 0.35, fy, x0 + T * 1.5, fy + T * 0.2], fill=(255, 120 + i * 6, 60, 255))
-for i, a in enumerate([150, 100, 55]):
-    ax = x0 + T * (1.95 + i * 0.5)
-    d.arc([ax - T * 0.5, y0 + T * 0.5, ax + T * 0.5, y0 + T * 2.5], -50, 50, fill=(255, 130, 80, a), width=3 * S)
+d.rectangle([x0, ya, x0 + T * 0.3, yb], fill=(214, 84, 48, 255))
+d.rectangle([x0, ya, x0 + T * 0.3, yb], outline=(90, 34, 24, 255), width=S)
+n = 6
+for i in range(1, n):
+    y = ya + (yb - ya) * i / n
+    d.line([x0, y, x0 + T * 0.3, y], fill=(90, 34, 24, 255), width=S)
 
 # Title block.
 d.text((56 * S, 54 * S), "AD ASPERA", font=font(MONO_B, 86), fill=(240, 240, 234, 255))
