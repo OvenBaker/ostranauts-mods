@@ -12,3 +12,4 @@
 - Restocking jobs and crew part-way through one now survive saving and loading. Before, the game dropped them on load.
 
 - Works around a stock bug: parts inside a container could keep the game's "belongs to a job" mark, and repairs then ignored them. The mark is now cleared on everything inside containers standing on your ship.
+- Keep Stocked is offered only on storage you can open and put general goods in, not on every object with an inside.

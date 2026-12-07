@@ -180,6 +180,15 @@ namespace Quartermaster
             Set(co, Store, listed);
         }
 
+        /// <summary>Takes the actions off something that should not have them.</summary>
+        internal static void Withdraw(CondOwner co)
+        {
+            if (co == null || co.aInteractions == null) return;
+            co.aInteractions.Remove(Keep);
+            co.aInteractions.Remove(Stop);
+            co.aInteractions.Remove(Store);
+        }
+
         private static void Set(CondOwner co, string action, bool on)
         {
             bool has = co.aInteractions.Contains(action);
@@ -197,10 +206,24 @@ namespace Quartermaster
         private static readonly char[] Bar = { '|' };
         private static readonly Dictionary<string, HashSet<string>> Parsed = new Dictionary<string, HashSet<string>>();
 
-        /// <summary>A container that can be given a list: something with an inside, standing on the ship and not carried or worn.</summary>
+        // What a general-purpose store will accept, by the game's own names for it. A battery
+        // charger, a missile launcher or a drink bottle also has an inside, but only for one thing.
+        private static readonly HashSet<string> General = new HashSet<string>
+        {
+            "TIsFitContainerSolidCumbersome", "TIsFitContainerSolid", "TIsFitContainerUnlimited", "TIsFitCrate"
+        };
+
+        /// <summary>
+        /// A container that can be given a list: storage you can open and put general goods in (a
+        /// rack, locker, crate or fridge), standing on the ship and not carried or worn.
+        /// </summary>
         internal static bool Can(CondOwner co)
         {
-            return co != null && co.objContainer != null && co.objCOParent == null && !co.IsHumanOrRobot;
+            if (co == null || co.objContainer == null || co.objCOParent != null || co.IsHumanOrRobot) return false;
+            if (co.aInteractions == null || !co.aInteractions.Contains("Inventory")) return false;      // nothing the player can open
+            if (co.HasCond("IsStorageFurniture")) return true;
+            CondTrigger takes = co.objContainer.ctAllowed;
+            return takes == null || General.Contains(takes.strName);
         }
 
         internal static HashSet<string> Types(CondOwner rack)
@@ -499,7 +522,7 @@ namespace Quartermaster
                 if (things == null) continue;
                 foreach (CondOwner co in things)
                 {
-                    if (!Racks.Can(co)) continue;
+                    if (!Racks.Can(co)) { Actions.Withdraw(co); continue; }
                     HashSet<string> types = Racks.Types(co);
                     Actions.Offer(co, types != null);
                     if (ship.objSS == null || !ship.objSS.bIsBO) Racks.Unflag(co);     // any container of ours, listed or not

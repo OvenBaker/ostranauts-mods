@@ -8,7 +8,7 @@ Version 0.1.0, for game version 1.1.0.4.
 
 ## What it does
 
-- **Keep Stocked.** A new action on containers (racks, lockers, crates standing on the deck). It remembers the kinds of item inside the container at that moment. That list is the container's stock list.
+- **Keep Stocked.** A new action on storage you can open and put general goods in: racks, lockers, crates, fridges. Things with an inside for one purpose only, such as battery chargers, launchers and bottles, do not get it. It remembers the kinds of item inside the container at that moment. That list is the container's stock list.
 - **Restocking jobs.** A loose item of a listed kind, lying on your ship or on a ship docked to it, gets a job on the Haul duty. A crew member picks it up, carries it to the nearest listed container with room, and puts it inside.
 - **Trips are combined.** Having reached one loose item, a crew member also collects other waiting items nearby, as many as they can carry, then visits each container those belong in.
 - **Room is counted.** Every item sent for is counted against the space in the container it is meant for, so a container with room for two is not sent five. A job whose container has filled is taken away.
