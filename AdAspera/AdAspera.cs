@@ -1031,6 +1031,65 @@ namespace AdAspera
     }
 
     /// <summary>
+    /// Debug aid, running only while the debug log is on. If the game stops drawing frames for
+    /// twenty seconds, writes what every thread was doing at that moment to
+    /// BepInEx\AdAsperaStall.txt, so a freeze leaves something to read. Changes nothing in the game.
+    /// </summary>
+    internal static class Watchdog
+    {
+        private const long Limit = 20000;       // milliseconds without a frame
+        private static readonly System.Diagnostics.Stopwatch Clock = System.Diagnostics.Stopwatch.StartNew();
+        private static long last;
+        private static volatile bool watching;
+        private static System.Threading.Thread thread, main;
+
+        internal static void Beat()
+        {
+            System.Threading.Interlocked.Exchange(ref last, Clock.ElapsedMilliseconds);
+            watching = Plugin.LogEnabled.Value;
+            if (!watching || thread != null) return;
+            main = System.Threading.Thread.CurrentThread;
+            thread = new System.Threading.Thread(Watch) { IsBackground = true, Name = "AdAspera stall watch" };
+            thread.Start();
+        }
+
+        private static void Watch()
+        {
+            bool told = false;
+            while (true)
+            {
+                System.Threading.Thread.Sleep(1000);
+                long quiet = Clock.ElapsedMilliseconds - System.Threading.Interlocked.Read(ref last);
+                if (quiet < Limit) { told = false; continue; }
+                if (told || !watching) continue;
+                told = true;
+                try { Write(quiet); } catch (Exception) { }
+            }
+        }
+
+        private static void Write(long quiet)
+        {
+            var text = new System.Text.StringBuilder();
+            text.Append("==== ").Append(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")).Append(": no frame for ").Append(quiet / 1000).Append(" s. Ad Aspera ").Append(Plugin.Version).Append('\n');
+            try
+            {
+                MethodInfo all = typeof(System.Threading.Thread).GetMethod("Mono_GetStackTraces", BindingFlags.NonPublic | BindingFlags.Static);
+                var traces = all != null ? all.Invoke(null, null) as Dictionary<System.Threading.Thread, System.Diagnostics.StackTrace> : null;
+                if (traces == null) text.Append("This runtime cannot report other threads.\n");
+                else
+                    foreach (KeyValuePair<System.Threading.Thread, System.Diagnostics.StackTrace> kv in traces)
+                    {
+                        if (kv.Key == System.Threading.Thread.CurrentThread) continue;
+                        text.Append("-- thread ").Append(kv.Key.ManagedThreadId).Append(kv.Key == main ? " (main)" : "").Append(' ').Append(kv.Key.Name).Append('\n');
+                        text.Append(kv.Value != null ? kv.Value.ToString() : "(nothing)\n");
+                    }
+            }
+            catch (Exception e) { text.Append("Could not read the threads: ").Append(e).Append('\n'); }
+            System.IO.File.AppendAllText(System.IO.Path.Combine(Paths.BepInExRootPath, "AdAsperaStall.txt"), text.ToString());
+        }
+    }
+
+    /// <summary>
     /// Debug log: one JSON line per sample to BepInEx\AdAsperaLog.jsonl, for the ship the selected
     /// crew member is on and anything docked to it. Changes nothing in the game.
     /// </summary>
@@ -1578,6 +1637,7 @@ namespace AdAspera
 
         private void Update()
         {
+            Watchdog.Beat();
             try { Equipment.Roll(); } catch (Exception) { }
             try { Recorder.Tick(); }
             catch (Exception e) { Plugin.Log.LogError("Log sample failed, logging switched off: " + e); Plugin.LogEnabled.Value = false; }
