@@ -25,7 +25,7 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.2.1";
+        public const string Version = "0.2.2";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
@@ -34,6 +34,7 @@ namespace Quartermaster
         internal static ConfigEntry<float> Reach;
         internal static ConfigEntry<bool> PeekEnabled, PeekNested;
         internal static ConfigEntry<int> PeekReach, PeekLines;
+        internal static ConfigEntry<float> SalvageNear;
 
         private void Awake()
         {
@@ -60,6 +61,9 @@ namespace Quartermaster
                 new ConfigDescription("The most lines listed for one container. The rest are counted.", new AcceptableValueRange<int>(3, 40)));
             PeekNested = Config.Bind("Contents", "Nested", true,
                 "Also list what is inside a bag, box or toolkit that is in the container, one level down.");
+
+            SalvageNear = Config.Bind("Salvage", "Near", 0.3f,
+                new ConfigDescription("How much Salvage Parts favours parts close to your builds over sounder ones further off: the share of condition a part at the far end of the wreck has to make up to be picked ahead of one right beside the builds. 0 = soundest first, wherever it is. 1 = nearest first.", new AcceptableValueRange<float>(0f, 1f)));
 
             // Each hook is applied on its own, so that one the game no longer has (after an update)
             // costs only that part of the mod and says which.
@@ -1194,6 +1198,7 @@ namespace Quartermaster
         {
             public string Loose, Name;
             public int Builds, OnHand, Ordered, Added, Seen, TooWorn;
+            public float X, Y;      // where the builds are, summed then averaged
             public readonly List<CondOwner> From = new List<CondOwner>();
         }
 
@@ -1247,6 +1252,7 @@ namespace Quartermaster
                         byLoose[w.Loose] = w;
                     }
                     w.Builds++;
+                    if (co.tf != null) { w.X += co.tf.position.x; w.Y += co.tf.position.y; }
                 }
             if (wants.Count == 0)
             {
@@ -1302,7 +1308,19 @@ namespace Quartermaster
                 int need = w.Builds - w.OnHand - w.Ordered;
                 if (need > 0)
                 {
-                    w.From.Sort((a, b) => Condition(b).CompareTo(Condition(a)));
+                    // Soundest and nearest: condition, less a share for how far the part is from
+                    // the builds, as a fraction of the furthest candidate.
+                    float cx = w.X / w.Builds, cy = w.Y / w.Builds, furthest = 0.001f, near = Plugin.SalvageNear.Value;
+                    Dictionary<CondOwner, float> away = new Dictionary<CondOwner, float>();
+                    foreach (CondOwner part in w.From)
+                    {
+                        float d = part.tf != null ? Mathf.Sqrt((part.tf.position.x - cx) * (part.tf.position.x - cx) + (part.tf.position.y - cy) * (part.tf.position.y - cy)) : 0f;
+                        away[part] = d;
+                        if (d > furthest) furthest = d;
+                    }
+                    Dictionary<CondOwner, float> score = new Dictionary<CondOwner, float>();
+                    foreach (CondOwner part in w.From) score[part] = (1f - near) * Condition(part) - near * away[part] / furthest;
+                    w.From.Sort((a, b) => score[b].CompareTo(score[a]));
                     foreach (CondOwner part in w.From)
                     {
                         if (need <= 0) break;

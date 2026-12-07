@@ -2,14 +2,14 @@
 
 A BepInEx mod for Ostranauts. Tell a container what to hold, and your crew keep it stocked.
 
-Version 0.2.1, for game version 1.1.0.4.
+Version 0.2.2, for game version 1.1.0.4.
 
 > **Untested.** This version compiles against the game but has not been played yet.
 
 ## What it does
 
 - **See inside without opening.** Point at a container and its contents are listed under its name beside the cursor, with identical items counted together and a kept-stocked container saying what it has run out of. Your selected crew member has to be able to see it.
-- **Salvage parts for your builds.** With a wreck docked, choose "Salvage Parts" on anything you have ordered built. It counts what all your ordered builds still need, takes off loose parts you already have, and orders the rest uninstalled from the wreck: the same kind of thing you are building, soundest first, in any condition, 75%+ or 90%+.
+- **Salvage parts for your builds.** With a wreck docked, choose "Salvage Parts" on anything you have ordered built. It counts what all your ordered builds still need, takes off loose parts you already have, and orders the rest uninstalled from the wreck: the same kind of thing you are building, the soundest and nearest first, in any condition, 75%+ or 90%+.
 - **Keep Stocked.** A new action on storage you can open and put general goods in: racks, lockers, crates, fridges. Things with an inside for one purpose only, such as battery chargers, launchers and bottles, do not get it. It remembers the kinds of item inside the container at that moment. That list is the container's stock list.
 - **Restocking jobs.** A loose item of a listed kind, lying on your ship or on a ship docked to it, gets a job on the Haul duty. A crew member picks it up, carries it to the nearest listed container with room, and puts it inside.
 - **Trips are combined.** Having reached one loose item, a crew member also collects other waiting items nearby, as many as they can carry, then visits each container those belong in.
