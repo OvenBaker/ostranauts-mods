@@ -2085,6 +2085,7 @@ namespace AdAspera
                 foreach (Ship s in loaded)
                     if (Counts(s))
                         unchecked { key = key * 31 + (s.aTiles != null ? s.aTiles.Count : 0) * 7 + Mathf.RoundToInt(s.vShipPos.x) * 13 + Mathf.RoundToInt(s.vShipPos.y) * 17 + (s.aRooms != null ? s.aRooms.Count : 0); }
+            unchecked { key = key * 31 + (CrewSim.blocks != null ? CrewSim.blocks.Count : 0); }     // a wall taken out or put in
             double angle = Math.Atan2(wy, wx);
             double moved = Math.Abs(Math.Atan2(Math.Sin(angle - surveyAngle), Math.Cos(angle - surveyAngle)));
             if (key == surveyKey && surveyAngle < 100.0 && moved < 2.0 * Math.PI / 180.0) return;
@@ -2725,6 +2726,7 @@ namespace AdAspera
         private static float lastAngle = 1000f;
         private static bool lastDark, wasOn, shaded;
         internal static Color Colour = new Color(1f, 0.95f, 0.85f, 1f);
+        private static int lastBlocking = -1;
         private static float shadeChecked = -10f;
         private static Ship shadeShip;
 
@@ -2763,7 +2765,12 @@ namespace AdAspera
                 CrewSim.goSun.transform.rotation = Quaternion.AngleAxis(angle, Vector3.forward);
                 bool dark = shaded;
                 bool turned = Mathf.Abs(Mathf.DeltaAngle(angle, lastAngle)) > 0.2f;
-                bool changed = turned || dark != lastDark;
+                // The game only redraws lamps within a few tiles of a wall, door or window that changes. The sun
+                // is hundreds of tiles off, so its beam would keep its old shape until the ship next turned.
+                int blocking = CrewSim.blocks != null ? CrewSim.blocks.Count : 0;
+                bool opened = blocking != lastBlocking;
+                lastBlocking = blocking;
+                bool changed = turned || dark != lastDark || opened;
                 if (changed)
                 {
                     lastAngle = angle;
