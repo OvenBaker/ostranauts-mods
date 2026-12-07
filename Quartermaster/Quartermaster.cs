@@ -223,7 +223,7 @@ namespace Quartermaster
             if (co.aInteractions == null || !co.aInteractions.Contains("Inventory")) return false;      // nothing the player can open
             if (co.HasCond("IsStorageFurniture")) return true;
             CondTrigger takes = co.objContainer.ctAllowed;
-            return takes == null || General.Contains(takes.strName);
+            return takes != null && General.Contains(takes.strName);
         }
 
         internal static HashSet<string> Types(CondOwner rack)
