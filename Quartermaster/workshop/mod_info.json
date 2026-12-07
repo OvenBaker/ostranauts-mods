@@ -1,0 +1,10 @@
+[
+  {
+    "strName": "Quartermaster: Stocked Racks",
+    "strAuthor": "BadMojo",
+    "strModURL": "https://github.com/OvenBaker/ostranauts-mods",
+    "strGameVersion": "1.1.0.4",
+    "strModVersion": "0.1.0",
+    "strNotes": "Tell a container what to hold, and your crew keep it stocked.\n\nREQUIRES BepInEx 5 and the \"BepInEx Mod Loader\" Workshop item (it copies this mod's DLL into BepInEx). Without them the mod does nothing.\n\nKEEP STOCKED\n- A new action on containers: racks, lockers, crates standing on the deck. It remembers the kinds of item inside at that moment.\n- Loose items of those kinds, on your ship or a ship docked to it, get a job on the Haul duty. A crew member fetches the item and puts it in the nearest listed container with room.\n- A kept-stocked container only receives what is on its list. The game no longer uses it as overflow for a haul zone.\n- Stop Stocking clears the list.\n\nLEFT ALONE\n- Stations, trade zones and forbidden zones.\n- Items that already have a job, including Haul jobs you painted.\n- The game's own haul zones work as before.\n\nSAVES\nCode only, no new items. Lists are stored on the container. Remove the mod and they are ignored.\n\nFull documentation, changelog and source: https://github.com/OvenBaker/ostranauts-mods/tree/main/Quartermaster"
+  }
+]

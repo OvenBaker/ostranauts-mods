@@ -1,0 +1,57 @@
+# Quartermaster
+
+A BepInEx mod for Ostranauts. Tell a container what to hold, and your crew keep it stocked.
+
+Version 0.1.0, for game version 1.1.0.4.
+
+> **Untested.** This version compiles against the game but has not been played yet.
+
+## What it does
+
+- **Keep Stocked.** A new action on containers (racks, lockers, crates standing on the deck). It remembers the kinds of item inside the container at that moment. That list is the container's stock list.
+- **Restocking jobs.** A loose item of a listed kind, lying on your ship or on a ship docked to it, gets a job on the Haul duty. A crew member picks it up, carries it to the nearest listed container with room, and puts it inside.
+- **Nothing else goes in.** The game uses containers standing in a haul zone as overflow for anything hauled there. A kept-stocked container is left out of that, so it only receives what is on its list.
+- **Stop Stocking.** Clears the list. The container goes back to stock behaviour.
+
+The game's own haul zones and painted Haul jobs work as before. A container does not need to be in a zone.
+
+## Using it
+
+1. Put one of each kind of item you want kept in a container.
+2. Choose **Keep Stocked** on the container. Your log lists what it will hold.
+3. Give at least one crew member the Haul duty.
+4. To change the list, change what is inside and choose Keep Stocked again.
+
+## What it leaves alone
+
+- Items on a station's floor.
+- Items in a trade zone or a forbidden zone.
+- Items that already have a job on them, including a Haul job you painted.
+- Items inside any container, and anything carried or installed.
+
+## Settings
+
+`BepInEx\config\com.badmojo.ostranauts.quartermaster.cfg`
+
+| Setting | Default | What it does |
+|---|---|---|
+| `Enabled` | on | Off: lists are kept but nothing is hauled. |
+| `Docked` | on | Also collect from ships docked to yours. Stations are never collected from. |
+| `Interval` | 5 | Seconds between looks for loose items. |
+| `MostJobs` | 12 | The most restocking jobs waiting at once. |
+
+## Known limits
+
+- A stock list holds kinds of item, not numbers. There is no "keep 10 of these".
+- The list is by exact item kind. Two items that look alike but are different kinds need one of each.
+- A crew member makes one trip per item or stack.
+- If a container fills up while someone is on the way, they put the item down beside it.
+- A toolbox in a container counts as a toolbox; the tools inside it are not added to the list.
+
+## Saves
+
+Code only, no new items. The stock list is stored on the container and saved with the game. If you remove the mod, the lists are ignored and nothing else changes.
+
+## Install
+
+- **Manual:** copy `Quartermaster.dll` into `BepInEx\plugins`. Needs BepInEx 5.
