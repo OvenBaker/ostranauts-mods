@@ -11,6 +11,7 @@ Version 0.1.0, for game version 1.1.0.4.
 - **Keep Stocked.** A new action on containers (racks, lockers, crates standing on the deck). It remembers the kinds of item inside the container at that moment. That list is the container's stock list.
 - **Restocking jobs.** A loose item of a listed kind, lying on your ship or on a ship docked to it, gets a job on the Haul duty. A crew member picks it up, carries it to the nearest listed container with room, and puts it inside.
 - **Nothing else goes in.** The game uses containers standing in a haul zone as overflow for anything hauled there. A kept-stocked container is left out of that, so it only receives what is on its list.
+- **The list is shown.** Select a kept-stocked container and the item info panel has a "Keeps stocked" row with the number of kinds. Point at the row for the names. Your log also lists them when you set it.
 - **Stop Stocking.** Clears the list. The container goes back to stock behaviour.
 
 The game's own haul zones and painted Haul jobs work as before. A container does not need to be in a zone.

@@ -4,7 +4,11 @@ using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
 using HarmonyLib;
+using Ostranauts.UI.MegaToolTip;
+using Ostranauts.UI.MegaToolTip.DataModules;
+using Ostranauts.UI.MegaToolTip.DataModules.SubElements;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace Quartermaster
 {
@@ -232,6 +236,15 @@ namespace Quartermaster
             Say(crew, had ? Name(rack) + " is no longer kept stocked." : Name(rack) + " had no stock list.", "Neutral");
         }
 
+        /// <summary>The list as the player wrote it: friendly names, for showing.</summary>
+        internal static string Names(CondOwner rack)
+        {
+            Dictionary<string, string> map;
+            string text;
+            if (rack == null || rack.mapGUIPropMaps == null || !rack.mapGUIPropMaps.TryGetValue(MapKey, out map) || map == null) return null;
+            return map.TryGetValue(NamesKey, out text) ? text : null;
+        }
+
         private static string Name(CondOwner co)
         {
             return string.IsNullOrEmpty(co.strNameFriendly) ? "The container" : co.strNameFriendly;
@@ -447,6 +460,41 @@ namespace Quartermaster
             catch (Exception e)
             {
                 Plugin.Once("A restocking action failed", e);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Shows a kept-stocked container's list in the game's item info panel: a row giving how many
+    /// kinds it holds, with the names in the row's explanation.
+    /// </summary>
+    [HarmonyPatch(typeof(NumberModule), "SetData")]
+    internal static class ListRow
+    {
+        private static readonly System.Reflection.FieldInfo Dropped = AccessTools.Field(typeof(ModuleBase), "_IsMarkedForDestroy");
+
+        private static void Postfix(NumberModule __instance, CondOwner co, Transform ____tfNumbContainer, GameObject ____numberElement)
+        {
+            try
+            {
+                if (co == null || ____tfNumbContainer == null || ____numberElement == null) return;
+                HashSet<string> types = Racks.Types(co);
+                if (types == null) return;
+                NumbElement row = UnityEngine.Object.Instantiate(____numberElement, ____tfNumbContainer).GetComponent<NumbElement>();
+                if (row == null) return;
+                string names = Racks.Names(co);
+                Condition like = DataHandler.GetCond("StatGasTemp");
+                Color colour = like != null ? DataHandler.GetColor(like.strColor) : Color.white;
+                row.SetData("Keeps stocked", "Quartermaster", types.Count == 1 ? "1 kind" : types.Count + " kinds",
+                    "Kept stocked with: " + (string.IsNullOrEmpty(names) ? "(unnamed items)" : names) + ". Crew on Haul duty bring loose ones back here.", colour);
+                row.ForceMeshUpdate();
+                if (Dropped != null) Dropped.SetValue(__instance, false);       // the panel drops this section when the item has no stats of its own
+                LayoutRebuilder.ForceRebuildLayoutImmediate(__instance.transform as RectTransform);
+                LayoutRebuilder.ForceRebuildLayoutImmediate(__instance.transform.parent as RectTransform);
+            }
+            catch (Exception e)
+            {
+                Plugin.Once("Showing the stock list failed", e);
             }
         }
     }
