@@ -25,7 +25,7 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.2.4";
+        public const string Version = "0.2.5";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
@@ -107,7 +107,8 @@ namespace Quartermaster
         internal const string Keep = "ACTQmKeepStocked";    // on a container: remember what is inside
         internal const string Stop = "ACTQmStopStocking";   // on a container: forget the list
         internal const string Fetch = "ACTQmFetch";         // the job: pick a loose item up
-        internal const string Store = "ACTQmStore";         // then: put it in the rack
+        internal const string Store = "ACTQmStore";         // by hand: put what you carry in the rack
+        internal const string StoreJob = "ACTQmStoreJob";   // the job's last step: the same, for whoever fetched it
         internal const string SalvageAny = "ACTQmSalvageAny";   // on an ordered build: cut parts for the builds out of a docked wreck
         internal const string Salvage75 = "ACTQmSalvage75";
         internal const string Salvage90 = "ACTQmSalvage90";
@@ -117,7 +118,7 @@ namespace Quartermaster
         /// <summary>True once the actions exist. They are made the first time they are wanted, when the game's data is loaded.</summary>
         internal static bool Ready()
         {
-            if (made && DataHandler.dictInteractions != null && DataHandler.dictInteractions.ContainsKey(Fetch)) return true;
+            if (made && DataHandler.dictInteractions != null && DataHandler.dictInteractions.ContainsKey(Fetch) && DataHandler.dictInteractions.ContainsKey(StoreJob)) return true;
             made = false;
             if (failed) return false;
             try
@@ -143,6 +144,13 @@ namespace Quartermaster
                 Add(Build(Use(order, SalvageAny, "Salvage Parts: Any Condition", sourcing, what + "Takes parts in any condition.")));
                 Add(Build(Use(order, Salvage75, "Salvage Parts: 75%+", sourcing, what + "Takes only parts in at least 75% condition.")));
                 Add(Build(Use(order, Salvage90, "Salvage Parts: 90%+", sourcing, what + "Takes only parts in at least 90% condition.")));
+
+                // The same step for a crew member finishing a restocking trip. The game's "human only"
+                // mark on an action means "only the crew member you have selected", so the menu
+                // version cannot be used by anyone else. This one is on no menu, so nobody idle picks it.
+                JsonInteraction job = Use(panel, StoreJob, "Put Away", "[us] [is] putting things away in [them].", "Puts fetched items into this container.");
+                job.bHumanOnly = false;
+                Add(job);
 
                 // The game's own "pick up stack", as a job on the Haul duty.
                 JsonInteraction fetch = pickup.Clone();
@@ -730,7 +738,7 @@ namespace Quartermaster
             for (int i = 0; i < crew.aQueue.Count; i++)
             {
                 Interaction ia = crew.aQueue[i];
-                if (ia != null && (ia.strName == Actions.Fetch || ia.strName == Actions.Store)) return true;
+                if (ia != null && (ia.strName == Actions.Fetch || ia.strName == Actions.Store || ia.strName == Actions.StoreJob)) return true;
             }
             return false;
         }
@@ -747,7 +755,7 @@ namespace Quartermaster
         private static void Visit(CondOwner crew, CondOwner rack, HashSet<string> heading)
         {
             if (!heading.Add(rack.strID)) return;           // already on their way there
-            Interaction store = DataHandler.GetInteraction(Actions.Store);
+            Interaction store = DataHandler.GetInteraction(Actions.StoreJob);
             if (store != null) crew.QueueInteraction(rack, store);
         }
 
@@ -981,7 +989,7 @@ namespace Quartermaster
                 if (name == Actions.Keep) Racks.Keep(__instance.objUs, __instance.objThem);
                 else if (name == Actions.Stop) Racks.Stop(__instance.objUs, __instance.objThem);
                 else if (name == Actions.Fetch) Jobs.Fetched(__instance.objUs, __instance.objThem);
-                else if (name == Actions.Store) Jobs.Stored(__instance.objUs, __instance.objThem);
+                else if (name == Actions.Store || name == Actions.StoreJob) Jobs.Stored(__instance.objUs, __instance.objThem);
                 else if (name == Actions.SalvageAny) Salvage.Order(__instance.objUs, __instance.objThem, 0f);
                 else if (name == Actions.Salvage75) Salvage.Order(__instance.objUs, __instance.objThem, 0.75f);
                 else if (name == Actions.Salvage90) Salvage.Order(__instance.objUs, __instance.objThem, 0.9f);

@@ -1,6 +1,8 @@
 # Quartermaster changelog
 
-## 0.2.4
+## 0.2.5
+
+- **Fixed: only the crew member you had selected could finish a restocking trip.** Anyone else fetched the items, was refused at the container, and ended up carrying them about. Everyone can put away now.
 
 - **Salvage parts for your builds.** With a wreck docked, choose "Salvage Parts" on anything you have ordered built. Quartermaster counts what all your ordered builds still need, takes off the loose parts you already have, and orders the rest uninstalled from the wreck: the same kind of thing you are building, weighing soundness against how far the part is to walk from your builds (a setting, Salvage > Near). Three choices: any condition, 75%+ or 90%+. The orders are ordinary uninstall jobs and can be cancelled the usual way. Stations are never touched.
 - **See inside without opening.** Point at a container and its contents are listed under its name beside the cursor: identical items counted together, what is inside a bag or kit shown one level down, "empty" when it is. A kept-stocked container also says which of its listed kinds it has run out of. Your selected crew member has to be able to see the container. Settings under Contents.
