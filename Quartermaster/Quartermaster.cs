@@ -279,9 +279,11 @@ namespace Quartermaster
         }
 
         /// <summary>
-        /// A part that was handed to a repair keeps a mark saying it belongs to that job, and the
-        /// game's search for spare parts skips anything with the mark. One that has ended up back in
-        /// a rack is plainly spare again, so the mark is taken off.
+        /// The game marks a thing handed to a job (a part for a repair, a rack waiting to be
+        /// installed) as belonging to that job, and marks everything inside it too. Its search for
+        /// spare parts skips anything with the mark. The mark is not always taken off the contents
+        /// again, which leaves parts sitting in a container that no repair will ever use. Nothing
+        /// inside a container standing on the deck belongs to a job, so the mark is cleared there.
         /// </summary>
         internal static void Unflag(CondOwner rack)
         {
@@ -290,7 +292,7 @@ namespace Quartermaster
                 List<CondOwner> inside = rack.objContainer.GetCOs(true, null);
                 if (inside == null) return;
                 foreach (CondOwner c in inside)
-                    if (c != null && c.objCOParent == rack && c.HasCond("IsLotItem")) c.ZeroCondAmount("IsLotItem");
+                    if (c != null && c.HasCond("IsLotItem")) c.ZeroCondAmount("IsLotItem");
             }
             catch (Exception e)
             {
@@ -481,8 +483,8 @@ namespace Quartermaster
                     if (!Racks.Can(co)) continue;
                     HashSet<string> types = Racks.Types(co);
                     Actions.Offer(co, types != null);
+                    if (ship.objSS == null || !ship.objSS.bIsBO) Racks.Unflag(co);     // any container of ours, listed or not
                     if (types == null) continue;
-                    Racks.Unflag(co);
                     foreach (string type in types)
                     {
                         List<CondOwner> racks;

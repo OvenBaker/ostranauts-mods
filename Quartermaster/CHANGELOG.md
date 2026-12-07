@@ -11,4 +11,4 @@
 - New "Put Away" action on a kept-stocked container.
 - Restocking jobs and crew part-way through one now survive saving and loading. Before, the game dropped them on load.
 
-- A part in a kept-stocked container that still carried the game's "belongs to a repair job" mark has it removed, so repairs can find it again.
+- Works around a stock bug: parts inside a container could keep the game's "belongs to a job" mark, and repairs then ignored them. The mark is now cleared on everything inside containers standing on your ship.

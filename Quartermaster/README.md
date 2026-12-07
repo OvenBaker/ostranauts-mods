@@ -27,6 +27,12 @@ The game's own haul zones and painted Haul jobs work as before. A container does
 3. Give at least one crew member the Haul duty.
 4. To change the list, change what is inside and choose Keep Stocked again.
 
+## A stock bug it works around
+
+The game marks anything handed to a job as belonging to that job, and marks everything inside it as well. Install a rack with parts in it and the parts are marked. The mark is not always removed, and the game's search for spare parts skips marked items, so crew ignore perfectly good parts sitting in a container.
+
+Quartermaster clears that mark on everything inside containers standing on your ship, stocked or not.
+
 ## What it leaves alone
 
 - Items on a station's floor.
