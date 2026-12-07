@@ -9,3 +9,4 @@
 - Space in a container is reserved for items on their way to it, and checked for a real free place, so a full container gets no more jobs.
 - Crew no longer end up with pockets full of fetched items: with no room anywhere, they put them down.
 - New "Put Away" action on a kept-stocked container.
+- Restocking jobs and crew part-way through one now survive saving and loading. Before, the game dropped them on load.

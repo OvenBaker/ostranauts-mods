@@ -98,7 +98,8 @@ namespace Quartermaster
         /// <summary>True once the actions exist. They are made the first time they are wanted, when the game's data is loaded.</summary>
         internal static bool Ready()
         {
-            if (made) return true;
+            if (made && DataHandler.dictInteractions != null && DataHandler.dictInteractions.ContainsKey(Fetch)) return true;
+            made = false;
             if (failed) return false;
             try
             {
@@ -789,6 +790,21 @@ namespace Quartermaster
             CondOwner left = rack.AddCO(item, false, true, false);
             if (left != null) crew.DropCO(left, false);     // part of a stack did not fit: put the rest down here, in sight
             return true;
+        }
+    }
+
+    /// <summary>
+    /// Makes the mod's actions as soon as the game has loaded its own, which is before any save is
+    /// read. A save can hold restocking jobs and crew part-way through one; if the actions do not
+    /// exist yet when it loads, the game drops those as unknown.
+    /// </summary>
+    [HarmonyPatch(typeof(DataHandler), "PrepareInteractionInflections")]
+    internal static class ActionsEarly
+    {
+        private static void Postfix()
+        {
+            try { Actions.Ready(); }
+            catch (Exception e) { Plugin.Once("Setting up the actions at load failed", e); }
         }
     }
 
