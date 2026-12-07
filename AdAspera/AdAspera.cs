@@ -2403,7 +2403,52 @@ namespace AdAspera
     [HarmonyPatch(typeof(Ship), "CreateRooms")]
     internal static class RoomsRebuiltPatch
     {
-        private static void Postfix(Ship __instance) { RoomThermal.InvalidateGroup(__instance); }
+        // A rebuild made in play replaces every room with a new one. The game carries the air
+        // over; the walls' temperature has to be carried here, tile by tile, or the new rooms
+        // would start at whatever their air happens to be (near nothing, in a vented room).
+        // Remembered per deck tile, so a compartment that was open to space for a while (and so
+        // was no room at all) gets its walls back as they were when it is sealed again.
+        private sealed class Kept { public double Temp; }
+        private static readonly ConditionalWeakTable<Tile, Kept> Walls = new ConditionalWeakTable<Tile, Kept>();
+
+        private static void Prefix(Ship __instance)
+        {
+            try
+            {
+                if (__instance == null || __instance.aRooms == null) return;
+                foreach (Room r in __instance.aRooms)
+                {
+                    if (r == null || r.CO == null || r.aTiles == null) continue;
+                    double t = r.CO.GetCondAmount(RoomThermal.StructureStat);
+                    if (!(t > 1.0)) continue;
+                    foreach (Tile tile in r.aTiles)
+                        if (tile != null) Walls.GetOrCreateValue(tile).Temp = t;
+                }
+            }
+            catch (Exception e) { Report.Once("Could not note wall temperatures before a room rebuild", e); }
+        }
+
+        private static void Postfix(Ship __instance)
+        {
+            try
+            {
+                if (__instance != null && __instance.aRooms != null)
+                    foreach (Room r in __instance.aRooms)
+                    {
+                        if (r == null || r.CO == null || r.aTiles == null || r.Void) continue;
+                        if (r.CO.GetCondAmount(RoomThermal.StructureStat) > 1.0) continue;      // loaded from a save
+                        double sum = 0.0; int known = 0;
+                        foreach (Tile tile in r.aTiles)
+                        {
+                            Kept k;
+                            if (tile != null && Walls.TryGetValue(tile, out k) && k.Temp > 1.0) { sum += k.Temp; known++; }
+                        }
+                        if (known > 0) r.CO.SetCondAmount(RoomThermal.StructureStat, sum / known);
+                    }
+            }
+            catch (Exception e) { Report.Once("Could not carry wall temperatures across a room rebuild", e); }
+            RoomThermal.InvalidateGroup(__instance);
+        }
     }
 
     [HarmonyPatch(typeof(Ship), "RotateCW")]

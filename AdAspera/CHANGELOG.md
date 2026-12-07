@@ -6,6 +6,7 @@ A note on settings: when a version changes a standard value, a config file you a
 
 ## 0.10.0
 
+- **Fixed: hull work threw away the walls' heat.** Building or removing a wall or door made every compartment forget how warm its structure was and start again from its air temperature, so a ship vented for construction came back far colder than it should. Wall temperature is now kept through rebuilds, including for a compartment left open to space and sealed again.
 - **Sunlight in the PDA's heat view.** With the heat view on, the outer walls the sun is landing on are traced with a line, brighter the more squarely it lands. Walls in the ship's own shadow, behind a docked ship, or in a planet's shadow get none. Any ship or wreck in view is traced, so you can see a derelict's sunlit side before you step out.
 - **Sun indicator.** A sun symbol at a fixed place on screen, shown with the heat view:
   - in space, a ray shows which way the light travels across the deck plan, with the strength in W/m²;
