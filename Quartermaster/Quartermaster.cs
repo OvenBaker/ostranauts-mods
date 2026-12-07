@@ -361,6 +361,7 @@ namespace Quartermaster
                     if (!Wanted.TryGetValue(item.strCODef, out racks) || racks.Count == 0) continue;
                     if (Racks.Marked(item)) continue;                               // a rack is not put away in a rack
                     if (work.COIDHasTasks(item.strID)) continue;                    // already someone's job, ours or the game's
+                    if (Resting(item.strID)) continue;                              // just failed: give it a minute
                     if (OffLimits(ship, item)) continue;
                     if (For(item, racks) == null) continue;                         // nowhere with room
                     Task2 task = new Task2
@@ -415,6 +416,30 @@ namespace Quartermaster
         private static readonly System.Reflection.FieldInfo Pending = AccessTools.Field(typeof(WorkManager), "dictTasks2");
         private static readonly System.Reflection.MethodInfo Reserved = AccessTools.Method(typeof(WorkManager), "IsReservedByOtherClaim");
         private static readonly List<CondOwner> Trip = new List<CondOwner>();
+        // Items a crew member could not carry, and when to try them again.
+        private static readonly Dictionary<string, float> Rest = new Dictionary<string, float>();
+
+        internal static bool Resting(string id)
+        {
+            float until;
+            if (!Rest.TryGetValue(id, out until)) return false;
+            if (Time.unscaledTime < until && until - Time.unscaledTime < 120f) return true;
+            Rest.Remove(id);
+            return false;
+        }
+
+        private static readonly List<CondOwner> One = new List<CondOwner>(1);
+
+        /// <summary>Whether this crew member has somewhere to carry the item right now.</summary>
+        internal static bool CanCarry(CondOwner crew, CondOwner item)
+        {
+            if (crew == null || item == null) return false;
+            One.Clear();
+            One.Add(item);
+            bool can = crew.CanTakeItemsSimulated(One);
+            One.Clear();
+            return can;
+        }
         private static readonly List<CondOwner> Stops = new List<CondOwner>();
         private static readonly List<Task2> Near = new List<Task2>();
 
@@ -438,6 +463,15 @@ namespace Quartermaster
             Trip.Clear();
             Stops.Clear();
             Trip.Add(item);
+            if (!crew.CanTakeItemsSimulated(Trip))
+            {
+                // No free hand or pocket for it: the game will hand it over and it will fall straight back.
+                // Do not walk to the rack for nothing, and leave the item alone for a while.
+                carried.Remove(item.strID);
+                Rest[item.strID] = Time.unscaledTime + 60f;
+                crew.LogMessage(crew.strNameFriendly + " has no free hand to fetch " + (string.IsNullOrEmpty(item.strNameFriendly) ? "that" : item.strNameFriendly) + ".", "Badish", crew.strID);
+                return;
+            }
             CondOwner first = For(item);
             if (first != null) Stops.Add(first);
             try { More(crew, item); }
@@ -556,6 +590,30 @@ namespace Quartermaster
             catch (Exception e)
             {
                 Plugin.Once("A restocking action failed", e);
+            }
+        }
+    }
+
+    /// <summary>
+    /// When the game weighs up which crew member could take a job, leave out anyone with no free
+    /// hand or pocket for the item. Without this, someone holding a tool in each hand takes the
+    /// job, walks to the item, cannot lift it, and the job comes round again for ever.
+    /// </summary>
+    [HarmonyPatch(typeof(WorkManager), "PrepareTaskCandidate")]
+    internal static class WhoCanCarry
+    {
+        private static void Postfix(CondOwner co, Task2 task, ref object __result)
+        {
+            try
+            {
+                if (__result == null || task == null || task.strInteraction != Actions.Fetch || co == null) return;
+                CondOwner item;
+                if (!DataHandler.mapCOs.TryGetValue(task.strTargetCOID, out item) || item == null) return;
+                if (!Jobs.CanCarry(co, item)) __result = null;
+            }
+            catch (Exception e)
+            {
+                Plugin.Once("Checking who can carry an item failed", e);
             }
         }
     }

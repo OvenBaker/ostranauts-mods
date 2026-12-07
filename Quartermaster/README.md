@@ -48,6 +48,7 @@ The game's own haul zones and painted Haul jobs work as before. A container does
 
 - A stock list holds kinds of item, not numbers. There is no "keep 10 of these".
 - The list is by exact item kind. Two items that look alike but are different kinds need one of each.
+- A crew member needs a free hand or pocket for the item. Someone holding a tool in each hand is passed over for the job; if nobody can carry it, the job waits.
 - If a container fills up while someone is on the way, they put the item down beside it.
 - A toolbox in a container counts as a toolbox; the tools inside it are not added to the list.
 
