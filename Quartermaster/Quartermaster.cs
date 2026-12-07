@@ -29,7 +29,8 @@ namespace Quartermaster
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
         internal static ConfigEntry<float> Interval;
-        internal static ConfigEntry<int> MostJobs;
+        internal static ConfigEntry<int> MostJobs, Load;
+        internal static ConfigEntry<float> Reach;
 
         private void Awake()
         {
@@ -42,6 +43,11 @@ namespace Quartermaster
                 new ConfigDescription("Seconds between looks for loose items to put away.", new AcceptableValueRange<float>(1f, 60f)));
             MostJobs = Config.Bind("General", "MostJobs", 12,
                 new ConfigDescription("The most restocking jobs waiting at once. More are added as these are done.", new AcceptableValueRange<int>(1, 100)));
+
+            Load = Config.Bind("Trips", "Load", 8,
+                new ConfigDescription("The most items or stacks a crew member collects in one trip, if they can carry them. 1 = one trip per item.", new AcceptableValueRange<int>(1, 30)));
+            Reach = Config.Bind("Trips", "Reach", 15f,
+                new ConfigDescription("How far from the first item, in tiles, a crew member looks for more to collect on the same trip.", new AcceptableValueRange<float>(1f, 100f)));
 
             // Each hook is applied on its own, so that one the game no longer has (after an update)
             // costs only that part of the mod and says which.
@@ -102,11 +108,11 @@ namespace Quartermaster
                 if (!DataHandler.dictInteractions.TryGetValue("PickupItemStack", out pickup) || pickup == null) return false;
 
                 // Walk up to a thing and do something to it, with nothing opened afterwards.
-                Add(Use(panel, Keep, "Keep Stocked", "[us] [sets] [them] to be kept stocked.",
+                Add(Use(panel, Keep, "Keep Stocked", "[us] [is] setting [them] to be kept stocked.",
                     "Remembers the kinds of item in this container now. Crew on Haul duty will bring loose items of those kinds back to it."));
-                Add(Use(panel, Stop, "Stop Stocking", "[us] [clears] the stock list on [them].",
+                Add(Use(panel, Stop, "Stop Stocking", "[us] [is] clearing the stock list on [them].",
                     "Forgets this container's stock list. Nothing more is hauled to it."));
-                Add(Use(panel, Store, "Put Away", "[us] [puts] things away in [them].", "Puts fetched items into this container."));
+                Add(Use(panel, Store, "Put Away", "[us] [is] putting things away in [them].", "Puts fetched items into this container."));
 
                 // The game's own "pick up stack", as a job on the Haul duty.
                 JsonInteraction fetch = pickup.Clone();
@@ -141,9 +147,24 @@ namespace Quartermaster
             return mine;
         }
 
+        // The game works out the [us], [is], [them] parts of every action's text once, when it loads
+        // its data. An action added later has to be put through the same step or its text shows raw.
+        private static readonly System.Reflection.MethodInfo Prepare =
+            AccessTools.Method(typeof(DataHandler), "PrepareInflectedString", new[] { typeof(object), typeof(string) });
+
         private static void Add(JsonInteraction mine)
         {
             DataHandler.dictInteractions[mine.strName] = mine;
+            try
+            {
+                if (Prepare == null) return;
+                if (!string.IsNullOrEmpty(mine.strDesc)) Prepare.Invoke(null, new object[] { mine, mine.strDesc });
+                if (!string.IsNullOrEmpty(mine.strTooltip)) Prepare.Invoke(null, new object[] { mine, mine.strTooltip });
+            }
+            catch (Exception e)
+            {
+                Plugin.Once("Preparing an action's text failed", e);
+            }
         }
 
         /// <summary>Offers "Keep Stocked" and "Stop Stocking" on a container. Not written to the save: the game rebuilds this list on load.</summary>
@@ -389,22 +410,89 @@ namespace Quartermaster
             return For(item, racks);
         }
 
-        /// <summary>The crew member has gone to a loose item to pick it up. Send them on to the rack.</summary>
+        // Items whose pick-up was planned as part of someone's trip, so that reaching them does not plan another.
+        private static readonly Dictionary<string, string> Planned = new Dictionary<string, string>();   // item -> who planned it
+        private static readonly System.Reflection.FieldInfo Pending = AccessTools.Field(typeof(WorkManager), "dictTasks2");
+        private static readonly System.Reflection.MethodInfo Reserved = AccessTools.Method(typeof(WorkManager), "IsReservedByOtherClaim");
+        private static readonly List<CondOwner> Trip = new List<CondOwner>();
+        private static readonly List<CondOwner> Stops = new List<CondOwner>();
+        private static readonly List<Task2> Near = new List<Task2>();
+
+        /// <summary>
+        /// The crew member has gone to a loose item to pick it up. Plan the rest of the trip: more
+        /// loose items nearby, as many as they can carry, then each rack those items belong in.
+        /// </summary>
         internal static void Fetched(CondOwner crew, CondOwner item)
         {
             if (crew == null || item == null || string.IsNullOrEmpty(crew.strID)) return;
             List<string> carried;
             if (!Carrying.TryGetValue(crew.strID, out carried)) { carried = new List<string>(); Carrying[crew.strID] = carried; }
             if (!carried.Contains(item.strID)) carried.Add(item.strID);
+            string planner;
+            if (Planned.TryGetValue(item.strID, out planner))
+            {
+                Planned.Remove(item.strID);
+                if (planner == crew.strID) return;          // part of a trip already laid out
+            }
 
-            CondOwner rack = For(item);
-            if (rack == null) return;               // filled up meanwhile: they keep it, and it is dropped at the next rack visit
+            Trip.Clear();
+            Stops.Clear();
+            Trip.Add(item);
+            CondOwner first = For(item);
+            if (first != null) Stops.Add(first);
+            try { More(crew, item); }
+            catch (Exception e) { Plugin.Once("Planning a restocking trip failed", e); }
+
             HashSet<string> heading;
             if (!Heading.TryGetValue(crew.strID, out heading)) { heading = new HashSet<string>(); Heading[crew.strID] = heading; }
-            if (!heading.Add(rack.strID)) return;   // already on their way there
-            Interaction store = DataHandler.GetInteraction(Actions.Store);
-            if (store == null) return;
-            crew.QueueInteraction(rack, store);
+            foreach (CondOwner rack in Stops)
+            {
+                if (!heading.Add(rack.strID)) continue;     // already on their way there
+                Interaction store = DataHandler.GetInteraction(Actions.Store);
+                if (store != null) crew.QueueInteraction(rack, store);
+            }
+        }
+
+        /// <summary>Adds waiting restocking jobs near the first item to this trip, nearest first, while the crew member can carry them.</summary>
+        private static void More(CondOwner crew, CondOwner item)
+        {
+            int most = Plugin.Load.Value;
+            if (most <= 1 || item.tf == null || Pending == null) return;
+            WorkManager work = CrewSim.objInstance.workManager;
+            Dictionary<string, List<Task2>> pending = Pending.GetValue(work) as Dictionary<string, List<Task2>>;
+            List<Task2> haul;
+            if (pending == null || !pending.TryGetValue("Haul", out haul) || haul == null) return;
+
+            Vector3 from = item.tf.position;
+            float reach = Plugin.Reach.Value * Plugin.Reach.Value;
+            Near.Clear();
+            foreach (Task2 task in haul)
+            {
+                if (task == null || task.strInteraction != Actions.Fetch || task.strTargetCOID == item.strID) continue;
+                CondOwner other;
+                if (!DataHandler.mapCOs.TryGetValue(task.strTargetCOID, out other) || other == null || other.tf == null) continue;
+                if (other.objCOParent != null || (other.tf.position - from).sqrMagnitude > reach) continue;
+                if (Reserved != null && (bool)Reserved.Invoke(work, new object[] { task, null })) continue;      // someone else is weighing it up
+                Near.Add(task);
+            }
+            Near.Sort((a, b) =>
+                (DataHandler.mapCOs[a.strTargetCOID].tf.position - from).sqrMagnitude.CompareTo((DataHandler.mapCOs[b.strTargetCOID].tf.position - from).sqrMagnitude));
+
+            foreach (Task2 task in Near)
+            {
+                if (Trip.Count >= most) break;
+                CondOwner other = DataHandler.mapCOs[task.strTargetCOID];
+                CondOwner rack = For(other);
+                if (rack == null) continue;
+                Trip.Add(other);
+                if (!crew.CanTakeItemsSimulated(Trip)) { Trip.RemoveAt(Trip.Count - 1); continue; }
+                Interaction fetch = DataHandler.GetInteraction(Actions.Fetch);
+                if (fetch == null) { Trip.RemoveAt(Trip.Count - 1); break; }
+                work.ClaimBatchTask(task, fetch, other);
+                Planned[other.strID] = crew.strID;
+                crew.QueueInteraction(other, fetch);
+                if (!Stops.Contains(rack)) Stops.Add(rack);
+            }
         }
 
         /// <summary>The crew member is at the rack. Move what they fetched for it from their hands and pockets into it.</summary>
@@ -413,6 +501,14 @@ namespace Quartermaster
             if (crew == null || rack == null || string.IsNullOrEmpty(crew.strID)) return;
             HashSet<string> heading;
             if (Heading.TryGetValue(crew.strID, out heading)) heading.Remove(rack.strID);
+            if (heading == null || heading.Count == 0)
+            {
+                // The trip is over. Anything planned for it and never reached goes back to being an ordinary job.
+                List<string> stale = null;
+                foreach (KeyValuePair<string, string> p in Planned)
+                    if (p.Value == crew.strID) (stale ?? (stale = new List<string>())).Add(p.Key);
+                if (stale != null) foreach (string id in stale) Planned.Remove(id);
+            }
             List<string> carried;
             if (!Carrying.TryGetValue(crew.strID, out carried) || rack.objContainer == null) return;
             HashSet<string> types = Racks.Types(rack);

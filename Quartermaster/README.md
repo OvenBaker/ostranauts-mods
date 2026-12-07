@@ -10,6 +10,7 @@ Version 0.1.0, for game version 1.1.0.4.
 
 - **Keep Stocked.** A new action on containers (racks, lockers, crates standing on the deck). It remembers the kinds of item inside the container at that moment. That list is the container's stock list.
 - **Restocking jobs.** A loose item of a listed kind, lying on your ship or on a ship docked to it, gets a job on the Haul duty. A crew member picks it up, carries it to the nearest listed container with room, and puts it inside.
+- **Trips are combined.** Having reached one loose item, a crew member also collects other waiting items nearby, as many as they can carry, then visits each container those belong in.
 - **Nothing else goes in.** The game uses containers standing in a haul zone as overflow for anything hauled there. A kept-stocked container is left out of that, so it only receives what is on its list.
 - **The list is shown.** Select a kept-stocked container and the item info panel has a "Keeps stocked" row with the number of kinds. Point at the row for the names. Your log also lists them when you set it.
 - **Stop Stocking.** Clears the list. The container goes back to stock behaviour.
@@ -40,12 +41,13 @@ The game's own haul zones and painted Haul jobs work as before. A container does
 | `Docked` | on | Also collect from ships docked to yours. Stations are never collected from. |
 | `Interval` | 5 | Seconds between looks for loose items. |
 | `MostJobs` | 12 | The most restocking jobs waiting at once. |
+| `Load` | 8 | The most items or stacks collected in one trip. 1 = one trip per item. |
+| `Reach` | 15 | How far from the first item, in tiles, a crew member looks for more to collect. |
 
 ## Known limits
 
 - A stock list holds kinds of item, not numbers. There is no "keep 10 of these".
 - The list is by exact item kind. Two items that look alike but are different kinds need one of each.
-- A crew member makes one trip per item or stack.
 - If a container fills up while someone is on the way, they put the item down beside it.
 - A toolbox in a container counts as a toolbox; the tools inside it are not added to the list.
 
