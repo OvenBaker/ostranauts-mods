@@ -25,7 +25,7 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.2.0";
+        public const string Version = "0.2.1";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
@@ -132,9 +132,13 @@ namespace Quartermaster
 
                 const string sourcing = "[us] [is] ordering parts for [them] cut out of the docked wreck.";
                 const string what = "Looks at everything you have ordered built on this ship, counts the loose parts you already have, and orders the rest uninstalled from a docked wreck, soundest first. ";
-                Add(Build(Use(panel, SalvageAny, "Salvage Parts: Any Condition", sourcing, what + "Takes parts in any condition.")));
-                Add(Build(Use(panel, Salvage75, "Salvage Parts: 75%+", sourcing, what + "Takes only parts in at least 75% condition.")));
-                Add(Build(Use(panel, Salvage90, "Salvage Parts: 90%+", sourcing, what + "Takes only parts in at least 90% condition.")));
+                // Given from where the crew member stands, like the game's own "cancel task" on an
+                // ordered build: a floor that is not there yet cannot be walked up to.
+                JsonInteraction order;
+                if (!DataHandler.dictInteractions.TryGetValue("ACTCancelTaskThem", out order) || order == null) order = panel;
+                Add(Build(Use(order, SalvageAny, "Salvage Parts: Any Condition", sourcing, what + "Takes parts in any condition.")));
+                Add(Build(Use(order, Salvage75, "Salvage Parts: 75%+", sourcing, what + "Takes only parts in at least 75% condition.")));
+                Add(Build(Use(order, Salvage90, "Salvage Parts: 90%+", sourcing, what + "Takes only parts in at least 90% condition.")));
 
                 // The game's own "pick up stack", as a job on the Haul duty.
                 JsonInteraction fetch = pickup.Clone();
@@ -172,6 +176,11 @@ namespace Quartermaster
         private static JsonInteraction Build(JsonInteraction mine)
         {
             mine.CTTestThem = "TIsPlaceholder";     // only on something ordered built
+            mine.strTargetPoint = null;             // no walking: an order, not a job at the spot
+            mine.fTargetPointRange = 0f;
+            mine.strAnim = null;
+            mine.strBubble = null;
+            mine.bOpener = false;
             return mine;
         }
 
@@ -1242,6 +1251,7 @@ namespace Quartermaster
             if (wants.Count == 0)
             {
                 Racks.Say(crew, "Nothing ordered built on this ship is waiting for a part.", "Neutral");
+                Plugin.Log.LogInfo("Salvage Parts: no ordered build on " + home.strRegID + " is waiting for a part.");
                 return;
             }
 
@@ -1323,6 +1333,7 @@ namespace Quartermaster
             }
             string head = wrecks.Count == 0 ? "No wreck is docked. " : added > 0 ? "Ordered " + added + " part" + (added == 1 ? "" : "s") + " cut out. " : "Nothing more to order. ";
             Racks.Say(crew, head + said + ".", added > 0 ? "Neutral" : "Badish");
+            Plugin.Log.LogInfo("Salvage Parts (" + Mathf.RoundToInt(least * 100f) + "%+), " + wrecks.Count + " docked: " + head + said + ".");
         }
 
         /// <summary>True if this thing's job is an uninstall (and not, say, a repair).</summary>
