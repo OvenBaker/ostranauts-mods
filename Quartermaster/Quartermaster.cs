@@ -1081,26 +1081,24 @@ namespace Quartermaster
             int lines = 0, most = Plugin.PeekLines.Value, over = 0;
             Present.Clear();
             Group(all, co);
-            foreach (string kind in Order)
+            string[] kinds = Order.ToArray();
+            int[] counts = new int[kinds.Length];
+            CondOwner[] firsts = new CondOwner[kinds.Length];
+            for (int k = 0; k < kinds.Length; k++) { counts[k] = Count[kinds[k]]; firsts[k] = First[kinds[k]]; }
+            for (int k = 0; k < kinds.Length; k++)
             {
                 if (lines >= most) { over++; continue; }
-                Line(1, kind, Count[kind]);
+                Line(1, kinds[k], counts[k]);
                 lines++;
-                CondOwner holder = First[kind];
-                if (!Plugin.PeekNested.Value || holder.objContainer == null || Count[kind] != 1) continue;
-                // One level down: what is in this bag or kit. The outer groups are already written.
-                List<string> outer = new List<string>(Order);
-                Dictionary<string, int> outerCount = new Dictionary<string, int>(Count);
-                Group(all, holder);
+                // One level down: what is in this bag or kit.
+                if (!Plugin.PeekNested.Value || firsts[k].objContainer == null || counts[k] != 1) continue;
+                Group(all, firsts[k]);
                 foreach (string inner in Order)
                 {
                     if (lines >= most) { over++; continue; }
                     Line(2, inner, Count[inner]);
                     lines++;
                 }
-                Order.Clear(); Order.AddRange(outer);
-                Count.Clear(); foreach (KeyValuePair<string, int> kv in outerCount) Count[kv.Key] = kv.Value;
-                // (First is only read for the kind in hand, which has been read already.)
             }
             if (all != null)
                 foreach (CondOwner c in all)
