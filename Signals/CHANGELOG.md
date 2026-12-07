@@ -2,6 +2,12 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
+## 0.5.0
+
+- **Choose what a device listens for.** A pump, scrubber, heater or cooler wired to a source gets a SOURCE plate beside its panel: the source's name, what it can say with a lamp for each, and a slide switch to pick one. A heater can now run while its thermostat reads fine, or a pump while an alarm is clear.
+- **More sources.** As well as alarms and thermostats, a device can be wired to the nav station (docked, proximity alarm) or to a door (pressure or vacuum on its far side).
+- Nothing changes for a device until you move its switch.
+
 ## 0.4.5
 
 - The lamps on a plate now respond at once when you change a setting, showing what the alarm or thermostat makes of the room with the new values. Before, they showed the device's own state, which only changes while time is running, so with the game paused they appeared stuck.

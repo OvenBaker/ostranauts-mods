@@ -1,6 +1,6 @@
 # Signals
 
-**Tunable alarms and thermostat for Ostranauts.** Version 0.4.5, for game version 1.1.0.4.
+**Tunable alarms and thermostat, and a choice of what each device listens for, for Ostranauts.** Version 0.5.0, for game version 1.1.0.4.
 
 The stock O2, N2 and CO2 alarms and the thermostat have fixed trip points. Signals bolts a small control plate beside each panel so you can set them.
 
@@ -12,6 +12,25 @@ You need BepInEx 5 (x64) in the Ostranauts game folder.
 - **By hand:** put `Signals.dll` in `Ostranauts\BepInEx\plugins`.
 
 Then open any O2, N2 or CO2 alarm, or a thermostat. The plate is on the left of the panel.
+
+## Wiring a source
+
+Pumps, scrubbers, heaters and coolers can already be wired to a source with the input button behind their panel's screws. With Signals:
+
+- **More things can be the source.** Any alarm, a thermostat, the nav station or a door.
+- **A SOURCE plate appears beside the panel** once a source is wired. It names the source and lists what it can say, each with a lamp that is lit while it is saying it.
+- **A slide switch picks which one the device listens for.** Click a row to move it.
+
+| Source | What it can say |
+|---|---|
+| Gas, smoke or contaminant alarm | TRIPPED, CLEAR |
+| Thermostat | TOO COLD, FINE, TOO WARM |
+| Nav station | DOCKED, PROXIMITY |
+| Door | PRESSURE OUT, VACUUM OUT |
+
+A door reports the pressure on its far side: the side open to space or to a docked ship. For a door between two of your own compartments it is the side the listening device is not in. The dividing line is 5 kPa (`Sources > OutsidePressure` in the config).
+
+A source without power says nothing, so everything listening to it stops. Until you move the switch, a device wired to its usual kind of source behaves exactly as in the stock game.
 
 ## Reference
 

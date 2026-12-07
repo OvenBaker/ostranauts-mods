@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using BepInEx;
+using BepInEx.Configuration;
 using BepInEx.Logging;
 using HarmonyLib;
 using Ostranauts.Core;
@@ -23,13 +26,16 @@ namespace Signals
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.signals";
-        public const string Version = "0.4.5";
+        public const string Version = "0.5.0";
 
         internal static ManualLogSource Log;
+        internal static ConfigEntry<float> OutsideKpa;
 
         private void Awake()
         {
             Log = Logger;
+            OutsideKpa = Config.Bind("Sources", "OutsidePressure", 5f,
+                new ConfigDescription("A door's \"pressure outside\" signal is on at or above this many kPa on its far side, and its \"vacuum outside\" signal is on below it.", new AcceptableValueRange<float>(0.1f, 100f)));
             // Each hook is applied on its own, so that one the game no longer has (after an update)
             // costs only that part of the mod and says which.
             Harmony harmony = new Harmony(Guid);
@@ -673,7 +679,7 @@ namespace Signals
         /// One LED, drawn in code so the glow is round and fades out before the edge of the picture.
         /// Unlit: a dark tinted lens with a thin rim. Lit: a bright lens with a pale centre and a halo.
         /// </summary>
-        private static Sprite LedSprite(Color colour, bool lit)
+        internal static Sprite LedSprite(Color colour, bool lit)
         {
             const int n = 64;
             const float lens = 14f, halo = 17f;
@@ -803,7 +809,7 @@ namespace Signals
         }
 
         /// <summary>The throttle's own handle sprite, read from its prefab. Null if the game has moved it.</summary>
-        private static Sprite ThrottleHandleSprite()
+        internal static Sprite ThrottleHandleSprite()
         {
             try
             {
@@ -823,7 +829,7 @@ namespace Signals
         private static Sprite _wellSprite;
 
         /// <summary>A dark rounded box with a thin grey outline, drawn in code and nine-sliced.</summary>
-        private static Sprite WellSprite()
+        internal static Sprite WellSprite()
         {
             if (_wellSprite != null) return _wellSprite;
             const int n = 48;
@@ -970,7 +976,7 @@ namespace Signals
         private static float _lastClick;
 
         // The click is rate-limited so a held button or key ticks rather than buzzes.
-        private static void Click()
+        internal static void Click()
         {
             if (Time.unscaledTime - _lastClick < 0.09f) return;
             _lastClick = Time.unscaledTime;
@@ -986,7 +992,7 @@ namespace Signals
 
         // ---- small UI helpers ----
 
-        private static RectTransform NewRect(string name, Transform parent)
+        internal static RectTransform NewRect(string name, Transform parent)
         {
             GameObject go = new GameObject(name, typeof(RectTransform));
             go.layer = parent.gameObject.layer;
@@ -997,7 +1003,7 @@ namespace Signals
             return rt;
         }
 
-        private static RectTransform Fill(RectTransform rt, float x0, float y0, float x1, float y1)
+        internal static RectTransform Fill(RectTransform rt, float x0, float y0, float x1, float y1)
         {
             rt.anchorMin = new Vector2(x0, y0);
             rt.anchorMax = new Vector2(x1, y1);
@@ -1005,7 +1011,7 @@ namespace Signals
             return rt;
         }
 
-        private static Image AddImage(RectTransform rt, Sprite sprite, Color color)
+        internal static Image AddImage(RectTransform rt, Sprite sprite, Color color)
         {
             Image img = rt.gameObject.AddComponent<Image>();
             img.sprite = sprite;
@@ -1114,6 +1120,546 @@ namespace Signals
         {
             eventData.Use();
             if (OnClick != null) OnClick(eventData.button);
+        }
+    }
+
+    /// <summary>
+    /// Signals, part two: what a wired source can say, and which of those a device listens for.
+    /// The stock game fixes this by device: a heater only ever hears "too cold", a cooler "too
+    /// warm", a pump "alarm tripped". Here each kind of source offers a short list, the device's
+    /// panel stores the one picked ("sigPick" in its Panel A settings), and the device's own test
+    /// is answered from that. With nothing picked, the game's own test stands untouched.
+    /// </summary>
+    public static class Sig
+    {
+        public const string Key = "sigPick", InputKey = "strInput01";
+        private static readonly string[] Alarm = { "trip", "clear" }, Thermo = { "cold", "fine", "warm" };
+        private static readonly string[] Nav = { "dock", "prox" }, Door = { "out", "vac" };
+
+        /// <summary>The signals this thing offers as a source, or null if it is not one.</summary>
+        public static string[] Offered(CondOwner src)
+        {
+            if (src == null) return null;
+            if (src.HasCond("IsAlarmTemp")) return Thermo;
+            if (src.HasCond("IsAlarm2")) return Alarm;
+            if (src.HasCond("IsNavStation")) return Nav;
+            if (src.HasCond("IsDoor01")) return Door;
+            return null;
+        }
+
+        public static string Label(string id)
+        {
+            switch (id)
+            {
+                case "trip": return "TRIPPED";
+                case "clear": return "CLEAR";
+                case "cold": return "TOO COLD";
+                case "fine": return "FINE";
+                case "warm": return "TOO WARM";
+                case "dock": return "DOCKED";
+                case "prox": return "PROXIMITY";
+                case "out": return "PRESSURE OUT";
+                case "vac": return "VACUUM OUT";
+                default: return id ?? "";
+            }
+        }
+
+        /// <summary>What the game itself has this kind of device listen for.</summary>
+        public static string Stock(CondOwner device)
+        {
+            if (device == null) return null;
+            if (device.HasCond("IsHeater")) return "cold";
+            if (device.HasCond("IsCooler")) return "warm";
+            return "trip";
+        }
+
+        /// <summary>True if the game would let this device take this source without the mod.</summary>
+        public static bool StockSource(CondOwner device, CondOwner src)
+        {
+            if (device == null || src == null) return false;
+            bool thermal = device.HasCond("IsHeater") || device.HasCond("IsCooler");
+            return thermal ? src.HasCond("IsAlarmTemp") : src.HasCond("IsAlarm2") && !src.HasCond("IsAlarmTemp");
+        }
+
+        public static bool Has(string[] offered, string id)
+        {
+            return offered != null && id != null && Array.IndexOf(offered, id) >= 0;
+        }
+
+        /// <summary>Whether the source is saying this right now. A source without power says nothing.</summary>
+        public static bool Is(CondOwner src, string id, CondOwner listener)
+        {
+            if (src == null || id == null || !src.HasCond("IsPowered")) return false;
+            switch (id)
+            {
+                case "trip": return src.HasCond("IsReadyPumpAir");
+                case "clear": return src.HasCond("IsGreen");
+                case "cold": return src.HasCond("DcGasTemp01");
+                case "warm": return src.HasCond("DcGasTemp03");
+                case "fine": return !src.HasCond("DcGasTemp01") && !src.HasCond("DcGasTemp03");
+                case "dock": return src.ship != null && src.ship.IsDocked();
+                case "prox": return src.HasCond("IsProxAlarm");
+                case "out": { double kpa; return Outside(src, listener, out kpa) && kpa >= Plugin.OutsideKpa.Value; }
+                case "vac": { double kpa; return Outside(src, listener, out kpa) && kpa < Plugin.OutsideKpa.Value; }
+                default: return false;
+            }
+        }
+
+        private struct Side
+        {
+            public bool Blocked, Exterior;
+            public Room Room;
+            public double Kpa;
+        }
+
+        private static Side Look(Ship ship, int x, int y)
+        {
+            Side side = new Side();
+            Tile tile = ship.GetTileAtWorldCoords1(x, y, true);
+            if (tile == null) { side.Exterior = true; return side; }                // beyond the hull
+            if (tile.IsWall && !tile.IsPortal) { side.Blocked = true; return side; }
+            Room room = tile.room;
+            if (room == null || room.Void || room.CO == null) { side.Exterior = true; return side; }
+            side.Room = room;
+            side.Kpa = room.CO.GetCondAmount("StatGasPressure");
+            side.Exterior = room.CO.ship != null && room.CO.ship != ship;           // a docked ship's compartment
+            return side;
+        }
+
+        /// <summary>
+        /// Pressure on the far side of a door. The far side is the one open to space or belonging
+        /// to a docked ship; for a door between two of the ship's own compartments it is the side
+        /// the listening device is not in; failing that, the side at lower pressure.
+        /// </summary>
+        public static bool Outside(CondOwner door, CondOwner listener, out double kpa)
+        {
+            kpa = 0.0;
+            if (door == null || door.ship == null || door.tf == null) return false;
+            int x = Mathf.RoundToInt(door.tf.position.x), y = Mathf.RoundToInt(door.tf.position.y);
+            Side a = Look(door.ship, x + 1, y), b = Look(door.ship, x - 1, y);
+            if (a.Blocked || b.Blocked)
+            {
+                a = Look(door.ship, x, y + 1);
+                b = Look(door.ship, x, y - 1);
+                if (a.Blocked || b.Blocked) return false;
+            }
+            if (a.Exterior != b.Exterior) { kpa = a.Exterior ? a.Kpa : b.Kpa; return true; }
+            Room mine = listener != null ? listener.currentRoom : null;
+            if (mine != null && a.Room == mine && b.Room != mine) { kpa = b.Kpa; return true; }
+            if (mine != null && b.Room == mine && a.Room != mine) { kpa = a.Kpa; return true; }
+            kpa = Math.Min(a.Kpa, b.Kpa);
+            return true;
+        }
+
+        /// <summary>
+        /// The device's pick, if it has one that its wired source offers. False means: leave the
+        /// game's own test alone.
+        /// </summary>
+        public static bool Picked(CondOwner device, string panelKey, out CondOwner src, out string id)
+        {
+            src = null;
+            id = null;
+            Dictionary<string, string> map;
+            if (device == null || device.ship == null || device.mapGUIPropMaps == null || panelKey == null) return false;
+            if (!device.mapGUIPropMaps.TryGetValue(panelKey, out map) || map == null) return false;
+            string input;
+            if (!map.TryGetValue(Key, out id) || string.IsNullOrEmpty(id)) return false;
+            if (!map.TryGetValue(InputKey, out input) || string.IsNullOrEmpty(input) || input == device.strID) return false;
+            src = device.ship.GetCOByID(input);
+            return src != null && Has(Offered(src), id);
+        }
+
+        private static CondTrigger _sources;
+
+        /// <summary>Anything that can be wired up as a source: alarms, thermostats, nav stations, doors.</summary>
+        public static CondTrigger Sources
+        {
+            get
+            {
+                if (_sources == null)
+                {
+                    _sources = new CondTrigger("TSigSource", new[] { "IsAlarm2", "IsNavStation", "IsDoor01" }, new string[0], new string[0], new string[0]);
+                    _sources.bAND = false;
+                }
+                return _sources;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Heaters and coolers. The game asks "does my source have this condition"; when a signal is
+    /// picked, the question is rewritten just before it is asked, to one about the device itself
+    /// whose answer is the signal. Runs ahead of any other mod's hook on the same step, so one
+    /// that reads the same two fields (Ad Aspera does) sees the rewritten question too.
+    /// </summary>
+    [HarmonyPatch(typeof(Heater), "Heat")]
+    internal static class HeaterListens
+    {
+        private const string Yes = "IsInstalled", No = "IsSigNever";
+        private static readonly ConditionalWeakTable<Heater, object> Rewritten = new ConditionalWeakTable<Heater, object>();
+
+        [HarmonyPriority(Priority.First)]
+        private static void Prefix(Heater __instance, CondOwner ___coUs, string ___strCOKey, ref string ___strRemoteID, ref string ___strSignalCond)
+        {
+            try
+            {
+                CondOwner src;
+                string id;
+                object mark;
+                if (Sig.Picked(___coUs, ___strCOKey, out src, out id))
+                {
+                    ___strRemoteID = null;
+                    ___strSignalCond = Sig.Is(src, id, ___coUs) ? Yes : No;
+                    if (!Rewritten.TryGetValue(__instance, out mark)) Rewritten.Add(__instance, new object());
+                }
+                else if (Rewritten.TryGetValue(__instance, out mark))
+                {
+                    // The pick has gone: put the game's own question back.
+                    Rewritten.Remove(__instance);
+                    Dictionary<string, string> map;
+                    if (___coUs != null && ___coUs.mapGUIPropMaps != null && ___coUs.mapGUIPropMaps.TryGetValue(___strCOKey, out map) && map != null)
+                    {
+                        map.TryGetValue(Sig.InputKey, out ___strRemoteID);
+                        map.TryGetValue("strCondMonitor01", out ___strSignalCond);
+                    }
+                    __instance.bUpdateRemote = true;
+                }
+            }
+            catch (Exception e)
+            {
+                Plugin.Once("Answering a heater or cooler from its picked signal failed", e);
+            }
+        }
+    }
+
+    /// <summary>Pumps and scrubbers: the same, for the test they put to their source.</summary>
+    [HarmonyPatch]
+    internal static class PumpListens
+    {
+        private class Kept { public CondTrigger Own; }
+        private static readonly ConditionalWeakTable<GasPump, Kept> Rewritten = new ConditionalWeakTable<GasPump, Kept>();
+        private static CondTrigger _yes, _no;
+
+        private static IEnumerable<MethodBase> TargetMethods()
+        {
+            foreach (string name in new[] { "Pump", "Respire2" })
+            {
+                MethodInfo m = AccessTools.Method(typeof(GasPump), name);
+                if (m != null) yield return m;
+            }
+        }
+
+        [HarmonyPriority(Priority.First)]
+        private static void Prefix(GasPump __instance, CondOwner ___co, string ___strCOKey, ref string ___strRemoteID, ref CondTrigger ___ctSignalMain)
+        {
+            try
+            {
+                CondOwner src;
+                string id;
+                Kept kept;
+                if (Sig.Picked(___co, ___strCOKey, out src, out id))
+                {
+                    if (_yes == null)
+                    {
+                        _yes = DataHandler.GetCondTrigger("TIsSignalOpen");     // installed and signalable: every pump
+                        _no = DataHandler.GetCondTrigger("TIsHuman");           // never a pump
+                    }
+                    if (_yes == null || _no == null) return;
+                    if (!Rewritten.TryGetValue(__instance, out kept))
+                    {
+                        kept = new Kept { Own = ___ctSignalMain };
+                        Rewritten.Add(__instance, kept);
+                    }
+                    ___strRemoteID = null;
+                    ___ctSignalMain = Sig.Is(src, id, ___co) ? _yes : _no;
+                }
+                else if (Rewritten.TryGetValue(__instance, out kept))
+                {
+                    Rewritten.Remove(__instance);
+                    ___ctSignalMain = kept.Own;
+                    Dictionary<string, string> map;
+                    string input;
+                    if (___co != null && ___co.ship != null && ___co.mapGUIPropMaps != null && ___co.mapGUIPropMaps.TryGetValue(___strCOKey, out map)
+                        && map != null && map.TryGetValue(Sig.InputKey, out input) && !string.IsNullOrEmpty(input))
+                    {
+                        CondOwner remote = ___co.ship.GetCOByID(input);
+                        if (remote != null) ___strRemoteID = remote.strID;
+                    }
+                    __instance.bUpdateRemote = true;
+                }
+            }
+            catch (Exception e)
+            {
+                Plugin.Once("Answering a pump from its picked signal failed", e);
+            }
+        }
+    }
+
+    /// <summary>When a pump, heater or cooler asks to be wired, offer every kind of source, not only the game's one.</summary>
+    [HarmonyPatch(typeof(CrewSim), "ShowInputSelector")]
+    internal static class MoreSources
+    {
+        private static void Prefix(ref CondTrigger ctVisible, GUIData igd)
+        {
+            try
+            {
+                if (igd is GUIAirPump) ctVisible = Sig.Sources;
+            }
+            catch (Exception e)
+            {
+                Plugin.Once("Widening the choice of sources failed", e);
+            }
+        }
+    }
+
+    /// <summary>The source plate appears, and the pick is kept sensible, whenever a source is set.</summary>
+    [HarmonyPatch(typeof(GUIAirPump), "SetInput")]
+    internal static class SourceSet
+    {
+        private static void Postfix(GUIAirPump __instance, CondOwner co)
+        {
+            try
+            {
+                CondOwner device = __instance.COSelf;
+                if (device == null) return;
+                CondOwner src = co != null && co != device ? co : null;
+                string[] offered = Sig.Offered(src);
+                string pick = null;
+                Dictionary<string, string> map = __instance.GetPropMap();
+                if (map != null) map.TryGetValue(Sig.Key, out pick);
+                if (offered == null || (!Sig.Has(offered, pick) && Sig.StockSource(device, src)))
+                {
+                    if (!string.IsNullOrEmpty(pick)) __instance.SetPropMapData(Sig.Key, null);
+                }
+                else if (!Sig.Has(offered, pick)) __instance.SetPropMapData(Sig.Key, offered[0]);   // a source the game does not know: something must be picked
+
+                SourcePlate plate = __instance.GetComponentInChildren<SourcePlate>(true);
+                if (plate == null)
+                {
+                    if (offered == null) return;
+                    plate = SourcePlate.Build(__instance);
+                    if (plate == null) return;
+                }
+                plate.Show(__instance, offered != null ? src : null);
+            }
+            catch (Exception e)
+            {
+                Plugin.Once("Could not build the source plate", e);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The plate beside a pump, heater or cooler panel for its wired source: the source's name,
+    /// one row per thing it can say with a lamp showing whether it is saying it now, and a slide
+    /// switch down the side to pick which one this device listens for.
+    /// </summary>
+    public class SourcePlate : MonoBehaviour
+    {
+        private GUIAirPump _gui;
+        private CondOwner _src;
+        private string[] _ids;
+        private TMP_Text _labelSrc, _name;
+        private Color _grey;
+        private RectTransform _rows, _handle;
+        private Image[] _lamps;
+        private TMP_Text[] _labels;
+        private Sprite _lampOn, _lampOff, _bar;
+        private float _next;
+        private static readonly Color Lit = new Color(0.30f, 0.92f, 0.16f);
+        private const float RowsTop = 0.70f, RowsBottom = 0.08f, WellLeft = 0.07f, WellRight = 0.20f;
+
+        public static SourcePlate Build(GUIAirPump gui)
+        {
+            RectTransform root = gui.transform as RectTransform;
+            TMP_Text lblSrc = AccessTools.Field(typeof(GUIAirPump), "lblTitle").GetValue(gui) as TMP_Text;
+            GameObject side = AccessTools.Field(typeof(GUIAirPump), "sidePanel").GetValue(gui) as GameObject;
+            if (root == null || lblSrc == null)
+            {
+                Plugin.Log.LogWarning("Pump panel art not found; the game's layout may have changed.");
+                return null;
+            }
+
+            // The panel's own backing is the largest picture on it that is not part of the gauge panel.
+            Image bgSrc = gui.GetComponent<Image>();
+            if (bgSrc != null && bgSrc.sprite == null) bgSrc = null;
+            float most = 0f;
+            if (bgSrc == null) foreach (Image img in gui.GetComponentsInChildren<Image>(true))
+            {
+                if (img == null || img.sprite == null) continue;
+                if (side != null && img.transform.IsChildOf(side.transform)) continue;
+                Rect r = img.rectTransform.rect;
+                float area = Mathf.Abs(r.width * r.height);
+                if (area > most) { most = area; bgSrc = img; }
+            }
+            if (bgSrc == null)
+            {
+                Plugin.Log.LogWarning("Pump panel backing not found; the game's layout may have changed.");
+                return null;
+            }
+
+            // Where that backing lies, in the panel's own space.
+            Vector3[] c = new Vector3[4];
+            bgSrc.rectTransform.GetWorldCorners(c);
+            Vector3 lo = root.InverseTransformPoint(c[0]), hi = root.InverseTransformPoint(c[2]);
+            float left = Mathf.Min(lo.x, hi.x), right = Mathf.Max(lo.x, hi.x), bottom = Mathf.Min(lo.y, hi.y), top = Mathf.Max(lo.y, hi.y);
+            float width = right - left, height = top - bottom;
+            // Beside the panel, on the side away from the gauges, level with its bottom edge.
+            bool gaugesRight = false;
+            if (side != null)
+            {
+                Vector3 sp = root.InverseTransformPoint(side.transform.position);
+                gaugesRight = sp.x > (left + right) * 0.5f;
+            }
+            float w = width * 0.95f, h = height * 0.5f, gap = width * 0.07f;
+            RectTransform plateRt = TuningPlate.NewRect("pnlSource", root);
+            plateRt.sizeDelta = new Vector2(w, h);
+            plateRt.localPosition = new Vector3(gaugesRight ? left - gap - w * 0.5f : right + gap + w * 0.5f, bottom + h * 0.5f, 0f);
+            SourcePlate plate = plateRt.gameObject.AddComponent<SourcePlate>();
+            plate._labelSrc = lblSrc;
+            plate._grey = lblSrc.color;
+
+            Image bg = TuningPlate.AddImage(TuningPlate.Fill(TuningPlate.NewRect("bgImage", plateRt), 0f, 0f, 1f, 1f), bgSrc.sprite, bgSrc.color);
+            bg.type = bgSrc.type;
+            bg.material = bgSrc.material;
+            bg.raycastTarget = true;
+
+            // Corner screws, from the panel's own.
+            Button[] screws = AccessTools.Field(typeof(GUIAirPump), "btnScrews").GetValue(gui) as Button[];
+            Image screwSrc = screws != null && screws.Length > 0 && screws[0] != null ? screws[0].GetComponent<Image>() : null;
+            if (screwSrc != null && screwSrc.sprite != null)
+            {
+                Vector2[] corners = { new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 0f), new Vector2(1f, 0f) };
+                for (int i = 0; i < corners.Length; i++)
+                {
+                    RectTransform s = TuningPlate.NewRect("screw" + i, plateRt);
+                    s.anchorMin = s.anchorMax = corners[i];
+                    s.sizeDelta = new Vector2(14f, 14f);
+                    s.anchoredPosition = new Vector2(corners[i].x < 0.5f ? 11f : -11f, corners[i].y < 0.5f ? 11f : -11f);
+                    TuningPlate.AddImage(s, screwSrc.sprite, screwSrc.color);
+                }
+            }
+
+            plate.Label(plateRt, "lblSource", "SOURCE", 0.14f, 0.86f, 0.50f, 0.96f, TextAlignmentOptions.Left, 14f);
+            plate._name = plate.Label(plateRt, "lblName", "", 0.14f, 0.74f, 0.92f, 0.85f, TextAlignmentOptions.Left, 11f);
+
+            // The slide switch: a well down the left with a bar that sits beside the picked row.
+            RectTransform well = TuningPlate.Fill(TuningPlate.NewRect("well", plateRt), WellLeft, RowsBottom, WellRight, RowsTop);
+            Image wi = TuningPlate.AddImage(well, TuningPlate.WellSprite(), Color.white);
+            wi.type = Image.Type.Sliced;
+            TuningPlate.AddImage(TuningPlate.Fill(TuningPlate.NewRect("track", well), 0.44f, 0.08f, 0.56f, 0.92f), null, new Color(0f, 0f, 0f, 1f));
+            plate._bar = TuningPlate.ThrottleHandleSprite();
+            plate._handle = TuningPlate.NewRect("handle", well);
+            TuningPlate.AddImage(plate._handle, plate._bar, plate._bar != null ? Color.white : new Color(0.02f, 0.02f, 0.02f, 1f));
+            plate._lampOn = TuningPlate.LedSprite(Lit, true);
+            plate._lampOff = TuningPlate.LedSprite(Lit, false);
+            plate._rows = TuningPlate.Fill(TuningPlate.NewRect("rows", plateRt), 0f, 0f, 1f, 1f);
+            return plate;
+        }
+
+        private TMP_Text Label(RectTransform parent, string name, string text, float x0, float y0, float x1, float y1, TextAlignmentOptions align, float size)
+        {
+            GameObject go = Instantiate(_labelSrc.gameObject, parent, false);
+            go.name = name;
+            go.SetActive(true);
+            TuningPlate.Fill((RectTransform)go.transform, x0, y0, x1, y1);
+            TMP_Text t = go.GetComponent<TMP_Text>();
+            t.text = text;
+            t.color = _grey;
+            t.alignment = align;
+            t.enableAutoSizing = true;
+            t.fontSizeMin = 5f;
+            t.fontSizeMax = size;
+            t.textWrappingMode = TextWrappingModes.NoWrap;
+            t.raycastTarget = false;
+            return t;
+        }
+
+        /// <summary>Shows the plate for this source, or hides it when there is none.</summary>
+        public void Show(GUIAirPump gui, CondOwner src)
+        {
+            _gui = gui;
+            string[] ids = Sig.Offered(src);
+            gameObject.SetActive(ids != null);
+            if (ids == null) { _src = null; _ids = null; return; }
+            if (src != _src || ids != _ids)
+            {
+                _src = src;
+                _ids = ids;
+                for (int i = _rows.childCount - 1; i >= 0; i--) Destroy(_rows.GetChild(i).gameObject);
+                _lamps = new Image[ids.Length];
+                _labels = new TMP_Text[ids.Length];
+                float step = (RowsTop - RowsBottom) / ids.Length;
+                for (int i = 0; i < ids.Length; i++)
+                {
+                    float y1 = RowsTop - step * i, y0 = y1 - step, mid = (y0 + y1) * 0.5f;
+                    int row = i;
+                    // The whole row takes the click.
+                    RectTransform hit = TuningPlate.Fill(TuningPlate.NewRect("row" + i, _rows), WellLeft, y0, 0.95f, y1);
+                    Image hi = TuningPlate.AddImage(hit, null, new Color(0f, 0f, 0f, 0f));
+                    hi.raycastTarget = true;
+                    hit.gameObject.AddComponent<ClickTarget>().OnClick = delegate { Pick(row); };
+                    _labels[i] = Label(_rows, "lbl" + i, Sig.Label(ids[i]), 0.25f, mid - 0.06f, 0.80f, mid + 0.06f, TextAlignmentOptions.Left, 12f);
+                    RectTransform lamp = TuningPlate.Fill(TuningPlate.NewRect("lamp" + i, _rows), 0.80f, mid - 0.075f, 0.94f, mid + 0.075f);
+                    _lamps[i] = TuningPlate.AddImage(lamp, _lampOff, Color.white);
+                    _lamps[i].preserveAspect = true;
+                }
+            }
+            string name = src.strNameShort;
+            if (string.IsNullOrEmpty(name)) name = src.strNameFriendly ?? src.strName;
+            _name.text = name != null ? name.ToUpperInvariant() : "";
+            Place();
+            _next = 0f;
+        }
+
+        /// <summary>The row in force: the one picked, or failing that the one the game itself listens for.</summary>
+        private int Current()
+        {
+            if (_ids == null || _gui == null) return -1;
+            string pick = null;
+            Dictionary<string, string> map = _gui.GetPropMap();
+            if (map != null) map.TryGetValue(Sig.Key, out pick);
+            if (string.IsNullOrEmpty(pick)) pick = Sig.Stock(_gui.COSelf);
+            return Array.IndexOf(_ids, pick);
+        }
+
+        private void Place()
+        {
+            int at = Current();
+            _handle.gameObject.SetActive(at >= 0);
+            if (_ids == null) return;
+            float n = _ids.Length;
+            if (at >= 0)
+            {
+                float mid = 1f - (at + 0.5f) / n;
+                _handle.anchorMin = new Vector2(0.08f, mid - 0.32f / n);
+                _handle.anchorMax = new Vector2(0.92f, mid + 0.32f / n);
+                _handle.offsetMin = _handle.offsetMax = Vector2.zero;
+            }
+            for (int i = 0; i < _labels.Length; i++)
+                if (_labels[i] != null) _labels[i].color = i == at ? Color.white : _grey;
+        }
+
+        private void Pick(int row)
+        {
+            if (_gui == null || _ids == null || row < 0 || row >= _ids.Length) return;
+            _gui.SetPropMapData(Sig.Key, _ids[row]);
+            TuningPlate.Click();
+            Place();
+        }
+
+        private void Update()
+        {
+            if (_ids == null || _lamps == null || Time.unscaledTime < _next) return;
+            _next = Time.unscaledTime + 0.25f;
+            CondOwner listener = _gui != null ? _gui.COSelf : null;
+            for (int i = 0; i < _ids.Length; i++)
+            {
+                if (_lamps[i] == null) continue;
+                bool on = false;
+                try { on = Sig.Is(_src, _ids[i], listener); } catch (Exception) { }
+                _lamps[i].sprite = on ? _lampOn : _lampOff;
+            }
         }
     }
 }
