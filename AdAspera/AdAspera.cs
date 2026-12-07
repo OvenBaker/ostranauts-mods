@@ -1162,6 +1162,10 @@ namespace AdAspera
 
             RoomThermal.ShipGeo geo;
             bool haveGeo = RoomThermal.Ships.TryGetValue(ship, out geo);
+            // Memory, in megabytes: what the game's own code holds, the heap set aside for it, and everything Unity has reserved.
+            B.Append(",\"mem\":{\"used\":").Append(N(UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong() / 1048576.0))
+                .Append(",\"heap\":").Append(N(UnityEngine.Profiling.Profiler.GetMonoHeapSizeLong() / 1048576.0))
+                .Append(",\"all\":").Append(N(UnityEngine.Profiling.Profiler.GetTotalReservedMemoryLong() / 1048576.0)).Append('}');
             if (haveGeo) B.Append(",\"sun\":{\"note\":").Append(Q(geo.SunNote)).Append(",\"flux\":").Append(N(geo.SunFlux)).Append(",\"au\":").Append(N(geo.SunDistance)).Append('}');
 
             B.Append(",\"atc\":{\"km\":").Append(N(Equipment.AtcKm)).Append(",\"antw\":").Append(N(Equipment.AntennaWatts)).Append('}');
