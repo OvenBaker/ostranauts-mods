@@ -112,7 +112,7 @@ namespace Quartermaster
                     "Remembers the kinds of item in this container now. Crew on Haul duty will bring loose items of those kinds back to it."));
                 Add(Use(panel, Stop, "Stop Stocking", "[us] [is] clearing the stock list on [them].",
                     "Forgets this container's stock list. Nothing more is hauled to it."));
-                Add(Use(panel, Store, "Put Away", "[us] [is] putting things away in [them].", "Puts fetched items into this container."));
+                Add(Use(panel, Store, "Put Away", "[us] [is] putting things away in [them].", "Puts everything you are carrying that this container stocks into it."));
 
                 // The game's own "pick up stack", as a job on the Haul duty.
                 JsonInteraction fetch = pickup.Clone();
@@ -167,12 +167,23 @@ namespace Quartermaster
             }
         }
 
-        /// <summary>Offers "Keep Stocked" and "Stop Stocking" on a container. Not written to the save: the game rebuilds this list on load.</summary>
-        internal static void Offer(CondOwner co)
+        /// <summary>
+        /// Offers "Keep Stocked" on a container, and "Stop Stocking" and "Put Away" on one that has a
+        /// list. Not written to the save: the game rebuilds this list on load.
+        /// </summary>
+        internal static void Offer(CondOwner co, bool listed)
         {
             if (co == null || co.aInteractions == null) return;
             if (!co.aInteractions.Contains(Keep)) co.aInteractions.Add(Keep);
-            if (!co.aInteractions.Contains(Stop)) co.aInteractions.Add(Stop);
+            Set(co, Stop, listed);
+            Set(co, Store, listed);
+        }
+
+        private static void Set(CondOwner co, string action, bool on)
+        {
+            bool has = co.aInteractions.Contains(action);
+            if (on && !has) co.aInteractions.Add(action);
+            else if (!on && has) co.aInteractions.Remove(action);
         }
     }
 
@@ -277,20 +288,144 @@ namespace Quartermaster
         }
     }
 
-    /// <summary>Finds loose items that a rack wants, turns them into jobs, and finishes the job at the rack.</summary>
+    /// <summary>
+    /// Finds loose items that a rack wants, turns them into jobs, and finishes the job at the rack.
+    /// Every item sent for is counted against the room in the rack it is meant for, so a rack with
+    /// space for two is never sent five; and nothing fetched is left in a crew member's pockets.
+    /// </summary>
     internal static class Jobs
     {
         // Per crew member: the items they have fetched and not yet put away, and the racks they are already walking to.
         private static readonly Dictionary<string, List<string>> Carrying = new Dictionary<string, List<string>>();
         private static readonly Dictionary<string, HashSet<string>> Heading = new Dictionary<string, HashSet<string>>();
+        // Per kind of item: the racks that list it.
         private static readonly Dictionary<string, List<CondOwner>> Wanted = new Dictionary<string, List<CondOwner>>();
+        // Per item sent for: the rack it is meant for. Per rack: everything on its way there.
+        private static readonly Dictionary<string, string> Meant = new Dictionary<string, string>();
+        private static readonly Dictionary<CondOwner, List<CondOwner>> Coming = new Dictionary<CondOwner, List<CondOwner>>();
+        // Items whose pick-up was planned as part of someone's trip (item -> who), so reaching them does not plan another.
+        private static readonly Dictionary<string, string> Planned = new Dictionary<string, string>();
+        // Items a crew member could not carry, and when to try them again.
+        private static readonly Dictionary<string, float> Rest = new Dictionary<string, float>();
+
         private static readonly List<Ship> Ships = new List<Ship>();
+        private static readonly List<CondOwner> Trip = new List<CondOwner>();
+        private static readonly List<CondOwner> Stops = new List<CondOwner>();
+        private static readonly List<CondOwner> One = new List<CondOwner>(1);
+        private static readonly List<Task2> Near = new List<Task2>();
+        private static readonly List<string> Scratch = new List<string>();
+        private static readonly HashSet<string> Held = new HashSet<string>();
+        private static readonly System.Reflection.FieldInfo Pending = AccessTools.Field(typeof(WorkManager), "dictTasks2");
+        private static readonly System.Reflection.MethodInfo Reserved = AccessTools.Method(typeof(WorkManager), "IsReservedByOtherClaim");
         private static bool soon;
 
         /// <summary>Look again on the next frame instead of waiting out the interval.</summary>
         internal static void Soon() { soon = true; }
 
         internal static bool Hurry() { return soon; }
+
+        internal static bool Resting(string id)
+        {
+            float until;
+            if (!Rest.TryGetValue(id, out until)) return false;
+            if (Time.unscaledTime < until && until - Time.unscaledTime < 120f) return true;
+            Rest.Remove(id);
+            return false;
+        }
+
+        /// <summary>Whether this crew member has somewhere to carry the item right now.</summary>
+        internal static bool CanCarry(CondOwner crew, CondOwner item)
+        {
+            if (crew == null || item == null) return false;
+            One.Clear();
+            One.Add(item);
+            bool can = crew.CanTakeItemsSimulated(One);
+            One.Clear();
+            return can;
+        }
+
+        // ---- room in racks ----
+
+        private static List<CondOwner> ComingTo(CondOwner rack)
+        {
+            List<CondOwner> list;
+            if (!Coming.TryGetValue(rack, out list)) { list = new List<CondOwner>(); Coming[rack] = list; }
+            return list;
+        }
+
+        /// <summary>Room in the rack's own space for this item, counting what is already on its way there.</summary>
+        private static bool Fits(CondOwner rack, CondOwner item)
+        {
+            if (rack == null || rack.objContainer == null || item == null) return false;
+            List<CondOwner> coming = ComingTo(rack);
+            bool counted = coming.Remove(item);         // it does not compete with itself
+            bool fits = rack.objContainer.CanFit(item, false, false, false, coming) && Spot(rack, item);
+            if (counted) coming.Add(item);
+            return fits;
+        }
+
+        /// <summary>
+        /// A real place for the item as the rack stands: a free patch of its grid big enough, or a
+        /// stack of the same thing with room on it. The game's own room check only counts free
+        /// squares, and says yes to a two-square item when one square is left.
+        /// </summary>
+        private static bool Spot(CondOwner rack, CondOwner item)
+        {
+            PairXY where;
+            if (rack.objContainer.CanAddSimple(item, out where)) return true;
+            List<CondOwner> inside = rack.objContainer.GetCOs(true, null);
+            if (inside == null) return false;
+            foreach (CondOwner c in inside)
+                if (c != null && c.objCOParent == rack && c.coStackHead == null && c.CanStackOnItem(item) > 0) return true;
+            return false;
+        }
+
+        private static void Send(CondOwner item, CondOwner rack)
+        {
+            string was;
+            CondOwner old;
+            if (Meant.TryGetValue(item.strID, out was) && was != rack.strID && DataHandler.mapCOs.TryGetValue(was, out old) && old != null)
+                ComingTo(old).Remove(item);
+            Meant[item.strID] = rack.strID;
+            List<CondOwner> coming = ComingTo(rack);
+            if (!coming.Contains(item)) coming.Add(item);
+        }
+
+        private static void Arrived(CondOwner item)
+        {
+            string was;
+            CondOwner old;
+            if (item == null || !Meant.TryGetValue(item.strID, out was)) return;
+            Meant.Remove(item.strID);
+            if (DataHandler.mapCOs.TryGetValue(was, out old) && old != null) ComingTo(old).Remove(item);
+        }
+
+        /// <summary>The rack this item is meant for if that still stands, otherwise the nearest listed rack with room. Null if there is none.</summary>
+        private static CondOwner Dest(CondOwner item, CondOwner except = null)
+        {
+            if (item == null || string.IsNullOrEmpty(item.strCODef)) return null;
+            string id;
+            CondOwner rack;
+            if (Meant.TryGetValue(item.strID, out id) && DataHandler.mapCOs.TryGetValue(id, out rack) && rack != null && rack != except)
+            {
+                HashSet<string> types = Racks.Types(rack);
+                if (types != null && types.Contains(item.strCODef) && Fits(rack, item)) return rack;
+            }
+            List<CondOwner> racks;
+            if (!Wanted.TryGetValue(item.strCODef, out racks)) return null;
+            CondOwner best = null;
+            float bestDistance = float.MaxValue;
+            Vector3 at = item.tf != null ? item.tf.position : Vector3.zero;
+            foreach (CondOwner r in racks)
+            {
+                if (r == null || r == except || r.tf == null || !Fits(r, item)) continue;
+                float d = (r.tf.position - at).sqrMagnitude;
+                if (d < bestDistance) { bestDistance = d; best = r; }
+            }
+            return best;
+        }
+
+        // ---- the regular look round ----
 
         internal static void Look()
         {
@@ -299,6 +434,7 @@ namespace Quartermaster
             CondOwner crew = CrewSim.GetSelectedCrew();
             Ship home = crew != null ? crew.ship : null;
             if (home == null || !Actions.Ready()) return;
+            WorkManager work = CrewSim.objInstance.workManager;
 
             Ships.Clear();
             Ships.Add(home);
@@ -310,7 +446,7 @@ namespace Quartermaster
                         if (docked[i] != null && !Ships.Contains(docked[i])) Ships.Add(docked[i]);
             }
 
-            // Every container gets the two actions; the ones with a list are the racks to fill.
+            // Every container gets the actions; the ones with a list are the racks to fill.
             CondTrigger anything = DataHandler.GetCondTrigger("TIsLootSpawnOK");
             foreach (List<CondOwner> list in Wanted.Values) list.Clear();
             bool any = false;
@@ -322,8 +458,8 @@ namespace Quartermaster
                 foreach (CondOwner co in things)
                 {
                     if (!Racks.Can(co)) continue;
-                    Actions.Offer(co);
                     HashSet<string> types = Racks.Types(co);
+                    Actions.Offer(co, types != null);
                     if (types == null) continue;
                     foreach (string type in types)
                     {
@@ -334,9 +470,11 @@ namespace Quartermaster
                     }
                 }
             }
+
+            Tidy(work);
+            Sweep();
             if (!any || !Plugin.Enabled.Value) return;
 
-            WorkManager work = CrewSim.objInstance.workManager;
             int waiting = 0;
             List<Task2> tasks = work.GetAllTasks();
             if (tasks != null)
@@ -357,13 +495,13 @@ namespace Quartermaster
                     if (room <= 0) break;
                     if (item == null || item.objCOParent != null || item.coStackHead != null || item.tf == null) continue;
                     if (string.IsNullOrEmpty(item.strCODef) || string.IsNullOrEmpty(item.strID)) continue;
-                    List<CondOwner> racks;
-                    if (!Wanted.TryGetValue(item.strCODef, out racks) || racks.Count == 0) continue;
+                    if (!Wanted.ContainsKey(item.strCODef)) continue;
                     if (Racks.Marked(item)) continue;                               // a rack is not put away in a rack
                     if (work.COIDHasTasks(item.strID)) continue;                    // already someone's job, ours or the game's
                     if (Resting(item.strID)) continue;                              // just failed: give it a minute
                     if (OffLimits(ship, item)) continue;
-                    if (For(item, racks) == null) continue;                         // nowhere with room
+                    CondOwner rack = Dest(item);
+                    if (rack == null) continue;                                     // nowhere with room, counting what is on its way
                     Task2 task = new Task2
                     {
                         strDuty = "Haul",
@@ -372,9 +510,124 @@ namespace Quartermaster
                         strName = "QmJob" + item.strID,
                         bManual = false
                     };
-                    if (work.AddTask(task)) room--;
+                    if (!work.AddTask(task)) continue;
+                    Send(item, rack);
+                    room--;
                 }
             }
+        }
+
+        /// <summary>
+        /// Brings the count of what is on its way to each rack back in line with the facts, and takes
+        /// away jobs that no longer have anywhere to go (the rack filled, or its list changed).
+        /// </summary>
+        private static void Tidy(WorkManager work)
+        {
+            Held.Clear();
+            foreach (List<string> list in Carrying.Values)
+                foreach (string id in list) Held.Add(id);
+
+            Scratch.Clear();
+            foreach (KeyValuePair<string, string> pair in Meant)
+            {
+                CondOwner item, rack;
+                bool live = DataHandler.mapCOs.TryGetValue(pair.Key, out item) && item != null && !item.bDestroyed
+                    && DataHandler.mapCOs.TryGetValue(pair.Value, out rack) && rack != null && Racks.Marked(rack)
+                    && (Held.Contains(pair.Key) || work.GetTask(pair.Key, Actions.Fetch) != null);
+                if (!live) Scratch.Add(pair.Key);
+            }
+            foreach (string id in Scratch) Meant.Remove(id);
+            foreach (List<CondOwner> list in Coming.Values) list.Clear();
+            foreach (KeyValuePair<string, string> pair in Meant)
+                ComingTo(DataHandler.mapCOs[pair.Value]).Add(DataHandler.mapCOs[pair.Key]);
+
+            // Jobs left from before (a loaded save) or orphaned by a change: find them a rack or drop the job.
+            List<Task2> tasks = work.GetAllTasks();
+            if (tasks == null) return;
+            foreach (Task2 task in tasks)
+            {
+                if (task == null || task.strInteraction != Actions.Fetch || Meant.ContainsKey(task.strTargetCOID)) continue;
+                CondOwner item;
+                if (!DataHandler.mapCOs.TryGetValue(task.strTargetCOID, out item) || item == null) continue;
+                if (item.objCOParent != null) continue;                             // being carried: leave it to the trip
+                CondOwner rack = Dest(item);
+                if (rack != null) Send(item, rack);
+                else work.RemoveTask(task);
+            }
+        }
+
+        /// <summary>
+        /// Anyone still holding fetched items with no trip under way is sent to a rack with room, or,
+        /// if there is none, puts the items down where they stand. Nothing stays in a pocket.
+        /// </summary>
+        private static void Sweep()
+        {
+            Scratch.Clear();
+            foreach (KeyValuePair<string, List<string>> pair in Carrying)
+                if (pair.Value.Count > 0) Scratch.Add(pair.Key);
+            foreach (string crewID in Scratch)
+            {
+                List<string> carried = Carrying[crewID];
+                CondOwner crew;
+                if (!DataHandler.mapCOs.TryGetValue(crewID, out crew) || crew == null || crew.bDestroyed) { carried.Clear(); continue; }
+                if (Busy(crew)) continue;
+                HashSet<string> heading;
+                if (!Heading.TryGetValue(crewID, out heading)) { heading = new HashSet<string>(); Heading[crewID] = heading; }
+                heading.Clear();
+                Forget(crewID);
+                for (int i = carried.Count - 1; i >= 0; i--)
+                {
+                    CondOwner item = OnThem(crew, carried[i]);
+                    if (item == null) { carried.RemoveAt(i); continue; }
+                    CondOwner rack = Dest(item);
+                    if (rack != null)
+                    {
+                        Send(item, rack);
+                        Visit(crew, rack, heading);
+                        continue;
+                    }
+                    carried.RemoveAt(i);
+                    Arrived(item);
+                    crew.DropCO(item, false);
+                }
+            }
+        }
+
+        /// <summary>True while the crew member still has one of this mod's actions to do.</summary>
+        private static bool Busy(CondOwner crew)
+        {
+            if (crew.aQueue == null) return false;
+            for (int i = 0; i < crew.aQueue.Count; i++)
+            {
+                Interaction ia = crew.aQueue[i];
+                if (ia != null && (ia.strName == Actions.Fetch || ia.strName == Actions.Store)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>The fetched item as it now is on this crew member (it may have joined a stack), or null if they no longer have it.</summary>
+        private static CondOwner OnThem(CondOwner crew, string id)
+        {
+            CondOwner item;
+            if (!DataHandler.mapCOs.TryGetValue(id, out item) || item == null || item.bDestroyed) return null;
+            if (item.coStackHead != null) item = item.coStackHead;
+            return item.RootParent() == crew ? item : null;
+        }
+
+        private static void Visit(CondOwner crew, CondOwner rack, HashSet<string> heading)
+        {
+            if (!heading.Add(rack.strID)) return;           // already on their way there
+            Interaction store = DataHandler.GetInteraction(Actions.Store);
+            if (store != null) crew.QueueInteraction(rack, store);
+        }
+
+        /// <summary>Anything planned for this crew member's trip and never reached goes back to being an ordinary job.</summary>
+        private static void Forget(string crewID)
+        {
+            List<string> stale = null;
+            foreach (KeyValuePair<string, string> p in Planned)
+                if (p.Value == crewID) (stale ?? (stale = new List<string>())).Add(p.Key);
+            if (stale != null) foreach (string id in stale) Planned.Remove(id);
         }
 
         /// <summary>Items in a trade zone or a forbidden zone are left where they are.</summary>
@@ -387,61 +640,13 @@ namespace Quartermaster
             return Array.IndexOf(zone.aTileConds, "IsZoneBarter") >= 0 || Array.IndexOf(zone.aTileConds, "IsZoneForbid") >= 0;
         }
 
-        /// <summary>The nearest rack that lists this item and has room for it.</summary>
-        private static CondOwner For(CondOwner item, List<CondOwner> racks)
+        // ---- at the item ----
+
+        /// <summary>Whether anyone should set out for this item now: it still has a rack with room.</summary>
+        internal static bool Worth(CondOwner item)
         {
-            CondOwner best = null;
-            float bestDistance = float.MaxValue;
-            Vector3 at = item.tf != null ? item.tf.position : Vector3.zero;
-            foreach (CondOwner rack in racks)
-            {
-                if (rack == null || rack.objContainer == null || rack.tf == null) continue;
-                if (!rack.objContainer.CanFit(item, false, true, false)) continue;
-                float d = (rack.tf.position - at).sqrMagnitude;
-                if (d < bestDistance) { bestDistance = d; best = rack; }
-            }
-            return best;
+            return Dest(item) != null;
         }
-
-        private static CondOwner For(CondOwner item)
-        {
-            List<CondOwner> racks;
-            if (item == null || string.IsNullOrEmpty(item.strCODef)) return null;
-            if (!Wanted.TryGetValue(item.strCODef, out racks)) return null;
-            return For(item, racks);
-        }
-
-        // Items whose pick-up was planned as part of someone's trip, so that reaching them does not plan another.
-        private static readonly Dictionary<string, string> Planned = new Dictionary<string, string>();   // item -> who planned it
-        private static readonly System.Reflection.FieldInfo Pending = AccessTools.Field(typeof(WorkManager), "dictTasks2");
-        private static readonly System.Reflection.MethodInfo Reserved = AccessTools.Method(typeof(WorkManager), "IsReservedByOtherClaim");
-        private static readonly List<CondOwner> Trip = new List<CondOwner>();
-        // Items a crew member could not carry, and when to try them again.
-        private static readonly Dictionary<string, float> Rest = new Dictionary<string, float>();
-
-        internal static bool Resting(string id)
-        {
-            float until;
-            if (!Rest.TryGetValue(id, out until)) return false;
-            if (Time.unscaledTime < until && until - Time.unscaledTime < 120f) return true;
-            Rest.Remove(id);
-            return false;
-        }
-
-        private static readonly List<CondOwner> One = new List<CondOwner>(1);
-
-        /// <summary>Whether this crew member has somewhere to carry the item right now.</summary>
-        internal static bool CanCarry(CondOwner crew, CondOwner item)
-        {
-            if (crew == null || item == null) return false;
-            One.Clear();
-            One.Add(item);
-            bool can = crew.CanTakeItemsSimulated(One);
-            One.Clear();
-            return can;
-        }
-        private static readonly List<CondOwner> Stops = new List<CondOwner>();
-        private static readonly List<Task2> Near = new List<Task2>();
 
         /// <summary>
         /// The crew member has gone to a loose item to pick it up. Plan the rest of the trip: more
@@ -468,23 +673,21 @@ namespace Quartermaster
                 // No free hand or pocket for it: the game will hand it over and it will fall straight back.
                 // Do not walk to the rack for nothing, and leave the item alone for a while.
                 carried.Remove(item.strID);
+                Arrived(item);
                 Rest[item.strID] = Time.unscaledTime + 60f;
                 crew.LogMessage(crew.strNameFriendly + " has no free hand to fetch " + (string.IsNullOrEmpty(item.strNameFriendly) ? "that" : item.strNameFriendly) + ".", "Badish", crew.strID);
                 return;
             }
-            CondOwner first = For(item);
-            if (first != null) Stops.Add(first);
+            CondOwner first = Dest(item);
+            if (first != null) { Send(item, first); Stops.Add(first); }
+            // With no rack left for it, it stays on the carried list and the next look round has them put it down.
             try { More(crew, item); }
             catch (Exception e) { Plugin.Once("Planning a restocking trip failed", e); }
 
             HashSet<string> heading;
             if (!Heading.TryGetValue(crew.strID, out heading)) { heading = new HashSet<string>(); Heading[crew.strID] = heading; }
-            foreach (CondOwner rack in Stops)
-            {
-                if (!heading.Add(rack.strID)) continue;     // already on their way there
-                Interaction store = DataHandler.GetInteraction(Actions.Store);
-                if (store != null) crew.QueueInteraction(rack, store);
-            }
+            foreach (CondOwner rack in Stops) Visit(crew, rack, heading);
+            if (Stops.Count == 0) Soon();
         }
 
         /// <summary>Adds waiting restocking jobs near the first item to this trip, nearest first, while the crew member can carry them.</summary>
@@ -516,7 +719,7 @@ namespace Quartermaster
             {
                 if (Trip.Count >= most) break;
                 CondOwner other = DataHandler.mapCOs[task.strTargetCOID];
-                CondOwner rack = For(other);
+                CondOwner rack = Dest(other);
                 if (rack == null) continue;
                 Trip.Add(other);
                 if (!crew.CanTakeItemsSimulated(Trip)) { Trip.RemoveAt(Trip.Count - 1); continue; }
@@ -524,50 +727,68 @@ namespace Quartermaster
                 if (fetch == null) { Trip.RemoveAt(Trip.Count - 1); break; }
                 work.ClaimBatchTask(task, fetch, other);
                 Planned[other.strID] = crew.strID;
+                Send(other, rack);
                 crew.QueueInteraction(other, fetch);
                 if (!Stops.Contains(rack)) Stops.Add(rack);
             }
         }
 
-        /// <summary>The crew member is at the rack. Move what they fetched for it from their hands and pockets into it.</summary>
+        // ---- at the rack ----
+
+        /// <summary>
+        /// The crew member is at the rack. Move what they fetched for it into it. If they came on
+        /// their own account, with nothing fetched for it, move everything they carry that it stocks.
+        /// </summary>
         internal static void Stored(CondOwner crew, CondOwner rack)
         {
-            if (crew == null || rack == null || string.IsNullOrEmpty(crew.strID)) return;
-            HashSet<string> heading;
-            if (Heading.TryGetValue(crew.strID, out heading)) heading.Remove(rack.strID);
-            if (heading == null || heading.Count == 0)
-            {
-                // The trip is over. Anything planned for it and never reached goes back to being an ordinary job.
-                List<string> stale = null;
-                foreach (KeyValuePair<string, string> p in Planned)
-                    if (p.Value == crew.strID) (stale ?? (stale = new List<string>())).Add(p.Key);
-                if (stale != null) foreach (string id in stale) Planned.Remove(id);
-            }
-            List<string> carried;
-            if (!Carrying.TryGetValue(crew.strID, out carried) || rack.objContainer == null) return;
+            if (crew == null || rack == null || rack.objContainer == null || string.IsNullOrEmpty(crew.strID)) return;
             HashSet<string> types = Racks.Types(rack);
+            HashSet<string> heading;
+            if (!Heading.TryGetValue(crew.strID, out heading)) { heading = new HashSet<string>(); Heading[crew.strID] = heading; }
+            bool sent = heading.Remove(rack.strID);
+            List<string> carried;
+            if (!Carrying.TryGetValue(crew.strID, out carried)) { carried = new List<string>(); Carrying[crew.strID] = carried; }
+
+            int moved = 0;
             for (int i = carried.Count - 1; i >= 0; i--)
             {
-                CondOwner item;
-                if (!DataHandler.mapCOs.TryGetValue(carried[i], out item) || item == null || item.bDestroyed)
-                {
-                    carried.RemoveAt(i);
-                    continue;
-                }
-                if (item.coStackHead != null) item = item.coStackHead;     // it joined a stack they were carrying
-                if (item.RootParent() != crew) { carried.RemoveAt(i); continue; }   // no longer on them
+                CondOwner item = OnThem(crew, carried[i]);
+                if (item == null) { carried.RemoveAt(i); continue; }
                 if (types == null || !types.Contains(item.strCODef)) continue;      // for another rack
-                carried.RemoveAt(i);
-                if (!rack.objContainer.CanFit(item, false, true, false))
-                {
-                    crew.DropCO(item, false);       // full: put it down here, where it will be seen
-                    continue;
-                }
-                item.RemoveFromCurrentHome();
-                CondOwner left = rack.AddCO(item, false, true, false);
-                if (left != null) left = crew.AddCO(left, false, true, false);
-                if (left != null) crew.DropCO(left, false);
+                string meant;
+                if (Meant.TryGetValue(item.strID, out meant) && meant != rack.strID && heading.Contains(meant)) continue;  // they are going there next
+                if (Put(crew, rack, item)) { carried.RemoveAt(i); moved++; continue; }
+                // No room after all. Another rack if there is one; otherwise it is put down by the next look round.
+                Arrived(item);
+                CondOwner other = Dest(item, rack);
+                if (other != null) { Send(item, other); Visit(crew, other, heading); }
             }
+
+            if (!sent && types != null)
+            {
+                // Asked by hand: everything on them that this rack stocks.
+                List<CondOwner> all = crew.GetCOsSafe(false);
+                if (all != null)
+                    foreach (CondOwner item in all)
+                    {
+                        if (item == null || item.bDestroyed || item.coStackHead != null || item == crew) continue;
+                        if (string.IsNullOrEmpty(item.strCODef) || !types.Contains(item.strCODef) || item.RootParent() != crew) continue;
+                        if (Put(crew, rack, item)) moved++;
+                    }
+                if (moved == 0) crew.LogMessage(crew.strNameFriendly + " has nothing to put away here, or there is no room.", "Neutral", crew.strID);
+            }
+            if (heading.Count == 0) { Forget(crew.strID); Soon(); }
+        }
+
+        /// <summary>Moves one item from the crew member into the rack. False, with the item still on them, if the rack has no room.</summary>
+        private static bool Put(CondOwner crew, CondOwner rack, CondOwner item)
+        {
+            if (!rack.objContainer.CanFit(item, false, false, false) || !Spot(rack, item)) return false;
+            Arrived(item);
+            item.RemoveFromCurrentHome();
+            CondOwner left = rack.AddCO(item, false, true, false);
+            if (left != null) crew.DropCO(left, false);     // part of a stack did not fit: put the rest down here, in sight
+            return true;
         }
     }
 
@@ -609,7 +830,7 @@ namespace Quartermaster
                 if (__result == null || task == null || task.strInteraction != Actions.Fetch || co == null) return;
                 CondOwner item;
                 if (!DataHandler.mapCOs.TryGetValue(task.strTargetCOID, out item) || item == null) return;
-                if (!Jobs.CanCarry(co, item)) __result = null;
+                if (!Jobs.CanCarry(co, item) || !Jobs.Worth(item)) __result = null;
             }
             catch (Exception e)
             {
