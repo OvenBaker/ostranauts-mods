@@ -7,6 +7,7 @@ using HarmonyLib;
 using Ostranauts.UI.MegaToolTip;
 using Ostranauts.UI.MegaToolTip.DataModules;
 using Ostranauts.UI.MegaToolTip.DataModules.SubElements;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -31,6 +32,8 @@ namespace Quartermaster
         internal static ConfigEntry<float> Interval;
         internal static ConfigEntry<int> MostJobs, Load;
         internal static ConfigEntry<float> Reach;
+        internal static ConfigEntry<bool> PeekEnabled, PeekNested;
+        internal static ConfigEntry<int> PeekReach, PeekLines;
 
         private void Awake()
         {
@@ -48,6 +51,15 @@ namespace Quartermaster
                 new ConfigDescription("The most items or stacks a crew member collects in one trip, if they can carry them. 1 = one trip per item.", new AcceptableValueRange<int>(1, 30)));
             Reach = Config.Bind("Trips", "Reach", 15f,
                 new ConfigDescription("How far from the first item, in tiles, a crew member looks for more to collect on the same trip.", new AcceptableValueRange<float>(1f, 100f)));
+
+            PeekEnabled = Config.Bind("Contents", "Enabled", true,
+                "Point at a container to see what is in it, listed under its name beside the cursor. Only containers your selected crew member has a line of sight to.");
+            PeekReach = Config.Bind("Contents", "Reach", 0,
+                new ConfigDescription("How many tiles away the selected crew member can be and still see inside. 0 = any distance, as long as they can see the container.", new AcceptableValueRange<int>(0, 100)));
+            PeekLines = Config.Bind("Contents", "Lines", 12,
+                new ConfigDescription("The most lines listed for one container. The rest are counted.", new AcceptableValueRange<int>(3, 40)));
+            PeekNested = Config.Bind("Contents", "Nested", true,
+                "Also list what is inside a bag, box or toolkit that is in the container, one level down.");
 
             // Each hook is applied on its own, so that one the game no longer has (after an update)
             // costs only that part of the mod and says which.
@@ -299,6 +311,20 @@ namespace Quartermaster
             string text;
             if (rack == null || rack.mapGUIPropMaps == null || !rack.mapGUIPropMaps.TryGetValue(MapKey, out map) || map == null) return null;
             return map.TryGetValue(NamesKey, out text) ? text : null;
+        }
+
+        /// <summary>The listed kinds this container has none of, by the names the player saw.</summary>
+        internal static void Lacking(CondOwner rack, HashSet<string> present, List<string> lacking)
+        {
+            Dictionary<string, string> map;
+            string types, names;
+            if (rack == null || rack.mapGUIPropMaps == null || !rack.mapGUIPropMaps.TryGetValue(MapKey, out map) || map == null) return;
+            if (!map.TryGetValue(TypesKey, out types) || string.IsNullOrEmpty(types)) return;
+            map.TryGetValue(NamesKey, out names);
+            string[] t = types.Split(Bar, StringSplitOptions.RemoveEmptyEntries);
+            string[] n = (names ?? "").Split(new[] { ", " }, StringSplitOptions.None);
+            for (int i = 0; i < t.Length; i++)
+                if (!present.Contains(t[i])) lacking.Add(n.Length == t.Length ? n[i] : t[i]);
         }
 
         /// <summary>
@@ -974,6 +1000,149 @@ namespace Quartermaster
             {
                 Plugin.Once("Keeping other items out of stocked containers failed", e);
             }
+        }
+    }
+
+    /// <summary>
+    /// What is in a container, listed under its name in the list the game shows beside the cursor.
+    /// Shown only for containers the selected crew member can see. Identical items are counted
+    /// together; a bag or kit inside shows its own contents one level down; a kept-stocked
+    /// container also says which of its listed kinds it has run out of.
+    /// </summary>
+    [HarmonyPatch(typeof(GUIItemList), "Update")]
+    internal static class Contents
+    {
+        private const string Dim = "<size=85%><color=#9FB4C0>", Low = "<size=85%><color=#E0A040>", End = "</color></size>";
+        private static CondOwner cachedFor;
+        private static string cached;
+        private static float cachedAt = -10f;
+        private static readonly System.Text.StringBuilder B = new System.Text.StringBuilder();
+        private static readonly List<string> Order = new List<string>(), Lack = new List<string>();
+        private static readonly Dictionary<string, int> Count = new Dictionary<string, int>();
+        private static readonly Dictionary<string, CondOwner> First = new Dictionary<string, CondOwner>();
+        private static readonly HashSet<string> Present = new HashSet<string>();
+
+        private static void Postfix(GUIItemList __instance, TextMeshProUGUI ___txt_itemList, List<CondOwner> ___m_aCOs)
+        {
+            try
+            {
+                if (!Plugin.PeekEnabled.Value || __instance.m_display || ___txt_itemList == null || ___m_aCOs == null) return;
+                if (!___txt_itemList.gameObject.activeSelf || ___m_aCOs.Count == 0) return;
+                string text = ___txt_itemList.text;
+                if (string.IsNullOrEmpty(text)) return;
+                int from = 0;
+                bool changed = false;
+                for (int i = 0; i < ___m_aCOs.Count; i++)
+                {
+                    CondOwner co = ___m_aCOs[i];
+                    if (co == null) continue;
+                    string name = co.HasCond("IsHuman") ? co.strName : co.ShortName;
+                    int at = string.IsNullOrEmpty(name) ? -1 : text.IndexOf(name, from, StringComparison.Ordinal);
+                    if (at < 0) continue;
+                    int end = text.IndexOf('\n', at);
+                    if (end < 0) end = text.Length;
+                    from = end;
+                    string block = Listing(co);
+                    if (block == null) continue;
+                    text = text.Insert(end, block);
+                    from = end + block.Length;
+                    changed = true;
+                }
+                if (changed) ___txt_itemList.text = text;
+            }
+            catch (Exception e)
+            {
+                Plugin.Once("Listing a container's contents by the cursor failed", e);
+            }
+        }
+
+        private static bool Seen(CondOwner co)
+        {
+            CondOwner crew = CrewSim.GetSelectedCrew();
+            if (crew == null || crew.tf == null || co.tf == null) return false;
+            int reach = Plugin.PeekReach.Value;
+            if (reach > 0 && TileUtils.TileRange((Vector2)crew.tf.position, co.tf.position) > reach) return false;
+            return Visibility.IsCondOwnerLOSVisibleFromPlayer(co, true);
+        }
+
+        /// <summary>The lines to go under this container's name, or null for none. Each starts with a line break.</summary>
+        private static string Listing(CondOwner co)
+        {
+            if (co.objContainer == null || co.bDestroyed || co.IsHumanOrRobot || co.objCOParent != null) return null;
+            if (co == cachedFor && Time.unscaledTime - cachedAt < 0.3f && Time.unscaledTime >= cachedAt) return cached;
+            cachedFor = co;
+            cachedAt = Time.unscaledTime;
+            cached = null;
+            if (!Seen(co)) return null;
+            List<CondOwner> all = co.objContainer.GetCOs(true, null);
+            bool marked = Racks.Marked(co);
+            bool opens = co.aInteractions != null && co.aInteractions.Contains("Inventory");
+            B.Length = 0;
+            int lines = 0, most = Plugin.PeekLines.Value, over = 0;
+            Present.Clear();
+            Group(all, co);
+            foreach (string kind in Order)
+            {
+                if (lines >= most) { over++; continue; }
+                Line(1, kind, Count[kind]);
+                lines++;
+                CondOwner holder = First[kind];
+                if (!Plugin.PeekNested.Value || holder.objContainer == null || Count[kind] != 1) continue;
+                // One level down: what is in this bag or kit. The outer groups are already written.
+                List<string> outer = new List<string>(Order);
+                Dictionary<string, int> outerCount = new Dictionary<string, int>(Count);
+                Group(all, holder);
+                foreach (string inner in Order)
+                {
+                    if (lines >= most) { over++; continue; }
+                    Line(2, inner, Count[inner]);
+                    lines++;
+                }
+                Order.Clear(); Order.AddRange(outer);
+                Count.Clear(); foreach (KeyValuePair<string, int> kv in outerCount) Count[kv.Key] = kv.Value;
+                // (First is only read for the kind in hand, which has been read already.)
+            }
+            if (all != null)
+                foreach (CondOwner c in all)
+                    if (c != null && c.objCOParent == co && !string.IsNullOrEmpty(c.strCODef)) Present.Add(c.strCODef);
+            if (over > 0) B.Append('\n').Append(Dim).Append("  and ").Append(over).Append(" more").Append(End);
+            if (lines == 0 && (opens || marked)) B.Append('\n').Append(Dim).Append("  empty").Append(End);
+            if (marked)
+            {
+                Lack.Clear();
+                Racks.Lacking(co, Present, Lack);
+                if (Lack.Count > 0) B.Append('\n').Append(Low).Append("  out of: ").Append(string.Join(", ", Lack.ToArray())).Append(End);
+            }
+            cached = B.Length > 0 ? B.ToString() : null;
+            return cached;
+        }
+
+        /// <summary>Counts what is directly inside one holder, by name, in the order first met.</summary>
+        private static void Group(List<CondOwner> all, CondOwner holder)
+        {
+            Order.Clear(); Count.Clear(); First.Clear();
+            if (all == null) return;
+            foreach (CondOwner c in all)
+            {
+                if (c == null || c.objCOParent != holder || c.coStackHead != null || c.HasCond("IsHiddenInv")) continue;
+                string name = c.FriendlyName;
+                if (string.IsNullOrEmpty(name)) continue;
+                int n;
+                if (Count.TryGetValue(name, out n)) Count[name] = n + Math.Max(1, c.StackCount);
+                else
+                {
+                    Count[name] = Math.Max(1, c.StackCount);
+                    Order.Add(name);
+                    First[name] = c;
+                }
+            }
+        }
+
+        private static void Line(int depth, string name, int count)
+        {
+            B.Append('\n').Append(Dim).Append(depth > 1 ? "      " : "  ").Append(name);
+            if (count > 1) B.Append(" \u00d7").Append(count);
+            B.Append(End);
         }
     }
 }
