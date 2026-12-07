@@ -292,12 +292,31 @@ namespace Quartermaster
                 List<CondOwner> inside = rack.objContainer.GetCOs(true, null);
                 if (inside == null) return;
                 foreach (CondOwner c in inside)
-                    if (c != null && c.HasCond("IsLotItem")) c.ZeroCondAmount("IsLotItem");
+                    if (c != null && c.HasCond("IsLotItem") && Stored(c, rack)) c.ZeroCondAmount("IsLotItem");
             }
             catch (Exception e)
             {
                 Plugin.Once("Clearing a stale mark on a stored part failed", e);
             }
+        }
+
+        /// <summary>
+        /// True if the item is simply stored: inside the container, or inside something that is,
+        /// all the way up. False if anywhere on the way up it is a part delivered to a job (say a
+        /// motor already handed to a damaged pump that is itself sitting in the rack). Those keep
+        /// their mark; it is doing its work.
+        /// </summary>
+        private static bool Stored(CondOwner item, CondOwner rack)
+        {
+            CondOwner at = item;
+            for (int i = 0; i < 12 && at != null && at != rack; i++)
+            {
+                CondOwner parent = at.objCOParent;
+                if (parent == null) return false;                               // not in the rack at all
+                if (parent.aLot != null && parent.aLot.IndexOf(at) >= 0) return false;
+                at = parent;
+            }
+            return at == rack;
         }
 
         private static string Name(CondOwner co)
