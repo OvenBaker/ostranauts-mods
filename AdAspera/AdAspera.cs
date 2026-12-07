@@ -110,7 +110,7 @@ namespace AdAspera
             Emissivity = Num("Thermal", "Emissivity", 0.8f, 0f, 1f,
                 "How well a vessel's surface radiates heat, 0 to 1. Radiation works in vacuum too.");
             HullTemp = Num("Thermal", "HullTemp", 280f, 3f, 350f,
-                "Temperature, in kelvin, that a vessel radiates to when it is not inside a sealed room (or when walls are turned off). Also what a room's structure starts at if its air has no temperature.");
+                "Only used when the sun cannot be found. Normally a vessel outside a sealed room radiates to, and newly built hull starts at, the temperature a bare hull settles to in sunlight at the ship's distance from the sun: 278 K at 1 AU, about 205 K at 1.85 AU.");
             BurstMargin = Num("Thermal", "BurstMargin", 1.1f, 1f, 3f,
                 "How far over its rated pressure a canister, bottle or tank can go before it is damaged. The game's own limit is the rated pressure itself, and its canisters are sold full to exactly that at 293 K, so with gas that follows room temperature they would fail in any warm room. 1.1 lets a full canister reach about 49 C (322 K) and leaves 10% for deliberate overfilling; 1.0 is the game's limit.");
             WallsEnabled = Flag("Walls", "Enabled", true,
@@ -542,7 +542,7 @@ namespace AdAspera
             }
             else
             {
-                double surroundings = Plugin.HullTemp.Value;
+                double surroundings = RoomThermal.Ambient(co.ship);
                 if (!(surroundings > 1.0)) return;
                 double g = Heat.Radiative(emissivity, t, surroundings) * area;
                 double step = (surroundings - t) * (1.0 - Math.Exp(-g * dt / capacity));
@@ -721,13 +721,34 @@ namespace AdAspera
             return rg;
         }
 
+        /// <summary>
+        /// What a bare hull settles to in sunlight at this ship's distance from the sun: a grey body
+        /// lit on one side and radiating all round, 278 K at 1 AU, falling with the square root of
+        /// distance. Eclipses are ignored: they pass too quickly to cool a hull through.
+        /// </summary>
+        public static double Ambient(Ship ship)
+        {
+            try
+            {
+                if (ship != null)
+                {
+                    ShipGeo g = Ships.GetOrCreateValue(ship);
+                    if (g.SunEpoch < 0.0) Sun.Update(ship, g, 0.0);
+                    if (g.SunDistance > 0.01)
+                        return Math.Max(3.0, Math.Pow(Sun.FluxAtOneAU / (4.0 * Heat.Sigma), 0.25) / Math.Sqrt(g.SunDistance));
+                }
+            }
+            catch (Exception) { }
+            return Plugin.HullTemp.Value;
+        }
+
         /// <summary>The room's structure temperature, starting from its air temperature the first time.</summary>
         public static double StructureTemp(CondOwner roomCo)
         {
             double t = roomCo.GetCondAmount(StructureStat);
             if (t > 1.0) return t;
             t = roomCo.GetCondAmount("StatGasTemp");
-            if (!(t > 50.0)) t = Plugin.HullTemp.Value;
+            if (!(t > 50.0)) t = Ambient(roomCo.ship);
             roomCo.SetCondAmount(StructureStat, t);
             return t;
         }
@@ -1423,7 +1444,7 @@ namespace AdAspera
             {
                 if (roomT > 50.0 && roomPressure > 1.0) state.Temp = roomT;
                 else if (walls) state.Temp = RoomThermal.StructureTemp(roomCo);
-                else state.Temp = Plugin.HullTemp.Value;
+                else state.Temp = RoomThermal.Ambient(co.ship);
             }
             if (first || !(dt > 0.0) || dt > Heat.LongestStep) { Show(co, state.Temp); return; }
 
@@ -1458,7 +1479,7 @@ namespace AdAspera
                 }
                 else
                 {
-                    double surroundings = Plugin.HullTemp.Value;
+                    double surroundings = RoomThermal.Ambient(co.ship);
                     if (surroundings > 1.0)
                     {
                         double g = Heat.Radiative(emissivity, t, surroundings) * state.Area;
@@ -2411,16 +2432,18 @@ namespace AdAspera
         private sealed class Kept { public double Temp; }
         private static readonly ConditionalWeakTable<Tile, Kept> Walls = new ConditionalWeakTable<Tile, Kept>();
 
-        private static void Prefix(Ship __instance)
+        private static void Prefix(Ship __instance, out bool __state)
         {
+            __state = false;        // whether the ship had rooms with a wall temperature before this rebuild
             try
             {
                 if (__instance == null || __instance.aRooms == null) return;
                 foreach (Room r in __instance.aRooms)
                 {
-                    if (r == null || r.CO == null || r.aTiles == null) continue;
-                    double t = r.CO.GetCondAmount(RoomThermal.StructureStat);
+                    if (r == null || r.CO == null || r.aTiles == null || r.Void) continue;
+                    double t = RoomThermal.StructureTemp(r.CO);
                     if (!(t > 1.0)) continue;
+                    __state = true;
                     foreach (Tile tile in r.aTiles)
                         if (tile != null) Walls.GetOrCreateValue(tile).Temp = t;
                 }
@@ -2428,22 +2451,27 @@ namespace AdAspera
             catch (Exception e) { Report.Once("Could not note wall temperatures before a room rebuild", e); }
         }
 
-        private static void Postfix(Ship __instance)
+        private static void Postfix(Ship __instance, bool __state)
         {
             try
             {
-                if (__instance != null && __instance.aRooms != null)
+                // A ship being generated or loaded has no rooms yet: leave it to start from its air.
+                if (__state && __instance != null && __instance.aRooms != null)
                     foreach (Room r in __instance.aRooms)
                     {
                         if (r == null || r.CO == null || r.aTiles == null || r.Void) continue;
                         if (r.CO.GetCondAmount(RoomThermal.StructureStat) > 1.0) continue;      // loaded from a save
-                        double sum = 0.0; int known = 0;
+                        // Deck that was in no room before is new construction: it comes in at
+                        // the temperature bare hull has out here.
+                        double sum = 0.0, cold = RoomThermal.Ambient(__instance); int count = 0;
                         foreach (Tile tile in r.aTiles)
                         {
+                            if (tile == null) continue;
                             Kept k;
-                            if (tile != null && Walls.TryGetValue(tile, out k) && k.Temp > 1.0) { sum += k.Temp; known++; }
+                            sum += Walls.TryGetValue(tile, out k) && k.Temp > 1.0 ? k.Temp : cold;
+                            count++;
                         }
-                        if (known > 0) r.CO.SetCondAmount(RoomThermal.StructureStat, sum / known);
+                        if (count > 0) r.CO.SetCondAmount(RoomThermal.StructureStat, sum / count);
                     }
             }
             catch (Exception e) { Report.Once("Could not carry wall temperatures across a room rebuild", e); }
