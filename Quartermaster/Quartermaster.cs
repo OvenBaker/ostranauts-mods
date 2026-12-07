@@ -25,7 +25,7 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.2.3";
+        public const string Version = "0.2.4";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
@@ -934,6 +934,36 @@ namespace Quartermaster
         {
             try { Actions.Ready(); }
             catch (Exception e) { Plugin.Once("Setting up the actions at load failed", e); }
+        }
+    }
+
+    /// <summary>
+    /// The game's menu swallows every action chosen on an ordered build except its own "cancel"
+    /// and "resume": anything else is logged as "Placeholder" and dropped. Salvage Parts is an
+    /// order, with nobody needing to go anywhere, so it is carried out here, at the click.
+    /// </summary>
+    [HarmonyPatch(typeof(RadialContextMenuObject), "ProcessInteraction", new[] { typeof(Interaction) })]
+    internal static class SalvageClicked
+    {
+        private static bool Prefix(Interaction interaction)
+        {
+            try
+            {
+                if (interaction == null || interaction.strName == null || interaction.objThem == null) return true;
+                string name = interaction.strName;
+                float least;
+                if (name == Actions.SalvageAny) least = 0f;
+                else if (name == Actions.Salvage75) least = 0.75f;
+                else if (name == Actions.Salvage90) least = 0.9f;
+                else return true;
+                Salvage.Order(interaction.objUs ?? CrewSim.GetSelectedCrew(), interaction.objThem, least);
+                return false;
+            }
+            catch (Exception e)
+            {
+                Plugin.Once("Ordering salvage for the builds failed", e);
+                return true;
+            }
         }
     }
 
