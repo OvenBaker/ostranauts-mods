@@ -104,6 +104,9 @@ namespace Quartermaster
         internal const string Stop = "ACTQmStopStocking";   // on a container: forget the list
         internal const string Fetch = "ACTQmFetch";         // the job: pick a loose item up
         internal const string Store = "ACTQmStore";         // then: put it in the rack
+        internal const string SalvageAny = "ACTQmSalvageAny";   // on an ordered build: cut parts for the builds out of a docked wreck
+        internal const string Salvage75 = "ACTQmSalvage75";
+        internal const string Salvage90 = "ACTQmSalvage90";
 
         private static bool made, failed;
 
@@ -126,6 +129,12 @@ namespace Quartermaster
                 Add(Use(panel, Stop, "Stop Stocking", "[us] [is] clearing the stock list on [them].",
                     "Forgets this container's stock list. Nothing more is hauled to it."));
                 Add(Use(panel, Store, "Put Away", "[us] [is] putting things away in [them].", "Puts everything you are carrying that this container stocks into it."));
+
+                const string sourcing = "[us] [is] ordering parts for [them] cut out of the docked wreck.";
+                const string what = "Looks at everything you have ordered built on this ship, counts the loose parts you already have, and orders the rest uninstalled from a docked wreck, soundest first. ";
+                Add(Build(Use(panel, SalvageAny, "Salvage Parts: Any Condition", sourcing, what + "Takes parts in any condition.")));
+                Add(Build(Use(panel, Salvage75, "Salvage Parts: 75%+", sourcing, what + "Takes only parts in at least 75% condition.")));
+                Add(Build(Use(panel, Salvage90, "Salvage Parts: 90%+", sourcing, what + "Takes only parts in at least 90% condition.")));
 
                 // The game's own "pick up stack", as a job on the Haul duty.
                 JsonInteraction fetch = pickup.Clone();
@@ -158,6 +167,21 @@ namespace Quartermaster
             mine.CTTestThem = "TIsLootSpawnOK";     // anything that is not a person or a system object
             mine.strDuty = null;
             return mine;
+        }
+
+        private static JsonInteraction Build(JsonInteraction mine)
+        {
+            mine.CTTestThem = "TIsPlaceholder";     // only on something ordered built
+            return mine;
+        }
+
+        /// <summary>Offers the salvage actions on an ordered build. Not saved: the game rebuilds this list on load.</summary>
+        internal static void OfferSalvage(CondOwner build)
+        {
+            if (build == null || build.aInteractions == null || build.aInteractions.Contains(SalvageAny)) return;
+            build.aInteractions.Add(SalvageAny);
+            build.aInteractions.Add(Salvage75);
+            build.aInteractions.Add(Salvage90);
         }
 
         // The game works out the [us], [is], [them] parts of every action's text once, when it loads
@@ -368,12 +392,12 @@ namespace Quartermaster
             return at == rack;
         }
 
-        private static string Name(CondOwner co)
+        internal static string Name(CondOwner co)
         {
             return string.IsNullOrEmpty(co.strNameFriendly) ? "The container" : co.strNameFriendly;
         }
 
-        private static void Say(CondOwner crew, string text, string colour)
+        internal static void Say(CondOwner crew, string text, string colour)
         {
             if (crew != null) crew.LogMessage(text, colour, crew.strID);
         }
@@ -548,6 +572,7 @@ namespace Quartermaster
                 if (things == null) continue;
                 foreach (CondOwner co in things)
                 {
+                    if (co != null && ship == home && co.HasCond("IsPlaceholder")) { Actions.OfferSalvage(co); continue; }
                     if (!Racks.Can(co)) { Actions.Withdraw(co); continue; }
                     HashSet<string> types = Racks.Types(co);
                     Actions.Offer(co, types != null);
@@ -914,6 +939,9 @@ namespace Quartermaster
                 else if (name == Actions.Stop) Racks.Stop(__instance.objUs, __instance.objThem);
                 else if (name == Actions.Fetch) Jobs.Fetched(__instance.objUs, __instance.objThem);
                 else if (name == Actions.Store) Jobs.Stored(__instance.objUs, __instance.objThem);
+                else if (name == Actions.SalvageAny) Salvage.Order(__instance.objUs, __instance.objThem, 0f);
+                else if (name == Actions.Salvage75) Salvage.Order(__instance.objUs, __instance.objThem, 0.75f);
+                else if (name == Actions.Salvage90) Salvage.Order(__instance.objUs, __instance.objThem, 0.9f);
             }
             catch (Exception e)
             {
@@ -1141,6 +1169,182 @@ namespace Quartermaster
             B.Append('\n').Append(Dim).Append(depth > 1 ? "      " : "  ").Append(name);
             if (count > 1) B.Append(" \u00d7").Append(count);
             B.Append(End);
+        }
+    }
+
+    /// <summary>
+    /// Parts for ordered builds, cut out of a docked wreck. For everything ordered built on the
+    /// ship, works out which installed things are wanted, takes off the loose parts already on
+    /// hand and the uninstalls already ordered, and orders the rest uninstalled from the wreck:
+    /// the same kind of thing as is being built, soundest first, nothing below the condition asked
+    /// for. The orders are the game's own uninstall jobs, as if painted with its job tool.
+    /// </summary>
+    internal static class Salvage
+    {
+        private class Want
+        {
+            public string Loose, Name;
+            public int Builds, OnHand, Ordered, Added, Seen, TooWorn;
+            public readonly List<CondOwner> From = new List<CondOwner>();
+        }
+
+        private static float Condition(CondOwner co)
+        {
+            double max = co.GetCondAmount("StatDamageMax");
+            if (!(max > 0.0)) return 1f;
+            return Mathf.Clamp01(1f - (float)(co.GetCondAmount("StatDamage") / max));
+        }
+
+        /// <summary>The uninstall action the game would use on this, if the crew member may do it.</summary>
+        private static Interaction Uninstall(CondOwner crew, CondOwner part)
+        {
+            List<string> actions = part.GetJobActions("Uninstall");
+            if (actions == null) return null;
+            foreach (string action in actions)
+            {
+                Interaction ia = DataHandler.GetInteraction(action);
+                if (ia != null && ia.Triggered(crew, part, false, true)) return ia;
+            }
+            return null;
+        }
+
+        internal static void Order(CondOwner crew, CondOwner build, float least)
+        {
+            Ship home = build != null ? build.ship : null;
+            WorkManager work = CrewSim.objInstance != null ? CrewSim.objInstance.workManager : null;
+            if (crew == null || home == null || work == null) return;
+
+            // What the ordered builds are waiting for, by the installed thing each will become.
+            Dictionary<string, Want> wants = new Dictionary<string, Want>();
+            Dictionary<string, Want> byLoose = new Dictionary<string, Want>();
+            List<CondOwner> mine = home.GetCOs(null, true, false, true);
+            if (mine != null)
+                foreach (CondOwner co in mine)
+                {
+                    if (co == null || !co.HasCond("IsPlaceholder")) continue;
+                    Placeholder ph = co.GetComponent<Placeholder>();
+                    if (ph == null || string.IsNullOrEmpty(ph.strInstalledCO) || string.IsNullOrEmpty(ph.strActionCO)) continue;
+                    bool fed = false;
+                    List<CondOwner> lot = co.GetLotCOs(false);
+                    if (lot != null)
+                        foreach (CondOwner part in lot)
+                            if (part != null && part.strCODef == ph.strActionCO) { fed = true; break; }
+                    if (fed) continue;                      // its part has been delivered already
+                    Want w;
+                    if (!wants.TryGetValue(ph.strInstalledCO, out w))
+                    {
+                        w = new Want { Loose = ph.strActionCO, Name = string.IsNullOrEmpty(co.strPlaceholderInstallFinish) ? ph.strInstalledCO : co.strPlaceholderInstallFinish };
+                        wants[ph.strInstalledCO] = w;
+                        byLoose[w.Loose] = w;
+                    }
+                    w.Builds++;
+                }
+            if (wants.Count == 0)
+            {
+                Racks.Say(crew, "Nothing ordered built on this ship is waiting for a part.", "Neutral");
+                return;
+            }
+
+            // The wrecks: whatever is docked that is not a station.
+            List<Ship> wrecks = new List<Ship>();
+            IReadOnlyList<Ship> docked = home.GetAllDockedShips();
+            if (docked != null)
+                for (int i = 0; i < docked.Count; i++)
+                {
+                    Ship s = docked[i];
+                    if (s == null || s == home || s.LoadState < Ship.Loaded.Edit) continue;
+                    if (s.objSS != null && s.objSS.bIsBO) continue;
+                    if (!wrecks.Contains(s)) wrecks.Add(s);
+                }
+
+            // Loose parts already on hand, here or lying about the wreck.
+            Count(mine, byLoose);
+            List<List<CondOwner>> theirs = new List<List<CondOwner>>();
+            foreach (Ship s in wrecks)
+            {
+                List<CondOwner> all = s.GetCOs(null, true, false, true);
+                if (all == null) continue;
+                theirs.Add(all);
+                Count(all, byLoose);
+            }
+
+            // Installed things of the kinds wanted, and uninstalls already ordered on them.
+            foreach (List<CondOwner> all in theirs)
+                foreach (CondOwner co in all)
+                {
+                    Want w;
+                    if (co == null || co.objCOParent != null || string.IsNullOrEmpty(co.strCODef) || !wants.TryGetValue(co.strCODef, out w)) continue;
+                    if (!co.HasCond("IsInstalled") || co.HasCond("IsPlaceholder")) continue;
+                    if (work.COIDHasTasks(co.strID))
+                    {
+                        if (Ordered(work, co)) w.Ordered++;
+                        continue;                           // already someone's job
+                    }
+                    w.Seen++;
+                    if (Condition(co) < least) { w.TooWorn++; continue; }
+                    w.From.Add(co);
+                }
+
+            int added = 0;
+            System.Text.StringBuilder said = new System.Text.StringBuilder();
+            foreach (Want w in wants.Values)
+            {
+                int need = w.Builds - w.OnHand - w.Ordered;
+                if (need > 0)
+                {
+                    w.From.Sort((a, b) => Condition(b).CompareTo(Condition(a)));
+                    foreach (CondOwner part in w.From)
+                    {
+                        if (need <= 0) break;
+                        Interaction ia = Uninstall(crew, part);
+                        if (ia == null) continue;
+                        Task2 task = new Task2();
+                        task.strDuty = ia.strDuty;
+                        task.strInteraction = ia.strName;
+                        task.strTargetCOID = part.strID;
+                        task.strName = "UninstallJob" + part.strID;     // the name the game's own job tool gives it
+                        if (!work.AddTask(task)) continue;
+                        w.Added++;
+                        added++;
+                        need--;
+                    }
+                }
+                if (said.Length > 0) said.Append("; ");
+                said.Append(w.Name).Append(": ").Append(w.Builds).Append(" to build");
+                if (w.OnHand > 0) said.Append(", ").Append(w.OnHand).Append(" loose on hand");
+                if (w.Ordered > 0) said.Append(", ").Append(w.Ordered).Append(" already being cut out");
+                if (w.Added > 0) said.Append(", ").Append(w.Added).Append(" ordered");
+                if (need > 0)
+                {
+                    said.Append(", ").Append(need).Append(" short");
+                    if (w.TooWorn > 0) said.Append(" (").Append(w.TooWorn).Append(" more below ").Append(Mathf.RoundToInt(least * 100f)).Append("%)");
+                    else if (w.Seen == 0) said.Append(" (none on the wreck)");
+                }
+            }
+            string head = wrecks.Count == 0 ? "No wreck is docked. " : added > 0 ? "Ordered " + added + " part" + (added == 1 ? "" : "s") + " cut out. " : "Nothing more to order. ";
+            Racks.Say(crew, head + said + ".", added > 0 ? "Neutral" : "Badish");
+        }
+
+        /// <summary>True if this thing's job is an uninstall (and not, say, a repair).</summary>
+        private static bool Ordered(WorkManager work, CondOwner co)
+        {
+            List<Task2> tasks = work.GetAllTasksForCOID(co.strID);
+            if (tasks == null) return false;
+            foreach (Task2 t in tasks)
+                if (t != null && t.strName != null && t.strName.StartsWith("UninstallJob", StringComparison.Ordinal)) return true;
+            return false;
+        }
+
+        private static void Count(List<CondOwner> all, Dictionary<string, Want> byLoose)
+        {
+            if (all == null) return;
+            foreach (CondOwner co in all)
+            {
+                Want w;
+                if (co == null || string.IsNullOrEmpty(co.strCODef) || !byLoose.TryGetValue(co.strCODef, out w)) continue;
+                if (co.coStackHead != null || co.HasCond("IsInstalled") || co.HasCond("IsLotItem")) continue;
+                w.OnHand += Math.Max(1, co.StackCount);
+            }
         }
     }
 }

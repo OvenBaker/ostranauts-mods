@@ -10,6 +10,7 @@
 - Crew no longer end up with pockets full of fetched items: with no room anywhere, they put them down.
 - New "Put Away" action on a kept-stocked container.
 - Restocking jobs and crew part-way through one now survive saving and loading. Before, the game dropped them on load.
+- **Salvage parts for your builds.** With a wreck docked, choose "Salvage Parts" on anything you have ordered built. Quartermaster counts what all your ordered builds still need, takes off the loose parts you already have, and orders the rest uninstalled from the wreck: the same kind of thing you are building, soundest first. Three choices: any condition, 75%+ or 90%+. The orders are ordinary uninstall jobs and can be cancelled the usual way. Stations are never touched.
 - **See inside without opening.** Point at a container and its contents are listed under its name beside the cursor: identical items counted together, what is inside a bag or kit shown one level down, "empty" when it is. A kept-stocked container also says which of its listed kinds it has run out of. Your selected crew member has to be able to see the container. Settings under Contents.
 
 - Works around a stock bug: parts inside a container could keep the game's "belongs to a job" mark, and repairs then ignored them. The mark is now cleared on everything inside containers standing on your ship.
