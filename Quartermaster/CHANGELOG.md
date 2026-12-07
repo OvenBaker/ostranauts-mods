@@ -10,3 +10,5 @@
 - Crew no longer end up with pockets full of fetched items: with no room anywhere, they put them down.
 - New "Put Away" action on a kept-stocked container.
 - Restocking jobs and crew part-way through one now survive saving and loading. Before, the game dropped them on load.
+
+- A part in a kept-stocked container that still carried the game's "belongs to a repair job" mark has it removed, so repairs can find it again.

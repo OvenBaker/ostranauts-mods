@@ -278,6 +278,26 @@ namespace Quartermaster
             return map.TryGetValue(NamesKey, out text) ? text : null;
         }
 
+        /// <summary>
+        /// A part that was handed to a repair keeps a mark saying it belongs to that job, and the
+        /// game's search for spare parts skips anything with the mark. One that has ended up back in
+        /// a rack is plainly spare again, so the mark is taken off.
+        /// </summary>
+        internal static void Unflag(CondOwner rack)
+        {
+            try
+            {
+                List<CondOwner> inside = rack.objContainer.GetCOs(true, null);
+                if (inside == null) return;
+                foreach (CondOwner c in inside)
+                    if (c != null && c.objCOParent == rack && c.HasCond("IsLotItem")) c.ZeroCondAmount("IsLotItem");
+            }
+            catch (Exception e)
+            {
+                Plugin.Once("Clearing a stale mark on a stored part failed", e);
+            }
+        }
+
         private static string Name(CondOwner co)
         {
             return string.IsNullOrEmpty(co.strNameFriendly) ? "The container" : co.strNameFriendly;
@@ -462,6 +482,7 @@ namespace Quartermaster
                     HashSet<string> types = Racks.Types(co);
                     Actions.Offer(co, types != null);
                     if (types == null) continue;
+                    Racks.Unflag(co);
                     foreach (string type in types)
                     {
                         List<CondOwner> racks;
