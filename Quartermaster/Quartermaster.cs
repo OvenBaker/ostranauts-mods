@@ -25,7 +25,7 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.2.2";
+        public const string Version = "0.2.3";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
@@ -1198,7 +1198,7 @@ namespace Quartermaster
         {
             public string Loose, Name;
             public int Builds, OnHand, Ordered, Added, Seen, TooWorn;
-            public float X, Y;      // where the builds are, summed then averaged
+            public readonly List<Vector2> Spots = new List<Vector2>();     // where the builds are
             public readonly List<CondOwner> From = new List<CondOwner>();
         }
 
@@ -1252,7 +1252,7 @@ namespace Quartermaster
                         byLoose[w.Loose] = w;
                     }
                     w.Builds++;
-                    if (co.tf != null) { w.X += co.tf.position.x; w.Y += co.tf.position.y; }
+                    if (co.tf != null) w.Spots.Add(co.tf.position);
                 }
             if (wants.Count == 0)
             {
@@ -1308,16 +1308,19 @@ namespace Quartermaster
                 int need = w.Builds - w.OnHand - w.Ordered;
                 if (need > 0)
                 {
-                    // Soundest and nearest: condition, less a share for how far the part is from
-                    // the builds, as a fraction of the furthest candidate.
-                    float cx = w.X / w.Builds, cy = w.Y / w.Builds, furthest = 0.001f, near = Plugin.SalvageNear.Value;
+                    // Soundest and nearest: condition, less a share for how far the part is to
+                    // walk from the builds, as a fraction of the furthest candidate.
+                    float furthest = 0.001f, near = Plugin.SalvageNear.Value;
+                    Dictionary<long, int> steps = near > 0f ? Walk(home, w.Spots) : null;
                     Dictionary<CondOwner, float> away = new Dictionary<CondOwner, float>();
                     foreach (CondOwner part in w.From)
                     {
-                        float d = part.tf != null ? Mathf.Sqrt((part.tf.position.x - cx) * (part.tf.position.x - cx) + (part.tf.position.y - cy) * (part.tf.position.y - cy)) : 0f;
+                        float d = steps != null && part.tf != null ? Steps(steps, part.tf.position) : 0f;
                         away[part] = d;
-                        if (d > furthest) furthest = d;
+                        if (d > furthest && d < float.MaxValue) furthest = d;
                     }
+                    foreach (CondOwner part in w.From.ToArray())
+                        if (away[part] == float.MaxValue) away[part] = furthest * 1.5f;     // no way found: last, but not ruled out
                     Dictionary<CondOwner, float> score = new Dictionary<CondOwner, float>();
                     foreach (CondOwner part in w.From) score[part] = (1f - near) * Condition(part) - near * away[part] / furthest;
                     w.From.Sort((a, b) => score[b].CompareTo(score[a]));
@@ -1351,7 +1354,58 @@ namespace Quartermaster
             }
             string head = wrecks.Count == 0 ? "No wreck is docked. " : added > 0 ? "Ordered " + added + " part" + (added == 1 ? "" : "s") + " cut out. " : "Nothing more to order. ";
             Racks.Say(crew, head + said + ".", added > 0 ? "Neutral" : "Badish");
-            Plugin.Log.LogInfo("Salvage Parts (" + Mathf.RoundToInt(least * 100f) + "%+), " + wrecks.Count + " docked: " + head + said + ".");
+            Plugin.Log.LogInfo("Salvage Parts (" + Mathf.RoundToInt(least * 100f) + "%+), " + wrecks.Count + " docked, flood reached " + reached + " tiles: " + head + said + ".");
+        }
+
+        private static long Key(int x, int y) { return ((long)x << 32) ^ (uint)y; }
+
+        private static readonly int[] StepX = { 1, -1, 0, 0 }, StepY = { 0, 0, 1, -1 };
+
+        /// <summary>
+        /// Walking distance, in tiles, from the builds to everywhere that can be reached on this
+        /// ship and the ones docked to it: a flood outward from the build spots over tiles that
+        /// can be crossed, doors included.
+        /// </summary>
+        private static Dictionary<long, int> Walk(Ship home, List<Vector2> from)
+        {
+            Dictionary<long, int> steps = new Dictionary<long, int>();
+            Queue<long> next = new Queue<long>();
+            foreach (Vector2 at in from)
+            {
+                long k = Key(Mathf.RoundToInt(at.x), Mathf.RoundToInt(at.y));
+                if (steps.ContainsKey(k)) continue;
+                steps[k] = 0;
+                next.Enqueue(k);
+            }
+            while (next.Count > 0 && steps.Count < 60000)
+            {
+                long k = next.Dequeue();
+                int x = (int)(k >> 32), y = (int)(uint)(k & 0xffffffffL), d = steps[k];
+                for (int i = 0; i < 4; i++)
+                {
+                    int nx = x + StepX[i], ny = y + StepY[i];
+                    long nk = Key(nx, ny);
+                    if (steps.ContainsKey(nk)) continue;
+                    Tile tile = home.GetTileAtWorldCoords1(nx, ny, true);
+                    if (tile == null || !(tile.bPassable || tile.IsPortal)) continue;
+                    steps[nk] = d + 1;
+                    next.Enqueue(nk);
+                }
+            }
+            reached = steps.Count;
+            return steps;
+        }
+
+        private static int reached;
+
+        /// <summary>Steps to a part: to its own tile, or to stand beside it. float.MaxValue if no way was found.</summary>
+        private static float Steps(Dictionary<long, int> steps, Vector3 at)
+        {
+            int x = Mathf.RoundToInt(at.x), y = Mathf.RoundToInt(at.y), best = int.MaxValue, d;
+            if (steps.TryGetValue(Key(x, y), out d)) best = d;
+            for (int i = 0; i < 4; i++)
+                if (steps.TryGetValue(Key(x + StepX[i], y + StepY[i]), out d) && d + 1 < best) best = d + 1;
+            return best == int.MaxValue ? float.MaxValue : best;
         }
 
         /// <summary>True if this thing's job is an uninstall (and not, say, a repair).</summary>
