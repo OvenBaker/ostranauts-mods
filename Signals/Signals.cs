@@ -27,16 +27,18 @@ namespace Signals
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.signals";
-        public const string Version = "0.7.1";
+        public const string Version = "0.7.2";
 
         internal static ManualLogSource Log;
-        internal static ConfigEntry<float> OutsideKpa;
+        internal static ConfigEntry<float> OutsideKpa, BoxScale;
 
         private void Awake()
         {
             Log = Logger;
             OutsideKpa = Config.Bind("Sources", "OutsidePressure", 5f,
                 new ConfigDescription("A door's \"pressure outside\" signal is on at or above this many kPa on its far side, and its \"vacuum outside\" signal is on below it.", new AcceptableValueRange<float>(0.1f, 100f)));
+            BoxScale = Config.Bind("Panels", "SignalBoxScale", 0.6f,
+                new ConfigDescription("Size of the Signal Box panel, as a share of the size the game draws it (which fills the screen). 1 = as the game has it.", new AcceptableValueRange<float>(0.3f, 1f)));
             // Each hook is applied on its own, so that one the game no longer has (after an update)
             // costs only that part of the mod and says which.
             Harmony harmony = new Harmony(Guid);
@@ -1989,6 +1991,7 @@ namespace Signals
         private Color _grey;
         private RectTransform _rows;
         private Sprite _on, _off;
+        private Vector3 _baseScale = Vector3.one;
         private readonly List<Image> _lamps = new List<Image>();
         private readonly List<Feed.Input> _lampFor = new List<Feed.Input>();
         private List<Feed.Input> _shown = new List<Feed.Input>();
@@ -2034,11 +2037,14 @@ namespace Signals
             float width = right - left, height = top - bottom;
             // The panel fills the view but for a strip on its left, part of which the PDA's buttons
             // use. The plate is a narrow card in what is left of that strip, hard against the panel.
-            float w = width * 0.172f, h = height * 0.78f, gap = width * 0.004f;
+            // Drawn smaller (the setting), the panel leaves room for a wider card.
+            bool room = Plugin.BoxScale.Value < 0.9f;
+            float w = width * (room ? 0.30f : 0.172f), h = height * (room ? 0.96f : 0.78f), gap = width * 0.004f;
             RectTransform plateRt = TuningPlate.NewRect("pnlInputs", root);
             plateRt.sizeDelta = new Vector2(w, h);
             plateRt.localPosition = new Vector3(left - gap - w * 0.5f, top - height * 0.02f - h * 0.5f, 0f);
             InputsPlate plate = plateRt.gameObject.AddComponent<InputsPlate>();
+            plate._baseScale = root.localScale;
             plate._labelSrc = lblSrc;
             plate._grey = new Color(0.38f, 0.36f, 0.33f, 1f);
             plate._on = gui.litLED != null ? gui.litLED : TuningPlate.LedSprite(new Color(0.30f, 0.92f, 0.16f), true);
@@ -2096,6 +2102,8 @@ namespace Signals
         public void Show(GUIBreaker gui)
         {
             _gui = gui;
+            // The game draws this panel to fill the screen. Bring it down to a practical size.
+            gui.transform.localScale = _baseScale * Plugin.BoxScale.Value;
             CondOwner box = gui.COSelf;
             _shown = Feed.Read(box);
             _lamps.Clear();

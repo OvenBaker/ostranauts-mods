@@ -1,6 +1,6 @@
 # Signals: design notes
 
-Why Signals exists, what it replaces and what it depends on. As of Signals 0.7.1 against Ostranauts 1.1.0.4. The stock behaviour it was built against is recorded in [how the stock game behaves](../AdAspera/docs/STOCK-1.1.0.4.md) under "Alarms and thermostats", and the hooks it relies on are in [what to check when the game updates](../AdAspera/docs/GAME-UPDATES.md).
+Why Signals exists, what it replaces and what it depends on. As of Signals 0.7.2 against Ostranauts 1.1.0.4. The stock behaviour it was built against is recorded in [how the stock game behaves](../AdAspera/docs/STOCK-1.1.0.4.md) under "Alarms and thermostats", and the hooks it relies on are in [what to check when the game updates](../AdAspera/docs/GAME-UPDATES.md).
 
 ## Aims
 

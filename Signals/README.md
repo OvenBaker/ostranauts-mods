@@ -1,6 +1,6 @@
 # Signals
 
-**Tunable alarms and thermostat, and a choice of what each device listens for, for Ostranauts.** Version 0.7.1, for game version 1.1.0.4.
+**Tunable alarms and thermostat, and a choice of what each device listens for, for Ostranauts.** Version 0.7.2, for game version 1.1.0.4.
 
 The stock O2, N2 and CO2 alarms and the thermostat have fixed trip points. Signals bolts a small control plate beside each panel so you can set them.
 
@@ -43,6 +43,8 @@ The game's SB-8011 Signal Box switches its outputs on and off from its inputs, c
 To have a box run a pump, add the pump to the box's outputs and set the pump's own switch to ON. The box then decides when it has power.
 
 Example, an airlock pump that only empties the chamber when it is safe to: wire the nav station (DOCKED) and the outer door (VACUUM OUT), set the knob to AND, and put the pump on the outputs.
+
+The game draws the Signal Box panel to fill the whole screen. Signals draws it at 60% of that, with the INPUTS plate on its left (`Panels > SignalBoxScale` in the config; 1 puts it back).
 
 If you remove the mod, the game clears these inputs out of your boxes by itself within about half an hour of play.
 
