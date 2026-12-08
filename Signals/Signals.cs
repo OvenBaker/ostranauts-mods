@@ -27,7 +27,7 @@ namespace Signals
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.signals";
-        public const string Version = "0.6.0";
+        public const string Version = "0.6.1";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<float> OutsideKpa;
@@ -1893,12 +1893,20 @@ namespace Signals
         private readonly List<Image> _lamps = new List<Image>();
         private List<Feed.Input> _shown = new List<Feed.Input>();
         private float _next;
-        private const float RowsTop = 0.86f, RowsBottom = 0.20f;
+        private const float RowsTop = 0.89f, RowsBottom = 0.12f;
 
         public static InputsPlate Build(GUIBreaker gui)
         {
             RectTransform root = gui.transform as RectTransform;
-            TMP_Text lblSrc = gui.sliderTxt;
+            // Lettering from one of the panel's printed captions, not its LCD readout.
+            TMP_Text lblSrc = null;
+            foreach (TMP_Text t in gui.GetComponentsInChildren<TMP_Text>(true))
+            {
+                if (t == null || t.text == null) continue;
+                string caption = t.text.Trim().ToUpperInvariant();
+                if (caption == "OVERRIDE" || (lblSrc == null && (caption == "OUTPUT RAIL" || caption == "DELAY"))) lblSrc = t;
+            }
+            if (lblSrc == null) lblSrc = gui.sliderTxt;
             if (root == null || lblSrc == null)
             {
                 Plugin.Log.LogWarning("Signal box panel art not found; the game's layout may have changed.");
@@ -1924,26 +1932,33 @@ namespace Signals
             Vector3 lo = root.InverseTransformPoint(c[0]), hi = root.InverseTransformPoint(c[2]);
             float left = Mathf.Min(lo.x, hi.x), right = Mathf.Max(lo.x, hi.x), bottom = Mathf.Min(lo.y, hi.y), top = Mathf.Max(lo.y, hi.y);
             float width = right - left, height = top - bottom;
-            // To the left of the panel, level with its bottom edge.
-            float h = height * 0.8f, w = Mathf.Min(width * 0.9f, h * 1.15f), gap = width * 0.05f;
+            // The panel fills the view but for a strip on its left, part of which the PDA's buttons
+            // use. The plate is a narrow card in what is left of that strip, hard against the panel.
+            float w = width * 0.172f, h = height * 0.78f, gap = width * 0.004f;
             RectTransform plateRt = TuningPlate.NewRect("pnlInputs", root);
             plateRt.sizeDelta = new Vector2(w, h);
-            plateRt.localPosition = new Vector3(left - gap - w * 0.5f, bottom + h * 0.5f, 0f);
+            plateRt.localPosition = new Vector3(left - gap - w * 0.5f, top - height * 0.02f - h * 0.5f, 0f);
             InputsPlate plate = plateRt.gameObject.AddComponent<InputsPlate>();
             plate._labelSrc = lblSrc;
-            plate._grey = lblSrc.color;
+            plate._grey = new Color(0.38f, 0.36f, 0.33f, 1f);
             plate._on = gui.litLED != null ? gui.litLED : TuningPlate.LedSprite(new Color(0.30f, 0.92f, 0.16f), true);
             plate._off = gui.unlitLED != null ? gui.unlitLED : TuningPlate.LedSprite(new Color(0.30f, 0.92f, 0.16f), false);
 
-            Image bg = TuningPlate.AddImage(TuningPlate.Fill(TuningPlate.NewRect("bgImage", plateRt), 0f, 0f, 1f, 1f), bgSrc.sprite, bgSrc.color);
-            bg.type = bgSrc.type;
-            bg.material = bgSrc.material;
-            bg.raycastTarget = true;
+            // A plain card in the panel's own cream, with a dark edge. (The panel's backing picture
+            // is its whole printed face, so it cannot be borrowed the way the alarm's can.)
+            Image edge = TuningPlate.AddImage(TuningPlate.Fill(TuningPlate.NewRect("edge", plateRt), 0f, 0f, 1f, 1f), null, new Color(0.10f, 0.10f, 0.10f, 1f));
+            edge.raycastTarget = true;
+            RectTransform face = TuningPlate.Fill(TuningPlate.NewRect("face", plateRt), 0f, 0f, 1f, 1f);
+            face.offsetMin = new Vector2(3f, 3f);
+            face.offsetMax = new Vector2(-3f, -3f);
+            TuningPlate.AddImage(face, null, new Color(0.953f, 0.906f, 0.812f, 1f));
+            // An orange band across the top, as on the panel.
+            TuningPlate.AddImage(TuningPlate.Fill(TuningPlate.NewRect("band", face), 0f, 0.905f, 1f, 1f), null, new Color(1f, 0.52f, 0.02f, 1f));
 
-            plate.Label(plateRt, "lblInputs", "INPUTS", 0.08f, 0.88f, 0.60f, 0.97f, TextAlignmentOptions.Left, 14f, plate._grey);
+            plate.Label(plateRt, "lblInputs", "INPUTS", 0.08f, 0.915f, 0.92f, 0.985f, TextAlignmentOptions.Left, 16f, Color.white);
             plate._rows = TuningPlate.Fill(TuningPlate.NewRect("rows", plateRt), 0f, 0f, 1f, 1f);
 
-            RectTransform add = TuningPlate.Fill(TuningPlate.NewRect("btnWire", plateRt), 0.10f, 0.05f, 0.90f, 0.16f);
+            RectTransform add = TuningPlate.Fill(TuningPlate.NewRect("btnWire", plateRt), 0.08f, 0.03f, 0.92f, 0.10f);
             Image ai = TuningPlate.AddImage(add, TuningPlate.WellSprite(), Color.white);
             ai.type = Image.Type.Sliced;
             ai.raycastTarget = true;
@@ -1989,29 +2004,30 @@ namespace Signals
             float step = (RowsTop - RowsBottom) / Feed.Most;
             for (int i = 0; i < _shown.Count && i < Feed.Most; i++)
             {
-                float y1 = RowsTop - step * i, y0 = y1 - step, pad = step * 0.12f;
+                // Two lines to a row: lamp and name above, the picked signal and the eject mark below.
+                float y1 = RowsTop - step * i, y0 = y1 - step, mid = (y0 + y1) * 0.5f, pad = step * 0.07f;
                 string source = _shown[i].Source;
                 CondOwner src = box != null && box.ship != null ? box.ship.GetCOByID(source) : null;
                 string name = src != null ? (string.IsNullOrEmpty(src.strNameShort) ? src.strNameFriendly : src.strNameShort) : "?";
-                RectTransform lamp = TuningPlate.Fill(TuningPlate.NewRect("lamp" + i, _rows), 0.04f, y0 + pad, 0.14f, y1 - pad);
+                RectTransform lamp = TuningPlate.Fill(TuningPlate.NewRect("lamp" + i, _rows), 0.05f, mid + pad * 0.5f, 0.19f, y1 - pad);
                 Image li = TuningPlate.AddImage(lamp, _off, Color.white);
                 li.preserveAspect = true;
                 _lamps.Add(li);
-                Label(_rows, "name" + i, (name ?? "?").ToUpperInvariant(), 0.16f, y0 + pad, 0.50f, y1 - pad, TextAlignmentOptions.Left, 11f, _grey);
+                Label(_rows, "name" + i, (name ?? "?").ToUpperInvariant(), 0.22f, mid + pad * 0.5f, 0.95f, y1 - pad, TextAlignmentOptions.Left, 13f, _grey);
                 // The picked signal: click to move on to the next.
-                RectTransform pick = TuningPlate.Fill(TuningPlate.NewRect("pick" + i, _rows), 0.51f, y0 + pad, 0.86f, y1 - pad);
+                RectTransform pick = TuningPlate.Fill(TuningPlate.NewRect("pick" + i, _rows), 0.22f, y0 + pad, 0.78f, mid - pad * 0.5f);
                 Image pi = TuningPlate.AddImage(pick, TuningPlate.WellSprite(), Color.white);
                 pi.type = Image.Type.Sliced;
                 pi.raycastTarget = true;
                 pick.gameObject.AddComponent<ClickTarget>().OnClick = delegate { Feed.Cycle(_gui.COSelf, source); TuningPlate.Click(); Show(_gui); };
-                Label(pick, "lbl", Sig.Label(_shown[i].Signal), 0.06f, 0.1f, 0.94f, 0.9f, TextAlignmentOptions.Center, 11f, Color.white);
+                Label(pick, "lbl", Sig.Label(_shown[i].Signal), 0.06f, 0.1f, 0.94f, 0.9f, TextAlignmentOptions.Center, 12f, Color.white);
                 // Eject.
-                RectTransform eject = TuningPlate.Fill(TuningPlate.NewRect("eject" + i, _rows), 0.88f, y0 + pad, 0.97f, y1 - pad);
+                RectTransform eject = TuningPlate.Fill(TuningPlate.NewRect("eject" + i, _rows), 0.81f, y0 + pad, 0.95f, mid - pad * 0.5f);
                 Image ei = TuningPlate.AddImage(eject, TuningPlate.WellSprite(), Color.white);
                 ei.type = Image.Type.Sliced;
                 ei.raycastTarget = true;
                 eject.gameObject.AddComponent<ClickTarget>().OnClick = delegate { Feed.Remove(_gui.COSelf, source); TuningPlate.Click(); Show(_gui); };
-                Label(eject, "lbl", "X", 0.1f, 0.1f, 0.9f, 0.9f, TextAlignmentOptions.Center, 11f, _grey);
+                Label(eject, "lbl", "X", 0.1f, 0.1f, 0.9f, 0.9f, TextAlignmentOptions.Center, 12f, Color.white);
             }
             _next = 0f;
         }

@@ -2,7 +2,7 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
-## 0.6.0
+## 0.6.1
 
 - **Sources into the Signal Box.** The game's SB-8011 Signal Box gets an INPUTS plate: wire in up to six alarms, thermostats, nav stations or doors, pick what each one says, and the box's own OR / AND / NOR / NAND knob combines them to switch its outputs. Its delay slider applies as usual. Build a staged airlock, a heater that only runs while docked, or whatever else you can think of.
 
