@@ -67,8 +67,8 @@ namespace AdAspera
 
         internal static ConfigEntry<bool> EquipmentEnabled, AntennasEnabled;
         internal static ConfigEntry<float> EquipmentShare, EquipmentLargest, IdleDraw, AntennaStandby, AntennaMargin, AntennaIndoor, RadiatorArea;
-        internal static ConfigEntry<bool> LogEnabled, SunMarkers;
-        internal static ConfigEntry<float> SunIconX, SunIconY;
+        internal static ConfigEntry<bool> LogEnabled, SunMarkers, BounceEnabled;
+        internal static ConfigEntry<float> SunIconX, SunIconY, BounceStrength, BounceLamps, BounceReach;
         internal static ConfigEntry<float> LogInterval;
         internal static ConfigEntry<KeyCode> TuneKey;
         internal static Plugin Instance;
@@ -183,6 +183,14 @@ namespace AdAspera
                 "Where the sun indicator sits across the screen, 0 = left edge, 1 = right edge.");
             SunIconY = Num("Display", "SunIconY", 0.12f, 0f, 1f,
                 "Where the sun indicator sits down the screen, 0 = top edge, 1 = bottom edge.");
+            BounceEnabled = Flag("Bounce", "Enabled", false,
+                "EXPERIMENTAL. Where sunlight comes in through a gap in a hull and lands on a wall, the lit spot softly lights the compartment around it, in the colour of the surface it landed on. Uses the game's own lamps. Needs Sun MatchLight on. Off by default: try it and watch the frame rate.");
+            BounceStrength = Num("Bounce", "Strength", 0.5f, 0f, 3f,
+                "How bright the reflected light is, as a share of the sun's own light, before the surface's colour is applied. A dark hull reflects little whatever this is set to.");
+            BounceLamps = Num("Bounce", "MostLamps", 12f, 0f, 48f,
+                "The most reflected-light lamps in the scene at once. The widest beams get them first. Lower = cheaper.");
+            BounceReach = Num("Bounce", "Reach", 7f, 3f, 16f,
+                "How far the reflected light reaches from where the beam lands, in tiles, for a narrow beam. Wider beams reach a little further. Bigger = more of the screen to draw.");
             LogEnabled = Flag("Debug", "Log", false,
                 "Measure only: every few seconds write what each device on your ship drew, room and battery temperatures, sun, heaters and coolers to BepInEx\\AdAsperaLog.jsonl. Changes nothing in the game.");
             LogInterval = Num("Debug", "LogInterval", 5f, 1f, 60f,
@@ -204,6 +212,7 @@ namespace AdAspera
             DontDestroyOnLoad(host);
             host.AddComponent<Tuner>();
             host.AddComponent<SunView>();
+            host.AddComponent<Bounce>();
             Config.Save();
             // Each hook is applied on its own, so that one the game no longer has (after an update)
             // costs only that part of the mod and says which.
@@ -1162,6 +1171,7 @@ namespace AdAspera
 
             RoomThermal.ShipGeo geo;
             bool haveGeo = RoomThermal.Ships.TryGetValue(ship, out geo);
+            B.Append(",\"fps\":").Append(N(Time.unscaledDeltaTime > 0.0001f ? 1.0 / Time.unscaledDeltaTime : 0.0)).Append(",\"bounce\":{\"lamps\":").Append(Bounce.Lamps).Append(",\"rays\":").Append(Bounce.Rays).Append(",\"ms\":").Append(N(Bounce.SurveyMs)).Append('}');
             // Memory, in megabytes: what the game's own code holds, the heap set aside for it, and everything Unity has reserved.
             B.Append(",\"mem\":{\"used\":").Append(N(UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong() / 1048576.0))
                 .Append(",\"heap\":").Append(N(UnityEngine.Profiling.Profiler.GetMonoHeapSizeLong() / 1048576.0))
@@ -2160,6 +2170,7 @@ namespace AdAspera
                 foreach (Ship s in loaded)
                     if (Counts(s))
                         unchecked { key = key * 31 + (s.aTiles != null ? s.aTiles.Count : 0) * 7 + Mathf.RoundToInt(s.vShipPos.x) * 13 + Mathf.RoundToInt(s.vShipPos.y) * 17 + (s.aRooms != null ? s.aRooms.Count : 0); }
+            unchecked { key = key * 31 + (CrewSim.blocks != null ? CrewSim.blocks.Count : 0); }     // a wall taken out or put in
             double angle = Math.Atan2(wy, wx);
             double moved = Math.Abs(Math.Atan2(Math.Sin(angle - surveyAngle), Math.Cos(angle - surveyAngle)));
             if (key == surveyKey && surveyAngle < 100.0 && moved < 2.0 * Math.PI / 180.0) return;
@@ -2413,6 +2424,382 @@ namespace AdAspera
     }
 
     /// <summary>
+    /// EXPERIMENTAL. Reflected sunlight inside a hull. Where a sunbeam comes in through a gap,
+    /// crosses floor and lands on a wall, a soft lamp is placed at that spot so the compartment
+    /// round it is lit by the reflection, in the colour of what the beam landed on. The lamps are
+    /// the game's own, raised and flattened so they give an even wash, with a feathered edge.
+    /// The game clips them by walls itself. Only redone when the sun moves round or a hull changes.
+    /// </summary>
+    internal class Bounce : MonoBehaviour
+    {
+        private class Spot
+        {
+            public Ship Ship;
+            public double X, Y, R, G, B;
+            public float Z;
+            public int Rays;
+        }
+
+        private class Lamp
+        {
+            public Visibility Vis;
+            public Transform Holder;
+        }
+
+        private static readonly System.Reflection.FieldInfo HeightField = AccessTools.Field(typeof(Visibility), "fLightZ");
+        private static readonly System.Reflection.FieldInfo FalloffField = AccessTools.Field(typeof(Visibility), "nLightFalloff");
+        private static readonly System.Reflection.FieldInfo RendererField = AccessTools.Field(typeof(Visibility), "mr");
+
+        private readonly List<Spot> spots = new List<Spot>();
+        private readonly List<Lamp> lamps = new List<Lamp>();
+        private readonly Dictionary<int, Color> shades = new Dictionary<int, Color>();
+        private Texture2D feather;
+        private float surveyed = -10f;
+        private int surveyKey;
+        private double surveyAngle = 1000.0;
+        private float lastStrength = -1f, lastReach = -1f, lastMost = -1f;
+
+        internal static int Lamps, Rays;
+        internal static double SurveyMs;
+
+        private void LateUpdate()
+        {
+            try
+            {
+                bool on = Plugin.SunEnabled.Value && Plugin.SunLight.Value && Plugin.BounceEnabled.Value;
+                CondOwner crew = on ? CrewSim.GetSelectedCrew() : null;
+                Ship ship = crew != null ? crew.ship : null;
+                if (ship == null) { Drop(0); surveyKey = 0; return; }
+                if (Time.unscaledTime - surveyed < 1f && Time.unscaledTime >= surveyed) return;
+                surveyed = Time.unscaledTime;
+
+                double wx, wy, au, height;
+                string shade, body;
+                bool lit = Sun.Direction(ship, out wx, out wy, out au, out shade) && shade == null && !Sun.Grounded(ship, out height, out body);
+                if (!lit) { Drop(0); surveyKey = 0; return; }
+
+                int key = 17;
+                IEnumerable<Ship> loaded = CrewSim.GetAllLoadedShips();
+                if (loaded == null) { Drop(0); return; }
+                foreach (Ship s in loaded)
+                    if (Counts(s))
+                        unchecked { key = key * 31 + s.aTiles.Count * 7 + Mathf.RoundToInt(s.vShipPos.x) * 13 + Mathf.RoundToInt(s.vShipPos.y) * 17 + (s.aRooms != null ? s.aRooms.Count : 0); }
+                unchecked { key = key * 31 + (CrewSim.blocks != null ? CrewSim.blocks.Count : 0); }     // a door opening or closing changes what stops light
+                double angle = Math.Atan2(wy, wx);
+                double moved = Math.Abs(Math.Atan2(Math.Sin(angle - surveyAngle), Math.Cos(angle - surveyAngle)));
+                bool tuned = lastStrength != Plugin.BounceStrength.Value || lastReach != Plugin.BounceReach.Value || lastMost != Plugin.BounceLamps.Value;
+                if (key == surveyKey && surveyAngle < 100.0 && moved < 2.0 * Math.PI / 180.0 && !tuned && Alive()) return;
+                surveyKey = key;
+                surveyAngle = angle;
+                lastStrength = Plugin.BounceStrength.Value; lastReach = Plugin.BounceReach.Value; lastMost = Plugin.BounceLamps.Value;
+
+                System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+                spots.Clear();
+                Rays = 0;
+                Blocks();
+                foreach (Ship s in loaded)
+                    if (Counts(s)) Walk(s, wx, wy);
+                spots.Sort((a, b) => b.Rays.CompareTo(a.Rays));
+                Place();
+                SurveyMs = watch.Elapsed.TotalMilliseconds;
+            }
+            catch (Exception e)
+            {
+                Report.Once("Reflected sunlight failed", e);
+            }
+        }
+
+        private static bool Counts(Ship s)
+        {
+            return s != null && s.aTiles != null && s.gameObject != null && s.LoadState >= Ship.Loaded.Edit && (s.objSS == null || !s.objSS.bIsBO);
+        }
+
+        /// <summary>False if a lamp has gone with its ship, so the lot is laid out again.</summary>
+        private bool Alive()
+        {
+            for (int i = 0; i < lamps.Count; i++)
+                if (lamps[i].Vis == null || lamps[i].Holder == null) return false;
+            return true;
+        }
+
+        // What stops light, taken from the game's own list: the same blocks its lamps are clipped by.
+        // Glass is left out, as the game leaves it out, and an open door has no block at all.
+        private readonly Dictionary<long, List<Block>> solid = new Dictionary<long, List<Block>>();
+        private readonly Stack<List<Block>> spare = new Stack<List<Block>>();
+        private readonly HashSet<long> glass = new HashSet<long>();
+
+        private static long Cell(int x, int y) { return ((long)x << 32) ^ (uint)y; }
+
+        private void Blocks()
+        {
+            foreach (List<Block> list in solid.Values) { list.Clear(); spare.Push(list); }
+            solid.Clear();
+            glass.Clear();
+            if (CrewSim.blocks == null) return;
+            foreach (Block block in CrewSim.blocks)
+            {
+                if (block == null) continue;
+                if (block.bIsGlass)
+                {
+                    glass.Add(Cell(Mathf.FloorToInt(block.x), Mathf.FloorToInt(block.y)));
+                    continue;
+                }
+                int x0 = Mathf.FloorToInt(block.x - block.rx), x1 = Mathf.FloorToInt(block.x + block.rx);
+                int y0 = Mathf.FloorToInt(block.y - block.ry), y1 = Mathf.FloorToInt(block.y + block.ry);
+                if (x1 - x0 > 8 || y1 - y0 > 8) continue;              // nothing that size is a wall or a door
+                for (int x = x0; x <= x1; x++)
+                    for (int y = y0; y <= y1; y++)
+                    {
+                        long key = Cell(x, y);
+                        List<Block> list;
+                        if (!solid.TryGetValue(key, out list))
+                        {
+                            list = spare.Count > 0 ? spare.Pop() : new List<Block>(2);
+                            solid[key] = list;
+                        }
+                        list.Add(block);
+                    }
+            }
+        }
+
+        private bool Stops(double x, double y)
+        {
+            List<Block> list;
+            if (!solid.TryGetValue(Cell((int)Math.Floor(x), (int)Math.Floor(y)), out list)) return false;
+            for (int i = 0; i < list.Count; i++)
+            {
+                Block b = list[i];
+                if (Math.Abs(x - b.x) <= b.rx && Math.Abs(y - b.y) <= b.ry) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Sends parallel rays across the ship from the sun's side and notes where one crosses floor
+        /// and then meets something solid. Windows and open doors let the light through.
+        /// </summary>
+        private void Walk(Ship ship, double wx, double wy)
+        {
+            float minX = ship.vShipPos.x - 0.5f, maxX = ship.vShipPos.x + ship.nCols - 0.5f;
+            float maxY = ship.vShipPos.y + 0.5f, minY = ship.vShipPos.y - ship.nRows + 0.5f;
+            double cx = (minX + maxX) * 0.5, cy = (minY + maxY) * 0.5;
+            double reach = 0.5 * Math.Sqrt((maxX - minX) * (maxX - minX) + (maxY - minY) * (maxY - minY)) + 1.0;
+            double dx = -wx, dy = -wy;              // the way the light travels
+            double px = -dy, py = dx;               // across the beam
+            const double across = 0.5, along = 0.25;
+            for (double k = -reach; k <= reach; k += across)
+            {
+                double x = cx + px * k - dx * reach, y = cy + py * k - dy * reach;
+                Tile last = null, floor = null;
+                bool lastOutside = true;
+                int crossed = 0;
+                Rays++;
+                for (double t = 0.0; t <= 2.0 * reach; t += along, x += dx * along, y += dy * along)
+                {
+                    if (x < minX || x > maxX || y < minY || y > maxY) { if (crossed > 0) break; continue; }
+                    if (Stops(x, y))
+                    {
+                        // Solid. If the ray reached it across floor, that is a beam landing inside the hull.
+                        if (crossed > 0 && floor != null && floor.tf != null && Own(ship, floor))
+                        {
+                            Tile hit = ship.GetTileAtWorldCoords1((float)x, (float)y, true);
+                            Land(ship, floor, hit != null && hit.coProps != null ? hit : floor);
+                        }
+                        break;
+                    }
+                    Tile tile = ship.GetTileAtWorldCoords1((float)x, (float)y, true);
+                    if (tile == last && !lastOutside) continue;
+                    last = tile;
+                    if (tile == null || !tile.IsShipTileOrSub)
+                    {
+                        lastOutside = true;
+                        crossed = 0;                // out the far side of an open deck: nothing to land on
+                        floor = null;
+                        continue;
+                    }
+                    lastOutside = false;
+                    if (tile.IsPortal) continue;                     // a door with nothing stopping light is open: the light carries on
+                    if (tile.IsWall)
+                    {
+                        // A wall with no block of its own still stops light unless it is glass.
+                        if (glass.Contains(Cell((int)Math.Floor(x), (int)Math.Floor(y)))) continue;
+                        if (crossed > 0 && floor != null && floor.tf != null && Own(ship, floor)) Land(ship, floor, tile);
+                        break;
+                    }
+                    crossed++;
+                    floor = tile;
+                }
+            }
+        }
+
+        private static bool Own(Ship ship, Tile tile)
+        {
+            Vector3 at = tile.tf.position;
+            return ship.GetTileAtWorldCoords1(at.x, at.y, false) == tile;
+        }
+
+        private void Land(Ship ship, Tile floor, Tile wall)
+        {
+            Vector3 at = floor.tf.position;
+            Color surface = Shade(wall);
+            Color deck = Shade(floor);
+            double r = (surface.r * 2.0 + deck.r) / 3.0, g = (surface.g * 2.0 + deck.g) / 3.0, b = (surface.b * 2.0 + deck.b) / 3.0;
+            for (int i = 0; i < spots.Count; i++)
+            {
+                Spot s = spots[i];
+                if (s.Ship != ship) continue;
+                double sx = s.X / s.Rays - at.x, sy = s.Y / s.Rays - at.y;
+                if (sx * sx + sy * sy > 3.5 * 3.5) continue;
+                s.X += at.x; s.Y += at.y; s.R += r; s.G += g; s.B += b; s.Rays++;
+                return;
+            }
+            spots.Add(new Spot { Ship = ship, X = at.x, Y = at.y, Z = at.z, R = r, G = g, B = b, Rays = 1 });
+        }
+
+        /// <summary>The average colour of a tile's own picture: what it would reflect. Grey if it cannot be read.</summary>
+        private Color Shade(Tile tile)
+        {
+            Color fallback = new Color(0.4f, 0.4f, 0.4f, 1f);
+            try
+            {
+                CondOwner co = tile != null ? tile.coProps : null;
+                Item item = co != null ? co.Item : null;
+                Renderer rend = item != null ? item.rend : null;
+                Material mat = rend != null ? rend.sharedMaterial : null;
+                Texture tex = mat != null && mat.HasProperty("_MainTex") ? mat.GetTexture("_MainTex") : null;
+                if (tex == null) return fallback;
+                int id = tex.GetInstanceID();
+                Color known;
+                if (shades.TryGetValue(id, out known)) return known;
+                // Shrink the picture to a few pixels on the graphics card and read those back: works whether or not the game kept a readable copy.
+                RenderTexture small = RenderTexture.GetTemporary(8, 8, 0, RenderTextureFormat.ARGB32);
+                RenderTexture before = RenderTexture.active;
+                Graphics.Blit(tex, small);
+                RenderTexture.active = small;
+                Texture2D read = new Texture2D(8, 8, TextureFormat.RGBA32, false);
+                read.ReadPixels(new Rect(0, 0, 8, 8), 0, 0);
+                read.Apply();
+                RenderTexture.active = before;
+                RenderTexture.ReleaseTemporary(small);
+                Color[] px = read.GetPixels();
+                UnityEngine.Object.Destroy(read);
+                float r = 0f, g = 0f, b = 0f, a = 0f;
+                for (int i = 0; i < px.Length; i++) { r += px[i].r * px[i].a; g += px[i].g * px[i].a; b += px[i].b * px[i].a; a += px[i].a; }
+                known = a > 0.01f ? new Color(r / a, g / a, b / a, 1f) : fallback;
+                shades[id] = known;
+                return known;
+            }
+            catch (Exception)
+            {
+                return fallback;
+            }
+        }
+
+        private void Place()
+        {
+            // One ray alone is as likely a slip past a wall's corner as a real gap, so it takes two.
+            spots.RemoveAll(sp => sp.Rays < 2);
+            int want = Math.Min(spots.Count, Mathf.RoundToInt(Plugin.BounceLamps.Value));
+            Color sun = SunLightPatch.Colour;
+            float strength = Plugin.BounceStrength.Value;
+            int made = 0;
+            for (int i = 0; i < want; i++)
+            {
+                Spot s = spots[i];
+                if (s.Ship == null || s.Ship.gameObject == null) continue;
+                float width = Mathf.Clamp01(s.Rays / 6f);                    // rays are half a tile apart: a beam three tiles wide is "full"
+                Color c = new Color(
+                    sun.r * (float)(s.R / s.Rays) * strength * width,
+                    sun.g * (float)(s.G / s.Rays) * strength * width,
+                    sun.b * (float)(s.B / s.Rays) * strength * width, 1f);
+                if (c.r + c.g + c.b < 0.01f) continue;
+                Lamp lamp = made < lamps.Count ? lamps[made] : null;
+                if (lamp != null && (lamp.Vis == null || lamp.Holder == null)) { Scrap(lamp); lamp = null; }
+                if (lamp == null)
+                {
+                    lamp = Make(s.Ship);
+                    if (lamp == null) break;
+                    if (made < lamps.Count) lamps[made] = lamp; else lamps.Add(lamp);
+                }
+                if (lamp.Holder.parent != s.Ship.gameObject.transform) lamp.Holder.SetParent(s.Ship.gameObject.transform);
+                lamp.Holder.position = new Vector3((float)(s.X / s.Rays), (float)(s.Y / s.Rays), s.Z);
+                lamp.Vis.LightColor = c;
+                lamp.Vis.Radius = Mathf.Min(16f, Plugin.BounceReach.Value + Mathf.Min(8, s.Rays) * 0.4f);
+                lamp.Vis.bRedraw = true;
+                if (lamp.Vis.GO != null && !lamp.Vis.GO.activeSelf) lamp.Vis.GO.SetActive(true);
+                made++;
+            }
+            Drop(made);
+            Lamps = made;
+        }
+
+        private Lamp Make(Ship ship)
+        {
+            if (Visibility.visTemplate == null) return null;
+            if (feather == null) feather = Feather();
+            Transform holder = new GameObject("AdAsperaBounce").transform;
+            holder.SetParent(ship.gameObject.transform);
+            Visibility vis = UnityEngine.Object.Instantiate(Visibility.visTemplate);
+            vis.GO.name = "AdAsperaBounce";
+            vis.Parent = holder;
+            vis.tfParent = holder;
+            vis.transform.localPosition = Vector3.zero;
+            vis.ptOffset = default(Vector2);
+            // High and flat: an even wash and not a hot spot. See the stock notes on the light shader.
+            if (HeightField != null) HeightField.SetValue(vis, 1f);
+            if (FalloffField != null) FalloffField.SetValue(vis, 1);
+            MeshRenderer mr = RendererField != null ? RendererField.GetValue(vis) as MeshRenderer : null;
+            if (mr != null) mr.material.SetTexture("_CookieTex", feather);
+            CrewSim.aLights.Add(vis);
+            vis.GO.SetActive(true);
+            return new Lamp { Vis = vis, Holder = holder };
+        }
+
+        /// <summary>Switches off and removes every lamp from this one on.</summary>
+        private void Drop(int keep)
+        {
+            for (int i = lamps.Count - 1; i >= keep; i--)
+            {
+                Scrap(lamps[i]);
+                lamps.RemoveAt(i);
+            }
+            if (keep == 0) Lamps = 0;
+        }
+
+        private static void Scrap(Lamp lamp)
+        {
+            try
+            {
+                if (lamp.Vis != null)
+                {
+                    CrewSim.aLights.Remove(lamp.Vis);
+                    UnityEngine.Object.Destroy(lamp.Vis.gameObject);
+                }
+                if (lamp.Holder != null) UnityEngine.Object.Destroy(lamp.Holder.gameObject);
+            }
+            catch (Exception) { }
+        }
+
+        /// <summary>A round patch that fades to nothing at its rim, so the lamp has no hard edge.</summary>
+        private static Texture2D Feather()
+        {
+            const int n = 64;
+            Texture2D tex = new Texture2D(n, n, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float dx = x + 0.5f - n * 0.5f, dy = y + 0.5f - n * 0.5f;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy) / (n * 0.5f);
+                    float a = Mathf.Clamp01(1f - r);
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, a * a * (3f - 2f * a)));
+                }
+            tex.Apply();
+            return tex;
+        }
+    }
+
+    /// <summary>
     /// The game lights ships with a sun that always sits up and to the left of the ship's heading.
     /// This turns that light to where the sun really is on the deck plan, and puts it out when a
     /// planet or moon is in the way. The lights themselves are the game's own.
@@ -2423,6 +2810,8 @@ namespace AdAspera
         private const float StockBearing = 135f;        // the game's sun lights sit at (-250, 250)
         private static float lastAngle = 1000f;
         private static bool lastDark, wasOn, shaded;
+        internal static Color Colour = new Color(1f, 0.95f, 0.85f, 1f);
+        private static int lastBlocking = -1;
         private static float shadeChecked = -10f;
         private static Ship shadeShip;
 
@@ -2431,6 +2820,11 @@ namespace AdAspera
             try
             {
                 if (___aLightsSuns == null || CrewSim.goSun == null) return;
+                foreach (Visibility first in ___aLightsSuns)
+                {
+                    if (first != null) Colour = first.LightColor;       // what the bounce lamps reflect
+                    break;
+                }
                 bool on = Plugin.SunEnabled.Value && Plugin.SunLight.Value;
                 if (!on)
                 {
@@ -2456,7 +2850,12 @@ namespace AdAspera
                 CrewSim.goSun.transform.rotation = Quaternion.AngleAxis(angle, Vector3.forward);
                 bool dark = shaded;
                 bool turned = Mathf.Abs(Mathf.DeltaAngle(angle, lastAngle)) > 0.2f;
-                bool changed = turned || dark != lastDark;
+                // The game only redraws lamps within a few tiles of a wall, door or window that changes. The sun
+                // is hundreds of tiles off, so its beam would keep its old shape until the ship next turned.
+                int blocking = CrewSim.blocks != null ? CrewSim.blocks.Count : 0;
+                bool opened = blocking != lastBlocking;
+                lastBlocking = blocking;
+                bool changed = turned || dark != lastDark || opened;
                 if (changed)
                 {
                     lastAngle = angle;
