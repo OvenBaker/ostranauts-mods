@@ -13,7 +13,9 @@ A note on settings: when a version changes a standard value, a config file you a
   - in space, a ray shows which way the light travels across the deck plan, with the strength in W/m²;
   - a ring round the sun means a planet or moon is in the way, and names it;
   - landed, a ground line is drawn under the sun and the ray is drawn at the sun's height above the horizon, since the light then falls on the upper hull. Night shows the ring.
+- **Sunlight follows changes to the hull straight away.** Take out a wall, or open a door or airlock, and the sun's light through the gap is redrawn at once. In the stock game the sun's light kept its old shape until the ship next turned, because only lamps within a few tiles of the change are redrawn.
 - These are markers only. Nothing about the heat itself has changed.
+- **Experimental, off by default: reflected sunlight.** Where a sunbeam comes in through a gap in a hull, crosses floor and lands on a wall, the compartment round that spot is softly lit by the reflection, in the colour of the surface it landed on. A dark hull reflects little. Switch it on with `Enabled` under Bounce in F8, and watch your frame rate near big wrecks; `MostLamps` caps the cost. Light passes windows and open doors, as it does for the game's own lamps. It is off when landed.
 - `SunMarkers` under Display turns them off; `SunIconX` and `SunIconY` move the indicator.
 - The F8 help for equipment heat now says where the heat goes in a room with no air.
 

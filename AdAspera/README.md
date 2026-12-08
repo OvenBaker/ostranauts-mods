@@ -241,6 +241,7 @@ Select an item to open the game's info panel, the one that already lists a tank'
   - In space: a ray gives the direction the light travels across the deck plan, with its strength in W/m².
   - Eclipsed: a ring round the sun, and the name of the planet or moon in the way.
   - Landed: a ground line under the sun, with the ray drawn at the sun's height above the horizon, because the light then falls on the upper hull and not the walls. At night the ring shows.
+- **Reflected sunlight (experimental, off by default):** switch on `Enabled` under Bounce. Where a sunbeam enters through a gap in a hull and lands on a wall, the lit spot softly lights the compartment round it, tinted by the surface it landed on. It uses the game's own lamps, a capped number of them. Light passes windows and open doors, as for the game's own lamps. Not when landed.
 - **Tuning window (F8):** shows the air and structure temperature of the room the selected crew member is in, the sun's state, equipment heat, the antenna's draw and distance to traffic control, whether that crew member is in sun or shade, and every battery, heater and cooler on the ship.
 
 ## Tuning window
@@ -355,6 +356,15 @@ This table is generated from the source by `tools/settings_table.py`, so it matc
 | `SunMarkers` | on | on / off | In the PDA's heat view, trace the outer walls the sun is landing on and show a sun indicator: a ray for the sun's direction, a ring when a planet or moon is in the way, and a ground line with the sun's height when landed. |
 | `SunIconX` | 0.5 | 0 to 1 | Where the sun indicator sits across the screen, 0 = left edge, 1 = right edge. |
 | `SunIconY` | 0.12 | 0 to 1 | Where the sun indicator sits down the screen, 0 = top edge, 1 = bottom edge. |
+
+### [Bounce]
+
+| Setting | Standard | Range | What it does |
+|---|---|---|---|
+| `Enabled` | off | on / off | EXPERIMENTAL. Where sunlight comes in through a gap in a hull and lands on a wall, the lit spot softly lights the compartment around it, in the colour of the surface it landed on. Uses the game's own lamps. Needs Sun MatchLight on. Off by default: try it and watch the frame rate. |
+| `Strength` | 0.5 | 0 to 3 | How bright the reflected light is, as a share of the sun's own light, before the surface's colour is applied. A dark hull reflects little whatever this is set to. |
+| `MostLamps` | 12 | 0 to 48 | The most reflected-light lamps in the scene at once. The widest beams get them first. Lower = cheaper. |
+| `Reach` | 7 | 3 to 16 | How far the reflected light reaches from where the beam lands, in tiles, for a narrow beam. Wider beams reach a little further. Bigger = more of the screen to draw. |
 
 ### [Debug]
 
