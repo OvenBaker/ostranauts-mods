@@ -27,7 +27,7 @@ namespace Signals
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.signals";
-        public const string Version = "0.7.0";
+        public const string Version = "0.7.1";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<float> OutsideKpa;
@@ -1704,8 +1704,9 @@ namespace Signals
             if (!map.TryGetValue(Key, out text) || string.IsNullOrEmpty(text)) return list;
             foreach (string part in text.Split(','))
             {
+                // "source:" with nothing after it is a wired source with none of its signals switched on.
                 int at = part.LastIndexOf(':');
-                if (at <= 0 || at >= part.Length - 1) continue;
+                if (at <= 0) continue;
                 list.Add(new Input { Source = part.Substring(0, at), Signal = part.Substring(at + 1) });
             }
             return list;
@@ -1734,7 +1735,7 @@ namespace Signals
         public static bool Has(CondOwner box, string name)
         {
             foreach (Input i in Read(box))
-                if (Name(i.Source, i.Signal) == name) return true;
+                if (i.Signal.Length > 0 && Name(i.Source, i.Signal) == name) return true;
             return false;
         }
 
@@ -1763,6 +1764,7 @@ namespace Signals
                 bool wired = false;
                 foreach (Input i in list) if (i.Source == src.strID && i.Signal == id) wired = true;
                 if (wired) continue;
+                list.RemoveAll(i => i.Source == src.strID && i.Signal.Length == 0);
                 list.Add(new Input { Source = src.strID, Signal = id });
                 Write(box, list);
                 Register(box);
@@ -1779,14 +1781,18 @@ namespace Signals
             int at = list.FindIndex(i => i.Source == source && i.Signal == signal);
             if (at >= 0)
             {
-                list.RemoveAt(at);
+                // Switching the last one off leaves the source wired, with nothing on. Only X unwires it.
+                if (list.FindAll(i => i.Source == source).Count == 1) list[at] = new Input { Source = source, Signal = "" };
+                else list.RemoveAt(at);
                 Write(box, list);
                 Drop(box, Name(source, signal));
                 return;
             }
             // Keep a source's signals together, after its last one.
+            int empty = list.FindIndex(i => i.Source == source && i.Signal.Length == 0);
             int last = list.FindLastIndex(i => i.Source == source);
-            list.Insert(last >= 0 ? last + 1 : list.Count, new Input { Source = source, Signal = signal });
+            if (empty >= 0) list[empty] = new Input { Source = source, Signal = signal };
+            else list.Insert(last >= 0 ? last + 1 : list.Count, new Input { Source = source, Signal = signal });
             Write(box, list);
             Register(box);
             Tick();
@@ -1796,7 +1802,7 @@ namespace Signals
         {
             List<Input> list = Read(box);
             foreach (Input i in list)
-                if (i.Source == source) Drop(box, Name(i.Source, i.Signal));
+                if (i.Source == source && i.Signal.Length > 0) Drop(box, Name(i.Source, i.Signal));
             list.RemoveAll(i => i.Source == source);
             Write(box, list);
         }
@@ -1825,14 +1831,16 @@ namespace Signals
                 {
                     string name = Name(input.Source, input.Signal), key = box.strID + "|" + name;
                     CondOwner src = box.ship.GetCOByID(input.Source);
-                    if (src == null || src.Electrical == null || !Sig.Has(Sig.Offered(src), input.Signal))
+                    bool idle = input.Signal.Length == 0;       // wired, nothing switched on
+                    if (src == null || src.Electrical == null || Sig.Offered(src) == null || (!idle && !Sig.Has(Sig.Offered(src), input.Signal)))
                     {
                         // The source has gone (or is no longer one): unwire it.
                         list.RemoveAll(i => i.Source == input.Source && i.Signal == input.Signal);
                         changed = true;
-                        Drop(box, name);
+                        if (!idle) Drop(box, name);
                         continue;
                     }
+                    if (idle) continue;
                     // An input from before a source could say several things at once went by the
                     // source's bare ID. Take that one out; the named one replaces it.
                     double old;
