@@ -4,6 +4,17 @@ What changed for players in each version, newest first. For game version 1.1.0.4
 
 A note on settings: when a version changes a standard value, a config file you already have keeps your old value. Press "std" beside the setting in the tuning window (F8) to pick up the new one.
 
+## 0.11.0
+
+- **Batteries fail in stages.** An overheated ship battery no longer just takes damage. What it does depends only on how hot it is:
+  - **Leaking, from 90 °C.** Internal shorts turn its charge into heat inside it, slowly at first and faster as it warms. With air round it the fans can still win. In vacuum they cannot.
+  - **Venting, from 140 °C.** The relief valve opens and the battery dumps its oxygen, and some smoke, into the room. The charge that oxygen would have delivered goes with it. A full standard battery holds about 500 mol of oxygen, enough to raise a small compartment's pressure by a quarter of an atmosphere and make everything in it readier to burn.
+  - **Burning, from 180 °C.** Everything left in it comes out as heat over about ten minutes, and it lights the room if there is air. It carries its own oxygen, so vacuum does not put it out, and nor does an extinguisher.
+- **Charge has to go somewhere.** When damage of any kind shrinks what a battery can hold, the charge that no longer fits is trapped inside, and comes out as heat once the battery is hot. A flat battery is a safe battery.
+- **Cooling stops it.** Each stage ends when the battery drops back below its temperature. Flood the room with cold gas and the fans carry the heat away.
+- The battery's info panel has a State row. Settings under Batteries: `Runaway`, `LeakRate`, `VentTemp`, `VentTime`, `IgniteTemp`, `BurnTime`.
+- For other mods: a battery's temperature is the item's `StatSolidTemp`. Set it and the battery takes the new value.
+
 ## 0.10.0
 
 - **New hull starts cold.** A compartment you build comes in at the temperature bare hull settles to in sunlight at your distance from the sun (278 K at Earth's distance, about 205 K at 1.85 AU), not at room temperature. Bolt on a big one and the ship has to warm it through. Tanks and equipment outside the hull now radiate to that same temperature in place of a fixed 280 K.
