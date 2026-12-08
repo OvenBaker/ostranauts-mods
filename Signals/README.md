@@ -1,6 +1,6 @@
 # Signals
 
-**Tunable alarms and thermostat, and a choice of what each device listens for, for Ostranauts.** Version 0.6.1, for game version 1.1.0.4.
+**Tunable alarms and thermostat, and a choice of what each device listens for, for Ostranauts.** Version 0.7.0, for game version 1.1.0.4.
 
 The stock O2, N2 and CO2 alarms and the thermostat have fixed trip points. Signals bolts a small control plate beside each panel so you can set them.
 
@@ -34,16 +34,17 @@ A door reports the pressure on its far side: the side open to space or to a dock
 
 The game's SB-8011 Signal Box switches its outputs on and off from its inputs, combined by its OR / AND / NOR / NAND knob, after its delay. In the stock game only other boxes can be inputs. With Signals:
 
-- **An INPUTS plate sits beside the box's panel.** WIRE INPUT picks a source: any alarm, a thermostat, the nav station or a door. Up to six.
-- **Each input row shows** a lamp (lit while the source is saying the picked thing), the source's name, the picked signal and an eject mark.
-- **Click the signal to move to the next** thing that source can say. Click X to unwire it.
+- **An INPUTS plate sits beside the box's panel.** WIRE INPUT picks a source: any alarm, a thermostat, the nav station or a door. Up to five sources.
+- **Each source gets a row** with its name and a button for each thing it can say.
+- **Click a button to wire that signal in or out.** Wired ones are lettered white and carry a lamp, lit while the source is saying it. One source can have several wired at once.
+- **Click X to unwire the source** altogether.
 - **The box does the rest as it always has.** Its knob combines the inputs, its slider delays them, and its outputs lose power while the result is off.
 
 To have a box run a pump, add the pump to the box's outputs and set the pump's own switch to ON. The box then decides when it has power.
 
 Example, an airlock pump that only empties the chamber when it is safe to: wire the nav station (DOCKED) and the outer door (VACUUM OUT), set the knob to AND, and put the pump on the outputs.
 
-Before removing the mod, eject these inputs. The game has no control of its own for removing an input, so one left behind stays at its last state.
+If you remove the mod, the game clears these inputs out of your boxes by itself within about half an hour of play.
 
 A source without power says nothing, so everything listening to it stops. Until you move the switch, a device wired to its usual kind of source behaves exactly as in the stock game.
 

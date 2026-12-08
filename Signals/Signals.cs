@@ -27,7 +27,7 @@ namespace Signals
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.signals";
-        public const string Version = "0.6.1";
+        public const string Version = "0.7.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<float> OutsideKpa;
@@ -1685,12 +1685,15 @@ namespace Signals
     public static class Feed
     {
         public const string MapKey = "Electrical", Key = "sigIn";
-        public const int Most = 6;
-        private class Told { public bool On; public double At; }
+        public const int MostSources = 5;
+        /// <summary>Joins a source's ID and a signal into the name the box knows the input by.</summary>
+        public const char Join = '~';
         private static readonly List<CondOwner> Boxes = new List<CondOwner>();
-        private static readonly Dictionary<string, Told> Sent = new Dictionary<string, Told>();
+        private static readonly Dictionary<string, double> Sent = new Dictionary<string, double>();
 
         public struct Input { public string Source, Signal; }
+
+        public static string Name(string source, string signal) { return source + Join + signal; }
 
         public static List<Input> Read(CondOwner box)
         {
@@ -1727,46 +1730,82 @@ namespace Signals
             if (box != null && !Boxes.Contains(box)) Boxes.Add(box);
         }
 
-        /// <summary>Wires a source in, listening for the first thing it can say. False if it cannot be added.</summary>
+        /// <summary>True if the box's own list has this input: the test for sparing it from the game's audit.</summary>
+        public static bool Has(CondOwner box, string name)
+        {
+            foreach (Input i in Read(box))
+                if (Name(i.Source, i.Signal) == name) return true;
+            return false;
+        }
+
+        /// <summary>The sources wired to this box, in the order they were wired.</summary>
+        public static List<string> Sources(List<Input> list)
+        {
+            List<string> sources = new List<string>();
+            foreach (Input i in list)
+                if (!sources.Contains(i.Source)) sources.Add(i.Source);
+            return sources;
+        }
+
+        /// <summary>
+        /// Wires a source in, listening for the first thing it can say that is not wired already.
+        /// False if it cannot be added.
+        /// </summary>
         public static bool Add(CondOwner box, CondOwner src)
         {
             string[] offered = Sig.Offered(src);
             if (box == null || src == null || src == box || offered == null || src.Electrical == null) return false;
             List<Input> list = Read(box);
-            if (list.Count >= Most) return false;
-            foreach (Input i in list) if (i.Source == src.strID) return false;
-            list.Add(new Input { Source = src.strID, Signal = offered[0] });
+            List<string> sources = Sources(list);
+            if (!sources.Contains(src.strID) && sources.Count >= MostSources) return false;
+            foreach (string id in offered)
+            {
+                bool wired = false;
+                foreach (Input i in list) if (i.Source == src.strID && i.Signal == id) wired = true;
+                if (wired) continue;
+                list.Add(new Input { Source = src.strID, Signal = id });
+                Write(box, list);
+                Register(box);
+                Tick();
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>Wires or unwires one thing a source can say.</summary>
+        public static void Toggle(CondOwner box, string source, string signal)
+        {
+            List<Input> list = Read(box);
+            int at = list.FindIndex(i => i.Source == source && i.Signal == signal);
+            if (at >= 0)
+            {
+                list.RemoveAt(at);
+                Write(box, list);
+                Drop(box, Name(source, signal));
+                return;
+            }
+            // Keep a source's signals together, after its last one.
+            int last = list.FindLastIndex(i => i.Source == source);
+            list.Insert(last >= 0 ? last + 1 : list.Count, new Input { Source = source, Signal = signal });
             Write(box, list);
             Register(box);
             Tick();
-            return true;
         }
 
         public static void Remove(CondOwner box, string source)
         {
             List<Input> list = Read(box);
+            foreach (Input i in list)
+                if (i.Source == source) Drop(box, Name(i.Source, i.Signal));
             list.RemoveAll(i => i.Source == source);
             Write(box, list);
-            Sent.Remove(box.strID + "|" + source);
-            Electrical elec = box.Electrical;
-            if (elec != null) elec.AddSignal(new ElectricalSignal(source, SignalType.Disconnect));
         }
 
-        /// <summary>Moves an input on to the next thing its source can say.</summary>
-        public static void Cycle(CondOwner box, string source)
+        private static void Drop(CondOwner box, string name)
         {
-            List<Input> list = Read(box);
-            CondOwner src = box.ship != null ? box.ship.GetCOByID(source) : null;
-            string[] offered = Sig.Offered(src);
-            if (offered == null) return;
-            for (int i = 0; i < list.Count; i++)
-            {
-                if (list[i].Source != source) continue;
-                int at = Array.IndexOf(offered, list[i].Signal);
-                list[i] = new Input { Source = source, Signal = offered[(at + 1) % offered.Length] };
-            }
-            Write(box, list);
-            Tick();
+            Sent.Remove(box.strID + "|" + name);
+            Electrical elec = box.Electrical;
+            if (elec != null && elec.inputConnections.ContainsKey(name)) elec.AddSignal(new ElectricalSignal(name, SignalType.Disconnect));
         }
 
         /// <summary>Tells each box anything that has changed since it was last told.</summary>
@@ -1781,33 +1820,85 @@ namespace Signals
                 List<Input> list = Read(box);
                 if (list.Count == 0) { Boxes.RemoveAt(b); continue; }
                 bool changed = false;
+                double now = StarSystem.fEpoch;
                 foreach (Input input in list.ToArray())
                 {
-                    string key = box.strID + "|" + input.Source;
+                    string name = Name(input.Source, input.Signal), key = box.strID + "|" + name;
                     CondOwner src = box.ship.GetCOByID(input.Source);
                     if (src == null || src.Electrical == null || !Sig.Has(Sig.Offered(src), input.Signal))
                     {
                         // The source has gone (or is no longer one): unwire it.
-                        list.RemoveAll(i => i.Source == input.Source);
+                        list.RemoveAll(i => i.Source == input.Source && i.Signal == input.Signal);
                         changed = true;
-                        Sent.Remove(key);
-                        if (elec.inputConnections.ContainsKey(input.Source)) elec.AddSignal(new ElectricalSignal(input.Source, SignalType.Disconnect));
+                        Drop(box, name);
                         continue;
                     }
+                    // An input from before a source could say several things at once went by the
+                    // source's bare ID. Take that one out; the named one replaces it.
+                    double old;
+                    string oldKey = box.strID + "|" + input.Source;
+                    if (elec.inputConnections.ContainsKey(input.Source) && (!Sent.TryGetValue(oldKey, out old) || now - old > elec.GetSliderReal() + 2.0))
+                    {
+                        elec.AddSignal(new ElectricalSignal(input.Source, SignalType.Disconnect));
+                        Sent[oldKey] = now;
+                    }
                     bool want = Sig.Is(src, input.Signal, box);
-                    Told told;
-                    Sent.TryGetValue(key, out told);
+                    double told;
                     ElectricalConnection conn;
-                    bool wired = elec.inputConnections.TryGetValue(input.Source, out conn);
-                    double now = StarSystem.fEpoch;
+                    bool wired = elec.inputConnections.TryGetValue(name, out conn);
                     // A message already on its way (the box's delay) is waited for, not repeated.
-                    if (told != null && now - told.At < elec.GetSliderReal() + 2.0) continue;
+                    if (Sent.TryGetValue(key, out told) && now - told < elec.GetSliderReal() + 2.0) continue;
                     if (wired && (conn.signalType == SignalType.On) == want && conn.signalType != SignalType.Connect) continue;
-                    if (!wired) elec.AddSignal(new ElectricalSignal(input.Source, SignalType.Connect));
-                    elec.AddSignal(new ElectricalSignal(input.Source, want ? SignalType.On : SignalType.Off));
-                    Sent[key] = new Told { On = want, At = now };
+                    if (!wired) elec.AddSignal(new ElectricalSignal(name, SignalType.Connect));
+                    elec.AddSignal(new ElectricalSignal(name, want ? SignalType.On : SignalType.Off));
+                    Sent[key] = now;
                 }
                 if (changed) Write(box, list);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Every so often a box strikes out any input whose name is not the ID of something on the
+    /// ship. Ours are an ID with a signal on the end, so they are set aside while the game checks
+    /// and put back after, provided the box's own list still has them. Without the mod nothing
+    /// puts them back, which is what clears them out of a save once the mod is removed.
+    /// </summary>
+    [HarmonyPatch(typeof(Electrical), "AuditConnections")]
+    internal static class AuditSpares
+    {
+        private static void Prefix(Electrical __instance, out List<ElectricalConnection> __state)
+        {
+            __state = null;
+            try
+            {
+                foreach (KeyValuePair<string, ElectricalConnection> kv in __instance.inputConnections)
+                {
+                    if (kv.Key == null || kv.Key.IndexOf(Feed.Join) < 0) continue;
+                    if (__state == null) __state = new List<ElectricalConnection>();
+                    __state.Add(kv.Value);
+                }
+                if (__state != null)
+                    foreach (ElectricalConnection c in __state) __instance.inputConnections.Remove(c.originID);
+            }
+            catch (Exception e)
+            {
+                Plugin.Once("Setting a box's source inputs aside for the game's check failed", e);
+            }
+        }
+
+        private static void Postfix(Electrical __instance, List<ElectricalConnection> __state)
+        {
+            if (__state == null) return;
+            try
+            {
+                foreach (ElectricalConnection c in __state)
+                    if (Feed.Has(__instance.coSelf, c.originID)) __instance.inputConnections[c.originID] = c;
+                __instance.SetGPM();
+            }
+            catch (Exception e)
+            {
+                Plugin.Once("Putting a box's source inputs back after the game's check failed", e);
             }
         }
     }
@@ -1891,6 +1982,7 @@ namespace Signals
         private RectTransform _rows;
         private Sprite _on, _off;
         private readonly List<Image> _lamps = new List<Image>();
+        private readonly List<Feed.Input> _lampFor = new List<Feed.Input>();
         private List<Feed.Input> _shown = new List<Feed.Input>();
         private float _next;
         private const float RowsTop = 0.89f, RowsBottom = 0.12f;
@@ -1988,7 +2080,6 @@ namespace Signals
         private void Wire()
         {
             if (_gui == null || _gui.COSelf == null || CrewSim.objInstance == null) return;
-            if (Feed.Read(_gui.COSelf).Count >= Feed.Most) return;
             Wiring = _gui;
             CrewSim.bJustClickedInput = true;
             CrewSim.objInstance.ShowInputSelector(Sig.Sources, _gui);
@@ -2000,34 +2091,51 @@ namespace Signals
             CondOwner box = gui.COSelf;
             _shown = Feed.Read(box);
             _lamps.Clear();
+            _lampFor.Clear();
             for (int i = _rows.childCount - 1; i >= 0; i--) Destroy(_rows.GetChild(i).gameObject);
-            float step = (RowsTop - RowsBottom) / Feed.Most;
-            for (int i = 0; i < _shown.Count && i < Feed.Most; i++)
+            List<string> sources = Feed.Sources(_shown);
+            float step = (RowsTop - RowsBottom) / Feed.MostSources;
+            for (int i = 0; i < sources.Count && i < Feed.MostSources; i++)
             {
-                // Two lines to a row: lamp and name above, the picked signal and the eject mark below.
+                // Two lines to a source: its name and the eject mark above, and below a button for
+                // each thing it can say. A button is lettered white while that thing is wired in,
+                // with a lamp that is lit while the source is saying it.
                 float y1 = RowsTop - step * i, y0 = y1 - step, mid = (y0 + y1) * 0.5f, pad = step * 0.07f;
-                string source = _shown[i].Source;
+                string source = sources[i];
                 CondOwner src = box != null && box.ship != null ? box.ship.GetCOByID(source) : null;
                 string name = src != null ? (string.IsNullOrEmpty(src.strNameShort) ? src.strNameFriendly : src.strNameShort) : "?";
-                RectTransform lamp = TuningPlate.Fill(TuningPlate.NewRect("lamp" + i, _rows), 0.05f, mid + pad * 0.5f, 0.19f, y1 - pad);
-                Image li = TuningPlate.AddImage(lamp, _off, Color.white);
-                li.preserveAspect = true;
-                _lamps.Add(li);
-                Label(_rows, "name" + i, (name ?? "?").ToUpperInvariant(), 0.22f, mid + pad * 0.5f, 0.95f, y1 - pad, TextAlignmentOptions.Left, 13f, _grey);
-                // The picked signal: click to move on to the next.
-                RectTransform pick = TuningPlate.Fill(TuningPlate.NewRect("pick" + i, _rows), 0.22f, y0 + pad, 0.78f, mid - pad * 0.5f);
-                Image pi = TuningPlate.AddImage(pick, TuningPlate.WellSprite(), Color.white);
-                pi.type = Image.Type.Sliced;
-                pi.raycastTarget = true;
-                pick.gameObject.AddComponent<ClickTarget>().OnClick = delegate { Feed.Cycle(_gui.COSelf, source); TuningPlate.Click(); Show(_gui); };
-                Label(pick, "lbl", Sig.Label(_shown[i].Signal), 0.06f, 0.1f, 0.94f, 0.9f, TextAlignmentOptions.Center, 12f, Color.white);
-                // Eject.
-                RectTransform eject = TuningPlate.Fill(TuningPlate.NewRect("eject" + i, _rows), 0.81f, y0 + pad, 0.95f, mid - pad * 0.5f);
+                Label(_rows, "name" + i, (name ?? "?").ToUpperInvariant(), 0.06f, mid + pad * 0.5f, 0.80f, y1 - pad, TextAlignmentOptions.Left, 13f, _grey);
+                RectTransform eject = TuningPlate.Fill(TuningPlate.NewRect("eject" + i, _rows), 0.83f, mid + pad * 0.5f, 0.95f, y1 - pad);
                 Image ei = TuningPlate.AddImage(eject, TuningPlate.WellSprite(), Color.white);
                 ei.type = Image.Type.Sliced;
                 ei.raycastTarget = true;
                 eject.gameObject.AddComponent<ClickTarget>().OnClick = delegate { Feed.Remove(_gui.COSelf, source); TuningPlate.Click(); Show(_gui); };
                 Label(eject, "lbl", "X", 0.1f, 0.1f, 0.9f, 0.9f, TextAlignmentOptions.Center, 12f, Color.white);
+
+                string[] offered = Sig.Offered(src);
+                if (offered == null) continue;
+                float span = 0.90f / offered.Length;
+                for (int k = 0; k < offered.Length; k++)
+                {
+                    string signal = offered[k];
+                    bool wired = _shown.Exists(x => x.Source == source && x.Signal == signal);
+                    float x0 = 0.05f + span * k + 0.008f, x1 = 0.05f + span * (k + 1) - 0.008f;
+                    RectTransform pick = TuningPlate.Fill(TuningPlate.NewRect("pick" + i + "_" + k, _rows), x0, y0 + pad, x1, mid - pad * 0.5f);
+                    Image pi = TuningPlate.AddImage(pick, TuningPlate.WellSprite(), Color.white);
+                    pi.type = Image.Type.Sliced;
+                    pi.raycastTarget = true;
+                    pick.gameObject.AddComponent<ClickTarget>().OnClick = delegate { Feed.Toggle(_gui.COSelf, source, signal); TuningPlate.Click(); Show(_gui); };
+                    RectTransform lamp = TuningPlate.Fill(TuningPlate.NewRect("lamp", pick), 0.03f, 0.12f, 0.25f, 0.88f);
+                    Image li = TuningPlate.AddImage(lamp, _off, Color.white);
+                    li.preserveAspect = true;
+                    li.enabled = wired;
+                    Label(pick, "lbl", Sig.Label(signal), 0.26f, 0.1f, 0.97f, 0.9f, TextAlignmentOptions.Center, 11f, wired ? Color.white : new Color(0.45f, 0.45f, 0.45f, 1f));
+                    if (wired)
+                    {
+                        _lamps.Add(li);
+                        _lampFor.Add(new Feed.Input { Source = source, Signal = signal });
+                    }
+                }
             }
             _next = 0f;
         }
@@ -2041,11 +2149,11 @@ namespace Signals
             // Something else changed the list (a source was removed): draw it again.
             List<Feed.Input> now = Feed.Read(box);
             if (now.Count != _shown.Count) { Show(_gui); return; }
-            for (int i = 0; i < _lamps.Count && i < _shown.Count; i++)
+            for (int i = 0; i < _lamps.Count && i < _lampFor.Count; i++)
             {
                 if (_lamps[i] == null) continue;
                 bool on = false;
-                try { on = Sig.Is(box.ship.GetCOByID(_shown[i].Source), _shown[i].Signal, box); } catch (Exception) { }
+                try { on = Sig.Is(box.ship.GetCOByID(_lampFor[i].Source), _lampFor[i].Signal, box); } catch (Exception) { }
                 _lamps[i].sprite = on ? _on : _off;
             }
         }
