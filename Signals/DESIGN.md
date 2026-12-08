@@ -1,6 +1,6 @@
 # Signals: design notes
 
-Why Signals exists, what it replaces and what it depends on. As of Signals 0.7.4 against Ostranauts 1.1.0.4. The stock behaviour it was built against is recorded in [how the stock game behaves](../AdAspera/docs/STOCK-1.1.0.4.md) under "Alarms and thermostats", and the hooks it relies on are in [what to check when the game updates](../AdAspera/docs/GAME-UPDATES.md).
+Why Signals exists, what it replaces and what it depends on. As of Signals 0.7.5 against Ostranauts 1.1.0.4. The stock behaviour it was built against is recorded in [how the stock game behaves](../AdAspera/docs/STOCK-1.1.0.4.md) under "Alarms and thermostats", and the hooks it relies on are in [what to check when the game updates](../AdAspera/docs/GAME-UPDATES.md).
 
 ## Aims
 
@@ -45,6 +45,7 @@ The stock game lets a pump, scrubber, heater or cooler be wired to one source, a
 - **The pick is stored on the device** ("sigPick" in its Panel A settings). The device's own test is answered from it. With no pick the game's test is untouched, so removing the mod leaves every device as stock.
 - **Both senses are offered** (tripped and clear, pressure and vacuum) so nothing needs an inverter.
 - **The exterior airlock is the natural source for "what is outside"** (0.7.4; missed at first because the game's internal name for it is a docking system, not an airlock). Doors offer the same two signals, for airlocks built from ordinary doors and for interior use.
+- **Sides of a door or airlock come from the item's `RoomA`/`RoomB` points** (0.7.5), the ones `GasExchange` uses. The exterior airlock is 7x2 with its origin between rows, so probing tiles around its position does not work. On it, `RoomA` is always the outer face.
 - **A door's "outside"** is the side open to space or to a docked ship; between two of the ship's own compartments, the side the listening device is not in; failing that, the lower-pressure side. One fixed dividing pressure, a config setting, since a door has no panel of its own to tune it on.
 - **A source without power says nothing.**
 - **Combining signals is left to the game's Signal Box** (0.6.0). The stock box has a gate knob, a delay and a list of outputs, but only other boxes can be its inputs, and nothing in the game's panels adds one. Signals adds an INPUTS plate to the box and keeps the box told: for each wired source it posts the game's own connect, on and off messages to the box in the source's name. Everything after that is the game's: the gate, the delay, cutting power to the outputs, saving. The reason for this route over a second wire on each device is that it opens the whole thing up: any number of devices, any gate, boxes feeding boxes.

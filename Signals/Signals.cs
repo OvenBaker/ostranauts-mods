@@ -27,7 +27,7 @@ namespace Signals
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.signals";
-        public const string Version = "0.7.4";
+        public const string Version = "0.7.5";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<float> OutsideKpa, BoxScale;
@@ -1226,7 +1226,7 @@ namespace Signals
             public double Kpa;
         }
 
-        private static Side Look(Ship ship, int x, int y)
+        private static Side Look(Ship ship, float x, float y)
         {
             Side side = new Side();
             Tile tile = ship.GetTileAtWorldCoords1(x, y, true);
@@ -1241,21 +1241,63 @@ namespace Signals
         }
 
         /// <summary>
-        /// Pressure on the far side of a door. The far side is the one open to space or belonging
-        /// to a docked ship; for a door between two of the ship's own compartments it is the side
-        /// the listening device is not in; failing that, the side at lower pressure.
+        /// The two faces of a door or airlock, taken from the item's own "RoomA" and "RoomB"
+        /// points: the same ones the game uses to pass gas through it when open, so they are
+        /// right for any size or rotation of item.
+        /// </summary>
+        private static bool Faces(CondOwner door, out Vector2 a, out Vector2 b)
+        {
+            a = b = Vector2.zero;
+            if (door.mapPoints == null || !door.mapPoints.ContainsKey("RoomA") || !door.mapPoints.ContainsKey("RoomB")) return false;
+            a = door.GetPos("RoomA");
+            b = door.GetPos("RoomB");
+            return !float.IsNaN(a.x) && !float.IsNaN(a.y) && !float.IsNaN(b.x) && !float.IsNaN(b.y)
+                && !float.IsInfinity(a.x) && !float.IsInfinity(a.y) && !float.IsInfinity(b.x) && !float.IsInfinity(b.y);
+        }
+
+        /// <summary>
+        /// Pressure on the far side of a door. An exterior airlock has a fixed outer face: space,
+        /// or the compartment of whatever is docked there. For a door, the far side is the one
+        /// open to space or belonging to a docked ship; between two of the ship's own
+        /// compartments it is the side the listening device is not in; failing that, the side at
+        /// lower pressure.
         /// </summary>
         public static bool Outside(CondOwner door, CondOwner listener, out double kpa)
         {
             kpa = 0.0;
             if (door == null || door.ship == null || door.tf == null) return false;
-            int x = Mathf.RoundToInt(door.tf.position.x), y = Mathf.RoundToInt(door.tf.position.y);
-            Side a = Look(door.ship, x + 1, y), b = Look(door.ship, x - 1, y);
-            if (a.Blocked || b.Blocked)
+            Vector2 pa, pb;
+            Side a, b;
+            if (Faces(door, out pa, out pb))
             {
-                a = Look(door.ship, x, y + 1);
-                b = Look(door.ship, x, y - 1);
+                if (door.HasCond("IsDockSys"))
+                {
+                    // Outer face is A. Step outward a little: with a ship docked, the first tiles
+                    // are its own airlock, and the compartment starts behind that.
+                    Vector2 step = (pa - pb).normalized;
+                    for (int i = 0; i < 4; i++)
+                    {
+                        Vector2 p = pa + step * i;
+                        Side s = Look(door.ship, p.x, p.y);
+                        if (s.Room != null) { kpa = s.Kpa; return true; }
+                    }
+                    return true;                                                    // nothing there: space
+                }
+                a = Look(door.ship, pa.x, pa.y);
+                b = Look(door.ship, pb.x, pb.y);
                 if (a.Blocked || b.Blocked) return false;
+            }
+            else
+            {
+                int x = Mathf.RoundToInt(door.tf.position.x), y = Mathf.RoundToInt(door.tf.position.y);
+                a = Look(door.ship, x + 1, y);
+                b = Look(door.ship, x - 1, y);
+                if (a.Blocked || b.Blocked)
+                {
+                    a = Look(door.ship, x, y + 1);
+                    b = Look(door.ship, x, y - 1);
+                    if (a.Blocked || b.Blocked) return false;
+                }
             }
             if (a.Exterior != b.Exterior) { kpa = a.Exterior ? a.Kpa : b.Kpa; return true; }
             Room mine = listener != null ? listener.currentRoom : null;
