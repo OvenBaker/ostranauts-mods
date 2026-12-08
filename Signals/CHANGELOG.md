@@ -2,6 +2,10 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
+## 0.7.6
+
+- **Fixed an error on load** (`NullReferenceException` in `Electrical.AddSignal`): a Signal Box could send to a device that had not finished starting up, and the signal was lost. It is now held and delivered a moment later.
+
 ## 0.7.5
 
 - **Outside pressure is read from the right place.** Airlocks and doors are several tiles wide; the reading now uses each one's own inner and outer faces, whichever way it is turned. With a ship docked, an exterior airlock reports the pressure in the compartment beyond.

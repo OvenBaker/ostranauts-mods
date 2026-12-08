@@ -27,7 +27,7 @@ namespace Signals
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.signals";
-        public const string Version = "0.7.5";
+        public const string Version = "0.7.6";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<float> OutsideKpa, BoxScale;
@@ -1720,6 +1720,45 @@ namespace Signals
     }
 
     /// <summary>
+    /// Stock fault: a box that sends to a device whose own electrics have not finished starting
+    /// (the first second after a load, or just after it is built) throws, and the signal is
+    /// lost. Hold such signals and hand them over once the device is ready.
+    /// </summary>
+    [HarmonyPatch(typeof(Electrical), "AddSignal")]
+    public static class NotReady
+    {
+        private struct Held { public Electrical To; public ElectricalSignal Signal; public float Until; }
+        private static readonly List<Held> Waiting = new List<Held>();
+        private static readonly System.Reflection.FieldInfo Self = AccessTools.Field(typeof(Electrical), "coSelf");
+
+        private static bool Ready(Electrical e)
+        {
+            return !e.isInitialising && Self != null && (Self.GetValue(e) as CondOwner) != null;
+        }
+
+        [HarmonyPrefix]
+        public static bool Prefix(Electrical __instance, ElectricalSignal signal)
+        {
+            if (Ready(__instance)) return true;
+            if (Waiting.Count < 256)
+                Waiting.Add(new Held { To = __instance, Signal = signal, Until = Time.unscaledTime + 30f });
+            return false;
+        }
+
+        public static void Deliver()
+        {
+            for (int i = 0; i < Waiting.Count; i++)
+            {
+                Held h = Waiting[i];
+                if (h.To == null || Time.unscaledTime > h.Until) { Waiting.RemoveAt(i--); continue; }
+                if (!Ready(h.To)) continue;
+                Waiting.RemoveAt(i--);
+                try { h.To.AddSignal(h.Signal); } catch (Exception e) { Plugin.Log.LogWarning("held signal: " + e.Message); }
+            }
+        }
+    }
+
+    /// <summary>
     /// Signals, part three: sources into the game's Signal Box. The stock box only hears other
     /// boxes. Here a box can be given inputs from the same sources a device can listen to, each
     /// with one picked signal, and the mod keeps the box told: it posts the game's own connect,
@@ -1862,6 +1901,7 @@ namespace Signals
         /// <summary>Tells each box anything that has changed since it was last told.</summary>
         public static void Tick()
         {
+            NotReady.Deliver();
             for (int b = Boxes.Count - 1; b >= 0; b--)
             {
                 CondOwner box = Boxes[b];
