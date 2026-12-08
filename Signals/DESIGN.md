@@ -1,6 +1,6 @@
 # Signals: design notes
 
-Why Signals exists, what it replaces and what it depends on. As of Signals 0.7.2 against Ostranauts 1.1.0.4. The stock behaviour it was built against is recorded in [how the stock game behaves](../AdAspera/docs/STOCK-1.1.0.4.md) under "Alarms and thermostats", and the hooks it relies on are in [what to check when the game updates](../AdAspera/docs/GAME-UPDATES.md).
+Why Signals exists, what it replaces and what it depends on. As of Signals 0.7.3 against Ostranauts 1.1.0.4. The stock behaviour it was built against is recorded in [how the stock game behaves](../AdAspera/docs/STOCK-1.1.0.4.md) under "Alarms and thermostats", and the hooks it relies on are in [what to check when the game updates](../AdAspera/docs/GAME-UPDATES.md).
 
 ## Aims
 
@@ -49,6 +49,7 @@ The stock game lets a pump, scrubber, heater or cooler be wired to one source, a
 - **Combining signals is left to the game's Signal Box** (0.6.0). The stock box has a gate knob, a delay and a list of outputs, but only other boxes can be its inputs, and nothing in the game's panels adds one. Signals adds an INPUTS plate to the box and keeps the box told: for each wired source it posts the game's own connect, on and off messages to the box in the source's name. Everything after that is the game's: the gate, the delay, cutting power to the outputs, saving. The reason for this route over a second wire on each device is that it opens the whole thing up: any number of devices, any gate, boxes feeding boxes.
 - **Several signals from one source** (0.7.0). The box keys its inputs by where they come from, so each of ours is named by the source's ID with the signal on the end. The game's periodic audit strikes out any input whose name is not an ID on the ship; ours are set aside during the audit and put back after. The plate follows from this: a row per source with a button per signal, on or off, in place of one signal stepped through.
 - **Stock behaviour to know:** an input that has connected but not yet reported counts as off; a box with no inputs is on; an output loses power while its box is off, so a pump run by a box wants its own switch at ON.
+- **The main switch follows the gate** (0.7.3). Stock: switching the box on sends "on" to every output unconditionally, and the gate is only heard from when its result next changes. Judged a design fault, since a box guarding something (an airlock pump) must not run it just because it was switched on. Signals sends the gate's answer straight after.
 - **Leaving the mod:** nothing to do. With the mod gone, the same audit removes these inputs from every box by itself.
 
 Ad Aspera replaces the heater and cooler step and reads the same two fields the game does; Signals rewrites them first, so both mods agree on whether a device is being called.

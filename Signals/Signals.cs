@@ -27,7 +27,7 @@ namespace Signals
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.signals";
-        public const string Version = "0.7.2";
+        public const string Version = "0.7.3";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<float> OutsideKpa, BoxScale;
@@ -1926,6 +1926,30 @@ namespace Signals
             catch (Exception e)
             {
                 Plugin.Once("Picking up a signal box's inputs failed", e);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The game's box, switched on at its main switch, tells every output "on" without looking at
+    /// its gate, and they stay on until the gate's result next changes. So a box whose inputs say
+    /// "off" runs its outputs anyway from the moment it is switched on. Here the gate's answer is
+    /// sent straight after, so ON always means "follow the inputs".
+    /// </summary>
+    [HarmonyPatch(typeof(Electrical), "ToggleOverride")]
+    internal static class SwitchedOnFollowsGate
+    {
+        private static void Postfix(Electrical __instance)
+        {
+            try
+            {
+                if (!__instance.bOverride || __instance.status) return;     // switched off, or the gate agrees with "on"
+                foreach (ElectricalConnection output in __instance.GetConnections())
+                    if (output.switchStatus) __instance.QueueSignal(output.originID, SignalType.Off);
+            }
+            catch (Exception e)
+            {
+                Plugin.Once("Sending a box's gate result after it was switched on failed", e);
             }
         }
     }

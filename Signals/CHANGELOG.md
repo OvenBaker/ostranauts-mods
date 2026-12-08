@@ -2,7 +2,9 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
-## 0.7.2
+## 0.7.3
+
+- **Fixed a stock fault in the Signal Box:** switching its OVERRIDE to ON ran every output straight away, even with the inputs saying off, until an input next changed. ON now follows the inputs from the moment you flip it.
 
 - The Signal Box panel is drawn at a practical size, not filling the screen. A setting puts it back.
 
