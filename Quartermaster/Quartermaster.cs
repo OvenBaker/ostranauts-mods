@@ -25,7 +25,7 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.2.5";
+        public const string Version = "0.2.6";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
@@ -942,6 +942,71 @@ namespace Quartermaster
         {
             try { Actions.Ready(); }
             catch (Exception e) { Plugin.Once("Setting up the actions at load failed", e); }
+        }
+    }
+
+    /// <summary>
+    /// Stock fault. The "bring a part to this build" action is made on the spot, one per kind of
+    /// part, when a build is ordered, and is not kept. After a load the delivery jobs are still
+    /// there but name actions that no longer exist; a crew member who takes one gets nothing to
+    /// do and stops, over and over, and never reaches the work below it. Make the action when it
+    /// is asked for and missing, the same way the game does.
+    /// </summary>
+    [HarmonyPatch]
+    internal static class FeedsBack
+    {
+        private const string Base = "ACTFeedItem";
+
+        private static IEnumerable<System.Reflection.MethodBase> TargetMethods()
+        {
+            foreach (System.Reflection.MethodInfo m in AccessTools.GetDeclaredMethods(typeof(DataHandler)))
+                if (m.Name == "GetInteraction" || m.Name == "TryGetInteraction") yield return m;
+        }
+
+        private static void Prefix(string strName)
+        {
+            try { Ensure(strName); }
+            catch (Exception e) { Plugin.Once("Restoring a delivery action failed", e); }
+        }
+
+        private static void Ensure(string name)
+        {
+            if (name == null || name.Length <= Base.Length || !name.StartsWith(Base)) return;
+            if (DataHandler.dictInteractions == null || DataHandler.dictInteractions.ContainsKey(name)) return;
+            JsonInteraction stock;
+            if (!DataHandler.dictInteractions.TryGetValue(Base, out stock) || stock == null) return;
+            string kind = name.Substring(Base.Length);
+            if (DataHandler.dictCTs == null || !DataHandler.dictCTs.ContainsKey(kind)) return;
+            CondTrigger ct = DataHandler.GetCondTrigger(kind);
+            if (ct == null) return;
+
+            Loot loot = DataHandler.GetLoot(name);
+            if (loot.strName != name)
+            {
+                loot.strName = name;
+                loot.strType = "trigger";
+                loot.aCOs = new[] { kind + "=1.0x1" };
+                DataHandler.dictLoot[name] = loot;
+            }
+            JsonInteraction made = stock.Clone();
+            made.strName = name;
+            if (made.strDesc != null)
+            {
+                string was = made.strDesc;
+                made.strDesc = was.Replace("[object]", ct.RulesInfo);
+                InflectedString old;
+                if (!GrammarUtils.inflectedStrings.ContainsKey(made.strDesc) && GrammarUtils.inflectedStrings.TryGetValue(was, out old))
+                {
+                    InflectedString fresh = new InflectedString { tokens = new List<TokenData>() };
+                    fresh.tokens.AddRange(old.tokens);
+                    if (fresh.tokens.Count > 0) fresh.tokens.RemoveAt(fresh.tokens.Count - 1);
+                    GrammarUtils.inflectedStrings[made.strDesc] = fresh;
+                }
+            }
+            made.aLootItms = new[] { "Give," + name + ",true,false" };
+            made.bLot = true;
+            DataHandler.dictInteractions[name] = made;
+            Plugin.Log.LogInfo("Restored delivery action " + name);
         }
     }
 

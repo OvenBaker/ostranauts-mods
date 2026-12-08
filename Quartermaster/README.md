@@ -2,7 +2,7 @@
 
 A BepInEx mod for Ostranauts. Tell a container what to hold, and your crew keep it stocked.
 
-Version 0.2.5, for game version 1.1.0.4.
+Version 0.2.6, for game version 1.1.0.4.
 
 > **Untested.** This version compiles against the game but has not been played yet.
 

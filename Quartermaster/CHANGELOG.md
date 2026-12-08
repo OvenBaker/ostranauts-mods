@@ -1,5 +1,9 @@
 # Quartermaster changelog
 
+## 0.2.6
+
+- **Fixed a stock fault: crew stop hauling after a load.** Deliveries of parts to builds ordered before the save lost their action when the game was loaded. Anyone who took one stood idle and never got to the hauling below it. The missing action is now put back when it is needed.
+
 ## 0.2.5
 
 - **Fixed: only the crew member you had selected could finish a restocking trip.** Anyone else fetched the items, was refused at the container, and ended up carrying them about. Everyone can put away now.
