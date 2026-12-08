@@ -232,7 +232,7 @@ The battery is treated as a closed lithium-air pack: lithium metal, an organic e
 ### Cutout and fans (0.11.1)
 
 - **Cutout.** Real packs isolate themselves at 60 to 70 °C. Here: open at `CutoutTemp` (75 °C), close at `ReconnectTemp` (60 °C). While open the battery is left out of the lists `Powered.GatherPower` and `Powered.QueryPower` draw from, and its `PowerRechargeAmount` is zero.
-- **Failure.** One roll per overheating episode: `CutoutFailure + CutoutFailureWorn x (1 - condition)^3`, defaults 0.001 and 0.35. Cubic so that a battery in fair condition is nearly as safe as a new one and only a wreck is a real gamble. A failed cutout stays failed until the battery cools below `ReconnectTemp`.
+- **Failure.** One roll per overheating episode: `CutoutFailure + CutoutFailureWorn x (1 - condition)^3`, defaults 0.001 and 0.35. Cubic so that a battery in fair condition is nearly as safe as a new one and only a wreck is a real gamble. A failed cutout stays failed until the battery cools below `ReconnectTemp`. It is deliberately not shown anywhere: the player learns of it from the battery's temperature and what follows.
 - **Consequence for the design.** With the cutout working, a battery cannot reach the leak temperature from its own use. Runaway then needs a failed cutout, a hot room, a neighbouring fire or damage, which is how it goes in practice.
 - **Fans.** Dead above `FanLimit` (100 °C), leaving `FanPassive` (15%) of the rated exchange. A leaking battery therefore cannot recover unaided even in air.
 

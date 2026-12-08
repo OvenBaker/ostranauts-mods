@@ -4,10 +4,10 @@ What changed for players in each version, newest first. For game version 1.1.0.4
 
 A note on settings: when a version changes a standard value, a config file you already have keeps your old value. Press "std" beside the setting in the tuning window (F8) to pick up the new one.
 
-## 0.11.1
+## 0.11.2
 
 - **Batteries disconnect when hot.** At 75 °C a battery's cutout opens: it gives no power and takes no charge until it has cooled to 60 °C. With nothing passing through it, it stops heating itself. Expect the lights to go out before anything catches fire.
-- **The cutout can fail.** Each time a battery overheats there is one chance of the cutout sticking shut: 1 in 1,000 for a battery in perfect condition, about 1 in 25 at half condition, about 1 in 7 at a quarter, and 1 in 3 for one that is nearly scrap. A stuck cutout stays stuck until the battery has cooled. The info panel says DISCONNECTED or CUTOUT FAILED.
+- **The cutout can fail.** Each time a battery overheats there is one chance of the cutout sticking shut: 1 in 1,000 for a battery in perfect condition, about 1 in 25 at half condition, about 1 in 7 at a quarter, and 1 in 3 for one that is nearly scrap. A stuck cutout stays stuck until the battery has cooled. Nothing announces it: the info panel says DISCONNECTED when the cutout has worked, and a battery that is past 75 °C and still connected is one whose cutout has not.
 - **Fans fail at 100 °C.** Past that only 15% of their cooling remains, as still air against the case. Cooling a battery with cold gas has to start early to work.
 - Settings under Batteries: `Cutout`, `CutoutTemp`, `ReconnectTemp`, `CutoutFailure`, `CutoutFailureWorn`, `FanLimit`, `FanPassive`.
 

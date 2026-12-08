@@ -48,7 +48,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.11.1";
+        public const string Version = "0.11.2";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -1736,7 +1736,6 @@ namespace AdAspera
                 case Stage.Burning: return "BURNING";
                 default:
                     if (state.Open) return "DISCONNECTED, too hot";
-                    if (state.Stuck) return "CUTOUT FAILED";
                     return state.Stranded > 0.01 ? "damaged, " + state.Stranded.ToString("0.0") + " kWh trapped" : "normal";
             }
         }
