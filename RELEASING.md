@@ -33,6 +33,8 @@ If the played DLL differs from a fresh build, put the played one in both places 
    - paste the changelog entry as the change note.
 5. Note the Workshop ID Steam assigns and add the link to the mod's README.
 
+**An update does not change the description.** The game sends `strNotes` to Steam only when it creates a new item; on an update it sends the title, files, preview and tags (read from `SteamWorkshopManager.SubmitUpdate`, 1.1.0.4). After updating, paste the new description into the item's Steam page by hand.
+
 The game writes the Workshop ID into the package folder's `mod_info.json` as `strWorkshopID` after the first upload (seen on 1.1.0.4). That key is kept in `workshop/mod_info.json` here so later uploads update the same item; never overwrite the game's copy with one that lacks it. Not yet verified by us: whether an update also refreshes the Steam description from `strNotes`.
 
 ## Check the Workshop copy works
