@@ -2,6 +2,10 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
+## 0.7.4
+
+- **The exterior airlock is a source.** The Primary and Secondary Exterior Airlocks report pressure or vacuum outside, as doors do. They need no power.
+
 ## 0.7.3
 
 - **Fixed a stock fault in the Signal Box:** switching its OVERRIDE to ON ran every output straight away, even with the inputs saying off, until an input next changed. ON now follows the inputs from the moment you flip it.

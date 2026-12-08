@@ -27,7 +27,7 @@ namespace Signals
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.signals";
-        public const string Version = "0.7.3";
+        public const string Version = "0.7.4";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<float> OutsideKpa, BoxScale;
@@ -1156,7 +1156,7 @@ namespace Signals
             if (src.HasCond("IsAlarmTemp")) return Thermo;
             if (src.HasCond("IsAlarm2")) return Alarm;
             if (src.HasCond("IsNavStation")) return Nav;
-            if (src.HasCond("IsDoor01")) return Door;
+            if (src.HasCond("IsDockSys") || src.HasCond("IsDoor01")) return Door;     // an exterior airlock, or a door
             return null;
         }
 
@@ -1202,7 +1202,8 @@ namespace Signals
         /// <summary>Whether the source is saying this right now. A source without power says nothing.</summary>
         public static bool Is(CondOwner src, string id, CondOwner listener)
         {
-            if (src == null || id == null || !src.HasCond("IsPowered")) return false;
+            // An exterior airlock is mechanical and draws no power; everything else must have it.
+            if (src == null || id == null || (!src.HasCond("IsPowered") && !src.HasCond("IsDockSys"))) return false;
             switch (id)
             {
                 case "trip": return src.HasCond("IsReadyPumpAir");
@@ -1291,7 +1292,7 @@ namespace Signals
             {
                 if (_sources == null)
                 {
-                    _sources = new CondTrigger("TSigSource", new[] { "IsAlarm2", "IsNavStation", "IsDoor01" }, new string[0], new string[0], new string[0]);
+                    _sources = new CondTrigger("TSigSource", new[] { "IsAlarm2", "IsNavStation", "IsDockSys", "IsDoor01" }, new string[0], new string[0], new string[0]);
                     _sources.bAND = false;
                 }
                 return _sources;
@@ -1757,7 +1758,7 @@ namespace Signals
         public static bool Add(CondOwner box, CondOwner src)
         {
             string[] offered = Sig.Offered(src);
-            if (box == null || src == null || src == box || offered == null || src.Electrical == null) return false;
+            if (box == null || src == null || src == box || offered == null) return false;
             List<Input> list = Read(box);
             List<string> sources = Sources(list);
             if (!sources.Contains(src.strID) && sources.Count >= MostSources) return false;
@@ -1834,7 +1835,7 @@ namespace Signals
                     string name = Name(input.Source, input.Signal), key = box.strID + "|" + name;
                     CondOwner src = box.ship.GetCOByID(input.Source);
                     bool idle = input.Signal.Length == 0;       // wired, nothing switched on
-                    if (src == null || src.Electrical == null || Sig.Offered(src) == null || (!idle && !Sig.Has(Sig.Offered(src), input.Signal)))
+                    if (src == null || Sig.Offered(src) == null || (!idle && !Sig.Has(Sig.Offered(src), input.Signal)))
                     {
                         // The source has gone (or is no longer one): unwire it.
                         list.RemoveAll(i => i.Source == input.Source && i.Signal == input.Signal);
