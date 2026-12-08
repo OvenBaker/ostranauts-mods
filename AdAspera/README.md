@@ -390,7 +390,7 @@ For anyone tuning or reporting a problem: tick `Debug.Log` in the tuning window 
 - **Code only.** No new items, conditions or data files.
 - **Adding to a save:** safe. Tanks and rooms start from the temperatures the save already has.
 - **Removing:** safe. Nothing the mod stores is needed by the game. Tanks keep whatever temperature and pressure they had, so check for any that are over their rating before removing it, because the stock game has no burst margin. Antennas lose their control panel; one left switched off stays off until it loses and regains power.
-- **Not kept in the save:** room structure temperatures and battery temperatures. After loading, a structure starts at its room's air temperature and a battery at room temperature.
+- **Not kept in the save:** battery temperatures. After loading, a battery starts at room temperature. Structure temperatures are kept.
 - **Other mods:** it changes the game's gas exchange between rooms, the pressure-damage check for vessels, station refills, heaters, coolers, what every powered device is charged, crew body temperature, the item info panel and the sun light, and it adds a control panel to antennas. A mod that changes the same things may conflict.
 - **Game updates:** written against game version 1.1.0.4. See [what to check when the game updates](docs/GAME-UPDATES.md).
 

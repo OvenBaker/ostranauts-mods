@@ -1,14 +1,14 @@
 # Ostranauts mods by BadMojo
 
-Two BepInEx mods for [Ostranauts](https://store.steampowered.com/app/1022980/Ostranauts/), built against game version 1.1.0.4.
+Three BepInEx mods for [Ostranauts](https://store.steampowered.com/app/1022980/Ostranauts/), built against game version 1.1.0.4.
 
 | Mod | Version | What it does |
 |---|---|---|
-| [Signals](Signals/) | 0.4.5 | Tunable O2, N2 and CO2 alarms and a tunable thermostat, on a small control plate beside each panel. |
-| [Quartermaster](Quartermaster/) | 0.1.0, untested | Tell a container what to hold; crew on Haul duty keep it stocked from loose items. |
-| [Ad Aspera Per Ostra](AdAspera/) | 0.9.10 | Realistic gas, heat and sunlight: room-to-room air flow, compression heating, hull heat loss, sunlight with shadows and eclipses, heaters and coolers that obey physics, equipment that warms its room, antennas that use only the power they need, and batteries that can overheat. |
+| [Signals](Signals/) | 0.7.6 | Tunable O2, N2 and CO2 alarms and a tunable thermostat, on a small control plate beside each panel. Pumps, heaters and coolers choose what they listen for, and alarms, nav and airlocks feed the Signal Box. |
+| [Quartermaster](Quartermaster/) | 0.2.6 | Tell a container what to hold; crew on Haul duty keep it stocked from loose items. Order parts for your builds cut out of a docked wreck. See a container's contents by pointing at it. |
+| [Ad Aspera Per Ostra](AdAspera/) | 0.10.0 | Realistic gas, heat and sunlight: room-to-room air flow, compression heating, hull heat loss, sunlight with shadows and eclipses, heaters and coolers that obey physics, equipment that warms its room, antennas that use only the power they need, and batteries that can overheat. |
 
-Both are code only: no new items, safe to add to or remove from an existing save.
+All are code only: no new items, safe to add to or remove from an existing save.
 
 ## Documentation
 
@@ -16,7 +16,8 @@ For players:
 
 - [Ad Aspera Per Ostra guide](AdAspera/README.md): what changes, how to see it, every setting.
 - [Signals guide](Signals/README.md).
-- Changelogs: [Ad Aspera](AdAspera/CHANGELOG.md), [Signals](Signals/CHANGELOG.md).
+- [Quartermaster guide](Quartermaster/README.md).
+- Changelogs: [Ad Aspera](AdAspera/CHANGELOG.md), [Signals](Signals/CHANGELOG.md), [Quartermaster](Quartermaster/CHANGELOG.md).
 
 For anyone curious about the reasoning, or maintaining the mods:
 

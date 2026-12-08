@@ -1,11 +1,11 @@
 # Releasing
 
-How a version of either mod gets from the `dev` branch to players. Written for the two people who do it: the author, who plays and uploads, and whoever builds.
+How a version of any of the mods gets from the `dev` branch to players. Written for the two people who do it: the author, who plays and uploads, and whoever builds.
 
 ## Before a release
 
 1. **Play the build that will ship.** The DLL that is uploaded should be the one that was played, not a rebuild.
-2. **Read `BepInEx\LogOutput.log`** after the session. Search for "unavailable", "failed" and "Could not"; both mods report their own faults there.
+2. **Read `BepInEx\LogOutput.log`** after the session. Search for "unavailable", "failed" and "Could not"; the mods report their own faults there.
 3. **Versions agree.** The `Version` constant in the source, the header of the mod's README, `workshop/mod_info.json` and a `## x.y.z` entry in `CHANGELOG.md` all name the same version. `tools/package.sh` refuses to package if the first, third and fourth disagree.
 4. **The changelog entry is written for players**: what they will notice, what was fixed, and any setting whose standard value changed.
 5. **The Workshop description** (`strNotes` in `workshop/mod_info.json`) matches what the mod now does.
@@ -46,7 +46,7 @@ The author's own game loads the mods from `BepInEx\plugins` directly, which prov
 ## Publish on GitHub
 
 1. Merge `dev` into `main`.
-2. Tag the release: `adaspera-vX.Y.Z` or `signals-vX.Y.Z`.
+2. Tag the release: `adaspera-vX.Y.Z`, `signals-vX.Y.Z` or `quartermaster-vX.Y.Z`.
 3. Create a GitHub release on that tag with the changelog entry as its notes and the `dist/<Mod>-<version>.zip` attached.
 
 ## After a game update

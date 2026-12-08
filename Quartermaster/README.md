@@ -4,7 +4,7 @@ A BepInEx mod for Ostranauts. Tell a container what to hold, and your crew keep 
 
 Version 0.2.6, for game version 1.1.0.4.
 
-> **Untested.** This version compiles against the game but has not been played yet.
+> **Early version.** Keep Stocked and restocking have been played. Salvage Parts, the contents list and Put Away by crew you have not selected are new and have had little play. Reports welcome.
 
 ## What it does
 
@@ -69,4 +69,5 @@ Code only, no new items. The stock list is stored on the container and saved wit
 
 ## Install
 
+- **Steam Workshop:** subscribe to Quartermaster and to [BepInEx Mod Loader](https://steamcommunity.com/sharedfiles/filedetails/?id=3741030124), which copies the mod's DLL into BepInEx when the game starts.
 - **Manual:** copy `Quartermaster.dll` into `BepInEx\plugins`. Needs BepInEx 5.
