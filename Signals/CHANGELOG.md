@@ -2,6 +2,32 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
+## 0.7.6
+
+- **Fixed an error on load** (`NullReferenceException` in `Electrical.AddSignal`): a Signal Box could send to a device that had not finished starting up, and the signal was lost. It is now held and delivered a moment later.
+
+## 0.7.5
+
+- **Outside pressure is read from the right place.** Airlocks and doors are several tiles wide; the reading now uses each one's own inner and outer faces, whichever way it is turned. With a ship docked, an exterior airlock reports the pressure in the compartment beyond.
+
+## 0.7.4
+
+- **The exterior airlock is a source.** The Primary and Secondary Exterior Airlocks report pressure or vacuum outside, as doors do. They need no power.
+
+## 0.7.3
+
+- **Fixed a stock fault in the Signal Box:** switching its OVERRIDE to ON ran every output straight away, even with the inputs saying off, until an input next changed. ON now follows the inputs from the moment you flip it.
+
+- The Signal Box panel is drawn at a practical size, not filling the screen. A setting puts it back.
+
+- **Sources into the Signal Box.** The game's SB-8011 Signal Box gets an INPUTS plate: wire in up to five alarms, thermostats, nav stations or doors, switch on any of the things each one can say, and the box's own OR / AND / NOR / NAND knob combines them to switch its outputs. Its delay slider applies as usual. Build a staged airlock, a heater that only runs while docked, or whatever else you can think of.
+
+## 0.5.0
+
+- **Choose what a device listens for.** A pump, scrubber, heater or cooler wired to a source gets a SOURCE plate beside its panel: the source's name, what it can say with a lamp for each, and a slide switch to pick one. A heater can now run while its thermostat reads fine, or a pump while an alarm is clear.
+- **More sources.** As well as alarms and thermostats, a device can be wired to the nav station (docked, proximity alarm) or to a door (pressure or vacuum on its far side).
+- Nothing changes for a device until you move its switch.
+
 ## 0.4.5
 
 - The lamps on a plate now respond at once when you change a setting, showing what the alarm or thermostat makes of the room with the new values. Before, they showed the device's own state, which only changes while time is running, so with the game paused they appeared stuck.

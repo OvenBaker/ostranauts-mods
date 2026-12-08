@@ -1,6 +1,6 @@
 # Signals: design notes
 
-Why Signals exists, what it replaces and what it depends on. As of Signals 0.4.5 against Ostranauts 1.1.0.4. The stock behaviour it was built against is recorded in [how the stock game behaves](../AdAspera/docs/STOCK-1.1.0.4.md) under "Alarms and thermostats", and the hooks it relies on are in [what to check when the game updates](../AdAspera/docs/GAME-UPDATES.md).
+Why Signals exists, what it replaces and what it depends on. As of Signals 0.7.6 against Ostranauts 1.1.0.4. The stock behaviour it was built against is recorded in [how the stock game behaves](../AdAspera/docs/STOCK-1.1.0.4.md) under "Alarms and thermostats", and the hooks it relies on are in [what to check when the game updates](../AdAspera/docs/GAME-UPDATES.md).
 
 ## Aims
 
@@ -35,6 +35,26 @@ Defaults differ slightly from stock so the reset does something out of the box: 
 - Untouched thermostats behave exactly as stock: setpoint 297.5, deadband 3, reset 0, which is fine from 296 to 299.
 
 A small reset holds a room at whichever edge it last hit. With a deadband of 4 and a reset of 0.5, a cold room is heated only to half a degree inside the cold edge and sits there. For a room that returns to its setpoint, set the reset to half the deadband.
+
+### Sources and what a device listens for (0.5.0)
+
+The stock game lets a pump, scrubber, heater or cooler be wired to one source, and fixes what it listens for by the kind of device: a heater hears only "too cold", a cooler "too warm", a pump "alarm tripped". Signals keeps the one wire and makes the rest a choice.
+
+- **Each kind of source offers a short list.** Alarm: tripped, clear. Thermostat: too cold, fine, too warm. Nav station: docked, proximity. Door: pressure outside, vacuum outside.
+- **A SOURCE plate appears beside the device's panel** when a source is wired, in the spirit of the pump panel's gauges: you look at the other piece of equipment from here. A lamp per signal shows it live; a slide switch picks one.
+- **The pick is stored on the device** ("sigPick" in its Panel A settings). The device's own test is answered from it. With no pick the game's test is untouched, so removing the mod leaves every device as stock.
+- **Both senses are offered** (tripped and clear, pressure and vacuum) so nothing needs an inverter.
+- **The exterior airlock is the natural source for "what is outside"** (0.7.4; missed at first because the game's internal name for it is a docking system, not an airlock). Doors offer the same two signals, for airlocks built from ordinary doors and for interior use.
+- **Sides of a door or airlock come from the item's `RoomA`/`RoomB` points** (0.7.5), the ones `GasExchange` uses. The exterior airlock is 7x2 with its origin between rows, so probing tiles around its position does not work. On it, `RoomA` is always the outer face.
+- **A door's "outside"** is the side open to space or to a docked ship; between two of the ship's own compartments, the side the listening device is not in; failing that, the lower-pressure side. One fixed dividing pressure, a config setting, since a door has no panel of its own to tune it on.
+- **A source without power says nothing.**
+- **Combining signals is left to the game's Signal Box** (0.6.0). The stock box has a gate knob, a delay and a list of outputs, but only other boxes can be its inputs, and nothing in the game's panels adds one. Signals adds an INPUTS plate to the box and keeps the box told: for each wired source it posts the game's own connect, on and off messages to the box in the source's name. Everything after that is the game's: the gate, the delay, cutting power to the outputs, saving. The reason for this route over a second wire on each device is that it opens the whole thing up: any number of devices, any gate, boxes feeding boxes.
+- **Several signals from one source** (0.7.0). The box keys its inputs by where they come from, so each of ours is named by the source's ID with the signal on the end. The game's periodic audit strikes out any input whose name is not an ID on the ship; ours are set aside during the audit and put back after. The plate follows from this: a row per source with a button per signal, on or off, in place of one signal stepped through.
+- **Stock behaviour to know:** an input that has connected but not yet reported counts as off; a box with no inputs is on; an output loses power while its box is off, so a pump run by a box wants its own switch at ON.
+- **The main switch follows the gate** (0.7.3). Stock: switching the box on sends "on" to every output unconditionally, and the gate is only heard from when its result next changes. Judged a design fault, since a box guarding something (an airlock pump) must not run it just because it was switched on. Signals sends the gate's answer straight after.
+- **Leaving the mod:** nothing to do. With the mod gone, the same audit removes these inputs from every box by itself.
+
+Ad Aspera replaces the heater and cooler step and reads the same two fields the game does; Signals rewrites them first, so both mods agree on whether a device is being called.
 
 ## Decisions and their reasons
 

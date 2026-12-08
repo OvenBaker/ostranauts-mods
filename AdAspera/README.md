@@ -1,6 +1,6 @@
 # Ad Aspera Per Ostra
 
-**Realistic gas, heat and sunlight for Ostranauts.** Version 0.9.10, for game version 1.1.0.4.
+**Realistic gas, heat and sunlight for Ostranauts.** Version 0.10.0, for game version 1.1.0.4.
 
 "Per aspera ad astra" turned round: to hardship, through Ostra. Your ship's air, tanks, hull and batteries follow physics, and keeping them alive takes more care.
 
@@ -17,7 +17,7 @@ You need BepInEx 5 (x64) in the Ostranauts game folder.
 - **Steam Workshop:** subscribe to [this mod](https://steamcommunity.com/sharedfiles/filedetails/?id=3851671729) and to [BepInEx Mod Loader](https://steamcommunity.com/sharedfiles/filedetails/?id=3741030124), which copies the mod's DLL into BepInEx when the game starts.
 - **By hand:** put `AdAspera.dll` in `Ostranauts\BepInEx\plugins`.
 
-It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Ad Aspera Per Ostra 0.9.10 loaded" and F8 opens the tuning window in game.
+It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Ad Aspera Per Ostra 0.10.0 loaded" and F8 opens the tuning window in game.
 
 To remove it, delete the DLL. See [Saves and compatibility](#saves-and-compatibility).
 
@@ -236,6 +236,11 @@ Select an item to open the game's info panel, the one that already lists a tank'
 - **Duty** is the share of roughly the last ten minutes the unit spent working. It starts at zero after loading a save.
 
 - **PDA heat overlay:** hot batteries and tanks show on the game's own heat overlay.
+- **Sunlit hull in the heat view:** with the PDA's heat view on, a line traces every outer wall face the sun is landing on, brighter the more squarely it lands. Faces in shadow get none. It covers every ship and wreck in view except stations.
+- **Sun indicator:** shown with the heat view, at a fixed place on screen (`SunIconX`, `SunIconY`).
+  - In space: a ray gives the direction the light travels across the deck plan, with its strength in W/m².
+  - Eclipsed: a ring round the sun, and the name of the planet or moon in the way.
+  - Landed: a ground line under the sun, with the ray drawn at the sun's height above the horizon, because the light then falls on the upper hull and not the walls. At night the ring shows.
 - **Tuning window (F8):** shows the air and structure temperature of the room the selected crew member is in, the sun's state, equipment heat, the antenna's draw and distance to traffic control, whether that crew member is in sun or shade, and every battery, heater and cooler on the ship.
 
 ## Tuning window
@@ -329,7 +334,7 @@ This table is generated from the source by `tools/settings_table.py`, so it matc
 
 | Setting | Standard | Range | What it does |
 |---|---|---|---|
-| `Enabled` | on | on / off | Installed equipment warms the room it sits in by the electricity it draws. Equipment in vacuum or mounted in a wall warms nothing. Heaters, coolers, batteries and reactor parts are handled separately. |
+| `Enabled` | on | on / off | Installed equipment warms the room it sits in by the electricity it draws. In a sealed room with no air the heat goes into the room's walls and deck; equipment open to space or mounted on the outside of the hull warms nothing indoors. Heaters, coolers, batteries and reactor parts are handled separately. |
 | `Share` | 1 | 0 to 1 | Share of a device's electricity that ends up as heat in its room, 0 to 1. |
 | `Largest` | 10000 | 0 to 1000000 | Devices rated above this many watts are left to the game's own heat rule. This keeps reactor parts, field coils, laser arrays and the cargo AI, which draw tens or hundreds of kilowatts, from cooking their room. |
 | `IdleDraw` | 10 | 0 to 500 | Power a heater or cooler draws while switched on but not working, in watts. The game charges the full rate all the time. |
@@ -342,6 +347,14 @@ This table is generated from the source by `tools/settings_table.py`, so it matc
 | `Standby` | 150 | 0 to 2000 | Power an antenna draws for its electronics however little it transmits, in watts. Spare antennas draw this too. |
 | `Margin` | 10 | 1 to 100 | Transmit power as a multiple of the bare minimum for the link. At 1, full rated power is reached at the edge of traffic control's range (10 million km); at 10, at about a third of that. |
 | `IndoorHeat` | 0.1 | 0 to 1 | Share of an antenna's draw that becomes heat in the nearest sealed room. The rest leaves as radio or is shed by the antenna itself. |
+
+### [Display]
+
+| Setting | Standard | Range | What it does |
+|---|---|---|---|
+| `SunMarkers` | on | on / off | In the PDA's heat view, trace the outer walls the sun is landing on and show a sun indicator: a ray for the sun's direction, a ring when a planet or moon is in the way, and a ground line with the sun's height when landed. |
+| `SunIconX` | 0.5 | 0 to 1 | Where the sun indicator sits across the screen, 0 = left edge, 1 = right edge. |
+| `SunIconY` | 0.12 | 0 to 1 | Where the sun indicator sits down the screen, 0 = top edge, 1 = bottom edge. |
 
 ### [Debug]
 
@@ -377,7 +390,7 @@ For anyone tuning or reporting a problem: tick `Debug.Log` in the tuning window 
 - **Code only.** No new items, conditions or data files.
 - **Adding to a save:** safe. Tanks and rooms start from the temperatures the save already has.
 - **Removing:** safe. Nothing the mod stores is needed by the game. Tanks keep whatever temperature and pressure they had, so check for any that are over their rating before removing it, because the stock game has no burst margin. Antennas lose their control panel; one left switched off stays off until it loses and regains power.
-- **Not kept in the save:** room structure temperatures and battery temperatures. After loading, a structure starts at its room's air temperature and a battery at room temperature.
+- **Not kept in the save:** battery temperatures. After loading, a battery starts at room temperature. Structure temperatures are kept.
 - **Other mods:** it changes the game's gas exchange between rooms, the pressure-damage check for vessels, station refills, heaters, coolers, what every powered device is charged, crew body temperature, the item info panel and the sun light, and it adds a control panel to antennas. A mod that changes the same things may conflict.
 - **Game updates:** written against game version 1.1.0.4. See [what to check when the game updates](docs/GAME-UPDATES.md).
 

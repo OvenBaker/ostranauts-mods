@@ -4,6 +4,19 @@ What changed for players in each version, newest first. For game version 1.1.0.4
 
 A note on settings: when a version changes a standard value, a config file you already have keeps your old value. Press "std" beside the setting in the tuning window (F8) to pick up the new one.
 
+## 0.10.0
+
+- **New hull starts cold.** A compartment you build comes in at the temperature bare hull settles to in sunlight at your distance from the sun (278 K at Earth's distance, about 205 K at 1.85 AU), not at room temperature. Bolt on a big one and the ship has to warm it through. Tanks and equipment outside the hull now radiate to that same temperature in place of a fixed 280 K.
+- **Fixed: hull work threw away the walls' heat.** Building or removing a wall or door made every compartment forget how warm its structure was and start again from its air temperature, so a ship vented for construction came back far colder than it should. Wall temperature is now kept through rebuilds, including for a compartment left open to space and sealed again.
+- **Sunlight in the PDA's heat view.** With the heat view on, the outer walls the sun is landing on are traced with a line, brighter the more squarely it lands. Walls in the ship's own shadow, behind a docked ship, or in a planet's shadow get none. Any ship or wreck in view is traced, so you can see a derelict's sunlit side before you step out.
+- **Sun indicator.** A sun symbol at a fixed place on screen, shown with the heat view:
+  - in space, a ray shows which way the light travels across the deck plan, with the strength in W/m²;
+  - a ring round the sun means a planet or moon is in the way, and names it;
+  - landed, a ground line is drawn under the sun and the ray is drawn at the sun's height above the horizon, since the light then falls on the upper hull. Night shows the ring.
+- These are markers only. Nothing about the heat itself has changed.
+- `SunMarkers` under Display turns them off; `SunIconX` and `SunIconY` move the indicator.
+- The F8 help for equipment heat now says where the heat goes in a room with no air.
+
 ## 0.9.10
 
 - **Readings now appear where you can see them.** Select a battery, cooler, heater or antenna and the game's item info panel shows its temperature, cooling, power, radiator temperature, duty, or antenna role. Point at a row for an explanation. Earlier versions put these in a tooltip the game only uses in inventory and trade screens, so they never showed.

@@ -9,6 +9,7 @@ using HarmonyLib;
 using Ostranauts.UI.MegaToolTip.DataModules;
 using Ostranauts.UI.MegaToolTip.DataModules.SubElements;
 using UnityEngine;
+using Vectrosity;
 using UnityEngine.UI;
 
 namespace AdAspera
@@ -47,7 +48,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.9.10";
+        public const string Version = "0.10.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -66,7 +67,8 @@ namespace AdAspera
 
         internal static ConfigEntry<bool> EquipmentEnabled, AntennasEnabled;
         internal static ConfigEntry<float> EquipmentShare, EquipmentLargest, IdleDraw, AntennaStandby, AntennaMargin, AntennaIndoor, RadiatorArea;
-        internal static ConfigEntry<bool> LogEnabled;
+        internal static ConfigEntry<bool> LogEnabled, SunMarkers;
+        internal static ConfigEntry<float> SunIconX, SunIconY;
         internal static ConfigEntry<float> LogInterval;
         internal static ConfigEntry<KeyCode> TuneKey;
         internal static Plugin Instance;
@@ -108,7 +110,7 @@ namespace AdAspera
             Emissivity = Num("Thermal", "Emissivity", 0.8f, 0f, 1f,
                 "How well a vessel's surface radiates heat, 0 to 1. Radiation works in vacuum too.");
             HullTemp = Num("Thermal", "HullTemp", 280f, 3f, 350f,
-                "Temperature, in kelvin, that a vessel radiates to when it is not inside a sealed room (or when walls are turned off). Also what a room's structure starts at if its air has no temperature.");
+                "Only used when the sun cannot be found. Normally a vessel outside a sealed room radiates to, and newly built hull starts at, the temperature a bare hull settles to in sunlight at the ship's distance from the sun: 278 K at 1 AU, about 205 K at 1.85 AU.");
             BurstMargin = Num("Thermal", "BurstMargin", 1.1f, 1f, 3f,
                 "How far over its rated pressure a canister, bottle or tank can go before it is damaged. The game's own limit is the rated pressure itself, and its canisters are sold full to exactly that at 293 K, so with gas that follows room temperature they would fail in any warm room. 1.1 lets a full canister reach about 49 C (322 K) and leaves 10% for deliberate overfilling; 1.0 is the game's limit.");
             WallsEnabled = Flag("Walls", "Enabled", true,
@@ -160,7 +162,7 @@ namespace AdAspera
             RadiatorArea = Num("Coolers", "RadiatorArea", 3f, 0.5f, 10f,
                 "Size of a cooler's outside radiator, as a multiple of the stock 2 square metres. A bigger radiator sheds the same heat at a lower temperature, which costs less power.");
             EquipmentEnabled = Flag("Equipment", "Enabled", true,
-                "Installed equipment warms the room it sits in by the electricity it draws. Equipment in vacuum or mounted in a wall warms nothing. Heaters, coolers, batteries and reactor parts are handled separately.");
+                "Installed equipment warms the room it sits in by the electricity it draws. In a sealed room with no air the heat goes into the room's walls and deck; equipment open to space or mounted on the outside of the hull warms nothing indoors. Heaters, coolers, batteries and reactor parts are handled separately.");
             EquipmentShare = Num("Equipment", "Share", 1f, 0f, 1f,
                 "Share of a device's electricity that ends up as heat in its room, 0 to 1.");
             EquipmentLargest = Num("Equipment", "Largest", 10000f, 0f, 1000000f,
@@ -175,6 +177,12 @@ namespace AdAspera
                 "Transmit power as a multiple of the bare minimum for the link. At 1, full rated power is reached at the edge of traffic control's range (10 million km); at 10, at about a third of that.");
             AntennaIndoor = Num("Antennas", "IndoorHeat", 0.1f, 0f, 1f,
                 "Share of an antenna's draw that becomes heat in the nearest sealed room. The rest leaves as radio or is shed by the antenna itself.");
+            SunMarkers = Flag("Display", "SunMarkers", true,
+                "In the PDA's heat view, trace the outer walls the sun is landing on and show a sun indicator: a ray for the sun's direction, a ring when a planet or moon is in the way, and a ground line with the sun's height when landed.");
+            SunIconX = Num("Display", "SunIconX", 0.5f, 0f, 1f,
+                "Where the sun indicator sits across the screen, 0 = left edge, 1 = right edge.");
+            SunIconY = Num("Display", "SunIconY", 0.12f, 0f, 1f,
+                "Where the sun indicator sits down the screen, 0 = top edge, 1 = bottom edge.");
             LogEnabled = Flag("Debug", "Log", false,
                 "Measure only: every few seconds write what each device on your ship drew, room and battery temperatures, sun, heaters and coolers to BepInEx\\AdAsperaLog.jsonl. Changes nothing in the game.");
             LogInterval = Num("Debug", "LogInterval", 5f, 1f, 60f,
@@ -195,6 +203,7 @@ namespace AdAspera
             host.hideFlags = HideFlags.HideAndDontSave;
             DontDestroyOnLoad(host);
             host.AddComponent<Tuner>();
+            host.AddComponent<SunView>();
             Config.Save();
             // Each hook is applied on its own, so that one the game no longer has (after an update)
             // costs only that part of the mod and says which.
@@ -533,7 +542,7 @@ namespace AdAspera
             }
             else
             {
-                double surroundings = Plugin.HullTemp.Value;
+                double surroundings = RoomThermal.Ambient(co.ship);
                 if (!(surroundings > 1.0)) return;
                 double g = Heat.Radiative(emissivity, t, surroundings) * area;
                 double step = (surroundings - t) * (1.0 - Math.Exp(-g * dt / capacity));
@@ -712,13 +721,34 @@ namespace AdAspera
             return rg;
         }
 
+        /// <summary>
+        /// What a bare hull settles to in sunlight at this ship's distance from the sun: a grey body
+        /// lit on one side and radiating all round, 278 K at 1 AU, falling with the square root of
+        /// distance. Eclipses are ignored: they pass too quickly to cool a hull through.
+        /// </summary>
+        public static double Ambient(Ship ship)
+        {
+            try
+            {
+                if (ship != null)
+                {
+                    ShipGeo g = Ships.GetOrCreateValue(ship);
+                    if (g.SunEpoch < 0.0) Sun.Update(ship, g, 0.0);
+                    if (g.SunDistance > 0.01)
+                        return Math.Max(3.0, Math.Pow(Sun.FluxAtOneAU / (4.0 * Heat.Sigma), 0.25) / Math.Sqrt(g.SunDistance));
+                }
+            }
+            catch (Exception) { }
+            return Plugin.HullTemp.Value;
+        }
+
         /// <summary>The room's structure temperature, starting from its air temperature the first time.</summary>
         public static double StructureTemp(CondOwner roomCo)
         {
             double t = roomCo.GetCondAmount(StructureStat);
             if (t > 1.0) return t;
             t = roomCo.GetCondAmount("StatGasTemp");
-            if (!(t > 50.0)) t = Plugin.HullTemp.Value;
+            if (!(t > 50.0)) t = Ambient(roomCo.ship);
             roomCo.SetCondAmount(StructureStat, t);
             return t;
         }
@@ -992,6 +1022,65 @@ namespace AdAspera
     }
 
     /// <summary>
+    /// Debug aid, running only while the debug log is on. If the game stops drawing frames for
+    /// twenty seconds, writes what every thread was doing at that moment to
+    /// BepInEx\AdAsperaStall.txt, so a freeze leaves something to read. Changes nothing in the game.
+    /// </summary>
+    internal static class Watchdog
+    {
+        private const long Limit = 20000;       // milliseconds without a frame
+        private static readonly System.Diagnostics.Stopwatch Clock = System.Diagnostics.Stopwatch.StartNew();
+        private static long last;
+        private static volatile bool watching;
+        private static System.Threading.Thread thread, main;
+
+        internal static void Beat()
+        {
+            System.Threading.Interlocked.Exchange(ref last, Clock.ElapsedMilliseconds);
+            watching = Plugin.LogEnabled.Value;
+            if (!watching || thread != null) return;
+            main = System.Threading.Thread.CurrentThread;
+            thread = new System.Threading.Thread(Watch) { IsBackground = true, Name = "AdAspera stall watch" };
+            thread.Start();
+        }
+
+        private static void Watch()
+        {
+            bool told = false;
+            while (true)
+            {
+                System.Threading.Thread.Sleep(1000);
+                long quiet = Clock.ElapsedMilliseconds - System.Threading.Interlocked.Read(ref last);
+                if (quiet < Limit) { told = false; continue; }
+                if (told || !watching) continue;
+                told = true;
+                try { Write(quiet); } catch (Exception) { }
+            }
+        }
+
+        private static void Write(long quiet)
+        {
+            var text = new System.Text.StringBuilder();
+            text.Append("==== ").Append(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")).Append(": no frame for ").Append(quiet / 1000).Append(" s. Ad Aspera ").Append(Plugin.Version).Append('\n');
+            try
+            {
+                MethodInfo all = typeof(System.Threading.Thread).GetMethod("Mono_GetStackTraces", BindingFlags.NonPublic | BindingFlags.Static);
+                var traces = all != null ? all.Invoke(null, null) as Dictionary<System.Threading.Thread, System.Diagnostics.StackTrace> : null;
+                if (traces == null) text.Append("This runtime cannot report other threads.\n");
+                else
+                    foreach (KeyValuePair<System.Threading.Thread, System.Diagnostics.StackTrace> kv in traces)
+                    {
+                        if (kv.Key == System.Threading.Thread.CurrentThread) continue;
+                        text.Append("-- thread ").Append(kv.Key.ManagedThreadId).Append(kv.Key == main ? " (main)" : "").Append(' ').Append(kv.Key.Name).Append('\n');
+                        text.Append(kv.Value != null ? kv.Value.ToString() : "(nothing)\n");
+                    }
+            }
+            catch (Exception e) { text.Append("Could not read the threads: ").Append(e).Append('\n'); }
+            System.IO.File.AppendAllText(System.IO.Path.Combine(Paths.BepInExRootPath, "AdAsperaStall.txt"), text.ToString());
+        }
+    }
+
+    /// <summary>
     /// Debug log: one JSON line per sample to BepInEx\AdAsperaLog.jsonl, for the ship the selected
     /// crew member is on and anything docked to it. Changes nothing in the game.
     /// </summary>
@@ -1073,6 +1162,10 @@ namespace AdAspera
 
             RoomThermal.ShipGeo geo;
             bool haveGeo = RoomThermal.Ships.TryGetValue(ship, out geo);
+            // Memory, in megabytes: what the game's own code holds, the heap set aside for it, and everything Unity has reserved.
+            B.Append(",\"mem\":{\"used\":").Append(N(UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong() / 1048576.0))
+                .Append(",\"heap\":").Append(N(UnityEngine.Profiling.Profiler.GetMonoHeapSizeLong() / 1048576.0))
+                .Append(",\"all\":").Append(N(UnityEngine.Profiling.Profiler.GetTotalReservedMemoryLong() / 1048576.0)).Append('}');
             if (haveGeo) B.Append(",\"sun\":{\"note\":").Append(Q(geo.SunNote)).Append(",\"flux\":").Append(N(geo.SunFlux)).Append(",\"au\":").Append(N(geo.SunDistance)).Append('}');
 
             B.Append(",\"atc\":{\"km\":").Append(N(Equipment.AtcKm)).Append(",\"antw\":").Append(N(Equipment.AntennaWatts)).Append('}');
@@ -1414,7 +1507,7 @@ namespace AdAspera
             {
                 if (roomT > 50.0 && roomPressure > 1.0) state.Temp = roomT;
                 else if (walls) state.Temp = RoomThermal.StructureTemp(roomCo);
-                else state.Temp = Plugin.HullTemp.Value;
+                else state.Temp = RoomThermal.Ambient(co.ship);
             }
             if (first || !(dt > 0.0) || dt > Heat.LongestStep) { Show(co, state.Temp); return; }
 
@@ -1449,7 +1542,7 @@ namespace AdAspera
                 }
                 else
                 {
-                    double surroundings = Plugin.HullTemp.Value;
+                    double surroundings = RoomThermal.Ambient(co.ship);
                     if (surroundings > 1.0)
                     {
                         double g = Heat.Radiative(emissivity, t, surroundings) * state.Area;
@@ -1538,6 +1631,7 @@ namespace AdAspera
 
         private void Update()
         {
+            Watchdog.Beat();
             try { Equipment.Roll(); } catch (Exception) { }
             try { Recorder.Tick(); }
             catch (Exception e) { Plugin.Log.LogError("Log sample failed, logging switched off: " + e); Plugin.LogEnabled.Value = false; }
@@ -1985,6 +2079,340 @@ namespace AdAspera
     }
 
     /// <summary>
+    /// Markers for sunlight in the PDA's heat view, drawn the way the power view draws its paths.
+    /// Outer wall faces the sun reaches are traced with a line, brighter the more squarely it
+    /// lands. A sun indicator at a fixed place on screen gives the direction the light travels,
+    /// a ring when a planet or moon is in the way, and, landed, a ground line with the ray drawn
+    /// at the sun's height above the horizon. Nothing here changes the simulation.
+    /// </summary>
+    internal class SunView : MonoBehaviour
+    {
+        private struct Edge { public Vector3 A, B; public int Band; }
+
+        private const int Bands = 3;
+        private const int MostPoints = 6000;
+        private static readonly Color Amber = new Color(1f, 0.78f, 0.35f, 1f);
+
+        private readonly List<Edge> edges = new List<Edge>();
+        private readonly VectorLine[] lines = new VectorLine[Bands];
+        private bool linesFailed;
+        private float surveyed = -10f;
+        private int surveyKey;
+        private double surveyAngle = 1000.0;
+
+        // What the indicator shows, refreshed with the survey.
+        private bool have, landed;
+        private double wx, wy, au, height;
+        private string shade, body;
+
+        private Texture2D sunTex, ringTex, dotTex;
+        private GUIStyle label;
+
+        private static bool HeatView()
+        {
+            if (!Plugin.SunEnabled.Value || !Plugin.SunMarkers.Value) return false;
+            GUIPDA pda = GUIPDA.instance;
+            if (pda == null || pda.pdaVisualisers == null) return false;
+            return pda.pdaVisualisers.OverlayVariable == "_Heat";
+        }
+
+        private void LateUpdate()
+        {
+            try
+            {
+                CondOwner crew = CrewSim.GetSelectedCrew();
+                Ship ship = crew != null ? crew.ship : null;
+                if (ship == null || !HeatView())
+                {
+                    have = false;
+                    Clear();
+                    return;
+                }
+                if (Time.unscaledTime - surveyed > 0.5f || Time.unscaledTime < surveyed)
+                {
+                    surveyed = Time.unscaledTime;
+                    Survey(ship);
+                }
+                Draw();
+            }
+            catch (Exception e)
+            {
+                Report.Once("Sun markers failed", e);
+            }
+        }
+
+        private void Survey(Ship ship)
+        {
+            have = Sun.Direction(ship, out wx, out wy, out au, out shade);
+            landed = Sun.Grounded(ship, out height, out body);
+            bool walls = have && shade == null && !landed;
+            if (!walls)
+            {
+                edges.Clear();
+                surveyKey = 0;
+                surveyAngle = 1000.0;
+                return;
+            }
+            // Only redo the walk over the hull when the light has moved round or the hulls in view have changed.
+            int key = 17;
+            IEnumerable<Ship> loaded = CrewSim.GetAllLoadedShips();
+            if (loaded != null)
+                foreach (Ship s in loaded)
+                    if (Counts(s))
+                        unchecked { key = key * 31 + (s.aTiles != null ? s.aTiles.Count : 0) * 7 + Mathf.RoundToInt(s.vShipPos.x) * 13 + Mathf.RoundToInt(s.vShipPos.y) * 17 + (s.aRooms != null ? s.aRooms.Count : 0); }
+            double angle = Math.Atan2(wy, wx);
+            double moved = Math.Abs(Math.Atan2(Math.Sin(angle - surveyAngle), Math.Cos(angle - surveyAngle)));
+            if (key == surveyKey && surveyAngle < 100.0 && moved < 2.0 * Math.PI / 180.0) return;
+            surveyKey = key;
+            surveyAngle = angle;
+            edges.Clear();
+            if (loaded == null) return;
+            foreach (Ship s in loaded)
+                if (Counts(s)) Walk(s);
+        }
+
+        /// <summary>Ships worth tracing: loaded far enough to have tiles, and not a station (too big, and not ours to cool).</summary>
+        private static bool Counts(Ship s)
+        {
+            return s != null && s.aTiles != null && s.LoadState >= Ship.Loaded.Edit && (s.objSS == null || !s.objSS.bIsBO);
+        }
+
+        private static readonly int[] DirX = { 1, 0, -1, 0 };
+        private static readonly int[] DirY = { 0, 1, 0, -1 };
+
+        private void Walk(Ship ship)
+        {
+            float minX = ship.vShipPos.x - 0.5f, maxX = ship.vShipPos.x + ship.nCols - 0.5f;
+            float maxY = ship.vShipPos.y + 0.5f, minY = ship.vShipPos.y - ship.nRows + 0.5f;
+            IReadOnlyList<Ship> docked = ship.GetAllDockedShips();
+            if (docked != null)
+                for (int i = 0; i < docked.Count; i++)
+                {
+                    Ship d = docked[i];
+                    if (d == null) continue;
+                    minX = Math.Min(minX, d.vShipPos.x - 0.5f); maxX = Math.Max(maxX, d.vShipPos.x + d.nCols - 0.5f);
+                    maxY = Math.Max(maxY, d.vShipPos.y + 0.5f); minY = Math.Min(minY, d.vShipPos.y - d.nRows + 0.5f);
+                }
+            double major = Math.Max(Math.Abs(wx), Math.Abs(wy));
+            if (!(major > 1e-9)) return;
+            double sx = wx / major, sy = wy / major;
+            foreach (Tile tile in ship.aTiles)
+            {
+                if (tile == null || tile.tf == null || !(tile.IsWall || tile.IsPortal)) continue;
+                Vector3 at = tile.tf.position;
+                for (int d = 0; d < 4; d++)
+                {
+                    double facing = DirX[d] * wx + DirY[d] * wy;
+                    if (facing <= 0.05) continue;                                   // looks away from the sun
+                    Tile beyond = ship.GetTileAtWorldCoords1(at.x + DirX[d], at.y + DirY[d], true);
+                    if (beyond != null && beyond.IsShipTileOrSub) continue;         // not an outside face
+                    double x = at.x + DirX[d], y = at.y + DirY[d];
+                    bool blocked = false;
+                    for (int step = 0; step < 2000; step++)
+                    {
+                        x += sx; y += sy;
+                        if (x < minX || x > maxX || y < minY || y > maxY) break;
+                        Tile t = ship.GetTileAtWorldCoords1((float)x, (float)y, true);
+                        if (t != null && t.IsShipTileOrSub) { blocked = true; break; }
+                    }
+                    if (blocked) continue;
+                    // The face is the tile's edge on that side.
+                    float cx = at.x + 0.5f * DirX[d], cy = at.y + 0.5f * DirY[d];
+                    float tx = -0.5f * DirY[d], ty = 0.5f * DirX[d];
+                    edges.Add(new Edge
+                    {
+                        A = new Vector3(cx - tx, cy - ty, at.z),
+                        B = new Vector3(cx + tx, cy + ty, at.z),
+                        Band = facing > 0.8 ? 2 : facing > 0.45 ? 1 : 0
+                    });
+                }
+            }
+        }
+
+        private bool Ready()
+        {
+            // A loaded save or a new scene takes the old lines with it; make them again.
+            if (lines[0] != null && lines[0].rectTransform == null)
+                for (int i = 0; i < Bands; i++) lines[i] = null;
+            if (lines[0] != null) return true;
+            if (linesFailed) return false;
+            try
+            {
+                GameObject original = Resources.Load<GameObject>("prefabPwrLine");
+                GameObject canvas = CrewSim.CanvasManager != null ? CrewSim.CanvasManager.goCanvasWorldGUI : null;
+                if (canvas == null) return false;                // not in a game yet
+                if (original == null) { linesFailed = true; return false; }
+                for (int i = 0; i < Bands; i++)
+                {
+                    VectorLine line = UnityEngine.Object.Instantiate(original).GetComponent<VectorObject2D>().vectorLine;
+                    Color c = Amber;
+                    c.a = i == 2 ? 1f : i == 1 ? 0.7f : 0.4f;
+                    line.color = c;
+                    line.lineWidth = 2f + i;
+                    line.texture = null;
+                    line.points2.Clear();
+                    line.SetCanvas(canvas, false);
+                    line.rectTransform.gameObject.name = "AdAsperaSunEdge" + i;
+                    lines[i] = line;
+                }
+                return true;
+            }
+            catch (Exception e)
+            {
+                linesFailed = true;
+                Report.Once("Sun edge lines could not be made", e);
+                return false;
+            }
+        }
+
+        private void Clear()
+        {
+            for (int i = 0; i < Bands; i++)
+                if (lines[i] != null && lines[i].rectTransform != null && lines[i].points2.Count > 0)
+                {
+                    lines[i].points2.Clear();
+                    lines[i].Draw();
+                }
+        }
+
+        private void Draw()
+        {
+            if (edges.Count == 0) { Clear(); return; }
+            if (!Ready()) return;
+            Camera cam = CrewSim.objInstance != null ? CrewSim.objInstance.camMain : null;
+            GameObject gui = CrewSim.CanvasManager != null ? CrewSim.CanvasManager.goCanvasGUI : null;
+            Canvas canvas = gui != null ? gui.GetComponent<Canvas>() : null;
+            if (cam == null || canvas == null) return;
+            float scale = canvas.scaleFactor > 0f ? canvas.scaleFactor : 1f;
+            for (int i = 0; i < Bands; i++) lines[i].points2.Clear();
+            float w = Screen.width, h = Screen.height;
+            for (int i = 0; i < edges.Count; i++)
+            {
+                Edge e = edges[i];
+                Vector3 a = cam.WorldToScreenPoint(e.A), b = cam.WorldToScreenPoint(e.B);
+                if ((a.x < 0f && b.x < 0f) || (a.x > w && b.x > w) || (a.y < 0f && b.y < 0f) || (a.y > h && b.y > h)) continue;   // off screen
+                List<Vector2> pts = lines[e.Band].points2;
+                if (pts.Count >= MostPoints) continue;
+                pts.Add(new Vector2(a.x, a.y) / scale);
+                pts.Add(new Vector2(b.x, b.y) / scale);
+            }
+            for (int i = 0; i < Bands; i++) lines[i].Draw();
+        }
+
+        // ---- the indicator ----
+
+        private void OnGUI()
+        {
+            if (!have || Event.current == null || Event.current.type != EventType.Repaint) return;
+            try { Indicator(); }
+            catch (Exception e) { Report.Once("Sun indicator failed", e); }
+        }
+
+        private void Indicator()
+        {
+            if (sunTex == null) MakeTextures();
+            float k = Mathf.Max(1f, Screen.height / 1080f);
+            float size = 40f * k;
+            Vector2 c = new Vector2(Plugin.SunIconX.Value * Screen.width, Plugin.SunIconY.Value * Screen.height);
+            bool dark = shade != null;
+            Color old = GUI.color;
+
+            GUI.color = dark ? new Color(Amber.r, Amber.g, Amber.b, 0.35f) : Amber;
+            GUI.DrawTexture(new Rect(c.x - size * 0.5f, c.y - size * 0.5f, size, size), sunTex);
+            GUI.color = Amber;
+            if (dark) GUI.DrawTexture(new Rect(c.x - size * 0.7f, c.y - size * 0.7f, size * 1.4f, size * 1.4f), ringTex);
+
+            string text;
+            if (landed)
+            {
+                // Seen from the side: the ground under the sun, and the ray at the sun's height above it.
+                float ground = c.y + size * 1.5f;
+                Line(new Vector2(c.x - size * 1.2f, ground), new Vector2(c.x + size * 1.2f, ground), 2f * k);
+                double up = Math.Asin(Math.Max(-1.0, Math.Min(1.0, height)));
+                if (!dark)
+                {
+                    float lean = (float)(Math.PI / 2.0 - up);                // 0 = straight down, the surface normal
+                    Vector2 dir = new Vector2(Mathf.Sin(lean), Mathf.Cos(lean));
+                    float reach = Mathf.Min(size * 2.4f, dir.y > 0.05f ? (ground - c.y) / dir.y : size * 2.4f);
+                    Ray(c + dir * size * 0.62f, c + dir * reach, k);
+                    text = (up * 180.0 / Math.PI).ToString("0") + "° above the horizon";
+                }
+                else text = "night";
+                if (body != null) text += "\n" + body;
+            }
+            else if (dark)
+            {
+                text = "eclipsed\n" + shade;
+            }
+            else
+            {
+                // On the deck plan: the way the light travels, away from the sun. Screen y runs down.
+                Vector2 dir = new Vector2((float)-wx, (float)wy);
+                Ray(c + dir * size * 0.62f, c + dir * size * 1.7f, k);
+                text = (Sun.FluxAtOneAU / (au * au)).ToString("#,0") + " W/m²";
+            }
+
+            if (label == null)
+                label = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.UpperCenter, fontStyle = FontStyle.Bold, wordWrap = false };
+            label.fontSize = Mathf.RoundToInt(12f * k);
+            Rect box = new Rect(c.x - 150f * k, c.y + size * (landed ? 1.65f : dark ? 0.85f : 1.9f), 300f * k, 40f * k);
+            GUI.color = new Color(0f, 0f, 0f, 0.8f);
+            GUI.Label(new Rect(box.x + k, box.y + k, box.width, box.height), text, label);
+            GUI.color = Amber;
+            GUI.Label(box, text, label);
+            GUI.color = old;
+        }
+
+        /// <summary>A ray with an arrowhead at its far end.</summary>
+        private void Ray(Vector2 from, Vector2 to, float k)
+        {
+            Line(from, to, 2f * k);
+            Vector2 back = (from - to).normalized;
+            Vector2 side = new Vector2(-back.y, back.x);
+            Line(to, to + (back + side * 0.6f) * 8f * k, 2f * k);
+            Line(to, to + (back - side * 0.6f) * 8f * k, 2f * k);
+        }
+
+        private void Line(Vector2 a, Vector2 b, float width)
+        {
+            Vector2 d = b - a;
+            float length = d.magnitude;
+            if (!(length > 0.01f)) return;
+            Matrix4x4 old = GUI.matrix;
+            GUIUtility.RotateAroundPivot(Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg, a);
+            GUI.DrawTexture(new Rect(a.x, a.y - width * 0.5f, length, width), dotTex);
+            GUI.matrix = old;
+        }
+
+        private void MakeTextures()
+        {
+            dotTex = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+            dotTex.SetPixel(0, 0, Color.white);
+            dotTex.Apply();
+            const int n = 64;
+            sunTex = new Texture2D(n, n, TextureFormat.RGBA32, false);
+            ringTex = new Texture2D(n, n, TextureFormat.RGBA32, false);
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float dx = x + 0.5f - n * 0.5f, dy = y + 0.5f - n * 0.5f;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy) / (n * 0.5f);              // 0 at the centre, 1 at the edge
+                    // The sun: a disc, with eight short rays round it.
+                    float disc = Mathf.Clamp01((0.42f - r) * 16f);
+                    float turn = Mathf.Atan2(dy, dx) * 8f / (2f * Mathf.PI);
+                    float off = Mathf.Abs(turn - Mathf.Round(turn)) * 2f * Mathf.PI / 8f * r * (n * 0.5f);   // pixels from the nearest ray's line
+                    float ray = r > 0.56f && r < 0.94f ? Mathf.Clamp01(1.6f - off) : 0f;
+                    sunTex.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.Max(disc, ray)));
+                    // The ring: an outline circle.
+                    float ring = Mathf.Clamp01(1f - Mathf.Abs(r - 0.88f) * (n * 0.5f) / 1.6f);
+                    ringTex.SetPixel(x, y, new Color(1f, 1f, 1f, ring));
+                }
+            sunTex.Apply();
+            ringTex.Apply();
+        }
+    }
+
+    /// <summary>
     /// The game lights ships with a sun that always sits up and to the left of the ship's heading.
     /// This turns that light to where the sun really is on the deck plan, and puts it out when a
     /// planet or moon is in the way. The lights themselves are the game's own.
@@ -2060,7 +2488,59 @@ namespace AdAspera
     [HarmonyPatch(typeof(Ship), "CreateRooms")]
     internal static class RoomsRebuiltPatch
     {
-        private static void Postfix(Ship __instance) { RoomThermal.InvalidateGroup(__instance); }
+        // A rebuild made in play replaces every room with a new one. The game carries the air
+        // over; the walls' temperature has to be carried here, tile by tile, or the new rooms
+        // would start at whatever their air happens to be (near nothing, in a vented room).
+        // Remembered per deck tile, so a compartment that was open to space for a while (and so
+        // was no room at all) gets its walls back as they were when it is sealed again.
+        private sealed class Kept { public double Temp; }
+        private static readonly ConditionalWeakTable<Tile, Kept> Walls = new ConditionalWeakTable<Tile, Kept>();
+
+        private static void Prefix(Ship __instance, out bool __state)
+        {
+            __state = false;        // whether the ship had rooms with a wall temperature before this rebuild
+            try
+            {
+                if (__instance == null || __instance.aRooms == null) return;
+                foreach (Room r in __instance.aRooms)
+                {
+                    if (r == null || r.CO == null || r.aTiles == null || r.Void) continue;
+                    double t = RoomThermal.StructureTemp(r.CO);
+                    if (!(t > 1.0)) continue;
+                    __state = true;
+                    foreach (Tile tile in r.aTiles)
+                        if (tile != null) Walls.GetOrCreateValue(tile).Temp = t;
+                }
+            }
+            catch (Exception e) { Report.Once("Could not note wall temperatures before a room rebuild", e); }
+        }
+
+        private static void Postfix(Ship __instance, bool __state)
+        {
+            try
+            {
+                // A ship being generated or loaded has no rooms yet: leave it to start from its air.
+                if (__state && __instance != null && __instance.aRooms != null)
+                    foreach (Room r in __instance.aRooms)
+                    {
+                        if (r == null || r.CO == null || r.aTiles == null || r.Void) continue;
+                        if (r.CO.GetCondAmount(RoomThermal.StructureStat) > 1.0) continue;      // loaded from a save
+                        // Deck that was in no room before is new construction: it comes in at
+                        // the temperature bare hull has out here.
+                        double sum = 0.0, cold = RoomThermal.Ambient(__instance); int count = 0;
+                        foreach (Tile tile in r.aTiles)
+                        {
+                            if (tile == null) continue;
+                            Kept k;
+                            sum += Walls.TryGetValue(tile, out k) && k.Temp > 1.0 ? k.Temp : cold;
+                            count++;
+                        }
+                        if (count > 0) r.CO.SetCondAmount(RoomThermal.StructureStat, sum / count);
+                    }
+            }
+            catch (Exception e) { Report.Once("Could not carry wall temperatures across a room rebuild", e); }
+            RoomThermal.InvalidateGroup(__instance);
+        }
     }
 
     [HarmonyPatch(typeof(Ship), "RotateCW")]
