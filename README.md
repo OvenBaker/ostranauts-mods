@@ -33,7 +33,7 @@ The game will change. Some of what these mods do will clash with new mechanisms 
 
 You need **BepInEx 5** (x64) installed in the Ostranauts game folder. Then either:
 
-- **Steam Workshop:** subscribe to [Ad Aspera Per Ostra](https://steamcommunity.com/sharedfiles/filedetails/?id=3851671729) , [Signals](https://steamcommunity.com/sharedfiles/filedetails/?id=3851670668) or [Quartermaster](https://steamcommunity.com/sharedfiles/filedetails/?id=3852954080), and to the [BepInEx Mod Loader](https://steamcommunity.com/sharedfiles/filedetails/?id=3741030124) Workshop item, which copies each subscribed mod's DLL into BepInEx.
+- **Steam Workshop:** subscribe to [Ad Aspera Per Ostra](https://steamcommunity.com/sharedfiles/filedetails/?id=3851671729), [Signals](https://steamcommunity.com/sharedfiles/filedetails/?id=3851670668) or [Quartermaster](https://steamcommunity.com/sharedfiles/filedetails/?id=3852954080), and to the [BepInEx Mod Loader](https://steamcommunity.com/sharedfiles/filedetails/?id=3741030124) Workshop item, which copies each subscribed mod's DLL into BepInEx.
 - **By hand:** put the mod's DLL in `Ostranauts\BepInEx\plugins`.
 
 ## Building
