@@ -69,5 +69,5 @@ Code only, no new items. The stock list is stored on the container and saved wit
 
 ## Install
 
-- **Steam Workshop:** subscribe to Quartermaster and to [BepInEx Mod Loader](https://steamcommunity.com/sharedfiles/filedetails/?id=3741030124), which copies the mod's DLL into BepInEx when the game starts.
+- **Steam Workshop:** subscribe to [this mod](https://steamcommunity.com/sharedfiles/filedetails/?id=3852954080) and to [BepInEx Mod Loader](https://steamcommunity.com/sharedfiles/filedetails/?id=3741030124), which copies the mod's DLL into BepInEx when the game starts.
 - **Manual:** copy `Quartermaster.dll` into `BepInEx\plugins`. Needs BepInEx 5.
