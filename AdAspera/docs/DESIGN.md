@@ -229,6 +229,13 @@ The battery is treated as a closed lithium-air pack: lithium metal, an organic e
 - **Hook for other mods.** The temperature is written to the item's `StatSolidTemp` each step and read back at the start of the next. If the value is not the one written, it is taken as the battery's temperature. Cold gas in the room also works, through the fans.
 - **Not checked in play:** whether the game swaps a destroyed battery for a different object part-way through a burn (which would end tracking early), and whether `StatSolidTemp` on items survives a save.
 
+### Cutout and fans (0.11.1)
+
+- **Cutout.** Real packs isolate themselves at 60 to 70 °C. Here: open at `CutoutTemp` (75 °C), close at `ReconnectTemp` (60 °C). While open the battery is left out of the lists `Powered.GatherPower` and `Powered.QueryPower` draw from, and its `PowerRechargeAmount` is zero.
+- **Failure.** One roll per overheating episode: `CutoutFailure + CutoutFailureWorn x (1 - condition)^3`, defaults 0.001 and 0.35. Cubic so that a battery in fair condition is nearly as safe as a new one and only a wreck is a real gamble. A failed cutout stays failed until the battery cools below `ReconnectTemp`.
+- **Consequence for the design.** With the cutout working, a battery cannot reach the leak temperature from its own use. Runaway then needs a failed cutout, a hot room, a neighbouring fire or damage, which is how it goes in practice.
+- **Fans.** Dead above `FanLimit` (100 °C), leaving `FanPassive` (15%) of the rated exchange. A leaking battery therefore cannot recover unaided even in air.
+
 ## Crew
 
 **Stock.** The sun does not warm crew, and body temperature recovers by itself even in vacuum, so suit cooling does nothing.

@@ -4,10 +4,17 @@ What changed for players in each version, newest first. For game version 1.1.0.4
 
 A note on settings: when a version changes a standard value, a config file you already have keeps your old value. Press "std" beside the setting in the tuning window (F8) to pick up the new one.
 
+## 0.11.1
+
+- **Batteries disconnect when hot.** At 75 °C a battery's cutout opens: it gives no power and takes no charge until it has cooled to 60 °C. With nothing passing through it, it stops heating itself. Expect the lights to go out before anything catches fire.
+- **The cutout can fail.** Each time a battery overheats there is one chance of the cutout sticking shut: 1 in 1,000 for a battery in perfect condition, about 1 in 25 at half condition, about 1 in 7 at a quarter, and 1 in 3 for one that is nearly scrap. A stuck cutout stays stuck until the battery has cooled. The info panel says DISCONNECTED or CUTOUT FAILED.
+- **Fans fail at 100 °C.** Past that only 15% of their cooling remains, as still air against the case. Cooling a battery with cold gas has to start early to work.
+- Settings under Batteries: `Cutout`, `CutoutTemp`, `ReconnectTemp`, `CutoutFailure`, `CutoutFailureWorn`, `FanLimit`, `FanPassive`.
+
 ## 0.11.0
 
 - **Batteries fail in stages.** An overheated ship battery no longer just takes damage. What it does depends only on how hot it is:
-  - **Leaking, from 90 °C.** Internal shorts turn its charge into heat inside it, slowly at first and faster as it warms. With air round it the fans can still win. In vacuum they cannot.
+  - **Leaking, from 90 °C.** Internal shorts turn its charge into heat inside it, slowly at first and faster as it warms. It makes more heat than a battery without working fans can lose, so once it starts it carries on unless something cools it.
   - **Venting, from 140 °C.** The relief valve opens and the battery dumps its oxygen, and some smoke, into the room. The charge that oxygen would have delivered goes with it. A full standard battery holds about 500 mol of oxygen, enough to raise a small compartment's pressure by a quarter of an atmosphere and make everything in it readier to burn.
   - **Burning, from 180 °C.** Everything left in it comes out as heat over about ten minutes, and it lights the room if there is air. It carries its own oxygen, so vacuum does not put it out, and nor does an extinguisher.
 - **Charge has to go somewhere.** When damage of any kind shrinks what a battery can hold, the charge that no longer fits is trapped inside, and comes out as heat once the battery is hot. A flat battery is a safe battery.

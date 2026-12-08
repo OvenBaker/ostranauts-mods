@@ -1,6 +1,6 @@
 # Ad Aspera Per Ostra
 
-**Realistic gas, heat and sunlight for Ostranauts.** Version 0.11.0, for game version 1.1.0.4.
+**Realistic gas, heat and sunlight for Ostranauts.** Version 0.11.1, for game version 1.1.0.4.
 
 "Per aspera ad astra" turned round: to hardship, through Ostra. Your ship's air, tanks, hull and batteries follow physics, and keeping them alive takes more care.
 
@@ -17,7 +17,7 @@ You need BepInEx 5 (x64) in the Ostranauts game folder.
 - **Steam Workshop:** subscribe to [this mod](https://steamcommunity.com/sharedfiles/filedetails/?id=3851671729) and to [BepInEx Mod Loader](https://steamcommunity.com/sharedfiles/filedetails/?id=3741030124), which copies the mod's DLL into BepInEx when the game starts.
 - **By hand:** put `AdAspera.dll` in `Ostranauts\BepInEx\plugins`.
 
-It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Ad Aspera Per Ostra 0.11.0 loaded" and F8 opens the tuning window in game.
+It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Ad Aspera Per Ostra 0.11.1 loaded" and F8 opens the tuning window in game.
 
 To remove it, delete the DLL. See [Saves and compatibility](#saves-and-compatibility).
 
@@ -170,8 +170,11 @@ Installed ship batteries (the three hull-mounted sizes) have a temperature.
 - 5% of every kWh charged or discharged becomes heat in the battery.
 - The battery's fans pass that heat to the room's air. Fans need air: the thinner the air, the less they shed, and in vacuum they do nothing. The case also radiates a little.
 - Damage starts at 90 °C. A battery held 30 °C over that is destroyed in five minutes, faster if hotter.
+- **Cutout at 75 °C.** A hot battery disconnects itself, neither charging nor supplying power, until it has cooled to 60 °C. This is what normally saves it, at the price of your power.
+- **The cutout is not perfect.** One chance of failure each time the battery overheats, by condition: 0.1% when perfect, 0.4% at 80%, 4.5% at 50%, 15% at 25%, 26% at 10%. Keep batteries in good repair.
+- **Fans fail at 100 °C,** leaving 15% of their cooling.
 - **Too hot, it fails in stages,** each set only by its temperature:
-  - **Leaking, from 90 °C:** its charge turns to heat inside it, up to 20% of what it holds per hour by the time it reaches 140 °C. For a full standard battery that is about 16 kW, roughly what its fans can shed in a full atmosphere and eight times what the bare case can radiate in vacuum.
+  - **Leaking, from 90 °C:** its charge turns to heat inside it, up to 20% of what it holds per hour by the time it reaches 140 °C. For a full standard battery that is about 16 kW, far more than the 2 to 3 kW that still air and the bare case can carry away once the fans have failed.
   - **Venting, from 140 °C:** it dumps its oxygen (6.3 mol per kWh stored, about 500 mol for a full standard battery) and some smoke into the room, nearly all of it within ten minutes. The charge goes with the oxygen, not into heat.
   - **Burning, from 180 °C:** everything left in it becomes heat within about ten minutes, and it lights the room if there is air. It needs no air itself.
 - **Trapped charge.** Damage shrinks what a battery can hold. The charge that no longer fits stays inside and comes out as heat when the battery is hot, so a damaged battery that was full is more dangerous than one that was flat.

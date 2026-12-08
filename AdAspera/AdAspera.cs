@@ -48,7 +48,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.11.0";
+        public const string Version = "0.11.1";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -64,7 +64,8 @@ namespace AdAspera
         internal static ConfigEntry<float> CoolerCapacity, CoolerEfficiency, RadiatorTemp, RadiatorAbsorb;
         internal static ConfigEntry<bool> BatteriesEnabled;
         internal static ConfigEntry<float> BatteryLoss, BatteryFanCooling, BatterySpecificHeat, BatteryDamageTemp, BatteryCookTime;
-        internal static ConfigEntry<bool> BatteryRunaway;
+        internal static ConfigEntry<bool> BatteryRunaway, BatteryCutout;
+        internal static ConfigEntry<float> BatteryCutoutTemp, BatteryReconnectTemp, BatteryCutoutFailure, BatteryCutoutFailureWorn, BatteryFanLimit, BatteryFanPassive;
         internal static ConfigEntry<float> BatteryLeakRate, BatteryVentTemp, BatteryVentTime, BatteryIgniteTemp, BatteryBurnTime;
 
         internal static ConfigEntry<bool> EquipmentEnabled, AntennasEnabled;
@@ -209,6 +210,20 @@ namespace AdAspera
                 "Battery temperature, in kelvin, above which it takes damage (363 K = 90 C).");
             BatteryCookTime = Num("Batteries", "CookTime", 300f, 0f, 3600f,
                 "Seconds for a battery held 30 K above DamageTemp to be destroyed. Damage is faster the hotter it gets. 0 = overheating does no damage.");
+            BatteryFanLimit = Num("Batteries", "FanLimit", 373f, 300f, 1000f,
+                "Battery temperature, in kelvin, above which its fans have failed (373 K = 100 C).");
+            BatteryFanPassive = Num("Batteries", "FanPassive", 0.15f, 0f, 1f,
+                "Share of FanCooling that still reaches the room's air once the fans have failed, 0 to 1.");
+            BatteryCutout = Flag("Batteries", "Cutout", true,
+                "A battery that gets too hot disconnects itself: it neither charges nor supplies power until it has cooled. The cutout can fail, more often on a battery in poor condition.");
+            BatteryCutoutTemp = Num("Batteries", "CutoutTemp", 348f, 300f, 600f,
+                "Battery temperature, in kelvin, at which it disconnects (348 K = 75 C).");
+            BatteryReconnectTemp = Num("Batteries", "ReconnectTemp", 333f, 280f, 600f,
+                "Battery temperature, in kelvin, below which a disconnected battery reconnects (333 K = 60 C).");
+            BatteryCutoutFailure = Num("Batteries", "CutoutFailure", 0.001f, 0f, 1f,
+                "Chance that the cutout fails to open on a battery in perfect condition, each time it overheats, 0 to 1.");
+            BatteryCutoutFailureWorn = Num("Batteries", "CutoutFailureWorn", 0.35f, 0f, 1f,
+                "Extra chance of failure on a battery with no condition left. It grows with the cube of the wear: half worn adds an eighth of this.");
             BatteryRunaway = Flag("Batteries", "Runaway", true,
                 "An overheated battery leaks its charge as heat, then vents its oxygen into the room, then burns. Each stage depends only on the battery's temperature, so cooling it stops it.");
             BatteryLeakRate = Num("Batteries", "LeakRate", 0.2f, 0f, 2f,
@@ -1486,6 +1501,8 @@ namespace AdAspera
             public double Stranded;         // kWh still inside after damage took away the capacity that held it
             public double NextFire;
             public Stage Stage;
+            public bool Open;               // the cutout has disconnected the battery
+            public bool Stuck;              // the cutout failed this time; it stays failed until the battery has cooled
         }
 
         internal static readonly ConditionalWeakTable<Powered, State> States = new ConditionalWeakTable<Powered, State>();
@@ -1630,6 +1647,7 @@ namespace AdAspera
             if (inRoom && roomPressure > 0.0 && roomT > 1.0 && roomN > 1e-6)
             {
                 double g = Plugin.BatteryFanCooling.Value * Math.Min(1.0, roomPressure / Heat.Atmosphere);
+                if (t > Plugin.BatteryFanLimit.Value) g *= Mathf.Clamp01(Plugin.BatteryFanPassive.Value);      // fans dead: still air only
                 double q = Heat.Exchange(roomT, roomN * Heat.Cv, t, capacity, g, dt);       // joules into the battery
                 t += q / capacity;
                 roomGc.fDGasTemp -= q / (roomN * Heat.Cv);
@@ -1664,6 +1682,17 @@ namespace AdAspera
             state.Temp = t;
             Show(co, t);
 
+            // Cutout. One throw of the dice each time the battery overheats; cooling down resets it.
+            if (!Plugin.BatteryCutout.Value) { state.Open = false; state.Stuck = false; }
+            else if (t <= Plugin.BatteryReconnectTemp.Value) { state.Open = false; state.Stuck = false; }
+            else if (t >= Plugin.BatteryCutoutTemp.Value && !state.Open && !state.Stuck)
+            {
+                double worn = 1.0 - Math.Max(0.0, Math.Min(1.0, co.GetDamageState()));
+                double fails = Plugin.BatteryCutoutFailure.Value + Plugin.BatteryCutoutFailureWorn.Value * worn * worn * worn;
+                if (UnityEngine.Random.value < fails) state.Stuck = true;
+                else state.Open = true;
+            }
+
             // Overheating.
             double limit = Plugin.BatteryDamageTemp.Value;
             double cook = Plugin.BatteryCookTime.Value;
@@ -1688,6 +1717,13 @@ namespace AdAspera
             if (co.Pwr != null && States.TryGetValue(co.Pwr, out state)) state.Shown = co.GetCondAmount("StatSolidTemp");
         }
 
+        /// <summary>True while this battery's cutout has it disconnected.</summary>
+        public static bool IsOpen(CondOwner co)
+        {
+            State state;
+            return co != null && co.Pwr != null && States.TryGetValue(co.Pwr, out state) && state.Open && Plugin.BatteriesEnabled.Value && Plugin.BatteryCutout.Value;
+        }
+
         /// <summary>What the battery is doing, if this is a battery the mod is tracking.</summary>
         public static string Describe(CondOwner co)
         {
@@ -1698,7 +1734,10 @@ namespace AdAspera
                 case Stage.Leaking: return "LEAKING";
                 case Stage.Venting: return "VENTING";
                 case Stage.Burning: return "BURNING";
-                default: return state.Stranded > 0.01 ? "damaged, " + state.Stranded.ToString("0.0") + " kWh trapped" : "normal";
+                default:
+                    if (state.Open) return "DISCONNECTED, too hot";
+                    if (state.Stuck) return "CUTOUT FAILED";
+                    return state.Stranded > 0.01 ? "damaged, " + state.Stranded.ToString("0.0") + " kWh trapped" : "normal";
             }
         }
 
@@ -1712,6 +1751,42 @@ namespace AdAspera
             if (powered == null || !States.TryGetValue(powered, out state) || !state.IsBattery || !(state.Temp > 1.0)) return false;
             temp = state.Temp;
             return true;
+        }
+    }
+
+    /// <summary>A battery whose cutout is open gives no power and takes no charge.</summary>
+    [HarmonyPatch]
+    internal static class BatteryCutoutPatch
+    {
+        private static IEnumerable<MethodBase> TargetMethods()
+        {
+            yield return AccessTools.Method(typeof(Powered), "GatherPower");
+            yield return AccessTools.Method(typeof(Powered), "QueryPower");
+        }
+
+        private static void Prefix(ref List<CondOwner> aCOs)
+        {
+            if (aCOs == null || BatteryThermal.Known.Count == 0) return;
+            try
+            {
+                List<CondOwner> kept = null;
+                for (int i = 0; i < aCOs.Count; i++)
+                {
+                    if (!BatteryThermal.IsOpen(aCOs[i])) { if (kept != null) kept.Add(aCOs[i]); continue; }
+                    if (kept == null) { kept = new List<CondOwner>(aCOs.Count); for (int k = 0; k < i; k++) kept.Add(aCOs[k]); }
+                }
+                if (kept != null) aCOs = kept;
+            }
+            catch (Exception e) { Report.Once("Battery cutout (supply) failed", e); }
+        }
+    }
+
+    [HarmonyPatch(typeof(Powered), "PowerRechargeAmount", MethodType.Getter)]
+    internal static class BatteryCutoutChargePatch
+    {
+        private static void Postfix(Powered __instance, ref double __result)
+        {
+            if (__result > 0.0 && BatteryThermal.Known.Count > 0 && BatteryThermal.IsOpen(__instance.CO)) __result = 0.0;
         }
     }
 
@@ -3161,7 +3236,8 @@ namespace AdAspera
                     rows.Add(new Row
                     {
                         Label = "State",
-                        Help = "Too hot, a battery fails in stages. LEAKING from " + MathUtils.GetTemperatureString(Plugin.BatteryDamageTemp.Value)
+                        Help = "At " + MathUtils.GetTemperatureString(Plugin.BatteryCutoutTemp.Value) + " a battery disconnects itself until it has cooled to "
+                            + MathUtils.GetTemperatureString(Plugin.BatteryReconnectTemp.Value) + ". The cutout rarely fails, but more often on a battery in poor condition. Hotter still, it fails in stages. LEAKING from " + MathUtils.GetTemperatureString(Plugin.BatteryDamageTemp.Value)
                             + ": its charge drains away as heat inside it. VENTING from " + MathUtils.GetTemperatureString(Plugin.BatteryVentTemp.Value)
                             + ": it dumps its oxygen and smoke into the room, and the charge goes with it. BURNING from " + MathUtils.GetTemperatureString(Plugin.BatteryIgniteTemp.Value)
                             + ": everything left in it comes out as heat. It carries its own oxygen, so vacuum does not put it out. Only cooling it does.",
