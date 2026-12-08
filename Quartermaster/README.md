@@ -1,0 +1,72 @@
+# Quartermaster
+
+A BepInEx mod for Ostranauts. Tell a container what to hold, and your crew keep it stocked.
+
+Version 0.2.6, for game version 1.1.0.4.
+
+> **Untested.** This version compiles against the game but has not been played yet.
+
+## What it does
+
+- **See inside without opening.** Point at a container and its contents are listed under its name beside the cursor, with identical items counted together and a kept-stocked container saying what it has run out of. Your selected crew member has to be able to see it.
+- **Salvage parts for your builds.** With a wreck docked, choose "Salvage Parts" on anything you have ordered built. It counts what all your ordered builds still need, takes off loose parts you already have, and orders the rest uninstalled from the wreck: the same kind of thing you are building, the soundest and nearest first, in any condition, 75%+ or 90%+.
+- **Keep Stocked.** A new action on storage you can open and put general goods in: racks, lockers, crates, fridges. Things with an inside for one purpose only, such as battery chargers, launchers and bottles, do not get it. It remembers the kinds of item inside the container at that moment. That list is the container's stock list.
+- **Restocking jobs.** A loose item of a listed kind, lying on your ship or on a ship docked to it, gets a job on the Haul duty. A crew member picks it up, carries it to the nearest listed container with room, and puts it inside.
+- **Trips are combined.** Having reached one loose item, a crew member also collects other waiting items nearby, as many as they can carry, then visits each container those belong in.
+- **Room is counted.** Every item sent for is counted against the space in the container it is meant for, so a container with room for two is not sent five. A job whose container has filled is taken away.
+- **Nothing stays in pockets.** If the container turns out to have no room, the crew member tries another listed container, and failing that puts the item down where they stand.
+- **Put Away.** An action on a kept-stocked container: the crew member you send puts in everything they are carrying that it stocks.
+- **Nothing else goes in.** The game uses containers standing in a haul zone as overflow for anything hauled there. A kept-stocked container is left out of that, so it only receives what is on its list.
+- **The list is shown.** Select a kept-stocked container and the item info panel has a "Keeps stocked" row with the number of kinds. Point at the row for the names. Your log also lists them when you set it.
+- **Stop Stocking.** Clears the list. The container goes back to stock behaviour.
+
+The game's own haul zones and painted Haul jobs work as before. A container does not need to be in a zone.
+
+## Using it
+
+1. Put one of each kind of item you want kept in a container.
+2. Choose **Keep Stocked** on the container. Your log lists what it will hold.
+3. Give at least one crew member the Haul duty.
+4. To change the list, change what is inside and choose Keep Stocked again.
+
+## A stock bug it works around
+
+The game marks anything handed to a job as belonging to that job, and marks everything inside it as well. Install a rack with parts in it and the parts are marked. The mark is not always removed, and the game's search for spare parts skips marked items, so crew ignore perfectly good parts sitting in a container.
+
+Quartermaster clears that mark on everything inside containers standing on your ship, stocked or not.
+
+## What it leaves alone
+
+- Items on a station's floor.
+- Items in a trade zone or a forbidden zone.
+- Items that already have a job on them, including a Haul job you painted.
+- Items inside any container, and anything carried or installed.
+
+## Settings
+
+`BepInEx\config\com.badmojo.ostranauts.quartermaster.cfg`
+
+| Setting | Default | What it does |
+|---|---|---|
+| `Enabled` | on | Off: lists are kept but nothing is hauled. |
+| `Docked` | on | Also collect from ships docked to yours. Stations are never collected from. |
+| `Interval` | 5 | Seconds between looks for loose items. |
+| `MostJobs` | 12 | The most restocking jobs waiting at once. |
+| `Load` | 8 | The most items or stacks collected in one trip. 1 = one trip per item. |
+| `Reach` | 15 | How far from the first item, in tiles, a crew member looks for more to collect. |
+
+## Known limits
+
+- A stock list holds kinds of item, not numbers. There is no "keep 10 of these".
+- The list is by exact item kind. Two items that look alike but are different kinds need one of each.
+- A crew member needs a free hand or pocket for the item. Someone holding a tool in each hand is passed over for the job; if nobody can carry it, the job waits.
+- If only part of a stack fits, the rest is put down beside the container.
+- A toolbox in a container counts as a toolbox; the tools inside it are not added to the list.
+
+## Saves
+
+Code only, no new items. The stock list is stored on the container and saved with the game. If you remove the mod, the lists are ignored and nothing else changes.
+
+## Install
+
+- **Manual:** copy `Quartermaster.dll` into `BepInEx\plugins`. Needs BepInEx 5.

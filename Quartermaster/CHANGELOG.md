@@ -1,0 +1,25 @@
+# Quartermaster changelog
+
+## 0.2.6
+
+- **Fixed a stock fault: crew stop hauling after a load.** Deliveries of parts to builds ordered before the save lost their action when the game was loaded. Anyone who took one stood idle and never got to the hauling below it. The missing action is now put back when it is needed.
+
+## 0.2.5
+
+- **Fixed: only the crew member you had selected could finish a restocking trip.** Anyone else fetched the items, was refused at the container, and ended up carrying them about. Everyone can put away now.
+
+- **Salvage parts for your builds.** With a wreck docked, choose "Salvage Parts" on anything you have ordered built. Quartermaster counts what all your ordered builds still need, takes off the loose parts you already have, and orders the rest uninstalled from the wreck: the same kind of thing you are building, weighing soundness against how far the part is to walk from your builds (a setting, Salvage > Near). Three choices: any condition, 75%+ or 90%+. The orders are ordinary uninstall jobs and can be cancelled the usual way. Stations are never touched.
+- **See inside without opening.** Point at a container and its contents are listed under its name beside the cursor: identical items counted together, what is inside a bag or kit shown one level down, "empty" when it is. A kept-stocked container also says which of its listed kinds it has run out of. Your selected crew member has to be able to see the container. Settings under Contents.
+
+## 0.1.0
+
+- First version. "Keep Stocked" and "Stop Stocking" on containers; loose items of a listed kind are hauled to the container by crew on the Haul duty; kept-stocked containers no longer take overflow from haul zones.
+- A kept-stocked container shows a "Keeps stocked" row in the item info panel; point at it for the list.
+- Crew combine trips: several nearby loose items are collected before going to the containers.
+- Jobs go only to crew who have a free hand or pocket for the item. Before, someone with full hands would walk to the item and back for ever.
+- Space in a container is reserved for items on their way to it, and checked for a real free place, so a full container gets no more jobs.
+- Crew no longer end up with pockets full of fetched items: with no room anywhere, they put them down.
+- New "Put Away" action on a kept-stocked container.
+- Restocking jobs and crew part-way through one now survive saving and loading. Before, the game dropped them on load.
+- Works around a stock bug: parts inside a container could keep the game's "belongs to a job" mark, and repairs then ignored them. The mark is now cleared on everything inside containers standing on your ship.
+- Keep Stocked is offered only on storage you can open and put general goods in, not on every object with an inside.

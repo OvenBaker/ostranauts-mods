@@ -1,0 +1,1536 @@
+using System;
+using System.Collections.Generic;
+using BepInEx;
+using BepInEx.Configuration;
+using BepInEx.Logging;
+using HarmonyLib;
+using Ostranauts.UI.MegaToolTip;
+using Ostranauts.UI.MegaToolTip.DataModules;
+using Ostranauts.UI.MegaToolTip.DataModules.SubElements;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace Quartermaster
+{
+    /// <summary>
+    /// Quartermaster: racks that are kept stocked.
+    /// Tell a container to "keep stocked" and it remembers the kinds of item inside it. From then
+    /// on, loose items of those kinds on your ship (and on ships docked to it) get a job on the
+    /// Haul duty: a crew member picks the item up, carries it to the rack and puts it inside.
+    /// The game's own haul zones go on working as before, except that a kept-stocked container is
+    /// no longer used as overflow for things it was not asked to hold.
+    /// </summary>
+    [BepInPlugin(Guid, "Quartermaster", Version)]
+    public class Plugin : BaseUnityPlugin
+    {
+        public const string Guid = "com.badmojo.ostranauts.quartermaster";
+        public const string Version = "0.2.6";
+
+        internal static ManualLogSource Log;
+        internal static ConfigEntry<bool> Enabled, Docked;
+        internal static ConfigEntry<float> Interval;
+        internal static ConfigEntry<int> MostJobs, Load;
+        internal static ConfigEntry<float> Reach;
+        internal static ConfigEntry<bool> PeekEnabled, PeekNested;
+        internal static ConfigEntry<int> PeekReach, PeekLines;
+        internal static ConfigEntry<float> SalvageNear;
+
+        private void Awake()
+        {
+            Log = Logger;
+            Enabled = Config.Bind("General", "Enabled", true,
+                "Create restocking jobs. Off: racks keep their lists but nothing is hauled to them.");
+            Docked = Config.Bind("General", "Docked", true,
+                "Also collect loose items from ships docked to yours, such as a wreck you are salvaging. Stations are never collected from.");
+            Interval = Config.Bind("General", "Interval", 5f,
+                new ConfigDescription("Seconds between looks for loose items to put away.", new AcceptableValueRange<float>(1f, 60f)));
+            MostJobs = Config.Bind("General", "MostJobs", 12,
+                new ConfigDescription("The most restocking jobs waiting at once. More are added as these are done.", new AcceptableValueRange<int>(1, 100)));
+
+            Load = Config.Bind("Trips", "Load", 8,
+                new ConfigDescription("The most items or stacks a crew member collects in one trip, if they can carry them. 1 = one trip per item.", new AcceptableValueRange<int>(1, 30)));
+            Reach = Config.Bind("Trips", "Reach", 15f,
+                new ConfigDescription("How far from the first item, in tiles, a crew member looks for more to collect on the same trip.", new AcceptableValueRange<float>(1f, 100f)));
+
+            PeekEnabled = Config.Bind("Contents", "Enabled", true,
+                "Point at a container to see what is in it, listed under its name beside the cursor. Only containers your selected crew member has a line of sight to.");
+            PeekReach = Config.Bind("Contents", "Reach", 0,
+                new ConfigDescription("How many tiles away the selected crew member can be and still see inside. 0 = any distance, as long as they can see the container.", new AcceptableValueRange<int>(0, 100)));
+            PeekLines = Config.Bind("Contents", "Lines", 12,
+                new ConfigDescription("The most lines listed for one container. The rest are counted.", new AcceptableValueRange<int>(3, 40)));
+            PeekNested = Config.Bind("Contents", "Nested", true,
+                "Also list what is inside a bag, box or toolkit that is in the container, one level down.");
+
+            SalvageNear = Config.Bind("Salvage", "Near", 0.3f,
+                new ConfigDescription("How much Salvage Parts favours parts close to your builds over sounder ones further off: the share of condition a part at the far end of the wreck has to make up to be picked ahead of one right beside the builds. 0 = soundest first, wherever it is. 1 = nearest first.", new AcceptableValueRange<float>(0f, 1f)));
+
+            // Each hook is applied on its own, so that one the game no longer has (after an update)
+            // costs only that part of the mod and says which.
+            Harmony harmony = new Harmony(Guid);
+            int failed = 0;
+            foreach (Type type in AccessTools.GetTypesFromAssembly(typeof(Plugin).Assembly))
+            {
+                if (type.GetCustomAttributes(typeof(HarmonyPatch), false).Length == 0) continue;
+                try { harmony.CreateClassProcessor(type).Patch(); }
+                catch (Exception e)
+                {
+                    failed++;
+                    Log.LogError("Part unavailable (" + type.Name + "): the game has changed under it. " + e.Message);
+                }
+            }
+            Log.LogInfo("Quartermaster " + Version + " loaded" + (failed > 0 ? " with " + failed + " part(s) unavailable." : "."));
+        }
+
+        private float looked = -100f;
+
+        private void Update()
+        {
+            if (!Jobs.Hurry() && Time.unscaledTime - looked < Interval.Value && Time.unscaledTime >= looked) return;
+            looked = Time.unscaledTime;
+            try { Jobs.Look(); }
+            catch (Exception e) { Once("Looking for items to put away failed", e); }
+        }
+
+        private static readonly HashSet<string> Reported = new HashSet<string>();
+
+        /// <summary>Reports a fault once per place it happens, so a broken part cannot flood the log every tick.</summary>
+        internal static void Once(string what, Exception e)
+        {
+            if (Reported.Add(what)) Log.LogError(what + " (reported once): " + e);
+        }
+    }
+
+    /// <summary>The four actions the mod adds, each made from one of the game's own so it behaves like the rest.</summary>
+    internal static class Actions
+    {
+        internal const string Keep = "ACTQmKeepStocked";    // on a container: remember what is inside
+        internal const string Stop = "ACTQmStopStocking";   // on a container: forget the list
+        internal const string Fetch = "ACTQmFetch";         // the job: pick a loose item up
+        internal const string Store = "ACTQmStore";         // by hand: put what you carry in the rack
+        internal const string StoreJob = "ACTQmStoreJob";   // the job's last step: the same, for whoever fetched it
+        internal const string SalvageAny = "ACTQmSalvageAny";   // on an ordered build: cut parts for the builds out of a docked wreck
+        internal const string Salvage75 = "ACTQmSalvage75";
+        internal const string Salvage90 = "ACTQmSalvage90";
+
+        private static bool made, failed;
+
+        /// <summary>True once the actions exist. They are made the first time they are wanted, when the game's data is loaded.</summary>
+        internal static bool Ready()
+        {
+            if (made && DataHandler.dictInteractions != null && DataHandler.dictInteractions.ContainsKey(Fetch) && DataHandler.dictInteractions.ContainsKey(StoreJob)) return true;
+            made = false;
+            if (failed) return false;
+            try
+            {
+                JsonInteraction panel, pickup;
+                if (DataHandler.dictInteractions == null) return false;
+                if (!DataHandler.dictInteractions.TryGetValue("GUISensor", out panel) || panel == null) return false;
+                if (!DataHandler.dictInteractions.TryGetValue("PickupItemStack", out pickup) || pickup == null) return false;
+
+                // Walk up to a thing and do something to it, with nothing opened afterwards.
+                Add(Use(panel, Keep, "Keep Stocked", "[us] [is] setting [them] to be kept stocked.",
+                    "Remembers the kinds of item in this container now. Crew on Haul duty will bring loose items of those kinds back to it."));
+                Add(Use(panel, Stop, "Stop Stocking", "[us] [is] clearing the stock list on [them].",
+                    "Forgets this container's stock list. Nothing more is hauled to it."));
+                Add(Use(panel, Store, "Put Away", "[us] [is] putting things away in [them].", "Puts everything you are carrying that this container stocks into it."));
+
+                const string sourcing = "[us] [is] ordering parts for [them] cut out of the docked wreck.";
+                const string what = "Looks at everything you have ordered built on this ship, counts the loose parts you already have, and orders the rest uninstalled from a docked wreck, soundest first. ";
+                // Given from where the crew member stands, like the game's own "cancel task" on an
+                // ordered build: a floor that is not there yet cannot be walked up to.
+                JsonInteraction order;
+                if (!DataHandler.dictInteractions.TryGetValue("ACTCancelTaskThem", out order) || order == null) order = panel;
+                Add(Build(Use(order, SalvageAny, "Salvage Parts: Any Condition", sourcing, what + "Takes parts in any condition.")));
+                Add(Build(Use(order, Salvage75, "Salvage Parts: 75%+", sourcing, what + "Takes only parts in at least 75% condition.")));
+                Add(Build(Use(order, Salvage90, "Salvage Parts: 90%+", sourcing, what + "Takes only parts in at least 90% condition.")));
+
+                // The same step for a crew member finishing a restocking trip. The game's "human only"
+                // mark on an action means "only the crew member you have selected", so the menu
+                // version cannot be used by anyone else. This one is on no menu, so nobody idle picks it.
+                JsonInteraction job = Use(panel, StoreJob, "Put Away", "[us] [is] putting things away in [them].", "Puts fetched items into this container.");
+                job.bHumanOnly = false;
+                Add(job);
+
+                // The game's own "pick up stack", as a job on the Haul duty.
+                JsonInteraction fetch = pickup.Clone();
+                fetch.strName = Fetch;
+                fetch.strTitle = "Restock";
+                fetch.strDesc = "[us] [is] fetching [them] to put away.";
+                fetch.strTooltip = "Fetches a loose item for a kept-stocked container.";
+                fetch.strDuty = "Haul";
+                fetch.strMapIcon = "IcoHaul";
+                Add(fetch);
+                made = true;
+                return true;
+            }
+            catch (Exception e)
+            {
+                failed = true;
+                Plugin.Log.LogError("Could not set up the restocking actions: " + e);
+                return false;
+            }
+        }
+
+        private static JsonInteraction Use(JsonInteraction panel, string name, string title, string desc, string tip)
+        {
+            JsonInteraction mine = panel.Clone();
+            mine.strName = name;
+            mine.strTitle = title;
+            mine.strDesc = desc;
+            mine.strTooltip = tip;
+            mine.aInverse = new string[0];          // nothing opens
+            mine.CTTestThem = "TIsLootSpawnOK";     // anything that is not a person or a system object
+            mine.strDuty = null;
+            return mine;
+        }
+
+        private static JsonInteraction Build(JsonInteraction mine)
+        {
+            mine.CTTestThem = "TIsPlaceholder";     // only on something ordered built
+            mine.strTargetPoint = null;             // no walking: an order, not a job at the spot
+            mine.fTargetPointRange = 0f;
+            mine.strAnim = null;
+            mine.strBubble = null;
+            mine.bOpener = false;
+            return mine;
+        }
+
+        /// <summary>Offers the salvage actions on an ordered build. Not saved: the game rebuilds this list on load.</summary>
+        internal static void OfferSalvage(CondOwner build)
+        {
+            if (build == null || build.aInteractions == null || build.aInteractions.Contains(SalvageAny)) return;
+            build.aInteractions.Add(SalvageAny);
+            build.aInteractions.Add(Salvage75);
+            build.aInteractions.Add(Salvage90);
+        }
+
+        // The game works out the [us], [is], [them] parts of every action's text once, when it loads
+        // its data. An action added later has to be put through the same step or its text shows raw.
+        private static readonly System.Reflection.MethodInfo Prepare =
+            AccessTools.Method(typeof(DataHandler), "PrepareInflectedString", new[] { typeof(object), typeof(string) });
+
+        private static void Add(JsonInteraction mine)
+        {
+            DataHandler.dictInteractions[mine.strName] = mine;
+            try
+            {
+                if (Prepare == null) return;
+                if (!string.IsNullOrEmpty(mine.strDesc)) Prepare.Invoke(null, new object[] { mine, mine.strDesc });
+                if (!string.IsNullOrEmpty(mine.strTooltip)) Prepare.Invoke(null, new object[] { mine, mine.strTooltip });
+            }
+            catch (Exception e)
+            {
+                Plugin.Once("Preparing an action's text failed", e);
+            }
+        }
+
+        /// <summary>
+        /// Offers "Keep Stocked" on a container, and "Stop Stocking" and "Put Away" on one that has a
+        /// list. Not written to the save: the game rebuilds this list on load.
+        /// </summary>
+        internal static void Offer(CondOwner co, bool listed)
+        {
+            if (co == null || co.aInteractions == null) return;
+            if (!co.aInteractions.Contains(Keep)) co.aInteractions.Add(Keep);
+            Set(co, Stop, listed);
+            Set(co, Store, listed);
+        }
+
+        /// <summary>Takes the actions off something that should not have them.</summary>
+        internal static void Withdraw(CondOwner co)
+        {
+            if (co == null || co.aInteractions == null) return;
+            co.aInteractions.Remove(Keep);
+            co.aInteractions.Remove(Stop);
+            co.aInteractions.Remove(Store);
+        }
+
+        private static void Set(CondOwner co, string action, bool on)
+        {
+            bool has = co.aInteractions.Contains(action);
+            if (on && !has) co.aInteractions.Add(action);
+            else if (!on && has) co.aInteractions.Remove(action);
+        }
+    }
+
+    /// <summary>A container's stock list, kept on the container itself so it is saved with the game.</summary>
+    internal static class Racks
+    {
+        private const string MapKey = "Quartermaster";
+        private const string TypesKey = "strTypes";
+        private const string NamesKey = "strNames";
+        private static readonly char[] Bar = { '|' };
+        private static readonly Dictionary<string, HashSet<string>> Parsed = new Dictionary<string, HashSet<string>>();
+
+        // What a general-purpose store will accept, by the game's own names for it. A battery
+        // charger, a missile launcher or a drink bottle also has an inside, but only for one thing.
+        private static readonly HashSet<string> General = new HashSet<string>
+        {
+            "TIsFitContainerSolidCumbersome", "TIsFitContainerSolid", "TIsFitContainerUnlimited", "TIsFitCrate"
+        };
+
+        /// <summary>
+        /// A container that can be given a list: storage you can open and put general goods in (a
+        /// rack, locker, crate or fridge), standing on the ship and not carried or worn.
+        /// </summary>
+        internal static bool Can(CondOwner co)
+        {
+            if (co == null || co.objContainer == null || co.objCOParent != null || co.IsHumanOrRobot) return false;
+            if (co.aInteractions == null || !co.aInteractions.Contains("Inventory")) return false;      // nothing the player can open
+            if (co.HasCond("IsStorageFurniture")) return true;
+            CondTrigger takes = co.objContainer.ctAllowed;
+            return takes != null && General.Contains(takes.strName);
+        }
+
+        internal static HashSet<string> Types(CondOwner rack)
+        {
+            Dictionary<string, string> map;
+            string text;
+            if (rack == null || rack.mapGUIPropMaps == null) return null;
+            if (!rack.mapGUIPropMaps.TryGetValue(MapKey, out map) || map == null) return null;
+            if (!map.TryGetValue(TypesKey, out text) || string.IsNullOrEmpty(text)) return null;
+            HashSet<string> set;
+            if (!Parsed.TryGetValue(text, out set))
+            {
+                set = new HashSet<string>(text.Split(Bar, StringSplitOptions.RemoveEmptyEntries));
+                if (Parsed.Count > 500) Parsed.Clear();
+                Parsed[text] = set;
+            }
+            return set.Count > 0 ? set : null;
+        }
+
+        internal static bool Marked(CondOwner rack)
+        {
+            return Types(rack) != null;
+        }
+
+        /// <summary>What is directly inside, one entry per kind: a toolbox counts, the tools in it do not.</summary>
+        private static void Inside(CondOwner rack, List<string> types, List<string> names)
+        {
+            List<CondOwner> all = rack.objContainer.GetCOs(true, null);
+            if (all == null) return;
+            foreach (CondOwner c in all)
+            {
+                if (c == null || c.objCOParent != rack || c.coStackHead != null || string.IsNullOrEmpty(c.strCODef)) continue;
+                if (types.Contains(c.strCODef)) continue;
+                types.Add(c.strCODef);
+                names.Add(string.IsNullOrEmpty(c.strNameFriendly) ? c.strCODef : c.strNameFriendly);
+            }
+        }
+
+        internal static void Keep(CondOwner crew, CondOwner rack)
+        {
+            if (!Can(rack)) return;
+            List<string> types = new List<string>(), names = new List<string>();
+            Inside(rack, types, names);
+            if (types.Count == 0)
+            {
+                Say(crew, Name(rack) + " is empty. Put one of each kind of item to keep in it, then choose Keep Stocked again.", "Badish");
+                return;
+            }
+            if (rack.mapGUIPropMaps == null) rack.mapGUIPropMaps = new Dictionary<string, Dictionary<string, string>>();
+            Dictionary<string, string> map;
+            if (!rack.mapGUIPropMaps.TryGetValue(MapKey, out map) || map == null)
+            {
+                map = new Dictionary<string, string>();
+                rack.mapGUIPropMaps[MapKey] = map;
+            }
+            map[TypesKey] = string.Join("|", types.ToArray());
+            map[NamesKey] = string.Join(", ", names.ToArray());
+            Say(crew, Name(rack) + " will be kept stocked with: " + map[NamesKey] + ".", "Neutral");
+            Jobs.Soon();
+        }
+
+        internal static void Stop(CondOwner crew, CondOwner rack)
+        {
+            if (rack == null || rack.mapGUIPropMaps == null) return;
+            bool had = rack.mapGUIPropMaps.Remove(MapKey);
+            Say(crew, had ? Name(rack) + " is no longer kept stocked." : Name(rack) + " had no stock list.", "Neutral");
+        }
+
+        /// <summary>The list as the player wrote it: friendly names, for showing.</summary>
+        internal static string Names(CondOwner rack)
+        {
+            Dictionary<string, string> map;
+            string text;
+            if (rack == null || rack.mapGUIPropMaps == null || !rack.mapGUIPropMaps.TryGetValue(MapKey, out map) || map == null) return null;
+            return map.TryGetValue(NamesKey, out text) ? text : null;
+        }
+
+        /// <summary>The listed kinds this container has none of, by the names the player saw.</summary>
+        internal static void Lacking(CondOwner rack, HashSet<string> present, List<string> lacking)
+        {
+            Dictionary<string, string> map;
+            string types, names;
+            if (rack == null || rack.mapGUIPropMaps == null || !rack.mapGUIPropMaps.TryGetValue(MapKey, out map) || map == null) return;
+            if (!map.TryGetValue(TypesKey, out types) || string.IsNullOrEmpty(types)) return;
+            map.TryGetValue(NamesKey, out names);
+            string[] t = types.Split(Bar, StringSplitOptions.RemoveEmptyEntries);
+            string[] n = (names ?? "").Split(new[] { ", " }, StringSplitOptions.None);
+            for (int i = 0; i < t.Length; i++)
+                if (!present.Contains(t[i])) lacking.Add(n.Length == t.Length ? n[i] : t[i]);
+        }
+
+        /// <summary>
+        /// The game marks a thing handed to a job (a part for a repair, a rack waiting to be
+        /// installed) as belonging to that job, and marks everything inside it too. Its search for
+        /// spare parts skips anything with the mark. The mark is not always taken off the contents
+        /// again, which leaves parts sitting in a container that no repair will ever use. Nothing
+        /// inside a container standing on the deck belongs to a job, so the mark is cleared there.
+        /// </summary>
+        internal static void Unflag(CondOwner rack)
+        {
+            try
+            {
+                List<CondOwner> inside = rack.objContainer.GetCOs(true, null);
+                if (inside == null) return;
+                foreach (CondOwner c in inside)
+                    if (c != null && c.HasCond("IsLotItem") && Stored(c, rack)) c.ZeroCondAmount("IsLotItem");
+            }
+            catch (Exception e)
+            {
+                Plugin.Once("Clearing a stale mark on a stored part failed", e);
+            }
+        }
+
+        /// <summary>
+        /// True if the item is simply stored: inside the container, or inside something that is,
+        /// all the way up. False if anywhere on the way up it is a part delivered to a job (say a
+        /// motor already handed to a damaged pump that is itself sitting in the rack). Those keep
+        /// their mark; it is doing its work.
+        /// </summary>
+        private static bool Stored(CondOwner item, CondOwner rack)
+        {
+            CondOwner at = item;
+            for (int i = 0; i < 12 && at != null && at != rack; i++)
+            {
+                CondOwner parent = at.objCOParent;
+                if (parent == null) return false;                               // not in the rack at all
+                if (parent.aLot != null && parent.aLot.IndexOf(at) >= 0) return false;
+                at = parent;
+            }
+            return at == rack;
+        }
+
+        internal static string Name(CondOwner co)
+        {
+            return string.IsNullOrEmpty(co.strNameFriendly) ? "The container" : co.strNameFriendly;
+        }
+
+        internal static void Say(CondOwner crew, string text, string colour)
+        {
+            if (crew != null) crew.LogMessage(text, colour, crew.strID);
+        }
+    }
+
+    /// <summary>
+    /// Finds loose items that a rack wants, turns them into jobs, and finishes the job at the rack.
+    /// Every item sent for is counted against the room in the rack it is meant for, so a rack with
+    /// space for two is never sent five; and nothing fetched is left in a crew member's pockets.
+    /// </summary>
+    internal static class Jobs
+    {
+        // Per crew member: the items they have fetched and not yet put away, and the racks they are already walking to.
+        private static readonly Dictionary<string, List<string>> Carrying = new Dictionary<string, List<string>>();
+        private static readonly Dictionary<string, HashSet<string>> Heading = new Dictionary<string, HashSet<string>>();
+        // Per kind of item: the racks that list it.
+        private static readonly Dictionary<string, List<CondOwner>> Wanted = new Dictionary<string, List<CondOwner>>();
+        // Per item sent for: the rack it is meant for. Per rack: everything on its way there.
+        private static readonly Dictionary<string, string> Meant = new Dictionary<string, string>();
+        private static readonly Dictionary<CondOwner, List<CondOwner>> Coming = new Dictionary<CondOwner, List<CondOwner>>();
+        // Items whose pick-up was planned as part of someone's trip (item -> who), so reaching them does not plan another.
+        private static readonly Dictionary<string, string> Planned = new Dictionary<string, string>();
+        // Items a crew member could not carry, and when to try them again.
+        private static readonly Dictionary<string, float> Rest = new Dictionary<string, float>();
+
+        private static readonly List<Ship> Ships = new List<Ship>();
+        private static readonly List<CondOwner> Trip = new List<CondOwner>();
+        private static readonly List<CondOwner> Stops = new List<CondOwner>();
+        private static readonly List<CondOwner> One = new List<CondOwner>(1);
+        private static readonly List<Task2> Near = new List<Task2>();
+        private static readonly List<string> Scratch = new List<string>();
+        private static readonly HashSet<string> Held = new HashSet<string>();
+        private static readonly System.Reflection.FieldInfo Pending = AccessTools.Field(typeof(WorkManager), "dictTasks2");
+        private static readonly System.Reflection.MethodInfo Reserved = AccessTools.Method(typeof(WorkManager), "IsReservedByOtherClaim");
+        private static bool soon;
+
+        /// <summary>Look again on the next frame instead of waiting out the interval.</summary>
+        internal static void Soon() { soon = true; }
+
+        internal static bool Hurry() { return soon; }
+
+        internal static bool Resting(string id)
+        {
+            float until;
+            if (!Rest.TryGetValue(id, out until)) return false;
+            if (Time.unscaledTime < until && until - Time.unscaledTime < 120f) return true;
+            Rest.Remove(id);
+            return false;
+        }
+
+        /// <summary>Whether this crew member has somewhere to carry the item right now.</summary>
+        internal static bool CanCarry(CondOwner crew, CondOwner item)
+        {
+            if (crew == null || item == null) return false;
+            One.Clear();
+            One.Add(item);
+            bool can = crew.CanTakeItemsSimulated(One);
+            One.Clear();
+            return can;
+        }
+
+        // ---- room in racks ----
+
+        private static List<CondOwner> ComingTo(CondOwner rack)
+        {
+            List<CondOwner> list;
+            if (!Coming.TryGetValue(rack, out list)) { list = new List<CondOwner>(); Coming[rack] = list; }
+            return list;
+        }
+
+        /// <summary>Room in the rack's own space for this item, counting what is already on its way there.</summary>
+        private static bool Fits(CondOwner rack, CondOwner item)
+        {
+            if (rack == null || rack.objContainer == null || item == null) return false;
+            List<CondOwner> coming = ComingTo(rack);
+            bool counted = coming.Remove(item);         // it does not compete with itself
+            bool fits = rack.objContainer.CanFit(item, false, false, false, coming) && Spot(rack, item);
+            if (counted) coming.Add(item);
+            return fits;
+        }
+
+        /// <summary>
+        /// A real place for the item as the rack stands: a free patch of its grid big enough, or a
+        /// stack of the same thing with room on it. The game's own room check only counts free
+        /// squares, and says yes to a two-square item when one square is left.
+        /// </summary>
+        private static bool Spot(CondOwner rack, CondOwner item)
+        {
+            PairXY where;
+            if (rack.objContainer.CanAddSimple(item, out where)) return true;
+            List<CondOwner> inside = rack.objContainer.GetCOs(true, null);
+            if (inside == null) return false;
+            foreach (CondOwner c in inside)
+                if (c != null && c.objCOParent == rack && c.coStackHead == null && c.CanStackOnItem(item) > 0) return true;
+            return false;
+        }
+
+        private static void Send(CondOwner item, CondOwner rack)
+        {
+            string was;
+            CondOwner old;
+            if (Meant.TryGetValue(item.strID, out was) && was != rack.strID && DataHandler.mapCOs.TryGetValue(was, out old) && old != null)
+                ComingTo(old).Remove(item);
+            Meant[item.strID] = rack.strID;
+            List<CondOwner> coming = ComingTo(rack);
+            if (!coming.Contains(item)) coming.Add(item);
+        }
+
+        private static void Arrived(CondOwner item)
+        {
+            string was;
+            CondOwner old;
+            if (item == null || !Meant.TryGetValue(item.strID, out was)) return;
+            Meant.Remove(item.strID);
+            if (DataHandler.mapCOs.TryGetValue(was, out old) && old != null) ComingTo(old).Remove(item);
+        }
+
+        /// <summary>The rack this item is meant for if that still stands, otherwise the nearest listed rack with room. Null if there is none.</summary>
+        private static CondOwner Dest(CondOwner item, CondOwner except = null)
+        {
+            if (item == null || string.IsNullOrEmpty(item.strCODef)) return null;
+            string id;
+            CondOwner rack;
+            if (Meant.TryGetValue(item.strID, out id) && DataHandler.mapCOs.TryGetValue(id, out rack) && rack != null && rack != except)
+            {
+                HashSet<string> types = Racks.Types(rack);
+                if (types != null && types.Contains(item.strCODef) && Fits(rack, item)) return rack;
+            }
+            List<CondOwner> racks;
+            if (!Wanted.TryGetValue(item.strCODef, out racks)) return null;
+            CondOwner best = null;
+            float bestDistance = float.MaxValue;
+            Vector3 at = item.tf != null ? item.tf.position : Vector3.zero;
+            foreach (CondOwner r in racks)
+            {
+                if (r == null || r == except || r.tf == null || !Fits(r, item)) continue;
+                float d = (r.tf.position - at).sqrMagnitude;
+                if (d < bestDistance) { bestDistance = d; best = r; }
+            }
+            return best;
+        }
+
+        // ---- the regular look round ----
+
+        internal static void Look()
+        {
+            soon = false;
+            if (CrewSim.objInstance == null || CrewSim.objInstance.workManager == null) return;
+            CondOwner crew = CrewSim.GetSelectedCrew();
+            Ship home = crew != null ? crew.ship : null;
+            if (home == null || !Actions.Ready()) return;
+            WorkManager work = CrewSim.objInstance.workManager;
+
+            Ships.Clear();
+            Ships.Add(home);
+            if (Plugin.Docked.Value)
+            {
+                IReadOnlyList<Ship> docked = home.GetAllDockedShips();
+                if (docked != null)
+                    for (int i = 0; i < docked.Count; i++)
+                        if (docked[i] != null && !Ships.Contains(docked[i])) Ships.Add(docked[i]);
+            }
+
+            // Every container gets the actions; the ones with a list are the racks to fill.
+            CondTrigger anything = DataHandler.GetCondTrigger("TIsLootSpawnOK");
+            foreach (List<CondOwner> list in Wanted.Values) list.Clear();
+            bool any = false;
+            foreach (Ship ship in Ships)
+            {
+                if (ship.LoadState < Ship.Loaded.Edit) continue;
+                List<CondOwner> things = ship.GetCOs(anything, false, false, true);
+                if (things == null) continue;
+                foreach (CondOwner co in things)
+                {
+                    if (co != null && ship == home && co.HasCond("IsPlaceholder")) { Actions.OfferSalvage(co); continue; }
+                    if (!Racks.Can(co)) { Actions.Withdraw(co); continue; }
+                    HashSet<string> types = Racks.Types(co);
+                    Actions.Offer(co, types != null);
+                    if (ship.objSS == null || !ship.objSS.bIsBO) Racks.Unflag(co);     // any container of ours, listed or not
+                    if (types == null) continue;
+                    foreach (string type in types)
+                    {
+                        List<CondOwner> racks;
+                        if (!Wanted.TryGetValue(type, out racks)) { racks = new List<CondOwner>(); Wanted[type] = racks; }
+                        racks.Add(co);
+                        any = true;
+                    }
+                }
+            }
+
+            Tidy(work);
+            Sweep();
+            if (!any || !Plugin.Enabled.Value) return;
+
+            int waiting = 0;
+            List<Task2> tasks = work.GetAllTasks();
+            if (tasks != null)
+                foreach (Task2 t in tasks)
+                    if (t != null && t.strInteraction == Actions.Fetch) waiting++;
+            int room = Plugin.MostJobs.Value - waiting;
+            if (room <= 0) return;
+
+            foreach (Ship ship in Ships)
+            {
+                if (room <= 0) break;
+                if (ship.LoadState < Ship.Loaded.Edit) continue;
+                if (ship.objSS != null && ship.objSS.bIsBO) continue;            // a station's floor is not ours to tidy
+                List<CondOwner> loose = ship.GetCOs(WorkManager.CTHaul, false, false, false);
+                if (loose == null) continue;
+                foreach (CondOwner item in loose)
+                {
+                    if (room <= 0) break;
+                    if (item == null || item.objCOParent != null || item.coStackHead != null || item.tf == null) continue;
+                    if (string.IsNullOrEmpty(item.strCODef) || string.IsNullOrEmpty(item.strID)) continue;
+                    if (!Wanted.ContainsKey(item.strCODef)) continue;
+                    if (Racks.Marked(item)) continue;                               // a rack is not put away in a rack
+                    if (work.COIDHasTasks(item.strID)) continue;                    // already someone's job, ours or the game's
+                    if (Resting(item.strID)) continue;                              // just failed: give it a minute
+                    if (OffLimits(ship, item)) continue;
+                    CondOwner rack = Dest(item);
+                    if (rack == null) continue;                                     // nowhere with room, counting what is on its way
+                    Task2 task = new Task2
+                    {
+                        strDuty = "Haul",
+                        strInteraction = Actions.Fetch,
+                        strTargetCOID = item.strID,
+                        strName = "QmJob" + item.strID,
+                        bManual = false
+                    };
+                    if (!work.AddTask(task)) continue;
+                    Send(item, rack);
+                    room--;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Brings the count of what is on its way to each rack back in line with the facts, and takes
+        /// away jobs that no longer have anywhere to go (the rack filled, or its list changed).
+        /// </summary>
+        private static void Tidy(WorkManager work)
+        {
+            Held.Clear();
+            foreach (List<string> list in Carrying.Values)
+                foreach (string id in list) Held.Add(id);
+
+            Scratch.Clear();
+            foreach (KeyValuePair<string, string> pair in Meant)
+            {
+                CondOwner item, rack;
+                bool live = DataHandler.mapCOs.TryGetValue(pair.Key, out item) && item != null && !item.bDestroyed
+                    && DataHandler.mapCOs.TryGetValue(pair.Value, out rack) && rack != null && Racks.Marked(rack)
+                    && (Held.Contains(pair.Key) || work.GetTask(pair.Key, Actions.Fetch) != null);
+                if (!live) Scratch.Add(pair.Key);
+            }
+            foreach (string id in Scratch) Meant.Remove(id);
+            foreach (List<CondOwner> list in Coming.Values) list.Clear();
+            foreach (KeyValuePair<string, string> pair in Meant)
+                ComingTo(DataHandler.mapCOs[pair.Value]).Add(DataHandler.mapCOs[pair.Key]);
+
+            // Jobs left from before (a loaded save) or orphaned by a change: find them a rack or drop the job.
+            List<Task2> tasks = work.GetAllTasks();
+            if (tasks == null) return;
+            foreach (Task2 task in tasks)
+            {
+                if (task == null || task.strInteraction != Actions.Fetch || Meant.ContainsKey(task.strTargetCOID)) continue;
+                CondOwner item;
+                if (!DataHandler.mapCOs.TryGetValue(task.strTargetCOID, out item) || item == null) continue;
+                if (item.objCOParent != null) continue;                             // being carried: leave it to the trip
+                CondOwner rack = Dest(item);
+                if (rack != null) Send(item, rack);
+                else work.RemoveTask(task);
+            }
+        }
+
+        /// <summary>
+        /// Anyone still holding fetched items with no trip under way is sent to a rack with room, or,
+        /// if there is none, puts the items down where they stand. Nothing stays in a pocket.
+        /// </summary>
+        private static void Sweep()
+        {
+            Scratch.Clear();
+            foreach (KeyValuePair<string, List<string>> pair in Carrying)
+                if (pair.Value.Count > 0) Scratch.Add(pair.Key);
+            foreach (string crewID in Scratch)
+            {
+                List<string> carried = Carrying[crewID];
+                CondOwner crew;
+                if (!DataHandler.mapCOs.TryGetValue(crewID, out crew) || crew == null || crew.bDestroyed) { carried.Clear(); continue; }
+                if (Busy(crew)) continue;
+                HashSet<string> heading;
+                if (!Heading.TryGetValue(crewID, out heading)) { heading = new HashSet<string>(); Heading[crewID] = heading; }
+                heading.Clear();
+                Forget(crewID);
+                for (int i = carried.Count - 1; i >= 0; i--)
+                {
+                    CondOwner item = OnThem(crew, carried[i]);
+                    if (item == null) { carried.RemoveAt(i); continue; }
+                    CondOwner rack = Dest(item);
+                    if (rack != null)
+                    {
+                        Send(item, rack);
+                        Visit(crew, rack, heading);
+                        continue;
+                    }
+                    carried.RemoveAt(i);
+                    Arrived(item);
+                    crew.DropCO(item, false);
+                }
+            }
+        }
+
+        /// <summary>True while the crew member still has one of this mod's actions to do.</summary>
+        private static bool Busy(CondOwner crew)
+        {
+            if (crew.aQueue == null) return false;
+            for (int i = 0; i < crew.aQueue.Count; i++)
+            {
+                Interaction ia = crew.aQueue[i];
+                if (ia != null && (ia.strName == Actions.Fetch || ia.strName == Actions.Store || ia.strName == Actions.StoreJob)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>The fetched item as it now is on this crew member (it may have joined a stack), or null if they no longer have it.</summary>
+        private static CondOwner OnThem(CondOwner crew, string id)
+        {
+            CondOwner item;
+            if (!DataHandler.mapCOs.TryGetValue(id, out item) || item == null || item.bDestroyed) return null;
+            if (item.coStackHead != null) item = item.coStackHead;
+            return item.RootParent() == crew ? item : null;
+        }
+
+        private static void Visit(CondOwner crew, CondOwner rack, HashSet<string> heading)
+        {
+            if (!heading.Add(rack.strID)) return;           // already on their way there
+            Interaction store = DataHandler.GetInteraction(Actions.StoreJob);
+            if (store != null) crew.QueueInteraction(rack, store);
+        }
+
+        /// <summary>Anything planned for this crew member's trip and never reached goes back to being an ordinary job.</summary>
+        private static void Forget(string crewID)
+        {
+            List<string> stale = null;
+            foreach (KeyValuePair<string, string> p in Planned)
+                if (p.Value == crewID) (stale ?? (stale = new List<string>())).Add(p.Key);
+            if (stale != null) foreach (string id in stale) Planned.Remove(id);
+        }
+
+        /// <summary>Items in a trade zone or a forbidden zone are left where they are.</summary>
+        private static bool OffLimits(Ship ship, CondOwner item)
+        {
+            Vector3 at = item.tf.position;
+            Tile tile = ship.GetTileAtWorldCoords1(at.x, at.y, false);
+            JsonZone zone = tile != null ? tile.jZone : null;
+            if (zone == null || zone.aTileConds == null) return false;
+            return Array.IndexOf(zone.aTileConds, "IsZoneBarter") >= 0 || Array.IndexOf(zone.aTileConds, "IsZoneForbid") >= 0;
+        }
+
+        // ---- at the item ----
+
+        /// <summary>Whether anyone should set out for this item now: it still has a rack with room.</summary>
+        internal static bool Worth(CondOwner item)
+        {
+            return Dest(item) != null;
+        }
+
+        /// <summary>
+        /// The crew member has gone to a loose item to pick it up. Plan the rest of the trip: more
+        /// loose items nearby, as many as they can carry, then each rack those items belong in.
+        /// </summary>
+        internal static void Fetched(CondOwner crew, CondOwner item)
+        {
+            if (crew == null || item == null || string.IsNullOrEmpty(crew.strID)) return;
+            List<string> carried;
+            if (!Carrying.TryGetValue(crew.strID, out carried)) { carried = new List<string>(); Carrying[crew.strID] = carried; }
+            if (!carried.Contains(item.strID)) carried.Add(item.strID);
+            string planner;
+            if (Planned.TryGetValue(item.strID, out planner))
+            {
+                Planned.Remove(item.strID);
+                if (planner == crew.strID) return;          // part of a trip already laid out
+            }
+
+            Trip.Clear();
+            Stops.Clear();
+            Trip.Add(item);
+            if (!crew.CanTakeItemsSimulated(Trip))
+            {
+                // No free hand or pocket for it: the game will hand it over and it will fall straight back.
+                // Do not walk to the rack for nothing, and leave the item alone for a while.
+                carried.Remove(item.strID);
+                Arrived(item);
+                Rest[item.strID] = Time.unscaledTime + 60f;
+                crew.LogMessage(crew.strNameFriendly + " has no free hand to fetch " + (string.IsNullOrEmpty(item.strNameFriendly) ? "that" : item.strNameFriendly) + ".", "Badish", crew.strID);
+                return;
+            }
+            CondOwner first = Dest(item);
+            if (first != null) { Send(item, first); Stops.Add(first); }
+            // With no rack left for it, it stays on the carried list and the next look round has them put it down.
+            try { More(crew, item); }
+            catch (Exception e) { Plugin.Once("Planning a restocking trip failed", e); }
+
+            HashSet<string> heading;
+            if (!Heading.TryGetValue(crew.strID, out heading)) { heading = new HashSet<string>(); Heading[crew.strID] = heading; }
+            foreach (CondOwner rack in Stops) Visit(crew, rack, heading);
+            if (Stops.Count == 0) Soon();
+        }
+
+        /// <summary>Adds waiting restocking jobs near the first item to this trip, nearest first, while the crew member can carry them.</summary>
+        private static void More(CondOwner crew, CondOwner item)
+        {
+            int most = Plugin.Load.Value;
+            if (most <= 1 || item.tf == null || Pending == null) return;
+            WorkManager work = CrewSim.objInstance.workManager;
+            Dictionary<string, List<Task2>> pending = Pending.GetValue(work) as Dictionary<string, List<Task2>>;
+            List<Task2> haul;
+            if (pending == null || !pending.TryGetValue("Haul", out haul) || haul == null) return;
+
+            Vector3 from = item.tf.position;
+            float reach = Plugin.Reach.Value * Plugin.Reach.Value;
+            Near.Clear();
+            foreach (Task2 task in haul)
+            {
+                if (task == null || task.strInteraction != Actions.Fetch || task.strTargetCOID == item.strID) continue;
+                CondOwner other;
+                if (!DataHandler.mapCOs.TryGetValue(task.strTargetCOID, out other) || other == null || other.tf == null) continue;
+                if (other.objCOParent != null || (other.tf.position - from).sqrMagnitude > reach) continue;
+                if (Reserved != null && (bool)Reserved.Invoke(work, new object[] { task, null })) continue;      // someone else is weighing it up
+                Near.Add(task);
+            }
+            Near.Sort((a, b) =>
+                (DataHandler.mapCOs[a.strTargetCOID].tf.position - from).sqrMagnitude.CompareTo((DataHandler.mapCOs[b.strTargetCOID].tf.position - from).sqrMagnitude));
+
+            foreach (Task2 task in Near)
+            {
+                if (Trip.Count >= most) break;
+                CondOwner other = DataHandler.mapCOs[task.strTargetCOID];
+                CondOwner rack = Dest(other);
+                if (rack == null) continue;
+                Trip.Add(other);
+                if (!crew.CanTakeItemsSimulated(Trip)) { Trip.RemoveAt(Trip.Count - 1); continue; }
+                Interaction fetch = DataHandler.GetInteraction(Actions.Fetch);
+                if (fetch == null) { Trip.RemoveAt(Trip.Count - 1); break; }
+                work.ClaimBatchTask(task, fetch, other);
+                Planned[other.strID] = crew.strID;
+                Send(other, rack);
+                crew.QueueInteraction(other, fetch);
+                if (!Stops.Contains(rack)) Stops.Add(rack);
+            }
+        }
+
+        // ---- at the rack ----
+
+        /// <summary>
+        /// The crew member is at the rack. Move what they fetched for it into it. If they came on
+        /// their own account, with nothing fetched for it, move everything they carry that it stocks.
+        /// </summary>
+        internal static void Stored(CondOwner crew, CondOwner rack)
+        {
+            if (crew == null || rack == null || rack.objContainer == null || string.IsNullOrEmpty(crew.strID)) return;
+            HashSet<string> types = Racks.Types(rack);
+            HashSet<string> heading;
+            if (!Heading.TryGetValue(crew.strID, out heading)) { heading = new HashSet<string>(); Heading[crew.strID] = heading; }
+            bool sent = heading.Remove(rack.strID);
+            List<string> carried;
+            if (!Carrying.TryGetValue(crew.strID, out carried)) { carried = new List<string>(); Carrying[crew.strID] = carried; }
+
+            int moved = 0;
+            for (int i = carried.Count - 1; i >= 0; i--)
+            {
+                CondOwner item = OnThem(crew, carried[i]);
+                if (item == null) { carried.RemoveAt(i); continue; }
+                if (types == null || !types.Contains(item.strCODef)) continue;      // for another rack
+                string meant;
+                if (Meant.TryGetValue(item.strID, out meant) && meant != rack.strID && heading.Contains(meant)) continue;  // they are going there next
+                if (Put(crew, rack, item)) { carried.RemoveAt(i); moved++; continue; }
+                // No room after all. Another rack if there is one; otherwise it is put down by the next look round.
+                Arrived(item);
+                CondOwner other = Dest(item, rack);
+                if (other != null) { Send(item, other); Visit(crew, other, heading); }
+            }
+
+            if (!sent && types != null)
+            {
+                // Asked by hand: everything on them that this rack stocks.
+                List<CondOwner> all = crew.GetCOsSafe(false);
+                if (all != null)
+                    foreach (CondOwner item in all)
+                    {
+                        if (item == null || item.bDestroyed || item.coStackHead != null || item == crew) continue;
+                        if (string.IsNullOrEmpty(item.strCODef) || !types.Contains(item.strCODef) || item.RootParent() != crew) continue;
+                        if (Put(crew, rack, item)) moved++;
+                    }
+                if (moved == 0) crew.LogMessage(crew.strNameFriendly + " has nothing to put away here, or there is no room.", "Neutral", crew.strID);
+            }
+            if (heading.Count == 0) { Forget(crew.strID); Soon(); }
+        }
+
+        /// <summary>Moves one item from the crew member into the rack. False, with the item still on them, if the rack has no room.</summary>
+        private static bool Put(CondOwner crew, CondOwner rack, CondOwner item)
+        {
+            if (!rack.objContainer.CanFit(item, false, false, false) || !Spot(rack, item)) return false;
+            Arrived(item);
+            item.RemoveFromCurrentHome();
+            CondOwner left = rack.AddCO(item, false, true, false);
+            if (left != null) crew.DropCO(left, false);     // part of a stack did not fit: put the rest down here, in sight
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Makes the mod's actions as soon as the game has loaded its own, which is before any save is
+    /// read. A save can hold restocking jobs and crew part-way through one; if the actions do not
+    /// exist yet when it loads, the game drops those as unknown.
+    /// </summary>
+    [HarmonyPatch(typeof(DataHandler), "PrepareInteractionInflections")]
+    internal static class ActionsEarly
+    {
+        private static void Postfix()
+        {
+            try { Actions.Ready(); }
+            catch (Exception e) { Plugin.Once("Setting up the actions at load failed", e); }
+        }
+    }
+
+    /// <summary>
+    /// Stock fault. The "bring a part to this build" action is made on the spot, one per kind of
+    /// part, when a build is ordered, and is not kept. After a load the delivery jobs are still
+    /// there but name actions that no longer exist; a crew member who takes one gets nothing to
+    /// do and stops, over and over, and never reaches the work below it. Make the action when it
+    /// is asked for and missing, the same way the game does.
+    /// </summary>
+    [HarmonyPatch]
+    internal static class FeedsBack
+    {
+        private const string Base = "ACTFeedItem";
+
+        private static IEnumerable<System.Reflection.MethodBase> TargetMethods()
+        {
+            foreach (System.Reflection.MethodInfo m in AccessTools.GetDeclaredMethods(typeof(DataHandler)))
+                if (m.Name == "GetInteraction" || m.Name == "TryGetInteraction") yield return m;
+        }
+
+        private static void Prefix(string strName)
+        {
+            try { Ensure(strName); }
+            catch (Exception e) { Plugin.Once("Restoring a delivery action failed", e); }
+        }
+
+        private static void Ensure(string name)
+        {
+            if (name == null || name.Length <= Base.Length || !name.StartsWith(Base)) return;
+            if (DataHandler.dictInteractions == null || DataHandler.dictInteractions.ContainsKey(name)) return;
+            JsonInteraction stock;
+            if (!DataHandler.dictInteractions.TryGetValue(Base, out stock) || stock == null) return;
+            string kind = name.Substring(Base.Length);
+            if (DataHandler.dictCTs == null || !DataHandler.dictCTs.ContainsKey(kind)) return;
+            CondTrigger ct = DataHandler.GetCondTrigger(kind);
+            if (ct == null) return;
+
+            Loot loot = DataHandler.GetLoot(name);
+            if (loot.strName != name)
+            {
+                loot.strName = name;
+                loot.strType = "trigger";
+                loot.aCOs = new[] { kind + "=1.0x1" };
+                DataHandler.dictLoot[name] = loot;
+            }
+            JsonInteraction made = stock.Clone();
+            made.strName = name;
+            if (made.strDesc != null)
+            {
+                string was = made.strDesc;
+                made.strDesc = was.Replace("[object]", ct.RulesInfo);
+                InflectedString old;
+                if (!GrammarUtils.inflectedStrings.ContainsKey(made.strDesc) && GrammarUtils.inflectedStrings.TryGetValue(was, out old))
+                {
+                    InflectedString fresh = new InflectedString { tokens = new List<TokenData>() };
+                    fresh.tokens.AddRange(old.tokens);
+                    if (fresh.tokens.Count > 0) fresh.tokens.RemoveAt(fresh.tokens.Count - 1);
+                    GrammarUtils.inflectedStrings[made.strDesc] = fresh;
+                }
+            }
+            made.aLootItms = new[] { "Give," + name + ",true,false" };
+            made.bLot = true;
+            DataHandler.dictInteractions[name] = made;
+            Plugin.Log.LogInfo("Restored delivery action " + name);
+        }
+    }
+
+    /// <summary>
+    /// The game's menu swallows every action chosen on an ordered build except its own "cancel"
+    /// and "resume": anything else is logged as "Placeholder" and dropped. Salvage Parts is an
+    /// order, with nobody needing to go anywhere, so it is carried out here, at the click.
+    /// </summary>
+    [HarmonyPatch(typeof(RadialContextMenuObject), "ProcessInteraction", new[] { typeof(Interaction) })]
+    internal static class SalvageClicked
+    {
+        private static bool Prefix(Interaction interaction)
+        {
+            try
+            {
+                if (interaction == null || interaction.strName == null || interaction.objThem == null) return true;
+                string name = interaction.strName;
+                float least;
+                if (name == Actions.SalvageAny) least = 0f;
+                else if (name == Actions.Salvage75) least = 0.75f;
+                else if (name == Actions.Salvage90) least = 0.9f;
+                else return true;
+                Salvage.Order(interaction.objUs ?? CrewSim.GetSelectedCrew(), interaction.objThem, least);
+                return false;
+            }
+            catch (Exception e)
+            {
+                Plugin.Once("Ordering salvage for the builds failed", e);
+                return true;
+            }
+        }
+    }
+
+    /// <summary>When one of the mod's actions is carried out, do what it stands for.</summary>
+    [HarmonyPatch(typeof(Interaction), "ApplyEffects")]
+    internal static class ActionDone
+    {
+        private static void Postfix(Interaction __instance, bool isCancelIa)
+        {
+            try
+            {
+                if (isCancelIa || __instance == null || __instance.strName == null) return;
+                string name = __instance.strName;
+                if (name.Length < 6 || name[3] != 'Q' || name[4] != 'm') return;        // not one of ours: the common case, kept cheap
+                if (name == Actions.Keep) Racks.Keep(__instance.objUs, __instance.objThem);
+                else if (name == Actions.Stop) Racks.Stop(__instance.objUs, __instance.objThem);
+                else if (name == Actions.Fetch) Jobs.Fetched(__instance.objUs, __instance.objThem);
+                else if (name == Actions.Store || name == Actions.StoreJob) Jobs.Stored(__instance.objUs, __instance.objThem);
+                else if (name == Actions.SalvageAny) Salvage.Order(__instance.objUs, __instance.objThem, 0f);
+                else if (name == Actions.Salvage75) Salvage.Order(__instance.objUs, __instance.objThem, 0.75f);
+                else if (name == Actions.Salvage90) Salvage.Order(__instance.objUs, __instance.objThem, 0.9f);
+            }
+            catch (Exception e)
+            {
+                Plugin.Once("A restocking action failed", e);
+            }
+        }
+    }
+
+    /// <summary>
+    /// When the game weighs up which crew member could take a job, leave out anyone with no free
+    /// hand or pocket for the item. Without this, someone holding a tool in each hand takes the
+    /// job, walks to the item, cannot lift it, and the job comes round again for ever.
+    /// </summary>
+    [HarmonyPatch(typeof(WorkManager), "PrepareTaskCandidate")]
+    internal static class WhoCanCarry
+    {
+        private static void Postfix(CondOwner co, Task2 task, ref object __result)
+        {
+            try
+            {
+                if (__result == null || task == null || task.strInteraction != Actions.Fetch || co == null) return;
+                CondOwner item;
+                if (!DataHandler.mapCOs.TryGetValue(task.strTargetCOID, out item) || item == null) return;
+                if (!Jobs.CanCarry(co, item) || !Jobs.Worth(item)) __result = null;
+            }
+            catch (Exception e)
+            {
+                Plugin.Once("Checking who can carry an item failed", e);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Shows a kept-stocked container's list in the game's item info panel: a row giving how many
+    /// kinds it holds, with the names in the row's explanation.
+    /// </summary>
+    [HarmonyPatch(typeof(NumberModule), "SetData")]
+    internal static class ListRow
+    {
+        private static readonly System.Reflection.FieldInfo Dropped = AccessTools.Field(typeof(ModuleBase), "_IsMarkedForDestroy");
+
+        private static void Postfix(NumberModule __instance, CondOwner co, Transform ____tfNumbContainer, GameObject ____numberElement)
+        {
+            try
+            {
+                if (co == null || ____tfNumbContainer == null || ____numberElement == null) return;
+                HashSet<string> types = Racks.Types(co);
+                if (types == null) return;
+                NumbElement row = UnityEngine.Object.Instantiate(____numberElement, ____tfNumbContainer).GetComponent<NumbElement>();
+                if (row == null) return;
+                string names = Racks.Names(co);
+                Condition like = DataHandler.GetCond("StatGasTemp");
+                Color colour = like != null ? DataHandler.GetColor(like.strColor) : Color.white;
+                row.SetData("Keeps stocked", "Quartermaster", types.Count == 1 ? "1 kind" : types.Count + " kinds",
+                    "Kept stocked with: " + (string.IsNullOrEmpty(names) ? "(unnamed items)" : names) + ". Crew on Haul duty bring loose ones back here.", colour);
+                row.ForceMeshUpdate();
+                if (Dropped != null) Dropped.SetValue(__instance, false);       // the panel drops this section when the item has no stats of its own
+                LayoutRebuilder.ForceRebuildLayoutImmediate(__instance.transform as RectTransform);
+                LayoutRebuilder.ForceRebuildLayoutImmediate(__instance.transform.parent as RectTransform);
+            }
+            catch (Exception e)
+            {
+                Plugin.Once("Showing the stock list failed", e);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The game uses containers standing in a haul zone as overflow for anything hauled there.
+    /// A kept-stocked container is left out of that, so it only ever receives what is on its list.
+    /// </summary>
+    [HarmonyPatch(typeof(Ship), "GetHaulDestContainers")]
+    internal static class NoOverflow
+    {
+        private static void Postfix(List<CondOwner> __result)
+        {
+            try
+            {
+                if (__result == null) return;
+                for (int i = __result.Count - 1; i >= 0; i--)
+                    if (Racks.Marked(__result[i])) __result.RemoveAt(i);
+            }
+            catch (Exception e)
+            {
+                Plugin.Once("Keeping other items out of stocked containers failed", e);
+            }
+        }
+    }
+
+    /// <summary>
+    /// What is in a container, listed under its name in the list the game shows beside the cursor.
+    /// Shown only for containers the selected crew member can see. Identical items are counted
+    /// together; a bag or kit inside shows its own contents one level down; a kept-stocked
+    /// container also says which of its listed kinds it has run out of.
+    /// </summary>
+    [HarmonyPatch(typeof(GUIItemList), "Update")]
+    internal static class Contents
+    {
+        private const string Dim = "<size=85%><color=#9FB4C0>", Low = "<size=85%><color=#E0A040>", End = "</color></size>";
+        private static CondOwner cachedFor;
+        private static string cached;
+        private static float cachedAt = -10f;
+        private static readonly System.Text.StringBuilder B = new System.Text.StringBuilder();
+        private static readonly List<string> Order = new List<string>(), Lack = new List<string>();
+        private static readonly Dictionary<string, int> Count = new Dictionary<string, int>();
+        private static readonly Dictionary<string, CondOwner> First = new Dictionary<string, CondOwner>();
+        private static readonly HashSet<string> Present = new HashSet<string>();
+
+        private static void Postfix(GUIItemList __instance, TextMeshProUGUI ___txt_itemList, List<CondOwner> ___m_aCOs)
+        {
+            try
+            {
+                if (!Plugin.PeekEnabled.Value || __instance.m_display || ___txt_itemList == null || ___m_aCOs == null) return;
+                if (!___txt_itemList.gameObject.activeSelf || ___m_aCOs.Count == 0) return;
+                string text = ___txt_itemList.text;
+                if (string.IsNullOrEmpty(text)) return;
+                int from = 0;
+                bool changed = false;
+                for (int i = 0; i < ___m_aCOs.Count; i++)
+                {
+                    CondOwner co = ___m_aCOs[i];
+                    if (co == null) continue;
+                    string name = co.HasCond("IsHuman") ? co.strName : co.ShortName;
+                    int at = string.IsNullOrEmpty(name) ? -1 : text.IndexOf(name, from, StringComparison.Ordinal);
+                    if (at < 0) continue;
+                    int end = text.IndexOf('\n', at);
+                    if (end < 0) end = text.Length;
+                    from = end;
+                    string block = Listing(co);
+                    if (block == null) continue;
+                    text = text.Insert(end, block);
+                    from = end + block.Length;
+                    changed = true;
+                }
+                if (changed) ___txt_itemList.text = text;
+            }
+            catch (Exception e)
+            {
+                Plugin.Once("Listing a container's contents by the cursor failed", e);
+            }
+        }
+
+        private static bool Seen(CondOwner co)
+        {
+            CondOwner crew = CrewSim.GetSelectedCrew();
+            if (crew == null || crew.tf == null || co.tf == null) return false;
+            int reach = Plugin.PeekReach.Value;
+            if (reach > 0 && TileUtils.TileRange((Vector2)crew.tf.position, co.tf.position) > reach) return false;
+            return Visibility.IsCondOwnerLOSVisibleFromPlayer(co, true);
+        }
+
+        /// <summary>The lines to go under this container's name, or null for none. Each starts with a line break.</summary>
+        private static string Listing(CondOwner co)
+        {
+            if (co.objContainer == null || co.bDestroyed || co.IsHumanOrRobot || co.objCOParent != null) return null;
+            if (co == cachedFor && Time.unscaledTime - cachedAt < 0.3f && Time.unscaledTime >= cachedAt) return cached;
+            cachedFor = co;
+            cachedAt = Time.unscaledTime;
+            cached = null;
+            if (!Seen(co)) return null;
+            List<CondOwner> all = co.objContainer.GetCOs(true, null);
+            bool marked = Racks.Marked(co);
+            bool opens = co.aInteractions != null && co.aInteractions.Contains("Inventory");
+            B.Length = 0;
+            int lines = 0, most = Plugin.PeekLines.Value, over = 0;
+            Present.Clear();
+            Group(all, co);
+            string[] kinds = Order.ToArray();
+            int[] counts = new int[kinds.Length];
+            CondOwner[] firsts = new CondOwner[kinds.Length];
+            for (int k = 0; k < kinds.Length; k++) { counts[k] = Count[kinds[k]]; firsts[k] = First[kinds[k]]; }
+            for (int k = 0; k < kinds.Length; k++)
+            {
+                if (lines >= most) { over++; continue; }
+                Line(1, kinds[k], counts[k]);
+                lines++;
+                // One level down: what is in this bag or kit.
+                if (!Plugin.PeekNested.Value || firsts[k].objContainer == null || counts[k] != 1) continue;
+                Group(all, firsts[k]);
+                foreach (string inner in Order)
+                {
+                    if (lines >= most) { over++; continue; }
+                    Line(2, inner, Count[inner]);
+                    lines++;
+                }
+            }
+            if (all != null)
+                foreach (CondOwner c in all)
+                    if (c != null && c.objCOParent == co && !string.IsNullOrEmpty(c.strCODef)) Present.Add(c.strCODef);
+            if (over > 0) B.Append('\n').Append(Dim).Append("  and ").Append(over).Append(" more").Append(End);
+            if (lines == 0 && (opens || marked)) B.Append('\n').Append(Dim).Append("  empty").Append(End);
+            if (marked)
+            {
+                Lack.Clear();
+                Racks.Lacking(co, Present, Lack);
+                if (Lack.Count > 0) B.Append('\n').Append(Low).Append("  out of: ").Append(string.Join(", ", Lack.ToArray())).Append(End);
+            }
+            cached = B.Length > 0 ? B.ToString() : null;
+            return cached;
+        }
+
+        /// <summary>Counts what is directly inside one holder, by name, in the order first met.</summary>
+        private static void Group(List<CondOwner> all, CondOwner holder)
+        {
+            Order.Clear(); Count.Clear(); First.Clear();
+            if (all == null) return;
+            foreach (CondOwner c in all)
+            {
+                if (c == null || c.objCOParent != holder || c.coStackHead != null || c.HasCond("IsHiddenInv")) continue;
+                string name = c.FriendlyName;
+                if (string.IsNullOrEmpty(name)) continue;
+                int n;
+                if (Count.TryGetValue(name, out n)) Count[name] = n + Math.Max(1, c.StackCount);
+                else
+                {
+                    Count[name] = Math.Max(1, c.StackCount);
+                    Order.Add(name);
+                    First[name] = c;
+                }
+            }
+        }
+
+        private static void Line(int depth, string name, int count)
+        {
+            B.Append('\n').Append(Dim).Append(depth > 1 ? "      " : "  ").Append(name);
+            if (count > 1) B.Append(" \u00d7").Append(count);
+            B.Append(End);
+        }
+    }
+
+    /// <summary>
+    /// Parts for ordered builds, cut out of a docked wreck. For everything ordered built on the
+    /// ship, works out which installed things are wanted, takes off the loose parts already on
+    /// hand and the uninstalls already ordered, and orders the rest uninstalled from the wreck:
+    /// the same kind of thing as is being built, soundest first, nothing below the condition asked
+    /// for. The orders are the game's own uninstall jobs, as if painted with its job tool.
+    /// </summary>
+    internal static class Salvage
+    {
+        private class Want
+        {
+            public string Loose, Name;
+            public int Builds, OnHand, Ordered, Added, Seen, TooWorn;
+            public readonly List<Vector2> Spots = new List<Vector2>();     // where the builds are
+            public readonly List<CondOwner> From = new List<CondOwner>();
+        }
+
+        private static float Condition(CondOwner co)
+        {
+            double max = co.GetCondAmount("StatDamageMax");
+            if (!(max > 0.0)) return 1f;
+            return Mathf.Clamp01(1f - (float)(co.GetCondAmount("StatDamage") / max));
+        }
+
+        /// <summary>The uninstall action the game would use on this, if the crew member may do it.</summary>
+        private static Interaction Uninstall(CondOwner crew, CondOwner part)
+        {
+            List<string> actions = part.GetJobActions("Uninstall");
+            if (actions == null) return null;
+            foreach (string action in actions)
+            {
+                Interaction ia = DataHandler.GetInteraction(action);
+                if (ia != null && ia.Triggered(crew, part, false, true)) return ia;
+            }
+            return null;
+        }
+
+        internal static void Order(CondOwner crew, CondOwner build, float least)
+        {
+            Ship home = build != null ? build.ship : null;
+            WorkManager work = CrewSim.objInstance != null ? CrewSim.objInstance.workManager : null;
+            if (crew == null || home == null || work == null) return;
+
+            // What the ordered builds are waiting for, by the installed thing each will become.
+            Dictionary<string, Want> wants = new Dictionary<string, Want>();
+            Dictionary<string, Want> byLoose = new Dictionary<string, Want>();
+            List<CondOwner> mine = home.GetCOs(null, true, false, true);
+            if (mine != null)
+                foreach (CondOwner co in mine)
+                {
+                    if (co == null || !co.HasCond("IsPlaceholder")) continue;
+                    Placeholder ph = co.GetComponent<Placeholder>();
+                    if (ph == null || string.IsNullOrEmpty(ph.strInstalledCO) || string.IsNullOrEmpty(ph.strActionCO)) continue;
+                    bool fed = false;
+                    List<CondOwner> lot = co.GetLotCOs(false);
+                    if (lot != null)
+                        foreach (CondOwner part in lot)
+                            if (part != null && part.strCODef == ph.strActionCO) { fed = true; break; }
+                    if (fed) continue;                      // its part has been delivered already
+                    Want w;
+                    if (!wants.TryGetValue(ph.strInstalledCO, out w))
+                    {
+                        w = new Want { Loose = ph.strActionCO, Name = string.IsNullOrEmpty(co.strPlaceholderInstallFinish) ? ph.strInstalledCO : co.strPlaceholderInstallFinish };
+                        wants[ph.strInstalledCO] = w;
+                        byLoose[w.Loose] = w;
+                    }
+                    w.Builds++;
+                    if (co.tf != null) w.Spots.Add(co.tf.position);
+                }
+            if (wants.Count == 0)
+            {
+                Racks.Say(crew, "Nothing ordered built on this ship is waiting for a part.", "Neutral");
+                Plugin.Log.LogInfo("Salvage Parts: no ordered build on " + home.strRegID + " is waiting for a part.");
+                return;
+            }
+
+            // The wrecks: whatever is docked that is not a station.
+            List<Ship> wrecks = new List<Ship>();
+            IReadOnlyList<Ship> docked = home.GetAllDockedShips();
+            if (docked != null)
+                for (int i = 0; i < docked.Count; i++)
+                {
+                    Ship s = docked[i];
+                    if (s == null || s == home || s.LoadState < Ship.Loaded.Edit) continue;
+                    if (s.objSS != null && s.objSS.bIsBO) continue;
+                    if (!wrecks.Contains(s)) wrecks.Add(s);
+                }
+
+            // Loose parts already on hand, here or lying about the wreck.
+            Count(mine, byLoose);
+            List<List<CondOwner>> theirs = new List<List<CondOwner>>();
+            foreach (Ship s in wrecks)
+            {
+                List<CondOwner> all = s.GetCOs(null, true, false, true);
+                if (all == null) continue;
+                theirs.Add(all);
+                Count(all, byLoose);
+            }
+
+            // Installed things of the kinds wanted, and uninstalls already ordered on them.
+            foreach (List<CondOwner> all in theirs)
+                foreach (CondOwner co in all)
+                {
+                    Want w;
+                    if (co == null || co.objCOParent != null || string.IsNullOrEmpty(co.strCODef) || !wants.TryGetValue(co.strCODef, out w)) continue;
+                    if (!co.HasCond("IsInstalled") || co.HasCond("IsPlaceholder")) continue;
+                    if (work.COIDHasTasks(co.strID))
+                    {
+                        if (Ordered(work, co)) w.Ordered++;
+                        continue;                           // already someone's job
+                    }
+                    w.Seen++;
+                    if (Condition(co) < least) { w.TooWorn++; continue; }
+                    w.From.Add(co);
+                }
+
+            int added = 0;
+            System.Text.StringBuilder said = new System.Text.StringBuilder();
+            foreach (Want w in wants.Values)
+            {
+                int need = w.Builds - w.OnHand - w.Ordered;
+                if (need > 0)
+                {
+                    // Soundest and nearest: condition, less a share for how far the part is to
+                    // walk from the builds, as a fraction of the furthest candidate.
+                    float furthest = 0.001f, near = Plugin.SalvageNear.Value;
+                    Dictionary<long, int> steps = near > 0f ? Walk(home, w.Spots) : null;
+                    Dictionary<CondOwner, float> away = new Dictionary<CondOwner, float>();
+                    foreach (CondOwner part in w.From)
+                    {
+                        float d = steps != null && part.tf != null ? Steps(steps, part.tf.position) : 0f;
+                        away[part] = d;
+                        if (d > furthest && d < float.MaxValue) furthest = d;
+                    }
+                    foreach (CondOwner part in w.From.ToArray())
+                        if (away[part] == float.MaxValue) away[part] = furthest * 1.5f;     // no way found: last, but not ruled out
+                    Dictionary<CondOwner, float> score = new Dictionary<CondOwner, float>();
+                    foreach (CondOwner part in w.From) score[part] = (1f - near) * Condition(part) - near * away[part] / furthest;
+                    w.From.Sort((a, b) => score[b].CompareTo(score[a]));
+                    foreach (CondOwner part in w.From)
+                    {
+                        if (need <= 0) break;
+                        Interaction ia = Uninstall(crew, part);
+                        if (ia == null) continue;
+                        Task2 task = new Task2();
+                        task.strDuty = ia.strDuty;
+                        task.strInteraction = ia.strName;
+                        task.strTargetCOID = part.strID;
+                        task.strName = "UninstallJob" + part.strID;     // the name the game's own job tool gives it
+                        if (!work.AddTask(task)) continue;
+                        w.Added++;
+                        added++;
+                        need--;
+                    }
+                }
+                if (said.Length > 0) said.Append("; ");
+                said.Append(w.Name).Append(": ").Append(w.Builds).Append(" to build");
+                if (w.OnHand > 0) said.Append(", ").Append(w.OnHand).Append(" loose on hand");
+                if (w.Ordered > 0) said.Append(", ").Append(w.Ordered).Append(" already being cut out");
+                if (w.Added > 0) said.Append(", ").Append(w.Added).Append(" ordered");
+                if (need > 0)
+                {
+                    said.Append(", ").Append(need).Append(" short");
+                    if (w.TooWorn > 0) said.Append(" (").Append(w.TooWorn).Append(" more below ").Append(Mathf.RoundToInt(least * 100f)).Append("%)");
+                    else if (w.Seen == 0) said.Append(" (none on the wreck)");
+                }
+            }
+            string head = wrecks.Count == 0 ? "No wreck is docked. " : added > 0 ? "Ordered " + added + " part" + (added == 1 ? "" : "s") + " cut out. " : "Nothing more to order. ";
+            Racks.Say(crew, head + said + ".", added > 0 ? "Neutral" : "Badish");
+            Plugin.Log.LogInfo("Salvage Parts (" + Mathf.RoundToInt(least * 100f) + "%+), " + wrecks.Count + " docked, flood reached " + reached + " tiles: " + head + said + ".");
+        }
+
+        private static long Key(int x, int y) { return ((long)x << 32) ^ (uint)y; }
+
+        private static readonly int[] StepX = { 1, -1, 0, 0 }, StepY = { 0, 0, 1, -1 };
+
+        /// <summary>
+        /// Walking distance, in tiles, from the builds to everywhere that can be reached on this
+        /// ship and the ones docked to it: a flood outward from the build spots over tiles that
+        /// can be crossed, doors included.
+        /// </summary>
+        private static Dictionary<long, int> Walk(Ship home, List<Vector2> from)
+        {
+            Dictionary<long, int> steps = new Dictionary<long, int>();
+            Queue<long> next = new Queue<long>();
+            foreach (Vector2 at in from)
+            {
+                long k = Key(Mathf.RoundToInt(at.x), Mathf.RoundToInt(at.y));
+                if (steps.ContainsKey(k)) continue;
+                steps[k] = 0;
+                next.Enqueue(k);
+            }
+            while (next.Count > 0 && steps.Count < 60000)
+            {
+                long k = next.Dequeue();
+                int x = (int)(k >> 32), y = (int)(uint)(k & 0xffffffffL), d = steps[k];
+                for (int i = 0; i < 4; i++)
+                {
+                    int nx = x + StepX[i], ny = y + StepY[i];
+                    long nk = Key(nx, ny);
+                    if (steps.ContainsKey(nk)) continue;
+                    Tile tile = home.GetTileAtWorldCoords1(nx, ny, true);
+                    if (tile == null || !(tile.bPassable || tile.IsPortal)) continue;
+                    steps[nk] = d + 1;
+                    next.Enqueue(nk);
+                }
+            }
+            reached = steps.Count;
+            return steps;
+        }
+
+        private static int reached;
+
+        /// <summary>Steps to a part: to its own tile, or to stand beside it. float.MaxValue if no way was found.</summary>
+        private static float Steps(Dictionary<long, int> steps, Vector3 at)
+        {
+            int x = Mathf.RoundToInt(at.x), y = Mathf.RoundToInt(at.y), best = int.MaxValue, d;
+            if (steps.TryGetValue(Key(x, y), out d)) best = d;
+            for (int i = 0; i < 4; i++)
+                if (steps.TryGetValue(Key(x + StepX[i], y + StepY[i]), out d) && d + 1 < best) best = d + 1;
+            return best == int.MaxValue ? float.MaxValue : best;
+        }
+
+        /// <summary>True if this thing's job is an uninstall (and not, say, a repair).</summary>
+        private static bool Ordered(WorkManager work, CondOwner co)
+        {
+            List<Task2> tasks = work.GetAllTasksForCOID(co.strID);
+            if (tasks == null) return false;
+            foreach (Task2 t in tasks)
+                if (t != null && t.strName != null && t.strName.StartsWith("UninstallJob", StringComparison.Ordinal)) return true;
+            return false;
+        }
+
+        private static void Count(List<CondOwner> all, Dictionary<string, Want> byLoose)
+        {
+            if (all == null) return;
+            foreach (CondOwner co in all)
+            {
+                Want w;
+                if (co == null || string.IsNullOrEmpty(co.strCODef) || !byLoose.TryGetValue(co.strCODef, out w)) continue;
+                if (co.coStackHead != null || co.HasCond("IsInstalled") || co.HasCond("IsLotItem")) continue;
+                w.OnHand += Math.Max(1, co.StackCount);
+            }
+        }
+    }
+}
