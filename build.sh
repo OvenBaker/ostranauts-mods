@@ -17,7 +17,7 @@ for r in mscorlib System System.Core netstandard UnityEngine UnityEngine.CoreMod
   refs+=("-r:$M/$r.dll")
 done
 mkdir -p out
-for mod in Signals AdAspera Quartermaster MessHimUp Waterboy WheelerWilson; do
+for mod in Signals AdAspera Quartermaster MessHimUp Waterboy TinkerTailor; do
   # Anything in a mod's res/ folder is built into its DLL.
   res=()
   if [ -d "$mod/res" ]; then

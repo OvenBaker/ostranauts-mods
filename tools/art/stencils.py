@@ -1,4 +1,4 @@
-"""Draws the built-in stencil symbols for Wheeler & Wilson: 16x16 white-on-clear pixel art,
+"""Draws the built-in stencil symbols for Tinker & Tailor: 16x16 white-on-clear pixel art,
 one tile each at the game's 16 pixels per tile. Original art, no game assets.
 Usage: python3 stencils.py outdir"""
 import sys, os, math

@@ -1,6 +1,6 @@
-# Wheeler & Wilson
+# Tinker & Tailor
 
-**Markings for your ship.** Version 0.2.0, for game version 1.1.0.4. (Working name.)
+**Markings for your ship.** Version 0.3.0, for game version 1.1.0.4.
 
 This first version is the stencil tool: paint symbols, letters, numbers and your own logo onto your deck. Sewing (repairing bags, and patches on suits) is planned and not in yet.
 
@@ -8,17 +8,17 @@ This first version is the stencil tool: paint symbols, letters, numbers and your
 
 ## Install
 
-- **Manual:** copy `WheelerWilson.dll` into `BepInEx\plugins`. Needs BepInEx 5.
+- **Manual:** copy `TinkerTailor.dll` into `BepInEx\plugins`. Needs BepInEx 5.
 
-It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Wheeler & Wilson 0.2.0 loaded."
+It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Tinker & Tailor 0.3.0 loaded."
 
 ## Stencils
 
-Painting needs a **stencil kit**: the Wheeler & Wilson 'Signwriter', a hand tool sold at station supply kiosks for about $85. The crew member you have selected has to be carrying it.
+Painting needs a **stencil kit**: the Tinker & Tailor 'Signwriter', a hand tool sold at station supply kiosks for about $85. The crew member you have selected has to be carrying it.
 
 Press **Ctrl+G** for the stencil tool.
 
-1. Pick a symbol and a paint colour. **Turn** rotates it a quarter at a time.
+1. Pick a symbol, a finish and a paint colour. **Turn** rotates it a quarter at a time.
 2. Click a floor tile to paint it, or drag to paint a run of tiles. A faint copy under the cursor shows where it will go and which way up.
 3. **Erase**, then click or drag, cleans markings off.
 
@@ -36,19 +36,32 @@ Esc or Ctrl+G closes the tool.
 
 67 of them, in the game's own 16 pixels to a tile: letters A to Z, digits 0 to 9, short labels (O2, N2, CO2, H2O, EVA, MED, PWR, FWD, AFT, NO), arrow, chevrons, edge and centre lines, corner, box, circle, dot, cross, plus, no entry, hazard stripes (full tile and edge), warning triangle, bolt, drop, star, diamond, crate, bunk, wrench.
 
-Seven paint colours: white, yellow, orange, red, blue, green, black.
+### Paint
+
+**Colour.** Seven ready-mixed (white, yellow, orange, red, blue, green, black), or mix your own with the three sliders.
+
+**Finish.** Four kinds of paint:
+
+| Finish | In the light | In the dark |
+|---|---|---|
+| Normal | Takes the ship's lighting like the floor it is on. | Dark, like the floor. |
+| Matte | The same, duller and a little thinner. | Dark. |
+| Reflective | Brighter than normal: it shines back at any working lamp that reaches it. | Dark. It reflects; it makes no light. |
+| Luminous | A pale wash of its phosphor. | Glows gently, fading over about ten minutes. |
+
+Luminous paint comes in the two ordinary phosphors, green and yellow-green. It charges under a working lamp in about twenty seconds and gives the light back when the lamps go out: power failure, a switched-off compartment, a wreck you have just lit up and left. It is a marking, not a lamp: it shows you where the door is, it does not light the room.
 
 ### Your own logo
 
-Put PNG files in `BepInEx\config\WheelerWilson\logos` and reopen the tool; they appear under "Your logos".
+Put PNG files in `BepInEx\config\TinkerTailor\logos` and reopen the tool; they appear under "Your logos".
 
 - **16 pixels per tile.** A 16 x 16 image covers one tile, 32 x 32 covers two by two, up to 128 x 128.
 - **Transparent background.**
-- **Colours:** with white paint selected your image is painted as drawn. Any other paint colour tints it.
+- **Colours:** with white paint selected your image is painted as drawn. Any other paint colour tints it. Finishes apply to it like any other symbol.
 
 ## Settings
 
-In `BepInEx\config\com.badmojo.ostranauts.wheelerwilson.cfg`:
+In `BepInEx\config\com.badmojo.ostranauts.tinkertailor.cfg`:
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -59,6 +72,7 @@ In `BepInEx\config\com.badmojo.ostranauts.wheelerwilson.cfg`:
 | `Uses` | 200 | Markings per kit. 0 = never runs out. |
 | `GiveKit` | off | For testing: set on and one kit is handed to your selected crew member, then it switches itself off. |
 | `Opacity` | 0.9 | How solid the paint is. |
+| `GlowMinutes` | 10 | How long luminous paint glows after the lights go out, in game time. |
 | `Lit` | on | Markings take the ship's lighting like the floor. Turn off if they do not show up. |
 
 ## Saves

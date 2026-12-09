@@ -1,4 +1,4 @@
-// Wheeler & Wilson: markings for your ship. This first part is the stencil tool: paint symbols,
+// Tinker & Tailor: markings for your ship. This first part is the stencil tool: paint symbols,
 // letters, numbers and your own logo onto floor tiles. Sewing (repairs and suit patches) follows.
 using System;
 using System.Collections.Generic;
@@ -10,18 +10,18 @@ using BepInEx.Logging;
 using HarmonyLib;
 using UnityEngine;
 
-namespace WheelerWilson
+namespace TinkerTailor
 {
-    [BepInPlugin(Guid, "Wheeler & Wilson", Version)]
+    [BepInPlugin(Guid, "Tinker & Tailor", Version)]
     public class Plugin : BaseUnityPlugin
     {
-        public const string Guid = "com.badmojo.ostranauts.wheelerwilson";
-        public const string Version = "0.2.0";
+        public const string Guid = "com.badmojo.ostranauts.tinkertailor";
+        public const string Version = "0.3.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
         internal static ConfigEntry<KeyboardShortcut> Key;
-        internal static ConfigEntry<float> Opacity, Reach;
+        internal static ConfigEntry<float> Opacity, Reach, GlowMinutes;
         internal static ConfigEntry<int> Uses;
         internal static ConfigEntry<bool> NeedKit, GiveKit;
         internal static string LogoFolder;
@@ -42,13 +42,15 @@ namespace WheelerWilson
                 new ConfigDescription("How many markings a new kit paints before it is used up. 0 = it never runs out. Cleaning markings off is free.", new AcceptableValueRange<int>(0, 5000)));
             GiveKit = Config.Bind("Stencil", "GiveKit", false,
                 "For testing: set this on and a stencil kit drops at your selected crew member's feet, once. It switches itself off again.");
+            GlowMinutes = Config.Bind("Stencil", "GlowMinutes", 10f,
+                new ConfigDescription("How long luminescent paint goes on glowing after the lights go out, in minutes of game time. It fades the whole way.", new AcceptableValueRange<float>(0.5f, 240f)));
             Lit = Config.Bind("Stencil", "Lit", true,
                 "Markings take the ship's lighting like the floor they are on. Off: they are drawn at full brightness, for use if they do not show up.");
-            LogoFolder = Path.Combine(Paths.ConfigPath, "WheelerWilson");
+            LogoFolder = Path.Combine(Paths.ConfigPath, "TinkerTailor");
             LogoFolder = Path.Combine(LogoFolder, "logos");
             try { Directory.CreateDirectory(LogoFolder); } catch (Exception e) { Once("Making the logos folder failed", e); }
             new Harmony(Guid).PatchAll();
-            Log.LogInfo("Wheeler & Wilson " + Version + " loaded. Your own logos go in " + LogoFolder);
+            Log.LogInfo("Tinker & Tailor " + Version + " loaded. Your own logos go in " + LogoFolder);
         }
 
         private void Update()
@@ -148,16 +150,32 @@ namespace WheelerWilson
 
         internal static Symbol Get(string id) { Load(); Symbol s; return id != null && ById.TryGetValue(id, out s) ? s : null; }
 
-        /// <summary>The symbol in a paint colour. The built-in set is white and takes the colour; your own art keeps its own (colour 0) or is tinted.</summary>
-        internal static Texture2D Coloured(Symbol sym, int colour)
+        internal static readonly Color[] Phosphors = { new Color(0.45f, 1f, 0.55f), new Color(0.88f, 1f, 0.35f) };
+        internal static readonly string[] PhosphorNames = { "Green", "Yellow" };
+        internal static readonly string[] Finishes = { "Normal", "Matte", "Reflective", "Luminous" };
+        internal const int Normal = 0, Matte = 1, Reflective = 2, Luminous = 3;
+
+        internal static string Hex(Color c)
+        {
+            return ((int)(Mathf.Clamp01(c.r) * 255f)).ToString("X2") + ((int)(Mathf.Clamp01(c.g) * 255f)).ToString("X2") + ((int)(Mathf.Clamp01(c.b) * 255f)).ToString("X2");
+        }
+
+        internal static Color FromHex(string hex)
+        {
+            int i;
+            if (hex != null && hex.Length <= 2 && int.TryParse(hex, out i)) return Colours[Mathf.Clamp(i, 0, Colours.Length - 1)];     // 0.2.0 stored a palette number
+            int v;
+            if (hex == null || hex.Length != 6 || !int.TryParse(hex, System.Globalization.NumberStyles.HexNumber, null, out v)) return Colours[0];
+            return new Color(((v >> 16) & 255) / 255f, ((v >> 8) & 255) / 255f, (v & 255) / 255f);
+        }
+
+        /// <summary>The symbol in a paint. The built-in set is white and takes the colour; your own art is multiplied by it, so white paint leaves it as drawn.</summary>
+        internal static Texture2D Coloured(Symbol sym, Color tint, float alpha)
         {
             if (sym == null) return null;
-            colour = Mathf.Clamp(colour, 0, Colours.Length - 1);
-            float alpha = Plugin.Opacity.Value;
-            string key = sym.Id + "|" + colour + "|" + alpha.ToString("0.00");
+            string key = sym.Id + "|" + Hex(tint) + "|" + alpha.ToString("0.00");
             Texture2D made;
             if (Tinted.TryGetValue(key, out made) && made != null) return made;
-            Color tint = sym.Own && colour == 0 ? Color.white : Colours[colour];
             Color[] px = sym.Tex.GetPixels();
             for (int i = 0; i < px.Length; i++) px[i] = new Color(px[i].r * tint.r, px[i].g * tint.g, px[i].b * tint.b, px[i].a * alpha);
             made = new Texture2D(sym.Tex.width, sym.Tex.height, TextureFormat.ARGB32, false);
@@ -178,10 +196,18 @@ namespace WheelerWilson
     /// </summary>
     internal static class Paint
     {
-        internal const string MapKey = "WwDecals";
+        internal const string MapKey = "TtDecals";
         private const float Lift = 0.012f;                  // above the floor (z -0.04), below anything else on the deck
 
-        private sealed class Drawn { public GameObject Go; public Renderer Rend, FloorRend; public CondOwner Floor; public string Value; }
+        private sealed class Drawn
+        {
+            public GameObject Go; public Renderer Rend, FloorRend, Over; public CondOwner Floor; public string Value;
+            public int Finish; public float Charge; public Color Shine; public Vector2 At;
+        }
+        private static readonly List<Visibility> Lamps = new List<Visibility>();
+        private static Shader bright;
+        private static float shone = -10f;
+        private static double shoneAt = -1.0;
         private static readonly Dictionary<string, Drawn> Shown = new Dictionary<string, Drawn>();
         private static readonly List<string> Gone = new List<string>();
         private static readonly List<CondOwner> Here = new List<CondOwner>();
@@ -203,14 +229,14 @@ namespace WheelerWilson
             return (x - Mathf.RoundToInt(floor.tf.position.x)) + "," + (y - Mathf.RoundToInt(floor.tf.position.y));
         }
 
-        internal static bool Stamp(Ship ship, int x, int y, string id, int rot, int colour)
+        internal static bool Stamp(Ship ship, int x, int y, string id, int rot, Color colour, int finish)
         {
             CondOwner floor = FloorAt(ship, x, y);
             if (floor == null || floor.ship == null || floor.ship.IsStation(true)) return false;
             if (floor.mapGUIPropMaps == null) floor.mapGUIPropMaps = new Dictionary<string, Dictionary<string, string>>();
             Dictionary<string, string> map;
             if (!floor.mapGUIPropMaps.TryGetValue(MapKey, out map) || map == null) { map = new Dictionary<string, string>(); floor.mapGUIPropMaps[MapKey] = map; }
-            map[Spot(floor, x, y)] = id + "|" + (rot & 3) + "|" + colour;
+            map[Spot(floor, x, y)] = id + "|" + (rot & 3) + "|" + Art.Hex(colour) + "|" + finish;
             Show(floor);
             return true;
         }
@@ -252,25 +278,32 @@ namespace WheelerWilson
         private static void Make(CondOwner floor, string spot, string value)
         {
             string[] at = spot.Split(','), v = value.Split('|');
-            int dx, dy, rot = 0, colour = 0;
+            int dx, dy, rot = 0, finish = 0;
             if (at.Length != 2 || !int.TryParse(at[0], out dx) || !int.TryParse(at[1], out dy) || v.Length < 1) return;
             if (v.Length > 1) int.TryParse(v[1], out rot);
-            if (v.Length > 2) int.TryParse(v[2], out colour);
+            if (v.Length > 3) int.TryParse(v[3], out finish);
+            Color paint = Art.FromHex(v.Length > 2 ? v[2] : null);
             Art.Symbol sym = Art.Get(v[0]);
-            Texture2D tex = Art.Coloured(sym, colour);
+            // What the paint looks like under the ship's lights. Matte is duller and a touch thinner;
+            // reflective is pushed toward white; luminous paint by daylight is a pale wash of its phosphor.
+            float solid = Plugin.Opacity.Value;
+            Color lit = finish == Art.Matte ? new Color(paint.r * 0.72f, paint.g * 0.72f, paint.b * 0.72f)
+                : finish == Art.Reflective ? Color.Lerp(paint, Color.white, 0.3f)
+                : finish == Art.Luminous ? Color.Lerp(new Color(0.9f, 0.9f, 0.86f), paint, 0.3f) : paint;
+            Texture2D tex = Art.Coloured(sym, lit, finish == Art.Matte ? solid * 0.9f : solid);
             Renderer floorRend = floor.GetComponent<Renderer>();
             if (tex == null || floorRend == null) return;
 
             if (quad == null)
             {
-                quad = new Mesh { name = "WwQuad" };
+                quad = new Mesh { name = "TtQuad" };
                 quad.vertices = new[] { new Vector3(-0.5f, -0.5f, 0f), new Vector3(0.5f, -0.5f, 0f), new Vector3(-0.5f, 0.5f, 0f), new Vector3(0.5f, 0.5f, 0f) };
                 quad.uv = new[] { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f) };
                 quad.triangles = new[] { 0, 2, 1, 2, 3, 1, 0, 1, 2, 2, 1, 3 };        // both faces
                 quad.RecalculateNormals();
             }
             MeshFilter stock = floor.GetComponent<MeshFilter>();
-            GameObject go = new GameObject("WwDecal");
+            GameObject go = new GameObject("TtDecal");
             go.layer = floor.gameObject.layer;
             go.AddComponent<MeshFilter>().sharedMesh = stock != null && stock.sharedMesh != null ? stock.sharedMesh : quad;
             MeshRenderer rend = go.AddComponent<MeshRenderer>();
@@ -288,7 +321,7 @@ namespace WheelerWilson
                 mat = new Material(Shader.Find("Sprites/Default"));
                 mat.mainTexture = tex;
             }
-            mat.name = "WwDecal " + value;
+            mat.name = "TtDecal " + value;
             rend.sharedMaterial = mat;
             rend.sortingLayerID = floorRend.sortingLayerID;
             rend.sortingOrder = floorRend.sortingOrder + 1;
@@ -302,7 +335,36 @@ namespace WheelerWilson
             go.transform.position = p;
             go.transform.rotation = Quaternion.Euler(0f, 0f, -90f * (rot & 3));
             go.transform.localScale = new Vector3(w, h, 1f);
-            Shown[floor.strID + "|" + spot] = new Drawn { Go = go, Rend = rend, FloorRend = floorRend, Floor = floor, Value = value };
+
+            // Reflective and luminous paint have a second, self-bright layer whose strength follows the light:
+            // reflective shines back when a lamp reaches it, luminous glows when none does.
+            Renderer over = null;
+            if (finish == Art.Reflective || finish == Art.Luminous)
+            {
+                if (bright == null) bright = Shader.Find("Sprites/Default") ?? Shader.Find("UI/Default") ?? Shader.Find("Unlit/Transparent");
+                if (bright != null)
+                {
+                    GameObject top = new GameObject("TtDecalShine");
+                    top.layer = go.layer;
+                    top.transform.SetParent(go.transform, false);
+                    top.transform.localPosition = new Vector3(0f, 0f, -Lift * 0.5f);
+                    top.AddComponent<MeshFilter>().sharedMesh = quad;
+                    MeshRenderer tr = top.AddComponent<MeshRenderer>();
+                    Material tm = new Material(bright);
+                    tm.mainTexture = Art.Coloured(sym, Color.white, 1f);
+                    tm.color = new Color(1f, 1f, 1f, 0f);
+                    tr.sharedMaterial = tm;
+                    tr.sortingLayerID = rend.sortingLayerID;
+                    tr.sortingOrder = rend.sortingOrder + 1;
+                    tr.enabled = false;
+                    over = tr;
+                }
+            }
+            Shown[floor.strID + "|" + spot] = new Drawn
+            {
+                Go = go, Rend = rend, FloorRend = floorRend, Floor = floor, Value = value, Over = over, Finish = finish,
+                Shine = finish == Art.Reflective ? Color.Lerp(paint, Color.white, 0.5f) : paint, At = new Vector2(p.x, p.y), Charge = -1f
+            };
         }
 
         /// <summary>
@@ -320,15 +382,62 @@ namespace WheelerWilson
                     if (x.Floor == null || x.Go == null || x.FloorRend == null || !Plugin.Enabled.Value) { Gone.Add(d.Key); continue; }
                     bool on = x.FloorRend.enabled && x.Floor.gameObject.activeInHierarchy;
                     if (x.Rend.enabled != on) x.Rend.enabled = on;
+                    if (x.Over != null && !on && x.Over.enabled) x.Over.enabled = false;
                 }
                 foreach (string k in Gone) Drop(k);
+                if (Time.unscaledTime - shone >= 0.5f) Shine();
             }
             if (Time.unscaledTime - looked < 3f || CrewSim.objInstance == null || !Plugin.Enabled.Value) return;
             looked = Time.unscaledTime;
             CondOwner crew = CrewSim.GetSelectedCrew();
             if (crew == null || crew.ship == null) return;
+            Lamps.Clear();
             foreach (CondOwner co in crew.ship.GetCOs(null, false, true, true))
-                if (co != null && co.mapGUIPropMaps != null && co.mapGUIPropMaps.ContainsKey(MapKey)) Show(co);
+            {
+                if (co == null) continue;
+                if (co.mapGUIPropMaps != null && co.mapGUIPropMaps.ContainsKey(MapKey)) Show(co);
+                Item item = co.Item;
+                if (item != null && item.aLights != null && item.aLights.Count > 0) Lamps.AddRange(item.aLights);
+            }
+        }
+
+        /// <summary>
+        /// Twice a second: is a working lamp shining on each special marking? Reflective paint
+        /// answers the light. Luminous paint soaks it up, then gives it back in the dark, fading
+        /// over GlowMinutes of game time.
+        /// </summary>
+        private static void Shine()
+        {
+            shone = Time.unscaledTime;
+            double now = StarSystem.fEpoch;
+            float dt = shoneAt < 0.0 ? 0f : Mathf.Clamp((float)(now - shoneAt), 0f, 3600f);
+            shoneAt = now;
+            float fade = Mathf.Max(30f, Plugin.GlowMinutes.Value * 60f) / 3f;      // about 5% left at GlowMinutes
+            foreach (Drawn x in Shown.Values)
+            {
+                if (x.Over == null || x.Go == null) continue;
+                bool lamp = false;
+                for (int i = 0; i < Lamps.Count; i++)
+                {
+                    Visibility v = Lamps[i];
+                    if (v == null || !v.gameObject.activeInHierarchy) continue;
+                    float reach = Mathf.Max(1.5f, v.Radius);
+                    Vector3 lp = v.transform.position;
+                    if ((new Vector2(lp.x, lp.y) - x.At).sqrMagnitude <= reach * reach) { lamp = true; break; }
+                }
+                float a;
+                if (x.Finish == Art.Reflective) a = lamp ? 0.3f : 0f;
+                else
+                {
+                    if (x.Charge < 0f) x.Charge = lamp ? 1f : 0f;
+                    else if (lamp) x.Charge = Mathf.Min(1f, x.Charge + dt / 20f);
+                    else x.Charge *= Mathf.Exp(-dt / fade);
+                    a = lamp ? 0f : x.Charge * 0.7f;
+                }
+                bool show = a > 0.01f && x.Rend.enabled;
+                if (x.Over.enabled != show) x.Over.enabled = show;
+                if (show) x.Over.sharedMaterial.color = new Color(x.Shine.r, x.Shine.g, x.Shine.b, a);
+            }
         }
     }
 
@@ -340,28 +449,28 @@ namespace WheelerWilson
     /// </summary>
     internal static class Kit
     {
-        internal const string Name = "ItmWwStencilKit01";
+        internal const string Name = "ItmTtStencilKit01";
         private const string Image = Name + ".png";
         private const double Life = 10.0;           // StatDamageMax in the definition below
         private static bool made;
         private static readonly List<CondOwner> Found = new List<CondOwner>();
 
         private const string CoJson = @"[{
-  ""strName"": ""ItmWwStencilKit01"", ""strNameShort"": ""Stencil Kit"",
-  ""strNameFriendly"": ""Wheeler & Wilson 'Signwriter' Stencil Kit"",
+  ""strName"": ""ItmTtStencilKit01"", ""strNameShort"": ""Stencil Kit"",
+  ""strNameFriendly"": ""Tinker & Tailor 'Signwriter' Stencil Kit"",
   ""strDesc"": ""A hinged case of cut steel stencils, a roller and a reservoir of hard-wearing deck paint in seven colours. Carry it, and mark your deck with arrows, labels, warnings or your own ship's emblem. Good for about two hundred markings."",
-  ""strItemDef"": ""ItmWwStencilKit01"", ""strType"": ""Item"", ""strLoot"": null,
+  ""strItemDef"": ""ItmTtStencilKit01"", ""strType"": ""Item"", ""strLoot"": null,
   ""aInteractions"": [""DropItem"", ""PickupItem""],
   ""aStartingConds"": [""IsHandheld=1.0x1.0"", ""IsRigid=1.0x1.0"", ""IsSolid=1.0x1.0"", ""IsPocketable=1.0x1.0"", ""IsClippable=1.0x1.0"",
     ""StatMass=1.0x1.5"", ""StatBasePrice=1.0x85.0"", ""StatDamageMax=1.0x10"", ""IsCategoryTools=1.0x1""],
   ""mapCondTolerance"": [], ""mapPoints"": [],
   ""mapChargeProfiles"": [""Melee"", ""MeleeAttackDefault""],
   ""aUpdateCommands"": [""Destructable,StatDamage,ACTDefaultDestroy,StatDamageMax,1.0""],
-  ""mapGUIPropMaps"": null, ""strPortraitImg"": ""ItmWwStencilKit01"",
+  ""mapGUIPropMaps"": null, ""strPortraitImg"": ""ItmTtStencilKit01"",
   ""mapSlotEffects"": [""heldL"", ""HeldItmDefaultSoftL"", ""heldR"", ""HeldItmDefaultSoftR""], ""jsonPI"": null
 }]";
         private const string ItemJson = @"[{
-  ""strName"": ""ItmWwStencilKit01"", ""strImg"": ""ItmWwStencilKit01"", ""strImgNorm"": ""blank"", ""strImgDamaged"": """",
+  ""strName"": ""ItmTtStencilKit01"", ""strImg"": ""ItmTtStencilKit01"", ""strImgNorm"": ""blank"", ""strImgDamaged"": """",
   ""strDmgColor"": ""DamageTintTransparent"", ""nDmgMode"": 0, ""bLerp"": false, ""bSinew"": true, ""fZScale"": 0.02, ""nCols"": 1,
   ""aSocketAdds"": [""TILItemAdds""],
   ""aSocketForbids"": [""Blank"", ""Blank"", ""Blank"", ""Blank"", ""TILItemForbids"", ""Blank"", ""Blank"", ""Blank"", ""Blank""],
@@ -506,7 +615,9 @@ namespace WheelerWilson
     {
         private static bool open, erase;
         private static string picked;
-        private static int rot, colour = 1;
+        private static int rot, finish;
+        private static Color colour = Art.Colours[1], phosphor = Art.Phosphors[0];
+        private static Color Paintwork { get { return finish == Art.Luminous ? phosphor : colour; } }
         private static Rect window = new Rect(0f, 0f, 356f, 520f);
         private static Vector2 scroll;
         private static int lastX = int.MinValue, lastY = int.MinValue;
@@ -553,7 +664,7 @@ namespace WheelerWilson
                 if (kit == null) { status = crew.strName + " is not carrying a stencil kit."; return; }
                 if (!Kit.Reaches(crew, x, y)) { status = "Too far from " + crew.strName + ". Move closer."; return; }
             }
-            bool done = erase ? Paint.Erase(ship, x, y) : Paint.Stamp(ship, x, y, picked, rot, colour);
+            bool done = erase ? Paint.Erase(ship, x, y) : Paint.Stamp(ship, x, y, picked, rot, Paintwork, finish);
             status = done ? "" : erase ? "Nothing painted there." : "Markings go on your own deck: no floor there.";
             if (done && !erase && kit != null && Kit.Spend(kit)) status = "That was the last of the paint. The kit is used up.";
         }
@@ -591,14 +702,44 @@ namespace WheelerWilson
             GUILayout.EndHorizontal();
 
             GUILayout.BeginHorizontal();
+            for (int i = 0; i < Art.Finishes.Length; i++)
+                if (GUILayout.Toggle(finish == i, Art.Finishes[i], GUI.skin.button)) finish = i;
+            GUILayout.EndHorizontal();
+
             Color was = GUI.backgroundColor;
-            for (int i = 0; i < Art.Colours.Length; i++)
+            GUILayout.BeginHorizontal();
+            if (finish == Art.Luminous)
             {
-                GUI.backgroundColor = Art.Colours[i];
-                if (GUILayout.Toggle(colour == i, colour == i ? "X" : "", GUI.skin.button, GUILayout.Width(44f), GUILayout.Height(24f))) colour = i;
+                for (int i = 0; i < Art.Phosphors.Length; i++)
+                {
+                    GUI.backgroundColor = Art.Phosphors[i];
+                    bool on = Art.Hex(phosphor) == Art.Hex(Art.Phosphors[i]);
+                    if (GUILayout.Toggle(on, on ? "X  " + Art.PhosphorNames[i] : Art.PhosphorNames[i], GUI.skin.button, GUILayout.Height(24f))) phosphor = Art.Phosphors[i];
+                }
+            }
+            else
+            {
+                for (int i = 0; i < Art.Colours.Length; i++)
+                {
+                    GUI.backgroundColor = Art.Colours[i];
+                    bool on = Art.Hex(colour) == Art.Hex(Art.Colours[i]);
+                    if (GUILayout.Toggle(on, on ? "X" : "", GUI.skin.button, GUILayout.Width(44f), GUILayout.Height(24f)) && !on) colour = Art.Colours[i];
+                }
             }
             GUI.backgroundColor = was;
             GUILayout.EndHorizontal();
+            if (finish != Art.Luminous)
+            {
+                // Any colour you like: mix it.
+                GUILayout.BeginHorizontal();
+                GUILayout.Label("R", GUILayout.Width(14f)); colour.r = GUILayout.HorizontalSlider(colour.r, 0f, 1f);
+                GUILayout.Label("G", GUILayout.Width(14f)); colour.g = GUILayout.HorizontalSlider(colour.g, 0f, 1f);
+                GUILayout.Label("B", GUILayout.Width(14f)); colour.b = GUILayout.HorizontalSlider(colour.b, 0f, 1f);
+                GUI.backgroundColor = colour;
+                GUILayout.Box("", GUILayout.Width(28f), GUILayout.Height(18f));
+                GUI.backgroundColor = was;
+                GUILayout.EndHorizontal();
+            }
 
             scroll = GUILayout.BeginScrollView(scroll);
             Grid(true, "Your logos");
@@ -608,7 +749,7 @@ namespace WheelerWilson
             Art.Symbol now = Art.Get(picked);
             GUILayout.Label(erase ? "Click or drag across the deck to clean markings off."
                 : now == null ? "Pick a symbol, then click or drag across the deck."
-                : "<b>" + now.Name + "</b>, " + Art.ColourNames[colour].ToLowerInvariant() + ". Click or drag across the deck.", note);
+                : "<b>" + now.Name + "</b>, " + Art.Finishes[finish].ToLowerInvariant() + ". Click or drag across the deck.", note);
             if (!string.IsNullOrEmpty(status)) GUILayout.Label("<color=#E0A040>" + status + "</color>", note);
             GUI.DragWindow(new Rect(0f, 0f, 10000f, 22f));
         }
@@ -618,7 +759,7 @@ namespace WheelerWilson
             List<Art.Symbol> list = Art.All.FindAll(s => s.Own == own);
             if (own && list.Count == 0)
             {
-                GUILayout.Label("<color=#9FB4C0>Your own logos: put PNG files in BepInEx\\config\\WheelerWilson\\logos (16 pixels per tile), then reopen this.</color>", note);
+                GUILayout.Label("<color=#9FB4C0>Your own logos: put PNG files in BepInEx\\config\\TinkerTailor\\logos (16 pixels per tile), then reopen this.</color>", note);
                 return;
             }
             GUILayout.Label("<b>" + title + "</b>", note);
@@ -652,7 +793,7 @@ namespace WheelerWilson
             Matrix4x4 old = GUI.matrix;
             Color was = GUI.color;
             GUIUtility.RotateAroundPivot(90f * (rot & 3), r.center);
-            Color c = sym.Own && colour == 0 ? Color.white : Art.Colours[colour];
+            Color c = Paintwork;
             GUI.color = new Color(c.r, c.g, c.b, Paint.FloorAt(ship, x, y) != null ? 0.75f : 0.25f);
             GUI.DrawTexture(r, sym.Tex, ScaleMode.StretchToFill, true);
             GUI.color = was;
