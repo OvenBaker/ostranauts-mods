@@ -25,7 +25,7 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.2.7";
+        public const string Version = "0.2.8";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
@@ -35,7 +35,7 @@ namespace Quartermaster
         internal static ConfigEntry<bool> PeekEnabled, PeekNested;
         internal static ConfigEntry<int> PeekReach, PeekLines;
         internal static ConfigEntry<float> SalvageNear;
-        internal static ConfigEntry<bool> NearestFirst;
+        internal static ConfigEntry<bool> NearestFirst, FullLoads;
 
         private void Awake()
         {
@@ -63,6 +63,8 @@ namespace Quartermaster
             PeekNested = Config.Bind("Contents", "Nested", true,
                 "Also list what is inside a bag, box or toolkit that is in the container, one level down.");
 
+            FullLoads = Config.Bind("Trips", "FullLoads", true,
+                "On the game's own hauling to stockpile zones, keep adding nearby items to a trip until hands, pockets and any dolly are full, looking as far as Reach and into other rooms. Off: the game's limit of the same room and eight tiles.");
             NearestFirst = Config.Bind("Jobs", "NearestFirst", true,
                 "Within each duty, crew take the job that is the shortest walk away. Off: the game's own order, which is the order the jobs were created in.");
             SalvageNear = Config.Bind("Salvage", "Near", 0.3f,
@@ -945,6 +947,100 @@ namespace Quartermaster
         {
             try { Actions.Ready(); }
             catch (Exception e) { Plugin.Once("Setting up the actions at load failed", e); }
+        }
+    }
+
+    /// <summary>
+    /// The game's own hauling adds more items to a trip only from the same room as the first and
+    /// within eight tiles of it. A hauler with a dolly, or a wreck with parts in every
+    /// compartment, makes many trips with room to spare. After the game has chosen its batch,
+    /// keep adding the nearest other haul jobs, out to Reach and in any room, for as long as the
+    /// hauler can carry them and the zone can take them.
+    /// </summary>
+    [HarmonyPatch(typeof(WorkManager), "CollectBatchHaulTasks")]
+    internal static class FullLoads
+    {
+        private static readonly System.Reflection.FieldInfo Tasks = AccessTools.Field(typeof(WorkManager), "dictTasks2");
+        private static readonly System.Reflection.MethodInfo Reserved = AccessTools.Method(typeof(WorkManager), "IsReservedByOtherClaim");
+        private const int Most = 30;        // the game's own ceiling on a batch
+
+        private static void Postfix(WorkManager __instance, CondOwner coHauler, Task2 primaryHaulingTask, CondOwner primaryHaulingTarget,
+            string destShipRegID, List<System.Tuple<Task2, JsonZone>> __result)
+        {
+            try
+            {
+                if (!Plugin.FullLoads.Value || !Plugin.Enabled.Value || __result == null || __result.Count >= Most) return;
+                if (coHauler == null || primaryHaulingTask == null || primaryHaulingTarget == null || primaryHaulingTarget.tf == null || Tasks == null) return;
+                Ship dest = CrewSim.system != null ? CrewSim.system.GetShipByRegID(destShipRegID) : null;
+                if (dest == null) return;
+                List<JsonZone> zones = dest.GetZones("IsZoneStockpile", coHauler, false);
+                if (zones == null || zones.Count == 0) return;
+                zones.Sort();
+                Dictionary<string, List<Task2>> all = Tasks.GetValue(__instance) as Dictionary<string, List<Task2>>;
+                List<Task2> hauls;
+                if (all == null || !all.TryGetValue("Haul", out hauls) || hauls == null) return;
+
+                JsonZone first = null;
+                foreach (JsonZone z in zones)
+                    if (Takes(z, primaryHaulingTarget) && dest.GetHaulDestTile(z, primaryHaulingTarget) != null) { first = z; break; }
+
+                // What the trip already holds, by zone, so each zone's space is counted once.
+                List<CondOwner> load = new List<CondOwner> { primaryHaulingTarget };
+                Dictionary<JsonZone, List<CondOwner>> byZone = new Dictionary<JsonZone, List<CondOwner>>();
+                if (first != null) byZone[first] = new List<CondOwner> { primaryHaulingTarget };
+                HashSet<Task2> taken = new HashSet<Task2> { primaryHaulingTask };
+                foreach (System.Tuple<Task2, JsonZone> got in __result)
+                {
+                    taken.Add(got.Item1);
+                    CondOwner item;
+                    if (got.Item1 == null || !DataHandler.mapCOs.TryGetValue(got.Item1.strTargetCOID, out item) || item == null) continue;
+                    load.Add(item);
+                    if (got.Item2 != null) { if (!byZone.ContainsKey(got.Item2)) byZone[got.Item2] = new List<CondOwner>(); byZone[got.Item2].Add(item); }
+                }
+
+                Vector2 from = primaryHaulingTarget.tf.position;
+                float reach = Plugin.Reach.Value * Plugin.Reach.Value;
+                List<KeyValuePair<float, Task2>> near = new List<KeyValuePair<float, Task2>>();
+                foreach (Task2 t in hauls)
+                {
+                    if (t == null || taken.Contains(t) || t.strTargetCOID == null) continue;
+                    if (Reserved != null && (bool)Reserved.Invoke(__instance, new object[] { t, null })) continue;
+                    CondOwner item;
+                    if (!DataHandler.mapCOs.TryGetValue(t.strTargetCOID, out item) || item == null || item.tf == null || item.ship == null) continue;
+                    float d = ((Vector2)item.tf.position - from).sqrMagnitude;
+                    if (d <= reach) near.Add(new KeyValuePair<float, Task2>(d, t));
+                }
+                near.Sort((a, b) => a.Key.CompareTo(b.Key));
+
+                int added = 0;
+                foreach (KeyValuePair<float, Task2> n in near)
+                {
+                    if (__result.Count >= Most) break;
+                    CondOwner item = DataHandler.mapCOs[n.Value.strTargetCOID];
+                    JsonZone zone = null;
+                    foreach (JsonZone z in zones) if (Takes(z, item)) { zone = z; break; }
+                    if (zone == null) continue;
+                    List<CondOwner> carried = new List<CondOwner>(load) { item };
+                    if (!coHauler.CanTakeItemsSimulated(carried)) continue;
+                    List<CondOwner> forZone;
+                    List<CondOwner> inZone = byZone.TryGetValue(zone, out forZone) ? new List<CondOwner>(forZone) { item } : new List<CondOwner> { item };
+                    if (!dest.CanZoneFitItems(zone, inZone)) continue;
+                    load.Add(item);
+                    byZone[zone] = inZone;
+                    __result.Add(new System.Tuple<Task2, JsonZone>(n.Value, zone));
+                    added++;
+                }
+                if (added > 0) Plugin.Log.LogInfo("Haul trip widened by " + added + " item(s), " + load.Count + " in all.");
+            }
+            catch (Exception e) { Plugin.Once("Filling out a haul trip failed", e); }
+        }
+
+        private static bool Takes(JsonZone zone, CondOwner item)
+        {
+            if (zone == null) return false;
+            if (zone.categoryConds == null || zone.categoryConds.Length == 0) return true;
+            foreach (string c in zone.categoryConds) if (item.HasCond(c)) return true;
+            return false;
         }
     }
 

@@ -1,5 +1,9 @@
 # Quartermaster changelog
 
+## 0.2.8
+
+- **Fuller haul trips.** The game's own hauling only gathered more items from the same room and within eight tiles of the first. It now keeps adding the nearest haul jobs, out to `Reach` and in any room, until the hauler's hands, pockets and dolly are full or the zone is. Setting: `FullLoads` under Trips.
+
 ## 0.2.7
 
 - **Crew take the nearest job.** The game gives a crew member the first job on a duty's list they can do, in the order the jobs were made, so with work spread over a ship they walk end to end between single jobs. Within each duty, jobs are now offered in walking order from where the crew member stands. Duty priorities still decide which kind of work comes first, and jobs you give someone by name still come before the rest. Setting: `NearestFirst` under Jobs.
