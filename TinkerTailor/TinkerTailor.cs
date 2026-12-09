@@ -16,7 +16,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.4.1";
+        public const string Version = "0.4.2";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -598,7 +598,7 @@ namespace TinkerTailor
   ""strNameFriendly"": ""Tinker & Tailor 'Signwriter' Stencil Kit"",
   ""strDesc"": ""A hand-held direct-to-surface printer with a reservoir of hard-wearing deck paint. Key in the lettering or pick a symbol, hold it to the deck, and it lays the marking down through a digital stencil: arrows, labels, warnings or your own ship's emblem. Good for about two hundred tiles."",
   ""strItemDef"": ""ItmTtStencilKit01"", ""strType"": ""Item"", ""strLoot"": null,
-  ""aInteractions"": [""DropItem"", ""PickupItem""],
+  ""aInteractions"": [""DropItem"", ""PickupItem"", ""ACTTtPrint""],
   ""aStartingConds"": [""IsHandheld=1.0x1.0"", ""IsRigid=1.0x1.0"", ""IsSolid=1.0x1.0"", ""IsPocketable=1.0x1.0"", ""IsClippable=1.0x1.0"",
     ""StatMass=1.0x1.5"", ""StatBasePrice=1.0x85.0"", ""StatDamageMax=1.0x10"", ""IsCategoryTools=1.0x1""],
   ""mapCondTolerance"": [], ""mapPoints"": [],
@@ -614,6 +614,37 @@ namespace TinkerTailor
   ""aSocketForbids"": [""Blank"", ""Blank"", ""Blank"", ""Blank"", ""TILItemForbids"", ""Blank"", ""Blank"", ""Blank"", ""Blank""],
   ""aSocketReqs"": [""Blank"", ""Blank"", ""Blank"", ""Blank"", ""Blank"", ""Blank"", ""Blank"", ""Blank"", ""Blank""]
 }]";
+
+        internal const string Use = "ACTTtPrint";
+
+        /// <summary>The kit's own entry on its right-click menu, which opens the marking window.</summary>
+        private static void Action()
+        {
+            try
+            {
+                JsonInteraction order;
+                if (DataHandler.dictInteractions == null || DataHandler.dictInteractions.ContainsKey(Use)) return;
+                if (!DataHandler.dictInteractions.TryGetValue("ACTCancelTaskThem", out order) || order == null) return;
+                JsonInteraction mine = order.Clone();
+                mine.strName = Use;
+                mine.strTitle = "Print Markings";
+                mine.strDesc = "[us] [readies] the deck printer.";
+                mine.strTooltip = "Opens the marking window: lettering, symbols and your own logos, painted onto the deck within reach.";
+                mine.strActionGroup = "Work";
+                mine.CTTestUs = "TIsHumanAwake";
+                mine.CTTestThem = null;
+                mine.bHumanOnly = true;
+                mine.aInverse = new string[0];
+                DataHandler.dictInteractions[Use] = mine;
+                MethodInfo prepare = AccessTools.Method(typeof(DataHandler), "PrepareInflectedString", new[] { typeof(object), typeof(string) });
+                if (prepare != null)
+                {
+                    prepare.Invoke(null, new object[] { mine, mine.strDesc });
+                    prepare.Invoke(null, new object[] { mine, mine.strTooltip });
+                }
+            }
+            catch (Exception e) { Plugin.Once("Adding the kit's menu entry failed", e); }
+        }
 
         /// <summary>Adds the kit to the game's tables: its definition, its picture, and a place on supply kiosk shelves.</summary>
         internal static bool Ready()
@@ -633,6 +664,7 @@ namespace TinkerTailor
                 tex.name = Image;
                 DataHandler.dictImages[Image] = tex;
             }
+            Action();
             foreach (JsonItemDef def in LitJson.JsonMapper.ToObject<JsonItemDef[]>(ItemJson)) DataHandler.dictItemDefs[def.strName] = def;
             foreach (JsonCondOwner co in LitJson.JsonMapper.ToObject<JsonCondOwner[]>(CoJson)) DataHandler.dictCOs[co.strName] = co;
 
@@ -748,6 +780,22 @@ namespace TinkerTailor
         }
     }
 
+    /// <summary>Right-click the kit and choose Print Markings: the window opens, and no job is queued.</summary>
+    [HarmonyPatch(typeof(RadialContextMenuObject), "ProcessInteraction", new[] { typeof(Interaction) })]
+    internal static class KitUsed
+    {
+        private static bool Prefix(Interaction interaction)
+        {
+            try
+            {
+                if (interaction == null || interaction.strName != Kit.Use) return true;
+                Tool.Show();
+                return false;
+            }
+            catch (Exception e) { Plugin.Once("Opening the marking window from the kit failed", e); return true; }
+        }
+    }
+
     /// <summary>The stencil tool: pick a symbol, a colour and a turn, then click or drag across floor tiles.</summary>
     internal static class Tool
     {
@@ -765,6 +813,8 @@ namespace TinkerTailor
         private static bool overWindow;
         private static GUIStyle cell, note;
         private static string status = "";
+
+        internal static void Show() { if (!open) Toggle(); }
 
         internal static void Toggle()
         {

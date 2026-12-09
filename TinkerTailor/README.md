@@ -16,7 +16,7 @@ It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Tinker & Ta
 
 Painting needs a **stencil kit**: the Tinker & Tailor 'Signwriter', a hand tool sold at station supply kiosks for about $85. The crew member you have selected has to be carrying it.
 
-Press **Ctrl+G** for the stencil tool.
+Right-click the kit and choose **Print Markings**, or press **Ctrl+G**.
 
 1. Pick a symbol, a finish and a paint colour. **Turn** rotates it a quarter at a time.
 2. Click a floor tile to paint it, or drag to paint a run of tiles. A faint copy under the cursor shows where it will go and which way up.

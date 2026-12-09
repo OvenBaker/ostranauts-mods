@@ -1,5 +1,9 @@
 # Tinker & Tailor: changelog
 
+## 0.4.2
+
+- Right-click the kit and choose Print Markings to open the marking window. The hotkey still works.
+
 ## 0.4.1
 
 - Lettering cannot run through a wall or off the ship: the preview goes faint and nothing is painted. Doorways are fine.
