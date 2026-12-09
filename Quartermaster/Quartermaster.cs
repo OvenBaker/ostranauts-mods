@@ -25,7 +25,7 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.3.0";
+        public const string Version = "0.3.1";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
@@ -982,7 +982,10 @@ namespace Quartermaster
     /// </summary>
     internal static class Search
     {
-        private sealed class Hit { public string What, Where, Line; public int Count; public CondOwner At; }
+        private sealed class Hit { public string What, Where, Line, Key; public int Count; public CondOwner At; public List<CondOwner> Places = new List<CondOwner>(); }
+
+        // Which of a line's places was shown last, so that clicking the line again steps to the next.
+        private static readonly Dictionary<string, int> Turn = new Dictionary<string, int>();
 
         private const string Field = "QmSearchField";
         private const int Most = 150;
@@ -1000,7 +1003,7 @@ namespace Quartermaster
         internal static void Toggle()
         {
             open = !open;
-            if (open) { focus = true; docked = Plugin.SearchDocked.Value; shown = null; }
+            if (open) { focus = true; docked = Plugin.SearchDocked.Value; shown = null; Turn.Clear(); }
             else Close();
         }
 
@@ -1094,8 +1097,9 @@ namespace Quartermaster
                 // Loose things of a kind are one line; things in a holder are one line per holder.
                 string key = what + "|" + where + "|" + (holder != null ? holder.strID : "");
                 Hit h;
-                if (!found.TryGetValue(key, out h)) { h = new Hit { What = what, Where = where, At = at }; found[key] = h; }
+                if (!found.TryGetValue(key, out h)) { h = new Hit { What = what, Where = where, At = at, Key = key }; found[key] = h; }
                 h.Count += Math.Max(1, co.StackCount);
+                if (!h.Places.Contains(at)) h.Places.Add(at);
             }
             List<Hit> all = new List<Hit>(found.Values);
             all.Sort((a, b) => { int c = string.Compare(a.What, b.What, StringComparison.OrdinalIgnoreCase); return c != 0 ? c : b.Count.CompareTo(a.Count); });
@@ -1103,18 +1107,24 @@ namespace Quartermaster
             for (int i = 0; i < all.Count && i < Most; i++)
             {
                 Hit h = all[i];
-                h.Line = h.Count + " x " + h.What + "   <color=#9FB4C0>" + h.Where + "</color>";
+                h.Line = h.Count + " x " + h.What + "   <color=#9FB4C0>" + h.Where + (h.Places.Count > 1 ? ", " + h.Places.Count + " places" : "") + "</color>";
                 Hits.Add(h);
             }
         }
 
         private static void Point(Hit h)
         {
-            if (h == null || h.At == null || h.At.tf == null) return;
-            mark = h.At;
-            markName = h.What;
+            if (h == null) return;
+            // Several places on one line: each click goes to the next, and round again.
+            List<CondOwner> places = h.Places.FindAll(x => x != null && x.tf != null);
+            if (places.Count == 0) return;
+            int last;
+            int next = Turn.TryGetValue(h.Key, out last) ? (last + 1) % places.Count : 0;
+            Turn[h.Key] = next;
+            mark = places[next];
+            markName = h.What + (places.Count > 1 ? "  (" + (next + 1) + " of " + places.Count + ")" : "");
             markUntil = Time.unscaledTime + 12f;
-            try { CrewSim.objInstance.CamCenter(h.At); }
+            try { CrewSim.objInstance.CamCenter(mark); }
             catch (Exception e) { Plugin.Once("Moving the camera to a find failed", e); }
         }
 

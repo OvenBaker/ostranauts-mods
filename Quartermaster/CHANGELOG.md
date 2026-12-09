@@ -1,5 +1,9 @@
 # Quartermaster changelog
 
+## 0.3.1
+
+- Find aboard: when a line covers the same thing in several places, clicking it again steps to the next one. The marker says which you are on, "2 of 5".
+
 ## 0.3.0
 
 - **Find aboard.** Ctrl+F opens a search box: type part of a name to see how many of it are aboard and where (which container, who is carrying it, or loose on the deck). Click a line to move the camera there. Can include docked ships.
