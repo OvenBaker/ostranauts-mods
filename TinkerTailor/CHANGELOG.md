@@ -1,5 +1,9 @@
 # Tinker & Tailor: changelog
 
+## 0.4.1
+
+- Lettering cannot run through a wall or off the ship: the preview goes faint and nothing is painted. Doorways are fine.
+
 ## 0.4.0
 
 - Lettering is typed, not picked a letter at a time. Type what the marking should say, choose the size (fine, normal or large: three, two or one character to the tile), and click the deck where it starts. Turn changes which way it runs.

@@ -16,7 +16,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.4.0";
+        public const string Version = "0.4.1";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -774,6 +774,20 @@ namespace TinkerTailor
             lastX = lastY = int.MinValue;
         }
 
+        /// <summary>
+        /// How many tiles of a strip can be laid from here before a wall or the edge of the ship
+        /// stops it. Doorways are open deck as far as paint goes.
+        /// </summary>
+        private static int Run(Ship ship, int x, int y, int count)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                global::Tile t = ship.GetTileAtWorldCoords1(x + StepX[rot & 3] * i, y + StepY[rot & 3] * i, true);
+                if (t == null || (t.IsWall && !t.IsPortal)) return i;
+            }
+            return count;
+        }
+
         /// <summary>Hands the keyboard back to the game.</summary>
         private static void Quiet()
         {
@@ -823,6 +837,7 @@ namespace TinkerTailor
                 // The strip runs from the tile clicked, the way it is turned. Blank tiles cost nothing.
                 int put = 0, missed = 0;
                 bool spent = false;
+                if (Run(ship, x, y, strip.Count) < strip.Count) { status = "There is a wall in the way. The lettering has to fit on open deck; doorways are fine."; return; }
                 for (int i = 0; i < strip.Count && !spent; i++)
                 {
                     if (Art.Blank(strip[i])) continue;
@@ -995,13 +1010,14 @@ namespace TinkerTailor
             if (writing)
             {
                 List<string> strip = Art.Strip(text, per);
+                bool fits = Run(ship, x, y, strip.Count) == strip.Count;
                 for (int i = 0; i < strip.Count; i++)
-                    if (!Art.Blank(strip[i])) GhostAt(Art.Get(strip[i]), ship, x + StepX[rot & 3] * i, y + StepY[rot & 3] * i);
+                    if (!Art.Blank(strip[i])) GhostAt(Art.Get(strip[i]), ship, x + StepX[rot & 3] * i, y + StepY[rot & 3] * i, fits);
             }
-            else if (picked != null) GhostAt(Art.Get(picked), ship, x, y);
+            else if (picked != null) GhostAt(Art.Get(picked), ship, x, y, true);
         }
 
-        private static void GhostAt(Art.Symbol sym, Ship ship, int x, int y)
+        private static void GhostAt(Art.Symbol sym, Ship ship, int x, int y, bool fits)
         {
             if (sym == null) return;
             Camera cam = CrewSim.objInstance.camMain != null ? CrewSim.objInstance.camMain : Camera.main;
@@ -1015,7 +1031,7 @@ namespace TinkerTailor
             Color was = GUI.color;
             GUIUtility.RotateAroundPivot(90f * (rot & 3), r.center);
             Color c = Paintwork;
-            GUI.color = new Color(c.r, c.g, c.b, Paint.FloorAt(ship, x, y) != null ? 0.75f : 0.25f);
+            GUI.color = new Color(c.r, c.g, c.b, fits && Paint.FloorAt(ship, x, y) != null ? 0.75f : 0.25f);
             GUI.DrawTexture(r, sym.Tex, ScaleMode.StretchToFill, true);
             GUI.color = was;
             GUI.matrix = old;

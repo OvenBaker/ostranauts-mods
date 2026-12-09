@@ -50,6 +50,7 @@ Type it. The kit is a direct-to-surface printer: key in what the marking should 
 - The window shows the lettering tile by tile before you paint. Spaces are full width, so add them to centre a label on its tiles.
 - Each tile of lettering uses the kit like any other marking. Blank tiles cost nothing.
 - The crew member has to be within reach of the tile where the lettering starts; the rest of the strip follows from there.
+- A strip has to fit on open deck. It will not run through a wall or off the ship (the preview goes faint and nothing is painted), but it can run through a doorway.
 
 ### Paint
 
