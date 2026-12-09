@@ -16,14 +16,15 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.4.4";
+        public const string Version = "0.5.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
         internal static ConfigEntry<KeyboardShortcut> Key;
         internal static ConfigEntry<float> Opacity, Reach, GlowMinutes;
         internal static ConfigEntry<int> Uses;
-        internal static ConfigEntry<bool> NeedKit, GiveKit;
+        internal static ConfigEntry<bool> NeedKit, GiveKit, GiveStitcher, PatchMood;
+        internal static ConfigEntry<float> ClothSpeed;
         internal static string LogoFolder;
         private static readonly HashSet<string> Reported = new HashSet<string>();
 
@@ -46,6 +47,12 @@ namespace TinkerTailor
                 new ConfigDescription("How long luminous paint goes on glowing after the lights go out, in minutes of game time. It fades the whole way.", new AcceptableValueRange<float>(0.5f, 240f)));
             Lit = Config.Bind("Stencil", "Lit", true,
                 "Markings take the ship's lighting like the floor they are on. Off: they are drawn at full brightness, for use if they do not show up.");
+            PatchMood = Config.Bind("Stitcher", "PatchMood", true,
+                "Crew patches matter at greetings: a small lift when both wear the same patch, a small dip when one of your crew wears a patch that is not the crew's.");
+            ClothSpeed = Config.Bind("Stitcher", "ClothSpeed", 1f,
+                new ConfigDescription("How much a charged stitcher to hand adds to the tool rate on jobs that use cloth. A power drill counts 2.", new AcceptableValueRange<float>(0f, 4f)));
+            GiveStitcher = Config.Bind("Stitcher", "GiveStitcher", false,
+                "For testing: set this on and a Gott stitcher and a battery for it drop at your selected crew member's feet, once. It switches itself off again.");
             LogoFolder = Path.Combine(Paths.ConfigPath, "TinkerTailor");
             LogoFolder = Path.Combine(LogoFolder, "logos");
             try { Directory.CreateDirectory(LogoFolder); } catch (Exception e) { Once("Making the logos folder failed", e); }
@@ -59,6 +66,8 @@ namespace TinkerTailor
             {
                 if (Key.Value.IsDown()) Tool.Toggle();
                 Kit.Gift();
+                Sew.Gift();
+                Sew.Offer();
                 Tool.Work();
                 Paint.Keep();
             }
@@ -104,7 +113,7 @@ namespace TinkerTailor
             Array.Sort(names, StringComparer.Ordinal);
             foreach (string res in names)
             {
-                if (!res.EndsWith(".png", StringComparison.OrdinalIgnoreCase) || res.StartsWith("kit_", StringComparison.Ordinal)) continue;
+                if (!res.EndsWith(".png", StringComparison.OrdinalIgnoreCase) || res.StartsWith("kit_", StringComparison.Ordinal) || res.StartsWith("stitcher_", StringComparison.Ordinal)) continue;
                 using (Stream s = asm.GetManifestResourceStream(res))
                 {
                     if (s == null) continue;
@@ -770,6 +779,413 @@ namespace TinkerTailor
         }
     }
 
+    /// <summary>
+    /// The Tailor half: a portable stitcher (three brands, each taking that maker's power tool
+    /// battery), the crew patch it sews onto shirts and coveralls, mending, and a quicker hand
+    /// with any job that uses cloth. Patches are kept on the garment, in its saved properties,
+    /// as they were when sewn: change the crew patch and old ones stay as they are.
+    /// </summary>
+    internal static class Sew
+    {
+        internal const string Stem = "ItmTtStitcher";
+        internal const string SewOn = "ACTTtSew", Unpick = "ACTTtUnpick", Mend = "ACTTtMend";
+        internal const string PatchKey = "TtPatch", CrewKey = "TtCrewPatch";
+        private const double Stitch = 0.0576 / 40.0;        // one job's charge: forty to a Gott or Halvorson battery
+
+        // brand, the game's own brand marker, what battery fits, picture, name, battery in words, battery to hand out for testing
+        private static readonly string[][] Brands =
+        {
+            new[] { "Gott", "IsGott", "TIsFitContainerDrill01Battery", "stitcher_gott.png", "Gott Portable Stitcher", "a Gott power tool battery", "ItmBatteryDrill01" },
+            new[] { "Halvorson", "IsHalvorson", "TIsFitContainerWelder01Battery", "stitcher_halvorson.png", "Halvorson Portable Stitcher", "a Halvorson power tool battery", "ItmBatteryWelder01" },
+            new[] { "Weber", "IsWeber", "TIsFitContainerBattery04", "stitcher_weber.png", "Weber 'Bodkin' Portable Stitcher", "a Weber laser torch battery", "ItmBattery04" }
+        };
+
+        private const string CoJson = @"[{
+  ""strName"": ""@NAME@"", ""strNameShort"": ""Stitcher"", ""strNameFriendly"": ""@TITLE@"",
+  ""strDesc"": ""A hand-held powered stitcher. Sews patches onto clothing, mends torn fabric and bags, and makes shorter work of any job that involves cloth. Rated for emergency medical use. Takes @CELL@."",
+  ""strItemDef"": ""@NAME@"", ""strType"": ""Item"", ""strLoot"": null,
+  ""aInteractions"": [""Inventory"", ""DropItem"", ""PickupItem""],
+  ""aStartingConds"": [@BRAND@""IsHandheld=1.0x1.0"", ""IsRigid=1.0x1.0"", ""IsSolid=1.0x1.0"", ""IsPocketable=1.0x1.0"", ""IsClippable=1.0x1.0"", ""IsSharpPoint=1.0x1.0"",
+    ""StatMass=1.0x1.2"", ""StatBasePrice=1.0x160.0"", ""StatDamageMax=1.0x6"", ""IsPowerObservable=1.0x1"", ""IsMechanical=1.0x1"", ""IsCategoryTools=1.0x1""],
+  ""mapCondTolerance"": [], ""mapPoints"": [],
+  ""strContainerCT"": ""@FITS@"", ""nContainerHeight"": 1, ""nContainerWidth"": 1,
+  ""mapChargeProfiles"": [""Melee"", ""MeleeAttackDefault""],
+  ""aUpdateCommands"": [""Destructable,StatDamage,ACTDefaultDestroy,StatDamageMax,1.0""],
+  ""mapGUIPropMaps"": null, ""strPortraitImg"": ""@NAME@"",
+  ""mapSlotEffects"": [""heldL"", ""HeldItmDefaultSoftL"", ""heldR"", ""HeldItmDefaultSoftR""], ""jsonPI"": null
+}]";
+        private const string ItemJson = @"[{
+  ""strName"": ""@NAME@"", ""strImg"": ""@NAME@"", ""strImgNorm"": ""blank"", ""strImgDamaged"": """",
+  ""strDmgColor"": ""DamageTintTransparent"", ""nDmgMode"": 0, ""bLerp"": false, ""bSinew"": true, ""fZScale"": 0.02, ""nCols"": 1,
+  ""aSocketAdds"": [""TILItemAdds""],
+  ""aSocketForbids"": [""Blank"", ""Blank"", ""Blank"", ""Blank"", ""TILItemForbids"", ""Blank"", ""Blank"", ""Blank"", ""Blank""],
+  ""aSocketReqs"": [""Blank"", ""Blank"", ""Blank"", ""Blank"", ""Blank"", ""Blank"", ""Blank"", ""Blank"", ""Blank""]
+}]";
+
+        private static bool made;
+        private static float offered = -10f;
+        private static readonly HashSet<string> ClothJobs = new HashSet<string>();
+        private static readonly Dictionary<string, Texture2D> Pictures = new Dictionary<string, Texture2D>();
+
+        private static string NameOf(string[] brand) { return Stem + brand[0] + "01"; }
+
+        /// <summary>Data only (this can run on the game's loading thread): the three stitchers, their menu actions, a place on kiosk shelves, and which jobs use cloth.</summary>
+        internal static bool Ready()
+        {
+            if (DataHandler.dictCOs == null || DataHandler.dictItemDefs == null || DataHandler.dictInteractions == null) return false;
+            if (made && DataHandler.dictCOs.ContainsKey(NameOf(Brands[0])) && DataHandler.dictInteractions.ContainsKey(SewOn)) return true;
+
+            foreach (string[] b in Brands)
+            {
+                string name = NameOf(b);
+                // Only claim a brand marker the game really has.
+                string marker = DataHandler.dictConds != null && DataHandler.dictConds.ContainsKey(b[1]) ? "\"" + b[1] + "=1.0x1\", " : "";
+                string co = CoJson.Replace("@NAME@", name).Replace("@TITLE@", b[4]).Replace("@CELL@", b[5]).Replace("@FITS@", b[2]).Replace("@BRAND@", marker);
+                foreach (JsonItemDef def in LitJson.JsonMapper.ToObject<JsonItemDef[]>(ItemJson.Replace("@NAME@", name))) DataHandler.dictItemDefs[def.strName] = def;
+                foreach (JsonCondOwner one in LitJson.JsonMapper.ToObject<JsonCondOwner[]>(co)) DataHandler.dictCOs[one.strName] = one;
+            }
+
+            JsonInteraction order;
+            if (!DataHandler.dictInteractions.TryGetValue("ACTCancelTaskThem", out order) || order == null) return false;
+            Add(order, SewOn, "Sew On Crew Patch", "[us] [stitches] a patch onto [them].", "Sews your crew patch onto this garment. Needs a portable stitcher with a charged battery, and a crew patch chosen in the marking window.");
+            Add(order, Unpick, "Unpick Patch", "[us] [unpicks] the patch from [them].", "Takes the patch off this garment. Needs a portable stitcher.");
+            Add(order, Mend, "Mend", "[us] [mends] [them].", "Stitches up the wear and tear. Needs a portable stitcher with a charged battery.");
+
+            if (DataHandler.dictLoot != null)
+                foreach (KeyValuePair<string, Loot> l in DataHandler.dictLoot)
+                {
+                    if (l.Value == null || !l.Key.StartsWith("ItmSupplyKiosk", StringComparison.Ordinal) || !l.Key.EndsWith("Inv", StringComparison.Ordinal)) continue;
+                    string[] has = l.Value.aCOs ?? new string[0];
+                    if (Array.Exists(has, x => x != null && x.StartsWith(Stem, StringComparison.Ordinal))) continue;
+                    string[] more = new string[has.Length + Brands.Length];
+                    has.CopyTo(more, 0);
+                    for (int i = 0; i < Brands.Length; i++) more[has.Length + i] = NameOf(Brands[i]) + "=1.0x1";
+                    l.Value.aCOs = more;
+                }
+
+            // Jobs that take cloth: the game makes two actions for each, the order and the work itself.
+            ClothJobs.Clear();
+            if (DataHandler.dictInstallables != null)
+                foreach (JsonInstallable ji in DataHandler.dictInstallables.Values)
+                {
+                    if (ji == null || ji.aInputs == null || ji.strName == null) continue;
+                    if (!Array.Exists(ji.aInputs, x => x != null && x.IndexOf("Cloth", StringComparison.OrdinalIgnoreCase) >= 0)) continue;
+                    ClothJobs.Add("ACT" + ji.strName);
+                    ClothJobs.Add("ACT" + ji.strName + "Allow");
+                }
+            made = true;
+            Plugin.Log.LogInfo("Portable stitchers defined: " + Brands.Length + " brands, " + ClothJobs.Count / 2 + " cloth jobs they speed up.");
+            return true;
+        }
+
+        private static void Add(JsonInteraction order, string name, string title, string desc, string tip)
+        {
+            JsonInteraction mine = order.Clone();
+            mine.strName = name;
+            mine.strTitle = title;
+            mine.strDesc = desc;
+            mine.strTooltip = tip;
+            mine.strActionGroup = "Work";
+            mine.CTTestUs = "TIsHumanAwake";
+            mine.CTTestThem = null;
+            mine.bHumanOnly = true;
+            mine.aInverse = new string[0];
+            DataHandler.dictInteractions[name] = mine;
+            try
+            {
+                MethodInfo prepare = AccessTools.Method(typeof(DataHandler), "PrepareInflectedString", new[] { typeof(object), typeof(string) });
+                if (prepare == null) return;
+                prepare.Invoke(null, new object[] { mine, mine.strDesc });
+                prepare.Invoke(null, new object[] { mine, mine.strTooltip });
+            }
+            catch (Exception e) { Plugin.Once("Preparing a stitcher action's text failed", e); }
+        }
+
+        /// <summary>A stitcher's picture, made the first time the game asks for it (on the main thread).</summary>
+        internal static void Picture(string asked)
+        {
+            if (asked == null || DataHandler.dictImages == null || !asked.StartsWith(Stem, StringComparison.Ordinal)) return;
+            Texture2D had;
+            if (DataHandler.dictImages.TryGetValue(asked, out had) && had != null) return;
+            foreach (string[] b in Brands)
+            {
+                if (asked != NameOf(b) + ".png") continue;
+                using (Stream s = typeof(Sew).Assembly.GetManifestResourceStream(b[3]))
+                {
+                    if (s == null) return;
+                    byte[] data = new byte[s.Length];
+                    s.Read(data, 0, data.Length);
+                    Texture2D tex = new Texture2D(2, 2, TextureFormat.ARGB32, false);
+                    tex.LoadImage(data);
+                    tex.filterMode = FilterMode.Point;
+                    tex.wrapMode = TextureWrapMode.Clamp;
+                    tex.name = asked;
+                    DataHandler.dictImages[asked] = tex;
+                }
+            }
+        }
+
+        /// <summary>A stitcher this crew member is carrying, and the battery in it if that has charge for a job.</summary>
+        internal static CondOwner Carried(CondOwner crew, out CondOwner cell)
+        {
+            cell = null;
+            if (crew == null) return null;
+            CondOwner found = null;
+            foreach (CondOwner co in crew.GetCOs(true, null))
+            {
+                if (co == null || co.strCODef == null || !co.strCODef.StartsWith(Stem, StringComparison.Ordinal)) continue;
+                if (found == null) found = co;
+                foreach (CondOwner inside in co.GetCOs(true, null))
+                    if (inside != null && inside.HasCond("IsPowerStorage") && inside.GetCondAmount("StatPower") >= Stitch) { cell = inside; return co; }
+            }
+            return found;
+        }
+
+        internal static bool Garment(CondOwner co)
+        {
+            if (co == null || co.mapSlotEffects == null) return false;
+            foreach (string slot in co.mapSlotEffects.Keys) if (slot != null && slot.StartsWith("shirt", StringComparison.Ordinal)) return true;
+            return false;
+        }
+
+        private static bool Worn(CondOwner co) { return co != null && co.slotNow != null && co.slotNow.strName != null && co.slotNow.strName.StartsWith("shirt", StringComparison.Ordinal); }
+
+        private static bool Mendable(CondOwner co)
+        {
+            return co != null && (co.HasCond("IsCategoryTextiles") || co.HasCond("IsBackpack")) && co.GetCondAmount("StatDamage") > 0.01;
+        }
+
+        private static Dictionary<string, string> PatchOn(CondOwner co)
+        {
+            Dictionary<string, string> p;
+            return co != null && co.mapGUIPropMaps != null && co.mapGUIPropMaps.TryGetValue(PatchKey, out p) && p != null && p.ContainsKey("sig") ? p : null;
+        }
+
+        /// <summary>The patch on the outermost thing this person is wearing on top, if it has one.</summary>
+        internal static Dictionary<string, string> Wearing(CondOwner person)
+        {
+            if (person == null) return null;
+            Dictionary<string, string> best = null;
+            int rank = -1;
+            foreach (CondOwner co in person.GetCOs(true, null))
+            {
+                if (!Worn(co)) continue;
+                Dictionary<string, string> p = PatchOn(co);
+                if (p == null) continue;
+                string slot = co.slotNow.strName;
+                int r = slot.EndsWith("out", StringComparison.Ordinal) ? 2 : slot.EndsWith("mid", StringComparison.Ordinal) ? 1 : 0;
+                if (r > rank) { rank = r; best = p; }
+            }
+            return best;
+        }
+
+        /// <summary>The crew patch as it stands now. Kept on the player's own character, so it is saved with the game.</summary>
+        internal static Dictionary<string, string> CrewPatch()
+        {
+            CondOwner me = CrewSim.coPlayer;
+            Dictionary<string, string> p;
+            return me != null && me.mapGUIPropMaps != null && me.mapGUIPropMaps.TryGetValue(CrewKey, out p) && p != null && p.ContainsKey("sig") ? p : null;
+        }
+
+        /// <summary>Makes this symbol, in this colour, the crew patch from now on. Patches already sewn keep what they had.</summary>
+        internal static string Choose(Art.Symbol sym, Color colour)
+        {
+            CondOwner me = CrewSim.coPlayer;
+            if (me == null || sym == null) return "Pick a symbol or one of your logos first.";
+            Texture2D src = Art.Coloured(sym, sym.Own ? Color.white : colour, 1f);
+            if (src == null) return "That symbol could not be read.";
+            // A patch is small: one tile's worth, whatever the size of the art.
+            Texture2D small = new Texture2D(16, 16, TextureFormat.ARGB32, false);
+            Color[] px = new Color[256];
+            for (int y = 0; y < 16; y++)
+                for (int x = 0; x < 16; x++)
+                    px[y * 16 + x] = src.GetPixel(Mathf.Min(src.width - 1, x * src.width / 16), Mathf.Min(src.height - 1, y * src.height / 16));
+            small.SetPixels(px);
+            small.Apply(false);
+            byte[] png = small.EncodeToPNG();
+            UnityEngine.Object.Destroy(small);
+            uint h = 2166136261;
+            foreach (byte b in png) h = (h ^ b) * 16777619;
+            if (me.mapGUIPropMaps == null) me.mapGUIPropMaps = new Dictionary<string, Dictionary<string, string>>();
+            me.mapGUIPropMaps[CrewKey] = new Dictionary<string, string>
+            {
+                { "sig", h.ToString("X8") }, { "name", sym.Name }, { "colour", Art.Hex(colour) }, { "png", Convert.ToBase64String(png) }
+            };
+            return "";
+        }
+
+        /// <summary>A patch's picture, for the window.</summary>
+        internal static Texture2D Show(Dictionary<string, string> patch)
+        {
+            string sig, png;
+            if (patch == null || !patch.TryGetValue("sig", out sig) || !patch.TryGetValue("png", out png)) return null;
+            Texture2D tex;
+            if (Pictures.TryGetValue(sig, out tex) && tex != null) return tex;
+            try
+            {
+                tex = new Texture2D(2, 2, TextureFormat.ARGB32, false);
+                tex.LoadImage(Convert.FromBase64String(png));
+                tex.filterMode = FilterMode.Point;
+                Pictures[sig] = tex;
+                return tex;
+            }
+            catch (Exception e) { Plugin.Once("Reading a patch's picture failed", e); return null; }
+        }
+
+        /// <summary>Every couple of seconds: put the right stitcher actions on the garments and worn cloth around the selected crew member.</summary>
+        internal static void Offer()
+        {
+            if (Time.unscaledTime - offered < 2f || CrewSim.objInstance == null) return;
+            offered = Time.unscaledTime;
+            CondOwner crew = CrewSim.GetSelectedCrew();
+            if (crew == null || crew.ship == null || !Ready()) return;
+            bool on = Plugin.Enabled.Value;
+            foreach (CondOwner co in crew.ship.GetCOs(null, true, false, true)) Offer(co, on);
+            foreach (CondOwner co in crew.GetCOs(true, null)) Offer(co, on);
+        }
+
+        private static void Offer(CondOwner co, bool on)
+        {
+            if (co == null || co.aInteractions == null) return;
+            bool garment = on && Garment(co), patched = garment && PatchOn(co) != null;
+            Set(co, SewOn, garment && !patched);
+            Set(co, Unpick, patched);
+            Set(co, Mend, on && Mendable(co));
+        }
+
+        private static void Set(CondOwner co, string name, bool want)
+        {
+            bool has = co.aInteractions.Contains(name);
+            if (want && !has) co.aInteractions.Add(name);
+            else if (!want && has) co.aInteractions.Remove(name);
+        }
+
+        private static void Say(CondOwner crew, string text) { if (crew != null) crew.LogMessage(text, "Neutral", crew.strID); }
+
+        /// <summary>One of the stitcher's actions was chosen from a menu. Done on the spot; no job is queued.</summary>
+        internal static bool Do(Interaction ia)
+        {
+            string name = ia.strName;
+            if (name != SewOn && name != Unpick && name != Mend) return false;
+            CondOwner us = ia.objUs ?? CrewSim.GetSelectedCrew(), them = ia.objThem;
+            if (us == null || them == null) return true;
+            CondOwner cell, tool = Carried(us, out cell);
+            if (tool == null) { Say(us, us.ShortName + " needs a portable stitcher for that."); return true; }
+            if (name == Unpick)
+            {
+                if (them.mapGUIPropMaps != null) them.mapGUIPropMaps.Remove(PatchKey);
+                Say(us, us.ShortName + " unpicks the patch from the " + them.ShortName + ".");
+                offered = -10f;
+                return true;
+            }
+            if (cell == null) { Say(us, "The stitcher needs a charged battery."); return true; }
+            if (name == SewOn)
+            {
+                Dictionary<string, string> patch = CrewPatch();
+                if (patch == null) { Say(us, "There is no crew patch yet. Choose one in the marking window first."); return true; }
+                if (!Garment(them)) return true;
+                if (them.mapGUIPropMaps == null) them.mapGUIPropMaps = new Dictionary<string, Dictionary<string, string>>();
+                them.mapGUIPropMaps[PatchKey] = new Dictionary<string, string>(patch);
+                Say(us, us.ShortName + " stitches the crew patch onto the " + them.ShortName + ".");
+            }
+            else
+            {
+                double torn = them.GetCondAmount("StatDamage");
+                if (torn <= 0.0) return true;
+                them.AddCondAmount("StatDamage", -torn);
+                Say(us, us.ShortName + " mends the " + them.ShortName + ".");
+            }
+            cell.AddCondAmount("StatPower", -Stitch);
+            offered = -10f;
+            return true;
+        }
+
+        /// <summary>
+        /// A greeting between two people. Matching patches: the one greeted feels a little more
+        /// part of something. One of your crew in a patch that is not the crew's: a little less.
+        /// No patch, no effect.
+        /// </summary>
+        internal static void Greeted(CondOwner us, CondOwner them)
+        {
+            if (us == null || them == null || us == them || !Plugin.Enabled.Value || !Plugin.PatchMood.Value) return;
+            Dictionary<string, string> theirs = Wearing(us);
+            if (theirs == null) return;
+            Dictionary<string, string> mine = Wearing(them);
+            if (mine != null && mine["sig"] == theirs["sig"])
+            {
+                them.AddCondAmount("StatFamily", -10.0);
+                them.AddCondAmount("StatEsteem", -5.0);
+                Say(them, them.ShortName + " is glad to see the same patch on " + us.ShortName + ".");
+                return;
+            }
+            Dictionary<string, string> crew = CrewPatch();
+            CondOwner me = CrewSim.coPlayer;
+            if (crew == null || crew["sig"] == theirs["sig"] || me == null || me.Company == null || me.Company.mapRoster == null) return;
+            if (!OnRoster(me, us) || !OnRoster(me, them)) return;
+            them.AddCondAmount("StatEsteem", 8.0);
+            Say(them, them.ShortName + " notices " + us.ShortName + " is not wearing the crew's patch.");
+        }
+
+        private static bool OnRoster(CondOwner me, CondOwner who) { return who == me || me.Company.mapRoster.ContainsKey(who.strID); }
+
+        /// <summary>True if this piece of work uses cloth and the worker has a stitcher with charge to hand.</summary>
+        internal static bool Helps(Interaction ia)
+        {
+            if (ia == null || ia.strName == null || !ClothJobs.Contains(ia.strName) || !Plugin.Enabled.Value) return false;
+            CondOwner cell;
+            return Carried(ia.objUs, out cell) != null && cell != null;
+        }
+
+        /// <summary>The testing aid: a Gott stitcher and a battery for it at the selected crew member's feet.</summary>
+        internal static void Gift()
+        {
+            if (!Plugin.GiveStitcher.Value || CrewSim.objInstance == null) return;
+            CondOwner crew = CrewSim.GetSelectedCrew();
+            if (crew == null || crew.ship == null || !Ready()) return;
+            Plugin.GiveStitcher.Value = false;
+            foreach (string what in new[] { NameOf(Brands[0]), Brands[0][6] })
+            {
+                CondOwner co = DataHandler.GetCondOwner(what);
+                if (co == null) { Plugin.Log.LogWarning("Could not make " + what + "."); continue; }
+                CondOwner left = crew.AddCO(co, false, true, false);
+                if (left != null) crew.DropCO(left, false);
+            }
+            crew.LogMessage(crew.strName + " has been handed a portable stitcher and a battery.", "Neutral", crew.strID);
+        }
+    }
+
+    /// <summary>Patches and greetings: see Sew.Greeted.</summary>
+    [HarmonyPatch(typeof(Interaction), "ApplyEffects")]
+    internal static class GreetingDone
+    {
+        private static void Postfix(Interaction __instance, bool isCancelIa)
+        {
+            try
+            {
+                if (isCancelIa || __instance == null || __instance.strName == null || !__instance.strName.StartsWith("SOCGreet", StringComparison.Ordinal)) return;
+                Sew.Greeted(__instance.objUs, __instance.objThem);
+            }
+            catch (Exception e) { Plugin.Once("Weighing up patches at a greeting failed", e); }
+        }
+    }
+
+    /// <summary>A stitcher to hand counts as one more tool on a job that uses cloth.</summary>
+    [HarmonyPatch(typeof(Interaction), "CalcRate")]
+    internal static class ClothWork
+    {
+        private static void Prefix(bool ___bCTThemModifierCalculated, out bool __state) { __state = !___bCTThemModifierCalculated; }
+
+        private static void Postfix(Interaction __instance, bool ___bCTThemModifierCalculated, ref float ___fCTThemModifierTools, bool __state)
+        {
+            try
+            {
+                if (!__state || !___bCTThemModifierCalculated || !Sew.Helps(__instance)) return;
+                ___fCTThemModifierTools += Plugin.ClothSpeed.Value;
+            }
+            catch (Exception e) { Plugin.Once("Speeding up cloth work failed", e); }
+        }
+    }
+
     /// <summary>Define the kit as soon as the game has read its own data, and again if it is ever asked for and missing.</summary>
     [HarmonyPatch(typeof(DataHandler), "PrepareInteractionInflections")]
     internal static class Early
@@ -778,6 +1194,8 @@ namespace TinkerTailor
         {
             try { Kit.Ready(); }
             catch (Exception e) { Plugin.Once("Defining the stencil kit failed", e); }
+            try { Sew.Ready(); }
+            catch (Exception e) { Plugin.Once("Defining the portable stitchers failed", e); }
         }
     }
 
@@ -786,7 +1204,7 @@ namespace TinkerTailor
     {
         private static void Prefix(string strFileName)
         {
-            try { Kit.Picture(strFileName); }
+            try { Kit.Picture(strFileName); Sew.Picture(strFileName); }
             catch (Exception e) { Plugin.Once("Making the stencil kit's picture failed", e); }
         }
     }
@@ -796,7 +1214,7 @@ namespace TinkerTailor
     {
         private static void Prefix(string strCO)
         {
-            try { if (strCO == Kit.Name) Kit.Ready(); }
+            try { if (strCO == Kit.Name) Kit.Ready(); else if (strCO != null && strCO.StartsWith(Sew.Stem, StringComparison.Ordinal)) Sew.Ready(); }
             catch (Exception e) { Plugin.Once("Restoring the stencil kit failed", e); }
         }
     }
@@ -809,7 +1227,9 @@ namespace TinkerTailor
         {
             try
             {
-                if (interaction == null || interaction.strName != Kit.Use) return true;
+                if (interaction == null || interaction.strName == null) return true;
+                if (Sew.Do(interaction)) return false;
+                if (interaction.strName != Kit.Use) return true;
                 Tool.Show();
                 return false;
             }
@@ -1034,6 +1454,7 @@ namespace TinkerTailor
                     : "Lettering, " + tiles + (tiles == 1 ? " tile, " : " tiles, ") + Art.Finishes[finish].ToLowerInvariant() + ". Click the deck where it starts; Turn changes which way it runs.")
                 : now == null ? "Pick a symbol, then click or drag across the deck."
                 : "<b>" + now.Name + "</b>, " + Art.Finishes[finish].ToLowerInvariant() + ". Click or drag across the deck.", note);
+            CrewPatchRow(now);
             if (!string.IsNullOrEmpty(status)) GUILayout.Label("<color=#E0A040>" + status + "</color>", note);
             GUI.DragWindow(new Rect(0f, 0f, 10000f, 22f));
         }
@@ -1070,6 +1491,21 @@ namespace TinkerTailor
             }
             GUI.color = was;
             if (strip.Count > 8) GUILayout.Label("+" + (strip.Count - 8), note);
+            GUILayout.EndHorizontal();
+        }
+
+        /// <summary>The crew patch: what it is now, and a button to make the picked symbol or logo the patch from here on.</summary>
+        private static void CrewPatchRow(Art.Symbol now)
+        {
+            Dictionary<string, string> patch = Sew.CrewPatch();
+            Texture2D shown = Sew.Show(patch);
+            GUILayout.BeginHorizontal();
+            if (shown != null) GUILayout.Box(new GUIContent(shown), cell, GUILayout.Width(38f), GUILayout.Height(38f));
+            GUILayout.Label(patch == null ? "<b>Crew patch</b>: none yet. Pick a symbol or logo and a colour, then set it. A portable stitcher sews it onto shirts and coveralls."
+                : "<b>Crew patch</b>: " + patch["name"] + ". Patches already sewn keep what they were sewn with.", note);
+            GUI.enabled = !writing && now != null;
+            if (GUILayout.Button("Set", GUILayout.Width(44f), GUILayout.Height(38f))) status = Sew.Choose(now, Paintwork);
+            GUI.enabled = true;
             GUILayout.EndHorizontal();
         }
 

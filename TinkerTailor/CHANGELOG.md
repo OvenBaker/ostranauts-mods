@@ -1,5 +1,14 @@
 # Tinker & Tailor: changelog
 
+## 0.5.0
+
+- New tool: the portable stitcher, in Gott, Halvorson and Weber versions, each taking that maker's battery. Sold at supply kiosks.
+- Crew patches. Set the crew patch in the marking window, then sew it onto shirts, coveralls and coats with the stitcher. Unpick to remove.
+- A patch keeps the design it was sewn with. Changing the crew patch does not change patches already sewn.
+- Greetings notice patches: a small lift when both wear the same one, a small dip when one of your crew wears a patch that is not the crew's.
+- Mend worn cloth and bags with the stitcher.
+- Jobs that use cloth go faster with a charged stitcher to hand.
+
 ## 0.4.4
 
 - Fixed a crash while the game was loading.
