@@ -1,5 +1,9 @@
 # Tinker & Tailor: changelog
 
+## 0.6.3
+
+- Two patches of the same emblem count as the same patch whatever registration is on them.
+
 ## 0.6.2
 
 - The emblem's lettering starts as the ship's initials, taken from its name, and can be typed over. "From name" puts it back.

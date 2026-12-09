@@ -16,7 +16,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.6.2";
+        public const string Version = "0.6.3";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -1184,8 +1184,16 @@ namespace TinkerTailor
             small.Apply(false);
             byte[] png = small.EncodeToPNG();
             UnityEngine.Object.Destroy(small);
+            // What makes two patches the same patch. For an emblem that is its design less the
+            // registration line, so ships flying the same emblem match whatever their numbers.
+            byte[] same = png;
+            if (sym.Id.StartsWith("c:", StringComparison.Ordinal))
+            {
+                string[] part = sym.Id.Split(';');
+                if (part.Length >= 6) { part[3] = ""; same = System.Text.Encoding.UTF8.GetBytes(string.Join(";", part)); }
+            }
             uint h = 2166136261;
-            foreach (byte b in png) h = (h ^ b) * 16777619;
+            foreach (byte b in same) h = (h ^ b) * 16777619;
             if (me.mapGUIPropMaps == null) me.mapGUIPropMaps = new Dictionary<string, Dictionary<string, string>>();
             me.mapGUIPropMaps[CrewKey + ":" + reg] = new Dictionary<string, string>
             {
