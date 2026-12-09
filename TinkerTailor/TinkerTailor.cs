@@ -16,7 +16,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.6.0";
+        public const string Version = "0.6.1";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -1679,7 +1679,7 @@ namespace TinkerTailor
             GUILayout.EndHorizontal();
         }
 
-        private static int emBorder = 4, emText = 1;
+        private static int emBorder = 4, emText = 2;      // initials: few ship names are short enough to go on whole
         private static bool emDesig;
         private static string emInsert = "s:star";
         private static Color emEdge = Art.Colours[0], emInner = Art.Colours[1];

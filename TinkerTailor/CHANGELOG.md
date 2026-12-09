@@ -1,5 +1,9 @@
 # Tinker & Tailor: changelog
 
+## 0.6.1
+
+- The emblem maker starts on the ship's initials, since few ship names are short enough to go on whole.
+
 ## 0.6.0
 
 - Emblem maker in the marking window: a border, a symbol inside it, the ship's name or initials and, if you want it, the registration. Paint it on the deck or make it the ship's patch.
