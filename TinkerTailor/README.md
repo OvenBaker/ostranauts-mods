@@ -46,10 +46,10 @@ Esc or Ctrl+G closes the tool.
 |---|---|---|
 | Normal | Takes the ship's lighting like the floor it is on. | Dark, like the floor. |
 | Matte | The same, duller and a little thinner. | Dark. |
-| Reflective | Brighter than normal: it shines back at any working lamp that can see it. | Dark. It reflects; it makes no light. |
+| Reflective | Brighter than normal: it shines back at any light that can see it, sunlight included. | Dark. It reflects; it makes no light. |
 | Luminous | A pale wash of its phosphor. | Glows gently, fading over about thirty minutes. |
 
-Luminous paint comes in the two ordinary phosphors, green and yellow-green. It is the poor man's emergency lighting strip: fully charged whenever a working lamp can see it, and glowing for half an hour once none can. A lamp has to be in view, by the same rule the game uses for its own lighting: walls and closed doors block it, open doors and windows do not. It is a marking, not a lamp: it shows you where the door is, it does not light the room.
+Luminous paint comes in the two ordinary phosphors, green and yellow-green. It is the poor man's emergency lighting strip: fully charged whenever a working lamp can see it, and glowing for half an hour once none can. A light has to be in view, by the same rule the game uses for its own lighting: walls and closed doors block it, open doors and windows do not. Any light the game draws counts: a lamp, the sun through a window or a hole in the hull, a helmet lamp, or light added by another mod (reflected sunlight from Ad Aspera Per Ostra, for one). It is a marking, not a lamp: it shows you where the door is, it does not light the room.
 
 ### Your own logo
 

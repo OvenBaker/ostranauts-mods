@@ -16,7 +16,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.3.2";
+        public const string Version = "0.3.3";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -204,7 +204,8 @@ namespace TinkerTailor
             public GameObject Go; public Renderer Rend, FloorRend, Over; public CondOwner Floor; public string Value;
             public int Finish; public float Charge; public Color Shine; public Vector2 At;
         }
-        private static readonly List<KeyValuePair<Visibility, CondOwner>> Lamps = new List<KeyValuePair<Visibility, CondOwner>>();
+        private static readonly List<Visibility> Lamps = new List<Visibility>();
+        private static readonly List<Segment> Edges = new List<Segment>();
         private static Shader bright;
         private static float shone = -10f;
         private static double shoneAt = -1.0;
@@ -391,26 +392,58 @@ namespace TinkerTailor
             looked = Time.unscaledTime;
             CondOwner crew = CrewSim.GetSelectedCrew();
             if (crew == null || crew.ship == null) return;
+            // Every light the game is drawing: lamps, the sun, and anything another mod has added
+            // to the game's own list (reflected sunlight, say). Nothing here knows who made them.
             Lamps.Clear();
+            if (CrewSim.aLights != null)
+                foreach (Visibility light in CrewSim.aLights) if (light != null) Lamps.Add(light);
             foreach (CondOwner co in crew.ship.GetCOs(null, false, true, true))
             {
                 if (co == null) continue;
                 if (co.mapGUIPropMaps != null && co.mapGUIPropMaps.ContainsKey(MapKey)) Show(co);
-                Item item = co.Item;
-                if (item != null && item.aLights != null)
-                    foreach (Visibility light in item.aLights) if (light != null) Lamps.Add(new KeyValuePair<Visibility, CondOwner>(light, co));
             }
         }
 
         /// <summary>
-        /// True if the lamp's light gets to the marking, by the game's own test for what blocks
-        /// light: the same shadow boxes its lighting uses. Walls and closed doors stop it; an open
-        /// door or a window does not.
+        /// True if light from this point gets to the marking, by the game's own rule for what
+        /// blocks light: the shadow boxes its lighting is drawn with. Walls and closed doors stop
+        /// it; an open door, a window or a gap in the hull does not. The same sums as the game's
+        /// Visibility.IsCondOwnerLOSVisibleBlocks, but from a point, since the sun and reflected
+        /// light belong to no item.
         /// </summary>
-        private static bool Sees(CondOwner lamp, Vector2 to)
+        private static bool Sees(Visibility light, Vector2 from, Vector2 to)
         {
-            try { return lamp == null || Visibility.IsCondOwnerLOSVisibleBlocks(lamp, to, false, true); }
-            catch (Exception e) { Plugin.Once("Checking a lamp's line of sight failed", e); return true; }
+            try
+            {
+                if (CrewSim.blocks == null || (from - to).sqrMagnitude <= 1f) return true;
+                float x0 = Mathf.Min(from.x, to.x) - 0.001f, x1 = Mathf.Max(from.x, to.x) + 0.001f;
+                float y0 = Mathf.Min(from.y, to.y) - 0.001f, y1 = Mathf.Max(from.y, to.y) + 0.001f;
+                Vector2 d = to - from;
+                float len = d.magnitude;
+                Transform own = light.tfParent;
+                foreach (Block b in CrewSim.blocks)
+                {
+                    if (b == null || b.bIsGlass || b.TF == null) continue;
+                    if (b.x + b.rx < x0 || b.x - b.rx > x1 || b.y + b.ry < y0 || b.y - b.ry > y1) continue;
+                    // A long ray (the sun's) has a huge box round it: drop boxes far off the line.
+                    if (Mathf.Abs(d.x * (b.y - from.y) - d.y * (b.x - from.x)) > (b.rx + b.ry) * len) continue;
+                    if (own != null && b.TF.parent == own) continue;                    // the lamp's own fitting
+                    if (Mathf.Abs(b.x - from.x) < b.rx && Mathf.Abs(b.y - from.y) < b.ry) continue;
+                    if (Mathf.Abs(b.x - to.x) < b.rx && Mathf.Abs(b.y - to.y) < b.ry) continue;
+                    Edges.Clear();
+                    List<Segment> edges = Edges;
+                    b.GetSegments(ref edges);
+                    foreach (Segment e in edges)
+                    {
+                        float u = 0f, t = 0f;
+                        if (!Visibility.SolveST(ref u, ref t, from, to, e.pos1, e.pos2)) continue;
+                        if (u < 0f || 1f < u || t < 0f || 1f < t) continue;
+                        return false;
+                    }
+                }
+                return true;
+            }
+            catch (Exception e) { Plugin.Once("Checking a light's line of sight failed", e); return true; }
         }
 
         /// <summary>
@@ -431,13 +464,15 @@ namespace TinkerTailor
                 bool lamp = false;
                 for (int i = 0; i < Lamps.Count; i++)
                 {
-                    Visibility v = Lamps[i].Key;
-                    if (v == null || Lamps[i].Value == null || !v.gameObject.activeInHierarchy) continue;
+                    Visibility v = Lamps[i];
+                    if (v == null || v.GO == null || !v.GO.activeInHierarchy) continue;
+                    Color lc = v.LightColor;
+                    if (lc.r + lc.g + lc.b < 0.05f) continue;                           // lit, but black
                     float reach = Mathf.Max(1.5f, v.Radius);
                     Vector3 lp = v.transform.position;
                     Vector2 from = new Vector2(lp.x, lp.y);
                     if ((from - x.At).sqrMagnitude > reach * reach) continue;
-                    if (Sees(Lamps[i].Value, x.At)) { lamp = true; break; }
+                    if (Sees(v, from, x.At)) { lamp = true; break; }
                 }
                 float a;
                 if (x.Finish == Art.Reflective) a = lamp ? 0.3f : 0f;

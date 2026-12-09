@@ -1,5 +1,9 @@
 # Tinker & Tailor: changelog
 
+## 0.3.3
+
+- Sunlight counts. A marking the sun reaches through a window or a gap in the hull is lit like one under a lamp, and so is one reached by any other light the game is drawing, such as reflected sunlight from Ad Aspera Per Ostra.
+
 ## 0.3.2
 
 - Whether a lamp reaches a marking is now decided by the game's own test for what blocks light. Closed doors block it, open doors and windows let it through.
