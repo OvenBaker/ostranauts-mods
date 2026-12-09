@@ -16,7 +16,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.7.1";
+        public const string Version = "0.7.2";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -1432,58 +1432,28 @@ namespace TinkerTailor
 
     /// <summary>
     /// A MARK choice in the PDA's install menu, after HULL, HVAC and the rest, which opens the
-    /// marking window. The row is laid out for eight, so its cells are drawn a little smaller
-    /// while there are nine, and put back for the orders menu.
+    /// marking window. The row holds eight, so MARK starts a second line; the game's own
+    /// choices are left exactly as they were.
     /// </summary>
     [HarmonyPatch(typeof(GUIPDA), "ShowJobPaintUI")]
     internal static class OrdersButton
     {
         internal const string Icon = "TtOrderMark";
-        private static bool measured, told;
-        private static Vector2 cell, gap;
-        private static int columns;
 
         private static void Postfix(GUIPDA __instance, string btn)
         {
             try
             {
+                if (btn == "actions" || !Plugin.Enabled.Value || !Kit.Ready()) return;
                 Traverse pda = Traverse.Create(__instance);
                 GameObject row = pda.Field("goJobTypes").GetValue<GameObject>();
-                if (row == null) return;
-                UnityEngine.UI.GridLayoutGroup grid = row.GetComponent<UnityEngine.UI.GridLayoutGroup>();
-                if (grid != null && !measured) { measured = true; cell = grid.cellSize; gap = grid.spacing; columns = grid.constraintCount; }
-                if (grid != null) { grid.cellSize = cell; grid.spacing = gap; grid.constraintCount = columns; }      // as the game had it
-                if (btn == "actions" || !Plugin.Enabled.Value || !Kit.Ready()) return;
-
                 Ostranauts.UI.PDA.GUIJobItem prefab = pda.Field("prefabGUIJobItem").GetValue<Ostranauts.UI.PDA.GUIJobItem>();
-                if (prefab == null) return;
+                if (row == null || prefab == null) return;
                 UnityEngine.Object.Instantiate(prefab, row.transform).SetData("MARK", Icon, delegate
                 {
                     try { CrewSim.objInstance.FinishPaintingJob(); Tool.Show(); }
                     catch (Exception e) { Plugin.Once("Opening the marking window from the install menu failed", e); }
                 });
-
-                int n = row.transform.childCount;
-                if (grid != null)
-                {
-                    float room = ((RectTransform)row.transform).rect.width - grid.padding.left - grid.padding.right;
-                    float need = n * cell.x + (n - 1) * gap.x;
-                    if (room > 1f && need > room)
-                    {
-                        float k = room / need;
-                        grid.cellSize = cell * k;
-                        grid.spacing = gap * k;
-                    }
-                    if (grid.constraint == UnityEngine.UI.GridLayoutGroup.Constraint.FixedColumnCount && columns < n) grid.constraintCount = n;
-                }
-                if (!told)
-                {
-                    told = true;
-                    string parts = "";
-                    foreach (Component c in row.GetComponents<Component>()) parts += (c != null ? c.GetType().Name : "null") + " ";
-                    Plugin.Log.LogInfo("Install menu row: " + n + " choices, " + ((RectTransform)row.transform).rect.width.ToString("0") + " wide, laid out by " + parts
-                        + (grid != null ? "cell " + cell + " gap " + gap + " constraint " + grid.constraint + " " + columns : "(no grid)"));
-                }
             }
             catch (Exception e) { Plugin.Once("Adding MARK to the install menu failed", e); }
         }

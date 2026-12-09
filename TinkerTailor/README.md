@@ -1,6 +1,6 @@
 # Tinker & Tailor
 
-**Markings for your ship and patches for your crew.** Version 0.7.1, for game version 1.1.0.4.
+**Markings for your ship and patches for your crew.** Version 0.7.2, for game version 1.1.0.4.
 
 Two tools. The stencil kit paints symbols, typed lettering and your own logo onto your deck. The portable stitcher sews your ship's patch onto shirts and coveralls, mends cloth and bags, and speeds up jobs that use cloth.
 
@@ -16,7 +16,7 @@ It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Tinker & Ta
 
 Painting needs a **stencil kit**: the Tinker & Tailor 'Signwriter', a hand tool sold at station supply kiosks for about $85. The crew member you have selected has to be carrying it.
 
-Three ways in: **MARK** in the PDA's install menu (after HULL, HVAC and the rest), right-click the kit and choose **Print Markings**, or press **Ctrl+G**.
+Three ways in: **MARK** in the PDA's install menu (on its own line under HULL, HVAC and the rest), right-click the kit and choose **Print Markings**, or press **Ctrl+G**.
 
 1. Pick a symbol, a finish and a paint colour. **Turn** rotates it a quarter at a time.
 2. Click a floor tile to paint it, or drag to paint a run of tiles. A faint copy under the cursor shows where it will go and which way up.

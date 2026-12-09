@@ -1,5 +1,9 @@
 # Tinker & Tailor: changelog
 
+## 0.7.2
+
+- MARK in the install menu now sits on a second line. The game's own eight choices are back at their normal size.
+
 ## 0.7.1
 
 - One emblem per ship, and one place to make it. The separate "patch" setting is gone: save an emblem and that is what the stitcher sews on.
