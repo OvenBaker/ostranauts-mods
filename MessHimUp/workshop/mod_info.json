@@ -1,0 +1,10 @@
+[
+  {
+    "strName": "Mess Him Up: Hands-Off Fights",
+    "strAuthor": "BadMojo",
+    "strModURL": "https://github.com/OvenBaker/ostranauts-mods",
+    "strGameVersion": "1.1.0.4",
+    "strModVersion": "0.1.0",
+    "strNotes": "One command hands a fight to your crew member. They attack on their own, choosing each move with the game's own combat AI, until the target is down. No more clicking through a brawl blow by blow.\n\nREQUIRES BepInEx 5 and the \"BepInEx Mod Loader\" Workshop item (it copies this mod's DLL into BepInEx). Without them the mod does nothing.\n\nUSING IT\n- Select the crew member who is to fight (your own character counts), right-click the target, choose Mess Him Up.\n- They close in and keep attacking. The game does not pause after every move.\n- It ends when the target is unconscious, has surrendered or is dead; when your fighter is knocked out; when you choose Call Off the Fight; or when you give the fighter any other order.\n\nWHAT TO EXPECT\n- Moves are the game's own: the fighter's available attacks, takedowns, getting back up. Skill, stamina, wounds and weapons count as in stock.\n- No fear: a fighter you have set on someone does not back off or run.\n- It is still an assault, with the usual crimes, witnesses and friends joining in.\n- It does not finish people off. Killing blows remain yours to order.\n\nSAVES\nCode only, no new items. Safe to add and remove.\n\nFull documentation, changelog and source: https://github.com/OvenBaker/ostranauts-mods/tree/main/MessHimUp"
+  }
+]

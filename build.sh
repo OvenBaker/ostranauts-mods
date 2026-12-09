@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds Signals.dll, AdAspera.dll and Quartermaster.dll into out/.
+# Builds Signals.dll, AdAspera.dll, Quartermaster.dll and MessHimUp.dll into out/.
 # Usage: GAME="/path/to/Ostranauts" ./build.sh
 # Needs the .NET SDK (for its bundled C# compiler) and BepInEx 5 installed in the game folder.
 set -euo pipefail
@@ -16,7 +16,7 @@ for r in mscorlib System System.Core netstandard UnityEngine UnityEngine.CoreMod
   refs+=("-r:$M/$r.dll")
 done
 mkdir -p out
-for mod in Signals AdAspera Quartermaster; do
+for mod in Signals AdAspera Quartermaster MessHimUp; do
   dotnet "$CSC" -nologo -nostdlib -noconfig -target:library -optimize+ -langversion:7.3 \
     -out:"out/$mod.dll" "${refs[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" "$mod/$mod.cs"
   echo "built out/$mod.dll"
