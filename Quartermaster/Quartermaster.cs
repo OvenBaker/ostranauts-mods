@@ -843,20 +843,27 @@ namespace Quartermaster
             List<Task2> haul;
             if (pending == null || !pending.TryGetValue("Haul", out haul) || haul == null) return;
 
+            // Walking distance from the first item: a flood over tiles that can be crossed.
             Vector3 from = item.tf.position;
-            float reach = Plugin.Reach.Value * Plugin.Reach.Value;
+            Ship home = item.ship ?? crew.ship;
+            if (home == null) return;
+            Dictionary<long, int> steps = Salvage.Walk(home, new List<Vector2> { new Vector2(from.x, from.y) });
+            Dictionary<Task2, float> walk = new Dictionary<Task2, float>();
+            float reach = Plugin.Reach.Value;
             Near.Clear();
             foreach (Task2 task in haul)
             {
                 if (task == null || task.strInteraction != Actions.Fetch || task.strTargetCOID == item.strID) continue;
                 CondOwner other;
                 if (!DataHandler.mapCOs.TryGetValue(task.strTargetCOID, out other) || other == null || other.tf == null) continue;
-                if (other.objCOParent != null || (other.tf.position - from).sqrMagnitude > reach) continue;
+                if (other.objCOParent != null) continue;
+                float far = Salvage.Steps(steps, other.tf.position);
+                if (far > reach) continue;                                                                       // too far to walk, or no way to it
                 if (Reserved != null && (bool)Reserved.Invoke(work, new object[] { task, null })) continue;      // someone else is weighing it up
+                walk[task] = far;
                 Near.Add(task);
             }
-            Near.Sort((a, b) =>
-                (DataHandler.mapCOs[a.strTargetCOID].tf.position - from).sqrMagnitude.CompareTo((DataHandler.mapCOs[b.strTargetCOID].tf.position - from).sqrMagnitude));
+            Near.Sort((a, b) => walk[a].CompareTo(walk[b]));
 
             foreach (Task2 task in Near)
             {

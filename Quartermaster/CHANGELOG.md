@@ -2,7 +2,7 @@
 
 ## 0.2.9
 
-- Fuller haul trips measure by walking distance from the first item, through doors and round walls, not in a straight line. An item on the far side of a wall is no longer "near".
+- Fuller haul trips measure by walking distance from the first item, through doors and round walls, not in a straight line. An item on the far side of a wall is no longer "near". The same goes for combined restocking trips to kept-stocked containers.
 
 ## 0.2.8
 
