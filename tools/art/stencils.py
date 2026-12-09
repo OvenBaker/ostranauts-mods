@@ -36,10 +36,7 @@ def text(img, s, scale, y=None):
                             X, Y = x0 + i * 4 * scale + c * scale + dx, y0 + r * scale + dy
                             if 0 <= X < 16 and 0 <= Y < 16: px[X, Y] = W
 
-for ch in "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789":
-    im = new(); text(im, ch, 2); save(im, "char_" + ch)
-for word in ("O2", "N2", "CO2", "H2O", "EVA", "MED", "PWR", "FWD", "AFT", "NO"):
-    im = new(); text(im, word, 1); save(im, "word_" + word)
+# Lettering is not drawn here: the mod cuts it from typed text (see Art.Lettered in TinkerTailor.cs).
 
 def shape(name, fn):
     im = new(); fn(ImageDraw.Draw(im), im); save(im, name)

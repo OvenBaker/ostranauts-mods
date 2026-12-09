@@ -1,5 +1,12 @@
 # Tinker & Tailor: changelog
 
+## 0.4.0
+
+- Lettering is typed, not picked a letter at a time. Type what the marking should say, choose the size (fine, normal or large: three, two or one character to the tile), and click the deck where it starts. Turn changes which way it runs.
+- The window shows the lettering tile by tile before you paint it. Spaces are full width, so add them to centre a label.
+- The kit is described as what it now is: a hand-held direct-to-surface printer.
+- The single letter, digit and short label stencils are gone from the symbol list. Any already painted stay as they are.
+
 ## 0.3.3
 
 - Sunlight counts. A marking the sun reaches through a window or a gap in the hull is lit like one under a lamp, and so is one reached by any other light the game is drawing, such as reflected sunlight from Ad Aspera Per Ostra.

@@ -16,7 +16,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.3.3";
+        public const string Version = "0.4.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -130,9 +130,7 @@ namespace TinkerTailor
 
         private static string Pretty(string name)
         {
-            int cut = name.IndexOf('_');
-            string tail = cut >= 0 && (name.StartsWith("char_") || name.StartsWith("word_")) ? name.Substring(cut + 1) : name.Replace('_', ' ');
-            return tail;
+            return name.Replace('_', ' ');
         }
 
         private static void Add(string id, string name, byte[] png, bool own)
@@ -148,7 +146,97 @@ namespace TinkerTailor
             All.Add(sym); ById[id] = sym;
         }
 
-        internal static Symbol Get(string id) { Load(); Symbol s; return id != null && ById.TryGetValue(id, out s) ? s : null; }
+        internal static Symbol Get(string id)
+        {
+            Load();
+            Symbol s;
+            if (id == null) return null;
+            if (ById.TryGetValue(id, out s)) return s;
+            // Markings from before lettering was typed: single letters and the short labels.
+            if (id.StartsWith("s:char_", StringComparison.Ordinal)) id = "t1:" + id.Substring(7);
+            else if (id.StartsWith("s:word_", StringComparison.Ordinal)) id = "t3:" + id.Substring(7);
+            if (ById.TryGetValue(id, out s)) return s;
+            return Lettered(id);
+        }
+
+        // Stencil lettering, 3 x 5: rows top to bottom, bits left to right.
+        private static readonly Dictionary<char, string> Font = new Dictionary<char, string>
+        {
+            {'A',"010101111101101"},{'B',"110101110101110"},{'C',"011100100100011"},{'D',"110101101101110"},{'E',"111100110100111"},
+            {'F',"111100110100100"},{'G',"011100101101011"},{'H',"101101111101101"},{'I',"111010010010111"},{'J',"001001001101010"},
+            {'K',"101101110101101"},{'L',"100100100100111"},{'M',"101111111101101"},{'N',"110101101101101"},{'O',"010101101101010"},
+            {'P',"110101110100100"},{'Q',"010101101110011"},{'R',"110101110101101"},{'S',"011100010001110"},{'T',"111010010010010"},
+            {'U',"101101101101111"},{'V',"101101101101010"},{'W',"101101111111101"},{'X',"101101010101101"},{'Y',"101101010010010"},
+            {'Z',"111001010100111"},{'0',"111101101101111"},{'1',"010110010010111"},{'2',"110001010100111"},{'3',"110001010001110"},
+            {'4',"101101111001001"},{'5',"111100110001110"},{'6',"011100111101111"},{'7',"111001010010010"},{'8',"111101111101111"},
+            {'9',"111101111001110"},{' ',"000000000000000"},{'-',"000000111000000"},{'.',"000000000000010"},{'/',"001001010100100"},
+            {':',"000010000010000"},{'!',"010010010000010"},{'?',"110001010000010"},{'+',"000010111010000"},{'#',"101111101111101"},
+            {'<',"001010100010001"},{'>',"100010001010100"},{'=',"000111000111000"},{'\'',"010010000000000"}
+        };
+        internal const int Longest = 36;
+
+        /// <summary>What was typed, as the stencil can cut it: capitals, digits and a little punctuation.</summary>
+        internal static string Clean(string typed)
+        {
+            if (string.IsNullOrEmpty(typed)) return "";
+            System.Text.StringBuilder sb = new System.Text.StringBuilder();
+            foreach (char raw in typed)
+            {
+                char c = char.ToUpperInvariant(raw);
+                if (Font.ContainsKey(c) && sb.Length < Longest) sb.Append(c);
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>The lettering cut into tiles, so many characters to each. Spaces are full width, so they can be used to centre it.</summary>
+        internal static List<string> Strip(string text, int per)
+        {
+            List<string> ids = new List<string>();
+            text = Clean(text).TrimEnd();
+            per = Mathf.Clamp(per, 1, 3);
+            for (int i = 0; i < text.Length; i += per)
+                ids.Add("t" + per + ":" + text.Substring(i, Mathf.Min(per, text.Length - i)));
+            return ids;
+        }
+
+        internal static bool Blank(string id) { return id != null && id.Length >= 3 && id[0] == 't' && id.Substring(3).Trim().Length == 0; }
+
+        /// <summary>One tile of lettering, "t3:ABC": three fine, two normal or one large character to the tile.</summary>
+        private static Symbol Lettered(string id)
+        {
+            if (id.Length < 4 || id[0] != 't' || id[2] != ':' || id[1] < '1' || id[1] > '3') return null;
+            int per = id[1] - '0', size = per == 3 ? 1 : per == 2 ? 2 : 3;
+            string text = id.Substring(3);
+            Texture2D tex = new Texture2D(16, 16, TextureFormat.ARGB32, false);
+            Color[] px = new Color[256];
+            float slot = 16f / per;
+            int top = (16 - 5 * size) / 2;
+            for (int i = 0; i < text.Length && i < per; i++)
+            {
+                string bits;
+                if (!Font.TryGetValue(text[i], out bits)) continue;
+                int left = Mathf.FloorToInt(i * slot + (slot - 3 * size) / 2f + 0.5f);
+                for (int r = 0; r < 5; r++)
+                    for (int c = 0; c < 3; c++)
+                    {
+                        if (bits[r * 3 + c] != '1') continue;
+                        for (int dy = 0; dy < size; dy++)
+                            for (int dx = 0; dx < size; dx++)
+                            {
+                                int x = left + c * size + dx, y = 15 - (top + r * size + dy);
+                                if (x >= 0 && x < 16 && y >= 0 && y < 16) px[y * 16 + x] = Color.white;
+                            }
+                    }
+            }
+            tex.SetPixels(px);
+            tex.Apply(false);
+            tex.filterMode = FilterMode.Point;
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.name = id;
+            Symbol sym = new Symbol { Id = id, Name = "\"" + text.Trim() + "\"", Tex = tex, Own = false };
+            ById[id] = sym;
+            return sym;
+        }
 
         internal static readonly Color[] Phosphors = { new Color(0.45f, 1f, 0.55f), new Color(0.88f, 1f, 0.35f) };
         internal static readonly string[] PhosphorNames = { "Green", "Yellow" };
@@ -508,7 +596,7 @@ namespace TinkerTailor
         private const string CoJson = @"[{
   ""strName"": ""ItmTtStencilKit01"", ""strNameShort"": ""Stencil Kit"",
   ""strNameFriendly"": ""Tinker & Tailor 'Signwriter' Stencil Kit"",
-  ""strDesc"": ""A hinged case of cut steel stencils, a roller and a reservoir of hard-wearing deck paint in seven colours. Carry it, and mark your deck with arrows, labels, warnings or your own ship's emblem. Good for about two hundred markings."",
+  ""strDesc"": ""A hand-held direct-to-surface printer with a reservoir of hard-wearing deck paint. Key in the lettering or pick a symbol, hold it to the deck, and it lays the marking down through a digital stencil: arrows, labels, warnings or your own ship's emblem. Good for about two hundred tiles."",
   ""strItemDef"": ""ItmTtStencilKit01"", ""strType"": ""Item"", ""strLoot"": null,
   ""aInteractions"": [""DropItem"", ""PickupItem""],
   ""aStartingConds"": [""IsHandheld=1.0x1.0"", ""IsRigid=1.0x1.0"", ""IsSolid=1.0x1.0"", ""IsPocketable=1.0x1.0"", ""IsClippable=1.0x1.0"",
@@ -663,8 +751,11 @@ namespace TinkerTailor
     /// <summary>The stencil tool: pick a symbol, a colour and a turn, then click or drag across floor tiles.</summary>
     internal static class Tool
     {
-        private static bool open, erase;
-        private static string picked;
+        private static bool open, erase, writing, typing, unfocus;
+        private static string picked, text = "";
+        private static int per = 3;
+        private const string Field = "TtLettering";
+        private static readonly int[] StepX = { 1, 0, -1, 0 }, StepY = { 0, -1, 0, 1 };     // which way the lettering runs for each turn
         private static int rot, finish;
         private static Color colour = Art.Colours[1], phosphor = Art.Phosphors[0];
         private static Color Paintwork { get { return finish == Art.Luminous ? phosphor : colour; } }
@@ -679,7 +770,15 @@ namespace TinkerTailor
         {
             open = !open;
             if (open) { Art.Load(true); status = ""; }
+            else Quiet();
             lastX = lastY = int.MinValue;
+        }
+
+        /// <summary>Hands the keyboard back to the game.</summary>
+        private static void Quiet()
+        {
+            if (typing) { CrewSim.Typing = false; typing = false; }
+            unfocus = true;
         }
 
         private static bool Tile(out Ship ship, out int x, out int y)
@@ -700,12 +799,17 @@ namespace TinkerTailor
         internal static void Work()
         {
             if (!open || CrewSim.objInstance == null || !Plugin.Enabled.Value) return;
-            if (Input.GetKeyDown(KeyCode.Escape)) { open = false; return; }
+            if (Input.GetKeyDown(KeyCode.Escape)) { open = false; Quiet(); return; }
             if (!Input.GetMouseButton(0)) { lastX = lastY = int.MinValue; return; }
-            if (overWindow || (!erase && picked == null)) return;
+            bool letters = !erase && writing;
+            List<string> strip = letters ? Art.Strip(text, per) : null;
+            if (overWindow || (!erase && !letters && picked == null) || (letters && strip.Count == 0)) return;
             Ship ship; int x, y;
             if (!Tile(out ship, out x, out y) || (x == lastX && y == lastY)) return;
+            bool fresh = lastX == int.MinValue;
             lastX = x; lastY = y;
+            if (letters && !fresh) return;          // a strip goes down once per click, not along a drag
+            if (typing) Quiet();
             Input.ResetInputAxes();
             CondOwner crew = CrewSim.GetSelectedCrew(), kit = null;
             if (Plugin.NeedKit.Value)
@@ -713,6 +817,23 @@ namespace TinkerTailor
                 kit = Kit.Carried(crew);
                 if (kit == null) { status = crew.strName + " is not carrying a stencil kit."; return; }
                 if (!Kit.Reaches(crew, x, y)) { status = "Too far from " + crew.strName + ". Move closer."; return; }
+            }
+            if (letters)
+            {
+                // The strip runs from the tile clicked, the way it is turned. Blank tiles cost nothing.
+                int put = 0, missed = 0;
+                bool spent = false;
+                for (int i = 0; i < strip.Count && !spent; i++)
+                {
+                    if (Art.Blank(strip[i])) continue;
+                    if (!Paint.Stamp(ship, x + StepX[rot & 3] * i, y + StepY[rot & 3] * i, strip[i], rot, Paintwork, finish)) { missed++; continue; }
+                    put++;
+                    if (kit != null && Kit.Spend(kit)) spent = true;
+                }
+                status = spent ? "That was the last of the paint. The kit is used up."
+                    : put == 0 ? "Markings go on your own deck: no floor there."
+                    : missed > 0 ? missed + " of the tiles had no floor to paint." : "";
+                return;
             }
             bool done = erase ? Paint.Erase(ship, x, y) : Paint.Stamp(ship, x, y, picked, rot, Paintwork, finish);
             status = done ? "" : erase ? "Nothing painted there." : "Markings go on your own deck: no floor there.";
@@ -791,17 +912,56 @@ namespace TinkerTailor
                 GUILayout.EndHorizontal();
             }
 
+            Lettering();
             scroll = GUILayout.BeginScrollView(scroll);
             Grid(true, "Your logos");
             Grid(false, "Symbols");
             GUILayout.EndScrollView();
 
             Art.Symbol now = Art.Get(picked);
+            int tiles = writing ? Art.Strip(text, per).Count : 0;
             GUILayout.Label(erase ? "Click or drag across the deck to clean markings off."
+                : writing ? (tiles == 0 ? "Type the lettering, then click the deck where it starts."
+                    : "Lettering, " + tiles + (tiles == 1 ? " tile, " : " tiles, ") + Art.Finishes[finish].ToLowerInvariant() + ". Click the deck where it starts; Turn changes which way it runs.")
                 : now == null ? "Pick a symbol, then click or drag across the deck."
                 : "<b>" + now.Name + "</b>, " + Art.Finishes[finish].ToLowerInvariant() + ". Click or drag across the deck.", note);
             if (!string.IsNullOrEmpty(status)) GUILayout.Label("<color=#E0A040>" + status + "</color>", note);
             GUI.DragWindow(new Rect(0f, 0f, 10000f, 22f));
+        }
+
+        /// <summary>Type what the stencil should say. The preview shows it tile by tile, as it will go on the deck.</summary>
+        private static void Lettering()
+        {
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("<b>Lettering</b>", note, GUILayout.Width(66f));
+            GUI.SetNextControlName(Field);
+            string typed = GUILayout.TextField(text, Art.Longest);
+            if (typed != text) { text = Art.Clean(typed); writing = true; erase = false; }
+            bool now = GUI.GetNameOfFocusedControl() == Field;
+            if (unfocus && Event.current.type == EventType.Repaint) { unfocus = false; if (now) { GUI.FocusControl(null); now = false; } }
+            if (now) { writing = true; erase = false; }
+            if (now != typing) { CrewSim.Typing = now; typing = now; }
+            GUILayout.EndHorizontal();
+
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Size", note, GUILayout.Width(66f));
+            for (int n = 3; n >= 1; n--)
+                if (GUILayout.Toggle(per == n, n == 3 ? "Fine (3 a tile)" : n == 2 ? "Normal (2)" : "Large (1)", GUI.skin.button) && per != n) { per = n; writing = true; erase = false; }
+            GUILayout.EndHorizontal();
+
+            List<string> strip = Art.Strip(text, per);
+            if (strip.Count == 0) return;
+            GUILayout.BeginHorizontal();
+            Color was = GUI.color;
+            GUI.color = writing ? new Color(1f, 0.77f, 0.24f) : Color.white;
+            for (int i = 0; i < strip.Count && i < 8; i++)
+            {
+                Art.Symbol s = Art.Get(strip[i]);
+                if (s != null && GUILayout.Button(new GUIContent(s.Tex), cell, GUILayout.Width(38f), GUILayout.Height(38f))) { writing = true; erase = false; }
+            }
+            GUI.color = was;
+            if (strip.Count > 8) GUILayout.Label("+" + (strip.Count - 8), note);
+            GUILayout.EndHorizontal();
         }
 
         private static void Grid(bool own, string title)
@@ -819,8 +979,8 @@ namespace TinkerTailor
             {
                 if (i % perRow == 0) GUILayout.BeginHorizontal();
                 Art.Symbol s = list[i];
-                GUI.color = picked == s.Id ? new Color(1f, 0.77f, 0.24f) : Color.white;
-                if (GUILayout.Button(new GUIContent(s.Tex, s.Name), cell, GUILayout.Width(38f), GUILayout.Height(38f))) { picked = s.Id; erase = false; }
+                GUI.color = !writing && picked == s.Id ? new Color(1f, 0.77f, 0.24f) : Color.white;
+                if (GUILayout.Button(new GUIContent(s.Tex, s.Name), cell, GUILayout.Width(38f), GUILayout.Height(38f))) { picked = s.Id; erase = false; writing = false; Quiet(); }
                 if (i % perRow == perRow - 1 || i == list.Count - 1) GUILayout.EndHorizontal();
             }
             GUI.color = was;
@@ -829,10 +989,21 @@ namespace TinkerTailor
         /// <summary>A faint copy of the symbol on the tile under the cursor, so you can see where and which way up.</summary>
         private static void Ghost()
         {
-            if (erase || picked == null) return;
-            Art.Symbol sym = Art.Get(picked);
+            if (erase) return;
             Ship ship; int x, y;
-            if (sym == null || !Tile(out ship, out x, out y)) return;
+            if (!Tile(out ship, out x, out y)) return;
+            if (writing)
+            {
+                List<string> strip = Art.Strip(text, per);
+                for (int i = 0; i < strip.Count; i++)
+                    if (!Art.Blank(strip[i])) GhostAt(Art.Get(strip[i]), ship, x + StepX[rot & 3] * i, y + StepY[rot & 3] * i);
+            }
+            else if (picked != null) GhostAt(Art.Get(picked), ship, x, y);
+        }
+
+        private static void GhostAt(Art.Symbol sym, Ship ship, int x, int y)
+        {
+            if (sym == null) return;
             Camera cam = CrewSim.objInstance.camMain != null ? CrewSim.objInstance.camMain : Camera.main;
             float w = Mathf.Max(1, Mathf.RoundToInt(sym.Tex.width / 16f)), h = Mathf.Max(1, Mathf.RoundToInt(sym.Tex.height / 16f));
             bool turned = (rot & 1) == 1;

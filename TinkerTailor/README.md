@@ -2,7 +2,7 @@
 
 **Markings for your ship.** Version 0.3.2, for game version 1.1.0.4.
 
-This first version is the stencil tool: paint symbols, letters, numbers and your own logo onto your deck. Sewing (repairing bags, and patches on suits) is planned and not in yet.
+This first version is the stencil tool: paint symbols, typed lettering and your own logo onto your deck. Sewing (repairing bags, and patches on suits) is planned and not in yet.
 
 > **Untested.** This version compiles against the game and is built from reading its code. It has not been played yet.
 
@@ -34,7 +34,22 @@ Esc or Ctrl+G closes the tool.
 
 ### Built-in symbols
 
-67 of them, in the game's own 16 pixels to a tile: letters A to Z, digits 0 to 9, short labels (O2, N2, CO2, H2O, EVA, MED, PWR, FWD, AFT, NO), arrow, chevrons, edge and centre lines, corner, box, circle, dot, cross, plus, no entry, hazard stripes (full tile and edge), warning triangle, bolt, drop, star, diamond, crate, bunk, wrench.
+21 of them, in the game's own 16 pixels to a tile: arrow, chevrons, edge and centre lines, corner, box, circle, dot, cross, plus, no entry, hazard stripes (full tile and edge), warning triangle, bolt, drop, star, diamond, crate, bunk, wrench.
+
+### Lettering
+
+Type it. The kit is a direct-to-surface printer: key in what the marking should say, pick a size, and click the deck where it starts. Turn changes which way it runs.
+
+| Size | Characters to a tile |
+|---|---|
+| Fine | 3 |
+| Normal | 2 |
+| Large | 1 |
+
+- Capitals, digits and `- . / : ! ? + # < > = '`. Up to 36 characters.
+- The window shows the lettering tile by tile before you paint. Spaces are full width, so add them to centre a label on its tiles.
+- Each tile of lettering uses the kit like any other marking. Blank tiles cost nothing.
+- The crew member has to be within reach of the tile where the lettering starts; the rest of the strip follows from there.
 
 ### Paint
 
