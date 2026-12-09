@@ -12,12 +12,18 @@ for r in mscorlib System System.Core netstandard UnityEngine UnityEngine.CoreMod
          UnityEngine.UIModule Unity.TextMeshPro UnityEngine.TextRenderingModule Unity.InputSystem \
          UnityEngine.InputLegacyModule UnityEngine.AudioModule UnityEngine.Physics2DModule \
          UnityEngine.PhysicsModule UnityEngine.AnimationModule UnityEngine.IMGUIModule \
+         UnityEngine.ImageConversionModule \
          Assembly-CSharp Assembly-CSharp-firstpass Vectrosity; do
   refs+=("-r:$M/$r.dll")
 done
 mkdir -p out
-for mod in Signals AdAspera Quartermaster MessHimUp Waterboy; do
+for mod in Signals AdAspera Quartermaster MessHimUp Waterboy WheelerWilson; do
+  # Anything in a mod's res/ folder is built into its DLL.
+  res=()
+  if [ -d "$mod/res" ]; then
+    for f in "$mod"/res/*; do res+=("-resource:$f,$(basename "$f")"); done
+  fi
   dotnet "$CSC" -nologo -nostdlib -noconfig -target:library -optimize+ -langversion:7.3 \
-    -out:"out/$mod.dll" "${refs[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" "$mod/$mod.cs"
+    -out:"out/$mod.dll" "${refs[@]}" "${res[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" "$mod/$mod.cs"
   echo "built out/$mod.dll"
 done
