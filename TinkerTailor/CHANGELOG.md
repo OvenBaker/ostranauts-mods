@@ -1,5 +1,10 @@
 # Tinker & Tailor: changelog
 
+## 0.3.1
+
+- Luminous paint glows for thirty minutes, not ten. It is fully charged whenever a working lamp can see it and only fades in the dark.
+- A lamp has to be in view to count, for luminous and reflective paint alike. One behind a wall does nothing.
+
 ## 0.3.0
 
 - **Renamed Tinker & Tailor** (was Wheeler & Wilson while it was being built). Delete `WheelerWilson.dll` from `BepInEx\plugins` if you have it.

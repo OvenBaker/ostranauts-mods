@@ -16,7 +16,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.3.0";
+        public const string Version = "0.3.1";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -42,8 +42,8 @@ namespace TinkerTailor
                 new ConfigDescription("How many markings a new kit paints before it is used up. 0 = it never runs out. Cleaning markings off is free.", new AcceptableValueRange<int>(0, 5000)));
             GiveKit = Config.Bind("Stencil", "GiveKit", false,
                 "For testing: set this on and a stencil kit drops at your selected crew member's feet, once. It switches itself off again.");
-            GlowMinutes = Config.Bind("Stencil", "GlowMinutes", 10f,
-                new ConfigDescription("How long luminescent paint goes on glowing after the lights go out, in minutes of game time. It fades the whole way.", new AcceptableValueRange<float>(0.5f, 240f)));
+            GlowMinutes = Config.Bind("Stencil", "GlowTime", 30f,
+                new ConfigDescription("How long luminous paint goes on glowing after the lights go out, in minutes of game time. It fades the whole way.", new AcceptableValueRange<float>(0.5f, 240f)));
             Lit = Config.Bind("Stencil", "Lit", true,
                 "Markings take the ship's lighting like the floor they are on. Off: they are drawn at full brightness, for use if they do not show up.");
             LogoFolder = Path.Combine(Paths.ConfigPath, "TinkerTailor");
@@ -401,6 +401,25 @@ namespace TinkerTailor
             }
         }
 
+        /// <summary>True if nothing solid stands between the lamp and the marking: a walk along the line, tile by tile, stopping at any wall.</summary>
+        private static bool Sees(Ship ship, Vector2 from, Vector2 to)
+        {
+            if (ship == null) return true;
+            Vector2 d = to - from;
+            int n = Mathf.CeilToInt(d.magnitude * 2f);
+            int tx = Mathf.RoundToInt(to.x), ty = Mathf.RoundToInt(to.y), fx = Mathf.RoundToInt(from.x), fy = Mathf.RoundToInt(from.y), lx = int.MinValue, ly = int.MinValue;
+            for (int i = 1; i < n; i++)
+            {
+                Vector2 p = from + d * (i / (float)n);
+                int x = Mathf.RoundToInt(p.x), y = Mathf.RoundToInt(p.y);
+                if ((x == lx && y == ly) || (x == tx && y == ty) || (x == fx && y == fy)) continue;     // the lamp's own tile may be a wall: it is mounted on one
+                lx = x; ly = y;
+                Tile tile = ship.GetTileAtWorldCoords1(x, y, true);
+                if (tile != null && tile.IsWall && !tile.IsPortal) return false;
+            }
+            return true;
+        }
+
         /// <summary>
         /// Twice a second: is a working lamp shining on each special marking? Reflective paint
         /// answers the light. Luminous paint soaks it up, then gives it back in the dark, fading
@@ -412,7 +431,7 @@ namespace TinkerTailor
             double now = StarSystem.fEpoch;
             float dt = shoneAt < 0.0 ? 0f : Mathf.Clamp((float)(now - shoneAt), 0f, 3600f);
             shoneAt = now;
-            float fade = Mathf.Max(30f, Plugin.GlowMinutes.Value * 60f) / 3f;      // about 5% left at GlowMinutes
+            float fade = Mathf.Max(30f, Plugin.GlowMinutes.Value * 60f) / 3f;      // about 5% left at the end
             foreach (Drawn x in Shown.Values)
             {
                 if (x.Over == null || x.Go == null) continue;
@@ -423,14 +442,17 @@ namespace TinkerTailor
                     if (v == null || !v.gameObject.activeInHierarchy) continue;
                     float reach = Mathf.Max(1.5f, v.Radius);
                     Vector3 lp = v.transform.position;
-                    if ((new Vector2(lp.x, lp.y) - x.At).sqrMagnitude <= reach * reach) { lamp = true; break; }
+                    Vector2 from = new Vector2(lp.x, lp.y);
+                    if ((from - x.At).sqrMagnitude > reach * reach) continue;
+                    if (Sees(x.Floor.ship, from, x.At)) { lamp = true; break; }
                 }
                 float a;
                 if (x.Finish == Art.Reflective) a = lamp ? 0.3f : 0f;
                 else
                 {
-                    if (x.Charge < 0f) x.Charge = lamp ? 1f : 0f;
-                    else if (lamp) x.Charge = Mathf.Min(1f, x.Charge + dt / 20f);
+                    // Under a lamp it is simply full. Only the fading in the dark is tracked.
+                    if (lamp) x.Charge = 1f;
+                    else if (x.Charge < 0f) x.Charge = 0f;
                     else x.Charge *= Mathf.Exp(-dt / fade);
                     a = lamp ? 0f : x.Charge * 0.7f;
                 }

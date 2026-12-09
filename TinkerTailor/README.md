@@ -1,6 +1,6 @@
 # Tinker & Tailor
 
-**Markings for your ship.** Version 0.3.0, for game version 1.1.0.4.
+**Markings for your ship.** Version 0.3.1, for game version 1.1.0.4.
 
 This first version is the stencil tool: paint symbols, letters, numbers and your own logo onto your deck. Sewing (repairing bags, and patches on suits) is planned and not in yet.
 
@@ -10,7 +10,7 @@ This first version is the stencil tool: paint symbols, letters, numbers and your
 
 - **Manual:** copy `TinkerTailor.dll` into `BepInEx\plugins`. Needs BepInEx 5.
 
-It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Tinker & Tailor 0.3.0 loaded."
+It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Tinker & Tailor 0.3.1 loaded."
 
 ## Stencils
 
@@ -46,10 +46,10 @@ Esc or Ctrl+G closes the tool.
 |---|---|---|
 | Normal | Takes the ship's lighting like the floor it is on. | Dark, like the floor. |
 | Matte | The same, duller and a little thinner. | Dark. |
-| Reflective | Brighter than normal: it shines back at any working lamp that reaches it. | Dark. It reflects; it makes no light. |
-| Luminous | A pale wash of its phosphor. | Glows gently, fading over about ten minutes. |
+| Reflective | Brighter than normal: it shines back at any working lamp that can see it. | Dark. It reflects; it makes no light. |
+| Luminous | A pale wash of its phosphor. | Glows gently, fading over about thirty minutes. |
 
-Luminous paint comes in the two ordinary phosphors, green and yellow-green. It charges under a working lamp in about twenty seconds and gives the light back when the lamps go out: power failure, a switched-off compartment, a wreck you have just lit up and left. It is a marking, not a lamp: it shows you where the door is, it does not light the room.
+Luminous paint comes in the two ordinary phosphors, green and yellow-green. It is the poor man's emergency lighting strip: fully charged whenever a working lamp can see it, and glowing for half an hour once none can. A lamp has to be in view; one behind a wall does not count. It is a marking, not a lamp: it shows you where the door is, it does not light the room.
 
 ### Your own logo
 
@@ -72,7 +72,7 @@ In `BepInEx\config\com.badmojo.ostranauts.tinkertailor.cfg`:
 | `Uses` | 200 | Markings per kit. 0 = never runs out. |
 | `GiveKit` | off | For testing: set on and one kit is handed to your selected crew member, then it switches itself off. |
 | `Opacity` | 0.9 | How solid the paint is. |
-| `GlowMinutes` | 10 | How long luminous paint glows after the lights go out, in game time. |
+| `GlowTime` | 30 | Minutes of game time luminous paint glows after the lights go out. |
 | `Lit` | on | Markings take the ship's lighting like the floor. Turn off if they do not show up. |
 
 ## Saves
