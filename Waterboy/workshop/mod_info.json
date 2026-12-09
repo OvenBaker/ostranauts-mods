@@ -1,10 +1,10 @@
 [
   {
-    "strName": "Waterboy: Refill Sinks at Stations",
+    "strName": "Waterboy: Water at the Resupply Kiosk",
     "strAuthor": "BadMojo",
     "strModURL": "https://github.com/OvenBaker/ostranauts-mods",
     "strGameVersion": "1.1.0.4",
-    "strModVersion": "0.1.0",
-    "strNotes": "Refill your sinks from station water. In the stock game a sink holds 6 L and cannot be refilled; its description says to throw it away and buy another.\n\nREQUIRES BepInEx 5 and the \"BepInEx Mod Loader\" Workshop item (it copies this mod's DLL into BepInEx). Without them the mod does nothing.\n\nUSING IT\n- Dock at a station. Two actions appear on every installed sink on your ship.\n- Refill Water fills that sink.\n- Refill All Water fills every sink aboard, and every flask, pouch or bottle aboard that is empty or holds only water, including ones your crew are carrying.\n- The station charges by the litre: $20 by default, so $120 for an empty sink. If the money runs out, you get what you could pay for.\n\nDETAILS\n- The water is the game's own quarter-litre rations, added until the container is full.\n- Only at stations. Being docked to another ship or a derelict does not count.\n- Bottles holding something else are left alone.\n\nSAVES\nCode only, no new items. Safe to add and remove; the water stays.\n\nFull documentation, changelog and source: https://github.com/OvenBaker/ostranauts-mods/tree/main/Waterboy"
+    "strModVersion": "0.2.0",
+    "strNotes": "Buy water at the station's resupply kiosk, on the same screen as O2 and N2. In the stock game a sink holds 6 L and cannot be refilled; its description says to throw it away and buy another.\n\nREQUIRES BepInEx 5 and the \"BepInEx Mod Loader\" Workshop item (it copies this mod's DLL into BepInEx). Without them the mod does nothing.\n\nUSING IT\n- Open the station's resupply kiosk. Under life support there is a Potable Water (L) line showing the litres aboard and the litres your ship can hold.\n- Drag the slider and submit with the rest of your order.\n- The water goes into your sinks, then into any flasks, pouches and bottles aboard that are empty or hold only water.\n- $20 a litre by default, so $120 for an empty sink.\n\nDETAILS\n- The line is the kiosk's own unused \"blackwater\" line, so the bill, the funds check and the ledger entry are the game's.\n- The water is the game's own quarter-litre rations.\n- Bottles holding something else are left alone.\n\nSAVES\nCode only, no new items. Safe to add and remove; the water stays.\n\nFull documentation, changelog and source: https://github.com/OvenBaker/ostranauts-mods/tree/main/Waterboy"
   }
 ]

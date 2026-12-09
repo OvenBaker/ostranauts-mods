@@ -1,6 +1,8 @@
-// Waterboy: refill sinks and water containers from station water while docked.
+// Waterboy: buy water at a station's resupply kiosk, on the same screen as O2 and N2.
 // The stock game gives no way to put water back in a sink: the item text says to throw the
-// unit away and buy a new one.
+// unit away and buy a new one. The kiosk already has a line that does nothing ("blackwater",
+// always zero), and already totals it, bills it and takes payment for it. This mod gives that
+// line a job.
 using System;
 using System.Collections.Generic;
 using System.Reflection;
@@ -16,32 +18,23 @@ namespace Waterboy
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.waterboy";
-        public const string Version = "0.1.0";
+        public const string Version = "0.2.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Flasks;
         internal static ConfigEntry<float> Price;
         private static readonly HashSet<string> Reported = new HashSet<string>();
-        private float next;
 
         private void Awake()
         {
             Log = Logger;
-            Enabled = Config.Bind("General", "Enabled", true, "Offer the refill actions on sinks while docked at a station.");
+            Enabled = Config.Bind("General", "Enabled", true, "Sell water at station resupply kiosks.");
             Price = Config.Bind("General", "PricePerLitre", 20f,
-                new ConfigDescription("What the station charges for a litre of water. A sink holds 6 L. 0 = free.", new AcceptableValueRange<float>(0f, 1000f)));
+                new ConfigDescription("What a station charges for a litre of water. A sink holds 6 L. 0 = free.", new AcceptableValueRange<float>(0f, 1000f)));
             Flasks = Config.Bind("General", "Flasks", true,
-                "Refill All also fills flasks, pouches and bottles aboard that are empty or hold only water.");
+                "Also fill flasks, pouches and bottles aboard that are empty or hold only water. Off: sinks only.");
             new Harmony(Guid).PatchAll();
             Log.LogInfo("Waterboy " + Version + " loaded.");
-        }
-
-        private void Update()
-        {
-            if (Time.unscaledTime < next) return;
-            next = Time.unscaledTime + 1f;
-            try { Water.Offer(); }
-            catch (Exception e) { Once("Offering the refill failed", e); }
         }
 
         internal static void Once(string what, Exception e)
@@ -52,178 +45,162 @@ namespace Waterboy
 
     internal static class Water
     {
-        internal const string One = "ACTWbRefill", All = "ACTWbRefillAll";
+        internal const string RowKey = "rowLifeBlack";
+        internal const string LabelKey = "GUI_REFUEL_SERVICE_BLACKWATER";
+        internal const string Label = "Potable Water (L)";
         private const string Unit = "LiquidWater";
-        private const double LitresPerUnit = 0.25;
+        internal const float LitresPerUnit = 0.25f;
+        private const int UnitsPerSlot = 2;                 // the game stacks water rations two to a slot
         private const string LiquidOnly = "TIsFitContainerLiquid";
 
-        private static bool made;
         private static CondTrigger sinks, containers;
-        private static readonly MethodInfo Prepare =
-            AccessTools.Method(typeof(DataHandler), "PrepareInflectedString", new[] { typeof(object), typeof(string) });
 
-        internal static bool Ready()
+        /// <summary>Everything on this ship that water can go into: sinks first, then loose containers.</summary>
+        internal static List<CondOwner> Stores(Ship ship)
         {
-            if (DataHandler.dictInteractions == null) return false;
-            if (made && DataHandler.dictInteractions.ContainsKey(All)) return true;
-            JsonInteraction panel;
-            if (!DataHandler.dictInteractions.TryGetValue("GUISensor", out panel) || panel == null) return false;
-            Add(Make(panel, One, "Refill Water", "[us] [is] refilling [them] from the station's water.",
-                "Fills this sink from the station you are docked at. The station charges by the litre."));
-            Add(Make(panel, All, "Refill All Water", "[us] [is] having the ship's water refilled.",
-                "Fills every sink aboard from the station you are docked at, and any flask, pouch or bottle aboard that is empty or holds only water. The station charges by the litre."));
-            made = true;
-            return true;
-        }
-
-        // Walk up to the thing and do something to it, with nothing opened afterwards.
-        private static JsonInteraction Make(JsonInteraction panel, string name, string title, string desc, string tip)
-        {
-            JsonInteraction mine = panel.Clone();
-            mine.strName = name;
-            mine.strTitle = title;
-            mine.strDesc = desc;
-            mine.strTooltip = tip;
-            mine.aInverse = new string[0];
-            mine.CTTestThem = "TIsLootSpawnOK";
-            mine.strDuty = null;
-            return mine;
-        }
-
-        private static void Add(JsonInteraction mine)
-        {
-            DataHandler.dictInteractions[mine.strName] = mine;
-            try
-            {
-                if (Prepare == null) return;
-                if (!string.IsNullOrEmpty(mine.strDesc)) Prepare.Invoke(null, new object[] { mine, mine.strDesc });
-                if (!string.IsNullOrEmpty(mine.strTooltip)) Prepare.Invoke(null, new object[] { mine, mine.strTooltip });
-            }
-            catch (Exception e) { Plugin.Once("Preparing an action's text failed", e); }
-        }
-
-        /// <summary>The station this ship is docked at, if it is at one. A station's own sinks are not yours to fill.</summary>
-        internal static Ship Supplier(Ship ship)
-        {
-            if (ship == null || ship.IsStation(true) || !ship.IsDocked()) return null;
-            IReadOnlyList<Ship> docked = ship.GetAllDockedShips();
-            if (docked == null) return null;
-            for (int i = 0; i < docked.Count; i++)
-                if (docked[i] != null && docked[i].IsStation(true)) return docked[i];
-            return null;
-        }
-
-        private static List<CondOwner> Sinks(Ship ship)
-        {
+            List<CondOwner> found = new List<CondOwner>();
+            if (ship == null) return found;
             if (sinks == null) sinks = new CondTrigger("WbSinks", new[] { "IsSink", "IsInstalled" }, null, null, null);
-            return ship.GetCOs(sinks, false, false, true);
+            foreach (CondOwner s in ship.GetCOs(sinks, false, false, true))
+                if (s != null && s.objContainer != null && WaterOnly(s, false)) found.Add(s);
+            if (!Plugin.Flasks.Value) return found;
+            if (containers == null) containers = new CondTrigger("WbContainers", new[] { "IsContainer" }, null, null, null);
+            foreach (CondOwner c in ship.GetCOs(containers, true, false, true))
+                if (c != null && !c.HasCond("IsSink") && !found.Contains(c) && WaterOnly(c, true)) found.Add(c);
+            return found;
         }
 
-        /// <summary>Puts the actions on the ship's sinks while it is at a station, and takes them off when it leaves.</summary>
-        internal static void Offer()
-        {
-            if (CrewSim.objInstance == null || !Ready()) return;
-            CondOwner crew = CrewSim.GetSelectedCrew();
-            if (crew == null || crew.ship == null) return;
-            bool on = Plugin.Enabled.Value && Supplier(crew.ship) != null;
-            List<CondOwner> list = Sinks(crew.ship);
-            for (int i = 0; i < list.Count; i++)
-            {
-                CondOwner sink = list[i];
-                if (sink == null || sink.aInteractions == null) continue;
-                Set(sink, One, on);
-                Set(sink, All, on);
-            }
-        }
-
-        private static void Set(CondOwner co, string action, bool on)
-        {
-            bool has = co.aInteractions.Contains(action);
-            if (on && !has) co.aInteractions.Add(action);
-            else if (!on && has) co.aInteractions.Remove(action);
-        }
-
-        internal static void Refill(CondOwner crew, CondOwner sink, bool everything)
-        {
-            if (sink == null || sink.ship == null) return;
-            Ship station = Supplier(sink.ship);
-            if (station == null) { Say(crew, "No station to draw water from. Dock first.", "Badish"); return; }
-
-            List<CondOwner> targets = new List<CondOwner>();
-            if (!everything) targets.Add(sink);
-            else
-            {
-                targets.AddRange(Sinks(sink.ship));
-                if (Plugin.Flasks.Value)
-                {
-                    if (containers == null) containers = new CondTrigger("WbContainers", new[] { "IsContainer" }, null, null, null);
-                    foreach (CondOwner c in sink.ship.GetCOs(containers, true, false, true))
-                        if (c != null && !targets.Contains(c) && !c.HasCond("IsSink") && WaterOnly(c)) targets.Add(c);
-                }
-            }
-
-            CondOwner payer = CrewSim.coPlayer ?? crew;
-            double price = Math.Max(0f, Plugin.Price.Value) * LitresPerUnit;
-            double funds = payer != null ? payer.GetCondAmount("StatUSD") : 0.0;
-            int units = 0, filled = 0;
-            bool broke = false;
-            foreach (CondOwner target in targets)
-            {
-                if (target == null || target.objContainer == null) continue;
-                int before = units;
-                for (int guard = 0; guard < 400; guard++)
-                {
-                    if (price > 0.0 && (units + 1) * price > funds + 1e-6) { broke = true; break; }
-                    CondOwner water = DataHandler.GetCondOwner(Unit);
-                    if (water == null) break;
-                    CondOwner left = target.objContainer.AddCO(water);
-                    if (left != null) { left.Destroy(); break; }       // full
-                    units++;
-                }
-                if (units > before) filled++;
-                if (broke) break;
-            }
-
-            double cost = units * price;
-            if (cost > 0.0 && payer != null) payer.AddCondAmount("StatUSD", -cost);
-            string litres = (units * LitresPerUnit).ToString("0.##") + " L";
-            if (units == 0) Say(crew, broke ? "Not enough money for water." : "Nothing needed water.", broke ? "Badish" : "Neutral");
-            else Say(crew, "Took on " + litres + " of water" + (filled > 1 ? " across " + filled + " containers" : "")
-                + (cost > 0.0 ? " for $" + cost.ToString("0.00") : "") + (broke ? ". The money ran out before everything was full." : "."), "Neutral");
-            Plugin.Log.LogInfo("Refilled " + units + " units into " + filled + " containers at " + station.strRegID + ", cost " + cost.ToString("0.00"));
-        }
-
-        /// <summary>A container made for liquids that is empty or has nothing but water in it.</summary>
-        private static bool WaterOnly(CondOwner co)
+        /// <summary>A container that is empty or has nothing but water in it, and (for loose ones) is made for liquids.</summary>
+        private static bool WaterOnly(CondOwner co, bool mustBeLiquidContainer)
         {
             Container box = co.objContainer;
-            if (box == null || box.ctAllowed == null || box.ctAllowed.strName != LiquidOnly) return false;
+            if (box == null || box.gridLayout == null) return false;
+            if (mustBeLiquidContainer && (box.ctAllowed == null || box.ctAllowed.strName != LiquidOnly)) return false;
             foreach (CondOwner inside in box.GetCOs(true))
                 if (inside != null && !inside.HasCond("IsWater")) return false;
             return true;
         }
 
-        private static void Say(CondOwner crew, string text, string colour)
+        private static int Capacity(CondOwner co) { return co.objContainer.gridLayout.gridMaxSpace * UnitsPerSlot; }
+
+        private static int Held(CondOwner co)
         {
-            if (crew != null) crew.LogMessage(text, colour, crew.strID);
+            int units = 0;
+            foreach (CondOwner inside in co.objContainer.GetCOs(true))
+                if (inside != null) units += Math.Max(1, inside.StackCount);
+            return units;
+        }
+
+        /// <summary>Litres aboard and litres the ship could hold.</summary>
+        internal static void Measure(Ship ship, out float aboard, out float room)
+        {
+            int held = 0, cap = 0;
+            foreach (CondOwner s in Stores(ship)) { held += Held(s); cap += Capacity(s); }
+            aboard = held * LitresPerUnit;
+            room = Math.Max(held, cap) * LitresPerUnit;
+        }
+
+        /// <summary>Puts this many litres aboard, fullest-first order not mattering: sinks, then the rest.</summary>
+        internal static float Deliver(Ship ship, float litres)
+        {
+            int want = Mathf.RoundToInt(litres / LitresPerUnit), put = 0;
+            foreach (CondOwner store in Stores(ship))
+            {
+                for (int guard = 0; guard < 400 && put < want; guard++)
+                {
+                    CondOwner water = DataHandler.GetCondOwner(Unit);
+                    if (water == null) return put * LitresPerUnit;
+                    CondOwner left = store.objContainer.AddCO(water);
+                    if (left != null) { left.Destroy(); break; }       // full
+                    put++;
+                }
+                if (put >= want) break;
+            }
+            return put * LitresPerUnit;
         }
     }
 
-    /// <summary>When one of the mod's actions is carried out, do what it stands for.</summary>
-    [HarmonyPatch(typeof(Interaction), "ApplyEffects")]
-    internal static class ActionDone
+    /// <summary>The kiosk's spare line becomes the water line: what is aboard, what would fit, and a slider to buy.</summary>
+    [HarmonyPatch(typeof(GUIStationRefuel), "SetupFields")]
+    internal static class KioskRow
     {
-        private static void Postfix(Interaction __instance, bool isCancelIa)
+        private static readonly FieldInfo Row = AccessTools.Field(typeof(GUIStationRefuel), Water.RowKey);
+        private static readonly MethodInfo Update = AccessTools.Method(typeof(GUIStationRefuel), "UpdateFields");
+
+        private static void Prefix()
         {
             try
             {
-                if (isCancelIa || __instance == null || __instance.strName == null) return;
-                string name = __instance.strName;
-                if (name.Length < 6 || name[3] != 'W' || name[4] != 'b') return;
-                if (name == Water.One) Water.Refill(__instance.objUs, __instance.objThem, false);
-                else if (name == Water.All) Water.Refill(__instance.objUs, __instance.objThem, true);
+                if (!Plugin.Enabled.Value) return;
+                if (GUIStationRefuel.dictPrices != null) GUIStationRefuel.dictPrices[Water.RowKey] = Plugin.Price.Value;
+                if (DataHandler.dictStrings != null) DataHandler.dictStrings[Water.LabelKey] = Water.Label;
             }
-            catch (Exception e) { Plugin.Once("A refill failed", e); }
+            catch (Exception e) { Plugin.Once("Pricing water failed", e); }
+        }
+
+        private static void Postfix(GUIStationRefuel __instance, Ship objShip)
+        {
+            try
+            {
+                if (!Plugin.Enabled.Value || Row == null || objShip == null) return;
+                GUIStationRow row = Row.GetValue(__instance) as GUIStationRow;
+                if (row == null) return;
+                float aboard, room;
+                Water.Measure(objShip, out aboard, out room);
+                Action refresh = Update == null ? (Action)null : () => Update.Invoke(__instance, null);
+                row.Init(Water.Label, Plugin.Price.Value, 5000f, 0f, aboard, room, 0f, refresh);
+                if (refresh != null) refresh();
+            }
+            catch (Exception e) { Plugin.Once("Setting up the water line failed", e); }
+        }
+    }
+
+    /// <summary>
+    /// The kiosk bills and takes payment for the line itself. What it does not do is deliver
+    /// anything, so note what was bought before it runs and put the water aboard after, if it was paid for.
+    /// </summary>
+    [HarmonyPatch(typeof(GUIStationRefuel), "OnSubmit")]
+    internal static class KioskPaid
+    {
+        private static readonly FieldInfo Row = AccessTools.Field(typeof(GUIStationRefuel), Water.RowKey);
+        private static readonly FieldInfo ShipField = AccessTools.Field(typeof(GUIStationRefuel), "ship");
+
+        internal struct Order { public Ship Ship; public float Litres, Cost; public double Funds; public CondOwner Payer; }
+
+        private static void Prefix(GUIStationRefuel __instance, out Order __state)
+        {
+            __state = new Order();
+            try
+            {
+                if (!Plugin.Enabled.Value || Row == null || ShipField == null) return;
+                GUIStationRow row = Row.GetValue(__instance) as GUIStationRow;
+                Ship ship = ShipField.GetValue(__instance) as Ship;
+                if (row == null || ship == null || row.fPurchased <= 0f) return;
+                Interaction current = __instance.COSelf != null ? __instance.COSelf.GetInteractionCurrent() : null;
+                CondOwner payer = current != null ? current.objThem : null;
+                __state = new Order { Ship = ship, Litres = row.fPurchased, Cost = row.fTotal, Payer = payer, Funds = payer != null ? payer.GetCondAmount("StatUSD") : 0.0 };
+            }
+            catch (Exception e) { Plugin.Once("Reading the water order failed", e); }
+        }
+
+        private static readonly MethodInfo Setup = AccessTools.Method(typeof(GUIStationRefuel), "SetupFields");
+
+        private static void Postfix(GUIStationRefuel __instance, Order __state)
+        {
+            try
+            {
+                if (__state.Ship == null || __state.Litres <= 0f) return;
+                // The kiosk refuses the whole bill if it cannot be paid. Paid means money left the account.
+                bool paid = __state.Cost <= 0f || (__state.Payer != null && __state.Payer.GetCondAmount("StatUSD") < __state.Funds - 0.001);
+                if (!paid) return;
+                float put = Water.Deliver(__state.Ship, __state.Litres);
+                Plugin.Log.LogInfo("Delivered " + put.ToString("0.##") + " L of " + __state.Litres.ToString("0.##") + " L bought for " + __state.Ship.strRegID);
+                if (__state.Payer != null)
+                    __state.Payer.LogMessage("Took on " + put.ToString("0.##") + " L of water.", "Neutral", __state.Payer.strID);
+                // The kiosk redrew its figures before the water went aboard; redraw them again.
+                if (Setup != null) Setup.Invoke(__instance, new object[] { __state.Ship });
+            }
+            catch (Exception e) { Plugin.Once("Delivering water failed", e); }
         }
     }
 }
