@@ -1,6 +1,6 @@
 # Waterboy
 
-**Buy water at the station's resupply kiosk.** Version 0.2.0, for game version 1.1.0.4.
+**Buy water at the station's resupply kiosk.** Version 0.3.0, for game version 1.1.0.4.
 
 In the stock game a sink holds 6 L and cannot be refilled; its own description says to throw the unit away and buy another. This mod adds water to the station service screen, the same one you use for O2, N2, fuel and power.
 
@@ -10,7 +10,7 @@ In the stock game a sink holds 6 L and cannot be refilled; its own description s
 
 - **Manual:** copy `Waterboy.dll` into `BepInEx\plugins`. Needs BepInEx 5.
 
-It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Waterboy 0.2.0 loaded."
+It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Waterboy 0.3.0 loaded."
 
 ## Using it
 
@@ -18,7 +18,7 @@ Open the station's resupply kiosk as usual. Under life support there is a **Pota
 
 ## Details
 
-- **Where the line comes from.** The kiosk already has a "blackwater" line that the game never fills in: always zero, but totalled, billed and paid for like the others. Waterboy gives that line a job, so the bill, the funds check and the ledger entry are the game's own.
+- **A line of its own.** The water line is added under nitrogen. It is counted in the life support subtotal and the total, checked against your funds with the rest of the order, and paid as its own entry on the station's bill. The kiosk's unused "blackwater" line (sewage) is left exactly as it is.
 - **Water is the game's own.** A sink is a container of quarter-litre water rations, 24 to a full sink. Delivery adds rations until what you bought is aboard.
 - **Price.** $20 a litre by default, so $120 for an empty sink. For comparison, a new sink with 5.75 L in it lists at $234.
 - **What counts as a water store.** Every installed sink on the ship, plus any flask, pouch or bottle aboard that is empty or holds only water, including ones your crew are carrying. A flask with vodka in it is left alone and not counted.

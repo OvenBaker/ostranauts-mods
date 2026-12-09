@@ -7,7 +7,7 @@ Three BepInEx mods for [Ostranauts](https://store.steampowered.com/app/1022980/O
 | [Signals](Signals/) | 0.7.6 | Tunable O2, N2 and CO2 alarms and a tunable thermostat, on a small control plate beside each panel. Pumps, heaters and coolers choose what they listen for, and alarms, nav and airlocks feed the Signal Box. |
 | [Quartermaster](Quartermaster/) | 0.2.6 | Tell a container what to hold; crew on Haul duty keep it stocked from loose items. Order parts for your builds cut out of a docked wreck. See a container's contents by pointing at it. |
 | [Mess Him Up](MessHimUp/) | 0.1.0, untested | One command hands a fight to your crew member, who attacks on their own until the target is down. Not on the Workshop yet. |
-| [Waterboy](Waterboy/) | 0.2.0, untested | Buy water for sinks, flasks and bottles at the station resupply kiosk. Not on the Workshop yet. |
+| [Waterboy](Waterboy/) | 0.3.0, untested | Buy water for sinks, flasks and bottles at the station resupply kiosk. Not on the Workshop yet. |
 | [Ad Aspera Per Ostra](AdAspera/) | 0.10.0 | Realistic gas, heat and sunlight: room-to-room air flow, compression heating, hull heat loss, sunlight with shadows and eclipses, heaters and coolers that obey physics, equipment that warms its room, antennas that use only the power they need, and batteries that can overheat. |
 
 All are code only: no new items, safe to add to or remove from an existing save.
