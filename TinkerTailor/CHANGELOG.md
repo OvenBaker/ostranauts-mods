@@ -1,5 +1,9 @@
 # Tinker & Tailor: changelog
 
+## 0.4.4
+
+- Fixed a crash while the game was loading.
+
 ## 0.4.3
 
 - A MARK button in the PDA's orders, beside Uninstall, Repair and the rest, opens the marking window.

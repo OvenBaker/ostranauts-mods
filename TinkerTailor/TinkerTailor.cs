@@ -16,7 +16,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.4.3";
+        public const string Version = "0.4.4";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -647,14 +647,15 @@ namespace TinkerTailor
         }
 
         /// <summary>Adds the kit to the game's tables: its definition, its picture, and a place on supply kiosk shelves.</summary>
-        internal static bool Ready()
+        /// <summary>The kit's picture, made the first time the game asks for it (which it does on the main thread).</summary>
+        internal static void Picture(string asked)
         {
-            if (DataHandler.dictCOs == null || DataHandler.dictItemDefs == null || DataHandler.dictImages == null) return false;
-            if (made && DataHandler.dictCOs.ContainsKey(Name) && DataHandler.dictItemDefs.ContainsKey(Name)) return true;
-
+            if (asked != Image || DataHandler.dictImages == null) return;
+            Texture2D had;
+            if (DataHandler.dictImages.TryGetValue(Image, out had) && had != null) return;
             using (Stream s = typeof(Kit).Assembly.GetManifestResourceStream("kit_item.png"))
             {
-                if (s == null) return false;
+                if (s == null) return;
                 byte[] data = new byte[s.Length];
                 s.Read(data, 0, data.Length);
                 Texture2D tex = new Texture2D(2, 2, TextureFormat.ARGB32, false);
@@ -664,6 +665,16 @@ namespace TinkerTailor
                 tex.name = Image;
                 DataHandler.dictImages[Image] = tex;
             }
+        }
+
+        internal static bool Ready()
+        {
+            if (DataHandler.dictCOs == null || DataHandler.dictItemDefs == null || DataHandler.dictImages == null) return false;
+            if (made && DataHandler.dictCOs.ContainsKey(Name) && DataHandler.dictItemDefs.ContainsKey(Name)) return true;
+
+            // Data only here: the game reads its data on a loading thread, and nothing of Unity's
+            // (a texture, say) may be made anywhere but the main thread. The picture is made in
+            // Picture(), when the game first asks for it.
             Action();
             foreach (JsonItemDef def in LitJson.JsonMapper.ToObject<JsonItemDef[]>(ItemJson)) DataHandler.dictItemDefs[def.strName] = def;
             foreach (JsonCondOwner co in LitJson.JsonMapper.ToObject<JsonCondOwner[]>(CoJson)) DataHandler.dictCOs[co.strName] = co;
@@ -767,6 +778,16 @@ namespace TinkerTailor
         {
             try { Kit.Ready(); }
             catch (Exception e) { Plugin.Once("Defining the stencil kit failed", e); }
+        }
+    }
+
+    [HarmonyPatch(typeof(DataHandler), "LoadPNG", new[] { typeof(string), typeof(bool), typeof(bool) })]
+    internal static class KitPicture
+    {
+        private static void Prefix(string strFileName)
+        {
+            try { Kit.Picture(strFileName); }
+            catch (Exception e) { Plugin.Once("Making the stencil kit's picture failed", e); }
         }
     }
 
