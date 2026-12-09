@@ -1,5 +1,9 @@
 # Tinker & Tailor: changelog
 
+## 0.3.2
+
+- Whether a lamp reaches a marking is now decided by the game's own test for what blocks light. Closed doors block it, open doors and windows let it through.
+
 ## 0.3.1
 
 - Luminous paint glows for thirty minutes, not ten. It is fully charged whenever a working lamp can see it and only fades in the dark.

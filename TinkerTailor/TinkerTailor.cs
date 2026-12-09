@@ -16,7 +16,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.3.1";
+        public const string Version = "0.3.2";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -204,7 +204,7 @@ namespace TinkerTailor
             public GameObject Go; public Renderer Rend, FloorRend, Over; public CondOwner Floor; public string Value;
             public int Finish; public float Charge; public Color Shine; public Vector2 At;
         }
-        private static readonly List<Visibility> Lamps = new List<Visibility>();
+        private static readonly List<KeyValuePair<Visibility, CondOwner>> Lamps = new List<KeyValuePair<Visibility, CondOwner>>();
         private static Shader bright;
         private static float shone = -10f;
         private static double shoneAt = -1.0;
@@ -397,27 +397,20 @@ namespace TinkerTailor
                 if (co == null) continue;
                 if (co.mapGUIPropMaps != null && co.mapGUIPropMaps.ContainsKey(MapKey)) Show(co);
                 Item item = co.Item;
-                if (item != null && item.aLights != null && item.aLights.Count > 0) Lamps.AddRange(item.aLights);
+                if (item != null && item.aLights != null)
+                    foreach (Visibility light in item.aLights) if (light != null) Lamps.Add(new KeyValuePair<Visibility, CondOwner>(light, co));
             }
         }
 
-        /// <summary>True if nothing solid stands between the lamp and the marking: a walk along the line, tile by tile, stopping at any wall.</summary>
-        private static bool Sees(Ship ship, Vector2 from, Vector2 to)
+        /// <summary>
+        /// True if the lamp's light gets to the marking, by the game's own test for what blocks
+        /// light: the same shadow boxes its lighting uses. Walls and closed doors stop it; an open
+        /// door or a window does not.
+        /// </summary>
+        private static bool Sees(CondOwner lamp, Vector2 to)
         {
-            if (ship == null) return true;
-            Vector2 d = to - from;
-            int n = Mathf.CeilToInt(d.magnitude * 2f);
-            int tx = Mathf.RoundToInt(to.x), ty = Mathf.RoundToInt(to.y), fx = Mathf.RoundToInt(from.x), fy = Mathf.RoundToInt(from.y), lx = int.MinValue, ly = int.MinValue;
-            for (int i = 1; i < n; i++)
-            {
-                Vector2 p = from + d * (i / (float)n);
-                int x = Mathf.RoundToInt(p.x), y = Mathf.RoundToInt(p.y);
-                if ((x == lx && y == ly) || (x == tx && y == ty) || (x == fx && y == fy)) continue;     // the lamp's own tile may be a wall: it is mounted on one
-                lx = x; ly = y;
-                Tile tile = ship.GetTileAtWorldCoords1(x, y, true);
-                if (tile != null && tile.IsWall && !tile.IsPortal) return false;
-            }
-            return true;
+            try { return lamp == null || Visibility.IsCondOwnerLOSVisibleBlocks(lamp, to, false, true); }
+            catch (Exception e) { Plugin.Once("Checking a lamp's line of sight failed", e); return true; }
         }
 
         /// <summary>
@@ -438,13 +431,13 @@ namespace TinkerTailor
                 bool lamp = false;
                 for (int i = 0; i < Lamps.Count; i++)
                 {
-                    Visibility v = Lamps[i];
-                    if (v == null || !v.gameObject.activeInHierarchy) continue;
+                    Visibility v = Lamps[i].Key;
+                    if (v == null || Lamps[i].Value == null || !v.gameObject.activeInHierarchy) continue;
                     float reach = Mathf.Max(1.5f, v.Radius);
                     Vector3 lp = v.transform.position;
                     Vector2 from = new Vector2(lp.x, lp.y);
                     if ((from - x.At).sqrMagnitude > reach * reach) continue;
-                    if (Sees(x.Floor.ship, from, x.At)) { lamp = true; break; }
+                    if (Sees(Lamps[i].Value, x.At)) { lamp = true; break; }
                 }
                 float a;
                 if (x.Finish == Art.Reflective) a = lamp ? 0.3f : 0f;

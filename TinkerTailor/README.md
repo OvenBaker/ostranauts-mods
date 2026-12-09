@@ -1,6 +1,6 @@
 # Tinker & Tailor
 
-**Markings for your ship.** Version 0.3.1, for game version 1.1.0.4.
+**Markings for your ship.** Version 0.3.2, for game version 1.1.0.4.
 
 This first version is the stencil tool: paint symbols, letters, numbers and your own logo onto your deck. Sewing (repairing bags, and patches on suits) is planned and not in yet.
 
@@ -10,7 +10,7 @@ This first version is the stencil tool: paint symbols, letters, numbers and your
 
 - **Manual:** copy `TinkerTailor.dll` into `BepInEx\plugins`. Needs BepInEx 5.
 
-It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Tinker & Tailor 0.3.1 loaded."
+It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Tinker & Tailor 0.3.2 loaded."
 
 ## Stencils
 
@@ -49,7 +49,7 @@ Esc or Ctrl+G closes the tool.
 | Reflective | Brighter than normal: it shines back at any working lamp that can see it. | Dark. It reflects; it makes no light. |
 | Luminous | A pale wash of its phosphor. | Glows gently, fading over about thirty minutes. |
 
-Luminous paint comes in the two ordinary phosphors, green and yellow-green. It is the poor man's emergency lighting strip: fully charged whenever a working lamp can see it, and glowing for half an hour once none can. A lamp has to be in view; one behind a wall does not count. It is a marking, not a lamp: it shows you where the door is, it does not light the room.
+Luminous paint comes in the two ordinary phosphors, green and yellow-green. It is the poor man's emergency lighting strip: fully charged whenever a working lamp can see it, and glowing for half an hour once none can. A lamp has to be in view, by the same rule the game uses for its own lighting: walls and closed doors block it, open doors and windows do not. It is a marking, not a lamp: it shows you where the door is, it does not light the room.
 
 ### Your own logo
 
