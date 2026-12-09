@@ -1,5 +1,9 @@
 # Tinker & Tailor: changelog
 
+## 0.6.4
+
+- MARK has moved from the PDA's orders to its install menu, after HULL, HVAC and the rest, with an icon in the game's own style. The row is drawn slightly smaller so nine fit.
+
 ## 0.6.3
 
 - Two patches of the same emblem count as the same patch whatever registration is on them.

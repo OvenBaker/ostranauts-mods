@@ -16,7 +16,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.6.3";
+        public const string Version = "0.6.4";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -166,7 +166,7 @@ namespace TinkerTailor
             Array.Sort(names, StringComparer.Ordinal);
             foreach (string res in names)
             {
-                if (!res.EndsWith(".png", StringComparison.OrdinalIgnoreCase) || res.StartsWith("kit_", StringComparison.Ordinal) || res.StartsWith("stitcher_", StringComparison.Ordinal)) continue;
+                if (!res.EndsWith(".png", StringComparison.OrdinalIgnoreCase) || res.StartsWith("kit_", StringComparison.Ordinal) || res.StartsWith("stitcher_", StringComparison.Ordinal) || res.StartsWith("order_", StringComparison.Ordinal)) continue;
                 using (Stream s = asm.GetManifestResourceStream(res))
                 {
                     if (s == null) continue;
@@ -813,10 +813,11 @@ namespace TinkerTailor
         /// <summary>The kit's picture, made the first time the game asks for it (which it does on the main thread).</summary>
         internal static void Picture(string asked)
         {
-            if (asked != Image || DataHandler.dictImages == null) return;
+            string icon = OrdersButton.Icon + ".png";
+            if ((asked != Image && asked != icon) || DataHandler.dictImages == null) return;
             Texture2D had;
-            if (DataHandler.dictImages.TryGetValue(Image, out had) && had != null) return;
-            using (Stream s = typeof(Kit).Assembly.GetManifestResourceStream("kit_item.png"))
+            if (DataHandler.dictImages.TryGetValue(asked, out had) && had != null) return;
+            using (Stream s = typeof(Kit).Assembly.GetManifestResourceStream(asked == icon ? "order_mark.png" : "kit_item.png"))
             {
                 if (s == null) return;
                 byte[] data = new byte[s.Length];
@@ -825,8 +826,8 @@ namespace TinkerTailor
                 tex.LoadImage(data);
                 tex.filterMode = FilterMode.Point;
                 tex.wrapMode = TextureWrapMode.Clamp;
-                tex.name = Image;
-                DataHandler.dictImages[Image] = tex;
+                tex.name = asked;
+                DataHandler.dictImages[asked] = tex;
             }
         }
 
@@ -1429,26 +1430,62 @@ namespace TinkerTailor
         }
     }
 
-    /// <summary>A MARK button beside Uninstall, Repair and the rest in the PDA's orders, which opens the marking window.</summary>
+    /// <summary>
+    /// A MARK choice in the PDA's install menu, after HULL, HVAC and the rest, which opens the
+    /// marking window. The row is laid out for eight, so its cells are drawn a little smaller
+    /// while there are nine, and put back for the orders menu.
+    /// </summary>
     [HarmonyPatch(typeof(GUIPDA), "ShowJobPaintUI")]
     internal static class OrdersButton
     {
+        internal const string Icon = "TtOrderMark";
+        private static bool measured, told;
+        private static Vector2 cell, gap;
+        private static int columns;
+
         private static void Postfix(GUIPDA __instance, string btn)
         {
             try
             {
-                if (btn != "actions" || !Plugin.Enabled.Value || !Kit.Ready()) return;
                 Traverse pda = Traverse.Create(__instance);
-                Ostranauts.UI.PDA.GUIJobItem prefab = pda.Field("prefabGUIJobItem").GetValue<Ostranauts.UI.PDA.GUIJobItem>();
                 GameObject row = pda.Field("goJobTypes").GetValue<GameObject>();
-                if (prefab == null || row == null) return;
-                UnityEngine.Object.Instantiate(prefab, row.transform).SetData("MARK", Kit.Name, delegate
+                if (row == null) return;
+                UnityEngine.UI.GridLayoutGroup grid = row.GetComponent<UnityEngine.UI.GridLayoutGroup>();
+                if (grid != null && !measured) { measured = true; cell = grid.cellSize; gap = grid.spacing; columns = grid.constraintCount; }
+                if (grid != null) { grid.cellSize = cell; grid.spacing = gap; grid.constraintCount = columns; }      // as the game had it
+                if (btn == "actions" || !Plugin.Enabled.Value || !Kit.Ready()) return;
+
+                Ostranauts.UI.PDA.GUIJobItem prefab = pda.Field("prefabGUIJobItem").GetValue<Ostranauts.UI.PDA.GUIJobItem>();
+                if (prefab == null) return;
+                UnityEngine.Object.Instantiate(prefab, row.transform).SetData("MARK", Icon, delegate
                 {
                     try { CrewSim.objInstance.FinishPaintingJob(); Tool.Show(); }
-                    catch (Exception e) { Plugin.Once("Opening the marking window from the orders failed", e); }
+                    catch (Exception e) { Plugin.Once("Opening the marking window from the install menu failed", e); }
                 });
+
+                int n = row.transform.childCount;
+                if (grid != null)
+                {
+                    float room = ((RectTransform)row.transform).rect.width - grid.padding.left - grid.padding.right;
+                    float need = n * cell.x + (n - 1) * gap.x;
+                    if (room > 1f && need > room)
+                    {
+                        float k = room / need;
+                        grid.cellSize = cell * k;
+                        grid.spacing = gap * k;
+                    }
+                    if (grid.constraint == UnityEngine.UI.GridLayoutGroup.Constraint.FixedColumnCount && columns < n) grid.constraintCount = n;
+                }
+                if (!told)
+                {
+                    told = true;
+                    string parts = "";
+                    foreach (Component c in row.GetComponents<Component>()) parts += (c != null ? c.GetType().Name : "null") + " ";
+                    Plugin.Log.LogInfo("Install menu row: " + n + " choices, " + ((RectTransform)row.transform).rect.width.ToString("0") + " wide, laid out by " + parts
+                        + (grid != null ? "cell " + cell + " gap " + gap + " constraint " + grid.constraint + " " + columns : "(no grid)"));
+                }
             }
-            catch (Exception e) { Plugin.Once("Adding the MARK order button failed", e); }
+            catch (Exception e) { Plugin.Once("Adding MARK to the install menu failed", e); }
         }
     }
 
