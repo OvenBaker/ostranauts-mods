@@ -1,6 +1,6 @@
 # Tinker & Tailor
 
-**Markings for your ship and patches for your crew.** Version 0.7.0, for game version 1.1.0.4.
+**Markings for your ship and patches for your crew.** Version 0.7.1, for game version 1.1.0.4.
 
 Two tools. The stencil kit paints symbols, typed lettering and your own logo onto your deck. The portable stitcher sews your ship's patch onto shirts and coveralls, mends cloth and bags, and speeds up jobs that use cloth.
 
@@ -77,15 +77,9 @@ Each ship you own has one emblem. It is the same thing wherever it appears: pain
 - **Registration:** optional, on a second line. It is ignored when patches are compared, so ships with the same emblem and different registrations still match.
 - Border and lettering share one colour; the insert has its own.
 
-Three buttons:
+**Paint on deck** picks the emblem for painting, two tiles square, as shown. **Save as emblem** makes it the ship's emblem: what a stitcher sews on as its patch. **Use logo** makes a picked imported logo the ship's emblem instead.
 
-| Button | What it does |
-|---|---|
-| **Paint badge** | Picks the emblem for painting, two tiles square, as shown. |
-| **Paint roundel** | Picks the deck version, six tiles across: a double ring with the ship's whole name round the top of the rim, the registration round the bottom, and the insert large in the middle. Names over 24 characters go on as initials. |
-| **Save as emblem** | Makes it the ship's emblem: what a stitcher sews on as its patch. |
-
-The roundel exists because lettering round a rim only reads at that size; a patch is far too small for it, which is why patches carry initials. An emblem is saved with the game as part of whatever carries it; there is no file. **Use logo** makes a picked imported logo the ship's emblem instead.
+An emblem is saved with the game as part of whatever carries it; there is no file.
 
 ### Importing your own art
 
