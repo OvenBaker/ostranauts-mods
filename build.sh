@@ -16,7 +16,7 @@ for r in mscorlib System System.Core netstandard UnityEngine UnityEngine.CoreMod
   refs+=("-r:$M/$r.dll")
 done
 mkdir -p out
-for mod in Signals AdAspera Quartermaster MessHimUp; do
+for mod in Signals AdAspera Quartermaster MessHimUp Waterboy; do
   dotnet "$CSC" -nologo -nostdlib -noconfig -target:library -optimize+ -langversion:7.3 \
     -out:"out/$mod.dll" "${refs[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" "$mod/$mod.cs"
   echo "built out/$mod.dll"
