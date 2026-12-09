@@ -1,5 +1,9 @@
 # Quartermaster changelog
 
+## 0.2.9
+
+- Fuller haul trips measure by walking distance from the first item, through doors and round walls, not in a straight line. An item on the far side of a wall is no longer "near".
+
 ## 0.2.8
 
 - **Fuller haul trips.** The game's own hauling only gathered more items from the same room and within eight tiles of the first. It now keeps adding the nearest haul jobs, out to `Reach` and in any room, until the hauler's hands, pockets and dolly are full or the zone is. Setting: `FullLoads` under Trips.

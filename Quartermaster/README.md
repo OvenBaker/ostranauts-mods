@@ -2,7 +2,7 @@
 
 A BepInEx mod for Ostranauts. Tell a container what to hold, and your crew keep it stocked.
 
-Version 0.2.8, for game version 1.1.0.4.
+Version 0.2.9, for game version 1.1.0.4.
 
 > **Early version.** Keep Stocked and restocking have been played. Salvage Parts, the contents list and Put Away by crew you have not selected are new and have had little play. Reports welcome.
 
@@ -54,7 +54,7 @@ With Quartermaster, each duty's jobs are offered in walking order from where the
 
 ## Fuller haul trips
 
-The game's own hauling to stockpile zones adds more items to a trip only from the same room as the first item and within eight tiles of it. Quartermaster keeps going: after the game has picked its batch, the nearest other haul jobs are added, out to `Reach` (15 tiles) and in any room, for as long as the hauler can carry them and the zone has space for them. Hands, pockets and a dolly all count, by the game's own test of what a crew member can take.
+The game's own hauling to stockpile zones adds more items to a trip only from the same room as the first item and within eight tiles of it. Quartermaster keeps going: after the game has picked its batch, the nearest other haul jobs are added, out to `Reach` (15 tiles of walking from the first item, through doors and round walls) and in any room, for as long as the hauler can carry them and the zone has space for them. Hands, pockets and a dolly all count, by the game's own test of what a crew member can take.
 
 Large parts such as hull plates still fill a pair of hands quickly. A dolly is what makes the difference there. Turn this off with `FullLoads` under Trips.
 

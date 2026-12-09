@@ -25,7 +25,7 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.2.8";
+        public const string Version = "0.2.9";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
@@ -998,8 +998,15 @@ namespace Quartermaster
                     if (got.Item2 != null) { if (!byZone.ContainsKey(got.Item2)) byZone[got.Item2] = new List<CondOwner>(); byZone[got.Item2].Add(item); }
                 }
 
+                // Walking distance from the first item, not a ruler through the walls: one flood outward
+                // over tiles that can be crossed, doors included. A few thousand tiles, once per trip.
                 Vector2 from = primaryHaulingTarget.tf.position;
-                float reach = Plugin.Reach.Value * Plugin.Reach.Value;
+                Ship home = primaryHaulingTarget.ship ?? coHauler.ship;
+                if (home == null) return;
+                System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+                Dictionary<long, int> steps = Salvage.Walk(home, new List<Vector2> { from });
+                clock.Stop();
+                float reach = Plugin.Reach.Value;
                 List<KeyValuePair<float, Task2>> near = new List<KeyValuePair<float, Task2>>();
                 foreach (Task2 t in hauls)
                 {
@@ -1007,7 +1014,7 @@ namespace Quartermaster
                     if (Reserved != null && (bool)Reserved.Invoke(__instance, new object[] { t, null })) continue;
                     CondOwner item;
                     if (!DataHandler.mapCOs.TryGetValue(t.strTargetCOID, out item) || item == null || item.tf == null || item.ship == null) continue;
-                    float d = ((Vector2)item.tf.position - from).sqrMagnitude;
+                    float d = Salvage.Steps(steps, item.tf.position);       // float.MaxValue if there is no way to it
                     if (d <= reach) near.Add(new KeyValuePair<float, Task2>(d, t));
                 }
                 near.Sort((a, b) => a.Key.CompareTo(b.Key));
@@ -1030,7 +1037,8 @@ namespace Quartermaster
                     __result.Add(new System.Tuple<Task2, JsonZone>(n.Value, zone));
                     added++;
                 }
-                if (added > 0) Plugin.Log.LogInfo("Haul trip widened by " + added + " item(s), " + load.Count + " in all.");
+                if (added > 0) Plugin.Log.LogInfo("Haul trip widened by " + added + " item(s), " + load.Count + " in all. Flood: " + steps.Count + " tiles in "
+                    + clock.Elapsed.TotalMilliseconds.ToString("0.0") + " ms.");
             }
             catch (Exception e) { Plugin.Once("Filling out a haul trip failed", e); }
         }
