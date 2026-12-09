@@ -25,7 +25,7 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.2.6";
+        public const string Version = "0.2.7";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
@@ -35,6 +35,7 @@ namespace Quartermaster
         internal static ConfigEntry<bool> PeekEnabled, PeekNested;
         internal static ConfigEntry<int> PeekReach, PeekLines;
         internal static ConfigEntry<float> SalvageNear;
+        internal static ConfigEntry<bool> NearestFirst;
 
         private void Awake()
         {
@@ -62,6 +63,8 @@ namespace Quartermaster
             PeekNested = Config.Bind("Contents", "Nested", true,
                 "Also list what is inside a bag, box or toolkit that is in the container, one level down.");
 
+            NearestFirst = Config.Bind("Jobs", "NearestFirst", true,
+                "Within each duty, crew take the job that is the shortest walk away. Off: the game's own order, which is the order the jobs were created in.");
             SalvageNear = Config.Bind("Salvage", "Near", 0.3f,
                 new ConfigDescription("How much Salvage Parts favours parts close to your builds over sounder ones further off: the share of condition a part at the far end of the wreck has to make up to be picked ahead of one right beside the builds. 0 = soundest first, wherever it is. 1 = nearest first.", new AcceptableValueRange<float>(0f, 1f)));
 
@@ -946,6 +949,54 @@ namespace Quartermaster
     }
 
     /// <summary>
+    /// The game hands a crew member the first job on a duty's list that they can do, and the list
+    /// is in the order the jobs were made. With jobs spread over a ship, that is a walk from one
+    /// end to the other and back for each. Put the list in walking order from where they stand:
+    /// jobs given to them by name first, as the game has it, then nearest first.
+    /// </summary>
+    [HarmonyPatch(typeof(WorkManager), "CollectTasks")]
+    internal static class NearestFirst
+    {
+        private sealed class Flood { public float At; public Vector3 From; public Dictionary<long, int> Steps; }
+        private static readonly Dictionary<string, Flood> Floods = new Dictionary<string, Flood>();
+        private const float Unreached = 100000f;
+
+        private static void Postfix(CondOwner co, List<Task2> __result)
+        {
+            try
+            {
+                if (!Plugin.NearestFirst.Value || __result == null || __result.Count < 2 || co == null || co.ship == null || co.tf == null) return;
+                Vector3 here = co.tf.position;
+                Flood flood;
+                if (!Floods.TryGetValue(co.strID, out flood) || Time.unscaledTime - flood.At > 2f || (flood.From - here).sqrMagnitude > 4f)
+                {
+                    if (Floods.Count > 64) Floods.Clear();
+                    flood = new Flood { At = Time.unscaledTime, From = here, Steps = Salvage.Walk(co.ship, new List<Vector2> { new Vector2(here.x, here.y) }) };
+                    Floods[co.strID] = flood;
+                }
+                int n = __result.Count;
+                float[] far = new float[n];
+                int[] order = new int[n];
+                Task2[] tasks = __result.ToArray();
+                for (int i = 0; i < n; i++)
+                {
+                    order[i] = i;
+                    Task2 t = tasks[i];
+                    if (t == null) { far[i] = float.MaxValue; continue; }
+                    if (t.GetOwnership(co.strID) == Task2.Allowed.Owned) { far[i] = -1f; continue; }
+                    CondOwner target;
+                    if (t.strTargetCOID == null || !DataHandler.mapCOs.TryGetValue(t.strTargetCOID, out target) || target == null || target.tf == null) { far[i] = float.MaxValue; continue; }
+                    float steps = Salvage.Steps(flood.Steps, target.tf.position);
+                    far[i] = steps < float.MaxValue ? steps : Unreached + (target.tf.position - here).magnitude;   // outside, or behind a wall: after everything walkable
+                }
+                Array.Sort(order, (a, b) => { int c = far[a].CompareTo(far[b]); return c != 0 ? c : a.CompareTo(b); });
+                for (int i = 0; i < n; i++) __result[i] = tasks[order[i]];
+            }
+            catch (Exception e) { Plugin.Once("Putting jobs in walking order failed", e); }
+        }
+    }
+
+    /// <summary>
     /// Stock fault. The "bring a part to this build" action is made on the spot, one per kind of
     /// part, when a build is ordered, and is not kept. After a load the delivery jobs are still
     /// there but name actions that no longer exist; a crew member who takes one gets nothing to
@@ -1469,7 +1520,7 @@ namespace Quartermaster
         /// ship and the ones docked to it: a flood outward from the build spots over tiles that
         /// can be crossed, doors included.
         /// </summary>
-        private static Dictionary<long, int> Walk(Ship home, List<Vector2> from)
+        internal static Dictionary<long, int> Walk(Ship home, List<Vector2> from)
         {
             Dictionary<long, int> steps = new Dictionary<long, int>();
             Queue<long> next = new Queue<long>();
@@ -1502,7 +1553,7 @@ namespace Quartermaster
         private static int reached;
 
         /// <summary>Steps to a part: to its own tile, or to stand beside it. float.MaxValue if no way was found.</summary>
-        private static float Steps(Dictionary<long, int> steps, Vector3 at)
+        internal static float Steps(Dictionary<long, int> steps, Vector3 at)
         {
             int x = Mathf.RoundToInt(at.x), y = Mathf.RoundToInt(at.y), best = int.MaxValue, d;
             if (steps.TryGetValue(Key(x, y), out d)) best = d;

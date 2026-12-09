@@ -1,5 +1,9 @@
 # Quartermaster changelog
 
+## 0.2.7
+
+- **Crew take the nearest job.** The game gives a crew member the first job on a duty's list they can do, in the order the jobs were made, so with work spread over a ship they walk end to end between single jobs. Within each duty, jobs are now offered in walking order from where the crew member stands. Duty priorities still decide which kind of work comes first, and jobs you give someone by name still come before the rest. Setting: `NearestFirst` under Jobs.
+
 ## 0.2.6
 
 - **Fixed a stock fault: crew stop hauling after a load.** Deliveries of parts to builds ordered before the save lost their action when the game was loaded. Anyone who took one stood idle and never got to the hauling below it. The missing action is now put back when it is needed.

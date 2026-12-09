@@ -2,7 +2,7 @@
 
 A BepInEx mod for Ostranauts. Tell a container what to hold, and your crew keep it stocked.
 
-Version 0.2.6, for game version 1.1.0.4.
+Version 0.2.7, for game version 1.1.0.4.
 
 > **Early version.** Keep Stocked and restocking have been played. Salvage Parts, the contents list and Put Away by crew you have not selected are new and have had little play. Reports welcome.
 
@@ -41,6 +41,20 @@ Quartermaster clears that mark on everything inside containers standing on your 
 - Items in a trade zone or a forbidden zone.
 - Items that already have a job on them, including a Haul job you painted.
 - Items inside any container, and anything carried or installed.
+
+## Nearest job first
+
+The game gives a crew member the first job on a duty's list that they can do, and the list is in the order the jobs were made. With work spread over a ship, they walk from one end to the other between single jobs.
+
+With Quartermaster, each duty's jobs are offered in walking order from where the crew member stands: through doors, round walls, across to a docked ship. Three things are unchanged:
+
+- **Duty priorities** still decide which kind of work comes first.
+- **Jobs you give someone by name** still come before everything else.
+- **Jobs they cannot walk to** (outside the hull, say) come after everything they can.
+
+Hauling still goes an armful at a time. The game only gathers extra items into one trip when they are in the same room, within eight tiles of the first, and fit in the hauler's hands and pockets; hull plates and other large parts mostly do not.
+
+Turn it off with `NearestFirst` under Jobs.
 
 ## Settings
 
