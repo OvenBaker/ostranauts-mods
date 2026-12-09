@@ -1,5 +1,9 @@
 # Quartermaster changelog
 
+## 0.2.10
+
+- **How far a hauler looks for more now depends on how far he has to carry it:** 40% of the walk from the first item to its destination, never less than 3 tiles or more than 60. Long carries get a thorough gather; short ones stay as quick trips. This replaces the fixed `Reach` setting with `GatherShare`, `GatherLeast` and `GatherMost`.
+
 ## 0.2.9
 
 - Fuller haul trips measure by walking distance from the first item, through doors and round walls, not in a straight line. An item on the far side of a wall is no longer "near". The same goes for combined restocking trips to kept-stocked containers.

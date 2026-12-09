@@ -25,13 +25,13 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.2.9";
+        public const string Version = "0.2.10";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
         internal static ConfigEntry<float> Interval;
         internal static ConfigEntry<int> MostJobs, Load;
-        internal static ConfigEntry<float> Reach;
+        internal static ConfigEntry<float> GatherShare, GatherLeast, GatherMost;
         internal static ConfigEntry<bool> PeekEnabled, PeekNested;
         internal static ConfigEntry<int> PeekReach, PeekLines;
         internal static ConfigEntry<float> SalvageNear;
@@ -51,8 +51,12 @@ namespace Quartermaster
 
             Load = Config.Bind("Trips", "Load", 8,
                 new ConfigDescription("The most items or stacks a crew member collects in one trip, if they can carry them. 1 = one trip per item.", new AcceptableValueRange<int>(1, 30)));
-            Reach = Config.Bind("Trips", "Reach", 15f,
-                new ConfigDescription("How far from the first item, in tiles, a crew member looks for more to collect on the same trip.", new AcceptableValueRange<float>(1f, 100f)));
+            GatherShare = Config.Bind("Trips", "GatherShare", 0.4f,
+                new ConfigDescription("How far from the first item a crew member looks for more to collect, as a share of the walk from that item to where it is going. A 100-tile carry searches 40 tiles round; a 12-tile carry, 5.", new AcceptableValueRange<float>(0f, 2f)));
+            GatherLeast = Config.Bind("Trips", "GatherLeast", 3f,
+                new ConfigDescription("The search never shrinks below this many tiles of walking, however short the carry.", new AcceptableValueRange<float>(0f, 100f)));
+            GatherMost = Config.Bind("Trips", "GatherMost", 60f,
+                new ConfigDescription("The search never grows beyond this many tiles of walking, however long the carry.", new AcceptableValueRange<float>(1f, 500f)));
 
             PeekEnabled = Config.Bind("Contents", "Enabled", true,
                 "Point at a container to see what is in it, listed under its name beside the cursor. Only containers your selected crew member has a line of sight to.");
@@ -64,7 +68,7 @@ namespace Quartermaster
                 "Also list what is inside a bag, box or toolkit that is in the container, one level down.");
 
             FullLoads = Config.Bind("Trips", "FullLoads", true,
-                "On the game's own hauling to stockpile zones, keep adding nearby items to a trip until hands, pockets and any dolly are full, looking as far as Reach and into other rooms. Off: the game's limit of the same room and eight tiles.");
+                "On the game's own hauling to stockpile zones, keep adding nearby items to a trip until hands, pockets and any dolly are full, looking further the longer the carry is, and into other rooms. Off: the game's limit of the same room and eight tiles.");
             NearestFirst = Config.Bind("Jobs", "NearestFirst", true,
                 "Within each duty, crew take the job that is the shortest walk away. Off: the game's own order, which is the order the jobs were created in.");
             SalvageNear = Config.Bind("Salvage", "Near", 0.3f,
@@ -849,7 +853,8 @@ namespace Quartermaster
             if (home == null) return;
             Dictionary<long, int> steps = Salvage.Walk(home, new List<Vector2> { new Vector2(from.x, from.y) });
             Dictionary<Task2, float> walk = new Dictionary<Task2, float>();
-            float reach = Plugin.Reach.Value;
+            CondOwner bound = Dest(item);
+            float reach = Salvage.Gather(steps, from, bound != null && bound.tf != null ? (Vector3?)bound.tf.position : null);
             Near.Clear();
             foreach (Task2 task in haul)
             {
@@ -961,7 +966,7 @@ namespace Quartermaster
     /// The game's own hauling adds more items to a trip only from the same room as the first and
     /// within eight tiles of it. A hauler with a dolly, or a wreck with parts in every
     /// compartment, makes many trips with room to spare. After the game has chosen its batch,
-    /// keep adding the nearest other haul jobs, out to Reach and in any room, for as long as the
+    /// keep adding the nearest other haul jobs, further out the longer the carry is, for as long as the
     /// hauler can carry them and the zone can take them.
     /// </summary>
     [HarmonyPatch(typeof(WorkManager), "CollectBatchHaulTasks")]
@@ -1013,7 +1018,8 @@ namespace Quartermaster
                 System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
                 Dictionary<long, int> steps = Salvage.Walk(home, new List<Vector2> { from });
                 clock.Stop();
-                float reach = Plugin.Reach.Value;
+                Tile drop = first != null ? dest.GetHaulDestTile(first, primaryHaulingTarget) : null;
+                float reach = Salvage.Gather(steps, primaryHaulingTarget.tf.position, drop != null && drop.tf != null ? (Vector3?)drop.tf.position : null);
                 List<KeyValuePair<float, Task2>> near = new List<KeyValuePair<float, Task2>>();
                 foreach (Task2 t in hauls)
                 {
@@ -1045,7 +1051,7 @@ namespace Quartermaster
                     added++;
                 }
                 if (added > 0) Plugin.Log.LogInfo("Haul trip widened by " + added + " item(s), " + load.Count + " in all. Flood: " + steps.Count + " tiles in "
-                    + clock.Elapsed.TotalMilliseconds.ToString("0.0") + " ms.");
+                    + clock.Elapsed.TotalMilliseconds.ToString("0.0") + " ms. Searched " + reach.ToString("0") + " tiles round.");
             }
             catch (Exception e) { Plugin.Once("Filling out a haul trip failed", e); }
         }
@@ -1662,6 +1668,21 @@ namespace Quartermaster
         }
 
         private static int reached;
+
+        /// <summary>
+        /// How far round the first item to look for more, in tiles of walking: a share of the carry
+        /// from that item to where it is going. A long carry earns a thorough gather; a short one
+        /// is quicker done as more trips. Where the carry cannot be walked on this map (or is not
+        /// known), the straight-line distance stands in.
+        /// </summary>
+        internal static float Gather(Dictionary<long, int> steps, Vector3 from, Vector3? to)
+        {
+            float least = Plugin.GatherLeast.Value, most = Math.Max(least, Plugin.GatherMost.Value);
+            if (to == null) return least;
+            float carry = Steps(steps, to.Value);
+            if (carry == float.MaxValue) carry = (to.Value - from).magnitude;
+            return Mathf.Clamp(carry * Plugin.GatherShare.Value, least, most);
+        }
 
         /// <summary>Steps to a part: to its own tile, or to stand beside it. float.MaxValue if no way was found.</summary>
         internal static float Steps(Dictionary<long, int> steps, Vector3 at)

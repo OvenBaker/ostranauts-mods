@@ -2,7 +2,7 @@
 
 A BepInEx mod for Ostranauts. Tell a container what to hold, and your crew keep it stocked.
 
-Version 0.2.9, for game version 1.1.0.4.
+Version 0.2.10, for game version 1.1.0.4.
 
 > **Early version.** Keep Stocked and restocking have been played. Salvage Parts, the contents list and Put Away by crew you have not selected are new and have had little play. Reports welcome.
 
@@ -54,7 +54,9 @@ With Quartermaster, each duty's jobs are offered in walking order from where the
 
 ## Fuller haul trips
 
-The game's own hauling to stockpile zones adds more items to a trip only from the same room as the first item and within eight tiles of it. Quartermaster keeps going: after the game has picked its batch, the nearest other haul jobs are added, out to `Reach` (15 tiles of walking from the first item, through doors and round walls) and in any room, for as long as the hauler can carry them and the zone has space for them. Hands, pockets and a dolly all count, by the game's own test of what a crew member can take.
+The game's own hauling to stockpile zones adds more items to a trip only from the same room as the first item and within eight tiles of it. Quartermaster keeps going: after the game has picked its batch, the nearest other haul jobs are added, within a search distance walked from the first item (through doors and round walls, in any room), for as long as the hauler can carry them and the zone has space for them. Hands, pockets and a dolly all count, by the game's own test of what a crew member can take.
+
+**The search scales with the carry.** How far he looks is 40% of the walk from the first item to its destination: a 100-tile carry is worth a thorough gather within 40 tiles, while a 12-tile carry searches 5 and is quicker done as more trips. Restocking trips to kept-stocked containers work the same way.
 
 Large parts such as hull plates still fill a pair of hands quickly. A dolly is what makes the difference there. Turn this off with `FullLoads` under Trips.
 
@@ -71,7 +73,9 @@ Turn it off with `NearestFirst` under Jobs.
 | `Interval` | 5 | Seconds between looks for loose items. |
 | `MostJobs` | 12 | The most restocking jobs waiting at once. |
 | `Load` | 8 | The most items or stacks collected in one trip. 1 = one trip per item. |
-| `Reach` | 15 | How far from the first item, in tiles, a crew member looks for more to collect. |
+| `GatherShare` | 0.4 | How far round the first item to look for more, as a share of the walk from that item to where it is going. |
+| `GatherLeast` | 3 | The search never shrinks below this many tiles. |
+| `GatherMost` | 60 | The search never grows beyond this many tiles. |
 
 ## Known limits
 
