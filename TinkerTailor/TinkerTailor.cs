@@ -16,7 +16,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.6.1";
+        public const string Version = "0.6.2";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -1652,10 +1652,11 @@ namespace TinkerTailor
             GUI.SetNextControlName(Field);
             string typed = GUILayout.TextField(text, Art.Longest);
             if (typed != text) { text = Art.Clean(typed); writing = true; erase = false; }
-            bool now = GUI.GetNameOfFocusedControl() == Field;
-            if (unfocus && Event.current.type == EventType.Repaint) { unfocus = false; if (now) { GUI.FocusControl(null); now = false; } }
+            string focus = GUI.GetNameOfFocusedControl();
+            bool now = focus == Field, any = now || focus == EmField;
+            if (unfocus && Event.current.type == EventType.Repaint) { unfocus = false; if (any) { GUI.FocusControl(null); now = any = false; } }
             if (now) { writing = true; erase = false; }
-            if (now != typing) { CrewSim.Typing = now; typing = now; }
+            if (any != typing) { CrewSim.Typing = any; typing = any; }
             GUILayout.EndHorizontal();
 
             GUILayout.BeginHorizontal();
@@ -1684,6 +1685,8 @@ namespace TinkerTailor
         private static string emInsert = "s:star";
         private static Color emEdge = Art.Colours[0], emInner = Art.Colours[1];
         private static readonly string[] TextModes = { "No name", "Name", "Initials" };
+        private const string EmField = "TtEmblemText";
+        private static string emTyped, emShip;       // lettering typed over what the ship's name gives; null = as derived
 
         /// <summary>
         /// The emblem maker: a border, a built-in symbol inside it, the ship's name and, if wanted,
@@ -1694,7 +1697,9 @@ namespace TinkerTailor
             CondOwner crew = CrewSim.GetSelectedCrew();
             string reg = Sew.For(crew);
             if (reg == null) return;
-            string name = emText == 0 ? "" : Art.Short(Sew.ShipName(reg), emText == 2);
+            if (emShip != reg) { emShip = reg; emTyped = null; }         // another ship: back to its own name
+            string derived = emText == 0 ? "" : Art.Short(Sew.ShipName(reg), emText == 2);
+            string name = emTyped ?? derived;
             string id = Art.Emblem(emBorder, emInsert, name, emDesig ? reg : "", emEdge, emInner);
             Art.Symbol made = Art.Get(id);
             GUILayout.Label("<b>Emblem for " + Sew.ShipName(reg) + "</b>", note);
@@ -1703,8 +1708,18 @@ namespace TinkerTailor
             GUILayout.BeginVertical();
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("Border: " + Art.Borders[emBorder])) emBorder = (emBorder + 1) % Art.Borders.Length;
-            if (GUILayout.Button(TextModes[emText])) emText = (emText + 1) % TextModes.Length;
+            if (GUILayout.Button(TextModes[emText])) { emText = (emText + 1) % TextModes.Length; emTyped = null; }
             if (GUILayout.Button(emDesig ? "Registration: on" : "Registration: off")) emDesig = !emDesig;
+            GUILayout.EndHorizontal();
+            // The lettering comes from the ship's name, and can be typed over. Seven characters at most.
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Lettering", note, GUILayout.Width(66f));
+            GUI.SetNextControlName(EmField);
+            string typed = GUILayout.TextField(name, 7);
+            if (typed != name) { emTyped = Art.Clean(typed); if (emTyped.Length > 7) emTyped = emTyped.Substring(0, 7); }
+            GUI.enabled = emTyped != null;
+            if (GUILayout.Button("From name", GUILayout.Width(84f))) emTyped = null;
+            GUI.enabled = true;
             GUILayout.EndHorizontal();
             GUILayout.BeginHorizontal();
             bool plain = !writing && now != null && now.Id.StartsWith("s:", StringComparison.Ordinal);

@@ -1,8 +1,8 @@
 # Tinker & Tailor: changelog
 
-## 0.6.1
+## 0.6.2
 
-- The emblem maker starts on the ship's initials, since few ship names are short enough to go on whole.
+- The emblem's lettering starts as the ship's initials, taken from its name, and can be typed over. "From name" puts it back.
 
 ## 0.6.0
 

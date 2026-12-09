@@ -1,6 +1,6 @@
 # Tinker & Tailor
 
-**Markings for your ship and patches for your crew.** Version 0.6.1, for game version 1.1.0.4.
+**Markings for your ship and patches for your crew.** Version 0.6.2, for game version 1.1.0.4.
 
 Two tools. The stencil kit paints symbols, typed lettering and your own logo onto your deck. The portable stitcher sews your ship's patch onto shirts and coveralls, mends cloth and bags, and speeds up jobs that use cloth.
 
@@ -73,7 +73,7 @@ Made in the marking window, aboard a ship you own. An emblem is two tiles square
 
 - **Border:** none, square, rounded, octagon, circle or diamond.
 - **Insert:** any built-in symbol, or none.
-- **Lettering:** the ship's initials (the default), its whole name if that is seven characters or fewer, or none. It always comes from the ship's own name; you do not type it.
+- **Lettering:** starts as the ship's initials, taken from its name (or its whole name if that is seven characters or fewer, or none). Type over it if you want something else, up to seven characters; **From name** puts it back.
 - **Registration:** optional, on a second line.
 - Border and lettering share one colour; the insert has its own.
 
