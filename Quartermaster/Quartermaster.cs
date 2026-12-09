@@ -25,7 +25,7 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.2.10";
+        public const string Version = "0.3.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
@@ -35,7 +35,8 @@ namespace Quartermaster
         internal static ConfigEntry<bool> PeekEnabled, PeekNested;
         internal static ConfigEntry<int> PeekReach, PeekLines;
         internal static ConfigEntry<float> SalvageNear;
-        internal static ConfigEntry<bool> NearestFirst, FullLoads;
+        internal static ConfigEntry<bool> NearestFirst, FullLoads, SearchDocked;
+        internal static ConfigEntry<KeyboardShortcut> SearchKey;
 
         private void Awake()
         {
@@ -69,6 +70,10 @@ namespace Quartermaster
 
             FullLoads = Config.Bind("Trips", "FullLoads", true,
                 "On the game's own hauling to stockpile zones, keep adding nearby items to a trip until hands, pockets and any dolly are full, looking further the longer the carry is, and into other rooms. Off: the game's limit of the same room and eight tiles.");
+            SearchKey = Config.Bind("Search", "Key", new KeyboardShortcut(KeyCode.F, KeyCode.LeftControl),
+                "Opens and closes the item search box.");
+            SearchDocked = Config.Bind("Search", "Docked", false,
+                "The search box starts with docked ships included. It can be switched in the box either way.");
             NearestFirst = Config.Bind("Jobs", "NearestFirst", true,
                 "Within each duty, crew take the job that is the shortest walk away. Off: the game's own order, which is the order the jobs were created in.");
             SalvageNear = Config.Bind("Salvage", "Near", 0.3f,
@@ -93,8 +98,16 @@ namespace Quartermaster
 
         private float looked = -100f;
 
+        private void OnGUI()
+        {
+            try { Search.Draw(); }
+            catch (Exception e) { Once("Drawing the search box failed", e); }
+        }
+
         private void Update()
         {
+            try { if (SearchKey.Value.IsDown()) Search.Toggle(); }
+            catch (Exception e) { Once("Reading the search key failed", e); }
             if (!Jobs.Hurry() && Time.unscaledTime - looked < Interval.Value && Time.unscaledTime >= looked) return;
             looked = Time.unscaledTime;
             try { Jobs.Look(); }
@@ -959,6 +972,168 @@ namespace Quartermaster
         {
             try { Actions.Ready(); }
             catch (Exception e) { Plugin.Once("Setting up the actions at load failed", e); }
+        }
+    }
+
+    /// <summary>
+    /// A search box for things aboard: type part of a name and get what there is, how many, and
+    /// where (which container, who is carrying it, or loose on the deck). Clicking a line moves
+    /// the camera there and marks the spot.
+    /// </summary>
+    internal static class Search
+    {
+        private sealed class Hit { public string What, Where, Line; public int Count; public CondOwner At; }
+
+        private const string Field = "QmSearchField";
+        private const int Most = 150;
+        private static bool open, focus, docked, typing;
+        private static string text = "", shown;
+        private static float scanned = -10f, markUntil;
+        private static Rect window = new Rect(0f, 0f, 460f, 420f);
+        private static Vector2 scroll;
+        private static readonly List<Hit> Hits = new List<Hit>();
+        private static int total;
+        private static CondOwner mark;
+        private static string markName;
+        private static GUIStyle row, dim, flag;
+
+        internal static void Toggle()
+        {
+            open = !open;
+            if (open) { focus = true; docked = Plugin.SearchDocked.Value; shown = null; }
+            else Close();
+        }
+
+        private static void Close()
+        {
+            open = false;
+            if (typing) { CrewSim.Typing = false; typing = false; }
+        }
+
+        internal static void Draw()
+        {
+            if (CrewSim.objInstance == null) { if (open) Close(); return; }
+            Marker();
+            if (!open) return;
+            Event e = Event.current;
+            if (e != null && e.type == EventType.KeyDown && e.keyCode == KeyCode.Escape) { e.Use(); Close(); return; }
+            if (row == null)
+            {
+                row = new GUIStyle(GUI.skin.button) { alignment = TextAnchor.MiddleLeft, wordWrap = false, richText = true };
+                dim = new GUIStyle(GUI.skin.label) { richText = true };
+                flag = new GUIStyle(GUI.skin.box) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
+            }
+            float scale = Mathf.Max(1f, Screen.height / 1080f);
+            Matrix4x4 old = GUI.matrix;
+            GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
+            if (window.x == 0f && window.y == 0f) { window.x = Screen.width / scale - window.width - 30f; window.y = 90f; }
+            window = GUILayout.Window(0x516D53, window, Body, "Find aboard  (" + Plugin.SearchKey.Value + " or Esc closes)");
+            GUI.matrix = old;
+            // Clicks on the box are not also clicks on the ship behind it.
+            Vector2 mouse = new Vector2(Input.mousePosition.x / scale, (Screen.height - Input.mousePosition.y) / scale);
+            if (window.Contains(mouse) && (Input.GetMouseButton(0) || Input.GetMouseButton(1))) Input.ResetInputAxes();
+        }
+
+        private static void Body(int id)
+        {
+            GUILayout.BeginHorizontal();
+            GUI.SetNextControlName(Field);
+            text = GUILayout.TextField(text ?? "", 60, GUILayout.MinWidth(250f));
+            bool both = GUILayout.Toggle(docked, " docked ships too", GUILayout.Width(140f));
+            GUILayout.EndHorizontal();
+            if (focus) { GUI.FocusControl(Field); focus = false; }
+            // While the cursor is in the box, the game must not read the letters as its own keys.
+            bool now = GUI.GetNameOfFocusedControl() == Field;
+            if (now != typing) { CrewSim.Typing = now; typing = now; }
+
+            if (both != docked) { docked = both; shown = null; }
+            if (text != shown || Time.unscaledTime - scanned > 3f) Scan();
+
+            if (text.Trim().Length < 2) GUILayout.Label("<color=#9FB4C0>Type two letters or more of a name.</color>", dim);
+            else if (Hits.Count == 0) GUILayout.Label("<color=#9FB4C0>Nothing aboard by that name.</color>", dim);
+            else
+            {
+                scroll = GUILayout.BeginScrollView(scroll);
+                foreach (Hit h in Hits)
+                    if (GUILayout.Button(h.Line, row)) Point(h);
+                if (total > Hits.Count) GUILayout.Label("<color=#9FB4C0>" + (total - Hits.Count) + " more lines. Narrow the search.</color>", dim);
+                GUILayout.EndScrollView();
+            }
+            GUI.DragWindow(new Rect(0f, 0f, 10000f, 22f));
+        }
+
+        private static void Scan()
+        {
+            shown = text;
+            scanned = Time.unscaledTime;
+            Hits.Clear();
+            total = 0;
+            string[] terms = (text ?? "").ToLowerInvariant().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if ((text ?? "").Trim().Length < 2) return;
+            CondOwner crew = CrewSim.GetSelectedCrew();
+            if (crew == null || crew.ship == null) return;
+            Dictionary<string, Hit> found = new Dictionary<string, Hit>();
+            foreach (CondOwner co in crew.ship.GetCOs(null, true, docked, true))
+            {
+                if (co == null || co.tf == null) continue;
+                if (co.HasCond("IsInstalled") || co.HasCond("IsHuman") || co.HasCond("IsRobot") || co.HasCond("IsSystem") || co.HasCond("IsPlaceholder") || co.HasCond("IsRoom")) continue;
+                string what = co.FriendlyName;
+                if (string.IsNullOrEmpty(what)) what = co.strCODef;
+                if (string.IsNullOrEmpty(what)) continue;
+                CondOwner holder = co.objCOParent != null ? co.RootParent() : null;
+                string where = holder == null || holder == co ? "loose on the deck"
+                    : holder.HasCond("IsHuman") || holder.HasCond("IsRobot") ? "carried by " + holder.strName
+                    : "in " + (string.IsNullOrEmpty(holder.ShortName) ? holder.FriendlyName : holder.ShortName);
+                Ship ship = (holder ?? co).ship;
+                if (ship != null && ship != crew.ship) where += "  [" + ship.strRegID + "]";
+                string hay = (what + " " + co.strCODef + " " + where).ToLowerInvariant();
+                bool match = true;
+                foreach (string t in terms) if (hay.IndexOf(t, StringComparison.Ordinal) < 0) { match = false; break; }
+                if (!match) continue;
+                CondOwner at = holder ?? co;
+                // Loose things of a kind are one line; things in a holder are one line per holder.
+                string key = what + "|" + where + "|" + (holder != null ? holder.strID : "");
+                Hit h;
+                if (!found.TryGetValue(key, out h)) { h = new Hit { What = what, Where = where, At = at }; found[key] = h; }
+                h.Count += Math.Max(1, co.StackCount);
+            }
+            List<Hit> all = new List<Hit>(found.Values);
+            all.Sort((a, b) => { int c = string.Compare(a.What, b.What, StringComparison.OrdinalIgnoreCase); return c != 0 ? c : b.Count.CompareTo(a.Count); });
+            total = all.Count;
+            for (int i = 0; i < all.Count && i < Most; i++)
+            {
+                Hit h = all[i];
+                h.Line = h.Count + " x " + h.What + "   <color=#9FB4C0>" + h.Where + "</color>";
+                Hits.Add(h);
+            }
+        }
+
+        private static void Point(Hit h)
+        {
+            if (h == null || h.At == null || h.At.tf == null) return;
+            mark = h.At;
+            markName = h.What;
+            markUntil = Time.unscaledTime + 12f;
+            try { CrewSim.objInstance.CamCenter(h.At); }
+            catch (Exception e) { Plugin.Once("Moving the camera to a find failed", e); }
+        }
+
+        /// <summary>A label over the thing last pointed at, for a few seconds.</summary>
+        private static void Marker()
+        {
+            if (mark == null || mark.tf == null || Time.unscaledTime > markUntil) { mark = null; return; }
+            Camera cam = CrewSim.objInstance.camMain != null ? CrewSim.objInstance.camMain : Camera.main;
+            if (cam == null) return;
+            if (flag == null) flag = new GUIStyle(GUI.skin.box) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
+            Vector3 p = cam.WorldToScreenPoint(mark.tf.position);
+            if (p.z < 0f) return;
+            float w = Mathf.Clamp(markName.Length * 8f + 40f, 90f, 320f);
+            float x = Mathf.Clamp(p.x - w / 2f, 4f, Screen.width - w - 4f), y = Mathf.Clamp(Screen.height - p.y - 54f, 4f, Screen.height - 30f);
+            bool blink = (int)(Time.unscaledTime * 3f) % 2 == 0;
+            Color was = GUI.color;
+            GUI.color = blink ? new Color(1f, 0.77f, 0.24f) : Color.white;
+            GUI.Box(new Rect(x, y, w, 26f), "v  " + markName + "  v", flag);
+            GUI.color = was;
         }
     }
 

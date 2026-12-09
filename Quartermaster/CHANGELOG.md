@@ -1,5 +1,9 @@
 # Quartermaster changelog
 
+## 0.3.0
+
+- **Find aboard.** Ctrl+F opens a search box: type part of a name to see how many of it are aboard and where (which container, who is carrying it, or loose on the deck). Click a line to move the camera there. Can include docked ships.
+
 ## 0.2.10
 
 - **How far a hauler looks for more now depends on how far he has to carry it:** 40% of the walk from the first item to its destination, never less than 3 tiles or more than 60. Long carries get a thorough gather; short ones stay as quick trips. This replaces the fixed `Reach` setting with `GatherShare`, `GatherLeast` and `GatherMost`.
