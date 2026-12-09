@@ -16,7 +16,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.5.2";
+        public const string Version = "0.6.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -57,7 +57,7 @@ namespace TinkerTailor
             LogoFolder = Path.Combine(LogoFolder, "logos");
             try { Directory.CreateDirectory(LogoFolder); } catch (Exception e) { Once("Making the logos folder failed", e); }
             new Harmony(Guid).PatchAll();
-            Log.LogInfo("Tinker & Tailor " + Version + " loaded. Your own logos go in " + LogoFolder);
+            Log.LogInfo("Tinker & Tailor " + Version + " loaded. Logos to import go in " + LogoFolder);
         }
 
         private void Update()
@@ -86,7 +86,7 @@ namespace TinkerTailor
         }
     }
 
-    /// <summary>The symbols: the built-in set from inside the DLL, and the player's own PNGs from the logos folder.</summary>
+    /// <summary>The symbols: the built-in set from inside the DLL, the player's own logos kept in the saved game, and lettering and emblems made on demand.</summary>
     internal static class Art
     {
         internal sealed class Symbol { public string Id, Name; public Texture2D Tex; public bool Own; }
@@ -103,11 +103,64 @@ namespace TinkerTailor
         };
         internal static readonly string[] ColourNames = { "White", "Yellow", "Orange", "Red", "Blue", "Green", "Black" };
 
+        private const string LogosKey = "TtLogos";
+        private static CondOwner owner;
+
+        private static Dictionary<string, string> Kept(bool make)
+        {
+            CondOwner me = CrewSim.coPlayer;
+            if (me == null) return null;
+            Dictionary<string, string> kept;
+            if (me.mapGUIPropMaps != null && me.mapGUIPropMaps.TryGetValue(LogosKey, out kept) && kept != null) return kept;
+            if (!make) return null;
+            if (me.mapGUIPropMaps == null) me.mapGUIPropMaps = new Dictionary<string, Dictionary<string, string>>();
+            kept = new Dictionary<string, string>();
+            me.mapGUIPropMaps[LogosKey] = kept;
+            return kept;
+        }
+
+        /// <summary>Copies every PNG in the logos folder into the saved game. One of the same name is replaced.</summary>
+        internal static string Import()
+        {
+            try
+            {
+                Dictionary<string, string> kept = Kept(true);
+                if (kept == null) return "Load a game first.";
+                if (!Directory.Exists(Plugin.LogoFolder)) return "There is no logos folder: " + Plugin.LogoFolder;
+                int taken = 0, skipped = 0;
+                foreach (string f in Directory.GetFiles(Plugin.LogoFolder, "*.png"))
+                {
+                    byte[] data = File.ReadAllBytes(f);
+                    Texture2D probe = new Texture2D(2, 2, TextureFormat.ARGB32, false);
+                    bool ok = probe.LoadImage(data) && probe.width <= 128 && probe.height <= 128;
+                    UnityEngine.Object.Destroy(probe);
+                    string name = Clean(Path.GetFileNameWithoutExtension(f)).Trim();
+                    if (name.Length == 0) name = "LOGO " + (kept.Count + 1);
+                    if (!ok) { skipped++; continue; }
+                    kept[name] = Convert.ToBase64String(data);
+                    taken++;
+                }
+                Load(true);
+                return taken == 0 && skipped == 0 ? "No PNG files in " + Plugin.LogoFolder
+                    : "Imported " + taken + (taken == 1 ? " logo" : " logos") + " into this saved game." + (skipped > 0 ? " " + skipped + " skipped: not a PNG, or over 128 pixels a side." : "");
+            }
+            catch (Exception e) { Plugin.Once("Importing logos failed", e); return "Importing failed; see the log."; }
+        }
+
+        /// <summary>Takes one of your logos out of the saved game. Patches sewn with it carry their own copy and stay; deck markings painted with it stop showing.</summary>
+        internal static void Forget(string id)
+        {
+            Dictionary<string, string> kept = Kept(false);
+            if (kept == null || id == null || !id.StartsWith("i:", StringComparison.Ordinal)) return;
+            kept.Remove(id.Substring(2));
+            Load(true);
+        }
+
         internal static void Load(bool again = false)
         {
             if (loaded && !again) return;
             loaded = true;
-            All.Clear(); ById.Clear();
+            All.Clear(); ById.Clear(); Tinted.Clear();
             Assembly asm = typeof(Art).Assembly;
             string[] names = asm.GetManifestResourceNames();
             Array.Sort(names, StringComparer.Ordinal);
@@ -123,17 +176,21 @@ namespace TinkerTailor
                     Add("s:" + name, Pretty(name), data, false);
                 }
             }
+            // The player's own logos live in the saved game, on their character, so a marking or a
+            // patch made with one is still there on another machine. The folder is only where they
+            // are imported from.
+            owner = CrewSim.coPlayer;
             try
             {
-                if (Directory.Exists(Plugin.LogoFolder))
+                Dictionary<string, string> kept = Kept(false);
+                if (kept != null)
                 {
-                    string[] files = Directory.GetFiles(Plugin.LogoFolder, "*.png");
-                    Array.Sort(files, StringComparer.OrdinalIgnoreCase);
-                    foreach (string f in files)
-                        Add("u:" + Path.GetFileNameWithoutExtension(f), Path.GetFileNameWithoutExtension(f), File.ReadAllBytes(f), true);
+                    List<string> mine = new List<string>(kept.Keys);
+                    mine.Sort(StringComparer.OrdinalIgnoreCase);
+                    foreach (string n in mine) Add("i:" + n, n, Convert.FromBase64String(kept[n]), true);
                 }
             }
-            catch (Exception e) { Plugin.Once("Reading your logos failed", e); }
+            catch (Exception e) { Plugin.Once("Reading your saved logos failed", e); }
             Plugin.Log.LogInfo("Stencils: " + All.Count + " symbols (" + All.FindAll(x => x.Own).Count + " of your own).");
         }
 
@@ -157,15 +214,17 @@ namespace TinkerTailor
 
         internal static Symbol Get(string id)
         {
-            Load();
+            if (owner != CrewSim.coPlayer) Load(true);        // another saved game: its own logos
+            else Load();
             Symbol s;
             if (id == null) return null;
+            if (id.StartsWith("u:", StringComparison.Ordinal)) id = "i:" + Clean(id.Substring(2)).Trim();      // from before logos were kept in the save
             if (ById.TryGetValue(id, out s)) return s;
             // Markings from before lettering was typed: single letters and the short labels.
             if (id.StartsWith("s:char_", StringComparison.Ordinal)) id = "t1:" + id.Substring(7);
             else if (id.StartsWith("s:word_", StringComparison.Ordinal)) id = "t3:" + id.Substring(7);
             if (ById.TryGetValue(id, out s)) return s;
-            return Lettered(id);
+            return id.StartsWith("c:", StringComparison.Ordinal) ? Composed(id) : Lettered(id);
         }
 
         // Stencil lettering, 3 x 5: rows top to bottom, bits left to right.
@@ -211,6 +270,101 @@ namespace TinkerTailor
         internal static bool Blank(string id) { return id != null && id.Length >= 3 && id[0] == 't' && id.Substring(3).Trim().Length == 0; }
 
         /// <summary>One tile of lettering, "t3:ABC": three fine, two normal or one large character to the tile.</summary>
+        internal static readonly string[] Borders = { "None", "Square", "Rounded", "Octagon", "Circle", "Diamond" };
+
+        /// <summary>The id of an emblem made of parts: a border, a built-in symbol inside it, and up to two short lines of lettering.</summary>
+        internal static string Emblem(int border, string insert, string line1, string line2, Color edge, Color inner)
+        {
+            return "c:" + Mathf.Clamp(border, 0, Borders.Length - 1) + ";" + (insert ?? "") + ";" + Clean(line1) + ";" + Clean(line2) + ";" + Hex(edge) + ";" + Hex(inner);
+        }
+
+        /// <summary>What goes on an emblem for this ship's name: the name if it fits, else its initials.</summary>
+        internal static string Short(string name, bool initials)
+        {
+            string clean = Clean(name).Trim();
+            if (!initials && clean.Length <= 7) return clean;
+            System.Text.StringBuilder sb = new System.Text.StringBuilder();
+            foreach (string word in clean.Split(new[] { ' ', '-', '.', '/' }, StringSplitOptions.RemoveEmptyEntries)) if (sb.Length < 7) sb.Append(word[0]);
+            return sb.ToString();
+        }
+
+        private static bool Inside(int border, float x, float y, float r)
+        {
+            float ax = Mathf.Abs(x), ay = Mathf.Abs(y), far = Mathf.Max(ax, ay);
+            switch (border)
+            {
+                case 1: return far < r;
+                case 2: return far < r && ax + ay < r * 1.8f;
+                case 3: return far < r && ax + ay < r * 1.45f;
+                case 4: return x * x + y * y < r * r;
+                case 5: return ax + ay < r;
+                default: return false;
+            }
+        }
+
+        /// <summary>
+        /// An emblem, two tiles square: "c:border;insert;line1;line2;edge colour;insert colour".
+        /// Everything it is made of is in its id, so it is saved with whatever carries it (a deck
+        /// marking, a patch) and needs no file.
+        /// </summary>
+        private static Symbol Composed(string id)
+        {
+            string[] part = id.Substring(2).Split(';');
+            if (part.Length < 6) return null;
+            int border;
+            int.TryParse(part[0], out border);
+            Color edge = FromHex(part[4]), inner = FromHex(part[5]);
+            string line1 = part[2], line2 = part[3];
+            if (line1.Length == 0) { line1 = line2; line2 = ""; }
+            int lines = (line1.Length > 0 ? 1 : 0) + (line2.Length > 0 ? 1 : 0);
+            const int n = 32;
+            Color[] px = new Color[n * n];
+            System.Action<int, int, Color> dot = (x, top, c) => { if (x >= 0 && x < n && top >= 0 && top < n) px[(n - 1 - top) * n + x] = c; };
+
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float cx = x + 0.5f - n / 2f, cy = y + 0.5f - n / 2f;
+                    if (Inside(border, cx, cy, n / 2f) && !Inside(border, cx, cy, n / 2f - 2f)) dot(x, y, edge);
+                }
+
+            Symbol insert = part[1].Length > 0 && !part[1].StartsWith("c:", StringComparison.Ordinal) ? Get(part[1]) : null;
+            if (insert != null && insert.Tex != null)
+            {
+                int top = lines == 0 ? 8 : lines == 1 ? 4 : 1;
+                for (int y = 0; y < 16; y++)
+                    for (int x = 0; x < 16; x++)
+                    {
+                        Color c = insert.Tex.GetPixel(Mathf.Min(insert.Tex.width - 1, x * insert.Tex.width / 16), Mathf.Min(insert.Tex.height - 1, (15 - y) * insert.Tex.height / 16));
+                        if (c.a > 0.5f) dot(8 + x, top + y, insert.Own ? c : inner);
+                    }
+            }
+            int[] rows = lines == 2 ? new[] { 18, 24 } : new[] { insert != null ? 22 : 13 };
+            string[] text = { line1, line2 };
+            for (int l = 0; l < lines; l++)
+            {
+                string t = text[l].Length > 7 ? text[l].Substring(0, 7) : text[l];
+                int left = (n - (t.Length * 4 - 1)) / 2;
+                for (int i = 0; i < t.Length; i++)
+                {
+                    string bits;
+                    if (!Font.TryGetValue(t[i], out bits)) continue;
+                    for (int r = 0; r < 5; r++)
+                        for (int c = 0; c < 3; c++)
+                            if (bits[r * 3 + c] == '1') dot(left + i * 4 + c, rows[l] + r, edge);
+                }
+            }
+            Texture2D tex = new Texture2D(n, n, TextureFormat.ARGB32, false);
+            tex.SetPixels(px);
+            tex.Apply(false);
+            tex.filterMode = FilterMode.Point;
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.name = id;
+            Symbol sym = new Symbol { Id = id, Name = "Emblem" + (line1.Length > 0 ? " " + line1 : ""), Tex = tex, Own = true };
+            ById[id] = sym;
+            return sym;
+        }
+
         private static Symbol Lettered(string id)
         {
             if (id.Length < 4 || id[0] != 't' || id[2] != ':' || id[1] < '1' || id[1] > '3') return null;
@@ -1019,12 +1173,13 @@ namespace TinkerTailor
             if (reg == null) return "You have to be aboard one of your own ships to set its patch.";
             Texture2D src = Art.Coloured(sym, sym.Own ? Color.white : colour, 1f);
             if (src == null) return "That symbol could not be read.";
-            // A patch is small: one tile's worth, whatever the size of the art.
-            Texture2D small = new Texture2D(16, 16, TextureFormat.ARGB32, false);
-            Color[] px = new Color[256];
-            for (int y = 0; y < 16; y++)
-                for (int x = 0; x < 16; x++)
-                    px[y * 16 + x] = src.GetPixel(Mathf.Min(src.width - 1, x * src.width / 16), Mathf.Min(src.height - 1, y * src.height / 16));
+            // A patch is small: one tile's worth for small art, two tiles square for anything bigger.
+            int n = src.width <= 16 && src.height <= 16 ? 16 : 32;
+            Texture2D small = new Texture2D(n, n, TextureFormat.ARGB32, false);
+            Color[] px = new Color[n * n];
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                    px[y * n + x] = src.GetPixel(Mathf.Min(src.width - 1, x * src.width / n), Mathf.Min(src.height - 1, y * src.height / n));
             small.SetPixels(px);
             small.Apply(false);
             byte[] png = small.EncodeToPNG();
@@ -1483,6 +1638,7 @@ namespace TinkerTailor
                     : "Lettering, " + tiles + (tiles == 1 ? " tile, " : " tiles, ") + Art.Finishes[finish].ToLowerInvariant() + ". Click the deck where it starts; Turn changes which way it runs.")
                 : now == null ? "Pick a symbol, then click or drag across the deck."
                 : "<b>" + now.Name + "</b>, " + Art.Finishes[finish].ToLowerInvariant() + ". Click or drag across the deck.", note);
+            EmblemRows(now);
             CrewPatchRow(now);
             if (!string.IsNullOrEmpty(status)) GUILayout.Label("<color=#E0A040>" + status + "</color>", note);
             GUI.DragWindow(new Rect(0f, 0f, 10000f, 22f));
@@ -1523,6 +1679,52 @@ namespace TinkerTailor
             GUILayout.EndHorizontal();
         }
 
+        private static int emBorder = 4, emText = 1;
+        private static bool emDesig;
+        private static string emInsert = "s:star";
+        private static Color emEdge = Art.Colours[0], emInner = Art.Colours[1];
+        private static readonly string[] TextModes = { "No name", "Name", "Initials" };
+
+        /// <summary>
+        /// The emblem maker: a border, a built-in symbol inside it, the ship's name and, if wanted,
+        /// its registration. Made for the ship you are aboard; its lettering is the ship's own.
+        /// </summary>
+        private static void EmblemRows(Art.Symbol now)
+        {
+            CondOwner crew = CrewSim.GetSelectedCrew();
+            string reg = Sew.For(crew);
+            if (reg == null) return;
+            string name = emText == 0 ? "" : Art.Short(Sew.ShipName(reg), emText == 2);
+            string id = Art.Emblem(emBorder, emInsert, name, emDesig ? reg : "", emEdge, emInner);
+            Art.Symbol made = Art.Get(id);
+            GUILayout.Label("<b>Emblem for " + Sew.ShipName(reg) + "</b>", note);
+            GUILayout.BeginHorizontal();
+            if (made != null) GUILayout.Box(new GUIContent(made.Tex), cell, GUILayout.Width(70f), GUILayout.Height(70f));
+            GUILayout.BeginVertical();
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Border: " + Art.Borders[emBorder])) emBorder = (emBorder + 1) % Art.Borders.Length;
+            if (GUILayout.Button(TextModes[emText])) emText = (emText + 1) % TextModes.Length;
+            if (GUILayout.Button(emDesig ? "Registration: on" : "Registration: off")) emDesig = !emDesig;
+            GUILayout.EndHorizontal();
+            GUILayout.BeginHorizontal();
+            bool plain = !writing && now != null && now.Id.StartsWith("s:", StringComparison.Ordinal);
+            GUI.enabled = plain;
+            if (GUILayout.Button("Insert: picked symbol")) emInsert = now.Id;
+            GUI.enabled = true;
+            if (GUILayout.Button("No insert")) emInsert = "";
+            GUILayout.EndHorizontal();
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Border colour: current")) emEdge = Paintwork;
+            if (GUILayout.Button("Insert colour: current")) emInner = Paintwork;
+            GUILayout.EndHorizontal();
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Paint it on the deck") && made != null) { picked = id; writing = false; erase = false; colour = Art.Colours[0]; Quiet(); }
+            if (GUILayout.Button("Make it the ship's patch") && made != null) status = Sew.Choose(made, Color.white);
+            GUILayout.EndHorizontal();
+            GUILayout.EndVertical();
+            GUILayout.EndHorizontal();
+        }
+
         /// <summary>The ship's patch: which ship, what its patch is now, and a button to make the picked symbol or logo its patch from here on.</summary>
         private static void CrewPatchRow(Art.Symbol now)
         {
@@ -1547,12 +1749,20 @@ namespace TinkerTailor
         private static void Grid(bool own, string title)
         {
             List<Art.Symbol> list = Art.All.FindAll(s => s.Own == own);
-            if (own && list.Count == 0)
+            if (own)
             {
-                GUILayout.Label("<color=#9FB4C0>Your own logos: put PNG files in BepInEx\\config\\TinkerTailor\\logos (16 pixels per tile), then reopen this.</color>", note);
-                return;
+                GUILayout.BeginHorizontal();
+                GUILayout.Label("<b>" + title + "</b>" + (list.Count == 0 ? " <color=#9FB4C0>none in this saved game yet</color>" : ""), note);
+                GUILayout.FlexibleSpace();
+                Art.Symbol mine = Art.Get(picked);
+                GUI.enabled = !writing && mine != null && mine.Id.StartsWith("i:", StringComparison.Ordinal);
+                if (GUILayout.Button("Remove", GUILayout.Width(70f))) { Art.Forget(picked); picked = null; }
+                GUI.enabled = true;
+                if (GUILayout.Button(new GUIContent("Import", "Copies the PNG files in BepInEx\\config\\TinkerTailor\\logos into this saved game. 16 pixels per tile, up to 128 a side."), GUILayout.Width(70f))) status = Art.Import();
+                GUILayout.EndHorizontal();
+                if (list.Count == 0) return;
             }
-            GUILayout.Label("<b>" + title + "</b>", note);
+            else GUILayout.Label("<b>" + title + "</b>", note);
             const int perRow = 8;
             Color was = GUI.color;
             for (int i = 0; i < list.Count; i++)

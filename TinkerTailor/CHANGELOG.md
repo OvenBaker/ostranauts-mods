@@ -1,5 +1,10 @@
 # Tinker & Tailor: changelog
 
+## 0.6.0
+
+- Emblem maker in the marking window: a border, a symbol inside it, the ship's name or initials and, if you want it, the registration. Paint it on the deck or make it the ship's patch.
+- Your own art is now imported into the saved game with the Import button, so it travels with the save. The logos folder is only where it is imported from.
+
 ## 0.5.2
 
 - A patch belongs to a ship, not the whole fleet: each of your ships has its own.

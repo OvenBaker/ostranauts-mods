@@ -1,6 +1,6 @@
 # Tinker & Tailor
 
-**Markings for your ship and patches for your crew.** Version 0.5.2, for game version 1.1.0.4.
+**Markings for your ship and patches for your crew.** Version 0.6.0, for game version 1.1.0.4.
 
 Two tools. The stencil kit paints symbols, typed lettering and your own logo onto your deck. The portable stitcher sews your ship's patch onto shirts and coveralls, mends cloth and bags, and speeds up jobs that use cloth.
 
@@ -67,13 +67,26 @@ Type it. The kit is a direct-to-surface printer: key in what the marking should 
 
 Luminous paint comes in the two ordinary phosphors, green and yellow-green. It is the poor man's emergency lighting strip: fully charged whenever a working lamp can see it, and glowing for half an hour once none can. A light has to be in view, by the same rule the game uses for its own lighting: walls and closed doors block it, open doors and windows do not. Any light the game draws counts: a lamp, the sun through a window or a hole in the hull, a helmet lamp, or light added by another mod (reflected sunlight from Ad Aspera Per Ostra, for one). It is a marking, not a lamp: it shows you where the door is, it does not light the room.
 
-### Your own logo
+### Your ship's emblem
 
-Put PNG files in `BepInEx\config\TinkerTailor\logos` and reopen the tool; they appear under "Your logos".
+Made in the marking window, aboard a ship you own. An emblem is two tiles square and built from parts:
+
+- **Border:** none, square, rounded, octagon, circle or diamond.
+- **Insert:** any built-in symbol, or none.
+- **Name:** the ship's own name (its initials if the name is longer than seven characters), initials only, or no name. The lettering always comes from the ship.
+- **Registration:** optional, on a second line.
+- Border and lettering share one colour; the insert has its own.
+
+**Paint it on the deck** picks it for painting. **Make it the ship's patch** sets it as that ship's patch (see the stitcher, below). An emblem is saved with the game as part of whatever carries it; there is no file.
+
+### Importing your own art
+
+Put PNG files in `BepInEx\config\TinkerTailor\logos` and press **Import** in the marking window. They are copied into the saved game and appear under "Your logos"; the folder is not needed again, and the logos travel with the save. Import again to replace one of the same name. **Remove** takes the picked logo out of the save.
 
 - **16 pixels per tile.** A 16 x 16 image covers one tile, 32 x 32 covers two by two, up to 128 x 128.
 - **Transparent background.**
 - **Colours:** with white paint selected your image is painted as drawn. Any other paint colour tints it. Finishes apply to it like any other symbol.
+- Each saved game has its own logos. Import into another save to use them there.
 
 ## The portable stitcher
 
@@ -113,4 +126,5 @@ In `BepInEx\config\com.badmojo.ostranauts.tinkertailor.cfg`:
 One DLL, no data files, but it does add **one new item**, the stencil kit, defined by the DLL when the game starts.
 
 - Markings are stored on the floor pieces. Remove the mod and they are ignored.
+- Imported logos, each ship's patch and the patches sewn onto clothing are stored in the saved game too, on your character and on the garments.
 - Kits are ordinary items in the save. If you remove the mod, the game will find kits it has no definition for. I have not tested what it does with them; sell or discard your kits before removing the mod to be safe.
