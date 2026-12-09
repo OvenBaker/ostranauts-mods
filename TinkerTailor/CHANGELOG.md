@@ -1,5 +1,9 @@
 # Tinker & Tailor: changelog
 
+## 0.4.3
+
+- A MARK button in the PDA's orders, beside Uninstall, Repair and the rest, opens the marking window.
+
 ## 0.4.2
 
 - Right-click the kit and choose Print Markings to open the marking window. The hotkey still works.

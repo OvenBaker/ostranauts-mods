@@ -16,7 +16,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.4.2";
+        public const string Version = "0.4.3";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -793,6 +793,29 @@ namespace TinkerTailor
                 return false;
             }
             catch (Exception e) { Plugin.Once("Opening the marking window from the kit failed", e); return true; }
+        }
+    }
+
+    /// <summary>A MARK button beside Uninstall, Repair and the rest in the PDA's orders, which opens the marking window.</summary>
+    [HarmonyPatch(typeof(GUIPDA), "ShowJobPaintUI")]
+    internal static class OrdersButton
+    {
+        private static void Postfix(GUIPDA __instance, string btn)
+        {
+            try
+            {
+                if (btn != "actions" || !Plugin.Enabled.Value || !Kit.Ready()) return;
+                Traverse pda = Traverse.Create(__instance);
+                Ostranauts.UI.PDA.GUIJobItem prefab = pda.Field("prefabGUIJobItem").GetValue<Ostranauts.UI.PDA.GUIJobItem>();
+                GameObject row = pda.Field("goJobTypes").GetValue<GameObject>();
+                if (prefab == null || row == null) return;
+                UnityEngine.Object.Instantiate(prefab, row.transform).SetData("MARK", Kit.Name, delegate
+                {
+                    try { CrewSim.objInstance.FinishPaintingJob(); Tool.Show(); }
+                    catch (Exception e) { Plugin.Once("Opening the marking window from the orders failed", e); }
+                });
+            }
+            catch (Exception e) { Plugin.Once("Adding the MARK order button failed", e); }
         }
     }
 
