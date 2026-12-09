@@ -16,12 +16,14 @@ namespace WheelerWilson
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.wheelerwilson";
-        public const string Version = "0.1.0";
+        public const string Version = "0.2.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
         internal static ConfigEntry<KeyboardShortcut> Key;
-        internal static ConfigEntry<float> Opacity;
+        internal static ConfigEntry<float> Opacity, Reach;
+        internal static ConfigEntry<int> Uses;
+        internal static ConfigEntry<bool> NeedKit, GiveKit;
         internal static string LogoFolder;
         private static readonly HashSet<string> Reported = new HashSet<string>();
 
@@ -32,6 +34,14 @@ namespace WheelerWilson
             Key = Config.Bind("Stencil", "Key", new KeyboardShortcut(KeyCode.G, KeyCode.LeftControl), "Opens and closes the stencil tool.");
             Opacity = Config.Bind("Stencil", "Opacity", 0.9f,
                 new ConfigDescription("How solid the paint is. 1 = fully opaque.", new AcceptableValueRange<float>(0.2f, 1f)));
+            NeedKit = Config.Bind("Stencil", "NeedKit", true,
+                "Painting needs a stencil kit carried by the crew member you have selected, and only reaches tiles near them. Off: paint anywhere on the ship with nothing.");
+            Reach = Config.Bind("Stencil", "Reach", 3f,
+                new ConfigDescription("How many tiles of walking from the crew member a kit can paint.", new AcceptableValueRange<float>(1f, 30f)));
+            Uses = Config.Bind("Stencil", "Uses", 200,
+                new ConfigDescription("How many markings a new kit paints before it is used up. 0 = it never runs out. Cleaning markings off is free.", new AcceptableValueRange<int>(0, 5000)));
+            GiveKit = Config.Bind("Stencil", "GiveKit", false,
+                "For testing: set this on and a stencil kit drops at your selected crew member's feet, once. It switches itself off again.");
             Lit = Config.Bind("Stencil", "Lit", true,
                 "Markings take the ship's lighting like the floor they are on. Off: they are drawn at full brightness, for use if they do not show up.");
             LogoFolder = Path.Combine(Paths.ConfigPath, "WheelerWilson");
@@ -46,6 +56,7 @@ namespace WheelerWilson
             try
             {
                 if (Key.Value.IsDown()) Tool.Toggle();
+                Kit.Gift();
                 Tool.Work();
                 Paint.Keep();
             }
@@ -91,7 +102,7 @@ namespace WheelerWilson
             Array.Sort(names, StringComparer.Ordinal);
             foreach (string res in names)
             {
-                if (!res.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) continue;
+                if (!res.EndsWith(".png", StringComparison.OrdinalIgnoreCase) || res.StartsWith("kit_", StringComparison.Ordinal)) continue;
                 using (Stream s = asm.GetManifestResourceStream(res))
                 {
                     if (s == null) continue;
@@ -321,6 +332,175 @@ namespace WheelerWilson
         }
     }
 
+    /// <summary>
+    /// The stencil kit: a hand tool the painter has to be carrying. It is a new kind of item, made
+    /// here when the game's data has loaded, so the mod stays a single DLL with no data files.
+    /// Each marking uses a little of it; the game's own wear does the counting, and destroys the
+    /// kit when it is spent.
+    /// </summary>
+    internal static class Kit
+    {
+        internal const string Name = "ItmWwStencilKit01";
+        private const string Image = Name + ".png";
+        private const double Life = 10.0;           // StatDamageMax in the definition below
+        private static bool made;
+        private static readonly List<CondOwner> Found = new List<CondOwner>();
+
+        private const string CoJson = @"[{
+  ""strName"": ""ItmWwStencilKit01"", ""strNameShort"": ""Stencil Kit"",
+  ""strNameFriendly"": ""Wheeler & Wilson 'Signwriter' Stencil Kit"",
+  ""strDesc"": ""A hinged case of cut steel stencils, a roller and a reservoir of hard-wearing deck paint in seven colours. Carry it, and mark your deck with arrows, labels, warnings or your own ship's emblem. Good for about two hundred markings."",
+  ""strItemDef"": ""ItmWwStencilKit01"", ""strType"": ""Item"", ""strLoot"": null,
+  ""aInteractions"": [""DropItem"", ""PickupItem""],
+  ""aStartingConds"": [""IsHandheld=1.0x1.0"", ""IsRigid=1.0x1.0"", ""IsSolid=1.0x1.0"", ""IsPocketable=1.0x1.0"", ""IsClippable=1.0x1.0"",
+    ""StatMass=1.0x1.5"", ""StatBasePrice=1.0x85.0"", ""StatDamageMax=1.0x10"", ""IsCategoryTools=1.0x1""],
+  ""mapCondTolerance"": [], ""mapPoints"": [],
+  ""mapChargeProfiles"": [""Melee"", ""MeleeAttackDefault""],
+  ""aUpdateCommands"": [""Destructable,StatDamage,ACTDefaultDestroy,StatDamageMax,1.0""],
+  ""mapGUIPropMaps"": null, ""strPortraitImg"": ""ItmWwStencilKit01"",
+  ""mapSlotEffects"": [""heldL"", ""HeldItmDefaultSoftL"", ""heldR"", ""HeldItmDefaultSoftR""], ""jsonPI"": null
+}]";
+        private const string ItemJson = @"[{
+  ""strName"": ""ItmWwStencilKit01"", ""strImg"": ""ItmWwStencilKit01"", ""strImgNorm"": ""blank"", ""strImgDamaged"": """",
+  ""strDmgColor"": ""DamageTintTransparent"", ""nDmgMode"": 0, ""bLerp"": false, ""bSinew"": true, ""fZScale"": 0.02, ""nCols"": 1,
+  ""aSocketAdds"": [""TILItemAdds""],
+  ""aSocketForbids"": [""Blank"", ""Blank"", ""Blank"", ""Blank"", ""TILItemForbids"", ""Blank"", ""Blank"", ""Blank"", ""Blank""],
+  ""aSocketReqs"": [""Blank"", ""Blank"", ""Blank"", ""Blank"", ""Blank"", ""Blank"", ""Blank"", ""Blank"", ""Blank""]
+}]";
+
+        /// <summary>Adds the kit to the game's tables: its definition, its picture, and a place on supply kiosk shelves.</summary>
+        internal static bool Ready()
+        {
+            if (DataHandler.dictCOs == null || DataHandler.dictItemDefs == null || DataHandler.dictImages == null) return false;
+            if (made && DataHandler.dictCOs.ContainsKey(Name) && DataHandler.dictItemDefs.ContainsKey(Name)) return true;
+
+            using (Stream s = typeof(Kit).Assembly.GetManifestResourceStream("kit_item.png"))
+            {
+                if (s == null) return false;
+                byte[] data = new byte[s.Length];
+                s.Read(data, 0, data.Length);
+                Texture2D tex = new Texture2D(2, 2, TextureFormat.ARGB32, false);
+                tex.LoadImage(data);
+                tex.filterMode = FilterMode.Point;
+                tex.wrapMode = TextureWrapMode.Clamp;
+                tex.name = Image;
+                DataHandler.dictImages[Image] = tex;
+            }
+            foreach (JsonItemDef def in LitJson.JsonMapper.ToObject<JsonItemDef[]>(ItemJson)) DataHandler.dictItemDefs[def.strName] = def;
+            foreach (JsonCondOwner co in LitJson.JsonMapper.ToObject<JsonCondOwner[]>(CoJson)) DataHandler.dictCOs[co.strName] = co;
+
+            // Stock it where the stations sell tools and supplies.
+            int shelves = 0;
+            if (DataHandler.dictLoot != null)
+                foreach (KeyValuePair<string, Loot> l in DataHandler.dictLoot)
+                {
+                    if (l.Value == null || !l.Key.StartsWith("ItmSupplyKiosk", StringComparison.Ordinal) || !l.Key.EndsWith("Inv", StringComparison.Ordinal)) continue;
+                    string[] has = l.Value.aCOs ?? new string[0];
+                    if (Array.Exists(has, x => x != null && x.StartsWith(Name, StringComparison.Ordinal))) continue;
+                    string[] more = new string[has.Length + 1];
+                    has.CopyTo(more, 0);
+                    more[has.Length] = Name + "=1.0x2";
+                    l.Value.aCOs = more;
+                    shelves++;
+                }
+            made = true;
+            Plugin.Log.LogInfo("Stencil kit defined; stocked at " + shelves + " supply kiosks.");
+            return true;
+        }
+
+        internal static CondOwner Carried(CondOwner crew)
+        {
+            if (crew == null) return null;
+            foreach (CondOwner co in crew.GetCOs(true, null))
+                if (co != null && co.strCODef == Name) return co;
+            return null;
+        }
+
+        internal static int Left(CondOwner kit)
+        {
+            int uses = Plugin.Uses.Value;
+            if (kit == null || uses <= 0) return 0;
+            return Mathf.Max(0, Mathf.CeilToInt((float)((Life - kit.GetCondAmount("StatDamage")) / (Life / uses))));
+        }
+
+        /// <summary>Uses up one marking's worth. True if that finished the kit.</summary>
+        internal static bool Spend(CondOwner kit)
+        {
+            int uses = Plugin.Uses.Value;
+            if (kit == null || uses <= 0) return false;
+            kit.AddCondAmount("StatDamage", Life / uses);
+            return kit.GetCondAmount("StatDamage") >= Life - 1e-6;
+        }
+
+        /// <summary>True if the tile is within a short walk of the crew member: a flood over tiles that can be crossed.</summary>
+        internal static bool Reaches(CondOwner crew, int x, int y)
+        {
+            if (crew == null || crew.ship == null || crew.tf == null) return false;
+            int sx = Mathf.RoundToInt(crew.tf.position.x), sy = Mathf.RoundToInt(crew.tf.position.y), most = Mathf.RoundToInt(Plugin.Reach.Value);
+            if (Mathf.Abs(x - sx) + Mathf.Abs(y - sy) > most) return false;
+            if (x == sx && y == sy) return true;
+            Dictionary<long, int> steps = new Dictionary<long, int> { { Key(sx, sy), 0 } };
+            Queue<long> next = new Queue<long>();
+            next.Enqueue(Key(sx, sy));
+            int[] ox = { 1, -1, 0, 0 }, oy = { 0, 0, 1, -1 };
+            while (next.Count > 0)
+            {
+                long k = next.Dequeue();
+                int cx = (int)(k >> 32), cy = (int)(uint)(k & 0xffffffffL), d = steps[k];
+                if (d >= most) continue;
+                for (int i = 0; i < 4; i++)
+                {
+                    int nx = cx + ox[i], ny = cy + oy[i];
+                    long nk = Key(nx, ny);
+                    if (steps.ContainsKey(nk)) continue;
+                    if (nx == x && ny == y) return true;                 // the target itself need not be walkable: you can paint under a crate
+                    Tile tile = crew.ship.GetTileAtWorldCoords1(nx, ny, true);
+                    if (tile == null || !(tile.bPassable || tile.IsPortal)) continue;
+                    steps[nk] = d + 1;
+                    next.Enqueue(nk);
+                }
+            }
+            return false;
+        }
+
+        private static long Key(int x, int y) { return ((long)x << 32) | (uint)y; }
+
+        /// <summary>The testing aid: one kit at the selected crew member's feet.</summary>
+        internal static void Gift()
+        {
+            if (!Plugin.GiveKit.Value || CrewSim.objInstance == null) return;
+            CondOwner crew = CrewSim.GetSelectedCrew();
+            if (crew == null || crew.ship == null || !Ready()) return;
+            Plugin.GiveKit.Value = false;
+            CondOwner kit = DataHandler.GetCondOwner(Name);
+            if (kit == null) { Plugin.Log.LogWarning("Could not make a stencil kit."); return; }
+            CondOwner left = crew.AddCO(kit, false, true, false);
+            if (left != null) crew.DropCO(left, false);
+            crew.LogMessage(crew.strName + " has been handed a stencil kit.", "Neutral", crew.strID);
+        }
+    }
+
+    /// <summary>Define the kit as soon as the game has read its own data, and again if it is ever asked for and missing.</summary>
+    [HarmonyPatch(typeof(DataHandler), "PrepareInteractionInflections")]
+    internal static class Early
+    {
+        private static void Postfix()
+        {
+            try { Kit.Ready(); }
+            catch (Exception e) { Plugin.Once("Defining the stencil kit failed", e); }
+        }
+    }
+
+    [HarmonyPatch(typeof(DataHandler), "GetCondOwner", new[] { typeof(string), typeof(string), typeof(string), typeof(bool), typeof(string), typeof(JsonCondOwnerSave), typeof(string), typeof(Transform) })]
+    internal static class KitAsked
+    {
+        private static void Prefix(string strCO)
+        {
+            try { if (strCO == Kit.Name) Kit.Ready(); }
+            catch (Exception e) { Plugin.Once("Restoring the stencil kit failed", e); }
+        }
+    }
+
     /// <summary>The stencil tool: pick a symbol, a colour and a turn, then click or drag across floor tiles.</summary>
     internal static class Tool
     {
@@ -365,9 +545,17 @@ namespace WheelerWilson
             Ship ship; int x, y;
             if (!Tile(out ship, out x, out y) || (x == lastX && y == lastY)) return;
             lastX = x; lastY = y;
+            Input.ResetInputAxes();
+            CondOwner crew = CrewSim.GetSelectedCrew(), kit = null;
+            if (Plugin.NeedKit.Value)
+            {
+                kit = Kit.Carried(crew);
+                if (kit == null) { status = crew.strName + " is not carrying a stencil kit."; return; }
+                if (!Kit.Reaches(crew, x, y)) { status = "Too far from " + crew.strName + ". Move closer."; return; }
+            }
             bool done = erase ? Paint.Erase(ship, x, y) : Paint.Stamp(ship, x, y, picked, rot, colour);
             status = done ? "" : erase ? "Nothing painted there." : "Markings go on your own deck: no floor there.";
-            Input.ResetInputAxes();
+            if (done && !erase && kit != null && Kit.Spend(kit)) status = "That was the last of the paint. The kit is used up.";
         }
 
         internal static void Draw()
@@ -382,7 +570,10 @@ namespace WheelerWilson
             Matrix4x4 old = GUI.matrix;
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
             if (window.x == 0f && window.y == 0f) { window.x = 30f; window.y = 120f; }
-            window = GUILayout.Window(0x57574C, window, Body, "Stencils  (" + Plugin.Key.Value + " or Esc closes)");
+            CondOwner holder = CrewSim.GetSelectedCrew();
+            CondOwner held = Plugin.NeedKit.Value ? Kit.Carried(holder) : null;
+            string left = held != null && Plugin.Uses.Value > 0 ? "  " + Kit.Left(held) + " left" : "";
+            window = GUILayout.Window(0x57574C, window, Body, "Stencils" + left + "  (" + Plugin.Key.Value + " or Esc closes)");
             GUI.matrix = old;
             Vector2 mouse = new Vector2(Input.mousePosition.x / scale, (Screen.height - Input.mousePosition.y) / scale);
             overWindow = window.Contains(mouse);

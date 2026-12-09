@@ -1,6 +1,6 @@
 # Wheeler & Wilson
 
-**Markings for your ship.** Version 0.1.0, for game version 1.1.0.4. (Working name.)
+**Markings for your ship.** Version 0.2.0, for game version 1.1.0.4. (Working name.)
 
 This first version is the stencil tool: paint symbols, letters, numbers and your own logo onto your deck. Sewing (repairing bags, and patches on suits) is planned and not in yet.
 
@@ -10,9 +10,11 @@ This first version is the stencil tool: paint symbols, letters, numbers and your
 
 - **Manual:** copy `WheelerWilson.dll` into `BepInEx\plugins`. Needs BepInEx 5.
 
-It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Wheeler & Wilson 0.1.0 loaded."
+It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Wheeler & Wilson 0.2.0 loaded."
 
 ## Stencils
+
+Painting needs a **stencil kit**: the Wheeler & Wilson 'Signwriter', a hand tool sold at station supply kiosks for about $85. The crew member you have selected has to be carrying it.
 
 Press **Ctrl+G** for the stencil tool.
 
@@ -26,7 +28,9 @@ Esc or Ctrl+G closes the tool.
 - **One marking per tile.** Painting over a marking replaces it.
 - **It belongs to the floor.** Markings are saved with the ship. Take the floor up and the marking goes with it.
 - **Not on stations.**
-- **Painting is instant for now** and needs no paint or crew time. A proper job for a crew member is planned.
+- **Within reach.** The kit paints tiles within three tiles' walk of the crew member carrying it, round walls and through doors. Walk them to where the marking goes.
+- **A kit runs out.** A new one is good for 200 markings; the tool's title shows how many are left. Cleaning markings off is free. A spent kit is destroyed, like any worn-out tool.
+- **Painting itself is instant.** The crew member is not animated doing it.
 
 ### Built-in symbols
 
@@ -50,9 +54,16 @@ In `BepInEx\config\com.badmojo.ostranauts.wheelerwilson.cfg`:
 |---|---|---|
 | `Enabled` | on | Draw markings and offer the tool. Off hides them without deleting anything. |
 | `Key` | Ctrl+G | Opens and closes the stencil tool. |
+| `NeedKit` | on | Painting needs a carried kit and only reaches nearby tiles. Off: paint anywhere with nothing. |
+| `Reach` | 3 | How many tiles of walking from the crew member a kit can paint. |
+| `Uses` | 200 | Markings per kit. 0 = never runs out. |
+| `GiveKit` | off | For testing: set on and one kit is handed to your selected crew member, then it switches itself off. |
 | `Opacity` | 0.9 | How solid the paint is. |
 | `Lit` | on | Markings take the ship's lighting like the floor. Turn off if they do not show up. |
 
 ## Saves
 
-Code only, no new items. Markings are stored on the floor pieces. Remove the mod and they are ignored.
+One DLL, no data files, but it does add **one new item**, the stencil kit, defined by the DLL when the game starts.
+
+- Markings are stored on the floor pieces. Remove the mod and they are ignored.
+- Kits are ordinary items in the save. If you remove the mod, the game will find kits it has no definition for. I have not tested what it does with them; sell or discard your kits before removing the mod to be safe.
