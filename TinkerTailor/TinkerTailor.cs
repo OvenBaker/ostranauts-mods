@@ -16,7 +16,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.5.1";
+        public const string Version = "0.5.2";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -847,7 +847,7 @@ namespace TinkerTailor
 
             JsonInteraction order;
             if (!DataHandler.dictInteractions.TryGetValue("ACTCancelTaskThem", out order) || order == null) return false;
-            Add(order, SewOn, "Sew On Ship's Patch", "[us] [stitches] a patch onto [them].", "Sews your ship's patch onto this garment. Needs a portable stitcher with a charged battery, and a patch set for the ship in the marking window.");
+            Add(order, SewOn, "Sew On Ship's Patch", "[us] [stitches] a patch onto [them].", "Sews your ship's patch onto this garment. Needs a portable stitcher with a charged battery, and a patch set for the ship you are aboard, in the marking window.");
             Add(order, Unpick, "Unpick Patch", "[us] [unpicks] the patch from [them].", "Takes the patch off this garment. Needs a portable stitcher.");
             Add(order, Mend, "Mend", "[us] [mends] [them].", "Stitches up the wear and tear. Needs a portable stitcher with a charged battery.");
 
@@ -979,20 +979,6 @@ namespace TinkerTailor
             return best;
         }
 
-        private static string picked;
-
-        /// <summary>The ships the player owns, by registration.</summary>
-        internal static List<string> Ships()
-        {
-            List<string> regs = new List<string>();
-            CondOwner me = CrewSim.coPlayer;
-            if (me == null) return regs;
-            HashSet<string> owned = me.GetShipsOwned();
-            if (owned != null) regs.AddRange(owned);
-            regs.Sort(StringComparer.Ordinal);
-            return regs;
-        }
-
         internal static string ShipName(string reg)
         {
             if (reg == null) return "";
@@ -1005,23 +991,15 @@ namespace TinkerTailor
             return reg;
         }
 
-        /// <summary>Which of the player's ships patches are being made for: the one picked in the window, else the one the selected crew member is aboard, else the first owned.</summary>
-        internal static string For()
+        /// <summary>
+        /// The ship a patch is made for: the one this crew member is standing aboard, if the player
+        /// owns it. On a station, or aboard someone else's ship, there is none.
+        /// </summary>
+        internal static string For(CondOwner crew)
         {
-            List<string> regs = Ships();
-            if (regs.Count == 0) return null;
-            if (picked != null && regs.Contains(picked)) return picked;
-            CondOwner crew = CrewSim.GetSelectedCrew();
-            if (crew != null && crew.ship != null && regs.Contains(crew.ship.strRegID)) return crew.ship.strRegID;
-            return regs[0];
-        }
-
-        /// <summary>Steps to the next ship owned.</summary>
-        internal static void NextShip()
-        {
-            List<string> regs = Ships();
-            if (regs.Count == 0) return;
-            picked = regs[(regs.IndexOf(For()) + 1) % regs.Count];
+            CondOwner me = CrewSim.coPlayer;
+            if (me == null || crew == null || crew.ship == null || crew.ship.strRegID == null) return null;
+            return me.OwnsShip(crew.ship.strRegID) ? crew.ship.strRegID : null;
         }
 
         /// <summary>A ship's patch as it stands now. Kept on the player's own character, one entry per ship, so it is saved with the game.</summary>
@@ -1037,8 +1015,8 @@ namespace TinkerTailor
         {
             CondOwner me = CrewSim.coPlayer;
             if (me == null || sym == null) return "Pick a symbol or one of your logos first.";
-            string reg = For();
-            if (reg == null) return "A patch is made for a ship you own, and you own none.";
+            string reg = For(CrewSim.GetSelectedCrew());
+            if (reg == null) return "You have to be aboard one of your own ships to set its patch.";
             Texture2D src = Art.Coloured(sym, sym.Own ? Color.white : colour, 1f);
             if (src == null) return "That symbol could not be read.";
             // A patch is small: one tile's worth, whatever the size of the art.
@@ -1087,16 +1065,16 @@ namespace TinkerTailor
             offered = Time.unscaledTime;
             CondOwner crew = CrewSim.GetSelectedCrew();
             if (crew == null || crew.ship == null || !Ready()) return;
-            bool on = Plugin.Enabled.Value;
-            foreach (CondOwner co in crew.ship.GetCOs(null, true, false, true)) Offer(co, on);
-            foreach (CondOwner co in crew.GetCOs(true, null)) Offer(co, on);
+            bool on = Plugin.Enabled.Value, aboard = For(crew) != null;         // a patch is sewn aboard the ship it is for
+            foreach (CondOwner co in crew.ship.GetCOs(null, true, false, true)) Offer(co, on, aboard);
+            foreach (CondOwner co in crew.GetCOs(true, null)) Offer(co, on, aboard);
         }
 
-        private static void Offer(CondOwner co, bool on)
+        private static void Offer(CondOwner co, bool on, bool aboard)
         {
             if (co == null || co.aInteractions == null) return;
             bool garment = on && Garment(co), patched = garment && PatchOn(co) != null;
-            Set(co, SewOn, garment && !patched);
+            Set(co, SewOn, garment && !patched && aboard);
             Set(co, Unpick, patched);
             Set(co, Mend, on && Mendable(co));
         }
@@ -1129,9 +1107,9 @@ namespace TinkerTailor
             if (cell == null) { Say(us, "The stitcher needs a charged battery."); return true; }
             if (name == SewOn)
             {
-                string reg = For();
+                string reg = For(us);
                 Dictionary<string, string> patch = ShipPatch(reg);
-                if (patch == null) { Say(us, reg == null ? "A patch is made for a ship you own." : ShipName(reg) + " has no patch yet. Set one in the marking window first."); return true; }
+                if (patch == null) { Say(us, reg == null ? us.ShortName + " has to be aboard one of your own ships to sew its patch." : ShipName(reg) + " has no patch yet. Set one in the marking window first."); return true; }
                 if (!Garment(them)) return true;
                 if (them.mapGUIPropMaps == null) them.mapGUIPropMaps = new Dictionary<string, Dictionary<string, string>>();
                 them.mapGUIPropMaps[PatchKey] = new Dictionary<string, string>(patch);
@@ -1548,27 +1526,21 @@ namespace TinkerTailor
         /// <summary>The ship's patch: which ship, what its patch is now, and a button to make the picked symbol or logo its patch from here on.</summary>
         private static void CrewPatchRow(Art.Symbol now)
         {
-            string reg = Sew.For();
+            string reg = Sew.For(CrewSim.GetSelectedCrew());
             if (reg == null)
             {
-                GUILayout.Label("<b>Ship's patch</b>: a patch is made for a ship you own.", note);
+                GUILayout.Label("<b>Ship's patch</b>: go aboard one of your own ships to set or sew its patch.", note);
                 return;
             }
             Dictionary<string, string> patch = Sew.ShipPatch(reg);
             Texture2D shown = Sew.Show(patch);
             GUILayout.BeginHorizontal();
             if (shown != null) GUILayout.Box(new GUIContent(shown), cell, GUILayout.Width(38f), GUILayout.Height(38f));
-            GUILayout.BeginVertical();
-            GUILayout.BeginHorizontal();
-            GUILayout.Label("<b>Patch for</b>", note, GUILayout.Width(66f));
-            if (GUILayout.Button(Sew.ShipName(reg) + (Sew.Ships().Count > 1 ? "  >" : ""))) Sew.NextShip();
+            GUILayout.Label("<b>Patch for " + Sew.ShipName(reg) + "</b>: " + (patch == null ? "none yet. Pick a symbol or logo and a colour, then Set. A portable stitcher sews it onto shirts and coveralls."
+                : patch["name"] + ". Patches already sewn keep what they were sewn with."), note);
             GUI.enabled = !writing && now != null;
-            if (GUILayout.Button("Set", GUILayout.Width(44f))) status = Sew.Choose(now, Paintwork);
+            if (GUILayout.Button("Set", GUILayout.Width(44f), GUILayout.Height(38f))) status = Sew.Choose(now, Paintwork);
             GUI.enabled = true;
-            GUILayout.EndHorizontal();
-            GUILayout.Label(patch == null ? "No patch yet. Pick a symbol or logo and a colour, then Set. A portable stitcher sews it onto shirts and coveralls."
-                : patch["name"] + ". Patches already sewn keep what they were sewn with.", note);
-            GUILayout.EndVertical();
             GUILayout.EndHorizontal();
         }
 

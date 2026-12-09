@@ -1,9 +1,10 @@
 # Tinker & Tailor: changelog
 
-## 0.5.1
+## 0.5.2
 
-- A patch belongs to a ship, not the whole fleet. Choose which of your ships you are making the patch for; each has its own.
-- The wrong patch is now one that is not the patch of the ship you are aboard.
+- A patch belongs to a ship, not the whole fleet: each of your ships has its own.
+- You set and sew a ship's patch aboard that ship. On a station, or aboard someone else's ship, the option is not there.
+- The wrong patch is one that is not the patch of the ship you are aboard.
 
 ## 0.5.0
 
