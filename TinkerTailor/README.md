@@ -1,8 +1,8 @@
 # Tinker & Tailor
 
-**Markings for your ship and patches for your crew.** Version 0.5.0, for game version 1.1.0.4.
+**Markings for your ship and patches for your crew.** Version 0.5.1, for game version 1.1.0.4.
 
-Two tools. The stencil kit paints symbols, typed lettering and your own logo onto your deck. The portable stitcher sews a crew patch onto shirts and coveralls, mends cloth and bags, and speeds up jobs that use cloth.
+Two tools. The stencil kit paints symbols, typed lettering and your own logo onto your deck. The portable stitcher sews your ship's patch onto shirts and coveralls, mends cloth and bags, and speeds up jobs that use cloth.
 
 > **Untested.** This version compiles against the game and is built from reading its code. It has not been played yet.
 
@@ -79,10 +79,10 @@ Put PNG files in `BepInEx\config\TinkerTailor\logos` and reopen the tool; they a
 
 A hand-held powered stitcher, sold at supply kiosks in three brands. Each takes its maker's own battery: Gott and Halvorson their power tool batteries, Weber the laser torch battery. They all do the same work. Rated for emergency medical use, the box says.
 
-- **Crew patch.** In the marking window, pick a symbol or one of your logos and a colour, and press **Set**. That is the crew patch from then on.
-- **Sew it on.** Right-click a shirt, coverall or coat, worn or not, and choose **Sew On Crew Patch**. **Unpick Patch** takes it off again.
-- **A patch is what it was when sewn.** Change the crew patch and the old ones stay as they were, until someone unpicks and re-sews them.
-- **Greetings.** When one crew member greets another and both are wearing the same patch, the one greeted gets a small lift. When one of your own crew greets another wearing a patch that is not the crew's, the one greeted gets a small dip. No patch, no effect: stock outfits are left alone.
+- **A patch is a ship's.** In the marking window, choose which of your ships the patch is for (the button steps through the ships you own), pick a symbol or one of your logos and a colour, and press **Set**. That is that ship's patch from then on.
+- **Sew it on.** Right-click a shirt, coverall or coat, worn or not, and choose **Sew On Ship's Patch**. It sews the patch of the ship chosen in the window. **Unpick Patch** takes it off again.
+- **A patch is what it was when sewn.** Change a ship's patch and the old ones stay as they were, until someone unpicks and re-sews them.
+- **Greetings.** When one crew member greets another and both are wearing the same patch, the one greeted gets a small lift. When one of your own crew, aboard a ship of yours that has a patch, greets another wearing some other patch, the one greeted gets a small dip. No patch, no effect: stock outfits are left alone.
 - **Mend.** Right-click worn cloth or a bag and choose **Mend** to stitch up its wear.
 - **Cloth work.** With a charged stitcher to hand, jobs that take cloth (repairing beds and chairs) go faster.
 - Sewing and mending each use a little battery: about forty jobs to a charge. Unpicking uses none.
@@ -104,7 +104,7 @@ In `BepInEx\config\com.badmojo.ostranauts.tinkertailor.cfg`:
 | `Opacity` | 0.9 | How solid the paint is. |
 | `GlowTime` | 30 | Minutes of game time luminous paint glows after the lights go out. |
 | `Lit` | on | Markings take the ship's lighting like the floor. Turn off if they do not show up. |
-| `PatchMood` | on | Crew patches matter at greetings. |
+| `PatchMood` | on | Patches matter at greetings. |
 | `ClothSpeed` | 1 | What a charged stitcher adds to the tool rate on jobs that use cloth. A power drill counts 2. |
 | `GiveStitcher` | off | For testing: set on and a Gott stitcher and battery are handed to your selected crew member, then it switches itself off. |
 
