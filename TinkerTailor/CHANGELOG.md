@@ -1,5 +1,11 @@
 # Tinker & Tailor: changelog
 
+## 0.7.0
+
+- One emblem per ship, and one place to make it. The separate "patch" setting is gone: save an emblem and that is what the stitcher sews on.
+- Paint roundel: the emblem at deck size, six tiles across, with the ship's whole name round the rim.
+- Eighteen more symbols for emblems: anchor, skull, rocket, planet, gear, crown, sword, eye, heart, flame, moon, sun, wings, hammer, shield, comet, key, fish.
+
 ## 0.6.4
 
 - MARK has moved from the PDA's orders to its install menu, after HULL, HVAC and the rest, with an icon in the game's own style. The row is drawn slightly smaller so nine fit.

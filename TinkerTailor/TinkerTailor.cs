@@ -16,7 +16,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.6.4";
+        public const string Version = "0.7.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -224,7 +224,7 @@ namespace TinkerTailor
             if (id.StartsWith("s:char_", StringComparison.Ordinal)) id = "t1:" + id.Substring(7);
             else if (id.StartsWith("s:word_", StringComparison.Ordinal)) id = "t3:" + id.Substring(7);
             if (ById.TryGetValue(id, out s)) return s;
-            return id.StartsWith("c:", StringComparison.Ordinal) ? Composed(id) : Lettered(id);
+            return id.StartsWith("c:", StringComparison.Ordinal) ? Composed(id) : id.StartsWith("r:", StringComparison.Ordinal) ? Roundel(id) : Lettered(id);
         }
 
         // Stencil lettering, 3 x 5: rows top to bottom, bits left to right.
@@ -361,6 +361,76 @@ namespace TinkerTailor
             tex.wrapMode = TextureWrapMode.Clamp;
             tex.name = id;
             Symbol sym = new Symbol { Id = id, Name = "Emblem" + (line1.Length > 0 ? " " + line1 : ""), Tex = tex, Own = true };
+            ById[id] = sym;
+            return sym;
+        }
+
+        internal const int RoundelName = 24;        // characters that go round the top of a roundel with room left for the registration
+
+        /// <summary>The id of a deck roundel: the emblem's insert, with lettering round the rim.</summary>
+        internal static string RoundelId(string insert, string top, string bottom, Color edge, Color inner)
+        {
+            return "r:" + (insert ?? "") + ";" + Clean(top).Trim() + ";" + Clean(bottom).Trim() + ";" + Hex(edge) + ";" + Hex(inner);
+        }
+
+        /// <summary>
+        /// The ship's emblem at deck size, six tiles across: "r:insert;top;bottom;edge;inner".
+        /// A double ring with the top lettering running round the upper rim and the bottom
+        /// lettering round the lower, both reading left to right, and the insert large in the
+        /// middle. Lettering only reads when it is this big, which is why a patch has initials.
+        /// </summary>
+        private static Symbol Roundel(string id)
+        {
+            string[] part = id.Substring(2).Split(';');
+            if (part.Length < 5) return null;
+            Color edge = FromHex(part[3]), inner = FromHex(part[4]);
+            const int n = 96, k = 2;
+            const float R = n / 2f, c = n / 2f, mid = R - 8f;
+            Color[] px = new Color[n * n];
+            string[] text = { part[1], part[2] };
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float dx = x + 0.5f - c, dy = y + 0.5f - c, d = Mathf.Sqrt(dx * dx + dy * dy);
+                    bool on = (d >= R - 2f && d < R) || (d >= R - 16f && d < R - 14f);
+                    float h = (R - 3f) - d;                 // 0 at the outside of the lettering band
+                    if (!on && h >= 0f && h < 5 * k)
+                    {
+                        float a = Mathf.Atan2(dy, dx);
+                        for (int t = 0; t < 2 && !on; t++)
+                        {
+                            string line = text[t];
+                            if (line.Length == 0) continue;
+                            float u = t == 0 ? a + Mathf.PI / 2f : Mathf.PI / 2f - a;
+                            u = Mathf.Repeat(u + Mathf.PI, 2f * Mathf.PI) - Mathf.PI;
+                            float w = (line.Length * 4 - 1) * k, col = u * mid + w / 2f;
+                            if (col < 0f || col >= w) continue;
+                            int ci = (int)(col / k), i = ci / 4, cc = ci % 4, row = (int)((t == 0 ? h : 5 * k - 0.001f - h) / k);
+                            string bits;
+                            if (cc == 3 || i >= line.Length || row < 0 || row > 4 || !Font.TryGetValue(line[i], out bits)) continue;
+                            on = bits[row * 3 + cc] == '1';
+                        }
+                    }
+                    if (on) px[(n - 1 - y) * n + x] = edge;
+                }
+            Symbol insert = part[0].Length > 0 && !part[0].StartsWith("c:", StringComparison.Ordinal) && !part[0].StartsWith("r:", StringComparison.Ordinal) ? Get(part[0]) : null;
+            if (insert != null && insert.Tex != null)
+            {
+                const int z = 3, o = (n - 16 * z) / 2;
+                for (int y = 0; y < 16 * z; y++)
+                    for (int x = 0; x < 16 * z; x++)
+                    {
+                        Color p = insert.Tex.GetPixel(Mathf.Min(insert.Tex.width - 1, (x / z) * insert.Tex.width / 16), Mathf.Min(insert.Tex.height - 1, (15 - y / z) * insert.Tex.height / 16));
+                        if (p.a > 0.5f) px[(n - 1 - (o + y)) * n + o + x] = insert.Own ? p : inner;
+                    }
+            }
+            Texture2D tex = new Texture2D(n, n, TextureFormat.ARGB32, false);
+            tex.SetPixels(px);
+            tex.Apply(false);
+            tex.filterMode = FilterMode.Point;
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.name = id;
+            Symbol sym = new Symbol { Id = id, Name = "Roundel" + (part[1].Length > 0 ? " " + part[1] : ""), Tex = tex, Own = true };
             ById[id] = sym;
             return sym;
         }
@@ -1273,7 +1343,7 @@ namespace TinkerTailor
             {
                 string reg = For(us);
                 Dictionary<string, string> patch = ShipPatch(reg);
-                if (patch == null) { Say(us, reg == null ? us.ShortName + " has to be aboard one of your own ships to sew its patch." : ShipName(reg) + " has no patch yet. Set one in the marking window first."); return true; }
+                if (patch == null) { Say(us, reg == null ? us.ShortName + " has to be aboard one of your own ships to sew its patch." : ShipName(reg) + " has no emblem yet. Save one in the marking window first."); return true; }
                 if (!Garment(them)) return true;
                 if (them.mapGUIPropMaps == null) them.mapGUIPropMaps = new Dictionary<string, Dictionary<string, string>>();
                 them.mapGUIPropMaps[PatchKey] = new Dictionary<string, string>(patch);
@@ -1747,7 +1817,7 @@ namespace TinkerTailor
             string name = emTyped ?? derived;
             string id = Art.Emblem(emBorder, emInsert, name, emDesig ? reg : "", emEdge, emInner);
             Art.Symbol made = Art.Get(id);
-            GUILayout.Label("<b>Emblem for " + Sew.ShipName(reg) + "</b>", note);
+            GUILayout.Label("<b>Emblem of " + Sew.ShipName(reg) + "</b>  <color=#9FB4C0>One emblem per ship. Painted on the deck it is a marking; sewn on clothing it is the ship's patch.</color>", note);
             GUILayout.BeginHorizontal();
             if (made != null) GUILayout.Box(new GUIContent(made.Tex), cell, GUILayout.Width(70f), GUILayout.Height(70f));
             GUILayout.BeginVertical();
@@ -1778,8 +1848,16 @@ namespace TinkerTailor
             if (GUILayout.Button("Insert colour: current")) emInner = Paintwork;
             GUILayout.EndHorizontal();
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("Paint it on the deck") && made != null) { picked = id; writing = false; erase = false; colour = Art.Colours[0]; Quiet(); }
-            if (GUILayout.Button("Make it the ship's patch") && made != null) status = Sew.Choose(made, Color.white);
+            if (GUILayout.Button(new GUIContent("Paint badge", "Two tiles square, as shown.")) && made != null) { picked = id; writing = false; erase = false; colour = Art.Colours[0]; Quiet(); }
+            if (GUILayout.Button(new GUIContent("Paint roundel", "Six tiles across, with the ship's whole name round the rim.")))
+            {
+                // At deck size there is room for the whole name; typed lettering still wins, and a name too long for the rim falls back to initials.
+                string whole = Art.Clean(Sew.ShipName(reg)).Trim();
+                string top = emTyped ?? (emText == 0 ? "" : whole.Length <= Art.RoundelName ? whole : Art.Short(whole, true));
+                picked = Art.RoundelId(emInsert, top, emDesig ? reg : "", emEdge, emInner);
+                writing = false; erase = false; colour = Art.Colours[0]; Quiet();
+            }
+            if (GUILayout.Button(new GUIContent("Save as emblem", "Makes this the ship's emblem: what a stitcher sews on as its patch.")) && made != null) status = Sew.Choose(made, Color.white);
             GUILayout.EndHorizontal();
             GUILayout.EndVertical();
             GUILayout.EndHorizontal();
@@ -1791,17 +1869,17 @@ namespace TinkerTailor
             string reg = Sew.For(CrewSim.GetSelectedCrew());
             if (reg == null)
             {
-                GUILayout.Label("<b>Ship's patch</b>: go aboard one of your own ships to set or sew its patch.", note);
+                GUILayout.Label("<b>Ship's emblem</b>: go aboard one of your own ships to make its emblem or sew its patch.", note);
                 return;
             }
             Dictionary<string, string> patch = Sew.ShipPatch(reg);
             Texture2D shown = Sew.Show(patch);
             GUILayout.BeginHorizontal();
             if (shown != null) GUILayout.Box(new GUIContent(shown), cell, GUILayout.Width(38f), GUILayout.Height(38f));
-            GUILayout.Label("<b>Patch for " + Sew.ShipName(reg) + "</b>: " + (patch == null ? "none yet. Pick a symbol or logo and a colour, then Set. A portable stitcher sews it onto shirts and coveralls."
-                : patch["name"] + ". Patches already sewn keep what they were sewn with."), note);
-            GUI.enabled = !writing && now != null;
-            if (GUILayout.Button("Set", GUILayout.Width(44f), GUILayout.Height(38f))) status = Sew.Choose(now, Paintwork);
+            GUILayout.Label(patch == null ? "<b>No emblem saved yet.</b> Save the one above, or pick one of your imported logos and press Use logo. A portable stitcher then sews it onto shirts and coveralls."
+                : "<b>Saved emblem</b>: " + patch["name"] + ". This is what a stitcher sews on as the ship's patch. Patches already sewn keep what they were sewn with.", note);
+            GUI.enabled = !writing && now != null && now.Id.StartsWith("i:", StringComparison.Ordinal);
+            if (GUILayout.Button(new GUIContent("Use logo", "Makes the picked imported logo the ship's emblem instead."), GUILayout.Width(70f), GUILayout.Height(38f))) status = Sew.Choose(now, Color.white);
             GUI.enabled = true;
             GUILayout.EndHorizontal();
         }

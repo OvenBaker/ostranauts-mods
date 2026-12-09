@@ -1,6 +1,6 @@
 # Tinker & Tailor
 
-**Markings for your ship and patches for your crew.** Version 0.6.4, for game version 1.1.0.4.
+**Markings for your ship and patches for your crew.** Version 0.7.0, for game version 1.1.0.4.
 
 Two tools. The stencil kit paints symbols, typed lettering and your own logo onto your deck. The portable stitcher sews your ship's patch onto shirts and coveralls, mends cloth and bags, and speeds up jobs that use cloth.
 
@@ -34,7 +34,7 @@ Esc or Ctrl+G closes the tool.
 
 ### Built-in symbols
 
-21 of them, in the game's own 16 pixels to a tile: arrow, chevrons, edge and centre lines, corner, box, circle, dot, cross, plus, no entry, hazard stripes (full tile and edge), warning triangle, bolt, drop, star, diamond, crate, bunk, wrench.
+39 of them: arrow, chevrons, edge and centre lines, corner, box, circle, dot, cross, plus, no entry, hazard stripes (full tile and edge), warning triangle, bolt, drop, star, diamond, crate, bunk, wrench, and eighteen badge symbols: anchor, skull, rocket, planet, gear, crown, sword, eye, heart, flame, moon, sun, wings, hammer, shield, comet, key, fish.
 
 ### Lettering
 
@@ -69,7 +69,7 @@ Luminous paint comes in the two ordinary phosphors, green and yellow-green. It i
 
 ### Your ship's emblem
 
-Made in the marking window, aboard a ship you own. An emblem is two tiles square and built from parts:
+Each ship you own has one emblem. It is the same thing wherever it appears: painted on the deck it is a marking, sewn on clothing it is the ship's patch. You make it in the marking window, aboard the ship.
 
 - **Border:** none, square, rounded, octagon, circle or diamond.
 - **Insert:** any built-in symbol, or none.
@@ -77,7 +77,15 @@ Made in the marking window, aboard a ship you own. An emblem is two tiles square
 - **Registration:** optional, on a second line. It is ignored when patches are compared, so ships with the same emblem and different registrations still match.
 - Border and lettering share one colour; the insert has its own.
 
-**Paint it on the deck** picks it for painting. **Make it the ship's patch** sets it as that ship's patch (see the stitcher, below). An emblem is saved with the game as part of whatever carries it; there is no file.
+Three buttons:
+
+| Button | What it does |
+|---|---|
+| **Paint badge** | Picks the emblem for painting, two tiles square, as shown. |
+| **Paint roundel** | Picks the deck version, six tiles across: a double ring with the ship's whole name round the top of the rim, the registration round the bottom, and the insert large in the middle. Names over 24 characters go on as initials. |
+| **Save as emblem** | Makes it the ship's emblem: what a stitcher sews on as its patch. |
+
+The roundel exists because lettering round a rim only reads at that size; a patch is far too small for it, which is why patches carry initials. An emblem is saved with the game as part of whatever carries it; there is no file. **Use logo** makes a picked imported logo the ship's emblem instead.
 
 ### Importing your own art
 
@@ -92,7 +100,7 @@ Put PNG files in `BepInEx\config\TinkerTailor\logos` and press **Import** in the
 
 A hand-held powered stitcher, sold at supply kiosks in three brands. Each takes its maker's own battery: Gott and Halvorson their power tool batteries, Weber the laser torch battery. They all do the same work. Rated for emergency medical use, the box says.
 
-- **A patch is a ship's.** A patch is made for the ship you are standing aboard, and it has to be one you own. In the marking window, pick a symbol or one of your logos and a colour, and press **Set**. That is that ship's patch from then on.
+- **A patch is a ship's.** A patch is the emblem of the ship you are standing aboard, and it has to be a ship you own. Save an emblem for the ship in the marking window first.
 - **Sew it on.** Right-click a shirt, coverall or coat, worn or not, and choose **Sew On Ship's Patch**. It sews the patch of the ship you are aboard; on a station, or aboard someone else's ship, the option is not there. **Unpick Patch** takes it off again.
 - **A patch is what it was when sewn.** Change a ship's patch and the old ones stay as they were, until someone unpicks and re-sews them.
 - **Greetings.** When one crew member greets another and both are wearing the same patch, the one greeted gets a small lift. When one of your own crew, aboard a ship of yours that has a patch, greets another wearing some other patch, the one greeted gets a small dip. No patch, no effect: stock outfits are left alone.
