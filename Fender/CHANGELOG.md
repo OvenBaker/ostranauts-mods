@@ -1,0 +1,5 @@
+# Fender changelog
+
+## 0.1.0
+
+- First version: undocking grace, collisions held to the ships' masses, a collision report in the log, and a rescue key that matches velocity with the nearest station.
