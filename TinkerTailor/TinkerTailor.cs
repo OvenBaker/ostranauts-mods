@@ -16,7 +16,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.7.6";
+        public const string Version = "0.7.7";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -1792,7 +1792,7 @@ namespace TinkerTailor
             string name = emTyped ?? derived;
             string id = Art.Emblem(emBorder, emInsert, name, emDesig ? reg : "", emEdge, emInner);
             Art.Symbol made = Art.Get(id);
-            GUILayout.Label("<b>Emblem of " + Sew.ShipName(reg) + "</b>  <color=#9FB4C0>One emblem per ship. Painted on the deck it is a marking; sewn on clothing it is the ship's patch.</color>", note);
+            GUILayout.Label("<b>Emblem of " + Sew.ShipName(reg) + "</b>  <color=#9FB4C0>One emblem per ship. Suitable for marking on the deck or patching on a suit. It might even look good on a mug.</color>", note);
             GUILayout.BeginHorizontal();
             if (made != null) GUILayout.Box(new GUIContent(made.Tex), cell, GUILayout.Width(70f), GUILayout.Height(70f));
             GUILayout.BeginVertical();

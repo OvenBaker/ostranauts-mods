@@ -1,5 +1,9 @@
 # Tinker & Tailor: changelog
 
+## 0.7.7
+
+- Reworded the emblem's one-line description in the marking window.
+
 ## 0.7.6
 
 - Writes a one-off description of the game's PDA screens to `BepInEx\config\TinkerTailor\pda-layout.txt`, as groundwork for moving the marking window into the PDA. Nothing changes in play.
