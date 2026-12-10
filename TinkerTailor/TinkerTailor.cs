@@ -16,7 +16,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.7.2";
+        public const string Version = "0.7.3";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -935,8 +935,7 @@ namespace TinkerTailor
     }
 
     /// <summary>
-    /// The Tailor half: a portable stitcher (three brands, each taking that maker's power tool
-    /// battery), the ship's patch it sews onto shirts and coveralls, mending, and a quicker hand
+    /// The Tailor half: the Gott portable stitcher (on the Gott power tool battery), the ship's patch it sews onto shirts and coveralls, mending, and a quicker hand
     /// with any job that uses cloth. Patches are kept on the garment, in its saved properties,
     /// as they were when sewn: change a ship's patch and old ones stay as they are.
     /// </summary>
@@ -945,14 +944,13 @@ namespace TinkerTailor
         internal const string Stem = "ItmTtStitcher";
         internal const string SewOn = "ACTTtSew", Unpick = "ACTTtUnpick", Mend = "ACTTtMend";
         internal const string PatchKey = "TtPatch", CrewKey = "TtCrewPatch";
-        private const double Stitch = 0.0576 / 40.0;        // one job's charge: forty to a Gott or Halvorson battery
+        private const double Stitch = 0.0576 / 40.0;        // one job's charge: forty to a Gott battery
 
         // brand, the game's own brand marker, what battery fits, picture, name, battery in words, battery to hand out for testing
         private static readonly string[][] Brands =
         {
-            new[] { "Gott", "IsGott", "TIsFitContainerDrill01Battery", "stitcher_gott.png", "Gott Portable Stitcher", "a Gott power tool battery", "ItmBatteryDrill01" },
-            new[] { "Halvorson", "IsHalvorson", "TIsFitContainerWelder01Battery", "stitcher_halvorson.png", "Halvorson Portable Stitcher", "a Halvorson power tool battery", "ItmBatteryWelder01" },
-            new[] { "Weber", "IsWeber", "TIsFitContainerBattery04", "stitcher_weber.png", "Weber 'Bodkin' Portable Stitcher", "a Weber laser torch battery", "ItmBattery04" }
+            // Gott makes the game's small cordless tools (drill, grinder, soldering iron), all on one battery. The stitcher is a fourth.
+            new[] { "Gott", "IsGott", "TIsFitContainerDrill01Battery", "stitcher_gott.png", "Gott Portable Stitcher", "a Gott power tool battery", "ItmBatteryDrill01" }
         };
 
         private const string CoJson = @"[{
@@ -1029,7 +1027,7 @@ namespace TinkerTailor
                     ClothJobs.Add("ACT" + ji.strName + "Allow");
                 }
             made = true;
-            Plugin.Log.LogInfo("Portable stitchers defined: " + Brands.Length + " brands, " + ClothJobs.Count / 2 + " cloth jobs they speed up.");
+            Plugin.Log.LogInfo("Portable stitcher defined; " + ClothJobs.Count / 2 + " cloth jobs it speeds up.");
             return true;
         }
 

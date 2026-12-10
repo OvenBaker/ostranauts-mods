@@ -1,6 +1,6 @@
 # Tinker & Tailor
 
-**Markings for your ship and patches for your crew.** Version 0.7.2, for game version 1.1.0.4.
+**Markings for your ship and patches for your crew.** Version 0.7.3, for game version 1.1.0.4.
 
 Two tools. The stencil kit paints symbols, typed lettering and your own logo onto your deck. The portable stitcher sews your ship's patch onto shirts and coveralls, mends cloth and bags, and speeds up jobs that use cloth.
 
@@ -92,7 +92,7 @@ Put PNG files in `BepInEx\config\TinkerTailor\logos` and press **Import** in the
 
 ## The portable stitcher
 
-A hand-held powered stitcher, sold at supply kiosks in three brands. Each takes its maker's own battery: Gott and Halvorson their power tool batteries, Weber the laser torch battery. They all do the same work. Rated for emergency medical use, the box says.
+The Gott Portable Stitcher is a hand-held powered stitcher, sold at supply kiosks. It runs on the Gott power tool battery, the same one as the drill, grinder and soldering iron. Rated for emergency medical use, the box says.
 
 - **A patch is a ship's.** A patch is the emblem of the ship you are standing aboard, and it has to be a ship you own. Save an emblem for the ship in the marking window first.
 - **Sew it on.** Right-click a shirt, coverall or coat, worn or not, and choose **Sew On Ship's Patch**. It sews the patch of the ship you are aboard; on a station, or aboard someone else's ship, the option is not there. **Unpick Patch** takes it off again.

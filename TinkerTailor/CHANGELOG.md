@@ -1,5 +1,9 @@
 # Tinker & Tailor: changelog
 
+## 0.7.3
+
+- One stitcher, not three: the Gott Portable Stitcher, on the Gott power tool battery. The Halvorson and Weber versions are gone.
+
 ## 0.7.2
 
 - MARK in the install menu now sits on a second line. The game's own eight choices are back at their normal size.
