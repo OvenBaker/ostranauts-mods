@@ -17,7 +17,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.8.3";
+        public const string Version = "0.8.4";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;

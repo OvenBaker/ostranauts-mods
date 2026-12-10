@@ -1,5 +1,9 @@
 # Tinker & Tailor: changelog
 
+## 0.8.4
+
+- Wrench: a deeper jaw and a rounded head.
+
 ## 0.8.3
 
 - Wrench: filled the notch under the head.
