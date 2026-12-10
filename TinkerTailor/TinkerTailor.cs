@@ -17,7 +17,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.9.0";
+        public const string Version = "0.9.1";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -1292,9 +1292,7 @@ namespace TinkerTailor
             if (tool == null) { Say(us, us.ShortName + " needs a portable stitcher for that."); return true; }
             if (name == Unpick)
             {
-                Dictionary<string, string> gone = PatchOn(them);
-                string was;
-                if (gone != null && gone.TryGetValue("was", out was)) them.strNameFriendly = was.Length > 0 ? was : null;
+                Doll.Unname(them);
                 if (them.mapGUIPropMaps != null) them.mapGUIPropMaps.Remove(PatchKey);
                 Say(us, us.ShortName + " unpicks the patch from the " + them.ShortName + ".");
                 Doll.Redraw(them);
@@ -1309,11 +1307,8 @@ namespace TinkerTailor
                 if (patch == null) { Say(us, reg == null ? us.ShortName + " has to be aboard one of your own ships to sew its patch." : ShipName(reg) + " has no emblem yet. Save one in the marking window first."); return true; }
                 if (!Garment(them)) return true;
                 if (them.mapGUIPropMaps == null) them.mapGUIPropMaps = new Dictionary<string, Dictionary<string, string>>();
-                Dictionary<string, string> sewn = new Dictionary<string, string>(patch);
-                sewn["was"] = them.strNameFriendly ?? "";
-                them.mapGUIPropMaps[PatchKey] = sewn;
+                them.mapGUIPropMaps[PatchKey] = new Dictionary<string, string>(patch);
                 Say(us, us.ShortName + " stitches the " + ShipName(reg) + " patch onto the " + them.ShortName + ".");
-                them.strNameFriendly = them.FriendlyName + " (" + ShipName(reg) + " patch)";
                 Doll.Redraw(them);
             }
             else
@@ -1401,8 +1396,19 @@ namespace TinkerTailor
             catch (Exception e) { Plugin.Once("Redrawing the paper doll failed", e); }
         }
 
+        /// <summary>Version 0.9.0 wrote the patch into the garment's name. Put the old name back wherever that was done.</summary>
+        internal static void Unname(CondOwner garment)
+        {
+            Dictionary<string, string> patch = Sew.PatchOn(garment);
+            string was;
+            if (patch == null || !patch.TryGetValue("was", out was)) return;
+            garment.strNameFriendly = was.Length > 0 ? was : null;
+            patch.Remove("was");
+        }
+
         internal static void Dress(GUIPaperDollManager doll, CondOwner garment)
         {
+            Unname(garment);
             GameObject go;
             if (doll == null || garment == null || garment.strID == null || !doll.mapCOIDsToGO.TryGetValue(garment.strID, out go) || go == null) return;
             Transform old = go.transform.Find(Child);
