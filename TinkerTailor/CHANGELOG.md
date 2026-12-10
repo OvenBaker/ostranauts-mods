@@ -1,5 +1,9 @@
 # Tinker & Tailor: changelog
 
+## 0.8.9
+
+- T-Inker redrawn: the rear grip is now a closed loop in line with the body, like a hacksaw's, and the top handle has more room under it.
+
 ## 0.8.8
 
 - T-Inker redrawn: a contoured grip at the back, a second handle on top, an angled snout, and three pigment bands beside its name.
