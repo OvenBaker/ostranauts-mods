@@ -4,6 +4,10 @@ What changed for players in each version, newest first. For game version 1.1.0.4
 
 A note on settings: when a version changes a standard value, a config file you already have keeps your old value. Press "std" beside the setting in the tuning window (F8) to pick up the new one.
 
+## 0.11.4
+
+- The PDA's heat view now shows structure temperature on walls and floors, where it used to show only the room's air, and refreshes every two seconds while it is up. `HeatView` under Walls turns this off.
+
 ## 0.11.3
 
 - A cooler's readout now says how many watts the sun is adding to its radiator, where it used to say only "in sun". Docked at a ground station every radiator takes some sun by day, and far from the sun it is a few tens of watts.

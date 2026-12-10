@@ -48,12 +48,12 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.11.3";
+        public const string Version = "0.11.4";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
         internal static ConfigEntry<float> DoorFlow, DoorMixing, Gamma, Convection, Emissivity, HullTemp, BurstMargin;
-        internal static ConfigEntry<bool> WallsEnabled, DecksRadiate;
+        internal static ConfigEntry<bool> WallsEnabled, DecksRadiate, HeatView;
         internal static ConfigEntry<float> HullEmittance, InteriorWallU, StructureHeat;
         internal static ConfigEntry<bool> SunEnabled, SunLight;
         internal static ConfigEntry<float> SolarRatio;
@@ -124,6 +124,8 @@ namespace AdAspera
                 "Heat conducted through a wall shared by two rooms, in watts per square metre per kelvin. Higher = neighbouring rooms even out faster.");
             StructureHeat = Num("Walls", "StructureHeat", 10f, 0.5f, 100f,
                 "Heat capacity of a room's structure, in kilojoules per kelvin per floor tile. An arbitrary figure, to be tuned for play. Higher = temperatures change more slowly and heaters feel more sluggish; lower = rooms respond faster but a hot tank swings them further. The air itself is about 0.2.");
+            HeatView = Flag("Walls", "HeatView", true,
+                "The PDA's heat view colours walls and floors by the temperature of the structure, where the game colours them by the room's air, and it is brought up to date every two seconds while it is showing. Equipment and loose things still show air.");
             DecksRadiate = Flag("Walls", "DecksRadiate", true,
                 "Count the deck and overhead of every room as outer hull. Off = only outer side walls lose heat.");
             SunEnabled = Flag("Sun", "Enabled", true,
@@ -414,6 +416,91 @@ namespace AdAspera
             }
         }
     }
+
+    /// <summary>
+    /// The PDA's heat view, made to show the structure. The game colours every item by the
+    /// hottest of its own temperatures and its room's air, so walls and floors only ever showed
+    /// air. Here a wall shows the structure temperature of the rooms it bounds (the mean, where it
+    /// stands between two), and a floor that of its room. Rooms the mod does not keep a structure
+    /// temperature for (stations, compartments open to space) are left as the game draws them.
+    /// The game also only redraws the view when something is built or broken, so while the heat
+    /// view is up it is redrawn every two seconds.
+    /// </summary>
+    [HarmonyPatch(typeof(Item), "VisualizeOverlays")]
+    internal static class HeatViewPatch
+    {
+        private static float refreshed = -10f;
+
+        private static bool Showing()
+        {
+            GUIPDA pda = GUIPDA.instance;
+            return pda != null && pda.pdaVisualisers != null && pda.pdaVisualisers.OverlayVariable == "_Heat";
+        }
+
+        private static bool Kept(Room room, out double temp)
+        {
+            temp = 0.0;
+            if (room == null || room.Void || room.CO == null) return false;
+            temp = room.CO.GetCondAmount(RoomThermal.StructureStat);
+            return temp > 1.0;
+        }
+
+        /// <summary>The structure temperature this wall or floor should show, if the mod keeps one for it.</summary>
+        private static bool Structure(CondOwner co, out double temp)
+        {
+            temp = 0.0;
+            Ship ship = co.ship;
+            if (ship == null || co.tf == null || co.strCODef == null) return false;
+            bool wall = co.HasCond("IsWall"), floor = !wall && co.strCODef.StartsWith("ItmFloor", StringComparison.Ordinal);
+            if (!wall && !floor) return false;
+            Tile tile = ship.GetTileAtWorldCoords1(co.tf.position.x, co.tf.position.y, true);
+            if (tile == null) return false;
+            double t;
+            if (floor) return Kept(tile.room, out temp);
+            if (tile.aAdjRooms == null || ship.aRooms == null) return false;
+            double sum = 0.0;
+            int n = 0;
+            foreach (string id in tile.aAdjRooms)
+                foreach (Room room in ship.aRooms)
+                    if (room != null && room.CO != null && room.CO.strID == id) { if (Kept(room, out t)) { sum += t; n++; } break; }
+            if (n == 0) return false;
+            temp = sum / n;
+            return true;
+        }
+
+        private static void Postfix(Item __instance, ref float ____fOverlayAmount, ref float ____fShaderOverlayLastFrame, MaterialPropertyBlock ____mpb, float ____fOverlayMode)
+        {
+            try
+            {
+                if (!Plugin.WallsEnabled.Value || !Plugin.HeatView.Value || ____fOverlayMode == 0f || ____mpb == null || !Showing()) return;
+                CondOwner co = __instance.CO;
+                double temp;
+                if (co == null || __instance.rend == null || !Structure(co, out temp)) return;
+                float amount = GUIPDA.instance.pdaVisualisers.InverseLerp((float)temp);
+                if (Mathf.Abs(amount - ____fOverlayAmount) < 0.001f) return;
+                ____fOverlayAmount = amount;
+                ____fShaderOverlayLastFrame = amount;
+                __instance.rend.GetPropertyBlock(____mpb);
+                ____mpb.SetFloat("_OverlayAmount", amount);
+                __instance.rend.SetPropertyBlock(____mpb);
+            }
+            catch (Exception e) { Report.Once("Showing structure temperature in the heat view failed", e); }
+        }
+
+        /// <summary>Called every frame; redraws the view for the selected crew member's ship and what it is docked to, every two seconds.</summary>
+        internal static void Refresh()
+        {
+            if (Time.unscaledTime - refreshed < 2f || CrewSim.objInstance == null) return;
+            refreshed = Time.unscaledTime;
+            if (!Plugin.WallsEnabled.Value || !Plugin.HeatView.Value || !Showing()) return;
+            CondOwner crew = CrewSim.GetSelectedCrew();
+            if (crew == null || crew.ship == null) return;
+            crew.ship.VisualizeOverlays(false);
+            IReadOnlyList<Ship> docked = crew.ship.GetAllDockedShips();
+            if (docked != null) foreach (Ship other in docked) if (other != null) other.VisualizeOverlays(false);
+        }
+    }
+
 
     /// <summary>
     /// Pressure vessels. Runs just before the game applies a container's pending changes, which
@@ -1832,6 +1919,7 @@ namespace AdAspera
         {
             Watchdog.Beat();
             try { Equipment.Roll(); } catch (Exception) { }
+            try { HeatViewPatch.Refresh(); } catch (Exception e) { Report.Once("Refreshing the heat view failed", e); }
             try { Recorder.Tick(); }
             catch (Exception e) { Plugin.Log.LogError("Log sample failed, logging switched off: " + e); Plugin.LogEnabled.Value = false; }
         }

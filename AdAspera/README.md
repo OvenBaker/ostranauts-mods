@@ -1,6 +1,6 @@
 # Ad Aspera Per Ostra
 
-**Realistic gas, heat and sunlight for Ostranauts.** Version 0.11.3, for game version 1.1.0.4.
+**Realistic gas, heat and sunlight for Ostranauts.** Version 0.11.4, for game version 1.1.0.4.
 
 "Per aspera ad astra" turned round: to hardship, through Ostra. Your ship's air, tanks, hull and batteries follow physics, and keeping them alive takes more care.
 
@@ -17,7 +17,7 @@ You need BepInEx 5 (x64) in the Ostranauts game folder.
 - **Steam Workshop:** subscribe to [this mod](https://steamcommunity.com/sharedfiles/filedetails/?id=3851671729) and to [BepInEx Mod Loader](https://steamcommunity.com/sharedfiles/filedetails/?id=3741030124), which copies the mod's DLL into BepInEx when the game starts.
 - **By hand:** put `AdAspera.dll` in `Ostranauts\BepInEx\plugins`.
 
-It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Ad Aspera Per Ostra 0.11.3 loaded" and F8 opens the tuning window in game.
+It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Ad Aspera Per Ostra 0.11.4 loaded" and F8 opens the tuning window in game.
 
 To remove it, delete the DLL. See [Saves and compatibility](#saves-and-compatibility).
 
@@ -251,6 +251,7 @@ Select an item to open the game's info panel, the one that already lists a tank'
   - Eclipsed: a ring round the sun, and the name of the planet or moon in the way.
   - Landed: a ground line under the sun, with the ray drawn at the sun's height above the horizon, because the light then falls on the upper hull and not the walls. At night the ring shows.
 - **Reflected sunlight (experimental, off by default):** switch on `Enabled` under Bounce. Where a sunbeam enters through a gap in a hull and lands on a wall, the lit spot softly lights the compartment round it, tinted by the surface it landed on. It uses the game's own lamps, a capped number of them. Light passes windows and open doors, as for the game's own lamps. Not when landed.
+- **PDA heat view (Vizor):** walls and floors are coloured by the temperature of the structure, not the room's air, so you can see a hull that is colder than the air inside it, or a compartment whose walls are still hot after the air has cooled. A wall between two rooms shows the mean of the two. Equipment and loose things still show air. The view is brought up to date every two seconds while it is showing. Stations and compartments open to space are left as the game draws them.
 - **Tuning window (F8):** shows the air and structure temperature of the room the selected crew member is in, the sun's state, equipment heat, the antenna's draw and distance to traffic control, whether that crew member is in sun or shade, and every battery, heater and cooler on the ship.
 
 ## Tuning window
