@@ -1,5 +1,10 @@
 # Tinker & Tailor: changelog
 
+## 0.9.2
+
+- The patch on the paper doll now looks sewn on: matte thread colours on a cloth backing, picking up the garment's own folds, with a thin shadow at its edge.
+- It is placed for each garment: on one material, on the upper arm where that works and otherwise the chest, clear of prints and trim, at the largest of three sizes that fits.
+
 ## 0.9.1
 
 - A sewn-on patch now shows on the paper doll, on the chest of the garment.

@@ -17,7 +17,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.9.1";
+        public const string Version = "0.9.2";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -1381,14 +1381,22 @@ namespace TinkerTailor
 
     /// <summary>Patches and greetings: see Sew.Greeted.</summary>
     /// <summary>
-    /// Shows a sewn-on patch on the paper doll. Every clothing picture for the doll is drawn on the same
-    /// 968 by 1200 frame, so one spot on the chest (the wearer's left) suits them all. The patch is a
-    /// child of the garment's own picture, so it comes and goes with it.
+    /// Shows a sewn-on patch on the paper doll, as a child of the garment's own picture.
+    /// Every clothing picture for the doll is drawn on the same 968 by 1200 frame. For each garment the
+    /// picture itself is read to find a spot on one material: the upper arms first, then the chest, at
+    /// the largest of three sizes that fits, wherever the colour varies least. The patch is then made
+    /// for that spot: thread colours (matte, never brighter than the cloth around them), a cloth backing,
+    /// the garment's own folds carried through, and a thin shadow where the patch lifts off the cloth.
     /// </summary>
     internal static class Doll
     {
         private const string Child = "TtPatch";
-        private const float X = 548f / 968f, Y = 1f - 292f / 1200f, W = 58f / 968f, H = 58f / 1200f;
+        private struct Spot { public int X, Y, Size; public bool Read; }
+        private static readonly Dictionary<string, Spot> Spots = new Dictionary<string, Spot>();
+        private static readonly Dictionary<string, Texture2D> Made = new Dictionary<string, Texture2D>();
+        // Where to look, on the 968 by 1200 frame: left, top, right, bottom of the patch's centre, and how much we would rather not.
+        private static readonly int[][] Zones = { new[] { 585, 285, 675, 380, 0 }, new[] { 293, 285, 383, 380, 3 }, new[] { 500, 250, 600, 340, 5 }, new[] { 368, 250, 468, 340, 6 } };
+        private static readonly int[][] Sizes = { new[] { 60, 0 }, new[] { 52, 2 }, new[] { 44, 4 } };
 
         internal static void Redraw(CondOwner garment)
         {
@@ -1416,21 +1424,164 @@ namespace TinkerTailor
             Dictionary<string, string> patch = Sew.PatchOn(garment);
             if (patch == null) return;
             RawImage cloth = go.GetComponent<RawImage>();
-            Texture2D pic = Sew.Show(patch);
-            if (cloth == null || cloth.texture == null || pic == null) return;
-            float shape = (float)cloth.texture.width / cloth.texture.height;
-            if (shape < 0.75f || shape > 0.87f) return;     // not a full-figure picture, so the chest is not where we think
+            Texture2D emblem = Sew.Show(patch), under = cloth != null ? cloth.texture as Texture2D : null;
+            if (under == null || emblem == null) return;
+            int w = under.width, h = under.height;
+            float shape = (float)w / h;
+            if (shape < 0.75f || shape > 0.87f || w < 200) return;     // not a full-figure picture, so nothing is where we think
+            bool mirrored = go.transform.localScale.x < 0f;
+            string sig;
+            patch.TryGetValue("sig", out sig);
+            string key = under.name + "|" + w + "|" + sig + "|" + mirrored;
+            Color32[] cloths = null;
+            Spot spot;
+            Texture2D made;
+            bool haveSpot = Spots.TryGetValue(under.name + "|" + w, out spot);
+            if (!haveSpot || !Made.TryGetValue(key, out made) || made == null)
+            {
+                try { cloths = under.GetPixels32(); } catch (Exception) { cloths = null; }
+                if (!haveSpot)
+                {
+                    spot = Find(cloths, w, h);
+                    Spots[under.name + "|" + w] = spot;
+                }
+                made = Make(cloths, w, h, spot, emblem, mirrored);
+                Made[key] = made;
+            }
+            if (made == null) return;
             GameObject badge = new GameObject(Child, typeof(RectTransform), typeof(RawImage));
             badge.transform.SetParent(go.transform, false);
             RawImage img = badge.GetComponent<RawImage>();
-            img.texture = pic;
+            img.texture = made;
             img.raycastTarget = false;
+            int half = spot.Size / 2, x0 = spot.X - half - 1, y0 = spot.Y - half - 1, side = spot.Size + 2;
             RectTransform rt = badge.GetComponent<RectTransform>();
-            rt.anchorMin = new Vector2(X - W / 2f, Y - H / 2f);
-            rt.anchorMax = new Vector2(X + W / 2f, Y + H / 2f);
+            rt.anchorMin = new Vector2((float)x0 / w, 1f - (float)(y0 + side) / h);
+            rt.anchorMax = new Vector2((float)(x0 + side) / w, 1f - (float)y0 / h);
             rt.offsetMin = Vector2.zero;
             rt.offsetMax = Vector2.zero;
-            rt.localScale = new Vector3(go.transform.localScale.x < 0f ? -1f : 1f, 1f, 1f);   // a mirrored garment must not mirror the emblem
+        }
+
+        /// <summary>The best place on this garment: fully on the cloth, and on as nearly one colour as can be found.</summary>
+        private static Spot Find(Color32[] px, int w, int h)
+        {
+            float k = w / 968f;
+            Spot fall = new Spot { X = (int)(630 * k), Y = (int)(332 * k), Size = (int)(52 * k), Read = false };
+            if (px == null || px.Length != w * h) return fall;
+            int rx0 = (int)(250 * k), ry0 = (int)(205 * k), rw = (int)(470 * k), rh = (int)(220 * k);
+            if (rx0 + rw > w || ry0 + rh > h) return fall;
+            long[,] solid = new long[rh + 1, rw + 1];
+            long[][,] sum = { new long[rh + 1, rw + 1], new long[rh + 1, rw + 1], new long[rh + 1, rw + 1] }, sq = { new long[rh + 1, rw + 1], new long[rh + 1, rw + 1], new long[rh + 1, rw + 1] };
+            for (int y = 0; y < rh; y++)
+            {
+                int row = (h - 1 - (ry0 + y)) * w + rx0;
+                for (int x = 0; x < rw; x++)
+                {
+                    Color32 c = px[row + x];
+                    int[] v = { c.r, c.g, c.b };
+                    solid[y + 1, x + 1] = (c.a > 250 ? 1 : 0) + solid[y, x + 1] + solid[y + 1, x] - solid[y, x];
+                    for (int i = 0; i < 3; i++)
+                    {
+                        sum[i][y + 1, x + 1] = v[i] + sum[i][y, x + 1] + sum[i][y + 1, x] - sum[i][y, x];
+                        sq[i][y + 1, x + 1] = v[i] * v[i] + sq[i][y, x + 1] + sq[i][y + 1, x] - sq[i][y, x];
+                    }
+                }
+            }
+            double best = double.MaxValue;
+            Spot found = fall;
+            int step = Math.Max(1, (int)(3 * k));
+            foreach (int[] zone in Zones)
+                foreach (int[] sz in Sizes)
+                {
+                    int size = (int)(sz[0] * k), m = size / 2 + Math.Max(1, (int)(3 * k));
+                    for (int cy = (int)(zone[1] * k); cy <= (int)(zone[3] * k); cy += step)
+                        for (int cx = (int)(zone[0] * k); cx <= (int)(zone[2] * k); cx += step)
+                        {
+                            int ax = cx - m - rx0, ay = cy - m - ry0, bx = cx + m - rx0, by = cy + m - ry0;
+                            if (ax < 0 || ay < 0 || bx > rw || by > rh) continue;
+                            long n = (long)(bx - ax) * (by - ay);
+                            if (solid[by, bx] - solid[ay, bx] - solid[by, ax] + solid[ay, ax] < n) continue;
+                            double var = 0;
+                            for (int i = 0; i < 3; i++)
+                            {
+                                double mean = (double)(sum[i][by, bx] - sum[i][ay, bx] - sum[i][by, ax] + sum[i][ay, ax]) / n;
+                                var += (double)(sq[i][by, bx] - sq[i][ay, bx] - sq[i][by, ax] + sq[i][ay, ax]) / n - mean * mean;
+                            }
+                            double cost = Math.Sqrt(Math.Max(var, 0)) + zone[4] + sz[1];
+                            if (cost < best) { best = cost; found = new Spot { X = cx, Y = cy, Size = size, Read = true }; }
+                        }
+                }
+            return found;
+        }
+
+        /// <summary>The patch as it looks sewn onto this garment at this spot, with a one pixel margin for its shadow.</summary>
+        private static Texture2D Make(Color32[] cloth, int w, int h, Spot spot, Texture2D emblem, bool mirrored)
+        {
+            Color32[] art;
+            try { art = emblem.GetPixels32(); } catch (Exception) { return null; }
+            int ew = emblem.width, eh = emblem.height, size = spot.Size, side = size + 2;
+            if (size < 8 || art.Length != ew * eh) return null;
+            // What lies inside the emblem's outline but is empty gets a dark cloth backing. Flood from the corners to find the outside.
+            bool[] outside = new bool[ew * eh];
+            Stack<int> todo = new Stack<int>();
+            for (int x = 0; x < ew; x++) { todo.Push(x); todo.Push((eh - 1) * ew + x); }
+            for (int y = 0; y < eh; y++) { todo.Push(y * ew); todo.Push(y * ew + ew - 1); }
+            while (todo.Count > 0)
+            {
+                int i = todo.Pop();
+                if (outside[i] || art[i].a > 127) continue;
+                outside[i] = true;
+                int x = i % ew, y = i / ew;
+                if (x > 0) todo.Push(i - 1);
+                if (x < ew - 1) todo.Push(i + 1);
+                if (y > 0) todo.Push(i - ew);
+                if (y < eh - 1) todo.Push(i + ew);
+            }
+            bool read = spot.Read && cloth != null && cloth.Length == w * h;
+            int x0 = spot.X - size / 2, y0 = spot.Y - size / 2;
+            float[] luma = new float[size * size];
+            float mean = 0f;
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float l = 120f;
+                    if (read) { Color32 c = cloth[(h - 1 - (y0 + y)) * w + x0 + x]; l = 0.299f * c.r + 0.587f * c.g + 0.114f * c.b; }
+                    luma[y * size + x] = l;
+                    mean += l;
+                }
+            mean = Mathf.Max(1f, mean / (size * size));
+            float top = Mathf.Max(mean * 1.15f, 95f);
+            bool[] on = new bool[side * side];
+            Color32[] outPx = new Color32[side * side];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    int ex = Mathf.Min(ew - 1, x * ew / size), ey = Mathf.Min(eh - 1, y * eh / size);
+                    if (mirrored) ex = ew - 1 - ex;
+                    int ei = (eh - 1 - ey) * ew + ex;
+                    if (outside[ei]) continue;
+                    Color32 a = art[ei];
+                    float r = 34f, g = 38f, b = 46f;
+                    if (a.a > 127) { r = a.r; g = a.g; b = a.b; }
+                    float grey = (r + g + b) / 3f;
+                    r = (grey + (r - grey) * 0.62f) * 0.70f; g = (grey + (g - grey) * 0.62f) * 0.70f; b = (grey + (b - grey) * 0.62f) * 0.70f;
+                    float most = Mathf.Max(r, Mathf.Max(g, b));
+                    if (most > top) { float f = top / most; r *= f; g *= f; b *= f; }
+                    float fold = Mathf.Clamp(luma[y * size + x] / mean, 0.55f, 1.30f) * (((x / 2 + y / 2) & 1) == 0 ? 0.95f : 1.05f);
+                    int o = (side - 1 - (y + 1)) * side + x + 1;
+                    outPx[o] = new Color32((byte)Mathf.Clamp(r * fold, 0f, 255f), (byte)Mathf.Clamp(g * fold, 0f, 255f), (byte)Mathf.Clamp(b * fold, 0f, 255f), 255);
+                    on[(y + 1) * side + x + 1] = true;
+                }
+            for (int y = 1; y < side; y++)
+                for (int x = 1; x < side; x++)
+                    if (!on[y * side + x] && (on[y * side + x - 1] || on[(y - 1) * side + x] || on[(y - 1) * side + x - 1]))
+                        outPx[(side - 1 - y) * side + x] = new Color32(0, 0, 0, 72);
+            Texture2D tex = new Texture2D(side, side, TextureFormat.ARGB32, false);
+            tex.filterMode = FilterMode.Point;
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.SetPixels32(outPx);
+            tex.Apply();
+            return tex;
         }
     }
 
