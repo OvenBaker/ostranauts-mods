@@ -4,22 +4,22 @@ import sys, os
 from PIL import Image
 
 OUT = sys.argv[1]
-ROWS = [  # B body, D dark trim, G grip, M metal, N needle, L battery light, . clear
+ROWS = [  # B body, D dark trim, G grip, M metal, N needle, L battery light, . clear. Two clear pixels left and three above, so it sits off the slot's edge.
     "................",
     "................",
-    "..BBBBBBBBBB....",
-    ".BBBBBBBBBBBBM..",
-    ".BDDBBBBBBLBBMM.",
-    ".BBBBBBBBBBBBMN.",
-    "..BBBBBBBBBB.MN.",
-    "....GGGB.....MN.",
-    "....GGG......N..",
-    "....GGG......N..",
-    "...GGGG.........",
-    "...GGG..........",
-    "..DDDDD.........",
-    "..DDDDD.........",
     "................",
+    "...BBBBBBBBB....",
+    "..BBBBBBBBBBBM..",
+    "..BDDBBBBBLBBMM.",
+    "..BBBBBBBBBBBMN.",
+    "...BBBBBBBBB.MN.",
+    ".....GGGB....MN.",
+    ".....GGG.....N..",
+    ".....GGG.....N..",
+    "....GGGG........",
+    "....GGG.........",
+    "...DDDDD........",
+    "...DDDDD........",
     "................",
 ]
 BRANDS = {  # body, dark trim

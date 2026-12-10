@@ -1,5 +1,9 @@
 # Tinker & Tailor: changelog
 
+## 0.8.5
+
+- The stitcher's picture sits a pixel in from the left and top of its slot.
+
 ## 0.8.4
 
 - Wrench: a deeper jaw and a rounded head.
