@@ -1,5 +1,9 @@
 # Tinker & Tailor: changelog
 
+## 0.8.3
+
+- Wrench: filled the notch under the head.
+
 ## 0.8.2
 
 - More symbol work: a twelve-toothed cog, the wrench's head moved into line with its handle, a thinner base on the warning triangle, and the fish drawn as an outline.
