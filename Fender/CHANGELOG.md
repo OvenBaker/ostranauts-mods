@@ -1,5 +1,9 @@
 # Fender changelog
 
+## 0.2.1
+
+- The moving-apart rule now applies only when the hulls cannot be compared. It goes by the ships' centres, and a long hull can be closing on something near its end while the centres draw apart.
+
 ## 0.2.0
 
 - Hull outlines: a collision with your ship only goes ahead if the two hulls, as the nav display draws them, are within a tile of each other.

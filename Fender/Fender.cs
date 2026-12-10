@@ -26,7 +26,7 @@ namespace Fender
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.fender";
-        public const string Version = "0.2.0";
+        public const string Version = "0.2.1";
         internal const double MetresPerAU = 1.0 / 6.6845869117759804E-12;
 
         internal static ManualLogSource Log;
@@ -45,7 +45,7 @@ namespace Fender
             Margin = Config.Bind("General", "HullMargin", 1,
                 new ConfigDescription("How close two hulls may come before it counts as touching, in hull tiles.", new AcceptableValueRange<int>(0, 5)));
             Parting = Config.Bind("General", "Parting", true,
-                "Two ships that are moving apart, neither of them turning hard, cannot collide.");
+                "Only when a ship's hull outline is not known, so the hulls cannot be compared: two ships that are moving apart, neither of them turning hard, cannot collide.");
             ByMass = Config.Bind("General", "ByMass", true,
                 "After a collision, your ship's change of speed and position is held to what the two ships' masses allow. A small ship can no longer shove a large one.");
             Report = Config.Bind("General", "Report", true,
@@ -164,7 +164,7 @@ namespace Fender
                     }
                     return false;
                 }
-                if (Plugin.Parting.Value && Apart(me, them))
+                if (Plugin.Parting.Value && !(Plugin.Hulls.Value && Hull.Both(me, them)) && Apart(me, them))
                 {
                     if (Plugin.Report.Value && Time.unscaledTime - reported > 5f)
                     {
@@ -197,6 +197,10 @@ namespace Fender
             return true;
         }
 
+        /// <summary>
+        /// A stand-in for the hull test, used only when that cannot run. It goes by the ships' centres, so with long hulls it can be
+        /// wrong: a hull moving sideways into something near its end is closing on it while the centres draw apart.
+        /// </summary>
         /// <summary>Moving apart along the line between them, by more than a crawl, and neither turning faster than about three degrees a second.</summary>
         private static bool Apart(Ship me, Ship them)
         {
@@ -301,6 +305,13 @@ namespace Fender
             }
             Known[ship.strRegID] = h;
             return h;
+        }
+
+        /// <summary>Whether both ships have a hull that can be compared.</summary>
+        internal static bool Both(Ship a, Ship b)
+        {
+            try { return Of(a) != null && Of(b) != null; }
+            catch (Exception) { return false; }
         }
 
         /// <summary>True only when both hulls are known and no tile of either lies within the margin of the other.</summary>
