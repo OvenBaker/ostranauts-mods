@@ -1,5 +1,9 @@
 # Tinker & Tailor: changelog
 
+## 0.8.2
+
+- More symbol work: a twelve-toothed cog, the wrench's head moved into line with its handle, a thinner base on the warning triangle, and the fish drawn as an outline.
+
 ## 0.8.1
 
 - Redrawn symbols: the gear is now a proper cog, and the fish, shield, wrench and warning triangle are cleaner.
