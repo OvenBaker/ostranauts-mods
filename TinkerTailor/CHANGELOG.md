@@ -1,5 +1,11 @@
 # Tinker & Tailor: changelog
 
+## 0.8.0
+
+- **The marking tool is now an app in the PDA.** MARK, the printer's right-click entry and Ctrl+G open it there, in the PDA's own frame, with three views: Stencil, Letter and Emblem. The old floating window is still there as a fallback (`PdaApp` off).
+- Symbols are shown a page at a time, with MORE to turn the page.
+- A diamond border puts its lettering in the corners, where there is room: up to four letters in the bottom two, five to seven starting at the top. It has no room for a registration.
+
 ## 0.7.7
 
 - Reworded the emblem's one-line description in the marking window.

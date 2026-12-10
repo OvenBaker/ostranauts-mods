@@ -9,6 +9,7 @@ using BepInEx.Configuration;
 using BepInEx.Logging;
 using HarmonyLib;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace TinkerTailor
 {
@@ -16,14 +17,14 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.7.7";
+        public const string Version = "0.8.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
         internal static ConfigEntry<KeyboardShortcut> Key;
         internal static ConfigEntry<float> Opacity, Reach, GlowMinutes;
         internal static ConfigEntry<int> Uses;
-        internal static ConfigEntry<bool> NeedKit, GiveKit, GiveStitcher, PatchMood;
+        internal static ConfigEntry<bool> NeedKit, GiveKit, GiveStitcher, PatchMood, PdaApp;
         internal static ConfigEntry<float> ClothSpeed;
         internal static string LogoFolder;
         private static readonly HashSet<string> Reported = new HashSet<string>();
@@ -53,6 +54,8 @@ namespace TinkerTailor
                 new ConfigDescription("How much a charged stitcher to hand adds to the tool rate on jobs that use cloth. A power drill counts 2.", new AcceptableValueRange<float>(0f, 4f)));
             GiveStitcher = Config.Bind("Stitcher", "GiveStitcher", false,
                 "For testing: set this on and a Gott stitcher and a battery for it drop at your selected crew member's feet, once. It switches itself off again.");
+            PdaApp = Config.Bind("General", "PdaApp", true,
+                "The marking tool opens as an app inside the PDA. Off, or if the PDA cannot hold it, it opens as the old floating window.");
             LogoFolder = Path.Combine(Paths.ConfigPath, "TinkerTailor");
             LogoFolder = Path.Combine(LogoFolder, "logos");
             try { Directory.CreateDirectory(LogoFolder); } catch (Exception e) { Once("Making the logos folder failed", e); }
@@ -70,6 +73,7 @@ namespace TinkerTailor
                 Sew.Gift();
                 Sew.Offer();
                 Tool.Work();
+                Tool.PdaTick();
                 Paint.Keep();
             }
             catch (Exception e) { Once("The stencil tool failed", e); }
@@ -317,7 +321,9 @@ namespace TinkerTailor
             Color edge = FromHex(part[4]), inner = FromHex(part[5]);
             string line1 = part[2], line2 = part[3];
             if (line1.Length == 0) { line1 = line2; line2 = ""; }
+            bool hadLines = line1.Length > 0;
             int lines = (line1.Length > 0 ? 1 : 0) + (line2.Length > 0 ? 1 : 0);
+            if (border == 5) lines = 0;                 // a diamond's insert sits in the middle; its lettering goes in the corners (below)
             const int n = 32;
             Color[] px = new Color[n * n];
             System.Action<int, int, Color> dot = (x, top, c) => { if (x >= 0 && x < n && top >= 0 && top < n) px[(n - 1 - top) * n + x] = c; };
@@ -342,6 +348,30 @@ namespace TinkerTailor
             }
             int[] rows = lines == 2 ? new[] { 18, 24 } : new[] { insert != null ? 22 : 13 };
             string[] text = { line1, line2 };
+            if (border == 5)
+            {
+                // A diamond leaves no room inside for lettering, but its four corners are empty.
+                // Up to four letters go two and two in the bottom corners; five to seven start in
+                // the top corners and carry on below. There is no room for a registration as well.
+                string t = line1.Length > 7 ? line1.Substring(0, 7) : line1;
+                List<string> bits4 = new List<string>();
+                if (t.Length <= 4) { int half = (t.Length + 1) / 2; bits4.Add(""); bits4.Add(""); bits4.Add(t.Substring(0, half)); bits4.Add(t.Substring(half)); }
+                else { bits4.Add(t.Substring(0, 2)); bits4.Add(t.Substring(2, 2)); bits4.Add(t.Substring(4, Math.Min(2, t.Length - 4))); bits4.Add(t.Length > 6 ? t.Substring(6) : ""); }
+                for (int q = 0; q < 4; q++)
+                {
+                    string part4 = bits4[q];
+                    int left = q % 2 == 0 ? 0 : n - (part4.Length * 4 - 1), top = q < 2 ? 0 : n - 5;
+                    for (int i = 0; i < part4.Length; i++)
+                    {
+                        string bits;
+                        if (!Font.TryGetValue(part4[i], out bits)) continue;
+                        for (int r = 0; r < 5; r++)
+                            for (int c = 0; c < 3; c++)
+                                if (bits[r * 3 + c] == '1') dot(left + i * 4 + c, top + r, edge);
+                    }
+                }
+                lines = 0;
+            }
             for (int l = 0; l < lines; l++)
             {
                 string t = text[l].Length > 7 ? text[l].Substring(0, 7) : text[l];
@@ -1534,8 +1564,413 @@ namespace TinkerTailor
         }
     }
 
+    /// <summary>
+    /// The marking tool as an app inside the game's PDA. It takes the place of the Timer panel
+    /// while it is up (same parent, same size), so it has the PDA's own frame, status bar and
+    /// home and close buttons round it. Everything is laid out on a 708 x 766 design sheet and
+    /// scaled to whatever size the PDA's app area really is. The whole panel is redrawn after
+    /// each click: it is small, and that keeps what is shown and what is set from drifting apart.
+    /// The state (what is picked, the colour, the emblem's parts) is the same state the old
+    /// floating window used, so painting on the deck is unchanged.
+    /// </summary>
+    internal static partial class Tool
+    {
+        internal static bool Pda;                       // the PDA app is up, in place of the floating window
+        internal static bool Setting;                   // we are the ones changing the PDA's state
+        private static GameObject panel;
+        private static RectTransform sheet;
+        private static TMPro.TMP_FontAsset font;
+        private static bool dirty;
+        private static int view, page, emPage;          // 0 stencil, 1 letter, 2 emblem; which page of symbols
+        private static string focus;                    // "letter" or "emblem" while a text box is being typed in
+        private static float scale = 0.65f;
+        private const float W = 708f, H = 766f;
+        private const int PerPage = 17;
+        private static readonly Dictionary<Texture2D, Sprite> Sprites = new Dictionary<Texture2D, Sprite>();
+
+        private static readonly Color Amber = Art.FromHex("E3BE62"), Dark = Art.FromHex("1B1810"), Shade = Art.FromHex("2A2517"),
+            Label = Art.FromHex("A8935A"), Value = Art.FromHex("F2E6C4"), Deck = Art.FromHex("5A5246"), On = Art.FromHex("8DE04B"), Off = Art.FromHex("4E7F2E"), Ink = Art.FromHex("0C1A08");
+
+        /// <summary>Brings the app up in the PDA. False if the PDA is not there to hold it.</summary>
+        internal static bool OpenPda()
+        {
+            try
+            {
+                GUIPDA pda = GUIPDA.instance;
+                if (pda == null || CrewSim.objInstance == null) return false;
+                CanvasGroup timer = Traverse.Create(pda).Field("cgTimer").GetValue<CanvasGroup>();
+                if (timer == null) return false;
+                if (panel == null) Build(timer);
+                // Open the PDA on the Timer, which shows nothing else, then stand in for it.
+                Setting = true;
+                try { pda.State = GUIPDA.UIState.Timer; } finally { Setting = false; }
+                CanvasManager.HideCanvasGroup(timer);
+                foreach (Sprite s in Sprites.Values) if (s != null) UnityEngine.Object.Destroy(s);
+                Sprites.Clear();
+                Art.Load(true);
+                panel.SetActive(true);
+                Pda = true; open = true; status = ""; dirty = true;
+                lastX = lastY = int.MinValue;
+                return true;
+            }
+            catch (Exception e) { Plugin.Once("Opening the Markings app in the PDA failed; using the window", e); return false; }
+        }
+
+        /// <summary>True while the mouse is over the PDA, so a click on it is not also a click on the deck behind it.</summary>
+        private static bool OverPda()
+        {
+            try
+            {
+                if (sheet == null) return false;
+                Canvas canvas = sheet.GetComponentInParent<Canvas>();
+                Camera cam = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
+                Vector2 mouse = Input.mousePosition;
+                if (RectTransformUtility.RectangleContainsScreenPoint(sheet, mouse, cam)) return true;
+                RectTransform whole = GUIPDA.instance != null ? GUIPDA.instance.transform as RectTransform : null;
+                return whole != null && RectTransformUtility.RectangleContainsScreenPoint(whole, mouse, cam);
+            }
+            catch (Exception e) { Plugin.Once("Telling whether the mouse is over the PDA failed", e); return false; }
+        }
+
+        /// <summary>Takes the app down. The PDA itself is left to whatever asked for the change.</summary>
+        internal static void ClosePda()
+        {
+            if (panel != null) panel.SetActive(false);
+            if (!Pda) return;
+            Pda = false; open = false; focus = null;
+            Quiet();
+        }
+
+        private static void Build(CanvasGroup timer)
+        {
+            RectTransform like = timer.transform as RectTransform;
+            panel = new GameObject("TtMarkings", typeof(RectTransform));
+            sheet = panel.GetComponent<RectTransform>();
+            sheet.SetParent(like.parent, false);
+            sheet.anchorMin = like.anchorMin; sheet.anchorMax = like.anchorMax; sheet.pivot = like.pivot;
+            sheet.anchoredPosition = like.anchoredPosition; sheet.sizeDelta = like.sizeDelta;
+            sheet.localScale = like.localScale; sheet.localRotation = like.localRotation;
+            sheet.SetSiblingIndex(like.GetSiblingIndex() + 1);      // drawn where the Timer is, under whatever the PDA draws over its apps
+            Image back = panel.AddComponent<Image>();
+            back.color = Dark;                          // also stops clicks on the app reaching the deck behind
+            font = GUIPDA.txtPDAUTC != null ? GUIPDA.txtPDAUTC.font : null;
+            if (font == null)
+            {
+                TMPro.TMP_Text any = timer.GetComponentInChildren<TMPro.TMP_Text>(true);
+                if (any != null) font = any.font;
+            }
+            Plugin.Log.LogInfo("Markings app built in the PDA: area " + like.rect.size + ", font " + (font != null ? font.name : "none"));
+        }
+
+        // ---- drawing on the design sheet: x, y from the top left, in design pixels
+
+        private static RectTransform Place(string name, float x, float y, float w, float h)
+        {
+            GameObject go = new GameObject(name, typeof(RectTransform));
+            RectTransform rt = go.GetComponent<RectTransform>();
+            rt.SetParent(sheet, false);
+            rt.anchorMin = new Vector2(x / W, 1f - (y + h) / H);
+            rt.anchorMax = new Vector2((x + w) / W, 1f - y / H);
+            rt.offsetMin = rt.offsetMax = Vector2.zero;
+            return rt;
+        }
+
+        private static Image Fill(float x, float y, float w, float h, Color c, bool catches = false)
+        {
+            Image im = Place("fill", x, y, w, h).gameObject.AddComponent<Image>();
+            im.color = c;
+            im.raycastTarget = catches;
+            return im;
+        }
+
+        private static void Words(float x, float y, float w, float h, string s, Color c, float size, TMPro.TextAlignmentOptions align = TMPro.TextAlignmentOptions.Center)
+        {
+            TMPro.TextMeshProUGUI t = Place("text", x, y, w, h).gameObject.AddComponent<TMPro.TextMeshProUGUI>();
+            if (font != null) t.font = font;
+            t.text = s ?? "";
+            t.color = c;
+            t.fontSize = Mathf.Max(4f, size * scale);
+            t.alignment = align;
+            t.enableWordWrapping = true;
+            t.raycastTarget = false;
+            t.richText = false;
+        }
+
+        private static void Picture(float x, float y, float w, float h, Texture2D tex, Color tint)
+        {
+            if (tex == null) return;
+            Sprite sp;
+            if (!Sprites.TryGetValue(tex, out sp) || sp == null)
+            {
+                sp = Sprite.Create(tex, new Rect(0f, 0f, tex.width, tex.height), new Vector2(0.5f, 0.5f), 16f);
+                Sprites[tex] = sp;
+            }
+            Image im = Place("picture", x, y, w, h).gameObject.AddComponent<Image>();
+            im.sprite = sp;
+            im.color = tint;
+            im.preserveAspect = true;
+            im.raycastTarget = false;
+        }
+
+        /// <summary>A flat PDA button: an amber edge round a block of colour, with a click.</summary>
+        private static void Press(float x, float y, float w, float h, string label, bool lit, Action act, float size = 17f, Color? on = null, Color? off = null)
+        {
+            Color fillOn = on ?? Amber, fillOff = off ?? Dark;
+            bool edged = on == null;
+            if (edged) Fill(x, y, w, h, Amber);
+            Image face = edged ? Fill(x + 2f, y + 2f, w - 4f, h - 4f, lit ? fillOn : fillOff, true) : Fill(x, y, w, h, lit ? fillOn : fillOff, true);
+            Button b = face.gameObject.AddComponent<Button>();
+            b.transition = Selectable.Transition.None;
+            b.onClick.AddListener(() =>
+            {
+                try { act(); }
+                catch (Exception e) { Plugin.Once("A Markings button failed", e); }
+                dirty = true;
+            });
+            if (!string.IsNullOrEmpty(label)) Words(x, y, w, h, label, edged ? (lit ? Dark : Amber) : Ink, size);
+        }
+
+        private static string Tag(Art.Symbol s)
+        {
+            string n = (s.Name ?? "").ToUpperInvariant();
+            return n.Length > 9 ? n.Substring(0, 9) : n;
+        }
+
+        /// <summary>A page of symbols as tiles, the last tile turning the page.</summary>
+        private static void Tiles(List<Art.Symbol> all, ref int at, float y, int cols, float cellW, float cellH, Func<Art.Symbol, bool> chosen, Action<Art.Symbol> pick, Action turn)
+        {
+            int pages = Mathf.Max(1, Mathf.CeilToInt(all.Count / (float)PerPage));
+            if (at >= pages) at = 0;
+            float gap = (W - 24f - cols * cellW) / (cols - 1);
+            for (int i = 0; i <= PerPage; i++)
+            {
+                float x = 12f + (i % cols) * (cellW + gap), top = y + (i / cols) * (cellH + 6f);
+                if (i == PerPage)
+                {
+                    if (pages > 1) Press(x, top, cellW, cellH, "MORE\n" + (at + 1) + "/" + pages, false, turn, 15f);
+                    break;
+                }
+                int n = at * PerPage + i;
+                if (n >= all.Count) continue;
+                Art.Symbol s = all[n];
+                bool lit = chosen(s);
+                Press(x, top, cellW, cellH, null, lit, () => pick(s));
+                float icon = cellH - 26f;
+                Picture(x + (cellW - icon) / 2f, top + 4f, icon, icon, s.Tex, s.Own ? Color.white : (lit ? Dark : Amber));
+                Words(x, top + cellH - 20f, cellW, 18f, Tag(s), lit ? Dark : Amber, 11f);
+            }
+        }
+
+        private static void Redraw()
+        {
+            if (sheet == null) return;
+            for (int i = sheet.childCount - 1; i >= 0; i--) UnityEngine.Object.Destroy(sheet.GetChild(i).gameObject);
+            float tall = sheet.rect.height;
+            if (tall > 10f) scale = tall / H;
+
+            Fill(0f, 0f, W, 44f, Amber);
+            Words(0f, 0f, W, 44f, view == 2 ? "CUSTOMISE EMBLEM" : "MARKINGS", Dark, 30f);
+            string[] tabs = { "STENCIL", "LETTER", "EMBLEM" };
+            for (int i = 0; i < 3; i++)
+            {
+                int which = i;
+                Press(12f + i * 228f, 52f, 228f, 40f, tabs[i], view == i, () => { view = which; focus = null; Quiet(); writing = which == 1; if (which != 1) erase = false; });
+            }
+            if (view == 0) Stencils();
+            else if (view == 1) Letters();
+            else Emblems();
+            Paints();
+        }
+
+        private static void Stencils()
+        {
+            List<Art.Symbol> all = Art.All;
+            Tiles(all, ref page, 100f, 6, 108f, 84f, s => !writing && !erase && picked == s.Id,
+                s => { picked = s.Id; writing = false; erase = false; }, () => page++);
+            Art.Symbol now = writing ? null : Art.Get(picked);
+            Fill(12f, 376f, W - 24f, 180f, Label);
+            Fill(14f, 378f, W - 28f, 176f, Dark);
+            Words(26f, 384f, 300f, 16f, "STENCIL:", Label, 12f, TMPro.TextAlignmentOptions.Left);
+            Words(26f, 400f, 380f, 26f, now == null ? "none picked" : now.Name, Value, 19f, TMPro.TextAlignmentOptions.Left);
+            Words(26f, 432f, 300f, 16f, "COVERS:", Label, 12f, TMPro.TextAlignmentOptions.Left);
+            Words(26f, 448f, 380f, 26f, now == null || now.Tex == null ? "-" : Mathf.Max(1, now.Tex.width / 16) + " x " + Mathf.Max(1, now.Tex.height / 16) + " tiles", Value, 19f, TMPro.TextAlignmentOptions.Left);
+            Words(26f, 480f, 300f, 16f, "FINISH:", Label, 12f, TMPro.TextAlignmentOptions.Left);
+            Words(26f, 496f, 380f, 26f, Art.Finishes[finish], Value, 19f, TMPro.TextAlignmentOptions.Left);
+            Press(26f, 524f, 180f, 26f, "IMPORT LOGOS", false, () => status = Art.Import(), 13f);
+            if (now != null && now.Id.StartsWith("i:", StringComparison.Ordinal))
+            {
+                Art.Symbol mine = now;
+                Press(214f, 524f, 180f, 26f, "USE AS EMBLEM", false, () => status = Sew.Choose(mine, Color.white), 13f);
+                Press(402f, 524f, 110f, 26f, "REMOVE", false, () => { Art.Forget(mine.Id); picked = null; }, 13f);
+            }
+            Fill(540f, 388f, 150f, 150f, Deck);
+            if (now != null) Picture(548f, 396f, 134f, 134f, now.Tex, now.Own ? Color.white : Paintwork);
+        }
+
+        private static void Letters()
+        {
+            Words(12f, 100f, W - 24f, 18f, "LETTERING: CLICK THE BOX TO TYPE, ENTER WHEN DONE", Label, 12f, TMPro.TextAlignmentOptions.Left);
+            bool typingHere = focus == "letter";
+            Press(12f, 122f, W - 24f, 52f, null, false, () => { focus = "letter"; writing = true; erase = false; });
+            Words(24f, 122f, W - 48f, 52f, (text ?? "") + (typingHere ? "_" : ""), typingHere ? Value : Amber, 26f, TMPro.TextAlignmentOptions.Left);
+            string[] sizes = { "FINE: 3 A TILE", "NORMAL: 2", "LARGE: 1" };
+            for (int i = 0; i < 3; i++)
+            {
+                int n = 3 - i;
+                Press(12f + i * 230f, 186f, 224f, 44f, sizes[i], per == n, () => { per = n; writing = true; erase = false; });
+            }
+            Words(12f, 244f, W - 24f, 18f, "PREVIEW, TILE BY TILE", Label, 12f, TMPro.TextAlignmentOptions.Left);
+            List<string> strip = Art.Strip(text, per);
+            for (int i = 0; i < strip.Count && i < 12; i++)
+            {
+                float x = 12f + (i % 6) * 114f, y = 266f + (i / 6) * 114f;
+                Fill(x, y, 108f, 108f, Deck);
+                Art.Symbol s = Art.Get(strip[i]);
+                if (s != null) Picture(x + 4f, y + 4f, 100f, 100f, s.Tex, Paintwork);
+            }
+            if (strip.Count > 12) Words(12f, 496f, W - 24f, 20f, "+" + (strip.Count - 12) + " more tiles", Label, 13f, TMPro.TextAlignmentOptions.Left);
+            Words(12f, 520f, W - 24f, 40f, strip.Count == 0 ? "Type the lettering, then click the deck where it starts." : strip.Count + (strip.Count == 1 ? " tile." : " tiles.") + " Click the deck where it starts. TURN changes which way it runs.", Value, 14f, TMPro.TextAlignmentOptions.Left);
+        }
+
+        private static void Emblems()
+        {
+            CondOwner crew = CrewSim.GetSelectedCrew();
+            string reg = Sew.For(crew);
+            if (reg == null)
+            {
+                Words(24f, 200f, W - 48f, 120f, "Go aboard one of your own ships to make its emblem.", Value, 20f);
+                return;
+            }
+            if (emShip != reg) { emShip = reg; emTyped = null; }
+            string derived = emText == 0 ? "" : Art.Short(Sew.ShipName(reg), emText == 2);
+            string name = emTyped ?? derived;
+            string id = Art.Emblem(emBorder, emInsert, name, emDesig ? reg : "", emEdge, emInner);
+            Art.Symbol made = Art.Get(id);
+
+            Fill(12f, 100f, 154f, 154f, Amber);
+            Fill(14f, 102f, 150f, 150f, Art.FromHex("0B1114"));
+            if (made != null) Picture(20f, 108f, 138f, 138f, made.Tex, Color.white);
+            Words(180f, 100f, W - 192f, 26f, Sew.ShipName(reg), Value, 20f, TMPro.TextAlignmentOptions.Left);
+            Words(180f, 128f, W - 192f, 64f, "One emblem per ship. Suitable for marking on the deck or patching on a suit. It might even look good on a mug.", Label, 13f, TMPro.TextAlignmentOptions.TopLeft);
+            Dictionary<string, string> saved = Sew.ShipPatch(reg);
+            Press(180f, 204f, 252f, 50f, "SAVE AS EMBLEM", true, () => { if (made != null) status = Sew.Choose(made, Color.white); if (status == "") status = "Saved. A stitcher sews this on as the ship's patch."; });
+            Press(440f, 204f, 256f, 50f, "PAINT ON DECK", false, () => { picked = id; writing = false; erase = false; colour = Art.Colours[0]; });
+
+            Words(12f, 260f, 300f, 16f, "BORDER" + (saved != null ? "     (EMBLEM SAVED: " + saved["name"].ToUpperInvariant() + ")" : ""), Label, 12f, TMPro.TextAlignmentOptions.Left);
+            for (int i = 0; i < Art.Borders.Length; i++)
+            {
+                int b = i;
+                Press(12f + i * 115f, 278f, 109f, 38f, Art.Borders[i].ToUpperInvariant(), emBorder == i, () => emBorder = b, 13f);
+            }
+            Words(12f, 320f, 300f, 16f, "INSERT", Label, 12f, TMPro.TextAlignmentOptions.Left);
+            List<Art.Symbol> plain = Art.All.FindAll(s => !s.Own);
+            Tiles(plain, ref emPage, 338f, 9, 70f, 56f, s => emInsert == s.Id, s => emInsert = s.Id, () => emPage++);
+
+            Words(12f, 464f, 500f, 16f, "LETTERING: FROM THE SHIP'S NAME, OR CLICK TO TYPE YOUR OWN" + (emBorder == 5 ? " (GOES IN THE CORNERS)" : ""), Label, 12f, TMPro.TextAlignmentOptions.Left);
+            bool typingHere = focus == "emblem";
+            Press(12f, 482f, 190f, 40f, null, false, () => { focus = "emblem"; });
+            Words(22f, 482f, 170f, 40f, name + (typingHere ? "_" : ""), typingHere ? Value : Amber, 22f, TMPro.TextAlignmentOptions.Left);
+            Press(208f, 482f, 118f, 40f, "INITIALS", emTyped == null && emText == 2, () => { emText = 2; emTyped = null; }, 13f, On, Off);
+            Press(332f, 482f, 90f, 40f, "NAME", emTyped == null && emText == 1, () => { emText = 1; emTyped = null; }, 13f, On, Off);
+            Press(428f, 482f, 90f, 40f, "NONE", emTyped == null && emText == 0, () => { emText = 0; emTyped = null; }, 13f, On, Off);
+            Press(524f, 482f, 172f, 40f, "+ REGISTRATION", emDesig, () => emDesig = !emDesig, 13f, On, Off);
+
+            Words(12f, 526f, 120f, 34f, "BORDER\nCOLOUR", Label, 11f, TMPro.TextAlignmentOptions.Left);
+            Words(360f, 526f, 120f, 34f, "INSERT\nCOLOUR", Label, 11f, TMPro.TextAlignmentOptions.Left);
+            for (int i = 0; i < 6 && i < Art.Colours.Length; i++)
+            {
+                Color c = Art.Colours[i];
+                bool e = Art.Hex(emEdge) == Art.Hex(c), n = Art.Hex(emInner) == Art.Hex(c);
+                Fill(84f + i * 42f, 526f, 38f, 34f, e ? Value : Dark);
+                Press(87f + i * 42f, 529f, 32f, 28f, null, true, () => emEdge = c, 12f, c, c);
+                Fill(432f + i * 42f, 526f, 38f, 34f, n ? Value : Dark);
+                Press(435f + i * 42f, 529f, 32f, 28f, null, true, () => emInner = c, 12f, c, c);
+            }
+        }
+
+        /// <summary>The paint settings every view shares, and the line that says what is going on.</summary>
+        private static void Paints()
+        {
+            Fill(0f, 568f, W, H - 568f, Shade);
+            for (int i = 0; i < Art.Finishes.Length; i++)
+            {
+                int f = i;
+                Press(12f + i * 122f, 578f, 116f, 40f, Art.Finishes[i].ToUpperInvariant(), finish == i, () => finish = f, 13f, On, Off);
+            }
+            Press(506f, 578f, 92f, 40f, "TURN " + (rot * 90), false, () => rot = (rot + 1) & 3, 13f);
+            Press(604f, 578f, 92f, 40f, "ERASE", erase, () => { erase = !erase; if (erase) writing = false; }, 13f);
+            Color[] pots = finish == Art.Luminous ? Art.Phosphors : Art.Colours;
+            for (int i = 0; i < pots.Length && i < 9; i++)
+            {
+                Color c = pots[i];
+                bool chosen = Art.Hex(Paintwork) == Art.Hex(c);
+                Fill(12f + i * 50f, 628f, 46f, 46f, chosen ? Value : Shade);
+                Press(15f + i * 50f, 631f, 40f, 40f, null, true, () => { if (finish == Art.Luminous) phosphor = c; else colour = c; }, 12f, c, c);
+            }
+            CondOwner held = Plugin.NeedKit.Value ? Kit.Carried(CrewSim.GetSelectedCrew()) : null;
+            string kit = !Plugin.NeedKit.Value ? "" : held == null ? "NO PRINTER CARRIED" : Plugin.Uses.Value > 0 ? "PRINTER: " + Kit.Left(held) + " LEFT" : "PRINTER READY";
+            Words(470f, 628f, 226f, 46f, kit, held == null && Plugin.NeedKit.Value ? Art.FromHex("E8762B") : Label, 14f, TMPro.TextAlignmentOptions.Right);
+            string say = !string.IsNullOrEmpty(status) ? status
+                : erase ? "Click or drag across the deck to clean markings off."
+                : view == 2 ? "Design the emblem, then save it or paint it on the deck."
+                : writing ? "" : picked == null ? "Pick a stencil, then click or drag across the deck." : "Click or drag across the deck to paint.";
+            Words(12f, 682f, W - 24f, 76f, say, !string.IsNullOrEmpty(status) ? Art.FromHex("E8A040") : Value, 14f, TMPro.TextAlignmentOptions.TopLeft);
+        }
+
+        /// <summary>Every frame while the app is up: typing into a box, and redrawing after a change.</summary>
+        internal static void PdaTick()
+        {
+            if (!Pda) return;
+            if (panel == null || !panel.activeInHierarchy) { ClosePda(); return; }
+            if (focus != null)
+            {
+                if (!typing) { CrewSim.Typing = true; typing = true; }
+                foreach (char c in Input.inputString)
+                {
+                    bool emblem = focus == "emblem";
+                    string now = emblem ? (emTyped ?? Art.Short(Sew.ShipName(emShip), emText == 2)) : (text ?? "");
+                    if (emblem && emText == 0 && emTyped == null) now = "";
+                    if (c == '\b') { if (now.Length > 0) now = now.Substring(0, now.Length - 1); }
+                    else if (c == '\n' || c == '\r') { focus = null; Quiet(); dirty = true; break; }
+                    else now = Art.Clean(now + c);
+                    if (emblem) emTyped = now.Length > 7 ? now.Substring(0, 7) : now;
+                    else { text = now; writing = true; erase = false; }
+                    dirty = true;
+                }
+            }
+            string before = status;
+            if (dirty || lastStatus != status)
+            {
+                dirty = false;
+                lastStatus = status;
+                try { Redraw(); }
+                catch (Exception e) { Plugin.Once("Drawing the Markings app failed", e); }
+            }
+        }
+        private static string lastStatus = "";
+    }
+
+    /// <summary>
+    /// When the PDA moves to another app, or closes, while Markings is standing in for the Timer,
+    /// take Markings down and let the PDA carry on as if it had been on no app at all.
+    /// </summary>
+    [HarmonyPatch(typeof(GUIPDA), "State", MethodType.Setter)]
+    internal static class PdaMoved
+    {
+        private static void Prefix(ref GUIPDA.UIState ___nState)
+        {
+            try
+            {
+                if (!Tool.Pda || Tool.Setting) return;
+                Tool.ClosePda();
+                ___nState = GUIPDA.UIState.Loading;         // so the PDA does not think it is already where it is going
+            }
+            catch (Exception e) { Plugin.Once("Handing the PDA back from Markings failed", e); }
+        }
+    }
+
     /// <summary>The stencil tool: pick a symbol, a colour and a turn, then click or drag across floor tiles.</summary>
-    internal static class Tool
+    internal static partial class Tool
     {
         private static bool open, erase, writing, typing, unfocus;
         private static string picked, text = "";
@@ -1556,6 +1991,9 @@ namespace TinkerTailor
 
         internal static void Toggle()
         {
+            // The PDA app, where the PDA can hold it; the floating window otherwise.
+            if (Pda) { try { GUIPDA.instance.State = GUIPDA.UIState.Closed; } catch (Exception) { ClosePda(); } return; }
+            if (!open && Plugin.PdaApp.Value && OpenPda()) return;
             open = !open;
             if (open) { Art.Load(true); status = ""; }
             else Quiet();
@@ -1601,7 +2039,12 @@ namespace TinkerTailor
         internal static void Work()
         {
             if (!open || CrewSim.objInstance == null || !Plugin.Enabled.Value) return;
-            if (Input.GetKeyDown(KeyCode.Escape)) { open = false; Quiet(); return; }
+            if (Input.GetKeyDown(KeyCode.Escape))
+            {
+                if (Pda) { if (focus != null) { focus = null; Quiet(); dirty = true; } return; }       // the PDA closes itself on Esc
+                open = false; Quiet(); return;
+            }
+            if (Pda) overWindow = OverPda();
             if (!Input.GetMouseButton(0)) { lastX = lastY = int.MinValue; return; }
             bool letters = !erase && writing;
             List<string> strip = letters ? Art.Strip(text, per) : null;
@@ -1611,7 +2054,7 @@ namespace TinkerTailor
             bool fresh = lastX == int.MinValue;
             lastX = x; lastY = y;
             if (letters && !fresh) return;          // a strip goes down once per click, not along a drag
-            if (typing) Quiet();
+            if (typing) { Quiet(); focus = null; dirty = true; }
             Input.ResetInputAxes();
             CondOwner crew = CrewSim.GetSelectedCrew(), kit = null;
             if (Plugin.NeedKit.Value)
@@ -1646,6 +2089,7 @@ namespace TinkerTailor
         internal static void Draw()
         {
             if (!open || CrewSim.objInstance == null) return;
+            if (Pda) { if (!overWindow) Ghost(); return; }
             if (cell == null)
             {
                 cell = new GUIStyle(GUI.skin.button) { padding = new RectOffset(4, 4, 4, 4), margin = new RectOffset(1, 1, 1, 1) };

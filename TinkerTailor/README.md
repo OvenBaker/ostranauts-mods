@@ -1,6 +1,6 @@
 # Tinker & Tailor
 
-**Markings for your ship and patches for your crew.** Version 0.7.7, for game version 1.1.0.4.
+**Markings for your ship and patches for your crew.** Version 0.8.0, for game version 1.1.0.4.
 
 Two tools. The T-Inker Surface Printer paints symbols, typed lettering and your own logo onto your deck. The portable stitcher sews your ship's patch onto shirts and coveralls, mends cloth and bags, and speeds up jobs that use cloth.
 
@@ -16,7 +16,7 @@ It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Tinker & Ta
 
 Painting needs a **T-Inker Surface Printer**, a hand tool sold at station supply kiosks for about $85. It holds a sealed reservoir of fast-setting solution and mixes pigments on demand; it cannot be refilled. The crew member you have selected has to be carrying it.
 
-Three ways in: **MARK** in the PDA's install menu (on its own line under HULL, HVAC and the rest), right-click the printer and choose **Print Markings**, or press **Ctrl+G**.
+Three ways in: **MARK** in the PDA's install menu (on its own line under HULL, HVAC and the rest), right-click the printer and choose **Print Markings**, or press **Ctrl+G**. Each opens **Markings**, an app in the PDA with three views: **Stencil** (symbols and your logos), **Letter** (typed lettering) and **Emblem** (your ship's emblem). The paint settings along the bottom are shared by all three. While it is up, click the deck beside the PDA to paint. If the PDA cannot hold it, or with `PdaApp` off, the same controls open in a floating window.
 
 1. Pick a symbol, a finish and a paint colour. **Turn** rotates it a quarter at a time.
 2. Click a floor tile to paint it, or drag to paint a run of tiles. A faint copy under the cursor shows where it will go and which way up.
@@ -71,7 +71,7 @@ Luminous paint comes in the two ordinary phosphors, green and yellow-green. It i
 
 Each ship you own has one emblem. It is the same thing wherever it appears: painted on the deck it is a marking, sewn on clothing it is the ship's patch. You make it in the marking window, aboard the ship.
 
-- **Border:** none, square, rounded, octagon, circle or diamond.
+- **Border:** none, square, rounded, octagon, circle or diamond. A diamond has no room inside for lettering, so its lettering goes in the corners and it takes no registration.
 - **Insert:** any built-in symbol, or none.
 - **Lettering:** starts as the ship's initials, taken from its name (or its whole name if that is seven characters or fewer, or none). Type over it if you want something else, up to seven characters; **From name** puts it back.
 - **Registration:** optional, on a second line. It is ignored when patches are compared, so ships with the same emblem and different registrations still match.
@@ -119,6 +119,7 @@ In `BepInEx\config\com.badmojo.ostranauts.tinkertailor.cfg`:
 | `Opacity` | 0.9 | How solid the paint is. |
 | `GlowTime` | 30 | Minutes of game time luminous paint glows after the lights go out. |
 | `Lit` | on | Markings take the ship's lighting like the floor. Turn off if they do not show up. |
+| `PdaApp` | on | The marking tool opens as an app in the PDA. Off = the old floating window. |
 | `PatchMood` | on | Patches matter at greetings. |
 | `ClothSpeed` | 1 | What a charged stitcher adds to the tool rate on jobs that use cloth. A power drill counts 2. |
 | `GiveStitcher` | off | For testing: set on and a Gott stitcher and battery are handed to your selected crew member, then it switches itself off. |
