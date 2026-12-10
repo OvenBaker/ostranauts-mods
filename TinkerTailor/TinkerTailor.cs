@@ -36,7 +36,7 @@ namespace TinkerTailor
             Opacity = Config.Bind("Stencil", "Opacity", 0.9f,
                 new ConfigDescription("How solid the paint is. 1 = fully opaque.", new AcceptableValueRange<float>(0.2f, 1f)));
             NeedKit = Config.Bind("Stencil", "NeedKit", true,
-                "Painting needs a TINKer surface printer carried by the crew member you have selected, and only reaches tiles near them. Off: paint anywhere on the ship with nothing.");
+                "Painting needs a T-Inker surface printer carried by the crew member you have selected, and only reaches tiles near them. Off: paint anywhere on the ship with nothing.");
             Reach = Config.Bind("Stencil", "Reach", 3f,
                 new ConfigDescription("How many tiles of walking from the crew member a printer can paint.", new AcceptableValueRange<float>(1f, 30f)));
             Uses = Config.Bind("Stencil", "Uses", 200,
@@ -758,7 +758,7 @@ namespace TinkerTailor
 
         private const string CoJson = @"[{
   ""strName"": ""ItmTtStencilKit01"", ""strNameShort"": ""Printer"",
-  ""strNameFriendly"": ""TINKer Surface Printer"",
+  ""strNameFriendly"": ""T-Inker Surface Printer"",
   ""strDesc"": ""A hand-held direct-to-surface printer. A sealed internal reservoir of fast-setting solution is mixed with pigment on demand, so every colour and finish comes out of the one unit. Key in the lettering or pick a symbol, hold it to the deck, and it lays the marking down: arrows, labels, warnings or your own ship's emblem. Good for about two hundred tiles. DRM prevents refilling or cartridge replacement."",
   ""strItemDef"": ""ItmTtStencilKit01"", ""strType"": ""Item"", ""strLoot"": null,
   ""aInteractions"": [""DropItem"", ""PickupItem"", ""ACTTtPrint""],
@@ -930,7 +930,7 @@ namespace TinkerTailor
             if (kit == null) { Plugin.Log.LogWarning("Could not make a surface printer."); return; }
             CondOwner left = crew.AddCO(kit, false, true, false);
             if (left != null) crew.DropCO(left, false);
-            crew.LogMessage(crew.strName + " has been handed a TINKer surface printer.", "Neutral", crew.strID);
+            crew.LogMessage(crew.strName + " has been handed a T-Inker surface printer.", "Neutral", crew.strID);
         }
     }
 

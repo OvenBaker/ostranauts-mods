@@ -2,7 +2,7 @@
 
 ## 0.7.5
 
-- The stencil kit is now the TINKer Surface Printer, in name as well as description.
+- The stencil kit is now the T-Inker Surface Printer, in name as well as description.
 
 ## 0.7.4
 

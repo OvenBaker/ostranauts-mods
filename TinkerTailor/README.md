@@ -2,7 +2,7 @@
 
 **Markings for your ship and patches for your crew.** Version 0.7.5, for game version 1.1.0.4.
 
-Two tools. The TINKer Surface Printer paints symbols, typed lettering and your own logo onto your deck. The portable stitcher sews your ship's patch onto shirts and coveralls, mends cloth and bags, and speeds up jobs that use cloth.
+Two tools. The T-Inker Surface Printer paints symbols, typed lettering and your own logo onto your deck. The portable stitcher sews your ship's patch onto shirts and coveralls, mends cloth and bags, and speeds up jobs that use cloth.
 
 > **Untested.** This version compiles against the game and is built from reading its code. It has not been played yet.
 
@@ -14,7 +14,7 @@ It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Tinker & Ta
 
 ## Stencils
 
-Painting needs a **TINKer Surface Printer**, a hand tool sold at station supply kiosks for about $85. It holds a sealed reservoir of fast-setting solution and mixes pigments on demand; it cannot be refilled. The crew member you have selected has to be carrying it.
+Painting needs a **T-Inker Surface Printer**, a hand tool sold at station supply kiosks for about $85. It holds a sealed reservoir of fast-setting solution and mixes pigments on demand; it cannot be refilled. The crew member you have selected has to be carrying it.
 
 Three ways in: **MARK** in the PDA's install menu (on its own line under HULL, HVAC and the rest), right-click the printer and choose **Print Markings**, or press **Ctrl+G**.
 
