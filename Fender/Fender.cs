@@ -13,22 +13,25 @@ namespace Fender
     ///
     /// The game treats every ship as a circle. Two ships collide when their circles overlap, whatever
     /// their hulls look like, and three things then go wrong for a large player ship:
+    ///  - a long or irregular ship collides with things that are plainly clear of its hull;
     ///  - a ship that has just undocked from you starts inside your circle. The game spares AI ships
     ///    from colliding with the ship they have just left, but not when that ship is yours;
     ///  - each tick of overlap pushes both ships apart by the same distance, whatever they weigh;
     ///  - some paths set your velocity outright, with no regard to mass.
-    /// This mod gives your ship the same grace on undocking, and after any other collision holds
-    /// the change to your ship to what the two masses allow.
+    /// This mod checks the two hull outlines before letting a collision with your ship go ahead, gives
+    /// your ship the same grace on undocking, and after a real collision holds the change to your ship
+    /// to what the two masses allow.
     /// </summary>
     [BepInPlugin(Guid, "Fender", Version)]
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.fender";
-        public const string Version = "0.1.0";
+        public const string Version = "0.2.0";
         internal const double MetresPerAU = 1.0 / 6.6845869117759804E-12;
 
         internal static ManualLogSource Log;
-        internal static ConfigEntry<bool> Enabled, Grace, ByMass, Report;
+        internal static ConfigEntry<bool> Enabled, Grace, ByMass, Report, Hulls, Parting;
+        internal static ConfigEntry<int> Margin;
         internal static ConfigEntry<KeyboardShortcut> MatchKey;
 
         private void Awake()
@@ -37,6 +40,12 @@ namespace Fender
             Enabled = Config.Bind("General", "Enabled", true, "Master switch.");
             Grace = Config.Bind("General", "UndockGrace", true,
                 "A ship that has just undocked from yours cannot collide with you until it has moved clear. The game already does this between AI ships.");
+            Hulls = Config.Bind("General", "Hulls", true,
+                "When the game says another ship has hit yours, check the two hull outlines, as drawn on the nav display. If the hulls are clear of each other there is no collision. The game itself only compares two circles.");
+            Margin = Config.Bind("General", "HullMargin", 1,
+                new ConfigDescription("How close two hulls may come before it counts as touching, in hull tiles.", new AcceptableValueRange<int>(0, 5)));
+            Parting = Config.Bind("General", "Parting", true,
+                "Two ships that are moving apart, neither of them turning hard, cannot collide.");
             ByMass = Config.Bind("General", "ByMass", true,
                 "After a collision, your ship's change of speed and position is held to what the two ships' masses allow. A small ship can no longer shove a large one.");
             Report = Config.Bind("General", "Report", true,
@@ -155,6 +164,24 @@ namespace Fender
                     }
                     return false;
                 }
+                if (Plugin.Parting.Value && Apart(me, them))
+                {
+                    if (Plugin.Report.Value && Time.unscaledTime - reported > 5f)
+                    {
+                        reported = Time.unscaledTime;
+                        Plugin.Log.LogInfo(them.strRegID + " is within your ship's collision circle but the two of you are moving apart. No collision.");
+                    }
+                    return false;
+                }
+                if (Plugin.Hulls.Value && Hull.Clear(me, them))
+                {
+                    if (Plugin.Report.Value && Time.unscaledTime - reported > 5f)
+                    {
+                        reported = Time.unscaledTime;
+                        Plugin.Log.LogInfo("Collision circles overlap with " + them.strRegID + " but the hulls are clear of each other. No collision.");
+                    }
+                    return false;
+                }
                 if (!Plugin.ByMass.Value && !Plugin.Report.Value) return true;
                 Before s = new Before { Me = me, Them = them, MassMine = me.Mass, MassTheirs = them.Mass, MineLocked = me.objSS.bIsBO, TheirsLocked = them.objSS.bIsBO };
                 s.Mine.Add(me);
@@ -168,6 +195,15 @@ namespace Fender
             }
             catch (Exception e) { Plugin.Once("Looking at a collision failed", e); }
             return true;
+        }
+
+        /// <summary>Moving apart along the line between them, by more than a crawl, and neither turning faster than about three degrees a second.</summary>
+        private static bool Apart(Ship me, Ship them)
+        {
+            double ux = me.objSS.vPosx - them.objSS.vPosx, uy = me.objSS.vPosy - them.objSS.vPosy, len = Math.Sqrt(ux * ux + uy * uy);
+            if (len <= 0.0) return false;
+            double parting = ((me.objSS.vVelX - them.objSS.vVelX) * ux + (me.objSS.vVelY - them.objSS.vVelY) * uy) / len * Plugin.MetresPerAU;
+            return parting > 0.05 && Mathf.Abs(me.objSS.fW) < 0.05f && Mathf.Abs(them.objSS.fW) < 0.05f;
         }
 
         private static void Postfix(Before __state)
@@ -217,6 +253,95 @@ namespace Fender
                 }
             }
             catch (Exception e) { Plugin.Once("Correcting a collision failed", e); }
+        }
+    }
+
+    /// <summary>
+    /// A ship's hull as the nav display draws it. The game makes the outline from the ship's floor plan: every
+    /// tile becomes three by three cells, the cells are centred on the middle of their bounding box, and the
+    /// whole is scaled so that the outline's farthest point lies on the collision circle. It is then turned by
+    /// the ship's grid rotation and by its heading. The same steps are followed here for the tiles themselves,
+    /// so the test agrees with what the display shows.
+    /// </summary>
+    internal sealed class Hull
+    {
+        private readonly List<Vector2> cells = new List<Vector2>();      // tile centres, in cells from the middle
+        private readonly HashSet<long> near = new HashSet<long>();       // tiles, and those within the margin of one
+        private float cx, cy, perCell;
+        private int count, size, margin;
+        private static readonly Dictionary<string, Hull> Known = new Dictionary<string, Hull>();
+
+        private static long Key(int x, int y) { return ((long)x << 32) ^ (uint)y; }
+
+        private static Hull Of(Ship ship)
+        {
+            if (ship == null || ship.strRegID == null || ship.objSS == null || ship.FloorPlan == null || ship.FloorPlan.Count < 3) return null;
+            Hull h;
+            if (Known.TryGetValue(ship.strRegID, out h) && h != null && h.count == ship.FloorPlan.Count && h.size == ship.objSS.Size && h.margin == Plugin.Margin.Value) return h;
+            if (ship.SilhouettePoints == null || ship.SilhouettePoints.Count == 0)
+                ship.SilhouettePoints = Ostranauts.ShipGUIs.Utilities.SilhouetteUtility.GenerateVectorPoints(ship.FloorPlan);
+            if (ship.SilhouettePoints == null || ship.SilhouettePoints.Count == 0) return null;
+            float far = 0f;
+            foreach (Vector2 p in ship.SilhouettePoints) far = Mathf.Max(far, p.magnitude);
+            if (far <= 0f) return null;
+            h = new Hull { count = ship.FloorPlan.Count, size = ship.objSS.Size, margin = Plugin.Margin.Value, perCell = ship.objSS.Size / far };
+            float minX = float.MaxValue, maxX = float.MinValue, minY = float.MaxValue, maxY = float.MinValue;
+            foreach (Vector2 t in ship.FloorPlan)
+            {
+                minX = Mathf.Min(minX, t.x * 3f); maxX = Mathf.Max(maxX, t.x * 3f + 2f);
+                minY = Mathf.Min(minY, t.y * 3f); maxY = Mathf.Max(maxY, t.y * 3f + 2f);
+            }
+            h.cx = (minX + maxX) / 2f; h.cy = (minY + maxY) / 2f;
+            int m = h.margin;
+            foreach (Vector2 t in ship.FloorPlan)
+            {
+                h.cells.Add(new Vector2(t.x * 3f + 1f - h.cx, t.y * 3f + 1f - h.cy));
+                int tx = Mathf.RoundToInt(t.x), ty = Mathf.RoundToInt(t.y);
+                for (int dx = -m; dx <= m; dx++) for (int dy = -m; dy <= m; dy++) h.near.Add(Key(tx + dx, ty + dy));
+            }
+            Known[ship.strRegID] = h;
+            return h;
+        }
+
+        /// <summary>True only when both hulls are known and no tile of either lies within the margin of the other.</summary>
+        internal static bool Clear(Ship a, Ship b)
+        {
+            try
+            {
+                Hull ha = Of(a), hb = Of(b);
+                if (ha == null || hb == null) return false;
+                double dx = (b.objSS.vPosx - a.objSS.vPosx) * Plugin.MetresPerAU, dy = (b.objSS.vPosy - a.objSS.vPosy) * Plugin.MetresPerAU;
+                return !ha.Reaches(a, hb, b, dx, dy) && !hb.Reaches(b, ha, a, -dx, -dy);
+            }
+            catch (Exception e) { Plugin.Once("Comparing two hulls failed", e); return false; }
+        }
+
+        private static float Grid(Ship s)
+        {
+            float g = s.nGridRotation % 360;
+            if (g > 180f) g -= 360f;
+            if (g < -180f) g += 360f;
+            return g * Mathf.Deg2Rad;
+        }
+
+        /// <summary>Does any tile of this hull lie on, or within the margin of, a tile of the other? (tx, ty): from this ship's centre to the other's, in metres.</summary>
+        private bool Reaches(Ship me, Hull other, Ship them, double tx, double ty)
+        {
+            float g = Grid(me), cg = Mathf.Cos(g), sg = Mathf.Sin(g), cf = Mathf.Cos(me.objSS.fRot), sf = Mathf.Sin(me.objSS.fRot);
+            float g2 = Grid(them), cg2 = Mathf.Cos(g2), sg2 = Mathf.Sin(g2), cf2 = Mathf.Cos(them.objSS.fRot), sf2 = Mathf.Sin(them.objSS.fRot);
+            foreach (Vector2 c in cells)
+            {
+                // This tile, out to the world: scale to metres, the grid's turn, then the heading.
+                float x = c.x * perCell, y = c.y * perCell;
+                float gx = x * cg + y * sg, gy = -x * sg + y * cg;
+                double wx = gx * cf - gy * sf - tx, wy = gx * sf + gy * cf - ty;
+                // And back into the other ship's tiles: undo its heading, its grid's turn and its scale.
+                double hx = wx * cf2 + wy * sf2, hy = -wx * sf2 + wy * cf2;
+                double lx = (hx * cg2 - hy * sg2) / other.perCell, ly = (hx * sg2 + hy * cg2) / other.perCell;
+                int ox = (int)Math.Round((lx + other.cx - 1.0) / 3.0), oy = (int)Math.Round((ly + other.cy - 1.0) / 3.0);
+                if (other.near.Contains(Key(ox, oy))) return true;
+            }
+            return false;
         }
     }
 
