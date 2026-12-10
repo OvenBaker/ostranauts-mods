@@ -1,5 +1,9 @@
 # Tinker & Tailor: changelog
 
+## 0.9.5
+
+- A sleeve patch is turned a little further round the arm and reaches the sleeve's edge, so no strip of cloth shows beyond it.
+
 ## 0.9.4
 
 - A sleeve patch now sits on the outer side of the arm and wraps round it out of sight, so part of its edge may be hidden.

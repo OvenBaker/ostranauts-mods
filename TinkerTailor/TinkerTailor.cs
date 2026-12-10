@@ -17,7 +17,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.9.4";
+        public const string Version = "0.9.5";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -1385,8 +1385,8 @@ namespace TinkerTailor
     ///
     /// Every clothing picture for the doll is drawn on the same 968 by 1200 frame, so the body under it is
     /// known. The patch is treated as lying on a cylinder: an upper arm (measured from the game's base
-    /// body) or the chest. On an arm it sits on the outer side, turned fifty degrees away from the viewer,
-    /// so it wraps out of sight at the arm's edge and can never reach the armpit. The garment's picture is
+    /// body) or the chest. On an arm it sits on the outer side, turned fifty-six degrees away from the viewer
+    /// and stretched to the sleeve's real edge, so it wraps out of sight there and can never reach the armpit. The garment's picture is
     /// read to choose the spot: wherever, on an arm or the chest, the cloth is most nearly one material.
     ///
     /// The patch is then drawn for that spot as stitching, not as flat colour: matte thread, tinted a
@@ -1407,7 +1407,7 @@ namespace TinkerTailor
         private static readonly int[][] Sizes = { new[] { 60, 0 }, new[] { 52, 2 }, new[] { 44, 4 } };
         // The upper arm, from the base body: outer edge x = 636 + 0.27 (y - 275), inner edge x = 592 + 0.47 (y - 350)
         // on the right of the picture, mirrored about x = 485 on the left. It runs down and outward at about twenty degrees.
-        private const float AxisX = 0.347f, AxisY = 0.938f, Outward = 0.873f, Light = -0.436f, Chest = 125f;
+        private const float AxisX = 0.347f, AxisY = 0.938f, Outward = 0.977f, Light = -0.436f, Chest = 125f;
 
         internal static void Redraw(CondOwner garment)
         {
@@ -1482,16 +1482,33 @@ namespace TinkerTailor
         private static bool Solid(Color32[] px, int w, int h, int x, int y) { return x >= 0 && y >= 0 && x < w && y < h && (px == null || px[(h - 1 - y) * w + x].a > 250); }
 
         /// <summary>The picture's pixels covered by a patch of flat size S on the spot's cylinder, each with its place on the patch (0 to 1 across and down) and its angle round the cylinder.</summary>
-        private static List<Pt> Foot(Spot sp)
+        private static List<Pt> Foot(Spot sp, Color32[] cloth, int w, int h)
         {
             float px = sp.Ay, py = -sp.Ax, u0 = sp.R * Mathf.Sin(sp.Th0), X = sp.Cx + px * u0, Y = sp.Cy + py * u0;
-            int half = (int)(sp.S * 0.75f) + 2, ix = Mathf.RoundToInt(X), iy = Mathf.RoundToInt(Y);
+            int half = (int)(sp.S * 0.75f) + 14, ix = Mathf.RoundToInt(X), iy = Mathf.RoundToInt(Y), out_ = sp.Th0 > 0f ? 1 : -1;
+            bool arm = cloth != null && sp.Ax != 0f;
+            Dictionary<int, float> edges = new Dictionary<int, float>();
             List<Pt> pts = new List<Pt>();
             for (int oy = -half; oy <= half; oy++)
                 for (int ox = -half; ox <= half; ox++)
                 {
-                    float dx = X + ox - sp.Cx, dy = Y + oy - sp.Cy, v = dx * sp.Ax + dy * sp.Ay, u = dx * px + dy * py;
-                    if (Mathf.Abs(u) >= sp.R * 0.995f || Mathf.Abs(v) >= sp.S / 2f) continue;
+                    float dx = ix + ox - sp.Cx, dy = iy + oy - sp.Cy, v = dx * sp.Ax + dy * sp.Ay, u = dx * px + dy * py;
+                    if (Mathf.Abs(v) >= sp.S / 2f) continue;
+                    if (arm && u * out_ > 0f)
+                    {
+                        // The sleeve's real edge is where the arm turns out of sight, so the patch is stretched to reach it and no cloth shows beyond.
+                        int row = Mathf.RoundToInt(v);
+                        float edge;
+                        if (!edges.TryGetValue(row, out edge))
+                        {
+                            edge = sp.R * 0.5f;
+                            while (edge < sp.R + 25f && Solid(cloth, w, h, Mathf.RoundToInt(sp.Cx + sp.Ax * row + px * out_ * (edge + 1f)), Mathf.RoundToInt(sp.Cy + sp.Ay * row + py * out_ * (edge + 1f)))) edge += 1f;
+                            edge = Mathf.Max(edge, sp.R * 0.6f);
+                            edges[row] = edge;
+                        }
+                        u = u * sp.R / edge;
+                    }
+                    if (Mathf.Abs(u) >= sp.R * 0.999f) continue;
                     float th = Mathf.Asin(u / sp.R), flat = sp.R * (th - sp.Th0);
                     if (Mathf.Abs(flat) >= sp.S / 2f) continue;
                     pts.Add(new Pt { X = ix + ox, Y = iy + oy, U = flat / sp.S + 0.5f, V = v / sp.S + 0.5f, Th = th });
@@ -1572,7 +1589,7 @@ namespace TinkerTailor
                     float bulk = x - ob, r = ((ob - ib) / 2f + bulk / 2f) * 0.94f, size = Mathf.Min(64f, 1.6f * r);
                     if (size < 36f) continue;
                     Spot sp = new Spot { Cx = Side((ob + ib) / 2f + bulk / 2f, sign), Cy = cy, Ax = AxisX * sign, Ay = AxisY, R = r, Th0 = Outward * sign, S = size, Ok = true };
-                    List<Pt> pts = Foot(sp);
+                    List<Pt> pts = Foot(sp, px, w, h);
                     double[] sum = new double[3], sq = new double[3];
                     int n = 0;
                     foreach (Pt p in pts)
@@ -1616,7 +1633,7 @@ namespace TinkerTailor
                 if (y > 0) todo.Push(i - ew);
                 if (y < eh - 1) todo.Push(i + ew);
             }
-            List<Pt> pts = Foot(spot);
+            List<Pt> pts = Foot(spot, cloth, w, h);
             pts.RemoveAll(p => !Solid(cloth, w, h, p.X, p.Y));
             if (pts.Count == 0) return null;
             int minX = int.MaxValue, minY = int.MaxValue, maxX = int.MinValue, maxY = int.MinValue;
