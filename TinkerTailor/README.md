@@ -1,36 +1,37 @@
 # Tinker & Tailor
 
-**Markings for your ship and patches for your crew.** Version 0.10.0, for game version 1.1.0.4.
+**Markings for your ship and patches for your crew.** Version 0.11.0, for game version 1.1.0.4.
 
 Two tools. The T-Inker Surface Printer paints symbols, typed lettering and your own logo onto your deck. The portable stitcher sews your ship's patch onto shirts and coveralls, mends cloth and bags, and speeds up jobs that use cloth.
 
-> **Untested.** This version compiles against the game and is built from reading its code. It has not been played yet.
+> **Partly played.** Seen working in play: the Markings app in the PDA, painting (when it was instant), the emblem maker, the printer and stitcher as items, and a sewn patch on the paper doll. Not yet confirmed in play: print jobs and the crew fetching a printer for them, the three-tile emblem, luminous and reflective paint under changing light, the wall check on lettering, the greeting effects, mending, faster cloth work, and the placement file for clothing mods.
 
 ## Install
 
+- **Steam Workshop:** subscribe to Tinker & Tailor and to the [BepInEx Mod Loader](https://steamcommunity.com/sharedfiles/filedetails/?id=3741030124) Workshop item, which copies the mod's DLL into BepInEx.
 - **Manual:** copy `TinkerTailor.dll` into `BepInEx\plugins`. Needs BepInEx 5.
 
-It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Tinker & Tailor 0.3.2 loaded."
+It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Tinker & Tailor" followed by the version and "loaded".
 
 ## Stencils
 
-Painting needs a **T-Inker Surface Printer**, a hand tool sold at station supply kiosks for about $85. It holds a sealed reservoir of fast-setting solution and mixes pigments on demand; it cannot be refilled. The crew member you have selected has to be carrying it.
+Printing needs a **T-Inker Surface Printer**, a hand tool sold at station supply kiosks for about $85. It holds a sealed reservoir of fast-setting solution and mixes pigments on demand; it cannot be refilled. You order markings; your crew print them, and whoever takes the job fetches a printer if they are not carrying one.
 
-Three ways in: **MARK** in the PDA's install menu (on its own line under HULL, HVAC and the rest), right-click the printer and choose **Print Markings**, or press **Ctrl+G**. Each opens **Markings**, an app in the PDA with three views: **Stencil** (symbols and your logos), **Letter** (typed lettering) and **Emblem** (your ship's emblem). The paint settings along the bottom are shared by all three. While it is up, click the deck beside the PDA to paint. Press **R** to turn the marking under the mouse, as when placing a part. If the PDA cannot hold it, or with `PdaApp` off, the same controls open in a floating window.
+Three ways in: **MARK** in the PDA's install menu (on its own line under HULL, HVAC and the rest), right-click the printer and choose **Print Markings**, or press **Ctrl+G**. Each opens **Markings**, an app in the PDA with three views: **Stencil** (symbols and your logos), **Letter** (typed lettering) and **Emblem** (your ship's emblem). The paint settings along the bottom are shared by all three. While it is up, click the deck beside the PDA to order a marking there. Press **R** with the mouse over the deck to turn the marking, as when placing a part. If the PDA cannot hold it, or with `PdaApp` off, the same controls open in a floating window.
 
 1. Pick a symbol, a finish and a paint colour. **Turn** rotates it a quarter at a time.
-2. Click a floor tile to paint it, or drag to paint a run of tiles. A faint copy under the cursor shows where it will go and which way up.
-3. **Erase**, then click or drag, cleans markings off.
+2. Click a floor tile to order it there, or drag to order a run of tiles. A copy under the cursor shows where it will go and which way up.
+3. The order stays on the deck as a faint copy. It is a job on the **Construct** duty: a crew member walks over and prints it, a few seconds a piece.
+4. **Erase**, then click or drag, cleans markings off, and takes back orders that have not been printed yet.
 
-Esc or Ctrl+G closes the tool.
+Ctrl+G, or leaving the app in the PDA, closes the tool.
 
 - **Floor only.** A marking needs a floor piece under it. It is drawn just above the floor and under everything standing on it, on a layer of its own: it does not occupy the tile or get in the way of anything.
 - **One marking per tile.** Painting over a marking replaces it.
 - **It belongs to the floor.** Markings are saved with the ship. Take the floor up and the marking goes with it.
 - **Not on stations.**
-- **Within reach.** The printer paints tiles within three tiles' walk of the crew member carrying it, round walls and through doors. Walk them to where the marking goes.
-- **A printer runs out.** A new one is good for 200 tiles; the tool's title shows how many are left. Cleaning markings off is free. It cannot be refilled: a spent printer is destroyed, like any worn-out tool, and you buy another.
-- **Painting itself is instant.** The crew member is not animated doing it.
+- **From anywhere.** Order markings wherever you are looking on your own ship; nobody has to be standing there.
+- **A printer runs out.** A new one is good for 200 tiles. Cleaning markings off is free. It cannot be refilled: a spent printer is destroyed, like any worn-out tool, and you buy another. Orders it could not finish wait for the next printer.
 
 ### Built-in symbols
 
@@ -49,7 +50,6 @@ Type it: key in what the marking should say, pick a size, and click the deck whe
 - Capitals, digits and `- . / : ! ? + # < > = '`. Up to 36 characters.
 - The window shows the lettering tile by tile before you paint. Spaces are full width, so add them to centre a label on its tiles.
 - Each tile of lettering uses the printer like any other marking. Blank tiles cost nothing.
-- The crew member has to be within reach of the tile where the lettering starts; the rest of the strip follows from there.
 - A strip has to fit on open deck. It will not run through a wall or off the ship (the preview goes faint and nothing is painted), but it can run through a doorway.
 
 ### Paint
@@ -69,7 +69,7 @@ Luminous paint comes in the two ordinary phosphors, green and yellow-green. It i
 
 ### Your ship's emblem
 
-Each ship you own has one emblem. It is the same thing wherever it appears: painted on the deck it is a marking, sewn on clothing it is the ship's patch. You make it in the marking window, aboard the ship.
+Each ship you own has one emblem. It is the same thing wherever it appears: painted on the deck it is a marking, sewn on clothing it is the ship's patch. You make it in the Emblem view of Markings, aboard the ship.
 
 - **Border:** none, square, rounded, octagon, circle or diamond. A diamond has no room inside for lettering, so its lettering goes in the corners and it takes no registration.
 - **Insert:** any built-in symbol, or none.
@@ -77,7 +77,7 @@ Each ship you own has one emblem. It is the same thing wherever it appears: pain
 - **Registration:** optional, on a second line. It is ignored when patches are compared, so ships with the same emblem and different registrations still match.
 - Border and lettering share one colour; the insert has its own.
 
-**Paint on deck** picks the emblem for painting, two tiles square, as shown. **Save as emblem** makes it the ship's emblem: what a stitcher sews on as its patch. **Use logo** makes a picked imported logo the ship's emblem instead.
+**Paint on deck** picks the emblem for painting. The button beside it sets the size: three tiles square, which sits in front of an airlock door, or two. **Save as emblem** makes it the ship's emblem: what a stitcher sews on as its patch. **Use logo** makes a picked imported logo the ship's emblem instead.
 
 An emblem is saved with the game as part of whatever carries it; there is no file.
 
@@ -140,8 +140,7 @@ In `BepInEx\config\com.badmojo.ostranauts.tinkertailor.cfg`:
 |---|---|---|
 | `Enabled` | on | Draw markings and offer the tool. Off hides them without deleting anything. |
 | `Key` | Ctrl+G | Opens and closes the stencil tool. |
-| `NeedKit` | on | Painting needs a carried kit and only reaches nearby tiles. Off: paint anywhere with nothing. |
-| `Reach` | 3 | How many tiles of walking from the crew member a printer can paint. |
+| `NeedKit` | on | Markings are ordered and printed by a crew member with a printer. Off: they are painted at once, with nothing. |
 | `Uses` | 200 | Markings per kit. 0 = never runs out. |
 | `GiveKit` | off | For testing: set on and one kit is handed to your selected crew member, then it switches itself off. |
 | `Opacity` | 0.9 | How solid the paint is. |

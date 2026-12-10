@@ -17,7 +17,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.10.0";
+        public const string Version = "0.11.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -479,6 +479,7 @@ namespace TinkerTailor
     internal static class Paint
     {
         internal const string MapKey = "TtDecals";
+        internal const string PendKey = "TtPending";        // ordered, not yet printed: drawn faint, and a job for the crew
         private const float Lift = 0.012f;                  // above the floor (z -0.04), below anything else on the deck
 
         private sealed class Drawn
@@ -512,42 +513,101 @@ namespace TinkerTailor
             return (x - Mathf.RoundToInt(floor.tf.position.x)) + "," + (y - Mathf.RoundToInt(floor.tf.position.y));
         }
 
-        internal static bool Stamp(Ship ship, int x, int y, string id, int rot, Color colour, int finish)
+        /// <summary>tiles: how many tiles square to draw it, or 0 for the picture's own size at 16 pixels a tile.</summary>
+        internal static bool Stamp(Ship ship, int x, int y, string id, int rot, Color colour, int finish, int tiles = 0)
         {
-            CondOwner floor = FloorAt(ship, x, y);
-            if (floor == null || floor.ship == null || floor.ship.IsStation(true)) return false;
-            if (floor.mapGUIPropMaps == null) floor.mapGUIPropMaps = new Dictionary<string, Dictionary<string, string>>();
-            Dictionary<string, string> map;
-            if (!floor.mapGUIPropMaps.TryGetValue(MapKey, out map) || map == null) { map = new Dictionary<string, string>(); floor.mapGUIPropMaps[MapKey] = map; }
-            map[Spot(floor, x, y)] = id + "|" + (rot & 3) + "|" + Art.Hex(colour) + "|" + finish;
-            Show(floor);
+            return Put(MapKey, ship, x, y, id, rot, colour, finish, tiles) != null;
+        }
+
+        /// <summary>Orders a marking: it is drawn faint where it will go, and whoever takes the job prints it.</summary>
+        internal static bool Plan(Ship ship, int x, int y, string id, int rot, Color colour, int finish, int tiles = 0)
+        {
+            CondOwner floor = Put(PendKey, ship, x, y, id, rot, colour, finish, tiles);
+            if (floor == null) return false;
+            Jobs.Ensure(floor);
             return true;
         }
 
+        private static CondOwner Put(string key, Ship ship, int x, int y, string id, int rot, Color colour, int finish, int tiles)
+        {
+            CondOwner floor = FloorAt(ship, x, y);
+            if (floor == null || floor.ship == null || floor.ship.IsStation(true)) return null;
+            if (floor.mapGUIPropMaps == null) floor.mapGUIPropMaps = new Dictionary<string, Dictionary<string, string>>();
+            Dictionary<string, string> map;
+            if (!floor.mapGUIPropMaps.TryGetValue(key, out map) || map == null) { map = new Dictionary<string, string>(); floor.mapGUIPropMaps[key] = map; }
+            map[Spot(floor, x, y)] = id + "|" + (rot & 3) + "|" + Art.Hex(colour) + "|" + finish + (tiles > 0 ? "|" + tiles : "");
+            Show(floor);
+            return floor;
+        }
+
+        /// <summary>Cleans a marking off, or takes back one that was ordered and not yet printed.</summary>
         internal static bool Erase(Ship ship, int x, int y)
         {
             CondOwner floor = FloorAt(ship, x, y);
+            if (floor == null || floor.mapGUIPropMaps == null) return false;
             Dictionary<string, string> map;
-            if (floor == null || floor.mapGUIPropMaps == null || !floor.mapGUIPropMaps.TryGetValue(MapKey, out map) || map == null) return false;
-            bool had = map.Remove(Spot(floor, x, y));
+            string spot = Spot(floor, x, y);
+            if (floor.mapGUIPropMaps.TryGetValue(PendKey, out map) && map != null && map.Remove(spot))
+            {
+                if (map.Count == 0) { floor.mapGUIPropMaps.Remove(PendKey); Jobs.Cancel(floor); }
+                Show(floor);
+                return true;
+            }
+            if (!floor.mapGUIPropMaps.TryGetValue(MapKey, out map) || map == null) return false;
+            bool had = map.Remove(spot);
             if (map.Count == 0) floor.mapGUIPropMaps.Remove(MapKey);
             if (had) Show(floor);
             return had;
         }
 
-        /// <summary>Brings what is drawn for this floor piece into line with what is stored on it.</summary>
+        internal static bool Pending(CondOwner floor)
+        {
+            Dictionary<string, string> map;
+            return floor != null && floor.mapGUIPropMaps != null && floor.mapGUIPropMaps.TryGetValue(PendKey, out map) && map != null && map.Count > 0;
+        }
+
+        /// <summary>
+        /// Prints what was ordered on this floor piece, using the printer up as it goes. Returns how many went down;
+        /// what the printer could not finish stays ordered.
+        /// </summary>
+        internal static int Finish(CondOwner floor, CondOwner kit, out bool spent)
+        {
+            spent = false;
+            Dictionary<string, string> want, map;
+            if (floor == null || floor.mapGUIPropMaps == null || !floor.mapGUIPropMaps.TryGetValue(PendKey, out want) || want == null) return 0;
+            if (!floor.mapGUIPropMaps.TryGetValue(MapKey, out map) || map == null) { map = new Dictionary<string, string>(); floor.mapGUIPropMaps[MapKey] = map; }
+            int done = 0;
+            foreach (string spot in new List<string>(want.Keys))
+            {
+                if (spent) break;
+                map[spot] = want[spot];
+                want.Remove(spot);
+                done++;
+                if (kit != null && Kit.Spend(kit)) spent = true;
+            }
+            if (want.Count == 0) floor.mapGUIPropMaps.Remove(PendKey);
+            if (map.Count == 0) floor.mapGUIPropMaps.Remove(MapKey);
+            Show(floor);
+            return done;
+        }
+
+        /// <summary>Brings what is drawn for this floor piece into line with what is stored on it: what is painted, and what is ordered.</summary>
         private static void Show(CondOwner floor)
         {
-            Dictionary<string, string> map = null;
-            if (floor.mapGUIPropMaps != null) floor.mapGUIPropMaps.TryGetValue(MapKey, out map);
-            string prefix = floor.strID + "|";
-            Gone.Clear();
-            foreach (KeyValuePair<string, Drawn> d in Shown)
-                if (d.Key.StartsWith(prefix, StringComparison.Ordinal) && (map == null || !map.ContainsKey(d.Key.Substring(prefix.Length)) || map[d.Key.Substring(prefix.Length)] != d.Value.Value)) Gone.Add(d.Key);
-            foreach (string k in Gone) Drop(k);
-            if (map == null || !Plugin.Enabled.Value) return;
-            foreach (KeyValuePair<string, string> e in map)
-                if (!Shown.ContainsKey(prefix + e.Key)) Make(floor, e.Key, e.Value);
+            for (int pass = 0; pass < 2; pass++)
+            {
+                bool pending = pass == 1;
+                Dictionary<string, string> map = null;
+                if (floor.mapGUIPropMaps != null) floor.mapGUIPropMaps.TryGetValue(pending ? PendKey : MapKey, out map);
+                string prefix = (pending ? "~" : "") + floor.strID + "|";
+                Gone.Clear();
+                foreach (KeyValuePair<string, Drawn> d in Shown)
+                    if (d.Key.StartsWith(prefix, StringComparison.Ordinal) && (map == null || !map.ContainsKey(d.Key.Substring(prefix.Length)) || map[d.Key.Substring(prefix.Length)] != d.Value.Value)) Gone.Add(d.Key);
+                foreach (string k in Gone) Drop(k);
+                if (map == null || !Plugin.Enabled.Value) continue;
+                foreach (KeyValuePair<string, string> e in map)
+                    if (!Shown.ContainsKey(prefix + e.Key)) Make(floor, e.Key, e.Value, pending);
+            }
         }
 
         private static void Drop(string key)
@@ -558,13 +618,14 @@ namespace TinkerTailor
             Shown.Remove(key);
         }
 
-        private static void Make(CondOwner floor, string spot, string value)
+        private static void Make(CondOwner floor, string spot, string value, bool pending)
         {
             string[] at = spot.Split(','), v = value.Split('|');
-            int dx, dy, rot = 0, finish = 0;
+            int dx, dy, rot = 0, finish = 0, tiles = 0;
             if (at.Length != 2 || !int.TryParse(at[0], out dx) || !int.TryParse(at[1], out dy) || v.Length < 1) return;
             if (v.Length > 1) int.TryParse(v[1], out rot);
             if (v.Length > 3) int.TryParse(v[3], out finish);
+            if (v.Length > 4) int.TryParse(v[4], out tiles);
             Color paint = Art.FromHex(v.Length > 2 ? v[2] : null);
             Art.Symbol sym = Art.Get(v[0]);
             // What the paint looks like under the ship's lights. Matte is duller and a touch thinner;
@@ -573,6 +634,7 @@ namespace TinkerTailor
             Color lit = finish == Art.Matte ? new Color(paint.r * 0.72f, paint.g * 0.72f, paint.b * 0.72f)
                 : finish == Art.Reflective ? Color.Lerp(paint, Color.white, 0.3f)
                 : finish == Art.Luminous ? Color.Lerp(new Color(0.9f, 0.9f, 0.86f), paint, 0.3f) : paint;
+            if (pending) { lit = paint; finish = Art.Normal; solid *= 0.45f; }      // an order: a faint copy, and no light of its own
             Texture2D tex = Art.Coloured(sym, lit, finish == Art.Matte ? solid * 0.9f : solid);
             Renderer floorRend = floor.GetComponent<Renderer>();
             if (tex == null || floorRend == null) return;
@@ -591,7 +653,7 @@ namespace TinkerTailor
             go.AddComponent<MeshFilter>().sharedMesh = stock != null && stock.sharedMesh != null ? stock.sharedMesh : quad;
             MeshRenderer rend = go.AddComponent<MeshRenderer>();
             Material mat;
-            if (Plugin.Lit.Value && floorRend.sharedMaterial != null)
+            if (Plugin.Lit.Value && !pending && floorRend.sharedMaterial != null)
             {
                 mat = new Material(floorRend.sharedMaterial);
                 mat.SetTexture("_MainTex", tex);
@@ -610,7 +672,7 @@ namespace TinkerTailor
             rend.sortingOrder = floorRend.sortingOrder + 1;
 
             // Whole tiles: an odd-sized marking centres on the tile, an even-sized one sits on its corner.
-            float w = Mathf.Max(1, Mathf.RoundToInt(tex.width / 16f)), h = Mathf.Max(1, Mathf.RoundToInt(tex.height / 16f));
+            float w = tiles > 0 ? tiles : Mathf.Max(1, Mathf.RoundToInt(tex.width / 16f)), h = tiles > 0 ? tiles : Mathf.Max(1, Mathf.RoundToInt(tex.height / 16f));
             bool turned = (rot & 1) == 1;
             float sx = turned ? h : w, sy = turned ? w : h;
             Vector3 p = new Vector3(Mathf.RoundToInt(floor.tf.position.x) + dx + ((int)sx % 2 == 0 ? 0.5f : 0f),
@@ -643,7 +705,7 @@ namespace TinkerTailor
                     over = tr;
                 }
             }
-            Shown[floor.strID + "|" + spot] = new Drawn
+            Shown[(pending ? "~" : "") + floor.strID + "|" + spot] = new Drawn
             {
                 Go = go, Rend = rend, FloorRend = floorRend, Floor = floor, Value = value, Over = over, Finish = finish,
                 Shine = finish == Art.Reflective ? Color.Lerp(paint, Color.white, 0.5f) : paint, At = new Vector2(p.x, p.y), Charge = -1f
@@ -682,7 +744,10 @@ namespace TinkerTailor
             foreach (CondOwner co in crew.ship.GetCOs(null, false, true, true))
             {
                 if (co == null) continue;
-                if (co.mapGUIPropMaps != null && co.mapGUIPropMaps.ContainsKey(MapKey)) Show(co);
+                if (co.mapGUIPropMaps == null) continue;
+                bool ordered = co.mapGUIPropMaps.ContainsKey(PendKey);
+                if (ordered || co.mapGUIPropMaps.ContainsKey(MapKey)) Show(co);
+                if (ordered) Jobs.Ensure(co);
             }
         }
 
@@ -810,6 +875,92 @@ namespace TinkerTailor
 }]";      // two tiles wide and one high, set out exactly as the game's angle grinder is
 
         internal const string Use = "ACTTtPrint";
+        internal const string Job = "ACTTtPrintJob";         // the job: walk to an ordered marking and print it
+        internal const string Mark = "IsTtPrinter";          // what makes a printer a printer, so the job can ask for one as its tool
+        private const string MarkTrigger = "TIsTtPrinter", MarkLoot = "CTTtPrintUse";
+        internal static bool Tooled;                         // the job knows to fetch a printer, as an install job fetches its tools
+
+        /// <summary>
+        /// The game's jobs name their tools by what the tool is, not by which item it is, and send the crew member
+        /// to fetch one if they are not carrying it. For that the printer needs a mark of its own, a test for the mark,
+        /// and a list naming the test. Made from the game's own "is a tool" mark so nothing about it is new to the game.
+        /// </summary>
+        private static bool Tooling()
+        {
+            try
+            {
+                if (DataHandler.dictConds == null || DataHandler.dictCTs == null || DataHandler.dictLoot == null) return false;
+                if (!DataHandler.dictConds.ContainsKey(Mark))
+                {
+                    JsonCond like;
+                    if (!DataHandler.dictConds.TryGetValue("IsCategoryTools", out like) || like == null) return false;
+                    JsonCond mine = (JsonCond)AccessTools.Method(typeof(object), "MemberwiseClone").Invoke(like, null);
+                    mine.strName = Mark;
+                    DataHandler.dictConds[Mark] = mine;
+                }
+                if (!DataHandler.dictCTs.ContainsKey(MarkTrigger))
+                    DataHandler.dictCTs[MarkTrigger] = new CondTrigger { strName = MarkTrigger, aReqs = new[] { Mark } };
+                Loot loot = DataHandler.GetLoot(MarkLoot);
+                if (loot.strName != MarkLoot)
+                {
+                    loot.strName = MarkLoot;
+                    loot.strType = "trigger";
+                    loot.aCOs = new[] { MarkTrigger + "=1.0x1" };
+                    DataHandler.dictLoot[MarkLoot] = loot;
+                }
+                return true;
+            }
+            catch (Exception e) { Plugin.Once("Teaching the game that a printer is a tool failed; print jobs will not fetch one", e); return false; }
+        }
+
+        /// <summary>Printers from before the mark existed are given it, so jobs can find them.</summary>
+        internal static void Remark(Ship ship)
+        {
+            if (!Tooled || ship == null) return;
+            foreach (CondOwner co in ship.GetCOs(null, true, true, true))
+                if (co != null && co.strCODef == Name && !co.HasCond(Mark)) co.AddCondAmount(Mark, 1.0);
+            foreach (CondOwner person in ship.GetPeople(true))
+            {
+                if (person == null) continue;
+                foreach (CondOwner co in person.GetCOs(true, null))
+                    if (co != null && co.strCODef == Name && !co.HasCond(Mark)) co.AddCondAmount(Mark, 1.0);
+            }
+        }
+
+        private static void JobAction()
+        {
+            try
+            {
+                JsonInteraction panel;
+                if (DataHandler.dictInteractions == null || DataHandler.dictInteractions.ContainsKey(Job)) return;
+                if (!DataHandler.dictInteractions.TryGetValue("GUISensor", out panel) || panel == null) return;
+                // Walk up to a thing and do something to it, with nothing opened afterwards.
+                JsonInteraction mine = panel.Clone();
+                mine.strName = Job;
+                mine.strTitle = "Print Marking";
+                mine.strDesc = "[us] [is] printing a marking on the deck.";
+                mine.strTooltip = "Prints the markings ordered on this piece of deck.";
+                mine.strDuty = "Construct";
+                mine.strMapIcon = "IcoRepair";
+                mine.strIdleAnim = "Tooling";
+                mine.aInverse = new string[0];
+                mine.CTTestUs = "TIsHumanAwake";
+                mine.CTTestThem = "TIsLootSpawnOK";
+                mine.bHumanOnly = false;
+                mine.bOpener = false;
+                mine.fTargetPointRange = 1f;
+                mine.fDuration = 0.0014f;                      // about five seconds
+                if (Tooled) mine.aLootItms = new[] { "Use," + MarkLoot + ",true" };
+                DataHandler.dictInteractions[Job] = mine;
+                MethodInfo prepare = AccessTools.Method(typeof(DataHandler), "PrepareInflectedString", new[] { typeof(object), typeof(string) });
+                if (prepare != null)
+                {
+                    prepare.Invoke(null, new object[] { mine, mine.strDesc });
+                    prepare.Invoke(null, new object[] { mine, mine.strTooltip });
+                }
+            }
+            catch (Exception e) { Plugin.Once("Adding the print job failed", e); }
+        }
 
         /// <summary>The kit's own entry on its right-click menu, which opens the marking window.</summary>
         private static void Action()
@@ -871,8 +1022,19 @@ namespace TinkerTailor
             // (a texture, say) may be made anywhere but the main thread. The picture is made in
             // Picture(), when the game first asks for it.
             Action();
+            Tooled = Tooling();
+            JobAction();
             foreach (JsonItemDef def in LitJson.JsonMapper.ToObject<JsonItemDef[]>(ItemJson)) DataHandler.dictItemDefs[def.strName] = def;
-            foreach (JsonCondOwner co in LitJson.JsonMapper.ToObject<JsonCondOwner[]>(CoJson)) DataHandler.dictCOs[co.strName] = co;
+            foreach (JsonCondOwner co in LitJson.JsonMapper.ToObject<JsonCondOwner[]>(CoJson))
+            {
+                if (Tooled && co.aStartingConds != null)
+                {
+                    List<string> conds = new List<string>(co.aStartingConds);
+                    conds.Add(Mark + "=1.0x1.0");
+                    co.aStartingConds = conds.ToArray();
+                }
+                DataHandler.dictCOs[co.strName] = co;
+            }
 
             // Stock it where the stations sell tools and supplies.
             int shelves = 0;
@@ -1812,7 +1974,9 @@ namespace TinkerTailor
         {
             try
             {
-                if (isCancelIa || __instance == null || __instance.strName == null || !__instance.strName.StartsWith("SOCGreet", StringComparison.Ordinal)) return;
+                if (isCancelIa || __instance == null || __instance.strName == null) return;
+                if (__instance.strName == Kit.Job) { Jobs.Done(__instance.objUs, __instance.objThem); return; }
+                if (!__instance.strName.StartsWith("SOCGreet", StringComparison.Ordinal)) return;
                 Sew.Greeted(__instance.objUs, __instance.objThem);
             }
             catch (Exception e) { Plugin.Once("Weighing up patches at a greeting failed", e); }
@@ -1942,6 +2106,55 @@ namespace TinkerTailor
         {
             try { if (strCO == Kit.Name) Kit.Ready(); else if (strCO != null && strCO.StartsWith(Sew.Stem, StringComparison.Ordinal)) Sew.Ready(); }
             catch (Exception e) { Plugin.Once("Restoring the stencil kit failed", e); }
+        }
+    }
+
+    /// <summary>
+    /// Markings are ordered from anywhere aboard and printed by the crew, like any other work. An ordered marking is a
+    /// job on the Construct duty, one for each piece of deck with orders on it. Whoever takes it fetches a printer if
+    /// they are not carrying one, walks there and prints everything ordered on that piece.
+    /// </summary>
+    internal static class Jobs
+    {
+        private static readonly Dictionary<string, float> Wait = new Dictionary<string, float>();
+        private static float marked = -100f;
+
+        internal static void Ensure(CondOwner floor)
+        {
+            try
+            {
+                if (floor == null || floor.strID == null || CrewSim.objInstance == null || CrewSim.objInstance.workManager == null || !Kit.Ready()) return;
+                float until;
+                if (Wait.TryGetValue(floor.strID, out until) && Time.unscaledTime < until) return;
+                if (Time.unscaledTime - marked > 5f) { marked = Time.unscaledTime; Kit.Remark(floor.ship); }
+                Task2 task = new Task2 { strDuty = "Construct", strInteraction = Kit.Job, strTargetCOID = floor.strID, strName = "TtPrintJob" + floor.strID, bManual = false };
+                CrewSim.objInstance.workManager.AddTask(task);      // refused if the job is already there
+            }
+            catch (Exception e) { Plugin.Once("Ordering a print job failed", e); }
+        }
+
+        internal static void Cancel(CondOwner floor)
+        {
+            try { if (floor != null && CrewSim.objInstance != null && CrewSim.objInstance.workManager != null) CrewSim.objInstance.workManager.RemoveTask("Construct", Kit.Job, floor.strID); }
+            catch (Exception e) { Plugin.Once("Cancelling a print job failed", e); }
+        }
+
+        /// <summary>A crew member has reached the deck and done the work.</summary>
+        internal static void Done(CondOwner us, CondOwner floor)
+        {
+            if (us == null || floor == null || !Paint.Pending(floor)) return;
+            CondOwner kit = Kit.Carried(us);
+            if (kit == null && Plugin.NeedKit.Value)
+            {
+                // Should not happen when the job fetches its own tool. Try again in a while; someone may have one by then.
+                Wait[floor.strID] = Time.unscaledTime + 30f;
+                Tool.Tell(us.strName + " has no surface printer to print with.");
+                return;
+            }
+            bool spent;
+            int done = Paint.Finish(floor, Plugin.NeedKit.Value ? kit : null, out spent);
+            if (spent) Tool.Tell("That was the last of the solution. " + us.strName + "'s printer is spent.");
+            if (Paint.Pending(floor)) { Wait[floor.strID] = Time.unscaledTime + 5f; }      // the rest waits for another printer
         }
     }
 
@@ -2282,7 +2495,8 @@ namespace TinkerTailor
             Words(180f, 128f, W - 192f, 64f, "One emblem per ship. Suitable for marking on the deck or patching on a suit. It might even look good on a mug.", Label, 13f, TMPro.TextAlignmentOptions.TopLeft);
             Dictionary<string, string> saved = Sew.ShipPatch(reg);
             Press(180f, 204f, 252f, 50f, "SAVE AS EMBLEM", true, () => { if (made != null) status = Sew.Choose(made, Color.white); if (status == "") status = "Saved. Available for use with T-Inker and stitchers."; });
-            Press(440f, 204f, 256f, 50f, "PAINT ON DECK", false, () => { picked = id; writing = false; erase = false; colour = Art.Colours[0]; });
+            Press(440f, 204f, 168f, 50f, "PAINT ON DECK", false, () => { picked = id; writing = false; erase = false; colour = Art.Colours[0]; });
+            Press(612f, 204f, 84f, 50f, deckTiles + " X " + deckTiles, true, () => { deckTiles = deckTiles == 3 ? 2 : 3; });
 
             Words(12f, 260f, 300f, 16f, "BORDER" + (saved != null ? "     (EMBLEM SAVED: " + saved["name"].ToUpperInvariant() + ")" : ""), Label, 12f, TMPro.TextAlignmentOptions.Left);
             for (int i = 0; i < Art.Borders.Length; i++)
@@ -2356,6 +2570,7 @@ namespace TinkerTailor
                 if (!typing) { CrewSim.Typing = true; typing = true; }
                 foreach (char c in Input.inputString)
                 {
+                    if ((c == 'r' || c == 'R') && turnedOn == Time.frameCount) continue;       // that R turned the marking
                     bool emblem = focus == "emblem";
                     string now = emblem ? (emTyped ?? Art.Short(Sew.ShipName(emShip), emText == 2)) : (text ?? "");
                     if (emblem && emText == 0 && emTyped == null) now = "";
@@ -2377,6 +2592,17 @@ namespace TinkerTailor
             }
         }
         private static string lastStatus = "";
+        private static int turnedOn = -1;
+        internal static int deckTiles = 3;          // an emblem on the deck: three tiles square fits in front of an airlock door, or two
+
+        /// <summary>A line for the player from outside the tool: the status line if it is open, and the crew log.</summary>
+        internal static void Tell(string text)
+        {
+            status = text;
+            dirty = true;
+            CondOwner crew = CrewSim.GetSelectedCrew();
+            if (crew != null) crew.LogMessage(text, "Neutral", crew.strID);
+        }
     }
 
     /// <summary>
@@ -2475,7 +2701,8 @@ namespace TinkerTailor
             }
             if (Pda) overWindow = OverPda();
             // R turns the marking under the mouse, as it turns a part you are placing.
-            if (Input.GetKeyDown(KeyCode.R) && focus == null && !typing && !overWindow) { rot = (rot + 1) & 3; dirty = true; }
+            // With the mouse over the deck R always turns it, even while a text box is waiting for letters; over the PDA it is a letter.
+            if (Input.GetKeyDown(KeyCode.R) && !overWindow && (Pda || (focus == null && !typing))) { rot = (rot + 1) & 3; dirty = true; turnedOn = Time.frameCount; }
             if (!Input.GetMouseButton(0)) { lastX = lastY = int.MinValue; return; }
             bool letters = !erase && writing;
             List<string> strip = letters ? Art.Strip(text, per) : null;
@@ -2487,13 +2714,10 @@ namespace TinkerTailor
             if (letters && !fresh) return;          // a strip goes down once per click, not along a drag
             if (typing) { Quiet(); focus = null; dirty = true; }
             Input.ResetInputAxes();
-            CondOwner crew = CrewSim.GetSelectedCrew(), kit = null;
-            if (Plugin.NeedKit.Value)
-            {
-                kit = Kit.Carried(crew);
-                if (kit == null) { status = crew.strName + " is not carrying a surface printer."; return; }
-                if (!Kit.Reaches(crew, x, y)) { status = "Too far from " + crew.strName + ". Move closer."; return; }
-            }
+            // Ordered from wherever you are looking; the crew print it. With NeedKit off there are no jobs: it is painted at once.
+            bool order = Plugin.NeedKit.Value;
+            int tiles = !letters && !erase && picked != null && picked.StartsWith("c:", StringComparison.Ordinal) ? deckTiles : 0;
+            CondOwner kit = null;
             if (letters)
             {
                 // The strip runs from the tile clicked, the way it is turned. Blank tiles cost nothing.
@@ -2503,18 +2727,18 @@ namespace TinkerTailor
                 for (int i = 0; i < strip.Count && !spent; i++)
                 {
                     if (Art.Blank(strip[i])) continue;
-                    if (!Paint.Stamp(ship, x + StepX[rot & 3] * i, y + StepY[rot & 3] * i, strip[i], rot, Paintwork, finish)) { missed++; continue; }
+                    int tx = x + StepX[rot & 3] * i, ty = y + StepY[rot & 3] * i;
+                    if (!(order ? Paint.Plan(ship, tx, ty, strip[i], rot, Paintwork, finish) : Paint.Stamp(ship, tx, ty, strip[i], rot, Paintwork, finish))) { missed++; continue; }
                     put++;
                     if (kit != null && Kit.Spend(kit)) spent = true;
                 }
-                status = spent ? "That was the last of the solution. The printer is spent."
-                    : put == 0 ? "Markings go on your own deck: no floor there."
-                    : missed > 0 ? missed + " of the tiles had no floor to paint." : "";
+                status = put == 0 ? "Markings go on your own deck: no floor there."
+                    : missed > 0 ? missed + " of the tiles had no floor to paint."
+                    : order ? "Ordered. A crew member on Construct duty will print it." : "";
                 return;
             }
-            bool done = erase ? Paint.Erase(ship, x, y) : Paint.Stamp(ship, x, y, picked, rot, Paintwork, finish);
-            status = done ? "" : erase ? "Nothing painted there." : "Markings go on your own deck: no floor there.";
-            if (done && !erase && kit != null && Kit.Spend(kit)) status = "That was the last of the solution. The printer is spent.";
+            bool done = erase ? Paint.Erase(ship, x, y) : order ? Paint.Plan(ship, x, y, picked, rot, Paintwork, finish, tiles) : Paint.Stamp(ship, x, y, picked, rot, Paintwork, finish, tiles);
+            status = !done ? (erase ? "Nothing painted there." : "Markings go on your own deck: no floor there.") : order && !erase ? "Ordered. A crew member on Construct duty will print it." : "";
         }
 
         internal static void Draw()
@@ -2769,14 +2993,14 @@ namespace TinkerTailor
                 for (int i = 0; i < strip.Count; i++)
                     if (!Art.Blank(strip[i])) GhostAt(Art.Get(strip[i]), ship, x + StepX[rot & 3] * i, y + StepY[rot & 3] * i, fits);
             }
-            else if (picked != null) GhostAt(Art.Get(picked), ship, x, y, true);
+            else if (picked != null) GhostAt(Art.Get(picked), ship, x, y, true, picked.StartsWith("c:", StringComparison.Ordinal) ? deckTiles : 0);
         }
 
-        private static void GhostAt(Art.Symbol sym, Ship ship, int x, int y, bool fits)
+        private static void GhostAt(Art.Symbol sym, Ship ship, int x, int y, bool fits, int tiles = 0)
         {
             if (sym == null) return;
             Camera cam = CrewSim.objInstance.camMain != null ? CrewSim.objInstance.camMain : Camera.main;
-            float w = Mathf.Max(1, Mathf.RoundToInt(sym.Tex.width / 16f)), h = Mathf.Max(1, Mathf.RoundToInt(sym.Tex.height / 16f));
+            float w = tiles > 0 ? tiles : Mathf.Max(1, Mathf.RoundToInt(sym.Tex.width / 16f)), h = tiles > 0 ? tiles : Mathf.Max(1, Mathf.RoundToInt(sym.Tex.height / 16f));
             bool turned = (rot & 1) == 1;
             float sx = turned ? h : w, sy = turned ? w : h;
             Vector3 centre = new Vector3(x + ((int)sx % 2 == 0 ? 0.5f : 0f), y - ((int)sy % 2 == 0 ? 0.5f : 0f), 0f);

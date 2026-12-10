@@ -1,5 +1,12 @@
 # Tinker & Tailor: changelog
 
+## 0.11.0
+
+- **Markings are jobs.** Clicking the deck now orders a marking: it shows as a faint copy, and a crew member on Construct duty walks over and prints it. Order from anywhere aboard; nobody has to stand there first. Whoever takes the job fetches a printer if they are not carrying one. Erase takes back an order that has not been printed.
+- An emblem can be painted three tiles square, to sit in front of an airlock door, or two. The button beside Paint on Deck switches.
+- R with the mouse over the deck turns the marking even while a text box is waiting for letters, and no longer types an R into it.
+- The `Reach` setting no longer does anything; there is no reach to set.
+
 ## 0.10.0
 
 - Clothing from other mods: a mod can say where its garments take a patch, or that they take none, with a `tinkertailor/patches.json` file in its own folder. See the README.
