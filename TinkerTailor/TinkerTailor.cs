@@ -17,7 +17,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.9.5";
+        public const string Version = "0.9.6";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -1580,7 +1580,7 @@ namespace TinkerTailor
             double best = double.MaxValue;
             Spot found = none;
             for (int sign = -1; sign <= 1; sign += 2)
-                for (int cy = 268; cy < 402; cy += 3)
+                for (int cy = 268; cy < 325; cy += 3)      // the shoulder and upper sleeve only: nobody sews a patch at the elbow
                 {
                     float ob = 636f + 0.27f * (cy - 275), ib = 592f + 0.47f * (cy - 350);
                     if (!Solid(px, w, h, Mathf.RoundToInt(Side(ob - 4f, sign)), cy)) continue;

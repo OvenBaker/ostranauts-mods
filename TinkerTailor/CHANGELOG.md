@@ -1,5 +1,9 @@
 # Tinker & Tailor: changelog
 
+## 0.9.6
+
+- Sleeve patches go on the shoulder and upper sleeve only, never down by the elbow.
+
 ## 0.9.5
 
 - A sleeve patch is turned a little further round the arm and reaches the sleeve's edge, so no strip of cloth shows beyond it.
