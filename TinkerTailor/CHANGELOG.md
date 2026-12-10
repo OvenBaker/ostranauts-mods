@@ -1,5 +1,9 @@
 # Tinker & Tailor: changelog
 
+## 0.11.3
+
+- **Undo.** A button in Markings, and Ctrl+Z, take back the most recent order that has not been printed yet, one click's worth at a time.
+
 ## 0.11.2
 
 - An ordered marking cancels the way any job does: with the PDA's cancel tool, or Cancel Task on the floor's menu.

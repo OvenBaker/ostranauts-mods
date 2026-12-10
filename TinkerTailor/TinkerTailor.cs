@@ -17,7 +17,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.11.2";
+        public const string Version = "0.11.3";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -522,9 +522,25 @@ namespace TinkerTailor
         /// <summary>Orders a marking: it is drawn faint where it will go, and whoever takes the job prints it.</summary>
         internal static bool Plan(Ship ship, int x, int y, string id, int rot, Color colour, int finish, int tiles = 0)
         {
+            lastKey = null;
             CondOwner floor = Put(PendKey, ship, x, y, id, rot, colour, finish, tiles);
             if (floor == null) return false;
             Jobs.Ensure(floor);
+            if (lastKey != null) Tool.Ordered(floor.strID, lastKey);
+            return true;
+        }
+
+        private static string lastKey;
+
+        /// <summary>Takes back one order, if it is still waiting. True if it was.</summary>
+        internal static bool Unplan(string floorID, string key)
+        {
+            CondOwner floor;
+            Dictionary<string, string> map;
+            if (floorID == null || key == null || DataHandler.mapCOs == null || !DataHandler.mapCOs.TryGetValue(floorID, out floor) || floor == null) return false;
+            if (floor.mapGUIPropMaps == null || !floor.mapGUIPropMaps.TryGetValue(PendKey, out map) || map == null || !map.Remove(key)) return false;
+            if (map.Count == 0) { floor.mapGUIPropMaps.Remove(PendKey); Jobs.Cancel(floor); }
+            Show(floor);
             return true;
         }
 
@@ -539,6 +555,7 @@ namespace TinkerTailor
             string free = Free(map, Spot(floor, x, y), value);
             if (free == null) return floor;                 // already there, or the tile is full
             map[free] = value;
+            if (key == PendKey) lastKey = free;
             Show(floor);
             return floor;
         }
@@ -2607,9 +2624,11 @@ namespace TinkerTailor
                 Fill(12f + i * 50f, 628f, 46f, 46f, chosen ? Value : Shade);
                 Press(15f + i * 50f, 631f, 40f, 40f, null, true, () => { if (finish == Art.Luminous) phosphor = c; else colour = c; }, 12f, c, c);
             }
+            // Markings are printed by whoever takes the job, so the selected crew member's printer is only worth a mention if there is one.
             CondOwner held = Plugin.NeedKit.Value ? Kit.Carried(CrewSim.GetSelectedCrew()) : null;
-            string kit = !Plugin.NeedKit.Value ? "" : held == null ? "NO PRINTER CARRIED" : Plugin.Uses.Value > 0 ? "PRINTER: " + Kit.Left(held) + " LEFT" : "PRINTER READY";
-            Words(470f, 628f, 226f, 46f, kit, held == null && Plugin.NeedKit.Value ? Art.FromHex("E8762B") : Label, 14f, TMPro.TextAlignmentOptions.Right);
+            string kit = held == null ? "" : Plugin.Uses.Value > 0 ? "PRINTER: " + Kit.Left(held) + " LEFT" : "";
+            Words(380f, 628f, 214f, 46f, kit, Label, 13f, TMPro.TextAlignmentOptions.Right);
+            if (Plugin.NeedKit.Value) Press(604f, 631f, 92f, 40f, "UNDO", false, Undo, 13f);
             string say = !string.IsNullOrEmpty(status) ? status
                 : erase ? "Click or drag across the deck to clean markings off."
                 : view == 2 ? "Design the emblem, then save it or paint it on the deck."
@@ -2650,6 +2669,32 @@ namespace TinkerTailor
         }
         private static string lastStatus = "";
         private static int turnedOn = -1;
+
+        // What has been ordered since the app was opened, newest last. One click is one entry, however many tiles it covered.
+        private static readonly List<List<KeyValuePair<string, string>>> History = new List<List<KeyValuePair<string, string>>>();
+        private static int clickFrame = -1;
+
+        internal static void Ordered(string floorID, string key)
+        {
+            if (clickFrame != Time.frameCount || History.Count == 0) { History.Add(new List<KeyValuePair<string, string>>()); clickFrame = Time.frameCount; }
+            History[History.Count - 1].Add(new KeyValuePair<string, string>(floorID, key));
+            if (History.Count > 200) History.RemoveAt(0);
+        }
+
+        /// <summary>Takes back the most recent order still waiting to be printed.</summary>
+        internal static void Undo()
+        {
+            while (History.Count > 0)
+            {
+                List<KeyValuePair<string, string>> last = History[History.Count - 1];
+                History.RemoveAt(History.Count - 1);
+                int back = 0;
+                foreach (KeyValuePair<string, string> o in last) if (Paint.Unplan(o.Key, o.Value)) back++;
+                if (back > 0) { status = "Order taken back."; dirty = true; return; }      // one already printed is skipped: try the one before
+            }
+            status = "Nothing waiting to take back.";
+            dirty = true;
+        }
         internal static int deckTiles = 3;          // an emblem on the deck: three tiles square fits in front of an airlock door, or two
 
         /// <summary>A line for the player from outside the tool: the status line if it is open, and the crew log.</summary>
@@ -2760,6 +2805,8 @@ namespace TinkerTailor
             // R turns the marking under the mouse, as it turns a part you are placing.
             // With the mouse over the deck R always turns it, even while a text box is waiting for letters; over the PDA it is a letter.
             if (Input.GetKeyDown(KeyCode.R) && !overWindow && (Pda || (focus == null && !typing))) { rot = (rot + 1) & 3; dirty = true; turnedOn = Time.frameCount; }
+            // Ctrl+Z takes back the last order, as the UNDO button does.
+            if (Input.GetKeyDown(KeyCode.Z) && (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)) && focus == null && !typing) Undo();
             if (!Input.GetMouseButton(0)) { lastX = lastY = int.MinValue; return; }
             bool letters = !erase && writing;
             List<string> strip = letters ? Art.Strip(text, per) : null;

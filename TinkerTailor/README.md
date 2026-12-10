@@ -1,6 +1,6 @@
 # Tinker & Tailor
 
-**Markings for your ship and patches for your crew.** Version 0.11.2, for game version 1.1.0.4.
+**Markings for your ship and patches for your crew.** Version 0.11.3, for game version 1.1.0.4.
 
 Two tools. The T-Inker Surface Printer paints symbols, typed lettering and your own logo onto your deck. The portable stitcher sews your ship's patch onto shirts and coveralls, mends cloth and bags, and speeds up jobs that use cloth.
 
@@ -23,7 +23,8 @@ Three ways in: **MARK** in the PDA's install menu (on its own line under HULL, H
 2. Click a floor tile to order it there, or drag to order a run of tiles. A copy under the cursor shows where it will go and which way up.
 3. The order stays on the deck as a faint copy. It is a job on the **Construct** duty: a crew member walks over and prints it, a few seconds a piece.
 4. **Erase**, then click or drag, clears a tile: the orders on it that have not been printed yet if there are any, otherwise everything printed on it.
-5. An order is an ordinary job, so it also cancels the ordinary way: the PDA's cancel tool swept over it, or **Cancel Task** on the floor's menu.
+5. **Undo**, or Ctrl+Z, takes back the most recent order still waiting, one click at a time.
+6. An order is an ordinary job, so it also cancels the ordinary way: the PDA's cancel tool swept over it, or **Cancel Task** on the floor's menu.
 
 Ctrl+G, or leaving the app in the PDA, closes the tool.
 
