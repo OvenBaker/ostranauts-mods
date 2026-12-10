@@ -26,11 +26,11 @@ namespace Fender
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.fender";
-        public const string Version = "0.2.2";
+        public const string Version = "0.3.0";
         internal const double MetresPerAU = 1.0 / 6.6845869117759804E-12;
 
         internal static ManualLogSource Log;
-        internal static ConfigEntry<bool> Enabled, Grace, ByMass, Report, Hulls, Parting;
+        internal static ConfigEntry<bool> Enabled, Grace, ByMass, Report, Hulls, Parting, Reveal;
         internal static ConfigEntry<int> Margin;
         internal static ConfigEntry<KeyboardShortcut> MatchKey;
 
@@ -46,6 +46,8 @@ namespace Fender
                 new ConfigDescription("How close two hulls may come before it counts as touching, in hull tiles.", new AcceptableValueRange<int>(0, 5)));
             Parting = Config.Bind("General", "Parting", true,
                 "Only when a ship's hull outline is not known, so the hulls cannot be compared: two ships that are moving apart, neither of them turning hard, cannot collide.");
+            Reveal = Config.Bind("General", "ProximityReveals", true,
+                "A ship close enough to set off your proximity alarm is close enough to make out: your nav station identifies it and can draw its hull when you zoom in. Without this an unidentified derelict stays a marker however close you are, and you cannot see the hull you are trying not to hit.");
             ByMass = Config.Bind("General", "ByMass", true,
                 "After a collision, your ship's change of speed and position is held to what the two ships' masses allow. A small ship can no longer shove a large one.");
             Report = Config.Bind("General", "Report", true,
@@ -75,6 +77,7 @@ namespace Fender
                 if (!Enabled.Value || CrewSim.objInstance == null || CrewSim.system == null) return;
                 Leaving.Tick();
                 Hull.Tick();
+                if (Reveal.Value) Near.Tick();
                 if (MatchKey.Value.IsDown()) Rescue.Match();
             }
             catch (Exception e) { Once("Fender's update failed", e); }
@@ -385,6 +388,57 @@ namespace Fender
                 if (other.near.Contains(Key(ox, oy))) return true;
             }
             return false;
+        }
+    }
+
+    /// <summary>
+    /// The nav display draws a contact's real hull only when the contact is well known (signature above 80) and the view
+    /// is zoomed in to 2.5 km or less. An unidentified derelict is a marker at any zoom. Here, anything inside your
+    /// proximity alarm's range is given to the nav station as fully identified, the same way the game itself reveals a
+    /// ship, and the hull outline the display would have built for a known ship is added to its marker.
+    /// </summary>
+    internal static class Near
+    {
+        private static float looked;
+        private static readonly System.Reflection.FieldInfo Panel = AccessTools.Field(typeof(GUIOrbitDraw), "goOrbitPanel");
+
+        internal static void Tick()
+        {
+            if (Time.unscaledTime - looked < 0.5f) return;
+            looked = Time.unscaledTime;
+            GUIOrbitDraw nav = GUIOrbitDraw.Instance;
+            Ship me = Plugin.Mine();
+            if (nav == null || me == null || me.aProxCurrent == null || me.aProxCurrent.Count == 0 || nav.ShipPropMap == null) return;
+            foreach (string reg in new List<string>(me.aProxCurrent))
+            {
+                try
+                {
+                    Ship them = CrewSim.system.GetShipByRegID(reg);
+                    if (them == null || them == me || them.bDestroyed || them.objSS == null) continue;
+                    Ostranauts.ShipGUIs.Utilities.ShipInfo info = Ostranauts.ShipGUIs.Utilities.ShipInfo.GetShipInfo(reg, nav.ShipPropMap);
+                    if (info == null || !info.Known || info.shipSignature <= 80)
+                    {
+                        int mark = info != null ? info.mark : 0;
+                        info = new Ostranauts.ShipGUIs.Utilities.ShipInfo(them, true) { mark = mark };
+                        Ostranauts.ShipGUIs.Utilities.ShipInfo.SetShipInfo(info, nav.ShipPropMap, true);
+                        if (Plugin.Report.Value) Plugin.Log.LogInfo(reg + " is inside proximity alarm range: identified on the nav display.");
+                    }
+                    Ostranauts.ShipGUIs.Utilities.ShipDraw draw = nav.FindShipDraw(reg);
+                    if (draw == null || draw.lineBody == null) continue;
+                    draw.DoNotRotate = them.IsStation();
+                    if (draw.lineBodySilhouette != null) continue;
+                    if (draw.lineBodySymbol == null) draw.lineBodySymbol = draw.lineBody;
+                    if (draw.silhouetteDrawPoints == null || draw.silhouetteDrawPoints.Count == 0)
+                        draw.silhouetteDrawPoints = Ostranauts.ShipGUIs.NavStation.NavIcon.GetSilhouette(them, draw.fRadiusM);
+                    GameObject panel = Panel != null ? Panel.GetValue(nav) as GameObject : null;
+                    if (panel == null || draw.silhouetteDrawPoints == null || draw.silhouetteDrawPoints.Count < 2) continue;
+                    draw.lineBodySilhouette = new Vectrosity.VectorLine(reg + "_sil", draw.silhouetteDrawPoints, draw.lineBody.lineWidth, Vectrosity.LineType.Continuous, Vectrosity.Joins.Weld);
+                    draw.lineBodySilhouette.color = draw.lineBody.color;
+                    draw.lineBodySilhouette.SetCanvas(panel, false);
+                    draw.lineBodySilhouette.active = false;
+                }
+                catch (Exception e) { Plugin.Once("Identifying a nearby ship on the nav display failed", e); }
+            }
         }
     }
 

@@ -1,5 +1,9 @@
 # Fender changelog
 
+## 0.3.0
+
+- A ship inside proximity alarm range is identified on the nav display, and its hull is drawn when you zoom in to 2.5 km or closer. Unidentified derelicts used to stay a marker at any range.
+
 ## 0.2.2
 
 - The hull test now follows each ship's path since the last check, so a fast ship can no longer pass through another's hull between checks. If the path is too long to follow tile by tile, the game's own circle test decides.
