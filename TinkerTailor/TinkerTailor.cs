@@ -2670,13 +2670,13 @@ namespace TinkerTailor
         private static string lastStatus = "";
         private static int turnedOn = -1;
 
-        // What has been ordered since the app was opened, newest last. One click is one entry, however many tiles it covered.
+        // What has been ordered this session, newest last. One press of the mouse is one entry, however many tiles the drag or the lettering covered.
         private static readonly List<List<KeyValuePair<string, string>>> History = new List<List<KeyValuePair<string, string>>>();
-        private static int clickFrame = -1;
+        private static int press, pressOrdered = -1;       // which press of the mouse button an order belongs to: a drag is one entry
 
         internal static void Ordered(string floorID, string key)
         {
-            if (clickFrame != Time.frameCount || History.Count == 0) { History.Add(new List<KeyValuePair<string, string>>()); clickFrame = Time.frameCount; }
+            if (pressOrdered != press || History.Count == 0) { History.Add(new List<KeyValuePair<string, string>>()); pressOrdered = press; }
             History[History.Count - 1].Add(new KeyValuePair<string, string>(floorID, key));
             if (History.Count > 200) History.RemoveAt(0);
         }
@@ -2807,7 +2807,7 @@ namespace TinkerTailor
             if (Input.GetKeyDown(KeyCode.R) && !overWindow && (Pda || (focus == null && !typing))) { rot = (rot + 1) & 3; dirty = true; turnedOn = Time.frameCount; }
             // Ctrl+Z takes back the last order, as the UNDO button does.
             if (Input.GetKeyDown(KeyCode.Z) && (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)) && focus == null && !typing) Undo();
-            if (!Input.GetMouseButton(0)) { lastX = lastY = int.MinValue; return; }
+            if (!Input.GetMouseButton(0)) { lastX = lastY = int.MinValue; press++; return; }
             bool letters = !erase && writing;
             List<string> strip = letters ? Art.Strip(text, per) : null;
             if (overWindow || (!erase && !letters && picked == null) || (letters && strip.Count == 0)) return;
