@@ -1,5 +1,9 @@
 # Tinker & Tailor: changelog
 
+## 0.7.4
+
+- New description for the printer: a sealed reservoir of fast-setting solution, pigments mixed on demand, and no refills.
+
 ## 0.7.3
 
 - One stitcher, not three: the Gott Portable Stitcher, on the Gott power tool battery. The Halvorson and Weber versions are gone.

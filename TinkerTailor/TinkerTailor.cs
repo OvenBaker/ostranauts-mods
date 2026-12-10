@@ -16,7 +16,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.7.3";
+        public const string Version = "0.7.4";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -759,7 +759,7 @@ namespace TinkerTailor
         private const string CoJson = @"[{
   ""strName"": ""ItmTtStencilKit01"", ""strNameShort"": ""Stencil Kit"",
   ""strNameFriendly"": ""Tinker & Tailor 'Signwriter' Stencil Kit"",
-  ""strDesc"": ""A hand-held direct-to-surface printer with a reservoir of hard-wearing deck paint. Key in the lettering or pick a symbol, hold it to the deck, and it lays the marking down through a digital stencil: arrows, labels, warnings or your own ship's emblem. Good for about two hundred tiles."",
+  ""strDesc"": ""A hand-held direct-to-surface printer. A sealed internal reservoir of fast-setting solution is mixed with pigment on demand, so every colour and finish comes out of the one unit. Key in the lettering or pick a symbol, hold it to the deck, and it lays the marking down: arrows, labels, warnings or your own ship's emblem. Good for about two hundred tiles. DRM prevents refilling or cartridge replacement."",
   ""strItemDef"": ""ItmTtStencilKit01"", ""strType"": ""Item"", ""strLoot"": null,
   ""aInteractions"": [""DropItem"", ""PickupItem"", ""ACTTtPrint""],
   ""aStartingConds"": [""IsHandheld=1.0x1.0"", ""IsRigid=1.0x1.0"", ""IsSolid=1.0x1.0"", ""IsPocketable=1.0x1.0"", ""IsClippable=1.0x1.0"",
