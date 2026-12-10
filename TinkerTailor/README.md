@@ -1,6 +1,6 @@
 # Tinker & Tailor
 
-**Markings for your ship and patches for your crew.** Version 0.11.0, for game version 1.1.0.4.
+**Markings for your ship and patches for your crew.** Version 0.11.1, for game version 1.1.0.4.
 
 Two tools. The T-Inker Surface Printer paints symbols, typed lettering and your own logo onto your deck. The portable stitcher sews your ship's patch onto shirts and coveralls, mends cloth and bags, and speeds up jobs that use cloth.
 
@@ -22,12 +22,12 @@ Three ways in: **MARK** in the PDA's install menu (on its own line under HULL, H
 1. Pick a symbol, a finish and a paint colour. **Turn** rotates it a quarter at a time.
 2. Click a floor tile to order it there, or drag to order a run of tiles. A copy under the cursor shows where it will go and which way up.
 3. The order stays on the deck as a faint copy. It is a job on the **Construct** duty: a crew member walks over and prints it, a few seconds a piece.
-4. **Erase**, then click or drag, cleans markings off, and takes back orders that have not been printed yet.
+4. **Erase**, then click or drag, clears a tile: the orders on it that have not been printed yet if there are any, otherwise everything printed on it.
 
 Ctrl+G, or leaving the app in the PDA, closes the tool.
 
 - **Floor only.** A marking needs a floor piece under it. It is drawn just above the floor and under everything standing on it, on a layer of its own: it does not occupy the tile or get in the way of anything.
-- **One marking per tile.** Painting over a marking replaces it.
+- **Markings layer.** Print over a marking and the new one goes on top, up to six deep on a tile: lettering over a hazard stripe, a symbol inside a box. Erase takes everything off the tile.
 - **It belongs to the floor.** Markings are saved with the ship. Take the floor up and the marking goes with it.
 - **Not on stations.**
 - **From anywhere.** Order markings wherever you are looking on your own ship; nobody has to be standing there.

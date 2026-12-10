@@ -17,7 +17,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.11.0";
+        public const string Version = "0.11.1";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -535,26 +535,54 @@ namespace TinkerTailor
             if (floor.mapGUIPropMaps == null) floor.mapGUIPropMaps = new Dictionary<string, Dictionary<string, string>>();
             Dictionary<string, string> map;
             if (!floor.mapGUIPropMaps.TryGetValue(key, out map) || map == null) { map = new Dictionary<string, string>(); floor.mapGUIPropMaps[key] = map; }
-            map[Spot(floor, x, y)] = id + "|" + (rot & 3) + "|" + Art.Hex(colour) + "|" + finish + (tiles > 0 ? "|" + tiles : "");
+            string value = id + "|" + (rot & 3) + "|" + Art.Hex(colour) + "|" + finish + (tiles > 0 ? "|" + tiles : "");
+            string free = Free(map, Spot(floor, x, y), value);
+            if (free == null) return floor;                 // already there, or the tile is full
+            map[free] = value;
             Show(floor);
             return floor;
         }
 
-        /// <summary>Cleans a marking off, or takes back one that was ordered and not yet printed.</summary>
+        internal const int Layers = 6;
+
+        /// <summary>
+        /// A tile holds a stack of markings, each printed over the last: "x,y" is the first, "x,y#1" the next, and so on.
+        /// Returns the next free place in the stack, or null if this very marking is already in it or the stack is full.
+        /// </summary>
+        private static string Free(Dictionary<string, string> map, string spot, string value)
+        {
+            for (int i = 0; i < Layers; i++)
+            {
+                string key = i == 0 ? spot : spot + "#" + i, has;
+                if (!map.TryGetValue(key, out has)) return key;
+                if (has == value) return null;
+            }
+            return null;
+        }
+
+        /// <summary>Takes every marking on a tile out of a map. True if there were any.</summary>
+        private static bool Clear(Dictionary<string, string> map, string spot)
+        {
+            bool had = false;
+            for (int i = 0; i < Layers; i++) had |= map.Remove(i == 0 ? spot : spot + "#" + i);
+            return had;
+        }
+
+        /// <summary>Cleans a tile: everything ordered on it and not yet printed if there is any, otherwise everything printed on it.</summary>
         internal static bool Erase(Ship ship, int x, int y)
         {
             CondOwner floor = FloorAt(ship, x, y);
             if (floor == null || floor.mapGUIPropMaps == null) return false;
             Dictionary<string, string> map;
             string spot = Spot(floor, x, y);
-            if (floor.mapGUIPropMaps.TryGetValue(PendKey, out map) && map != null && map.Remove(spot))
+            if (floor.mapGUIPropMaps.TryGetValue(PendKey, out map) && map != null && Clear(map, spot))
             {
                 if (map.Count == 0) { floor.mapGUIPropMaps.Remove(PendKey); Jobs.Cancel(floor); }
                 Show(floor);
                 return true;
             }
             if (!floor.mapGUIPropMaps.TryGetValue(MapKey, out map) || map == null) return false;
-            bool had = map.Remove(spot);
+            bool had = Clear(map, spot);
             if (map.Count == 0) floor.mapGUIPropMaps.Remove(MapKey);
             if (had) Show(floor);
             return had;
@@ -577,13 +605,15 @@ namespace TinkerTailor
             if (floor == null || floor.mapGUIPropMaps == null || !floor.mapGUIPropMaps.TryGetValue(PendKey, out want) || want == null) return 0;
             if (!floor.mapGUIPropMaps.TryGetValue(MapKey, out map) || map == null) { map = new Dictionary<string, string>(); floor.mapGUIPropMaps[MapKey] = map; }
             int done = 0;
-            foreach (string spot in new List<string>(want.Keys))
+            List<string> order = new List<string>(want.Keys);
+            order.Sort(StringComparer.Ordinal);             // "x,y" before "x,y#1": printed in the order they were asked for
+            foreach (string key in order)
             {
                 if (spent) break;
-                map[spot] = want[spot];
-                want.Remove(spot);
-                done++;
-                if (kit != null && Kit.Spend(kit)) spent = true;
+                int hash = key.IndexOf('#');
+                string free = Free(map, hash < 0 ? key : key.Substring(0, hash), want[key]);
+                if (free != null) { map[free] = want[key]; done++; if (kit != null && Kit.Spend(kit)) spent = true; }
+                want.Remove(key);
             }
             if (want.Count == 0) floor.mapGUIPropMaps.Remove(PendKey);
             if (map.Count == 0) floor.mapGUIPropMaps.Remove(MapKey);
@@ -620,7 +650,9 @@ namespace TinkerTailor
 
         private static void Make(CondOwner floor, string spot, string value, bool pending)
         {
-            string[] at = spot.Split(','), v = value.Split('|');
+            int layer = 0, hashAt = spot.IndexOf('#');
+            if (hashAt >= 0) { int.TryParse(spot.Substring(hashAt + 1), out layer); }
+            string[] at = (hashAt < 0 ? spot : spot.Substring(0, hashAt)).Split(','), v = value.Split('|');
             int dx, dy, rot = 0, finish = 0, tiles = 0;
             if (at.Length != 2 || !int.TryParse(at[0], out dx) || !int.TryParse(at[1], out dy) || v.Length < 1) return;
             if (v.Length > 1) int.TryParse(v[1], out rot);
@@ -669,14 +701,14 @@ namespace TinkerTailor
             mat.name = "TtDecal " + value;
             rend.sharedMaterial = mat;
             rend.sortingLayerID = floorRend.sortingLayerID;
-            rend.sortingOrder = floorRend.sortingOrder + 1;
+            rend.sortingOrder = floorRend.sortingOrder + 1 + layer * 2 + (pending ? Layers * 2 : 0);     // later prints over earlier ones, orders over both
 
             // Whole tiles: an odd-sized marking centres on the tile, an even-sized one sits on its corner.
             float w = tiles > 0 ? tiles : Mathf.Max(1, Mathf.RoundToInt(tex.width / 16f)), h = tiles > 0 ? tiles : Mathf.Max(1, Mathf.RoundToInt(tex.height / 16f));
             bool turned = (rot & 1) == 1;
             float sx = turned ? h : w, sy = turned ? w : h;
             Vector3 p = new Vector3(Mathf.RoundToInt(floor.tf.position.x) + dx + ((int)sx % 2 == 0 ? 0.5f : 0f),
-                                    Mathf.RoundToInt(floor.tf.position.y) + dy - ((int)sy % 2 == 0 ? 0.5f : 0f), floor.tf.position.z - Lift);
+                                    Mathf.RoundToInt(floor.tf.position.y) + dy - ((int)sy % 2 == 0 ? 0.5f : 0f), floor.tf.position.z - Lift * (1f + 0.25f * (layer + (pending ? Layers : 0))));
             go.transform.position = p;
             go.transform.rotation = Quaternion.Euler(0f, 0f, -90f * (rot & 3));
             go.transform.localScale = new Vector3(w, h, 1f);
