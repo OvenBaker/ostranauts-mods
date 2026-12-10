@@ -55,8 +55,6 @@ shape("plus", lambda d, im: (d.rectangle([6, 2, 9, 13], fill=W), d.rectangle([2,
 shape("no_entry", lambda d, im: (d.ellipse([1, 1, 14, 14], fill=W), d.rectangle([4, 7, 11, 8], fill=(0, 0, 0, 0))))
 shape("bolt", lambda d, im: d.polygon([(9, 1), (4, 8), (7, 8), (6, 14), (11, 7), (8, 7)], fill=W))
 shape("drop", lambda d, im: (d.polygon([(7, 2), (8, 2), (11, 9), (4, 9)], fill=W), d.ellipse([4, 6, 11, 13], fill=W)))
-shape("warn", lambda d, im: (d.polygon([(7, 1), (8, 1), (15, 14), (0, 14)], outline=W), d.polygon([(7, 2), (8, 2), (14, 13), (1, 13)], outline=W),
-                            d.rectangle([7, 5, 8, 9], fill=W), d.rectangle([7, 11, 8, 12], fill=W)))
 shape("star", lambda d, im: d.polygon([(7.5, 1), (9.3, 5.6), (14.2, 5.8), (10.4, 8.9), (11.7, 13.6), (7.5, 11), (3.3, 13.6), (4.6, 8.9), (0.8, 5.8), (5.7, 5.6)], fill=W))
 shape("diamond", lambda d, im: d.polygon([(7, 1), (8, 1), (14, 7), (14, 8), (8, 14), (7, 14), (1, 8), (1, 7)], outline=W))
 def hazard(d, im):
@@ -73,5 +71,4 @@ def hazard_edge(d, im):
 shape("hazard_edge", hazard_edge)
 shape("crate", lambda d, im: (d.rectangle([2, 2, 13, 13], outline=W), d.line([(2, 2), (13, 13)], fill=W), d.line([(13, 2), (2, 13)], fill=W)))
 shape("bed", lambda d, im: (d.rectangle([2, 8, 13, 10], fill=W), d.rectangle([2, 5, 3, 12], fill=W), d.rectangle([12, 10, 13, 12], fill=W), d.rectangle([4, 6, 6, 7], fill=W)))
-shape("wrench", lambda d, im: (d.line([(4, 12), (10, 6)], fill=W, width=2), d.ellipse([9, 2, 13, 6], outline=W), d.rectangle([11, 2, 13, 3], fill=(0, 0, 0, 0))))
 print(len(os.listdir(OUT)), "symbols")

@@ -1,5 +1,11 @@
 # Tinker & Tailor: changelog
 
+## 0.8.1
+
+- Redrawn symbols: the gear is now a proper cog, and the fish, shield, wrench and warning triangle are cleaner.
+- The emblem's insert list no longer offers the deck-layout stencils (edge and centre lines, hazard edge, corner).
+- Saving an emblem now says it is available for use with T-Inker and stitchers.
+
 ## 0.8.0
 
 - **The marking tool is now an app in the PDA.** MARK, the printer's right-click entry and Ctrl+G open it there, in the PDA's own frame, with three views: Stencil, Letter and Emblem. The old floating window is still there as a fallback (`PdaApp` off).

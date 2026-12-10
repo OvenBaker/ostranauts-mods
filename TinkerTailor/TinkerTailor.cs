@@ -17,7 +17,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.8.0";
+        public const string Version = "0.8.1";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -1853,7 +1853,7 @@ namespace TinkerTailor
             Words(180f, 100f, W - 192f, 26f, Sew.ShipName(reg), Value, 20f, TMPro.TextAlignmentOptions.Left);
             Words(180f, 128f, W - 192f, 64f, "One emblem per ship. Suitable for marking on the deck or patching on a suit. It might even look good on a mug.", Label, 13f, TMPro.TextAlignmentOptions.TopLeft);
             Dictionary<string, string> saved = Sew.ShipPatch(reg);
-            Press(180f, 204f, 252f, 50f, "SAVE AS EMBLEM", true, () => { if (made != null) status = Sew.Choose(made, Color.white); if (status == "") status = "Saved. A stitcher sews this on as the ship's patch."; });
+            Press(180f, 204f, 252f, 50f, "SAVE AS EMBLEM", true, () => { if (made != null) status = Sew.Choose(made, Color.white); if (status == "") status = "Saved. Available for use with T-Inker and stitchers."; });
             Press(440f, 204f, 256f, 50f, "PAINT ON DECK", false, () => { picked = id; writing = false; erase = false; colour = Art.Colours[0]; });
 
             Words(12f, 260f, 300f, 16f, "BORDER" + (saved != null ? "     (EMBLEM SAVED: " + saved["name"].ToUpperInvariant() + ")" : ""), Label, 12f, TMPro.TextAlignmentOptions.Left);
@@ -1863,7 +1863,8 @@ namespace TinkerTailor
                 Press(12f + i * 115f, 278f, 109f, 38f, Art.Borders[i].ToUpperInvariant(), emBorder == i, () => emBorder = b, 13f);
             }
             Words(12f, 320f, 300f, 16f, "INSERT", Label, 12f, TMPro.TextAlignmentOptions.Left);
-            List<Art.Symbol> plain = Art.All.FindAll(s => !s.Own);
+            // Deck-layout stencils (lines and edges) make no sense inside a badge.
+            List<Art.Symbol> plain = Art.All.FindAll(s => !s.Own && s.Id != "s:line_edge" && s.Id != "s:line_mid" && s.Id != "s:hazard_edge" && s.Id != "s:corner");
             Tiles(plain, ref emPage, 338f, 9, 70f, 56f, s => emInsert == s.Id, s => emInsert = s.Id, () => emPage++);
 
             Words(12f, 464f, 500f, 16f, "LETTERING: FROM THE SHIP'S NAME, OR CLICK TO TYPE YOUR OWN" + (emBorder == 5 ? " (GOES IN THE CORNERS)" : ""), Label, 12f, TMPro.TextAlignmentOptions.Left);
