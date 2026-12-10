@@ -16,7 +16,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.7.5";
+        public const string Version = "0.7.6";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -65,6 +65,7 @@ namespace TinkerTailor
             try
             {
                 if (Key.Value.IsDown()) Tool.Toggle();
+                Survey.Run();
                 Kit.Gift();
                 Sew.Gift();
                 Sew.Offer();
@@ -1374,6 +1375,82 @@ namespace TinkerTailor
                 ___fCTThemModifierTools += Plugin.ClothSpeed.Value;
             }
             catch (Exception e) { Plugin.Once("Speeding up cloth work failed", e); }
+        }
+    }
+
+    /// <summary>
+    /// A one-off survey of how the game's own PDA screens are put together (the Timer, Bounties,
+    /// Home and heat-view panels): every object's name, size, components, text, fonts and colours,
+    /// written to BepInEx\config\TinkerTailor\pda-layout.txt. It changes nothing. It is here so
+    /// the marking screens can be rebuilt as a real PDA app from the game's own parts.
+    /// </summary>
+    internal static class Survey
+    {
+        private static bool done;
+
+        internal static void Run()
+        {
+            if (done || GUIPDA.instance == null) return;
+            done = true;
+            try
+            {
+                System.Text.StringBuilder sb = new System.Text.StringBuilder();
+                Traverse pda = Traverse.Create(GUIPDA.instance);
+                foreach (string field in new[] { "cgTimer", "cgBounties", "cgHome", "cgViz", "cgJobs" })
+                {
+                    CanvasGroup cg = pda.Field(field).GetValue<CanvasGroup>();
+                    sb.AppendLine("==== " + field + (cg == null ? " (none)" : ""));
+                    if (cg != null) Walk(cg.transform, 0, sb);
+                }
+                sb.AppendLine("==== PDA root upward");
+                for (Transform t = GUIPDA.instance.transform; t != null; t = t.parent) sb.AppendLine(Line(t));
+                Directory.CreateDirectory(Plugin.LogoFolder);
+                string path = Path.Combine(Path.GetDirectoryName(Plugin.LogoFolder), "pda-layout.txt");
+                File.WriteAllText(path, sb.ToString());
+                Plugin.Log.LogInfo("PDA layout survey written to " + path);
+            }
+            catch (Exception e) { Plugin.Once("The PDA layout survey failed", e); }
+        }
+
+        private static void Walk(Transform t, int depth, System.Text.StringBuilder sb)
+        {
+            if (depth > 7) return;
+            sb.Append(new string(' ', depth * 2)).AppendLine(Line(t));
+            int shown = 0;
+            foreach (Transform child in t)
+            {
+                if (++shown > 40) { sb.Append(new string(' ', depth * 2 + 2)).AppendLine("... " + (t.childCount - 40) + " more"); break; }
+                Walk(child, depth + 1, sb);
+            }
+        }
+
+        private static string Line(Transform t)
+        {
+            System.Text.StringBuilder sb = new System.Text.StringBuilder();
+            sb.Append(t.name).Append(t.gameObject.activeSelf ? "" : " (off)");
+            RectTransform rt = t as RectTransform;
+            if (rt != null) sb.Append(" pos").Append(rt.anchoredPosition).Append(" size").Append(rt.rect.size).Append(" anchors").Append(rt.anchorMin).Append(rt.anchorMax).Append(" pivot").Append(rt.pivot);
+            foreach (Component c in t.GetComponents<Component>())
+            {
+                if (c == null || c is Transform || c is CanvasRenderer) continue;
+                Type type = c.GetType();
+                sb.Append(" | ").Append(type.Name);
+                foreach (string prop in new[] { "text", "fontSize", "font", "color", "sprite", "cellSize", "spacing", "padding", "childAlignment", "alpha", "preferredWidth", "preferredHeight" })
+                {
+                    try
+                    {
+                        PropertyInfo pi = type.GetProperty(prop, BindingFlags.Public | BindingFlags.Instance);
+                        if (pi == null || !pi.CanRead || pi.GetIndexParameters().Length > 0) continue;
+                        object v = pi.GetValue(c, null);
+                        if (v == null) continue;
+                        string text = v is UnityEngine.Object ? ((UnityEngine.Object)v).name : v.ToString();
+                        if (text.Length > 60) text = text.Substring(0, 60) + "...";
+                        sb.Append(' ').Append(prop).Append('=').Append(text.Replace("\n", " "));
+                    }
+                    catch (Exception) { }
+                }
+            }
+            return sb.ToString();
         }
     }
 
