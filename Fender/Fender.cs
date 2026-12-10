@@ -26,11 +26,12 @@ namespace Fender
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.fender";
-        public const string Version = "0.3.0";
+        public const string Version = "0.4.0";
         internal const double MetresPerAU = 1.0 / 6.6845869117759804E-12;
 
         internal static ManualLogSource Log;
-        internal static ConfigEntry<bool> Enabled, Grace, ByMass, Report, Hulls, Parting, Reveal;
+        internal static ConfigEntry<bool> Enabled, Grace, ByMass, Report, Hulls, Parting, Reveal, Crumple, Spin;
+        internal static ConfigEntry<float> CrumpleScale;
         internal static ConfigEntry<int> Margin;
         internal static ConfigEntry<KeyboardShortcut> MatchKey;
 
@@ -48,6 +49,12 @@ namespace Fender
                 "Only when a ship's hull outline is not known, so the hulls cannot be compared: two ships that are moving apart, neither of them turning hard, cannot collide.");
             Reveal = Config.Bind("General", "ProximityReveals", true,
                 "A ship close enough to set off your proximity alarm is close enough to make out: your nav station identifies it and can draw its hull when you zoom in. Without this an unidentified derelict stays a marker however close you are, and you cannot see the hull you are trying not to hit.");
+            Crumple = Config.Bind("Damage", "Crumple", true,
+                "A collision damages both hulls where they met, driving inward along the line of the hit. How deep depends on how fast the two parts closed, counting each ship's turning, and on the other ship's mass. The game's own rule does no damage at all below 200 m/s.");
+            CrumpleScale = Config.Bind("Damage", "CrumpleScale", 1f,
+                new ConfigDescription("Multiplies collision damage. At 1, between ships of equal mass: a 5 m/s bump dents the plating where it touched; 10 m/s holes a wall; 20 m/s destroys about five walls or floors; 70 m/s destroys sixty-odd and kills anyone in the way.", new AcceptableValueRange<float>(0f, 10f)));
+            Spin = Config.Bind("Damage", "Spin", true,
+                "A hit away from your ship's centre sets it turning.");
             ByMass = Config.Bind("General", "ByMass", true,
                 "After a collision, your ship's change of speed and position is held to what the two ships' masses allow. A small ship can no longer shove a large one.");
             Report = Config.Bind("General", "Report", true,
@@ -141,7 +148,7 @@ namespace Fender
         internal Ship Me, Them;
         internal readonly List<Ship> Mine = new List<Ship>(), Theirs = new List<Ship>();
         internal readonly List<double[]> MineWas = new List<double[]>();     // x, y, vx, vy
-        internal double MassMine, MassTheirs, Closing;
+        internal double MassMine, MassTheirs, Closing, TheirVx, TheirVy;
         internal bool MineLocked, TheirsLocked;
     }
 
@@ -195,6 +202,7 @@ namespace Fender
                 foreach (Ship m in s.Mine) s.MineWas.Add(new[] { m.objSS.vPosx, m.objSS.vPosy, m.objSS.vVelX, m.objSS.vVelY });
                 double rx = me.objSS.vVelX - them.objSS.vVelX, ry = me.objSS.vVelY - them.objSS.vVelY;
                 s.Closing = Math.Sqrt(rx * rx + ry * ry);
+                s.TheirVx = them.objSS.vVelX; s.TheirVy = them.objSS.vVelY;
                 __state = s;
             }
             catch (Exception e) { Plugin.Once("Looking at a collision failed", e); }
@@ -251,6 +259,8 @@ namespace Fender
                         did = "held to the masses: speed change x" + keepV.ToString("0.###") + ", push x" + keepP.ToString("0.###");
                     }
                 }
+                try { Crush.Apply(s); }
+                catch (Exception e) { Plugin.Once("Working out collision damage failed", e); }
                 if (Plugin.Report.Value && (dv * Plugin.MetresPerAU > 0.05 || Time.unscaledTime - reported > 5f))
                 {
                     reported = Time.unscaledTime;
@@ -319,6 +329,34 @@ namespace Fender
         }
 
         private static double epoch = -1.0, frame;
+
+        /// <summary>Where two hulls last touched: a tile of each, in its own floor plan. Good for the frame it was found in.</summary>
+        internal static Ship TouchA, TouchB;
+        internal static Vector2 TileA, TileB;
+        internal static int TouchFrame = -1;
+
+        private Vector2 Tile(Vector2 cell) { return new Vector2((cell.x + cx - 1f) / 3f, (cell.y + cy - 1f) / 3f); }
+
+        /// <summary>A floor-plan tile as an offset from the ship's centre in the world, in metres on the collision scale.</summary>
+        internal static bool Offset(Ship ship, Vector2 tile, out double x, out double y)
+        {
+            x = y = 0.0;
+            Hull h = Of(ship);
+            if (h == null) return false;
+            float lx = (tile.x * 3f + 1f - h.cx) * h.perCell, ly = (tile.y * 3f + 1f - h.cy) * h.perCell;
+            float g = Grid(ship), cg = Mathf.Cos(g), sg = Mathf.Sin(g), cf = Mathf.Cos(ship.objSS.fRot), sf = Mathf.Sin(ship.objSS.fRot);
+            float gx = lx * cg + ly * sg, gy = -lx * sg + ly * cg;
+            x = gx * cf - gy * sf; y = gx * sf + gy * cf;
+            return true;
+        }
+
+        /// <summary>A direction in the world, turned into the ship's own floor plan.</summary>
+        internal static Vector2 Inward(Ship ship, double wx, double wy)
+        {
+            float g = Grid(ship), cg = Mathf.Cos(g), sg = Mathf.Sin(g), cf = Mathf.Cos(ship.objSS.fRot), sf = Mathf.Sin(ship.objSS.fRot);
+            double hx = wx * cf + wy * sf, hy = -wx * sf + wy * cf;
+            return new Vector2((float)(hx * cg - hy * sg), (float)(hx * sg + hy * cg));
+        }
         private static readonly Dictionary<string, double> Seen = new Dictionary<string, double>();
 
         /// <summary>Once a frame: how much of the game's time the last frame covered.</summary>
@@ -355,7 +393,10 @@ namespace Fender
                 for (int i = 0; i <= steps; i++)
                 {
                     double back = steps == 0 ? 0.0 : dt * i / steps, x = dx - vx * back, y = dy - vy * back;     // where they stood that long ago
-                    if (ha.Reaches(a, hb, b, x, y) || hb.Reaches(b, ha, a, -x, -y)) return false;
+                    Vector2 cell;
+                    int ox, oy;
+                    if (ha.Reaches(a, hb, b, x, y, out cell, out ox, out oy)) { TouchA = a; TouchB = b; TileA = ha.Tile(cell); TileB = new Vector2(ox, oy); TouchFrame = Time.frameCount; return false; }
+                    if (hb.Reaches(b, ha, a, -x, -y, out cell, out ox, out oy)) { TouchA = a; TouchB = b; TileB = hb.Tile(cell); TileA = new Vector2(ox, oy); TouchFrame = Time.frameCount; return false; }
                 }
                 return true;
             }
@@ -371,8 +412,9 @@ namespace Fender
         }
 
         /// <summary>Does any tile of this hull lie on, or within the margin of, a tile of the other? (tx, ty): from this ship's centre to the other's, in metres.</summary>
-        private bool Reaches(Ship me, Hull other, Ship them, double tx, double ty)
+        private bool Reaches(Ship me, Hull other, Ship them, double tx, double ty, out Vector2 cell, out int hitX, out int hitY)
         {
+            cell = Vector2.zero; hitX = hitY = 0;
             float g = Grid(me), cg = Mathf.Cos(g), sg = Mathf.Sin(g), cf = Mathf.Cos(me.objSS.fRot), sf = Mathf.Sin(me.objSS.fRot);
             float g2 = Grid(them), cg2 = Mathf.Cos(g2), sg2 = Mathf.Sin(g2), cf2 = Mathf.Cos(them.objSS.fRot), sf2 = Mathf.Sin(them.objSS.fRot);
             foreach (Vector2 c in cells)
@@ -385,7 +427,7 @@ namespace Fender
                 double hx = wx * cf2 + wy * sf2, hy = -wx * sf2 + wy * cf2;
                 double lx = (hx * cg2 - hy * sg2) / other.perCell, ly = (hx * sg2 + hy * cg2) / other.perCell;
                 int ox = (int)Math.Round((lx + other.cx - 1.0) / 3.0), oy = (int)Math.Round((ly + other.cy - 1.0) / 3.0);
-                if (other.near.Contains(Key(ox, oy))) return true;
+                if (other.near.Contains(Key(ox, oy))) { cell = c; hitX = ox; hitY = oy; return true; }
             }
             return false;
         }
@@ -439,6 +481,141 @@ namespace Fender
                 }
                 catch (Exception e) { Plugin.Once("Identifying a nearby ship on the nav display failed", e); }
             }
+        }
+    }
+
+    /// <summary>
+    /// What a collision does to the two hulls, once the game has dealt with their speeds.
+    ///
+    /// The point of contact is known from the hull test. The speed that matters is how fast the two parts that met
+    /// were closing, which counts each ship's turning as well as its travel. Each ship is then hit by the game's own
+    /// damage rays, started just outside its hull at the point of contact and driven inward along the line of the hit.
+    /// A ray spends its strength on whatever it passes through and stops when it has none left, so a hard hit goes
+    /// deep and a light one stops at the plating. People in the way are hurt by it. A hit away from the centre also
+    /// sets the ship turning.
+    /// </summary>
+    internal static class Crush
+    {
+        private static float told = -100f;
+
+        internal static void Apply(Before s)
+        {
+            if (!Plugin.Crumple.Value && !Plugin.Spin.Value) return;
+            if (Hull.TouchFrame != Time.frameCount || s.Me == null || s.Them == null || s.Me.objSS == null || s.Them.objSS == null) return;
+            Vector2 tileMe, tileThem;
+            if (Hull.TouchA == s.Me && Hull.TouchB == s.Them) { tileMe = Hull.TileA; tileThem = Hull.TileB; }
+            else if (Hull.TouchA == s.Them && Hull.TouchB == s.Me) { tileMe = Hull.TileB; tileThem = Hull.TileA; }
+            else return;
+            double mx, my, tx, ty;
+            if (!Hull.Offset(s.Me, tileMe, out mx, out my) || !Hull.Offset(s.Them, tileThem, out tx, out ty) || s.MineWas.Count == 0) return;
+            double[] was = s.MineWas[0];
+            double k = Plugin.MetresPerAU;
+            // How fast the two parts that met were closing, before the bounce: each ship's travel plus its turning at that point.
+            double vmx = was[2] * k - s.Me.objSS.fW * my, vmy = was[3] * k + s.Me.objSS.fW * mx;
+            double vtx = s.TheirVx * k - s.Them.objSS.fW * ty, vty = s.TheirVy * k + s.Them.objSS.fW * tx;
+            double rx = vtx - vmx, ry = vty - vmy;                               // the other ship's part, as seen from yours
+            double ux = was[0] - s.Them.objSS.vPosx, uy = was[1] - s.Them.objSS.vPosy, len = Math.Sqrt(ux * ux + uy * uy);
+            if (len <= 0.0) return;
+            double closing = (rx * ux + ry * uy) / len;                          // along the line between the ships; positive is closing
+            double speed = Math.Sqrt(rx * rx + ry * ry);
+            if (closing < 0.5 || s.MassMine <= 0.0 || s.MassTheirs <= 0.0) return;
+
+            if (Plugin.Spin.Value)
+            {
+                // The push your ship took, applied at the point of contact, about a ship taken as an even bar as long as its collision circle is wide.
+                double jx = (s.Me.objSS.vVelX - was[2]) * k, jy = (s.Me.objSS.vVelY - was[3]) * k, span = 2.0 * s.Me.objSS.Size;
+                double turn = (mx * jy - my * jx) / (span * span / 12.0);
+                if (!double.IsNaN(turn) && Math.Abs(turn) > 0.0005) s.Me.objSS.fW += (float)Math.Max(-1.0, Math.Min(1.0, turn));
+            }
+            float mine = 0f, theirs = 0f;
+            if (Plugin.Crumple.Value)
+            {
+                mine = Strike(s.Me, tileMe, Hull.Inward(s.Me, rx, ry), closing, s.MassTheirs / (s.MassMine + s.MassTheirs));
+                theirs = Strike(s.Them, tileThem, Hull.Inward(s.Them, -rx, -ry), closing, s.MassMine / (s.MassMine + s.MassTheirs));
+            }
+            if (Time.unscaledTime - told > 2f)
+            {
+                told = Time.unscaledTime;
+                Plugin.Say("Collision with " + s.Them.strRegID + ": hulls met at " + closing.ToString("0.0") + " m/s" + (speed > closing * 1.2 ? " (" + speed.ToString("0.0") + " m/s glancing)" : "") + ".");
+                if (Plugin.Report.Value) Plugin.Log.LogInfo("Crumple: your hull struck at tile " + tileMe + " with strength " + mine.ToString("0") + "; theirs at " + tileThem + " with " + theirs.ToString("0") + ".");
+            }
+        }
+
+        /// <summary>Drive damage into one ship from the point of contact. Returns the strength used, 0 if the ship could not be struck there.</summary>
+        private static float Strike(Ship ship, Vector2 tile, Vector2 along, double closing, double share)
+        {
+            if (ship == null || ship.LoadState < Ship.Loaded.Edit || ship.DamageSystem == null || ship.FloorPlan == null) return 0f;
+            JsonAttackMode mode = DataHandler.GetAttackMode("AModeCollision");
+            if (mode == null) return 0f;
+            // Strength grows with the square of the speed, and with how much of the pair's mass is on the other side.
+            double felt = closing * Math.Sqrt(2.0 * share);
+            // The game's collision ray does damage of about half its strength; a wall or a floor takes 15. So at scale 1,
+            // equal masses: 5 m/s is a third of a wall, 10 m/s holes one, 20 m/s takes five, 70 m/s takes sixty-odd.
+            float strength = (float)(felt * felt * 0.4) * Plugin.CrumpleScale.Value;
+            if (strength < 1f) return 0f;
+            Vector2 shift;
+            if (!Where(ship, out shift)) return 0f;
+            if (along.sqrMagnitude < 0.0001f) return 0f;
+            along.Normalize();
+            Vector2 across = new Vector2(-along.y, along.x);
+            int rays = Mathf.Clamp(Mathf.CeilToInt(strength / 150f), 1, 16);
+            float each = strength / rays, reach = 4f + strength / 40f;
+            for (int i = 0; i < rays; i++)
+            {
+                // Side by side across the point of contact, each starting two tiles outside the hull.
+                float side = (i % 2 == 0 ? 1f : -1f) * ((i + 1) / 2) * 0.8f;
+                Vector2 at = tile + shift + across * side - along * 2f;
+                ship.DamageSystem.DamageRay(new Vector3(at.x, at.y, 0f), new Vector3(along.x, along.y, 0f), reach, each, mode, null, false);
+            }
+            return strength;
+        }
+
+        private static readonly Dictionary<string, Vector2> Shifts = new Dictionary<string, Vector2>();
+        private static readonly Dictionary<string, float> ShiftAt = new Dictionary<string, float>();
+
+        /// <summary>
+        /// From a ship's floor plan to where its parts stand in the world now. The plan is in the positions the ship was
+        /// loaded with, and the ship may have been moved since, so the shift is found by matching: for a sample of the
+        /// floors and walls standing now, every shift that would put one on a plan tile gets a vote, and the winner must
+        /// carry at least half the sample.
+        /// </summary>
+        private static bool Where(Ship ship, out Vector2 shift)
+        {
+            shift = Vector2.zero;
+            float when;
+            if (Shifts.TryGetValue(ship.strRegID, out shift) && ShiftAt.TryGetValue(ship.strRegID, out when) && Time.unscaledTime - when < 20f) return true;
+            List<Vector2> standing = new List<Vector2>();
+            foreach (CondOwner co in ship.GetCOs(null, false, false, true))
+            {
+                if (co == null || co.tf == null || co.ship != ship || co.strCODef == null || !co.HasCond("IsInstalled")) continue;
+                string n = co.strCODef;
+                if (n.Contains("Placeholder") || !(n.Contains("Floor") || (n.Contains("Wall") && !n.Contains("LitWall")))) continue;
+                standing.Add(new Vector2(Mathf.Round(co.tf.position.x), Mathf.Round(co.tf.position.y)));
+                if (standing.Count >= 400) break;
+            }
+            if (standing.Count < 6) return false;
+            Dictionary<long, int> votes = new Dictionary<long, int>();
+            int step = Math.Max(1, standing.Count / 40), sample = 0, best = 0;
+            long winner = 0;
+            for (int i = 0; i < standing.Count; i += step)
+            {
+                sample++;
+                HashSet<long> mine = new HashSet<long>();
+                foreach (Vector2 t in ship.FloorPlan)
+                {
+                    long key = ((long)Mathf.RoundToInt(standing[i].x - t.x) << 32) ^ (uint)Mathf.RoundToInt(standing[i].y - t.y);
+                    if (!mine.Add(key)) continue;
+                    int n;
+                    votes.TryGetValue(key, out n);
+                    votes[key] = ++n;
+                    if (n > best) { best = n; winner = key; }
+                }
+            }
+            if (best * 2 < sample) return false;
+            shift = new Vector2((int)(winner >> 32), (int)(uint)(winner & 0xFFFFFFFF));
+            Shifts[ship.strRegID] = shift;
+            ShiftAt[ship.strRegID] = Time.unscaledTime;
+            return true;
         }
     }
 

@@ -1,5 +1,11 @@
 # Fender changelog
 
+## 0.4.0
+
+- Collision damage where the hulls met, driven inward along the line of the hit and growing with the square of the closing speed, counting each ship's turning. The game's own rule does nothing below 200 m/s.
+- A hit away from your ship's centre sets it turning.
+- The crew log reports the speed the hulls met at.
+
 ## 0.3.0
 
 - A ship inside proximity alarm range is identified on the nav display, and its hull is drawn when you zoom in to 2.5 km or closer. Unidentified derelicts used to stay a marker at any range.
