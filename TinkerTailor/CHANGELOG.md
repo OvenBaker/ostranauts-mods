@@ -1,5 +1,9 @@
 # Tinker & Tailor: changelog
 
+## 0.9.3
+
+- A patch on a sleeve now lies along the arm and wraps round it, narrowing toward the edges, and stays between the arm's edges so it never crosses the armpit.
+
 ## 0.9.2
 
 - The patch on the paper doll now looks sewn on: matte thread colours on a cloth backing, picking up the garment's own folds, with a thin shadow at its edge.
