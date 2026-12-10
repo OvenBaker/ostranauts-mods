@@ -25,7 +25,7 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.3.2";
+        public const string Version = "0.3.3";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
@@ -1327,6 +1327,68 @@ namespace Quartermaster
                 for (int i = 0; i < n; i++) __result[i] = tasks[order[i]];
             }
             catch (Exception e) { Plugin.Once("Putting jobs in walking order failed", e); }
+        }
+    }
+
+    /// <summary>
+    /// Stock fault. When a crew member takes a "bring a part to this build" job, the game looks for other such jobs
+    /// nearby to do on the same trip. That search assumes every job and every job's target is whole. If one is not,
+    /// it fails outright, the crew member's turn is thrown away, and they try again next turn with the same result.
+    /// Here the search is allowed to fail quietly: the crew member simply does the one job, and the log says what
+    /// was broken.
+    /// </summary>
+    [HarmonyPatch(typeof(WorkManager), "CollectBatchFeedTasks")]
+    internal static class FeedGuard
+    {
+        private static readonly System.Reflection.FieldInfo ByCO = AccessTools.Field(typeof(WorkManager), "dictTasks2ByCOID");
+        private static float said = -100f;
+
+        private static Exception Finalizer(Exception __exception, WorkManager __instance, CondOwner coHauler, Task2 primaryTask, CondOwner primaryTarget, ref Dictionary<Task2, CondOwner> __result)
+        {
+            if (__exception == null) return null;
+            __result = new Dictionary<Task2, CondOwner>();
+            try
+            {
+                if (Time.unscaledTime - said > 30f)
+                {
+                    said = Time.unscaledTime;
+                    Plugin.Log.LogWarning("The game's search for more parts to deliver on one trip failed (" + __exception.GetType().Name + "). The crew member will deliver the one part. " + Why(__instance, coHauler, primaryTask, primaryTarget));
+                }
+            }
+            catch (Exception e) { Plugin.Once("Explaining a failed delivery search failed", e); }
+            return null;
+        }
+
+        /// <summary>What was missing, as far as can be told from outside.</summary>
+        private static string Why(WorkManager work, CondOwner hauler, Task2 task, CondOwner target)
+        {
+            List<string> found = new List<string>();
+            if (hauler != null && hauler.ship == null) found.Add("the crew member is on no ship");
+            if (target != null && target.tf == null) found.Add("the build site " + target.strName + " has no position");
+            if (target != null && target.ship == null) found.Add("the build site " + target.strName + " is on no ship");
+            if (task != null && task.strInteraction == null) found.Add("the job " + task.strName + " names no action");
+            Dictionary<string, List<Task2>> all = ByCO != null ? ByCO.GetValue(work) as Dictionary<string, List<Task2>> : null;
+            if (all != null)
+            {
+                int empty = 0, nameless = 0, adrift = 0;
+                string example = null;
+                foreach (KeyValuePair<string, List<Task2>> kv in all)
+                {
+                    if (kv.Value == null) { empty++; continue; }
+                    foreach (Task2 t in kv.Value)
+                    {
+                        if (t == null) { empty++; continue; }
+                        if (t.strInteraction == null) { nameless++; if (example == null) example = t.strName + " (" + t.strDuty + ")"; continue; }
+                        if (!t.strInteraction.StartsWith("ACTFeedItem") || string.IsNullOrEmpty(t.strTargetCOID)) continue;
+                        CondOwner co;
+                        if (DataHandler.mapCOs.TryGetValue(t.strTargetCOID, out co) && co != null && (co.tf == null || (co.ship != null && co.ship.strRegID == null))) { adrift++; if (example == null) example = t.strName; }
+                    }
+                }
+                if (empty > 0) found.Add(empty + " empty job entries");
+                if (nameless > 0) found.Add(nameless + " job(s) naming no action, such as " + example);
+                if (adrift > 0) found.Add(adrift + " delivery job(s) whose build site has no position, such as " + example);
+            }
+            return found.Count == 0 ? "Nothing obviously missing was found." : "Found: " + string.Join("; ", found.ToArray()) + ".";
         }
     }
 

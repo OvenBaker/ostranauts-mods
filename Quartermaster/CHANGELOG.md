@@ -1,5 +1,9 @@
 # Quartermaster changelog
 
+## 0.3.3
+
+- Stock fault worked around: when the game's search for more parts to deliver on one trip fails, the crew member now delivers the one part and carries on, where before their turn was lost and they tried again for ever. The log says what was broken.
+
 ## 0.3.2
 
 - Find aboard: the thing you click is now marked with corner brackets and pulses with the game's own highlight. Its name label is sized to its text and no longer cut off.
