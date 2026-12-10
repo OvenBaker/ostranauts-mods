@@ -1,5 +1,9 @@
 # Tinker & Tailor: changelog
 
+## 0.11.2
+
+- An ordered marking cancels the way any job does: with the PDA's cancel tool, or Cancel Task on the floor's menu.
+
 ## 0.11.1
 
 - **Markings layer.** Printing over a marking puts the new one on top, up to six deep on a tile. Erase takes everything off the tile; if there are orders waiting on it, it takes those back first.

@@ -17,7 +17,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.11.1";
+        public const string Version = "0.11.2";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -586,6 +586,13 @@ namespace TinkerTailor
             if (map.Count == 0) floor.mapGUIPropMaps.Remove(MapKey);
             if (had) Show(floor);
             return had;
+        }
+
+        /// <summary>Drops everything ordered on a floor piece and not yet printed.</summary>
+        internal static void Withdraw(CondOwner floor)
+        {
+            if (floor == null || floor.mapGUIPropMaps == null || !floor.mapGUIPropMaps.Remove(PendKey)) return;
+            Show(floor);
         }
 
         internal static bool Pending(CondOwner floor)
@@ -2187,6 +2194,24 @@ namespace TinkerTailor
             int done = Paint.Finish(floor, Plugin.NeedKit.Value ? kit : null, out spent);
             if (spent) Tool.Tell("That was the last of the solution. " + us.strName + "'s printer is spent.");
             if (Paint.Pending(floor)) { Wait[floor.strID] = Time.unscaledTime + 5f; }      // the rest waits for another printer
+        }
+    }
+
+    /// <summary>
+    /// Cancelling the job the game's way cancels the order: the PDA's cancel tool swept over the deck, or Cancel Task
+    /// on the floor's own menu. Both take every job off the thing they are pointed at, and the ordered markings go with them.
+    /// </summary>
+    [HarmonyPatch(typeof(WorkManager), "RemoveTask", new[] { typeof(string) })]
+    internal static class OrderCancelled
+    {
+        private static void Prefix(string strCOID)
+        {
+            try
+            {
+                CondOwner co;
+                if (strCOID != null && DataHandler.mapCOs != null && DataHandler.mapCOs.TryGetValue(strCOID, out co) && co != null && Paint.Pending(co)) Paint.Withdraw(co);
+            }
+            catch (Exception e) { Plugin.Once("Withdrawing cancelled markings failed", e); }
         }
     }
 
