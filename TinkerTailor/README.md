@@ -1,8 +1,8 @@
 # Tinker & Tailor
 
-**Markings for your ship and patches for your crew.** Version 0.7.4, for game version 1.1.0.4.
+**Markings for your ship and patches for your crew.** Version 0.7.5, for game version 1.1.0.4.
 
-Two tools. The stencil kit paints symbols, typed lettering and your own logo onto your deck. The portable stitcher sews your ship's patch onto shirts and coveralls, mends cloth and bags, and speeds up jobs that use cloth.
+Two tools. The TINKer Surface Printer paints symbols, typed lettering and your own logo onto your deck. The portable stitcher sews your ship's patch onto shirts and coveralls, mends cloth and bags, and speeds up jobs that use cloth.
 
 > **Untested.** This version compiles against the game and is built from reading its code. It has not been played yet.
 
@@ -14,9 +14,9 @@ It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Tinker & Ta
 
 ## Stencils
 
-Painting needs a **stencil kit**: the Tinker & Tailor 'Signwriter', a hand tool sold at station supply kiosks for about $85. The crew member you have selected has to be carrying it.
+Painting needs a **TINKer Surface Printer**, a hand tool sold at station supply kiosks for about $85. It holds a sealed reservoir of fast-setting solution and mixes pigments on demand; it cannot be refilled. The crew member you have selected has to be carrying it.
 
-Three ways in: **MARK** in the PDA's install menu (on its own line under HULL, HVAC and the rest), right-click the kit and choose **Print Markings**, or press **Ctrl+G**.
+Three ways in: **MARK** in the PDA's install menu (on its own line under HULL, HVAC and the rest), right-click the printer and choose **Print Markings**, or press **Ctrl+G**.
 
 1. Pick a symbol, a finish and a paint colour. **Turn** rotates it a quarter at a time.
 2. Click a floor tile to paint it, or drag to paint a run of tiles. A faint copy under the cursor shows where it will go and which way up.
@@ -28,8 +28,8 @@ Esc or Ctrl+G closes the tool.
 - **One marking per tile.** Painting over a marking replaces it.
 - **It belongs to the floor.** Markings are saved with the ship. Take the floor up and the marking goes with it.
 - **Not on stations.**
-- **Within reach.** The kit paints tiles within three tiles' walk of the crew member carrying it, round walls and through doors. Walk them to where the marking goes.
-- **A kit runs out.** A new one is good for 200 markings; the tool's title shows how many are left. Cleaning markings off is free. A spent kit is destroyed, like any worn-out tool.
+- **Within reach.** The printer paints tiles within three tiles' walk of the crew member carrying it, round walls and through doors. Walk them to where the marking goes.
+- **A printer runs out.** A new one is good for 200 tiles; the tool's title shows how many are left. Cleaning markings off is free. It cannot be refilled: a spent printer is destroyed, like any worn-out tool, and you buy another.
 - **Painting itself is instant.** The crew member is not animated doing it.
 
 ### Built-in symbols
@@ -38,7 +38,7 @@ Esc or Ctrl+G closes the tool.
 
 ### Lettering
 
-Type it. The kit is a direct-to-surface printer: key in what the marking should say, pick a size, and click the deck where it starts. Turn changes which way it runs.
+Type it: key in what the marking should say, pick a size, and click the deck where it starts. Turn changes which way it runs.
 
 | Size | Characters to a tile |
 |---|---|
@@ -48,7 +48,7 @@ Type it. The kit is a direct-to-surface printer: key in what the marking should 
 
 - Capitals, digits and `- . / : ! ? + # < > = '`. Up to 36 characters.
 - The window shows the lettering tile by tile before you paint. Spaces are full width, so add them to centre a label on its tiles.
-- Each tile of lettering uses the kit like any other marking. Blank tiles cost nothing.
+- Each tile of lettering uses the printer like any other marking. Blank tiles cost nothing.
 - The crew member has to be within reach of the tile where the lettering starts; the rest of the strip follows from there.
 - A strip has to fit on open deck. It will not run through a wall or off the ship (the preview goes faint and nothing is painted), but it can run through a doorway.
 
@@ -113,7 +113,7 @@ In `BepInEx\config\com.badmojo.ostranauts.tinkertailor.cfg`:
 | `Enabled` | on | Draw markings and offer the tool. Off hides them without deleting anything. |
 | `Key` | Ctrl+G | Opens and closes the stencil tool. |
 | `NeedKit` | on | Painting needs a carried kit and only reaches nearby tiles. Off: paint anywhere with nothing. |
-| `Reach` | 3 | How many tiles of walking from the crew member a kit can paint. |
+| `Reach` | 3 | How many tiles of walking from the crew member a printer can paint. |
 | `Uses` | 200 | Markings per kit. 0 = never runs out. |
 | `GiveKit` | off | For testing: set on and one kit is handed to your selected crew member, then it switches itself off. |
 | `Opacity` | 0.9 | How solid the paint is. |
@@ -125,7 +125,7 @@ In `BepInEx\config\com.badmojo.ostranauts.tinkertailor.cfg`:
 
 ## Saves
 
-One DLL, no data files, but it does add **one new item**, the stencil kit, defined by the DLL when the game starts.
+One DLL, no data files, but it does add **two new items**, the surface printer and the stitcher, defined by the DLL when the game starts.
 
 - Markings are stored on the floor pieces. Remove the mod and they are ignored.
 - Imported logos, each ship's patch and the patches sewn onto clothing are stored in the saved game too, on your character and on the garments.

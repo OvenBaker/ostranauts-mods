@@ -1,5 +1,9 @@
 # Tinker & Tailor: changelog
 
+## 0.7.5
+
+- The stencil kit is now the TINKer Surface Printer, in name as well as description.
+
 ## 0.7.4
 
 - New description for the printer: a sealed reservoir of fast-setting solution, pigments mixed on demand, and no refills.

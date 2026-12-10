@@ -16,7 +16,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.7.4";
+        public const string Version = "0.7.5";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -36,13 +36,13 @@ namespace TinkerTailor
             Opacity = Config.Bind("Stencil", "Opacity", 0.9f,
                 new ConfigDescription("How solid the paint is. 1 = fully opaque.", new AcceptableValueRange<float>(0.2f, 1f)));
             NeedKit = Config.Bind("Stencil", "NeedKit", true,
-                "Painting needs a stencil kit carried by the crew member you have selected, and only reaches tiles near them. Off: paint anywhere on the ship with nothing.");
+                "Painting needs a TINKer surface printer carried by the crew member you have selected, and only reaches tiles near them. Off: paint anywhere on the ship with nothing.");
             Reach = Config.Bind("Stencil", "Reach", 3f,
-                new ConfigDescription("How many tiles of walking from the crew member a kit can paint.", new AcceptableValueRange<float>(1f, 30f)));
+                new ConfigDescription("How many tiles of walking from the crew member a printer can paint.", new AcceptableValueRange<float>(1f, 30f)));
             Uses = Config.Bind("Stencil", "Uses", 200,
-                new ConfigDescription("How many markings a new kit paints before it is used up. 0 = it never runs out. Cleaning markings off is free.", new AcceptableValueRange<int>(0, 5000)));
+                new ConfigDescription("How many tiles a new printer paints before it is used up. 0 = it never runs out. Cleaning markings off is free.", new AcceptableValueRange<int>(0, 5000)));
             GiveKit = Config.Bind("Stencil", "GiveKit", false,
-                "For testing: set this on and a stencil kit drops at your selected crew member's feet, once. It switches itself off again.");
+                "For testing: set this on and a surface printer drops at your selected crew member's feet, once. It switches itself off again.");
             GlowMinutes = Config.Bind("Stencil", "GlowTime", 30f,
                 new ConfigDescription("How long luminous paint goes on glowing after the lights go out, in minutes of game time. It fades the whole way.", new AcceptableValueRange<float>(0.5f, 240f)));
             Lit = Config.Bind("Stencil", "Lit", true,
@@ -757,8 +757,8 @@ namespace TinkerTailor
         private static readonly List<CondOwner> Found = new List<CondOwner>();
 
         private const string CoJson = @"[{
-  ""strName"": ""ItmTtStencilKit01"", ""strNameShort"": ""Stencil Kit"",
-  ""strNameFriendly"": ""Tinker & Tailor 'Signwriter' Stencil Kit"",
+  ""strName"": ""ItmTtStencilKit01"", ""strNameShort"": ""Printer"",
+  ""strNameFriendly"": ""TINKer Surface Printer"",
   ""strDesc"": ""A hand-held direct-to-surface printer. A sealed internal reservoir of fast-setting solution is mixed with pigment on demand, so every colour and finish comes out of the one unit. Key in the lettering or pick a symbol, hold it to the deck, and it lays the marking down: arrows, labels, warnings or your own ship's emblem. Good for about two hundred tiles. DRM prevents refilling or cartridge replacement."",
   ""strItemDef"": ""ItmTtStencilKit01"", ""strType"": ""Item"", ""strLoot"": null,
   ""aInteractions"": [""DropItem"", ""PickupItem"", ""ACTTtPrint""],
@@ -858,7 +858,7 @@ namespace TinkerTailor
                     shelves++;
                 }
             made = true;
-            Plugin.Log.LogInfo("Stencil kit defined; stocked at " + shelves + " supply kiosks.");
+            Plugin.Log.LogInfo("Surface printer defined; stocked at " + shelves + " supply kiosks.");
             return true;
         }
 
@@ -927,10 +927,10 @@ namespace TinkerTailor
             if (crew == null || crew.ship == null || !Ready()) return;
             Plugin.GiveKit.Value = false;
             CondOwner kit = DataHandler.GetCondOwner(Name);
-            if (kit == null) { Plugin.Log.LogWarning("Could not make a stencil kit."); return; }
+            if (kit == null) { Plugin.Log.LogWarning("Could not make a surface printer."); return; }
             CondOwner left = crew.AddCO(kit, false, true, false);
             if (left != null) crew.DropCO(left, false);
-            crew.LogMessage(crew.strName + " has been handed a stencil kit.", "Neutral", crew.strID);
+            crew.LogMessage(crew.strName + " has been handed a TINKer surface printer.", "Neutral", crew.strID);
         }
     }
 
@@ -1540,7 +1540,7 @@ namespace TinkerTailor
             if (Plugin.NeedKit.Value)
             {
                 kit = Kit.Carried(crew);
-                if (kit == null) { status = crew.strName + " is not carrying a stencil kit."; return; }
+                if (kit == null) { status = crew.strName + " is not carrying a surface printer."; return; }
                 if (!Kit.Reaches(crew, x, y)) { status = "Too far from " + crew.strName + ". Move closer."; return; }
             }
             if (letters)
@@ -1556,14 +1556,14 @@ namespace TinkerTailor
                     put++;
                     if (kit != null && Kit.Spend(kit)) spent = true;
                 }
-                status = spent ? "That was the last of the paint. The kit is used up."
+                status = spent ? "That was the last of the solution. The printer is spent."
                     : put == 0 ? "Markings go on your own deck: no floor there."
                     : missed > 0 ? missed + " of the tiles had no floor to paint." : "";
                 return;
             }
             bool done = erase ? Paint.Erase(ship, x, y) : Paint.Stamp(ship, x, y, picked, rot, Paintwork, finish);
             status = done ? "" : erase ? "Nothing painted there." : "Markings go on your own deck: no floor there.";
-            if (done && !erase && kit != null && Kit.Spend(kit)) status = "That was the last of the paint. The kit is used up.";
+            if (done && !erase && kit != null && Kit.Spend(kit)) status = "That was the last of the solution. The printer is spent.";
         }
 
         internal static void Draw()
