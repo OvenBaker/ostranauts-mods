@@ -1,6 +1,6 @@
 # Tinker & Tailor
 
-**Markings for your ship and patches for your crew.** Version 0.8.7, for game version 1.1.0.4.
+**Markings for your ship and patches for your crew.** Version 0.8.8, for game version 1.1.0.4.
 
 Two tools. The T-Inker Surface Printer paints symbols, typed lettering and your own logo onto your deck. The portable stitcher sews your ship's patch onto shirts and coveralls, mends cloth and bags, and speeds up jobs that use cloth.
 

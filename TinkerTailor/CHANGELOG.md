@@ -1,5 +1,9 @@
 # Tinker & Tailor: changelog
 
+## 0.8.8
+
+- T-Inker redrawn: a contoured grip at the back, a second handle on top, an angled snout, and three pigment bands beside its name.
+
 ## 0.8.7
 
 - The T-Inker is redrawn again and is now two tiles wide, like the angle grinder: a ring grip at one end and a print bar with its screen and three pigment windows, in muted colours. It no longer fits a pocket.
