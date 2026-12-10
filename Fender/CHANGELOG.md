@@ -1,5 +1,9 @@
 # Fender changelog
 
+## 0.2.2
+
+- The hull test now follows each ship's path since the last check, so a fast ship can no longer pass through another's hull between checks. If the path is too long to follow tile by tile, the game's own circle test decides.
+
 ## 0.2.1
 
 - The moving-apart rule now applies only when the hulls cannot be compared. It goes by the ships' centres, and a long hull can be closing on something near its end while the centres draw apart.

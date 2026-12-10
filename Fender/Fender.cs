@@ -26,7 +26,7 @@ namespace Fender
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.fender";
-        public const string Version = "0.2.1";
+        public const string Version = "0.2.2";
         internal const double MetresPerAU = 1.0 / 6.6845869117759804E-12;
 
         internal static ManualLogSource Log;
@@ -74,6 +74,7 @@ namespace Fender
             {
                 if (!Enabled.Value || CrewSim.objInstance == null || CrewSim.system == null) return;
                 Leaving.Tick();
+                Hull.Tick();
                 if (MatchKey.Value.IsDown()) Rescue.Match();
             }
             catch (Exception e) { Once("Fender's update failed", e); }
@@ -314,15 +315,46 @@ namespace Fender
             catch (Exception) { return false; }
         }
 
-        /// <summary>True only when both hulls are known and no tile of either lies within the margin of the other.</summary>
+        private static double epoch = -1.0, frame;
+        private static readonly Dictionary<string, double> Seen = new Dictionary<string, double>();
+
+        /// <summary>Once a frame: how much of the game's time the last frame covered.</summary>
+        internal static void Tick()
+        {
+            double now = StarSystem.fEpoch;
+            if (epoch >= 0.0 && now > epoch) frame = now - epoch;
+            epoch = now;
+        }
+
+        /// <summary>
+        /// True only when both hulls are known and no tile of either has come within the margin of the other, now or at any
+        /// point since the pair was last looked at. A fast ship covers many tiles between looks, so its path over that time is
+        /// walked in steps of under half a tile. If that would take too many steps to do properly, the answer is "not clear"
+        /// and the game's own circles decide.
+        /// </summary>
         internal static bool Clear(Ship a, Ship b)
         {
             try
             {
                 Hull ha = Of(a), hb = Of(b);
                 if (ha == null || hb == null) return false;
+                double now = StarSystem.fEpoch, last, dt = frame;
+                string pair = a.strRegID + "|" + b.strRegID;
+                if (Seen.TryGetValue(pair, out last) && now - last < 5.0) dt = Math.Max(dt, now - last);
+                if (Seen.Count > 200) Seen.Clear();
+                Seen[pair] = now;
+                dt = Math.Max(dt, 0.02);
                 double dx = (b.objSS.vPosx - a.objSS.vPosx) * Plugin.MetresPerAU, dy = (b.objSS.vPosy - a.objSS.vPosy) * Plugin.MetresPerAU;
-                return !ha.Reaches(a, hb, b, dx, dy) && !hb.Reaches(b, ha, a, -dx, -dy);
+                double vx = (b.objSS.vVelX - a.objSS.vVelX) * Plugin.MetresPerAU, vy = (b.objSS.vVelY - a.objSS.vVelY) * Plugin.MetresPerAU;
+                double travelled = Math.Sqrt(vx * vx + vy * vy) * dt, stride = 0.4 * 3.0 * Math.Min(ha.perCell, hb.perCell);
+                int steps = (int)Math.Ceiling(travelled / stride);
+                if (steps > 120) return false;
+                for (int i = 0; i <= steps; i++)
+                {
+                    double back = steps == 0 ? 0.0 : dt * i / steps, x = dx - vx * back, y = dy - vy * back;     // where they stood that long ago
+                    if (ha.Reaches(a, hb, b, x, y) || hb.Reaches(b, ha, a, -x, -y)) return false;
+                }
+                return true;
             }
             catch (Exception e) { Plugin.Once("Comparing two hulls failed", e); return false; }
         }

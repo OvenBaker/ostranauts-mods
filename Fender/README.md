@@ -1,6 +1,6 @@
 # Fender
 
-**Being bumped by another ship no longer flings yours across the system.** Version 0.2.1, for game version 1.1.0.4. Untested in play.
+**Being bumped by another ship no longer flings yours across the system.** Version 0.2.2, for game version 1.1.0.4. Untested in play.
 
 The game treats every ship as a circle sized to the ship. Two ships collide when their circles overlap, whatever their hulls look like, so a large or long ship collides with things that are visibly clear of it. Three things then go wrong:
 
