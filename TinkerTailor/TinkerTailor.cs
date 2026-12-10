@@ -17,7 +17,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.9.3";
+        public const string Version = "0.9.4";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -1382,27 +1382,32 @@ namespace TinkerTailor
     /// <summary>Patches and greetings: see Sew.Greeted.</summary>
     /// <summary>
     /// Shows a sewn-on patch on the paper doll, as a child of the garment's own picture.
-    /// Every clothing picture for the doll is drawn on the same 968 by 1200 frame. For each garment the
-    /// picture itself is read to find a spot on one material: the upper arms first, then the chest, at
-    /// the largest of three sizes that fits, wherever the colour varies least. On an arm the patch lies
-    /// along the arm, stays between its two edges so it never crosses the armpit, and is wrapped round it
-    /// as round a cylinder, so it narrows toward the edges. The patch is then made
-    /// for that spot: thread colours (matte, never brighter than the cloth around them), a cloth backing,
-    /// the garment's own folds carried through, and a thin shadow where the patch lifts off the cloth.
+    ///
+    /// Every clothing picture for the doll is drawn on the same 968 by 1200 frame, so the body under it is
+    /// known. The patch is treated as lying on a cylinder: an upper arm (measured from the game's base
+    /// body) or the chest. On an arm it sits on the outer side, turned fifty degrees away from the viewer,
+    /// so it wraps out of sight at the arm's edge and can never reach the armpit. The garment's picture is
+    /// read to choose the spot: wherever, on an arm or the chest, the cloth is most nearly one material.
+    ///
+    /// The patch is then drawn for that spot as stitching, not as flat colour: matte thread, tinted a
+    /// little by the cloth and never much brighter than it; a backing in a dark tone of the garment's own
+    /// colour; shaded round the limb; raised stitches lit from the upper left; the garment's own folds
+    /// carried through; and a thin shadow where the patch lifts off the cloth.
     /// </summary>
     internal static class Doll
     {
         private const string Child = "TtPatch";
-        private struct Spot { public int X, Y, Size; public bool Read, Arm; public float R, S; public int Sign; public double Cost; }
+        private struct Spot { public float Cx, Cy, Ax, Ay, R, Th0, S; public bool Ok; public double Cost; }
+        private struct Pt { public int X, Y; public float U, V, Th; }
+        private class Patch { public Texture2D Tex; public int X0, Y0; }
         private static readonly Dictionary<string, Spot> Spots = new Dictionary<string, Spot>();
-        private static readonly Dictionary<string, Texture2D> Made = new Dictionary<string, Texture2D>();
-        // Where to look, on the 968 by 1200 frame: left, top, right, bottom of the patch's centre, and how much we would rather not.
+        private static readonly Dictionary<string, Patch> Made = new Dictionary<string, Patch>();
+        // Chest: left, top, right, bottom of the patch's centre on the 968 by 1200 frame, and how much we would rather not.
         private static readonly int[][] Zones = { new[] { 500, 250, 600, 340, 5 }, new[] { 368, 250, 468, 340, 6 } };
-        // The upper arm on the 968 by 1200 frame, measured from the game's base body: its outer and inner edges are
-        // straight lines, x = 636 + 0.27 (y - 275) and x = 592 + 0.47 (y - 350), on the right of the picture, and the
-        // same mirrored about x = 485 on the left. The arm runs down and outward at about twenty degrees.
-        private const float AxisX = 0.347f, AxisY = 0.938f;
         private static readonly int[][] Sizes = { new[] { 60, 0 }, new[] { 52, 2 }, new[] { 44, 4 } };
+        // The upper arm, from the base body: outer edge x = 636 + 0.27 (y - 275), inner edge x = 592 + 0.47 (y - 350)
+        // on the right of the picture, mirrored about x = 485 on the left. It runs down and outward at about twenty degrees.
+        private const float AxisX = 0.347f, AxisY = 0.938f, Outward = 0.873f, Light = -0.436f, Chest = 125f;
 
         internal static void Redraw(CondOwner garment)
         {
@@ -1438,66 +1443,90 @@ namespace TinkerTailor
             bool mirrored = go.transform.localScale.x < 0f;
             string sig;
             patch.TryGetValue("sig", out sig);
-            string key = under.name + "|" + w + "|" + sig + "|" + mirrored;
-            Color32[] cloths = null;
-            Spot spot;
-            Texture2D made;
-            bool haveSpot = Spots.TryGetValue(under.name + "|" + w, out spot);
-            if (!haveSpot || !Made.TryGetValue(key, out made) || made == null)
+            string place = under.name + "|" + w, key = place + "|" + sig + "|" + mirrored;
+            Patch made;
+            if (!Made.TryGetValue(key, out made))
             {
-                try { cloths = under.GetPixels32(); } catch (Exception) { cloths = null; }
-                if (!haveSpot)
+                Color32[] px;
+                try { px = under.GetPixels32(); } catch (Exception) { px = null; }
+                if (px != null && px.Length != w * h) px = null;
+                Spot spot;
+                if (!Spots.TryGetValue(place, out spot))
                 {
-                    spot = Find(cloths, w, h);
-                    Spot arm = FindArm(cloths, w, h);
-                    if (arm.Arm && (!spot.Read || arm.Cost <= spot.Cost)) spot = arm;
-                    Spots[under.name + "|" + w] = spot;
+                    spot = FindChest(px, w, h);
+                    Spot arm = FindArm(px, w, h);
+                    if (arm.Ok && (!spot.Ok || arm.Cost <= spot.Cost)) spot = arm;
+                    if (!spot.Ok)
+                    {
+                        float k = w / 968f;                               // nothing better known: the chest, on the wearer's left
+                        spot = new Spot { Cx = 485f * k, Cy = 292f * k, Ax = 0f, Ay = 1f, R = Chest * k, Th0 = Mathf.Asin(63f / Chest), S = 52f * k, Ok = true };
+                    }
+                    Spots[place] = spot;
                 }
-                made = Make(cloths, w, h, spot, emblem, mirrored);
+                made = Make(px, w, h, spot, emblem, mirrored);
                 Made[key] = made;
             }
-            if (made == null) return;
+            if (made == null || made.Tex == null) return;
             GameObject badge = new GameObject(Child, typeof(RectTransform), typeof(RawImage));
             badge.transform.SetParent(go.transform, false);
             RawImage img = badge.GetComponent<RawImage>();
-            img.texture = made;
+            img.texture = made.Tex;
             img.raycastTarget = false;
-            int side = made.width, x0 = spot.X - side / 2, y0 = spot.Y - side / 2;
-            if (!spot.Arm) { x0 = spot.X - spot.Size / 2 - 1; y0 = spot.Y - spot.Size / 2 - 1; }
             RectTransform rt = badge.GetComponent<RectTransform>();
-            rt.anchorMin = new Vector2((float)x0 / w, 1f - (float)(y0 + side) / h);
-            rt.anchorMax = new Vector2((float)(x0 + side) / w, 1f - (float)y0 / h);
+            rt.anchorMin = new Vector2((float)made.X0 / w, 1f - (float)(made.Y0 + made.Tex.height) / h);
+            rt.anchorMax = new Vector2((float)(made.X0 + made.Tex.width) / w, 1f - (float)made.Y0 / h);
             rt.offsetMin = Vector2.zero;
             rt.offsetMax = Vector2.zero;
         }
 
-        /// <summary>The best place on this garment: fully on the cloth, and on as nearly one colour as can be found.</summary>
-        private static Spot Find(Color32[] px, int w, int h)
+        private static bool Solid(Color32[] px, int w, int h, int x, int y) { return x >= 0 && y >= 0 && x < w && y < h && (px == null || px[(h - 1 - y) * w + x].a > 250); }
+
+        /// <summary>The picture's pixels covered by a patch of flat size S on the spot's cylinder, each with its place on the patch (0 to 1 across and down) and its angle round the cylinder.</summary>
+        private static List<Pt> Foot(Spot sp)
         {
+            float px = sp.Ay, py = -sp.Ax, u0 = sp.R * Mathf.Sin(sp.Th0), X = sp.Cx + px * u0, Y = sp.Cy + py * u0;
+            int half = (int)(sp.S * 0.75f) + 2, ix = Mathf.RoundToInt(X), iy = Mathf.RoundToInt(Y);
+            List<Pt> pts = new List<Pt>();
+            for (int oy = -half; oy <= half; oy++)
+                for (int ox = -half; ox <= half; ox++)
+                {
+                    float dx = X + ox - sp.Cx, dy = Y + oy - sp.Cy, v = dx * sp.Ax + dy * sp.Ay, u = dx * px + dy * py;
+                    if (Mathf.Abs(u) >= sp.R * 0.995f || Mathf.Abs(v) >= sp.S / 2f) continue;
+                    float th = Mathf.Asin(u / sp.R), flat = sp.R * (th - sp.Th0);
+                    if (Mathf.Abs(flat) >= sp.S / 2f) continue;
+                    pts.Add(new Pt { X = ix + ox, Y = iy + oy, U = flat / sp.S + 0.5f, V = v / sp.S + 0.5f, Th = th });
+                }
+            return pts;
+        }
+
+        /// <summary>The best place on the chest: fully on the cloth, and on as nearly one colour as can be found.</summary>
+        private static Spot FindChest(Color32[] px, int w, int h)
+        {
+            Spot none = new Spot();
             float k = w / 968f;
-            Spot fall = new Spot { X = (int)(630 * k), Y = (int)(332 * k), Size = (int)(52 * k), Read = false };
-            if (px == null || px.Length != w * h) return fall;
-            int rx0 = (int)(250 * k), ry0 = (int)(205 * k), rw = (int)(470 * k), rh = (int)(220 * k);
-            if (rx0 + rw > w || ry0 + rh > h) return fall;
+            if (px == null) return none;
+            int rx0 = (int)(320 * k), ry0 = (int)(205 * k), rw = (int)(330 * k), rh = (int)(180 * k);
+            if (rx0 + rw > w || ry0 + rh > h) return none;
             long[,] solid = new long[rh + 1, rw + 1];
             long[][,] sum = { new long[rh + 1, rw + 1], new long[rh + 1, rw + 1], new long[rh + 1, rw + 1] }, sq = { new long[rh + 1, rw + 1], new long[rh + 1, rw + 1], new long[rh + 1, rw + 1] };
+            int[] val = new int[3];
             for (int y = 0; y < rh; y++)
             {
                 int row = (h - 1 - (ry0 + y)) * w + rx0;
                 for (int x = 0; x < rw; x++)
                 {
                     Color32 c = px[row + x];
-                    int[] v = { c.r, c.g, c.b };
+                    val[0] = c.r; val[1] = c.g; val[2] = c.b;
                     solid[y + 1, x + 1] = (c.a > 250 ? 1 : 0) + solid[y, x + 1] + solid[y + 1, x] - solid[y, x];
                     for (int i = 0; i < 3; i++)
                     {
-                        sum[i][y + 1, x + 1] = v[i] + sum[i][y, x + 1] + sum[i][y + 1, x] - sum[i][y, x];
-                        sq[i][y + 1, x + 1] = v[i] * v[i] + sq[i][y, x + 1] + sq[i][y + 1, x] - sq[i][y, x];
+                        sum[i][y + 1, x + 1] = val[i] + sum[i][y, x + 1] + sum[i][y + 1, x] - sum[i][y, x];
+                        sq[i][y + 1, x + 1] = val[i] * val[i] + sq[i][y, x + 1] + sq[i][y + 1, x] - sq[i][y, x];
                     }
                 }
             }
             double best = double.MaxValue;
-            Spot found = fall;
+            Spot found = none;
             int step = Math.Max(1, (int)(3 * k));
             foreach (int[] zone in Zones)
                 foreach (int[] sz in Sizes)
@@ -1517,7 +1546,10 @@ namespace TinkerTailor
                                 var += (double)(sq[i][by, bx] - sq[i][ay, bx] - sq[i][by, ax] + sq[i][ay, ax]) / n - mean * mean;
                             }
                             double cost = Math.Sqrt(Math.Max(var, 0)) + zone[4] + sz[1];
-                            if (cost < best) { best = cost; found = new Spot { X = cx, Y = cy, Size = size, Read = true, Cost = cost }; }
+                            if (cost >= best) continue;
+                            best = cost;
+                            float r = Chest * k;
+                            found = new Spot { Cx = 485f * k, Cy = cy, Ax = 0f, Ay = 1f, R = r, Th0 = Mathf.Asin(Mathf.Clamp((cx - 485f * k) / r, -0.85f, 0.85f)), S = size, Ok = true, Cost = cost };
                         }
                 }
             return found;
@@ -1527,117 +1559,48 @@ namespace TinkerTailor
         private static Spot FindArm(Color32[] px, int w, int h)
         {
             Spot none = new Spot();
-            if (px == null || px.Length != w * h || w != 968 || h != 1200) return none;
+            if (px == null || w != 968 || h != 1200) return none;
             double best = double.MaxValue;
             Spot found = none;
-            for (int sign = 1; sign >= -1; sign -= 2)
+            for (int sign = -1; sign <= 1; sign += 2)
                 for (int cy = 268; cy < 402; cy += 3)
                 {
                     float ob = 636f + 0.27f * (cy - 275), ib = 592f + 0.47f * (cy - 350);
-                    if (!Solid(px, w, h, Side(ob - 4f, sign), cy)) continue;
+                    if (!Solid(px, w, h, Mathf.RoundToInt(Side(ob - 4f, sign)), cy)) continue;
                     float x = ob;
-                    while (x - ob < 40f && Solid(px, w, h, Side(x + 1f, sign), cy)) x += 1f;      // a thick sleeve stands out further than the bare arm
-                    float bulk = x - ob, r = ((ob - ib) / 2f + bulk / 2f) * 0.94f, size = Mathf.Min(60f, 1.5f * r);
-                    if (size < 34f) continue;
-                    int cx = Side((ob + ib) / 2f + bulk / 2f, sign), half = (int)(size * 0.75f) + 2, n = 0;
-                    float lim = r * Mathf.Sin(size / (2f * r));
+                    while (x - ob < 40f && Solid(px, w, h, Mathf.RoundToInt(Side(x + 1f, sign)), cy)) x += 1f;      // a thick sleeve stands out further than the bare arm
+                    float bulk = x - ob, r = ((ob - ib) / 2f + bulk / 2f) * 0.94f, size = Mathf.Min(64f, 1.6f * r);
+                    if (size < 36f) continue;
+                    Spot sp = new Spot { Cx = Side((ob + ib) / 2f + bulk / 2f, sign), Cy = cy, Ax = AxisX * sign, Ay = AxisY, R = r, Th0 = Outward * sign, S = size, Ok = true };
+                    List<Pt> pts = Foot(sp);
                     double[] sum = new double[3], sq = new double[3];
-                    bool ok = true;
-                    for (int oy = -half; oy <= half && ok; oy++)
-                        for (int ox = -half; ox <= half; ox++)
-                        {
-                            float v = ox * AxisX * sign + oy * AxisY, u = ox * AxisY - oy * AxisX * sign;
-                            if (Mathf.Abs(u) >= lim || Mathf.Abs(v) >= size / 2f) continue;
-                            if (!Solid(px, w, h, cx + ox, cy + oy)) { ok = false; break; }
-                            Color32 c = px[(h - 1 - (cy + oy)) * w + cx + ox];
-                            sum[0] += c.r; sum[1] += c.g; sum[2] += c.b; sq[0] += c.r * c.r; sq[1] += c.g * c.g; sq[2] += c.b * c.b;
-                            n++;
-                        }
-                    if (!ok || n == 0) continue;
+                    int n = 0;
+                    foreach (Pt p in pts)
+                    {
+                        if (!Solid(px, w, h, p.X, p.Y)) continue;
+                        Color32 c = px[(h - 1 - p.Y) * w + p.X];
+                        sum[0] += c.r; sum[1] += c.g; sum[2] += c.b; sq[0] += c.r * c.r; sq[1] += c.g * c.g; sq[2] += c.b * c.b;
+                        n++;
+                    }
+                    if (n < 200 || n < 0.85f * pts.Count) continue;                // too much of it would hang off the sleeve
                     double var = 0;
                     for (int i = 0; i < 3; i++) var += sq[i] / n - (sum[i] / n) * (sum[i] / n);
-                    double cost = Math.Sqrt(Math.Max(var, 0)) + (sign > 0 ? 0 : 3) + (60f - size) * 0.25f;
-                    if (cost < best) { best = cost; found = new Spot { X = cx, Y = cy, Size = (int)size, S = size, R = r, Sign = sign, Arm = true, Read = true, Cost = cost }; }
+                    sp.Cost = Math.Sqrt(Math.Max(var, 0)) + (sign < 0 ? 0 : 2) + (64f - size) * 0.25f;   // the arm on the left of the picture faces the light
+                    if (sp.Cost < best) { best = sp.Cost; found = sp; }
                 }
             return found;
         }
 
-        private static int Side(float x, int sign) { return Mathf.RoundToInt(sign > 0 ? x : 970f - x); }
+        private static float Side(float x, int sign) { return sign > 0 ? x : 970f - x; }
 
-        private static bool Solid(Color32[] px, int w, int h, int x, int y) { return x >= 0 && y >= 0 && x < w && y < h && px[(h - 1 - y) * w + x].a > 250; }
-
-        /// <summary>One thread-coloured pixel: matte, no brighter than the cloth around it, creased as the cloth is.</summary>
-        private static Color32 Thread(float r, float g, float b, float luma, float mean, int x, int y)
-        {
-            float grey = (r + g + b) / 3f, top = Mathf.Max(mean * 1.15f, 95f);
-            r = (grey + (r - grey) * 0.62f) * 0.70f; g = (grey + (g - grey) * 0.62f) * 0.70f; b = (grey + (b - grey) * 0.62f) * 0.70f;
-            float most = Mathf.Max(r, Mathf.Max(g, b));
-            if (most > top) { float f = top / most; r *= f; g *= f; b *= f; }
-            float fold = Mathf.Clamp(luma / mean, 0.55f, 1.30f) * ((((x + 512) / 2 + (y + 512) / 2) & 1) == 0 ? 0.95f : 1.05f);
-            return new Color32((byte)Mathf.Clamp(r * fold, 0f, 255f), (byte)Mathf.Clamp(g * fold, 0f, 255f), (byte)Mathf.Clamp(b * fold, 0f, 255f), 255);
-        }
-
-        /// <summary>The patch laid along an arm and wrapped round it. Each pixel is the average of four samples of the emblem, since it is turned.</summary>
-        private static Texture2D MakeArm(Color32[] cloth, int w, int h, Spot spot, Color32[] art, bool[] outside, int ew, int eh, bool mirrored)
-        {
-            float size = spot.S, r = spot.R, lim = r * Mathf.Sin(size / (2f * r));
-            int half = (int)(size * 0.75f) + 2, side = 2 * half + 1, sign = spot.Sign;
-            bool[] on = new bool[side * side];
-            float[] cr = new float[side * side], cg = new float[side * side], cb = new float[side * side], luma = new float[side * side];
-            float mean = 0f;
-            int count = 0;
-            for (int oy = -half; oy <= half; oy++)
-                for (int ox = -half; ox <= half; ox++)
-                {
-                    float v = ox * AxisX * sign + oy * AxisY, u = ox * AxisY - oy * AxisX * sign;
-                    if (Mathf.Abs(u) >= lim || Mathf.Abs(v) >= size / 2f) continue;
-                    float fu = r * Mathf.Asin(u / r) / size + 0.5f, fv = v / size + 0.5f, ar = 0f, ag = 0f, ab = 0f;
-                    if (mirrored) fu = 1f - fu;
-                    int n = 0;
-                    for (int i = 0; i < 4; i++)
-                    {
-                        int ex = Mathf.FloorToInt(fu * ew + ((i & 1) == 0 ? -0.25f : 0.25f) * ew / size), ey = Mathf.FloorToInt(fv * eh + (i < 2 ? -0.25f : 0.25f) * eh / size);
-                        if (ex < 0 || ey < 0 || ex >= ew || ey >= eh) continue;
-                        int ei = (eh - 1 - ey) * ew + ex;
-                        if (outside[ei]) continue;
-                        Color32 a = art[ei];
-                        if (a.a > 127) { ar += a.r; ag += a.g; ab += a.b; } else { ar += 34f; ag += 38f; ab += 46f; }
-                        n++;
-                    }
-                    if (n < 2) continue;
-                    int o = (oy + half) * side + ox + half, gx = spot.X + ox, gy = spot.Y + oy;
-                    Color32 c = gx >= 0 && gy >= 0 && gx < w && gy < h ? cloth[(h - 1 - gy) * w + gx] : new Color32(120, 120, 120, 255);
-                    on[o] = true; cr[o] = ar / n; cg[o] = ag / n; cb[o] = ab / n;
-                    luma[o] = 0.299f * c.r + 0.587f * c.g + 0.114f * c.b;
-                    mean += luma[o];
-                    count++;
-                }
-            if (count == 0) return null;
-            mean = Mathf.Max(1f, mean / count);
-            Color32[] outPx = new Color32[side * side];
-            for (int y = 0; y < side; y++)
-                for (int x = 0; x < side; x++)
-                {
-                    int o = y * side + x;
-                    if (on[o]) outPx[(side - 1 - y) * side + x] = Thread(cr[o], cg[o], cb[o], luma[o], mean, x, y);
-                    else if (x > 0 && y > 0 && (on[o - 1] || on[o - side] || on[o - side - 1])) outPx[(side - 1 - y) * side + x] = new Color32(0, 0, 0, 72);
-                }
-            Texture2D tex = new Texture2D(side, side, TextureFormat.ARGB32, false);
-            tex.filterMode = FilterMode.Point;
-            tex.wrapMode = TextureWrapMode.Clamp;
-            tex.SetPixels32(outPx);
-            tex.Apply();
-            return tex;
-        }
-
-        /// <summary>The patch as it looks sewn onto this garment at this spot, with a one pixel margin for its shadow.</summary>
-        private static Texture2D Make(Color32[] cloth, int w, int h, Spot spot, Texture2D emblem, bool mirrored)
+        /// <summary>The patch as it looks sewn onto this garment at this spot.</summary>
+        private static Patch Make(Color32[] cloth, int w, int h, Spot spot, Texture2D emblem, bool mirrored)
         {
             Color32[] art;
             try { art = emblem.GetPixels32(); } catch (Exception) { return null; }
-            int ew = emblem.width, eh = emblem.height, size = spot.Size, side = size + 2;
-            if (size < 8 || art.Length != ew * eh) return null;
-            // What lies inside the emblem's outline but is empty gets a dark cloth backing. Flood from the corners to find the outside.
+            int ew = emblem.width, eh = emblem.height;
+            if (spot.S < 8f || art.Length != ew * eh) return null;
+            // What lies inside the emblem's outline but is empty is the patch's backing. Flood from the edges to find the outside.
             bool[] outside = new bool[ew * eh];
             Stack<int> todo = new Stack<int>();
             for (int x = 0; x < ew; x++) { todo.Push(x); todo.Push((eh - 1) * ew + x); }
@@ -1653,52 +1616,85 @@ namespace TinkerTailor
                 if (y > 0) todo.Push(i - ew);
                 if (y < eh - 1) todo.Push(i + ew);
             }
-            bool read = spot.Read && cloth != null && cloth.Length == w * h;
-            if (spot.Arm && read) return MakeArm(cloth, w, h, spot, art, outside, ew, eh, mirrored);
-            int x0 = spot.X - size / 2, y0 = spot.Y - size / 2;
-            float[] luma = new float[size * size];
-            float mean = 0f;
-            for (int y = 0; y < size; y++)
-                for (int x = 0; x < size; x++)
+            List<Pt> pts = Foot(spot);
+            pts.RemoveAll(p => !Solid(cloth, w, h, p.X, p.Y));
+            if (pts.Count == 0) return null;
+            int minX = int.MaxValue, minY = int.MaxValue, maxX = int.MinValue, maxY = int.MinValue;
+            float mr = 0f, mg = 0f, mb = 0f;
+            foreach (Pt p in pts)
+            {
+                minX = Math.Min(minX, p.X); minY = Math.Min(minY, p.Y); maxX = Math.Max(maxX, p.X); maxY = Math.Max(maxY, p.Y);
+                Color32 c = cloth != null ? cloth[(h - 1 - p.Y) * w + p.X] : new Color32(120, 120, 120, 255);
+                mr += c.r; mg += c.g; mb += c.b;
+            }
+            mr /= pts.Count; mg /= pts.Count; mb /= pts.Count;
+            float mean = Mathf.Max(1f, 0.299f * mr + 0.587f * mg + 0.114f * mb), grey = (mr + mg + mb) / 3f, top = Mathf.Max(mean * 1.2f, 100f);
+            // The backing: a dark tone of the garment's own colour.
+            float br = (grey + (mr - grey) * 0.8f) * 0.42f + 6f, bg = (grey + (mg - grey) * 0.8f) * 0.42f + 7f, bb = (grey + (mb - grey) * 0.8f) * 0.42f + 9f;
+            int tw = maxX - minX + 3, th = maxY - minY + 3;                    // a pixel of margin on the right and below, for the shadow
+            bool[] on = new bool[tw * th];
+            Color32[] outPx = new Color32[tw * th];
+            float step = 1f / Mathf.Max(ew, eh);
+            foreach (Pt p in pts)
+            {
+                float u = mirrored ? 1f - p.U : p.U, ar = 0f, ag = 0f, ab = 0f, height = 0f;
+                int n = 0;
+                for (int i = 0; i < 4; i++)                                        // four samples, since the emblem is turned and squeezed
                 {
-                    float l = 120f;
-                    if (read) { Color32 c = cloth[(h - 1 - (y0 + y)) * w + x0 + x]; l = 0.299f * c.r + 0.587f * c.g + 0.114f * c.b; }
-                    luma[y * size + x] = l;
-                    mean += l;
+                    float r, g, b;
+                    float hh = Sample(art, outside, ew, eh, u + ((i & 1) == 0 ? -0.25f : 0.25f) / spot.S, p.V + (i < 2 ? -0.25f : 0.25f) / spot.S, br, bg, bb, out r, out g, out b);
+                    if (hh < 0f) continue;
+                    ar += r; ag += g; ab += b; height += hh;
+                    n++;
                 }
-            mean = Mathf.Max(1f, mean / (size * size));
-            float top = Mathf.Max(mean * 1.15f, 95f);
-            bool[] on = new bool[side * side];
-            Color32[] outPx = new Color32[side * side];
-            for (int y = 0; y < size; y++)
-                for (int x = 0; x < size; x++)
+                if (n < 2) continue;
+                ar /= n; ag /= n; ab /= n; height /= n;
+                if (height >= 0.5f)
                 {
-                    int ex = Mathf.Min(ew - 1, x * ew / size), ey = Mathf.Min(eh - 1, y * eh / size);
-                    if (mirrored) ex = ew - 1 - ex;
-                    int ei = (eh - 1 - ey) * ew + ex;
-                    if (outside[ei]) continue;
-                    Color32 a = art[ei];
-                    float r = 34f, g = 38f, b = 46f;
-                    if (a.a > 127) { r = a.r; g = a.g; b = a.b; }
-                    float grey = (r + g + b) / 3f;
-                    r = (grey + (r - grey) * 0.62f) * 0.70f; g = (grey + (g - grey) * 0.62f) * 0.70f; b = (grey + (b - grey) * 0.62f) * 0.70f;
-                    float most = Mathf.Max(r, Mathf.Max(g, b));
-                    if (most > top) { float f = top / most; r *= f; g *= f; b *= f; }
-                    float fold = Mathf.Clamp(luma[y * size + x] / mean, 0.55f, 1.30f) * (((x / 2 + y / 2) & 1) == 0 ? 0.95f : 1.05f);
-                    int o = (side - 1 - (y + 1)) * side + x + 1;
-                    outPx[o] = new Color32((byte)Mathf.Clamp(r * fold, 0f, 255f), (byte)Mathf.Clamp(g * fold, 0f, 255f), (byte)Mathf.Clamp(b * fold, 0f, 255f), 255);
-                    on[(y + 1) * side + x + 1] = true;
+                    // Thread: matte, tinted a little by the cloth, and never much brighter than it.
+                    float tg = (ar + ag + ab) / 3f;
+                    ar = (tg + (ar - tg) * 0.60f) * 0.72f * 0.82f + mr * 0.18f; ag = (tg + (ag - tg) * 0.60f) * 0.72f * 0.82f + mg * 0.18f; ab = (tg + (ab - tg) * 0.60f) * 0.72f * 0.82f + mb * 0.18f;
+                    float most = Mathf.Max(ar, Mathf.Max(ag, ab));
+                    if (most > top) { float f = top / most; ar *= f; ag *= f; ab *= f; }
                 }
-            for (int y = 1; y < side; y++)
-                for (int x = 1; x < side; x++)
-                    if (!on[y * side + x] && (on[y * side + x - 1] || on[(y - 1) * side + x] || on[(y - 1) * side + x - 1]))
-                        outPx[(side - 1 - y) * side + x] = new Color32(0, 0, 0, 72);
-            Texture2D tex = new Texture2D(side, side, TextureFormat.ARGB32, false);
+                float x1, x2, x3, side = mirrored ? -step : step;
+                float up = Mathf.Max(0f, Sample(art, outside, ew, eh, u - side, p.V - step, br, bg, bb, out x1, out x2, out x3));
+                float down = Mathf.Max(0f, Sample(art, outside, ew, eh, u + side, p.V + step, br, bg, bb, out x1, out x2, out x3));
+                float bevel = 0.16f * (height - up) - 0.16f * (height - down);     // raised stitching: lit from the upper left, shaded lower right
+                float round = 0.66f + 0.34f * Mathf.Cos(p.Th - Light);              // shaded round the limb
+                float fall = 1.07f - 0.14f * p.V;                                   // a little lighter at the top
+                Color32 c = cloth != null ? cloth[(h - 1 - p.Y) * w + p.X] : new Color32(120, 120, 120, 255);
+                float fold = Mathf.Clamp((0.299f * c.r + 0.587f * c.g + 0.114f * c.b) / mean, 0.5f, 1.35f);   // the garment's own folds
+                float weave = ((p.X / 2 + p.Y / 2) & 1) == 0 ? 0.96f : 1.04f;
+                float k = fold * round * fall * weave * (1f + bevel);
+                int tx = p.X - minX, ty = p.Y - minY;
+                on[ty * tw + tx] = true;
+                outPx[(th - 1 - ty) * tw + tx] = new Color32((byte)Mathf.Clamp(ar * k, 0f, 255f), (byte)Mathf.Clamp(ag * k, 0f, 255f), (byte)Mathf.Clamp(ab * k, 0f, 255f), 255);
+            }
+            for (int y = 1; y < th; y++)
+                for (int x = 1; x < tw; x++)
+                    if (!on[y * tw + x] && (on[y * tw + x - 1] || on[(y - 1) * tw + x] || on[(y - 1) * tw + x - 1]) && Solid(cloth, w, h, minX + x, minY + y))
+                        outPx[(th - 1 - y) * tw + x] = new Color32(0, 0, 0, 66);
+            Texture2D tex = new Texture2D(tw, th, TextureFormat.ARGB32, false);
             tex.filterMode = FilterMode.Point;
             tex.wrapMode = TextureWrapMode.Clamp;
             tex.SetPixels32(outPx);
             tex.Apply();
-            return tex;
+            return new Patch { Tex = tex, X0 = minX, Y0 = minY };
+        }
+
+        /// <summary>The emblem at a point (0 to 1 across and down). Returns how far the surface stands up there: 1 for stitching, 0.35 for backing, -1 for off the patch.</summary>
+        private static float Sample(Color32[] art, bool[] outside, int ew, int eh, float u, float v, float br, float bg, float bb, out float r, out float g, out float b)
+        {
+            r = g = b = 0f;
+            int ex = Mathf.FloorToInt(u * ew), ey = Mathf.FloorToInt(v * eh);
+            if (ex < 0 || ey < 0 || ex >= ew || ey >= eh) return -1f;
+            int i = (eh - 1 - ey) * ew + ex;
+            if (outside[i]) return -1f;
+            Color32 a = art[i];
+            if (a.a <= 127) { r = br; g = bg; b = bb; return 0.35f; }
+            r = a.r; g = a.g; b = a.b;
+            return 1f;
         }
     }
 

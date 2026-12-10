@@ -1,5 +1,10 @@
 # Tinker & Tailor: changelog
 
+## 0.9.4
+
+- A sleeve patch now sits on the outer side of the arm and wraps round it out of sight, so part of its edge may be hidden.
+- Patches are shaded, not flat: rounded with the limb, stitching raised and lit from the upper left, a backing in a dark tone of the garment's own colour, and thread tinted a little by the cloth. Chest patches follow the curve of the chest.
+
 ## 0.9.3
 
 - A patch on a sleeve now lies along the arm and wraps round it, narrowing toward the edges, and stays between the arm's edges so it never crosses the armpit.
