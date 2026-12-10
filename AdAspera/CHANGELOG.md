@@ -4,6 +4,10 @@ What changed for players in each version, newest first. For game version 1.1.0.4
 
 A note on settings: when a version changes a standard value, a config file you already have keeps your old value. Press "std" beside the setting in the tuning window (F8) to pick up the new one.
 
+## 0.11.3
+
+- A cooler's readout now says how many watts the sun is adding to its radiator, where it used to say only "in sun". Docked at a ground station every radiator takes some sun by day, and far from the sun it is a few tens of watts.
+
 ## 0.11.2
 
 - **Batteries disconnect when hot.** At 75 °C a battery's cutout opens: it gives no power and takes no charge until it has cooled to 60 °C. With nothing passing through it, it stops heating itself. Expect the lights to go out before anything catches fire.

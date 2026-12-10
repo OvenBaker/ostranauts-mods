@@ -48,7 +48,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.11.2";
+        public const string Version = "0.11.3";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -3259,9 +3259,9 @@ namespace AdAspera
                         Value = () => hv.Cooling > 0.0 ? Watts(hv.Cooling) : (string.IsNullOrEmpty(hv.Note) ? "idle" : hv.Note) });
                     rows.Add(new Row { Label = "Power", Help = "Electricity drawn now. The hotter the radiator has to run, the more each watt of cooling costs.",
                         Value = () => Watts(hv.Electric > 0.0 ? hv.Electric : Plugin.IdleDraw.Value) });
-                    rows.Add(new Row { Label = "Radiator", Help = "How hot the outside radiator is running to shed the heat. Sunlight on it makes it run hotter. At its limit the cooler moves less heat.",
+                    rows.Add(new Row { Label = "Radiator", Help = "How hot the outside radiator is running to shed the heat. Sunlight on it has to be shed too, and the figure says how much that is. Docked on the ground the radiator is on the upper hull, so shades built on the deck do not cover it. At its limit the cooler moves less heat.",
                         Value = () => !hv.Outside || !(hv.Cooling > 0.0) ? "-" : MathUtils.GetTemperatureString(hv.HotTemp)
-                            + (hv.Note != null && hv.Note.IndexOf("limit", StringComparison.Ordinal) >= 0 ? " (limit)" : (hv.SunLoad > 0.0 ? " (in sun)" : "")) });
+                            + (hv.Note != null && hv.Note.IndexOf("limit", StringComparison.Ordinal) >= 0 ? " (limit)" : (hv.SunLoad >= 0.5 ? " (sun adds " + Watts(hv.SunLoad) + ")" : "")) });
                 }
                 rows.Add(new Row { Label = "Duty", Help = "Share of roughly the last ten minutes spent working. Near 100% means this unit cannot keep up alone.",
                     Value = () => (hv.Duty * 100.0).ToString("0") + "%" });
