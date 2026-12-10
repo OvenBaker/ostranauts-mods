@@ -2,7 +2,8 @@
 
 ## 0.8.5
 
-- The stitcher's picture sits a pixel in from the left and top of its slot.
+- The stitcher's picture sits a pixel in from the left and top of its slot. Its grip is lighter, so it shows against the dark inventory slot.
+- New picture for the T-Inker printer: a T-shaped hand tool with a grip on top and a wide print head showing its three pigments.
 
 ## 0.8.4
 

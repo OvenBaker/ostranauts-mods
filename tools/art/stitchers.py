@@ -23,10 +23,10 @@ ROWS = [  # B body, D dark trim, G grip, M metal, N needle, L battery light, . c
     "................",
 ]
 BRANDS = {  # body, dark trim
-    "gott": ((226, 172, 40), (60, 52, 30)),
+    "gott": ((226, 172, 40), (122, 92, 24)),
 }
 for name, (body, dark) in BRANDS.items():
-    pal = {"B": body, "D": dark, "G": (52, 54, 58), "M": (168, 172, 178), "N": (230, 232, 236), "L": (120, 240, 150)}
+    pal = {"B": body, "D": dark, "G": (120, 124, 130), "M": (168, 172, 178), "N": (230, 232, 236), "L": (120, 240, 150)}
     im = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
     for y, row in enumerate(ROWS):
         for x, ch in enumerate(row):
