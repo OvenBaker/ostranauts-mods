@@ -17,7 +17,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.8.5";
+        public const string Version = "0.8.6";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -1898,7 +1898,7 @@ namespace TinkerTailor
                 int f = i;
                 Press(12f + i * 122f, 578f, 116f, 40f, Art.Finishes[i].ToUpperInvariant(), finish == i, () => finish = f, 13f, On, Off);
             }
-            Press(506f, 578f, 92f, 40f, "TURN " + (rot * 90), false, () => rot = (rot + 1) & 3, 13f);
+            Press(506f, 578f, 92f, 40f, "TURN (R)", false, () => rot = (rot + 1) & 3, 13f);
             Press(604f, 578f, 92f, 40f, "ERASE", erase, () => { erase = !erase; if (erase) writing = false; }, 13f);
             Color[] pots = finish == Art.Luminous ? Art.Phosphors : Art.Colours;
             for (int i = 0; i < pots.Length && i < 9; i++)
@@ -2046,6 +2046,8 @@ namespace TinkerTailor
                 open = false; Quiet(); return;
             }
             if (Pda) overWindow = OverPda();
+            // R turns the marking under the mouse, as it turns a part you are placing.
+            if (Input.GetKeyDown(KeyCode.R) && focus == null && !typing && !overWindow) { rot = (rot + 1) & 3; dirty = true; }
             if (!Input.GetMouseButton(0)) { lastX = lastY = int.MinValue; return; }
             bool letters = !erase && writing;
             List<string> strip = letters ? Art.Strip(text, per) : null;

@@ -1,5 +1,9 @@
 # Tinker & Tailor: changelog
 
+## 0.8.6
+
+- R turns the marking under the mouse, the way it turns a part you are placing.
+
 ## 0.8.5
 
 - The stitcher's picture sits a pixel in from the left and top of its slot. Its grip is lighter, so it shows against the dark inventory slot.

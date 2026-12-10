@@ -1,6 +1,6 @@
 # Tinker & Tailor
 
-**Markings for your ship and patches for your crew.** Version 0.8.5, for game version 1.1.0.4.
+**Markings for your ship and patches for your crew.** Version 0.8.6, for game version 1.1.0.4.
 
 Two tools. The T-Inker Surface Printer paints symbols, typed lettering and your own logo onto your deck. The portable stitcher sews your ship's patch onto shirts and coveralls, mends cloth and bags, and speeds up jobs that use cloth.
 
@@ -16,7 +16,7 @@ It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Tinker & Ta
 
 Painting needs a **T-Inker Surface Printer**, a hand tool sold at station supply kiosks for about $85. It holds a sealed reservoir of fast-setting solution and mixes pigments on demand; it cannot be refilled. The crew member you have selected has to be carrying it.
 
-Three ways in: **MARK** in the PDA's install menu (on its own line under HULL, HVAC and the rest), right-click the printer and choose **Print Markings**, or press **Ctrl+G**. Each opens **Markings**, an app in the PDA with three views: **Stencil** (symbols and your logos), **Letter** (typed lettering) and **Emblem** (your ship's emblem). The paint settings along the bottom are shared by all three. While it is up, click the deck beside the PDA to paint. If the PDA cannot hold it, or with `PdaApp` off, the same controls open in a floating window.
+Three ways in: **MARK** in the PDA's install menu (on its own line under HULL, HVAC and the rest), right-click the printer and choose **Print Markings**, or press **Ctrl+G**. Each opens **Markings**, an app in the PDA with three views: **Stencil** (symbols and your logos), **Letter** (typed lettering) and **Emblem** (your ship's emblem). The paint settings along the bottom are shared by all three. While it is up, click the deck beside the PDA to paint. Press **R** to turn the marking under the mouse, as when placing a part. If the PDA cannot hold it, or with `PdaApp` off, the same controls open in a floating window.
 
 1. Pick a symbol, a finish and a paint colour. **Turn** rotates it a quarter at a time.
 2. Click a floor tile to paint it, or drag to paint a run of tiles. A faint copy under the cursor shows where it will go and which way up.
