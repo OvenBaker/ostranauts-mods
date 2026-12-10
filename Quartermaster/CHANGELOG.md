@@ -1,5 +1,10 @@
 # Quartermaster changelog
 
+## 0.3.2
+
+- Find aboard: the thing you click is now marked with corner brackets and pulses with the game's own highlight. Its name label is sized to its text and no longer cut off.
+- Find aboard: a close button in the corner of the window. Esc no longer claims to close it, since the game takes that key for its own menu.
+
 ## 0.3.1
 
 - Find aboard: when a line covers the same thing in several places, clicking it again steps to the next one. The marker says which you are on, "2 of 5".

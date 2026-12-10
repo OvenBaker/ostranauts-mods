@@ -2,7 +2,7 @@
 
 A BepInEx mod for Ostranauts. Tell a container what to hold, and your crew keep it stocked.
 
-Version 0.3.1, for game version 1.1.0.4.
+Version 0.3.2, for game version 1.1.0.4.
 
 > **Early version.** Keep Stocked and restocking have been played. Salvage Parts, the contents list and Put Away by crew you have not selected are new and have had little play. Reports welcome.
 
@@ -53,7 +53,7 @@ Press **Ctrl+F** for a search box. Type two or more letters of a name and it lis
 - **Docked ships too** widens the search to whatever you are docked with; those lines carry the ship's registration.
 - Installed equipment, people and build orders are left out. This is for things you can pick up.
 
-Esc or Ctrl+F closes it. While the cursor is in the box your typing does not trigger the game's own keys. The key is `Key` under Search.
+Ctrl+F or the X in its corner closes it. Clicking a line moves the view there, puts brackets round the thing and makes it pulse for a few seconds. While the cursor is in the box your typing does not trigger the game's own keys. The key is `Key` under Search.
 
 ## Nearest job first
 

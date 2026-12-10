@@ -25,7 +25,7 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.3.1";
+        public const string Version = "0.3.2";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
@@ -996,7 +996,9 @@ namespace Quartermaster
         private static Vector2 scroll;
         private static readonly List<Hit> Hits = new List<Hit>();
         private static int total;
-        private static CondOwner mark;
+        private static CondOwner mark, lit;
+        private static float litAt = -1f;
+        private static Texture2D dot;
         private static string markName;
         private static GUIStyle row, dim, flag;
 
@@ -1018,8 +1020,6 @@ namespace Quartermaster
             if (CrewSim.objInstance == null) { if (open) Close(); return; }
             Marker();
             if (!open) return;
-            Event e = Event.current;
-            if (e != null && e.type == EventType.KeyDown && e.keyCode == KeyCode.Escape) { e.Use(); Close(); return; }
             if (row == null)
             {
                 row = new GUIStyle(GUI.skin.button) { alignment = TextAnchor.MiddleLeft, wordWrap = false, richText = true };
@@ -1030,7 +1030,7 @@ namespace Quartermaster
             Matrix4x4 old = GUI.matrix;
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
             if (window.x == 0f && window.y == 0f) { window.x = Screen.width / scale - window.width - 30f; window.y = 90f; }
-            window = GUILayout.Window(0x516D53, window, Body, "Find aboard  (" + Plugin.SearchKey.Value + " or Esc closes)");
+            window = GUILayout.Window(0x516D53, window, Body, "Find aboard  (" + Plugin.SearchKey.Value + " closes)");
             GUI.matrix = old;
             // Clicks on the box are not also clicks on the ship behind it.
             Vector2 mouse = new Vector2(Input.mousePosition.x / scale, (Screen.height - Input.mousePosition.y) / scale);
@@ -1039,6 +1039,7 @@ namespace Quartermaster
 
         private static void Body(int id)
         {
+            if (GUI.Button(new Rect(window.width - 26f, 2f, 22f, 17f), "X")) { Close(); return; }
             GUILayout.BeginHorizontal();
             GUI.SetNextControlName(Field);
             text = GUILayout.TextField(text ?? "", 60, GUILayout.MinWidth(250f));
@@ -1128,22 +1129,53 @@ namespace Quartermaster
             catch (Exception e) { Plugin.Once("Moving the camera to a find failed", e); }
         }
 
-        /// <summary>A label over the thing last pointed at, for a few seconds.</summary>
+        /// <summary>The game's own highlight, pulsed on the thing pointed at. Set only when it changes; cleared when the marker goes.</summary>
+        private static void Glow(CondOwner co, float amount)
+        {
+            if (lit != null && lit != co) { try { lit.SetHighlight(0f); } catch (Exception) { } lit = null; litAt = -1f; }
+            if (co == null || Mathf.Approximately(amount, litAt)) return;
+            try { co.SetHighlight(amount); lit = amount > 0f ? co : null; litAt = amount; }
+            catch (Exception e) { Plugin.Once("Highlighting a find failed", e); }
+        }
+
+        /// <summary>For a few seconds: corner brackets round the thing last pointed at, the game's highlight pulsing on it, and its name above.</summary>
         private static void Marker()
         {
-            if (mark == null || mark.tf == null || Time.unscaledTime > markUntil) { mark = null; return; }
+            if (mark == null || mark.tf == null || Time.unscaledTime > markUntil) { Glow(null, 0f); mark = null; return; }
             Camera cam = CrewSim.objInstance.camMain != null ? CrewSim.objInstance.camMain : Camera.main;
             if (cam == null) return;
             if (flag == null) flag = new GUIStyle(GUI.skin.box) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
-            Vector3 p = cam.WorldToScreenPoint(mark.tf.position);
-            if (p.z < 0f) return;
-            float w = Mathf.Clamp(markName.Length * 8f + 40f, 90f, 320f);
-            float x = Mathf.Clamp(p.x - w / 2f, 4f, Screen.width - w - 4f), y = Mathf.Clamp(Screen.height - p.y - 54f, 4f, Screen.height - 30f);
+            flag.wordWrap = false;
+            if (dot == null) { dot = new Texture2D(1, 1); dot.SetPixel(0, 0, Color.white); dot.Apply(); }
             bool blink = (int)(Time.unscaledTime * 3f) % 2 == 0;
-            Color was = GUI.color;
-            GUI.color = blink ? new Color(1f, 0.77f, 0.24f) : Color.white;
-            GUI.Box(new Rect(x, y, w, 26f), "v  " + markName + "  v", flag);
+            Glow(mark, blink ? 1f : 0.35f);
+            // The thing's outline on screen: its drawn bounds if it has them, else one tile about its position.
+            Vector3 lo = mark.tf.position - new Vector3(0.5f, 0.5f, 0f), hi = mark.tf.position + new Vector3(0.5f, 0.5f, 0f);
+            Renderer drawn = mark.GetComponentInChildren<Renderer>();
+            if (drawn != null && drawn.bounds.size.x > 0.05f) { lo = drawn.bounds.min; hi = drawn.bounds.max; }
+            Vector3 a = cam.WorldToScreenPoint(lo), b = cam.WorldToScreenPoint(hi);
+            if (a.z < 0f) return;
+            float scale = Mathf.Max(1f, Screen.height / 1080f), pad = 6f * scale;
+            float left = Mathf.Min(a.x, b.x) - pad, right = Mathf.Max(a.x, b.x) + pad, top = Screen.height - Mathf.Max(a.y, b.y) - pad, bottom = Screen.height - Mathf.Min(a.y, b.y) + pad;
+            Color was = GUI.color, amber = new Color(1f, 0.77f, 0.24f);
+            GUI.color = blink ? amber : Color.white;
+            float t = 3f * scale, arm = Mathf.Min(14f * scale, (right - left) / 3f);
+            foreach (float x in new[] { left, right - arm }) { GUI.DrawTexture(new Rect(x, top, arm, t), dot); GUI.DrawTexture(new Rect(x, bottom - t, arm, t), dot); }
+            foreach (float y in new[] { top, bottom - arm }) { GUI.DrawTexture(new Rect(left, y, t, arm), dot); GUI.DrawTexture(new Rect(right - t, y, t, arm), dot); }
+            // The name, sized to its text and scaled like the find window, just above the brackets.
+            Matrix4x4 old = GUI.matrix;
+            GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
+            GUIContent label = new GUIContent(markName);
+            Vector2 size = flag.CalcSize(label);
+            float w = size.x + 16f, h = size.y + 4f, sw = Screen.width / scale, sh = Screen.height / scale;
+            float lx = Mathf.Clamp((left + right) / 2f / scale - w / 2f, 4f, sw - w - 4f), ly = top / scale - h - 4f;
+            if (ly < 4f) ly = Mathf.Min(bottom / scale + 4f, sh - h - 4f);
+            GUI.color = new Color(0f, 0f, 0f, 0.8f);
+            GUI.DrawTexture(new Rect(lx, ly, w, h), dot);
+            GUI.color = blink ? amber : Color.white;
+            GUI.Box(new Rect(lx, ly, w, h), label, flag);
             GUI.color = was;
+            GUI.matrix = old;
         }
     }
 
