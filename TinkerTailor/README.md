@@ -1,6 +1,6 @@
 # Tinker & Tailor
 
-**Markings for your ship and patches for your crew.** Version 0.8.11, for game version 1.1.0.4.
+**Markings for your ship and patches for your crew.** Version 0.9.0, for game version 1.1.0.4.
 
 Two tools. The T-Inker Surface Printer paints symbols, typed lettering and your own logo onto your deck. The portable stitcher sews your ship's patch onto shirts and coveralls, mends cloth and bags, and speeds up jobs that use cloth.
 
@@ -102,7 +102,9 @@ The Gott Portable Stitcher is a hand-held powered stitcher, sold at supply kiosk
 - **Cloth work.** With a charged stitcher to hand, jobs that take cloth (repairing beds and chairs) go faster.
 - Sewing and mending each use a little battery: about forty jobs to a charge. Unpicking uses none.
 
-Not in yet: the patch does not show on the crew member or the paper doll, and EVA suits cannot take one.
+A sewn-on patch shows on the chest of the garment on the paper doll, and the garment's name says which ship's patch it carries. Anything worn over the garment hides the patch.
+
+Not in yet: the patch does not show on the crew member walking around the ship, and EVA suits cannot take one.
 
 ## Settings
 

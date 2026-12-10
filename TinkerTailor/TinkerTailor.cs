@@ -17,7 +17,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.8.11";
+        public const string Version = "0.9.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -1139,7 +1139,7 @@ namespace TinkerTailor
             return co != null && (co.HasCond("IsCategoryTextiles") || co.HasCond("IsBackpack")) && co.GetCondAmount("StatDamage") > 0.01;
         }
 
-        private static Dictionary<string, string> PatchOn(CondOwner co)
+        internal static Dictionary<string, string> PatchOn(CondOwner co)
         {
             Dictionary<string, string> p;
             return co != null && co.mapGUIPropMaps != null && co.mapGUIPropMaps.TryGetValue(PatchKey, out p) && p != null && p.ContainsKey("sig") ? p : null;
@@ -1292,8 +1292,12 @@ namespace TinkerTailor
             if (tool == null) { Say(us, us.ShortName + " needs a portable stitcher for that."); return true; }
             if (name == Unpick)
             {
+                Dictionary<string, string> gone = PatchOn(them);
+                string was;
+                if (gone != null && gone.TryGetValue("was", out was)) them.strNameFriendly = was.Length > 0 ? was : null;
                 if (them.mapGUIPropMaps != null) them.mapGUIPropMaps.Remove(PatchKey);
                 Say(us, us.ShortName + " unpicks the patch from the " + them.ShortName + ".");
+                Doll.Redraw(them);
                 offered = -10f;
                 return true;
             }
@@ -1305,8 +1309,12 @@ namespace TinkerTailor
                 if (patch == null) { Say(us, reg == null ? us.ShortName + " has to be aboard one of your own ships to sew its patch." : ShipName(reg) + " has no emblem yet. Save one in the marking window first."); return true; }
                 if (!Garment(them)) return true;
                 if (them.mapGUIPropMaps == null) them.mapGUIPropMaps = new Dictionary<string, Dictionary<string, string>>();
-                them.mapGUIPropMaps[PatchKey] = new Dictionary<string, string>(patch);
+                Dictionary<string, string> sewn = new Dictionary<string, string>(patch);
+                sewn["was"] = them.strNameFriendly ?? "";
+                them.mapGUIPropMaps[PatchKey] = sewn;
                 Say(us, us.ShortName + " stitches the " + ShipName(reg) + " patch onto the " + them.ShortName + ".");
+                them.strNameFriendly = them.FriendlyName + " (" + ShipName(reg) + " patch)";
+                Doll.Redraw(them);
             }
             else
             {
@@ -1377,6 +1385,59 @@ namespace TinkerTailor
     }
 
     /// <summary>Patches and greetings: see Sew.Greeted.</summary>
+    /// <summary>
+    /// Shows a sewn-on patch on the paper doll. Every clothing picture for the doll is drawn on the same
+    /// 968 by 1200 frame, so one spot on the chest (the wearer's left) suits them all. The patch is a
+    /// child of the garment's own picture, so it comes and goes with it.
+    /// </summary>
+    internal static class Doll
+    {
+        private const string Child = "TtPatch";
+        private const float X = 548f / 968f, Y = 1f - 292f / 1200f, W = 58f / 968f, H = 58f / 1200f;
+
+        internal static void Redraw(CondOwner garment)
+        {
+            try { if (CrewSim.inventoryGUI != null && CrewSim.inventoryGUI.PaperDollManager != null) CrewSim.inventoryGUI.PaperDollManager.UpdatePaperDollImage(garment); }
+            catch (Exception e) { Plugin.Once("Redrawing the paper doll failed", e); }
+        }
+
+        internal static void Dress(GUIPaperDollManager doll, CondOwner garment)
+        {
+            GameObject go;
+            if (doll == null || garment == null || garment.strID == null || !doll.mapCOIDsToGO.TryGetValue(garment.strID, out go) || go == null) return;
+            Transform old = go.transform.Find(Child);
+            if (old != null) UnityEngine.Object.Destroy(old.gameObject);
+            Dictionary<string, string> patch = Sew.PatchOn(garment);
+            if (patch == null) return;
+            RawImage cloth = go.GetComponent<RawImage>();
+            Texture2D pic = Sew.Show(patch);
+            if (cloth == null || cloth.texture == null || pic == null) return;
+            float shape = (float)cloth.texture.width / cloth.texture.height;
+            if (shape < 0.75f || shape > 0.87f) return;     // not a full-figure picture, so the chest is not where we think
+            GameObject badge = new GameObject(Child, typeof(RectTransform), typeof(RawImage));
+            badge.transform.SetParent(go.transform, false);
+            RawImage img = badge.GetComponent<RawImage>();
+            img.texture = pic;
+            img.raycastTarget = false;
+            RectTransform rt = badge.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(X - W / 2f, Y - H / 2f);
+            rt.anchorMax = new Vector2(X + W / 2f, Y + H / 2f);
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+            rt.localScale = new Vector3(go.transform.localScale.x < 0f ? -1f : 1f, 1f, 1f);   // a mirrored garment must not mirror the emblem
+        }
+    }
+
+    [HarmonyPatch(typeof(GUIPaperDollManager), "CreateNewPaperDollImage")]
+    internal static class DollPatch
+    {
+        private static void Postfix(GUIPaperDollManager __instance, CondOwner coSlotted)
+        {
+            try { Doll.Dress(__instance, coSlotted); }
+            catch (Exception e) { Plugin.Once("Showing a patch on the paper doll failed", e); }
+        }
+    }
+
     [HarmonyPatch(typeof(Interaction), "ApplyEffects")]
     internal static class GreetingDone
     {

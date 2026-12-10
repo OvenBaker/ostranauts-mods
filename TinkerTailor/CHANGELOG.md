@@ -1,5 +1,10 @@
 # Tinker & Tailor: changelog
 
+## 0.9.0
+
+- A sewn-on patch now shows on the paper doll, on the chest of the garment.
+- A patched garment says so in its name, for example "Jumpsuit (Gravitas in the Sheets patch)". Unpicking the patch restores the name.
+
 ## 0.8.11
 
 - The stitcher has a shorter head and a small curved needle, so it no longer reads as a drill.
