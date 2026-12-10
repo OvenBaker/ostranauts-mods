@@ -2353,6 +2353,7 @@ namespace TinkerTailor
             if (panel != null) panel.SetActive(false);
             if (!Pda) return;
             Pda = false; open = false; focus = null;
+            History.Clear();                // undo is for the sitting: once Markings is closed, what was ordered stands
             Quiet();
         }
 
@@ -2670,7 +2671,7 @@ namespace TinkerTailor
         private static string lastStatus = "";
         private static int turnedOn = -1;
 
-        // What has been ordered this session, newest last. One press of the mouse is one entry, however many tiles the drag or the lettering covered.
+        // What has been ordered since Markings was opened, newest last. One press of the mouse is one entry, however many tiles the drag or the lettering covered.
         private static readonly List<List<KeyValuePair<string, string>>> History = new List<List<KeyValuePair<string, string>>>();
         private static int press, pressOrdered = -1;       // which press of the mouse button an order belongs to: a drag is one entry
 
@@ -2753,7 +2754,7 @@ namespace TinkerTailor
             if (!open && Plugin.PdaApp.Value && OpenPda()) return;
             open = !open;
             if (open) { Art.Load(true); status = ""; }
-            else Quiet();
+            else { History.Clear(); Quiet(); }
             lastX = lastY = int.MinValue;
         }
 
@@ -2799,7 +2800,7 @@ namespace TinkerTailor
             if (Input.GetKeyDown(KeyCode.Escape))
             {
                 if (Pda) { if (focus != null) { focus = null; Quiet(); dirty = true; } return; }       // the PDA closes itself on Esc
-                open = false; Quiet(); return;
+                open = false; History.Clear(); Quiet(); return;
             }
             if (Pda) overWindow = OverPda();
             // R turns the marking under the mouse, as it turns a part you are placing.

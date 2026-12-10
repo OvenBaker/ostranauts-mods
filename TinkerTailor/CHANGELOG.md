@@ -2,7 +2,7 @@
 
 ## 0.11.3
 
-- **Undo.** A button in Markings, and Ctrl+Z, take back the most recent order that has not been printed yet, one press of the mouse at a time, so a whole drag or strip of lettering goes together.
+- **Undo.** A button in Markings, and Ctrl+Z, take back the most recent order that has not been printed yet, one press of the mouse at a time, so a whole drag or strip of lettering goes together. It covers what you have ordered since opening Markings.
 
 ## 0.11.2
 

@@ -23,7 +23,7 @@ Three ways in: **MARK** in the PDA's install menu (on its own line under HULL, H
 2. Click a floor tile to order it there, or drag to order a run of tiles. A copy under the cursor shows where it will go and which way up.
 3. The order stays on the deck as a faint copy. It is a job on the **Construct** duty: a crew member walks over and prints it, a few seconds a piece.
 4. **Erase**, then click or drag, clears a tile: the orders on it that have not been printed yet if there are any, otherwise everything printed on it.
-5. **Undo**, or Ctrl+Z, takes back the most recent order still waiting: one press of the mouse at a time, so a whole drag or strip of lettering goes together.
+5. **Undo**, or Ctrl+Z, takes back the most recent order still waiting: one press of the mouse at a time, so a whole drag or strip of lettering goes together. It covers what you have ordered since opening Markings; close the app and those orders stand.
 6. An order is an ordinary job, so it also cancels the ordinary way: the PDA's cancel tool swept over it, or **Cancel Task** on the floor's menu.
 
 Ctrl+G, or leaving the app in the PDA, closes the tool.
