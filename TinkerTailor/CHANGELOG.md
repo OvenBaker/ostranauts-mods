@@ -1,5 +1,9 @@
 # Tinker & Tailor: changelog
 
+## 0.8.11
+
+- The stitcher has a shorter head and a small curved needle, so it no longer reads as a drill.
+
 ## 0.8.10
 
 - The stitcher and the T-Inker are redrawn to sit beside the game's own tools: the same palette, shading and haft proportions. The stitcher is now Gott teal, like Gott's drill and grinder.

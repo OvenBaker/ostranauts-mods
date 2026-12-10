@@ -1,6 +1,6 @@
 """Draws the Gott Portable Stitcher item art for Tinker & Tailor: 16x16, original art.
 Built to the proportions and palette of the game's own Gott tools: a six by six body in Gott teal, a three pixel
-haft raked back from it, a battery foot, shaded metal with a light upper edge. A sewing head and needle stand where
+haft raked back from it, a battery foot, shaded metal with a light upper edge. A short sewing head with a small curved needle stands where
 the drill has its chuck, and a thread spool sits on top.
 Usage: python3 stitchers.py outdir"""
 import sys, os
@@ -11,14 +11,14 @@ ROWS = [
     ".........hh.....",
     ".........nn.....",
     "........aaaaaa..",
-    ".cppkNNNaagaga..",
-    ".mppeaaafalalamm",
-    ".mmmexxxfaaaaapp",
-    ".bmm....aaaaaamm",
-    ".bjj....paaaaa..",
-    "..l......pmmm...",
-    "..l.......fmm...",
-    "..p........fmm..",
+    "..cpkNNNaagaga..",
+    "..mpeaaafalalamm",
+    "..mmexxxfaaaaapp",
+    ".lbj....aaaaaamm",
+    ".l......paaaaa..",
+    "..ll.....pmmm...",
+    "..........fmm...",
+    "...........fmm..",
     "...........fmm..",
     "............fmm.",
     "...........aaaaa",
