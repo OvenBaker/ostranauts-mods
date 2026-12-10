@@ -1,6 +1,6 @@
 # Tinker & Tailor
 
-**Markings for your ship and patches for your crew.** Version 0.9.6, for game version 1.1.0.4.
+**Markings for your ship and patches for your crew.** Version 0.10.0, for game version 1.1.0.4.
 
 Two tools. The T-Inker Surface Printer paints symbols, typed lettering and your own logo onto your deck. The portable stitcher sews your ship's patch onto shirts and coveralls, mends cloth and bags, and speeds up jobs that use cloth.
 
@@ -102,9 +102,35 @@ The Gott Portable Stitcher is a hand-held powered stitcher, sold at supply kiosk
 - **Cloth work.** With a charged stitcher to hand, jobs that take cloth (repairing beds and chairs) go faster.
 - Sewing and mending each use a little battery: about forty jobs to a charge. Unpicking uses none.
 
-A sewn-on patch shows on the garment on the paper doll, on the upper arm or the chest, wherever that garment has a clear stretch of one material. Anything worn over the garment hides the patch.
+A sewn-on patch shows on the garment on the paper doll, on the shoulder or the chest, wherever that garment has a clear stretch of one material. It is drawn as stitching and follows the curve of the arm or chest. Anything worn over the garment hides the patch.
 
 Not in yet: the patch does not show on the crew member walking around the ship, and EVA suits cannot take one.
+
+## For clothing mods
+
+A garment from another mod takes a patch with no work on your part, provided it is worn in a shirt slot and its paper doll picture is a full figure on the game's body frame, as the game's own clothes are. Tinker & Tailor reads the picture and chooses the spot itself: the shoulder or the chest, wherever the cloth is most nearly one material. Pictures at any size work; the game's own are 968 by 1200.
+
+If the automatic choice is wrong for one of your garments, say where the patch goes. Put a file at `tinkertailor/patches.json` in your mod's folder, beside its `data` and `images` folders:
+
+```json
+{
+  "patches": [
+    { "image": "paperdoll/bodyMyJacket",     "place": "chest", "x": 540, "y": 292, "size": 52 },
+    { "image": "paperdoll/bodyMyFlightSuit", "place": "arm-left" },
+    { "image": "paperdoll/bodyMyParka",      "place": "arm-right", "y": 300 },
+    { "image": "paperdoll/bodyMyLaceTop",    "place": "none" }
+  ]
+}
+```
+
+- `image`: the garment's doll picture, written as its slot effect's `strSlotImage` names it.
+- `place`:
+  - `chest`: `x` and `y` are the centre of the patch, in your picture's own pixels. `size` is optional.
+  - `arm-left` or `arm-right`: which arm, as seen in the picture. `y`, optional, is how far down the picture; leave it out and the cleanest spot on that shoulder is chosen.
+  - `none`: this garment never shows a patch.
+  - `auto`, or a garment not listed: the automatic choice.
+
+Your mod does not need Tinker & Tailor installed, and the file does nothing without it. If two mods list the same picture, the one loaded later wins.
 
 ## Settings
 

@@ -1,5 +1,10 @@
 # Tinker & Tailor: changelog
 
+## 0.10.0
+
+- Clothing from other mods: a mod can say where its garments take a patch, or that they take none, with a `tinkertailor/patches.json` file in its own folder. See the README.
+- Shoulder patches now work on clothing drawn at any picture size, not only the game's own.
+
 ## 0.9.6
 
 - Sleeve patches go on the shoulder and upper sleeve only, never down by the elbow.

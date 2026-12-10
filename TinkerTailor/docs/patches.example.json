@@ -1,0 +1,8 @@
+{
+  "patches": [
+    { "image": "paperdoll/bodyMyJacket",    "place": "chest", "x": 540, "y": 292, "size": 52 },
+    { "image": "paperdoll/bodyMyFlightSuit", "place": "arm-left" },
+    { "image": "paperdoll/bodyMyParka",      "place": "arm-right", "y": 300 },
+    { "image": "paperdoll/bodyMyLaceTop",    "place": "none" }
+  ]
+}

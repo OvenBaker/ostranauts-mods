@@ -17,7 +17,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.9.6";
+        public const string Version = "0.10.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -1402,6 +1402,66 @@ namespace TinkerTailor
         private class Patch { public Texture2D Tex; public int X0, Y0; }
         private static readonly Dictionary<string, Spot> Spots = new Dictionary<string, Spot>();
         private static readonly Dictionary<string, Patch> Made = new Dictionary<string, Patch>();
+        private class Hint { public string Place; public float X = -1f, Y = -1f, Size = -1f; }
+        private static Dictionary<string, Hint> hints;
+
+        /// <summary>
+        /// A clothing mod can say where its garments take a patch, in tinkertailor/patches.json in its own folder:
+        /// { "patches": [ { "image": "paperdoll/bodyMyJacket", "place": "chest", "x": 540, "y": 292, "size": 52 } ] }
+        /// "image" is the garment's doll picture as its slot effect names it. "place" is "chest" (x and y are the
+        /// patch's centre, in that picture's own pixels), "arm-left" or "arm-right" as seen in the picture (y, optional,
+        /// is how far down the arm), "auto", or "none". A mod loaded later wins.
+        /// </summary>
+        private static Dictionary<string, Hint> Hints()
+        {
+            if (hints != null) return hints;
+            hints = new Dictionary<string, Hint>(StringComparer.OrdinalIgnoreCase);
+            if (DataHandler.aModPaths == null) return hints;
+            for (int m = DataHandler.aModPaths.Count - 1; m >= 0; m--)     // the game puts later mods first; read them last so they win
+            {
+                string file = DataHandler.aModPaths[m] + "tinkertailor/patches.json";
+                try
+                {
+                    if (!System.IO.File.Exists(file)) continue;
+                    LitJson.JsonData root = LitJson.JsonMapper.ToObject(System.IO.File.ReadAllText(file));
+                    LitJson.JsonData list = Has(root, "patches") ? root["patches"] : null;
+                    if (list == null || !list.IsArray) { Plugin.Log.LogWarning(file + ": expected { \"patches\": [ ... ] }"); continue; }
+                    int read = 0;
+                    for (int i = 0; i < list.Count; i++)
+                    {
+                        LitJson.JsonData e = list[i];
+                        if (e == null || !e.IsObject || !Has(e, "image") || !e["image"].IsString) continue;
+                        Hint hint = new Hint { Place = Has(e, "place") && e["place"].IsString ? ((string)e["place"]).Trim().ToLowerInvariant() : "auto" };
+                        if (Has(e, "x")) hint.X = Num(e["x"]);
+                        if (Has(e, "y")) hint.Y = Num(e["y"]);
+                        if (Has(e, "size")) hint.Size = Num(e["size"]);
+                        hints[Name((string)e["image"])] = hint;
+                        read++;
+                    }
+                    Plugin.Log.LogInfo("Patch placement for " + read + " garment picture(s) read from " + file);
+                }
+                catch (Exception ex) { Plugin.Log.LogWarning("Could not read " + file + ": " + ex.Message); }
+            }
+            return hints;
+        }
+
+        private static bool Has(LitJson.JsonData obj, string key) { return obj != null && obj.IsObject && ((System.Collections.IDictionary)obj).Contains(key); }
+
+        private static float Num(LitJson.JsonData v)
+        {
+            if (v == null) return -1f;
+            if (v.IsInt) return (int)v;
+            if (v.IsLong) return (long)v;
+            if (v.IsDouble) return (float)(double)v;
+            return -1f;
+        }
+
+        /// <summary>A picture's name without its folder slashes turned about or its ending.</summary>
+        private static string Name(string image)
+        {
+            string n = (image ?? "").Trim().Replace('\\', '/');
+            return n.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? n.Substring(0, n.Length - 4) : n;
+        }
         // Chest: left, top, right, bottom of the patch's centre on the 968 by 1200 frame, and how much we would rather not.
         private static readonly int[][] Zones = { new[] { 500, 250, 600, 340, 5 }, new[] { 368, 250, 468, 340, 6 } };
         private static readonly int[][] Sizes = { new[] { 60, 0 }, new[] { 52, 2 }, new[] { 44, 4 } };
@@ -1453,9 +1513,20 @@ namespace TinkerTailor
                 Spot spot;
                 if (!Spots.TryGetValue(place, out spot))
                 {
-                    spot = FindChest(px, w, h);
-                    Spot arm = FindArm(px, w, h);
-                    if (arm.Ok && (!spot.Ok || arm.Cost <= spot.Cost)) spot = arm;
+                    Hint hint;
+                    Hints().TryGetValue(Name(under.name), out hint);
+                    float f = w / 968f;
+                    if (hint != null && hint.Place == "none") { Made[key] = null; return; }
+                    if (hint != null && hint.Place == "chest" && hint.X >= 0f && hint.Y >= 0f)
+                        spot = new Spot { Cx = 485f * f, Cy = hint.Y, Ax = 0f, Ay = 1f, R = Chest * f, Th0 = Mathf.Asin(Mathf.Clamp((hint.X - 485f * f) / (Chest * f), -0.85f, 0.85f)), S = hint.Size > 0f ? hint.Size : 52f * f, Ok = true };
+                    else if (hint != null && (hint.Place == "arm-left" || hint.Place == "arm-right"))
+                        spot = FindArm(px, w, h, hint.Place == "arm-left" ? -1 : 1, hint.Y);
+                    if (!spot.Ok)
+                    {
+                        spot = FindChest(px, w, h);
+                        Spot arm = FindArm(px, w, h, 0, -1f);
+                        if (arm.Ok && (!spot.Ok || arm.Cost <= spot.Cost)) spot = arm;
+                    }
                     if (!spot.Ok)
                     {
                         float k = w / 968f;                               // nothing better known: the chest, on the wearer's left
@@ -1485,7 +1556,7 @@ namespace TinkerTailor
         private static List<Pt> Foot(Spot sp, Color32[] cloth, int w, int h)
         {
             float px = sp.Ay, py = -sp.Ax, u0 = sp.R * Mathf.Sin(sp.Th0), X = sp.Cx + px * u0, Y = sp.Cy + py * u0;
-            int half = (int)(sp.S * 0.75f) + 14, ix = Mathf.RoundToInt(X), iy = Mathf.RoundToInt(Y), out_ = sp.Th0 > 0f ? 1 : -1;
+            int half = (int)(sp.S * 0.75f + sp.R * 0.4f) + 2, ix = Mathf.RoundToInt(X), iy = Mathf.RoundToInt(Y), out_ = sp.Th0 > 0f ? 1 : -1;
             bool arm = cloth != null && sp.Ax != 0f;
             Dictionary<int, float> edges = new Dictionary<int, float>();
             List<Pt> pts = new List<Pt>();
@@ -1502,7 +1573,7 @@ namespace TinkerTailor
                         if (!edges.TryGetValue(row, out edge))
                         {
                             edge = sp.R * 0.5f;
-                            while (edge < sp.R + 25f && Solid(cloth, w, h, Mathf.RoundToInt(sp.Cx + sp.Ax * row + px * out_ * (edge + 1f)), Mathf.RoundToInt(sp.Cy + sp.Ay * row + py * out_ * (edge + 1f)))) edge += 1f;
+                            while (edge < sp.R * 1.7f && Solid(cloth, w, h, Mathf.RoundToInt(sp.Cx + sp.Ax * row + px * out_ * (edge + 1f)), Mathf.RoundToInt(sp.Cy + sp.Ay * row + py * out_ * (edge + 1f)))) edge += 1f;
                             edge = Mathf.Max(edge, sp.R * 0.6f);
                             edges[row] = edge;
                         }
@@ -1572,23 +1643,32 @@ namespace TinkerTailor
             return found;
         }
 
-        /// <summary>The best place on either upper arm, if the garment has sleeves there. Only for pictures at the game's own size.</summary>
-        private static Spot FindArm(Color32[] px, int w, int h)
+        /// <summary>
+        /// The best place on an upper arm, if the garment has sleeves there. Worked in the game's 968 by 1200 frame and
+        /// scaled to the picture, so clothing drawn at another size is treated the same. only: -1 or 1 for one arm, 0 for
+        /// either. atY: a row of the picture to use, or below zero to choose.
+        /// </summary>
+        private static Spot FindArm(Color32[] px, int w, int h, int only, float atY)
         {
             Spot none = new Spot();
-            if (px == null || w != 968 || h != 1200) return none;
+            if (px == null) return none;
+            float k = w / 968f;
             double best = double.MaxValue;
             Spot found = none;
+            int from = 268, to = 325;      // the shoulder and upper sleeve only: nobody sews a patch at the elbow
+            if (atY >= 0f) { from = Mathf.Clamp(Mathf.RoundToInt(atY / k), 250, 420); to = from + 1; }
             for (int sign = -1; sign <= 1; sign += 2)
-                for (int cy = 268; cy < 325; cy += 3)      // the shoulder and upper sleeve only: nobody sews a patch at the elbow
+                for (int cy = from; cy < to; cy += 3)
                 {
+                    if (only != 0 && sign != only) continue;
                     float ob = 636f + 0.27f * (cy - 275), ib = 592f + 0.47f * (cy - 350);
-                    if (!Solid(px, w, h, Mathf.RoundToInt(Side(ob - 4f, sign)), cy)) continue;
+                    int row = Mathf.RoundToInt(cy * k);
+                    if (!Solid(px, w, h, Mathf.RoundToInt(Side(ob - 4f, sign) * k), row)) continue;
                     float x = ob;
-                    while (x - ob < 40f && Solid(px, w, h, Mathf.RoundToInt(Side(x + 1f, sign)), cy)) x += 1f;      // a thick sleeve stands out further than the bare arm
+                    while (x - ob < 40f && Solid(px, w, h, Mathf.RoundToInt(Side(x + 1f, sign) * k), row)) x += 1f;      // a thick sleeve stands out further than the bare arm
                     float bulk = x - ob, r = ((ob - ib) / 2f + bulk / 2f) * 0.94f, size = Mathf.Min(64f, 1.6f * r);
                     if (size < 36f) continue;
-                    Spot sp = new Spot { Cx = Side((ob + ib) / 2f + bulk / 2f, sign), Cy = cy, Ax = AxisX * sign, Ay = AxisY, R = r, Th0 = Outward * sign, S = size, Ok = true };
+                    Spot sp = new Spot { Cx = Side((ob + ib) / 2f + bulk / 2f, sign) * k, Cy = cy * k, Ax = AxisX * sign, Ay = AxisY, R = r * k, Th0 = Outward * sign, S = size * k, Ok = true };
                     List<Pt> pts = Foot(sp, px, w, h);
                     double[] sum = new double[3], sq = new double[3];
                     int n = 0;
@@ -1599,7 +1679,7 @@ namespace TinkerTailor
                         sum[0] += c.r; sum[1] += c.g; sum[2] += c.b; sq[0] += c.r * c.r; sq[1] += c.g * c.g; sq[2] += c.b * c.b;
                         n++;
                     }
-                    if (n < 200 || n < 0.85f * pts.Count) continue;                // too much of it would hang off the sleeve
+                    if (n < 200f * k * k || n < 0.85f * pts.Count) continue;      // too much of it would hang off the sleeve
                     double var = 0;
                     for (int i = 0; i < 3; i++) var += sq[i] / n - (sum[i] / n) * (sum[i] / n);
                     sp.Cost = Math.Sqrt(Math.Max(var, 0)) + (sign < 0 ? 0 : 2) + (64f - size) * 0.25f;   // the arm on the left of the picture faces the light
