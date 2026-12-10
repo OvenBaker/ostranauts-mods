@@ -1,34 +1,41 @@
-"""Draws the portable stitcher item art for Tinker & Tailor, the Gott stitcher: 16x16, original art.
+"""Draws the Gott Portable Stitcher item art for Tinker & Tailor: 16x16, original art.
+Built to the proportions and palette of the game's own Gott tools: a six by six body in Gott teal, a three pixel
+haft raked back from it, a battery foot, shaded metal with a light upper edge. A sewing head and needle stand where
+the drill has its chuck, and a thread spool sits on top.
 Usage: python3 stitchers.py outdir"""
 import sys, os
 from PIL import Image
 
 OUT = sys.argv[1]
-ROWS = [  # B body, D dark trim, G grip, M metal, N needle, L battery light, . clear. Two clear pixels left and three above, so it sits off the slot's edge.
-    "................",
-    "................",
-    "................",
-    "...BBBBBBBBB....",
-    "..BBBBBBBBBBBM..",
-    "..BDDBBBBBLBBMM.",
-    "..BBBBBBBBBBBMN.",
-    "...BBBBBBBBB.MN.",
-    ".....GGGB....MN.",
-    ".....GGG.....N..",
-    ".....GGG.....N..",
-    "....GGGG........",
-    "....GGG.........",
-    "...DDDDD........",
-    "...DDDDD........",
+ROWS = [
+    ".........hh.....",
+    ".........nn.....",
+    "........aaaaaa..",
+    ".cppkNNNaagaga..",
+    ".mppeaaafalalamm",
+    ".mmmexxxfaaaaapp",
+    ".bmm....aaaaaamm",
+    ".bjj....paaaaa..",
+    "..l......pmmm...",
+    "..l.......fmm...",
+    "..p........fmm..",
+    "...........fmm..",
+    "............fmm.",
+    "...........aaaaa",
+    "...........fffff",
     "................",
 ]
-BRANDS = {  # body, dark trim
-    "gott": ((226, 172, 40), (122, 92, 24)),
+PAL = {
+    "a": (15, 108, 97), "x": (9, 98, 88), "N": (92, 135, 130),       # Gott teal: body, shade, light
+    "k": (255, 213, 45), "e": (167, 136, 0),                           # yellow collar
+    "h": (231, 203, 156), "n": (196, 180, 165),                        # thread spool
+    "l": (218, 209, 210), "p": (173, 164, 165), "m": (124, 115, 116),  # metal, light to mid
+    "c": (150, 138, 126), "j": (89, 85, 85), "b": (74, 70, 66), "f": (62, 62, 62),
+    "g": (81, 35, 18),
 }
-for name, (body, dark) in BRANDS.items():
-    pal = {"B": body, "D": dark, "G": (120, 124, 130), "M": (168, 172, 178), "N": (230, 232, 236), "L": (120, 240, 150)}
-    im = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
-    for y, row in enumerate(ROWS):
-        for x, ch in enumerate(row):
-            if ch in pal: im.putpixel((x, y), pal[ch] + (255,))
-    im.save(os.path.join(OUT, "stitcher_" + name + ".png"))
+im = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+for y, row in enumerate(ROWS):
+    assert len(row) == 16, (y, len(row))
+    for x, ch in enumerate(row):
+        if ch != ".": im.putpixel((x, y), PAL[ch] + (255,))
+im.save(os.path.join(OUT, "stitcher_gott.png"))

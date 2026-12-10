@@ -1,5 +1,9 @@
 # Tinker & Tailor: changelog
 
+## 0.8.10
+
+- The stitcher and the T-Inker are redrawn to sit beside the game's own tools: the same palette, shading and haft proportions. The stitcher is now Gott teal, like Gott's drill and grinder.
+
 ## 0.8.9
 
 - T-Inker redrawn: the rear grip is now a closed loop in line with the body, like a hacksaw's, and the top handle has more room under it.
