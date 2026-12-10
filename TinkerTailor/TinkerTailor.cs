@@ -17,7 +17,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.8.6";
+        public const string Version = "0.8.7";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -793,7 +793,7 @@ namespace TinkerTailor
   ""strDesc"": ""A hand-held direct-to-surface printer. A sealed internal reservoir of fast-setting solution is mixed with pigment on demand, so every colour and finish comes out of the one unit. Key in the lettering or pick a symbol, hold it to the deck, and it lays the marking down: arrows, labels, warnings or your own ship's emblem. Good for about two hundred tiles. DRM prevents refilling or cartridge replacement."",
   ""strItemDef"": ""ItmTtStencilKit01"", ""strType"": ""Item"", ""strLoot"": null,
   ""aInteractions"": [""DropItem"", ""PickupItem"", ""ACTTtPrint""],
-  ""aStartingConds"": [""IsHandheld=1.0x1.0"", ""IsRigid=1.0x1.0"", ""IsSolid=1.0x1.0"", ""IsPocketable=1.0x1.0"", ""IsClippable=1.0x1.0"",
+  ""aStartingConds"": [""IsHandheld=1.0x1.0"", ""IsRigid=1.0x1.0"", ""IsSolid=1.0x1.0"", ""IsClippable=1.0x1.0"",
     ""StatMass=1.0x1.5"", ""StatBasePrice=1.0x85.0"", ""StatDamageMax=1.0x10"", ""IsCategoryTools=1.0x1""],
   ""mapCondTolerance"": [], ""mapPoints"": [],
   ""mapChargeProfiles"": [""Melee"", ""MeleeAttackDefault""],
@@ -803,11 +803,11 @@ namespace TinkerTailor
 }]";
         private const string ItemJson = @"[{
   ""strName"": ""ItmTtStencilKit01"", ""strImg"": ""ItmTtStencilKit01"", ""strImgNorm"": ""blank"", ""strImgDamaged"": """",
-  ""strDmgColor"": ""DamageTintTransparent"", ""nDmgMode"": 0, ""bLerp"": false, ""bSinew"": true, ""fZScale"": 0.02, ""nCols"": 1,
-  ""aSocketAdds"": [""TILItemAdds""],
-  ""aSocketForbids"": [""Blank"", ""Blank"", ""Blank"", ""Blank"", ""TILItemForbids"", ""Blank"", ""Blank"", ""Blank"", ""Blank""],
-  ""aSocketReqs"": [""Blank"", ""Blank"", ""Blank"", ""Blank"", ""Blank"", ""Blank"", ""Blank"", ""Blank"", ""Blank""]
-}]";
+  ""strDmgColor"": ""DamageTintTransparent"", ""nDmgMode"": 0, ""bLerp"": false, ""bSinew"": true, ""fZScale"": 0.02, ""nCols"": 2,
+  ""aSocketAdds"": [""TILItemAdds"", ""TILItemAdds""],
+  ""aSocketForbids"": [""Blank"", ""Blank"", ""Blank"", ""Blank"", ""Blank"", ""TILItemForbids"", ""TILItemForbids"", ""Blank"", ""Blank"", ""Blank"", ""Blank"", ""Blank""],
+  ""aSocketReqs"": [""Blank"", ""Blank"", ""Blank"", ""Blank"", ""Blank"", ""Blank"", ""Blank"", ""Blank"", ""Blank"", ""Blank"", ""Blank"", ""Blank""]
+}]";      // two tiles wide and one high, set out exactly as the game's angle grinder is
 
         internal const string Use = "ACTTtPrint";
 

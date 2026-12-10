@@ -1,5 +1,9 @@
 # Tinker & Tailor: changelog
 
+## 0.8.7
+
+- The T-Inker is redrawn again and is now two tiles wide, like the angle grinder: a ring grip at one end and a print bar with its screen and three pigment windows, in muted colours. It no longer fits a pocket.
+
 ## 0.8.6
 
 - R turns the marking under the mouse, the way it turns a part you are placing.
