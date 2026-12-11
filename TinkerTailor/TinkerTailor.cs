@@ -17,7 +17,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.11.9";
+        public const string Version = "0.11.10";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -3460,7 +3460,7 @@ namespace TinkerTailor
         private static bool armed;
         private static bool Armed { get { return armed || !Pda; } }
         private static bool pressMine;
-        private static int claimedOn = -1;
+        private static int claimedOn = -1, idle;
 
         /// <summary>
         /// Whether this press of the mouse belongs to the tool, so the game should not also act on it and send the
@@ -3472,7 +3472,8 @@ namespace TinkerTailor
             if (claimedOn == Time.frameCount) return pressMine;
             claimedOn = Time.frameCount;
             bool down = Input.GetMouseButtonDown(0), held = Input.GetMouseButton(0), up = Input.GetMouseButtonUp(0);
-            if (!down && !held && !up) { pressMine = false; return false; }
+            if (!down && !held && !up) { if (++idle > 1) pressMine = false; return pressMine; }      // two quiet frames end a press, not one: a blanked frame is not a release
+            idle = 0;
             if (down)
             {
                 bool letters = !erase && writing;
@@ -3509,7 +3510,9 @@ namespace TinkerTailor
             lastX = x; lastY = y;
             if (letters && !fresh) return;          // a strip goes down once per click, not along a drag
             if (typing) { Quiet(); focus = null; dirty = true; }
-            Input.ResetInputAxes();
+            // No Input.ResetInputAxes here. It used to keep the click from the game, but it also blanked the mouse for a
+            // frame, which made this press look finished; the game then took the rest of it as its own and drew a
+            // selection box from wherever the mouse last went down. The game is kept out by Claims alone now.
             // Ordered from wherever you are looking; the crew print it. With NeedKit off there are no jobs: it is painted at once.
             bool order = Plugin.NeedKit.Value;
             int tiles = !letters && !erase && picked != null && picked.StartsWith("c:", StringComparison.Ordinal) ? deckTiles : 0;
