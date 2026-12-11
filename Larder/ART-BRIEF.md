@@ -44,6 +44,10 @@ Look at the reference files below before drawing. What they have in common:
 
 ## The packaging rule
 
+In the game's own terms the wrappers, sleeves and clear films are "biosolid": a thin, slightly
+milky, edible plastic. `LORE.md` lists what the game says about its food, stalls and brands; use it
+for detail such as what a filling is made of or what a station's food is like.
+
 Everything is closed for carrying: wrapped, sleeved, bagged, boxed, or under a clear lid. Nothing is
 open, nothing is spilling, there are no loose utensils. A clear lid or a window is welcome, because
 it lets the food show; draw it as a faint light film over the food with one or two small glints.
