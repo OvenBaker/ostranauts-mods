@@ -8,7 +8,8 @@
 - Removed the Reach setting: markings are jobs now, so distance from the crew member no longer matters.
 - Fixed: luminous paint did not glow in the dark and reflective paint barely shone, because the bright layer was drawn where the game's lighting blacked it out. It is now drawn with the lights.
 - The shine of luminous and reflective paint is hidden behind whatever is on top of it, crew or cargo, in that thing's exact shape.
-- Reflective paint extends a lamp's range: it shines back in its own colour from up to 10 tiles away, fading with distance, as long as the lamp has a clear line to it.
+- Reflective paint extends a lamp's range. Its shine is worked out from the light actually reaching it, each lamp's strength, radius and fall-off as the game has them, so it is bright where the deck has gone dim and dark where no light reaches.
+- Luminous paint glows wherever the light on it is faint, not only where no lamp can see it.
 - New `[Tuning]` settings for how reflective, matte and luminous paint look. Change them in play with a configuration manager and the markings redraw.
 - PRINT / STOP: deck clicks place orders only after you press PRINT; until then they walk as usual. A stencil keeps printing until STOP; lettering and the emblem go down once.
 - Fixed: since layering, markings and orders could be drawn over the crew and other things standing on the deck. They are back under everything but the floor.
