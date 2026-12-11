@@ -153,7 +153,7 @@ In `BepInEx\config\com.badmojo.ostranauts.tinkertailor.cfg`:
 | `ClothSpeed` | 1 | What a charged stitcher adds to the tool rate on jobs that use cloth. A power drill counts 2. |
 | `GiveStitcher` | off | For testing: set on and a Gott stitcher and battery are handed to your selected crew member, then it switches itself off. |
 
-**F9** opens a paint tuning window with sliders for how each finish looks: how white and how shiny reflective paint is, how dull matte is, how strong the luminous glow is. Markings redraw when you let go of a slider, and the values are kept in the same file under `[Tuning]`.
+The `[Tuning]` section sets how each finish looks: how white and how shiny reflective paint is, how dull matte is, how strong the luminous glow is. With a configuration manager mod installed (F1) they are sliders you can move in play, and the markings redraw when you let go.
 
 ## Saves
 

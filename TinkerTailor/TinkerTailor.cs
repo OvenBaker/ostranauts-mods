@@ -26,7 +26,7 @@ namespace TinkerTailor
         internal static ConfigEntry<int> Uses;
         internal static ConfigEntry<bool> NeedKit, GiveKit, GiveStitcher, PatchMood, PdaApp;
         internal static ConfigEntry<float> ClothSpeed;
-        internal static ConfigEntry<KeyCode> TuneKey;
+        private static bool retouch;
         internal static ConfigEntry<float> ReflectBase, ReflectShine, ReflectWhite, ReflectFalloff, MatteDark, MatteThin, GlowStrength, GlowWash;
         internal static string LogoFolder;
         private static readonly HashSet<string> Reported = new HashSet<string>();
@@ -46,7 +46,6 @@ namespace TinkerTailor
                 "For testing: set this on and a surface printer drops at your selected crew member's feet, once. It switches itself off again.");
             GlowMinutes = Config.Bind("Stencil", "GlowTime", 30f,
                 new ConfigDescription("How long luminous paint goes on glowing after the lights go out, in minutes of game time. It fades the whole way.", new AcceptableValueRange<float>(0.5f, 240f)));
-            TuneKey = Config.Bind("Tuning", "Key", KeyCode.F9, "Opens and closes the paint tuning window: sliders for how each finish looks.");
             ReflectBase = Config.Bind("Tuning", "ReflectBase", 0.3f, new ConfigDescription("Reflective paint: how far the paint itself is pushed toward white.", new AcceptableValueRange<float>(0f, 1f)));
             ReflectShine = Config.Bind("Tuning", "ReflectShine", 0.3f, new ConfigDescription("Reflective paint: how strong the shine is when a lamp can see it.", new AcceptableValueRange<float>(0f, 1f)));
             ReflectWhite = Config.Bind("Tuning", "ReflectWhite", 0.5f, new ConfigDescription("Reflective paint: how white the shine is. 0 = the paint's own colour.", new AcceptableValueRange<float>(0f, 1f)));
@@ -55,6 +54,9 @@ namespace TinkerTailor
             MatteThin = Config.Bind("Tuning", "MatteSolid", 0.9f, new ConfigDescription("Matte paint: how solid it is against normal paint.", new AcceptableValueRange<float>(0.2f, 1f)));
             GlowStrength = Config.Bind("Tuning", "GlowStrength", 0.7f, new ConfigDescription("Luminous paint: how strong the glow is in the dark, fully charged.", new AcceptableValueRange<float>(0f, 1f)));
             GlowWash = Config.Bind("Tuning", "GlowWash", 0.3f, new ConfigDescription("Luminous paint: how much of its colour shows under the lights. 0 = a pale off-white.", new AcceptableValueRange<float>(0f, 1f)));
+            // Changed in play (the configuration manager's sliders, say): the markings are made again once the mouse is let go.
+            foreach (ConfigEntry<float> look in new[] { ReflectBase, ReflectShine, ReflectWhite, ReflectFalloff, MatteDark, MatteThin, GlowStrength, GlowWash, Opacity })
+                look.SettingChanged += (a, b) => retouch = true;
             Lit = Config.Bind("Stencil", "Lit", true,
                 "Markings take the ship's lighting like the floor they are on. Off: they are drawn at full brightness, for use if they do not show up.");
             PatchMood = Config.Bind("Stitcher", "PatchMood", true,
@@ -77,6 +79,7 @@ namespace TinkerTailor
             try
             {
                 if (Key.Value.IsDown()) Tool.Toggle();
+                if (retouch && !Input.GetMouseButton(0)) { retouch = false; Paint.Redo(); }
                 Survey.Run();
                 Kit.Gift();
                 Sew.Gift();
@@ -92,8 +95,6 @@ namespace TinkerTailor
         {
             try { Tool.Draw(); }
             catch (Exception e) { Once("Drawing the stencil tool failed", e); }
-            try { Tune.Draw(); }
-            catch (Exception e) { Once("Drawing the paint tuning window failed", e); }
         }
 
         internal static void Once(string what, Exception e)
@@ -2346,85 +2347,6 @@ namespace TinkerTailor
     }
 
     /// <summary>
-    /// F9: sliders for how each finish looks, for trying values in play. They are ordinary settings, so what you
-    /// settle on is kept in the config file.
-    /// </summary>
-    internal static class Tune
-    {
-        private static bool open, changed, held;
-        private static Rect window = new Rect(0f, 0f, 420f, 0f);
-
-        /// <summary>A press that began on the window is the window's until the button comes up, so dragging a slider does not walk anyone.</summary>
-        internal static bool Claims()
-        {
-            if (!open) { held = false; return false; }
-            if (Input.GetMouseButtonDown(0))
-            {
-                float scale = Mathf.Max(1f, Screen.height / 1080f);
-                held = window.Contains(new Vector2(Input.mousePosition.x / scale, (Screen.height - Input.mousePosition.y) / scale));
-            }
-            else if (!Input.GetMouseButton(0) && !Input.GetMouseButtonUp(0)) held = false;
-            return held;
-        }
-
-        private static bool Slide(string label, ConfigEntry<float> entry, float min, float max)
-        {
-            GUILayout.BeginHorizontal();
-            GUILayout.Label(label, GUILayout.Width(190f));
-            float v = GUILayout.HorizontalSlider(entry.Value, min, max, GUILayout.Width(150f));
-            GUILayout.Label(entry.Value.ToString("0.00"), GUILayout.Width(40f));
-            GUILayout.EndHorizontal();
-            v = Mathf.Round(v * 100f) / 100f;
-            if (Mathf.Approximately(v, entry.Value)) return false;
-            entry.Value = v;
-            return true;
-        }
-
-        private static void Body(int id)
-        {
-            bool c = false;
-            GUILayout.Label("<b>Reflective</b>");
-            c |= Slide("Paint toward white", Plugin.ReflectBase, 0f, 1f);
-            c |= Slide("Shine strength", Plugin.ReflectShine, 0f, 1f);
-            c |= Slide("Shine toward white", Plugin.ReflectWhite, 0f, 1f);
-            c |= Slide("Fade toward lamp's edge", Plugin.ReflectFalloff, 0f, 1f);
-            GUILayout.Label("<b>Matte</b>");
-            c |= Slide("Brightness", Plugin.MatteDark, 0.2f, 1f);
-            c |= Slide("Solidity", Plugin.MatteThin, 0.2f, 1f);
-            GUILayout.Label("<b>Luminous</b>");
-            c |= Slide("Glow strength", Plugin.GlowStrength, 0f, 1f);
-            c |= Slide("Colour under lights", Plugin.GlowWash, 0f, 1f);
-            GUILayout.Label("<b>All paint</b>");
-            c |= Slide("Solidity", Plugin.Opacity, 0.2f, 1f);
-            if (GUILayout.Button("Back to defaults"))
-            {
-                foreach (ConfigEntry<float> e in new[] { Plugin.ReflectBase, Plugin.ReflectShine, Plugin.ReflectWhite, Plugin.ReflectFalloff, Plugin.MatteDark, Plugin.MatteThin, Plugin.GlowStrength, Plugin.GlowWash, Plugin.Opacity })
-                    e.Value = (float)e.DefaultValue;
-                c = true;
-            }
-            GUILayout.Label("Markings are redrawn when you let go of a slider. The shine follows within half a second.");
-            if (c) changed = true;
-            GUI.DragWindow();
-        }
-
-        internal static void Draw()
-        {
-            Event e = Event.current;
-            if (e != null && e.type == EventType.KeyDown && e.keyCode != KeyCode.None && e.keyCode == Plugin.TuneKey.Value) { open = !open; e.Use(); }
-            if (!open) return;
-            float scale = Mathf.Max(1f, Screen.height / 1080f);
-            Matrix4x4 old = GUI.matrix;
-            GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
-            if (window.x == 0f && window.y == 0f) { window.x = 40f; window.y = 160f; }
-            bool rich = GUI.skin.label.richText; GUI.skin.label.richText = true;
-            window = GUILayout.Window(0x57574D, window, Body, "Tinker & Tailor paint tuning  (" + Plugin.TuneKey.Value + " closes)");
-            GUI.skin.label.richText = rich;
-            GUI.matrix = old;
-            if (changed && !Input.GetMouseButton(0)) { changed = false; Paint.Redo(); }
-        }
-    }
-
-    /// <summary>
     /// A click on the deck with a marking ready is an order for a marking, and nothing else. Without this the game
     /// takes the same click as "walk here" and the selected crew member sets off across the ship.
     /// </summary>
@@ -2433,7 +2355,7 @@ namespace TinkerTailor
     {
         private static bool Prefix()
         {
-            try { return !Tune.Claims() && !Tool.Claims(); }
+            try { return !Tool.Claims(); }
             catch (Exception e) { Plugin.Once("Keeping a marking click from the game failed", e); return true; }
         }
     }
