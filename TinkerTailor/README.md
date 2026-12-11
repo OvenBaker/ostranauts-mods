@@ -1,10 +1,10 @@
 # Tinker & Tailor
 
-**Markings for your ship and patches for your crew.** Version 0.11.3, for game version 1.1.0.4.
+**Markings for your ship and patches for your crew.** Version 0.11.4, for game version 1.1.0.4.
 
 Two tools. The T-Inker Surface Printer paints symbols, typed lettering and your own logo onto your deck. The portable stitcher sews your ship's patch onto shirts and coveralls, mends cloth and bags, and speeds up jobs that use cloth.
 
-> **Partly played.** Seen working in play: the Markings app in the PDA, painting (when it was instant), the emblem maker, the printer and stitcher as items, and a sewn patch on the paper doll. Not yet confirmed in play: print jobs and the crew fetching a printer for them, the three-tile emblem, luminous and reflective paint under changing light, the wall check on lettering, the greeting effects, mending, faster cloth work, and the placement file for clothing mods.
+> **Partly played.** Seen working in play: the Markings app in the PDA, painting (when it was instant), the emblem maker, the printer and stitcher as items, and a sewn patch on the paper doll. Not yet confirmed in play: print and cleaning jobs and the crew fetching a printer, layering, undo, the three-tile emblem, luminous and reflective paint under changing light, the wall check on lettering, the greeting effects, mending, faster cloth work, and the placement file for clothing mods.
 
 ## Install
 
@@ -22,18 +22,18 @@ Three ways in: **MARK** in the PDA's install menu (on its own line under HULL, H
 1. Pick a symbol, a finish and a paint colour. **Turn** rotates it a quarter at a time.
 2. Click a floor tile to order it there, or drag to order a run of tiles. A copy under the cursor shows where it will go and which way up.
 3. The order stays on the deck as a faint copy. It is a job on the **Construct** duty: a crew member walks over and prints it, a few seconds a piece.
-4. **Erase**, then click or drag, clears a tile: the orders on it that have not been printed yet if there are any, otherwise everything printed on it.
-5. **Undo**, or Ctrl+Z, takes back the most recent order still waiting: one press of the mouse at a time, so a whole drag or strip of lettering goes together. It covers what you have ordered since opening Markings; close the app and those orders stand.
+4. **Erase**, then click or drag, clears tiles. Orders that have not been printed yet are simply taken back. Printed markings go dim and become a cleaning job: a crew member walks over and cleans the tile off, every layer. Cleaning needs no tool.
+5. **Undo**, or Ctrl+Z, takes back the most recent order or cleaning mark still waiting: one press of the mouse at a time, so a whole drag or strip of lettering goes together. It covers what you have ordered since opening Markings; close the app and those orders stand.
 6. An order is an ordinary job, so it also cancels the ordinary way: the PDA's cancel tool swept over it, or **Cancel Task** on the floor's menu.
 
 Ctrl+G, or leaving the app in the PDA, closes the tool.
 
 - **Floor only.** A marking needs a floor piece under it. It is drawn just above the floor and under everything standing on it, on a layer of its own: it does not occupy the tile or get in the way of anything.
-- **Markings layer.** Print over a marking and the new one goes on top, up to six deep on a tile: lettering over a hazard stripe, a symbol inside a box. Erase takes everything off the tile.
+- **Markings layer.** Print over a marking and the new one goes on top, up to six deep on a tile: lettering over a hazard stripe, a symbol inside a box. Cleaning takes everything off the tile.
 - **It belongs to the floor.** Markings are saved with the ship. Take the floor up and the marking goes with it.
 - **Not on stations.**
 - **From anywhere.** Order markings wherever you are looking on your own ship; nobody has to be standing there.
-- **A printer runs out.** A new one is good for 200 tiles. Cleaning markings off is free. It cannot be refilled: a spent printer is destroyed, like any worn-out tool, and you buy another. Orders it could not finish wait for the next printer.
+- **A printer runs out.** A new one is good for 200 tiles. Cleaning markings off uses none of it. It cannot be refilled: a spent printer is destroyed, like any worn-out tool, and you buy another. Orders it could not finish wait for the next printer.
 
 ### Built-in symbols
 
@@ -142,7 +142,7 @@ In `BepInEx\config\com.badmojo.ostranauts.tinkertailor.cfg`:
 |---|---|---|
 | `Enabled` | on | Draw markings and offer the tool. Off hides them without deleting anything. |
 | `Key` | Ctrl+G | Opens and closes the stencil tool. |
-| `NeedKit` | on | Markings are ordered and printed by a crew member with a printer. Off: they are painted at once, with nothing. |
+| `NeedKit` | on | Markings are ordered and printed by a crew member with a printer, and cleaned off by a crew member. Off: both happen at once, with nothing. |
 | `Uses` | 200 | Markings per kit. 0 = never runs out. |
 | `GiveKit` | off | For testing: set on and one kit is handed to your selected crew member, then it switches itself off. |
 | `Opacity` | 0.9 | How solid the paint is. |

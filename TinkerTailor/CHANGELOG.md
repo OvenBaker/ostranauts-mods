@@ -1,5 +1,9 @@
 # Tinker & Tailor: changelog
 
+## 0.11.4
+
+- **Cleaning is a job too.** Erase on printed markings marks the tile for cleaning: the markings go dim, and a crew member walks over and cleans them off. It needs no tool. Erase on an order that has not been printed still just takes it back. Undo and the game's own cancel work on cleaning marks as they do on orders.
+
 ## 0.11.3
 
 - **Undo.** A button in Markings, and Ctrl+Z, take back the most recent order that has not been printed yet, one press of the mouse at a time, so a whole drag or strip of lettering goes together. It covers what you have ordered since opening Markings.

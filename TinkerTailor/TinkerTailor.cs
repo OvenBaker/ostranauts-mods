@@ -17,7 +17,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.11.3";
+        public const string Version = "0.11.4";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -480,6 +480,8 @@ namespace TinkerTailor
     {
         internal const string MapKey = "TtDecals";
         internal const string PendKey = "TtPending";        // ordered, not yet printed: drawn faint, and a job for the crew
+        internal const string CleanKey = "TtClean";         // tiles whose markings are to be cleaned off: drawn dim, and a job for the crew
+        private const string Dim = "|~";                    // on the end of what is drawn for a marking that is to be cleaned off
         private const float Lift = 0.012f;                  // above the floor (z -0.04), below anything else on the deck
 
         private sealed class Drawn
@@ -538,7 +540,15 @@ namespace TinkerTailor
             CondOwner floor;
             Dictionary<string, string> map;
             if (floorID == null || key == null || DataHandler.mapCOs == null || !DataHandler.mapCOs.TryGetValue(floorID, out floor) || floor == null) return false;
-            if (floor.mapGUIPropMaps == null || !floor.mapGUIPropMaps.TryGetValue(PendKey, out map) || map == null || !map.Remove(key)) return false;
+            if (floor.mapGUIPropMaps == null) return false;
+            if (key.StartsWith("!", StringComparison.Ordinal))
+            {
+                if (!floor.mapGUIPropMaps.TryGetValue(CleanKey, out map) || map == null || !map.Remove(key.Substring(1))) return false;
+                if (map.Count == 0) { floor.mapGUIPropMaps.Remove(CleanKey); Jobs.CancelClean(floor); }
+                Show(floor);
+                return true;
+            }
+            if (!floor.mapGUIPropMaps.TryGetValue(PendKey, out map) || map == null || !map.Remove(key)) return false;
             if (map.Count == 0) { floor.mapGUIPropMaps.Remove(PendKey); Jobs.Cancel(floor); }
             Show(floor);
             return true;
@@ -585,8 +595,11 @@ namespace TinkerTailor
             return had;
         }
 
-        /// <summary>Cleans a tile: everything ordered on it and not yet printed if there is any, otherwise everything printed on it.</summary>
-        internal static bool Erase(Ship ship, int x, int y)
+        /// <summary>
+        /// Clears a tile. Orders on it that have not been printed are simply taken back. Printed markings are marked for
+        /// cleaning: they go dim, and a crew member comes and cleans them off. With "now" they are gone at once.
+        /// </summary>
+        internal static bool Erase(Ship ship, int x, int y, bool now)
         {
             CondOwner floor = FloorAt(ship, x, y);
             if (floor == null || floor.mapGUIPropMaps == null) return false;
@@ -599,10 +612,47 @@ namespace TinkerTailor
                 return true;
             }
             if (!floor.mapGUIPropMaps.TryGetValue(MapKey, out map) || map == null) return false;
+            if (!now)
+            {
+                if (!map.ContainsKey(spot)) return false;
+                Dictionary<string, string> clean;
+                if (!floor.mapGUIPropMaps.TryGetValue(CleanKey, out clean) || clean == null) { clean = new Dictionary<string, string>(); floor.mapGUIPropMaps[CleanKey] = clean; }
+                if (!clean.ContainsKey(spot)) { clean[spot] = "1"; Tool.Ordered(floor.strID, "!" + spot); }
+                Show(floor);
+                Jobs.EnsureClean(floor);
+                return true;
+            }
             bool had = Clear(map, spot);
             if (map.Count == 0) floor.mapGUIPropMaps.Remove(MapKey);
             if (had) Show(floor);
             return had;
+        }
+
+        internal static bool ToClean(CondOwner floor)
+        {
+            Dictionary<string, string> map;
+            return floor != null && floor.mapGUIPropMaps != null && floor.mapGUIPropMaps.TryGetValue(CleanKey, out map) && map != null && map.Count > 0;
+        }
+
+        /// <summary>A crew member has cleaned this floor piece: every tile marked for it is cleared.</summary>
+        internal static void Cleaned(CondOwner floor)
+        {
+            Dictionary<string, string> clean, map;
+            if (floor == null || floor.mapGUIPropMaps == null || !floor.mapGUIPropMaps.TryGetValue(CleanKey, out clean) || clean == null) return;
+            if (floor.mapGUIPropMaps.TryGetValue(MapKey, out map) && map != null)
+            {
+                foreach (string spot in clean.Keys) Clear(map, spot);
+                if (map.Count == 0) floor.mapGUIPropMaps.Remove(MapKey);
+            }
+            floor.mapGUIPropMaps.Remove(CleanKey);
+            Show(floor);
+        }
+
+        /// <summary>Leaves the markings on a floor piece alone after all.</summary>
+        internal static void Spare(CondOwner floor)
+        {
+            if (floor == null || floor.mapGUIPropMaps == null || !floor.mapGUIPropMaps.Remove(CleanKey)) return;
+            Show(floor);
         }
 
         /// <summary>Drops everything ordered on a floor piece and not yet printed.</summary>
@@ -645,21 +695,35 @@ namespace TinkerTailor
             return done;
         }
 
-        /// <summary>Brings what is drawn for this floor piece into line with what is stored on it: what is painted, and what is ordered.</summary>
+        /// <summary>Brings what is drawn for this floor piece into line with what is stored on it: what is painted, what is ordered, and what is to be cleaned off.</summary>
         private static void Show(CondOwner floor)
         {
+            Dictionary<string, string> clean = null;
+            if (floor.mapGUIPropMaps != null) floor.mapGUIPropMaps.TryGetValue(CleanKey, out clean);
             for (int pass = 0; pass < 2; pass++)
             {
                 bool pending = pass == 1;
                 Dictionary<string, string> map = null;
                 if (floor.mapGUIPropMaps != null) floor.mapGUIPropMaps.TryGetValue(pending ? PendKey : MapKey, out map);
                 string prefix = (pending ? "~" : "") + floor.strID + "|";
+                // What should be drawn: each marking as stored, dimmed if its tile is marked for cleaning.
+                Dictionary<string, string> want = new Dictionary<string, string>();
+                if (map != null && Plugin.Enabled.Value)
+                    foreach (KeyValuePair<string, string> e in map)
+                    {
+                        int hash = e.Key.IndexOf('#');
+                        bool dim = !pending && clean != null && clean.ContainsKey(hash < 0 ? e.Key : e.Key.Substring(0, hash));
+                        want[e.Key] = dim ? e.Value + Dim : e.Value;
+                    }
                 Gone.Clear();
                 foreach (KeyValuePair<string, Drawn> d in Shown)
-                    if (d.Key.StartsWith(prefix, StringComparison.Ordinal) && (map == null || !map.ContainsKey(d.Key.Substring(prefix.Length)) || map[d.Key.Substring(prefix.Length)] != d.Value.Value)) Gone.Add(d.Key);
+                {
+                    if (!d.Key.StartsWith(prefix, StringComparison.Ordinal)) continue;
+                    string has;
+                    if (!want.TryGetValue(d.Key.Substring(prefix.Length), out has) || has != d.Value.Value) Gone.Add(d.Key);
+                }
                 foreach (string k in Gone) Drop(k);
-                if (map == null || !Plugin.Enabled.Value) continue;
-                foreach (KeyValuePair<string, string> e in map)
+                foreach (KeyValuePair<string, string> e in want)
                     if (!Shown.ContainsKey(prefix + e.Key)) Make(floor, e.Key, e.Value, pending);
             }
         }
@@ -676,7 +740,8 @@ namespace TinkerTailor
         {
             int layer = 0, hashAt = spot.IndexOf('#');
             if (hashAt >= 0) { int.TryParse(spot.Substring(hashAt + 1), out layer); }
-            string[] at = (hashAt < 0 ? spot : spot.Substring(0, hashAt)).Split(','), v = value.Split('|');
+            bool dim = value.EndsWith(Dim, StringComparison.Ordinal);
+            string[] at = (hashAt < 0 ? spot : spot.Substring(0, hashAt)).Split(','), v = (dim ? value.Substring(0, value.Length - Dim.Length) : value).Split('|');
             int dx, dy, rot = 0, finish = 0, tiles = 0;
             if (at.Length != 2 || !int.TryParse(at[0], out dx) || !int.TryParse(at[1], out dy) || v.Length < 1) return;
             if (v.Length > 1) int.TryParse(v[1], out rot);
@@ -691,6 +756,7 @@ namespace TinkerTailor
                 : finish == Art.Reflective ? Color.Lerp(paint, Color.white, 0.3f)
                 : finish == Art.Luminous ? Color.Lerp(new Color(0.9f, 0.9f, 0.86f), paint, 0.3f) : paint;
             if (pending) { lit = paint; finish = Art.Normal; solid *= 0.45f; }      // an order: a faint copy, and no light of its own
+            if (dim) { finish = Art.Normal; solid *= 0.3f; }                        // to be cleaned off: barely there
             Texture2D tex = Art.Coloured(sym, lit, finish == Art.Matte ? solid * 0.9f : solid);
             Renderer floorRend = floor.GetComponent<Renderer>();
             if (tex == null || floorRend == null) return;
@@ -801,9 +867,10 @@ namespace TinkerTailor
             {
                 if (co == null) continue;
                 if (co.mapGUIPropMaps == null) continue;
-                bool ordered = co.mapGUIPropMaps.ContainsKey(PendKey);
-                if (ordered || co.mapGUIPropMaps.ContainsKey(MapKey)) Show(co);
+                bool ordered = co.mapGUIPropMaps.ContainsKey(PendKey), cleaning = co.mapGUIPropMaps.ContainsKey(CleanKey);
+                if (ordered || cleaning || co.mapGUIPropMaps.ContainsKey(MapKey)) Show(co);
                 if (ordered) Jobs.Ensure(co);
+                if (cleaning) Jobs.EnsureClean(co);
             }
         }
 
@@ -932,6 +999,7 @@ namespace TinkerTailor
 
         internal const string Use = "ACTTtPrint";
         internal const string Job = "ACTTtPrintJob";         // the job: walk to an ordered marking and print it
+        internal const string CleanJob = "ACTTtCleanJob";    // the job: walk to markings that are to go and clean them off
         internal const string Mark = "IsTtPrinter";          // what makes a printer a printer, so the job can ask for one as its tool
         private const string MarkTrigger = "TIsTtPrinter", MarkLoot = "CTTtPrintUse";
         internal static bool Tooled;                         // the job knows to fetch a printer, as an install job fetches its tools
@@ -1008,12 +1076,21 @@ namespace TinkerTailor
                 mine.fDuration = 0.0014f;                      // about five seconds
                 if (Tooled) mine.aLootItms = new[] { "Use," + MarkLoot + ",true" };
                 DataHandler.dictInteractions[Job] = mine;
+                // Cleaning is the same errand with nothing to carry.
+                JsonInteraction clean = mine.Clone();
+                clean.strName = CleanJob;
+                clean.strTitle = "Clean Off Markings";
+                clean.strDesc = "[us] [is] cleaning markings off the deck.";
+                clean.strTooltip = "Cleans off the markings on this piece of deck that are marked to go.";
+                clean.aLootItms = new string[0];
+                DataHandler.dictInteractions[CleanJob] = clean;
                 MethodInfo prepare = AccessTools.Method(typeof(DataHandler), "PrepareInflectedString", new[] { typeof(object), typeof(string) });
                 if (prepare != null)
-                {
-                    prepare.Invoke(null, new object[] { mine, mine.strDesc });
-                    prepare.Invoke(null, new object[] { mine, mine.strTooltip });
-                }
+                    foreach (JsonInteraction ia in new[] { mine, clean })
+                    {
+                        prepare.Invoke(null, new object[] { ia, ia.strDesc });
+                        prepare.Invoke(null, new object[] { ia, ia.strTooltip });
+                    }
             }
             catch (Exception e) { Plugin.Once("Adding the print job failed", e); }
         }
@@ -2032,6 +2109,7 @@ namespace TinkerTailor
             {
                 if (isCancelIa || __instance == null || __instance.strName == null) return;
                 if (__instance.strName == Kit.Job) { Jobs.Done(__instance.objUs, __instance.objThem); return; }
+                if (__instance.strName == Kit.CleanJob) { Paint.Cleaned(__instance.objThem); return; }
                 if (!__instance.strName.StartsWith("SOCGreet", StringComparison.Ordinal)) return;
                 Sew.Greeted(__instance.objUs, __instance.objThem);
             }
@@ -2189,6 +2267,23 @@ namespace TinkerTailor
             catch (Exception e) { Plugin.Once("Ordering a print job failed", e); }
         }
 
+        internal static void EnsureClean(CondOwner floor)
+        {
+            try
+            {
+                if (floor == null || floor.strID == null || CrewSim.objInstance == null || CrewSim.objInstance.workManager == null || !Kit.Ready()) return;
+                Task2 task = new Task2 { strDuty = "Construct", strInteraction = Kit.CleanJob, strTargetCOID = floor.strID, strName = "TtCleanJob" + floor.strID, bManual = false };
+                CrewSim.objInstance.workManager.AddTask(task);      // refused if the job is already there
+            }
+            catch (Exception e) { Plugin.Once("Ordering a cleaning job failed", e); }
+        }
+
+        internal static void CancelClean(CondOwner floor)
+        {
+            try { if (floor != null && CrewSim.objInstance != null && CrewSim.objInstance.workManager != null) CrewSim.objInstance.workManager.RemoveTask("Construct", Kit.CleanJob, floor.strID); }
+            catch (Exception e) { Plugin.Once("Cancelling a cleaning job failed", e); }
+        }
+
         internal static void Cancel(CondOwner floor)
         {
             try { if (floor != null && CrewSim.objInstance != null && CrewSim.objInstance.workManager != null) CrewSim.objInstance.workManager.RemoveTask("Construct", Kit.Job, floor.strID); }
@@ -2226,7 +2321,9 @@ namespace TinkerTailor
             try
             {
                 CondOwner co;
-                if (strCOID != null && DataHandler.mapCOs != null && DataHandler.mapCOs.TryGetValue(strCOID, out co) && co != null && Paint.Pending(co)) Paint.Withdraw(co);
+                if (strCOID == null || DataHandler.mapCOs == null || !DataHandler.mapCOs.TryGetValue(strCOID, out co) || co == null) return;
+                if (Paint.Pending(co)) Paint.Withdraw(co);
+                if (Paint.ToClean(co)) Paint.Spare(co);
             }
             catch (Exception e) { Plugin.Once("Withdrawing cancelled markings failed", e); }
         }
@@ -2631,7 +2728,7 @@ namespace TinkerTailor
             Words(380f, 628f, 214f, 46f, kit, Label, 13f, TMPro.TextAlignmentOptions.Right);
             if (Plugin.NeedKit.Value) Press(604f, 631f, 92f, 40f, "UNDO", false, Undo, 13f);
             string say = !string.IsNullOrEmpty(status) ? status
-                : erase ? "Click or drag across the deck to clean markings off."
+                : erase ? "Click or drag across the deck to mark tiles for cleaning. Orders not yet printed are just taken back."
                 : view == 2 ? "Design the emblem, then save it or paint it on the deck."
                 : writing ? "" : picked == null ? "Pick a stencil, then click or drag across the deck." : "Click or drag across the deck to paint.";
             Words(12f, 682f, W - 24f, 76f, say, !string.IsNullOrEmpty(status) ? Art.FromHex("E8A040") : Value, 14f, TMPro.TextAlignmentOptions.TopLeft);
@@ -2691,7 +2788,7 @@ namespace TinkerTailor
                 History.RemoveAt(History.Count - 1);
                 int back = 0;
                 foreach (KeyValuePair<string, string> o in last) if (Paint.Unplan(o.Key, o.Value)) back++;
-                if (back > 0) { status = "Order taken back."; dirty = true; return; }      // one already printed is skipped: try the one before
+                if (back > 0) { status = "Taken back."; dirty = true; return; }      // one already printed is skipped: try the one before
             }
             status = "Nothing waiting to take back.";
             dirty = true;
@@ -2842,7 +2939,7 @@ namespace TinkerTailor
                     : order ? "Ordered. A crew member on Construct duty will print it." : "";
                 return;
             }
-            bool done = erase ? Paint.Erase(ship, x, y) : order ? Paint.Plan(ship, x, y, picked, rot, Paintwork, finish, tiles) : Paint.Stamp(ship, x, y, picked, rot, Paintwork, finish, tiles);
+            bool done = erase ? Paint.Erase(ship, x, y, !order) : order ? Paint.Plan(ship, x, y, picked, rot, Paintwork, finish, tiles) : Paint.Stamp(ship, x, y, picked, rot, Paintwork, finish, tiles);
             status = !done ? (erase ? "Nothing painted there." : "Markings go on your own deck: no floor there.") : order && !erase ? "Ordered. A crew member on Construct duty will print it." : "";
         }
 
