@@ -8,7 +8,7 @@ A note on settings: when a version changes a standard value, a config file you a
 
 - Fixed: a failing battery stopped dead part-way. Overheating wore it down until the game swapped it for a damaged battery, and its heat, its trapped charge and the failure itself went with the swap, usually just after it began to vent. A battery that is failing with energy still inside now stays a battery until that energy is spent: it leaks, vents and burns out, and the damaged battery is what is left afterwards. Nor does damage from anything else finish it early: a hot, failing battery cannot be wrecked, with a wrench or otherwise, until it has burnt out or been cooled.
 
-- **A repaired battery comes back empty.** The game handed a wrecked battery back holding a full charge when the wreck had none on record, as one found on a derelict does. Now it has to be charged. `RepairedEmpty` under Batteries turns this off.
+- **A wrecked battery keeps its charge.** An electronic fault kills a battery without touching what is in it, and repairing it brings the charge back with it. The game already did this for a battery wrecked in play. One found already wrecked, as on a derelict, came back from repair full; it now holds an unknown part of a charge, usually little and occasionally a lot. `SalvagedCharge` under Batteries turns this off.
 
 ## 0.11.4
 
