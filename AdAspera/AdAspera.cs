@@ -227,7 +227,7 @@ namespace AdAspera
             BatteryCutoutFailureWorn = Num("Batteries", "CutoutFailureWorn", 0.35f, 0f, 1f,
                 "Extra chance of failure on a battery with no condition left. It grows with the cube of the wear: half worn adds an eighth of this.");
             BatterySalvagedCharge = Flag("Batteries", "SalvagedCharge", true,
-                "A wrecked battery keeps its charge through being wrecked and repaired. One found already wrecked, as on a derelict, holds an unknown part of a charge, usually little; the game hands those back full.");
+                "A wrecked battery keeps its charge through being wrecked and repaired. One found already wrecked, as on a derelict, is flat four times in ten, full three times in twenty, and otherwise holds 8% to 80%; the game hands those back full.");
             BatteryRunaway = Flag("Batteries", "Runaway", true,
                 "An overheated battery leaks its charge as heat, then vents its oxygen into the room, then burns. Each stage depends only on the battery's temperature, so cooling it stops it.");
             BatteryLeakRate = Num("Batteries", "LeakRate", 0.2f, 0f, 2f,
@@ -1566,8 +1566,8 @@ namespace AdAspera
     ///
     /// The game does carry the charge across for a battery wrecked in play. A wreck that was made as a wreck, as one
     /// found on a derelict is, has no charge on record, and the game then hands the repaired battery back full. Nobody
-    /// knows what is in a wreck that has sat on a derelict: here it holds some part of a charge, more often little
-    /// than much, settled by the wreck itself so it is the same however often you look.
+    /// knows what is in a wreck that has sat on a derelict: here four in ten are flat, three in twenty are full, and the
+    /// rest hold somewhere from 8% to 80%, settled by the wreck itself so it is the same however often you look.
     /// </summary>
     [HarmonyPatch(typeof(CondOwner), "ModeSwitch", new[] { typeof(CondOwner), typeof(Vector3) })]
     internal static class BatteryRepaired
@@ -1601,8 +1601,9 @@ namespace AdAspera
                 {
                     uint h = 2166136261;
                     foreach (char c in coNew.strID ?? "") h = (h ^ c) * 16777619;
-                    double u = (h % 10007) / 10007.0;
-                    charge = holds * u * u;                       // a third of a charge on average; one in ten holds more than 80%
+                    double u = (h % 10007) / 10007.0, v = ((h / 10007) % 9973) / 9973.0;
+                    // Four in ten are flat, three in twenty are full, and the rest hold somewhere from 8% to 80%.
+                    charge = u < 0.40 ? 0.0 : u < 0.55 ? holds : holds * (0.08 + 0.72 * v);
                 }
                 coNew.SetCondAmount("StatPower", Math.Max(0.0, Math.Min(holds, charge)));
             }
