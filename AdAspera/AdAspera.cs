@@ -1597,6 +1597,10 @@ namespace AdAspera
                 if (coNew.mapGUIPropMaps != null && coNew.mapGUIPropMaps.TryGetValue(Key, out note) && note != null && note.TryGetValue(Charge, out said)
                     && double.TryParse(said, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out charge))
                     coNew.mapGUIPropMaps.Remove(Key);
+                else if (__instance.HasCond("IsInstalled") && __instance.GetCondAmount("StatPower") > 0.0)
+                    // Wrecked in play before the note existed. A wreck in its mounting has no charge of its own, so any
+                    // it shows is what the game carried over from the battery it was: remember that.
+                    charge = __instance.GetCondAmount("StatPower");
                 else
                 {
                     uint h = 2166136261;
