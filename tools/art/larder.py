@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Larder's pictures: a 16x16 deck sprite for each new item, drawn here as character grids,
-and a portrait made from it at eight times the size. Writes Larder/res/<Item>.png and <Item>Port.png."""
+as the game's own food is. Writes Larder/res/<Item>.png. The portraits are larder_portraits.py."""
 import os, sys
 from PIL import Image
 
@@ -80,20 +80,20 @@ kddcccccccccccdk
 """,
 'ItmLdMealBao': """
 ................
-..kkkkkkkkkkkk..
-.kgGGGGGGGGGGgk.
-.kGWWkkkWWkkkGk.
-.kGWkwwwkkwwwkk.
-.kGWkwWwkkwWwkk.
-.kGWkwwwkkwwwkk.
-.kGWWkkkWWkkkGk.
-.kGWWWWkkkWWWGk.
-.kGWWWkwwwkWWGk.
-.kGWWWkwWwkWWGk.
-.kGWWWkwwwkWWGk.
-.kGWWWWkkkWWWGk.
-.kgGGGGGGGGGGgk.
-..kkkkkkkkkkkk..
+..KKKKKKKKKKKK..
+.KsssssssssssSK.
+.KsWgggWWgggWSK.
+.KsgwwwggwwwgSK.
+.KsgwxwggwxwgSK.
+.KsgwwWggwwWgSK.
+.KsWgggWWgggWSK.
+.KsWgggWWgggWSK.
+.KsgwwwggwwwgSK.
+.KsgwxwggwxwgSK.
+.KsgwwWggwwWgSK.
+.KsWgggWWgggWSK.
+.KSSSSSSSSSSSSK.
+..KKKKKKKKKKKK..
 ................
 """,
 'ItmLdMealSuyaWrap': """
@@ -223,6 +223,5 @@ if __name__ == '__main__':
         im = draw(grid)
         im.save(os.path.join(OUT, name + '.png'))
         big = im.resize((128, 128), Image.NEAREST)
-        big.save(os.path.join(OUT, name + 'Port.png'))
         sheet.alpha_composite(big, (10 + (i % 5) * 138, 10 + (i // 5) * 138))
     if len(sys.argv) > 1: sheet.save(sys.argv[1])

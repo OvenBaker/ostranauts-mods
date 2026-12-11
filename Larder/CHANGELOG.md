@@ -2,11 +2,12 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
-## 0.1.1
+## 0.1.2
 
 Test build. Not released.
 
-- Every new item has its own picture on the deck: seven meals, two snacks and the provisions box. The inventory picture is the same drawing enlarged, for now.
+- Bao come four to a clamshell.
+- Every new item has its own pictures, on the deck and in the inventory: seven meals, two snacks and the provisions box.
 - The fridge draws its power from the wall behind it, where 0.1.0 looked under it.
 
 ## 0.1.0
