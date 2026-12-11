@@ -66,7 +66,7 @@ namespace AdAspera
         internal static ConfigEntry<float> BatteryLoss, BatteryFanCooling, BatterySpecificHeat, BatteryDamageTemp, BatteryCookTime;
         internal static ConfigEntry<bool> BatteryRunaway, BatteryCutout, BatterySalvagedCharge;
         internal static ConfigEntry<float> BatteryCutoutTemp, BatteryReconnectTemp, BatteryCutoutFailure, BatteryCutoutFailureWorn, BatteryFanLimit, BatteryFanPassive;
-        internal static ConfigEntry<float> BatteryLeakRate, BatteryVentTemp, BatteryVentTime, BatteryIgniteTemp, BatteryBurnTime;
+        internal static ConfigEntry<float> BatteryLeakRate, BatteryLeakHot, BatteryLeakRunaway, BatteryLeakOdds, BatteryVentTemp, BatteryVentTime, BatteryIgniteTemp, BatteryBurnTime;
 
         internal static ConfigEntry<bool> EquipmentEnabled, AntennasEnabled;
         internal static ConfigEntry<float> EquipmentShare, EquipmentLargest, IdleDraw, AntennaStandby, AntennaMargin, AntennaIndoor, RadiatorArea;
@@ -232,6 +232,12 @@ namespace AdAspera
                 "An overheated battery leaks its charge as heat, then vents its oxygen into the room, then burns. Each stage depends only on the battery's temperature, so cooling it stops it.");
             BatteryLeakRate = Num("Batteries", "LeakRate", 0.2f, 0f, 2f,
                 "Leaking: share of the energy in a battery that turns to heat per hour once it has reached VentTemp. It rises evenly from nothing at DamageTemp. 0 = no leak.");
+            BatteryLeakHot = Num("Batteries", "LeakHot", 3f, 1f, 20f,
+                "Leaking: how many times stronger the leak is when a battery cooks hot. How badly it cooks is settled each time it overheats.");
+            BatteryLeakRunaway = Num("Batteries", "LeakRunaway", 10f, 1f, 50f,
+                "Leaking: how many times stronger the leak is in a runaway.");
+            BatteryLeakOdds = Num("Batteries", "LeakOdds", 1f, 0f, 3f,
+                "Leaking: scales the chance that an overheating battery cooks hot or runs away. At 1 a battery in perfect condition cooks hot 3 times in 10 and runs away 1 in 10; nearly scrap, 4 in 10 each. 0 = always a slow cook.");
             BatteryVentTemp = Num("Batteries", "VentTemp", 413f, 330f, 900f,
                 "Battery temperature, in kelvin, at which its relief valve opens and it vents oxygen and smoke into the room (413 K = 140 C).");
             BatteryVentTime = Num("Batteries", "VentTime", 600f, 30f, 7200f,
@@ -1660,6 +1666,7 @@ namespace AdAspera
             public bool Open;               // the cutout has disconnected the battery
             public bool Stuck;              // the cutout failed this time; it stays failed until the battery has cooled
             public bool Burned;             // it has been on fire since it last had nothing in it
+            public double Severity;         // how badly it is cooking this time: a multiple of the leak, settled when it overheats; 0 = not overheated
         }
 
         internal static readonly ConditionalWeakTable<Powered, State> States = new ConditionalWeakTable<Powered, State>();
@@ -1749,9 +1756,22 @@ namespace AdAspera
             double leakAt = Plugin.BatteryDamageTemp.Value;
             double ventAt = Math.Max(leakAt + 1.0, Plugin.BatteryVentTemp.Value);
             double burnAt = Math.Max(ventAt + 1.0, Plugin.BatteryIgniteTemp.Value);
+            if (!(t > leakAt)) state.Severity = 0.0;        // cooled: next time is a fresh throw
             if (runaway && t > leakAt)
             {
                 state.Stage = t >= burnAt ? Stage.Burning : t >= ventAt ? Stage.Venting : Stage.Leaking;
+                // How badly it cooks is settled once, as it overheats, and nothing says which it was: it shows in how
+                // fast the temperature climbs. Most cook slowly, and a battery cut off from its load cools again. Some
+                // cook hot and need cooling. A few run away. A worn battery is likelier to do the worse things.
+                if (!(state.Severity > 0.0))
+                {
+                    double worn = 1.0 - Math.Max(0.0, Math.Min(1.0, co.GetDamageState()));
+                    double odds = Math.Max(0.0, Plugin.BatteryLeakOdds.Value);
+                    double away = Math.Min(1.0, (0.10 + 0.30 * worn * worn) * odds);
+                    double slow = Math.Max(0.0, 1.0 - Math.Min(1.0, (0.40 + 0.40 * worn) * odds));
+                    double roll = UnityEngine.Random.value;
+                    state.Severity = roll < away ? Math.Max(1.0, Plugin.BatteryLeakRunaway.Value) : roll < 1.0 - slow ? Math.Max(1.0, Plugin.BatteryLeakHot.Value) : 1.0;
+                }
 
                 // Venting: the oxygen goes overboard, into the room if there is one. The charge it
                 // would have delivered goes with it, as oxygen and not as heat.
@@ -1777,7 +1797,7 @@ namespace AdAspera
                 {
                     double perSecond = state.Stage == Stage.Burning
                         ? 3.0 / Math.Max(1.0, Plugin.BatteryBurnTime.Value)
-                        : Plugin.BatteryLeakRate.Value / 3600.0 * Math.Min(1.0, (t - leakAt) / (ventAt - leakAt));
+                        : Plugin.BatteryLeakRate.Value * state.Severity / 3600.0 * Math.Min(1.0, (t - leakAt) / (ventAt - leakAt));
                     double released = inside * (1.0 - Math.Exp(-perSecond * dt));
                     double fromStranded = Math.Min(state.Stranded, released);
                     state.Stranded -= fromStranded;
