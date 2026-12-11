@@ -64,7 +64,7 @@ namespace AdAspera
         internal static ConfigEntry<float> CoolerCapacity, CoolerEfficiency, RadiatorTemp, RadiatorAbsorb;
         internal static ConfigEntry<bool> BatteriesEnabled;
         internal static ConfigEntry<float> BatteryLoss, BatteryFanCooling, BatterySpecificHeat, BatteryDamageTemp, BatteryCookTime;
-        internal static ConfigEntry<bool> BatteryRunaway, BatteryCutout;
+        internal static ConfigEntry<bool> BatteryRunaway, BatteryCutout, BatteryRepairedEmpty;
         internal static ConfigEntry<float> BatteryCutoutTemp, BatteryReconnectTemp, BatteryCutoutFailure, BatteryCutoutFailureWorn, BatteryFanLimit, BatteryFanPassive;
         internal static ConfigEntry<float> BatteryLeakRate, BatteryVentTemp, BatteryVentTime, BatteryIgniteTemp, BatteryBurnTime;
 
@@ -226,6 +226,8 @@ namespace AdAspera
                 "Chance that the cutout fails to open on a battery in perfect condition, each time it overheats, 0 to 1.");
             BatteryCutoutFailureWorn = Num("Batteries", "CutoutFailureWorn", 0.35f, 0f, 1f,
                 "Extra chance of failure on a battery with no condition left. It grows with the cube of the wear: half worn adds an eighth of this.");
+            BatteryRepairedEmpty = Flag("Batteries", "RepairedEmpty", true,
+                "A wrecked battery that is repaired comes back empty. The game hands it back holding whatever its definition starts with, which for a wreck found on a derelict is a full charge.");
             BatteryRunaway = Flag("Batteries", "Runaway", true,
                 "An overheated battery leaks its charge as heat, then vents its oxygen into the room, then burns. Each stage depends only on the battery's temperature, so cooling it stops it.");
             BatteryLeakRate = Num("Batteries", "LeakRate", 0.2f, 0f, 2f,
@@ -1557,6 +1559,27 @@ namespace AdAspera
         }
     }
 
+
+    /// <summary>
+    /// A repair turns the wreck of a battery into a new battery. The game carries a charge across only if the wreck has
+    /// one on record; a wreck found on a derelict has none, so the new battery keeps what its definition starts with: full.
+    /// Whatever was in a wrecked battery is gone. It comes back empty and has to be charged.
+    /// </summary>
+    [HarmonyPatch(typeof(CondOwner), "ModeSwitch", new[] { typeof(CondOwner), typeof(Vector3) })]
+    internal static class BatteryRepaired
+    {
+        private static void Postfix(CondOwner __instance, CondOwner coNew)
+        {
+            try
+            {
+                if (!Plugin.BatteryRepairedEmpty.Value || __instance == null || coNew == null) return;
+                if (!__instance.HasCond("IsDamaged") || !__instance.HasCond("IsPowerStorage")) return;                 // not the wreck of a battery
+                if (coNew.HasCond("IsDamaged") || !coNew.HasCond("IsPowerStorage") || !(coNew.GetCondAmount("StatPowerMax") > 0.0)) return;
+                if (coNew.GetCondAmount("StatPower") > 0.0) coNew.SetCondAmount("StatPower", 0.0);
+            }
+            catch (Exception e) { Report.Once("Emptying a repaired battery failed", e); }
+        }
+    }
 
     /// <summary>A failing battery is not stopped by wrecking it. See BatteryThermal.HoldTogether.</summary>
     [HarmonyPatch(typeof(Destructable), "DamageCheck")]
