@@ -8,9 +8,9 @@ Three BepInEx mods for [Ostranauts](https://store.steampowered.com/app/1022980/O
 | [Quartermaster](Quartermaster/) | 0.3.4 | Tell a container what to hold; crew on Haul duty keep it stocked from loose items. Order parts for your builds cut out of a docked wreck. See a container's contents by pointing at it. |
 | [Mess Him Up](MessHimUp/) | 0.1.0, untested | One command hands a fight to your crew member, who attacks on their own until the target is down. Not on the Workshop yet. |
 | [Waterboy](Waterboy/) | 0.3.0, untested | Buy water for sinks, flasks and bottles at the station resupply kiosk. Not on the Workshop yet. |
-| [Tinker & Tailor](TinkerTailor/) | 0.11.15, partly tested | Paint symbols, typed lettering and your own logo onto your deck. Sew your ship's patch onto uniforms and mend bags with a portable stitcher. Not on the Workshop yet. |
+| [Tinker & Tailor](TinkerTailor/) | 0.11.15, partly tested | Paint symbols, typed lettering and your own logo onto your deck. Sew your ship's patch onto uniforms and mend bags with a portable stitcher. |
 | [Fender](Fender/) | 0.4.0, partly tested | Ship collisions done properly: tested on hull outlines, not circles; damage where the hulls met, by closing speed; grace for ships undocking from you; results held to the ships' masses. Not on the Workshop yet. |
-| [Ad Aspera Per Ostra](AdAspera/) | 0.10.0 | Realistic gas, heat and sunlight: room-to-room air flow, compression heating, hull heat loss, sunlight with shadows and eclipses, heaters and coolers that obey physics, equipment that warms its room, antennas that use only the power they need, and batteries that can overheat. |
+| [Ad Aspera Per Ostra](AdAspera/) | 0.11.5 | Realistic gas, heat and sunlight: room-to-room air flow, compression heating, hull heat loss, sunlight with shadows and eclipses, heaters and coolers that obey physics, equipment that warms its room, antennas that use only the power they need, and batteries that can overheat. |
 
 All are code only: no new items, safe to add to or remove from an existing save.
 
@@ -37,7 +37,7 @@ The game will change. Some of what these mods do will clash with new mechanisms 
 
 You need **BepInEx 5** (x64) installed in the Ostranauts game folder. Then either:
 
-- **Steam Workshop:** subscribe to [Ad Aspera Per Ostra](https://steamcommunity.com/sharedfiles/filedetails/?id=3851671729), [Signals](https://steamcommunity.com/sharedfiles/filedetails/?id=3851670668) or [Quartermaster](https://steamcommunity.com/sharedfiles/filedetails/?id=3852954080), and to the [BepInEx Mod Loader](https://steamcommunity.com/sharedfiles/filedetails/?id=3741030124) Workshop item, which copies each subscribed mod's DLL into BepInEx.
+- **Steam Workshop:** subscribe to [Ad Aspera Per Ostra](https://steamcommunity.com/sharedfiles/filedetails/?id=3851671729), [Signals](https://steamcommunity.com/sharedfiles/filedetails/?id=3851670668) [Quartermaster](https://steamcommunity.com/sharedfiles/filedetails/?id=3852954080) or [Tinker & Tailor](https://steamcommunity.com/sharedfiles/filedetails/?id=3854356404), and to the [BepInEx Mod Loader](https://steamcommunity.com/sharedfiles/filedetails/?id=3741030124) Workshop item, which copies each subscribed mod's DLL into BepInEx.
 - **By hand:** put the mod's DLL in `Ostranauts\BepInEx\plugins`.
 
 ## Building

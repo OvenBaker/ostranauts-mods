@@ -8,7 +8,7 @@ Two tools. The T-Inker Surface Printer paints symbols, typed lettering and your 
 
 ## Install
 
-- **Steam Workshop:** subscribe to Tinker & Tailor and to the [BepInEx Mod Loader](https://steamcommunity.com/sharedfiles/filedetails/?id=3741030124) Workshop item, which copies the mod's DLL into BepInEx.
+- **Steam Workshop:** subscribe to [Tinker & Tailor](https://steamcommunity.com/sharedfiles/filedetails/?id=3854356404) and to the [BepInEx Mod Loader](https://steamcommunity.com/sharedfiles/filedetails/?id=3741030124) Workshop item, which copies the mod's DLL into BepInEx.
 - **Manual:** copy `TinkerTailor.dll` into `BepInEx\plugins`. Needs BepInEx 5.
 
 It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Tinker & Tailor" followed by the version and "loaded".
