@@ -1195,8 +1195,8 @@ namespace TinkerTailor
                     Vector2 from = new Vector2(lp.x, lp.y);
                     float far = (from - x.At).magnitude;
                     if (far >= reach) continue;
-                    float fade = 1f - far / reach;
-                    float falls = strength * fade * fade * fade;
+                    float left = 1f - far / reach;
+                    float falls = strength * left * left * left;
                     if (falls < 0.002f) continue;                                       // too faint to be worth a line-of-sight test
                     if (Sees(v, from, x.At)) light += falls;
                 }
