@@ -9,7 +9,8 @@
 - Fixed: luminous paint did not glow in the dark and reflective paint barely shone, because the bright layer was drawn where the game's lighting blacked it out. It is now drawn with the lights.
 - The shine of luminous and reflective paint is hidden behind whatever is on top of it, crew or cargo, in that thing's exact shape.
 - Reflective paint extends a lamp's range. Its shine is worked out from the light actually reaching it, each lamp's strength, radius and fall-off as the game has them, so it is bright where the deck has gone dim and dark where no light reaches.
-- Luminous paint never switches off: light drowns its glow out by degrees, so it fades as a lamp comes near. Both it and reflective paint follow moving lamps smoothly.
+- Luminous paint never switches off: light drowns its glow out by degrees, so it fades as a lamp comes near.
+- Lamps your crew carry are followed every frame, so reflective and luminous paint answer a suit lamp smoothly as you walk.
 - New `[Tuning]` settings for how reflective, matte and luminous paint look. Change them in play with a configuration manager and the markings redraw.
 - PRINT / STOP: deck clicks place orders only after you press PRINT; until then they walk as usual. A stencil keeps printing until STOP; lettering and the emblem go down once.
 - Fixed: since layering, markings and orders could be drawn over the crew and other things standing on the deck. They are back under everything but the floor.

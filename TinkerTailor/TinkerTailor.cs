@@ -501,7 +501,7 @@ namespace TinkerTailor
         private sealed class Drawn
         {
             public GameObject Go; public Renderer Rend, FloorRend, Over; public CondOwner Floor; public string Value;
-            public float Target, Alpha; public double SeenAt = -1.0;
+            public float Target, Alpha, Fixed; public double SeenAt = -1.0;
             public bool Want; public MeshFilter Sheet; public Mesh Own; public Color32[] Tint; public int Nx, Ny;
             public int Finish; public float Charge; public Color Shine; public Vector2 At;
         }
@@ -509,7 +509,6 @@ namespace TinkerTailor
         private static readonly List<Segment> Edges = new List<Segment>();
         private static Shader bright;
         private static float shone = -10f;
-        private static double shoneAt = -1.0;
         private static readonly Dictionary<string, Drawn> Shown = new Dictionary<string, Drawn>();
         private static readonly List<string> Gone = new List<string>();
         private static readonly List<CondOwner> Here = new List<CondOwner>();
@@ -1212,21 +1211,60 @@ namespace TinkerTailor
         /// answers the light. Luminous paint soaks it up, then gives it back in the dark, fading
         /// over GlowMinutes of game time.
         /// </summary>
+        private static readonly List<Visibility> Carried = new List<Visibility>();
+        private static double shineAt = -1.0;
+
+        /// <summary>
+        /// How much of one lamp's light falls on a point, worked out as the game lights the deck: the lamp's colour and
+        /// strength (the colour's alpha), fading with distance to nothing at the lamp's radius, given a clear line to it.
+        /// The fade is the game's own setting for every lamp, a power of 3; its exact curve is in a shader that cannot be
+        /// read from here, so (1 - distance / radius) cubed is the assumption.
+        /// </summary>
+        private static float Falls(Visibility v, Vector2 at)
+        {
+            if (v == null || v.GO == null || !v.GO.activeInHierarchy) return 0f;
+            Color lc = v.LightColor;
+            float strength = (0.3f * lc.r + 0.59f * lc.g + 0.11f * lc.b) * lc.a;
+            if (strength < 0.01f) return 0f;                                    // lit, but black
+            float reach = Mathf.Max(1.5f, v.Radius);
+            Vector3 lp = v.transform.position;
+            Vector2 from = new Vector2(lp.x, lp.y);
+            float far = (from - at).magnitude;
+            if (far >= reach) return 0f;
+            float left = 1f - far / reach;
+            float falls = strength * left * left * left;
+            if (falls < 0.002f) return 0f;                                      // too faint to be worth a line-of-sight test
+            return Sees(v, from, at) ? falls : 0f;
+        }
+
+        /// <summary>
+        /// Every frame: how brightly each luminous or reflective marking shines.
+        ///
+        /// Lamps come in two kinds. Fixed ones (wall lamps, equipment lights, the sun) do not move, so the light they put on
+        /// a marking is worked out now and then, a sixth of the markings each frame. Lamps a person carries (head, arm and
+        /// hand lamps, a tool's sparks) move every frame and there are only a few, so theirs is worked out every frame.
+        /// The marking's brightness then eases toward the answer, so nothing steps.
+        /// </summary>
         private static void Shine()
         {
-            // Twice a second: which lights there are, and what is standing on the markings.
+            // Twice a second: which lights there are and who carries them, and what is standing on the markings.
             if (Time.unscaledTime - shone >= 0.5f)
             {
                 shone = Time.unscaledTime;
-                Lamps.Clear();
+                Lamps.Clear(); Carried.Clear();
                 if (CrewSim.aLights != null)
-                    foreach (Visibility light in CrewSim.aLights) if (light != null) Lamps.Add(light);
+                    foreach (Visibility light in CrewSim.aLights)
+                    {
+                        if (light == null) continue;
+                        bool carried = (light.tfParent != null && light.tfParent.GetComponentInParent<Crew>() != null) || light.GetComponentInParent<Crew>() != null;
+                        (carried ? Carried : Lamps).Add(light);
+                    }
                 try { Survey(); }
                 catch (Exception e) { Plugin.Once("Finding what stands on the markings failed", e); }
             }
-            // The light on each marking is worked out about ten times a second, a sixth of the markings each frame, and its
-            // brightness eases toward the answer every frame, so a lamp carried past brightens it smoothly and not in steps.
             double now = StarSystem.fEpoch;
+            float dt = shineAt < 0.0 ? 0f : Mathf.Clamp((float)(now - shineAt), 0f, 3600f);
+            shineAt = now;
             float fadeOut = Mathf.Max(30f, Plugin.GlowMinutes.Value * 60f) / 3f;      // about 5% left at the end
             float ease = 1f - Mathf.Exp(-Time.unscaledDeltaTime / 0.12f);
             int turn = Time.frameCount % 6, n = 0;
@@ -1235,42 +1273,24 @@ namespace TinkerTailor
                 if (x.Over == null || x.Go == null) continue;
                 if (n++ % 6 == turn || x.SeenAt < 0.0)
                 {
-                    float dt = x.SeenAt < 0.0 ? 0f : Mathf.Clamp((float)(now - x.SeenAt), 0f, 3600f);
                     x.SeenAt = now;
-                    // How much light falls on the marking, worked out as the game lights the deck: each lamp's colour and strength
-                    // (the colour's alpha), fading with distance to nothing at the lamp's radius, given a clear line to the lamp.
-                    // The fade is the game's own setting for every lamp, a power of 3; its exact curve is in a shader that cannot
-                    // be read from here, so (1 - distance / radius) cubed is the assumption.
-                    float light = 0f;
-                    for (int i = 0; i < Lamps.Count && light < 1f; i++)
-                    {
-                        Visibility v = Lamps[i];
-                        if (v == null || v.GO == null || !v.GO.activeInHierarchy) continue;
-                        Color lc = v.LightColor;
-                        float strength = (0.3f * lc.r + 0.59f * lc.g + 0.11f * lc.b) * lc.a;
-                        if (strength < 0.01f) continue;                                     // lit, but black
-                        float reach = Mathf.Max(1.5f, v.Radius);
-                        Vector3 lp = v.transform.position;
-                        Vector2 from = new Vector2(lp.x, lp.y);
-                        float far = (from - x.At).magnitude;
-                        if (far >= reach) continue;
-                        float left = 1f - far / reach;
-                        float falls = strength * left * left * left;
-                        if (falls < 0.002f) continue;                                       // too faint to be worth a line-of-sight test
-                        if (Sees(v, from, x.At)) light += falls;
-                    }
-                    if (x.Finish == Art.Reflective)
-                        // Reflective paint throws back much more of what reaches it than the deck does: it is bright where the deck has gone dim.
-                        x.Target = Plugin.ReflectShine.Value * Mathf.Clamp01(light * Plugin.ReflectGain.Value);
-                    else
-                    {
-                        // Luminous paint is charged by any real light and fades in the dark. It never stops glowing; light
-                        // drowns the glow out, a little at first and wholly by the time the deck is properly lit.
-                        if (light > 0.03f) x.Charge = 1f;
-                        else if (x.Charge < 0f) x.Charge = 0f;
-                        else x.Charge *= Mathf.Exp(-dt / fadeOut);
-                        x.Target = x.Charge * Plugin.GlowStrength.Value * (1f - Mathf.Clamp01(light / Plugin.LitAbove.Value));
-                    }
+                    float still = 0f;
+                    for (int i = 0; i < Lamps.Count && still < 1f; i++) still += Falls(Lamps[i], x.At);
+                    x.Fixed = still;
+                }
+                float light = x.Fixed;
+                for (int i = 0; i < Carried.Count && light < 1f; i++) light += Falls(Carried[i], x.At);
+                if (x.Finish == Art.Reflective)
+                    // Reflective paint throws back much more of what reaches it than the deck does: it is bright where the deck has gone dim.
+                    x.Target = Plugin.ReflectShine.Value * Mathf.Clamp01(light * Plugin.ReflectGain.Value);
+                else
+                {
+                    // Luminous paint is charged by any real light and fades in the dark. It never stops glowing; light
+                    // drowns the glow out, a little at first and wholly by the time the deck is properly lit.
+                    if (light > 0.03f) x.Charge = 1f;
+                    else if (x.Charge < 0f) x.Charge = 0f;
+                    else x.Charge *= Mathf.Exp(-dt / fadeOut);
+                    x.Target = x.Charge * Plugin.GlowStrength.Value * (1f - Mathf.Clamp01(light / Plugin.LitAbove.Value));
                 }
                 x.Alpha = Mathf.Abs(x.Target - x.Alpha) < 0.004f ? x.Target : Mathf.Lerp(x.Alpha, x.Target, ease);
                 bool show = x.Alpha > 0.01f && x.Rend.enabled;
