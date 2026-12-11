@@ -6,6 +6,7 @@
 - The emblem picked with Paint on Deck no longer shows as the picked stencil when you go back to the Stencil view.
 - Fixed: clicking the deck to order a marking no longer also sends the selected crew member walking there.
 - Removed the Reach setting: markings are jobs now, so distance from the crew member no longer matters.
+- F9 opens a paint tuning window: sliders for how reflective, matte and luminous paint look, kept in the config file.
 - PRINT / STOP: deck clicks place orders only after you press PRINT; until then they walk as usual. A stencil keeps printing until STOP; lettering and the emblem go down once.
 - Fixed: since layering, markings and orders could be drawn over the crew and other things standing on the deck. They are back under everything but the floor.
 
