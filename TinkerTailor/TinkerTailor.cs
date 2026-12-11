@@ -46,7 +46,7 @@ namespace TinkerTailor
                 "For testing: set this on and a surface printer drops at your selected crew member's feet, once. It switches itself off again.");
             GlowMinutes = Config.Bind("Stencil", "GlowTime", 30f,
                 new ConfigDescription("How long luminous paint goes on glowing after the lights go out, in minutes of game time. It fades the whole way.", new AcceptableValueRange<float>(0.5f, 240f)));
-            ReflectBase = Config.Bind("Tuning", "ReflectBase", 0.3f, new ConfigDescription("Reflective paint: how far the paint itself is pushed toward white.", new AcceptableValueRange<float>(0f, 1f)));
+            ReflectBase = Config.Bind("Tuning", "ReflectBase", 0.1f, new ConfigDescription("Reflective paint: how far the paint itself is pushed toward white.", new AcceptableValueRange<float>(0f, 1f)));
             ReflectShine = Config.Bind("Tuning", "ReflectShine", 0.8f, new ConfigDescription("Reflective paint: how strong the shine is when a lamp can see it.", new AcceptableValueRange<float>(0f, 1f)));
             ReflectWhite = Config.Bind("Tuning", "ReflectWhite", 0f, new ConfigDescription("Reflective paint: how white the shine is. 0 = the paint's own colour.", new AcceptableValueRange<float>(0f, 1f)));
             ReflectGain = Config.Bind("Tuning", "ReflectGain", 3f, new ConfigDescription("Reflective paint: how many times more of the light reaching it is thrown back than the deck throws back. Higher shines further from a lamp.", new AcceptableValueRange<float>(1f, 40f)));
