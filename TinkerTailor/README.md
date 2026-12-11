@@ -33,7 +33,7 @@ Ctrl+G, or leaving the app in the PDA, closes the tool.
 - **It belongs to the floor.** Markings are saved with the ship. Take the floor up and the marking goes with it.
 - **Not on stations.**
 - **From anywhere.** Order markings wherever you are looking on your own ship; nobody has to be standing there.
-- **A printer runs out.** A new one is good for 200 tiles. Cleaning markings off uses none of it. It cannot be refilled: a spent printer is destroyed, like any worn-out tool, and you buy another. Orders it could not finish wait for the next printer.
+- **A printer runs out.** A new one is good for 200 tiles, and its description says how many are left. Cleaning markings off uses none of it. It cannot be refilled: an empty printer turns into trash, and you buy another. Orders it could not finish wait for the next printer.
 
 ### Built-in symbols
 

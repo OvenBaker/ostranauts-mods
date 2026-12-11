@@ -1043,12 +1043,12 @@ namespace TinkerTailor
         {
             if (!Tooled || ship == null) return;
             foreach (CondOwner co in ship.GetCOs(null, true, true, true))
-                if (co != null && co.strCODef == Name && !co.HasCond(Mark)) co.AddCondAmount(Mark, 1.0);
+                if (co != null && co.strCODef == Name) { if (!co.HasCond(Mark)) co.AddCondAmount(Mark, 1.0); Left(co); }
             foreach (CondOwner person in ship.GetPeople(true))
             {
                 if (person == null) continue;
                 foreach (CondOwner co in person.GetCOs(true, null))
-                    if (co != null && co.strCODef == Name && !co.HasCond(Mark)) co.AddCondAmount(Mark, 1.0);
+                    if (co != null && co.strCODef == Name) { if (!co.HasCond(Mark)) co.AddCondAmount(Mark, 1.0); Left(co); }
             }
         }
 
@@ -1193,24 +1193,66 @@ namespace TinkerTailor
         {
             if (crew == null) return null;
             foreach (CondOwner co in crew.GetCOs(true, null))
-                if (co != null && co.strCODef == Name) return co;
+                if (co != null && co.strCODef == Name) { Left(co); return co; }
             return null;
         }
 
+        private const string Store = "TtKit";
+
+        /// <summary>
+        /// How many tiles of solution a printer has left. It is kept as a count on the printer itself and written into
+        /// its description, so the tooltip says "tiles left". The printer's condition is left alone: using it up is not
+        /// wear. A printer from before this was counted is worked out once from the wear it was given then, which is undone.
+        /// </summary>
         internal static int Left(CondOwner kit)
         {
             int uses = Plugin.Uses.Value;
             if (kit == null || uses <= 0) return 0;
-            return Mathf.Max(0, Mathf.CeilToInt((float)((Life - kit.GetCondAmount("StatDamage")) / (Life / uses))));
+            if (kit.mapGUIPropMaps == null) kit.mapGUIPropMaps = new Dictionary<string, Dictionary<string, string>>();
+            Dictionary<string, string> map;
+            int left;
+            string has;
+            if (kit.mapGUIPropMaps.TryGetValue(Store, out map) && map != null && map.TryGetValue("left", out has) && int.TryParse(has, out left)) return Mathf.Max(0, left);
+            double worn = kit.GetCondAmount("StatDamage");
+            left = Mathf.Clamp(Mathf.CeilToInt((float)((Life - worn) / (Life / uses))), 0, uses);
+            if (worn > 0.0 && left > 0) kit.AddCondAmount("StatDamage", -worn);
+            Keep(kit, left);
+            return left;
         }
 
-        /// <summary>Uses up one marking's worth. True if that finished the kit.</summary>
+        private static void Keep(CondOwner kit, int left)
+        {
+            if (kit.mapGUIPropMaps == null) kit.mapGUIPropMaps = new Dictionary<string, Dictionary<string, string>>();
+            kit.mapGUIPropMaps[Store] = new Dictionary<string, string> { { "left", left.ToString() } };
+            JsonCondOwner def;
+            string about = DataHandler.dictCOs != null && DataHandler.dictCOs.TryGetValue(Name, out def) && def != null ? def.strDesc : kit.strDesc;
+            kit.strDesc = about + "\n\nSolution left: " + left + " of " + Plugin.Uses.Value + " tiles.";
+        }
+
+        /// <summary>Uses up one tile's worth. True if that was the last of it; the caller then bins the printer.</summary>
         internal static bool Spend(CondOwner kit)
         {
             int uses = Plugin.Uses.Value;
             if (kit == null || uses <= 0) return false;
-            kit.AddCondAmount("StatDamage", Life / uses);
-            return kit.GetCondAmount("StatDamage") >= Life - 1e-6;
+            int left = Left(kit) - 1;
+            Keep(kit, Mathf.Max(0, left));
+            return left <= 0;
+        }
+
+        /// <summary>An empty printer is rubbish: it cannot be refilled. It is swapped for a piece of the game's own trash, in the hands of whoever was using it.</summary>
+        internal static void Bin(CondOwner holder, CondOwner kit)
+        {
+            if (kit == null) return;
+            try
+            {
+                kit.RemoveFromCurrentHome();
+                kit.Destroy();
+                CondOwner trash = DataHandler.GetCondOwner("ItmScrapTrash");
+                if (trash == null || holder == null) return;
+                CondOwner over = holder.AddCO(trash, false, true, false);
+                if (over != null) holder.DropCO(over, false);
+            }
+            catch (Exception e) { Plugin.Once("Binning a spent printer failed", e); }
         }
 
         /// <summary>True if the tile is within a short walk of the crew member: a flood over tiles that can be crossed.</summary>
@@ -2305,7 +2347,11 @@ namespace TinkerTailor
             }
             bool spent;
             int done = Paint.Finish(floor, Plugin.NeedKit.Value ? kit : null, out spent);
-            if (spent) Tool.Tell("That was the last of the solution. " + us.strName + "'s printer is spent.");
+            if (spent)
+            {
+                Kit.Bin(us, kit);
+                Tool.Tell("That was the last of the solution. " + us.strName + "'s printer is empty: it is trash now.");
+            }
             if (Paint.Pending(floor)) { Wait[floor.strID] = Time.unscaledTime + 5f; }      // the rest waits for another printer
         }
     }
