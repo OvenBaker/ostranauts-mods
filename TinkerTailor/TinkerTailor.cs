@@ -2357,6 +2357,20 @@ namespace TinkerTailor
     }
 
     /// <summary>
+    /// A click on the deck with a marking ready is an order for a marking, and nothing else. Without this the game
+    /// takes the same click as "walk here" and the selected crew member sets off across the ship.
+    /// </summary>
+    [HarmonyPatch(typeof(CrewSim), "MouseHandler", new Type[0])]
+    internal static class DeckClick
+    {
+        private static bool Prefix()
+        {
+            try { return !Tool.Claims(); }
+            catch (Exception e) { Plugin.Once("Keeping a marking click from the game failed", e); return true; }
+        }
+    }
+
+    /// <summary>
     /// Cancelling the job the game's way cancels the order: the PDA's cancel tool swept over the deck, or Cancel Task
     /// on the floor's own menu. Both take every job off the thing they are pointed at, and the ordered markings go with them.
     /// </summary>
@@ -2935,6 +2949,29 @@ namespace TinkerTailor
             x = Mathf.RoundToInt(hit.x); y = Mathf.RoundToInt(hit.y);
             ship = crew.ship;
             return true;
+        }
+
+        private static bool pressMine;
+        private static int claimedOn = -1;
+
+        /// <summary>
+        /// Whether this press of the mouse belongs to the tool, so the game should not also act on it and send the
+        /// selected crew member walking to the tile. Decided when the button goes down and held until it comes up, so
+        /// the game never sees half a click.
+        /// </summary>
+        internal static bool Claims()
+        {
+            if (claimedOn == Time.frameCount) return pressMine;
+            claimedOn = Time.frameCount;
+            bool down = Input.GetMouseButtonDown(0), held = Input.GetMouseButton(0), up = Input.GetMouseButtonUp(0);
+            if (!down && !held && !up) { pressMine = false; return false; }
+            if (down)
+            {
+                bool letters = !erase && writing;
+                pressMine = open && Plugin.Enabled.Value && CrewSim.objInstance != null && !(Pda ? OverPda() : overWindow)
+                    && (erase || picked != null || (letters && Art.Strip(text, per).Count > 0));
+            }
+            return pressMine;
         }
 
         /// <summary>Clicks on the ship while the tool is open.</summary>
