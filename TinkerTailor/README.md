@@ -56,7 +56,7 @@ Type it: key in what the marking should say, pick a size, and click the deck whe
 
 ### Paint
 
-**Colour.** Seven ready-mixed (white, yellow, orange, red, blue, green, black), or mix your own with the three sliders.
+**Colour.** Seven ready-mixed: white, yellow, orange, red, blue, green and black. Luminous paint comes in two of its own, a green and a yellow-green.
 
 **Finish.** Four kinds of paint:
 
