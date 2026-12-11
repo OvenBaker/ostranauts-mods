@@ -1,6 +1,6 @@
 # Ad Aspera Per Ostra
 
-**Realistic gas, heat and sunlight for Ostranauts.** Version 0.10.0, for game version 1.1.0.4.
+**Realistic gas, heat and sunlight for Ostranauts.** Version 0.11.5, for game version 1.1.0.4.
 
 "Per aspera ad astra" turned round: to hardship, through Ostra. Your ship's air, tanks, hull and batteries follow physics, and keeping them alive takes more care.
 
@@ -17,7 +17,7 @@ You need BepInEx 5 (x64) in the Ostranauts game folder.
 - **Steam Workshop:** subscribe to [this mod](https://steamcommunity.com/sharedfiles/filedetails/?id=3851671729) and to [BepInEx Mod Loader](https://steamcommunity.com/sharedfiles/filedetails/?id=3741030124), which copies the mod's DLL into BepInEx when the game starts.
 - **By hand:** put `AdAspera.dll` in `Ostranauts\BepInEx\plugins`.
 
-It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Ad Aspera Per Ostra 0.10.0 loaded" and F8 opens the tuning window in game.
+It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Ad Aspera Per Ostra 0.11.5 loaded" and F8 opens the tuning window in game.
 
 To remove it, delete the DLL. See [Saves and compatibility](#saves-and-compatibility).
 
@@ -117,7 +117,7 @@ In the stock game a cooler draws a flat 274 W, its output shrinks as the room ge
 
 - **The cold plate is a fixed size.** It takes up to 3,000 W out of a room, whatever the room's size. Less in thin air.
 - **The heat has to go somewhere.** What it takes out, plus the electricity it uses, leaves by the hot side.
-- **Hot side facing outside:** it is a radiator, three times the size of the stock one, and it runs as hot as it must to shed the load. Sunlight on it has to be shed too, so in sun it runs hotter.
+- **Hot side facing outside:** it is a radiator, three times the size of the stock one, and it runs as hot as it must to shed the load. Sunlight on it has to be shed too, so in sun it runs hotter. In flight, only a radiator facing the sun with nothing between it and the sun takes any; a wall built to shade it works. Docked at a station on the ground the radiator is taken to be on the upper hull, so every cooler takes a little sun by day whichever side it is on, and walls built on the deck plan do not shade it. The amount is small far from the sun: about 60 W a radiator at Jupiter, against the 3,000 W the cooler moves.
 - **Power follows the temperature difference.** The hotter the hot side has to run above the cold plate, the more electricity each watt of cooling costs. While working it never draws less than the standard 274 W.
 - **There is a limit.** The radiator cannot run hotter than 177 °C. If that is not enough, the cooler moves less heat.
 - **Hot side in another room:** the heat and the electricity go into that room. The difference is small, so this is cheap.
@@ -170,6 +170,15 @@ Installed ship batteries (the three hull-mounted sizes) have a temperature.
 - 5% of every kWh charged or discharged becomes heat in the battery.
 - The battery's fans pass that heat to the room's air. Fans need air: the thinner the air, the less they shed, and in vacuum they do nothing. The case also radiates a little.
 - Damage starts at 90 °C. A battery held 30 °C over that is destroyed in five minutes, faster if hotter.
+- **Cutout at 75 °C.** A hot battery disconnects itself, neither charging nor supplying power, until it has cooled to 60 °C. This is what normally saves it, at the price of your power.
+- **The cutout is not perfect.** One chance of failure each time the battery overheats, by condition: 0.1% when perfect, 0.4% at 80%, 4.5% at 50%, 15% at 25%, 26% at 10%. Keep batteries in good repair. A failed cutout is not announced. The sign is a battery above 75 °C that is still in use.
+- **Fans fail at 100 °C,** leaving 15% of their cooling.
+- **Too hot, it fails in stages,** each set only by its temperature:
+  - **Leaking, from 90 °C:** its charge turns to heat inside it, up to 20% of what it holds per hour by the time it reaches 140 °C. For a full standard battery that is about 16 kW, far more than the 2 to 3 kW that still air and the bare case can carry away once the fans have failed.
+  - **Venting, from 140 °C:** it dumps its oxygen (6.3 mol per kWh stored, about 500 mol for a full standard battery) and some smoke into the room, nearly all of it within ten minutes. The charge goes with the oxygen, not into heat.
+  - **Burning, from 180 °C:** everything left in it becomes heat within about ten minutes, and it lights the room if there is air. It needs no air itself.
+- **Trapped charge.** Damage shrinks what a battery can hold. The charge that no longer fits stays inside and comes out as heat when the battery is hot, so a damaged battery that was full is more dangerous than one that was flat.
+- **Cooling is the only cure.** Drop the battery below a stage's temperature and that stage stops. Nothing in the game puts a burning battery out directly; cold gas in the room, carried by the fans, does it indirectly.
 - Recharging at a station does not heat a battery.
 - Tool and suit batteries are not affected.
 
@@ -228,9 +237,9 @@ A suit's cooling goes off when the suit is switched off or its battery runs flat
 
 Select an item to open the game's info panel, the one that already lists a tank's gas temperature. It gains rows for what this mod tracks, and pointing at a row explains it:
 
-- **Battery:** temperature.
+- **Battery:** temperature, and state (normal, leaking, venting, burning, or how much charge is trapped in a damaged one).
 - **Canister, bottle or tank:** the game's own gas temperature row, which now changes.
-- **Cooler:** cooling, power drawn, radiator temperature (marked "in sun" or "limit" when they apply) and duty.
+- **Cooler:** cooling, power drawn, radiator temperature (with how many watts the sun is adding, or "limit", when they apply) and duty.
 - **Heater:** heating, or idle, and duty.
 - **Antenna:** role (primary, backup or off) and average power.
 - **Duty** is the share of roughly the last ten minutes the unit spent working. It starts at zero after loading a save.
@@ -242,6 +251,7 @@ Select an item to open the game's info panel, the one that already lists a tank'
   - Eclipsed: a ring round the sun, and the name of the planet or moon in the way.
   - Landed: a ground line under the sun, with the ray drawn at the sun's height above the horizon, because the light then falls on the upper hull and not the walls. At night the ring shows.
 - **Reflected sunlight (experimental, off by default):** switch on `Enabled` under Bounce. Where a sunbeam enters through a gap in a hull and lands on a wall, the lit spot softly lights the compartment round it, tinted by the surface it landed on. It uses the game's own lamps, a capped number of them. Light passes windows and open doors, as for the game's own lamps. Not when landed.
+- **PDA heat view (Vizor):** walls and floors are coloured by the temperature of the structure, not the room's air, so you can see a hull that is colder than the air inside it, or a compartment whose walls are still hot after the air has cooled. A wall between two rooms shows the mean of the two. Equipment and loose things still show air. The view is brought up to date every two seconds while it is showing. Stations and compartments open to space are left as the game draws them.
 - **Tuning window (F8):** shows the air and structure temperature of the room the selected crew member is in, the sun's state, equipment heat, the antenna's draw and distance to traffic control, whether that crew member is in sun or shade, and every battery, heater and cooler on the ship.
 
 ## Tuning window
@@ -400,7 +410,7 @@ For anyone tuning or reporting a problem: tick `Debug.Log` in the tuning window 
 - **Code only.** No new items, conditions or data files.
 - **Adding to a save:** safe. Tanks and rooms start from the temperatures the save already has.
 - **Removing:** safe. Nothing the mod stores is needed by the game. Tanks keep whatever temperature and pressure they had, so check for any that are over their rating before removing it, because the stock game has no burst margin. Antennas lose their control panel; one left switched off stays off until it loses and regains power.
-- **Not kept in the save:** battery temperatures. After loading, a battery starts at room temperature. Structure temperatures are kept.
+- **Saves:** structure temperatures are kept. A battery's temperature is now read back from the item after loading (untested). Charge trapped in a damaged battery is not kept.
 - **Other mods:** it changes the game's gas exchange between rooms, the pressure-damage check for vessels, station refills, heaters, coolers, what every powered device is charged, crew body temperature, the item info panel and the sun light, and it adds a control panel to antennas. A mod that changes the same things may conflict.
 - **Game updates:** written against game version 1.1.0.4. See [what to check when the game updates](docs/GAME-UPDATES.md).
 

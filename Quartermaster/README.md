@@ -2,7 +2,7 @@
 
 A BepInEx mod for Ostranauts. Tell a container what to hold, and your crew keep it stocked.
 
-Version 0.2.6, for game version 1.1.0.4.
+Version 0.3.4, for game version 1.1.0.4.
 
 > **Early version.** Keep Stocked and restocking have been played. Salvage Parts, the contents list and Put Away by crew you have not selected are new and have had little play. Reports welcome.
 
@@ -42,6 +42,43 @@ Quartermaster clears that mark on everything inside containers standing on your 
 - Items that already have a job on them, including a Haul job you painted.
 - Items inside any container, and anything carried or installed.
 
+## Find aboard
+
+Press **Ctrl+F** for a search box. Type two or more letters of a name and it lists what is aboard: how many, and where each lot is.
+
+- **Where** is the container it is in (by the name you gave it, if you renamed it), who is carrying it, or "loose on the deck".
+- **Several words narrow it.** Each word has to appear somewhere in the item's name or its location, so `steel rack` finds steel that is in a rack.
+- **Click a line** and the camera goes there, with a marker over the spot for a few seconds.
+- **Click again to see the next.** A line that covers the same thing in several places (loose items scattered about the deck) says how many places; each click steps to the next, and the marker says which one you are on.
+- **Docked ships too** widens the search to whatever you are docked with; those lines carry the ship's registration.
+- Installed equipment, people and build orders are left out. This is for things you can pick up.
+
+Ctrl+F or the X in its corner closes it. Clicking a line moves the view there, puts brackets round the thing and makes it pulse for a few seconds. While the cursor is in the box your typing does not trigger the game's own keys. The key is `Key` under Search.
+
+## Nearest job first
+
+The game gives a crew member the first job on a duty's list that they can do, and the list is in the order the jobs were made. With work spread over a ship, they walk from one end to the other between single jobs.
+
+With Quartermaster, each duty's jobs are offered in walking order from where the crew member stands: through doors, round walls, across to a docked ship. Three things are unchanged:
+
+- **Duty priorities** still decide which kind of work comes first.
+- **Jobs you give someone by name** still come before everything else.
+- **Jobs they cannot walk to** (outside the hull, say) come after everything they can.
+
+## Fuller haul trips
+
+The game's own hauling to stockpile zones adds more items to a trip only from the same room as the first item and within eight tiles of it. Quartermaster keeps going: after the game has picked its batch, the nearest other haul jobs are added, within a search distance walked from the first item (through doors and round walls, in any room), for as long as the hauler can carry them and the zone has space for them. Hands, pockets and a dolly all count, by the game's own test of what a crew member can take.
+
+**The search scales with the carry.** How far he looks is 40% of the walk from the first item to its destination: a 100-tile carry is worth a thorough gather within 40 tiles, while a 12-tile carry searches 5 and is quicker done as more trips. Restocking trips to kept-stocked containers work the same way.
+
+Large parts such as hull plates still fill a pair of hands quickly. A dolly is what makes the difference there. Turn this off with `FullLoads` under Trips.
+
+Turn it off with `NearestFirst` under Jobs.
+
+## Alongside other job mods
+
+Some other mods also change how crew pick or batch their work: Smart Orders and Smarter Hauling are two. Two mods reordering the same job list fight, so when Quartermaster finds one it leaves **nearest job first** and **fuller haul trips** to that mod and says so in the BepInEx log. Keep Stocked, Put Away, Salvage Parts, Contents and Find Aboard carry on. It recognises those two mods by name, and any other by the game routines it has patched. `GiveWay` under Compatibility overrides it: `Auto` (the default), `Always`, or `Never`.
+
 ## Settings
 
 `BepInEx\config\com.badmojo.ostranauts.quartermaster.cfg`
@@ -53,7 +90,9 @@ Quartermaster clears that mark on everything inside containers standing on your 
 | `Interval` | 5 | Seconds between looks for loose items. |
 | `MostJobs` | 12 | The most restocking jobs waiting at once. |
 | `Load` | 8 | The most items or stacks collected in one trip. 1 = one trip per item. |
-| `Reach` | 15 | How far from the first item, in tiles, a crew member looks for more to collect. |
+| `GatherShare` | 0.4 | How far round the first item to look for more, as a share of the walk from that item to where it is going. |
+| `GatherLeast` | 3 | The search never shrinks below this many tiles. |
+| `GatherMost` | 60 | The search never grows beyond this many tiles. |
 
 ## Known limits
 

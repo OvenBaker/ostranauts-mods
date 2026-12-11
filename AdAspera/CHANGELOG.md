@@ -4,6 +4,31 @@ What changed for players in each version, newest first. For game version 1.1.0.4
 
 A note on settings: when a version changes a standard value, a config file you already have keeps your old value. Press "std" beside the setting in the tuning window (F8) to pick up the new one.
 
+## 0.11.5
+
+**Batteries can fail**
+
+- **Thermal cutout.** At 75 °C a battery disconnects itself: it gives no power and takes no charge until it has cooled to 60 °C. Expect the lights to go out before anything catches fire. The cutout can fail: 1 time in 1,000 for a battery in perfect condition, about 1 in 25 at half condition, 1 in 3 for one that is nearly scrap. Nothing announces a failed cutout.
+- **Failure in stages**, set by temperature alone, so cooling a battery stops it:
+  - **Leaking, from 90 °C.** Its charge turns to heat inside it.
+  - **Venting, from 140 °C.** It dumps its charge as oxygen and smoke into the room.
+  - **Burning, from 180 °C.** Everything left comes out as heat over about ten minutes, and it lights the room if there is air. It carries its own oxygen, so vacuum does not put it out, and nor does an extinguisher.
+- **Batteries cook slow or hot.** Each time one overheats past 90 °C, how badly it leaks is settled for that occasion, and you only see it in how fast the temperature climbs. Most cook slowly, and a battery cut off from its load cools again. Some cook hot and need cooling. A few run away. A worn battery is likelier to do the worse things.
+- **Fans fail at 100 °C.** Past that only 15% of their cooling remains. Cooling a battery with cold gas has to start early to work.
+- **Charge has to go somewhere.** Damage shrinks what a battery can hold, and the charge that no longer fits is trapped inside, to come out as heat or be vented. A flat battery is a safe battery.
+- **A failing battery runs its course.** While it is hot and has energy inside, it cannot be wrecked, by overheating or by a wrench. The damaged battery is what is left when it has burnt out.
+- **A wrecked battery keeps its charge** through being wrecked and repaired. One found already wrecked, as on a derelict, came back from repair full; now four in ten are flat, three in twenty are full, and the rest hold somewhere from 8% to 80%.
+- The battery's info panel has a State row.
+
+**Readouts**
+
+- A cooler's readout says how many watts the sun is adding to its radiator, where it used to say only "in sun".
+- The PDA's heat view shows structure temperature on walls and floors, where it used to show only the room's air.
+
+**Settings**, all in the F8 window. Under Batteries: `Runaway`, `LeakRate`, `LeakHot`, `LeakRunaway`, `LeakOdds`, `VentTemp`, `VentTime`, `IgniteTemp`, `BurnTime`, `Cutout`, `CutoutTemp`, `ReconnectTemp`, `CutoutFailure`, `CutoutFailureWorn`, `FanLimit`, `FanPassive`, `SalvagedCharge`. Under Walls: `HeatView`.
+
+For other mods: a battery's temperature is the item's `StatSolidTemp`. Set it and the battery takes the new value.
+
 ## 0.10.0
 
 - **New hull starts cold.** A compartment you build comes in at the temperature bare hull settles to in sunlight at your distance from the sun (278 K at Earth's distance, about 205 K at 1.85 AU), not at room temperature. Bolt on a big one and the ship has to warm it through. Tanks and equipment outside the hull now radiate to that same temperature in place of a fixed 280 K.

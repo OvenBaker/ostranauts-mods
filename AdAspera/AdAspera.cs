@@ -48,12 +48,12 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.10.0";
+        public const string Version = "0.11.5";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
         internal static ConfigEntry<float> DoorFlow, DoorMixing, Gamma, Convection, Emissivity, HullTemp, BurstMargin;
-        internal static ConfigEntry<bool> WallsEnabled, DecksRadiate;
+        internal static ConfigEntry<bool> WallsEnabled, DecksRadiate, HeatView;
         internal static ConfigEntry<float> HullEmittance, InteriorWallU, StructureHeat;
         internal static ConfigEntry<bool> SunEnabled, SunLight;
         internal static ConfigEntry<float> SolarRatio;
@@ -64,6 +64,9 @@ namespace AdAspera
         internal static ConfigEntry<float> CoolerCapacity, CoolerEfficiency, RadiatorTemp, RadiatorAbsorb;
         internal static ConfigEntry<bool> BatteriesEnabled;
         internal static ConfigEntry<float> BatteryLoss, BatteryFanCooling, BatterySpecificHeat, BatteryDamageTemp, BatteryCookTime;
+        internal static ConfigEntry<bool> BatteryRunaway, BatteryCutout, BatterySalvagedCharge;
+        internal static ConfigEntry<float> BatteryCutoutTemp, BatteryReconnectTemp, BatteryCutoutFailure, BatteryCutoutFailureWorn, BatteryFanLimit, BatteryFanPassive;
+        internal static ConfigEntry<float> BatteryLeakRate, BatteryLeakHot, BatteryLeakRunaway, BatteryLeakOdds, BatteryVentTemp, BatteryVentTime, BatteryIgniteTemp, BatteryBurnTime;
 
         internal static ConfigEntry<bool> EquipmentEnabled, AntennasEnabled;
         internal static ConfigEntry<float> EquipmentShare, EquipmentLargest, IdleDraw, AntennaStandby, AntennaMargin, AntennaIndoor, RadiatorArea;
@@ -121,6 +124,8 @@ namespace AdAspera
                 "Heat conducted through a wall shared by two rooms, in watts per square metre per kelvin. Higher = neighbouring rooms even out faster.");
             StructureHeat = Num("Walls", "StructureHeat", 10f, 0.5f, 100f,
                 "Heat capacity of a room's structure, in kilojoules per kelvin per floor tile. An arbitrary figure, to be tuned for play. Higher = temperatures change more slowly and heaters feel more sluggish; lower = rooms respond faster but a hot tank swings them further. The air itself is about 0.2.");
+            HeatView = Flag("Walls", "HeatView", true,
+                "The PDA's heat view colours walls and floors by the temperature of the structure, where the game colours them by the room's air, and it is brought up to date every two seconds while it is showing. Equipment and loose things still show air.");
             DecksRadiate = Flag("Walls", "DecksRadiate", true,
                 "Count the deck and overhead of every room as outer hull. Off = only outer side walls lose heat.");
             SunEnabled = Flag("Sun", "Enabled", true,
@@ -207,6 +212,40 @@ namespace AdAspera
                 "Battery temperature, in kelvin, above which it takes damage (363 K = 90 C).");
             BatteryCookTime = Num("Batteries", "CookTime", 300f, 0f, 3600f,
                 "Seconds for a battery held 30 K above DamageTemp to be destroyed. Damage is faster the hotter it gets. 0 = overheating does no damage.");
+            BatteryFanLimit = Num("Batteries", "FanLimit", 373f, 300f, 1000f,
+                "Battery temperature, in kelvin, above which its fans have failed (373 K = 100 C).");
+            BatteryFanPassive = Num("Batteries", "FanPassive", 0.15f, 0f, 1f,
+                "Share of FanCooling that still reaches the room's air once the fans have failed, 0 to 1.");
+            BatteryCutout = Flag("Batteries", "Cutout", true,
+                "A battery that gets too hot disconnects itself: it neither charges nor supplies power until it has cooled. The cutout can fail, more often on a battery in poor condition.");
+            BatteryCutoutTemp = Num("Batteries", "CutoutTemp", 348f, 300f, 600f,
+                "Battery temperature, in kelvin, at which it disconnects (348 K = 75 C).");
+            BatteryReconnectTemp = Num("Batteries", "ReconnectTemp", 333f, 280f, 600f,
+                "Battery temperature, in kelvin, below which a disconnected battery reconnects (333 K = 60 C).");
+            BatteryCutoutFailure = Num("Batteries", "CutoutFailure", 0.001f, 0f, 1f,
+                "Chance that the cutout fails to open on a battery in perfect condition, each time it overheats, 0 to 1.");
+            BatteryCutoutFailureWorn = Num("Batteries", "CutoutFailureWorn", 0.35f, 0f, 1f,
+                "Extra chance of failure on a battery with no condition left. It grows with the cube of the wear: half worn adds an eighth of this.");
+            BatterySalvagedCharge = Flag("Batteries", "SalvagedCharge", true,
+                "A wrecked battery keeps its charge through being wrecked and repaired. One found already wrecked, as on a derelict, is flat four times in ten, full three times in twenty, and otherwise holds 8% to 80%; the game hands those back full.");
+            BatteryRunaway = Flag("Batteries", "Runaway", true,
+                "An overheated battery leaks its charge as heat, then vents its oxygen into the room, then burns. Each stage depends only on the battery's temperature, so cooling it stops it.");
+            BatteryLeakRate = Num("Batteries", "LeakRate", 0.2f, 0f, 2f,
+                "Leaking: share of the energy in a battery that turns to heat per hour once it has reached VentTemp. It rises evenly from nothing at DamageTemp. 0 = no leak.");
+            BatteryLeakHot = Num("Batteries", "LeakHot", 3f, 1f, 20f,
+                "Leaking: how many times stronger the leak is when a battery cooks hot. How badly it cooks is settled each time it overheats.");
+            BatteryLeakRunaway = Num("Batteries", "LeakRunaway", 10f, 1f, 50f,
+                "Leaking: how many times stronger the leak is in a runaway.");
+            BatteryLeakOdds = Num("Batteries", "LeakOdds", 1f, 0f, 3f,
+                "Leaking: scales the chance that an overheating battery cooks hot or runs away. At 1 a battery in perfect condition cooks hot 3 times in 10 and runs away 1 in 10; nearly scrap, 4 in 10 each. 0 = always a slow cook.");
+            BatteryVentTemp = Num("Batteries", "VentTemp", 413f, 330f, 900f,
+                "Battery temperature, in kelvin, at which its relief valve opens and it vents oxygen and smoke into the room (413 K = 140 C).");
+            BatteryVentTime = Num("Batteries", "VentTime", 600f, 30f, 7200f,
+                "Seconds for a venting battery to lose nearly all of its oxygen, and with it its charge.");
+            BatteryIgniteTemp = Num("Batteries", "IgniteTemp", 453f, 350f, 1200f,
+                "Battery temperature, in kelvin, at which it catches fire (453 K = 180 C, where lithium melts).");
+            BatteryBurnTime = Num("Batteries", "BurnTime", 600f, 30f, 7200f,
+                "Seconds for a burning battery to turn nearly all of the energy left in it into heat.");
             GameObject host = new GameObject("AdAsperaTuner");
             host.hideFlags = HideFlags.HideAndDontSave;
             DontDestroyOnLoad(host);
@@ -385,6 +424,91 @@ namespace AdAspera
             }
         }
     }
+
+    /// <summary>
+    /// The PDA's heat view, made to show the structure. The game colours every item by the
+    /// hottest of its own temperatures and its room's air, so walls and floors only ever showed
+    /// air. Here a wall shows the structure temperature of the rooms it bounds (the mean, where it
+    /// stands between two), and a floor that of its room. Rooms the mod does not keep a structure
+    /// temperature for (stations, compartments open to space) are left as the game draws them.
+    /// The game also only redraws the view when something is built or broken, so while the heat
+    /// view is up it is redrawn every two seconds.
+    /// </summary>
+    [HarmonyPatch(typeof(Item), "VisualizeOverlays")]
+    internal static class HeatViewPatch
+    {
+        private static float refreshed = -10f;
+
+        private static bool Showing()
+        {
+            GUIPDA pda = GUIPDA.instance;
+            return pda != null && pda.pdaVisualisers != null && pda.pdaVisualisers.OverlayVariable == "_Heat";
+        }
+
+        private static bool Kept(Room room, out double temp)
+        {
+            temp = 0.0;
+            if (room == null || room.Void || room.CO == null) return false;
+            temp = room.CO.GetCondAmount(RoomThermal.StructureStat);
+            return temp > 1.0;
+        }
+
+        /// <summary>The structure temperature this wall or floor should show, if the mod keeps one for it.</summary>
+        private static bool Structure(CondOwner co, out double temp)
+        {
+            temp = 0.0;
+            Ship ship = co.ship;
+            if (ship == null || co.tf == null || co.strCODef == null) return false;
+            bool wall = co.HasCond("IsWall"), floor = !wall && co.strCODef.StartsWith("ItmFloor", StringComparison.Ordinal);
+            if (!wall && !floor) return false;
+            Tile tile = ship.GetTileAtWorldCoords1(co.tf.position.x, co.tf.position.y, true);
+            if (tile == null) return false;
+            double t;
+            if (floor) return Kept(tile.room, out temp);
+            if (tile.aAdjRooms == null || ship.aRooms == null) return false;
+            double sum = 0.0;
+            int n = 0;
+            foreach (string id in tile.aAdjRooms)
+                foreach (Room room in ship.aRooms)
+                    if (room != null && room.CO != null && room.CO.strID == id) { if (Kept(room, out t)) { sum += t; n++; } break; }
+            if (n == 0) return false;
+            temp = sum / n;
+            return true;
+        }
+
+        private static void Postfix(Item __instance, ref float ____fOverlayAmount, ref float ____fShaderOverlayLastFrame, MaterialPropertyBlock ____mpb, float ____fOverlayMode)
+        {
+            try
+            {
+                if (!Plugin.WallsEnabled.Value || !Plugin.HeatView.Value || ____fOverlayMode == 0f || ____mpb == null || !Showing()) return;
+                CondOwner co = __instance.CO;
+                double temp;
+                if (co == null || __instance.rend == null || !Structure(co, out temp)) return;
+                float amount = GUIPDA.instance.pdaVisualisers.InverseLerp((float)temp);
+                if (Mathf.Abs(amount - ____fOverlayAmount) < 0.001f) return;
+                ____fOverlayAmount = amount;
+                ____fShaderOverlayLastFrame = amount;
+                __instance.rend.GetPropertyBlock(____mpb);
+                ____mpb.SetFloat("_OverlayAmount", amount);
+                __instance.rend.SetPropertyBlock(____mpb);
+            }
+            catch (Exception e) { Report.Once("Showing structure temperature in the heat view failed", e); }
+        }
+
+        /// <summary>Called every frame; redraws the view for the selected crew member's ship and what it is docked to, every two seconds.</summary>
+        internal static void Refresh()
+        {
+            if (Time.unscaledTime - refreshed < 2f || CrewSim.objInstance == null) return;
+            refreshed = Time.unscaledTime;
+            if (!Plugin.WallsEnabled.Value || !Plugin.HeatView.Value || !Showing()) return;
+            CondOwner crew = CrewSim.GetSelectedCrew();
+            if (crew == null || crew.ship == null) return;
+            crew.ship.VisualizeOverlays(false);
+            IReadOnlyList<Ship> docked = crew.ship.GetAllDockedShips();
+            if (docked != null) foreach (Ship other in docked) if (other != null) other.VisualizeOverlays(false);
+        }
+    }
+
 
     /// <summary>
     /// Pressure vessels. Runs just before the game applies a container's pending changes, which
@@ -1441,11 +1565,79 @@ namespace AdAspera
         }
     }
 
+
+    /// <summary>
+    /// What is in a battery stays in it when it is wrecked, and is still there when it is repaired: an electronic fault
+    /// kills a battery without touching its charge, and a new board brings it back.
+    ///
+    /// The game does carry the charge across for a battery wrecked in play. A wreck that was made as a wreck, as one
+    /// found on a derelict is, has no charge on record, and the game then hands the repaired battery back full. Nobody
+    /// knows what is in a wreck that has sat on a derelict: here four in ten are flat, three in twenty are full, and the
+    /// rest hold somewhere from 8% to 80%, settled by the wreck itself so it is the same however often you look.
+    /// </summary>
+    [HarmonyPatch(typeof(CondOwner), "ModeSwitch", new[] { typeof(CondOwner), typeof(Vector3) })]
+    internal static class BatteryRepaired
+    {
+        private const string Key = "AaBattery", Charge = "charge";
+
+        private static bool Wreck(CondOwner co) { return co.HasCond("IsDamaged") && co.HasCond("IsPowerStorage"); }
+        private static bool Live(CondOwner co) { return !co.HasCond("IsDamaged") && co.HasCond("IsPowerStorage") && co.GetCondAmount("StatPowerMax") >= 5.0; }
+
+        private static void Postfix(CondOwner __instance, CondOwner coNew)
+        {
+            try
+            {
+                if (!Plugin.BatterySalvagedCharge.Value || __instance == null || coNew == null) return;
+                if (Live(__instance) && Wreck(coNew))
+                {
+                    // Wrecked in play: note what it held. The note goes with it through being pulled out and put back.
+                    if (coNew.mapGUIPropMaps == null) return;
+                    coNew.mapGUIPropMaps[Key] = new Dictionary<string, string>
+                        { { Charge, __instance.GetCondAmount("StatPower").ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) } };
+                    return;
+                }
+                if (!Wreck(__instance) || !Live(coNew)) return;
+                double holds = coNew.GetCondAmount("StatPowerMax"), charge;
+                Dictionary<string, string> note;
+                string said;
+                if (coNew.mapGUIPropMaps != null && coNew.mapGUIPropMaps.TryGetValue(Key, out note) && note != null && note.TryGetValue(Charge, out said)
+                    && double.TryParse(said, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out charge))
+                    coNew.mapGUIPropMaps.Remove(Key);
+                else if (__instance.HasCond("IsInstalled") && __instance.GetCondAmount("StatPower") > 0.0)
+                    // Wrecked in play before the note existed. A wreck in its mounting has no charge of its own, so any
+                    // it shows is what the game carried over from the battery it was: remember that.
+                    charge = __instance.GetCondAmount("StatPower");
+                else
+                {
+                    uint h = 2166136261;
+                    foreach (char c in coNew.strID ?? "") h = (h ^ c) * 16777619;
+                    double u = (h % 10007) / 10007.0, v = ((h / 10007) % 9973) / 9973.0;
+                    // Four in ten are flat, three in twenty are full, and the rest hold somewhere from 8% to 80%.
+                    charge = u < 0.40 ? 0.0 : u < 0.55 ? holds : holds * (0.08 + 0.72 * v);
+                }
+                coNew.SetCondAmount("StatPower", Math.Max(0.0, Math.Min(holds, charge)));
+            }
+            catch (Exception e) { Report.Once("Settling a repaired battery's charge failed", e); }
+        }
+    }
+
+    /// <summary>A failing battery is not stopped by wrecking it. See BatteryThermal.HoldTogether.</summary>
+    [HarmonyPatch(typeof(Destructable), "DamageCheck")]
+    internal static class BatteryWreck
+    {
+        private static void Prefix(CondOwner ___co)
+        {
+            try { BatteryThermal.HoldTogether(___co); }
+            catch (Exception e) { Report.Once("Holding a failing battery together failed", e); }
+        }
+    }
+
     /// <summary>
     /// Installed ship batteries. Each has its own temperature. A share of every kWh that goes in
     /// or out becomes heat in the battery; its fans pass that heat to the room's air, and its
     /// case radiates to the room's structure. Above the damage temperature it takes damage.
-    /// The temperature is not stored in the save: after loading, a battery starts at room temperature.
+    /// Too hot, it leaks its charge as heat, vents its oxygen, and burns.
+    /// The temperature is kept in the item's solid-temperature stat, which anything else may change.
     /// </summary>
     internal static class BatteryThermal
     {
@@ -1453,6 +1645,12 @@ namespace AdAspera
         private const double MinCapacityKWh = 5.0;      // ship batteries only, not tool or suit cells
         private const double JoulesPerKWh = 3.6e6;
         private const double DamageSpan = 30.0;         // kelvin over the limit at which CookTime applies
+        // 2 Li + O2 -> Li2O2 at 2.96 V moves two electrons per O2: 6.3 mol of oxygen per kWh stored.
+        private const double OxygenPerKWh = 6.3;
+        private const double SmokePerKWh = 0.3;         // electrolyte vapour carried out with it, mol
+        private const double FireEvery = 20.0;          // game seconds between attempts to light the room
+
+        internal enum Stage { Normal, Leaking, Venting, Burning }
 
         internal static int ExternalFill;
 
@@ -1461,6 +1659,14 @@ namespace AdAspera
             public bool Checked, IsBattery;
             public double Temp, LastPower, LastEpoch, Mass, Area;
             public int Fill;
+            public double Shown;            // the temperature last written to the item, to notice anyone else changing it
+            public double Stranded;         // kWh still inside after damage took away the capacity that held it
+            public double NextFire;
+            public Stage Stage;
+            public bool Open;               // the cutout has disconnected the battery
+            public bool Stuck;              // the cutout failed this time; it stays failed until the battery has cooled
+            public bool Burned;             // it has been on fire since it last had nothing in it
+            public double Severity;         // how badly it is cooking this time: a multiple of the leak, settled when it overheats; 0 = not overheated
         }
 
         internal static readonly ConditionalWeakTable<Powered, State> States = new ConditionalWeakTable<Powered, State>();
@@ -1504,6 +1710,23 @@ namespace AdAspera
             double epoch = co.Clock.Epoch;
             double power = co.GetCondAmount("StatPower");
             double max = co.GetCondAmount("StatPowerMax");
+            bool runaway = Plugin.BatteryRunaway.Value;
+
+            // Anything else may cool or heat a battery by setting its solid temperature: another mod's
+            // coolant, the game itself. If the value is not the one written here last, take it.
+            double seen = co.GetCondAmount("StatSolidTemp");
+            if (seen > 3.0 && seen <= 3000.0 && (state.Shown > 0.0 ? Math.Abs(seen - state.Shown) > 0.05 : !(state.Temp > 1.0) && seen > 50.0))
+                state.Temp = seen;
+
+            // Damage from any cause shrinks what a battery can hold. The charge that no longer fits
+            // does not vanish: it is stranded inside, and comes out as heat when the battery is hot.
+            double holds = powered.PowerStoredMax;
+            if (runaway && state.LastEpoch > 0.0 && state.Fill == ExternalFill && state.LastPower > holds + 1e-6)
+            {
+                state.Stranded += state.LastPower - holds;
+                state.LastPower = holds;
+            }
+            if (power > holds) { power = holds; co.SetCondAmount("StatPower", power); }
             double dt = epoch - state.LastEpoch;
             bool first = !(state.LastEpoch > 0.0);
             // After a station fill, a long jump in time or a first sighting, only catch up: no heat.
@@ -1528,10 +1751,86 @@ namespace AdAspera
             if (counted && moved <= 0.05 * max * Math.Max(1.0, dt))
                 t += moved * Mathf.Clamp01(Plugin.BatteryLoss.Value) * JoulesPerKWh / capacity;
 
+            // Runaway. Each stage is set by the temperature alone, so a battery that is cooled recovers.
+            state.Stage = Stage.Normal;
+            double leakAt = Plugin.BatteryDamageTemp.Value;
+            double ventAt = Math.Max(leakAt + 1.0, Plugin.BatteryVentTemp.Value);
+            double burnAt = Math.Max(ventAt + 1.0, Plugin.BatteryIgniteTemp.Value);
+            if (!(t > leakAt)) state.Severity = 0.0;        // cooled: next time is a fresh throw
+            if (runaway && t > leakAt)
+            {
+                state.Stage = t >= burnAt ? Stage.Burning : t >= ventAt ? Stage.Venting : Stage.Leaking;
+                // How badly it cooks is settled once, as it overheats, and nothing says which it was: it shows in how
+                // fast the temperature climbs. Most cook slowly, and a battery cut off from its load cools again. Some
+                // cook hot and need cooling. A few run away. A worn battery is likelier to do the worse things.
+                if (!(state.Severity > 0.0))
+                {
+                    double worn = 1.0 - Math.Max(0.0, Math.Min(1.0, co.GetDamageState()));
+                    double odds = Math.Max(0.0, Plugin.BatteryLeakOdds.Value);
+                    double away = Math.Min(1.0, (0.10 + 0.30 * worn * worn) * odds);
+                    double slow = Math.Max(0.0, 1.0 - Math.Min(1.0, (0.40 + 0.40 * worn) * odds));
+                    double roll = UnityEngine.Random.value;
+                    state.Severity = roll < away ? Math.Max(1.0, Plugin.BatteryLeakRunaway.Value) : roll < 1.0 - slow ? Math.Max(1.0, Plugin.BatteryLeakHot.Value) : 1.0;
+                }
+
+                // Venting: the oxygen goes overboard, into the room if there is one. The charge it
+                // would have delivered goes with it, as oxygen and not as heat.
+                // All of it vents, not only what the battery could still deliver: charge stranded by damage is oxygen in
+                // the cell like the rest. A battery hot enough to vent has usually cooked itself until most of its charge
+                // is stranded, and venting only the deliverable part let almost nothing out.
+                if (state.Stage != Stage.Leaking && power + state.Stranded > 0.0)
+                {
+                    double all = power + state.Stranded;
+                    double vented = all * (1.0 - Math.Exp(-3.0 * dt / Math.Max(1.0, Plugin.BatteryVentTime.Value)));
+                    double fromCharge = vented * power / all;
+                    state.Stranded = Math.Max(0.0, state.Stranded - (vented - fromCharge));
+                    power -= fromCharge;
+                    if (fromCharge > 0.0) co.AddCondAmount("StatPower", -fromCharge);
+                    state.LastPower = power;
+                    if (inRoom)
+                    {
+                        double mols = vented * OxygenPerKWh;
+                        roomGc.AddGasMols("O2", mols, false);
+                        roomGc.AddGasMols("Smoke", vented * SmokePerKWh, false);
+                        if (roomN + mols > 1e-6 && roomT > 1.0) roomGc.fDGasTemp += mols * (t - roomT) / (roomN + mols);
+                        roomCo.GasChanged = true;
+                    }
+                }
+
+                // Leaking and burning: energy inside turns to heat, stranded charge first.
+                double inside = state.Stranded + power;
+                if (inside > 0.0)
+                {
+                    double perSecond = state.Stage == Stage.Burning
+                        ? 3.0 / Math.Max(1.0, Plugin.BatteryBurnTime.Value)
+                        : Plugin.BatteryLeakRate.Value * state.Severity / 3600.0 * Math.Min(1.0, (t - leakAt) / (ventAt - leakAt));
+                    double released = inside * (1.0 - Math.Exp(-perSecond * dt));
+                    double fromStranded = Math.Min(state.Stranded, released);
+                    state.Stranded -= fromStranded;
+                    double fromCharge = Math.Min(power, released - fromStranded);
+                    if (fromCharge > 0.0)
+                    {
+                        power -= fromCharge;
+                        co.AddCondAmount("StatPower", -fromCharge);
+                        state.LastPower = power;
+                    }
+                    t += released * JoulesPerKWh / capacity;
+                }
+
+                // A burning battery lights the room if there is air to burn in. It needs none itself.
+                if (state.Stage == Stage.Burning && inRoom && roomPressure > 1.0 && epoch >= state.NextFire)
+                {
+                    state.NextFire = epoch + FireEvery;
+                    try { if (CrewSim.vfxFire != null) CrewSim.vfxFire.AddFireAt(co); }
+                    catch (Exception e) { Report.Once("Lighting a battery fire failed", e); }
+                }
+            }
+
             // Fans: forced air, so the heat carried scales with how much air there is.
             if (inRoom && roomPressure > 0.0 && roomT > 1.0 && roomN > 1e-6)
             {
                 double g = Plugin.BatteryFanCooling.Value * Math.Min(1.0, roomPressure / Heat.Atmosphere);
+                if (t > Plugin.BatteryFanLimit.Value) g *= Mathf.Clamp01(Plugin.BatteryFanPassive.Value);      // fans dead: still air only
                 double q = Heat.Exchange(roomT, roomN * Heat.Cv, t, capacity, g, dt);       // joules into the battery
                 t += q / capacity;
                 roomGc.fDGasTemp -= q / (roomN * Heat.Cv);
@@ -1566,18 +1865,65 @@ namespace AdAspera
             state.Temp = t;
             Show(co, t);
 
+            // Cutout. One throw of the dice each time the battery overheats; cooling down resets it.
+            if (!Plugin.BatteryCutout.Value) { state.Open = false; state.Stuck = false; }
+            else if (t <= Plugin.BatteryReconnectTemp.Value) { state.Open = false; state.Stuck = false; }
+            else if (t >= Plugin.BatteryCutoutTemp.Value && !state.Open && !state.Stuck)
+            {
+                double worn = 1.0 - Math.Max(0.0, Math.Min(1.0, co.GetDamageState()));
+                double fails = Plugin.BatteryCutoutFailure.Value + Plugin.BatteryCutoutFailureWorn.Value * worn * worn * worn;
+                if (UnityEngine.Random.value < fails) state.Stuck = true;
+                else state.Open = true;
+            }
+
             // Overheating.
             double limit = Plugin.BatteryDamageTemp.Value;
             double cook = Plugin.BatteryCookTime.Value;
             double damageMax = co.GetCondAmount("StatDamageMax");
+            // What is still inside it: charge it can deliver, and charge stranded by damage.
+            double within = state.Stranded + co.GetCondAmount("StatPower");
+            if (state.Stage == Stage.Burning) state.Burned = true;
             if (cook > 0.0 && t > limit && damageMax > 0.0)
             {
                 double damage = damageMax * (t - limit) / DamageSpan / cook * Math.Min(dt, 60.0);
-                co.AddCondAmount("StatDamage", damage);
-                // A damaged battery holds less; the game trims a full one to fit. That is not discharge.
+                // At full damage the game swaps a battery for its wreck, a different item with nothing in it, and
+                // whatever was going on stops there. So a battery that is failing with energy still inside is held
+                // just short of that until the energy is spent: it leaks, vents and burns out first, and the wreck is
+                // what is left afterwards. Damage from anything else is held the same way: see HoldTogether.
+                if (runaway && within > Spent)
+                    damage = Math.Max(0.0, Math.Min(damage, damageMax * HeldAt - co.GetCondAmount("StatDamage")));
+                if (damage > 0.0) co.AddCondAmount("StatDamage", damage);
+                // A damaged battery holds less; the game trims a full one to fit. That is not discharge:
+                // with Runaway on, the next step finds the charge that no longer fits and strands it.
                 double trimmed = powered.PowerStoredMax;
-                if (state.LastPower > trimmed) state.LastPower = trimmed;
+                if (!runaway && state.LastPower > trimmed) state.LastPower = trimmed;
             }
+            // Burnt out: it caught fire and there is nothing left in it. That is the end of it, hot or not.
+            if (runaway && state.Burned && within <= Spent && damageMax > 0.0)
+            {
+                state.Burned = false;
+                double rest = damageMax - co.GetCondAmount("StatDamage");
+                if (rest > 0.0) co.AddCondAmount("StatDamage", rest);
+            }
+        }
+
+        private const double Spent = 0.05;              // kWh left inside, below which a failing battery has burnt out
+        private const double HeldAt = 0.95;             // the share of full damage a battery is held at while it still has energy to lose
+
+        /// <summary>
+        /// Before the game decides whether a thing is wrecked. A battery that is hot and failing with energy still inside
+        /// cannot be made a wreck by damage from any source, a wrench included: its damage is held just short of the
+        /// limit, so it stays a battery and goes on failing. Once it has burnt out, or cooled, it wrecks like anything else.
+        /// </summary>
+        internal static void HoldTogether(CondOwner co)
+        {
+            if (co == null || !Plugin.BatteryRunaway.Value) return;
+            Powered powered = co.GetComponent<Powered>();
+            State state;
+            if (powered == null || !States.TryGetValue(powered, out state) || !state.IsBattery || state.Stage == Stage.Normal) return;
+            if (state.Stranded + co.GetCondAmount("StatPower") <= Spent) return;
+            double max = co.GetCondAmount("StatDamageMax"), now = co.GetCondAmount("StatDamage");
+            if (max > 0.0 && now > max * HeldAt) co.AddCondAmount("StatDamage", max * HeldAt - now);
         }
 
         private static void Show(CondOwner co, double t)
@@ -1585,6 +1931,31 @@ namespace AdAspera
             if (co.mapInfo != null) co.mapInfo["Temp"] = MathUtils.GetTemperatureString(t);
             // The game's PDA heat overlay colours each item by this value.
             co.SetCondAmount("StatSolidTemp", t);
+            State state;
+            if (co.Pwr != null && States.TryGetValue(co.Pwr, out state)) state.Shown = co.GetCondAmount("StatSolidTemp");
+        }
+
+        /// <summary>True while this battery's cutout has it disconnected.</summary>
+        public static bool IsOpen(CondOwner co)
+        {
+            State state;
+            return co != null && co.Pwr != null && States.TryGetValue(co.Pwr, out state) && state.Open && Plugin.BatteriesEnabled.Value && Plugin.BatteryCutout.Value;
+        }
+
+        /// <summary>What the battery is doing, if this is a battery the mod is tracking.</summary>
+        public static string Describe(CondOwner co)
+        {
+            State state;
+            if (co == null || co.Pwr == null || !States.TryGetValue(co.Pwr, out state) || !state.IsBattery) return "-";
+            switch (state.Stage)
+            {
+                case Stage.Leaking: return "LEAKING";
+                case Stage.Venting: return "VENTING";
+                case Stage.Burning: return "BURNING";
+                default:
+                    if (state.Open) return "DISCONNECTED, too hot";
+                    return state.Stranded > 0.01 ? "damaged, " + state.Stranded.ToString("0.0") + " kWh trapped" : "normal";
+            }
         }
 
         /// <summary>The battery's temperature, if this is a battery the mod is tracking.</summary>
@@ -1597,6 +1968,42 @@ namespace AdAspera
             if (powered == null || !States.TryGetValue(powered, out state) || !state.IsBattery || !(state.Temp > 1.0)) return false;
             temp = state.Temp;
             return true;
+        }
+    }
+
+    /// <summary>A battery whose cutout is open gives no power and takes no charge.</summary>
+    [HarmonyPatch]
+    internal static class BatteryCutoutPatch
+    {
+        private static IEnumerable<MethodBase> TargetMethods()
+        {
+            yield return AccessTools.Method(typeof(Powered), "GatherPower");
+            yield return AccessTools.Method(typeof(Powered), "QueryPower");
+        }
+
+        private static void Prefix(ref List<CondOwner> aCOs)
+        {
+            if (aCOs == null || BatteryThermal.Known.Count == 0) return;
+            try
+            {
+                List<CondOwner> kept = null;
+                for (int i = 0; i < aCOs.Count; i++)
+                {
+                    if (!BatteryThermal.IsOpen(aCOs[i])) { if (kept != null) kept.Add(aCOs[i]); continue; }
+                    if (kept == null) { kept = new List<CondOwner>(aCOs.Count); for (int k = 0; k < i; k++) kept.Add(aCOs[k]); }
+                }
+                if (kept != null) aCOs = kept;
+            }
+            catch (Exception e) { Report.Once("Battery cutout (supply) failed", e); }
+        }
+    }
+
+    [HarmonyPatch(typeof(Powered), "PowerRechargeAmount", MethodType.Getter)]
+    internal static class BatteryCutoutChargePatch
+    {
+        private static void Postfix(Powered __instance, ref double __result)
+        {
+            if (__result > 0.0 && BatteryThermal.Known.Count > 0 && BatteryThermal.IsOpen(__instance.CO)) __result = 0.0;
         }
     }
 
@@ -1643,6 +2050,7 @@ namespace AdAspera
         {
             Watchdog.Beat();
             try { Equipment.Roll(); } catch (Exception) { }
+            try { HeatViewPatch.Refresh(); } catch (Exception e) { Report.Once("Refreshing the heat view failed", e); }
             try { Recorder.Tick(); }
             catch (Exception e) { Plugin.Log.LogError("Log sample failed, logging switched off: " + e); Plugin.LogEnabled.Value = false; }
         }
@@ -1788,7 +2196,8 @@ namespace AdAspera
                 if (!BatteryThermal.States.TryGetValue(p, out state)) continue;
                 any = true;
                 GUILayout.Label(p.co.strNameFriendly + ": " + state.Temp.ToString("0.0") + " K, charge "
-                    + (p.PowerStoredPercent * 100.0).ToString("0") + "%, condition " + (p.co.GetDamageState() * 100.0).ToString("0") + "%");
+                    + (p.PowerStoredPercent * 100.0).ToString("0") + "%, condition " + (p.co.GetDamageState() * 100.0).ToString("0") + "%"
+                    + (Plugin.BatteryRunaway.Value ? ", " + BatteryThermal.Describe(p.co) : ""));
             }
             if (!any) GUILayout.Label("Batteries: none seen on this ship yet.");
             for (int i = CoolerPatch.Known.Count - 1; i >= 0; i--)
@@ -3041,6 +3450,17 @@ namespace AdAspera
                     Help = "The battery warms as it charges and discharges. Its fans shed the heat to the room's air, so it runs hot in thin air and cooks in vacuum. Damage starts at " + MathUtils.GetTemperatureString(Plugin.BatteryDamageTemp.Value) + ".",
                     Value = () => { double t; return BatteryThermal.TryGetTemp(co, out t) ? MathUtils.GetTemperatureString(t) : "-"; }
                 });
+                if (Plugin.BatteryRunaway.Value)
+                    rows.Add(new Row
+                    {
+                        Label = "State",
+                        Help = "At " + MathUtils.GetTemperatureString(Plugin.BatteryCutoutTemp.Value) + " a battery disconnects itself until it has cooled to "
+                            + MathUtils.GetTemperatureString(Plugin.BatteryReconnectTemp.Value) + ". The cutout rarely fails, but more often on a battery in poor condition. Hotter still, it fails in stages. LEAKING from " + MathUtils.GetTemperatureString(Plugin.BatteryDamageTemp.Value)
+                            + ": its charge drains away as heat inside it. VENTING from " + MathUtils.GetTemperatureString(Plugin.BatteryVentTemp.Value)
+                            + ": it dumps its oxygen and smoke into the room, and the charge goes with it. BURNING from " + MathUtils.GetTemperatureString(Plugin.BatteryIgniteTemp.Value)
+                            + ": everything left in it comes out as heat. It carries its own oxygen, so vacuum does not put it out. Only cooling it does.",
+                        Value = () => BatteryThermal.Describe(co)
+                    });
                 return rows;
             }
 
@@ -3058,9 +3478,9 @@ namespace AdAspera
                         Value = () => hv.Cooling > 0.0 ? Watts(hv.Cooling) : (string.IsNullOrEmpty(hv.Note) ? "idle" : hv.Note) });
                     rows.Add(new Row { Label = "Power", Help = "Electricity drawn now. The hotter the radiator has to run, the more each watt of cooling costs.",
                         Value = () => Watts(hv.Electric > 0.0 ? hv.Electric : Plugin.IdleDraw.Value) });
-                    rows.Add(new Row { Label = "Radiator", Help = "How hot the outside radiator is running to shed the heat. Sunlight on it makes it run hotter. At its limit the cooler moves less heat.",
+                    rows.Add(new Row { Label = "Radiator", Help = "How hot the outside radiator is running to shed the heat. Sunlight on it has to be shed too, and the figure says how much that is. Docked on the ground the radiator is on the upper hull, so shades built on the deck do not cover it. At its limit the cooler moves less heat.",
                         Value = () => !hv.Outside || !(hv.Cooling > 0.0) ? "-" : MathUtils.GetTemperatureString(hv.HotTemp)
-                            + (hv.Note != null && hv.Note.IndexOf("limit", StringComparison.Ordinal) >= 0 ? " (limit)" : (hv.SunLoad > 0.0 ? " (in sun)" : "")) });
+                            + (hv.Note != null && hv.Note.IndexOf("limit", StringComparison.Ordinal) >= 0 ? " (limit)" : (hv.SunLoad >= 0.5 ? " (sun adds " + Watts(hv.SunLoad) + ")" : "")) });
                 }
                 rows.Add(new Row { Label = "Duty", Help = "Share of roughly the last ten minutes spent working. Near 100% means this unit cannot keep up alone.",
                     Value = () => (hv.Duty * 100.0).ToString("0") + "%" });

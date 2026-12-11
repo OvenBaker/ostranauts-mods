@@ -25,16 +25,72 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.2.6";
+        public const string Version = "0.3.4";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
         internal static ConfigEntry<float> Interval;
         internal static ConfigEntry<int> MostJobs, Load;
-        internal static ConfigEntry<float> Reach;
+        internal static ConfigEntry<float> GatherShare, GatherLeast, GatherMost;
         internal static ConfigEntry<bool> PeekEnabled, PeekNested;
         internal static ConfigEntry<int> PeekReach, PeekLines;
         internal static ConfigEntry<float> SalvageNear;
+        internal static ConfigEntry<bool> NearestFirst, FullLoads, SearchDocked;
+        internal enum Way { Auto, Always, Never }
+        internal static ConfigEntry<Way> GiveWay;
+        private static bool? givesWay;
+
+        /// <summary>
+        /// True when another mod is changing how crew pick or batch their work, and this one should leave that to it.
+        /// Two mods reordering the same list of jobs, or each topping up the same haul trip, fight. So the two things
+        /// here that change the game's own choices (nearest job first, fuller haul trips) stand down, and everything
+        /// that only adds something of its own carries on. Worked out once, the first time it matters, by which time
+        /// every mod has loaded.
+        /// </summary>
+        internal static bool GivingWay
+        {
+            get
+            {
+                if (GiveWay.Value == Way.Always) return true;
+                if (GiveWay.Value == Way.Never) return false;
+                if (givesWay == null) givesWay = Others();
+                return givesWay.Value;
+            }
+        }
+
+        private static bool Others()
+        {
+            List<string> found = new List<string>();
+            try
+            {
+                // By name: the mods known to do the same job.
+                foreach (BepInEx.PluginInfo info in BepInEx.Bootstrap.Chainloader.PluginInfos.Values)
+                {
+                    if (info == null || info.Metadata == null || info.Metadata.GUID == Guid) continue;
+                    string id = ((info.Metadata.GUID ?? "") + " " + (info.Metadata.Name ?? "")).ToLowerInvariant().Replace(" ", "").Replace("_", "").Replace("-", "").Replace(".", "");
+                    if (id.Contains("smartorders") || id.Contains("smarterhauling")) found.Add(info.Metadata.Name ?? info.Metadata.GUID);
+                }
+                // By deed: anyone else who has patched the routines that choose and batch work, whatever they are called.
+                foreach (System.Reflection.MethodBase m in Harmony.GetAllPatchedMethods())
+                {
+                    if (m == null || m.DeclaringType != typeof(WorkManager)) continue;
+                    string n = m.Name;
+                    if (n.IndexOf("Collect", StringComparison.Ordinal) < 0 && n.IndexOf("Candidate", StringComparison.Ordinal) < 0 && n.IndexOf("Claim", StringComparison.Ordinal) < 0
+                        && n.IndexOf("Batch", StringComparison.Ordinal) < 0 && n.IndexOf("Sort", StringComparison.Ordinal) < 0 && n.IndexOf("Next", StringComparison.Ordinal) < 0
+                        && n.IndexOf("Assign", StringComparison.Ordinal) < 0 && n.IndexOf("Pick", StringComparison.Ordinal) < 0) continue;
+                    HarmonyLib.Patches patches = Harmony.GetPatchInfo(m);
+                    if (patches == null) continue;
+                    foreach (string owner in patches.Owners)
+                        if (owner != Guid && !owner.StartsWith("com.badmojo.", StringComparison.Ordinal) && !found.Contains(owner)) found.Add(owner);
+                }
+            }
+            catch (Exception e) { Log.LogWarning("Could not check for other mods that change crew work: " + e.Message); }
+            if (found.Count == 0) return false;
+            Log.LogInfo("Giving way to " + string.Join(", ", found.ToArray()) + ": nearest job first and fuller haul trips are left to it. Everything else here carries on. "
+                + "To keep them, set GiveWay to Never under Compatibility.");
+            return true;
+        }
+        internal static ConfigEntry<KeyboardShortcut> SearchKey;
 
         private void Awake()
         {
@@ -50,8 +106,12 @@ namespace Quartermaster
 
             Load = Config.Bind("Trips", "Load", 8,
                 new ConfigDescription("The most items or stacks a crew member collects in one trip, if they can carry them. 1 = one trip per item.", new AcceptableValueRange<int>(1, 30)));
-            Reach = Config.Bind("Trips", "Reach", 15f,
-                new ConfigDescription("How far from the first item, in tiles, a crew member looks for more to collect on the same trip.", new AcceptableValueRange<float>(1f, 100f)));
+            GatherShare = Config.Bind("Trips", "GatherShare", 0.4f,
+                new ConfigDescription("How far from the first item a crew member looks for more to collect, as a share of the walk from that item to where it is going. A 100-tile carry searches 40 tiles round; a 12-tile carry, 5.", new AcceptableValueRange<float>(0f, 2f)));
+            GatherLeast = Config.Bind("Trips", "GatherLeast", 3f,
+                new ConfigDescription("The search never shrinks below this many tiles of walking, however short the carry.", new AcceptableValueRange<float>(0f, 100f)));
+            GatherMost = Config.Bind("Trips", "GatherMost", 60f,
+                new ConfigDescription("The search never grows beyond this many tiles of walking, however long the carry.", new AcceptableValueRange<float>(1f, 500f)));
 
             PeekEnabled = Config.Bind("Contents", "Enabled", true,
                 "Point at a container to see what is in it, listed under its name beside the cursor. Only containers your selected crew member has a line of sight to.");
@@ -62,6 +122,16 @@ namespace Quartermaster
             PeekNested = Config.Bind("Contents", "Nested", true,
                 "Also list what is inside a bag, box or toolkit that is in the container, one level down.");
 
+            FullLoads = Config.Bind("Trips", "FullLoads", true,
+                "On the game's own hauling to stockpile zones, keep adding nearby items to a trip until hands, pockets and any dolly are full, looking further the longer the carry is, and into other rooms. Off: the game's limit of the same room and eight tiles.");
+            SearchKey = Config.Bind("Search", "Key", new KeyboardShortcut(KeyCode.F, KeyCode.LeftControl),
+                "Opens and closes the item search box.");
+            SearchDocked = Config.Bind("Search", "Docked", false,
+                "The search box starts with docked ships included. It can be switched in the box either way.");
+            GiveWay = Config.Bind("Compatibility", "GiveWay", Way.Auto,
+                "Auto: if another mod changes how crew pick or batch their work (Smart Orders, Smarter Hauling, or anything that patches the same routines), nearest job first and fuller haul trips are left to it; the log says so. Always: leave them to others regardless. Never: keep them on.");
+            NearestFirst = Config.Bind("Jobs", "NearestFirst", true,
+                "Within each duty, crew take the job that is the shortest walk away. Off: the game's own order, which is the order the jobs were created in.");
             SalvageNear = Config.Bind("Salvage", "Near", 0.3f,
                 new ConfigDescription("How much Salvage Parts favours parts close to your builds over sounder ones further off: the share of condition a part at the far end of the wreck has to make up to be picked ahead of one right beside the builds. 0 = soundest first, wherever it is. 1 = nearest first.", new AcceptableValueRange<float>(0f, 1f)));
 
@@ -84,8 +154,16 @@ namespace Quartermaster
 
         private float looked = -100f;
 
+        private void OnGUI()
+        {
+            try { Search.Draw(); }
+            catch (Exception e) { Once("Drawing the search box failed", e); }
+        }
+
         private void Update()
         {
+            try { if (SearchKey.Value.IsDown()) Search.Toggle(); }
+            catch (Exception e) { Once("Reading the search key failed", e); }
             if (!Jobs.Hurry() && Time.unscaledTime - looked < Interval.Value && Time.unscaledTime >= looked) return;
             looked = Time.unscaledTime;
             try { Jobs.Look(); }
@@ -838,20 +916,28 @@ namespace Quartermaster
             List<Task2> haul;
             if (pending == null || !pending.TryGetValue("Haul", out haul) || haul == null) return;
 
+            // Walking distance from the first item: a flood over tiles that can be crossed.
             Vector3 from = item.tf.position;
-            float reach = Plugin.Reach.Value * Plugin.Reach.Value;
+            Ship home = item.ship ?? crew.ship;
+            if (home == null) return;
+            Dictionary<long, int> steps = Salvage.Walk(home, new List<Vector2> { new Vector2(from.x, from.y) });
+            Dictionary<Task2, float> walk = new Dictionary<Task2, float>();
+            CondOwner bound = Dest(item);
+            float reach = Salvage.Gather(steps, from, bound != null && bound.tf != null ? (Vector3?)bound.tf.position : null);
             Near.Clear();
             foreach (Task2 task in haul)
             {
                 if (task == null || task.strInteraction != Actions.Fetch || task.strTargetCOID == item.strID) continue;
                 CondOwner other;
                 if (!DataHandler.mapCOs.TryGetValue(task.strTargetCOID, out other) || other == null || other.tf == null) continue;
-                if (other.objCOParent != null || (other.tf.position - from).sqrMagnitude > reach) continue;
+                if (other.objCOParent != null) continue;
+                float far = Salvage.Steps(steps, other.tf.position);
+                if (far > reach) continue;                                                                       // too far to walk, or no way to it
                 if (Reserved != null && (bool)Reserved.Invoke(work, new object[] { task, null })) continue;      // someone else is weighing it up
+                walk[task] = far;
                 Near.Add(task);
             }
-            Near.Sort((a, b) =>
-                (DataHandler.mapCOs[a.strTargetCOID].tf.position - from).sqrMagnitude.CompareTo((DataHandler.mapCOs[b.strTargetCOID].tf.position - from).sqrMagnitude));
+            Near.Sort((a, b) => walk[a].CompareTo(walk[b]));
 
             foreach (Task2 task in Near)
             {
@@ -942,6 +1028,423 @@ namespace Quartermaster
         {
             try { Actions.Ready(); }
             catch (Exception e) { Plugin.Once("Setting up the actions at load failed", e); }
+        }
+    }
+
+    /// <summary>
+    /// A search box for things aboard: type part of a name and get what there is, how many, and
+    /// where (which container, who is carrying it, or loose on the deck). Clicking a line moves
+    /// the camera there and marks the spot.
+    /// </summary>
+    internal static class Search
+    {
+        private sealed class Hit { public string What, Where, Line, Key; public int Count; public CondOwner At; public List<CondOwner> Places = new List<CondOwner>(); }
+
+        // Which of a line's places was shown last, so that clicking the line again steps to the next.
+        private static readonly Dictionary<string, int> Turn = new Dictionary<string, int>();
+
+        private const string Field = "QmSearchField";
+        private const int Most = 150;
+        private static bool open, focus, docked, typing;
+        private static string text = "", shown;
+        private static float scanned = -10f, markUntil;
+        private static Rect window = new Rect(0f, 0f, 460f, 420f);
+        private static Vector2 scroll;
+        private static readonly List<Hit> Hits = new List<Hit>();
+        private static int total;
+        private static CondOwner mark, lit;
+        private static float litAt = -1f;
+        private static Texture2D dot;
+        private static string markName;
+        private static GUIStyle row, dim, flag;
+
+        internal static void Toggle()
+        {
+            open = !open;
+            if (open) { focus = true; docked = Plugin.SearchDocked.Value; shown = null; Turn.Clear(); }
+            else Close();
+        }
+
+        private static void Close()
+        {
+            open = false;
+            if (typing) { CrewSim.Typing = false; typing = false; }
+        }
+
+        internal static void Draw()
+        {
+            if (CrewSim.objInstance == null) { if (open) Close(); return; }
+            Marker();
+            if (!open) return;
+            if (row == null)
+            {
+                row = new GUIStyle(GUI.skin.button) { alignment = TextAnchor.MiddleLeft, wordWrap = false, richText = true };
+                dim = new GUIStyle(GUI.skin.label) { richText = true };
+                flag = new GUIStyle(GUI.skin.box) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
+            }
+            float scale = Mathf.Max(1f, Screen.height / 1080f);
+            Matrix4x4 old = GUI.matrix;
+            GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
+            if (window.x == 0f && window.y == 0f) { window.x = Screen.width / scale - window.width - 30f; window.y = 90f; }
+            window = GUILayout.Window(0x516D53, window, Body, "Find aboard  (" + Plugin.SearchKey.Value + " closes)");
+            GUI.matrix = old;
+            // Clicks on the box are not also clicks on the ship behind it.
+            Vector2 mouse = new Vector2(Input.mousePosition.x / scale, (Screen.height - Input.mousePosition.y) / scale);
+            if (window.Contains(mouse) && (Input.GetMouseButton(0) || Input.GetMouseButton(1))) Input.ResetInputAxes();
+        }
+
+        private static void Body(int id)
+        {
+            if (GUI.Button(new Rect(window.width - 26f, 2f, 22f, 17f), "X")) { Close(); return; }
+            GUILayout.BeginHorizontal();
+            GUI.SetNextControlName(Field);
+            text = GUILayout.TextField(text ?? "", 60, GUILayout.MinWidth(250f));
+            bool both = GUILayout.Toggle(docked, " docked ships too", GUILayout.Width(140f));
+            GUILayout.EndHorizontal();
+            if (focus) { GUI.FocusControl(Field); focus = false; }
+            // While the cursor is in the box, the game must not read the letters as its own keys.
+            bool now = GUI.GetNameOfFocusedControl() == Field;
+            if (now != typing) { CrewSim.Typing = now; typing = now; }
+
+            if (both != docked) { docked = both; shown = null; }
+            if (text != shown || Time.unscaledTime - scanned > 3f) Scan();
+
+            if (text.Trim().Length < 2) GUILayout.Label("<color=#9FB4C0>Type two letters or more of a name.</color>", dim);
+            else if (Hits.Count == 0) GUILayout.Label("<color=#9FB4C0>Nothing aboard by that name.</color>", dim);
+            else
+            {
+                scroll = GUILayout.BeginScrollView(scroll);
+                foreach (Hit h in Hits)
+                    if (GUILayout.Button(h.Line, row)) Point(h);
+                if (total > Hits.Count) GUILayout.Label("<color=#9FB4C0>" + (total - Hits.Count) + " more lines. Narrow the search.</color>", dim);
+                GUILayout.EndScrollView();
+            }
+            GUI.DragWindow(new Rect(0f, 0f, 10000f, 22f));
+        }
+
+        private static void Scan()
+        {
+            shown = text;
+            scanned = Time.unscaledTime;
+            Hits.Clear();
+            total = 0;
+            string[] terms = (text ?? "").ToLowerInvariant().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if ((text ?? "").Trim().Length < 2) return;
+            CondOwner crew = CrewSim.GetSelectedCrew();
+            if (crew == null || crew.ship == null) return;
+            Dictionary<string, Hit> found = new Dictionary<string, Hit>();
+            foreach (CondOwner co in crew.ship.GetCOs(null, true, docked, true))
+            {
+                if (co == null || co.tf == null) continue;
+                if (co.HasCond("IsInstalled") || co.HasCond("IsHuman") || co.HasCond("IsRobot") || co.HasCond("IsSystem") || co.HasCond("IsPlaceholder") || co.HasCond("IsRoom")) continue;
+                string what = co.FriendlyName;
+                if (string.IsNullOrEmpty(what)) what = co.strCODef;
+                if (string.IsNullOrEmpty(what)) continue;
+                CondOwner holder = co.objCOParent != null ? co.RootParent() : null;
+                string where = holder == null || holder == co ? "loose on the deck"
+                    : holder.HasCond("IsHuman") || holder.HasCond("IsRobot") ? "carried by " + holder.strName
+                    : "in " + (string.IsNullOrEmpty(holder.ShortName) ? holder.FriendlyName : holder.ShortName);
+                Ship ship = (holder ?? co).ship;
+                if (ship != null && ship != crew.ship) where += "  [" + ship.strRegID + "]";
+                string hay = (what + " " + co.strCODef + " " + where).ToLowerInvariant();
+                bool match = true;
+                foreach (string t in terms) if (hay.IndexOf(t, StringComparison.Ordinal) < 0) { match = false; break; }
+                if (!match) continue;
+                CondOwner at = holder ?? co;
+                // Loose things of a kind are one line; things in a holder are one line per holder.
+                string key = what + "|" + where + "|" + (holder != null ? holder.strID : "");
+                Hit h;
+                if (!found.TryGetValue(key, out h)) { h = new Hit { What = what, Where = where, At = at, Key = key }; found[key] = h; }
+                h.Count += Math.Max(1, co.StackCount);
+                if (!h.Places.Contains(at)) h.Places.Add(at);
+            }
+            List<Hit> all = new List<Hit>(found.Values);
+            all.Sort((a, b) => { int c = string.Compare(a.What, b.What, StringComparison.OrdinalIgnoreCase); return c != 0 ? c : b.Count.CompareTo(a.Count); });
+            total = all.Count;
+            for (int i = 0; i < all.Count && i < Most; i++)
+            {
+                Hit h = all[i];
+                h.Line = h.Count + " x " + h.What + "   <color=#9FB4C0>" + h.Where + (h.Places.Count > 1 ? ", " + h.Places.Count + " places" : "") + "</color>";
+                Hits.Add(h);
+            }
+        }
+
+        private static void Point(Hit h)
+        {
+            if (h == null) return;
+            // Several places on one line: each click goes to the next, and round again.
+            List<CondOwner> places = h.Places.FindAll(x => x != null && x.tf != null);
+            if (places.Count == 0) return;
+            int last;
+            int next = Turn.TryGetValue(h.Key, out last) ? (last + 1) % places.Count : 0;
+            Turn[h.Key] = next;
+            mark = places[next];
+            markName = h.What + (places.Count > 1 ? "  (" + (next + 1) + " of " + places.Count + ")" : "");
+            markUntil = Time.unscaledTime + 12f;
+            try { CrewSim.objInstance.CamCenter(mark); }
+            catch (Exception e) { Plugin.Once("Moving the camera to a find failed", e); }
+        }
+
+        /// <summary>The game's own highlight, pulsed on the thing pointed at. Set only when it changes; cleared when the marker goes.</summary>
+        private static void Glow(CondOwner co, float amount)
+        {
+            if (lit != null && lit != co) { try { lit.SetHighlight(0f); } catch (Exception) { } lit = null; litAt = -1f; }
+            if (co == null || Mathf.Approximately(amount, litAt)) return;
+            try { co.SetHighlight(amount); lit = amount > 0f ? co : null; litAt = amount; }
+            catch (Exception e) { Plugin.Once("Highlighting a find failed", e); }
+        }
+
+        /// <summary>For a few seconds: corner brackets round the thing last pointed at, the game's highlight pulsing on it, and its name above.</summary>
+        private static void Marker()
+        {
+            if (mark == null || mark.tf == null || Time.unscaledTime > markUntil) { Glow(null, 0f); mark = null; return; }
+            Camera cam = CrewSim.objInstance.camMain != null ? CrewSim.objInstance.camMain : Camera.main;
+            if (cam == null) return;
+            if (flag == null) flag = new GUIStyle(GUI.skin.box) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
+            flag.wordWrap = false;
+            if (dot == null) { dot = new Texture2D(1, 1); dot.SetPixel(0, 0, Color.white); dot.Apply(); }
+            bool blink = (int)(Time.unscaledTime * 3f) % 2 == 0;
+            Glow(mark, blink ? 1f : 0.35f);
+            // The thing's outline on screen: its drawn bounds if it has them, else one tile about its position.
+            Vector3 lo = mark.tf.position - new Vector3(0.5f, 0.5f, 0f), hi = mark.tf.position + new Vector3(0.5f, 0.5f, 0f);
+            Renderer drawn = mark.GetComponentInChildren<Renderer>();
+            if (drawn != null && drawn.bounds.size.x > 0.05f) { lo = drawn.bounds.min; hi = drawn.bounds.max; }
+            Vector3 a = cam.WorldToScreenPoint(lo), b = cam.WorldToScreenPoint(hi);
+            if (a.z < 0f) return;
+            float scale = Mathf.Max(1f, Screen.height / 1080f), pad = 6f * scale;
+            float left = Mathf.Min(a.x, b.x) - pad, right = Mathf.Max(a.x, b.x) + pad, top = Screen.height - Mathf.Max(a.y, b.y) - pad, bottom = Screen.height - Mathf.Min(a.y, b.y) + pad;
+            Color was = GUI.color, amber = new Color(1f, 0.77f, 0.24f);
+            GUI.color = blink ? amber : Color.white;
+            float t = 3f * scale, arm = Mathf.Min(14f * scale, (right - left) / 3f);
+            foreach (float x in new[] { left, right - arm }) { GUI.DrawTexture(new Rect(x, top, arm, t), dot); GUI.DrawTexture(new Rect(x, bottom - t, arm, t), dot); }
+            foreach (float y in new[] { top, bottom - arm }) { GUI.DrawTexture(new Rect(left, y, t, arm), dot); GUI.DrawTexture(new Rect(right - t, y, t, arm), dot); }
+            // The name, sized to its text and scaled like the find window, just above the brackets.
+            Matrix4x4 old = GUI.matrix;
+            GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
+            GUIContent label = new GUIContent(markName);
+            Vector2 size = flag.CalcSize(label);
+            float w = size.x + 16f, h = size.y + 4f, sw = Screen.width / scale, sh = Screen.height / scale;
+            float lx = Mathf.Clamp((left + right) / 2f / scale - w / 2f, 4f, sw - w - 4f), ly = top / scale - h - 4f;
+            if (ly < 4f) ly = Mathf.Min(bottom / scale + 4f, sh - h - 4f);
+            GUI.color = new Color(0f, 0f, 0f, 0.8f);
+            GUI.DrawTexture(new Rect(lx, ly, w, h), dot);
+            GUI.color = blink ? amber : Color.white;
+            GUI.Box(new Rect(lx, ly, w, h), label, flag);
+            GUI.color = was;
+            GUI.matrix = old;
+        }
+    }
+
+    /// <summary>
+    /// The game's own hauling adds more items to a trip only from the same room as the first and
+    /// within eight tiles of it. A hauler with a dolly, or a wreck with parts in every
+    /// compartment, makes many trips with room to spare. After the game has chosen its batch,
+    /// keep adding the nearest other haul jobs, further out the longer the carry is, for as long as the
+    /// hauler can carry them and the zone can take them.
+    /// </summary>
+    [HarmonyPatch(typeof(WorkManager), "CollectBatchHaulTasks")]
+    internal static class FullLoads
+    {
+        private static readonly System.Reflection.FieldInfo Tasks = AccessTools.Field(typeof(WorkManager), "dictTasks2");
+        private static readonly System.Reflection.MethodInfo Reserved = AccessTools.Method(typeof(WorkManager), "IsReservedByOtherClaim");
+        private const int Most = 30;        // the game's own ceiling on a batch
+
+        private static void Postfix(WorkManager __instance, CondOwner coHauler, Task2 primaryHaulingTask, CondOwner primaryHaulingTarget,
+            string destShipRegID, List<System.Tuple<Task2, JsonZone>> __result)
+        {
+            try
+            {
+                if (!Plugin.FullLoads.Value || !Plugin.Enabled.Value || __result == null || __result.Count >= Most || Plugin.GivingWay) return;
+                if (coHauler == null || primaryHaulingTask == null || primaryHaulingTarget == null || primaryHaulingTarget.tf == null || Tasks == null) return;
+                Ship dest = CrewSim.system != null ? CrewSim.system.GetShipByRegID(destShipRegID) : null;
+                if (dest == null) return;
+                List<JsonZone> zones = dest.GetZones("IsZoneStockpile", coHauler, false);
+                if (zones == null || zones.Count == 0) return;
+                zones.Sort();
+                Dictionary<string, List<Task2>> all = Tasks.GetValue(__instance) as Dictionary<string, List<Task2>>;
+                List<Task2> hauls;
+                if (all == null || !all.TryGetValue("Haul", out hauls) || hauls == null) return;
+
+                JsonZone first = null;
+                foreach (JsonZone z in zones)
+                    if (Takes(z, primaryHaulingTarget) && dest.GetHaulDestTile(z, primaryHaulingTarget) != null) { first = z; break; }
+
+                // What the trip already holds, by zone, so each zone's space is counted once.
+                List<CondOwner> load = new List<CondOwner> { primaryHaulingTarget };
+                Dictionary<JsonZone, List<CondOwner>> byZone = new Dictionary<JsonZone, List<CondOwner>>();
+                if (first != null) byZone[first] = new List<CondOwner> { primaryHaulingTarget };
+                HashSet<Task2> taken = new HashSet<Task2> { primaryHaulingTask };
+                foreach (System.Tuple<Task2, JsonZone> got in __result)
+                {
+                    taken.Add(got.Item1);
+                    CondOwner item;
+                    if (got.Item1 == null || !DataHandler.mapCOs.TryGetValue(got.Item1.strTargetCOID, out item) || item == null) continue;
+                    load.Add(item);
+                    if (got.Item2 != null) { if (!byZone.ContainsKey(got.Item2)) byZone[got.Item2] = new List<CondOwner>(); byZone[got.Item2].Add(item); }
+                }
+
+                // Walking distance from the first item, not a ruler through the walls: one flood outward
+                // over tiles that can be crossed, doors included. A few thousand tiles, once per trip.
+                Vector2 from = primaryHaulingTarget.tf.position;
+                Ship home = primaryHaulingTarget.ship ?? coHauler.ship;
+                if (home == null) return;
+                System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+                Dictionary<long, int> steps = Salvage.Walk(home, new List<Vector2> { from });
+                clock.Stop();
+                Tile drop = first != null ? dest.GetHaulDestTile(first, primaryHaulingTarget) : null;
+                float reach = Salvage.Gather(steps, primaryHaulingTarget.tf.position, drop != null && drop.tf != null ? (Vector3?)drop.tf.position : null);
+                List<KeyValuePair<float, Task2>> near = new List<KeyValuePair<float, Task2>>();
+                foreach (Task2 t in hauls)
+                {
+                    if (t == null || taken.Contains(t) || t.strTargetCOID == null) continue;
+                    if (Reserved != null && (bool)Reserved.Invoke(__instance, new object[] { t, null })) continue;
+                    CondOwner item;
+                    if (!DataHandler.mapCOs.TryGetValue(t.strTargetCOID, out item) || item == null || item.tf == null || item.ship == null) continue;
+                    float d = Salvage.Steps(steps, item.tf.position);       // float.MaxValue if there is no way to it
+                    if (d <= reach) near.Add(new KeyValuePair<float, Task2>(d, t));
+                }
+                near.Sort((a, b) => a.Key.CompareTo(b.Key));
+
+                int added = 0;
+                foreach (KeyValuePair<float, Task2> n in near)
+                {
+                    if (__result.Count >= Most) break;
+                    CondOwner item = DataHandler.mapCOs[n.Value.strTargetCOID];
+                    JsonZone zone = null;
+                    foreach (JsonZone z in zones) if (Takes(z, item)) { zone = z; break; }
+                    if (zone == null) continue;
+                    List<CondOwner> carried = new List<CondOwner>(load) { item };
+                    if (!coHauler.CanTakeItemsSimulated(carried)) continue;
+                    List<CondOwner> forZone;
+                    List<CondOwner> inZone = byZone.TryGetValue(zone, out forZone) ? new List<CondOwner>(forZone) { item } : new List<CondOwner> { item };
+                    if (!dest.CanZoneFitItems(zone, inZone)) continue;
+                    load.Add(item);
+                    byZone[zone] = inZone;
+                    __result.Add(new System.Tuple<Task2, JsonZone>(n.Value, zone));
+                    added++;
+                }
+                if (added > 0) Plugin.Log.LogInfo("Haul trip widened by " + added + " item(s), " + load.Count + " in all. Flood: " + steps.Count + " tiles in "
+                    + clock.Elapsed.TotalMilliseconds.ToString("0.0") + " ms. Searched " + reach.ToString("0") + " tiles round.");
+            }
+            catch (Exception e) { Plugin.Once("Filling out a haul trip failed", e); }
+        }
+
+        private static bool Takes(JsonZone zone, CondOwner item)
+        {
+            if (zone == null) return false;
+            if (zone.categoryConds == null || zone.categoryConds.Length == 0) return true;
+            foreach (string c in zone.categoryConds) if (item.HasCond(c)) return true;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// The game hands a crew member the first job on a duty's list that they can do, and the list
+    /// is in the order the jobs were made. With jobs spread over a ship, that is a walk from one
+    /// end to the other and back for each. Put the list in walking order from where they stand:
+    /// jobs given to them by name first, as the game has it, then nearest first.
+    /// </summary>
+    [HarmonyPatch(typeof(WorkManager), "CollectTasks")]
+    internal static class NearestFirst
+    {
+        private sealed class Flood { public float At; public Vector3 From; public Dictionary<long, int> Steps; }
+        private static readonly Dictionary<string, Flood> Floods = new Dictionary<string, Flood>();
+        private const float Unreached = 100000f;
+
+        private static void Postfix(CondOwner co, List<Task2> __result)
+        {
+            try
+            {
+                if (!Plugin.NearestFirst.Value || __result == null || __result.Count < 2 || co == null || co.ship == null || co.tf == null || Plugin.GivingWay) return;
+                Vector3 here = co.tf.position;
+                Flood flood;
+                if (!Floods.TryGetValue(co.strID, out flood) || Time.unscaledTime - flood.At > 2f || (flood.From - here).sqrMagnitude > 4f)
+                {
+                    if (Floods.Count > 64) Floods.Clear();
+                    flood = new Flood { At = Time.unscaledTime, From = here, Steps = Salvage.Walk(co.ship, new List<Vector2> { new Vector2(here.x, here.y) }) };
+                    Floods[co.strID] = flood;
+                }
+                int n = __result.Count;
+                float[] far = new float[n];
+                int[] order = new int[n];
+                Task2[] tasks = __result.ToArray();
+                for (int i = 0; i < n; i++)
+                {
+                    order[i] = i;
+                    Task2 t = tasks[i];
+                    if (t == null) { far[i] = float.MaxValue; continue; }
+                    if (t.GetOwnership(co.strID) == Task2.Allowed.Owned) { far[i] = -1f; continue; }
+                    CondOwner target;
+                    if (t.strTargetCOID == null || !DataHandler.mapCOs.TryGetValue(t.strTargetCOID, out target) || target == null || target.tf == null) { far[i] = float.MaxValue; continue; }
+                    float steps = Salvage.Steps(flood.Steps, target.tf.position);
+                    far[i] = steps < float.MaxValue ? steps : Unreached + (target.tf.position - here).magnitude;   // outside, or behind a wall: after everything walkable
+                }
+                Array.Sort(order, (a, b) => { int c = far[a].CompareTo(far[b]); return c != 0 ? c : a.CompareTo(b); });
+                for (int i = 0; i < n; i++) __result[i] = tasks[order[i]];
+            }
+            catch (Exception e) { Plugin.Once("Putting jobs in walking order failed", e); }
+        }
+    }
+
+    /// <summary>
+    /// Stock fault. When a crew member takes a "bring a part to this build" job, the game looks for other such jobs
+    /// nearby to do on the same trip. That search assumes every job and every job's target is whole. If one is not,
+    /// it fails outright, the crew member's turn is thrown away, and they try again next turn with the same result.
+    /// Here the search is allowed to fail quietly: the crew member simply does the one job, and the log says what
+    /// was broken.
+    /// </summary>
+    [HarmonyPatch(typeof(WorkManager), "CollectBatchFeedTasks")]
+    internal static class FeedGuard
+    {
+        private static readonly System.Reflection.FieldInfo ByCO = AccessTools.Field(typeof(WorkManager), "dictTasks2ByCOID");
+        private static float said = -100f;
+
+        private static Exception Finalizer(Exception __exception, WorkManager __instance, CondOwner coHauler, Task2 primaryTask, CondOwner primaryTarget, ref Dictionary<Task2, CondOwner> __result)
+        {
+            if (__exception == null) return null;
+            __result = new Dictionary<Task2, CondOwner>();
+            try
+            {
+                if (Time.unscaledTime - said > 30f)
+                {
+                    said = Time.unscaledTime;
+                    Plugin.Log.LogWarning("The game's search for more parts to deliver on one trip failed (" + __exception.GetType().Name + "). The crew member will deliver the one part. " + Why(__instance, coHauler, primaryTask, primaryTarget));
+                }
+            }
+            catch (Exception e) { Plugin.Once("Explaining a failed delivery search failed", e); }
+            return null;
+        }
+
+        /// <summary>What was missing, as far as can be told from outside.</summary>
+        private static string Why(WorkManager work, CondOwner hauler, Task2 task, CondOwner target)
+        {
+            List<string> found = new List<string>();
+            if (hauler != null && hauler.ship == null) found.Add("the crew member is on no ship");
+            if (target != null && target.tf == null) found.Add("the build site " + target.strName + " has no position");
+            if (target != null && target.ship == null) found.Add("the build site " + target.strName + " is on no ship");
+            if (task != null && task.strInteraction == null) found.Add("the job " + task.strName + " names no action");
+            Dictionary<string, List<Task2>> all = ByCO != null ? ByCO.GetValue(work) as Dictionary<string, List<Task2>> : null;
+            if (all != null)
+            {
+                int empty = 0, nameless = 0, adrift = 0;
+                string example = null;
+                foreach (KeyValuePair<string, List<Task2>> kv in all)
+                {
+                    if (kv.Value == null) { empty++; continue; }
+                    foreach (Task2 t in kv.Value)
+                    {
+                        if (t == null) { empty++; continue; }
+                        if (t.strInteraction == null) { nameless++; if (example == null) example = t.strName + " (" + t.strDuty + ")"; continue; }
+                        if (!t.strInteraction.StartsWith("ACTFeedItem") || string.IsNullOrEmpty(t.strTargetCOID)) continue;
+                        CondOwner co;
+                        if (DataHandler.mapCOs.TryGetValue(t.strTargetCOID, out co) && co != null && (co.tf == null || (co.ship != null && co.ship.strRegID == null))) { adrift++; if (example == null) example = t.strName; }
+                    }
+                }
+                if (empty > 0) found.Add(empty + " empty job entries");
+                if (nameless > 0) found.Add(nameless + " job(s) naming no action, such as " + example);
+                if (adrift > 0) found.Add(adrift + " delivery job(s) whose build site has no position, such as " + example);
+            }
+            return found.Count == 0 ? "Nothing obviously missing was found." : "Found: " + string.Join("; ", found.ToArray()) + ".";
         }
     }
 
@@ -1469,7 +1972,7 @@ namespace Quartermaster
         /// ship and the ones docked to it: a flood outward from the build spots over tiles that
         /// can be crossed, doors included.
         /// </summary>
-        private static Dictionary<long, int> Walk(Ship home, List<Vector2> from)
+        internal static Dictionary<long, int> Walk(Ship home, List<Vector2> from)
         {
             Dictionary<long, int> steps = new Dictionary<long, int>();
             Queue<long> next = new Queue<long>();
@@ -1501,8 +2004,23 @@ namespace Quartermaster
 
         private static int reached;
 
+        /// <summary>
+        /// How far round the first item to look for more, in tiles of walking: a share of the carry
+        /// from that item to where it is going. A long carry earns a thorough gather; a short one
+        /// is quicker done as more trips. Where the carry cannot be walked on this map (or is not
+        /// known), the straight-line distance stands in.
+        /// </summary>
+        internal static float Gather(Dictionary<long, int> steps, Vector3 from, Vector3? to)
+        {
+            float least = Plugin.GatherLeast.Value, most = Math.Max(least, Plugin.GatherMost.Value);
+            if (to == null) return least;
+            float carry = Steps(steps, to.Value);
+            if (carry == float.MaxValue) carry = (to.Value - from).magnitude;
+            return Mathf.Clamp(carry * Plugin.GatherShare.Value, least, most);
+        }
+
         /// <summary>Steps to a part: to its own tile, or to stand beside it. float.MaxValue if no way was found.</summary>
-        private static float Steps(Dictionary<long, int> steps, Vector3 at)
+        internal static float Steps(Dictionary<long, int> steps, Vector3 at)
         {
             int x = Mathf.RoundToInt(at.x), y = Mathf.RoundToInt(at.y), best = int.MaxValue, d;
             if (steps.TryGetValue(Key(x, y), out d)) best = d;

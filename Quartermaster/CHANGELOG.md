@@ -1,5 +1,13 @@
 # Quartermaster changelog
 
+## 0.3.4
+
+- **Crew take the nearest job.** The game gives a crew member the first job on a duty's list they can do, in the order the jobs were made, so with work spread over a ship they walk end to end between single jobs. Within each duty, jobs are now offered in walking order from where the crew member stands. Duty priorities still decide which kind of work comes first, and jobs you give someone by name still come before the rest. Setting: `NearestFirst` under Jobs.
+- **Fuller haul trips.** The game's own hauling only gathered more items from the same room and within eight tiles of the first. It now keeps adding the nearest haul jobs, from any room, until the hauler's hands, pockets and dolly are full or the zone is. Distance is measured by walking, through doors and round walls. How far a hauler looks depends on how far the load has to go: 40% of the walk from the first item to its destination, never less than 3 tiles or more than 60. Settings under Trips: `FullLoads`, `GatherShare`, `GatherLeast`, `GatherMost`.
+- **Find aboard.** Ctrl+F opens a search box: type part of a name to see how many of it are aboard and where (which container, who is carrying it, or loose on the deck). Click a line to move the camera there; the thing is bracketed and pulses for a few seconds. When a line covers several places, click again to step through them. Can include docked ships.
+- **Gives way to other job mods.** If another mod changes how crew pick or batch their work, such as Smart Orders or Smarter Hauling, nearest job first and fuller haul trips are left to that mod, and the log says so. Everything else here carries on. Setting: `GiveWay` under Compatibility (Auto, Always, Never).
+- Stock fault worked around: when the game's search for more parts to deliver on one trip fails, the crew member now delivers the one part and carries on, where before they stood planning for ever.
+
 ## 0.2.6
 
 - **Fixed a stock fault: crew stop hauling after a load.** Deliveries of parts to builds ordered before the save lost their action when the game was loaded. Anyone who took one stood idle and never got to the hauling below it. The missing action is now put back when it is needed.

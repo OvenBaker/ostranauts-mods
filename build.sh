@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds Signals.dll, AdAspera.dll and Quartermaster.dll into out/.
+# Builds Signals.dll, AdAspera.dll, Quartermaster.dll and MessHimUp.dll into out/.
 # Usage: GAME="/path/to/Ostranauts" ./build.sh
 # Needs the .NET SDK (for its bundled C# compiler) and BepInEx 5 installed in the game folder.
 set -euo pipefail
@@ -12,12 +12,18 @@ for r in mscorlib System System.Core netstandard UnityEngine UnityEngine.CoreMod
          UnityEngine.UIModule Unity.TextMeshPro UnityEngine.TextRenderingModule Unity.InputSystem \
          UnityEngine.InputLegacyModule UnityEngine.AudioModule UnityEngine.Physics2DModule \
          UnityEngine.PhysicsModule UnityEngine.AnimationModule UnityEngine.IMGUIModule \
+         UnityEngine.ImageConversionModule \
          Assembly-CSharp Assembly-CSharp-firstpass Vectrosity; do
   refs+=("-r:$M/$r.dll")
 done
 mkdir -p out
-for mod in Signals AdAspera Quartermaster; do
+for mod in Signals AdAspera Quartermaster MessHimUp Waterboy TinkerTailor Fender; do
+  # Anything in a mod's res/ folder is built into its DLL.
+  res=()
+  if [ -d "$mod/res" ]; then
+    for f in "$mod"/res/*; do res+=("-resource:$f,$(basename "$f")"); done
+  fi
   dotnet "$CSC" -nologo -nostdlib -noconfig -target:library -optimize+ -langversion:7.3 \
-    -out:"out/$mod.dll" "${refs[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" "$mod/$mod.cs"
+    -out:"out/$mod.dll" "${refs[@]}" "${res[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" "$mod/$mod.cs"
   echo "built out/$mod.dll"
 done
