@@ -2937,8 +2937,6 @@ namespace TinkerTailor
         private static bool armed;
         private static bool Armed { get { return armed || !Pda; } }
         private static bool pressMine;
-        /// <summary>Alt held: the click is the game's, so you can walk over and look before ordering.</summary>
-        private static bool Walking { get { return Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt); } }
         private static int claimedOn = -1;
 
         /// <summary>
@@ -2955,7 +2953,7 @@ namespace TinkerTailor
             if (down)
             {
                 bool letters = !erase && writing;
-                pressMine = !Walking && open && Plugin.Enabled.Value && CrewSim.objInstance != null && !(Pda ? OverPda() : overWindow)
+                pressMine = open && Plugin.Enabled.Value && CrewSim.objInstance != null && !(Pda ? OverPda() : overWindow)
                     && (erase || (Armed && (picked != null || (letters && Art.Strip(text, per).Count > 0))));
             }
             return pressMine;
@@ -2977,7 +2975,7 @@ namespace TinkerTailor
             // Ctrl+Z takes back the last order, as the UNDO button does.
             if (Input.GetKeyDown(KeyCode.Z) && (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)) && focus == null && !typing) Undo();
             if (!Input.GetMouseButton(0)) { lastX = lastY = int.MinValue; press++; return; }
-            if (!Claims()) return;      // this press went to the game: PRINT is not on, Alt was held, or it began over the PDA
+            if (!Claims()) return;      // this press went to the game: PRINT is not on, or it began over the PDA
             if (!erase && !Armed) return;      // a one-off has gone down on this press
             bool letters = !erase && writing;
             List<string> strip = letters ? Art.Strip(text, per) : null;
