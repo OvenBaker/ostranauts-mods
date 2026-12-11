@@ -6,7 +6,7 @@ A note on settings: when a version changes a standard value, a config file you a
 
 ## 0.11.5
 
-- Fixed: a failing battery stopped dead part-way. Overheating wore it down until the game swapped it for a damaged battery, and its heat, its trapped charge and the failure itself went with the swap, usually just after it began to vent. A battery that is failing with energy still inside now stays a battery until that energy is spent: it leaks, vents and burns out, and the damaged battery is what is left afterwards. Damage from anything else can still finish it early.
+- Fixed: a failing battery stopped dead part-way. Overheating wore it down until the game swapped it for a damaged battery, and its heat, its trapped charge and the failure itself went with the swap, usually just after it began to vent. A battery that is failing with energy still inside now stays a battery until that energy is spent: it leaks, vents and burns out, and the damaged battery is what is left afterwards. Nor does damage from anything else finish it early: a hot, failing battery cannot be wrecked, with a wrench or otherwise, until it has burnt out or been cooled.
 
 ## 0.11.4
 

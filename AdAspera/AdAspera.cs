@@ -1557,6 +1557,18 @@ namespace AdAspera
         }
     }
 
+
+    /// <summary>A failing battery is not stopped by wrecking it. See BatteryThermal.HoldTogether.</summary>
+    [HarmonyPatch(typeof(Destructable), "DamageCheck")]
+    internal static class BatteryWreck
+    {
+        private static void Prefix(CondOwner ___co)
+        {
+            try { BatteryThermal.HoldTogether(___co); }
+            catch (Exception e) { Report.Once("Holding a failing battery together failed", e); }
+        }
+    }
+
     /// <summary>
     /// Installed ship batteries. Each has its own temperature. A share of every kWh that goes in
     /// or out becomes heat in the battery; its fans pass that heat to the room's air, and its
@@ -1794,7 +1806,7 @@ namespace AdAspera
                 // At full damage the game swaps a battery for its wreck, a different item with nothing in it, and
                 // whatever was going on stops there. So a battery that is failing with energy still inside is held
                 // just short of that until the energy is spent: it leaks, vents and burns out first, and the wreck is
-                // what is left afterwards. Damage from anything else can still finish it early.
+                // what is left afterwards. Damage from anything else is held the same way: see HoldTogether.
                 if (runaway && within > Spent)
                     damage = Math.Max(0.0, Math.Min(damage, damageMax * HeldAt - co.GetCondAmount("StatDamage")));
                 if (damage > 0.0) co.AddCondAmount("StatDamage", damage);
@@ -1814,6 +1826,22 @@ namespace AdAspera
 
         private const double Spent = 0.05;              // kWh left inside, below which a failing battery has burnt out
         private const double HeldAt = 0.95;             // the share of full damage a battery is held at while it still has energy to lose
+
+        /// <summary>
+        /// Before the game decides whether a thing is wrecked. A battery that is hot and failing with energy still inside
+        /// cannot be made a wreck by damage from any source, a wrench included: its damage is held just short of the
+        /// limit, so it stays a battery and goes on failing. Once it has burnt out, or cooled, it wrecks like anything else.
+        /// </summary>
+        internal static void HoldTogether(CondOwner co)
+        {
+            if (co == null || !Plugin.BatteryRunaway.Value) return;
+            Powered powered = co.GetComponent<Powered>();
+            State state;
+            if (powered == null || !States.TryGetValue(powered, out state) || !state.IsBattery || state.Stage == Stage.Normal) return;
+            if (state.Stranded + co.GetCondAmount("StatPower") <= Spent) return;
+            double max = co.GetCondAmount("StatDamageMax"), now = co.GetCondAmount("StatDamage");
+            if (max > 0.0 && now > max * HeldAt) co.AddCondAmount("StatDamage", max * HeldAt - now);
+        }
 
         private static void Show(CondOwner co, double t)
         {
