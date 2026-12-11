@@ -2665,7 +2665,7 @@ namespace TinkerTailor
         {
             List<Art.Symbol> all = Art.All;
             Tiles(all, ref page, 100f, 6, 108f, 84f, s => !writing && !erase && picked == s.Id,
-                s => { picked = s.Id; writing = false; erase = false; }, () => page++);
+                s => { picked = !writing && !erase && picked == s.Id ? null : s.Id; writing = false; erase = false; }, () => page++);      // click the picked one again to put it down
             Art.Symbol now = writing ? null : Art.Get(picked);
             Fill(12f, 376f, W - 24f, 180f, Label);
             Fill(14f, 378f, W - 28f, 176f, Dark);
@@ -2957,6 +2957,8 @@ namespace TinkerTailor
         }
 
         private static bool pressMine;
+        /// <summary>Alt held: the click is the game's, so you can walk over and look before ordering.</summary>
+        private static bool Walking { get { return Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt); } }
         private static int claimedOn = -1;
 
         /// <summary>
@@ -2973,7 +2975,7 @@ namespace TinkerTailor
             if (down)
             {
                 bool letters = !erase && writing;
-                pressMine = open && Plugin.Enabled.Value && CrewSim.objInstance != null && !(Pda ? OverPda() : overWindow)
+                pressMine = !Walking && open && Plugin.Enabled.Value && CrewSim.objInstance != null && !(Pda ? OverPda() : overWindow)
                     && (erase || picked != null || (letters && Art.Strip(text, per).Count > 0));
             }
             return pressMine;
@@ -2995,6 +2997,7 @@ namespace TinkerTailor
             // Ctrl+Z takes back the last order, as the UNDO button does.
             if (Input.GetKeyDown(KeyCode.Z) && (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)) && focus == null && !typing) Undo();
             if (!Input.GetMouseButton(0)) { lastX = lastY = int.MinValue; press++; return; }
+            if (!Claims()) return;      // this press went to the game: Alt was held, or it began over the PDA
             bool letters = !erase && writing;
             List<string> strip = letters ? Art.Strip(text, per) : null;
             if (overWindow || (!erase && !letters && picked == null) || (letters && strip.Count == 0)) return;

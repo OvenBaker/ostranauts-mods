@@ -5,6 +5,7 @@
 - The printer's tooltip now says how many tiles of solution are left. Printing used to show as the printer's condition wearing down; its condition is now left alone. An empty printer turns into trash in the hands of whoever was using it.
 - The emblem picked with Paint on Deck no longer shows as the picked stencil when you go back to the Stencil view.
 - Fixed: clicking the deck to order a marking no longer also sends the selected crew member walking there.
+- Hold Alt and click to walk there instead, with the marking still picked. Clicking the picked stencil again puts it down.
 - Fixed: since layering, markings and orders could be drawn over the crew and other things standing on the deck. They are back under everything but the floor.
 
 ## 0.11.4
