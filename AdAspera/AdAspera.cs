@@ -48,7 +48,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.11.5";
+        public const string Version = "0.11.6";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -184,10 +184,16 @@ namespace AdAspera
                 "Share of an antenna's draw that becomes heat in the nearest sealed room. The rest leaves as radio or is shed by the antenna itself.");
             SunMarkers = Flag("Display", "SunMarkers", true,
                 "In the PDA's heat view, trace the outer walls the sun is landing on and show a sun indicator: a ray for the sun's direction, a ring when a planet or moon is in the way, and a ground line with the sun's height when landed.");
-            SunIconX = Num("Display", "SunIconX", 0.5f, 0f, 1f,
+            SunIconX = Num("Display", "SunIconX", 0.9f, 0f, 1f,
                 "Where the sun indicator sits across the screen, 0 = left edge, 1 = right edge.");
-            SunIconY = Num("Display", "SunIconY", 0.12f, 0f, 1f,
+            SunIconY = Num("Display", "SunIconY", 0.82f, 0f, 1f,
                 "Where the sun indicator sits down the screen, 0 = top edge, 1 = bottom edge.");
+            // Up to 0.11.5 the indicator sat top centre. A config still holding that old default moves with it.
+            if (Mathf.Approximately(SunIconX.Value, 0.5f) && Mathf.Approximately(SunIconY.Value, 0.12f))
+            {
+                SunIconX.Value = 0.9f;
+                SunIconY.Value = 0.82f;
+            }
             BounceEnabled = Flag("Bounce", "Enabled", false,
                 "EXPERIMENTAL. Where sunlight comes in through a gap in a hull and lands on a wall, the lit spot softly lights the compartment around it, in the colour of the surface it landed on. Uses the game's own lamps. Needs Sun MatchLight on. Off by default: try it and watch the frame rate.");
             BounceStrength = Num("Bounce", "Strength", 0.5f, 0f, 3f,
@@ -2755,7 +2761,9 @@ namespace AdAspera
                     Vector2 dir = new Vector2(Mathf.Sin(lean), Mathf.Cos(lean));
                     float reach = Mathf.Min(size * 2.4f, dir.y > 0.05f ? (ground - c.y) / dir.y : size * 2.4f);
                     Ray(c + dir * size * 0.62f, c + dir * reach, k);
-                    text = (up * 180.0 / Math.PI).ToString("0") + "° above the horizon";
+                    // The upper hull lies flat under the sky, so it takes the sun's strength times the sine of its height.
+                    text = (up * 180.0 / Math.PI).ToString("0") + "° above the horizon\n"
+                        + (Sun.FluxAtOneAU / (au * au) * Math.Max(0.0, height)).ToString("#,0") + " W/m² on the upper hull";
                 }
                 else text = "night";
                 if (body != null) text += "\n" + body;
@@ -2775,7 +2783,7 @@ namespace AdAspera
             if (label == null)
                 label = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.UpperCenter, fontStyle = FontStyle.Bold, wordWrap = false };
             label.fontSize = Mathf.RoundToInt(12f * k);
-            Rect box = new Rect(c.x - 150f * k, c.y + size * (landed ? 1.65f : dark ? 0.85f : 1.9f), 300f * k, 40f * k);
+            Rect box = new Rect(c.x - 150f * k, c.y + size * (landed ? 1.65f : dark ? 0.85f : 1.9f), 300f * k, 64f * k);
             GUI.color = new Color(0f, 0f, 0f, 0.8f);
             GUI.Label(new Rect(box.x + k, box.y + k, box.width, box.height), text, label);
             GUI.color = Amber;
