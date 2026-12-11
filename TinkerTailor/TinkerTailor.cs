@@ -22,7 +22,7 @@ namespace TinkerTailor
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
         internal static ConfigEntry<KeyboardShortcut> Key;
-        internal static ConfigEntry<float> Opacity, Reach, GlowMinutes;
+        internal static ConfigEntry<float> Opacity, GlowMinutes;
         internal static ConfigEntry<int> Uses;
         internal static ConfigEntry<bool> NeedKit, GiveKit, GiveStitcher, PatchMood, PdaApp;
         internal static ConfigEntry<float> ClothSpeed;
@@ -37,9 +37,7 @@ namespace TinkerTailor
             Opacity = Config.Bind("Stencil", "Opacity", 0.9f,
                 new ConfigDescription("How solid the paint is. 1 = fully opaque.", new AcceptableValueRange<float>(0.2f, 1f)));
             NeedKit = Config.Bind("Stencil", "NeedKit", true,
-                "Painting needs a T-Inker surface printer carried by the crew member you have selected, and only reaches tiles near them. Off: paint anywhere on the ship with nothing.");
-            Reach = Config.Bind("Stencil", "Reach", 3f,
-                new ConfigDescription("How many tiles of walking from the crew member a printer can paint.", new AcceptableValueRange<float>(1f, 30f)));
+                "Markings are ordered and a crew member prints them with a T-Inker surface printer. Off: they are painted at once, anywhere on the ship, with nothing.");
             Uses = Config.Bind("Stencil", "Uses", 200,
                 new ConfigDescription("How many tiles a new printer paints before it is used up. 0 = it never runs out. Cleaning markings off is free.", new AcceptableValueRange<int>(0, 5000)));
             GiveKit = Config.Bind("Stencil", "GiveKit", false,
@@ -1108,7 +1106,7 @@ namespace TinkerTailor
                 mine.strName = Use;
                 mine.strTitle = "Print Markings";
                 mine.strDesc = "[us] [readies] the deck printer.";
-                mine.strTooltip = "Opens the marking window: lettering, symbols and your own logos, painted onto the deck within reach.";
+                mine.strTooltip = "Opens the marking window: lettering, symbols and your own logos, ordered onto the deck for the crew to print.";
                 mine.strActionGroup = "Work";
                 mine.CTTestUs = "TIsHumanAwake";
                 mine.CTTestThem = null;
@@ -1254,39 +1252,6 @@ namespace TinkerTailor
             }
             catch (Exception e) { Plugin.Once("Binning a spent printer failed", e); }
         }
-
-        /// <summary>True if the tile is within a short walk of the crew member: a flood over tiles that can be crossed.</summary>
-        internal static bool Reaches(CondOwner crew, int x, int y)
-        {
-            if (crew == null || crew.ship == null || crew.tf == null) return false;
-            int sx = Mathf.RoundToInt(crew.tf.position.x), sy = Mathf.RoundToInt(crew.tf.position.y), most = Mathf.RoundToInt(Plugin.Reach.Value);
-            if (Mathf.Abs(x - sx) + Mathf.Abs(y - sy) > most) return false;
-            if (x == sx && y == sy) return true;
-            Dictionary<long, int> steps = new Dictionary<long, int> { { Key(sx, sy), 0 } };
-            Queue<long> next = new Queue<long>();
-            next.Enqueue(Key(sx, sy));
-            int[] ox = { 1, -1, 0, 0 }, oy = { 0, 0, 1, -1 };
-            while (next.Count > 0)
-            {
-                long k = next.Dequeue();
-                int cx = (int)(k >> 32), cy = (int)(uint)(k & 0xffffffffL), d = steps[k];
-                if (d >= most) continue;
-                for (int i = 0; i < 4; i++)
-                {
-                    int nx = cx + ox[i], ny = cy + oy[i];
-                    long nk = Key(nx, ny);
-                    if (steps.ContainsKey(nk)) continue;
-                    if (nx == x && ny == y) return true;                 // the target itself need not be walkable: you can paint under a crate
-                    Tile tile = crew.ship.GetTileAtWorldCoords1(nx, ny, true);
-                    if (tile == null || !(tile.bPassable || tile.IsPortal)) continue;
-                    steps[nk] = d + 1;
-                    next.Enqueue(nk);
-                }
-            }
-            return false;
-        }
-
-        private static long Key(int x, int y) { return ((long)x << 32) | (uint)y; }
 
         /// <summary>The testing aid: one kit at the selected crew member's feet.</summary>
         internal static void Gift()
