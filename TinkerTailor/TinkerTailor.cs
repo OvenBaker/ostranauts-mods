@@ -834,7 +834,11 @@ namespace TinkerTailor
                 if (bright != null)
                 {
                     GameObject top = new GameObject("TtDecalShine");
-                    top.layer = go.layer;
+                    // The game draws the ship unlit, then a second camera draws the lights over it, and that lit picture is what
+                    // you see: anything drawn with the ship is black where no lamp reaches, whatever its shader. So the bright
+                    // layer is drawn with the lights instead, where its colour goes straight into the lit picture.
+                    int lights = LayerMask.NameToLayer("Light Sprites");
+                    top.layer = lights >= 0 ? lights : go.layer;
                     top.transform.SetParent(go.transform, false);
                     top.transform.localPosition = new Vector3(0f, 0f, -Step);
                     top.AddComponent<MeshFilter>().sharedMesh = quad;
