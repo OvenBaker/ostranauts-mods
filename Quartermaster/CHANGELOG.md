@@ -2,36 +2,10 @@
 
 ## 0.3.3
 
-- Stock fault worked around: when the game's search for more parts to deliver on one trip fails, the crew member now delivers the one part and carries on, where before their turn was lost and they tried again for ever. The log says what was broken.
-
-## 0.3.2
-
-- Find aboard: the thing you click is now marked with corner brackets and pulses with the game's own highlight. Its name label is sized to its text and no longer cut off.
-- Find aboard: a close button in the corner of the window. Esc no longer claims to close it, since the game takes that key for its own menu.
-
-## 0.3.1
-
-- Find aboard: when a line covers the same thing in several places, clicking it again steps to the next one. The marker says which you are on, "2 of 5".
-
-## 0.3.0
-
-- **Find aboard.** Ctrl+F opens a search box: type part of a name to see how many of it are aboard and where (which container, who is carrying it, or loose on the deck). Click a line to move the camera there. Can include docked ships.
-
-## 0.2.10
-
-- **How far a hauler looks for more now depends on how far he has to carry it:** 40% of the walk from the first item to its destination, never less than 3 tiles or more than 60. Long carries get a thorough gather; short ones stay as quick trips. This replaces the fixed `Reach` setting with `GatherShare`, `GatherLeast` and `GatherMost`.
-
-## 0.2.9
-
-- Fuller haul trips measure by walking distance from the first item, through doors and round walls, not in a straight line. An item on the far side of a wall is no longer "near". The same goes for combined restocking trips to kept-stocked containers.
-
-## 0.2.8
-
-- **Fuller haul trips.** The game's own hauling only gathered more items from the same room and within eight tiles of the first. It now keeps adding the nearest haul jobs, out to `Reach` and in any room, until the hauler's hands, pockets and dolly are full or the zone is. Setting: `FullLoads` under Trips.
-
-## 0.2.7
-
 - **Crew take the nearest job.** The game gives a crew member the first job on a duty's list they can do, in the order the jobs were made, so with work spread over a ship they walk end to end between single jobs. Within each duty, jobs are now offered in walking order from where the crew member stands. Duty priorities still decide which kind of work comes first, and jobs you give someone by name still come before the rest. Setting: `NearestFirst` under Jobs.
+- **Fuller haul trips.** The game's own hauling only gathered more items from the same room and within eight tiles of the first. It now keeps adding the nearest haul jobs, from any room, until the hauler's hands, pockets and dolly are full or the zone is. Distance is measured by walking, through doors and round walls. How far a hauler looks depends on how far the load has to go: 40% of the walk from the first item to its destination, never less than 3 tiles or more than 60. Settings under Trips: `FullLoads`, `GatherShare`, `GatherLeast`, `GatherMost`.
+- **Find aboard.** Ctrl+F opens a search box: type part of a name to see how many of it are aboard and where (which container, who is carrying it, or loose on the deck). Click a line to move the camera there; the thing is bracketed and pulses for a few seconds. When a line covers several places, click again to step through them. Can include docked ships.
+- Stock fault worked around: when the game's search for more parts to deliver on one trip fails, the crew member now delivers the one part and carries on, where before they stood planning for ever.
 
 ## 0.2.6
 

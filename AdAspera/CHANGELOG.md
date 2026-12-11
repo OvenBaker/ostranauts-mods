@@ -6,37 +6,28 @@ A note on settings: when a version changes a standard value, a config file you a
 
 ## 0.11.5
 
-- Fixed: a venting battery let almost nothing out. By the time one is hot enough to vent, overheating has usually trapped most of its charge, and only the charge it could still deliver was vented. All of it vents now, as oxygen and smoke into the room.
-- **Batteries cook slow or hot.** Each time a battery overheats past 90 °C, how badly it leaks is settled for that occasion, and nothing says which it was: you see it in how fast the temperature climbs. Most cook slowly, and a battery cut off from its load cools again. Some cook hot, three times the leak, and need cooling. A few run away, ten times. A battery in perfect condition cooks hot 3 times in 10 and runs away 1 in 10; one that is nearly scrap, 4 in 10 each. Cooling below 90 °C clears it. Settings under Batteries: `LeakHot`, `LeakRunaway`, `LeakOdds`.
-- Fixed: a failing battery stopped dead part-way. Overheating wore it down until the game swapped it for a damaged battery, and its heat, its trapped charge and the failure itself went with the swap, usually just after it began to vent. A battery that is failing with energy still inside now stays a battery until that energy is spent: it leaks, vents and burns out, and the damaged battery is what is left afterwards. Nor does damage from anything else finish it early: a hot, failing battery cannot be wrecked, with a wrench or otherwise, until it has burnt out or been cooled.
+**Batteries can fail**
 
-- **A wrecked battery keeps its charge.** An electronic fault kills a battery without touching what is in it, and repairing it brings the charge back with it. The game already did this for a battery wrecked in play. One found already wrecked, as on a derelict, came back from repair full; now four in ten are flat, three in twenty are full, and the rest hold somewhere from 8% to 80%. `SalvagedCharge` under Batteries turns this off.
+- **Thermal cutout.** At 75 °C a battery disconnects itself: it gives no power and takes no charge until it has cooled to 60 °C. Expect the lights to go out before anything catches fire. The cutout can fail: 1 time in 1,000 for a battery in perfect condition, about 1 in 25 at half condition, 1 in 3 for one that is nearly scrap. Nothing announces a failed cutout.
+- **Failure in stages**, set by temperature alone, so cooling a battery stops it:
+  - **Leaking, from 90 °C.** Its charge turns to heat inside it.
+  - **Venting, from 140 °C.** It dumps its charge as oxygen and smoke into the room.
+  - **Burning, from 180 °C.** Everything left comes out as heat over about ten minutes, and it lights the room if there is air. It carries its own oxygen, so vacuum does not put it out, and nor does an extinguisher.
+- **Batteries cook slow or hot.** Each time one overheats past 90 °C, how badly it leaks is settled for that occasion, and you only see it in how fast the temperature climbs. Most cook slowly, and a battery cut off from its load cools again. Some cook hot and need cooling. A few run away. A worn battery is likelier to do the worse things.
+- **Fans fail at 100 °C.** Past that only 15% of their cooling remains. Cooling a battery with cold gas has to start early to work.
+- **Charge has to go somewhere.** Damage shrinks what a battery can hold, and the charge that no longer fits is trapped inside, to come out as heat or be vented. A flat battery is a safe battery.
+- **A failing battery runs its course.** While it is hot and has energy inside, it cannot be wrecked, by overheating or by a wrench. The damaged battery is what is left when it has burnt out.
+- **A wrecked battery keeps its charge** through being wrecked and repaired. One found already wrecked, as on a derelict, came back from repair full; now four in ten are flat, three in twenty are full, and the rest hold somewhere from 8% to 80%.
+- The battery's info panel has a State row.
 
-## 0.11.4
+**Readouts**
 
-- The PDA's heat view now shows structure temperature on walls and floors, where it used to show only the room's air, and refreshes every two seconds while it is up. `HeatView` under Walls turns this off.
+- A cooler's readout says how many watts the sun is adding to its radiator, where it used to say only "in sun".
+- The PDA's heat view shows structure temperature on walls and floors, where it used to show only the room's air.
 
-## 0.11.3
+**Settings**, all in the F8 window. Under Batteries: `Runaway`, `LeakRate`, `LeakHot`, `LeakRunaway`, `LeakOdds`, `VentTemp`, `VentTime`, `IgniteTemp`, `BurnTime`, `Cutout`, `CutoutTemp`, `ReconnectTemp`, `CutoutFailure`, `CutoutFailureWorn`, `FanLimit`, `FanPassive`, `SalvagedCharge`. Under Walls: `HeatView`.
 
-- A cooler's readout now says how many watts the sun is adding to its radiator, where it used to say only "in sun". Docked at a ground station every radiator takes some sun by day, and far from the sun it is a few tens of watts.
-
-## 0.11.2
-
-- **Batteries disconnect when hot.** At 75 °C a battery's cutout opens: it gives no power and takes no charge until it has cooled to 60 °C. With nothing passing through it, it stops heating itself. Expect the lights to go out before anything catches fire.
-- **The cutout can fail.** Each time a battery overheats there is one chance of the cutout sticking shut: 1 in 1,000 for a battery in perfect condition, about 1 in 25 at half condition, about 1 in 7 at a quarter, and 1 in 3 for one that is nearly scrap. A stuck cutout stays stuck until the battery has cooled. Nothing announces it: the info panel says DISCONNECTED when the cutout has worked, and a battery that is past 75 °C and still connected is one whose cutout has not.
-- **Fans fail at 100 °C.** Past that only 15% of their cooling remains, as still air against the case. Cooling a battery with cold gas has to start early to work.
-- Settings under Batteries: `Cutout`, `CutoutTemp`, `ReconnectTemp`, `CutoutFailure`, `CutoutFailureWorn`, `FanLimit`, `FanPassive`.
-
-## 0.11.0
-
-- **Batteries fail in stages.** An overheated ship battery no longer just takes damage. What it does depends only on how hot it is:
-  - **Leaking, from 90 °C.** Internal shorts turn its charge into heat inside it, slowly at first and faster as it warms. How much heat depends on how much is in it and how hot it is: a well-charged battery near venting makes more than it can lose and carries on, while one with less behind it cools once it is cut off from the power passing through it.
-  - **Venting, from 140 °C.** The relief valve opens and the battery dumps its oxygen, and some smoke, into the room. The charge that oxygen would have delivered goes with it. A full standard battery holds about 500 mol of oxygen, enough to raise a small compartment's pressure by a quarter of an atmosphere and make everything in it readier to burn.
-  - **Burning, from 180 °C.** Everything left in it comes out as heat over about ten minutes, and it lights the room if there is air. It carries its own oxygen, so vacuum does not put it out, and nor does an extinguisher.
-- **Charge has to go somewhere.** When damage of any kind shrinks what a battery can hold, the charge that no longer fits is trapped inside, and comes out as heat once the battery is hot. A flat battery is a safe battery.
-- **Cooling stops it.** Each stage ends when the battery drops back below its temperature. Flood the room with cold gas and the fans carry the heat away.
-- The battery's info panel has a State row. Settings under Batteries: `Runaway`, `LeakRate`, `VentTemp`, `VentTime`, `IgniteTemp`, `BurnTime`.
-- For other mods: a battery's temperature is the item's `StatSolidTemp`. Set it and the battery takes the new value.
+For other mods: a battery's temperature is the item's `StatSolidTemp`. Set it and the battery takes the new value.
 
 ## 0.10.0
 
