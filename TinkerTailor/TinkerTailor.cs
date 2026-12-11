@@ -747,6 +747,127 @@ namespace TinkerTailor
         private static readonly Dictionary<int, Mesh> Grids = new Dictionary<int, Mesh>();
         private const float HoleIn = 0.3f, HoleOut = 0.7f;      // tiles from a person: no shine inside the first, full shine beyond the second
 
+        // What is on top of a shining marking. The bright layer is drawn with the lights, which know nothing of what is
+        // standing where, so each thing over it is drawn again there as a black copy of itself, in its own exact shape,
+        // after the shine and before the lamps: the shine is hidden behind it and the lamps then light it as usual.
+        private sealed class Cut { public GameObject Go; public Renderer Rend; public MeshFilter Filter; public SpriteRenderer Sprite; public Material Mat; public MeshFilter From; }
+        private static readonly Dictionary<Renderer, Cut> Cuts = new Dictionary<Renderer, Cut>();
+        private static readonly HashSet<Renderer> Wanted = new HashSet<Renderer>();
+        private static readonly HashSet<Renderer> Things = new HashSet<Renderer>();          // things standing on shining markings, found twice a second
+        private static readonly Dictionary<CondOwner, Renderer[]> Bodies = new Dictionary<CondOwner, Renderer[]>();
+        private static readonly List<Bounds> Glowing = new List<Bounds>();
+        private static readonly List<CondOwner> OnTile = new List<CondOwner>();
+        private static readonly List<Renderer> Spent = new List<Renderer>();
+        private static int lightLayer = -2, lightSort, lightOrder = -30000, lightQueue = 2900;
+        private static bool lightKnown;
+
+        /// <summary>Where the game's lamps sit in the drawing order, so the shine and its cut-outs can go just before them.</summary>
+        private static void Order(Renderer shine, int step)
+        {
+            if (lightLayer == -2) lightLayer = LayerMask.NameToLayer("Light Sprites");
+            if (!lightKnown && CrewSim.aLights != null)
+                foreach (Visibility v in CrewSim.aLights)
+                {
+                    MeshRenderer mr = v == null ? null : v.GetComponent<MeshRenderer>();
+                    if (mr == null || mr.sharedMaterial == null) continue;
+                    lightSort = mr.sortingLayerID; lightOrder = mr.sortingOrder - 20; lightQueue = Mathf.Min(mr.sharedMaterial.renderQueue, 3000) - 20;
+                    lightKnown = true;
+                    break;
+                }
+            shine.sortingLayerID = lightSort;
+            shine.sortingOrder = lightOrder + step;
+            if (shine.sharedMaterial != null) shine.sharedMaterial.renderQueue = lightQueue + step;
+        }
+
+        /// <summary>The parts of a thing that can be cut out: drawn, textured, and not a lamp's light or a marking.</summary>
+        private static Renderer[] Maskable(GameObject thing)
+        {
+            List<Renderer> found = new List<Renderer>();
+            if (thing != null)
+                foreach (Renderer r in thing.GetComponentsInChildren<Renderer>(false))
+                {
+                    if (r == null || !r.enabled || r.gameObject.layer == lightLayer || r.name.StartsWith("Tt", StringComparison.Ordinal)) continue;
+                    if (r is SpriteRenderer) { found.Add(r); continue; }
+                    if (r is MeshRenderer && r.GetComponent<MeshFilter>() != null && r.sharedMaterial != null && r.sharedMaterial.HasProperty("_MainTex")) found.Add(r);
+                }
+            return found.ToArray();
+        }
+
+        /// <summary>Twice a second: what stands on each shining marking, and draws above its paint.</summary>
+        private static void Survey()
+        {
+            Things.Clear(); Glowing.Clear(); Bodies.Clear();
+            foreach (Drawn x in Shown.Values)
+            {
+                if (x.Over == null || !x.Want || x.Floor == null || x.Floor.ship == null) continue;
+                Bounds b = x.Rend.bounds;
+                Glowing.Add(b);
+                float z = x.Go.transform.position.z;
+                for (int tx = Mathf.RoundToInt(b.min.x + 0.5f); tx <= Mathf.RoundToInt(b.max.x - 0.5f); tx++)
+                    for (int ty = Mathf.RoundToInt(b.min.y + 0.5f); ty <= Mathf.RoundToInt(b.max.y - 0.5f); ty++)
+                    {
+                        OnTile.Clear();
+                        x.Floor.ship.GetCOsAtWorldCoords1(new Vector2(tx, ty), null, true, true, OnTile);
+                        foreach (CondOwner co in OnTile)
+                        {
+                            if (co == null || co == x.Floor) continue;
+                            foreach (Renderer r in Maskable(co.gameObject))
+                            {
+                                // Above the paint the same way the game decides it: a later place in the drawing order, or the same place and nearer.
+                                bool above = r.sortingOrder > x.Rend.sortingOrder || (r.sortingOrder == x.Rend.sortingOrder && r.transform.position.z < z);
+                                if (above) Things.Add(r);
+                            }
+                        }
+                    }
+            }
+        }
+
+        /// <summary>Every frame: a black copy of each wanted thing, kept in step with it.</summary>
+        private static void Masks()
+        {
+            Spent.Clear();
+            foreach (KeyValuePair<Renderer, Cut> c in Cuts) if (c.Key == null || !Wanted.Contains(c.Key)) Spent.Add(c.Key);
+            foreach (Renderer r in Spent) { Cut c = Cuts[r]; if (c.Go != null) UnityEngine.Object.Destroy(c.Go); if (c.Mat != null) UnityEngine.Object.Destroy(c.Mat); Cuts.Remove(r); }
+            if (bright == null) return;
+            foreach (Renderer src in Wanted)
+            {
+                Cut c;
+                if (!Cuts.TryGetValue(src, out c))
+                {
+                    c = new Cut { Go = new GameObject("TtCut") };
+                    c.Go.layer = lightLayer >= 0 ? lightLayer : src.gameObject.layer;
+                    c.Mat = new Material(bright) { color = Color.black };
+                    if (src is SpriteRenderer) { c.Sprite = c.Go.AddComponent<SpriteRenderer>(); c.Sprite.color = Color.black; c.Rend = c.Sprite; }
+                    else
+                    {
+                        c.From = src.GetComponent<MeshFilter>();
+                        c.Filter = c.Go.AddComponent<MeshFilter>();
+                        c.Rend = c.Go.AddComponent<MeshRenderer>();
+                    }
+                    c.Rend.sharedMaterial = c.Mat;
+                    Order(c.Rend, 10);
+                    Cuts[src] = c;
+                }
+                Transform from = src.transform, to = c.Go.transform;
+                to.position = from.position; to.rotation = from.rotation; to.localScale = from.lossyScale;
+                bool on = src.enabled && src.gameObject.activeInHierarchy;
+                if (c.Rend.enabled != on) c.Rend.enabled = on;
+                if (!on) continue;
+                if (c.Sprite != null)
+                {
+                    SpriteRenderer sr = (SpriteRenderer)src;
+                    if (c.Sprite.sprite != sr.sprite) c.Sprite.sprite = sr.sprite;
+                    c.Sprite.flipX = sr.flipX; c.Sprite.flipY = sr.flipY;
+                    continue;
+                }
+                if (c.From != null && c.Filter.sharedMesh != c.From.sharedMesh) c.Filter.sharedMesh = c.From.sharedMesh;
+                Material m = src.sharedMaterial;
+                if (m == null || !m.HasProperty("_MainTex")) { c.Rend.enabled = false; continue; }
+                if (c.Mat.mainTexture != m.mainTexture) c.Mat.mainTexture = m.mainTexture;
+                c.Mat.mainTextureOffset = m.mainTextureOffset; c.Mat.mainTextureScale = m.mainTextureScale;
+            }
+        }
+
         /// <summary>A flat sheet cut into quarter-tile squares, so the shine can be faded corner by corner.</summary>
         private static Mesh Grid(int nx, int ny)
         {
@@ -787,14 +908,29 @@ namespace TinkerTailor
         private static void Cover()
         {
             Feet.Clear();
+            Wanted.Clear();
+            foreach (Renderer r in Things) if (r != null) Wanted.Add(r);
             CondOwner crew = CrewSim.GetSelectedCrew();
-            if (crew != null && crew.ship != null)
+            if (crew != null && crew.ship != null && Glowing.Count > 0)
                 foreach (CondOwner person in crew.ship.GetPeople(true))
-                    if (person != null && person.tf != null) Feet.Add(new Vector2(person.tf.position.x, person.tf.position.y));
+                {
+                    if (person == null || person.tf == null) continue;
+                    Vector2 at = new Vector2(person.tf.position.x, person.tf.position.y);
+                    bool near = false;
+                    for (int i = 0; i < Glowing.Count && !near; i++)
+                        near = Mathf.Abs(at.x - Glowing[i].center.x) < Glowing[i].extents.x + 1.5f && Mathf.Abs(at.y - Glowing[i].center.y) < Glowing[i].extents.y + 1.5f;
+                    if (!near) continue;
+                    Renderer[] body;
+                    if (!Bodies.TryGetValue(person, out body)) Bodies[person] = body = Maskable(person.gameObject);
+                    if (body.Length == 0) Feet.Add(at);          // nothing to cut their shape from: the soft patch instead
+                    else foreach (Renderer r in body) if (r != null) Wanted.Add(r);
+                }
+            Masks();
             foreach (Drawn x in Shown.Values)
             {
                 if (x.Over == null || !x.Want) continue;
                 if (!x.Over.enabled) x.Over.enabled = true;
+                if (x.Over.sortingOrder != lightOrder || x.Over.sortingLayerID != lightSort) Order(x.Over, 0);      // made before any lamp was seen
                 Transform tf = x.Over.transform;
                 if (x.Sheet == null)
                 {
@@ -932,8 +1068,7 @@ namespace TinkerTailor
                     tm.mainTexture = Art.Coloured(sym, Color.white, 1f);
                     tm.color = new Color(1f, 1f, 1f, 0f);
                     tr.sharedMaterial = tm;
-                    tr.sortingLayerID = rend.sortingLayerID;
-                    tr.sortingOrder = rend.sortingOrder;
+                    Order(tr, 0);
                     tr.enabled = false;
                     over = tr;
                 }
@@ -1075,6 +1210,8 @@ namespace TinkerTailor
                 if (!show && x.Over.enabled) x.Over.enabled = false;
                 if (show) x.Over.sharedMaterial.color = new Color(x.Shine.r, x.Shine.g, x.Shine.b, a);
             }
+            try { Survey(); }
+            catch (Exception e) { Plugin.Once("Finding what stands on the markings failed", e); }
         }
     }
 
