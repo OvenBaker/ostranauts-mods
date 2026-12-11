@@ -17,7 +17,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.11.7";
+        public const string Version = "0.11.8";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -779,6 +779,8 @@ namespace TinkerTailor
         }
 
         private static readonly int shipLayerA = LayerMask.NameToLayer("Default"), shipLayerB = LayerMask.NameToLayer("Ghosts"), shipLayerC = LayerMask.NameToLayer("Tile Helpers");
+        private static readonly System.Reflection.FieldInfo stepsField = AccessTools.Field(typeof(Pathfinder), "goPath");
+        private static readonly Dictionary<GameObject, Renderer> Steps = new Dictionary<GameObject, Renderer>();
         private static bool told;
         private static GameObject heldLast;
         private static Renderer[] heldParts = new Renderer[0];
@@ -965,6 +967,19 @@ namespace TinkerTailor
                 foreach (CondOwner person in crew.ship.GetPeople(true))
                 {
                     if (person == null || person.tf == null) continue;
+                    // The footprints that mark where they are walking to: the game's own, kept on their pathfinder.
+                    try
+                    {
+                        Pathfinder pf = person.Pathfinder;
+                        GameObject steps = pf == null || stepsField == null ? null : stepsField.GetValue(pf) as GameObject;
+                        if (steps != null && steps.activeInHierarchy)
+                        {
+                            Renderer sr;
+                            if (!Steps.TryGetValue(steps, out sr)) Steps[steps] = sr = steps.GetComponent<MeshRenderer>();
+                            if (sr != null && sr.GetComponent<MeshFilter>() != null) Wanted.Add(sr);
+                        }
+                    }
+                    catch (Exception e) { Plugin.Once("Finding the walk marker failed", e); }
                     Vector2 at = new Vector2(person.tf.position.x, person.tf.position.y);
                     bool near = false;
                     for (int i = 0; i < Glowing.Count && !near; i++)
