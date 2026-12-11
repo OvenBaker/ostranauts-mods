@@ -11,6 +11,7 @@
 - Reflective paint extends a lamp's range. Its shine is worked out from the light actually reaching it, each lamp's strength, radius and fall-off as the game has them, so it is bright where the deck has gone dim and dark where no light reaches.
 - Luminous paint never switches off: light drowns its glow out by degrees, so it fades as a lamp comes near.
 - The light on a marking follows each lamp's real shape: a head lamp lights what is in front of its wearer, a wall lamp fades as it does on the deck.
+- Lamps added by other mods are read the same way, whatever shape they have.
 - Lamps your crew carry are followed every frame, so reflective and luminous paint answer a suit lamp smoothly as you walk.
 - New `[Tuning]` settings for how reflective, matte and luminous paint look. Change them in play with a configuration manager and the markings redraw.
 - PRINT / STOP: deck clicks place orders only after you press PRINT; until then they walk as usual. A stencil keeps printing until STOP; lettering and the emblem go down once.

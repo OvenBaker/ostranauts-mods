@@ -1223,7 +1223,39 @@ namespace TinkerTailor
         private static readonly Dictionary<Texture, float[]> Shapes = new Dictionary<Texture, float[]>();
         private static readonly Dictionary<Visibility, float[]> ShapeOf = new Dictionary<Visibility, float[]>();
 
-        /// <summary>A lamp's picture as a small grid of brightness, or null for the stock disc or a picture that cannot be read.</summary>
+        /// <summary>
+        /// Any picture at all, read by drawing it small onto a surface that can be read back. This is what makes the stock
+        /// disc readable, and any lamp picture another mod brings that the game would not otherwise let a script see.
+        /// </summary>
+        private static float[] Copied(Texture tex)
+        {
+            RenderTexture was = RenderTexture.active, rt = null;
+            Texture2D copy = null;
+            try
+            {
+                rt = RenderTexture.GetTemporary(Grain, Grain, 0, RenderTextureFormat.ARGB32);
+                Graphics.Blit(tex, rt);
+                RenderTexture.active = rt;
+                copy = new Texture2D(Grain, Grain, TextureFormat.ARGB32, false);
+                copy.ReadPixels(new Rect(0f, 0f, Grain, Grain), 0, 0);
+                copy.Apply();
+                Color[] px = copy.GetPixels();
+                float[] grid = new float[Grain * Grain];
+                float most = 0f;
+                for (int i = 0; i < px.Length; i++) { grid[i] = (0.3f * px[i].r + 0.59f * px[i].g + 0.11f * px[i].b) * px[i].a; most = Mathf.Max(most, grid[i]); }
+                Plugin.Log.LogInfo("Lamp shape '" + tex.name + "' (" + tex.width + "x" + tex.height + ") read by copying; brightest point " + most.ToString("0.00") + ".");
+                return most > 0.01f ? grid : null;       // a blank copy means the copy failed: fall back to the built-in disc
+            }
+            catch (Exception e) { Plugin.Once("Copying a lamp's shape failed", e); return null; }
+            finally
+            {
+                RenderTexture.active = was;
+                if (rt != null) RenderTexture.ReleaseTemporary(rt);
+                if (copy != null) UnityEngine.Object.Destroy(copy);
+            }
+        }
+
+        /// <summary>A lamp's picture as a small grid of brightness, or null if it cannot be had, when the built-in disc stands in.</summary>
         private static float[] Shape(Visibility v)
         {
             float[] grid;
@@ -1248,7 +1280,7 @@ namespace TinkerTailor
                                 grid[j * Grain + i] = (0.3f * c.r + 0.59f * c.g + 0.11f * c.b) * c.a;
                             }
                     }
-                    catch (Exception) { grid = null; }          // not readable: the stock disc
+                    catch (Exception) { grid = Copied(tex); }   // the game keeps this one where a script cannot read it: have the graphics card draw a copy that can be
                     Shapes[tex] = grid;
                 }
             }
