@@ -27,7 +27,7 @@ namespace TinkerTailor
         internal static ConfigEntry<bool> NeedKit, GiveKit, GiveStitcher, PatchMood, PdaApp;
         internal static ConfigEntry<float> ClothSpeed;
         private static bool retouch;
-        internal static ConfigEntry<float> ReflectBase, ReflectShine, ReflectWhite, ReflectFalloff, MatteDark, MatteThin, GlowStrength, GlowWash;
+        internal static ConfigEntry<float> ReflectBase, ReflectShine, ReflectWhite, ReflectFalloff, ReflectRange, MatteDark, MatteThin, GlowStrength, GlowWash;
         internal static string LogoFolder;
         private static readonly HashSet<string> Reported = new HashSet<string>();
 
@@ -47,15 +47,16 @@ namespace TinkerTailor
             GlowMinutes = Config.Bind("Stencil", "GlowTime", 30f,
                 new ConfigDescription("How long luminous paint goes on glowing after the lights go out, in minutes of game time. It fades the whole way.", new AcceptableValueRange<float>(0.5f, 240f)));
             ReflectBase = Config.Bind("Tuning", "ReflectBase", 0.3f, new ConfigDescription("Reflective paint: how far the paint itself is pushed toward white.", new AcceptableValueRange<float>(0f, 1f)));
-            ReflectShine = Config.Bind("Tuning", "ReflectShine", 0.3f, new ConfigDescription("Reflective paint: how strong the shine is when a lamp can see it.", new AcceptableValueRange<float>(0f, 1f)));
-            ReflectWhite = Config.Bind("Tuning", "ReflectWhite", 0.5f, new ConfigDescription("Reflective paint: how white the shine is. 0 = the paint's own colour.", new AcceptableValueRange<float>(0f, 1f)));
-            ReflectFalloff = Config.Bind("Tuning", "ReflectFalloff", 0f, new ConfigDescription("Reflective paint: how much the shine fades toward the edge of a lamp's reach. 0 = full strength to the edge.", new AcceptableValueRange<float>(0f, 1f)));
+            ReflectShine = Config.Bind("Tuning", "ReflectShine", 0.8f, new ConfigDescription("Reflective paint: how strong the shine is when a lamp can see it.", new AcceptableValueRange<float>(0f, 1f)));
+            ReflectWhite = Config.Bind("Tuning", "ReflectWhite", 0f, new ConfigDescription("Reflective paint: how white the shine is. 0 = the paint's own colour.", new AcceptableValueRange<float>(0f, 1f)));
+            ReflectRange = Config.Bind("Tuning", "ReflectRange", 2.5f, new ConfigDescription("Reflective paint: how far from a lamp it still shines, in multiples of the distance the lamp lights the deck. 1 = only inside the lamp's own light.", new AcceptableValueRange<float>(1f, 6f)));
+            ReflectFalloff = Config.Bind("Tuning", "ReflectFalloff", 0.5f, new ConfigDescription("Reflective paint: how much the shine has faded by the end of that range. 0 = full strength all the way.", new AcceptableValueRange<float>(0f, 1f)));
             MatteDark = Config.Bind("Tuning", "MatteBrightness", 0.72f, new ConfigDescription("Matte paint: brightness against normal paint.", new AcceptableValueRange<float>(0.2f, 1f)));
             MatteThin = Config.Bind("Tuning", "MatteSolid", 0.9f, new ConfigDescription("Matte paint: how solid it is against normal paint.", new AcceptableValueRange<float>(0.2f, 1f)));
             GlowStrength = Config.Bind("Tuning", "GlowStrength", 0.7f, new ConfigDescription("Luminous paint: how strong the glow is in the dark, fully charged.", new AcceptableValueRange<float>(0f, 1f)));
             GlowWash = Config.Bind("Tuning", "GlowWash", 0.3f, new ConfigDescription("Luminous paint: how much of its colour shows under the lights. 0 = a pale off-white.", new AcceptableValueRange<float>(0f, 1f)));
             // Changed in play (the configuration manager's sliders, say): the markings are made again once the mouse is let go.
-            foreach (ConfigEntry<float> look in new[] { ReflectBase, ReflectShine, ReflectWhite, ReflectFalloff, MatteDark, MatteThin, GlowStrength, GlowWash, Opacity })
+            foreach (ConfigEntry<float> look in new[] { ReflectBase, ReflectShine, ReflectWhite, ReflectFalloff, ReflectRange, MatteDark, MatteThin, GlowStrength, GlowWash, Opacity })
                 look.SettingChanged += (a, b) => retouch = true;
             Lit = Config.Bind("Stencil", "Lit", true,
                 "Markings take the ship's lighting like the floor they are on. Off: they are drawn at full brightness, for use if they do not show up.");
@@ -960,7 +961,8 @@ namespace TinkerTailor
                     if (v == null || v.GO == null || !v.GO.activeInHierarchy) continue;
                     Color lc = v.LightColor;
                     if (lc.r + lc.g + lc.b < 0.05f) continue;                           // lit, but black
-                    float reach = Mathf.Max(1.5f, v.Radius);
+                    // Reflective paint throws a lamp's light back from well past where the lamp lights the deck.
+                    float reach = Mathf.Max(1.5f, v.Radius) * (x.Finish == Art.Reflective ? Plugin.ReflectRange.Value : 1f);
                     Vector3 lp = v.transform.position;
                     Vector2 from = new Vector2(lp.x, lp.y);
                     if ((from - x.At).sqrMagnitude > reach * reach) continue;

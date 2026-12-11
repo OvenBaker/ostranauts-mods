@@ -6,6 +6,7 @@
 - The emblem picked with Paint on Deck no longer shows as the picked stencil when you go back to the Stencil view.
 - Fixed: clicking the deck to order a marking no longer also sends the selected crew member walking there.
 - Removed the Reach setting: markings are jobs now, so distance from the crew member no longer matters.
+- Reflective paint extends a lamp's range: it shines back from 2.5 times as far as the lamp lights the deck, in its own colour, as long as the lamp has a clear line to it.
 - New `[Tuning]` settings for how reflective, matte and luminous paint look. Change them in play with a configuration manager and the markings redraw.
 - PRINT / STOP: deck clicks place orders only after you press PRINT; until then they walk as usual. A stencil keeps printing until STOP; lettering and the emblem go down once.
 - Fixed: since layering, markings and orders could be drawn over the crew and other things standing on the deck. They are back under everything but the floor.
