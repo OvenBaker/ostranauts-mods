@@ -7,6 +7,7 @@
 - Fixed: clicking the deck to order a marking no longer also sends the selected crew member walking there.
 - Removed the Reach setting: markings are jobs now, so distance from the crew member no longer matters.
 - Fixed: luminous paint did not glow in the dark and reflective paint barely shone, because the bright layer was drawn where the game's lighting blacked it out. It is now drawn with the lights.
+- A luminous or reflective marking does not shine while someone is standing on it.
 - Reflective paint extends a lamp's range: it shines back from 2.5 times as far as the lamp lights the deck, in its own colour, as long as the lamp has a clear line to it.
 - New `[Tuning]` settings for how reflective, matte and luminous paint look. Change them in play with a configuration manager and the markings redraw.
 - PRINT / STOP: deck clicks place orders only after you press PRINT; until then they walk as usual. A stencil keeps printing until STOP; lettering and the emblem go down once.

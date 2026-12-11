@@ -501,6 +501,7 @@ namespace TinkerTailor
         private sealed class Drawn
         {
             public GameObject Go; public Renderer Rend, FloorRend, Over; public CondOwner Floor; public string Value;
+            public bool Want;
             public int Finish; public float Charge; public Color Shine; public Vector2 At;
         }
         private static readonly List<Visibility> Lamps = new List<Visibility>();
@@ -742,6 +743,31 @@ namespace TinkerTailor
             }
         }
 
+        private static readonly List<Vector2> Feet = new List<Vector2>();
+
+        /// <summary>
+        /// Every frame: the bright layer is drawn with the lights, which know nothing of who is standing where, so it
+        /// would show through anyone on top of it. A marking with somebody standing on it does not shine.
+        /// </summary>
+        private static void Cover()
+        {
+            Feet.Clear();
+            CondOwner crew = CrewSim.GetSelectedCrew();
+            if (crew != null && crew.ship != null)
+                foreach (CondOwner person in crew.ship.GetPeople(true))
+                    if (person != null && person.tf != null) Feet.Add(new Vector2(person.tf.position.x, person.tf.position.y));
+            foreach (Drawn x in Shown.Values)
+            {
+                if (x.Over == null || !x.Want) continue;
+                Bounds b = x.Rend.bounds;
+                bool covered = false;
+                for (int i = 0; i < Feet.Count && !covered; i++)
+                    covered = Mathf.Abs(Feet[i].x - b.center.x) < b.extents.x + CoverBy && Mathf.Abs(Feet[i].y - b.center.y) < b.extents.y + CoverBy;
+                if (x.Over.enabled == covered) x.Over.enabled = !covered;
+            }
+        }
+        private const float CoverBy = 0.45f;        // how far past the marking's edge a person still overlaps it
+
         /// <summary>Make every marking again, after a change to how the finishes look.</summary>
         internal static void Redo()
         {
@@ -879,6 +905,7 @@ namespace TinkerTailor
                 }
                 foreach (string k in Gone) Drop(k);
                 if (Time.unscaledTime - shone >= 0.5f) Shine();
+                Cover();
             }
             if (Time.unscaledTime - looked < 3f || CrewSim.objInstance == null || !Plugin.Enabled.Value) return;
             looked = Time.unscaledTime;
@@ -985,7 +1012,8 @@ namespace TinkerTailor
                     a = lamp ? 0f : x.Charge * Plugin.GlowStrength.Value;
                 }
                 bool show = a > 0.01f && x.Rend.enabled;
-                if (x.Over.enabled != show) x.Over.enabled = show;
+                x.Want = show;
+                if (!show && x.Over.enabled) x.Over.enabled = false;
                 if (show) x.Over.sharedMaterial.color = new Color(x.Shine.r, x.Shine.g, x.Shine.b, a);
             }
         }
