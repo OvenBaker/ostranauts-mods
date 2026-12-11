@@ -17,7 +17,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.11.12";
+        public const string Version = "0.11.13";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -1869,6 +1869,8 @@ namespace TinkerTailor
         internal const string Stem = "ItmTtStitcher";
         internal const string SewOn = "ACTTtSew", Unpick = "ACTTtUnpick", Mend = "ACTTtMend";
         internal const string PatchKey = "TtPatch", CrewKey = "TtCrewPatch";
+        internal const string BaseCloth = "cloth";                      // no backing of its own: a dark tone of the garment
+        internal static readonly string BaseDefault = Art.Hex(Art.Colours[6]);      // black: it stands out on any garment
         private const double Stitch = 0.0576 / 40.0;        // one job's charge: forty to a Gott battery
 
         // brand, the game's own brand marker, what battery fits, picture, name, battery in words, battery to hand out for testing
@@ -2091,7 +2093,7 @@ namespace TinkerTailor
         }
 
         /// <summary>Makes this symbol, in this colour, the patch of the ship picked, from now on. Patches already sewn keep what they had.</summary>
-        internal static string Choose(Art.Symbol sym, Color colour)
+        internal static string Choose(Art.Symbol sym, Color colour, string backing = null)
         {
             CondOwner me = CrewSim.coPlayer;
             if (me == null || sym == null) return "Pick a symbol or one of your logos first.";
@@ -2124,7 +2126,7 @@ namespace TinkerTailor
             me.mapGUIPropMaps[CrewKey + ":" + reg] = new Dictionary<string, string>
             {
                 { "sig", h.ToString("X8") }, { "name", sym.Name }, { "colour", Art.Hex(colour) }, { "png", Convert.ToBase64String(png) },
-                { "ship", reg }, { "shipname", ShipName(reg) }
+                { "ship", reg }, { "shipname", ShipName(reg) }, { "base", backing ?? BaseDefault }
             };
             return "";
         }
@@ -2397,9 +2399,10 @@ namespace TinkerTailor
             float shape = (float)w / h;
             if (shape < 0.75f || shape > 0.87f || w < 200) return;     // not a full-figure picture, so nothing is where we think
             bool mirrored = go.transform.localScale.x < 0f;
-            string sig;
+            string sig, backing;
             patch.TryGetValue("sig", out sig);
-            string place = under.name + "|" + w, key = place + "|" + sig + "|" + mirrored;
+            if (!patch.TryGetValue("base", out backing) || string.IsNullOrEmpty(backing)) backing = Sew.BaseDefault;      // patches from before the base could be chosen
+            string place = under.name + "|" + w, key = place + "|" + sig + "|" + mirrored + "|" + backing;
             Patch made;
             if (!Made.TryGetValue(key, out made))
             {
@@ -2430,7 +2433,7 @@ namespace TinkerTailor
                     }
                     Spots[place] = spot;
                 }
-                made = Make(px, w, h, spot, emblem, mirrored);
+                made = Make(px, w, h, spot, emblem, mirrored, backing);
                 Made[key] = made;
             }
             if (made == null || made.Tex == null) return;
@@ -2587,7 +2590,7 @@ namespace TinkerTailor
         private static float Side(float x, int sign) { return sign > 0 ? x : 970f - x; }
 
         /// <summary>The patch as it looks sewn onto this garment at this spot.</summary>
-        private static Patch Make(Color32[] cloth, int w, int h, Spot spot, Texture2D emblem, bool mirrored)
+        private static Patch Make(Color32[] cloth, int w, int h, Spot spot, Texture2D emblem, bool mirrored, string backing)
         {
             Color32[] art;
             try { art = emblem.GetPixels32(); } catch (Exception) { return null; }
@@ -2621,9 +2624,16 @@ namespace TinkerTailor
                 mr += c.r; mg += c.g; mb += c.b;
             }
             mr /= pts.Count; mg /= pts.Count; mb /= pts.Count;
-            float mean = Mathf.Max(1f, 0.299f * mr + 0.587f * mg + 0.114f * mb), grey = (mr + mg + mb) / 3f, top = Mathf.Max(mean * 1.2f, 100f);
-            // The backing: a dark tone of the garment's own colour.
+            float mean = Mathf.Max(1f, 0.299f * mr + 0.587f * mg + 0.114f * mb), grey = (mr + mg + mb) / 3f, top = Mathf.Max(mean * 1.7f, 170f);
+            // The backing: a piece of cloth in the colour chosen for the emblem, dyed and not bright; or, where the emblem
+            // asks for none of its own, a dark tone of the garment's colour, as if stitched straight onto it.
             float br = (grey + (mr - grey) * 0.8f) * 0.42f + 6f, bg = (grey + (mg - grey) * 0.8f) * 0.42f + 7f, bb = (grey + (mb - grey) * 0.8f) * 0.42f + 9f;
+            if (backing != Sew.BaseCloth)
+            {
+                Color own = Art.FromHex(backing);
+                float o1 = own.r * 255f, o2 = own.g * 255f, o3 = own.b * 255f, og = (o1 + o2 + o3) / 3f;
+                br = (og + (o1 - og) * 0.85f) * 0.60f + mr * 0.05f; bg = (og + (o2 - og) * 0.85f) * 0.60f + mg * 0.05f; bb = (og + (o3 - og) * 0.85f) * 0.60f + mb * 0.05f;
+            }
             int tw = maxX - minX + 3, th = maxY - minY + 3;                    // a pixel of margin on the right and below, for the shadow
             bool[] on = new bool[tw * th];
             Color32[] outPx = new Color32[tw * th];
@@ -2644,9 +2654,9 @@ namespace TinkerTailor
                 ar /= n; ag /= n; ab /= n; height /= n;
                 if (height >= 0.5f)
                 {
-                    // Thread: matte, tinted a little by the cloth, and never much brighter than it.
+                    // Thread: its own colour, matte, a touch of the cloth in it, and not a great deal brighter than the cloth.
                     float tg = (ar + ag + ab) / 3f;
-                    ar = (tg + (ar - tg) * 0.60f) * 0.72f * 0.82f + mr * 0.18f; ag = (tg + (ag - tg) * 0.60f) * 0.72f * 0.82f + mg * 0.18f; ab = (tg + (ab - tg) * 0.60f) * 0.72f * 0.82f + mb * 0.18f;
+                    ar = (tg + (ar - tg) * 0.92f) * 0.80f * 0.94f + mr * 0.06f; ag = (tg + (ag - tg) * 0.92f) * 0.80f * 0.94f + mg * 0.06f; ab = (tg + (ab - tg) * 0.92f) * 0.80f * 0.94f + mb * 0.06f;
                     float most = Mathf.Max(ar, Mathf.Max(ag, ab));
                     if (most > top) { float f = top / most; ar *= f; ag *= f; ab *= f; }
                 }
@@ -3311,7 +3321,7 @@ namespace TinkerTailor
             Words(180f, 100f, W - 192f, 26f, Sew.ShipName(reg), Value, 20f, TMPro.TextAlignmentOptions.Left);
             Words(180f, 128f, W - 192f, 64f, "One emblem per ship. Suitable for marking on the deck or patching on a suit. It might even look good on a mug.", Label, 13f, TMPro.TextAlignmentOptions.TopLeft);
             Dictionary<string, string> saved = Sew.ShipPatch(reg);
-            Press(180f, 204f, 252f, 50f, "SAVE AS EMBLEM", true, () => { if (made != null) status = Sew.Choose(made, Color.white); if (status == "") status = "Saved. Available for use with T-Inker and stitchers."; });
+            Press(180f, 204f, 252f, 50f, "SAVE AS EMBLEM", true, () => { if (made != null) status = Sew.Choose(made, Color.white, emBase); if (status == "") status = "Saved. Available for use with T-Inker and stitchers."; });
             Press(440f, 204f, 168f, 50f, "PAINT ON DECK", false, () => { picked = id; writing = false; erase = false; colour = Art.Colours[0]; armed = true; });
             Press(612f, 204f, 84f, 50f, deckTiles + " X " + deckTiles, true, () => { deckTiles = deckTiles == 3 ? 2 : 3; });
 
@@ -3335,17 +3345,26 @@ namespace TinkerTailor
             Press(428f, 482f, 90f, 40f, "NONE", emTyped == null && emText == 0, () => { emText = 0; emTyped = null; }, 13f, On, Off);
             Press(524f, 482f, 172f, 40f, "+ REGISTRATION", emDesig, () => emDesig = !emDesig, 13f, On, Off);
 
-            Words(12f, 526f, 120f, 34f, "BORDER\nCOLOUR", Label, 11f, TMPro.TextAlignmentOptions.Left);
-            Words(360f, 526f, 120f, 34f, "INSERT\nCOLOUR", Label, 11f, TMPro.TextAlignmentOptions.Left);
-            for (int i = 0; i < 6 && i < Art.Colours.Length; i++)
+            // Three colours: the border and lettering, the insert, and the cloth the patch is cut from.
+            Words(12f, 526f, 52f, 34f, "BORDER\nCOLOUR", Label, 11f, TMPro.TextAlignmentOptions.Left);
+            Words(244f, 526f, 52f, 34f, "INSERT\nCOLOUR", Label, 11f, TMPro.TextAlignmentOptions.Left);
+            Words(476f, 526f, 52f, 34f, "PATCH\nBASE", Label, 11f, TMPro.TextAlignmentOptions.Left);
+            for (int i = 0; i < 7 && i < Art.Colours.Length; i++)
             {
                 Color c = Art.Colours[i];
-                bool e = Art.Hex(emEdge) == Art.Hex(c), n = Art.Hex(emInner) == Art.Hex(c);
-                Fill(84f + i * 42f, 526f, 38f, 34f, e ? Value : Dark);
-                Press(87f + i * 42f, 529f, 32f, 28f, null, true, () => emEdge = c, 12f, c, c);
-                Fill(432f + i * 42f, 526f, 38f, 34f, n ? Value : Dark);
-                Press(435f + i * 42f, 529f, 32f, 28f, null, true, () => emInner = c, 12f, c, c);
+                string hex = Art.Hex(c);
+                bool e = Art.Hex(emEdge) == hex, n = Art.Hex(emInner) == hex, k = emBase == hex;
+                Fill(64f + i * 24f, 526f, 22f, 34f, e ? Value : Dark);
+                Press(66f + i * 24f, 529f, 18f, 28f, null, true, () => emEdge = c, 12f, c, c);
+                Fill(296f + i * 24f, 526f, 22f, 34f, n ? Value : Dark);
+                Press(298f + i * 24f, 529f, 18f, 28f, null, true, () => emInner = c, 12f, c, c);
+                Fill(552f + i * 21f, 526f, 20f, 34f, k ? Value : Dark);
+                Press(554f + i * 21f, 529f, 16f, 28f, null, true, () => emBase = hex, 12f, c, c);
             }
+            // Or no cloth of its own: stitched straight onto the garment.
+            bool bare = emBase == Sew.BaseCloth;
+            Fill(528f, 526f, 22f, 34f, bare ? Value : Dark);
+            Press(530f, 529f, 18f, 28f, "-", bare, () => emBase = Sew.BaseCloth, 12f);
         }
 
         /// <summary>The paint settings every view shares, and the line that says what is going on.</summary>
@@ -3765,6 +3784,7 @@ namespace TinkerTailor
         private static bool emDesig;
         private static string emInsert = "s:star";
         private static Color emEdge = Art.Colours[0], emInner = Art.Colours[1];
+        private static string emBase = Sew.BaseDefault;      // the patch's own cloth: a paint colour, or Sew.BaseCloth for none
         private static readonly string[] TextModes = { "No name", "Name", "Initials" };
         private const string EmField = "TtEmblemText";
         private static string emTyped, emShip;       // lettering typed over what the ship's name gives; null = as derived

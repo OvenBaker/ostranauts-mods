@@ -1,6 +1,6 @@
 # Tinker & Tailor
 
-**Markings for your ship and patches for your crew.** Version 0.11.12, for game version 1.1.0.4.
+**Markings for your ship and patches for your crew.** Version 0.11.13, for game version 1.1.0.4.
 
 Two tools. The T-Inker Surface Printer paints symbols, typed lettering and your own logo onto your deck. The portable stitcher sews your ship's patch onto shirts and coveralls, mends cloth and bags, and speeds up jobs that use cloth.
 
@@ -78,6 +78,7 @@ Each ship you own has one emblem. It is the same thing wherever it appears: pain
 - **Lettering:** starts as the ship's initials, taken from its name (or its whole name if that is seven characters or fewer, or none). Type over it if you want something else, up to seven characters; **From name** puts it back.
 - **Registration:** optional, on a second line. It is ignored when patches are compared, so ships with the same emblem and different registrations still match.
 - Border and lettering share one colour; the insert has its own.
+- **Patch base:** the cloth a sewn patch is cut from. One of the seven paint colours, or none (the first swatch), which stitches the emblem straight onto the garment in a dark tone of its own colour. Black unless you choose. It applies to patches, not to the emblem printed on the deck.
 
 **Paint on deck** picks the emblem for painting. The button beside it sets the size: three tiles square, which sits in front of an airlock door, or two. **Save as emblem** makes it the ship's emblem: what a stitcher sews on as its patch. **Use logo** makes a picked imported logo the ship's emblem instead.
 
