@@ -17,7 +17,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.11.10";
+        public const string Version = "0.11.11";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -1521,6 +1521,8 @@ namespace TinkerTailor
 
         internal const string Use = "ACTTtPrint";
         internal const string Job = "ACTTtPrintJob";         // the job: walk to an ordered marking and print it
+        internal const string Work = "ACTTtPrintWork";       // the printing itself, once there
+        internal const string CleanWork = "ACTTtCleanWork";  // and the cleaning
         internal const string CleanJob = "ACTTtCleanJob";    // the job: walk to markings that are to go and clean them off
         internal const string Mark = "IsTtPrinter";          // what makes a printer a printer, so the job can ask for one as its tool
         private const string MarkTrigger = "TIsTtPrinter", MarkLoot = "CTTtPrintUse";
@@ -1584,7 +1586,7 @@ namespace TinkerTailor
                 JsonInteraction mine = panel.Clone();
                 mine.strName = Job;
                 mine.strTitle = "Print Marking";
-                mine.strDesc = "[us] [is] printing a marking on the deck.";
+                mine.strDesc = "[us] [is] getting down to print a marking.";
                 mine.strTooltip = "Prints the markings ordered on this piece of deck.";
                 mine.strDuty = "Construct";
                 mine.strMapIcon = "IcoRepair";
@@ -1595,20 +1597,37 @@ namespace TinkerTailor
                 mine.bHumanOnly = false;
                 mine.bOpener = false;
                 mine.fTargetPointRange = 1f;
-                mine.fDuration = 0.0014f;                      // about five seconds
+                // The game takes up an action's pose when the action ends, not when it starts, and holds it until another
+                // action sets a different one. So the job is two steps: a moment to get down to it, which ends by taking
+                // up the working pose, and then the work, which takes the time, does the printing as it ends, and stands
+                // the crew member up again.
+                mine.fDuration = 0.0001f;
                 if (Tooled) mine.aLootItms = new[] { "Use," + MarkLoot + ",true" };
                 DataHandler.dictInteractions[Job] = mine;
+                JsonInteraction work = mine.Clone();
+                work.strName = Work;
+                work.strDesc = "[us] [is] printing a marking on the deck.";
+                work.strIdleAnim = "Idle";
+                work.fDuration = 0.0014f;                      // about five seconds
+                DataHandler.dictInteractions[Work] = work;
                 // Cleaning is the same errand with nothing to carry.
                 JsonInteraction clean = mine.Clone();
                 clean.strName = CleanJob;
                 clean.strTitle = "Clean Off Markings";
-                clean.strDesc = "[us] [is] cleaning markings off the deck.";
+                clean.strDesc = "[us] [is] getting down to clean markings off.";
                 clean.strTooltip = "Cleans off the markings on this piece of deck that are marked to go.";
                 clean.aLootItms = new string[0];
                 DataHandler.dictInteractions[CleanJob] = clean;
+                JsonInteraction cleanWork = work.Clone();
+                cleanWork.strName = CleanWork;
+                cleanWork.strTitle = clean.strTitle;
+                cleanWork.strDesc = "[us] [is] cleaning markings off the deck.";
+                cleanWork.strTooltip = clean.strTooltip;
+                cleanWork.aLootItms = new string[0];
+                DataHandler.dictInteractions[CleanWork] = cleanWork;
                 MethodInfo prepare = AccessTools.Method(typeof(DataHandler), "PrepareInflectedString", new[] { typeof(object), typeof(string) });
                 if (prepare != null)
-                    foreach (JsonInteraction ia in new[] { mine, clean })
+                    foreach (JsonInteraction ia in new[] { mine, clean, work, cleanWork })
                     {
                         prepare.Invoke(null, new object[] { ia, ia.strDesc });
                         prepare.Invoke(null, new object[] { ia, ia.strTooltip });
@@ -2639,8 +2658,10 @@ namespace TinkerTailor
             try
             {
                 if (isCancelIa || __instance == null || __instance.strName == null) return;
-                if (__instance.strName == Kit.Job) { Jobs.Done(__instance.objUs, __instance.objThem); return; }
-                if (__instance.strName == Kit.CleanJob) { Paint.Cleaned(__instance.objThem); return; }
+                if (__instance.strName == Kit.Job) { Jobs.Begin(__instance.objUs, __instance.objThem, Kit.Work); return; }
+                if (__instance.strName == Kit.CleanJob) { Jobs.Begin(__instance.objUs, __instance.objThem, Kit.CleanWork); return; }
+                if (__instance.strName == Kit.Work) { Jobs.Done(__instance.objUs, __instance.objThem); return; }
+                if (__instance.strName == Kit.CleanWork) { Paint.Cleaned(__instance.objThem); Jobs.CancelClean(__instance.objThem); return; }
                 if (!__instance.strName.StartsWith("SOCGreet", StringComparison.Ordinal)) return;
                 Sew.Greeted(__instance.objUs, __instance.objThem);
             }
@@ -2798,11 +2819,29 @@ namespace TinkerTailor
             catch (Exception e) { Plugin.Once("Ordering a print job failed", e); }
         }
 
+        /// <summary>
+        /// A crew member has reached the deck and got down to it: now the work itself. The game counts the job done at
+        /// this point, so it is not asked for again until the work has had time to finish.
+        /// </summary>
+        internal static void Begin(CondOwner us, CondOwner floor, string work)
+        {
+            try
+            {
+                if (us == null || floor == null) return;
+                if (floor.strID != null) Wait[floor.strID] = Time.unscaledTime + 15f;
+                Interaction ia = DataHandler.GetInteraction(work);
+                if (ia != null) us.QueueInteraction(floor, ia, true);
+            }
+            catch (Exception e) { Plugin.Once("Starting the work on a marking failed", e); }
+        }
+
         internal static void EnsureClean(CondOwner floor)
         {
             try
             {
                 if (floor == null || floor.strID == null || CrewSim.objInstance == null || CrewSim.objInstance.workManager == null || !Kit.Ready()) return;
+                float until;
+                if (Wait.TryGetValue(floor.strID, out until) && Time.unscaledTime < until) return;
                 Task2 task = new Task2 { strDuty = "Construct", strInteraction = Kit.CleanJob, strTargetCOID = floor.strID, strName = "TtCleanJob" + floor.strID, bManual = false };
                 CrewSim.objInstance.workManager.AddTask(task);      // refused if the job is already there
             }
@@ -2841,6 +2880,7 @@ namespace TinkerTailor
                 Tool.Tell("That was the last of the solution. " + us.strName + "'s printer is empty: it is trash now.");
             }
             if (Paint.Pending(floor)) { Wait[floor.strID] = Time.unscaledTime + 5f; }      // the rest waits for another printer
+            else { Wait.Remove(floor.strID); Cancel(floor); }
         }
     }
 
