@@ -17,7 +17,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.11.13";
+        public const string Version = "0.11.14";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -2362,7 +2362,7 @@ namespace TinkerTailor
         }
         // Chest: left, top, right, bottom of the patch's centre on the 968 by 1200 frame, and how much we would rather not.
         private static readonly int[][] Zones = { new[] { 500, 250, 600, 340, 5 }, new[] { 368, 250, 468, 340, 6 } };
-        private static readonly int[][] Sizes = { new[] { 60, 0 }, new[] { 52, 2 }, new[] { 44, 4 } };
+        private static readonly int[][] Sizes = { new[] { 68, 0 }, new[] { 60, 3 }, new[] { 52, 7 } };      // a size up from the first set, which read as small beside a shoulder patch
         // The upper arm, from the base body: outer edge x = 636 + 0.27 (y - 275), inner edge x = 592 + 0.47 (y - 350)
         // on the right of the picture, mirrored about x = 485 on the left. It runs down and outward at about twenty degrees.
         private const float AxisX = 0.347f, AxisY = 0.938f, Outward = 0.977f, Light = -0.436f, Chest = 125f;
