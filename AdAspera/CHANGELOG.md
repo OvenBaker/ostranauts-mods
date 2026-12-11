@@ -4,6 +4,10 @@ What changed for players in each version, newest first. For game version 1.1.0.4
 
 A note on settings: when a version changes a standard value, a config file you already have keeps your old value. Press "std" beside the setting in the tuning window (F8) to pick up the new one.
 
+## 0.11.5
+
+- Fixed: a failing battery stopped dead part-way. Overheating wore it down until the game swapped it for a damaged battery, and its heat, its trapped charge and the failure itself went with the swap, usually just after it began to vent. A battery that is failing with energy still inside now stays a battery until that energy is spent: it leaks, vents and burns out, and the damaged battery is what is left afterwards. Damage from anything else can still finish it early.
+
 ## 0.11.4
 
 - The PDA's heat view now shows structure temperature on walls and floors, where it used to show only the room's air, and refreshes every two seconds while it is up. `HeatView` under Walls turns this off.

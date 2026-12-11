@@ -48,7 +48,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.11.4";
+        public const string Version = "0.11.5";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -1590,6 +1590,7 @@ namespace AdAspera
             public Stage Stage;
             public bool Open;               // the cutout has disconnected the battery
             public bool Stuck;              // the cutout failed this time; it stays failed until the battery has cooled
+            public bool Burned;             // it has been on fire since it last had nothing in it
         }
 
         internal static readonly ConditionalWeakTable<Powered, State> States = new ConditionalWeakTable<Powered, State>();
@@ -1784,16 +1785,35 @@ namespace AdAspera
             double limit = Plugin.BatteryDamageTemp.Value;
             double cook = Plugin.BatteryCookTime.Value;
             double damageMax = co.GetCondAmount("StatDamageMax");
+            // What is still inside it: charge it can deliver, and charge stranded by damage.
+            double within = state.Stranded + co.GetCondAmount("StatPower");
+            if (state.Stage == Stage.Burning) state.Burned = true;
             if (cook > 0.0 && t > limit && damageMax > 0.0)
             {
                 double damage = damageMax * (t - limit) / DamageSpan / cook * Math.Min(dt, 60.0);
-                co.AddCondAmount("StatDamage", damage);
+                // At full damage the game swaps a battery for its wreck, a different item with nothing in it, and
+                // whatever was going on stops there. So a battery that is failing with energy still inside is held
+                // just short of that until the energy is spent: it leaks, vents and burns out first, and the wreck is
+                // what is left afterwards. Damage from anything else can still finish it early.
+                if (runaway && within > Spent)
+                    damage = Math.Max(0.0, Math.Min(damage, damageMax * HeldAt - co.GetCondAmount("StatDamage")));
+                if (damage > 0.0) co.AddCondAmount("StatDamage", damage);
                 // A damaged battery holds less; the game trims a full one to fit. That is not discharge:
                 // with Runaway on, the next step finds the charge that no longer fits and strands it.
                 double trimmed = powered.PowerStoredMax;
                 if (!runaway && state.LastPower > trimmed) state.LastPower = trimmed;
             }
+            // Burnt out: it caught fire and there is nothing left in it. That is the end of it, hot or not.
+            if (runaway && state.Burned && within <= Spent && damageMax > 0.0)
+            {
+                state.Burned = false;
+                double rest = damageMax - co.GetCondAmount("StatDamage");
+                if (rest > 0.0) co.AddCondAmount("StatDamage", rest);
+            }
         }
+
+        private const double Spent = 0.05;              // kWh left inside, below which a failing battery has burnt out
+        private const double HeldAt = 0.95;             // the share of full damage a battery is held at while it still has energy to lose
 
         private static void Show(CondOwner co, double t)
         {
