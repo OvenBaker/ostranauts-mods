@@ -28,7 +28,7 @@ A note on settings: when a version changes a standard value, a config file you a
 ## 0.11.0
 
 - **Batteries fail in stages.** An overheated ship battery no longer just takes damage. What it does depends only on how hot it is:
-  - **Leaking, from 90 °C.** Internal shorts turn its charge into heat inside it, slowly at first and faster as it warms. It makes more heat than a battery without working fans can lose, so once it starts it carries on unless something cools it.
+  - **Leaking, from 90 °C.** Internal shorts turn its charge into heat inside it, slowly at first and faster as it warms. How much heat depends on how much is in it and how hot it is: a well-charged battery near venting makes more than it can lose and carries on, while one with less behind it cools once it is cut off from the power passing through it.
   - **Venting, from 140 °C.** The relief valve opens and the battery dumps its oxygen, and some smoke, into the room. The charge that oxygen would have delivered goes with it. A full standard battery holds about 500 mol of oxygen, enough to raise a small compartment's pressure by a quarter of an atmosphere and make everything in it readier to burn.
   - **Burning, from 180 °C.** Everything left in it comes out as heat over about ten minutes, and it lights the room if there is air. It carries its own oxygen, so vacuum does not put it out, and nor does an extinguisher.
 - **Charge has to go somewhere.** When damage of any kind shrinks what a battery can hold, the charge that no longer fits is trapped inside, and comes out as heat once the battery is hot. A flat battery is a safe battery.
