@@ -1,6 +1,6 @@
 # Tinker & Tailor: changelog
 
-## 0.11.5
+## 0.11.6
 
 - The printer's tooltip now says how many tiles of solution are left. Printing used to show as the printer's condition wearing down; its condition is now left alone. An empty printer turns into trash in the hands of whoever was using it.
 - The emblem picked with Paint on Deck no longer shows as the picked stencil when you go back to the Stencil view.
