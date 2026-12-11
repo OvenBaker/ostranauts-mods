@@ -2648,7 +2648,12 @@ namespace TinkerTailor
             for (int i = 0; i < 3; i++)
             {
                 int which = i;
-                Press(12f + i * 228f, 52f, 228f, 40f, tabs[i], view == i, () => { view = which; focus = null; Quiet(); writing = which == 1; if (which != 1) erase = false; });
+                Press(12f + i * 228f, 52f, 228f, 40f, tabs[i], view == i, () =>
+                {
+                    view = which; focus = null; Quiet(); writing = which == 1; if (which != 1) erase = false;
+                    // What is picked belongs to the view it was picked in: the emblem does not follow you to the stencils.
+                    if (which == 0 && picked != null && picked.StartsWith("c:", StringComparison.Ordinal)) picked = null;
+                });
             }
             if (view == 0) Stencils();
             else if (view == 1) Letters();
