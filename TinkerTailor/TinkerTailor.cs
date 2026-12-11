@@ -501,7 +501,7 @@ namespace TinkerTailor
         private sealed class Drawn
         {
             public GameObject Go; public Renderer Rend, FloorRend, Over; public CondOwner Floor; public string Value;
-            public bool Want;
+            public bool Want; public MeshFilter Sheet; public Mesh Own; public Color32[] Tint; public int Nx, Ny;
             public int Finish; public float Charge; public Color Shine; public Vector2 At;
         }
         private static readonly List<Visibility> Lamps = new List<Visibility>();
@@ -744,10 +744,45 @@ namespace TinkerTailor
         }
 
         private static readonly List<Vector2> Feet = new List<Vector2>();
+        private static readonly Dictionary<int, Mesh> Grids = new Dictionary<int, Mesh>();
+        private const float HoleIn = 0.3f, HoleOut = 0.7f;      // tiles from a person: no shine inside the first, full shine beyond the second
+
+        /// <summary>A flat sheet cut into quarter-tile squares, so the shine can be faded corner by corner.</summary>
+        private static Mesh Grid(int nx, int ny)
+        {
+            Mesh m;
+            if (Grids.TryGetValue(nx * 1000 + ny, out m) && m != null) return m;
+            Vector3[] vs = new Vector3[(nx + 1) * (ny + 1)];
+            Vector2[] uv = new Vector2[vs.Length];
+            Color32[] cs = new Color32[vs.Length];
+            for (int j = 0; j <= ny; j++)
+                for (int i = 0; i <= nx; i++)
+                {
+                    int k = j * (nx + 1) + i;
+                    uv[k] = new Vector2(i / (float)nx, j / (float)ny);
+                    vs[k] = new Vector3(uv[k].x - 0.5f, uv[k].y - 0.5f, 0f);
+                    cs[k] = new Color32(255, 255, 255, 255);
+                }
+            int[] tri = new int[nx * ny * 12];
+            int t = 0;
+            for (int j = 0; j < ny; j++)
+                for (int i = 0; i < nx; i++)
+                {
+                    int p = j * (nx + 1) + i, q = p + 1, r = p + nx + 1, u = r + 1;
+                    tri[t++] = p; tri[t++] = r; tri[t++] = q; tri[t++] = r; tri[t++] = u; tri[t++] = q;      // both faces, as the plain quad
+                    tri[t++] = p; tri[t++] = q; tri[t++] = r; tri[t++] = r; tri[t++] = q; tri[t++] = u;
+                }
+            m = new Mesh { name = "TtGrid" };
+            m.vertices = vs; m.uv = uv; m.colors32 = cs; m.triangles = tri;
+            m.RecalculateNormals();
+            Grids[nx * 1000 + ny] = m;
+            return m;
+        }
 
         /// <summary>
         /// Every frame: the bright layer is drawn with the lights, which know nothing of who is standing where, so it
-        /// would show through anyone on top of it. A marking with somebody standing on it does not shine.
+        /// would show through anyone on top of it. Round each person the shine fades to nothing, a soft hole that
+        /// moves with them; the rest of the marking goes on shining.
         /// </summary>
         private static void Cover()
         {
@@ -759,14 +794,37 @@ namespace TinkerTailor
             foreach (Drawn x in Shown.Values)
             {
                 if (x.Over == null || !x.Want) continue;
+                if (!x.Over.enabled) x.Over.enabled = true;
+                Transform tf = x.Over.transform;
+                if (x.Sheet == null)
+                {
+                    Vector3 size = tf.lossyScale;
+                    x.Nx = Mathf.Clamp(Mathf.RoundToInt(Mathf.Abs(size.x) * 4f), 4, 32);
+                    x.Ny = Mathf.Clamp(Mathf.RoundToInt(Mathf.Abs(size.y) * 4f), 4, 32);
+                    x.Sheet = x.Over.GetComponent<MeshFilter>();
+                    if (x.Sheet == null) continue;
+                    x.Sheet.sharedMesh = Grid(x.Nx, x.Ny);
+                }
                 Bounds b = x.Rend.bounds;
-                bool covered = false;
-                for (int i = 0; i < Feet.Count && !covered; i++)
-                    covered = Mathf.Abs(Feet[i].x - b.center.x) < b.extents.x + CoverBy && Mathf.Abs(Feet[i].y - b.center.y) < b.extents.y + CoverBy;
-                if (x.Over.enabled == covered) x.Over.enabled = !covered;
+                bool near = false;
+                for (int i = 0; i < Feet.Count && !near; i++)
+                    near = Mathf.Abs(Feet[i].x - b.center.x) < b.extents.x + HoleOut && Mathf.Abs(Feet[i].y - b.center.y) < b.extents.y + HoleOut;
+                Mesh whole = Grid(x.Nx, x.Ny);
+                if (!near) { if (x.Sheet.sharedMesh != whole) x.Sheet.sharedMesh = whole; continue; }
+                if (x.Own == null) { x.Own = UnityEngine.Object.Instantiate(whole); x.Own.name = "TtGridOwn"; x.Tint = new Color32[whole.vertexCount]; }
+                Vector3[] vs = whole.vertices;
+                for (int k = 0; k < vs.Length; k++)
+                {
+                    Vector3 w = tf.TransformPoint(vs[k]);
+                    float least = float.MaxValue;
+                    for (int i = 0; i < Feet.Count; i++) least = Mathf.Min(least, (Feet[i].x - w.x) * (Feet[i].x - w.x) + (Feet[i].y - w.y) * (Feet[i].y - w.y));
+                    float open = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(HoleIn, HoleOut, Mathf.Sqrt(least)));
+                    x.Tint[k] = new Color32(255, 255, 255, (byte)(open * 255f));
+                }
+                x.Own.colors32 = x.Tint;
+                if (x.Sheet.sharedMesh != x.Own) x.Sheet.sharedMesh = x.Own;
             }
         }
-        private const float CoverBy = 0.45f;        // how far past the marking's edge a person still overlaps it
 
         /// <summary>Make every marking again, after a change to how the finishes look.</summary>
         internal static void Redo()
@@ -780,6 +838,7 @@ namespace TinkerTailor
             Drawn d;
             if (!Shown.TryGetValue(key, out d)) return;
             if (d.Go != null) UnityEngine.Object.Destroy(d.Go);
+            if (d.Own != null) UnityEngine.Object.Destroy(d.Own);
             Shown.Remove(key);
         }
 
