@@ -1,5 +1,9 @@
 # Tinker & Tailor: changelog
 
+## 0.11.5
+
+- Cleaning uses the printer: it lays down its solution with no pigment in it. The crew member fetches a printer for a cleaning job as for a print job, and each tile cleaned uses one tile's worth of solution, however many layers are on it.
+
 ## 0.11.4
 
 - **Cleaning is a job too.** Erase on printed markings marks the tile for cleaning: the markings go dim, and a crew member walks over and cleans them off. It needs no tool. Erase on an order that has not been printed still just takes it back. Undo and the game's own cancel work on cleaning marks as they do on orders.
