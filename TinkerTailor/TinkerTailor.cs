@@ -17,7 +17,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.11.8";
+        public const string Version = "0.11.9";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -500,7 +500,8 @@ namespace TinkerTailor
         private sealed class Drawn
         {
             public GameObject Go; public Renderer Rend, FloorRend, Over; public CondOwner Floor; public string Value;
-            public float Target, Alpha, Fixed; public double SeenAt = -1.0;
+            public float Target, Alpha, Fixed, Span; public double SeenAt = -1.0;
+            public Vector2[] Pts; public float[] FixedV, AlphaV;
             public bool Want; public MeshFilter Sheet; public Mesh Own; public Color32[] Tint; public int Nx, Ny;
             public int Finish; public float Charge; public Color Shine; public Vector2 At;
         }
@@ -1000,6 +1001,7 @@ namespace TinkerTailor
                 if (x.Over == null || !x.Want) continue;
                 if (!x.Over.enabled) x.Over.enabled = true;
                 if (x.Over.sortingOrder != lightOrder || x.Over.sortingLayerID != lightSort) Order(x.Over, 0);      // made before any lamp was seen
+                if (x.Finish == Art.Reflective) continue;      // its sheet is its own, shaded corner by corner
                 Transform tf = x.Over.transform;
                 if (x.Sheet == null)
                 {
@@ -1348,6 +1350,73 @@ namespace TinkerTailor
             return Sees(v, from, at) ? falls : 0f;
         }
 
+        private static readonly List<Visibility> InReach = new List<Visibility>();
+
+        /// <summary>
+        /// Reflective paint, corner by corner. A lamp's light has an edge: the rim of a beam, the shadow a door frame throws.
+        /// Judged once at its middle, a whole tile would shine or not; judged at each corner of a half-tile grid and blended
+        /// between, the shine stops where the light stops.
+        /// </summary>
+        private static void Reflect(Drawn x, bool due, float ease, double now)
+        {
+            bool first = x.Pts == null;
+            if (first)
+            {
+                Transform tf = x.Over.transform;
+                Vector3 size = tf.lossyScale;
+                x.Nx = Mathf.Clamp(Mathf.RoundToInt(Mathf.Abs(size.x) * 2f), 2, 16);
+                x.Ny = Mathf.Clamp(Mathf.RoundToInt(Mathf.Abs(size.y) * 2f), 2, 16);
+                x.Sheet = x.Over.GetComponent<MeshFilter>();
+                if (x.Sheet == null) return;
+                Mesh whole = Grid(x.Nx, x.Ny);
+                x.Own = UnityEngine.Object.Instantiate(whole); x.Own.name = "TtGridOwn";
+                x.Sheet.sharedMesh = x.Own;
+                Vector3[] vs = whole.vertices;
+                x.Pts = new Vector2[vs.Length];
+                for (int k = 0; k < vs.Length; k++) { Vector3 w = tf.TransformPoint(vs[k]); x.Pts[k] = new Vector2(w.x, w.y); }
+                x.FixedV = new float[vs.Length]; x.AlphaV = new float[vs.Length]; x.Tint = new Color32[vs.Length];
+                x.Span = Mathf.Max(Mathf.Abs(size.x), Mathf.Abs(size.y)) * 0.75f;
+            }
+            if (due || first)
+            {
+                x.SeenAt = now;
+                for (int k = 0; k < x.Pts.Length; k++)
+                {
+                    float still = 0f;
+                    for (int i = 0; i < Lamps.Count && still < 1f; i++) still += Falls(Lamps[i], x.Pts[k]);
+                    x.FixedV[k] = still;
+                }
+            }
+            // Only the carried lamps that could reach this marking at all.
+            InReach.Clear();
+            for (int i = 0; i < Carried.Count; i++)
+            {
+                Visibility v = Carried[i];
+                if (v == null || v.GO == null || !v.GO.activeInHierarchy) continue;
+                Vector3 lp = v.transform.position;
+                if ((new Vector2(lp.x, lp.y) - x.At).magnitude < v.Radius + x.Span) InReach.Add(v);
+            }
+            float gain = Plugin.ReflectGain.Value, most = 0f;
+            bool changed = first;
+            for (int k = 0; k < x.Pts.Length; k++)
+            {
+                float light = x.FixedV[k];
+                for (int i = 0; i < InReach.Count && light < 1f; i++) light += Falls(InReach[i], x.Pts[k]);
+                float want = Mathf.Clamp01(light * gain), was = x.AlphaV[k];
+                float next = Mathf.Abs(want - was) < 0.004f ? want : Mathf.Lerp(was, want, ease);
+                if (next != was) { x.AlphaV[k] = next; x.Tint[k] = new Color32(255, 255, 255, (byte)(next * 255f)); changed = true; }
+                else if (first) x.Tint[k] = new Color32(255, 255, 255, (byte)(next * 255f));
+                if (next > most) most = next;
+            }
+            if (changed) x.Own.colors32 = x.Tint;
+            float cap = Plugin.ReflectShine.Value;
+            x.Alpha = most * cap;
+            bool show = x.Alpha > 0.01f && x.Rend.enabled;
+            x.Want = show;
+            if (!show && x.Over.enabled) x.Over.enabled = false;
+            if (show) x.Over.sharedMaterial.color = new Color(x.Shine.r, x.Shine.g, x.Shine.b, cap);
+        }
+
         /// <summary>
         /// Every frame: how brightly each luminous or reflective marking shines.
         ///
@@ -1382,6 +1451,7 @@ namespace TinkerTailor
             foreach (Drawn x in Shown.Values)
             {
                 if (x.Over == null || x.Go == null) continue;
+                if (x.Finish == Art.Reflective) { Reflect(x, n++ % 6 == turn, ease, now); continue; }
                 if (n++ % 6 == turn || x.SeenAt < 0.0)
                 {
                     x.SeenAt = now;

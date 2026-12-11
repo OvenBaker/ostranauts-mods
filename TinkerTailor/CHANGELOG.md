@@ -1,6 +1,6 @@
 # Tinker & Tailor: changelog
 
-## 0.11.8
+## 0.11.9
 
 - The printer's tooltip now says how many tiles of solution are left. Printing used to show as the printer's condition wearing down; its condition is now left alone. An empty printer turns into trash in the hands of whoever was using it.
 - The emblem picked with Paint on Deck no longer shows as the picked stencil when you go back to the Stencil view.
@@ -9,6 +9,7 @@
 - Fixed: luminous paint did not glow in the dark and reflective paint barely shone, because the bright layer was drawn where the game's lighting blacked it out. It is now drawn with the lights.
 - The shine of luminous and reflective paint is hidden behind whatever is on top of it, crew or cargo, in that thing's exact shape.
 - Reflective paint extends a lamp's range. Its shine is worked out from the light actually reaching it, each lamp's strength, radius and fall-off as the game has them, so it is bright where the deck has gone dim and dark where no light reaches.
+- Reflective paint is lit corner by corner, not tile by tile, so its shine stops where a beam's edge or a door frame's shadow falls.
 - The walk-to footprints marker shows over a shining marking, not under it.
 - Fixed: a lamp's beam no longer blots out the shine of the markings it falls on.
 - Luminous paint glows more faintly; reflective paint shines a little more.
