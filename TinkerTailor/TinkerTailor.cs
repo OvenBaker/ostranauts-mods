@@ -2476,7 +2476,7 @@ namespace TinkerTailor
             if (panel != null) panel.SetActive(false);
             if (!Pda) return;
             Pda = false; open = false; focus = null;
-            History.Clear();                // undo is for the sitting: once Markings is closed, what was ordered stands
+            armed = false; History.Clear();                // undo is for the sitting: once Markings is closed, what was ordered stands
             Quiet();
         }
 
@@ -2615,7 +2615,7 @@ namespace TinkerTailor
                 int which = i;
                 Press(12f + i * 228f, 52f, 228f, 40f, tabs[i], view == i, () =>
                 {
-                    view = which; focus = null; Quiet(); writing = which == 1; if (which != 1) erase = false;
+                    view = which; focus = null; Quiet(); writing = which == 1; if (which != 1) erase = false; armed = false;
                     // What is picked belongs to the view it was picked in: the emblem does not follow you to the stencils.
                     if (which == 0 && picked != null && picked.StartsWith("c:", StringComparison.Ordinal)) picked = null;
                 });
@@ -2673,7 +2673,7 @@ namespace TinkerTailor
                 if (s != null) Picture(x + 4f, y + 4f, 100f, 100f, s.Tex, Paintwork);
             }
             if (strip.Count > 12) Words(12f, 496f, W - 24f, 20f, "+" + (strip.Count - 12) + " more tiles", Label, 13f, TMPro.TextAlignmentOptions.Left);
-            Words(12f, 520f, W - 24f, 40f, strip.Count == 0 ? "Type the lettering, then click the deck where it starts." : strip.Count + (strip.Count == 1 ? " tile." : " tiles.") + " Click the deck where it starts. TURN changes which way it runs.", Value, 14f, TMPro.TextAlignmentOptions.Left);
+            Words(12f, 520f, W - 24f, 40f, strip.Count == 0 ? "Type the lettering, then click the deck where it starts." : strip.Count + (strip.Count == 1 ? " tile." : " tiles.") + " Press PRINT, then click the deck where it starts. TURN changes which way it runs.", Value, 14f, TMPro.TextAlignmentOptions.Left);
         }
 
         private static void Emblems()
@@ -2698,7 +2698,7 @@ namespace TinkerTailor
             Words(180f, 128f, W - 192f, 64f, "One emblem per ship. Suitable for marking on the deck or patching on a suit. It might even look good on a mug.", Label, 13f, TMPro.TextAlignmentOptions.TopLeft);
             Dictionary<string, string> saved = Sew.ShipPatch(reg);
             Press(180f, 204f, 252f, 50f, "SAVE AS EMBLEM", true, () => { if (made != null) status = Sew.Choose(made, Color.white); if (status == "") status = "Saved. Available for use with T-Inker and stitchers."; });
-            Press(440f, 204f, 168f, 50f, "PAINT ON DECK", false, () => { picked = id; writing = false; erase = false; colour = Art.Colours[0]; });
+            Press(440f, 204f, 168f, 50f, "PAINT ON DECK", false, () => { picked = id; writing = false; erase = false; colour = Art.Colours[0]; armed = true; });
             Press(612f, 204f, 84f, 50f, deckTiles + " X " + deckTiles, true, () => { deckTiles = deckTiles == 3 ? 2 : 3; });
 
             Words(12f, 260f, 300f, 16f, "BORDER" + (saved != null ? "     (EMBLEM SAVED: " + saved["name"].ToUpperInvariant() + ")" : ""), Label, 12f, TMPro.TextAlignmentOptions.Left);
@@ -2744,7 +2744,7 @@ namespace TinkerTailor
                 Press(12f + i * 122f, 578f, 116f, 40f, Art.Finishes[i].ToUpperInvariant(), finish == i, () => finish = f, 13f, On, Off);
             }
             Press(506f, 578f, 92f, 40f, "TURN (R)", false, () => rot = (rot + 1) & 3, 13f);
-            Press(604f, 578f, 92f, 40f, "ERASE", erase, () => { erase = !erase; if (erase) writing = false; }, 13f);
+            Press(604f, 578f, 92f, 40f, "ERASE", erase, () => { erase = !erase; armed = false; if (erase) writing = false; }, 13f);
             Color[] pots = finish == Art.Luminous ? Art.Phosphors : Art.Colours;
             for (int i = 0; i < pots.Length && i < 9; i++)
             {
@@ -2756,12 +2756,24 @@ namespace TinkerTailor
             // Markings are printed by whoever takes the job, so the selected crew member's printer is only worth a mention if there is one.
             CondOwner held = Plugin.NeedKit.Value ? Kit.Carried(CrewSim.GetSelectedCrew()) : null;
             string kit = held == null ? "" : Plugin.Uses.Value > 0 ? "PRINTER: " + Kit.Left(held) + " LEFT" : "";
-            Words(380f, 628f, 214f, 46f, kit, Label, 13f, TMPro.TextAlignmentOptions.Right);
+            Words(380f, 740f, 316f, 18f, kit, Label, 13f, TMPro.TextAlignmentOptions.Right);
+            bool ready = !erase && (writing ? Art.Strip(text, per).Count > 0 : picked != null);
+            Press(506f, 631f, 92f, 40f, armed ? "STOP" : "PRINT", armed, () =>
+            {
+                if (armed) { armed = false; return; }
+                if (erase) { erase = false; writing = view == 1; }
+                bool can = writing ? Art.Strip(text, per).Count > 0 : picked != null;
+                if (can) { armed = true; status = ""; } else status = writing ? "Type the lettering first." : "Pick a stencil first.";
+            }, 13f);
             if (Plugin.NeedKit.Value) Press(604f, 631f, 92f, 40f, "UNDO", false, Undo, 13f);
             string say = !string.IsNullOrEmpty(status) ? status
                 : erase ? "Click or drag across the deck to mark tiles for cleaning. Orders not yet printed are just taken back."
                 : view == 2 ? "Design the emblem, then save it or paint it on the deck."
-                : writing ? "" : picked == null ? "Pick a stencil, then click or drag across the deck." : "Click or drag across the deck to paint.";
+                : writing ? (armed ? "Click the deck where the lettering starts." : ready ? "Press PRINT, then click the deck where it starts. Until then, clicks walk as usual." : "")
+                : picked == null ? "Pick a stencil, then press PRINT."
+                : !armed ? "Press PRINT, then click the deck. Until then, clicks walk as usual."
+                : picked.StartsWith("c:", StringComparison.Ordinal) ? "Click the deck where the emblem goes."
+                : "Click or drag across the deck. It keeps printing until you press STOP.";
             Words(12f, 682f, W - 24f, 76f, say, !string.IsNullOrEmpty(status) ? Art.FromHex("E8A040") : Value, 14f, TMPro.TextAlignmentOptions.TopLeft);
         }
 
@@ -2921,6 +2933,9 @@ namespace TinkerTailor
             return true;
         }
 
+        /// <summary>PRINT pressed: deck clicks place orders. Off, they are the game's, so you can walk about and look first.</summary>
+        private static bool armed;
+        private static bool Armed { get { return armed || !Pda; } }
         private static bool pressMine;
         /// <summary>Alt held: the click is the game's, so you can walk over and look before ordering.</summary>
         private static bool Walking { get { return Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt); } }
@@ -2941,7 +2956,7 @@ namespace TinkerTailor
             {
                 bool letters = !erase && writing;
                 pressMine = !Walking && open && Plugin.Enabled.Value && CrewSim.objInstance != null && !(Pda ? OverPda() : overWindow)
-                    && (erase || picked != null || (letters && Art.Strip(text, per).Count > 0));
+                    && (erase || (Armed && (picked != null || (letters && Art.Strip(text, per).Count > 0))));
             }
             return pressMine;
         }
@@ -2962,7 +2977,8 @@ namespace TinkerTailor
             // Ctrl+Z takes back the last order, as the UNDO button does.
             if (Input.GetKeyDown(KeyCode.Z) && (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)) && focus == null && !typing) Undo();
             if (!Input.GetMouseButton(0)) { lastX = lastY = int.MinValue; press++; return; }
-            if (!Claims()) return;      // this press went to the game: Alt was held, or it began over the PDA
+            if (!Claims()) return;      // this press went to the game: PRINT is not on, Alt was held, or it began over the PDA
+            if (!erase && !Armed) return;      // a one-off has gone down on this press
             bool letters = !erase && writing;
             List<string> strip = letters ? Art.Strip(text, per) : null;
             if (overWindow || (!erase && !letters && picked == null) || (letters && strip.Count == 0)) return;
@@ -2994,9 +3010,11 @@ namespace TinkerTailor
                 status = put == 0 ? "Markings go on your own deck: no floor there."
                     : missed > 0 ? missed + " of the tiles had no floor to paint."
                     : order ? "Ordered. A crew member on Construct duty will print it." : "";
+                if (put > 0) { armed = false; dirty = true; }      // lettering goes down once
                 return;
             }
             bool done = erase ? Paint.Erase(ship, x, y, !order) : order ? Paint.Plan(ship, x, y, picked, rot, Paintwork, finish, tiles) : Paint.Stamp(ship, x, y, picked, rot, Paintwork, finish, tiles);
+            if (done && tiles > 0) { armed = false; dirty = true; }      // so does the emblem; a stencil repeats until STOP
             status = !done ? (erase ? "Nothing painted there." : "Markings go on your own deck: no floor there.") : order && !erase ? "Ordered. A crew member on Construct duty will print it." : "";
         }
 
@@ -3242,7 +3260,7 @@ namespace TinkerTailor
         /// <summary>A faint copy of the symbol on the tile under the cursor, so you can see where and which way up.</summary>
         private static void Ghost()
         {
-            if (erase) return;
+            if (erase || !Armed) return;        // the copy under the cursor is the sign that a click will print
             Ship ship; int x, y;
             if (!Tile(out ship, out x, out y)) return;
             if (writing)
