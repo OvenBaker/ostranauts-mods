@@ -750,7 +750,7 @@ namespace TinkerTailor
         // What is on top of a shining marking. The bright layer is drawn with the lights, which know nothing of what is
         // standing where, so each thing over it is drawn again there as a black copy of itself, in its own exact shape,
         // after the shine and before the lamps: the shine is hidden behind it and the lamps then light it as usual.
-        private sealed class Cut { public GameObject Go; public Renderer Rend; public MeshFilter Filter; public SpriteRenderer Sprite; public Material Mat; public MeshFilter From; }
+        private sealed class Cut { public GameObject Go; public Renderer Rend; public MeshFilter Filter; public SpriteRenderer Sprite; public SkinnedMeshRenderer Skin; public Material Mat; public MeshFilter From; }
         private static readonly Dictionary<Renderer, Cut> Cuts = new Dictionary<Renderer, Cut>();
         private static readonly HashSet<Renderer> Wanted = new HashSet<Renderer>();
         private static readonly HashSet<Renderer> Things = new HashSet<Renderer>();          // things standing on shining markings, found twice a second
@@ -779,6 +779,28 @@ namespace TinkerTailor
             if (shine.sharedMaterial != null) shine.sharedMaterial.renderQueue = lightQueue + step;
         }
 
+        private static bool told;
+
+        /// <summary>Once, for the log: how the selected crew member is drawn, so a cut-out that does not work can be diagnosed.</summary>
+        private static void Tell(CondOwner person, Renderer[] usable)
+        {
+            try
+            {
+                System.Text.StringBuilder sb = new System.Text.StringBuilder("Cut-outs: " + person.strName + " has " + usable.Length + " usable parts. Lamps drawn at layer " + lightSort + " order " + (lightOrder + 20) + " queue " + (lightQueue + 20) + " (known " + lightKnown + ").");
+                foreach (Renderer r in person.gameObject.GetComponentsInChildren<Renderer>(true))
+                {
+                    Material m = r.sharedMaterial;
+                    sb.Append("\n  ").Append(r.GetType().Name).Append(" '").Append(r.name).Append("' on ").Append(r.enabled && r.gameObject.activeInHierarchy ? "" : "(off) ")
+                      .Append("layer ").Append(LayerMask.LayerToName(r.gameObject.layer)).Append(" order ").Append(r.sortingOrder)
+                      .Append(" shader ").Append(m == null || m.shader == null ? "none" : m.shader.name)
+                      .Append(" tex ").Append(m == null || !m.HasProperty("_MainTex") || m.mainTexture == null ? "none" : m.mainTexture.name + " " + m.mainTexture.width + "x" + m.mainTexture.height)
+                      .Append(" z ").Append(r.transform.position.z.ToString("0.000"));
+                }
+                Plugin.Log.LogInfo(sb.ToString());
+            }
+            catch (Exception e) { Plugin.Once("Describing the crew member failed", e); }
+        }
+
         /// <summary>The parts of a thing that can be cut out: drawn, textured, and not a lamp's light or a marking.</summary>
         private static Renderer[] Maskable(GameObject thing)
         {
@@ -788,6 +810,9 @@ namespace TinkerTailor
                 {
                     if (r == null || !r.enabled || r.gameObject.layer == lightLayer || r.name.StartsWith("Tt", StringComparison.Ordinal)) continue;
                     if (r is SpriteRenderer) { found.Add(r); continue; }
+                    // A crew member is a jointed figure, not a flat picture: each part is a skinned mesh moved by its bones.
+                    SkinnedMeshRenderer skin = r as SkinnedMeshRenderer;
+                    if (skin != null) { if (skin.sharedMesh != null && skin.sharedMaterial != null && skin.sharedMaterial.HasProperty("_MainTex")) found.Add(r); continue; }
                     if (r is MeshRenderer && r.GetComponent<MeshFilter>() != null && r.sharedMaterial != null && r.sharedMaterial.HasProperty("_MainTex")) found.Add(r);
                 }
             return found.ToArray();
@@ -838,6 +863,15 @@ namespace TinkerTailor
                     c.Go.layer = lightLayer >= 0 ? lightLayer : src.gameObject.layer;
                     c.Mat = new Material(bright) { color = Color.black };
                     if (src is SpriteRenderer) { c.Sprite = c.Go.AddComponent<SpriteRenderer>(); c.Sprite.color = Color.black; c.Rend = c.Sprite; }
+                    else if (src is SkinnedMeshRenderer)
+                    {
+                        // The same mesh on the same bones takes the same pose, frame for frame.
+                        SkinnedMeshRenderer body = (SkinnedMeshRenderer)src;
+                        c.Skin = c.Go.AddComponent<SkinnedMeshRenderer>();
+                        c.Skin.sharedMesh = body.sharedMesh; c.Skin.bones = body.bones; c.Skin.rootBone = body.rootBone;
+                        c.Skin.localBounds = body.localBounds; c.Skin.updateWhenOffscreen = true;
+                        c.Rend = c.Skin;
+                    }
                     else
                     {
                         c.From = src.GetComponent<MeshFilter>();
@@ -860,7 +894,7 @@ namespace TinkerTailor
                     c.Sprite.flipX = sr.flipX; c.Sprite.flipY = sr.flipY;
                     continue;
                 }
-                if (c.From != null && c.Filter.sharedMesh != c.From.sharedMesh) c.Filter.sharedMesh = c.From.sharedMesh;
+                if (c.Skin == null && c.From != null && c.Filter.sharedMesh != c.From.sharedMesh) c.Filter.sharedMesh = c.From.sharedMesh;
                 Material m = src.sharedMaterial;
                 if (m == null || !m.HasProperty("_MainTex")) { c.Rend.enabled = false; continue; }
                 if (c.Mat.mainTexture != m.mainTexture) c.Mat.mainTexture = m.mainTexture;
@@ -921,7 +955,11 @@ namespace TinkerTailor
                         near = Mathf.Abs(at.x - Glowing[i].center.x) < Glowing[i].extents.x + 1.5f && Mathf.Abs(at.y - Glowing[i].center.y) < Glowing[i].extents.y + 1.5f;
                     if (!near) continue;
                     Renderer[] body;
-                    if (!Bodies.TryGetValue(person, out body)) Bodies[person] = body = Maskable(person.gameObject);
+                    if (!Bodies.TryGetValue(person, out body))
+                    {
+                        Bodies[person] = body = Maskable(person.gameObject);
+                        if (!told && person == crew) { told = true; Tell(person, body); }
+                    }
                     if (body.Length == 0) Feet.Add(at);          // nothing to cut their shape from: the soft patch instead
                     else foreach (Renderer r in body) if (r != null) Wanted.Add(r);
                 }
