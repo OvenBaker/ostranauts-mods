@@ -27,7 +27,7 @@ namespace TinkerTailor
         internal static ConfigEntry<bool> NeedKit, GiveKit, GiveStitcher, PatchMood, PdaApp;
         internal static ConfigEntry<float> ClothSpeed;
         private static bool retouch;
-        internal static ConfigEntry<float> ReflectBase, ReflectShine, ReflectWhite, ReflectGain, LitAbove, MatteDark, MatteThin, GlowStrength, GlowWash;
+        internal static ConfigEntry<float> ReflectBase, ReflectShine, ReflectWhite, ReflectGain, MatteDark, MatteThin, GlowStrength, GlowWash;
         internal static string LogoFolder;
         private static readonly HashSet<string> Reported = new HashSet<string>();
 
@@ -50,7 +50,6 @@ namespace TinkerTailor
             ReflectShine = Config.Bind("Tuning", "ReflectShine", 0.8f, new ConfigDescription("Reflective paint: how strong the shine is when a lamp can see it.", new AcceptableValueRange<float>(0f, 1f)));
             ReflectWhite = Config.Bind("Tuning", "ReflectWhite", 0f, new ConfigDescription("Reflective paint: how white the shine is. 0 = the paint's own colour.", new AcceptableValueRange<float>(0f, 1f)));
             ReflectGain = Config.Bind("Tuning", "ReflectGain", 3f, new ConfigDescription("Reflective paint: how many times more of the light reaching it is thrown back than the deck throws back. Higher shines further from a lamp.", new AcceptableValueRange<float>(1f, 40f)));
-            LitAbove = Config.Bind("Tuning", "GlowDrownedAt", 0.15f, new ConfigDescription("Luminous paint: how much light on it drowns the glow out completely. In less light the glow shows through in proportion.", new AcceptableValueRange<float>(0.02f, 1f)));
             MatteDark = Config.Bind("Tuning", "MatteBrightness", 0.72f, new ConfigDescription("Matte paint: brightness against normal paint.", new AcceptableValueRange<float>(0.2f, 1f)));
             MatteThin = Config.Bind("Tuning", "MatteSolid", 0.9f, new ConfigDescription("Matte paint: how solid it is against normal paint.", new AcceptableValueRange<float>(0.2f, 1f)));
             GlowStrength = Config.Bind("Tuning", "GlowStrength", 0.7f, new ConfigDescription("Luminous paint: how strong the glow is in the dark, fully charged.", new AcceptableValueRange<float>(0f, 1f)));
@@ -1375,12 +1374,13 @@ namespace TinkerTailor
                     x.Target = Plugin.ReflectShine.Value * Mathf.Clamp01(light * Plugin.ReflectGain.Value);
                 else
                 {
-                    // Luminous paint is charged by any real light and fades in the dark. It never stops glowing; light
-                    // drowns the glow out, a little at first and wholly by the time the deck is properly lit.
+                    // Luminous paint is charged by any real light and fades in the dark, over GlowTime. Nothing else changes
+                    // it: it glows the same with a lamp on it as without. The game adds lamp light softly on top of what is
+                    // already there, so in a lit room the glow is lost in the light by itself, as it is in life.
                     if (light > 0.03f) x.Charge = 1f;
                     else if (x.Charge < 0f) x.Charge = 0f;
                     else x.Charge *= Mathf.Exp(-dt / fadeOut);
-                    x.Target = x.Charge * Plugin.GlowStrength.Value * (1f - Mathf.Clamp01(light / Plugin.LitAbove.Value));
+                    x.Target = x.Charge * Plugin.GlowStrength.Value;
                 }
                 x.Alpha = Mathf.Abs(x.Target - x.Alpha) < 0.004f ? x.Target : Mathf.Lerp(x.Alpha, x.Target, ease);
                 bool show = x.Alpha > 0.01f && x.Rend.enabled;

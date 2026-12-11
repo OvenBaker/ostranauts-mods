@@ -9,7 +9,7 @@
 - Fixed: luminous paint did not glow in the dark and reflective paint barely shone, because the bright layer was drawn where the game's lighting blacked it out. It is now drawn with the lights.
 - The shine of luminous and reflective paint is hidden behind whatever is on top of it, crew or cargo, in that thing's exact shape.
 - Reflective paint extends a lamp's range. Its shine is worked out from the light actually reaching it, each lamp's strength, radius and fall-off as the game has them, so it is bright where the deck has gone dim and dark where no light reaches.
-- Luminous paint never switches off: light drowns its glow out by degrees, so it fades as a lamp comes near.
+- Luminous paint glows steadily: charged by light, fading only with time in the dark. A lamp brought near does not dim it.
 - The light on a marking follows each lamp's real shape: a head lamp lights what is in front of its wearer, a wall lamp fades as it does on the deck.
 - Lamps added by other mods are read the same way, whatever shape they have.
 - Lamps your crew carry are followed every frame, so reflective and luminous paint answer a suit lamp smoothly as you walk.
