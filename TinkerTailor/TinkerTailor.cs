@@ -17,7 +17,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.11.11";
+        public const string Version = "0.11.12";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -1508,8 +1508,8 @@ namespace TinkerTailor
   ""mapCondTolerance"": [], ""mapPoints"": [],
   ""mapChargeProfiles"": [""Melee"", ""MeleeAttackDefault""],
   ""aUpdateCommands"": [""Destructable,StatDamage,ACTDefaultDestroy,StatDamageMax,1.0""],
-  ""mapGUIPropMaps"": null, ""strPortraitImg"": ""ItmTtStencilKit01"",
-  ""mapSlotEffects"": [""heldL"", ""HeldItmDefaultSoftL"", ""heldR"", ""HeldItmDefaultSoftR""], ""jsonPI"": null
+  ""mapGUIPropMaps"": null, ""strPortraitImg"": ""ItmTtStencilKit01Port"",
+  ""mapSlotEffects"": [""heldL"", ""HeldItmTtStencilKit01L"", ""heldR"", ""HeldItmTtStencilKit01R""], ""jsonPI"": null
 }]";
         private const string ItemJson = @"[{
   ""strName"": ""ItmTtStencilKit01"", ""strImg"": ""ItmTtStencilKit01"", ""strImgNorm"": ""blank"", ""strImgDamaged"": """",
@@ -1666,9 +1666,57 @@ namespace TinkerTailor
         }
 
         /// <summary>Adds the kit to the game's tables: its definition, its picture, and a place on supply kiosk shelves.</summary>
+        /// <summary>
+        /// How the paper doll holds a tool. The game's own tools each have a large picture drawn in the doll's frame with
+        /// the grip in its left hand, mirrored for the right; without one, the small deck picture is stretched into the hand.
+        /// This gives an item of ours the same: held as the game holds any soft-gripped thing, shown with its own picture.
+        /// </summary>
+        internal static void Hold(string item)
+        {
+            try
+            {
+                if (DataHandler.dictSlotEffects == null) return;
+                foreach (string side in new[] { "L", "R" })
+                {
+                    JsonSlotEffects stock;
+                    if (!DataHandler.dictSlotEffects.TryGetValue("HeldItmDefaultSoft" + side, out stock) || stock == null) continue;
+                    JsonSlotEffects mine = stock.Clone();
+                    mine.strName = "Held" + item + side;
+                    mine.strSlotImage = item + "Held";
+                    mine.bWholeBody = true;
+                    mine.bMirror = side == "R";
+                    DataHandler.dictSlotEffects[mine.strName] = mine;
+                }
+            }
+            catch (Exception e) { Plugin.Once("Giving a tool its in-hand picture failed", e); }
+        }
+
+        /// <summary>One of the large pictures, made the first time the game asks for it: in the hand, or as a portrait.</summary>
+        internal static bool Large(string asked, string item, string stem)
+        {
+            string res = asked == item + "Held.png" ? stem + "_held.png" : asked == item + "Port.png" ? stem + "_port.png" : null;
+            if (res == null || DataHandler.dictImages == null) return false;
+            Texture2D had;
+            if (DataHandler.dictImages.TryGetValue(asked, out had) && had != null) return true;
+            using (Stream s = typeof(Kit).Assembly.GetManifestResourceStream(res))
+            {
+                if (s == null) return false;
+                byte[] data = new byte[s.Length];
+                s.Read(data, 0, data.Length);
+                Texture2D tex = new Texture2D(2, 2, TextureFormat.ARGB32, false);
+                tex.LoadImage(data);
+                tex.filterMode = FilterMode.Point;
+                tex.wrapMode = TextureWrapMode.Clamp;
+                tex.name = asked;
+                DataHandler.dictImages[asked] = tex;
+            }
+            return true;
+        }
+
         /// <summary>The kit's picture, made the first time the game asks for it (which it does on the main thread).</summary>
         internal static void Picture(string asked)
         {
+            if (Large(asked, Name, "kit")) return;
             string icon = OrdersButton.Icon + ".png";
             if ((asked != Image && asked != icon) || DataHandler.dictImages == null) return;
             Texture2D had;
@@ -1698,6 +1746,7 @@ namespace TinkerTailor
             Action();
             Tooled = Tooling();
             JobAction();
+            Hold(Name);
             foreach (JsonItemDef def in LitJson.JsonMapper.ToObject<JsonItemDef[]>(ItemJson)) DataHandler.dictItemDefs[def.strName] = def;
             foreach (JsonCondOwner co in LitJson.JsonMapper.ToObject<JsonCondOwner[]>(CoJson))
             {
@@ -1840,8 +1889,8 @@ namespace TinkerTailor
   ""strContainerCT"": ""@FITS@"", ""nContainerHeight"": 1, ""nContainerWidth"": 1,
   ""mapChargeProfiles"": [""Melee"", ""MeleeAttackDefault""],
   ""aUpdateCommands"": [""Destructable,StatDamage,ACTDefaultDestroy,StatDamageMax,1.0""],
-  ""mapGUIPropMaps"": null, ""strPortraitImg"": ""@NAME@"",
-  ""mapSlotEffects"": [""heldL"", ""HeldItmDefaultSoftL"", ""heldR"", ""HeldItmDefaultSoftR""], ""jsonPI"": null
+  ""mapGUIPropMaps"": null, ""strPortraitImg"": ""@NAME@Port"",
+  ""mapSlotEffects"": [""heldL"", ""Held@NAME@L"", ""heldR"", ""Held@NAME@R""], ""jsonPI"": null
 }]";
         private const string ItemJson = @"[{
   ""strName"": ""@NAME@"", ""strImg"": ""@NAME@"", ""strImgNorm"": ""blank"", ""strImgDamaged"": """",
@@ -1870,6 +1919,7 @@ namespace TinkerTailor
                 // Only claim a brand marker the game really has.
                 string marker = DataHandler.dictConds != null && DataHandler.dictConds.ContainsKey(b[1]) ? "\"" + b[1] + "=1.0x1\", " : "";
                 string co = CoJson.Replace("@NAME@", name).Replace("@TITLE@", b[4]).Replace("@CELL@", b[5]).Replace("@FITS@", b[2]).Replace("@BRAND@", marker);
+                Kit.Hold(name);
                 foreach (JsonItemDef def in LitJson.JsonMapper.ToObject<JsonItemDef[]>(ItemJson.Replace("@NAME@", name))) DataHandler.dictItemDefs[def.strName] = def;
                 foreach (JsonCondOwner one in LitJson.JsonMapper.ToObject<JsonCondOwner[]>(co)) DataHandler.dictCOs[one.strName] = one;
             }
@@ -1934,6 +1984,7 @@ namespace TinkerTailor
         internal static void Picture(string asked)
         {
             if (asked == null || DataHandler.dictImages == null || !asked.StartsWith(Stem, StringComparison.Ordinal)) return;
+            foreach (string[] b in Brands) if (Kit.Large(asked, NameOf(b), b[3].Replace(".png", ""))) return;
             Texture2D had;
             if (DataHandler.dictImages.TryGetValue(asked, out had) && had != null) return;
             foreach (string[] b in Brands)

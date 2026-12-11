@@ -1,6 +1,6 @@
 # Tinker & Tailor: changelog
 
-## 0.11.11
+## 0.11.12
 
 - The printer's tooltip now says how many tiles of solution are left. Printing used to show as the printer's condition wearing down; its condition is now left alone. An empty printer turns into trash in the hands of whoever was using it.
 - The emblem picked with Paint on Deck no longer shows as the picked stencil when you go back to the Stencil view.
@@ -9,6 +9,7 @@
 - Fixed: luminous paint did not glow in the dark and reflective paint barely shone, because the bright layer was drawn where the game's lighting blacked it out. It is now drawn with the lights.
 - The shine of luminous and reflective paint is hidden behind whatever is on top of it, crew or cargo, in that thing's exact shape.
 - Reflective paint extends a lamp's range. Its shine is worked out from the light actually reaching it, each lamp's strength, radius and fall-off as the game has them, so it is bright where the deck has gone dim and dark where no light reaches.
+- The printer and the stitcher have proper in-hand pictures on the paper doll, and portraits, drawn at the size of the game's own tools.
 - Fixed: a crew member now kneels to print or clean while doing it, and stands up when done. They used to stand, finish, then kneel and stay kneeling.
 - Fixed: ordering or erasing on the deck no longer flashes the game's white selection box.
 - Reflective paint is lit corner by corner, not tile by tile, so its shine stops where a beam's edge or a door frame's shadow falls.
