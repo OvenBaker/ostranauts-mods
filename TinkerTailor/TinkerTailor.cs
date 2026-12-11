@@ -17,7 +17,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.11.5";
+        public const string Version = "0.11.4";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -634,31 +634,18 @@ namespace TinkerTailor
             return floor != null && floor.mapGUIPropMaps != null && floor.mapGUIPropMaps.TryGetValue(CleanKey, out map) && map != null && map.Count > 0;
         }
 
-        /// <summary>
-        /// A crew member cleans this floor piece: the printer lays down its solution with no pigment in it, which lifts
-        /// what is there. One tile's worth of solution for each tile, however many layers are on it. What the printer
-        /// could not finish stays marked.
-        /// </summary>
-        internal static int Cleaned(CondOwner floor, CondOwner kit, out bool spent)
+        /// <summary>A crew member has cleaned this floor piece: every tile marked for it is cleared.</summary>
+        internal static void Cleaned(CondOwner floor)
         {
-            spent = false;
             Dictionary<string, string> clean, map;
-            if (floor == null || floor.mapGUIPropMaps == null || !floor.mapGUIPropMaps.TryGetValue(CleanKey, out clean) || clean == null) return 0;
-            floor.mapGUIPropMaps.TryGetValue(MapKey, out map);
-            int done = 0;
-            foreach (string spot in new List<string>(clean.Keys))
+            if (floor == null || floor.mapGUIPropMaps == null || !floor.mapGUIPropMaps.TryGetValue(CleanKey, out clean) || clean == null) return;
+            if (floor.mapGUIPropMaps.TryGetValue(MapKey, out map) && map != null)
             {
-                if (spent) break;
-                bool had = map != null && Clear(map, spot);
-                clean.Remove(spot);
-                if (!had) continue;
-                done++;
-                if (kit != null && Kit.Spend(kit)) spent = true;
+                foreach (string spot in clean.Keys) Clear(map, spot);
+                if (map.Count == 0) floor.mapGUIPropMaps.Remove(MapKey);
             }
-            if (map != null && map.Count == 0) floor.mapGUIPropMaps.Remove(MapKey);
-            if (clean.Count == 0) floor.mapGUIPropMaps.Remove(CleanKey);
+            floor.mapGUIPropMaps.Remove(CleanKey);
             Show(floor);
-            return done;
         }
 
         /// <summary>Leaves the markings on a floor piece alone after all.</summary>
@@ -1089,12 +1076,13 @@ namespace TinkerTailor
                 mine.fDuration = 0.0014f;                      // about five seconds
                 if (Tooled) mine.aLootItms = new[] { "Use," + MarkLoot + ",true" };
                 DataHandler.dictInteractions[Job] = mine;
-                // Cleaning is the same errand with the same tool: the printer run with no pigment.
+                // Cleaning is the same errand with nothing to carry.
                 JsonInteraction clean = mine.Clone();
                 clean.strName = CleanJob;
                 clean.strTitle = "Clean Off Markings";
                 clean.strDesc = "[us] [is] cleaning markings off the deck.";
                 clean.strTooltip = "Cleans off the markings on this piece of deck that are marked to go.";
+                clean.aLootItms = new string[0];
                 DataHandler.dictInteractions[CleanJob] = clean;
                 MethodInfo prepare = AccessTools.Method(typeof(DataHandler), "PrepareInflectedString", new[] { typeof(object), typeof(string) });
                 if (prepare != null)
@@ -2121,7 +2109,7 @@ namespace TinkerTailor
             {
                 if (isCancelIa || __instance == null || __instance.strName == null) return;
                 if (__instance.strName == Kit.Job) { Jobs.Done(__instance.objUs, __instance.objThem); return; }
-                if (__instance.strName == Kit.CleanJob) { Jobs.Cleaned(__instance.objUs, __instance.objThem); return; }
+                if (__instance.strName == Kit.CleanJob) { Paint.Cleaned(__instance.objThem); return; }
                 if (!__instance.strName.StartsWith("SOCGreet", StringComparison.Ordinal)) return;
                 Sew.Greeted(__instance.objUs, __instance.objThem);
             }
@@ -2284,9 +2272,6 @@ namespace TinkerTailor
             try
             {
                 if (floor == null || floor.strID == null || CrewSim.objInstance == null || CrewSim.objInstance.workManager == null || !Kit.Ready()) return;
-                float until;
-                if (Wait.TryGetValue("!" + floor.strID, out until) && Time.unscaledTime < until) return;
-                if (Time.unscaledTime - marked > 5f) { marked = Time.unscaledTime; Kit.Remark(floor.ship); }
                 Task2 task = new Task2 { strDuty = "Construct", strInteraction = Kit.CleanJob, strTargetCOID = floor.strID, strName = "TtCleanJob" + floor.strID, bManual = false };
                 CrewSim.objInstance.workManager.AddTask(task);      // refused if the job is already there
             }
@@ -2303,23 +2288,6 @@ namespace TinkerTailor
         {
             try { if (floor != null && CrewSim.objInstance != null && CrewSim.objInstance.workManager != null) CrewSim.objInstance.workManager.RemoveTask("Construct", Kit.Job, floor.strID); }
             catch (Exception e) { Plugin.Once("Cancelling a print job failed", e); }
-        }
-
-        /// <summary>A crew member has reached the deck to clean it.</summary>
-        internal static void Cleaned(CondOwner us, CondOwner floor)
-        {
-            if (us == null || floor == null || !Paint.ToClean(floor)) return;
-            CondOwner kit = Kit.Carried(us);
-            if (kit == null && Plugin.NeedKit.Value)
-            {
-                Wait["!" + floor.strID] = Time.unscaledTime + 30f;
-                Tool.Tell(us.strName + " has no surface printer to clean with.");
-                return;
-            }
-            bool spent;
-            Paint.Cleaned(floor, Plugin.NeedKit.Value ? kit : null, out spent);
-            if (spent) Tool.Tell("That was the last of the solution. " + us.strName + "'s printer is spent.");
-            if (Paint.ToClean(floor)) Wait["!" + floor.strID] = Time.unscaledTime + 5f;      // the rest waits for another printer
         }
 
         /// <summary>A crew member has reached the deck and done the work.</summary>
