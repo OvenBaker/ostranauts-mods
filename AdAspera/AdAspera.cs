@@ -1775,11 +1775,17 @@ namespace AdAspera
 
                 // Venting: the oxygen goes overboard, into the room if there is one. The charge it
                 // would have delivered goes with it, as oxygen and not as heat.
-                if (state.Stage != Stage.Leaking && power > 0.0)
+                // All of it vents, not only what the battery could still deliver: charge stranded by damage is oxygen in
+                // the cell like the rest. A battery hot enough to vent has usually cooked itself until most of its charge
+                // is stranded, and venting only the deliverable part let almost nothing out.
+                if (state.Stage != Stage.Leaking && power + state.Stranded > 0.0)
                 {
-                    double vented = power * (1.0 - Math.Exp(-3.0 * dt / Math.Max(1.0, Plugin.BatteryVentTime.Value)));
-                    power -= vented;
-                    co.AddCondAmount("StatPower", -vented);
+                    double all = power + state.Stranded;
+                    double vented = all * (1.0 - Math.Exp(-3.0 * dt / Math.Max(1.0, Plugin.BatteryVentTime.Value)));
+                    double fromCharge = vented * power / all;
+                    state.Stranded = Math.Max(0.0, state.Stranded - (vented - fromCharge));
+                    power -= fromCharge;
+                    if (fromCharge > 0.0) co.AddCondAmount("StatPower", -fromCharge);
                     state.LastPower = power;
                     if (inRoom)
                     {

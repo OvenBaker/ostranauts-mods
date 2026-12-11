@@ -6,6 +6,7 @@ A note on settings: when a version changes a standard value, a config file you a
 
 ## 0.11.5
 
+- Fixed: a venting battery let almost nothing out. By the time one is hot enough to vent, overheating has usually trapped most of its charge, and only the charge it could still deliver was vented. All of it vents now, as oxygen and smoke into the room.
 - **Batteries cook slow or hot.** Each time a battery overheats past 90 °C, how badly it leaks is settled for that occasion, and nothing says which it was: you see it in how fast the temperature climbs. Most cook slowly, and a battery cut off from its load cools again. Some cook hot, three times the leak, and need cooling. A few run away, ten times. A battery in perfect condition cooks hot 3 times in 10 and runs away 1 in 10; one that is nearly scrap, 4 in 10 each. Cooling below 90 °C clears it. Settings under Batteries: `LeakHot`, `LeakRunaway`, `LeakOdds`.
 - Fixed: a failing battery stopped dead part-way. Overheating wore it down until the game swapped it for a damaged battery, and its heat, its trapped charge and the failure itself went with the swap, usually just after it began to vent. A battery that is failing with energy still inside now stays a battery until that energy is spent: it leaks, vents and burns out, and the damaged battery is what is left afterwards. Nor does damage from anything else finish it early: a hot, failing battery cannot be wrecked, with a wrench or otherwise, until it has burnt out or been cooled.
 
