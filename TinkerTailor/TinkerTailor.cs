@@ -17,7 +17,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.11.4";
+        public const string Version = "0.11.5";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -483,6 +483,7 @@ namespace TinkerTailor
         internal const string CleanKey = "TtClean";         // tiles whose markings are to be cleaned off: drawn dim, and a job for the crew
         private const string Dim = "|~";                    // on the end of what is drawn for a marking that is to be cleaned off
         private const float Lift = 0.012f;                  // above the floor (z -0.04), below anything else on the deck
+        private const float Step = 0.00025f;                // between one layer and the next: enough to order them, too little to climb over anything
 
         private sealed class Drawn
         {
@@ -791,14 +792,14 @@ namespace TinkerTailor
             mat.name = "TtDecal " + value;
             rend.sharedMaterial = mat;
             rend.sortingLayerID = floorRend.sortingLayerID;
-            rend.sortingOrder = floorRend.sortingOrder + 1 + layer * 2 + (pending ? Layers * 2 : 0);     // later prints over earlier ones, orders over both
+            rend.sortingOrder = floorRend.sortingOrder + 1;     // one step above the floor and no more, or markings draw over the crew and everything else on the deck
 
             // Whole tiles: an odd-sized marking centres on the tile, an even-sized one sits on its corner.
             float w = tiles > 0 ? tiles : Mathf.Max(1, Mathf.RoundToInt(tex.width / 16f)), h = tiles > 0 ? tiles : Mathf.Max(1, Mathf.RoundToInt(tex.height / 16f));
             bool turned = (rot & 1) == 1;
             float sx = turned ? h : w, sy = turned ? w : h;
             Vector3 p = new Vector3(Mathf.RoundToInt(floor.tf.position.x) + dx + ((int)sx % 2 == 0 ? 0.5f : 0f),
-                                    Mathf.RoundToInt(floor.tf.position.y) + dy - ((int)sy % 2 == 0 ? 0.5f : 0f), floor.tf.position.z - Lift * (1f + 0.25f * (layer + (pending ? Layers : 0))));
+                                    Mathf.RoundToInt(floor.tf.position.y) + dy - ((int)sy % 2 == 0 ? 0.5f : 0f), floor.tf.position.z - Lift - Step * 2f * (layer + (pending ? Layers : 0)));     // later prints a hair above earlier ones, orders above both
             go.transform.position = p;
             go.transform.rotation = Quaternion.Euler(0f, 0f, -90f * (rot & 3));
             go.transform.localScale = new Vector3(w, h, 1f);
@@ -814,7 +815,7 @@ namespace TinkerTailor
                     GameObject top = new GameObject("TtDecalShine");
                     top.layer = go.layer;
                     top.transform.SetParent(go.transform, false);
-                    top.transform.localPosition = new Vector3(0f, 0f, -Lift * 0.5f);
+                    top.transform.localPosition = new Vector3(0f, 0f, -Step);
                     top.AddComponent<MeshFilter>().sharedMesh = quad;
                     MeshRenderer tr = top.AddComponent<MeshRenderer>();
                     Material tm = new Material(bright);
@@ -822,7 +823,7 @@ namespace TinkerTailor
                     tm.color = new Color(1f, 1f, 1f, 0f);
                     tr.sharedMaterial = tm;
                     tr.sortingLayerID = rend.sortingLayerID;
-                    tr.sortingOrder = rend.sortingOrder + 1;
+                    tr.sortingOrder = rend.sortingOrder;
                     tr.enabled = false;
                     over = tr;
                 }

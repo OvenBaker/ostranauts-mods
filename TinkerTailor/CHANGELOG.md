@@ -1,5 +1,9 @@
 # Tinker & Tailor: changelog
 
+## 0.11.5
+
+- Fixed: since layering, markings and orders could be drawn over the crew and other things standing on the deck. They are back under everything but the floor.
+
 ## 0.11.4
 
 - **Cleaning is a job too.** Erase on printed markings marks the tile for cleaning: the markings go dim, and a crew member walks over and cleans them off. It needs no tool. Erase on an order that has not been printed still just takes it back. Undo and the game's own cancel work on cleaning marks as they do on orders.
