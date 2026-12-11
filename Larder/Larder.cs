@@ -5,6 +5,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using BepInEx;
@@ -19,7 +20,7 @@ namespace Larder
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.larder";
-        public const string Version = "0.1.0";
+        public const string Version = "0.1.1";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, NeedsPower;
@@ -36,7 +37,7 @@ namespace Larder
             ChilledLife = Num("Keeping", "ChilledLife", 120f, 1f, 5000f, "Hours it keeps chilled: in a powered fridge, or in a room between 0 and 8 °C.");
             HotHours = Num("Keeping", "HotHours", 3f, 0.1f, 100f, "Hours street food stays hot after you first bring it aboard. Hot, it is the best meal there is; after that it eats like provisions.");
             BurnHours = Num("Keeping", "BurnHours", 2f, 0.1f, 100f, "Hours below freezing or in vacuum before food is freezer-burnt. Burnt food is safe but no better than a packaged meal.");
-            NeedsPower = Config.Bind("Fridge", "NeedsPower", true, "A fridge only chills while it can draw power from a conduit under it. Off: every undamaged fridge chills.");
+            NeedsPower = Config.Bind("Fridge", "NeedsPower", true, "A fridge only chills while it can draw power from the wall behind it. Off: every undamaged fridge chills.");
             FridgeWatts = Num("Fridge", "Watts", 120f, 0f, 5000f, "What a fridge draws while it chills.");
             MealPrice = Num("Kiosk", "MealPrice", 95f, 0f, 5000f, "What a station charges for one provisions meal.");
             BoxPrice = Num("Kiosk", "BoxPrice", 6f, 0f, 500f, "What each provisions box costs when an order is bigger than the fridge.");
@@ -133,6 +134,7 @@ namespace Larder
                     mine.strDesc = m[3] + MealNote;
                     mine.nStackLimit = MealStack;
                     mine.aStartingConds = Conds(like.aStartingConds, new[] { "IsFoodPrepared", "StatBasePrice" }, "StatBasePrice=1.0x95");
+                    Pictured(mine, like.strItemDef);
                     DataHandler.dictCOs[mine.strName] = mine;
                     MealNames.Add(mine.strName);
                 }
@@ -147,6 +149,7 @@ namespace Larder
                     mine.strDesc = s[3] + SnackNote;
                     mine.nStackLimit = 6;
                     mine.aStartingConds = Conds(like.aStartingConds, new[] { "StatBasePrice", "StatMass" }, "StatBasePrice=1.0x18", "StatMass=1.0x0.06");
+                    Pictured(mine, like.strItemDef);
                     DataHandler.dictCOs[mine.strName] = mine;
                 }
 
@@ -169,7 +172,19 @@ namespace Larder
                     box.aStartingConds = Conds(crate.aStartingConds,
                         new[] { "IsOversized", "IsLockPIN", "IsRakow", "IsWaterproof", "IsSalvageValueHigh", "IsShipSpecialItem", "StatBasePrice", "StatMass", "StatDamageMax", "IsCategoryTools" },
                         "IsCumbersome=1.0x1.0", "StatBasePrice=1.0x6", "StatMass=1.0x0.6", "StatDamageMax=1.0x3");
+                    Pictured(box, "ItmFoodHot01");            // one tile on the deck, as a meal is
                     DataHandler.dictCOs[Box] = box;
+                }
+
+                // The fridge takes its power from the wall behind it, as other wall-backed fittings do.
+                JsonCondOwner fridge;
+                if (DataHandler.dictCOs.TryGetValue("ItmFridge01", out fridge) && fridge != null
+                    && !Array.Exists(fridge.mapPoints ?? new string[0], p => p != null && p.StartsWith(PowerA + ",", StringComparison.Ordinal)))
+                {
+                    List<string> points = new List<string>(fridge.mapPoints ?? new string[0]);
+                    points.Add(PowerA + ",-24,8");
+                    points.Add(PowerB + ",-24,-8");
+                    fridge.mapPoints = points.ToArray();
                 }
 
                 // Packaged meals and snacks wherever the stations sell supplies.
@@ -198,6 +213,43 @@ namespace Larder
             "ItmTrencherNachoFiesta", "ItmTrencherPizzaPouch", "ItmTrencherSpicyBuffaloWings", "ItmTrencherSweetPotatoCakeGardenSalad",
         };
 
+        internal const string PowerA = "LdPowerA", PowerB = "LdPowerB";
+
+        /// <summary>Give a new thing its own picture on the deck and its own portrait, on the layout of a stock item.</summary>
+        private static void Pictured(JsonCondOwner mine, string likeItem)
+        {
+            JsonItemDef like;
+            if (DataHandler.dictItemDefs == null || likeItem == null || !DataHandler.dictItemDefs.TryGetValue(likeItem, out like) || like == null) return;
+            JsonItemDef def = Copy(like);
+            def.strName = mine.strName;
+            def.strImg = mine.strName;
+            def.strImgNorm = "blank";
+            def.strImgDamaged = "";
+            DataHandler.dictItemDefs[def.strName] = def;
+            mine.strItemDef = def.strName;
+            mine.strPortraitImg = mine.strName + "Port";
+        }
+
+        /// <summary>One of this mod's pictures, made the first time the game asks for it (which it does on the main thread).</summary>
+        internal static void Picture(string asked)
+        {
+            if (asked == null || DataHandler.dictImages == null || !asked.StartsWith("ItmLd", StringComparison.Ordinal)) return;
+            Texture2D had;
+            if (DataHandler.dictImages.TryGetValue(asked, out had) && had != null) return;
+            using (Stream s = typeof(Stock).Assembly.GetManifestResourceStream(asked))
+            {
+                if (s == null) return;
+                byte[] data = new byte[s.Length];
+                s.Read(data, 0, data.Length);
+                Texture2D tex = new Texture2D(2, 2, TextureFormat.ARGB32, false);
+                tex.LoadImage(data);
+                tex.filterMode = FilterMode.Point;
+                tex.wrapMode = TextureWrapMode.Clamp;
+                tex.name = asked;
+                DataHandler.dictImages[asked] = tex;
+            }
+        }
+
         private static void Shelf(List<string> has, string name, string count)
         {
             if (!has.Exists(x => x != null && x.Contains(name + "="))) has.Add(name + count);
@@ -208,6 +260,16 @@ namespace Larder
     internal static class DataRead
     {
         private static void Postfix() { Stock.Ready(); }
+    }
+
+    [HarmonyPatch(typeof(DataHandler), "LoadPNG", new[] { typeof(string), typeof(bool), typeof(bool) })]
+    internal static class DataPicture
+    {
+        private static void Prefix(string strFileName)
+        {
+            try { Stock.Picture(strFileName); }
+            catch (Exception e) { Plugin.Once("Making one of the food pictures failed", e); }
+        }
     }
 
     [HarmonyPatch(typeof(DataHandler), "GetCondOwner", new[] { typeof(string), typeof(string), typeof(string), typeof(bool), typeof(string), typeof(JsonCondOwnerSave), typeof(string), typeof(Transform) })]
@@ -367,17 +429,28 @@ namespace Larder
             }
         }
 
-        /// <summary>A fridge chills while it can pay for it from a power source wired to the deck under it.</summary>
+        /// <summary>A fridge chills while it can pay for it from a power source wired to the wall behind it.</summary>
         private static void Chill(Ship ship, CondOwner fridge, double dt)
         {
             bool cold = !Plugin.NeedsPower.Value || Plugin.FridgeWatts.Value <= 0f;
             if (!cold && fridge.tf != null)
             {
                 double need = Plugin.FridgeWatts.Value * dt / 3.6e6;            // kWh
-                Vector3 at = fridge.tf.position;
-                foreach (float dx in new[] { 0f, -0.5f, 0.5f })
+                // The two wall tiles behind it. A fridge made before the points were added works them out from its facing.
+                List<Vector2> behind = new List<Vector2>();
+                if (fridge.mapPoints != null && fridge.mapPoints.ContainsKey(Stock.PowerA))
                 {
-                    Tile tile = ship.GetTileAtWorldCoords1(at.x + dx, at.y, true, true);
+                    behind.Add(fridge.GetPos(Stock.PowerA));
+                    behind.Add(fridge.GetPos(Stock.PowerB));
+                }
+                else
+                {
+                    behind.Add(fridge.tf.position + fridge.tf.rotation * new Vector3(-1.5f, 0.5f, 0f));
+                    behind.Add(fridge.tf.position + fridge.tf.rotation * new Vector3(-1.5f, -0.5f, 0f));
+                }
+                foreach (Vector2 at in behind)
+                {
+                    Tile tile = ship.GetTileAtWorldCoords1(at.x, at.y, true, true);
                     if (tile == null || tile.aConnectedPowerCOs == null) continue;
                     foreach (Powered source in tile.aConnectedPowerCOs)
                     {
@@ -392,7 +465,7 @@ namespace Larder
             }
             Cold[fridge.strID] = cold;
             if (Told.Add(fridge.strID + cold))
-                Plugin.Log.LogInfo("Fridge on " + ship.strRegID + (cold ? " is chilling." : " has no power to draw: run a conduit under it. Food inside keeps as it would on a shelf."));
+                Plugin.Log.LogInfo("Fridge on " + ship.strRegID + (cold ? " is chilling." : " has no power to draw from the wall behind it. Food inside keeps as it would on a shelf."));
             if (fridge.mapInfo != null) fridge.mapInfo["Status"] = cold ? "Chilling" : "No power: warm inside";
         }
     }
