@@ -5,7 +5,7 @@ Three BepInEx mods for [Ostranauts](https://store.steampowered.com/app/1022980/O
 | Mod | Version | What it does |
 |---|---|---|
 | [Signals](Signals/) | 0.7.6 | Tunable O2, N2 and CO2 alarms and a tunable thermostat, on a small control plate beside each panel. Pumps, heaters and coolers choose what they listen for, and alarms, nav and airlocks feed the Signal Box. |
-| [Quartermaster](Quartermaster/) | 0.3.3 | Tell a container what to hold; crew on Haul duty keep it stocked from loose items. Order parts for your builds cut out of a docked wreck. See a container's contents by pointing at it. |
+| [Quartermaster](Quartermaster/) | 0.3.4 | Tell a container what to hold; crew on Haul duty keep it stocked from loose items. Order parts for your builds cut out of a docked wreck. See a container's contents by pointing at it. |
 | [Mess Him Up](MessHimUp/) | 0.1.0, untested | One command hands a fight to your crew member, who attacks on their own until the target is down. Not on the Workshop yet. |
 | [Waterboy](Waterboy/) | 0.3.0, untested | Buy water for sinks, flasks and bottles at the station resupply kiosk. Not on the Workshop yet. |
 | [Tinker & Tailor](TinkerTailor/) | 0.11.15, partly tested | Paint symbols, typed lettering and your own logo onto your deck. Sew your ship's patch onto uniforms and mend bags with a portable stitcher. Not on the Workshop yet. |

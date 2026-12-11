@@ -25,7 +25,7 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.3.3";
+        public const string Version = "0.3.4";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
@@ -36,6 +36,60 @@ namespace Quartermaster
         internal static ConfigEntry<int> PeekReach, PeekLines;
         internal static ConfigEntry<float> SalvageNear;
         internal static ConfigEntry<bool> NearestFirst, FullLoads, SearchDocked;
+        internal enum Way { Auto, Always, Never }
+        internal static ConfigEntry<Way> GiveWay;
+        private static bool? givesWay;
+
+        /// <summary>
+        /// True when another mod is changing how crew pick or batch their work, and this one should leave that to it.
+        /// Two mods reordering the same list of jobs, or each topping up the same haul trip, fight. So the two things
+        /// here that change the game's own choices (nearest job first, fuller haul trips) stand down, and everything
+        /// that only adds something of its own carries on. Worked out once, the first time it matters, by which time
+        /// every mod has loaded.
+        /// </summary>
+        internal static bool GivingWay
+        {
+            get
+            {
+                if (GiveWay.Value == Way.Always) return true;
+                if (GiveWay.Value == Way.Never) return false;
+                if (givesWay == null) givesWay = Others();
+                return givesWay.Value;
+            }
+        }
+
+        private static bool Others()
+        {
+            List<string> found = new List<string>();
+            try
+            {
+                // By name: the mods known to do the same job.
+                foreach (BepInEx.PluginInfo info in BepInEx.Bootstrap.Chainloader.PluginInfos.Values)
+                {
+                    if (info == null || info.Metadata == null || info.Metadata.GUID == Guid) continue;
+                    string id = ((info.Metadata.GUID ?? "") + " " + (info.Metadata.Name ?? "")).ToLowerInvariant().Replace(" ", "").Replace("_", "").Replace("-", "").Replace(".", "");
+                    if (id.Contains("smartorders") || id.Contains("smarterhauling")) found.Add(info.Metadata.Name ?? info.Metadata.GUID);
+                }
+                // By deed: anyone else who has patched the routines that choose and batch work, whatever they are called.
+                foreach (System.Reflection.MethodBase m in Harmony.GetAllPatchedMethods())
+                {
+                    if (m == null || m.DeclaringType != typeof(WorkManager)) continue;
+                    string n = m.Name;
+                    if (n.IndexOf("Collect", StringComparison.Ordinal) < 0 && n.IndexOf("Candidate", StringComparison.Ordinal) < 0 && n.IndexOf("Claim", StringComparison.Ordinal) < 0
+                        && n.IndexOf("Batch", StringComparison.Ordinal) < 0 && n.IndexOf("Sort", StringComparison.Ordinal) < 0 && n.IndexOf("Next", StringComparison.Ordinal) < 0
+                        && n.IndexOf("Assign", StringComparison.Ordinal) < 0 && n.IndexOf("Pick", StringComparison.Ordinal) < 0) continue;
+                    HarmonyLib.Patches patches = Harmony.GetPatchInfo(m);
+                    if (patches == null) continue;
+                    foreach (string owner in patches.Owners)
+                        if (owner != Guid && !owner.StartsWith("com.badmojo.", StringComparison.Ordinal) && !found.Contains(owner)) found.Add(owner);
+                }
+            }
+            catch (Exception e) { Log.LogWarning("Could not check for other mods that change crew work: " + e.Message); }
+            if (found.Count == 0) return false;
+            Log.LogInfo("Giving way to " + string.Join(", ", found.ToArray()) + ": nearest job first and fuller haul trips are left to it. Everything else here carries on. "
+                + "To keep them, set GiveWay to Never under Compatibility.");
+            return true;
+        }
         internal static ConfigEntry<KeyboardShortcut> SearchKey;
 
         private void Awake()
@@ -74,6 +128,8 @@ namespace Quartermaster
                 "Opens and closes the item search box.");
             SearchDocked = Config.Bind("Search", "Docked", false,
                 "The search box starts with docked ships included. It can be switched in the box either way.");
+            GiveWay = Config.Bind("Compatibility", "GiveWay", Way.Auto,
+                "Auto: if another mod changes how crew pick or batch their work (Smart Orders, Smarter Hauling, or anything that patches the same routines), nearest job first and fuller haul trips are left to it; the log says so. Always: leave them to others regardless. Never: keep them on.");
             NearestFirst = Config.Bind("Jobs", "NearestFirst", true,
                 "Within each duty, crew take the job that is the shortest walk away. Off: the game's own order, which is the order the jobs were created in.");
             SalvageNear = Config.Bind("Salvage", "Near", 0.3f,
@@ -1198,7 +1254,7 @@ namespace Quartermaster
         {
             try
             {
-                if (!Plugin.FullLoads.Value || !Plugin.Enabled.Value || __result == null || __result.Count >= Most) return;
+                if (!Plugin.FullLoads.Value || !Plugin.Enabled.Value || __result == null || __result.Count >= Most || Plugin.GivingWay) return;
                 if (coHauler == null || primaryHaulingTask == null || primaryHaulingTarget == null || primaryHaulingTarget.tf == null || Tasks == null) return;
                 Ship dest = CrewSim.system != null ? CrewSim.system.GetShipByRegID(destShipRegID) : null;
                 if (dest == null) return;
@@ -1299,7 +1355,7 @@ namespace Quartermaster
         {
             try
             {
-                if (!Plugin.NearestFirst.Value || __result == null || __result.Count < 2 || co == null || co.ship == null || co.tf == null) return;
+                if (!Plugin.NearestFirst.Value || __result == null || __result.Count < 2 || co == null || co.ship == null || co.tf == null || Plugin.GivingWay) return;
                 Vector3 here = co.tf.position;
                 Flood flood;
                 if (!Floods.TryGetValue(co.strID, out flood) || Time.unscaledTime - flood.At > 2f || (flood.From - here).sqrMagnitude > 4f)
