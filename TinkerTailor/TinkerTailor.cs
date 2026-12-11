@@ -17,7 +17,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.11.14";
+        public const string Version = "0.11.15";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -2355,6 +2355,13 @@ namespace TinkerTailor
         }
 
         /// <summary>A picture's name without its folder slashes turned about or its ending.</summary>
+        /// <summary>The game's own garments that want a smaller chest patch than the search would give them: the largest size they take, or 0.</summary>
+        private static float Smaller(string garment)
+        {
+            // The duster: a full-size patch runs onto the parting of the coat.
+            return garment != null && garment.EndsWith("bodyOutfitSuit01", StringComparison.OrdinalIgnoreCase) ? 52f : 0f;
+        }
+
         private static string Name(string image)
         {
             string n = (image ?? "").Trim().Replace('\\', '/');
@@ -2422,9 +2429,10 @@ namespace TinkerTailor
                         spot = FindArm(px, w, h, hint.Place == "arm-left" ? -1 : 1, hint.Y);
                     if (!spot.Ok)
                     {
-                        spot = FindChest(px, w, h);
+                        float cap = hint != null && hint.Place == "auto" && hint.Size > 0f ? hint.Size : Smaller(Name(under.name));
+                        spot = FindChest(px, w, h, cap);
                         Spot arm = FindArm(px, w, h, 0, -1f);
-                        if (arm.Ok && (!spot.Ok || arm.Cost <= spot.Cost)) spot = arm;
+                        if (arm.Ok && (!spot.Ok || arm.Cost + 2.0 <= spot.Cost)) spot = arm;      // the chest, unless the arm is clearly the better cloth
                     }
                     if (!spot.Ok)
                     {
@@ -2487,7 +2495,7 @@ namespace TinkerTailor
         }
 
         /// <summary>The best place on the chest: fully on the cloth, and on as nearly one colour as can be found.</summary>
-        private static Spot FindChest(Color32[] px, int w, int h)
+        private static Spot FindChest(Color32[] px, int w, int h, float largest = 0f)
         {
             Spot none = new Spot();
             float k = w / 968f;
@@ -2518,12 +2526,17 @@ namespace TinkerTailor
             foreach (int[] zone in Zones)
                 foreach (int[] sz in Sizes)
                 {
+                    if (largest > 0f && sz[0] > largest && sz[0] > Sizes[Sizes.Length - 1][0]) continue;      // this garment takes a smaller patch
                     int size = (int)(sz[0] * k), m = size / 2 + Math.Max(1, (int)(3 * k));
                     for (int cy = (int)(zone[1] * k); cy <= (int)(zone[3] * k); cy += step)
                         for (int cx = (int)(zone[0] * k); cx <= (int)(zone[2] * k); cx += step)
                         {
                             int ax = cx - m - rx0, ay = cy - m - ry0, bx = cx + m - rx0, by = cy + m - ry0;
                             if (ax < 0 || ay < 0 || bx > rw || by > rh) continue;
+                            // On the chest means on the chest: not out onto the arm or up into the armpit. The arm begins
+                            // at its inner edge, which is known from the base body.
+                            float inner = (592f + 0.47f * (cy / k - 350f)) * k;
+                            if (cx > 485f * k ? cx + size / 2 > inner - 6f * k : cx - size / 2 < 970f * k - inner + 6f * k) continue;
                             long n = (long)(bx - ax) * (by - ay);
                             if (solid[by, bx] - solid[ay, bx] - solid[by, ax] + solid[ay, ax] < n) continue;
                             double var = 0;

@@ -1,6 +1,6 @@
 # Tinker & Tailor: changelog
 
-## 0.11.14
+## 0.11.15
 
 - The printer's tooltip now says how many tiles of solution are left. Printing used to show as the printer's condition wearing down; its condition is now left alone. An empty printer turns into trash in the hands of whoever was using it.
 - The emblem picked with Paint on Deck no longer shows as the picked stencil when you go back to the Stencil view.
@@ -9,7 +9,7 @@
 - Fixed: luminous paint did not glow in the dark and reflective paint barely shone, because the bright layer was drawn where the game's lighting blacked it out. It is now drawn with the lights.
 - The shine of luminous and reflective paint is hidden behind whatever is on top of it, crew or cargo, in that thing's exact shape.
 - Reflective paint extends a lamp's range. Its shine is worked out from the light actually reaching it, each lamp's strength, radius and fall-off as the game has them, so it is bright where the deck has gone dim and dark where no light reaches.
-- A patch on the chest is a size larger.
+- A patch on the chest is a size larger, stays on the chest (never out onto the arm or into the armpit: armour takes its patch on the shoulder), and is kept smaller on the duster so it clears the parting.
 - Patches keep their colours: thread is its own colour, matte, and no longer drained toward the garment's.
 - A patch has a base of its own. The emblem maker has a third colour, Patch Base: one of the seven paints, or none for stitching straight onto the cloth. Black unless you choose.
 - The printer and the stitcher have proper in-hand pictures on the paper doll, and portraits, drawn at the size of the game's own tools.
