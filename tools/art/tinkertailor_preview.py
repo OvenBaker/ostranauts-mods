@@ -58,18 +58,29 @@ put("anchor", 12, 5, BLUE, 0, 2); put("star", 15, 1, WHITE)
 f = font(MONO_B, 34)
 for i, ch in enumerate("AIRLOCK"): d.text((ox + (1 + i * 0.72) * T + 6, oy + 3.5 * T - 20), ch, font=f, fill=WHITE + (235,))
 
-# The patch: a round border, a crown, initials, shown as stitched cloth.
+# The patch: a round border, a crown, initials, in thread on a black base, as the stitcher sews it.
 px, py, R = 808, 190, 120
-d.ellipse([px - R - 10, py - R - 10, px + R + 10, py + R + 10], fill=(24, 30, 44))
-d.ellipse([px - R, py - R, px + R, py + R], outline=(196, 120, 52), width=12)
+THREAD = (214, 168, 52); SHADE = (150, 112, 30)
+d.ellipse([px - R - 12, py - R - 12, px + R + 12, py + R + 12], fill=(0, 0, 0, 110))
+d.ellipse([px - R - 6, py - R - 6, px + R + 6, py + R + 6], fill=(22, 22, 26))
+d.ellipse([px - R, py - R, px + R, py + R], outline=THREAD, width=12)
+d.arc([px - R, py - R, px + R, py + R], 20, 150, fill=SHADE, width=12)
 for a in range(0, 360, 9):
-    x = px + (R - 20) * math.cos(math.radians(a)); y = py + (R - 20) * math.sin(math.radians(a))
-    d.line([x - 3, y, x + 3, y], fill=(120, 80, 40), width=2)
-img.alpha_composite(symbol("crown", (206, 140, 66), 128), (px - 64, py - 96))
+    x = px + (R - 22) * math.cos(math.radians(a)); y = py + (R - 22) * math.sin(math.radians(a))
+    d.line([x - 3, y, x + 3, y], fill=(96, 78, 40), width=2)
+img.alpha_composite(symbol("crown", THREAD, 128), (px - 64, py - 96))
 tw = d.textlength("GITS", font=font(MONO_B, 44))
-d.text((px - tw / 2, py + 30), "GITS", font=font(MONO_B, 44), fill=(206, 140, 66))
+d.text((px - tw / 2, py + 30), "GITS", font=font(MONO_B, 44), fill=THREAD)
 
-d.text((80, 800), "Paint symbols, lettering and your ship's emblem on the deck.", font=font(MONO, 23), fill=(205, 210, 220))
-d.text((80, 836), "Sew the emblem onto your crew's clothes as a patch.", font=font(MONO, 23), fill=(205, 210, 220))
-d.text((80, 900), "Luminous paint glows when the lights go out.", font=font(MONO, 23), fill=GLOW)
+# The two tools, as they are drawn in the hand.
+for name, at, k in (("kit_port", (704, 792), 0.74), ("stitcher_gott_port", (862, 806), 0.70)):
+    t = Image.open(os.path.join(RES, name + ".png")).convert("RGBA")
+    t = t.resize((int(t.width * k), int(t.height * k)), Image.NEAREST)
+    img.alpha_composite(t, at)
+
+grey = (205, 210, 220)
+d.text((80, 800), "Order symbols, lettering and your ship's", font=font(MONO, 23), fill=grey)
+d.text((80, 832), "emblem. Your crew print them on the deck.", font=font(MONO, 23), fill=grey)
+d.text((80, 876), "Sew the emblem on as a crew patch.", font=font(MONO, 23), fill=grey)
+d.text((80, 930), "Luminous paint glows when the lights go out.", font=font(MONO, 23), fill=GLOW)
 img.convert("RGB").save(OUT)
