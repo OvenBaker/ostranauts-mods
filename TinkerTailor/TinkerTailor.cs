@@ -49,7 +49,7 @@ namespace TinkerTailor
             ReflectBase = Config.Bind("Tuning", "ReflectBase", 0.3f, new ConfigDescription("Reflective paint: how far the paint itself is pushed toward white.", new AcceptableValueRange<float>(0f, 1f)));
             ReflectShine = Config.Bind("Tuning", "ReflectShine", 0.8f, new ConfigDescription("Reflective paint: how strong the shine is when a lamp can see it.", new AcceptableValueRange<float>(0f, 1f)));
             ReflectWhite = Config.Bind("Tuning", "ReflectWhite", 0f, new ConfigDescription("Reflective paint: how white the shine is. 0 = the paint's own colour.", new AcceptableValueRange<float>(0f, 1f)));
-            ReflectGain = Config.Bind("Tuning", "ReflectGain", 6f, new ConfigDescription("Reflective paint: how many times more of the light reaching it is thrown back than the deck throws back. Higher shines further from a lamp.", new AcceptableValueRange<float>(1f, 40f)));
+            ReflectGain = Config.Bind("Tuning", "ReflectGain", 3f, new ConfigDescription("Reflective paint: how many times more of the light reaching it is thrown back than the deck throws back. Higher shines further from a lamp.", new AcceptableValueRange<float>(1f, 40f)));
             LitAbove = Config.Bind("Tuning", "GlowDrownedAt", 0.15f, new ConfigDescription("Luminous paint: how much light on it drowns the glow out completely. In less light the glow shows through in proportion.", new AcceptableValueRange<float>(0.02f, 1f)));
             MatteDark = Config.Bind("Tuning", "MatteBrightness", 0.72f, new ConfigDescription("Matte paint: brightness against normal paint.", new AcceptableValueRange<float>(0.2f, 1f)));
             MatteThin = Config.Bind("Tuning", "MatteSolid", 0.9f, new ConfigDescription("Matte paint: how solid it is against normal paint.", new AcceptableValueRange<float>(0.2f, 1f)));
@@ -1214,11 +1214,54 @@ namespace TinkerTailor
         private static readonly List<Visibility> Carried = new List<Visibility>();
         private static double shineAt = -1.0;
 
+        // The game shapes every lamp with a picture laid over the deck, centred on the lamp and reaching out to its radius:
+        // a soft disc for a wall lamp, a cone for a head lamp. The picture turns with whatever the lamp is fixed to. These
+        // are the stock disc's values from centre to edge, read out of the game's files, since that picture cannot be read
+        // while the game runs.
+        private static readonly float[] Disc = { 0.98f, 0.98f, 0.98f, 0.98f, 0.98f, 0.97f, 0.95f, 0.89f, 0.80f, 0.69f, 0.55f, 0.40f, 0.25f, 0.14f, 0.06f, 0.01f, 0f };
+        private const int Grain = 32;
+        private static readonly Dictionary<Texture, float[]> Shapes = new Dictionary<Texture, float[]>();
+        private static readonly Dictionary<Visibility, float[]> ShapeOf = new Dictionary<Visibility, float[]>();
+
+        /// <summary>A lamp's picture as a small grid of brightness, or null for the stock disc or a picture that cannot be read.</summary>
+        private static float[] Shape(Visibility v)
+        {
+            float[] grid;
+            if (ShapeOf.TryGetValue(v, out grid)) return grid;
+            grid = null;
+            try
+            {
+                MeshRenderer mr = v.GetComponent<MeshRenderer>();
+                Texture2D tex = null;
+                if (mr != null)
+                    foreach (Material m in mr.sharedMaterials)
+                        if (m != null && m.HasProperty("_CookieTex")) { tex = m.GetTexture("_CookieTex") as Texture2D; if (tex != null) break; }
+                if (tex != null && !Shapes.TryGetValue(tex, out grid))
+                {
+                    try
+                    {
+                        grid = new float[Grain * Grain];
+                        for (int j = 0; j < Grain; j++)
+                            for (int i = 0; i < Grain; i++)
+                            {
+                                Color c = tex.GetPixelBilinear((i + 0.5f) / Grain, (j + 0.5f) / Grain);
+                                grid[j * Grain + i] = (0.3f * c.r + 0.59f * c.g + 0.11f * c.b) * c.a;
+                            }
+                    }
+                    catch (Exception) { grid = null; }          // not readable: the stock disc
+                    Shapes[tex] = grid;
+                }
+            }
+            catch (Exception e) { Plugin.Once("Reading a lamp's shape failed", e); }
+            ShapeOf[v] = grid;
+            return grid;
+        }
+
         /// <summary>
         /// How much of one lamp's light falls on a point, worked out as the game lights the deck: the lamp's colour and
-        /// strength (the colour's alpha), fading with distance to nothing at the lamp's radius, given a clear line to it.
-        /// The fade is the game's own setting for every lamp, a power of 3; its exact curve is in a shader that cannot be
-        /// read from here, so (1 - distance / radius) cubed is the assumption.
+        /// strength (the colour's alpha), shaped by the lamp's picture, which is laid out exactly as the game lays it
+        /// (Visibility.ResetLightMesh), given a clear line to the lamp. So a head lamp lights what is in front of its
+        /// wearer and a wall lamp fades the way it does on the deck.
         /// </summary>
         private static float Falls(Visibility v, Vector2 at)
         {
@@ -1226,13 +1269,28 @@ namespace TinkerTailor
             Color lc = v.LightColor;
             float strength = (0.3f * lc.r + 0.59f * lc.g + 0.11f * lc.b) * lc.a;
             if (strength < 0.01f) return 0f;                                    // lit, but black
-            float reach = Mathf.Max(1.5f, v.Radius);
+            float reach = Mathf.Max(0.5f, v.Radius);
             Vector3 lp = v.transform.position;
-            Vector2 from = new Vector2(lp.x, lp.y);
-            float far = (from - at).magnitude;
+            Vector2 from = new Vector2(lp.x, lp.y), p = at - from;
+            float far = p.magnitude;
             if (far >= reach) return 0f;
-            float left = 1f - far / reach;
-            float falls = strength * left * left * left;
+            float shape;
+            float[] grid = Shape(v);
+            if (grid == null)
+            {
+                float t = far / reach * (Disc.Length - 1);
+                int k = Mathf.Min((int)t, Disc.Length - 2);
+                shape = Mathf.Lerp(Disc[k], Disc[k + 1], t - k);
+            }
+            else
+            {
+                float turn = v.tfParent != null ? -v.tfParent.rotation.eulerAngles.z * Mathf.Deg2Rad : 0f;
+                float cs = Mathf.Cos(turn) / reach / 2f, sn = Mathf.Sin(turn) / reach / 2f;
+                float u = 0.5f + cs * p.x - sn * p.y, w = 0.5f + sn * p.x + cs * p.y;
+                if (u < 0f || u > 1f || w < 0f || w > 1f) return 0f;
+                shape = grid[Mathf.Min((int)(w * Grain), Grain - 1) * Grain + Mathf.Min((int)(u * Grain), Grain - 1)];
+            }
+            float falls = strength * shape;
             if (falls < 0.002f) return 0f;                                      // too faint to be worth a line-of-sight test
             return Sees(v, from, at) ? falls : 0f;
         }
@@ -1251,7 +1309,7 @@ namespace TinkerTailor
             if (Time.unscaledTime - shone >= 0.5f)
             {
                 shone = Time.unscaledTime;
-                Lamps.Clear(); Carried.Clear();
+                Lamps.Clear(); Carried.Clear(); ShapeOf.Clear();
                 if (CrewSim.aLights != null)
                     foreach (Visibility light in CrewSim.aLights)
                     {
