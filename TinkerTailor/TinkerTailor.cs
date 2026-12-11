@@ -17,7 +17,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.11.6";
+        public const string Version = "0.11.7";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -47,12 +47,12 @@ namespace TinkerTailor
             GlowMinutes = Config.Bind("Stencil", "GlowTime", 30f,
                 new ConfigDescription("How long luminous paint goes on glowing after the lights go out, in minutes of game time. It fades the whole way.", new AcceptableValueRange<float>(0.5f, 240f)));
             ReflectBase = Config.Bind("Tuning", "ReflectBase", 0.1f, new ConfigDescription("Reflective paint: how far the paint itself is pushed toward white.", new AcceptableValueRange<float>(0f, 1f)));
-            ReflectShine = Config.Bind("Tuning", "ReflectShine", 0.8f, new ConfigDescription("Reflective paint: how strong the shine is when a lamp can see it.", new AcceptableValueRange<float>(0f, 1f)));
+            ReflectShine = Config.Bind("Tuning", "ReflectShine", 0.9f, new ConfigDescription("Reflective paint: how strong the shine is when a lamp can see it.", new AcceptableValueRange<float>(0f, 1f)));
             ReflectWhite = Config.Bind("Tuning", "ReflectWhite", 0f, new ConfigDescription("Reflective paint: how white the shine is. 0 = the paint's own colour.", new AcceptableValueRange<float>(0f, 1f)));
             ReflectGain = Config.Bind("Tuning", "ReflectGain", 3f, new ConfigDescription("Reflective paint: how many times more of the light reaching it is thrown back than the deck throws back. Higher shines further from a lamp.", new AcceptableValueRange<float>(1f, 40f)));
             MatteDark = Config.Bind("Tuning", "MatteBrightness", 0.72f, new ConfigDescription("Matte paint: brightness against normal paint.", new AcceptableValueRange<float>(0.2f, 1f)));
             MatteThin = Config.Bind("Tuning", "MatteSolid", 0.9f, new ConfigDescription("Matte paint: how solid it is against normal paint.", new AcceptableValueRange<float>(0.2f, 1f)));
-            GlowStrength = Config.Bind("Tuning", "GlowStrength", 0.7f, new ConfigDescription("Luminous paint: how strong the glow is in the dark, fully charged.", new AcceptableValueRange<float>(0f, 1f)));
+            GlowStrength = Config.Bind("Tuning", "GlowStrength", 0.35f, new ConfigDescription("Luminous paint: how strong the glow is in the dark, fully charged.", new AcceptableValueRange<float>(0f, 1f)));
             GlowWash = Config.Bind("Tuning", "GlowWash", 0.3f, new ConfigDescription("Luminous paint: how much of its colour shows under the lights. 0 = a pale off-white.", new AcceptableValueRange<float>(0f, 1f)));
             // Changed in play (the configuration manager's sliders, say): the markings are made again once the mouse is let go.
             foreach (ConfigEntry<float> look in new[] { ReflectBase, ReflectShine, ReflectWhite, MatteDark, MatteThin, GlowStrength, GlowWash, Opacity })
@@ -778,6 +778,7 @@ namespace TinkerTailor
             if (shine.sharedMaterial != null) shine.sharedMaterial.renderQueue = lightQueue + step;
         }
 
+        private static readonly int shipLayerA = LayerMask.NameToLayer("Default"), shipLayerB = LayerMask.NameToLayer("Ghosts"), shipLayerC = LayerMask.NameToLayer("Tile Helpers");
         private static bool told;
         private static GameObject heldLast;
         private static Renderer[] heldParts = new Renderer[0];
@@ -809,7 +810,13 @@ namespace TinkerTailor
             if (thing != null)
                 foreach (Renderer r in thing.GetComponentsInChildren<Renderer>(false))
                 {
-                    if (r == null || !r.enabled || r.gameObject.layer == lightLayer || r.name.StartsWith("Tt", StringComparison.Ordinal)) continue;
+                    if (r == null || !r.enabled || r.name.StartsWith("Tt", StringComparison.Ordinal)) continue;
+                    // Only what the game draws as part of the ship: its ship camera takes these three layers and no others.
+                    // A lamp's pool of light is a mesh too, on a layer of its own, and a cut-out of that would blot the
+                    // shine out wherever the lamp shone.
+                    int on = r.gameObject.layer;
+                    if (on != shipLayerA && on != shipLayerB && on != shipLayerC) continue;
+                    if (r.sharedMaterial != null && r.sharedMaterial.shader != null && r.sharedMaterial.shader.name.IndexOf("LoSPass", StringComparison.Ordinal) >= 0) continue;
                     if (r is SpriteRenderer) { found.Add(r); continue; }
                     // A crew member is a jointed figure, not a flat picture: each part is a skinned mesh moved by its bones.
                     SkinnedMeshRenderer skin = r as SkinnedMeshRenderer;
