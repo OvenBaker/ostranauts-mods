@@ -20,7 +20,7 @@ namespace Larder
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.larder";
-        public const string Version = "0.1.2";
+        public const string Version = "0.1.3";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, NeedsPower;
@@ -79,12 +79,12 @@ namespace Larder
         private static readonly string[][] Meals =
         {
             new[] { "Burrito", "ItmFoodHot03", "Provisions: Burrito in a Sleeve", "Rice, beans and something that was recently a protein culture, rolled tight and sealed in a tear-down sleeve. Made this morning by somebody who cooks for a living. Eats one-handed at any acceleration, and nothing escapes." },
-            new[] { "NoodleBox", "ItmFoodHot05", "Provisions: Sauced Noodle Box", "Noodles in enough sauce to hold them together, in a lidded carton with a fold-out fork. The lid opens a third of the way and no further, which is the entire design." },
-            new[] { "PizzaFold", "ItmFoodHot01", "Provisions: Folded Pizza", "A pizza folded shut and crimped along the edge, so the topping is on the inside where it cannot leave. Better warm, fine cold." },
+            new[] { "NoodleBox", "ItmFoodHot05", "Provisions: Sauced Noodle Box", "Noodles in enough sauce to hold them together, in a tray under a clear lid with a fork clipped beneath. The lid peels back a third of the way and no further, which is the entire design." },
+            new[] { "PizzaFold", "ItmFoodHot01", "Provisions: Folded Pizza", "A pizza folded shut and crimped along the edge, so the topping is on the inside where it cannot leave. It travels in a half-round card sleeve with a window. Better warm, fine cold." },
             new[] { "Bao", "ItmFoodHot06", "Provisions: Steamed Bao, Four to a Clamshell", "Four filled buns in a clamshell that holds each one in its own dimple. Soft, a little sweet, and gone in eight bites." },
             new[] { "SuyaWrap", "ItmFoodHot03", "Provisions: Suya Wrap", "Grilled meat in yaji spice, rolled in flatbread with raw onion and sealed in a sleeve. The spice survives refrigeration. The onion makes itself known." },
-            new[] { "JollofBox", "ItmFoodHot04", "Provisions: Jollof Box", "Rice cooked down in tomato and pepper until it sticks to itself, in a lidded carton. The best part is the layer from the bottom of the pot, and the cook knows it." },
-            new[] { "MeatPie", "ItmFoodHot02", "Provisions: Hand Pie", "A sealed pastry case around minced filling and gravy thick enough to stay put. Engineered so the first bite does not empty it." },
+            new[] { "JollofBox", "ItmFoodHot04", "Provisions: Jollof Box", "Rice cooked down in tomato and pepper until it sticks to itself, in a card tub under a clear lid. The best part is the layer from the bottom of the pot, and the cook knows it." },
+            new[] { "MeatPie", "ItmFoodHot02", "Provisions: Hand Pie", "A sealed pastry case around minced filling and gravy thick enough to stay put, in a paper bag folded over and stuck down. Engineered so the first bite does not empty it." },
         };
         private static readonly string[][] Snacks =
         {
@@ -243,7 +243,7 @@ namespace Larder
                 s.Read(data, 0, data.Length);
                 Texture2D tex = new Texture2D(2, 2, TextureFormat.ARGB32, false);
                 tex.LoadImage(data);
-                tex.filterMode = asked.EndsWith("Port.png", StringComparison.Ordinal) ? FilterMode.Bilinear : FilterMode.Point;
+                tex.filterMode = FilterMode.Point;
                 tex.wrapMode = TextureWrapMode.Clamp;
                 tex.name = asked;
                 DataHandler.dictImages[asked] = tex;

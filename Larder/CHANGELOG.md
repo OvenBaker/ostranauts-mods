@@ -2,6 +2,12 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
+## 0.1.3
+
+Test build. Not released.
+
+- Pictures redrawn in the manner of the game's own food: no drawn outline, painted pixel by pixel. Every dish is shown closed for carrying: wrapped, sleeved, or under a clear lid.
+
 ## 0.1.2
 
 Test build. Not released.

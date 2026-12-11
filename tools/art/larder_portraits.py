@@ -1,41 +1,49 @@
 #!/usr/bin/env python3
-"""Larder's inventory pictures: one drawn portrait per new item, in the manner of the game's own
-(a single object, three-quarter view, dark outline, soft shading). Writes Larder/res/<Item>Port.png.
-Needs cairocffi, numpy and Pillow. Usage: larder_portraits.py [contact-sheet.png]"""
+"""Larder's inventory pictures: one portrait per new item, in the manner of the game's own food
+portraits. Those are pixel paintings about 110 pixels across: no drawn outline, edges made by a
+darker tone of the thing itself, a limited set of colours, hard-edged against nothing. So each one
+here is drawn large with soft tonal edges, shrunk to that size, cut to a hard edge and reduced to a
+small palette. Every dish is closed for carrying: wrapped, sleeved, or under a clear lid.
+Writes Larder/res/<Item>Port.png. Needs cairocffi, numpy and Pillow.
+Usage: larder_portraits.py [contact-sheet.png]"""
 import math, os, random, sys
 import cairocffi as cairo
 import numpy as np
 from PIL import Image
 
 OUT = os.path.join(os.path.dirname(__file__), '..', '..', 'Larder', 'res')
-SIZE = 144
-INK = (0.13, 0.11, 0.10)
+SIZE, OVER, COLOURS = 112, 4, 64
 
 
 def rgb(h):
     return tuple(int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4))
 
 
+def darker(h, by=0.62):
+    r, g, b = rgb(h)
+    return (r * by, g * by, b * by * 1.04)
+
+
 class Pic:
-    """A 100x100 drawing space on a SIZE x SIZE picture."""
+    """A 100x100 drawing space."""
 
     def __init__(self):
-        self.s = cairo.ImageSurface(cairo.FORMAT_ARGB32, SIZE, SIZE)
+        n = SIZE * OVER
+        self.s = cairo.ImageSurface(cairo.FORMAT_ARGB32, n, n)
         self.c = cairo.Context(self.s)
-        self.c.scale(SIZE / 100.0, SIZE / 100.0)
+        self.c.scale(n / 100.0, n / 100.0)
         self.c.set_line_join(cairo.LINE_JOIN_ROUND)
         self.c.set_line_cap(cairo.LINE_CAP_ROUND)
 
     def poly(self, pts, close=True):
         c = self.c
         c.move_to(*pts[0])
-        for p in pts[1:]:
-            c.line_to(*p)
+        for q in pts[1:]:
+            c.line_to(*q)
         if close:
             c.close_path()
 
     def blob(self, pts):
-        """A closed smooth curve through the points."""
         c = self.c
         n = len(pts)
         c.move_to((pts[0][0] + pts[-1][0]) / 2, (pts[0][1] + pts[-1][1]) / 2)
@@ -44,282 +52,279 @@ class Pic:
             c.curve_to(a[0], a[1], a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
         c.close_path()
 
-    def fill(self, top, bottom=None, x0=0, y0=0, x1=0, y1=100, keep=False):
+    def shape(self, pts, top, bottom=None, smooth=False, edge=1.3, x0=0, y0=0, x1=0, y1=100, alpha=1.0):
+        """A filled shape whose edge is a darker tone of its own colour."""
         c = self.c
+        (self.blob if smooth else self.poly)(pts)
         if bottom is None:
-            c.set_source_rgb(*rgb(top))
+            col = rgb(top)
+            c.set_source_rgba(col[0], col[1], col[2], alpha)
         else:
             g = cairo.LinearGradient(x0, y0, x1, y1)
-            g.add_color_stop_rgb(0, *rgb(top))
-            g.add_color_stop_rgb(1, *rgb(bottom))
+            a, b = rgb(top), rgb(bottom)
+            g.add_color_stop_rgba(0, a[0], a[1], a[2], alpha)
+            g.add_color_stop_rgba(1, b[0], b[1], b[2], alpha)
             c.set_source(g)
-        c.fill_preserve() if keep else c.fill()
-
-    def ink(self, w=2.2, colour=INK, alpha=1.0):
-        c = self.c
-        c.set_source_rgba(colour[0], colour[1], colour[2], alpha)
-        c.set_line_width(w)
-        c.stroke()
-
-    def shape(self, pts, top, bottom=None, w=2.2, smooth=False, **grad):
-        (self.blob if smooth else self.poly)(pts)
-        self.fill(top, bottom, keep=True, **grad)
-        self.ink(w)
+        if edge > 0:
+            c.fill_preserve()
+            d = darker(bottom or top)
+            c.set_source_rgba(d[0], d[1], d[2], min(1.0, alpha + 0.2))
+            c.set_line_width(edge)
+            c.stroke()
+        else:
+            c.fill()
 
     def line(self, pts, w=1.2, colour='000000', alpha=0.35):
         self.poly(pts, close=False)
-        self.ink(w, rgb(colour), alpha)
+        col = rgb(colour)
+        self.c.set_source_rgba(col[0], col[1], col[2], alpha)
+        self.c.set_line_width(w)
+        self.c.stroke()
 
-    def dot(self, x, y, r, colour, alpha=1.0):
+    def dot(self, x, y, r, colour, alpha=1.0, squash=1.0):
         c = self.c
-        c.arc(x, y, r, 0, 2 * math.pi)
+        c.save(); c.translate(x, y); c.scale(1.0, squash)
+        c.arc(0, 0, r, 0, 2 * math.pi)
+        c.restore()
         col = rgb(colour)
         c.set_source_rgba(col[0], col[1], col[2], alpha)
         c.fill()
 
-    def shadow(self, cx, cy, rx, ry):
-        c = self.c
-        c.save()
-        c.translate(cx, cy)
-        c.scale(rx, ry)
-        g = cairo.RadialGradient(0, 0, 0.2, 0, 0, 1)
-        g.add_color_stop_rgba(0, 0, 0, 0, 0.38)
-        g.add_color_stop_rgba(1, 0, 0, 0, 0)
-        c.set_source(g)
-        c.arc(0, 0, 1, 0, 2 * math.pi)
-        c.fill()
-        c.restore()
-
     def image(self, seed):
-        """The finished picture, with a little grain so flat areas read as painted."""
         self.s.flush()
-        a = np.frombuffer(self.s.get_data(), np.uint8).reshape(SIZE, SIZE, 4).copy()      # BGRA, premultiplied
-        alpha = a[..., 3:4].astype(np.float32) / 255.0
-        col = a[..., :3].astype(np.float32) / np.maximum(alpha, 1e-3)
+        n = SIZE * OVER
+        a = np.frombuffer(self.s.get_data(), np.uint8).reshape(n, n, 4).astype(np.float32)   # BGRA, premultiplied
+        alpha = a[..., 3:4] / 255.0
+        col = a[..., :3] / np.maximum(alpha, 1e-3)
+        big = Image.fromarray(np.dstack([col[..., 2], col[..., 1], col[..., 0], a[..., 3]]).clip(0, 255).astype(np.uint8), 'RGBA')
+        small = big.resize((SIZE, SIZE), Image.BOX)
+        px = np.asarray(small).astype(np.float32)
+        solid = px[..., 3] >= 128
         rng = np.random.default_rng(seed)
-        grain = rng.normal(0, 5.0, (SIZE // 2, SIZE // 2, 1)).repeat(2, 0).repeat(2, 1)
-        col = np.clip(col + grain * (alpha > 0.5), 0, 255)
-        out = np.dstack([col[..., 2], col[..., 1], col[..., 0], a[..., 3]]).astype(np.uint8)
-        return Image.fromarray(out, 'RGBA')
+        px[..., :3] += rng.normal(0, 4.5, (SIZE, SIZE, 1))                 # brush grain, pixel by pixel
+        grey = px[..., :3].mean(axis=2, keepdims=True)
+        px[..., :3] = grey + (px[..., :3] - grey) * 1.25                     # the palette cut dulls colour; put it back first
+        flat = Image.fromarray(px[..., :3].clip(0, 255).astype(np.uint8), 'RGB')
+        flat = flat.quantize(COLOURS, method=Image.MEDIANCUT, dither=Image.NONE).convert('RGB')
+        out = np.dstack([np.asarray(flat), np.where(solid, 255, 0).astype(np.uint8)])
+        out[~solid] = 0
+        return Image.fromarray(out.astype(np.uint8), 'RGBA')
 
+
+# ---- shared packaging ----
+
+TOP = [(14, 40), (66, 30), (88, 46), (36, 58)]             # a tub's top face: back-left, back-right, front-right, front-left
+DEPTH = 26
+
+
+def inset(pts, k):
+    cx = sum(p[0] for p in pts) / len(pts)
+    cy = sum(p[1] for p in pts) / len(pts)
+    return [(cx + (x - cx) * k, cy + (y - cy) * k) for x, y in pts]
+
+
+def tub(p, wall, wall_dark, contents, band=None, rim='f2f4f4', depth=DEPTH):
+    """A lidded tub seen from above its front corner: walls, the food, then a clear lid over it."""
+    bl, br, fr, fl = TOP
+    p.shape([bl, fl, (fl[0] + 2, fl[1] + depth), (bl[0] + 3, bl[1] + depth - 4)], wall_dark, darker_hex(wall_dark))
+    p.shape([fl, fr, (fr[0] - 3, fr[1] + depth - 4), (fl[0] + 2, fl[1] + depth)], wall, wall_dark, x0=0, y0=fl[1], x1=0, y1=fl[1] + depth)
+    if band:
+        p.shape([(fl[0] + 0.6, fl[1] + 8), (fr[0] - 1, fr[1] + 7), (fr[0] - 1.8, fr[1] + 15), (fl[0] + 1.2, fl[1] + 17)], band, edge=0)
+    p.shape(TOP, rim, 'd0d4d6')
+    well = inset(TOP, 0.86)
+    p.shape(well, '4a4038', edge=0)
+    contents(p, well)
+    # the clear lid: a film of light over the food, brighter where it catches
+    p.shape(well, 'eaf4fa', alpha=0.16, edge=0)
+    p.line([(26, 43), (40, 40.5)], 2.6, 'ffffff', 0.55)
+    p.line([(44, 39.5), (50, 38.5)], 2.2, 'ffffff', 0.45)
+    p.line([(58, 49), (76, 45.5)], 1.6, 'ffffff', 0.30)
+    p.line(TOP + [TOP[0]], 1.0, '8a949a', 0.55)
+
+
+def darker_hex(h, by=0.8):
+    r, g, b = rgb(h)
+    return '%02x%02x%02x' % (int(r * by * 255), int(g * by * 255), int(b * by * 255))
+
+
+def scatter(p, rnd, well, n, colours, r0, r1):
+    xs = [q[0] for q in well]; ys = [q[1] for q in well]
+    bl, br, fr, fl = well
+    for _ in range(n):
+        u, v = rnd.uniform(0.06, 0.94), rnd.uniform(0.08, 0.92)
+        x = bl[0] + (br[0] - bl[0]) * u + (fl[0] - bl[0]) * v
+        y = bl[1] + (br[1] - bl[1]) * u + (fl[1] - bl[1]) * v
+        p.dot(x, y, rnd.uniform(r0, r1), rnd.choice(colours), 0.95, 0.7)
+
+
+def at(well, u, v):
+    bl, br, fr, fl = well
+    return (bl[0] + (br[0] - bl[0]) * u + (fl[0] - bl[0]) * v, bl[1] + (br[1] - bl[1]) * u + (fl[1] - bl[1]) * v)
+
+
+def roll(p, paper_top, paper_bottom, stripe, foil_from, sticker, flip=False):
+    """A wrap closed at both ends: paper round the top, foil round the bottom, each end twisted shut."""
+    f = (lambda x: 100 - x) if flip else (lambda x: x)
+    P = lambda pts: [(f(x), y) for x, y in pts]
+    body = P([(62, 16), (80, 22), (84, 38), (50, 78), (30, 84), (20, 68), (26, 52)])
+    p.shape(body, paper_top, paper_bottom, smooth=True, x0=f(30), y0=20, x1=f(72), y1=82)
+    for k in range(4):                                             # print on the paper
+        x, y = 44 + k * 8.5, 50 - k * 9.5
+        p.line(P([(x - 7, y - 5), (x + 6, y + 9)]), 2.4, stripe, 0.8)
+    foil = P([(46, 40), (60, 52), (64, 64), (50, 78), (30, 86), (18, 70), (24, 54)]) if foil_from else None
+    if foil:
+        p.shape(foil, 'e8eef2', '98a6b2', smooth=True, x0=f(20), y0=44, x1=f(58), y1=88)
+        for pts in [[(26, 60), (33, 71), (29, 80)], [(38, 50), (44, 63), (40, 76)], [(50, 58), (52, 68), (46, 77)], [(23, 67), (30, 65)]]:
+            p.line(P(pts), 1.0, '5c6873', 0.5)
+        p.line(P([(30, 57), (36, 61)]), 1.8, 'ffffff', 0.85)
+        p.line(P([(46, 53), (51, 57)]), 1.6, 'ffffff', 0.8)
+    # the two ends, gathered and twisted
+    p.shape(P([(70, 16), (80, 8), (88, 12), (86, 22), (92, 28), (84, 30)]), paper_top, paper_bottom, smooth=True)
+    p.line(P([(76, 20), (84, 14)]), 1.0, darker_hex(paper_bottom, 0.7), 0.7)
+    end = 'dfe6ea' if foil_from else paper_top
+    p.shape(P([(26, 78), (16, 82), (10, 90), (20, 92), (26, 96), (30, 86)]), end, 'a0acb6' if foil_from else paper_bottom, smooth=True)
+    p.line(P([(26, 82), (18, 88)]), 1.0, '5c6873', 0.6)
+    p.dot(f(58), 38, 5.2, sticker, 1.0, 0.9)
+    p.dot(f(58), 38, 2.0, 'fbf6ea', 1.0, 0.9)
+
+
+# ---- the ten ----
 
 def burrito(p, rnd):
-    p.shadow(52, 84, 40, 9)
-    # tortilla body, top right to bottom left
-    p.shape([(60, 14), (82, 20), (88, 36), (52, 78), (30, 84), (20, 66), (26, 52)], 'efd3a0', 'd2a468', smooth=True, x0=30, y0=20, x1=70, y1=80)
-    # the open end
-    p.shape([(60, 16), (76, 15), (87, 24), (86, 36), (74, 38), (62, 30)], 'c9a273', 'a67c4c', smooth=True)
-    for x, y, r, col in [(70, 22, 3.2, 'f4ecd8'), (77, 27, 3.0, '5a3424'), (69, 30, 2.6, '6fa046'), (79, 21, 2.4, 'c23a2c'),
-                         (74, 33, 2.2, 'f4ecd8'), (82, 31, 2.2, 'e0b040'), (65, 25, 2.0, '5a3424')]:
-        p.dot(x, y, r, col)
-    for x, y in [(44, 40), (52, 34), (38, 50)]:
-        p.dot(x, y, 2.6, 'b07840', 0.45)                 # griddle marks
-    # foil sleeve over the lower half
-    p.shape([(40, 44), (58, 52), (66, 66), (50, 82), (30, 88), (16, 70), (22, 54)], 'eef3f6', '9aa7b2', smooth=True, x0=20, y0=45, x1=60, y1=90)
-    for pts in [[(26, 60), (34, 72), (30, 82)], [(38, 50), (44, 64), (40, 78)], [(50, 56), (52, 68), (46, 78)], [(22, 68), (30, 66)], [(44, 58), (56, 62)]]:
-        p.line(pts, 1.1, '5c6873', 0.55)
-    p.line([(30, 56), (36, 60)], 1.6, 'ffffff', 0.9)
-    p.line([(46, 52), (52, 56)], 1.6, 'ffffff', 0.9)
-    # torn edge of the sleeve
-    p.line([(40, 44), (45, 49), (49, 46), (54, 53), (58, 52), (62, 60), (66, 66)], 1.8, '2a2422', 0.9)
-
-
-def noodle_box(p, rnd):
-    p.shadow(50, 88, 34, 8)
-    # carton: wider at the top
-    p.shape([(22, 42), (78, 42), (70, 88), (30, 88)], 'f6f3ec', 'cfcac0', x0=20, y0=0, x1=80, y1=0)
-    p.shape([(50, 42), (78, 42), (70, 88), (50, 88)], 'e2ddd2', 'b9b3a8', w=0, x0=50, y0=0, x1=80, y1=0)
-    p.poly([(22, 42), (78, 42), (70, 88), (30, 88)]); p.ink(2.2)
-    p.line([(50, 42), (50, 88)], 1.0, '6a655c', 0.5)
-    # brand band
-    p.poly([(25.5, 62), (74.5, 62), (72.8, 72), (27.2, 72)]); p.fill('c8392b')
-    p.dot(50, 67, 3.4, 'f6f3ec')
-    # noodles heaped in the opening
-    p.shape([(26, 42), (32, 30), (44, 26), (58, 27), (70, 32), (74, 42)], 'f0d070', 'd9ae48', smooth=True)
-    rnd.seed(3)
-    for i in range(9):
-        x = 30 + i * 4.6
-        p.line([(x, 41), (x + rnd.uniform(-3, 3), 34), (x + rnd.uniform(-4, 4), 29 + rnd.uniform(0, 3))], 1.5, 'a87a22', 0.7)
-    for x, y, col in [(40, 32, '6fa046'), (58, 31, 'c23a2c'), (50, 35, '6fa046'), (64, 36, 'c23a2c'), (36, 37, 'e8e0c8')]:
-        p.dot(x, y, 2.0, col)
-    # side flaps and the lid, a third open
-    p.shape([(22, 42), (14, 30), (24, 28), (30, 42)], 'f6f3ec', 'd8d3c8')
-    p.shape([(78, 42), (86, 30), (76, 28), (70, 42)], 'e4dfd4', 'c2bcb0')
-    p.shape([(30, 42), (36, 16), (66, 12), (70, 42)], 'fbf9f4', 'e2ddd2', x0=30, y0=10, x1=70, y1=44)
-    p.shape([(26, 42), (74, 42), (72, 47), (28, 47)], 'e9e5dc', 'd0cbc0', w=1.6)
-    # fold-out fork tucked in the side
-    p.line([(84, 20), (72, 40)], 2.6, '2a2422', 1.0)
-    p.line([(84, 20), (72, 40)], 1.3, 'c9a273', 1.0)
-
-
-def pizza_fold(p, rnd):
-    p.shadow(50, 80, 42, 9)
-    # paper tray
-    p.shape([(12, 62), (88, 62), (80, 82), (20, 82)], 'f3efe6', 'cfc9bc')
-    # the fold: a half moon, flat edge down
-    p.shape([(12, 62), (16, 44), (30, 28), (50, 22), (70, 28), (84, 44), (88, 62), (70, 68), (50, 70), (30, 68)], 'f0bc62', 'c98a34', smooth=True, x0=0, y0=20, x1=0, y1=70)
-    # crimped edge along the curve
-    for i in range(11):
-        a = math.pi * (1.0 + i / 10.0)
-        x, y = 50 + 37 * math.cos(a), 62 + 36 * math.sin(a)
-        p.dot(x, y, 3.6, 'd99a40')
-        p.c.arc(x, y, 3.6, 0, 2 * math.pi); p.ink(1.2, alpha=0.75)
-    for x, y, r in [(38, 44, 3.5), (56, 38, 3.0), (64, 52, 4.0), (46, 56, 2.6), (30, 54, 2.4), (72, 44, 2.2)]:
-        p.dot(x, y, r, '8a4a1c', 0.55)                   # char
-    p.dot(52, 48, 2.6, 'c23a2c', 0.9); p.dot(40, 36, 2.0, 'c23a2c', 0.8)   # sauce at a vent
-    p.line([(48, 46), (56, 50)], 1.6, '5a2c14', 0.8)
-    p.line([(26, 40), (40, 30), (54, 27)], 1.8, 'ffe9b0', 0.7)
-
-
-def bao(p, rnd):
-    p.shadow(50, 86, 42, 9)
-    # lid, standing open behind
-    p.shape([(14, 46), (20, 14), (80, 14), (86, 46)], 'eef0f0', 'c4c9cc', x0=0, y0=10, x1=0, y1=50)
-    p.shape([(22, 42), (26, 20), (74, 20), (78, 42)], 'dfe3e4', 'b6bcc0', w=1.2)
-    # base
-    p.shape([(8, 50), (92, 50), (84, 86), (16, 86)], 'f4f5f4', 'c9cdcf', x0=0, y0=48, x1=0, y1=88)
-    p.shape([(14, 54), (86, 54), (80, 80), (20, 80)], 'd9dddf', 'bcc2c5', w=1.2)
-    # four buns, two behind and two in front
-    for cx, cy, r in [(36, 52, 13), (64, 52, 13), (33, 68, 14.5), (67, 68, 14.5)]:
-        c = p.c
-        c.save(); c.translate(cx, cy); c.scale(1.0, 0.78)
-        c.arc(0, 0, r, 0, 2 * math.pi); c.restore()
-        g = cairo.RadialGradient(cx - r * 0.3, cy - r * 0.35, 1, cx, cy, r * 1.1)
-        g.add_color_stop_rgb(0, 1.0, 1.0, 0.98); g.add_color_stop_rgb(1, 0.84, 0.82, 0.76)
-        c.set_source(g); c.fill_preserve(); p.ink(2.0)
-        for k in range(6):                                # pleats twisting to the top
-            a = k * math.pi / 3
-            p.line([(cx + r * 0.55 * math.cos(a), cy - r * 0.12 + r * 0.42 * math.sin(a)), (cx + r * 0.12 * math.cos(a + 0.9), cy - r * 0.2 + r * 0.1 * math.sin(a + 0.9))], 1.0, '8a8478', 0.6)
-        p.dot(cx, cy - r * 0.2, 1.4, '8a8478', 0.7)
+    roll(p, 'f3ead4', 'd6c6a0', '4f8a4a', True, 'c8392b')
 
 
 def suya_wrap(p, rnd):
-    p.shadow(48, 84, 40, 9)
-    # flatbread roll, top left to bottom right
-    p.shape([(40, 14), (18, 20), (12, 36), (48, 78), (70, 84), (80, 66), (74, 52)], 'ead2a2', 'c89c62', smooth=True, x0=70, y0=20, x1=30, y1=80)
-    p.shape([(40, 16), (24, 15), (13, 24), (14, 36), (26, 38), (38, 30)], 'b98a58', '946a3c', smooth=True)
-    for x, y, r, col in [(22, 23, 3.4, '8a3c1c'), (30, 28, 3.0, 'a8481e'), (20, 31, 2.6, 'e9e0f0'), (31, 21, 2.4, 'd8782a'),
-                         (26, 34, 2.2, 'c8b8dc'), (17, 27, 2.0, 'd8782a'), (35, 25, 2.0, '6fa046')]:
-        p.dot(x, y, r, col)
-    for x, y in [(48, 34), (56, 42), (44, 26)]:
-        p.dot(x, y, 2.4, 'a8703c', 0.4)
-    # paper sleeve, printed with a stripe
-    p.shape([(60, 44), (42, 52), (34, 66), (50, 82), (70, 88), (84, 70), (78, 54)], 'fbf6ea', 'd9d0bc', smooth=True, x0=80, y0=45, x1=40, y1=90)
-    for off in (0, 9, 18):
-        p.line([(40 + off * 0.2, 62 - off), (58 + off * 0.3, 84 - off * 1.05)], 2.6, 'd8782a', 0.85)
-    p.line([(60, 44), (54, 49), (50, 46), (45, 53), (42, 52), (37, 60), (34, 66)], 1.8, '2a2422', 0.9)
-    p.line([(70, 56), (76, 64)], 1.5, 'ffffff', 0.9)
+    roll(p, 'f6e6c4', 'dcc08c', 'd8782a', False, '2f62b4', flip=True)
+
+
+def noodle_box(p, rnd):
+    def food(p, well):
+        p.shape(well, 'e8c468', 'cfa046', edge=0)
+        rnd.seed(3)
+        for i in range(16):
+            u = rnd.uniform(0.05, 0.75); v = rnd.uniform(0.1, 0.85)
+            a, b, c = at(well, u, v), at(well, u + 0.12, v + rnd.uniform(-0.2, 0.2)), at(well, u + 0.24, v + rnd.uniform(-0.25, 0.25))
+            p.line([a, b, c], 1.5, rnd.choice(['a8782a', 'f6dc8c', 'b88a34']), 0.9)
+        scatter(p, rnd, well, 9, ['5c9a40', '5c9a40', 'c23a2c'], 1.0, 1.6)
+    tub(p, 'f4f1ea', 'cfcac0', food, band='c8392b')
 
 
 def jollof_box(p, rnd):
-    p.shadow(50, 86, 42, 9)
-    # kraft carton, seen from above its front edge
-    p.shape([(10, 44), (90, 44), (82, 84), (18, 84)], 'cfa878', 'a67c50', x0=0, y0=44, x1=0, y1=86)
-    p.shape([(16, 30), (84, 30), (90, 44), (10, 44)], 'b88e5e', '9a7244')
-    # rice
-    p.shape([(20, 33), (80, 33), (85, 43), (15, 43)], 'e88a36', 'c8601e', w=1.4)
-    rnd.seed(7)
-    for i in range(46):
-        x, y = rnd.uniform(20, 80), rnd.uniform(34, 42)
-        p.dot(x, y, rnd.uniform(0.7, 1.3), rnd.choice(['f6b060', 'd8702a', 'f0a050', 'b8501a']), 0.9)
-    for x, y, col in [(34, 37, '6fa046'), (58, 39, '6fa046'), (70, 36, 'c23a2c'), (46, 35, 'c23a2c'), (27, 40, '5a8c3a')]:
-        p.dot(x, y, 1.8, col)
-    # lid folded back
-    p.shape([(16, 30), (84, 30), (78, 10), (22, 10)], 'dcb888', 'c09868', x0=0, y0=8, x1=0, y1=32)
-    p.line([(26, 14), (74, 14)], 1.0, '7a5a34', 0.5)
-    # label on the front
-    p.shape([(34, 56), (66, 56), (64, 72), (36, 72)], 'f6efe0', 'e2d8c2', w=1.2)
-    p.line([(40, 61), (60, 61)], 1.6, 'c8601e', 0.9)
-    p.line([(40, 66), (54, 66)], 1.2, '7a5a34', 0.7)
-    p.line([(18, 84), (10, 44)], 0.1)
+    def food(p, well):
+        p.shape(well, 'e07e30', 'bc5a1c', edge=0)
+        rnd.seed(7)
+        scatter(p, rnd, well, 120, ['f2a858', 'd06a26', 'eb9648', 'a84a18'], 0.6, 1.1)
+        scatter(p, rnd, well, 8, ['5c9a40', 'c23a2c', '5c9a40'], 1.1, 1.7)
+    tub(p, 'cfa878', 'a67c50', food, band='f1e8d4')
+
+
+def bao(p, rnd):
+    def food(p, well):
+        p.shape(well, 'd8dcde', 'c2c8cc', edge=0)
+        for u, v in [(0.27, 0.28), (0.73, 0.28), (0.27, 0.74), (0.73, 0.74)]:
+            x, y = at(well, u, v)
+            p.dot(x, y + 1.2, 9.2, '9aa0a4', 0.8, 0.62)
+            c = p.c
+            g = cairo.RadialGradient(x - 3, y - 3, 1, x, y, 10)
+            g.add_color_stop_rgb(0, 1.0, 1.0, 0.97); g.add_color_stop_rgb(1, 0.82, 0.80, 0.74)
+            c.save(); c.translate(x, y); c.scale(1.0, 0.64); c.arc(0, 0, 8.8, 0, 2 * math.pi); c.restore()
+            c.set_source(g); c.fill()
+            for k in range(6):
+                a = k * math.pi / 3
+                p.line([(x + 5.0 * math.cos(a), y - 0.8 + 3.0 * math.sin(a)), (x + 1.2 * math.cos(a + 0.9), y - 1.4 + 0.8 * math.sin(a + 0.9))], 0.8, '8a8478', 0.55)
+    tub(p, 'f2f3f2', 'c9cdcf', food, depth=18)
+
+
+def pizza_fold(p, rnd):
+    # a half-round card sleeve with a window, lying flat: curved edge away, straight edge near
+    p.shape([(10, 60), (14, 44), (28, 30), (50, 24), (72, 28), (88, 42), (92, 58), (92, 68), (10, 70)], 'efe6d2', 'cdbf9e', smooth=False, x0=0, y0=24, x1=0, y1=72)
+    p.shape([(10, 60), (92, 58), (92, 68), (10, 70)], 'd9cdb0', 'b8a984')
+    p.shape([(12, 60), (16, 45), (29, 32), (50, 26.5), (71, 30), (86, 43), (90, 58)], 'c8392b', edge=0)
+    p.shape([(17, 59.5), (20, 47), (31, 36.5), (50, 31.5), (69, 35), (81, 46), (85, 58)], 'f3ead4', 'e4d8ba', edge=0)
+    # the window, and the fold inside it
+    win = [(30, 57), (33, 47), (42, 41), (52, 39.5), (62, 42), (70, 49), (72, 56.5)]
+    p.shape(win, 'e2a94e', 'c48432', smooth=False, edge=0.8)
+    for i in range(7):
+        a = math.pi * (1.08 + 0.84 * i / 6.0)
+        p.dot(51 + 19 * math.cos(a), 57 + 15.5 * math.sin(a), 2.2, 'b87a2c', 0.95)
+    for x, y in [(44, 50), (56, 47), (62, 53), (50, 54)]:
+        p.dot(x, y, 1.7, '8a4a1c', 0.6)
+    p.shape(win, 'eaf4fa', alpha=0.18, edge=0)
+    p.line([(36, 50), (44, 44.5)], 2.0, 'ffffff', 0.55)
+    p.line([(20, 63.5), (60, 62.6)], 1.3, '8a7a54', 0.45)                # print on the near edge
 
 
 def meat_pie(p, rnd):
-    p.shadow(50, 80, 42, 9)
-    # wax paper
-    p.shape([(10, 56), (30, 44), (88, 50), (92, 72), (64, 88), (14, 80)], 'f6f1e4', 'd8d0bc')
-    p.line([(30, 44), (36, 80)], 1.0, '9a927e', 0.5)
-    # the pie: a fat half-round
-    p.shape([(16, 64), (20, 44), (36, 30), (56, 28), (74, 36), (84, 52), (82, 66), (64, 74), (40, 74), (24, 72)], 'ecb660', 'bd7e2c', smooth=True, x0=20, y0=28, x1=70, y1=76)
-    # crimped seam round the lower edge
-    for i in range(10):
-        t = i / 9.0
-        x = 20 + 62 * t
-        y = 68 + 6 * math.sin(math.pi * t) - 2
-        p.dot(x, y, 3.4, 'd0923a')
-        p.c.arc(x, y, 3.4, 0, 2 * math.pi); p.ink(1.2, alpha=0.75)
-    # steam slits and glaze
-    for x in (40, 50, 60):
-        p.line([(x - 2, 42), (x + 2, 52)], 2.2, '6a3a14', 0.9)
-    p.line([(28, 46), (40, 36), (54, 33)], 2.0, 'ffe8ac', 0.75)
-    for x, y in [(68, 48), (30, 58), (56, 60)]:
-        p.dot(x, y, 2.6, '9a5a1c', 0.4)
+    # a paper bag with a window, top folded over and stuck down
+    p.shape([(20, 24), (76, 18), (84, 82), (26, 90)], 'f1e6cc', 'd2c29a', x0=20, y0=20, x1=80, y1=90)
+    p.shape([(20, 24), (76, 18), (77.5, 31), (21.5, 37)], 'e2d4b2', 'c6b68e')
+    p.line([(21.5, 37), (77.5, 31)], 1.0, '8a7a54', 0.6)
+    p.dot(49, 31, 4.6, 'c8392b', 1.0, 0.92)
+    win = [(30, 50), (40, 43), (56, 41), (70, 45), (76, 58), (72, 72), (58, 79), (42, 80), (32, 72)]
+    p.shape(win, 'e6ac50', 'b87a2a', smooth=True, edge=0.9, x0=30, y0=42, x1=70, y1=80)
+    for i in range(8):
+        t = i / 7.0
+        p.dot(36 + 34 * t, 73 + 3.2 * math.sin(math.pi * t), 2.5, 'c48a34', 0.95)
+    for x in (46, 53, 60):
+        p.line([(x - 1.5, 52), (x + 1.5, 60)], 1.8, '6a3a14', 0.85)
+    p.shape(win, 'eaf4fa', alpha=0.2, smooth=True, edge=0)
+    p.line([(36, 54), (44, 48)], 2.2, 'ffffff', 0.55)
+    p.line([(28, 86), (82, 79)], 1.0, '8a7a54', 0.4)
 
 
 def bar(p, rnd):
-    p.shadow(50, 74, 44, 8)
-    # flow-wrap with sawtooth ends, lying at a slight angle
     c = p.c
-    c.save(); c.translate(50, 52); c.rotate(-0.22); c.translate(-50, -52)
-    left = [(10, 38 + i * 4.67 + (0 if i % 2 == 0 else 0)) for i in range(7)]
-    saw_l = []
-    for i in range(7):
-        saw_l.append((10 if i % 2 == 0 else 14, 38 + i * 4.67))
-    saw_r = [(90 if i % 2 == 0 else 86, 66 - i * 4.67) for i in range(7)]
-    body = [(18, 36), (82, 36)] + saw_r[::-1][0:0] + [(90, 38)] + [(90 if i % 2 == 0 else 86, 38 + i * 4.67) for i in range(7)] + [(82, 68), (18, 68)] + saw_l[::-1]
-    p.shape(body, '5b9be0', '2f62b4', x0=0, y0=36, x1=0, y1=70)
-    p.poly([(20, 44), (80, 44), (80, 50), (20, 50)]); p.fill('f4f7fb')
-    p.poly([(20, 58), (80, 58), (80, 60), (20, 60)]); p.fill('1f3f7c')
-    p.line([(26, 47), (52, 47)], 2.2, '2f62b4', 0.95)
-    p.line([(58, 47), (66, 47)], 2.2, 'c8392b', 0.95)
-    p.line([(18, 36), (18, 68)], 1.0, '16305e', 0.6); p.line([(82, 36), (82, 68)], 1.0, '16305e', 0.6)
-    p.line([(22, 39), (78, 39)], 1.4, 'ffffff', 0.55)
+    c.save(); c.translate(50, 52); c.rotate(-0.24); c.translate(-50, -52)
+    saw_r = [(92 if i % 2 == 0 else 87.5, 37 + i * 5.0) for i in range(7)]
+    saw_l = [(8 if i % 2 == 0 else 12.5, 67 - i * 5.0) for i in range(7)]
+    p.shape([(16, 35), (84, 35)] + saw_r + [(84, 69), (16, 69)] + saw_l, '5b9be0', '2f62b4', x0=0, y0=35, x1=0, y1=70)
+    p.shape([(18, 43), (82, 43), (82, 50), (18, 50)], 'f4f7fb', edge=0)
+    p.shape([(18, 58), (82, 58), (82, 60.5), (18, 60.5)], '1f3f7c', edge=0)
+    p.line([(24, 46.5), (52, 46.5)], 2.4, '2f62b4', 0.95)
+    p.line([(58, 46.5), (67, 46.5)], 2.4, 'c8392b', 0.95)
+    p.line([(16, 35), (16, 69)], 1.0, '16305e', 0.5); p.line([(84, 35), (84, 69)], 1.0, '16305e', 0.5)
+    p.line([(20, 38), (80, 38)], 1.6, 'ffffff', 0.5)
     c.restore()
 
 
 def jerky(p, rnd):
-    p.shadow(50, 88, 34, 8)
-    # stand-up pouch
-    p.shape([(24, 20), (76, 20), (80, 84), (72, 90), (28, 90), (20, 84)], '3a3432', '1e1a19', x0=0, y0=20, x1=0, y1=92)
-    # header card with a hang hole
+    p.shape([(24, 22), (76, 22), (80, 84), (72, 90), (28, 90), (20, 84)], '3e3836', '211d1c', x0=0, y0=22, x1=0, y1=92)
     p.shape([(24, 12), (76, 12), (76, 30), (24, 30)], 'c8392b', '98261c')
-    p.dot(50, 18, 2.6, '1e1a19')
-    p.line([(32, 25), (68, 25)], 2.0, 'f6efe0', 0.95)
-    p.line([(22, 30), (78, 30)], 1.2, '000000', 0.6)             # the seal
-    # window showing the strips
-    p.shape([(30, 40), (70, 40), (72, 78), (28, 78)], 'd9cdb8', 'b8a98e', w=1.4)
+    p.dot(50, 18, 2.6, '211d1c')
+    p.line([(32, 25), (68, 25)], 2.2, 'f6efe0', 0.95)
+    p.shape([(30, 40), (70, 40), (72, 78), (28, 78)], 'd9cdb8', 'b8a98e', edge=0.9)
     rnd.seed(11)
     for i in range(5):
         x = 32 + i * 8.2
         w = rnd.uniform(5.0, 6.6)
         top = 42 + rnd.uniform(0, 3)
-        pts = [(x, top), (x + w, top + rnd.uniform(-1, 1)), (x + w + rnd.uniform(-1, 1), 76 - rnd.uniform(0, 3)), (x + rnd.uniform(-1, 1), 76)]
-        p.shape(pts, '8a4630', '5a2a1c', w=1.0)
+        p.shape([(x, top), (x + w, top + rnd.uniform(-1, 1)), (x + w + rnd.uniform(-1, 1), 76 - rnd.uniform(0, 3)), (x + rnd.uniform(-1, 1), 76)], '8a4630', '5a2a1c', edge=0.7)
         p.line([(x + 1.5, top + 4), (x + 2.5, 70)], 0.9, 'c07850', 0.6)
-    p.line([(33, 43), (36, 74)], 2.0, 'ffffff', 0.35)            # shine on the film
+    p.shape([(30, 40), (70, 40), (72, 78), (28, 78)], 'eaf4fa', alpha=0.14, edge=0)
+    p.line([(33, 44), (36, 72)], 2.2, 'ffffff', 0.4)
 
 
 def box(p, rnd):
-    p.shadow(50, 88, 44, 9)
-    # carton body: front and right side
-    p.shape([(12, 40), (62, 46), (62, 88), (12, 80)], 'd4b080', 'b08a58', x0=0, y0=40, x1=0, y1=90)
-    p.shape([(62, 46), (90, 36), (90, 76), (62, 88)], 'b08a5a', '8c6a40', x0=0, y0=36, x1=0, y1=90)
-    # foam liner showing at the rim
-    p.shape([(12, 40), (40, 30), (90, 36), (62, 46)], 'f4f6f6', 'd8dcde')
-    p.shape([(18, 40), (41, 33), (83, 37), (61, 43)], 'c9ced0', 'aab0b3', w=1.2)
-    # flaps: back one up, front one folded out
-    p.shape([(40, 30), (90, 36), (86, 14), (42, 10)], 'c8a270', 'ae8856')
-    p.shape([(12, 40), (62, 46), (58, 56), (6, 50)], 'e0be8e', 'c8a270')
-    # corrugation and tape
+    # a taped carton, shut: top, front and right side
+    p.shape([(12, 34), (40, 22), (90, 30), (62, 44)], 'e0c08e', 'caa672')
+    p.shape([(12, 34), (62, 44), (62, 88), (12, 78)], 'd4b080', 'b08a58', x0=0, y0=36, x1=0, y1=90)
+    p.shape([(62, 44), (90, 30), (90, 74), (62, 88)], 'b08a5a', '8c6a40', x0=0, y0=30, x1=0, y1=90)
+    p.line([(26, 28), (76, 37)], 1.0, '7a5a34', 0.55)                      # where the flaps meet
+    # tape along that seam and down both ends
+    p.shape([(23.5, 26.5), (28.5, 24.4), (79, 33), (74, 35.6)], 'efe4c8', 'dccfae', edge=0)
+    p.shape([(74, 35.6), (79, 33), (79, 50), (74, 52.6)], 'e2d6b6', 'cdbf9c', edge=0)
+    p.shape([(23.5, 26.5), (28.5, 28.4), (28.5, 45), (23.5, 44)], 'efe4c8', 'dccfae', edge=0)
     for y in (58, 66, 74):
-        p.line([(14, y - 1.5), (60, y + 4.5)], 0.8, '7a5a34', 0.35)
-    p.shape([(33, 52.5), (41, 53.5), (41, 85), (33, 83.7)], 'e9dcc0', 'd2c4a4', w=0.8)
-    # cold-chain label on the side
-    p.shape([(68, 52), (84, 46), (84, 64), (68, 70)], 'f4f7fb', 'dfe6ee', w=1.2)
-    cx, cy = 76, 58
+        p.line([(14, y - 3), (60, y + 6)], 0.8, '7a5a34', 0.28)
+    # cold-chain label
+    p.shape([(26, 52), (48, 56.4), (48, 74), (26, 69.6)], 'f4f7fb', 'dfe6ee', edge=0.7)
+    cx, cy = 37, 63
     for k in range(3):
-        a = k * math.pi / 3 + 0.3
-        p.line([(cx - 5 * math.cos(a), cy - 5 * math.sin(a)), (cx + 5 * math.cos(a), cy + 5 * math.sin(a))], 1.5, '2f62b4', 0.95)
+        a = k * math.pi / 3 + 0.25
+        p.line([(cx - 5.5 * math.cos(a), cy - 5.5 * math.sin(a)), (cx + 5.5 * math.cos(a), cy + 5.5 * math.sin(a))], 1.6, '2f62b4', 0.95)
+    p.line([(68, 50), (84, 42)], 2.0, '7a5a34', 0.45)
+    p.line([(68, 56), (80, 50)], 1.4, '7a5a34', 0.35)
 
 
 PORTRAITS = [
@@ -330,12 +335,13 @@ PORTRAITS = [
 
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
-    sheet = Image.new('RGBA', (SIZE * 5 + 60, SIZE * 2 + 30), (58, 60, 70, 255))
+    k = 2
+    sheet = Image.new('RGBA', (SIZE * k * 5 + 60, SIZE * k * 2 + 30), (58, 60, 70, 255))
     for i, (name, draw) in enumerate(PORTRAITS):
         pic = Pic()
         draw(pic, random.Random(i))
         im = pic.image(i + 1)
         im.save(os.path.join(OUT, name + 'Port.png'))
-        sheet.alpha_composite(im, (10 + (i % 5) * (SIZE + 10), 10 + (i // 5) * (SIZE + 10)))
+        sheet.alpha_composite(im.resize((SIZE * k, SIZE * k), Image.NEAREST), (10 + (i % 5) * (SIZE * k + 10), 10 + (i // 5) * (SIZE * k + 10)))
     if len(sys.argv) > 1:
         sheet.save(sys.argv[1])
