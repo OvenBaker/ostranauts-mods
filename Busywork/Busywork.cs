@@ -25,7 +25,7 @@ namespace Busywork
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.busywork";
-        public const string Version = "0.2.1";
+        public const string Version = "0.2.2";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan;
@@ -46,9 +46,10 @@ namespace Busywork
                 new AcceptableValueRange<float>(0f, 4f)));
             RestMeals = Config.Bind("LongRest", "Meals", true, "During a long rest (fast-forward), crew eat and drink from the ship's own food and water as they get hungry and thirsty. The stock game has them eat nothing.");
             RestPlan = Config.Bind("LongRest", "Activities", true, "Plan each person's long rest by their roster, in short blocks, one thing at a time: daily exercise while a machine is free, then on work hours maintenance while the ship has damage, then study of what the ship needs. Asleep, nothing. Shown in each hour on the screen and paid out by time spent. Replaces the stock credit for every hour, sleep included, for anyone who was studying or exercising when the rest began.");
-            UpkeepRate = Config.Bind("LongRest", "UpkeepRate", 80f, new ConfigDescription(
-                "Damage one crew member repairs in an hour of maintenance during a long rest. At 80, a badly worn ship (about 1,100 points, floors and walls included) takes around 14 crew-hours in all. The stock game's figure grows with the square of the rest's length.",
+            UpkeepRate = Config.Bind("LongRest", "UpkeepRate", 50f, new ConfigDescription(
+                "Damage one crew member repairs in an hour of maintenance during a long rest. At 50, a badly worn ship (about 1,100 points, floors and walls included) takes around 22 crew-hours in all. The stock game's figure grows with the square of the rest's length.",
                 new AcceptableValueRange<float>(1f, 500f)));
+            if (Mathf.Approximately(UpkeepRate.Value, 80f) || Mathf.Approximately(UpkeepRate.Value, 30f)) UpkeepRate.Value = 50f;      // earlier test builds
             RestBlock = Config.Bind("LongRest", "BlockMinutes", 30, new ConfigDescription("Length of a block in the long-rest plan: 30 or 15 minutes.", new AcceptableValueList<int>(15, 30)));
             SlackChance = Config.Bind("Duties", "SlackChance", 0.15f, new ConfigDescription(
                 "Chance that an idle crew member can't be bothered and does their own thing instead. Rolled each time they run out of work.",
