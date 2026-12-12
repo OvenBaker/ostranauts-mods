@@ -25,11 +25,12 @@ namespace Busywork
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.busywork";
-        public const string Version = "0.1.2";
+        public const string Version = "0.1.3";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan;
         internal static ConfigEntry<float> SlackChance, WatchHours, LeakRate, AtrophyFrom;
+        internal static ConfigEntry<int> RestBlock;
         private static readonly HashSet<string> Reported = new HashSet<string>();
         private float next;
 
@@ -44,7 +45,8 @@ namespace Busywork
                 "Atrophy at which an idle crew member exercises before anything else. The game calls 10 minor atrophy and 20 severe.",
                 new AcceptableValueRange<float>(0f, 20f)));
             RestMeals = Config.Bind("LongRest", "Meals", true, "During a long rest (fast-forward), crew eat and drink from the ship's own food and water as they get hungry and thirsty. The stock game has them eat nothing.");
-            RestPlan = Config.Bind("LongRest", "Activities", true, "When the long-rest screen opens, anyone not already exercising or studying is set to: exercise if their muscles are wasting and there is gear aboard, and study what the ship needs if there is a terminal or textbook for it. Shown in their active effects before you confirm.");
+            RestPlan = Config.Bind("LongRest", "Activities", true, "Plan each person's long rest by their roster, in short blocks: on work hours they exercise (up to an hour a day, if their muscles are wasting and a machine is free) and study what the ship needs; on free hours they may exercise; asleep, nothing. Shown in each hour on the screen and paid out by time spent.");
+            RestBlock = Config.Bind("LongRest", "BlockMinutes", 30, new ConfigDescription("Length of a block in the long-rest plan: 30 or 15 minutes.", new AcceptableValueList<int>(15, 30)));
             SlackChance = Config.Bind("Duties", "SlackChance", 0.15f, new ConfigDescription(
                 "Chance that an idle crew member can't be bothered and does their own thing instead. Rolled each time they run out of work.",
                 new AcceptableValueRange<float>(0f, 1f)));
@@ -67,8 +69,6 @@ namespace Busywork
             catch (Exception e) { Once("Handing out duties failed", e); }
             try { Watchkeeping.Check(); }
             catch (Exception e) { Once("Keeping watch failed", e); }
-            try { LongRest.Tidy(false); }
-            catch (Exception e) { Once("Clearing up after a long rest failed", e); }
         }
 
         internal static void Once(string what, Exception e)
@@ -386,15 +386,29 @@ namespace Busywork
     /// <summary>
     /// Long rests (fast-forward). The game catches up everyone's needs over the skipped hours in one
     /// go, but the only things anyone does in that time are sleep, study and exercise, and those only
-    /// if they were already at it. Nobody eats or drinks. Here: when the screen opens, idle crew are
-    /// set to exercise and study sensibly; and once their needs have caught up, before the game
-    /// works out what those needs do to them, they eat and drink from the ship's stores.
+    /// if they were already at it when the rest began, and then for every hour of it. Nobody eats or
+    /// drinks. Here each person's hours are planned in short blocks by their roster: on work hours
+    /// they exercise (up to an hour a day, if their muscles are wasting and a machine is free) and
+    /// study what the ship needs; on free hours they may exercise; asleep, nothing. The plan shows
+    /// in each hour on the screen and is paid out by the time actually spent. And once their needs
+    /// have caught up, they eat and drink from the ship's stores.
     /// </summary>
     internal static class LongRest
     {
-        internal static readonly Dictionary<CondOwner, List<string>> Planned = new Dictionary<CondOwner, List<string>>();
+        internal class Plan
+        {
+            public string Subject;                 // what they study, or null
+            public string Gear;                    // "Treadmill" / "StrengthTrainer", or null
+            public int StudyBlocks, ExerciseBlocks;
+            public readonly HashSet<int> Booked = new HashSet<int>();     // exercise slots, hour * 8 + block
+            public string[] Hours;
+        }
+
+        internal static readonly Dictionary<CondOwner, Plan> Plans = new Dictionary<CondOwner, Plan>();
         private static CondTrigger hungry, thirsty, food, water, gear;
         private static readonly System.Reflection.MethodInfo ActiveGetter = AccessTools.PropertyGetter(typeof(GUIFFWD), "Active");
+        private static readonly System.Reflection.MethodInfo Scaled = AccessTools.Method(typeof(Interaction), "ApplyLootCT");
+        private static readonly System.Reflection.FieldInfo HourCells = AccessTools.Field(typeof(GUIFFWDRow), "aHours");
 
         internal static bool Active()
         {
@@ -410,50 +424,138 @@ namespace Busywork
             return co == player || (co.Company != null && co.Company == player.Company);
         }
 
-        /// <summary>The long-rest screen is listing this person: give them something to do if they have nothing.</summary>
-        internal static void Plan(CondOwner co)
+        private static int BlocksPerHour() { return Plugin.RestBlock.Value <= 15 ? 4 : 2; }
+
+        /// <summary>The same answer every time for the same person, hour and block, so the plan does not flicker as the slider moves.</summary>
+        private static bool Slacks(CondOwner co, int hour, int block)
         {
-            if (!Plugin.RestPlan.Value || !Ours(co) || Planned.ContainsKey(co)) return;
-            List<string> set = new List<string>();
-            foreach (string s in Duties.Subjects) if (co.HasCond("IsSkillStudying" + s)) { Planned[co] = set; return; }   // already studying
+            unchecked
+            {
+                int h = 17;
+                foreach (char c in co.strID ?? "") h = h * 31 + c;
+                h = h * 31 + hour * 8 + block;
+                h ^= h >> 13; h *= 0x5bd1e995; h ^= h >> 15;
+                return (h & 0x7fffffff) % 1000 < (int)(Plugin.SlackChance.Value * 1000f);
+            }
+        }
+
+        /// <summary>Works out what this person does in each hour of a rest this long.</summary>
+        internal static Plan Make(CondOwner co, int hours)
+        {
+            Plans.Remove(co);
+            if (!Plugin.RestPlan.Value || !Ours(co) || co.Company == null || hours <= 0) return null;
+            Plan plan = new Plan { Hours = new string[hours] };
+            int per = BlocksPerHour(), minutes = 60 / per;
+
+            // Someone already mid-session keeps the game's own all-hours credit for it; leave that alone.
+            bool studying = false;
+            foreach (string s in Duties.Subjects) if (co.HasCond("IsSkillStudying" + s)) studying = true;
             bool exercising = co.HasCond("IsExercisingCardio") || co.HasCond("IsExercisingCardioHot") || co.HasCond("IsExercisingStrength") || co.HasCond("IsExercisingStrengthHot");
+
+            if (!studying && Plugin.Study.Value)
+            {
+                CondOwner material;
+                plan.Subject = Duties.Choose(co, out material);
+            }
+            int machines = 0;
             if (!exercising && Plugin.Exercise.Value && co.GetCondAmount("StatAtrophy") >= Plugin.AtrophyFrom.Value)
             {
                 if (gear == null) gear = new CondTrigger("BwGear", new[] { "IsExerciseGear", "IsInstalled" }, new[] { "IsDamaged" }, null, null);
                 foreach (CondOwner g in co.ship.GetCOs(gear, true, false, false))
                 {
                     if (g == null || g.strCODef == null) continue;
-                    string cond = g.strCODef.IndexOf("Treadmill", StringComparison.Ordinal) >= 0 ? "IsExercisingCardio" : "IsExercisingStrength";
-                    co.SetCondAmount(cond, 1.0);
-                    set.Add(cond);
-                    break;
+                    machines++;
+                    if (plan.Gear == null) plan.Gear = g.strCODef.IndexOf("Treadmill", StringComparison.Ordinal) >= 0 ? "Treadmill" : "StrengthTrainer";
                 }
             }
-            if (Plugin.Study.Value)
+
+            int now = StarSystem.nUTCHour;
+            int exerciseToday = 0, day = -1;
+            for (int h = 0; h < hours; h++)
             {
-                CondOwner material;
-                string subject = Duties.Choose(co, out material);
-                if (subject != null)
+                if (h / 24 != day) { day = h / 24; exerciseToday = 0; }
+                JsonShift shift = co.Company.GetShift((now + h) % 24, co);
+                int kind = shift != null ? shift.nID : 0;          // 0 free, 1 sleep, 2 work
+                if (kind == 1) continue;
+                int study = 0, exercise = 0;
+                for (int b = 0; b < per; b++)
                 {
-                    co.SetCondAmount("IsSkillStudying" + subject, 1.0);
-                    set.Add("IsSkillStudying" + subject);
+                    int slot = h * 8 + b;
+                    if (plan.Gear != null && exerciseToday < per)          // an hour a day
+                    {
+                        int taken = 0;
+                        foreach (KeyValuePair<CondOwner, Plan> other in Plans)
+                            if (other.Key != null && other.Key.ship == co.ship && other.Value.Booked.Contains(slot)) taken++;
+                        if (taken < machines)
+                        {
+                            plan.Booked.Add(slot);
+                            exercise++; exerciseToday++;
+                            continue;
+                        }
+                    }
+                    if (kind == 2 && plan.Subject != null && !Slacks(co, h, b)) study++;
                 }
+                plan.StudyBlocks += study;
+                plan.ExerciseBlocks += exercise;
+                string text = "";
+                if (exercise > 0) text = "Exercise " + exercise * minutes + "m";
+                if (study > 0) text += (text.Length > 0 ? ", " : "") + "Study " + study * minutes + "m";
+                plan.Hours[h] = text.Length > 0 ? text : null;
             }
-            Planned[co] = set;
+            if (plan.StudyBlocks == 0 && plan.ExerciseBlocks == 0) return null;
+            Plans[co] = plan;
+            return plan;
         }
 
-        internal static bool Ran;
-
-        /// <summary>After the rest, or when the screen is closed without one: what was set up only for it is cleared again.</summary>
-        internal static void Tidy(bool closed)
+        /// <summary>Writes the plan into the row's hour cells, under the shift.</summary>
+        internal static void Show(GUIFFWDRow row, Plan plan)
         {
-            if (Active()) { Ran = true; return; }
-            if (Planned.Count == 0 || (!closed && !Ran)) return;
-            Ran = false;
-            foreach (KeyValuePair<CondOwner, List<string>> kv in Planned)
-                if (kv.Key != null && !kv.Key.bDestroyed)
-                    foreach (string cond in kv.Value) kv.Key.ZeroCondAmount(cond);
-            Planned.Clear();
+            if (plan == null || HourCells == null) return;
+            Array cells = HourCells.GetValue(row) as Array;
+            if (cells == null) return;
+            for (int h = 0; h < plan.Hours.Length && h < cells.Length; h++)
+            {
+                if (plan.Hours[h] == null) continue;
+                object cell = cells.GetValue(h);
+                if (cell == null) continue;
+                System.Reflection.PropertyInfo text = cell.GetType().GetProperty("text");
+                if (text == null) continue;
+                string had = (text.GetValue(cell, null) as string ?? "").TrimEnd('\n');
+                text.SetValue(cell, had + "\n<i>" + plan.Hours[h] + "</i>\n", null);
+            }
+        }
+
+        /// <summary>The rest has run: pay out the plan by the time spent. Returns a line for the report.</summary>
+        internal static string PayOut(CondOwner co)
+        {
+            Plan plan;
+            if (co == null || !Plans.TryGetValue(co, out plan)) return null;
+            Plans.Remove(co);
+            if (Scaled == null || !co.bAlive) return null;
+            float per = BlocksPerHour();
+            List<string> done = new List<string>();
+            if (plan.ExerciseBlocks > 0 && plan.Gear != null && Pay(co, "Tick1HourExercise" + plan.Gear, plan.ExerciseBlocks / per))
+                done.Add(Hours(plan.ExerciseBlocks / per) + (plan.Gear == "Treadmill" ? " Fitness Training" : " Strength Training"));
+            if (plan.StudyBlocks > 0 && plan.Subject != null)
+            {
+                Interaction ia = DataHandler.GetInteraction("Tick1HourStudy" + plan.Subject, null, false);
+                if (Pay(co, "Tick1HourStudy" + plan.Subject, plan.StudyBlocks / per))
+                    done.Add(Hours(plan.StudyBlocks / per) + " " + (ia != null ? ia.strTitle : "Study"));
+            }
+            return done.Count > 0 ? string.Join(", ", done.ToArray()) : null;
+        }
+
+        private static string Hours(float h) { return h.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "h"; }
+
+        /// <summary>The game's own hourly effect for this activity, scaled to the hours spent.</summary>
+        private static bool Pay(CondOwner co, string hourly, float hours)
+        {
+            Interaction ia = DataHandler.GetInteraction(hourly, null, false);
+            if (ia == null || ia.LootCTsUs == null) return false;
+            ia.objUs = co;
+            ia.objThem = co;
+            Scaled.Invoke(ia, new object[] { ia.LootCTsUs, null, co, co, hours });
+            return true;
         }
 
         /// <summary>Their needs have just caught up with the hours skipped: they eat and drink as they would have.</summary>
@@ -520,20 +622,25 @@ namespace Busywork
     [HarmonyPatch(typeof(GUIFFWDRow), "SetCrew")]
     internal static class RestPlanned
     {
-        private static void Prefix(CondOwner co)
+        private static void Postfix(GUIFFWDRow __instance, CondOwner co, int nHours)
         {
-            try { if (Plugin.Enabled.Value) LongRest.Plan(co); }
+            try { if (Plugin.Enabled.Value) LongRest.Show(__instance, LongRest.Make(co, nHours)); }
             catch (Exception e) { Plugin.Once("Planning the long rest failed", e); }
         }
     }
 
-    [HarmonyPatch(typeof(GUIFFWD), "SaveAndClose")]
-    internal static class RestClosed
+    [HarmonyPatch(typeof(GUIFFWDRow), "ApplyEffects")]
+    internal static class RestPaid
     {
-        private static void Postfix()
+        private static void Postfix(GUIFFWDRow __instance, ref string __result)
         {
-            try { LongRest.Tidy(true); }
-            catch (Exception e) { Plugin.Once("Clearing up after a long rest failed", e); }
+            try
+            {
+                if (!Plugin.Enabled.Value) return;
+                string did = LongRest.PayOut(__instance.CO);
+                if (did != null) __result = string.IsNullOrEmpty(__result) || __result == "None" ? did : __result + ", " + did;
+            }
+            catch (Exception e) { Plugin.Once("Paying out the long rest failed", e); }
         }
     }
 
@@ -543,7 +650,7 @@ namespace Busywork
     {
         private static void Postfix(CondOwner __instance)
         {
-            try { if (Plugin.Enabled.Value && LongRest.Active()) { LongRest.Ran = true; LongRest.Feed(__instance); } }
+            try { if (Plugin.Enabled.Value && LongRest.Active()) LongRest.Feed(__instance); }
             catch (Exception e) { Plugin.Once("Long-rest meals failed", e); }
         }
     }
