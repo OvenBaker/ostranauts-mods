@@ -20,7 +20,7 @@ namespace Larder
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.larder";
-        public const string Version = "0.3.3";
+        public const string Version = "0.3.4";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, NeedsPower;
@@ -179,6 +179,7 @@ namespace Larder
                     mine.nStackLimit = MealStack;
                     mine.aStartingConds = Conds(like.aStartingConds, new[] { "IsFoodPrepared", "StatBasePrice" }, "StatBasePrice=1.0x95");
                     Pictured(mine, like.strItemDef);
+                    Held(mine, like.strName);
                     DataHandler.dictCOs[mine.strName] = mine;
                     MealNames.Add(mine.strName);
                     Packs[mine.strName] = m[5].Length == 0 ? new string[0] : m[5].Split(',');
@@ -196,6 +197,7 @@ namespace Larder
                     mine.nStackLimit = 8;
                     mine.aStartingConds = Conds(like.aStartingConds, new[] { "StatBasePrice", "StatMass" }, "StatBasePrice=1.0x" + s[5], "StatMass=1.0x0.06");
                     Pictured(mine, like.strItemDef);
+                    Held(mine, like.strName);
                     DataHandler.dictCOs[mine.strName] = mine;
                     if (s[4].Length > 0) StandIn[mine.strName] = SnackStem + s[4];
                 }
@@ -293,6 +295,24 @@ namespace Larder
             mine.strPortraitImg = mine.strName + "Port";
         }
 
+        /// <summary>Its own picture in the hand on the paper doll, where it would otherwise show the stock item it was modelled on.</summary>
+        private static void Held(JsonCondOwner mine, string likeItem)
+        {
+            if (DataHandler.dictSlotEffects == null) return;
+            foreach (string side in new[] { "L", "R" })
+            {
+                JsonSlotEffects stock;
+                if (!DataHandler.dictSlotEffects.TryGetValue("Held" + likeItem + side, out stock) || stock == null) return;
+                JsonSlotEffects held = stock.Clone();
+                held.strName = "Held" + mine.strName + side;
+                held.strSlotImage = mine.strName + "Held";
+                held.bWholeBody = true;
+                held.bMirror = side == "R";
+                DataHandler.dictSlotEffects[held.strName] = held;
+            }
+            mine.mapSlotEffects = new[] { "heldL", "Held" + mine.strName + "L", "heldR", "Held" + mine.strName + "R" };
+        }
+
         /// <summary>One of this mod's pictures, made the first time the game asks for it (which it does on the main thread).</summary>
         internal static void Picture(string asked)
         {
@@ -326,9 +346,9 @@ namespace Larder
             catch (Exception e) { Plugin.Once("Reading a picture from the art folder failed", e); }
             byte[] own = BuiltIn(asked);
             if (own != null) return own;
-            bool port = asked.EndsWith("Port.png", StringComparison.Ordinal);
-            string item = asked.Substring(0, asked.Length - (port ? 8 : 4)), other;
-            return StandIn.TryGetValue(item, out other) ? BuiltIn(other + (port ? "Port.png" : ".png")) : null;
+            string tail = asked.EndsWith("Port.png", StringComparison.Ordinal) ? "Port.png" : asked.EndsWith("Held.png", StringComparison.Ordinal) ? "Held.png" : ".png";
+            string item = asked.Substring(0, asked.Length - tail.Length), other;
+            return StandIn.TryGetValue(item, out other) ? BuiltIn(other + tail) : null;
         }
 
         private static byte[] BuiltIn(string name)
@@ -733,7 +753,8 @@ namespace Larder
             int pick = UnityEngine.Random.Range(0, menu.Count);
             for (int guard = 0; guard < 2000 && put < meals; guard++)
             {
-                CondOwner meal = DataHandler.GetCondOwner(menu[(pick + put) % menu.Count]);
+                // A full slot of one dish before the next, so a mixed order does not leave half-empty slots.
+                CondOwner meal = DataHandler.GetCondOwner(menu[(pick + put / Stock.MealStack) % menu.Count]);
                 if (meal == null) break;
                 Keeping.Start(meal);
                 CondOwner left = meal;

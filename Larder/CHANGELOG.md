@@ -2,6 +2,13 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
+## 0.3.4
+
+Test build. Not released.
+
+- An order is packed a full slot of one dish at a time, so a mixed order no longer leaves half-empty slots.
+- Each meal and snack shows as itself in the hand on the paper doll. Before, each showed the stock dish it was modelled on, which for several was the kebab.
+
 ## 0.3.3
 
 Test build. Not released.
