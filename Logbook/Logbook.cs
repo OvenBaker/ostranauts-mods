@@ -17,7 +17,7 @@ namespace Logbook
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.logbook";
-        public const string Version = "0.1.1";
+        public const string Version = "0.1.2";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled;
@@ -87,26 +87,20 @@ namespace Logbook
 
         private const string Mark = "<color=#9AA0A6>";
 
+        /// <summary>A tag short enough to sit beside the ID: [3d], [5h], [docked], [here]; null for no record.</summary>
         internal static string Describe(Ship ship)
         {
             if (ship == null || ship.bDestroyed) return null;
             CondOwner player = CrewSim.coPlayer;
-            if (player != null && player.ship == ship) return "aboard now";
+            if (player != null && player.ship == ship) return "[here]";
             double first = ship.fFirstVisit, last = ship.fLastVisit;
-            if (last > 0.0) return "aboard " + Ago(StarSystem.fEpoch - last) + " ago";
-            if (last < 0.0 || first > 0.0) return "docked, never aboard";
-            return null;                                    // no record: say nothing
-        }
-
-        private static string Ago(double seconds)
-        {
-            if (seconds < 0.0) seconds = 0.0;
-            double hours = seconds / 3600.0;
-            if (hours < 1.0) return Math.Max(1, (int)(seconds / 60.0)) + "m";
-            if (hours < 48.0) return (int)hours + "h";
-            double days = hours / 24.0;
-            if (days < 60.0) return (int)days + "d " + (int)(hours % 24.0) + "h";
-            return (int)days + "d";
+            if (last > 0.0)
+            {
+                double hours = Math.Max(0.0, StarSystem.fEpoch - last) / 3600.0;
+                return hours < 24.0 ? "[" + Math.Max(1, (int)hours) + "h]" : "[" + (int)(hours / 24.0) + "d]";
+            }
+            if (last < 0.0 || first > 0.0) return "[docked]";
+            return null;
         }
     }
 }
