@@ -23,11 +23,11 @@ namespace NightSchool
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.nightschool";
-        public const string Version = "0.1.4";
+        public const string Version = "0.1.5";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled;
-        internal static ConfigEntry<float> LessonPrice, HackingPrice, CombatPrice, TerminalWear, KioskChance, DerelictChance;
+        internal static ConfigEntry<float> LessonPrice, HackingPrice, CombatPrice, TerminalWear, KioskChance, FixerChance, DerelictChance;
         private static readonly HashSet<string> Reported = new HashSet<string>();
         private float next;
 
@@ -41,7 +41,8 @@ namespace NightSchool
             if (Mathf.Approximately(HackingPrice.Value, 25000f)) HackingPrice.Value = 80000f;      // 0.1.3 test build
             CombatPrice = Num("Lessons", "CombatPrice", 15000f, 0f, 1000000f, "What a Combat Engineering lesson card is worth: military training, never sold openly.");
             KioskChance = Num("Lessons", "KioskChance", 0.3f, 0f, 1f, "Chance that a station supply kiosk stocks a given civilian lesson. Takes effect when the game starts.");
-            DerelictChance = Num("Lessons", "DerelictChance", 0.2f, 0f, 1f, "Chance that a terminal on a derelict or another crew's ship still holds a lesson file when you first come across it. This is where Combat Engineering and Hacking lessons turn up.");
+            FixerChance = Num("Lessons", "FixerChance", 0.25f, 0f, 1f, "Chance that the fixer on K-Leg has a Hacking lesson card in stock. Black market, priced to match. Takes effect when the game starts.");
+            DerelictChance = Num("Lessons", "DerelictChance", 0.2f, 0f, 1f, "Chance that a terminal on a derelict or another crew's ship still holds a lesson file when you first come across it. Combat Engineering and Hacking lessons turn up here, and Hacking also at K-Leg's fixer.");
             TerminalWear = Num("Study", "TerminalWear", 0.25f, 0f, 5f, "Extra loneliness and loss of meaning from each block of terminal coursework, on top of the stock study costs. Higher = shorter sittings at a terminal. 0 = as tiring as a textbook.");
             new Harmony(Guid).PatchAll();
             Log.LogInfo("Night School " + Version + " loaded.");
@@ -249,6 +250,16 @@ namespace NightSchool
                             has.Add(CardStem + s.Key + "=" + chance + "x1");
                     l.Value.aCOs = has.ToArray();
                     kiosks++;
+                }
+
+                // The black market: K-Leg's fixer sometimes has a Hacking lesson.
+                Loot fixer;
+                if (DataHandler.dictLoot.TryGetValue("ItmOKLGFixer", out fixer) && fixer != null && DataHandler.dictCOs.ContainsKey(CardStem + "Hacking"))
+                {
+                    List<string> has = new List<string>(fixer.aCOs ?? new string[0]);
+                    if (!has.Exists(h => h.StartsWith(CardStem + "Hacking=", StringComparison.Ordinal)))
+                        has.Add(CardStem + "Hacking=" + Plugin.FixerChance.Value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + "x1");
+                    fixer.aCOs = has.ToArray();
                 }
 
                 Made = true;
