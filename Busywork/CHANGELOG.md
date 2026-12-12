@@ -2,7 +2,7 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
-## 0.2.4
+## 0.2.5
 
 Test build. Not released.
 
@@ -13,6 +13,7 @@ Test build. Not released.
 - Study: the rest study at a terminal or from a textbook aboard: first a skill nobody aboard has, then anything else they lack. Works with Night School (terminals that teach) and Take a Seat (sitting down to do it).
 - Long rests (fast-forward) are planned by the roster in 30-minute blocks (or 15: `BlockMinutes`), one thing at a time. Everyone takes their daily exercise while a machine is free. On work hours, crew do maintenance while installed parts are worn, then study. Asleep, nothing. Each hour on the screen shows the plan ("Exercise 30m, Study 30m"), and it is paid out for the time spent: an hour of exercise holds micro-g atrophy level, and an hour of study is worth the same as the stock long rest's.
 - Long rests: anyone with no sleep hours on the roster, your own character included, sleeps when tired. Up twelve hours and resting four or more: straight to bed. Past sixteen: bed. They sleep until rested, better in a bed, and do nothing else meanwhile. Setting: `Naps`.
+- After a long rest, people are where their last activity left them: by a bed if they slept, at the terminal if they studied, at the machine if they exercised. Only ever in a pressurised room aboard their own ship, one person per spot. After maintenance they stay where they were, so nobody ends up outside without a helmet. Setting: `Places`.
 - Long-rest repairs come from the maintenance hours actually planned, at 50 damage per crew-hour, worst parts first, installed parts only. A badly worn ship takes around 22 crew-hours in all, then the hours go back to study. The stock figure grew with the square of the rest's length, and repaired loose salvage too. Setting: `UpkeepRate`.
 - Long rests no longer credit study or exercise for every hour, sleep included, to someone who was at it when the rest began. They are planned like everyone else, and keep their subject.
 - Long rests: crew eat and drink from the ship's food and water as they get hungry and thirsty, fridge provisions first, then other ready meals, then packaged food; water from sinks and flasks. The stock game has them eat nothing, so they came out starving. Food and water are used up, and if they run out, people go hungry. Setting: `Meals` under LongRest.

@@ -25,10 +25,10 @@ namespace Busywork
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.busywork";
-        public const string Version = "0.2.4";
+        public const string Version = "0.2.5";
 
         internal static ManualLogSource Log;
-        internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps;
+        internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces;
         internal static ConfigEntry<float> SlackChance, WatchHours, LeakRate, ExerciseHours, UpkeepRate;
         internal static ConfigEntry<int> RestBlock;
         private static readonly HashSet<string> Reported = new HashSet<string>();
@@ -47,6 +47,7 @@ namespace Busywork
             RestMeals = Config.Bind("LongRest", "Meals", true, "During a long rest (fast-forward), crew eat and drink from the ship's own food and water as they get hungry and thirsty. The stock game has them eat nothing.");
             RestPlan = Config.Bind("LongRest", "Activities", true, "Plan each person's long rest by their roster, in short blocks, one thing at a time: daily exercise while a machine is free, then on work hours maintenance while the ship has damage, then study of what the ship needs. Asleep, nothing. Shown in each hour on the screen and paid out by time spent. Replaces the stock credit for every hour, sleep included, for anyone who was studying or exercising when the rest began.");
             Naps = Config.Bind("LongRest", "Naps", true, "Anyone with no sleep hours on the roster, your own character included, sleeps when tired: straight away in a rest of four hours or more if they have been up twelve hours, and whenever they pass sixteen. They sleep until rested, in a bed if there is one, and do nothing else meanwhile.");
+            RestPlaces = Config.Bind("LongRest", "Places", true, "After a long rest, people are where their last activity left them: by a bed if they slept, at the terminal if they studied, at the machine if they exercised. Only ever somewhere pressurised aboard their own ship; after maintenance they stay where they were.");
             UpkeepRate = Config.Bind("LongRest", "UpkeepRate", 50f, new ConfigDescription(
                 "Damage one crew member repairs in an hour of maintenance during a long rest. At 50, a badly worn ship (about 1,100 points, floors and walls included) takes around 22 crew-hours in all. The stock game's figure grows with the square of the rest's length.",
                 new AcceptableValueRange<float>(1f, 500f)));
@@ -75,6 +76,8 @@ namespace Busywork
             catch (Exception e) { Once("Handing out duties failed", e); }
             try { Watchkeeping.Check(); }
             catch (Exception e) { Once("Keeping watch failed", e); }
+            try { LongRest.AfterRest(); }
+            catch (Exception e) { Once("Placing crew after the long rest failed", e); }
         }
 
         internal static void Once(string what, Exception e)
@@ -680,6 +683,16 @@ namespace Busywork
             Plan plan;
             if (co == null || !Plans.TryGetValue(co, out plan)) return null;
             Plans.Remove(co);
+            for (int h = plan.Hours.Length - 1; h >= 0; h--)
+            {
+                string did = plan.Hours[h];
+                if (did == null) continue;
+                // The last thing listed in the last planned hour.
+                LastDid[co] = did.StartsWith("Sleep", StringComparison.Ordinal) ? "Sleep"
+                    : did.IndexOf("Study", StringComparison.Ordinal) >= 0 ? (plan.Subject ?? "Upkeep")
+                    : did.IndexOf("Upkeep", StringComparison.Ordinal) >= 0 ? "Upkeep" : "Exercise";
+                break;
+            }
             if (Scaled == null || !co.bAlive) return null;
             if (plan.UpkeepBlocks > 0 && co.ship != null)
             {
@@ -714,6 +727,73 @@ namespace Busywork
                     done.Add(Hours(plan.StudyBlocks / per) + " " + (ia != null ? ia.strTitle : "Study"));
             }
             return done.Count > 0 ? string.Join(", ", done.ToArray()) : null;
+        }
+
+        // ---- where people are afterwards ----
+        private static readonly Dictionary<CondOwner, string> LastDid = new Dictionary<CondOwner, string>();
+        private static bool wasActive;
+        private static CondTrigger fittings;
+
+        /// <summary>Once the rest is over, put each person where their last activity left them.</summary>
+        internal static void AfterRest()
+        {
+            bool active = Active();
+            if (active) { wasActive = true; return; }
+            if (!wasActive) return;
+            wasActive = false;
+            Dictionary<CondOwner, string> last = new Dictionary<CondOwner, string>(LastDid);
+            LastDid.Clear();
+            if (!Plugin.RestPlaces.Value) return;
+            HashSet<CondOwner> taken = new HashSet<CondOwner>();
+            foreach (KeyValuePair<CondOwner, string> kv in last)
+            {
+                CondOwner co = kv.Key;
+                if (co == null || co.bDestroyed || !co.bAlive || co.tf == null || co.ship == null || Busy(co)) continue;
+                CondOwner spot = Spot(co, kv.Value, taken);
+                if (spot == null) continue;
+                Vector2 use = spot.GetPos("use", false);
+                if (!Breathable(co.ship, use)) continue;
+                taken.Add(spot);
+                Vector3 pos = co.tf.position;
+                co.tf.position = new Vector3(use.x, use.y, pos.z);
+                Pathfinder pf = co.Pathfinder;
+                if (pf != null)
+                {
+                    pf.ReacquireTILCurrent();
+                    pf.tilDest = null;
+                    pf.UpdateManual();
+                }
+            }
+        }
+
+        private static bool Busy(CondOwner co) { return co.aQueue != null && co.aQueue.Count > 0; }
+
+        /// <summary>A pressurised room aboard: never a spot in vacuum or thin air.</summary>
+        private static bool Breathable(Ship ship, Vector2 at)
+        {
+            Room room = ship.GetRoomAtWorldCoords1(at, false);
+            return room != null && !room.Void && room.CO != null && room.CO.GetCondAmount("StatGasPressure") >= 50.0;
+        }
+
+        /// <summary>The fitting their last activity used, if it is installed, in one piece and not taken. Nothing for maintenance.</summary>
+        private static CondOwner Spot(CondOwner co, string did, HashSet<CondOwner> taken)
+        {
+            if (did == null || did == "Upkeep") return null;
+            if (fittings == null) fittings = new CondTrigger("BwFittings", new[] { "IsInstalled" }, new[] { "IsDamaged" }, null, null);
+            CondOwner best = null;
+            float bestD = float.MaxValue;
+            foreach (CondOwner f in co.ship.GetCOs(fittings, true, false, false))
+            {
+                if (f == null || f.tf == null || f.strCODef == null || taken.Contains(f)) continue;
+                bool fits;
+                if (did == "Sleep") fits = f.strCODef.IndexOf("Bed", StringComparison.Ordinal) >= 0;
+                else if (did == "Exercise") fits = f.HasCond("IsExerciseGear");
+                else fits = f.HasCond("IsStudyMaterial" + did);          // a subject
+                if (!fits) continue;
+                float d = Vector2.Distance(co.tf.position, f.tf.position);
+                if (d < bestD) { bestD = d; best = f; }
+            }
+            return best;
         }
 
         private const double LiveAtrophyPerHour = 2.44;     // 0.0066 a block, 370 blocks an hour
