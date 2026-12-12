@@ -25,7 +25,7 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.3.5";
+        public const string Version = "0.3.7";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
@@ -91,7 +91,7 @@ namespace Quartermaster
                 + "To keep them, set GiveWay to Never under Compatibility.");
             return true;
         }
-        internal static ConfigEntry<KeyboardShortcut> SearchKey;
+        internal static ConfigEntry<KeyboardShortcut> SearchKey, SalvageKey;
 
         private void Awake()
         {
@@ -135,6 +135,8 @@ namespace Quartermaster
                 "Within each duty, crew take the job that is the shortest walk away. Off: the game's own order, which is the order the jobs were created in.");
             SalvageTool = Config.Bind("Salvage", "Tool", true,
                 "Adds a Salvage tool (SALV) to the PDA's job tools: paint it like Uninstall, and each thing is uninstalled and then hauled.");
+            SalvageKey = Config.Bind("Salvage", "Key", new KeyboardShortcut(KeyCode.U, KeyCode.LeftControl),
+                "Picks up the Salvage tool straight away, without opening the PDA: press it, then click or drag over what you want. Press again, or right-click, to put it down.");
             SalvageNear = Config.Bind("Salvage", "Near", 0.3f,
                 new ConfigDescription("How much Salvage Parts favours parts close to your builds over sounder ones further off: the share of condition a part at the far end of the wreck has to make up to be picked ahead of one right beside the builds. 0 = soundest first, wherever it is. 1 = nearest first.", new AcceptableValueRange<float>(0f, 1f)));
 
@@ -166,6 +168,8 @@ namespace Quartermaster
         private void Update()
         {
             try { if (SearchKey.Value.IsDown()) Search.Toggle(); }
+            catch (Exception e) { Once("Reading the search key failed", e); }
+            try { if (SalvageTool.Value && SalvageKey.Value.IsDown() && !CrewSim.Typing) Strip.Toggle(); }
             catch (Exception e) { Once("Reading the search key failed", e); }
             if (!Jobs.Hurry() && Time.unscaledTime - looked < Interval.Value && Time.unscaledTime >= looked) return;
             looked = Time.unscaledTime;
@@ -199,6 +203,7 @@ namespace Quartermaster
         internal const string SalvageAny = "ACTQmSalvageAny";   // on an ordered build: cut parts for the builds out of a docked wreck
         internal const string Salvage75 = "ACTQmSalvage75";
         internal const string Salvage90 = "ACTQmSalvage90";
+        internal const string Strip = "ACTQmStrip";             // on something installed: uninstall it, then haul it
 
         private static bool made, failed;
 
@@ -231,6 +236,11 @@ namespace Quartermaster
                 Add(Build(Use(order, SalvageAny, "Salvage Parts: Any Condition", sourcing, what + "Takes parts in any condition.")));
                 Add(Build(Use(order, Salvage75, "Salvage Parts: 75%+", sourcing, what + "Takes only parts in at least 75% condition.")));
                 Add(Build(Use(order, Salvage90, "Salvage Parts: 90%+", sourcing, what + "Takes only parts in at least 90% condition.")));
+
+                JsonInteraction strip = Build(Use(order, Strip, "Salvage", "[us] [is] marking [them] for salvage.",
+                    "Orders this uninstalled, and hauled to your haul zone once it is loose."));
+                strip.CTTestThem = "TIsInstalled";
+                Add(strip);
 
                 // The same step for a crew member finishing a restocking trip. The game's "human only"
                 // mark on an action means "only the crew member you have selected", so the menu
@@ -284,6 +294,22 @@ namespace Quartermaster
         }
 
         /// <summary>Offers the salvage actions on an ordered build. Not saved: the game rebuilds this list on load.</summary>
+        private static readonly Dictionary<string, bool> Strippable = new Dictionary<string, bool>();
+
+        /// <summary>Offers "Salvage" on anything installed that the game has an uninstall job for.</summary>
+        internal static void OfferStrip(CondOwner co)
+        {
+            if (co == null || co.aInteractions == null || co.strCODef == null || !Plugin.SalvageTool.Value) return;
+            bool can;
+            if (!Strippable.TryGetValue(co.strCODef, out can))
+            {
+                List<string> jobs = co.GetJobActions("Uninstall");
+                can = jobs != null && jobs.Count > 0;
+                Strippable[co.strCODef] = can;
+            }
+            if (can && co.HasCond("IsInstalled") && !co.aInteractions.Contains(Strip)) co.aInteractions.Add(Strip);
+        }
+
         internal static void OfferSalvage(CondOwner build)
         {
             if (build == null || build.aInteractions == null || build.aInteractions.Contains(SalvageAny)) return;
@@ -681,6 +707,7 @@ namespace Quartermaster
                 foreach (CondOwner co in things)
                 {
                     if (co != null && ship == home && co.HasCond("IsPlaceholder")) { Actions.OfferSalvage(co); continue; }
+                    Actions.OfferStrip(co);
                     if (!Racks.Can(co)) { Actions.Withdraw(co); continue; }
                     HashSet<string> types = Racks.Types(co);
                     Actions.Offer(co, types != null);
@@ -1537,6 +1564,7 @@ namespace Quartermaster
                 if (interaction == null || interaction.strName == null || interaction.objThem == null) return true;
                 string name = interaction.strName;
                 float least;
+                if (name == Actions.Strip) { Strip.Order(interaction.objUs ?? CrewSim.GetSelectedCrew(), interaction.objThem); return false; }
                 if (name == Actions.SalvageAny) least = 0f;
                 else if (name == Actions.Salvage75) least = 0.75f;
                 else if (name == Actions.Salvage90) least = 0.9f;
@@ -2085,6 +2113,43 @@ namespace Quartermaster
             if (id == null || !DataHandler.mapCOs.TryGetValue(id, out co) || co == null) return;
             if (co.mapGUIPropMaps == null) co.mapGUIPropMaps = new Dictionary<string, Dictionary<string, string>>();
             co.mapGUIPropMaps[MapKey] = new Dictionary<string, string> { { "haul", "1" } };
+        }
+
+        /// <summary>The quick key: picks the tool up, or puts it down if it is the one in hand.</summary>
+        internal static void Toggle()
+        {
+            CrewSim sim = CrewSim.objInstance;
+            if (sim == null || sim.workManager == null || CrewSim.GetSelectedCrew() == null) return;
+            bool mine = sim.goPaintJob != null && CrewSim.jiLast != null && CrewSim.jiLast.strName == Tool;
+            sim.FinishPaintingJob();
+            if (mine) CrewSim.jiLast = null;
+            else sim.StartPaintingJob(new JsonInstallable { strName = Tool });
+        }
+
+        /// <summary>One item, from its own menu: the same order the tool paints.</summary>
+        internal static void Order(CondOwner crew, CondOwner part)
+        {
+            WorkManager work = CrewSim.objInstance != null ? CrewSim.objInstance.workManager : null;
+            if (work == null || crew == null || part == null) return;
+            if (!UninstallOrdered(work, part.strID))
+            {
+                Interaction ia = null;
+                List<string> actions = part.GetJobActions("Uninstall");
+                if (actions != null)
+                    foreach (string action in actions)
+                    {
+                        Interaction maybe = DataHandler.GetInteraction(action);
+                        if (maybe != null && maybe.Triggered(crew, part, false, true)) { ia = maybe; break; }
+                    }
+                if (ia == null) { crew.LogMessage(part.FriendlyName + " cannot be uninstalled as it is.", "Neutral", crew.strID); return; }
+                Task2 task = new Task2();
+                task.strDuty = ia.strDuty;
+                task.strInteraction = ia.strName;
+                task.strTargetCOID = part.strID;
+                task.strName = "UninstallJob" + part.strID;     // the name the game's own job tool gives it
+                if (!work.AddTask(task)) return;
+            }
+            Mark(part.strID);
         }
 
         internal static void Later(string id)

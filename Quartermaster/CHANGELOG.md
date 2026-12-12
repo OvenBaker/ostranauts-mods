@@ -1,8 +1,8 @@
 # Quartermaster changelog
 
-## 0.3.5
+## 0.3.7
 
-- **Salvage job tool.** A new SALV button sits next to Uninstall in the PDA's job tools. Paint it over installed things the same way: each one gets an ordinary uninstall job, and as soon as it is loose, an ordinary haul job, so it ends up in your haul zone without a second pass. Painting it over something already ordered uninstalled adds the haul. Cancelling the uninstall cancels the haul with it. Setting: `Tool` under Salvage.
+- **Salvage.** Right-click anything installed and choose Salvage: it gets an ordinary uninstall job, and as soon as it is loose, an ordinary haul job, so it ends up in your haul zone without a second pass. Mark things as you walk a wreck and the crew follow behind. The same thing is a job tool for painting over many at once: press Ctrl+U to pick it up without opening the PDA, or use the SALV button next to Uninstall in the PDA's job tools. Using either on something already ordered uninstalled adds the haul. Cancelling the uninstall cancels the haul with it. Settings under Salvage: `Tool`, `Key`.
 
 ## 0.3.4
 
