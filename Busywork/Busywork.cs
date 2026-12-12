@@ -25,10 +25,10 @@ namespace Busywork
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.busywork";
-        public const string Version = "0.1.1";
+        public const string Version = "0.1.2";
 
         internal static ManualLogSource Log;
-        internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise;
+        internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan;
         internal static ConfigEntry<float> SlackChance, WatchHours, LeakRate, AtrophyFrom;
         private static readonly HashSet<string> Reported = new HashSet<string>();
         private float next;
@@ -43,6 +43,8 @@ namespace Busywork
             AtrophyFrom = Config.Bind("Duties", "AtrophyFrom", 5f, new ConfigDescription(
                 "Atrophy at which an idle crew member exercises before anything else. The game calls 10 minor atrophy and 20 severe.",
                 new AcceptableValueRange<float>(0f, 20f)));
+            RestMeals = Config.Bind("LongRest", "Meals", true, "During a long rest (fast-forward), crew eat and drink from the ship's own food and water as they get hungry and thirsty. The stock game has them eat nothing.");
+            RestPlan = Config.Bind("LongRest", "Activities", true, "When the long-rest screen opens, anyone not already exercising or studying is set to: exercise if their muscles are wasting and there is gear aboard, and study what the ship needs if there is a terminal or textbook for it. Shown in their active effects before you confirm.");
             SlackChance = Config.Bind("Duties", "SlackChance", 0.15f, new ConfigDescription(
                 "Chance that an idle crew member can't be bothered and does their own thing instead. Rolled each time they run out of work.",
                 new AcceptableValueRange<float>(0f, 1f)));
@@ -65,6 +67,8 @@ namespace Busywork
             catch (Exception e) { Once("Handing out duties failed", e); }
             try { Watchkeeping.Check(); }
             catch (Exception e) { Once("Keeping watch failed", e); }
+            try { LongRest.Tidy(false); }
+            catch (Exception e) { Once("Clearing up after a long rest failed", e); }
         }
 
         internal static void Once(string what, Exception e)
@@ -82,7 +86,7 @@ namespace Busywork
         private static readonly System.Random Dice = new System.Random();
         private static CondTrigger navs, materials, unused;
 
-        private static readonly string[] Subjects =
+        internal static readonly string[] Subjects =
         {
             "Admin", "EngConstruction", "EngCivil", "EngCombat", "EngElectronic", "EngExcavation",
             "EngMechanical", "EngRobotics", "EngSoftware", "EngSpaceship", "Hacking",
@@ -199,18 +203,49 @@ namespace Busywork
             return best != null && Queue(co, best, "ACTExcerciseSimpleAIReserve");
         }
 
-        private static bool Skilled(CondOwner co, string key)
+        internal static bool Skilled(CondOwner co, string key)
         {
             CondTrigger ct;
             return DataHandler.dictCTs != null && DataHandler.dictCTs.TryGetValue("TIsSkilled" + key, out ct) && ct != null && ct.Triggered(co, null, false);
         }
 
         /// <summary>Held by someone else (in a pocket or a bag): not theirs to study from.</summary>
-        private static bool HeldByOther(CondOwner item, CondOwner co)
+        internal static bool HeldByOther(CondOwner item, CondOwner co)
         {
             for (CondOwner p = item.objCOParent; p != null; p = p.objCOParent)
                 if (p.HasCond("IsHuman")) return p != co;
             return false;
+        }
+
+        /// <summary>The subject that makes most sense for them, with somewhere aboard to study it; null if none.</summary>
+        internal static string Choose(CondOwner co, out CondOwner material)
+        {
+            material = null;
+            Ship ship = co.ship;
+            if (ship == null) return null;
+            List<string> lacking = new List<string>();
+            foreach (string s in Subjects) if (!Skilled(co, s)) lacking.Add(s);
+            if (lacking.Count == 0) return null;
+            List<CondOwner> crew = new List<CondOwner>();
+            foreach (CondOwner p in ship.GetPeople(false)) if (p != null && p.Company == co.Company) crew.Add(p);
+            List<string> gaps = new List<string>();
+            foreach (string s in lacking)
+            {
+                bool someone = false;
+                foreach (CondOwner p in crew) if (p != co && Skilled(p, s)) { someone = true; break; }
+                if (!someone) gaps.Add(s);
+            }
+            if (materials == null) materials = new CondTrigger("BwStudy", new[] { "IsStudyMaterial" }, null, null, null);
+            List<CondOwner> found = ship.GetCOs(materials, true, false, false);
+            foreach (List<string> pool in new[] { gaps, lacking })
+            {
+                List<string> order = new List<string>(pool);
+                for (int i = order.Count - 1; i > 0; i--) { int j = Dice.Next(i + 1); string t = order[i]; order[i] = order[j]; order[j] = t; }
+                foreach (string s in order)
+                    foreach (CondOwner m in found)
+                        if (m != null && m.HasCond("IsStudyMaterial" + s) && !HeldByOther(m, co)) { material = m; return s; }
+            }
+            return null;
         }
 
         private static void TryStudy(CondOwner co)
@@ -342,6 +377,174 @@ namespace Busywork
                 }
                 Last[ship] = new Seen { Fires = burning, Air = air, Epoch = epoch };
             }
+        }
+    }
+}
+
+namespace Busywork
+{
+    /// <summary>
+    /// Long rests (fast-forward). The game catches up everyone's needs over the skipped hours in one
+    /// go, but the only things anyone does in that time are sleep, study and exercise, and those only
+    /// if they were already at it. Nobody eats or drinks. Here: when the screen opens, idle crew are
+    /// set to exercise and study sensibly; and once their needs have caught up, before the game
+    /// works out what those needs do to them, they eat and drink from the ship's stores.
+    /// </summary>
+    internal static class LongRest
+    {
+        internal static readonly Dictionary<CondOwner, List<string>> Planned = new Dictionary<CondOwner, List<string>>();
+        private static CondTrigger hungry, thirsty, food, water, gear;
+        private static readonly System.Reflection.MethodInfo ActiveGetter = AccessTools.PropertyGetter(typeof(GUIFFWD), "Active");
+
+        internal static bool Active()
+        {
+            try { return ActiveGetter != null && (bool)ActiveGetter.Invoke(null, null); }
+            catch { return false; }
+        }
+
+        internal static bool Ours(CondOwner co)
+        {
+            CondOwner player = CrewSim.coPlayer;
+            if (co == null || player == null || !co.HasCond("IsHuman") || co.HasCond("IsDead")) return false;
+            if (co.ship == null || co.ship.strRegID == null || !player.OwnsShip(co.ship.strRegID)) return false;
+            return co == player || (co.Company != null && co.Company == player.Company);
+        }
+
+        /// <summary>The long-rest screen is listing this person: give them something to do if they have nothing.</summary>
+        internal static void Plan(CondOwner co)
+        {
+            if (!Plugin.RestPlan.Value || !Ours(co) || Planned.ContainsKey(co)) return;
+            List<string> set = new List<string>();
+            foreach (string s in Duties.Subjects) if (co.HasCond("IsSkillStudying" + s)) { Planned[co] = set; return; }   // already studying
+            bool exercising = co.HasCond("IsExercisingCardio") || co.HasCond("IsExercisingCardioHot") || co.HasCond("IsExercisingStrength") || co.HasCond("IsExercisingStrengthHot");
+            if (!exercising && Plugin.Exercise.Value && co.GetCondAmount("StatAtrophy") >= Plugin.AtrophyFrom.Value)
+            {
+                if (gear == null) gear = new CondTrigger("BwGear", new[] { "IsExerciseGear", "IsInstalled" }, new[] { "IsDamaged" }, null, null);
+                foreach (CondOwner g in co.ship.GetCOs(gear, true, false, false))
+                {
+                    if (g == null || g.strCODef == null) continue;
+                    string cond = g.strCODef.IndexOf("Treadmill", StringComparison.Ordinal) >= 0 ? "IsExercisingCardio" : "IsExercisingStrength";
+                    co.SetCondAmount(cond, 1.0);
+                    set.Add(cond);
+                    break;
+                }
+            }
+            if (Plugin.Study.Value)
+            {
+                CondOwner material;
+                string subject = Duties.Choose(co, out material);
+                if (subject != null)
+                {
+                    co.SetCondAmount("IsSkillStudying" + subject, 1.0);
+                    set.Add("IsSkillStudying" + subject);
+                }
+            }
+            Planned[co] = set;
+        }
+
+        internal static bool Ran;
+
+        /// <summary>After the rest, or when the screen is closed without one: what was set up only for it is cleared again.</summary>
+        internal static void Tidy(bool closed)
+        {
+            if (Active()) { Ran = true; return; }
+            if (Planned.Count == 0 || (!closed && !Ran)) return;
+            Ran = false;
+            foreach (KeyValuePair<CondOwner, List<string>> kv in Planned)
+                if (kv.Key != null && !kv.Key.bDestroyed)
+                    foreach (string cond in kv.Value) kv.Key.ZeroCondAmount(cond);
+            Planned.Clear();
+        }
+
+        /// <summary>Their needs have just caught up with the hours skipped: they eat and drink as they would have.</summary>
+        internal static void Feed(CondOwner co)
+        {
+            if (!Plugin.RestMeals.Value || !Ours(co) || co.ship == null) return;
+            if (hungry == null) hungry = DataHandler.GetCondTrigger("TCanEatHungry");
+            if (thirsty == null) thirsty = DataHandler.GetCondTrigger("TCanDrinkThirsty");
+            if (food == null) food = DataHandler.GetCondTrigger("TIsFood");
+            if (water == null) water = DataHandler.GetCondTrigger("TIsWater");
+            int meals = Consume(co, hungry, food, true);
+            int drinks = Consume(co, thirsty, water, false);
+            if (meals > 0 || drinks > 0)
+                Plugin.Log.LogInfo(co.strNameFriendly + " had " + meals + " meal(s) and " + drinks + " drink(s) during the long rest.");
+        }
+
+        private static int Consume(CondOwner co, CondTrigger need, CondTrigger what, bool eating)
+        {
+            if (need == null || what == null) return 0;
+            // Satiety from earlier meals would have worn off over the hours skipped: only the last one counts.
+            double satiety = co.GetCondAmount("StatSatiety");
+            int had = 0;
+            for (int guard = 0; guard < 40 && need.Triggered(co, null, false); guard++)
+            {
+                CondOwner item = Pick(co, what, eating);
+                if (item == null) break;
+                string ia = !eating ? "SeekDrinkAllowWater" : (item.HasCond("IsFoodPrepared") ? "SeekFoodAllowDirectPrepared" : "SeekFoodAllowDirect");
+                Interaction act = DataHandler.GetInteraction(ia, null, false);
+                if (act == null) break;
+                act.objUs = item;
+                act.objThem = co;
+                string want = eating ? "StatFood" : "StatHydration";
+                double before = co.GetCondAmount("StatSatiety"), needBefore = co.GetCondAmount(want);
+                act.ApplyEffects(null, false);
+                had++;
+                if (eating) co.SetCondAmount("StatSatiety", satiety + Math.Max(0.0, co.GetCondAmount("StatSatiety") - before));
+                if (co.GetCondAmount(want) >= needBefore) break;          // it did them no good: stop rather than loop
+            }
+            return had;
+        }
+
+        /// <summary>What they would reach for: provisions from the fridge, then other ready meals, then packaged food; any water.</summary>
+        private static CondOwner Pick(CondOwner co, CondTrigger what, bool eating)
+        {
+            CondOwner best = null;
+            int bestRank = int.MaxValue;
+            foreach (CondOwner item in co.ship.GetCOs(what, true, false, true))
+            {
+                if (item == null || item.bDestroyed || Duties.HeldByOther(item, co)) continue;
+                if (item.strNameFriendly != null && item.strNameFriendly.IndexOf("(Spoiled)", StringComparison.Ordinal) >= 0) continue;
+                int rank = 3;
+                if (eating)
+                {
+                    bool fridge = item.objCOParent != null && item.objCOParent.HasCond("IsFridge01");
+                    if (item.HasCond("IsFoodPrepared")) rank = fridge ? 0 : 1;
+                    else rank = fridge ? 1 : 2;
+                }
+                if (rank < bestRank) { bestRank = rank; best = item; }
+            }
+            return best;
+        }
+    }
+
+    [HarmonyPatch(typeof(GUIFFWDRow), "SetCrew")]
+    internal static class RestPlanned
+    {
+        private static void Prefix(CondOwner co)
+        {
+            try { if (Plugin.Enabled.Value) LongRest.Plan(co); }
+            catch (Exception e) { Plugin.Once("Planning the long rest failed", e); }
+        }
+    }
+
+    [HarmonyPatch(typeof(GUIFFWD), "SaveAndClose")]
+    internal static class RestClosed
+    {
+        private static void Postfix()
+        {
+            try { LongRest.Tidy(true); }
+            catch (Exception e) { Plugin.Once("Clearing up after a long rest failed", e); }
+        }
+    }
+
+    /// <summary>During a long rest this follows each person's needs catching up, just before they take effect.</summary>
+    [HarmonyPatch(typeof(CondOwner), "ShiftChange")]
+    internal static class RestMeals
+    {
+        private static void Postfix(CondOwner __instance)
+        {
+            try { if (Plugin.Enabled.Value && LongRest.Active()) { LongRest.Ran = true; LongRest.Feed(__instance); } }
+            catch (Exception e) { Plugin.Once("Long-rest meals failed", e); }
         }
     }
 }
