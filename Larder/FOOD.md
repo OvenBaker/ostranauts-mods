@@ -52,7 +52,7 @@ A station's kiosk packs the three above plus its own.
 | K-Leg, the Flotilla (OKLG) | Jollof Tub | ItmLdMealJollofBox | built | Rice cooked down in tomato and roasted-seed pepper mix, a sachet of the shipbreakers' chili vinegar under the lid | Kraft tub, film lid |
 | Mars orbitals: Hangzhou, Suzhou (MHNG, MSUZ) | Málà Noodle Tray | ItmLdMealNoodleBox | rename | Entomoprotein noodles in a numbing pink peppercorn sauce. Xinhua cooking, Hangzhou spice | White tray, film lid, red band |
 | Mars orbitals: Hangzhou, Suzhou (MHNG, MSUZ) | Steamed Bao, Four to a Clamshell | ItmLdMealBao | built | Soft buns round sweet-savoury barbecue pork | White clamshell, film lid |
-| Mars surface: Tharsis Landing, the Labyrinth (MTRS, MLAB) | Red Bean Chili Tub | ItmLdMealChili | new | Beans, peppers, tomato, no meat of any kind. On Tharsis nobody asks why | Dark red-brown tub, film lid |
+| Mars surface: Tharsis Landing, the Labyrinth (MTRS, MLAB) | Red Bean Chili Tub | ItmLdMealChili | new | Red beans and ground beef in a chile sauce thick enough to stand a spoon in | Dark red-brown tub, film lid |
 | Deimos: Voltaire (MVOL) | Pressed Croque | ItmLdMealCroque | new | Toasted pressed sandwich: ham, cheese, mustard | Waxed biosolid sleeve, closed both ends |
 | Venus: Encantado, Cloudbreak (VENC, VCBR) | Feijoada Tub | ItmLdMealFeijoada | new | Black beans stewed with smoked sausage, a strip of rice alongside | Black tub, film lid |
 | Venus: Newcal (VNCA) | Herb Flatbread, Folded | ItmLdMealPizzaFold | rename | A thin flatbread folded over soft cheese, fresh herbs and edible flowers. Newcal is the one place with restaurants, and it shows | Half-round cream card sleeve with a film window |

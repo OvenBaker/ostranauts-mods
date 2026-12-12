@@ -22,7 +22,7 @@ These are the facts a new dish has to respect.
 - Stations grow plants. K-Leg has a hot-house hydroponic grow-op fertilised by the waste plant next door (`CGEncImprisoned`), and its "grow-ops" depend on an imported treatment against a microgravity plant sickness (`CGEncFoodShortage`).
 - Staples named in passing: bean pouches (`CGEncFoodShortage`), noodles, rice wine, wheat vodka, coffee, tea, cola.
 - Spice travels. The numbing pink peppercorn is a Hangzhou export (`ItmFoodHot01`). Pepper-soup spice gets its strength from roasting the seeds before crushing (`ItmFoodHot02`). Suya rub is peanut-based and smoky (`ItmFoodHot03`).
-- Vat-grown, self-replicating meat is the game's horror story: the Perpetual Protein Project, run near Tharsis Landing, whose specimens escaped (`DataTXTMeat01` to `DataTXTMeat09`). Anything called "vat meat" will read as a nod to it. Use that on purpose or not at all.
+- **Off limits:** the Perpetual Protein Project and its remnants (`DataTXTMeat01` to `DataTXTMeat09`, `condowners_meat.json`). This is a mystery the player uncovers; it is not public knowledge when the game starts. No dish, description or picture may refer to it, hint at it or joke about it. It is listed here only so that nothing does so by accident.
 
 **Packaging**
 
@@ -90,9 +90,9 @@ These are the facts a new dish has to respect.
 | | `ItmFridge01` | The fridge |
 | | `ItmVendingMachineCoffee` | The coffee machine |
 | `condowners\condowners_smoking.json` | `ItmCigViceroy*` | Cigarettes |
-| `condowners\condowners_meat.json` | `ItmMeat01*` | The Perpetual Protein remnants |
+| `condowners\condowners_meat.json` | `ItmMeat01*` | Off limits: a hidden mystery, not to be referenced |
 | `interactions\interactions_datafiles.json` | `DataWIKI*` | In-world encyclopaedia pages: brands, K-Leg, Jade Rabbit |
-| | `DataTXTMeat01` to `DataTXTMeat09` | The Perpetual Protein Project |
+| | `DataTXTMeat01` to `DataTXTMeat09` | Off limits: a hidden mystery, not to be referenced |
 | `interactions\interactions_encounters.json` | `ENCFirstDock*` | The arrival text for each station: the best source for atmosphere and smell |
 | `interactions\interactions.json` | `CGEncFoodShortage`, `CGEncImprisoned`, `CGEncShipbreakerSaveMoney`, `CGEncDailyGrind*` | Life on K-Leg before the game starts |
 | | `SeekFood*` | The eating actions and their log lines |
@@ -114,7 +114,7 @@ Pictures of the existing food are listed in `ART-BRIEF.md`.
 Suggestions against `FOOD.md`, none applied yet:
 
 - **Name dishes the way the game does: plainly.** Its dishes are called beef, chicken, pork and prawn, with no "cultured" or "lab-grown" on the label, because everything is. Where the protein really comes from surfaces only as an aside in a description. `FOOD.md` follows that.
-- **"Vat" is a loaded word.** It points at the Perpetual Protein story, so keep it out of names.
+- **Nothing touches the Perpetual Protein mystery.** It is hidden at game start. Keep "vat" out of names so nothing brushes against it by accident.
 - **Packaging is biosolid.** Sleeves, films and tubs can be described as biosolid, "edible, not that you would". The clear lids are biosolid film.
 - **The Martian dishes should be Xinhua's.** The noodle tray and the bao are already Mars-orbital in the proposal; their descriptions can name Xinhua and the Hangzhou peppercorn.
 - **K-Leg's dishes should use Mai Suya's spice.** The suya wrap and the jollof can carry yaji and the roasted-seed pepper mix, and the chili vinegar the shipbreakers like.
