@@ -20,13 +20,14 @@ namespace Larder
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.larder";
-        public const string Version = "0.3.2";
+        public const string Version = "0.3.3";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, NeedsPower;
         internal static ConfigEntry<float> RoomLife, ChilledLife, HotHours, BurnHours, FridgeWatts, MealPrice, BoxPrice, BoxHours;
         internal static ConfigEntry<int> SpareBoxes;
         internal static ConfigEntry<string> ArtFolder;
+        internal static ConfigEntry<int> MealsPerSlot;
         private static readonly HashSet<string> Reported = new HashSet<string>();
         private float next;
 
@@ -38,6 +39,8 @@ namespace Larder
             ChilledLife = Num("Keeping", "ChilledLife", 120f, 1f, 5000f, "Hours it keeps chilled: in a powered fridge, or in a room between 0 and 8 °C.");
             HotHours = Num("Keeping", "HotHours", 3f, 0.1f, 100f, "Hours street food stays hot after you first bring it aboard. Hot, it is the best meal there is; after that it eats like provisions.");
             BurnHours = Num("Keeping", "BurnHours", 2f, 0.1f, 100f, "Hours below freezing or in vacuum before food is freezer-burnt. Burnt food is safe but no better than a packaged meal.");
+            MealsPerSlot = Config.Bind("Keeping", "MealsPerSlot", 4,
+                new ConfigDescription("How many provisions meals of one kind stack in a single slot. The game's packaged meals stack four. Takes effect when the game starts.", new AcceptableValueRange<int>(1, 10)));
             NeedsPower = Config.Bind("Fridge", "NeedsPower", true, "A fridge only chills while it can draw power from the wall behind it. Off: every undamaged fridge chills.");
             FridgeWatts = Num("Fridge", "Watts", 120f, 0f, 5000f, "What a fridge draws while it chills.");
             MealPrice = Num("Kiosk", "MealPrice", 95f, 0f, 5000f, "What a station charges for one provisions meal.");
@@ -74,7 +77,8 @@ namespace Larder
     internal static class Stock
     {
         internal const string MealStem = "ItmLdMeal", SnackStem = "ItmLdSnack", Box = "ItmLdBox01", BoxFit = "TIsLdFitBox";
-        internal const int MealStack = 2, BoxSlots = 4;
+        internal const int BoxSlots = 4;
+        internal static int MealStack { get { return Plugin.MealsPerSlot.Value; } }
         private static bool made;
 
         // code, the stock item whose layout and in-hand art it borrows, shown name, description,
@@ -189,7 +193,7 @@ namespace Larder
                     mine.strNameFriendly = s[2];
                     mine.strNameShort = "Snack";
                     mine.strDesc = s[3] + SnackNote;
-                    mine.nStackLimit = 6;
+                    mine.nStackLimit = 8;
                     mine.aStartingConds = Conds(like.aStartingConds, new[] { "StatBasePrice", "StatMass" }, "StatBasePrice=1.0x" + s[5], "StatMass=1.0x0.06");
                     Pictured(mine, like.strItemDef);
                     DataHandler.dictCOs[mine.strName] = mine;

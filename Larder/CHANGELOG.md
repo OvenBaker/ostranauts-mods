@@ -2,6 +2,12 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
+## 0.3.3
+
+Test build. Not released.
+
+- Provisions meals stack four to a slot, as the game's packaged meals do, up from two. A fridge holds 36. Snacks stack eight. Setting: `MealsPerSlot` under Keeping.
+
 ## 0.3.2
 
 Test build. Not released.
