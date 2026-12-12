@@ -1,11 +1,15 @@
-# Busywork: changelog
+# Able Spacer: changelog
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
-## 0.2.5
+## 0.3.0
 
-Test build. Not released.
+Test build. Not released. Was called Busywork.
 
+- People have two reserves, body and mind. Hard labour spends the body: six hours in an EVA suit empties it, nine in a pressure suit, twelve in shirtsleeves. Study and long watches spend the mind: about eight hours of study. Being low on one does not stop the other.
+- The body recovers with any rest and fastest asleep; the mind recovers with real downtime (free hours, company, TV, a drink, a meal) more than with sleep. Rest in a suit is worth less.
+- Status lines show where someone is: Worn Out, Physically Spent, Mentally Tired, Frazzled.
+- Idle crew and long-rest plans go by what each person has left: no exercise or maintenance for someone physically spent, no study for someone mentally tired, and they take the time off instead. Real tasks you queue are not refused yet. Settings under Reserves.
 - On a work shift with nothing on the task list, your crew pick up a standing duty instead of standing idle. Now and then someone can't be bothered and does their own thing (`SlackChance`).
 - Your own character joins in while auto-task is on: after a couple of game minutes with nothing to do they exercise, take the watch or study, with no roster needed. In a long rest, a character with no work hours on the roster is planned as working eight hours a day. Setting: `Player`.
 - Exercise: crew take their daily hour on a free treadmill or FLEX trainer without being told, as the equipment recommends. One person per machine. Settings: `Exercise`, `ExerciseHours`.
