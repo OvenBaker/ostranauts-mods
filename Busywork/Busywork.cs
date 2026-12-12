@@ -25,10 +25,10 @@ namespace Busywork
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.busywork";
-        public const string Version = "0.2.2";
+        public const string Version = "0.2.3";
 
         internal static ManualLogSource Log;
-        internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan;
+        internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player;
         internal static ConfigEntry<float> SlackChance, WatchHours, LeakRate, ExerciseHours, UpkeepRate;
         internal static ConfigEntry<int> RestBlock;
         private static readonly HashSet<string> Reported = new HashSet<string>();
@@ -51,6 +51,7 @@ namespace Busywork
                 new AcceptableValueRange<float>(1f, 500f)));
             if (Mathf.Approximately(UpkeepRate.Value, 80f) || Mathf.Approximately(UpkeepRate.Value, 30f)) UpkeepRate.Value = 50f;      // earlier test builds
             RestBlock = Config.Bind("LongRest", "BlockMinutes", 30, new ConfigDescription("Length of a block in the long-rest plan: 30 or 15 minutes.", new AcceptableValueList<int>(15, 30)));
+            Player = Config.Bind("Duties", "Player", true, "Your own character picks up standing duties too while auto-task is on and they have had nothing to do for a couple of minutes, whatever the roster says. They never slack. In a long rest, a character with no work hours on the roster is planned as working eight hours a day.");
             SlackChance = Config.Bind("Duties", "SlackChance", 0.15f, new ConfigDescription(
                 "Chance that an idle crew member can't be bothered and does their own thing instead. Rolled each time they run out of work.",
                 new AcceptableValueRange<float>(0f, 1f)));
@@ -137,8 +138,28 @@ namespace Busywork
         }
 
         /// <summary>A moment after the stock game finds them nothing to do (it may still find them upkeep), give them a duty.</summary>
+        private static double playerIdleSince = -1.0;
+
+        /// <summary>Your own character on auto-task: after two game minutes with nothing queued, a duty. No roster needed.</summary>
+        private static void PlayerTick()
+        {
+            CondOwner p = CrewSim.coPlayer;
+            bool free = Plugin.Player.Value && p != null && !p.bDestroyed && p.bAlive && !p.HasCond("IsAIManual") && !p.HasCond("IsInCombat")
+                && !Busy(p) && !LongRest.Active() && p.ship != null && p.ship.strRegID != null && p.OwnsShip(p.ship.strRegID);
+            if (!free) { playerIdleSince = -1.0; return; }
+            double epoch = StarSystem.fEpoch;
+            if (playerIdleSince < 0.0 || epoch < playerIdleSince) { playerIdleSince = epoch; return; }
+            if (epoch - playerIdleSince < 120.0) return;
+            playerIdleSince = -1.0;
+            if (Plugin.Exercise.Value && Exercised.Today(p) < Plugin.ExerciseHours.Value && TryExercise(p)) return;
+            if (Plugin.Watch.Value && TryWatch(p)) return;
+            if (Plugin.Study.Value) TryStudy(p);
+        }
+
         internal static void Assign()
         {
+            try { PlayerTick(); }
+            catch (Exception e) { Plugin.Once("Finding the player something to do failed", e); }
             float now = Time.unscaledTime;
             foreach (CondOwner co in new List<CondOwner>(Idle.Keys))
             {
@@ -548,13 +569,26 @@ namespace Busywork
                 if (other.Key != null && other.Key.ship == co.ship) repairs -= other.Value.UpkeepBlocks * RepairPerHour / per;
 
             int now = StarSystem.nUTCHour;
+            // Your own character with no work hours on the roster: their first eight waking hours a day count as work.
+            bool noRoster = false;
+            if (co == CrewSim.coPlayer && Plugin.Player.Value)
+            {
+                noRoster = true;
+                for (int h = 0; h < 24; h++)
+                {
+                    JsonShift js = co.Company.GetShift(h, co);
+                    if (js != null && js.nID == 2) { noRoster = false; break; }
+                }
+            }
+            int workedToday = 0;
             int exerciseToday = 0, day = -1;
             for (int h = 0; h < hours; h++)
             {
-                if (h / 24 != day) { day = h / 24; exerciseToday = 0; }
+                if (h / 24 != day) { day = h / 24; exerciseToday = 0; workedToday = 0; }
                 JsonShift shift = co.Company.GetShift((now + h) % 24, co);
                 int kind = shift != null ? shift.nID : 0;          // 0 free, 1 sleep, 2 work
                 if (kind == 1) continue;
+                if (noRoster && kind == 0 && workedToday < 8) { kind = 2; workedToday++; }
                 int study = 0, exercise = 0, upkeep = 0;
                 for (int b = 0; b < per; b++)
                 {
@@ -571,7 +605,7 @@ namespace Busywork
                             continue;
                         }
                     }
-                    if (kind != 2 || Slacks(co, h, b)) continue;
+                    if (kind != 2 || (co != CrewSim.coPlayer && Slacks(co, h, b))) continue;
                     if (repairs > 0.0) { upkeep++; repairs -= RepairPerHour / per; }
                     else if (plan.Subject != null) study++;
                 }
