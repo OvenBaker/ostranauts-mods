@@ -26,7 +26,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.4.0";
+        public const string Version = "0.4.1";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn;
@@ -466,7 +466,7 @@ namespace AbleSpacer
             public string Subject;                 // what they study, or null
             public string Gear;                    // "Treadmill" / "StrengthTrainer", or null
             public int StudyBlocks, ExerciseBlocks, UpkeepBlocks, NapHours;
-            public bool Bed;
+            public bool Bed, Slept;
             public double Body = -1.0, Mind = -1.0;       // reserves at the end of the rest
             public readonly HashSet<int> Booked = new HashSet<int>();     // exercise slots, hour * 8 + block
             public string[] Hours;
@@ -625,7 +625,7 @@ namespace AbleSpacer
                     if (napping)
                     {
                         awake -= perNap;
-                        plan.NapHours++;
+                        plan.NapHours++; plan.Slept = true;
                         plan.Hours[h] = "Sleep";
                         if (awake <= 0.0) { awake = 0.0; napping = false; }
                         Reserves.Step(ref body, ref mind, Reserves.Doing.Sleep, 1.0, co);
@@ -635,7 +635,7 @@ namespace AbleSpacer
                 }
                 JsonShift shift = co.Company.GetShift((now + h) % 24, co);
                 int kind = shift != null ? shift.nID : 0;          // 0 free, 1 sleep, 2 work
-                if (kind == 1) { Reserves.Step(ref body, ref mind, Reserves.Doing.Sleep, 1.0, co); continue; }
+                if (kind == 1) { plan.Slept = true; Reserves.Step(ref body, ref mind, Reserves.Doing.Sleep, 1.0, co); continue; }
                 if (noRoster && kind == 0 && workedToday < 8) { kind = 2; workedToday++; }
                 int study = 0, exercise = 0, upkeep = 0;
                 for (int b = 0; b < per; b++)
@@ -709,6 +709,7 @@ namespace AbleSpacer
             if (co == null || !Plans.TryGetValue(co, out plan)) return null;
             Plans.Remove(co);
             if (Plugin.ReservesOn.Value && plan.Body >= 0.0) Reserves.Put(co, plan.Body, plan.Mind);
+            if (plan.Slept) SleptIn.Add(co);
             for (int h = plan.Hours.Length - 1; h >= 0; h--)
             {
                 string did = plan.Hours[h];
@@ -757,6 +758,7 @@ namespace AbleSpacer
 
         // ---- where people are afterwards ----
         private static readonly Dictionary<CondOwner, string> LastDid = new Dictionary<CondOwner, string>();
+        private static readonly HashSet<CondOwner> SleptIn = new HashSet<CondOwner>();
         private static bool wasActive;
         private static CondTrigger fittings;
 
@@ -769,6 +771,13 @@ namespace AbleSpacer
             wasActive = false;
             Dictionary<CondOwner, string> last = new Dictionary<CondOwner, string>(LastDid);
             LastDid.Clear();
+            // Anyone who slept gets up and dresses: suit away, own clothes on, perhaps a fresh top.
+            foreach (CondOwner slept in new List<CondOwner>(SleptIn))
+            {
+                try { Outfits.AfterSleep(slept); }
+                catch (Exception e) { Plugin.Once("Dressing after the long rest failed", e); }
+            }
+            SleptIn.Clear();
             if (!Plugin.RestPlaces.Value) return;
             HashSet<CondOwner> taken = new HashSet<CondOwner>();
             foreach (KeyValuePair<CondOwner, string> kv in last)
@@ -1516,7 +1525,49 @@ namespace AbleSpacer
                     else if (from != null && from.objContainer != null) from.objContainer.AddCO(ps);
                 }
             }
-            if (want == "Off") Variety(co);
+            if (want == "Off") { Dress(co); Variety(co); }
+        }
+
+        /// <summary>After sleeping through part of a long rest: dressed for off duty, wherever they are aboard.</summary>
+        internal static void AfterSleep(CondOwner co)
+        {
+            if (!Plugin.OutfitsOn.Value || !Made || co == null || co.bDestroyed || !co.bAlive || co.tf == null || co.ship == null) return;
+            if (co == CrewSim.coPlayer && co.HasCond("IsAIManual")) return;
+            if (Stores(co).Count == 0 || SuitWorkWaiting(co)) return;
+            Pending[co] = "Off";
+            Change(co);
+        }
+
+        /// <summary>Nobody goes about in their underwear: a top and trousers from their own things, else from common stores.</summary>
+        private static void Dress(CondOwner co)
+        {
+            bool top = false, legs = false;
+            foreach (CondOwner item in Worn(co))
+            {
+                string slot = SlotFor(item);
+                if (slot == null || IsHelmet(item)) continue;
+                if (slot.StartsWith("shirt_", StringComparison.Ordinal)) top = true;
+                if (slot.StartsWith("pants_", StringComparison.Ordinal) || item.HasCond("IsJumpsuit")) legs = true;
+            }
+            if (top && legs) return;
+            foreach (bool mineOnly in new[] { true, false })
+                foreach (CondOwner store in Stores(co))
+                    foreach (CondOwner item in store.objContainer.GetCOs(true))
+                    {
+                        string slot = SlotFor(item);
+                        if (item == null || slot == null || IsSuit(item) || IsHelmet(item) || !Allowed(co, item)) continue;
+                        if (mineOnly && OwnerOf(item) != co.strID) continue;
+                        bool isTop = slot.StartsWith("shirt_", StringComparison.Ordinal), isLegs = slot.StartsWith("pants_", StringComparison.Ordinal);
+                        if (!((isTop && !top) || (isLegs && !legs))) continue;
+                        item.RemoveFromCurrentHome(true);
+                        if (co.compSlots.SlotItem(slot, item, true))
+                        {
+                            if (isTop) top = true;
+                            if (isLegs || item.HasCond("IsJumpsuit")) legs = true;
+                        }
+                        else store.objContainer.AddCO(item);
+                        if (top && legs) return;
+                    }
         }
 
         /// <summary>Takes it off and puts it away: its own locker, else theirs, else a common bin. If nothing takes it, it stays on.</summary>
