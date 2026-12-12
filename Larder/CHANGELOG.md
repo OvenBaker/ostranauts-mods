@@ -2,10 +2,11 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
-## 0.2.2
+## 0.2.3
 
 Test build. Not released.
 
+- Fixed: snacks and packaged meals were never added to the supply kiosks, because the mod set up its items before the game had finished loading its own.
 - The fridge is a powered fitting in the game's own sense: it shows a power input on the wall behind it, a draw on the power view, and counts as an unpowered device when the supply fails.
 
 ## 0.2.1

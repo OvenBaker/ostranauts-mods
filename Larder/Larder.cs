@@ -20,7 +20,7 @@ namespace Larder
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.larder";
-        public const string Version = "0.2.2";
+        public const string Version = "0.2.3";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, NeedsPower;
@@ -149,8 +149,13 @@ namespace Larder
         }
 
         /// <summary>Data only: this runs on the game's loading thread.</summary>
+        internal static bool Loaded;          // the game has finished reading its data files
+
         internal static bool Ready()
         {
+            // Not before the game's own data is all in: it is read on another thread, and a look
+            // taken part-way through finds half the stock items and none of the kiosks.
+            if (!Loaded) return false;
             if (DataHandler.dictCOs == null || DataHandler.dictCTs == null || DataHandler.dictLoot == null) return false;
             if (made && DataHandler.dictCOs.ContainsKey(Box)) return true;
             try
@@ -245,7 +250,7 @@ namespace Larder
                 int shelves = 0;
                 foreach (KeyValuePair<string, Loot> l in DataHandler.dictLoot)
                 {
-                    if (l.Value == null || !l.Key.StartsWith("ItmSupplyKiosk", StringComparison.Ordinal) || !l.Key.EndsWith("Inv", StringComparison.Ordinal)) continue;
+                    if (l.Value == null || l.Key.IndexOf("SupplyKiosk", StringComparison.Ordinal) < 0 || !l.Key.EndsWith("Inv", StringComparison.Ordinal)) continue;
                     List<string> has = new List<string>(l.Value.aCOs ?? new string[0]);
                     int before = has.Count;
                     foreach (string[] s in Snacks) Shelf(has, SnackStem + s[0], "=1.0x6-12");
@@ -342,7 +347,7 @@ namespace Larder
     [HarmonyPatch(typeof(DataHandler), "PrepareInteractionInflections")]
     internal static class DataRead
     {
-        private static void Postfix() { Stock.Ready(); }
+        private static void Postfix() { Stock.Loaded = true; Stock.Ready(); }
     }
 
     [HarmonyPatch(typeof(DataHandler), "LoadPNG", new[] { typeof(string), typeof(bool), typeof(bool) })]
@@ -501,7 +506,7 @@ namespace Larder
 
         internal static void Sweep()
         {
-            Stock.Ready();
+            if (!Stock.Loaded || Stock.MealNames.Count == 0) return;
             double now = Now;
             double dt = lastSweep < 0.0 ? 0.0 : Math.Min(600.0, Math.Max(0.0, now - lastSweep));
             lastSweep = now;
