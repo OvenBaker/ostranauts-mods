@@ -23,11 +23,11 @@ namespace NightSchool
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.nightschool";
-        public const string Version = "0.1.5";
+        public const string Version = "0.1.6";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled;
-        internal static ConfigEntry<float> LessonPrice, HackingPrice, CombatPrice, TerminalWear, KioskChance, FixerChance, DerelictChance;
+        internal static ConfigEntry<float> LessonPrice, HackingPrice, CombatPrice, TerminalWear, StudyRate, KioskChance, FixerChance, DerelictChance;
         private static readonly HashSet<string> Reported = new HashSet<string>();
         private float next;
 
@@ -44,6 +44,7 @@ namespace NightSchool
             FixerChance = Num("Lessons", "FixerChance", 0.25f, 0f, 1f, "Chance that the fixer on K-Leg has a Hacking lesson card in stock. Black market, priced to match. Takes effect when the game starts.");
             DerelictChance = Num("Lessons", "DerelictChance", 0.2f, 0f, 1f, "Chance that a terminal on a derelict or another crew's ship still holds a lesson file when you first come across it. Combat Engineering and Hacking lessons turn up here, and Hacking also at K-Leg's fixer.");
             TerminalWear = Num("Study", "TerminalWear", 0.25f, 0f, 5f, "Extra loneliness and loss of meaning from each block of terminal coursework, on top of the stock study costs. Higher = shorter sittings at a terminal. 0 = as tiring as a textbook.");
+            StudyRate = Num("Study", "Rate", 2.5f, 0.5f, 10f, "Training gained per hour of study, in percent, at a terminal or from a textbook. The stock game gives about 1.2 an hour when you play it out and 2.5 an hour in a long rest; this makes them the same. 40 hours for a skill at 2.5.");
             new Harmony(Guid).PatchAll();
             Log.LogInfo("Night School " + Version + " loaded.");
         }
@@ -471,6 +472,17 @@ namespace NightSchool
                 CondOwner student = __instance.objUs, material = __instance.objThem;
                 if (student == null) return;
 
+                // Each stage of study pays a fixed step, which comes to about 1.2% an hour. Top it up to the set rate.
+                if (name.EndsWith("Allow", StringComparison.Ordinal))
+                {
+                    string subject = name.Substring("ACTStudySkill".Length, name.Length - "ACTStudySkill".Length - "Allow".Length);
+                    if (Syllabus.ByKey(subject) != null && !student.HasCond("Skill" + subject))
+                    {
+                        double more = (Plugin.StudyRate.Value - StockRate) * StageHours;
+                        if (more > 0.0) student.AddCondAmount("StatTraining" + subject, more);
+                    }
+                }
+
                 // Each stage adds one to "studying"; keep it at one so stopping clears it.
                 if (name.EndsWith("Allow", StringComparison.Ordinal))
                 {
@@ -492,6 +504,9 @@ namespace NightSchool
             }
             catch (Exception e) { Plugin.Once("Terminal study effects failed", e); }
         }
+
+        private const double StageHours = 0.00834;       // one stage of study: 10 s to settle, 20 s of work
+        private const double StockRate = 0.01 / StageHours;    // the stock step of 0.01 per stage, per hour
 
         private static void Choose(CondOwner student, string key)
         {

@@ -25,11 +25,11 @@ namespace Busywork
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.busywork";
-        public const string Version = "0.1.3";
+        public const string Version = "0.2.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan;
-        internal static ConfigEntry<float> SlackChance, WatchHours, LeakRate, AtrophyFrom;
+        internal static ConfigEntry<float> SlackChance, WatchHours, LeakRate, ExerciseHours;
         internal static ConfigEntry<int> RestBlock;
         private static readonly HashSet<string> Reported = new HashSet<string>();
         private float next;
@@ -40,12 +40,12 @@ namespace Busywork
             Enabled = Config.Bind("General", "Enabled", true, "Idle crew on a work shift pick up a standing duty.");
             Watch = Config.Bind("Duties", "Watch", true, "One idle crew member sits a watch at a powered nav console, and trouble is noticed while they do.");
             Study = Config.Bind("Duties", "Study", true, "Idle crew study at a terminal or from a textbook aboard.");
-            Exercise = Config.Bind("Duties", "Exercise", true, "Idle crew whose muscles are wasting in micro-g work out on a free treadmill or FLEX trainer first.");
-            AtrophyFrom = Config.Bind("Duties", "AtrophyFrom", 5f, new ConfigDescription(
-                "Atrophy at which an idle crew member exercises before anything else. The game calls 10 minor atrophy and 20 severe.",
-                new AcceptableValueRange<float>(0f, 20f)));
+            Exercise = Config.Bind("Duties", "Exercise", true, "Crew take their daily exercise on a free treadmill or FLEX trainer without being told.");
+            ExerciseHours = Config.Bind("Duties", "ExerciseHours", 1f, new ConfigDescription(
+                "Hours of exercise a day. The equipment recommends at least one, and one holds micro-g atrophy level.",
+                new AcceptableValueRange<float>(0f, 4f)));
             RestMeals = Config.Bind("LongRest", "Meals", true, "During a long rest (fast-forward), crew eat and drink from the ship's own food and water as they get hungry and thirsty. The stock game has them eat nothing.");
-            RestPlan = Config.Bind("LongRest", "Activities", true, "Plan each person's long rest by their roster, in short blocks: on work hours they exercise (up to an hour a day, if their muscles are wasting and a machine is free) and study what the ship needs; on free hours they may exercise; asleep, nothing. Shown in each hour on the screen and paid out by time spent.");
+            RestPlan = Config.Bind("LongRest", "Activities", true, "Plan each person's long rest by their roster, in short blocks, one thing at a time: daily exercise while a machine is free, then on work hours maintenance while the ship has damage, then study of what the ship needs. Asleep, nothing. Shown in each hour on the screen and paid out by time spent. Replaces the stock credit for every hour, sleep included, for anyone who was studying or exercising when the rest began.");
             RestBlock = Config.Bind("LongRest", "BlockMinutes", 30, new ConfigDescription("Length of a block in the long-rest plan: 30 or 15 minutes.", new AcceptableValueList<int>(15, 30)));
             SlackChance = Config.Bind("Duties", "SlackChance", 0.15f, new ConfigDescription(
                 "Chance that an idle crew member can't be bothered and does their own thing instead. Rolled each time they run out of work.",
@@ -142,7 +142,7 @@ namespace Busywork
                 Idle.Remove(co);
                 if (co == null || co.bDestroyed || !Ours(co) || Busy(co) || !co.HasCond("IsShiftWork")) continue;
                 if (Dice.NextDouble() < Plugin.SlackChance.Value) continue;          // not today
-                if (Plugin.Exercise.Value && co.GetCondAmount("StatAtrophy") >= Plugin.AtrophyFrom.Value && TryExercise(co)) continue;
+                if (Plugin.Exercise.Value && Exercised.Today(co) < Plugin.ExerciseHours.Value && TryExercise(co)) continue;
                 if (Plugin.Watch.Value && TryWatch(co)) continue;
                 if (Plugin.Study.Value) TryStudy(co);
             }
@@ -290,6 +290,34 @@ namespace Busywork
         }
     }
 
+    /// <summary>How long each person has exercised today, counted from the game's own workout blocks.</summary>
+    [HarmonyPatch(typeof(Interaction), "ApplyEffects")]
+    internal static class Exercised
+    {
+        private const double BlockHours = 0.0027;
+        private static readonly Dictionary<CondOwner, KeyValuePair<long, double>> Log = new Dictionary<CondOwner, KeyValuePair<long, double>>();
+
+        private static long Day() { return (long)Math.Floor(StarSystem.fEpoch / 86400.0); }
+
+        internal static double Today(CondOwner co)
+        {
+            KeyValuePair<long, double> e;
+            return co != null && Log.TryGetValue(co, out e) && e.Key == Day() ? e.Value : 0.0;
+        }
+
+        private static void Postfix(Interaction __instance, bool isCancelIa)
+        {
+            try
+            {
+                if (isCancelIa || __instance == null || __instance.objUs == null) return;
+                string n = __instance.strName;
+                if (n == null || !n.StartsWith("ACTExcercise", StringComparison.Ordinal) || n.IndexOf("Do", StringComparison.Ordinal) < 0) return;
+                Log[__instance.objUs] = new KeyValuePair<long, double>(Day(), Today(__instance.objUs) + BlockHours);
+            }
+            catch (Exception e) { Plugin.Once("Counting exercise failed", e); }
+        }
+    }
+
     [HarmonyPatch(typeof(DataHandler), "PrepareInteractionInflections")]
     internal static class DataRead
     {
@@ -399,7 +427,7 @@ namespace Busywork
         {
             public string Subject;                 // what they study, or null
             public string Gear;                    // "Treadmill" / "StrengthTrainer", or null
-            public int StudyBlocks, ExerciseBlocks;
+            public int StudyBlocks, ExerciseBlocks, UpkeepBlocks;
             public readonly HashSet<int> Booked = new HashSet<int>();     // exercise slots, hour * 8 + block
             public string[] Hours;
         }
@@ -440,25 +468,34 @@ namespace Busywork
         }
 
         /// <summary>Works out what this person does in each hour of a rest this long.</summary>
-        internal static Plan Make(CondOwner co, int hours)
+        internal const double RepairPerHour = 2.25;        // what the game's long rest repairs per work hour
+        private static CondTrigger damaged;
+
+        /// <summary>Damage on the ship that the long rest's repairs would go to.</summary>
+        private static double Damage(Ship ship)
+        {
+            if (damaged == null) damaged = new CondTrigger("BwDamaged", new[] { "StatDamage" }, null, null, null);
+            double total = 0.0;
+            foreach (CondOwner part in ship.GetCOs(damaged, true, false, true))
+                if (part != null && !part.GetIsLikeNew()) total += Math.Max(0.0, part.GetCondAmount("StatDamage"));
+            return total;
+        }
+
+        internal static Plan Make(CondOwner co, int hours, string already)
         {
             Plans.Remove(co);
             if (!Plugin.RestPlan.Value || !Ours(co) || co.Company == null || hours <= 0) return null;
             Plan plan = new Plan { Hours = new string[hours] };
             int per = BlocksPerHour(), minutes = 60 / per;
 
-            // Someone already mid-session keeps the game's own all-hours credit for it; leave that alone.
-            bool studying = false;
-            foreach (string s in Duties.Subjects) if (co.HasCond("IsSkillStudying" + s)) studying = true;
-            bool exercising = co.HasCond("IsExercisingCardio") || co.HasCond("IsExercisingCardioHot") || co.HasCond("IsExercisingStrength") || co.HasCond("IsExercisingStrengthHot");
-
-            if (!studying && Plugin.Study.Value)
+            if (Plugin.Study.Value)
             {
-                CondOwner material;
-                plan.Subject = Duties.Choose(co, out material);
+                // What they were already studying, if anything; otherwise what the ship needs.
+                if (already != null && !Duties.Skilled(co, already)) plan.Subject = already;
+                else { CondOwner material; plan.Subject = Duties.Choose(co, out material); }
             }
             int machines = 0;
-            if (!exercising && Plugin.Exercise.Value && co.GetCondAmount("StatAtrophy") >= Plugin.AtrophyFrom.Value)
+            if (Plugin.Exercise.Value && Plugin.ExerciseHours.Value > 0f)
             {
                 if (gear == null) gear = new CondTrigger("BwGear", new[] { "IsExerciseGear", "IsInstalled" }, new[] { "IsDamaged" }, null, null);
                 foreach (CondOwner g in co.ship.GetCOs(gear, true, false, false))
@@ -468,6 +505,11 @@ namespace Busywork
                     if (plan.Gear == null) plan.Gear = g.strCODef.IndexOf("Treadmill", StringComparison.Ordinal) >= 0 ? "Treadmill" : "StrengthTrainer";
                 }
             }
+            int exerciseQuota = Mathf.RoundToInt(Plugin.ExerciseHours.Value * per);
+            // Repairs still to be covered once the others' planned maintenance is counted.
+            double repairs = Damage(co.ship);
+            foreach (KeyValuePair<CondOwner, Plan> other in Plans)
+                if (other.Key != null && other.Key.ship == co.ship) repairs -= other.Value.UpkeepBlocks * RepairPerHour / per;
 
             int now = StarSystem.nUTCHour;
             int exerciseToday = 0, day = -1;
@@ -477,11 +519,11 @@ namespace Busywork
                 JsonShift shift = co.Company.GetShift((now + h) % 24, co);
                 int kind = shift != null ? shift.nID : 0;          // 0 free, 1 sleep, 2 work
                 if (kind == 1) continue;
-                int study = 0, exercise = 0;
+                int study = 0, exercise = 0, upkeep = 0;
                 for (int b = 0; b < per; b++)
                 {
                     int slot = h * 8 + b;
-                    if (plan.Gear != null && exerciseToday < per)          // an hour a day
+                    if (plan.Gear != null && exerciseToday < exerciseQuota)
                     {
                         int taken = 0;
                         foreach (KeyValuePair<CondOwner, Plan> other in Plans)
@@ -493,16 +535,20 @@ namespace Busywork
                             continue;
                         }
                     }
-                    if (kind == 2 && plan.Subject != null && !Slacks(co, h, b)) study++;
+                    if (kind != 2 || Slacks(co, h, b)) continue;
+                    if (repairs > 0.0) { upkeep++; repairs -= RepairPerHour / per; }
+                    else if (plan.Subject != null) study++;
                 }
                 plan.StudyBlocks += study;
+                plan.UpkeepBlocks += upkeep;
                 plan.ExerciseBlocks += exercise;
                 string text = "";
                 if (exercise > 0) text = "Exercise " + exercise * minutes + "m";
+                if (upkeep > 0) text += (text.Length > 0 ? ", " : "") + "Upkeep " + upkeep * minutes + "m";
                 if (study > 0) text += (text.Length > 0 ? ", " : "") + "Study " + study * minutes + "m";
                 plan.Hours[h] = text.Length > 0 ? text : null;
             }
-            if (plan.StudyBlocks == 0 && plan.ExerciseBlocks == 0) return null;
+            if (plan.StudyBlocks == 0 && plan.ExerciseBlocks == 0 && plan.UpkeepBlocks == 0) return null;
             Plans[co] = plan;
             return plan;
         }
@@ -535,6 +581,13 @@ namespace Busywork
             float per = BlocksPerHour();
             List<string> done = new List<string>();
             if (plan.ExerciseBlocks > 0 && plan.Gear != null && Pay(co, "Tick1HourExercise" + plan.Gear, plan.ExerciseBlocks / per))
+            {
+                // The game's hourly figure takes off about half what an hour of real exercise does; make up the difference.
+                double atrophy = co.GetCondAmount("StatAtrophy");
+                double more = Math.Min(atrophy, (LiveAtrophyPerHour - 1.188) * plan.ExerciseBlocks / per);
+                if (more > 0.0) co.AddCondAmount("StatAtrophy", -more);
+            }
+            if (plan.ExerciseBlocks > 0 && plan.Gear != null)
                 done.Add(Hours(plan.ExerciseBlocks / per) + (plan.Gear == "Treadmill" ? " Fitness Training" : " Strength Training"));
             if (plan.StudyBlocks > 0 && plan.Subject != null)
             {
@@ -544,6 +597,8 @@ namespace Busywork
             }
             return done.Count > 0 ? string.Join(", ", done.ToArray()) : null;
         }
+
+        private const double LiveAtrophyPerHour = 2.44;     // 0.0066 a block, 370 blocks an hour
 
         private static string Hours(float h) { return h.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "h"; }
 
@@ -619,12 +674,50 @@ namespace Busywork
         }
     }
 
+    /// <summary>
+    /// While the screen works out a row, the marks of a session in progress are set aside, so the
+    /// stock game does not credit study or exercise for every hour of the rest; the plan does it by
+    /// the roster instead. The marks are put back straight after.
+    /// </summary>
     [HarmonyPatch(typeof(GUIFFWDRow), "SetCrew")]
     internal static class RestPlanned
     {
-        private static void Postfix(GUIFFWDRow __instance, CondOwner co, int nHours)
+        private static readonly string[] Workouts = { "IsExercisingCardio", "IsExercisingCardioHot", "IsExercisingStrength", "IsExercisingStrengthHot" };
+
+        private static void Prefix(CondOwner co, out List<KeyValuePair<string, double>> __state)
         {
-            try { if (Plugin.Enabled.Value) LongRest.Show(__instance, LongRest.Make(co, nHours)); }
+            __state = null;
+            try
+            {
+                if (!Plugin.Enabled.Value || !Plugin.RestPlan.Value || !LongRest.Ours(co)) return;
+                __state = new List<KeyValuePair<string, double>>();
+                List<string> marks = new List<string>(Workouts);
+                foreach (string s in Duties.Subjects) marks.Add("IsSkillStudying" + s);
+                foreach (string m in marks)
+                {
+                    double had = co.GetCondAmount(m);
+                    if (had <= 0.0) continue;
+                    __state.Add(new KeyValuePair<string, double>(m, had));
+                    co.ZeroCondAmount(m);
+                }
+            }
+            catch (Exception e) { Plugin.Once("Setting aside sessions for the long rest failed", e); }
+        }
+
+        private static void Postfix(GUIFFWDRow __instance, CondOwner co, int nHours, List<KeyValuePair<string, double>> __state)
+        {
+            string already = null;
+            try
+            {
+                if (__state != null)
+                    foreach (KeyValuePair<string, double> m in __state)
+                    {
+                        co.SetCondAmount(m.Key, m.Value);
+                        if (m.Key.StartsWith("IsSkillStudying", StringComparison.Ordinal)) already = m.Key.Substring("IsSkillStudying".Length);
+                    }
+            }
+            catch (Exception e) { Plugin.Once("Restoring sessions after planning failed", e); }
+            try { if (Plugin.Enabled.Value) LongRest.Show(__instance, LongRest.Make(co, nHours, already)); }
             catch (Exception e) { Plugin.Once("Planning the long rest failed", e); }
         }
     }
