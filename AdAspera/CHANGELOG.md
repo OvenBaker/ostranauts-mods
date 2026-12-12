@@ -4,8 +4,9 @@ What changed for players in each version, newest first. For game version 1.1.0.4
 
 A note on settings: when a version changes a standard value, a config file you already have keeps your old value. Press "std" beside the setting in the tuning window (F8) to pick up the new one.
 
-## 0.11.6
+## 0.11.7
 
+- Filling a tank from another tank or a pump no longer overheats it. The compression heating now follows the temperature of the gas coming in, where before it fed on the tank's own rising temperature. An empty tank filled from room-temperature gas now tops out near 137 °C, where it used to reach over 210 °C.
 - The sun indicator in the PDA's heat view sits at the bottom right of the screen, where it used to sit top centre. If you had moved it yourself, it stays where you put it. Settings: `SunIconX`, `SunIconY` under Display.
 - Landed at a ground station, the indicator also says how many W/m² the sun is putting on the upper hull. Before it gave only the sun's height.
 

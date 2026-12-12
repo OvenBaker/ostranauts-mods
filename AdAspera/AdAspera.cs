@@ -48,7 +48,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.11.6";
+        public const string Version = "0.11.7";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -610,7 +610,15 @@ namespace AdAspera
             }
             else
             {
-                extra = (gamma - 1.0) * dn * t / (n + dn);
+                // Gas pushed in brings its flow work with it: the heating scales with the temperature of
+                // the gas arriving, not with the vessel's own (already warmed) contents. The game has
+                // just blended the arriving gas in by moles, so its temperature can be recovered from
+                // the blend. Using the vessel's own temperature here compounded on every step and
+                // overheated a filling tank (about 485 K instead of 410 K from empty at room temperature).
+                double before = co.GetCondAmount("StatGasTemp");
+                double arriving = n > 1e-9 && before > 1.0 ? (t * (n + dn) - n * before) / dn : t;
+                if (double.IsNaN(arriving) || arriving < 1.0 || arriving > 2000.0) arriving = t;
+                extra = (gamma - 1.0) * dn * arriving / (n + dn);
             }
             if (double.IsNaN(extra) || double.IsInfinity(extra)) return;
             // Keep the result physical whatever the inputs were.
