@@ -2,6 +2,12 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
+## 0.3.0
+
+Test build. Not released.
+
+- New pictures for all 22 items, on the deck and in the inventory. No item borrows another's picture any more.
+
 ## 0.2.4
 
 Test build. Not released.
