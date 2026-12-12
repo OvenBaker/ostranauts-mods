@@ -113,8 +113,8 @@ Pictures of the existing food are listed in `ART-BRIEF.md`.
 
 Suggestions against `FOOD.md`, none applied yet:
 
-- **Name the proteins the way the game does.** "Ham", "smoked fish" and "chicken" should become cultured, aquaponic or plainly fake: the game is frank that the kebab is not chicken. Algae, single cell protein, mealworm flour and aquaponic prawn or fish are the honest fillings.
-- **"Vat Jerky"** points straight at the Perpetual Protein horror. Either lean into it in the description or rename it (cultured jerky, algae jerky).
+- **Name dishes the way the game does: plainly.** Its dishes are called beef, chicken, pork and prawn, with no "cultured" or "lab-grown" on the label, because everything is. Where the protein really comes from surfaces only as an aside in a description. `FOOD.md` follows that.
+- **"Vat" is a loaded word.** It points at the Perpetual Protein story, so keep it out of names.
 - **Packaging is biosolid.** Sleeves, films and tubs can be described as biosolid, "edible, not that you would". The clear lids are biosolid film.
 - **The Martian dishes should be Xinhua's.** The noodle tray and the bao are already Mars-orbital in the proposal; their descriptions can name Xinhua and the Hangzhou peppercorn.
 - **K-Leg's dishes should use Mai Suya's spice.** The suya wrap and the jollof can carry yaji and the roasted-seed pepper mix, and the chili vinegar the shipbreakers like.

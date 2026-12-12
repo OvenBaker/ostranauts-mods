@@ -112,9 +112,9 @@ matter for the pictures:
 - **Tea Eggs:** a clear vacuum pouch holding three brown egg shapes with darker marbling.
 - **Empanadas:** a card sleeve holding two golden half-moons with crimped edges, the ends of both showing.
 - **Bannock and Smoked Fish:** a thick flat round bread, split and filled, wrapped in waxed paper with a paper band.
-- **Biscuit and Country "Ham":** a round, tall, golden biscuit in waxed paper, a round sticker holding the fold.
+- **Biscuit and Country Ham:** a round, tall, golden biscuit in waxed paper, a round sticker holding the fold.
 - **Future Foods Protein Bar:** blue flow-wrap, sawtooth ends, a white band with a short blue and red mark. It should look like it comes from the same company as the Trenchers badge (`portTrencherNachoFiesta02.png`): plain, corporate, unloved.
-- **Cultured Jerky:** dark stand-up pouch, red header card with a hang hole, a film window showing dark red-brown strips.
+- **Peppered Jerky:** dark stand-up pouch, red header card with a hang hole, a film window showing dark red-brown strips.
 - **Nestégg Herb-and-Dairy Crisps:** a slim cream tube with a cap and a gold band. The one item that looks expensive.
 - **Provisions Box:** a plain corrugated carton, taped shut along the top seam and down both ends, one white label with a blue snowflake mark. Cheap and disposable: not a hard case, no latches, no handle.
 
