@@ -26,7 +26,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.4.3";
+        public const string Version = "0.4.4";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes;
@@ -56,7 +56,7 @@ namespace AbleSpacer
             RestBlock = Config.Bind("LongRest", "BlockMinutes", 30, new ConfigDescription("Length of a block in the long-rest plan: 30 or 15 minutes.", new AcceptableValueList<int>(15, 30)));
             Player = Config.Bind("Duties", "Player", true, "Your own character picks up standing duties too while auto-task is on and they have had nothing to do for a couple of minutes, whatever the roster says. They never slack. In a long rest, a character with no work hours on the roster is planned as working eight hours a day.");
             OutfitsOn = Config.Bind("Outfits", "Enabled", true, "Lockers and clothing can be claimed, and crew change by what is ahead: pressure suit on duty, suit off when off duty, and no changing while suit work is waiting. Suits go back to the locker they came from. Replaces the stock habit of stripping the suit off the moment the air is good.");
-            Shoes = Config.Bind("Outfits", "Shoes", true, "Barefoot aboard: shoes come off and are stowed under way, and go on when the ship is docked at a station.");
+            Shoes = Config.Bind("Outfits", "Shoes", true, "Shoes follow gravity: on and worn while the ship has weight underfoot (a surface station, or a long burn), off and stowed on the float. Never with a suit.");
             ReservesOn = Config.Bind("Reserves", "Enabled", true, "People have a physical and a mental reserve. Hard labour spends the body, fastest in an EVA suit; study and long watches spend the mind. Rest, meals and sleep restore the body; company, TV, a drink and free time restore the mind. Shown as status lines (Worn Out, Spent, Mentally Tired, Frazzled) and used to choose what idle crew do.");
             LabourHours = Config.Bind("Reserves", "LabourHours", 6f, new ConfigDescription("Hours of hard labour in an EVA suit that empty a fresh physical reserve. A pressure suit lasts half as long again, and shirtsleeves twice as long.", new AcceptableValueRange<float>(1f, 48f)));
             StudyHours = Config.Bind("Reserves", "StudyHours", 8f, new ConfigDescription("Hours of study that empty a fresh mental reserve.", new AcceptableValueRange<float>(1f, 48f)));
@@ -1682,13 +1682,29 @@ namespace AbleSpacer
 
         private static bool Suited(CondOwner co) { return co.HasCond("IsWearingEVASuit") || co.HasCond("IsWearingPressureSuit"); }
 
-        /// <summary>Shoes are for stations, and for clothes: a suit has its own boots. Docked and out of a suit, they go on; otherwise off.</summary>
+        private const double ShoeGrav = 0.05;                  // G: below this they are on the float
+        private static readonly Dictionary<string, double[]> Weight = new Dictionary<string, double[]>();   // ship -> { state, since }
+
+        /// <summary>
+        /// Whether the ship has settled weight underfoot. It has to hold for a minute to count, and be gone
+        /// for ten to stop counting, so a burn or a puff of RCS does not send everyone to the lockers.
+        /// </summary>
+        private static bool UnderGravity(Ship ship)
+        {
+            if (ship == null || ship.strRegID == null) return false;
+            bool now = ship.Gravity >= ShoeGrav;
+            double t = StarSystem.fEpoch;
+            double[] w;
+            if (!Weight.TryGetValue(ship.strRegID, out w) || t < w[2]) { w = new[] { now ? 1.0 : 0.0, now ? 1.0 : 0.0, t }; Weight[ship.strRegID] = w; }
+            if ((w[1] > 0.5) != now) { w[1] = now ? 1.0 : 0.0; w[2] = t; }             // w[1]: last reading, w[2]: since when
+            if ((w[0] > 0.5) != now && t - w[2] >= (now ? 60.0 : 600.0)) w[0] = now ? 1.0 : 0.0;
+            return w[0] > 0.5;
+        }
+
+        /// <summary>Shoes are for weight and for clothes: on the float nobody bothers, and a suit has its own boots.</summary>
         private static bool ShoesWanted(CondOwner co, bool suited)
         {
-            if (suited || co.ship == null) return false;
-            foreach (Ship other in co.ship.GetAllDockedShips())
-                if (other != null && other.IsStation(false)) return true;
-            return false;
+            return !suited && UnderGravity(co.ship);
         }
 
         private static void Feet(CondOwner co, bool suited)

@@ -2,14 +2,14 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
-## 0.4.3
+## 0.4.4
 
 Test build. Not released. Was called Busywork.
 
 - Claims. "Claim as Mine" on a bulkhead bin or rack makes it that person's locker; on clothing, a suit or a helmet makes it theirs. Claimed things show the owner's name. Other crew acting on their own leave claimed gear, and anything in a claimed locker, alone. "Release Claim" undoes it.
 - Outfits. On a work shift crew wear a pressure suit, helmet stowed; off duty the suit comes off. They walk to the locker to change, prefer their own claimed suit and then common stores, and a suit goes back to the locker it came from. Off duty they now and then change into another of their own tops.
 - Off duty, someone with no top or trousers on dresses from their own things, else from common stores. After sleeping in a long rest, people get up dressed for off duty, sometimes in a fresh top.
-- Barefoot aboard: shoes come off and are stowed under way, and go on when the ship is docked at a station. A pressure or EVA suit has its own boots, so shoes come off with a suit on. Setting: `Shoes`.
+- Shoes follow gravity. On the float nobody bothers: they come off and are stowed. With weight underfoot, at a surface station or on a long burn, they go on. A pressure or EVA suit has its own boots, so no shoes with a suit. Setting: `Shoes`.
 - Stowage is nested. Suits and helmets go on the locker's shelf; clothes and shoes go into a backpack or other bag kept in the locker when there is one, and are found there again. A bin has few slots, so a stow bag is how a full kit fits.
 - Nobody changes while a job is waiting somewhere without air, so there is no stripping off between two outside jobs. Suiting up for a job that needs it is still the stock game's. With no bin or rack aboard to stow a suit in, the stock behaviour is left as it was.
 - People have two reserves, body and mind. Hard labour spends the body: six hours in an EVA suit empties it, nine in a pressure suit, twelve in shirtsleeves. Study and long watches spend the mind: about eight hours of study. Being low on one does not stop the other.
