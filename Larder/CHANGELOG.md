@@ -2,6 +2,13 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
+## 0.2.1
+
+Test build. Not released.
+
+- Boxes are delivered to the ship's loading area: its trade zone, or a stockpile zone if it has none. With neither, an order is limited to what the fridges take.
+- An order only goes into a fridge that is chilling. A fridge without power is passed over and its share comes in boxes.
+
 ## 0.2.0
 
 Test build. Not released.

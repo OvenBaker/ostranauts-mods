@@ -20,7 +20,7 @@ namespace Larder
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.larder";
-        public const string Version = "0.2.0";
+        public const string Version = "0.2.1";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, NeedsPower;
@@ -41,10 +41,10 @@ namespace Larder
             NeedsPower = Config.Bind("Fridge", "NeedsPower", true, "A fridge only chills while it can draw power from the wall behind it. Off: every undamaged fridge chills.");
             FridgeWatts = Num("Fridge", "Watts", 120f, 0f, 5000f, "What a fridge draws while it chills.");
             MealPrice = Num("Kiosk", "MealPrice", 95f, 0f, 5000f, "What a station charges for one provisions meal.");
-            BoxPrice = Num("Kiosk", "BoxPrice", 6f, 0f, 500f, "What each provisions box costs when an order is bigger than the fridge.");
+            BoxPrice = Num("Kiosk", "BoxPrice", 6f, 0f, 500f, "What each provisions box costs. An order comes in boxes when it is bigger than the chilling fridges can take.");
             BoxHours = Num("Kiosk", "BoxHours", 8f, 0f, 200f, "Hours a provisions box holds its contents chilled after delivery.");
             SpareBoxes = Config.Bind("Kiosk", "SpareBoxes", 3,
-                new ConfigDescription("How many boxes beyond the fridge one order may fill.", new AcceptableValueRange<int>(0, 20)));
+                new ConfigDescription("How many boxes one order may fill, beyond what goes into the fridges. Boxes are set down in the ship's trade zone, or a stockpile zone if it has no trade zone.", new AcceptableValueRange<int>(0, 20)));
             ArtFolder = Config.Bind("Art", "Folder", "", "A folder of PNGs that replace the built-in pictures, named as the items are (ItmLdMealBurrito.png, ItmLdMealBurritoPort.png). Empty: the Larder folder beside the plugin. Read when the game starts.");
             new Harmony(Guid).PatchAll();
             Log.LogInfo("Larder " + Version + " loaded.");
@@ -471,6 +471,18 @@ namespace Larder
             return found;
         }
 
+        /// <summary>The fridges that are cold now: the only ones a delivery goes into.</summary>
+        internal static List<CondOwner> Chilling(Ship ship)
+        {
+            List<CondOwner> cold = new List<CondOwner>();
+            foreach (CondOwner f in Fridges(ship))
+            {
+                bool on;
+                if (!Plugin.NeedsPower.Value || (Cold.TryGetValue(f.strID, out on) && on)) cold.Add(f);
+            }
+            return cold;
+        }
+
         internal static void Sweep()
         {
             Stock.Ready();
@@ -636,13 +648,13 @@ namespace Larder
             return Math.Max(0, holder.objContainer.gridLayout.gridMaxSpace - used) * Stock.MealStack + spare;
         }
 
-        /// <summary>Meals in the fridges, room left in them, and the most one order may bring.</summary>
+        /// <summary>Meals in the chilling fridges, room left in them, and the most one order may bring.</summary>
         internal static void Measure(Ship ship, out int aboard, out int room, out int most)
         {
             aboard = 0; room = 0;
-            List<CondOwner> fridges = Keeping.Fridges(ship);
-            foreach (CondOwner f in fridges) { aboard += Units(f); room += Free(f); }
-            most = fridges.Count == 0 ? 0 : room + Plugin.SpareBoxes.Value * Stock.BoxSlots * Stock.MealStack;
+            foreach (CondOwner f in Keeping.Chilling(ship)) { aboard += Units(f); room += Free(f); }
+            Vector2 at;
+            most = room + (Spot(ship, 0, out at) ? Plugin.SpareBoxes.Value * Stock.BoxSlots * Stock.MealStack : 0);
         }
 
         internal static int Boxes(int bought, int room)
@@ -651,14 +663,39 @@ namespace Larder
             return over <= 0 ? 0 : (over + Stock.BoxSlots * Stock.MealStack - 1) / (Stock.BoxSlots * Stock.MealStack);
         }
 
-        /// <summary>Fridges first; what is left over comes in boxes set down by the first fridge.</summary>
+        /// <summary>
+        /// Where a box is set down: the ship's loading area, which is its trade zone, one tile per box.
+        /// Without a trade zone, a stockpile zone. Without either there is nowhere to leave freight.
+        /// </summary>
+        internal static bool Spot(Ship ship, int which, out Vector2 at)
+        {
+            at = Vector2.zero;
+            try
+            {
+                foreach (string kind in new[] { "IsZoneBarter", "IsZoneStockpile" })
+                {
+                    List<JsonZone> zones = ship.GetZones(kind, CrewSim.coPlayer, false);
+                    if (zones == null) continue;
+                    foreach (JsonZone zone in zones)
+                    {
+                        if (zone == null || zone.aTiles == null || zone.aTiles.Length == 0) continue;
+                        at = ship.GetWorldCoordsAtTileIndex1(zone.aTiles[which % zone.aTiles.Length]);
+                        return true;
+                    }
+                }
+            }
+            catch (Exception e) { Plugin.Once("Finding the loading area failed", e); }
+            return false;
+        }
+
+        /// <summary>Chilling fridges first. The rest comes in boxes set down in the loading area.</summary>
         internal static int Deliver(Ship ship, string station, int meals, out int boxed)
         {
             boxed = 0;
             Stock.Ready();
-            List<CondOwner> fridges = Keeping.Fridges(ship);
+            List<CondOwner> fridges = Keeping.Chilling(ship);
             List<string> menu = Stock.Menu(station);
-            if (fridges.Count == 0 || menu.Count == 0) return 0;
+            if (menu.Count == 0) return 0;
             int put = 0, fridge = 0;
             CondOwner box = null;
             int pick = UnityEngine.Random.Range(0, menu.Count);
@@ -679,10 +716,12 @@ namespace Larder
                     {
                         if (box == null)
                         {
+                            Vector2 at;
+                            if (!Spot(ship, boxed, out at)) { left.Destroy(); return put; }
                             box = DataHandler.GetCondOwner(Stock.Box);
                             if (box == null || box.objContainer == null) { left.Destroy(); return put; }
                             Keeping.Start(box);
-                            ship.DropCO(box, fridges[0].tf.position);
+                            ship.DropCO(box, at);
                             boxed++;
                         }
                         left = box.objContainer.AddCO(left);
@@ -865,9 +904,9 @@ namespace Larder
                 if (!paid) return;
                 int boxed;
                 int put = Order.Deliver(__state.Ship, __state.Station, __state.Meals, out boxed);
-                Plugin.Log.LogInfo("Delivered " + put + " of " + __state.Meals + " meals bought at " + __state.Station + " (" + Stock.Menu(__state.Station).Count + " dishes on its menu) for " + __state.Ship.strRegID + ", " + boxed + " box(es) beside the fridge.");
+                Plugin.Log.LogInfo("Delivered " + put + " of " + __state.Meals + " meals bought at " + __state.Station + " (" + Stock.Menu(__state.Station).Count + " dishes on its menu) for " + __state.Ship.strRegID + ", " + boxed + " box(es) in the loading area.");
                 if (__state.Payer != null)
-                    __state.Payer.LogMessage("Provisions aboard: " + put + " meals" + (boxed > 0 ? ", " + boxed + (boxed == 1 ? " box" : " boxes") + " by the fridge." : "."), "Neutral", __state.Payer.strID);
+                    __state.Payer.LogMessage("Provisions aboard: " + put + " meals" + (boxed > 0 ? ", " + boxed + (boxed == 1 ? " box" : " boxes") + " in the loading area." : "."), "Neutral", __state.Payer.strID);
                 if (Kiosk.Setup != null) Kiosk.Setup.Invoke(__instance, new object[] { __state.Ship });
             }
             catch (Exception e) { Plugin.Once("Delivering provisions failed", e); }
