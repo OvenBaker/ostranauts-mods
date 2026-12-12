@@ -20,12 +20,13 @@ namespace Larder
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.larder";
-        public const string Version = "0.1.3";
+        public const string Version = "0.2.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, NeedsPower;
         internal static ConfigEntry<float> RoomLife, ChilledLife, HotHours, BurnHours, FridgeWatts, MealPrice, BoxPrice, BoxHours;
         internal static ConfigEntry<int> SpareBoxes;
+        internal static ConfigEntry<string> ArtFolder;
         private static readonly HashSet<string> Reported = new HashSet<string>();
         private float next;
 
@@ -44,6 +45,7 @@ namespace Larder
             BoxHours = Num("Kiosk", "BoxHours", 8f, 0f, 200f, "Hours a provisions box holds its contents chilled after delivery.");
             SpareBoxes = Config.Bind("Kiosk", "SpareBoxes", 3,
                 new ConfigDescription("How many boxes beyond the fridge one order may fill.", new AcceptableValueRange<int>(0, 20)));
+            ArtFolder = Config.Bind("Art", "Folder", "", "A folder of PNGs that replace the built-in pictures, named as the items are (ItmLdMealBurrito.png, ItmLdMealBurritoPort.png). Empty: the Larder folder beside the plugin. Read when the game starts.");
             new Harmony(Guid).PatchAll();
             Log.LogInfo("Larder " + Version + " loaded.");
         }
@@ -75,22 +77,53 @@ namespace Larder
         internal const int MealStack = 2, BoxSlots = 4;
         private static bool made;
 
-        // name, the stock item whose picture it borrows for now, shown name, description
+        // code, the stock item whose layout and in-hand art it borrows, shown name, description,
+        // whose picture stands in until its own is drawn ("" = has its own), and the stations that pack it ("" = all)
         private static readonly string[][] Meals =
         {
-            new[] { "Burrito", "ItmFoodHot03", "Provisions: Burrito in a Sleeve", "Rice, beans and something that was recently a protein culture, rolled tight and sealed in a tear-down sleeve. Made this morning by somebody who cooks for a living. Eats one-handed at any acceleration, and nothing escapes." },
-            new[] { "NoodleBox", "ItmFoodHot05", "Provisions: Sauced Noodle Box", "Noodles in enough sauce to hold them together, in a tray under a clear lid with a fork clipped beneath. The lid peels back a third of the way and no further, which is the entire design." },
-            new[] { "PizzaFold", "ItmFoodHot01", "Provisions: Folded Pizza", "A pizza folded shut and crimped along the edge, so the topping is on the inside where it cannot leave. It travels in a half-round card sleeve with a window. Better warm, fine cold." },
-            new[] { "Bao", "ItmFoodHot06", "Provisions: Steamed Bao, Four to a Clamshell", "Four filled buns in a clamshell that holds each one in its own dimple. Soft, a little sweet, and gone in eight bites." },
-            new[] { "SuyaWrap", "ItmFoodHot03", "Provisions: Suya Wrap", "Grilled meat in yaji spice, rolled in flatbread with raw onion and sealed in a sleeve. The spice survives refrigeration. The onion makes itself known." },
-            new[] { "JollofBox", "ItmFoodHot04", "Provisions: Jollof Box", "Rice cooked down in tomato and pepper until it sticks to itself, in a card tub under a clear lid. The best part is the layer from the bottom of the pot, and the cook knows it." },
-            new[] { "MeatPie", "ItmFoodHot02", "Provisions: Hand Pie", "A sealed pastry case around minced filling and gravy thick enough to stay put, in a paper bag folded over and stuck down. Engineered so the first bite does not empty it." },
+            new[] { "Burrito", "ItmFoodHot03", "Provisions: Burrito in a Sleeve", "Rice, beans and seared beef, rolled tight and sealed in a tear-down sleeve. Made this morning by somebody who cooks for a living. Eats one-handed at any acceleration, and nothing escapes.", "", "" },
+            new[] { "MeatPie", "ItmFoodHot02", "Provisions: Hand Pie", "A sealed pastry case around minced beef and gravy thick enough to stay put, in a paper bag folded over and stuck down. Engineered so the first bite does not empty it.", "", "" },
+            new[] { "Adobo", "ItmFoodHot04", "Provisions: Adobo Rice Box", "Pork braised dark in soy and vinegar, pressed over rice in a square box. The kitchens that came out with the first Filipino crews never left, and there is one at every port. This is what they send you away with.", "NoodleBox", "" },
+            new[] { "SuyaWrap", "ItmFoodHot03", "Provisions: Suya Wrap", "Chicken in a peanut and yaji rub, rolled in flatbread with raw onion and sealed in printed paper. As much chicken as the kebab is. The spice survives refrigeration. The onion makes itself known.", "", "OKLG" },
+            new[] { "JollofBox", "ItmFoodHot04", "Provisions: Jollof Tub", "Rice cooked down in tomato and roasted pepper until it sticks to itself, with a sachet of the breakers' chili vinegar under the lid. The best part is the layer from the bottom of the pot, and the cook knows it.", "", "OKLG" },
+            new[] { "NoodleBox", "ItmFoodHot05", "Provisions: M\u00e1l\u00e0 Noodle Tray", "Noodles in a pink peppercorn sauce that numbs the lips first and burns second, in a tray under a clear lid with a fork clipped beneath. Xinhua cooking, Hangzhou spice. The lid peels back a third of the way and no further, which is the entire design.", "", "MHNG,MSUZ" },
+            new[] { "Bao", "ItmFoodHot06", "Provisions: Steamed Bao, Four to a Clamshell", "Four buns of barbecue pork in a clamshell that holds each one in its own dimple. Soft, a little sweet, and gone in eight bites.", "", "MHNG,MSUZ" },
+            new[] { "Chili", "ItmFoodHot04", "Provisions: Red Bean Chili Tub", "Red beans and ground beef in a chile sauce thick enough to stand a spoon in. Tharsis cooks it for people who work outside, and it shows.", "JollofBox", "MTRS,MLAB,MTAM" },
+            new[] { "Croque", "ItmFoodHot02", "Provisions: Pressed Croque", "Ham, cheese and mustard between two slices, pressed flat on a hot plate until the edges seal. Voltaire will tell you it is a simple thing done properly. It travels in a waxed sleeve and is better for an hour's rest.", "MeatPie", "MVOL" },
+            new[] { "Feijoada", "ItmFoodHot04", "Provisions: Feijoada Tub", "Black beans stewed slow with smoked sausage, a strip of rice down one side to keep the peace. Heavier than it looks. Plan the next hour accordingly.", "JollofBox", "VENC,VCBR,VORB" },
+            new[] { "PizzaFold", "ItmFoodHot01", "Provisions: Herb Flatbread, Folded", "A thin flatbread folded over soft cheese, fresh herbs and a few edible flowers, in a card sleeve with a window. Newcal is the one place with restaurants, and it wants you to know.", "", "VNCA" },
+            new[] { "Tamale", "ItmFoodHot03", "Provisions: Green Chile Tamale", "Corn masa round green chile and shredded pork, steamed in its husk and tied at both ends. The husk is the packaging and always was. Port Mojave has not improved on it and has stopped trying.", "SuyaWrap", "BCER" },
+            new[] { "Zongzi", "ItmFoodHot03", "Provisions: Zongzi", "A pyramid of sticky rice round a savoury centre of bean and mushroom, wrapped in leaf and tied with string. Dense enough to ignore free fall entirely.", "Burrito", "BCRS" },
+            new[] { "Mooncake", "ItmFoodHot06", "Provisions: Mooncakes, Two to a Box", "Two pressed cakes with a sweet bean paste centre, each moulded with a rabbit nobody on Luna will explain. They keep better than anything else in the pack.", "Bao", "EJDR" },
+            new[] { "TeaEggs", "ItmFoodHot06", "Provisions: Tea Eggs, Three to a Pouch", "Three eggs steeped in Tripura black tea until the shells crack and the whites marble brown. Nobody has asked what lays them. Salty, smoky, and oddly calming.", "Bao", "HQCH" },
+            new[] { "Empanada", "ItmFoodHot01", "Provisions: Empanadas, Two to a Sleeve", "Two crimped half-moons filled with prawn, pepper and onion. Europa farms more water than anywhere, and this is where it goes. The crimp is the handle.", "PizzaFold", "JPTN,JATL" },
+            new[] { "Bannock", "ItmFoodHot02", "Provisions: Bannock and Smoked Fish", "A thick round of fried bread, split and filled with smoked fish, wrapped in waxed paper. Fort Simpson food: plain, filling, and no apology offered.", "MeatPie", "JFTS" },
+            new[] { "Biscuit", "ItmFoodHot02", "Provisions: Biscuit and Country Ham", "A tall soft biscuit round one slice of ham cured hard with salt. Virginia makes them by the tray before first shift. Drink something with it.", "MeatPie", "SVIR" },
         };
         private static readonly string[][] Snacks =
         {
-            new[] { "Bar", "ItmTrencherAcceptableAlgae", "Snack: Protein Bar", "Compressed protein with a flavour printed on the wrapper. Takes the edge off for an hour or two. Keeps for ever, which tells you something." },
-            new[] { "Jerky", "ItmTrencherMysteryMeatInSurpriseSauce", "Snack: Vat Jerky", "Strips of cultured meat, dried hard and salted. Something to chew on a short hop. Not a meal." },
+            new[] { "Bar", "ItmTrencherAcceptableAlgae", "Snack: Future Foods Protein Bar", "Compressed protein from the makers of Trenchers, with a flavour printed on the wrapper. Takes the edge off for an hour or two. Keeps for ever, which tells you something.", "", "18" },
+            new[] { "Jerky", "ItmTrencherMysteryMeatInSurpriseSauce", "Snack: Peppered Jerky", "Strips of beef, dried hard, salted and rolled in cracked pepper. Something to chew on a short hop. Not a meal.", "", "22" },
+            new[] { "Crisps", "ItmTrencherSweetPotatoCakeGardenSalad", "Snack: Nest\u00e9gg Herb-and-Dairy Crisps", "Thin baked crisps dusted with the famous flakes, in a tube that closes again. Costs twice what the bar does and knows it.", "Bar", "38" },
         };
+        internal static readonly Dictionary<string, string> StandIn = new Dictionary<string, string>();
+        private static readonly Dictionary<string, string[]> Packs = new Dictionary<string, string[]>();     // meal -> station codes, empty = everywhere
+
+        /// <summary>The meals a station's galley packs: the common ones and its own.</summary>
+        internal static List<string> Menu(string station)
+        {
+            string code = station ?? "";
+            int cut = code.IndexOf('_');
+            if (cut > 0) code = code.Substring(0, cut);
+            List<string> menu = new List<string>();
+            foreach (string meal in MealNames)
+            {
+                string[] where;
+                if (!Packs.TryGetValue(meal, out where) || where.Length == 0 || Array.IndexOf(where, code) >= 0) menu.Add(meal);
+            }
+            return menu;
+        }
+
         private const string MealNote = "\n\nProvisions: fresh food, sealed to eat under thrust or on the float. Keeps about a day in the warm and several in a fridge. Do not let it freeze.";
         private const string SnackNote = "\n\nA snack: about half a meal.";
 
@@ -123,6 +156,8 @@ namespace Larder
             try
             {
                 MealNames.Clear();
+                Packs.Clear();
+                StandIn.Clear();
                 foreach (string[] m in Meals)
                 {
                     JsonCondOwner like;
@@ -137,6 +172,8 @@ namespace Larder
                     Pictured(mine, like.strItemDef);
                     DataHandler.dictCOs[mine.strName] = mine;
                     MealNames.Add(mine.strName);
+                    Packs[mine.strName] = m[5].Length == 0 ? new string[0] : m[5].Split(',');
+                    if (m[4].Length > 0) StandIn[mine.strName] = MealStem + m[4];
                 }
                 foreach (string[] s in Snacks)
                 {
@@ -148,9 +185,10 @@ namespace Larder
                     mine.strNameShort = "Snack";
                     mine.strDesc = s[3] + SnackNote;
                     mine.nStackLimit = 6;
-                    mine.aStartingConds = Conds(like.aStartingConds, new[] { "StatBasePrice", "StatMass" }, "StatBasePrice=1.0x18", "StatMass=1.0x0.06");
+                    mine.aStartingConds = Conds(like.aStartingConds, new[] { "StatBasePrice", "StatMass" }, "StatBasePrice=1.0x" + s[5], "StatMass=1.0x0.06");
                     Pictured(mine, like.strItemDef);
                     DataHandler.dictCOs[mine.strName] = mine;
+                    if (s[4].Length > 0) StandIn[mine.strName] = SnackStem + s[4];
                 }
 
                 // The box: food only, four slots, two-handed, and it goes inside nothing but a rack.
@@ -236,17 +274,46 @@ namespace Larder
             if (asked == null || DataHandler.dictImages == null || !asked.StartsWith("ItmLd", StringComparison.Ordinal)) return;
             Texture2D had;
             if (DataHandler.dictImages.TryGetValue(asked, out had) && had != null) return;
-            using (Stream s = typeof(Stock).Assembly.GetManifestResourceStream(asked))
+            byte[] data = Art(asked);
+            if (data == null) return;
+            Texture2D tex = new Texture2D(2, 2, TextureFormat.ARGB32, false);
+            tex.LoadImage(data);
+            tex.filterMode = FilterMode.Point;
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.name = asked;
+            DataHandler.dictImages[asked] = tex;
+        }
+
+        /// <summary>
+        /// A picture's bytes. A PNG of that name in the art folder wins, so new art can be tried by
+        /// dropping it in and restarting. Then the one built in. Then, for an item with no picture of
+        /// its own yet, the built-in picture of the item standing in for it.
+        /// </summary>
+        private static byte[] Art(string asked)
+        {
+            try
             {
-                if (s == null) return;
+                string folder = Plugin.ArtFolder.Value;
+                if (string.IsNullOrEmpty(folder)) folder = Path.Combine(BepInEx.Paths.PluginPath, "Larder");
+                string file = Path.Combine(folder, asked);
+                if (File.Exists(file)) return File.ReadAllBytes(file);
+            }
+            catch (Exception e) { Plugin.Once("Reading a picture from the art folder failed", e); }
+            byte[] own = BuiltIn(asked);
+            if (own != null) return own;
+            bool port = asked.EndsWith("Port.png", StringComparison.Ordinal);
+            string item = asked.Substring(0, asked.Length - (port ? 8 : 4)), other;
+            return StandIn.TryGetValue(item, out other) ? BuiltIn(other + (port ? "Port.png" : ".png")) : null;
+        }
+
+        private static byte[] BuiltIn(string name)
+        {
+            using (Stream s = typeof(Stock).Assembly.GetManifestResourceStream(name))
+            {
+                if (s == null) return null;
                 byte[] data = new byte[s.Length];
                 s.Read(data, 0, data.Length);
-                Texture2D tex = new Texture2D(2, 2, TextureFormat.ARGB32, false);
-                tex.LoadImage(data);
-                tex.filterMode = FilterMode.Point;
-                tex.wrapMode = TextureWrapMode.Clamp;
-                tex.name = asked;
-                DataHandler.dictImages[asked] = tex;
+                return data;
             }
         }
 
@@ -585,18 +652,19 @@ namespace Larder
         }
 
         /// <summary>Fridges first; what is left over comes in boxes set down by the first fridge.</summary>
-        internal static int Deliver(Ship ship, int meals, out int boxed)
+        internal static int Deliver(Ship ship, string station, int meals, out int boxed)
         {
             boxed = 0;
             Stock.Ready();
             List<CondOwner> fridges = Keeping.Fridges(ship);
-            if (fridges.Count == 0 || Stock.MealNames.Count == 0) return 0;
+            List<string> menu = Stock.Menu(station);
+            if (fridges.Count == 0 || menu.Count == 0) return 0;
             int put = 0, fridge = 0;
             CondOwner box = null;
-            int pick = UnityEngine.Random.Range(0, Stock.MealNames.Count);
+            int pick = UnityEngine.Random.Range(0, menu.Count);
             for (int guard = 0; guard < 2000 && put < meals; guard++)
             {
-                CondOwner meal = DataHandler.GetCondOwner(Stock.MealNames[(pick + put) % Stock.MealNames.Count]);
+                CondOwner meal = DataHandler.GetCondOwner(menu[(pick + put) % menu.Count]);
                 if (meal == null) break;
                 Keeping.Start(meal);
                 CondOwner left = meal;
@@ -762,7 +830,7 @@ namespace Larder
     [HarmonyPatch(typeof(GUIStationRefuel), "OnSubmit")]
     internal static class KioskPaid
     {
-        internal struct Bill { public Ship Ship; public int Meals; public float Cost; public double Funds; public CondOwner Payer; }
+        internal struct Bill { public Ship Ship; public int Meals; public float Cost; public double Funds; public CondOwner Payer; public string Station; }
 
         private static void Prefix(GUIStationRefuel __instance, out Bill __state)
         {
@@ -780,7 +848,7 @@ namespace Larder
                 float owed = (float)Kiosk.Total.Invoke(__instance, new object[] { port, payer.strID, ship.strRegID });
                 if (owed > funds) return;       // the kiosk will refuse the whole order; leave the line showing
                 float cost = Kiosk.Cost(__instance, row);
-                __state = new Bill { Ship = ship, Meals = Kiosk.Bought(row), Cost = cost, Payer = payer, Funds = funds };
+                __state = new Bill { Ship = ship, Meals = Kiosk.Bought(row), Cost = cost, Payer = payer, Funds = funds, Station = __instance.COSelf.ship.strRegID };
                 Ledger.AddLI(new LedgerLI(port, payer.strID, cost, "Provisions", ship.strRegID));
                 row.fTotal = 0f;
                 row.fPurchased = 0f;
@@ -796,8 +864,8 @@ namespace Larder
                 bool paid = __state.Cost < 0.005f || (__state.Payer != null && __state.Payer.GetCondAmount("StatUSD") < __state.Funds - 0.001);
                 if (!paid) return;
                 int boxed;
-                int put = Order.Deliver(__state.Ship, __state.Meals, out boxed);
-                Plugin.Log.LogInfo("Delivered " + put + " of " + __state.Meals + " meals bought for " + __state.Ship.strRegID + ", " + boxed + " box(es) beside the fridge.");
+                int put = Order.Deliver(__state.Ship, __state.Station, __state.Meals, out boxed);
+                Plugin.Log.LogInfo("Delivered " + put + " of " + __state.Meals + " meals bought at " + __state.Station + " (" + Stock.Menu(__state.Station).Count + " dishes on its menu) for " + __state.Ship.strRegID + ", " + boxed + " box(es) beside the fridge.");
                 if (__state.Payer != null)
                     __state.Payer.LogMessage("Provisions aboard: " + put + " meals" + (boxed > 0 ? ", " + boxed + (boxed == 1 ? " box" : " boxes") + " by the fridge." : "."), "Neutral", __state.Payer.strID);
                 if (Kiosk.Setup != null) Kiosk.Setup.Invoke(__instance, new object[] { __state.Ship });

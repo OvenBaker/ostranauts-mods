@@ -2,6 +2,16 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
+## 0.2.0
+
+Test build. Not released.
+
+- The menu is now 18 meals. Three are sold everywhere: Burrito in a Sleeve, Hand Pie, Adobo Rice Box. The other fifteen are regional: each station's kiosk packs the common three plus its own one or two.
+- Three snacks at supply kiosks: Future Foods Protein Bar, Peppered Jerky, Nestégg Herb-and-Dairy Crisps.
+- Renamed: Sauced Noodle Box is Málà Noodle Tray, Folded Pizza is Herb Flatbread, Folded (Newcal's), Jollof Box is Jollof Tub, Vat Jerky is Peppered Jerky.
+- New art can be tried without a new build: a PNG named for an item, in the art folder, replaces the built-in picture at the next start. Setting: `Folder` under Art.
+- The eleven new items borrow the picture of a similar one until their own is drawn.
+
 ## 0.1.3
 
 Test build. Not released.
