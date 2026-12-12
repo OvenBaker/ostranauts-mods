@@ -48,7 +48,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.11.9";
+        public const string Version = "0.11.10";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -116,7 +116,7 @@ namespace AdAspera
             // 0.11.8 test builds used steel's 490; the tanks are composite now.
             if (Mathf.Approximately(ShellHeat.Value, 490f)) ShellHeat.Value = 950f;
             TankWeights = Flag("Thermal", "TankWeights", true,
-                "Gas bottles and canisters weigh what a composite vessel of their size and rating would: the 3 L oxygen bottle 2 kg (the game says 11), the 787 L canisters 330 kg (70 to 115), the 40 m3 nitrogen tank 16.7 t (1.5 t). Off = the game's weights. Takes effect on the next start.");
+                "Gas bottles and canisters weigh what a composite vessel of their size and rating would: the 3 L oxygen bottle 2 kg (the game says 11), the 787 L canisters 230 kg (70 to 115), the 40 m3 nitrogen tank 6.7 t (1.5 t). Off = the game's weights. Takes effect on the next start.");
             ShellCoupling = Num("Thermal", "ShellCoupling", 100f, 1f, 1000f,
                 "Heat transfer between the gas inside a vessel and its shell, in watts per square metre per kelvin. Higher = the gas follows the shell faster after a fill or drain.");
             Emissivity = Num("Thermal", "Emissivity", 0.8f, 0f, 1f,
@@ -757,8 +757,8 @@ namespace AdAspera
     /// <summary>
     /// Realistic empty weights for gas vessels. A vessel's wall has to grow with pressure times volume,
     /// so the game's weights (an 11 kg three-litre bottle beside a 70 kg canister holding 260 times as
-    /// much gas at twice the pressure) are replaced with what a carbon-composite vessel of that size
-    /// and rating weighs, fittings included. Definitions are changed once the game data is read;
+    /// much gas at twice the pressure) are replaced with composite weights: today's composite for the
+    /// bottle, a midrange figure for the canisters, and better future fibre for the 40 m3 tank. Definitions are changed once the game data is read;
     /// vessels already in a save are corrected when the mod first sees them.
     /// </summary>
     internal static class TankWeights
@@ -768,10 +768,10 @@ namespace AdAspera
         static TankWeights()
         {
             foreach (string n in new[] { "ItmCanisterO2Small", "ItmCanisterO2SmallDmg" }) Weights[n] = 2.0;
-            foreach (string n in new[] { "ItmCanister01", "ItmCanister01Loose" }) Weights[n] = 330.0;
+            foreach (string n in new[] { "ItmCanister01", "ItmCanister01Loose" }) Weights[n] = 230.0;
             foreach (string g in new[] { "O2", "N2", "CO2" })
-                foreach (string v in new[] { "", "Dmg", "DmgLoose", "Loose" }) Weights["ItmRTA" + g + v] = 330.0;
-            foreach (string n in new[] { "ItmCanisterN2Big", "ItmCanisterN2BigLoose" }) Weights[n] = 16700.0;
+                foreach (string v in new[] { "", "Dmg", "DmgLoose", "Loose" }) Weights["ItmRTA" + g + v] = 230.0;
+            foreach (string n in new[] { "ItmCanisterN2Big", "ItmCanisterN2BigLoose" }) Weights[n] = 6700.0;
         }
 
         internal static void Definitions()

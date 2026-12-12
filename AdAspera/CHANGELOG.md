@@ -4,9 +4,9 @@ What changed for players in each version, newest first. For game version 1.1.0.4
 
 A note on settings: when a version changes a standard value, a config file you already have keeps your old value. Press "std" beside the setting in the tuning window (F8) to pick up the new one.
 
-## 0.11.9
+## 0.11.10
 
-- Gas bottles and canisters weigh what a carbon-composite vessel of their size and rating would. The 3 L oxygen bottle is 2 kg (the game says 11), the 787 L gas canisters are 330 kg (70 to 115), and the 40 m³ nitrogen tank is 16.7 t (1.5 t). Vessels already in a save are corrected when the mod first sees them. Setting: `TankWeights` under Thermal.
+- Gas bottles, canisters and the big nitrogen tank weigh what a composite vessel of their size and rating would. The 3 L oxygen bottle is 2 kg (the game says 11), the 787 L gas canisters are 230 kg (70 to 115), and the 40 m³ nitrogen tank is 6.7 t (1.5 t). Vessels already in a save are corrected when the mod first sees them. Setting: `TankWeights` under Thermal.
 - Pressure vessels have a shell that holds heat in proportion to its weight. It soaks up the heat of a fill and the chill of a drain, then passes it to the room. Filled slowly from empty, the oxygen bottle ends about 25 °C warm. A fast fill spikes the gas, which then cools into the shell over a minute or so: top it up once it settles. The heat view shows the shell's temperature. Settings: `ShellHeat`, `ShellCoupling` under Thermal (`ShellHeat` 0 = gas only, no shell).
 - Filling a tank from another tank or a pump no longer overheats it. The compression heating now follows the temperature of the gas coming in, where before it fed on the tank's own rising temperature. An empty tank filled from room-temperature gas now tops out near 137 °C, where it used to reach over 210 °C.
 - The sun indicator in the PDA's heat view sits at the bottom right of the screen, where it used to sit top centre. If you had moved it yourself, it stays where you put it. Settings: `SunIconX`, `SunIconY` under Display.
