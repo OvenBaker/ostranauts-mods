@@ -5,7 +5,7 @@ game's own food and nobody can tell which are new.
 
 ## What to deliver
 
-For every item code in `FOOD.md` (built and proposed), two files, named exactly:
+For every item code in `FOOD.md`, two files, named exactly:
 
 | File | What | Size |
 |---|---|---|
@@ -96,24 +96,26 @@ not for how to paint it.
 
 ## Items
 
-Names, item codes and packaging for every item are in `FOOD.md`. Points that matter for the pictures:
+Names, item codes, fillings and packaging for every item are in `FOOD.md` (22 items). Points that
+matter for the pictures:
 
-- **Burrito in a Sleeve, Fish Taco Roll, Suya Wrap:** three rolled wraps that must read as different at a glance. Burrito: cream paper with a green print over the top half, crinkled foil over the bottom half. Suya wrap: paper end to end with an orange print. Taco roll: pale blue print. All lie on a diagonal, both ends twisted shut.
-- **Tubs under clear lids (Noodle Tray, Jollof Tub, Red Bean Chili Tub, Feijoada Tub):** same kind of container, told apart by wall colour and contents. Noodles: white tray, red band, yellow noodles with green and red flecks. Jollof: kraft tan tub, orange-red rice. Chili: dark red-brown tub, deep red chili with beans. Feijoada: black tub, black beans with a strip of white rice.
-- **Steamed Bao:** white clamshell, clear lid, four round white buns with pleats twisted to a point, two by two.
-- **Folded Pizza:** a half-round cream card sleeve with a red printed edge and a window showing golden crust.
-- **Detroit Square:** a square card box with a window showing a thick square slice, dark crisp cheese edge, red sauce in stripes on top.
+- **Rolled wraps (Burrito in a Sleeve, Suya Wrap):** must read as different at a glance. Burrito: cream sleeve with a green print over the top half, crinkled foil over the bottom half. Suya wrap: printed paper end to end, orange print. Both lie on a diagonal with both ends twisted shut.
+- **Tubs under film lids (Málà Noodle Tray, Jollof Tub, Red Bean Chili Tub, Feijoada Tub):** the same kind of container, told apart by wall colour and contents. Noodles: white tray, red band, pale noodles in a red-brown sauce with pink flecks. Jollof: kraft tan tub, orange-red rice, a small sachet tucked at one corner. Chili: dark red-brown tub, deep red chili with whole beans. Feijoada: black tub, black beans with a strip of white rice down one side.
+- **Adobo Rice Box:** a small square card box with a film lid: white rice with dark glossy brown pieces on top.
+- **Steamed Bao:** white clamshell, film lid, four round white buns with pleats twisted to a point, two by two.
+- **Herb Flatbread, Folded:** a half-round cream card sleeve, a little smarter than the rest, with a window showing a pale flatbread flecked with green herbs and two or three small flower petals.
 - **Hand Pie:** cream paper bag, top folded over and held by a red sticker, an oval window showing a golden crimped pie with three slits.
-- **Pressed Croque:** a flat toasted sandwich with grill lines, in a waxed paper sleeve open at neither end.
+- **Pressed Croque:** a flat toasted sandwich with grill lines, in a waxed sleeve closed at both ends.
 - **Green Chile Tamale:** pale corn husk parcel tied at both ends with husk strips, a narrow paper band round the middle.
 - **Zongzi:** a pyramid wrapped in dark green leaf, tied round with pale string.
 - **Mooncakes:** small square box, red and gold, window showing two round pressed cakes with a moulded top.
-- **Tea Eggs:** a clear vacuum pouch holding three brown eggs with darker marbling.
-- **Empanadas:** a card sleeve holding two golden half-moons with crimped edges, ends of both showing.
+- **Tea Eggs:** a clear vacuum pouch holding three brown egg shapes with darker marbling.
+- **Empanadas:** a card sleeve holding two golden half-moons with crimped edges, the ends of both showing.
 - **Bannock and Smoked Fish:** a thick flat round bread, split and filled, wrapped in waxed paper with a paper band.
-- **Ham Biscuit:** a round, tall, golden biscuit in waxed paper, a round sticker holding the fold.
-- **Protein Bar:** blue flow-wrap, sawtooth ends, a white band with a short blue and red mark. No readable text.
-- **Vat Jerky:** dark stand-up pouch, red header card with a hang hole, a clear window showing dark red-brown strips.
+- **Biscuit and Country "Ham":** a round, tall, golden biscuit in waxed paper, a round sticker holding the fold.
+- **Future Foods Protein Bar:** blue flow-wrap, sawtooth ends, a white band with a short blue and red mark. It should look like it comes from the same company as the Trenchers badge (`portTrencherNachoFiesta02.png`): plain, corporate, unloved.
+- **Cultured Jerky:** dark stand-up pouch, red header card with a hang hole, a film window showing dark red-brown strips.
+- **Nestégg Herb-and-Dairy Crisps:** a slim cream tube with a cap and a gold band. The one item that looks expensive.
 - **Provisions Box:** a plain corrugated carton, taped shut along the top seam and down both ends, one white label with a blue snowflake mark. Cheap and disposable: not a hard case, no latches, no handle.
 
 No readable lettering anywhere. Print on packaging is bars, bands and simple marks.
