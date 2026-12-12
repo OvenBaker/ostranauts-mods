@@ -23,11 +23,11 @@ namespace NightSchool
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.nightschool";
-        public const string Version = "0.1.2";
+        public const string Version = "0.1.3";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled;
-        internal static ConfigEntry<float> LessonPrice, TerminalWear, KioskChance, DerelictChance;
+        internal static ConfigEntry<float> LessonPrice, HackingPrice, CombatPrice, TerminalWear, KioskChance, DerelictChance;
         private static readonly HashSet<string> Reported = new HashSet<string>();
         private float next;
 
@@ -37,6 +37,8 @@ namespace NightSchool
             Enabled = Config.Bind("General", "Enabled", true, "Terminals teach, lesson files unlock subjects, and study sessions keep to their subject. Off: terminals keep whatever subjects they last had and nothing is updated.");
             LessonPrice = Num("Lessons", "Price", 9000f, 0f, 100000f, "What a lesson card is worth while it holds a lesson: about a month of a crew member's wages. A blank card is worth what any R014 card is. Takes effect when the game starts.");
             if (Mathf.Approximately(LessonPrice.Value, 1500f)) LessonPrice.Value = 9000f;      // 0.1.0 test build
+            HackingPrice = Num("Lessons", "HackingPrice", 25000f, 0f, 1000000f, "What a Hacking lesson card is worth. More than the PDA and robot cracker files together (10,000 and 12,000), since the skill does what they do.");
+            CombatPrice = Num("Lessons", "CombatPrice", 15000f, 0f, 1000000f, "What a Combat Engineering lesson card is worth: military training, never sold openly.");
             KioskChance = Num("Lessons", "KioskChance", 0.3f, 0f, 1f, "Chance that a station supply kiosk stocks a given civilian lesson. Takes effect when the game starts.");
             DerelictChance = Num("Lessons", "DerelictChance", 0.2f, 0f, 1f, "Chance that a terminal on a derelict or another crew's ship still holds a lesson file when you first come across it. This is where Combat Engineering and Hacking lessons turn up.");
             TerminalWear = Num("Study", "TerminalWear", 0.25f, 0f, 5f, "Extra loneliness and loss of meaning from each block of terminal coursework, on top of the stock study costs. Higher = shorter sittings at a terminal. 0 = as tiring as a textbook.");
@@ -103,6 +105,14 @@ namespace NightSchool
                 About = "An underground course in getting into systems that would rather you did not: locks, PDAs, robots and the habits of the people who secure them." },
         };
 
+        /// <summary>What a card holding this subject's lesson is worth.</summary>
+        internal static double Price(Subject s)
+        {
+            if (s.Key == "Hacking") return Plugin.HackingPrice.Value;
+            if (s.Key == "EngCombat") return Plugin.CombatPrice.Value;
+            return Plugin.LessonPrice.Value;
+        }
+
         internal static Subject ByKey(string key)
         {
             foreach (Subject s in All) if (s.Key == key) return s;
@@ -146,7 +156,6 @@ namespace NightSchool
                 || DataHandler.dictCOOverlays == null || DataHandler.dictLoot == null) return;
             try
             {
-                int price = Mathf.RoundToInt(Plugin.LessonPrice.Value);
 
                 // Lesson files: data files like the game's own, each with something to read when run.
                 JsonInteraction readMe;
@@ -186,7 +195,7 @@ namespace NightSchool
                         mine.strNameShort = "Lesson Card";
                         mine.strDesc = "A Renbao R014 data card holding a course in " + s.Name
                             + ". Move the lesson file onto a terminal you own with your PDA's Storage screen, and the terminal can teach it.";
-                        mine.aStartingConds = With(Without(card.aStartingConds, "StatBasePrice"), "StatBasePrice=1.0x" + price);
+                        mine.aStartingConds = With(Without(card.aStartingConds, "StatBasePrice"), "StatBasePrice=1.0x" + Mathf.RoundToInt((float)Price(s)));
                         DataHandler.dictCOs[mine.strName] = mine;
                     }
                 }
@@ -393,7 +402,7 @@ namespace NightSchool
                 foreach (string c in plain.aStartingConds)
                     if (c != null && c.StartsWith("StatBasePrice=", StringComparison.Ordinal))
                         double.TryParse(c.Substring(c.LastIndexOf('x') + 1), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out blank);
-            double value = on != null ? Plugin.LessonPrice.Value : blank;
+            double value = on != null ? Syllabus.Price(on) : blank;
             if (Math.Abs(card.GetCondAmount("StatBasePrice") - value) > 0.5) card.SetCondAmount("StatBasePrice", value);
         }
 
