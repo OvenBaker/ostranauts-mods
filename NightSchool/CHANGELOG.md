@@ -2,14 +2,14 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
-## 0.1.3
+## 0.1.4
 
 Test build. Not released.
 
 - Terminals teach. Choose "Study ..." on a terminal for any subject it offers; NPCs pick a subject they don't know yet.
 - Station terminals teach the civilian syllabus: Business Administration, Construction, Civil, Electrical, Mechanical, Robotics, Software and Spaceship Engineering, and Excavation. Not Combat Engineering or Hacking.
 - A terminal you install comes with one demo module, Business Administration. Everything else is a lesson file.
-- Lesson cards (worth 9,000 while loaded, about a month of a crew member's wages; Renbao R014 data cards with a lesson file on them) are sold at station supply kiosks for the civilian subjects. Combat Engineering (worth 15,000) and Hacking (worth 25,000, more than the PDA and robot crackers together) turn up only on terminals found on derelicts and other crews' ships.
+- Lesson cards (worth 9,000 while loaded, about a month of a crew member's wages; Renbao R014 data cards with a lesson file on them) are sold at station supply kiosks for the civilian subjects. Combat Engineering (worth 15,000) and Hacking (worth 80,000, far more than the PDA and robot crackers) turn up only on terminals found on derelicts and other crews' ships.
 - Move a lesson file onto your terminal with your PDA's Storage screen, where the terminal now appears as a storage device. Files move, they don't copy: the card is blank afterwards, and moving the file back off takes the subject with it.
 - A study session keeps to the subject it started with. In the stock game a session drifts back to Business Administration after the first block whenever the material offers more than one subject.
 - Terminal coursework progresses as fast as a textbook but is lonelier and less rewarding, so sittings are shorter. Setting: `TerminalWear` under Study.

@@ -23,7 +23,7 @@ namespace NightSchool
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.nightschool";
-        public const string Version = "0.1.3";
+        public const string Version = "0.1.4";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled;
@@ -37,7 +37,8 @@ namespace NightSchool
             Enabled = Config.Bind("General", "Enabled", true, "Terminals teach, lesson files unlock subjects, and study sessions keep to their subject. Off: terminals keep whatever subjects they last had and nothing is updated.");
             LessonPrice = Num("Lessons", "Price", 9000f, 0f, 100000f, "What a lesson card is worth while it holds a lesson: about a month of a crew member's wages. A blank card is worth what any R014 card is. Takes effect when the game starts.");
             if (Mathf.Approximately(LessonPrice.Value, 1500f)) LessonPrice.Value = 9000f;      // 0.1.0 test build
-            HackingPrice = Num("Lessons", "HackingPrice", 25000f, 0f, 1000000f, "What a Hacking lesson card is worth. More than the PDA and robot cracker files together (10,000 and 12,000), since the skill does what they do.");
+            HackingPrice = Num("Lessons", "HackingPrice", 80000f, 0f, 1000000f, "What a Hacking lesson card is worth. Far more than the PDA and robot cracker files (10,000 and 12,000), since the skill does what they do, for good.");
+            if (Mathf.Approximately(HackingPrice.Value, 25000f)) HackingPrice.Value = 80000f;      // 0.1.3 test build
             CombatPrice = Num("Lessons", "CombatPrice", 15000f, 0f, 1000000f, "What a Combat Engineering lesson card is worth: military training, never sold openly.");
             KioskChance = Num("Lessons", "KioskChance", 0.3f, 0f, 1f, "Chance that a station supply kiosk stocks a given civilian lesson. Takes effect when the game starts.");
             DerelictChance = Num("Lessons", "DerelictChance", 0.2f, 0f, 1f, "Chance that a terminal on a derelict or another crew's ship still holds a lesson file when you first come across it. This is where Combat Engineering and Hacking lessons turn up.");
