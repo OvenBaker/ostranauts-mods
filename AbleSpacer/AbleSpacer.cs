@@ -26,7 +26,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.4.2";
+        public const string Version = "0.4.3";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes;
@@ -1462,7 +1462,7 @@ namespace AbleSpacer
             {
                 // Nothing to change but the feet.
                 List<CondOwner> on = ShoesOn(co);
-                bool wanted = ShoesWanted(co);
+                bool wanted = ShoesWanted(co, Suited(co));
                 CondOwner where = null;
                 if (!wanted && on.Count > 0) where = ById(co, Note(on[0], "home")) ?? (lockers.Count > 0 ? lockers[0] : null);
                 else if (wanted && on.Count < 2)
@@ -1546,7 +1546,9 @@ namespace AbleSpacer
             if (co == null || !Pending.TryGetValue(co, out want)) return;
             Pending.Remove(co);
             if (co.compSlots == null || !Safe(co.ship, co.tf.position)) return;
-            Feet(co);
+            // Feet follow the outfit they are about to be in, not the one they walked up in.
+            bool suitedAfter = want == "Off" ? false : want == "Duty" ? (co.HasCond("IsWearingPressureSuit") || DutySuit(co) != null) : Suited(co);
+            Feet(co, suitedAfter);
             if (want == "Shoes") return;
             CondOwner ps = want == "Duty" && !co.HasCond("IsWearingPressureSuit") ? DutySuit(co) : null;
             foreach (CondOwner item in Worn(co))
@@ -1678,20 +1680,22 @@ namespace AbleSpacer
             return pair;
         }
 
-        /// <summary>Shoes are for stations: docked at one, they go on; under way, they come off.</summary>
-        private static bool ShoesWanted(CondOwner co)
+        private static bool Suited(CondOwner co) { return co.HasCond("IsWearingEVASuit") || co.HasCond("IsWearingPressureSuit"); }
+
+        /// <summary>Shoes are for stations, and for clothes: a suit has its own boots. Docked and out of a suit, they go on; otherwise off.</summary>
+        private static bool ShoesWanted(CondOwner co, bool suited)
         {
-            if (co.ship == null) return false;
+            if (suited || co.ship == null) return false;
             foreach (Ship other in co.ship.GetAllDockedShips())
                 if (other != null && other.IsStation(false)) return true;
             return false;
         }
 
-        private static void Feet(CondOwner co)
+        private static void Feet(CondOwner co, bool suited)
         {
             if (!Plugin.Shoes.Value) return;
             List<CondOwner> on = ShoesOn(co);
-            if (!ShoesWanted(co))
+            if (!ShoesWanted(co, suited))
             {
                 foreach (CondOwner shoe in on) Stow(co, shoe);
                 return;
