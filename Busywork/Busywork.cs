@@ -25,11 +25,11 @@ namespace Busywork
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.busywork";
-        public const string Version = "0.2.0";
+        public const string Version = "0.2.1";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan;
-        internal static ConfigEntry<float> SlackChance, WatchHours, LeakRate, ExerciseHours;
+        internal static ConfigEntry<float> SlackChance, WatchHours, LeakRate, ExerciseHours, UpkeepRate;
         internal static ConfigEntry<int> RestBlock;
         private static readonly HashSet<string> Reported = new HashSet<string>();
         private float next;
@@ -46,6 +46,9 @@ namespace Busywork
                 new AcceptableValueRange<float>(0f, 4f)));
             RestMeals = Config.Bind("LongRest", "Meals", true, "During a long rest (fast-forward), crew eat and drink from the ship's own food and water as they get hungry and thirsty. The stock game has them eat nothing.");
             RestPlan = Config.Bind("LongRest", "Activities", true, "Plan each person's long rest by their roster, in short blocks, one thing at a time: daily exercise while a machine is free, then on work hours maintenance while the ship has damage, then study of what the ship needs. Asleep, nothing. Shown in each hour on the screen and paid out by time spent. Replaces the stock credit for every hour, sleep included, for anyone who was studying or exercising when the rest began.");
+            UpkeepRate = Config.Bind("LongRest", "UpkeepRate", 80f, new ConfigDescription(
+                "Damage one crew member repairs in an hour of maintenance during a long rest. At 80, a badly worn ship (about 1,100 points, floors and walls included) takes around 14 crew-hours in all. The stock game's figure grows with the square of the rest's length.",
+                new AcceptableValueRange<float>(1f, 500f)));
             RestBlock = Config.Bind("LongRest", "BlockMinutes", 30, new ConfigDescription("Length of a block in the long-rest plan: 30 or 15 minutes.", new AcceptableValueList<int>(15, 30)));
             SlackChance = Config.Bind("Duties", "SlackChance", 0.15f, new ConfigDescription(
                 "Chance that an idle crew member can't be bothered and does their own thing instead. Rolled each time they run out of work.",
@@ -468,17 +471,49 @@ namespace Busywork
         }
 
         /// <summary>Works out what this person does in each hour of a rest this long.</summary>
-        internal const double RepairPerHour = 2.25;        // what the game's long rest repairs per work hour
+        internal static double RepairPerHour { get { return Plugin.UpkeepRate.Value; } }
+        internal static readonly Dictionary<Ship, double> UpkeepDone = new Dictionary<Ship, double>();     // hours, awaiting payout
         private static CondTrigger damaged;
 
-        /// <summary>Damage on the ship that the long rest's repairs would go to.</summary>
+        /// <summary>Installed parts that are worn, worst first.</summary>
+        private static List<CondOwner> Worn(Ship ship)
+        {
+            if (damaged == null) damaged = new CondTrigger("BwDamaged", new[] { "StatDamage", "IsInstalled" }, null, null, null);
+            List<CondOwner> worn = new List<CondOwner>();
+            foreach (CondOwner part in ship.GetCOs(damaged, true, false, true))
+                if (part != null && !part.GetIsLikeNew() && part.GetCondAmount("StatDamage") > 0.0) worn.Add(part);
+            worn.Sort((a, b) => a.GetDamageState().CompareTo(b.GetDamageState()));
+            return worn;
+        }
+
+        /// <summary>Damage on the ship that maintenance would go to.</summary>
         private static double Damage(Ship ship)
         {
-            if (damaged == null) damaged = new CondTrigger("BwDamaged", new[] { "StatDamage" }, null, null, null);
             double total = 0.0;
-            foreach (CondOwner part in ship.GetCOs(damaged, true, false, true))
-                if (part != null && !part.GetIsLikeNew()) total += Math.Max(0.0, part.GetCondAmount("StatDamage"));
+            foreach (CondOwner part in Worn(ship)) total += part.GetCondAmount("StatDamage");
             return total;
+        }
+
+        /// <summary>The long rest's repairs: what the planned maintenance hours cover, and no more.</summary>
+        internal static string Repair(Ship ship)
+        {
+            double hours;
+            UpkeepDone.TryGetValue(ship, out hours);
+            UpkeepDone.Remove(ship);
+            double budget = hours * RepairPerHour, spent = 0.0;
+            int parts = 0;
+            if (budget > 0.0)
+                foreach (CondOwner part in Worn(ship))
+                {
+                    if (budget <= 0.0) break;
+                    double d = part.GetCondAmount("StatDamage");
+                    double fix = Math.Min(d, budget);
+                    if (fix >= d) part.ZeroCondAmount("StatDamage"); else part.AddCondAmount("StatDamage", -fix);
+                    budget -= fix; spent += fix; parts++;
+                    if (part.Item != null) part.Item.VisualizeOverlays(false);
+                }
+            if (parts == 0) return "No repairs done.";
+            return "Repaired " + spent.ToString("0.#") + " damage on " + parts + " parts in " + hours.ToString("0.#") + " hours of maintenance.";
         }
 
         internal static Plan Make(CondOwner co, int hours, string already)
@@ -566,8 +601,10 @@ namespace Busywork
                 if (cell == null) continue;
                 System.Reflection.PropertyInfo text = cell.GetType().GetProperty("text");
                 if (text == null) continue;
-                string had = (text.GetValue(cell, null) as string ?? "").TrimEnd('\n');
-                text.SetValue(cell, had + "\n<i>" + plan.Hours[h] + "</i>\n", null);
+                string had = text.GetValue(cell, null) as string ?? "";
+                string mine = "<i>" + plan.Hours[h] + "</i>";
+                // The cell reads "Idle" under the shift when the game has nothing for the hour: that is where the plan goes.
+                text.SetValue(cell, had.IndexOf("<i>Idle</i>", StringComparison.Ordinal) >= 0 ? had.Replace("<i>Idle</i>", mine) : had.TrimEnd('\n') + "\n" + mine + "\n", null);
             }
         }
 
@@ -578,8 +615,15 @@ namespace Busywork
             if (co == null || !Plans.TryGetValue(co, out plan)) return null;
             Plans.Remove(co);
             if (Scaled == null || !co.bAlive) return null;
+            if (plan.UpkeepBlocks > 0 && co.ship != null)
+            {
+                double h;
+                UpkeepDone.TryGetValue(co.ship, out h);
+                UpkeepDone[co.ship] = h + plan.UpkeepBlocks / (double)BlocksPerHour();
+            }
             float per = BlocksPerHour();
             List<string> done = new List<string>();
+            if (plan.UpkeepBlocks > 0) done.Add(Hours(plan.UpkeepBlocks / per) + " Maintenance");
             if (plan.ExerciseBlocks > 0 && plan.Gear != null && Pay(co, "Tick1HourExercise" + plan.Gear, plan.ExerciseBlocks / per))
             {
                 // The game's hourly figure takes off about half what an hour of real exercise does; make up the difference.
@@ -719,6 +763,24 @@ namespace Busywork
             catch (Exception e) { Plugin.Once("Restoring sessions after planning failed", e); }
             try { if (Plugin.Enabled.Value) LongRest.Show(__instance, LongRest.Make(co, nHours, already)); }
             catch (Exception e) { Plugin.Once("Planning the long rest failed", e); }
+        }
+    }
+
+    /// <summary>The game's own long-rest repair is replaced by what the planned maintenance covers.</summary>
+    [HarmonyPatch(typeof(GUIFFWD), "UndamageParts")]
+    internal static class RestRepairs
+    {
+        private static bool Prefix(GUIFFWD __instance, ref string __result)
+        {
+            try
+            {
+                if (!Plugin.Enabled.Value || !Plugin.RestPlan.Value) return true;
+                CondOwner self = __instance.COSelf;
+                if (self == null || self.ship == null) return true;
+                __result = LongRest.Repair(self.ship);
+                return false;
+            }
+            catch (Exception e) { Plugin.Once("Long-rest repairs failed", e); return true; }
         }
     }
 
