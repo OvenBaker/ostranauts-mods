@@ -2,6 +2,12 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
+## 0.3.2
+
+Test build. Not released.
+
+- The jerky pouch is lettered Peppered Jerky, to match the item.
+
 ## 0.3.1
 
 Test build. Not released.

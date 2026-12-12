@@ -107,7 +107,6 @@ The `...n.png` files beside them are normal maps. Ignore them; none are needed.
 A first set of all 44 pictures has been made and is in the mod (`Larder/art/codex` in the
 repository). The portraits are in the right style. Still wanted:
 
-- **Peppered Jerky:** the pouch is lettered "Cultured Jerky". It should say Peppered Jerky.
 - **All 22 deck sprites:** the present ones are the portraits made small. They need drawing afresh from straight above, as described under "Deck sprite view".
 
 ## Items
