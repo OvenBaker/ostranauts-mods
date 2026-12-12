@@ -26,10 +26,10 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.3.0";
+        public const string Version = "0.4.0";
 
         internal static ManualLogSource Log;
-        internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn;
+        internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn;
         internal static ConfigEntry<float> SlackChance, WatchHours, LeakRate, ExerciseHours, UpkeepRate, LabourHours, StudyHours;
         internal static ConfigEntry<int> RestBlock;
         private static readonly HashSet<string> Reported = new HashSet<string>();
@@ -55,6 +55,7 @@ namespace AbleSpacer
             if (Mathf.Approximately(UpkeepRate.Value, 80f) || Mathf.Approximately(UpkeepRate.Value, 30f)) UpkeepRate.Value = 50f;      // earlier test builds
             RestBlock = Config.Bind("LongRest", "BlockMinutes", 30, new ConfigDescription("Length of a block in the long-rest plan: 30 or 15 minutes.", new AcceptableValueList<int>(15, 30)));
             Player = Config.Bind("Duties", "Player", true, "Your own character picks up standing duties too while auto-task is on and they have had nothing to do for a couple of minutes, whatever the roster says. They never slack. In a long rest, a character with no work hours on the roster is planned as working eight hours a day.");
+            OutfitsOn = Config.Bind("Outfits", "Enabled", true, "Lockers and clothing can be claimed, and crew change by what is ahead: pressure suit on duty, suit off when off duty, and no changing while suit work is waiting. Suits go back to the locker they came from. Replaces the stock habit of stripping the suit off the moment the air is good.");
             ReservesOn = Config.Bind("Reserves", "Enabled", true, "People have a physical and a mental reserve. Hard labour spends the body, fastest in an EVA suit; study and long watches spend the mind. Rest, meals and sleep restore the body; company, TV, a drink and free time restore the mind. Shown as status lines (Worn Out, Spent, Mentally Tired, Frazzled) and used to choose what idle crew do.");
             LabourHours = Config.Bind("Reserves", "LabourHours", 6f, new ConfigDescription("Hours of hard labour in an EVA suit that empty a fresh physical reserve. A pressure suit lasts half as long again, and shirtsleeves twice as long.", new AcceptableValueRange<float>(1f, 48f)));
             StudyHours = Config.Bind("Reserves", "StudyHours", 8f, new ConfigDescription("Hours of study that empty a fresh mental reserve.", new AcceptableValueRange<float>(1f, 48f)));
@@ -80,6 +81,8 @@ namespace AbleSpacer
             catch (Exception e) { Once("Handing out duties failed", e); }
             try { Watchkeeping.Check(); }
             catch (Exception e) { Once("Keeping watch failed", e); }
+            try { Outfits.Sweep(); }
+            catch (Exception e) { Once("Changing outfits failed", e); }
             try { Reserves.Sweep(); }
             catch (Exception e) { Once("Tracking reserves failed", e); }
             try { LongRest.AfterRest(); }
@@ -356,7 +359,7 @@ namespace AbleSpacer
     [HarmonyPatch(typeof(DataHandler), "PrepareInteractionInflections")]
     internal static class DataRead
     {
-        private static void Postfix() { Duties.Make(); Reserves.Make(); }
+        private static void Postfix() { Duties.Make(); Reserves.Make(); Outfits.Make(); }
     }
 
     /// <summary>The stock game has found someone nothing to do on their work shift.</summary>
@@ -1150,6 +1153,455 @@ namespace AbleSpacer
                     Put(co, body, mind);
                 }
             }
+        }
+    }
+}
+
+namespace AbleSpacer
+{
+    /// <summary>
+    /// Outfits. Three states of dress: off duty (no suit), on duty (pressure suit, helmet stowed but
+    /// to hand) and EVA (the stock game suits people up for a job that needs it). Lockers (bulkhead
+    /// bins and racks) and clothing can be claimed; a claim keeps other crew's automatic grabs off.
+    /// Crew change when the work ahead allows: never while a job in vacuum is waiting. A suit goes
+    /// back to the locker it came from.
+    /// </summary>
+    internal static class Outfits
+    {
+        internal const string ClaimIa = "ASClaim", ReleaseIa = "ASRelease", ChangeIa = "ASChange", Claimed = "IsAsClaimed";
+        private const string Key = "AbleSpacer";
+        private static readonly string[] WornSlots = { "head_out", "shirt_out", "shirt_mid", "shirt_in", "pants_out", "pants_mid", "pants_in" };
+        internal static bool Made;
+        private static float next;
+        private static CondTrigger stores;
+        internal static readonly Dictionary<CondOwner, string> Pending = new Dictionary<CondOwner, string>();   // person -> "Duty" / "Off"
+        private static readonly System.Random Dice = new System.Random();
+
+        private static T Copy<T>(T of) where T : class { return (T)AccessTools.Method(typeof(object), "MemberwiseClone").Invoke(of, null); }
+
+        private static bool IsLockerDef(string name)
+        {
+            return name != null && (name.StartsWith("ItmStorageBin", StringComparison.Ordinal) || name.StartsWith("ItmRack", StringComparison.Ordinal))
+                && name.IndexOf("Loose", StringComparison.Ordinal) < 0 && name.IndexOf("Titan", StringComparison.Ordinal) < 0;
+        }
+
+        private static bool IsWearSlot(string slot)
+        {
+            return slot != null && (slot.StartsWith("shirt_", StringComparison.Ordinal) || slot.StartsWith("pants_", StringComparison.Ordinal) || slot == "head_out");
+        }
+
+        internal static void Make()
+        {
+            if (Made || DataHandler.dictInteractions == null || DataHandler.dictCOs == null || DataHandler.dictCTs == null || DataHandler.dictConds == null) return;
+            try
+            {
+                JsonCond like;
+                if (DataHandler.dictConds.TryGetValue("DcAtrophy02", out like) && like != null)
+                {
+                    JsonCond c = Copy(like);
+                    Traverse t = Traverse.Create(c);
+                    t.Property("strName").SetValue(Claimed);
+                    t.Property("strNameFriendly").SetValue("Claimed");
+                    t.Property("strDesc").SetValue("Somebody has claimed this as theirs.");
+                    t.Property("strColor").SetValue("Neutral");
+                    t.Property("nDisplaySelf").SetValue(0);
+                    t.Property("nDisplayOther").SetValue(0);
+                    DataHandler.dictConds[Claimed] = c;
+                }
+                DataHandler.dictCTs["TAsUnclaimed"] = new CondTrigger("TAsUnclaimed", null, new[] { Claimed }, null, null);
+                DataHandler.dictCTs["TAsClaimed"] = new CondTrigger("TAsClaimed", new[] { Claimed }, null, null, null);
+
+                JsonInteraction equip;
+                if (!DataHandler.dictInteractions.TryGetValue("EquipItem", out equip) || equip == null) return;
+                JsonInteraction claim = Copy(equip);
+                claim.strName = ClaimIa; claim.strTitle = "Claim as Mine"; claim.strDesc = "[us] [claims] [them].";
+                claim.strTooltip = "Marks this as yours. Other crew leave it alone unless you tell them otherwise.";
+                claim.aInverse = null; claim.CTTestThem = "TAsUnclaimed"; claim.bOpener = true;
+                DataHandler.dictInteractions[ClaimIa] = claim;
+                JsonInteraction release = Copy(claim);
+                release.strName = ReleaseIa; release.strTitle = "Release Claim"; release.strDesc = "[us] [gives] up the claim on [them].";
+                release.strTooltip = "Puts this back in common use."; release.CTTestThem = "TAsClaimed";
+                DataHandler.dictInteractions[ReleaseIa] = release;
+                JsonInteraction change = Copy(equip);
+                change.strName = ChangeIa; change.strTitle = "Change"; change.strDesc = "[us] [changes] at [them].";
+                change.aInverse = null; change.CTTestThem = null; change.bOpener = false; change.fDuration = 0.0167;
+                DataHandler.dictInteractions[ChangeIa] = change;
+
+                int lockers = 0, garments = 0;
+                foreach (KeyValuePair<string, JsonCondOwner> kv in DataHandler.dictCOs)
+                {
+                    JsonCondOwner def = kv.Value;
+                    if (def == null) continue;
+                    bool locker = IsLockerDef(kv.Key) && def.strContainerCT != null;
+                    bool garment = def.mapSlotEffects != null && def.mapSlotEffects.Length > 0 && IsWearSlot(def.mapSlotEffects[0]);
+                    if (!locker && !garment) continue;
+                    List<string> ias = new List<string>(def.aInteractions ?? new string[0]);
+                    if (!ias.Contains(ClaimIa)) { ias.Add(ClaimIa); ias.Add(ReleaseIa); }
+                    def.aInteractions = ias.ToArray();
+                    if (locker) lockers++; else garments++;
+                }
+                Made = true;
+                Plugin.Log.LogInfo("Outfits: " + lockers + " kinds of locker and " + garments + " kinds of clothing can be claimed.");
+            }
+            catch (Exception e) { Plugin.Once("Setting up outfits failed", e); }
+        }
+
+        // ---- claims ----
+        private static string Note(CondOwner co, string key)
+        {
+            Dictionary<string, string> map;
+            string v;
+            return co != null && co.mapGUIPropMaps != null && co.mapGUIPropMaps.TryGetValue(Key, out map) && map != null && map.TryGetValue(key, out v) ? v : null;
+        }
+
+        private static void Note(CondOwner co, string key, string value)
+        {
+            if (co.mapGUIPropMaps == null) co.mapGUIPropMaps = new Dictionary<string, Dictionary<string, string>>();
+            Dictionary<string, string> map;
+            if (!co.mapGUIPropMaps.TryGetValue(Key, out map) || map == null) co.mapGUIPropMaps[Key] = map = new Dictionary<string, string>();
+            if (value == null) map.Remove(key); else map[key] = value;
+        }
+
+        internal static string Owner(CondOwner thing) { return thing != null && thing.GetCondAmount(Claimed) > 0.0 ? Note(thing, "owner") : null; }
+
+        /// <summary>Whose it is, counting the locker it sits in: null if it is in common use.</summary>
+        internal static string OwnerOf(CondOwner thing)
+        {
+            string own = Owner(thing);
+            if (own != null) return own;
+            for (CondOwner p = thing != null ? thing.objCOParent : null; p != null; p = p.objCOParent)
+            {
+                if (p.HasCond("IsHuman")) return null;
+                own = Owner(p);
+                if (own != null) return own;
+            }
+            return null;
+        }
+
+        internal static bool Allowed(CondOwner who, CondOwner thing)
+        {
+            string own = OwnerOf(thing);
+            return own == null || (who != null && own == who.strID);
+        }
+
+        internal static void Claim(CondOwner who, CondOwner thing)
+        {
+            if (who == null || thing == null) return;
+            if (Note(thing, "base") == null) Note(thing, "base", thing.strNameFriendly ?? "");
+            Note(thing, "owner", who.strID);
+            thing.SetCondAmount(Claimed, 1.0);
+            string first = (who.strNameFriendly ?? "").Split(' ')[0];
+            thing.strNameFriendly = Note(thing, "base") + " (" + first + ")";
+        }
+
+        internal static void Release(CondOwner thing)
+        {
+            if (thing == null) return;
+            string was = Note(thing, "base");
+            if (was != null) thing.strNameFriendly = was;
+            Note(thing, "owner", null);
+            thing.ZeroCondAmount(Claimed);
+        }
+
+        // ---- what is what ----
+        private static bool IsSuit(CondOwner item) { return item != null && (item.HasCond("IsEVASuit") || item.HasCond("IsPSSuit")); }
+        private static bool IsHelmet(CondOwner item) { return item != null && (item.HasCond("IsEVAHelmet") || item.HasCond("IsPSHelmet")); }
+
+        private static string SlotFor(CondOwner item)
+        {
+            if (item == null || item.mapSlotEffects == null) return null;
+            foreach (string slot in item.mapSlotEffects.Keys) if (IsWearSlot(slot)) return slot;
+            return null;
+        }
+
+        private static List<CondOwner> Worn(CondOwner co)
+        {
+            List<CondOwner> worn = new List<CondOwner>();
+            if (co.compSlots == null) return worn;
+            foreach (string name in WornSlots)
+            {
+                Slot slot = co.compSlots.GetSlot(name);
+                if (slot == null || slot.aCOs == null) continue;
+                foreach (CondOwner item in slot.aCOs) if (item != null && !worn.Contains(item)) worn.Add(item);
+            }
+            return worn;
+        }
+
+        private static bool Safe(Ship ship, Vector2 at)
+        {
+            Room room = ship.GetRoomAtWorldCoords1(at, false);
+            return room != null && !room.Void && room.CO != null && room.CO.GetCondAmount("StatGasPressure") >= 50.0;
+        }
+
+        /// <summary>A job waiting somewhere without air, that is this person's or nobody's yet.</summary>
+        private static bool SuitWorkWaiting(CondOwner co)
+        {
+            CrewSim sim = CrewSim.objInstance;
+            if (sim == null || sim.workManager == null) return false;
+            List<Task2> tasks = sim.workManager.GetAllTasks();
+            if (tasks == null) return false;
+            foreach (Task2 task in tasks)
+            {
+                if (task == null) continue;
+                if (task.aOwnerIDs != null && task.aOwnerIDs.Length > 0 && Array.IndexOf(task.aOwnerIDs, co.strID) < 0) continue;
+                Interaction ia = task.GetIA();
+                CondOwner target = ia != null ? ia.objThem : null;
+                if (target == null || target.tf == null || target.ship == null) continue;
+                if (target.ship != co.ship && !co.OwnsShip(target.ship.strRegID)) continue;
+                if (!Safe(target.ship, target.tf.position)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>Lockers and bins aboard that this person may use, nearest first; their own before common ones.</summary>
+        private static List<CondOwner> Stores(CondOwner co)
+        {
+            if (stores == null) stores = new CondTrigger("AsStores", new[] { "IsInstalled" }, new[] { "IsDamaged" }, null, null);
+            List<CondOwner> found = new List<CondOwner>();
+            foreach (CondOwner c in co.ship.GetCOs(stores, true, false, false))
+            {
+                if (c == null || c.tf == null || c.objContainer == null || !IsLockerDef(c.strCODef)) continue;
+                string own = Owner(c);
+                if (own != null && own != co.strID) continue;
+                found.Add(c);
+            }
+            Vector2 at = co.tf.position;
+            found.Sort((a, b) =>
+            {
+                bool ma = Owner(a) != null, mb = Owner(b) != null;
+                if (ma != mb) return ma ? -1 : 1;
+                return Vector2.Distance(at, a.tf.position).CompareTo(Vector2.Distance(at, b.tf.position));
+            });
+            return found;
+        }
+
+        private static CondOwner ById(CondOwner co, string id)
+        {
+            if (id == null) return null;
+            foreach (CondOwner c in Stores(co)) if (c.strID == id) return c;
+            return null;
+        }
+
+        /// <summary>A pressure suit for duty: their own claimed one nearest, else one in common stores.</summary>
+        private static CondOwner DutySuit(CondOwner co)
+        {
+            CondOwner best = null;
+            float bestD = float.MaxValue;
+            bool bestMine = false;
+            foreach (CondOwner store in Stores(co))
+                foreach (CondOwner item in store.objContainer.GetCOs(true))
+                {
+                    if (item == null || !item.HasCond("IsPSSuit") || item.HasCond("IsDamaged") || !Allowed(co, item)) continue;
+                    bool mine = OwnerOf(item) == co.strID;
+                    float d = Vector2.Distance(co.tf.position, store.tf.position);
+                    if ((mine && !bestMine) || (mine == bestMine && d < bestD)) { best = item; bestD = d; bestMine = mine; }
+                }
+            return best;
+        }
+
+        private static CondOwner Holder(CondOwner item)
+        {
+            for (CondOwner p = item.objCOParent; p != null; p = p.objCOParent) if (p.tf != null && IsLockerDef(p.strCODef)) return p;
+            return null;
+        }
+
+        // ---- deciding ----
+        internal static void Sweep()
+        {
+            if (!Plugin.OutfitsOn.Value || !Made || Time.unscaledTime < next || LongRest.Active()) return;
+            next = Time.unscaledTime + 5f;
+            CondOwner player = CrewSim.coPlayer;
+            List<Ship> ships = CrewSim.GetAllLoadedShips();
+            if (player == null || ships == null) return;
+            foreach (Ship ship in ships)
+            {
+                if (ship == null || ship.strRegID == null || !player.OwnsShip(ship.strRegID)) continue;
+                foreach (CondOwner co in ship.GetPeople(false))
+                {
+                    if (co == null || !co.bAlive || co.tf == null) continue;
+                    if (co != player && (co.Company == null || co.Company != player.Company)) continue;
+                    if (co.HasCond("IsAIManual")) continue;                 // you dress yourself
+                    try { Decide(co); }
+                    catch (Exception e) { Plugin.Once("Deciding an outfit failed", e); }
+                }
+            }
+        }
+
+        private static void Decide(CondOwner co)
+        {
+            bool suited = co.HasCond("IsWearingEVASuit") || co.HasCond("IsWearingPressureSuit");
+            bool waiting = SuitWorkWaiting(co);
+            List<CondOwner> lockers = Stores(co);
+            // The stock game strips the suit the moment the air is good. Hold that off while we are in charge:
+            // that is, while there is somewhere to stow a suit, or suit work is waiting.
+            bool ours = lockers.Count > 0 || waiting;
+            if (ours) { if (co.GetCondAmount("IsSeekUnwearCooldown") <= 0.0) co.SetCondAmount("IsSeekUnwearCooldown", 1.0); }
+            else if (co.GetCondAmount("IsSeekUnwearCooldown") > 0.0) co.ZeroCondAmount("IsSeekUnwearCooldown");
+            if (!ours || waiting || co.HasCond("IsInCombat") || (co.aQueue != null && co.aQueue.Count > 0)) return;
+            if (!Safe(co.ship, co.tf.position) || co.HasCond("Sleeping") || co.HasCond("SleepingComfortable")) return;
+
+            bool duty = co == CrewSim.coPlayer ? co.GetCondAmount("StatSleep") < 14.0 : co.HasCond("IsShiftWork");
+            CondOwner at = null;
+            string want = null;
+            if (duty)
+            {
+                if (co.HasCond("IsWearingPressureSuit") && !HelmetOn(co)) return;       // dressed for duty
+                if (co.HasCond("IsWearingPressureSuit") || co.HasCond("IsWearingEVASuit"))
+                {
+                    // Helmet off, and an EVA suit swapped for a pressure suit if there is one.
+                    CondOwner ps = co.HasCond("IsWearingEVASuit") ? DutySuit(co) : null;
+                    at = ps != null ? Holder(ps) : HomeFor(co, lockers);
+                }
+                else
+                {
+                    CondOwner ps = DutySuit(co);
+                    if (ps == null) return;                                           // no pressure suit to wear: as they are
+                    at = Holder(ps);
+                }
+                want = "Duty";
+            }
+            else
+            {
+                if (!suited && !HelmetOn(co)) return;                                   // already off duty
+                at = HomeFor(co, lockers);
+                want = "Off";
+            }
+            if (at == null) return;
+            Interaction ia = DataHandler.GetInteraction(ChangeIa, null, false);
+            if (ia == null) return;
+            ia.objUs = co; ia.objThem = at;
+            Pending[co] = want;
+            if (!co.QueueInteraction(at, ia, false, false)) Pending.Remove(co);
+        }
+
+        private static bool HelmetOn(CondOwner co)
+        {
+            foreach (CondOwner item in Worn(co)) if (IsHelmet(item)) return true;
+            return false;
+        }
+
+        /// <summary>Where what they are wearing should go back to: the suit's own locker, else the nearest they may use.</summary>
+        private static CondOwner HomeFor(CondOwner co, List<CondOwner> lockers)
+        {
+            foreach (CondOwner item in Worn(co))
+                if (IsSuit(item))
+                {
+                    CondOwner home = ById(co, Note(item, "home"));
+                    if (home != null) return home;
+                }
+            return lockers.Count > 0 ? lockers[0] : null;
+        }
+
+        // ---- changing, at the locker ----
+        internal static void Change(CondOwner co)
+        {
+            string want;
+            if (co == null || !Pending.TryGetValue(co, out want)) return;
+            Pending.Remove(co);
+            if (co.compSlots == null || !Safe(co.ship, co.tf.position)) return;
+            CondOwner ps = want == "Duty" && !co.HasCond("IsWearingPressureSuit") ? DutySuit(co) : null;
+            foreach (CondOwner item in Worn(co))
+            {
+                bool off = IsHelmet(item) || (IsSuit(item) && (want == "Off" || (item.HasCond("IsEVASuit") && ps != null)));
+                if (off) Stow(co, item);
+            }
+            if (ps != null)
+            {
+                string slot = SlotFor(ps);
+                CondOwner from = Holder(ps);
+                if (slot != null)
+                {
+                    ps.RemoveFromCurrentHome(true);
+                    if (co.compSlots.SlotItem(slot, ps, true)) { if (from != null) Note(ps, "home", from.strID); }
+                    else if (from != null && from.objContainer != null) from.objContainer.AddCO(ps);
+                }
+            }
+            if (want == "Off") Variety(co);
+        }
+
+        /// <summary>Takes it off and puts it away: its own locker, else theirs, else a common bin. If nothing takes it, it stays on.</summary>
+        private static void Stow(CondOwner co, CondOwner item)
+        {
+            string slot = SlotFor(item);
+            List<CondOwner> places = new List<CondOwner>();
+            CondOwner home = ById(co, Note(item, "home"));
+            if (home != null) places.Add(home);
+            foreach (CondOwner c in Stores(co)) if (!places.Contains(c)) places.Add(c);
+            if (places.Count == 0) return;
+            if (co.compSlots.UnSlotItem(item, true) == null) return;
+            foreach (CondOwner place in places)
+            {
+                if (place.objContainer == null) continue;
+                if (place.objContainer.AddCO(item) == null) { if (Note(item, "home") == null) Note(item, "home", place.strID); return; }
+            }
+            if (slot != null) co.compSlots.SlotItem(slot, item, true);          // nowhere took it: back on
+        }
+
+        /// <summary>Off duty, now and then a change of top from among their own.</summary>
+        private static void Variety(CondOwner co)
+        {
+            string day = ((long)Math.Floor(StarSystem.fEpoch / 86400.0)).ToString();
+            if (Note(co, "changed") == day) return;
+            Note(co, "changed", day);
+            if (Dice.NextDouble() > 0.5) return;
+            List<CondOwner> options = new List<CondOwner>();
+            foreach (CondOwner store in Stores(co))
+                foreach (CondOwner item in store.objContainer.GetCOs(true))
+                {
+                    string slot = SlotFor(item);
+                    if (item == null || slot == null || !slot.StartsWith("shirt_", StringComparison.Ordinal) || IsSuit(item) || OwnerOf(item) != co.strID) continue;
+                    options.Add(item);
+                }
+            if (options.Count == 0) return;
+            CondOwner pick = options[Dice.Next(options.Count)];
+            string want = SlotFor(pick);
+            Slot there = co.compSlots.GetSlot(want);
+            if (there != null && there.aCOs != null)
+                foreach (CondOwner worn in there.aCOs) if (worn != null) Stow(co, worn);
+            CondOwner from = Holder(pick);
+            pick.RemoveFromCurrentHome(true);
+            if (!co.compSlots.SlotItem(want, pick, true) && from != null && from.objContainer != null) from.objContainer.AddCO(pick);
+        }
+    }
+
+    /// <summary>Claiming, releasing, and the change itself, when those actions finish.</summary>
+    [HarmonyPatch(typeof(Interaction), "ApplyEffects")]
+    internal static class OutfitActions
+    {
+        private static void Postfix(Interaction __instance, bool isCancelIa)
+        {
+            try
+            {
+                if (isCancelIa || __instance == null || !Plugin.OutfitsOn.Value) return;
+                string n = __instance.strName;
+                if (n == Outfits.ClaimIa) Outfits.Claim(__instance.objUs, __instance.objThem);
+                else if (n == Outfits.ReleaseIa) Outfits.Release(__instance.objThem);
+                else if (n == Outfits.ChangeIa) Outfits.Change(__instance.objUs);
+            }
+            catch (Exception e) { Plugin.Once("An outfit action failed", e); }
+        }
+    }
+
+    /// <summary>
+    /// Other people's claimed gear is left alone by anyone acting on their own. Your own character under
+    /// your direct control may take what you tell them to.
+    /// </summary>
+    [HarmonyPatch(typeof(CondOwner), "QueueInteraction")]
+    internal static class ClaimsRespected
+    {
+        private static bool Prefix(CondOwner __instance, CondOwner objTarget, Interaction objInteraction, ref bool __result)
+        {
+            try
+            {
+                if (!Plugin.OutfitsOn.Value || !Outfits.Made || objInteraction == null || objTarget == null || __instance == null) return true;
+                string n = objInteraction.strName;
+                if (n == null || !(n.StartsWith("Equip", StringComparison.Ordinal) || n.StartsWith("PickupItem", StringComparison.Ordinal))) return true;
+                if (__instance == CrewSim.coPlayer && __instance.HasCond("IsAIManual")) return true;
+                if (Outfits.Allowed(__instance, objTarget)) return true;
+                __result = false;
+                return false;
+            }
+            catch (Exception e) { Plugin.Once("Checking a claim failed", e); return true; }
         }
     }
 }
