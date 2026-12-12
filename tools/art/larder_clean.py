@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Make Larder's delivered art game-ready. The pictures in Larder/art/codex are generated at final
-size but with soft edges and thousands of colours. The game's own item art has hard edges and a
-small palette, so each picture is cut to fully opaque or fully clear and reduced to a few dozen
-colours (portraits) or about a dozen (16x16 deck sprites). Writes Larder/res/."""
+size but with soft edges and thousands of colours. The game's finished item art (the grinder, the laser torch, the crate) has hard edges and a few
+hundred colours, so each picture is cut to fully opaque or fully clear and reduced to 160 colours
+(portraits) or 24 (16x16 deck sprites). Writes Larder/res/."""
 import glob, os
 import numpy as np
 from PIL import Image
@@ -23,4 +23,4 @@ if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
     for f in sorted(glob.glob(os.path.join(SRC, '*.png'))):
         name = os.path.basename(f)
-        clean(Image.open(f), 40 if name.endswith('Port.png') else 14).save(os.path.join(OUT, name))
+        clean(Image.open(f), 160 if name.endswith('Port.png') else 24).save(os.path.join(OUT, name))

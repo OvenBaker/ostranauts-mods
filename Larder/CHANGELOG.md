@@ -2,6 +2,12 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
+## 0.3.1
+
+Test build. Not released.
+
+- The inventory pictures keep more of their detail (160 colours each, up from 40).
+
 ## 0.3.0
 
 Test build. Not released.

@@ -26,21 +26,27 @@ can be shrunk to the sizes above by nearest-neighbour without blurring.
 
 - PNG, RGBA, transparent background.
 - Every pixel is either fully opaque or fully transparent. No soft edges, no semi-transparent halo, no anti-aliasing against the background.
-- No drop shadow, no ground, no backdrop, no border, no text overlay, no watermark.
+- No drop shadow, no ground, no backdrop, no border, no caption or watermark.
 - One object, centred.
 
-## Style: match the references
+## Style: match the game's finished art
 
-Look at the reference files below before drawing. What they have in common:
+The game's item art comes in two tiers. Its food (`portFoodHot*`) is early concept art that has not
+been replaced yet: small, loose, a few dozen colours. Its finished art is the equipment and the
+clothing: the grinder, the laser torch, the mining drill, the crate, the toolbox, the wrist PDA, the
+uniforms. **Aim at the finished tier.** New food should look like what the game's food will look
+like once it is redone, not like the placeholders.
 
-- **Hand-painted pixel art.** Drawn at final size, pixel by pixel. Not vector art, not a photo shrunk down, not a smooth render.
-- **No drawn outline.** There is no black or dark line round the object. An edge is made by a darker tone of the surface itself, one or two pixels wide.
-- **Painted texture.** Flat areas are not flat: card and china are mottled with a few close tones, food is built from small dabs of colour. This is the thing most worth copying.
-- **Limited palette.** Roughly 20 to 40 colours per picture. Shading by steps of tone, not smooth gradients.
-- **Muted, with a few strong accents.** Whites are warm grey-whites. Card is tan. The strong colour is saved for the food or one printed mark.
-- **Light from the upper left**, soft. Highlights are a lighter tone of the surface, with pure white used sparingly for glints on foil, film and glaze.
-- **Portrait view:** three-quarter view from slightly above, as if the object were sitting on a table in front of you. Some stock ones are tilted a little (the bottle, the meal badge).
-- **Deck sprite view:** straight down from above, the same object simplified to its main shapes and colours. At 16 x 16 there is room for a silhouette, two or three tones and one or two accent pixels.
+What the finished tier has in common:
+
+- **Detailed pixel painting.** Real materials: brushed and scratched metal, moulded plastic, worn paint, cloth with folds. A few hundred colours, shaded with care. Not a photograph and not a 3D render: you can still see it was painted.
+- **No drawn outline.** An edge is a darker tone of the surface itself.
+- **Hard edges against the background.** Every pixel fully opaque or fully clear.
+- **Makers' marks and lettering are fine.** The torch has a logo, the vodka bottle a full printed label. Keep any text short and make sure it matches the item's name in `FOOD.md`.
+- **Wear and use.** Things look handled: scuffs, creases, a dented corner. Nothing is showroom clean.
+- **Light from the upper left**, soft, with small bright glints on metal, foil and film.
+- **Portrait view:** three-quarter view from slightly above. Some are tilted.
+- **Deck sprite view:** straight down from above. This is a separate drawing, not the portrait made small: the same object as it would look lying on the floor under you, reduced to its main shapes and colours. At 16 x 16 there is room for a silhouette, three or four tones and one or two accent pixels.
 
 ## The packaging rule
 
@@ -61,18 +67,27 @@ Folder for portraits:
 
     E:\Root\Games\SteamLibrary\steamapps\common\Ostranauts\Ostranauts_Data\StreamingAssets\images\paperdoll\held\
 
+The finished tier, which is the target:
+
 | File | Size | Why look at it |
 |---|---|---|
-| `portFoodHot01Full.png` | 115 x 154 | White card carton: mottled card, tonal edges, no outline |
-| `portFoodHot02.png` | 99 x 126 | Food in a clear green bag: how film over food is painted |
-| `portFoodHot03.png` | 165 x 135 | Kebabs: saturated food colours, small dabs |
-| `portFoodHot04.png` | 95 x 78 | Bowl with rice: mottled china, food texture |
-| `portFoodHot05Full.png` | 129 x 94 | Bowl of noodles: how noodles are drawn |
-| `portFoodHot06.png` | 147 x 115 | Skewered balls: simple shapes, soft shading |
-| `portDrinkPouch01Red.png` | 92 x 106 | Clear pouch with a spout: plastic film, glints |
-| `portDrinkBottle01Brown.png` | 138 x 220 | Bottle with a printed label: how print and glass are handled |
+| `portGrinder02.png`, `portGrinder02Full.png` | | A hand tool in close-up: the level of detail to match |
+| `portLaserTorch01.png` | 286 x 277 | Painted casing, a maker's mark, cable, vents |
+| `portToolDrillMining02.png` | 444 x 283 | Metal, paint wear, small lit display |
+| `portCrate01.png` | 280 x 268 | A moulded plastic container with latches: closest in kind to a food tub or box |
+| `portToolBox02.png` | 272 x 151 | A plain box, for the provisions box |
+| `portWristPDA01.png` | 112 x 138 | A small object with a lot of detail in few pixels |
+| `portExplosiveCharge01.png` | 328 x 176 | Scratched metal and hazard print |
+| `portDrinkBottle01Brown.png` | 138 x 220 | Glass and a full printed label |
+| `bodyOutfitPS01L.png`, `bodyOutfitEVA01L.png` | | Uniforms: cloth, seams and wear |
+
+The legacy tier, for subject matter only (what the game's food and packaging are, not how to paint):
+
+| File | Size | What it shows |
+|---|---|---|
+| `portFoodHot01Full.png` to `portFoodHot06.png` | about 100 to 165 | The six stall dishes |
+| `portDrinkPouch01Red.png` | 92 x 106 | A clear film pouch |
 | `portTrencherNachoFiesta02.png` | 131 x 133 | The packaged-meal badge: what provisions must NOT look like |
-| `portToolBox02.png` | 272 x 151 | A larger plain container, for the provisions box |
 
 Folder for deck sprites:
 
@@ -83,16 +98,17 @@ Folder for deck sprites:
 | `ItmFoodHot01.png` to `ItmFoodHot06.png` | 16 x 16 | The stall dishes from above |
 | `ItmDrinkPouch01Red.png` | 16 x 16 | A small soft pack from above |
 | `ItmBox01.png` | 16 x 16 | A small printed box from above |
-| `ItmTrencherPizzaPouch02.png` | 16 x 16 | The packaged meal from above |
+| `ItmCrate01.png` | 32 x 32 | A container from above |
 
 The `...n.png` files beside them are normal maps. Ignore them; none are needed.
 
 ## What is there now
 
-`art\current\larder-art-compared.png` shows the game's portraits on the top row and the mod's
-present placeholder art under them. The placeholders have the right subjects and packaging but were
-drawn as vector shapes and shrunk, so they are too clean and flat. Use them for what each item is,
-not for how to paint it.
+A first set of all 44 pictures has been made and is in the mod (`Larder/art/codex` in the
+repository). The portraits are in the right style. Still wanted:
+
+- **Peppered Jerky:** the pouch is lettered "Cultured Jerky". It should say Peppered Jerky.
+- **All 22 deck sprites:** the present ones are the portraits made small. They need drawing afresh from straight above, as described under "Deck sprite view".
 
 ## Items
 
@@ -113,12 +129,12 @@ matter for the pictures:
 - **Empanadas:** a card sleeve holding two golden half-moons with crimped edges, the ends of both showing.
 - **Bannock and Smoked Fish:** a thick flat round bread, split and filled, wrapped in waxed paper with a paper band.
 - **Biscuit and Country Ham:** a round, tall, golden biscuit in waxed paper, a round sticker holding the fold.
-- **Future Foods Protein Bar:** blue flow-wrap, sawtooth ends, a white band with a short blue and red mark. It should look like it comes from the same company as the Trenchers badge (`portTrencherNachoFiesta02.png`): plain, corporate, unloved.
+- **Future Foods Protein Bar:** blue flow-wrap, sawtooth ends, a white band with the maker's name. It should look like it comes from the same company as the Trenchers badge (`portTrencherNachoFiesta02.png`): plain, corporate, unloved.
 - **Peppered Jerky:** dark stand-up pouch, red header card with a hang hole, a film window showing dark red-brown strips.
 - **Nestégg Herb-and-Dairy Crisps:** a slim cream tube with a cap and a gold band. The one item that looks expensive.
 - **Provisions Box:** a plain corrugated carton, taped shut along the top seam and down both ends, one white label with a blue snowflake mark. Cheap and disposable: not a hard case, no latches, no handle.
 
-No readable lettering anywhere. Print on packaging is bars, bands and simple marks.
+Lettering on a pack is fine where a real one would have it. Keep it short and matching the name in `FOOD.md`.
 
 ## Not needed yet
 
