@@ -1,6 +1,8 @@
 // Busywork: something sensible to do when the work runs out.
 // On a work shift with nothing on the task list, stock crew stand idle. With Busywork, an idle
 // crew member on your ship picks up a standing duty instead, unless they would rather slack off:
+//  - Exercise: anyone whose muscles are wasting in micro-g works out first, on a free treadmill or
+//    FLEX trainer.
 //  - Watch: one person sits a watch at a powered nav console. While someone is on watch, trouble
 //    is noticed at once: a hull hit, a fire breaking out, or the ship losing air drops the game out
 //    of fast-forward and the watchstander calls it out. With nobody on watch, things go as they do.
@@ -23,11 +25,11 @@ namespace Busywork
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.busywork";
-        public const string Version = "0.1.0";
+        public const string Version = "0.1.1";
 
         internal static ManualLogSource Log;
-        internal static ConfigEntry<bool> Enabled, Watch, Study;
-        internal static ConfigEntry<float> SlackChance, WatchHours, LeakRate;
+        internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise;
+        internal static ConfigEntry<float> SlackChance, WatchHours, LeakRate, AtrophyFrom;
         private static readonly HashSet<string> Reported = new HashSet<string>();
         private float next;
 
@@ -37,6 +39,10 @@ namespace Busywork
             Enabled = Config.Bind("General", "Enabled", true, "Idle crew on a work shift pick up a standing duty.");
             Watch = Config.Bind("Duties", "Watch", true, "One idle crew member sits a watch at a powered nav console, and trouble is noticed while they do.");
             Study = Config.Bind("Duties", "Study", true, "Idle crew study at a terminal or from a textbook aboard.");
+            Exercise = Config.Bind("Duties", "Exercise", true, "Idle crew whose muscles are wasting in micro-g work out on a free treadmill or FLEX trainer first.");
+            AtrophyFrom = Config.Bind("Duties", "AtrophyFrom", 5f, new ConfigDescription(
+                "Atrophy at which an idle crew member exercises before anything else. The game calls 10 minor atrophy and 20 severe.",
+                new AcceptableValueRange<float>(0f, 20f)));
             SlackChance = Config.Bind("Duties", "SlackChance", 0.15f, new ConfigDescription(
                 "Chance that an idle crew member can't be bothered and does their own thing instead. Rolled each time they run out of work.",
                 new AcceptableValueRange<float>(0f, 1f)));
@@ -132,6 +138,7 @@ namespace Busywork
                 Idle.Remove(co);
                 if (co == null || co.bDestroyed || !Ours(co) || Busy(co) || !co.HasCond("IsShiftWork")) continue;
                 if (Dice.NextDouble() < Plugin.SlackChance.Value) continue;          // not today
+                if (Plugin.Exercise.Value && co.GetCondAmount("StatAtrophy") >= Plugin.AtrophyFrom.Value && TryExercise(co)) continue;
                 if (Plugin.Watch.Value && TryWatch(co)) continue;
                 if (Plugin.Study.Value) TryStudy(co);
             }
@@ -172,6 +179,24 @@ namespace Busywork
                 }
             }
             return false;
+        }
+
+        private static CondTrigger gear;
+
+        /// <summary>The game's own workout, on the nearest free treadmill or FLEX trainer.</summary>
+        private static bool TryExercise(CondOwner co)
+        {
+            if (gear == null) gear = DataHandler.GetCondTrigger("TIsExerciseGearInstalledOnNotActiveNotReserved");
+            if (gear == null) return false;
+            CondOwner best = null;
+            float bestD = float.MaxValue;
+            foreach (CondOwner g in co.ship.GetCOs(gear, true, false, false))
+            {
+                if (g == null) continue;
+                float d = co.tf != null && g.tf != null ? Vector2.Distance(co.tf.position, g.tf.position) : 0f;
+                if (d < bestD) { bestD = d; best = g; }
+            }
+            return best != null && Queue(co, best, "ACTExcerciseSimpleAIReserve");
         }
 
         private static bool Skilled(CondOwner co, string key)
