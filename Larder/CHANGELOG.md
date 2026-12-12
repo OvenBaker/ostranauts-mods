@@ -2,6 +2,12 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
+## 0.2.4
+
+Test build. Not released.
+
+- The provisions order is in whole meals. The slider rounds to the nearest one.
+
 ## 0.2.3
 
 Test build. Not released.

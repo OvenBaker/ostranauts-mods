@@ -20,7 +20,7 @@ namespace Larder
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.larder";
-        public const string Version = "0.2.3";
+        public const string Version = "0.2.4";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, NeedsPower;
@@ -771,6 +771,7 @@ namespace Larder
         private static readonly Type T = typeof(GUIStationRefuel);
         internal static readonly FieldInfo List = AccessTools.Field(T, "tfList"), After = AccessTools.Field(T, "rowLifeN2"),
             ShipField = AccessTools.Field(T, "ship"), Grand = AccessTools.Field(T, "txtTotal"), LifeTotal = AccessTools.Field(T, "rowLifeTotal");
+        internal static readonly FieldInfo RowCount = AccessTools.Field(typeof(GUIStationRow), "txtPurchased"), RowCost = AccessTools.Field(typeof(GUIStationRow), "txtTotal");
         internal static readonly MethodInfo Update = AccessTools.Method(T, "UpdateFields"), Setup = AccessTools.Method(T, "SetupFields"),
             Total = AccessTools.Method(T, "GetTotal");
         private static readonly string[] Subtotals = { "rowFuelTotal", "rowLifeTotal", "rowPowerTotal", "rowDockTotal", "rowFinesTotal" };
@@ -872,8 +873,16 @@ namespace Larder
             try
             {
                 GUIStationRow row = Kiosk.Row(__instance);
-                if (row == null || row.fPurchased <= 0f) return;
-                row.fTotal = Kiosk.Cost(__instance, row);
+                if (row == null) return;
+                // Meals come whole. The slider is continuous, so the order is rounded to the nearest
+                // meal and the line shows that figure.
+                int whole = Kiosk.Bought(row);
+                row.fPurchased = whole;
+                row.fTotal = whole > 0 ? Kiosk.Cost(__instance, row) : 0f;
+                TMPro.TMP_Text count = Kiosk.RowCount != null ? Kiosk.RowCount.GetValue(row) as TMPro.TMP_Text : null;
+                TMPro.TMP_Text cost = Kiosk.RowCost != null ? Kiosk.RowCost.GetValue(row) as TMPro.TMP_Text : null;
+                if (count != null) count.text = whole.ToString();
+                if (cost != null) cost.text = row.fTotal.ToString("#.00");
                 if (row.fTotal == 0f) return;
                 GUIStationRow life = Kiosk.LifeTotal != null ? Kiosk.LifeTotal.GetValue(__instance) as GUIStationRow : null;
                 if (life != null) life.Init(1, life.strService, life.fTotal + row.fTotal);
