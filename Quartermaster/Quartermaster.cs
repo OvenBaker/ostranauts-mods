@@ -25,7 +25,7 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.3.4";
+        public const string Version = "0.3.5";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
@@ -35,6 +35,7 @@ namespace Quartermaster
         internal static ConfigEntry<bool> PeekEnabled, PeekNested;
         internal static ConfigEntry<int> PeekReach, PeekLines;
         internal static ConfigEntry<float> SalvageNear;
+        internal static ConfigEntry<bool> SalvageTool;
         internal static ConfigEntry<bool> NearestFirst, FullLoads, SearchDocked;
         internal enum Way { Auto, Always, Never }
         internal static ConfigEntry<Way> GiveWay;
@@ -132,6 +133,8 @@ namespace Quartermaster
                 "Auto: if another mod changes how crew pick or batch their work (Smart Orders, Smarter Hauling, or anything that patches the same routines), nearest job first and fuller haul trips are left to it; the log says so. Always: leave them to others regardless. Never: keep them on.");
             NearestFirst = Config.Bind("Jobs", "NearestFirst", true,
                 "Within each duty, crew take the job that is the shortest walk away. Off: the game's own order, which is the order the jobs were created in.");
+            SalvageTool = Config.Bind("Salvage", "Tool", true,
+                "Adds a Salvage tool (SALV) to the PDA's job tools: paint it like Uninstall, and each thing is uninstalled and then hauled.");
             SalvageNear = Config.Bind("Salvage", "Near", 0.3f,
                 new ConfigDescription("How much Salvage Parts favours parts close to your builds over sounder ones further off: the share of condition a part at the far end of the wreck has to make up to be picked ahead of one right beside the builds. 0 = soundest first, wherever it is. 1 = nearest first.", new AcceptableValueRange<float>(0f, 1f)));
 
@@ -168,6 +171,12 @@ namespace Quartermaster
             looked = Time.unscaledTime;
             try { Jobs.Look(); }
             catch (Exception e) { Once("Looking for items to put away failed", e); }
+        }
+
+        private void LateUpdate()
+        {
+            try { Strip.Settle(); }
+            catch (Exception e) { Once("Following up a salvage order failed", e); }
         }
 
         private static readonly HashSet<string> Reported = new HashSet<string>();
@@ -2049,6 +2058,182 @@ namespace Quartermaster
                 if (co.coStackHead != null || co.HasCond("IsInstalled") || co.HasCond("IsLotItem")) continue;
                 w.OnHand += Math.Max(1, co.StackCount);
             }
+        }
+    }
+
+    /// <summary>
+    /// "Salvage" on the PDA's job tools: paint it over installed things like Uninstall. Each one gets
+    /// the game's own uninstall job, and once it is loose, the game's own haul job. The mark rides on
+    /// the item, which keeps its identity when it comes loose, so it is saved with the game.
+    /// </summary>
+    internal static class Strip
+    {
+        internal const string Tool = "Salvage";
+        private const string MapKey = "QuartermasterSalvage";
+        internal static bool Painting;
+        private static readonly Dictionary<string, float> Waiting = new Dictionary<string, float>();   // item -> when to look
+        private static readonly Dictionary<string, float> Since = new Dictionary<string, float>();     // item -> first looked
+
+        internal static bool Marked(CondOwner co)
+        {
+            return co != null && co.mapGUIPropMaps != null && co.mapGUIPropMaps.ContainsKey(MapKey);
+        }
+
+        internal static void Mark(string id)
+        {
+            CondOwner co;
+            if (id == null || !DataHandler.mapCOs.TryGetValue(id, out co) || co == null) return;
+            if (co.mapGUIPropMaps == null) co.mapGUIPropMaps = new Dictionary<string, Dictionary<string, string>>();
+            co.mapGUIPropMaps[MapKey] = new Dictionary<string, string> { { "haul", "1" } };
+        }
+
+        internal static void Later(string id)
+        {
+            if (id == null) return;
+            Waiting[id] = Time.unscaledTime + 0.5f;
+            if (!Since.ContainsKey(id)) Since[id] = Time.unscaledTime;
+        }
+
+        private static bool UninstallOrdered(WorkManager work, string id)
+        {
+            List<Task2> tasks = work.GetAllTasksForCOID(id);
+            if (tasks != null)
+                foreach (Task2 t in tasks)
+                    if (t != null && t.strName != null && t.strName.StartsWith("UninstallJob", StringComparison.Ordinal)) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// Looks at a marked item a moment after its uninstall job went away. Loose: order it hauled.
+        /// Still installed with no job: the order was cancelled, so the mark goes too.
+        /// </summary>
+        internal static void Settle()
+        {
+            if (Waiting.Count == 0) return;
+            WorkManager work = CrewSim.objInstance != null ? CrewSim.objInstance.workManager : null;
+            if (work == null) return;
+            float now = Time.unscaledTime;
+            foreach (string id in new List<string>(Waiting.Keys))
+            {
+                if (now < Waiting[id]) continue;
+                CondOwner co;
+                bool done = true;
+                if (DataHandler.mapCOs.TryGetValue(id, out co) && co != null && Marked(co))
+                {
+                    if (co.HasCond("IsInstalled"))
+                    {
+                        if (!UninstallOrdered(work, id)) co.mapGUIPropMaps.Remove(MapKey);
+                    }
+                    else if (WorkManager.CTHaul.Triggered(co))
+                    {
+                        Task2 task = new Task2();
+                        task.strDuty = "Haul";
+                        task.strInteraction = "ACTHaulItem";
+                        task.strTargetCOID = id;
+                        task.strName = "HaulJob" + id;       // the name the game's own haul tool gives it
+                        work.AddTask(task);
+                        co.mapGUIPropMaps.Remove(MapKey);
+                    }
+                    else if (now - Since[id] < 10f) { Waiting[id] = now + 1f; done = false; }    // not settled yet: look again
+                    else co.mapGUIPropMaps.Remove(MapKey);                                        // came out as something that cannot be hauled
+                }
+                if (done) { Waiting.Remove(id); Since.Remove(id); }
+            }
+        }
+    }
+
+    /// <summary>Adds the Salvage button to the PDA's job tools, after Uninstall.</summary>
+    [HarmonyPatch(typeof(GUIPDA), "ShowJobPaintUI")]
+    internal static class SalvageButton
+    {
+        private static void Postfix(GUIPDA __instance, string btn)
+        {
+            try
+            {
+                if (btn != "actions" || !Plugin.SalvageTool.Value) return;
+                Traverse pda = Traverse.Create(__instance);
+                GameObject row = pda.Field("goJobTypes").GetValue<GameObject>();
+                Ostranauts.UI.PDA.GUIJobItem prefab = pda.Field("prefabGUIJobItem").GetValue<Ostranauts.UI.PDA.GUIJobItem>();
+                if (row == null || prefab == null) return;
+                Ostranauts.UI.PDA.GUIJobItem button = UnityEngine.Object.Instantiate(prefab, row.transform);
+                button.SetData("SALV", "GUIActionUninstall", delegate
+                {
+                    CrewSim.objInstance.StartPaintingJob(new JsonInstallable { strName = Strip.Tool });
+                });
+                button.transform.SetSiblingIndex(Mathf.Min(2, row.transform.childCount - 1));
+            }
+            catch (Exception e) { Plugin.Once("Adding the Salvage job tool failed", e); }
+        }
+    }
+
+    /// <summary>The game only knows its own tool names; this starts ours with the uninstall cursor.</summary>
+    [HarmonyPatch(typeof(CrewSim), "StartPaintingJob")]
+    internal static class SalvageStarted
+    {
+        private static bool Prefix(CrewSim __instance, JsonInstallable ji)
+        {
+            if (ji == null || ji.strName != Strip.Tool) return true;
+            try
+            {
+                __instance.StartAction("GUIActionUninstall.png");
+                CrewSim.jiLast = ji;
+                return false;
+            }
+            catch (Exception e) { Plugin.Once("Starting the Salvage job tool failed", e); return true; }
+        }
+    }
+
+    /// <summary>Painting with Salvage is painting with Uninstall, with what it orders marked to be hauled after.</summary>
+    [HarmonyPatch(typeof(CrewSim), "PaintOrder")]
+    internal static class SalvagePainted
+    {
+        private static void Prefix(ref JsonInstallable ji)
+        {
+            if (ji == null || ji.strName != Strip.Tool) return;
+            ji = new JsonInstallable { strName = "Uninstall" };
+            Strip.Painting = true;
+        }
+
+        private static void Finalizer() { Strip.Painting = false; }
+    }
+
+    [HarmonyPatch(typeof(WorkManager), "AddTask")]
+    internal static class SalvageOrdered
+    {
+        private static void Postfix(Task2 task)
+        {
+            try
+            {
+                // Whether or not the job was new: painting Salvage over an ordered uninstall upgrades it.
+                if (Strip.Painting && task != null && task.strName != null && task.strName.StartsWith("UninstallJob", StringComparison.Ordinal))
+                    Strip.Mark(task.strTargetCOID);
+            }
+            catch (Exception e) { Plugin.Once("Marking for salvage failed", e); }
+        }
+    }
+
+    [HarmonyPatch(typeof(WorkManager), "RemoveTask", new[] { typeof(Task2) })]
+    internal static class SalvageJobGone
+    {
+        private static void Postfix(Task2 task)
+        {
+            try
+            {
+                if (task == null || task.strName == null || !task.strName.StartsWith("UninstallJob", StringComparison.Ordinal)) return;
+                CondOwner co;
+                if (task.strTargetCOID != null && DataHandler.mapCOs.TryGetValue(task.strTargetCOID, out co) && Strip.Marked(co)) Strip.Later(task.strTargetCOID);
+            }
+            catch (Exception e) { Plugin.Once("Following a salvage job failed", e); }
+        }
+    }
+
+    [HarmonyPatch(typeof(CondOwner), "ModeSwitch", new[] { typeof(CondOwner), typeof(Vector3) })]
+    internal static class SalvageLoose
+    {
+        private static void Postfix(CondOwner coNew)
+        {
+            try { if (Strip.Marked(coNew)) Strip.Later(coNew.strID); }
+            catch (Exception e) { Plugin.Once("Following a salvaged part failed", e); }
         }
     }
 }

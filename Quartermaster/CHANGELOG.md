@@ -1,5 +1,9 @@
 # Quartermaster changelog
 
+## 0.3.5
+
+- **Salvage job tool.** A new SALV button sits next to Uninstall in the PDA's job tools. Paint it over installed things the same way: each one gets an ordinary uninstall job, and as soon as it is loose, an ordinary haul job, so it ends up in your haul zone without a second pass. Painting it over something already ordered uninstalled adds the haul. Cancelling the uninstall cancels the haul with it. Setting: `Tool` under Salvage.
+
 ## 0.3.4
 
 - **Crew take the nearest job.** The game gives a crew member the first job on a duty's list they can do, in the order the jobs were made, so with work spread over a ship they walk end to end between single jobs. Within each duty, jobs are now offered in walking order from where the crew member stands. Duty priorities still decide which kind of work comes first, and jobs you give someone by name still come before the rest. Setting: `NearestFirst` under Jobs.
