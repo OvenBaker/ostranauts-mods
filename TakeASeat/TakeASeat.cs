@@ -1,0 +1,279 @@
+// Take a Seat: use the chair.
+// In the stock game nobody sits to study at a terminal or to watch TV: they walk to the device and
+// stand. Chairs are only for sitting in. This sends someone who is about to study or watch to a
+// free chair in reach of the device, seats them in it, and keeps them seated for the session.
+// With no free chair in reach, they stand as before.
+using System;
+using System.Collections.Generic;
+using BepInEx;
+using BepInEx.Configuration;
+using BepInEx.Logging;
+using HarmonyLib;
+using UnityEngine;
+
+namespace TakeASeat
+{
+    [BepInPlugin(Guid, "Take a Seat", Version)]
+    public class Plugin : BaseUnityPlugin
+    {
+        public const string Guid = "com.badmojo.ostranauts.takeaseat";
+        public const string Version = "0.1.0";
+
+        internal static ManualLogSource Log;
+        internal static ConfigEntry<bool> Enabled, Terminals, TVs;
+        internal static ConfigEntry<float> TerminalReach, TVReach;
+        private static readonly HashSet<string> Reported = new HashSet<string>();
+        private float next;
+
+        private void Awake()
+        {
+            Log = Logger;
+            Enabled = Config.Bind("General", "Enabled", true, "Sit in a nearby chair to study at a terminal or watch TV.");
+            Terminals = Config.Bind("General", "Terminals", true, "Sit to study at a terminal.");
+            TVs = Config.Bind("General", "TVs", true, "Sit to watch TV.");
+            TerminalReach = Config.Bind("Reach", "Terminal", 0.9f, new ConfigDescription(
+                "How far, in tiles, a chair's seat may be from the spot in front of a terminal. Studying keeps you within one tile of it, so more than 1 would have you get up after each block.",
+                new AcceptableValueRange<float>(0.3f, 1f)));
+            TVReach = Config.Bind("Reach", "TV", 3.9f, new ConfigDescription(
+                "How far, in tiles, a chair's seat may be from the spot in front of a TV, in the same room. Watching keeps you within four tiles of it.",
+                new AcceptableValueRange<float>(0.5f, 4f)));
+            new Harmony(Guid).PatchAll();
+            Log.LogInfo("Take a Seat " + Version + " loaded.");
+        }
+
+        private void Update()
+        {
+            if (Time.unscaledTime < next) return;
+            next = Time.unscaledTime + 0.5f;
+            if (!Enabled.Value) return;
+            try { Seats.Tidy(); }
+            catch (Exception e) { Once("Freeing chairs failed", e); }
+        }
+
+        internal static void Once(string what, Exception e)
+        {
+            if (Reported.Add(what)) Log.LogError(what + ": " + e);
+        }
+    }
+
+    internal enum Kind { None, Terminal, TV }
+
+    /// <summary>Who is heading for which chair, who is sitting in which, and freeing chairs when they are done.</summary>
+    internal static class Seats
+    {
+        internal const string PointPrefix = "TaS:";
+        internal static readonly Dictionary<CondOwner, CondOwner> Heading = new Dictionary<CondOwner, CondOwner>();
+        internal static readonly Dictionary<CondOwner, CondOwner> Seated = new Dictionary<CondOwner, CondOwner>();
+        internal static readonly Dictionary<string, CondOwner> ById = new Dictionary<string, CondOwner>();
+        private static readonly Dictionary<CondOwner, int> Idle = new Dictionary<CondOwner, int>();
+        private static CondTrigger freeChair;
+
+        /// <summary>What a session at this device is, judged from the interaction's name.</summary>
+        internal static Kind KindOf(string interaction, CondOwner device)
+        {
+            if (interaction == null || device == null) return Kind.None;
+            if (interaction.StartsWith("ACTStudySkill", StringComparison.Ordinal) && device.HasCond("IsTerminal"))
+                return Plugin.Terminals.Value ? Kind.Terminal : Kind.None;
+            if ((interaction.StartsWith("ACTTVWatch", StringComparison.Ordinal) || interaction.StartsWith("ACTTVChannel", StringComparison.Ordinal))
+                && device.strCODef != null && device.strCODef.StartsWith("ItmTV01", StringComparison.Ordinal))
+                return Plugin.TVs.Value ? Kind.TV : Kind.None;
+            return Kind.None;
+        }
+
+        internal static bool InSession(Interaction ia)
+        {
+            return ia != null && KindOf(ia.strName, ia.objThem) != Kind.None;
+        }
+
+        /// <summary>The best free chair for this person at this device, or null.</summary>
+        internal static CondOwner Find(CondOwner who, CondOwner device, Kind kind)
+        {
+            Ship ship = device.ship;
+            if (ship == null || who == null || who.ship != ship) return null;
+            if (freeChair == null) freeChair = DataHandler.GetCondTrigger("TIsChairFree");
+            if (freeChair == null) return null;
+            Vector2 spot = device.GetPos("use", false);
+            Room room = ship.GetRoomAtWorldCoords1(spot, false);
+            float reach = kind == Kind.Terminal ? Plugin.TerminalReach.Value : Plugin.TVReach.Value;
+            Vector2 from = who.tf != null ? (Vector2)who.tf.position : spot;
+            CondOwner best = null;
+            float bestScore = float.MaxValue;
+            foreach (CondOwner chair in ship.GetCOs(freeChair, true, false, false))
+            {
+                if (chair == null || Taken(chair)) continue;
+                Vector2 seat = chair.GetPos("sit", false);
+                float d = Vector2.Distance(seat, spot);
+                if (d > reach) continue;
+                if (room != null && ship.GetRoomAtWorldCoords1(seat, false) != room) continue;
+                // At a terminal, the chair nearest the screen; at a TV, the nearest to walk to.
+                float score = kind == Kind.Terminal ? d : Vector2.Distance(seat, from);
+                if (score < bestScore) { bestScore = score; best = chair; }
+            }
+            return best;
+        }
+
+        private static bool Taken(CondOwner chair)
+        {
+            foreach (CondOwner c in Heading.Values) if (c == chair) return true;
+            foreach (CondOwner c in Seated.Values) if (c == chair) return true;
+            return false;
+        }
+
+        /// <summary>Seat them: the same move the game makes when you sit in a chair.</summary>
+        internal static bool Sit(CondOwner who, CondOwner chair)
+        {
+            if (who == null || chair == null || who.tf == null || chair.tf == null) return false;
+            if (chair.GetCondAmount("IsOccupied") > 0.0 || chair.HasCond("IsDamaged")) return false;
+            Vector3 seat = chair.GetPos("sit", false);
+            Vector3 pos = who.tf.position;
+            if (Vector2.Distance(seat, pos) > 1.5f) return false;       // did not get there
+            seat.z = pos.z;
+            who.tf.position = seat;
+            Pathfinder pf = who.Pathfinder;
+            if (pf != null)
+            {
+                pf.ReacquireTILCurrent();
+                pf.tilDest = null;
+                pf.UpdateManual();
+            }
+            Vector3 turn = who.tf.eulerAngles;
+            turn.z = chair.tf.rotation.eulerAngles.z;
+            who.tf.eulerAngles = turn;
+            chair.SetCondAmount("IsOccupied", 1.0);
+            Seated[who] = chair;
+            Idle.Remove(who);
+            return true;
+        }
+
+        internal static void Stand(CondOwner who)
+        {
+            CondOwner chair;
+            if (who != null && Seated.TryGetValue(who, out chair))
+            {
+                if (chair != null && chair.GetCondAmount("IsOccupied") > 0.0) chair.ZeroCondAmount("IsOccupied");
+                Seated.Remove(who);
+            }
+            Idle.Remove(who);
+        }
+
+        /// <summary>Frees the chair once the session is over or they have moved off it.</summary>
+        internal static void Tidy()
+        {
+            if (Seated.Count == 0 && Heading.Count == 0) return;
+            foreach (CondOwner who in new List<CondOwner>(Seated.Keys))
+            {
+                CondOwner chair = Seated[who];
+                if (who == null || chair == null || who.tf == null || chair.tf == null || who.HasCond("IsDead"))
+                {
+                    Stand(who);
+                    continue;
+                }
+                if (Vector2.Distance(chair.GetPos("sit", false), who.tf.position) > 0.3f)
+                {
+                    Stand(who);
+                    continue;
+                }
+                bool busy = InSession(who.GetInteractionCurrent());
+                if (!busy && who.aQueue != null) foreach (Interaction q in who.aQueue) if (InSession(q)) { busy = true; break; }
+                int idle;
+                Idle.TryGetValue(who, out idle);
+                idle = busy ? 0 : idle + 1;
+                if (idle >= 4) Stand(who);          // two seconds with no session: they are done
+                else Idle[who] = idle;
+            }
+            foreach (CondOwner who in new List<CondOwner>(Heading.Keys))
+            {
+                bool still = false;
+                if (who != null)
+                {
+                    if (InSession(who.GetInteractionCurrent())) still = true;
+                    else if (who.aQueue != null) foreach (Interaction q in who.aQueue) if (InSession(q)) { still = true; break; }
+                }
+                if (!still) Heading.Remove(who);
+            }
+        }
+    }
+
+    /// <summary>On starting a session at a terminal or TV, head for a free chair in reach of it.</summary>
+    [HarmonyPatch(typeof(CondOwner), "QueueInteraction")]
+    internal static class HeadForChair
+    {
+        private static void Prefix(CondOwner __instance, CondOwner objTarget, Interaction objInteraction)
+        {
+            try
+            {
+                if (!Plugin.Enabled.Value || objInteraction == null || __instance == null) return;
+                Kind kind = Seats.KindOf(objInteraction.strName, objTarget);
+                if (kind == Kind.None) return;
+                if (Seats.Seated.ContainsKey(__instance)) return;               // already sitting: carry on
+                if (objInteraction.strTargetPoint != "use") return;            // only walks to the device
+                CondOwner chair;
+                if (!Seats.Heading.TryGetValue(__instance, out chair) || chair == null)
+                {
+                    chair = Seats.Find(__instance, objTarget, kind);
+                    if (chair == null) return;                                  // stand, as the game does
+                    Seats.Heading[__instance] = chair;
+                }
+                Seats.ById[chair.strID] = chair;
+                objInteraction.strTargetPoint = Seats.PointPrefix + chair.strID;
+                objInteraction.fTargetPointRange = 0.6f;
+            }
+            catch (Exception e) { Plugin.Once("Choosing a chair failed", e); }
+        }
+    }
+
+    /// <summary>A target point naming a chair is that chair's own "use" spot, whatever device asks.</summary>
+    [HarmonyPatch(typeof(CondOwner), "GetPos", new[] { typeof(string), typeof(bool) })]
+    internal static class ChairPoint
+    {
+        private static bool Prefix(CondOwner __instance, string strPointName, bool bIgnoreParent, ref Vector2 __result)
+        {
+            if (strPointName == null || !strPointName.StartsWith(Seats.PointPrefix, StringComparison.Ordinal)) return true;
+            CondOwner chair;
+            if (Seats.ById.TryGetValue(strPointName.Substring(Seats.PointPrefix.Length), out chair) && chair != null && chair.tf != null)
+                __result = chair.GetPos("use", false);
+            else
+                __result = __instance.GetPos("use", bIgnoreParent);         // chair gone: the device's own spot
+            return false;
+        }
+    }
+
+    /// <summary>Arriving to start the session: sit down. Session over: the chair is freed by the tidy-up.</summary>
+    [HarmonyPatch(typeof(Interaction), "ApplyEffects")]
+    internal static class SitDown
+    {
+        private static void Prefix(Interaction __instance, bool isCancelIa)
+        {
+            try
+            {
+                if (isCancelIa || !Plugin.Enabled.Value || __instance == null) return;
+                CondOwner who = __instance.objUs;
+                CondOwner chair;
+                if (who == null || !Seats.Heading.TryGetValue(who, out chair)) return;
+                if (!Seats.InSession(__instance)) return;
+                Seats.Heading.Remove(who);
+                Seats.Sit(who, chair);
+            }
+            catch (Exception e) { Plugin.Once("Sitting down failed", e); }
+        }
+    }
+
+    /// <summary>Seated, a session's stages play the sitting pose rather than standing ones.</summary>
+    [HarmonyPatch(typeof(Interaction), "GetAnim")]
+    internal static class SittingPose
+    {
+        private static void Prefix(Interaction __instance, CondOwner co)
+        {
+            try
+            {
+                if (!Plugin.Enabled.Value || __instance == null) return;
+                CondOwner who = __instance.objUs;
+                if (who == null || (co != null && co != who) || !Seats.Seated.ContainsKey(who)) return;
+                if (!Seats.InSession(__instance)) return;
+                __instance.strAnim = "Sitting";
+                __instance.strIdleAnim = "Sitting";
+            }
+            catch (Exception e) { Plugin.Once("Sitting pose failed", e); }
+        }
+    }
+}
