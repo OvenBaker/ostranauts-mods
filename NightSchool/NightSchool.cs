@@ -23,7 +23,7 @@ namespace NightSchool
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.nightschool";
-        public const string Version = "0.1.1";
+        public const string Version = "0.1.2";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled;
@@ -272,7 +272,9 @@ namespace NightSchool
             foreach (Ship ship in ships)
             {
                 if (ship == null) continue;
-                bool station = ship.IsStation(true);
+                // The ship's own standing: docking to a station does not make a ship part of it. Some stations
+                // are several ships (K-Leg's bar is its own), so their sub-stations count too.
+                bool station = ship.IsStation(true) || ship.IsSubStation();
                 bool mine = !station && ship.strRegID != null && CrewSim.coPlayer.OwnsShip(ship.strRegID);
                 foreach (CondOwner term in ship.GetCOs(terminals, true, false, true))
                 {

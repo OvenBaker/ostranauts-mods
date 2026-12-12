@@ -2,7 +2,7 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
-## 0.1.1
+## 0.1.2
 
 Test build. Not released.
 
