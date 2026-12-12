@@ -25,10 +25,10 @@ namespace Busywork
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.busywork";
-        public const string Version = "0.2.3";
+        public const string Version = "0.2.4";
 
         internal static ManualLogSource Log;
-        internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player;
+        internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps;
         internal static ConfigEntry<float> SlackChance, WatchHours, LeakRate, ExerciseHours, UpkeepRate;
         internal static ConfigEntry<int> RestBlock;
         private static readonly HashSet<string> Reported = new HashSet<string>();
@@ -46,6 +46,7 @@ namespace Busywork
                 new AcceptableValueRange<float>(0f, 4f)));
             RestMeals = Config.Bind("LongRest", "Meals", true, "During a long rest (fast-forward), crew eat and drink from the ship's own food and water as they get hungry and thirsty. The stock game has them eat nothing.");
             RestPlan = Config.Bind("LongRest", "Activities", true, "Plan each person's long rest by their roster, in short blocks, one thing at a time: daily exercise while a machine is free, then on work hours maintenance while the ship has damage, then study of what the ship needs. Asleep, nothing. Shown in each hour on the screen and paid out by time spent. Replaces the stock credit for every hour, sleep included, for anyone who was studying or exercising when the rest began.");
+            Naps = Config.Bind("LongRest", "Naps", true, "Anyone with no sleep hours on the roster, your own character included, sleeps when tired: straight away in a rest of four hours or more if they have been up twelve hours, and whenever they pass sixteen. They sleep until rested, in a bed if there is one, and do nothing else meanwhile.");
             UpkeepRate = Config.Bind("LongRest", "UpkeepRate", 50f, new ConfigDescription(
                 "Damage one crew member repairs in an hour of maintenance during a long rest. At 50, a badly worn ship (about 1,100 points, floors and walls included) takes around 22 crew-hours in all. The stock game's figure grows with the square of the rest's length.",
                 new AcceptableValueRange<float>(1f, 500f)));
@@ -452,7 +453,8 @@ namespace Busywork
         {
             public string Subject;                 // what they study, or null
             public string Gear;                    // "Treadmill" / "StrengthTrainer", or null
-            public int StudyBlocks, ExerciseBlocks, UpkeepBlocks;
+            public int StudyBlocks, ExerciseBlocks, UpkeepBlocks, NapHours;
+            public bool Bed;
             public readonly HashSet<int> Booked = new HashSet<int>();     // exercise slots, hour * 8 + block
             public string[] Hours;
         }
@@ -495,7 +497,7 @@ namespace Busywork
         /// <summary>Works out what this person does in each hour of a rest this long.</summary>
         internal static double RepairPerHour { get { return Plugin.UpkeepRate.Value; } }
         internal static readonly Dictionary<Ship, double> UpkeepDone = new Dictionary<Ship, double>();     // hours, awaiting payout
-        private static CondTrigger damaged;
+        private static CondTrigger damaged, beds;
 
         /// <summary>Installed parts that are worn, worst first.</summary>
         private static List<CondOwner> Worn(Ship ship)
@@ -581,10 +583,39 @@ namespace Busywork
                 }
             }
             int workedToday = 0;
+            // Naps, for anyone the roster gives no sleep: hours awake run up by one an hour and sleep takes them off.
+            bool naps = Plugin.Naps.Value, napping = false;
+            if (naps)
+                for (int h = 0; h < 24; h++)
+                {
+                    JsonShift js = co.Company.GetShift(h, co);
+                    if (js != null && js.nID == 1) { naps = false; break; }
+                }
+            double awake = co.GetCondAmount("StatSleep");
+            if (naps)
+            {
+                if (beds == null) beds = new CondTrigger("BwBeds", new[] { "IsInstalled" }, new[] { "IsDamaged" }, null, null);
+                foreach (CondOwner b in co.ship.GetCOs(beds, true, false, false))
+                    if (b != null && b.strCODef != null && b.strCODef.IndexOf("Bed", StringComparison.Ordinal) >= 0) { plan.Bed = true; break; }
+            }
+            double perNap = plan.Bed ? 3.75 : 3.5;
             int exerciseToday = 0, day = -1;
             for (int h = 0; h < hours; h++)
             {
                 if (h / 24 != day) { day = h / 24; exerciseToday = 0; workedToday = 0; }
+                if (naps)
+                {
+                    if (!napping && ((h == 0 && hours >= 4 && awake >= 12.0) || awake >= 16.0)) napping = true;
+                    if (napping)
+                    {
+                        awake -= perNap;
+                        plan.NapHours++;
+                        plan.Hours[h] = "Sleep";
+                        if (awake <= 0.0) { awake = 0.0; napping = false; }
+                        continue;
+                    }
+                    awake += 1.0;
+                }
                 JsonShift shift = co.Company.GetShift((now + h) % 24, co);
                 int kind = shift != null ? shift.nID : 0;          // 0 free, 1 sleep, 2 work
                 if (kind == 1) continue;
@@ -618,7 +649,7 @@ namespace Busywork
                 if (study > 0) text += (text.Length > 0 ? ", " : "") + "Study " + study * minutes + "m";
                 plan.Hours[h] = text.Length > 0 ? text : null;
             }
-            if (plan.StudyBlocks == 0 && plan.ExerciseBlocks == 0 && plan.UpkeepBlocks == 0) return null;
+            if (plan.StudyBlocks == 0 && plan.ExerciseBlocks == 0 && plan.UpkeepBlocks == 0 && plan.NapHours == 0) return null;
             Plans[co] = plan;
             return plan;
         }
@@ -658,6 +689,14 @@ namespace Busywork
             }
             float per = BlocksPerHour();
             List<string> done = new List<string>();
+            if (plan.NapHours > 0)
+            {
+                // The game has already counted these hours as time awake; take that back along with what the sleep restores.
+                double off = Math.Min(co.GetCondAmount("StatSleep"), plan.NapHours * ((plan.Bed ? 3.75 : 3.5) + 1.0));
+                if (off > 0.0) co.AddCondAmount("StatSleep", -off);
+                if (plan.Bed) Pay(co, "Tick1HourSleepComfortably", plan.NapHours);
+                done.Add(plan.NapHours + "h Sleep");
+            }
             if (plan.UpkeepBlocks > 0) done.Add(Hours(plan.UpkeepBlocks / per) + " Maintenance");
             if (plan.ExerciseBlocks > 0 && plan.Gear != null && Pay(co, "Tick1HourExercise" + plan.Gear, plan.ExerciseBlocks / per))
             {
