@@ -20,7 +20,7 @@ namespace Larder
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.larder";
-        public const string Version = "0.3.4";
+        public const string Version = "0.3.5";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, NeedsPower;
@@ -741,15 +741,15 @@ namespace Larder
         }
 
         /// <summary>Chilling fridges first. The rest comes in boxes set down in the loading area.</summary>
-        internal static int Deliver(Ship ship, string station, int meals, out int boxed)
+        internal static int Deliver(Ship ship, string station, int meals, out int chilled, out int boxed)
         {
-            boxed = 0;
+            boxed = 0; chilled = 0;
             Stock.Ready();
             List<CondOwner> fridges = Keeping.Chilling(ship);
             List<string> menu = Stock.Menu(station);
             if (menu.Count == 0) return 0;
-            int put = 0, fridge = 0;
-            CondOwner box = null;
+            int put = 0;
+            List<CondOwner> boxes = new List<CondOwner>();
             int pick = UnityEngine.Random.Range(0, menu.Count);
             for (int guard = 0; guard < 2000 && put < meals; guard++)
             {
@@ -757,33 +757,34 @@ namespace Larder
                 CondOwner meal = DataHandler.GetCondOwner(menu[(pick + put / Stock.MealStack) % menu.Count]);
                 if (meal == null) break;
                 Keeping.Start(meal);
+                // Every fridge is tried for every meal, and then every box already opened: a holder
+                // with no free slot can still have room on a stack of the same dish.
                 CondOwner left = meal;
-                while (left != null && fridge < fridges.Count)
+                foreach (CondOwner fridge in fridges)
                 {
-                    left = fridges[fridge].objContainer.AddCO(left);
-                    if (left != null) fridge++;
+                    left = fridge.objContainer.AddCO(left);
+                    if (left == null) { chilled++; break; }
                 }
                 if (left != null)
-                {
-                    for (int tries = 0; tries < 2 && left != null; tries++)
+                    foreach (CondOwner box in boxes)
                     {
-                        if (box == null)
-                        {
-                            Vector2 at;
-                            if (!Spot(ship, boxed, out at)) { left.Destroy(); return put; }
-                            box = DataHandler.GetCondOwner(Stock.Box);
-                            if (box == null || box.objContainer == null) { left.Destroy(); return put; }
-                            Keeping.Start(box);
-                            ship.DropCO(box, at);
-                            boxed++;
-                        }
                         left = box.objContainer.AddCO(left);
-                        if (left != null) box = null;          // that one is full; start another
+                        if (left == null) break;
                     }
+                if (left != null)
+                {
+                    Vector2 at;
+                    CondOwner fresh = Spot(ship, boxes.Count, out at) ? DataHandler.GetCondOwner(Stock.Box) : null;
+                    if (fresh == null || fresh.objContainer == null) { left.Destroy(); break; }
+                    Keeping.Start(fresh);
+                    ship.DropCO(fresh, at);
+                    boxes.Add(fresh);
+                    left = fresh.objContainer.AddCO(left);
                     if (left != null) { left.Destroy(); break; }
                 }
                 put++;
             }
+            boxed = boxes.Count;
             return put;
         }
     }
@@ -964,11 +965,11 @@ namespace Larder
                 if (__state.Ship == null || __state.Meals <= 0) return;
                 bool paid = __state.Cost < 0.005f || (__state.Payer != null && __state.Payer.GetCondAmount("StatUSD") < __state.Funds - 0.001);
                 if (!paid) return;
-                int boxed;
-                int put = Order.Deliver(__state.Ship, __state.Station, __state.Meals, out boxed);
-                Plugin.Log.LogInfo("Delivered " + put + " of " + __state.Meals + " meals bought at " + __state.Station + " (" + Stock.Menu(__state.Station).Count + " dishes on its menu) for " + __state.Ship.strRegID + ", " + boxed + " box(es) in the loading area.");
+                int boxed, chilled;
+                int put = Order.Deliver(__state.Ship, __state.Station, __state.Meals, out chilled, out boxed);
+                Plugin.Log.LogInfo("Delivered " + put + " of " + __state.Meals + " meals bought at " + __state.Station + " (" + Stock.Menu(__state.Station).Count + " dishes on its menu) for " + __state.Ship.strRegID + ": " + chilled + " into the fridge, " + (put - chilled) + " in " + boxed + " box(es) in the loading area.");
                 if (__state.Payer != null)
-                    __state.Payer.LogMessage("Provisions aboard: " + put + " meals" + (boxed > 0 ? ", " + boxed + (boxed == 1 ? " box" : " boxes") + " in the loading area." : "."), "Neutral", __state.Payer.strID);
+                    __state.Payer.LogMessage("Provisions aboard: " + chilled + " in the fridge" + (boxed > 0 ? ", " + (put - chilled) + " more in " + boxed + (boxed == 1 ? " box" : " boxes") + " in the trade zone." : "."), "Neutral", __state.Payer.strID);
                 if (Kiosk.Setup != null) Kiosk.Setup.Invoke(__instance, new object[] { __state.Ship });
             }
             catch (Exception e) { Plugin.Once("Delivering provisions failed", e); }

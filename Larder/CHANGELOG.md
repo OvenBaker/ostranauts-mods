@@ -2,6 +2,13 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
+## 0.3.5
+
+Test build. Not released.
+
+- Fixed: an order used more boxes than it needed, starting a new one whenever a dish found no free slot even though an open box had room on a stack.
+- The delivery message says how many meals went into the fridge and how many are boxed in the trade zone.
+
 ## 0.3.4
 
 Test build. Not released.
