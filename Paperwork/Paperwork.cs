@@ -2,6 +2,7 @@
 // In the stock game the quick-reference sheet pinned to the nav console screen can only be
 // flipped up or down. Here it is an item kept in the console's own storage: take it out to read
 // it, pocket it, bin it. The pinned sheet on the screen shows only while the console holds one.
+// A new game's starting ship comes with one; no other console gets one.
 // Polaris nav manuals fit in the console's storage too.
 using System;
 using System.Collections.Generic;
@@ -19,7 +20,7 @@ namespace Paperwork
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.paperwork";
-        public const string Version = "0.1.0";
+        public const string Version = "0.1.1";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled;
@@ -29,7 +30,7 @@ namespace Paperwork
         private void Awake()
         {
             Log = Logger;
-            Enabled = Config.Bind("General", "Enabled", true, "The nav console's DON'T CRASH sheet is an item in the console's storage, and only shows on the screen while it is there.");
+            Enabled = Config.Bind("General", "Enabled", true, "The nav console's DON'T CRASH sheet is an item in the console's storage, and only shows on the screen while it is there. A new game's starting ship has one.");
             new Harmony(Guid).PatchAll();
             Log.LogInfo("Paperwork " + Version + " loaded.");
         }
@@ -54,7 +55,6 @@ namespace Paperwork
         internal const string Item = "ItmNavNoteDontCrash";
         internal const string Sheet = "OneSheetNavNoteDontCrash";
         internal const string Picture = "manuals/DON'T CRASH/000.png";
-        private const string Key = "Paperwork";
         internal static bool Made;
         private static CondTrigger navs, notes;
 
@@ -128,44 +128,42 @@ namespace Paperwork
             return false;
         }
 
-        internal static bool Filed(CondOwner co)
-        {
-            Dictionary<string, string> map;
-            return co != null && co.mapGUIPropMaps != null && co.mapGUIPropMaps.TryGetValue(Key, out map) && map != null && map.ContainsKey("filed");
-        }
+        /// <summary>Set when a new game starts: the starting ship's console gets its sheet once.</summary>
+        internal static bool NewGame;
+        internal static float StartedAt;
 
-        private static void MarkFiled(CondOwner co)
-        {
-            if (co.mapGUIPropMaps == null) co.mapGUIPropMaps = new Dictionary<string, Dictionary<string, string>>();
-            Dictionary<string, string> map;
-            if (!co.mapGUIPropMaps.TryGetValue(Key, out map) || map == null) co.mapGUIPropMaps[Key] = map = new Dictionary<string, string>();
-            map["filed"] = "1";
-        }
-
-        /// <summary>Every nav console starts with its sheet in storage, once.</summary>
+        /// <summary>A new game's starting ship gets the sheet in its nav console's storage. Nothing else does.</summary>
         internal static void Sweep()
         {
+            if (!NewGame) return;
+            // Only the opening minutes of a new game: a save loaded later in the session is left alone.
+            if (Time.unscaledTime - StartedAt > 300f) { NewGame = false; return; }
+            CondOwner player = CrewSim.coPlayer;
             List<Ship> ships = CrewSim.GetAllLoadedShips();
-            if (ships == null) return;
+            if (player == null || ships == null) return;
             if (navs == null) navs = new CondTrigger("PwNavs", new[] { "IsNavStation", "IsInstalled" }, null, null, null);
+            bool filed = false;
             foreach (Ship ship in ships)
             {
-                if (ship == null) continue;
+                if (ship == null || ship.strRegID == null || !player.OwnsShip(ship.strRegID)) continue;
                 foreach (CondOwner nav in ship.GetCOs(navs, true, false, true))
                 {
-                    if (nav == null || Filed(nav)) continue;
-                    if (Holds(nav)) { MarkFiled(nav); continue; }
+                    if (nav == null) continue;
+                    if (Holds(nav)) { filed = true; continue; }
                     CondOwner note = DataHandler.GetCondOwner(Item);
                     if (note == null) continue;
-                    if (nav.AddCO(note, false, false, true) != null)
-                    {
-                        note.Destroy();         // no room: the sheet stays pinned to the screen, as in the stock game
-                        continue;
-                    }
-                    MarkFiled(nav);
+                    if (nav.AddCO(note, false, false, true) != null) { note.Destroy(); continue; }
+                    filed = true;
                 }
             }
+            if (filed) NewGame = false;
         }
+    }
+
+    [HarmonyPatch(typeof(CrewSim), "StartNewGame", new[] { typeof(string), typeof(string) })]
+    internal static class Started
+    {
+        private static void Prefix() { Note.NewGame = true; Note.StartedAt = Time.unscaledTime; }
     }
 
     [HarmonyPatch(typeof(DataHandler), "PrepareInteractionInflections")]
@@ -188,7 +186,7 @@ namespace Paperwork
                 if (!Plugin.Enabled.Value || !Note.Made || Button == null) return;
                 Button btn = Button.GetValue(__instance) as Button;
                 if (btn == null) return;
-                bool show = !Note.Filed(coSelf) || Note.Holds(coSelf);
+                bool show = Note.Holds(coSelf);
                 btn.gameObject.SetActive(show);
                 if (!show && Open != null) Open.SetValue(__instance, false);
             }
