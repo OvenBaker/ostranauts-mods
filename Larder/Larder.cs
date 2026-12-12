@@ -20,7 +20,7 @@ namespace Larder
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.larder";
-        public const string Version = "0.2.1";
+        public const string Version = "0.2.2";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, NeedsPower;
@@ -224,6 +224,22 @@ namespace Larder
                     points.Add(PowerB + ",-24,-8");
                     fridge.mapPoints = points.ToArray();
                 }
+                // And it is a powered fitting in the game's own sense, so it shows a power input, a
+                // draw on the power view and an "unpowered" alert like anything else on the grid.
+                if (fridge != null && DataHandler.dictPowerInfo != null)
+                {
+                    DataHandler.dictPowerInfo[FridgePower] = new JsonPowerInfo
+                    {
+                        strName = FridgePower,
+                        aInputPts = new[] { PowerA, PowerB },
+                        fAmount = Plugin.FridgeWatts.Value / 3.6e6,          // kWh a second
+                        strIntPowerOn = "",
+                        strIntPowerOff = "",
+                        strUsePowerCT = "TIsReadyUsePower",
+                        bAllowExtPower = true,
+                    };
+                    fridge.jsonPI = Plugin.NeedsPower.Value && Plugin.FridgeWatts.Value > 0f ? FridgePower : null;
+                }
 
                 // Packaged meals and snacks wherever the stations sell supplies.
                 int shelves = 0;
@@ -251,7 +267,7 @@ namespace Larder
             "ItmTrencherNachoFiesta", "ItmTrencherPizzaPouch", "ItmTrencherSpicyBuffaloWings", "ItmTrencherSweetPotatoCakeGardenSalad",
         };
 
-        internal const string PowerA = "LdPowerA", PowerB = "LdPowerB";
+        internal const string PowerA = "LdPowerA", PowerB = "LdPowerB", FridgePower = "LdFridge01";
 
         /// <summary>Give a new thing its own picture on the deck and its own portrait, on the layout of a stock item.</summary>
         private static void Pictured(JsonCondOwner mine, string likeItem)
@@ -512,7 +528,14 @@ namespace Larder
         private static void Chill(Ship ship, CondOwner fridge, double dt)
         {
             bool cold = !Plugin.NeedsPower.Value || Plugin.FridgeWatts.Value <= 0f;
-            if (!cold && fridge.tf != null)
+            if (!cold && fridge.Pwr != null && fridge.Pwr.jsonPI != null && fridge.Pwr.jsonPI.strName == Stock.FridgePower)
+            {
+                // The game does the drawing. A fridge from an older save has no power ticker of its
+                // own, so it is told here that it is due to draw; it pays for the time since it last did.
+                if (!fridge.HasCond("IsReadyUsePower")) fridge.SetCondAmount("IsReadyUsePower", 1.0);
+                cold = fridge.HasCond("IsPowered");
+            }
+            else if (!cold && fridge.tf != null)
             {
                 double need = Plugin.FridgeWatts.Value * dt / 3.6e6;            // kWh
                 // The two wall tiles behind it. A fridge made before the points were added works them out from its facing.
