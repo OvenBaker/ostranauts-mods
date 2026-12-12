@@ -2,7 +2,7 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
-## 0.4.4
+## 0.4.5
 
 Test build. Not released. Was called Busywork.
 
@@ -11,6 +11,7 @@ Test build. Not released. Was called Busywork.
 - Off duty, someone with no top or trousers on dresses from their own things, else from common stores. After sleeping in a long rest, people get up dressed for off duty, sometimes in a fresh top.
 - Shoes follow gravity. On the float nobody bothers: they come off and are stowed. With weight underfoot, at a surface station or on a long burn, they go on. A pressure or EVA suit has its own boots, so no shoes with a suit. Setting: `Shoes`.
 - Stowage is nested. Suits and helmets go on the locker's shelf; clothes and shoes go into a backpack or other bag kept in the locker when there is one, and are found there again. A bin has few slots, so a stow bag is how a full kit fits.
+- Fixed log lines and status descriptions showing raw placeholders such as "[us] [changes] at [them]".
 - Nobody changes while a job is waiting somewhere without air, so there is no stripping off between two outside jobs. Suiting up for a job that needs it is still the stock game's. With no bin or rack aboard to stow a suit in, the stock behaviour is left as it was.
 - People have two reserves, body and mind. Hard labour spends the body: six hours in an EVA suit empties it, nine in a pressure suit, twelve in shirtsleeves. Study and long watches spend the mind: about eight hours of study. Being low on one does not stop the other.
 - The body recovers with any rest and fastest asleep; the mind recovers with real downtime (free hours, company, TV, a drink, a meal) more than with sleep. Rest in a suit is worth less.

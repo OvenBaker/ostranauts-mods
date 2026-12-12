@@ -1,3 +1,4 @@
+using System.Reflection;
 // Able Spacer: daily life aboard. Crew find something sensible to do when the work runs out,
 // long rests are planned hour by hour, and people have only so much body and mind to spend in a day.
 // On a work shift with nothing on the task list, stock crew stand idle. With Able Spacer, an idle
@@ -26,7 +27,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.4.4";
+        public const string Version = "0.4.5";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes;
@@ -132,6 +133,7 @@ namespace AbleSpacer
                 watch.LootCTsThem = null;
                 watch.fDuration = Plugin.WatchHours.Value;
                 DataHandler.dictInteractions[WatchIa] = watch;
+                Words.Parse(watch, watch.strDesc);
                 Made = true;
                 Plugin.Log.LogInfo("Defined the watch.");
             }
@@ -361,6 +363,33 @@ namespace AbleSpacer
     internal static class DataRead
     {
         private static void Postfix() { Duties.Make(); Reserves.Make(); Outfits.Make(); }
+    }
+
+    /// <summary>
+    /// Log lines and descriptions with [us] and [verbs] in them only read properly if the game has parsed
+    /// them, which it does once, before this mod adds its own. This parses ours, and teaches it our verbs.
+    /// </summary>
+    internal static class Words
+    {
+        private static readonly MethodInfo Prepare =
+            AccessTools.Method(typeof(DataHandler), "PrepareInflectedString", new[] { typeof(object), typeof(string) });
+        private static readonly string[][] Verbs =
+        {
+            new[] { "changes", "change" }, new[] { "keeps", "keep" }, new[] { "claims", "claim" },
+            new[] { "gives", "give" }, new[] { "needs", "need" }, new[] { "has", "have" }, new[] { "is", "are" },
+        };
+
+        internal static void Parse(object owner, string text)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(text) || Prepare == null) return;
+                if (DataHandler.dictVerbs != null)
+                    foreach (string[] verb in Verbs) if (!DataHandler.dictVerbs.ContainsKey(verb[0])) DataHandler.dictVerbs[verb[0]] = verb;
+                if (!GrammarUtils.inflectedStrings.ContainsKey(text)) Prepare.Invoke(null, new[] { owner, text });
+            }
+            catch (Exception e) { Plugin.Once("Preparing a log line failed", e); }
+        }
     }
 
     /// <summary>The stock game has found someone nothing to do on their work shift.</summary>
@@ -1045,6 +1074,7 @@ namespace AbleSpacer
             t.Property("nDisplayOther").SetValue(1);
             t.Property("bRemoveAll").SetValue(true);
             DataHandler.dictConds[name] = c;
+            Words.Parse(c, desc);
         }
 
         internal static void Get(CondOwner co, out double body, out double mind)
@@ -1237,6 +1267,11 @@ namespace AbleSpacer
                 change.strName = ChangeIa; change.strTitle = "Change"; change.strDesc = "[us] [changes] at [them].";
                 change.aInverse = null; change.CTTestThem = null; change.bOpener = false; change.fDuration = 0.0167;
                 DataHandler.dictInteractions[ChangeIa] = change;
+                foreach (JsonInteraction ours in new[] { claim, release, change })
+                {
+                    Words.Parse(ours, ours.strDesc);
+                    Words.Parse(ours, ours.strTooltip);
+                }
 
                 int lockers = 0, garments = 0;
                 foreach (KeyValuePair<string, JsonCondOwner> kv in DataHandler.dictCOs)
