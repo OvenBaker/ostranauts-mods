@@ -48,11 +48,11 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.11.7";
+        public const string Version = "0.11.8";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
-        internal static ConfigEntry<float> DoorFlow, DoorMixing, Gamma, Convection, Emissivity, HullTemp, BurstMargin;
+        internal static ConfigEntry<float> DoorFlow, DoorMixing, Gamma, Convection, Emissivity, HullTemp, BurstMargin, ShellHeat, ShellCoupling;
         internal static ConfigEntry<bool> WallsEnabled, DecksRadiate, HeatView;
         internal static ConfigEntry<float> HullEmittance, InteriorWallU, StructureHeat;
         internal static ConfigEntry<bool> SunEnabled, SunLight;
@@ -110,6 +110,10 @@ namespace AdAspera
                 "Heat capacity ratio used for expansion cooling and compression heating. 1.0 disables the effect; 1.4 is air.");
             Convection = Num("Thermal", "Convection", 8f, 0f, 50f,
                 "Heat transfer between a vessel and the room's air, in watts per square metre per kelvin at one atmosphere. It falls with the room's pressure and is zero in vacuum.");
+            ShellHeat = Num("Thermal", "ShellHeat", 490f, 0f, 2000f,
+                "Heat capacity of a vessel's shell, in joules per kilogram per kelvin of the vessel's empty weight. Steel is about 490. The shell soaks up the heat of a fill and the chill of a drain, then passes it to the room. 0 = the gas alone, with no shell.");
+            ShellCoupling = Num("Thermal", "ShellCoupling", 100f, 1f, 1000f,
+                "Heat transfer between the gas inside a vessel and its shell, in watts per square metre per kelvin. Higher = the gas follows the shell faster after a fill or drain.");
             Emissivity = Num("Thermal", "Emissivity", 0.8f, 0f, 1f,
                 "How well a vessel's surface radiates heat, 0 to 1. Radiation works in vacuum too.");
             HullTemp = Num("Thermal", "HullTemp", 280f, 3f, 350f,
@@ -631,21 +635,55 @@ namespace AdAspera
         // room's structure (which works in vacuum too). How fast the gas follows depends on how
         // much gas there is to heat: a full tank takes hours, a nearly empty one minutes.
         // The heat the vessel gives up goes into the room, and the other way round.
+        // Shell temperature is kept on the vessel as the game's solid temperature, which the heat view already shows.
+        internal const string ShellStat = "StatSolidTemp";
+
         private static void HeatExchange(GasContainer gc, CondOwner co, double dt)
         {
             if (co.tf == null) return;
-            double n;
-            if (!gc.mapGasMols1.TryGetValue(Total, out n) || !(n > 1e-6)) return;
-            double t = co.GetCondAmount("StatGasTemp") + gc.fDGasTemp;
-            if (!(t > 1.0)) return;
             double volume = co.GetCondAmount("StatVolume");
             if (!(volume > 0.0)) return;
             double area = 4.836 * Math.Pow(volume, 2.0 / 3.0);     // surface of a sphere of that volume, m2
-            double capacity = n * Heat.Cv;
+            double n;
+            gc.mapGasMols1.TryGetValue(Total, out n);
+            bool gas = n > 1e-6;
+            double t = co.GetCondAmount("StatGasTemp") + gc.fDGasTemp;
+            if (gas && !(t > 1.0)) return;
+            double gasCapacity = gas ? n * Heat.Cv : 0.0;
 
             Room room = co.ship.GetRoomAtWorldCoords1(co.tf.position, false);
             bool inRoom = room != null && !room.Void && room.CO != null && room.CO.GasContainer != null;
             bool walls = inRoom && Plugin.WallsEnabled.Value;
+
+            // The shell: the vessel's empty weight. Gas trades heat with the shell, and the shell
+            // with the room. Without a shell (setting 0, or no weight) the gas meets the room directly.
+            double shellCapacity = Math.Max(0.0, Plugin.ShellHeat.Value) * co.GetCondAmount("StatMass");
+            bool shell = shellCapacity > 1.0;
+            double ts = 0.0;
+            if (shell)
+            {
+                ts = co.GetCondAmount(ShellStat);
+                if (!(ts > 1.0))
+                {
+                    // First sight of this vessel (or a save from before shells): the shell starts at the gas temperature.
+                    ts = gas ? t : (walls ? RoomThermal.StructureTemp(room.CO) : RoomThermal.Ambient(co.ship));
+                    if (!(ts > 1.0)) return;
+                }
+                if (gas)
+                {
+                    double g = Math.Max(0.0, Plugin.ShellCoupling.Value) * area;
+                    double q = Heat.Exchange(ts, shellCapacity, t, gasCapacity, g, dt);      // joules into the gas
+                    t += q / gasCapacity;
+                    gc.fDGasTemp += q / gasCapacity;
+                    ts -= q / shellCapacity;
+                }
+            }
+            else if (!gas) return;
+
+            // What faces the room: the shell if there is one, otherwise the gas itself.
+            double outer = shell ? ts : t;
+            double capacity = shell ? shellCapacity : gasCapacity;
+            double gained = 0.0;            // kelvin the outer body gains from the room
 
             // Convection with the room's air.
             if (inRoom)
@@ -661,40 +699,52 @@ namespace AdAspera
                     double g = Heat.Convection(roomPressure) * area;
                     if (walls)
                     {
-                        double q = Heat.Exchange(roomT, roomN * Heat.Cv, t, capacity, g, dt);      // joules into the vessel
-                        t += q / capacity;
-                        gc.fDGasTemp += q / capacity;
+                        double q = Heat.Exchange(roomT, roomN * Heat.Cv, outer, capacity, g, dt);      // joules into the vessel
+                        outer += q / capacity;
+                        gained += q / capacity;
                         roomGc.fDGasTemp -= q / (roomN * Heat.Cv);
                     }
                     else
                     {
-                        double step = (roomT - t) * (1.0 - Math.Exp(-g * dt / capacity));
-                        t += step;
-                        gc.fDGasTemp += step;
+                        double step = (roomT - outer) * (1.0 - Math.Exp(-g * dt / capacity));
+                        outer += step;
+                        gained += step;
                     }
                 }
             }
 
             // Radiation: to the room's structure if it has one, otherwise to the nominal hull temperature.
             double emissivity = Mathf.Clamp01(Plugin.Emissivity.Value);
-            if (!(emissivity > 0.0)) return;
-            if (walls)
+            if (emissivity > 0.0)
             {
-                double structure = RoomThermal.StructureTemp(room.CO);
-                double structureCapacity = RoomThermal.StructureCapacity(room, co.ship);
-                double g = Heat.Radiative(emissivity, t, structure) * area;
-                double q = Heat.Exchange(structure, structureCapacity, t, capacity, g, dt);
-                gc.fDGasTemp += q / capacity;
-                room.CO.SetCondAmount(RoomThermal.StructureStat, structure - q / structureCapacity);
+                if (walls)
+                {
+                    double structure = RoomThermal.StructureTemp(room.CO);
+                    double structureCapacity = RoomThermal.StructureCapacity(room, co.ship);
+                    double g = Heat.Radiative(emissivity, outer, structure) * area;
+                    double q = Heat.Exchange(structure, structureCapacity, outer, capacity, g, dt);
+                    gained += q / capacity;
+                    room.CO.SetCondAmount(RoomThermal.StructureStat, structure - q / structureCapacity);
+                }
+                else
+                {
+                    double surroundings = RoomThermal.Ambient(co.ship);
+                    if (surroundings > 1.0)
+                    {
+                        double g = Heat.Radiative(emissivity, outer, surroundings) * area;
+                        double step = (surroundings - outer) * (1.0 - Math.Exp(-g * dt / capacity));
+                        if (!double.IsNaN(step)) gained += step;
+                    }
+                }
             }
-            else
+
+            if (double.IsNaN(gained) || double.IsInfinity(gained)) gained = 0.0;
+            if (shell)
             {
-                double surroundings = RoomThermal.Ambient(co.ship);
-                if (!(surroundings > 1.0)) return;
-                double g = Heat.Radiative(emissivity, t, surroundings) * area;
-                double step = (surroundings - t) * (1.0 - Math.Exp(-g * dt / capacity));
-                if (!double.IsNaN(step)) gc.fDGasTemp += step;
+                ts += gained;
+                if (ts > 1.0 && !double.IsNaN(ts)) co.SetCondAmount(ShellStat, Math.Max(3.0, Math.Min(2000.0, ts)));
             }
+            else gc.fDGasTemp += gained;
         }
     }
 

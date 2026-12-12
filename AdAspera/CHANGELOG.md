@@ -4,8 +4,9 @@ What changed for players in each version, newest first. For game version 1.1.0.4
 
 A note on settings: when a version changes a standard value, a config file you already have keeps your old value. Press "std" beside the setting in the tuning window (F8) to pick up the new one.
 
-## 0.11.7
+## 0.11.8
 
+- Pressure vessels have a shell. Its heat capacity comes from the vessel's empty weight, so a heavy steel bottle soaks up most of the heat of a fill or the chill of a drain and then passes it to the room. Filling the 11 kg portable oxygen bottle from empty now warms it by about 10 °C when it is filled slowly. A fast fill still spikes the gas, which then cools into the shell over a minute or so: top it up once it settles. The heat view shows the shell's temperature. Settings: `ShellHeat`, `ShellCoupling` under Thermal (`ShellHeat` 0 = the old gas-only behaviour).
 - Filling a tank from another tank or a pump no longer overheats it. The compression heating now follows the temperature of the gas coming in, where before it fed on the tank's own rising temperature. An empty tank filled from room-temperature gas now tops out near 137 °C, where it used to reach over 210 °C.
 - The sun indicator in the PDA's heat view sits at the bottom right of the screen, where it used to sit top centre. If you had moved it yourself, it stays where you put it. Settings: `SunIconX`, `SunIconY` under Display.
 - Landed at a ground station, the indicator also says how many W/m² the sun is putting on the upper hull. Before it gave only the sun's height.
