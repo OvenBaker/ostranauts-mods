@@ -48,11 +48,12 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.11.8";
+        public const string Version = "0.11.9";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
         internal static ConfigEntry<float> DoorFlow, DoorMixing, Gamma, Convection, Emissivity, HullTemp, BurstMargin, ShellHeat, ShellCoupling;
+        internal static ConfigEntry<bool> TankWeights;
         internal static ConfigEntry<bool> WallsEnabled, DecksRadiate, HeatView;
         internal static ConfigEntry<float> HullEmittance, InteriorWallU, StructureHeat;
         internal static ConfigEntry<bool> SunEnabled, SunLight;
@@ -110,8 +111,12 @@ namespace AdAspera
                 "Heat capacity ratio used for expansion cooling and compression heating. 1.0 disables the effect; 1.4 is air.");
             Convection = Num("Thermal", "Convection", 8f, 0f, 50f,
                 "Heat transfer between a vessel and the room's air, in watts per square metre per kelvin at one atmosphere. It falls with the room's pressure and is zero in vacuum.");
-            ShellHeat = Num("Thermal", "ShellHeat", 490f, 0f, 2000f,
-                "Heat capacity of a vessel's shell, in joules per kilogram per kelvin of the vessel's empty weight. Steel is about 490. The shell soaks up the heat of a fill and the chill of a drain, then passes it to the room. 0 = the gas alone, with no shell.");
+            ShellHeat = Num("Thermal", "ShellHeat", 950f, 0f, 2000f,
+                "Heat capacity of a vessel's shell, in joules per kilogram per kelvin of the vessel's empty weight. Carbon composite over a light liner is about 950; steel is about 490. The shell soaks up the heat of a fill and the chill of a drain, then passes it to the room. 0 = the gas alone, with no shell.");
+            // 0.11.8 test builds used steel's 490; the tanks are composite now.
+            if (Mathf.Approximately(ShellHeat.Value, 490f)) ShellHeat.Value = 950f;
+            TankWeights = Flag("Thermal", "TankWeights", true,
+                "Gas bottles and canisters weigh what a composite vessel of their size and rating would: the 3 L oxygen bottle 2 kg (the game says 11), the 787 L canisters 330 kg (70 to 115), the 40 m3 nitrogen tank 16.7 t (1.5 t). Off = the game's weights. Takes effect on the next start.");
             ShellCoupling = Num("Thermal", "ShellCoupling", 100f, 1f, 1000f,
                 "Heat transfer between the gas inside a vessel and its shell, in watts per square metre per kelvin. Higher = the gas follows the shell faster after a fill or drain.");
             Emissivity = Num("Thermal", "Emissivity", 0.8f, 0f, 1f,
@@ -552,6 +557,7 @@ namespace AdAspera
                     state.IsRoom = co.HasCond("IsRoom");
                     state.IsVessel = co.GetCondAmount("StatGasPressureMax") > 0.0 && co.HasCond("IsAirtight")
                         && !state.IsRoom && co.GetCondAmount("StatVolume") > 0.0;
+                    if (state.IsVessel) TankWeights.Apply(co);
                 }
                 if (state.IsRoom)
                 {
@@ -745,6 +751,65 @@ namespace AdAspera
                 if (ts > 1.0 && !double.IsNaN(ts)) co.SetCondAmount(ShellStat, Math.Max(3.0, Math.Min(2000.0, ts)));
             }
             else gc.fDGasTemp += gained;
+        }
+    }
+
+    /// <summary>
+    /// Realistic empty weights for gas vessels. A vessel's wall has to grow with pressure times volume,
+    /// so the game's weights (an 11 kg three-litre bottle beside a 70 kg canister holding 260 times as
+    /// much gas at twice the pressure) are replaced with what a carbon-composite vessel of that size
+    /// and rating weighs, fittings included. Definitions are changed once the game data is read;
+    /// vessels already in a save are corrected when the mod first sees them.
+    /// </summary>
+    internal static class TankWeights
+    {
+        private static readonly Dictionary<string, double> Weights = new Dictionary<string, double>();
+
+        static TankWeights()
+        {
+            foreach (string n in new[] { "ItmCanisterO2Small", "ItmCanisterO2SmallDmg" }) Weights[n] = 2.0;
+            foreach (string n in new[] { "ItmCanister01", "ItmCanister01Loose" }) Weights[n] = 330.0;
+            foreach (string g in new[] { "O2", "N2", "CO2" })
+                foreach (string v in new[] { "", "Dmg", "DmgLoose", "Loose" }) Weights["ItmRTA" + g + v] = 330.0;
+            foreach (string n in new[] { "ItmCanisterN2Big", "ItmCanisterN2BigLoose" }) Weights[n] = 16700.0;
+        }
+
+        internal static void Definitions()
+        {
+            if (!Plugin.TankWeights.Value || DataHandler.dictCOs == null) return;
+            int changed = 0;
+            foreach (KeyValuePair<string, double> kv in Weights)
+            {
+                JsonCondOwner def;
+                if (!DataHandler.dictCOs.TryGetValue(kv.Key, out def) || def == null || def.aStartingConds == null) continue;
+                for (int i = 0; i < def.aStartingConds.Length; i++)
+                {
+                    if (def.aStartingConds[i] == null || !def.aStartingConds[i].StartsWith("StatMass=")) continue;
+                    def.aStartingConds[i] = "StatMass=1.0x" + kv.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    changed++;
+                }
+            }
+            Plugin.Log.LogInfo("Set realistic empty weights on " + changed + " gas vessel definitions.");
+        }
+
+        internal static void Apply(CondOwner co)
+        {
+            if (!Plugin.TankWeights.Value || co == null || co.strCODef == null) return;
+            double kg;
+            if (!Weights.TryGetValue(co.strCODef, out kg)) return;
+            // AddMass carries the change up to whatever holds the vessel (a suit, a crew member's encumbrance).
+            double change = kg - co.GetCondAmount("StatMass");
+            if (Math.Abs(change) > 0.01) co.AddMass(change, true);
+        }
+    }
+
+    [HarmonyPatch(typeof(DataHandler), "PrepareInteractionInflections")]
+    internal static class TankWeightsRead
+    {
+        private static void Postfix()
+        {
+            try { TankWeights.Definitions(); }
+            catch (Exception e) { Report.Once("Tank weights failed", e); }
         }
     }
 
