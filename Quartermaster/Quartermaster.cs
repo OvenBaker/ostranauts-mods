@@ -25,7 +25,7 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.3.7";
+        public const string Version = "0.3.9";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
@@ -35,7 +35,7 @@ namespace Quartermaster
         internal static ConfigEntry<bool> PeekEnabled, PeekNested;
         internal static ConfigEntry<int> PeekReach, PeekLines;
         internal static ConfigEntry<float> SalvageNear;
-        internal static ConfigEntry<bool> SalvageTool;
+        internal static ConfigEntry<bool> SalvageTool, SalvageKeyEquipment;
         internal static ConfigEntry<bool> NearestFirst, FullLoads, SearchDocked;
         internal enum Way { Auto, Always, Never }
         internal static ConfigEntry<Way> GiveWay;
@@ -137,6 +137,8 @@ namespace Quartermaster
                 "Adds a Salvage tool (SALV) to the PDA's job tools: paint it like Uninstall, and each thing is uninstalled and then hauled.");
             SalvageKey = Config.Bind("Salvage", "Key", new KeyboardShortcut(KeyCode.U, KeyCode.LeftControl),
                 "Picks up the Salvage tool straight away, without opening the PDA: press it, then click or drag over what you want. Press again, or right-click, to put it down.");
+            SalvageKeyEquipment = Config.Bind("Salvage", "KeyEquipmentOnly", true,
+                "The quick key marks equipment only: walls, floors and conduits under the brush are left alone. Off: it follows the filters ticked in the PDA's job tools, like the SALV button does.");
             SalvageNear = Config.Bind("Salvage", "Near", 0.3f,
                 new ConfigDescription("How much Salvage Parts favours parts close to your builds over sounder ones further off: the share of condition a part at the far end of the wreck has to make up to be picked ahead of one right beside the builds. 0 = soundest first, wherever it is. 1 = nearest first.", new AcceptableValueRange<float>(0f, 1f)));
 
@@ -237,7 +239,7 @@ namespace Quartermaster
                 Add(Build(Use(order, Salvage75, "Salvage Parts: 75%+", sourcing, what + "Takes only parts in at least 75% condition.")));
                 Add(Build(Use(order, Salvage90, "Salvage Parts: 90%+", sourcing, what + "Takes only parts in at least 90% condition.")));
 
-                JsonInteraction strip = Build(Use(order, Strip, "Salvage", "[us] [is] marking [them] for salvage.",
+                JsonInteraction strip = Build(Use(order, Strip, "Mark for Salvage", "[us] [is] marking [them] for salvage.",
                     "Orders this uninstalled, and hauled to your haul zone once it is loose."));
                 strip.CTTestThem = "TIsInstalled";
                 Add(strip);
@@ -2099,6 +2101,9 @@ namespace Quartermaster
         internal const string Tool = "Salvage";
         private const string MapKey = "QuartermasterSalvage";
         internal static bool Painting;
+        internal static bool EquipmentOnly;                 // the tool in hand came from the quick key
+        internal static CondTrigger Held;                   // the PDA's filter, put aside while we paint
+        internal static bool Holding;
         private static readonly Dictionary<string, float> Waiting = new Dictionary<string, float>();   // item -> when to look
         private static readonly Dictionary<string, float> Since = new Dictionary<string, float>();     // item -> first looked
 
@@ -2123,7 +2128,11 @@ namespace Quartermaster
             bool mine = sim.goPaintJob != null && CrewSim.jiLast != null && CrewSim.jiLast.strName == Tool;
             sim.FinishPaintingJob();
             if (mine) CrewSim.jiLast = null;
-            else sim.StartPaintingJob(new JsonInstallable { strName = Tool });
+            else
+            {
+                sim.StartPaintingJob(new JsonInstallable { strName = Tool });
+                EquipmentOnly = Plugin.SalvageKeyEquipment.Value;
+            }
         }
 
         /// <summary>One item, from its own menu: the same order the tool paints.</summary>
@@ -2224,6 +2233,7 @@ namespace Quartermaster
                 button.SetData("SALV", "GUIActionUninstall", delegate
                 {
                     CrewSim.objInstance.StartPaintingJob(new JsonInstallable { strName = Strip.Tool });
+                    Strip.EquipmentOnly = false;            // from the PDA it follows the PDA's filters
                 });
                 button.transform.SetSiblingIndex(Mathf.Min(2, row.transform.childCount - 1));
             }
@@ -2257,9 +2267,18 @@ namespace Quartermaster
             if (ji == null || ji.strName != Strip.Tool) return;
             ji = new JsonInstallable { strName = "Uninstall" };
             Strip.Painting = true;
+            if (Strip.EquipmentOnly)
+            {
+                CondTrigger kit = DataHandler.GetCondTrigger("TIsInstalledEquipment");     // the PDA's own "equipment" filter
+                if (kit != null) { Strip.Held = GUIPDA.ctJobFilter; Strip.Holding = true; GUIPDA.ctJobFilter = kit; }
+            }
         }
 
-        private static void Finalizer() { Strip.Painting = false; }
+        private static void Finalizer()
+        {
+            Strip.Painting = false;
+            if (Strip.Holding) { GUIPDA.ctJobFilter = Strip.Held; Strip.Held = null; Strip.Holding = false; }
+        }
     }
 
     [HarmonyPatch(typeof(WorkManager), "AddTask")]
