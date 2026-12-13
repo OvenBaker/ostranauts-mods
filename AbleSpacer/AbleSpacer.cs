@@ -27,7 +27,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.9.0";
+        public const string Version = "0.9.1";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, ExerciseAtGear, ManualMark, RestShowers;
@@ -142,6 +142,21 @@ namespace AbleSpacer
                 Words.Parse(watch, watch.strDesc);
                 // The stock workout starts from anywhere within 2.5 tiles of the machine, walls or not, so
                 // people exercise in the next room. They walk to the machine first.
+                // A stock workout only ends when they are too tired or too hot to go on. These end one because
+                // the day's hour is done: the same tidy-up (machine to standby, no longer exercising), said kindly.
+                foreach (string kind in new[] { "Treadmill", "StrengthTrainer" })
+                {
+                    JsonInteraction tired;
+                    if (!DataHandler.dictInteractions.TryGetValue("ACTDenyExercise" + kind + "Tired", out tired) || tired == null) continue;
+                    JsonInteraction done = Copy(tired);
+                    done.strName = "ASExerciseDone" + kind;
+                    done.strTitle = "Workout Done";
+                    done.strDesc = "[us] [finishes] a workout. [them] goes on standby.";
+                    done.strBubble = null;
+                    done.strCancelInteraction = null;
+                    DataHandler.dictInteractions[done.strName] = done;
+                    Words.Parse(done, done.strDesc);
+                }
                 foreach (string start in new[] { "ACTExcerciseSimple", "ACTExcerciseSimpleAIReserveSuccess" })
                 {
                     JsonInteraction ia;
@@ -489,7 +504,7 @@ namespace AbleSpacer
         private static readonly string[][] Verbs =
         {
             new[] { "changes", "change" }, new[] { "keeps", "keep" }, new[] { "claims", "claim" },
-            new[] { "gives", "give" }, new[] { "needs", "need" }, new[] { "has", "have" }, new[] { "is", "are" },
+            new[] { "gives", "give" }, new[] { "needs", "need" }, new[] { "finishes", "finish" }, new[] { "has", "have" }, new[] { "is", "are" },
         };
 
         internal static void Parse(object owner, string text)
@@ -2530,6 +2545,36 @@ namespace AbleSpacer
                 return false;
             }
             catch (Exception e) { Plugin.Once("Ordering a change of outfit failed", e); return true; }
+        }
+    }
+
+    /// <summary>
+    /// The game's workout repeats until the person is too tired or hot to continue, so one session ran to
+    /// exhaustion. When the day's exercise is done, or their body has had enough, the next repeat is swapped
+    /// for a proper finish. Not for anyone exercising under your own hand.
+    /// </summary>
+    [HarmonyPatch(typeof(CondOwner), "QueueInteraction", new[] { typeof(CondOwner), typeof(Interaction), typeof(bool), typeof(bool) })]
+    internal static class WorkoutEnds
+    {
+        private static void Prefix(CondOwner __instance, CondOwner objTarget, ref Interaction objInteraction)
+        {
+            try
+            {
+                if (!Plugin.Enabled.Value || !Plugin.Exercise.Value || objInteraction == null || __instance == null || objTarget == null) return;
+                string n = objInteraction.strName;
+                if (n == null || !n.StartsWith("ACTExcercise", StringComparison.Ordinal) || n.IndexOf("Do", StringComparison.Ordinal) < 0) return;
+                if (objInteraction.bManual || __instance.HasCond("IsAIManual")) return;
+                CondOwner player = CrewSim.coPlayer;
+                if (player == null || (__instance != player && (__instance.Company == null || __instance.Company != player.Company))) return;
+                if (Exercised.Today(__instance) < Plugin.ExerciseHours.Value && Reserves.CanExercise(__instance)) return;
+                string kind = n.IndexOf("Treadmill", StringComparison.Ordinal) >= 0 ? "Treadmill" : "StrengthTrainer";
+                Interaction done = DataHandler.GetInteraction("ASExerciseDone" + kind, null, false);
+                if (done == null) return;
+                done.objUs = __instance;
+                done.objThem = objTarget;
+                objInteraction = done;
+            }
+            catch (Exception e) { Plugin.Once("Ending a workout failed", e); }
         }
     }
 }
