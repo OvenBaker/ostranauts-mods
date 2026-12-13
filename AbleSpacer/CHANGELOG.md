@@ -2,11 +2,12 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
-## 0.8.0
+## 0.8.1
 
 Test build. Not released.
 
 - Putting a suit on now works when clothes are in the way: whatever is in the slots the suit needs comes off first and goes in the locker they are at. Before, the change simply failed.
+- **Helmets stay on for anyone on their way out.** A helmet could be taken off and clipped while its wearer was walking to the airlock for a job outside, because the airlock still reads as good air. It now never comes off someone whose current or queued work, or the walk they are on, is on another ship or in bad air, and never in the middle of other work: only when they are idle or at a pursuit of their own.
 - **Work on the wreck keeps the suit on.** Jobs aboard a ship that is not yours were being ignored when deciding whether suit work was waiting, so people changed out of their EVA suits with hauling still to do next door. Any job on a ship that is not yours now counts as suit work, whatever its air reads. Your own character counts as on duty whenever there is work they could take.
 - **Clothes under the suit.** Putting on a pressure or EVA suit no longer leaves them without trousers: a top and trousers go on underneath where the suit leaves room.
 - A change at a locker takes twenty seconds, down from a minute.

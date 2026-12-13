@@ -27,7 +27,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.8.0";
+        public const string Version = "0.8.1";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, ExerciseAtGear, ManualMark;
@@ -1826,9 +1826,12 @@ namespace AbleSpacer
             // The helmet needs no locker: in good air it comes off and goes on the suit's own clip, there and
             // then, whatever they are doing. With suit work waiting it stays on, unless they are off doing
             // something else (a workout, a watch, their books).
-            if (mode != "EVA" && HelmetOn(co) && (!waiting || Duties.AtLeisure(co))) ClipHelmet(co);
+            // It never comes off someone who is on their way out: anything they are doing or about to do that
+            // is off this ship or in bad air, or a walk that ends there, and it stays exactly as it is. Nor in
+            // the middle of other work: only when they are idle or at one of their own pursuits.
+            if (mode != "EVA" && HelmetOn(co) && !Outbound(co) && (Duties.AtLeisure(co) || (!waiting && Unoccupied(co)))) ClipHelmet(co);
 
-            if ((!ours && order == null) || waiting || (co.aQueue != null && co.aQueue.Count > 0)) return;
+            if ((!ours && order == null) || waiting || (co.aQueue != null && co.aQueue.Count > 0) || Outbound(co)) return;
             if (co.HasCond("Sleeping") || co.HasCond("SleepingComfortable")) return;
             // One try every ten minutes when a visit achieved nothing, so nobody paces to a locker and back.
             double tried;
@@ -1881,6 +1884,32 @@ namespace AbleSpacer
                 if (was != null && was.objContainer != null) was.objContainer.AddCO(item);
                 Recarry(item);
             }
+            return false;
+        }
+
+        private static bool Unoccupied(CondOwner co)
+        {
+            return (co.aQueue == null || co.aQueue.Count == 0) && co.GetInteractionCurrent() == null;
+        }
+
+        private static bool Elsewhere(CondOwner co, CondOwner target)
+        {
+            if (target == null || target == co || target.tf == null || target.ship == null) return false;
+            return target.ship != co.ship || !Safe(target.ship, target.tf.position);
+        }
+
+        /// <summary>
+        /// Heading somewhere a helmet is needed: something they are doing or have queued is on another ship
+        /// or in bad air, or the walk they are on ends there. The airlock on the way still reads as good air,
+        /// which is exactly when a helmet must not come off.
+        /// </summary>
+        private static bool Outbound(CondOwner co)
+        {
+            Interaction now = co.GetInteractionCurrent();
+            if (now != null && Elsewhere(co, now.objThem)) return true;
+            if (co.aQueue != null) foreach (Interaction q in co.aQueue) if (q != null && Elsewhere(co, q.objThem)) return true;
+            Pathfinder pf = co.Pathfinder;
+            if (pf != null && pf.tilDest != null && pf.tilDest.coProps != null && Elsewhere(co, pf.tilDest.coProps)) return true;
             return false;
         }
 
