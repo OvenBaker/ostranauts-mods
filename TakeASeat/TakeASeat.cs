@@ -17,7 +17,7 @@ namespace TakeASeat
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.takeaseat";
-        public const string Version = "0.1.5";
+        public const string Version = "0.1.6";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Terminals, TVs;
@@ -253,6 +253,13 @@ namespace TakeASeat
                 float apart = Vector2.Distance(chair.GetPos("sit", false), objTarget.GetPos("use", false));
                 objInteraction.strTeleport = Seats.SeatPrefix + chair.strID;
                 objInteraction.fTargetPointRange = Mathf.Max(objInteraction.fTargetPointRange, Mathf.Ceil(apart) + 1.5f);
+                // Already in the chair: nowhere to walk to. A chair's tile is not one the game lets anyone stand
+                // on, so any walk it works out from there begins by stepping off the chair. With no spot to
+                // reach, the game skips the walk altogether and the next stage starts where they sit.
+                CondOwner sat;
+                if (Seats.Seated.TryGetValue(__instance, out sat) && sat == chair && __instance.tf != null
+                    && Vector2.Distance(chair.GetPos("sit", false), __instance.tf.position) <= 0.8f)
+                    objInteraction.strTargetPoint = null;
             }
             catch (Exception e) { Plugin.Once("Choosing a chair failed", e); }
         }
