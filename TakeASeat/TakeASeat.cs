@@ -17,7 +17,7 @@ namespace TakeASeat
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.takeaseat";
-        public const string Version = "0.1.3";
+        public const string Version = "0.1.4";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Terminals, TVs;
@@ -142,23 +142,14 @@ namespace TakeASeat
             }
             Vector3 seat = chair.GetPos("sit", false);
             Vector3 pos = who.tf.position;
-            // The spot you step up to can be two tiles off the seat itself (the big Testudo seat's is a tile
-            // and a half away diagonally), so "arrived" has to allow for that.
-            if (Vector2.Distance(seat, pos) > 3.5f)
+            // They walk onto the seat themselves, the way the game's own Sit does. Nobody is moved here: a
+            // person put somewhere by hand is put straight back by the game's pathfinding.
+            if (Vector2.Distance(seat, pos) > 0.7f)
             {
-                Plugin.Say(who.strName + " did not reach " + chair.strName + ": " + Vector2.Distance(seat, pos).ToString("0.00") + " tiles from the seat");
-                return false;       // did not get there
+                Plugin.Say(who.strName + " is not on " + chair.strName + " yet: " + Vector2.Distance(seat, pos).ToString("0.00") + " tiles from the seat");
+                return false;
             }
-            Plugin.Say(who.strName + " sits in " + chair.strName + " from " + Vector2.Distance(seat, pos).ToString("0.00") + " tiles off");
-            seat.z = pos.z;
-            who.tf.position = seat;
-            Pathfinder pf = who.Pathfinder;
-            if (pf != null)
-            {
-                pf.ReacquireTILCurrent();
-                pf.tilDest = null;
-                pf.UpdateManual();
-            }
+            Plugin.Say(who.strName + " sits in " + chair.strName);
             Vector3 turn = who.tf.eulerAngles;
             turn.z = chair.tf.rotation.eulerAngles.z;
             who.tf.eulerAngles = turn;
@@ -191,7 +182,7 @@ namespace TakeASeat
                     Stand(who);
                     continue;
                 }
-                if (Vector2.Distance(chair.GetPos("sit", false), who.tf.position) > 0.3f)
+                if (Vector2.Distance(chair.GetPos("sit", false), who.tf.position) > 0.8f)
                 {
                     Interaction doing = who.GetInteractionCurrent();
                     Plugin.Say(who.strName + " is off the seat (" + Vector2.Distance(chair.GetPos("sit", false), who.tf.position).ToString("0.00") + " tiles), doing " + (doing != null ? doing.strName + " at point " + doing.strTargetPoint : "nothing"));
@@ -208,6 +199,14 @@ namespace TakeASeat
             }
             foreach (CondOwner who in new List<CondOwner>(Heading.Keys))
             {
+                // On the seat and at their session: sitting, from now, not from the end of the first stage.
+                CondOwner goal = Heading[who];
+                if (who != null && goal != null && who.tf != null && goal.tf != null && InSession(who.GetInteractionCurrent())
+                    && Vector2.Distance(goal.GetPos("sit", false), who.tf.position) <= 0.7f && Sit(who, goal))
+                {
+                    Heading.Remove(who);
+                    continue;
+                }
                 bool still = false;
                 if (who != null)
                 {
@@ -242,7 +241,7 @@ namespace TakeASeat
                     // device's own spot and back: point it at the seat they are in, so they stay put.
                     Seats.ById[seat.strID] = seat;
                     objInteraction.strTargetPoint = Seats.SeatPrefix + seat.strID;
-                    objInteraction.fTargetPointRange = 0.6f;
+                    objInteraction.fTargetPointRange = 0f;
                     Plugin.Say(__instance.strName + " seated, next stage " + objInteraction.strName + " kept at the seat");
                     return;
                 }
@@ -251,12 +250,21 @@ namespace TakeASeat
                 {
                     chair = Seats.Find(__instance, objTarget, kind);
                     if (chair == null) { Plugin.Say(__instance.strName + " " + objInteraction.strName + ": no free chair in reach of " + objTarget.strName); return; }   // stand, as the game does
+                    // Only if they can walk onto the seat: otherwise the session would never start.
+                    Vector2 sit = chair.GetPos("sit", false);
+                    Tile tile = chair.ship != null ? chair.ship.GetTileAtWorldCoords1(sit.x, sit.y, true) : null;
+                    Pathfinder pf = __instance.Pathfinder;
+                    if (tile == null || pf == null || !pf.CheckGoal(tile, 0f, chair, false).HasPath)
+                    {
+                        Plugin.Say(__instance.strName + " " + objInteraction.strName + ": no way onto " + chair.strName);
+                        return;
+                    }
                     Seats.Heading[__instance] = chair;
                     Plugin.Say(__instance.strName + " " + objInteraction.strName + ": heading for " + chair.strName);
                 }
                 Seats.ById[chair.strID] = chair;
-                objInteraction.strTargetPoint = Seats.PointPrefix + chair.strID;
-                objInteraction.fTargetPointRange = 0.6f;
+                objInteraction.strTargetPoint = Seats.SeatPrefix + chair.strID;
+                objInteraction.fTargetPointRange = 0f;
             }
             catch (Exception e) { Plugin.Once("Choosing a chair failed", e); }
         }
