@@ -27,7 +27,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.7.3";
+        public const string Version = "0.7.4";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, ExerciseAtGear, ManualMark;
@@ -2019,7 +2019,7 @@ namespace AbleSpacer
                 if (at != null && Holder(item) != at) continue;
                 if (IsSuit(item) && SuitOn(co) != null) continue;   // the other suit is still on: its locker comes first
                 if (IsHelmet(item) && SuitOn(co) == null) continue; // helmet after suit
-                if (PutOn(co, item)) did = true;
+                if (PutOn(co, item, at)) did = true;
             }
             if (want == "EVA" && SuitOn(co) != null && !HelmetOn(co) && HelmetUp(co)) did = true;
             if (off && Variety(co, at)) did = true;
@@ -2054,22 +2054,61 @@ namespace AbleSpacer
                 {
                     Note(item, "home", place.strID);
                     Recarry(item);
+                    Plugin.Log.LogInfo("Outfits: " + co.strName + " stows " + item.strName + " in " + place.strName + (box != place ? " (in " + box.strName + ")" : ""));
                     return true;
                 }
             co.AddCO(item, true, false, true);
             Recarry(item);
+            Plugin.Log.LogInfo("Outfits: " + co.strName + " could not stow " + item.strName + " in " + place.strName + ": no room");
             return false;
         }
 
-        private static bool PutOn(CondOwner co, CondOwner item)
+        /// <summary>
+        /// Puts it on. The game decides which of the item's slots takes it. If something they are wearing is
+        /// in the way (a suit wants the slots their clothes are in), that comes off first and goes in the
+        /// locker they are at, or wherever it belongs if they are not at one.
+        /// </summary>
+        private static bool PutOn(CondOwner co, CondOwner item, CondOwner at)
         {
             CondOwner from = Holder(item), inside = item.objCOParent;
-            string slot = SlotFor(item);
+            List<string> keys = new List<string>();
+            if (item.mapSlotEffects != null) foreach (string key in item.mapSlotEffects.Keys) keys.Add(key);
             item.RemoveFromCurrentHome(true);
-            bool on = slot != null ? co.compSlots.SlotItem(slot, item, true) : co.AddCO(item, true, false, true) == null;
+            bool on = Slotted(co, item, keys);
+            if (!on)
+            {
+                // Clear the way: whatever is in the slots it could go in.
+                List<CondOwner> lockers = null;
+                foreach (string key in keys)
+                {
+                    Slot slot = co.compSlots.GetSlot(key);
+                    if (slot == null || slot.aCOs == null) continue;
+                    foreach (CondOwner blocker in new List<CondOwner>(slot.aCOs))
+                    {
+                        if (blocker == null || blocker == item) continue;
+                        if (lockers == null) lockers = Stores(co);
+                        CondOwner place = at != null && Fits(blocker, at) ? at : PlaceFor(co, blocker, lockers);
+                        bool away = place != null && (at == null || place == at) && StowInto(co, blocker, place);
+                        Plugin.Log.LogInfo("Outfits: " + co.strName + " takes off " + blocker.strName + " (slot " + key + ") to make way for " + item.strName + ": " + (away ? "stowed" : "nowhere here to put it"));
+                    }
+                }
+                on = Slotted(co, item, keys);
+            }
+            Plugin.Log.LogInfo("Outfits: " + co.strName + " puts on " + item.strName + " (slots " + string.Join(",", keys.ToArray()) + "): " + (on ? "on" : "would not go on"));
             if (on) { if (from != null) Note(item, "home", from.strID); Recarry(item); return true; }
             if (inside != null && inside.objContainer != null) inside.objContainer.AddCO(item);
             Recarry(item);
+            return false;
+        }
+
+        private static bool Slotted(CondOwner co, CondOwner item, List<string> keys)
+        {
+            foreach (string key in keys)
+            {
+                Slot slot = co.compSlots.GetSlot(key);
+                if (slot == null || slot.bHoldSlot) continue;                  // worn, not held in the hand
+                if (co.compSlots.SlotItem(key, item, false)) return true;
+            }
             return false;
         }
 
@@ -2143,7 +2182,7 @@ namespace AbleSpacer
             Slot there = co.compSlots.GetSlot(SlotFor(pick));
             if (there != null && there.aCOs != null)
                 foreach (CondOwner worn in new List<CondOwner>(there.aCOs)) if (worn != null && !StowInto(co, worn, from)) return false;
-            return PutOn(co, pick);
+            return PutOn(co, pick, at);
         }
     }
 
