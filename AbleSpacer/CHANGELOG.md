@@ -2,7 +2,7 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
-## 0.8.2
+## 0.9.0
 
 Test build. Not released.
 
@@ -15,6 +15,7 @@ Test build. Not released.
 - Someone who naps through an entire long rest is now counted as asleep by the game itself, so it pays the sleep and no longer has them giving rallying speeches in the same hours.
 - **Where a rest leaves you.** If the rest ends while someone is still sleeping and there is a free bed aboard, that is where they are: suit put away, own clothes on, at the bed, whatever work is waiting. Sleeping in a suit is the last resort: with no free bed they slept where they stood, as they were. Someone who slept earlier in the rest and has been up since is dressed for what they are doing now.
 - Exercise during a long rest now leaves crew as grubby as the same exercise in ordinary play. The game charged about a third as much for it in a rest.
+- **Long rest: showers.** With the Ship's Water mod and a working shower aboard, crew shower during a long rest when they get dirty, drawing on the ship's tanks like any other shower. Nobody showers if it would take the tanks below a reserve kept for drinking (10 L per crew member by default). Settings: `Showers`, `ShowerReserve`.
 - **Long rest: sleep.** The roster's sleep hours are a suggestion: someone who has been up eight hours or more turns in and stays in until rested, and otherwise the hours are their own ("Off duty"). The game already takes tiredness off for every sleep hour on the roster, so nothing extra is paid for these. Someone asleep through hours the roster calls work no longer picks up that work's tiredness. If the rest ends while it is still someone's time to sleep, they walk to a free bed and go to sleep the game's own way, changed out of their suit first.
 - **Suit work only waits for people on shift.** Jobs waiting in vacuum used to stop everyone changing, on duty or off. Now they only keep a suit on someone who is on shift.
 - **Changing clothes, reworked.** Nobody changes at a random bin any more, and nothing is conjured from across the ship. At a locker, a crew member puts away what belongs in that locker and puts on what is kept in it; anything kept elsewhere is another walk.

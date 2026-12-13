@@ -27,10 +27,11 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.8.2";
+        public const string Version = "0.9.0";
 
         internal static ManualLogSource Log;
-        internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, ExerciseAtGear, ManualMark;
+        internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, ExerciseAtGear, ManualMark, RestShowers;
+        internal static ConfigEntry<float> ShowerReserve;
         internal static ConfigEntry<float> SlackChance, WatchHours, LeakRate, ExerciseHours, UpkeepRate, LabourHours, StudyHours;
         internal static ConfigEntry<int> RestBlock;
         private static readonly HashSet<string> Reported = new HashSet<string>();
@@ -60,6 +61,9 @@ namespace AbleSpacer
             Shoes = Config.Bind("Outfits", "Shoes", true, "Shoes follow gravity: on and worn while the ship has weight underfoot (a surface station, or a long burn), off and stowed on the float. Never with a suit.");
             ExerciseAtGear = Config.Bind("Duties", "ExerciseAtMachine", true, "Anyone exercising walks to the machine first. The stock game lets a workout start from up to 2.5 tiles away, even through a wall.");
             ManualMark = Config.Bind("Crew bar", "ManualMark", true, "Writes MANUAL on the crew bar portrait of anyone whose auto-task is off.");
+            RestShowers = Config.Bind("LongRest", "Showers", true, "With the Ship's Water mod and a working shower aboard: during a long rest, crew shower when they get dirty, drawing on the ship's water tanks like any other shower.");
+            ShowerReserve = Config.Bind("LongRest", "ShowerReserve", 10f,
+                new ConfigDescription("Litres of tank water kept back per crew member for drinking. In a long rest nobody showers if it would take the tanks below this.", new AcceptableValueRange<float>(0f, 500f)));
             ReservesOn = Config.Bind("Reserves", "Enabled", true, "People have a physical and a mental reserve. Hard labour spends the body, fastest in an EVA suit; study and long watches spend the mind. Rest, meals and sleep restore the body; company, TV, a drink and free time restore the mind. Shown as status lines (Worn Out, Spent, Mentally Tired, Frazzled) and used to choose what idle crew do.");
             LabourHours = Config.Bind("Reserves", "LabourHours", 6f, new ConfigDescription("Hours of hard labour in an EVA suit that empty a fresh physical reserve. A pressure suit lasts half as long again, and shirtsleeves twice as long.", new AcceptableValueRange<float>(1f, 48f)));
             StudyHours = Config.Bind("Reserves", "StudyHours", 8f, new ConfigDescription("Hours of study that empty a fresh mental reserve.", new AcceptableValueRange<float>(1f, 48f)));
@@ -604,7 +608,8 @@ namespace AbleSpacer
         {
             public string Subject;                 // what they study, or null
             public string Gear;                    // "Treadmill" / "StrengthTrainer", or null
-            public int StudyBlocks, ExerciseBlocks, UpkeepBlocks, NapHours, SleptOnWork;
+            public int StudyBlocks, ExerciseBlocks, UpkeepBlocks, NapHours, SleptOnWork, Showers;
+            public double HygieneEnd = -1.0;
             public bool Bed, Slept, Abed;
             public double Body = -1.0, Mind = -1.0;       // reserves at the end of the rest
             public readonly HashSet<int> Booked = new HashSet<int>();     // exercise slots, hour * 8 + block
@@ -838,9 +843,87 @@ namespace AbleSpacer
                 if (study > 0) text += (text.Length > 0 ? ", " : "") + "Study " + study * minutes + "m";
                 plan.Hours[h] = text.Length > 0 ? text : (kind == 0 ? "Off duty" : null);
             }
+            if (!asleep) Wash(co, plan, hours);
             plan.Body = body; plan.Mind = mind;
             Plans[co] = plan;
             return plan;
+        }
+
+        // ---- showers (the Ship's Water mod) ----
+        private const double LiveGrimePerHour = 37.0;       // an hour on the machine
+        private const double DirtyAt = 48.0;                // the game's "Dirty"
+        private static CondTrigger plumbing;
+        private static MethodInfo showerLitres;
+        private static bool showerLitresLooked;
+
+        /// <summary>What one shower takes from the tanks, as the Ship's Water mod has it set; 6 L if it cannot be asked.</summary>
+        private static double ShowerLitres()
+        {
+            if (!showerLitresLooked)
+            {
+                showerLitresLooked = true;
+                Type balance = AccessTools.TypeByName("ShipsWater.Balance");
+                if (balance != null) showerLitres = AccessTools.Method(balance, "ShowerLitres");
+            }
+            try { if (showerLitres != null) return Convert.ToDouble(showerLitres.Invoke(null, null)); }
+            catch (Exception) { }
+            return 6.0;
+        }
+
+        /// <summary>A shower aboard that is installed, sound and has water behind it, and the litres in the ship's water tanks.</summary>
+        private static CondOwner Shower(Ship ship, out double litres)
+        {
+            litres = 0.0;
+            CondOwner shower = null;
+            if (plumbing == null) plumbing = new CondTrigger("AsPlumbing", new[] { "IsInstalled" }, new[] { "IsDamaged" }, null, null);
+            foreach (CondOwner c in ship.GetCOs(plumbing, true, false, false))
+            {
+                if (c == null) continue;
+                if (c.HasCond("IsShower01") && c.HasCond("IsShowerReady")) shower = c;
+                else if (c.HasCond("IsWaterTankSmall") || c.HasCond("IsWaterTankMedium") || c.HasCond("IsWaterTankLarge")) litres += c.GetCondAmount("StatLiqH2O");
+            }
+            return shower;
+        }
+
+        /// <summary>
+        /// Walks the plan's hours counting grime, and has them shower when they get dirty: awake, a working
+        /// shower aboard, and enough in the tanks that drinking water is not touched. The water itself is
+        /// charged by the Ship's Water mod, the same as any shower.
+        /// </summary>
+        private static void Wash(CondOwner co, Plan plan, int hours)
+        {
+            if (!Plugin.RestShowers.Value || co.ship == null) return;
+            double litres;
+            if (Shower(co.ship, out litres) == null) return;
+            double each = ShowerLitres();
+            int crew = 0, spoken = 0;
+            foreach (CondOwner who in co.ship.GetPeople(false)) if (who != null && Ours(who)) crew++;
+            foreach (KeyValuePair<CondOwner, Plan> other in Plans)
+                if (other.Key != null && other.Key != co && other.Key.ship == co.ship) spoken += other.Value.Showers;
+            double keep = Plugin.ShowerReserve.Value * Math.Max(1, crew);
+            double grime = co.GetCondAmount("StatHygiene");
+            double perHour = 1.0 + (co.HasCond("IsWearingEVASuit") || co.HasCond("IsWearingPressureSuit") ? 0.75 : 0.0);
+            for (int h = 0; h < hours && h < plan.Hours.Length; h++)
+            {
+                string did = plan.Hours[h];
+                grime += perHour;
+                if (did != null)
+                {
+                    int at = did.IndexOf("Exercise ", StringComparison.Ordinal);
+                    if (at >= 0)
+                    {
+                        int end = did.IndexOf('m', at);
+                        int mins;
+                        if (end > at && int.TryParse(did.Substring(at + 9, end - at - 9), out mins)) grime += LiveGrimePerHour * mins / 60.0;
+                    }
+                }
+                if (did == "Sleep" || grime < DirtyAt) continue;
+                if (litres - (spoken + plan.Showers + 1) * each < keep) continue;        // what is left is for drinking
+                plan.Showers++;
+                grime = 0.0;
+                plan.Hours[h] = did == null || did == "Off duty" ? "Shower" : did + ", Shower";
+            }
+            plan.HygieneEnd = grime;
         }
 
         /// <summary>
@@ -939,6 +1022,19 @@ namespace AbleSpacer
                 done.Add(plan.NapHours + "h Sleep");
             }
             if (plan.UpkeepBlocks > 0) done.Add(Hours(plan.UpkeepBlocks / per) + " Maintenance");
+            if (plan.Showers > 0 && co.ship != null)
+            {
+                double litres;
+                CondOwner shower = Shower(co.ship, out litres);
+                if (shower != null)
+                {
+                    // The Ship's Water mod charges the tanks, and fills the waste tank, for each use it finds noted on the stall.
+                    shower.AddCondAmount("StatShowerPending", plan.Showers);
+                    double now = co.GetCondAmount("StatHygiene");
+                    if (plan.HygieneEnd >= 0.0 && now > plan.HygieneEnd) co.AddCondAmount("StatHygiene", plan.HygieneEnd - now);
+                    done.Add(plan.Showers + (plan.Showers == 1 ? " Shower" : " Showers"));
+                }
+            }
             if (plan.ExerciseBlocks > 0 && plan.Gear != null && Pay(co, "Tick1HourExercise" + plan.Gear, plan.ExerciseBlocks / per))
             {
                 // The game's hourly figure takes off about half what an hour of real exercise does; make up the difference.
