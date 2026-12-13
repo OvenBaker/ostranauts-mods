@@ -27,7 +27,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.7.5";
+        public const string Version = "0.7.6";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, ExerciseAtGear, ManualMark;
@@ -974,39 +974,64 @@ namespace AbleSpacer
             wasActive = false;
             Dictionary<CondOwner, string> last = new Dictionary<CondOwner, string>(LastDid);
             LastDid.Clear();
-            // Anyone who slept gets up and dresses: suit away, own clothes on, perhaps a fresh top.
+            HashSet<CondOwner> taken = new HashSet<CondOwner>();
+            if (bedFree == null) bedFree = DataHandler.GetCondTrigger("TIsBedFree");
             foreach (CondOwner slept in new List<CondOwner>(SleptIn))
             {
-                try { Outfits.AfterSleep(slept); }
-                catch (Exception e) { Plugin.Once("Dressing after the long rest failed", e); }
+                try
+                {
+                    if (slept == null || slept.bDestroyed || !slept.bAlive || slept.tf == null || slept.ship == null) continue;
+                    if (slept.HasCond("IsAIManual")) continue;                       // left as you put them
+                    string did;
+                    last.TryGetValue(slept, out did);
+                    if (did != "Sleep")
+                    {
+                        // Slept earlier and has been up since: dressed for whatever they are on now.
+                        Outfits.AfterSleep(slept, false);
+                        continue;
+                    }
+                    // Still their time to sleep. With a free bed aboard, that is where they slept: suit off and
+                    // put away first, whatever work is waiting. With none, they slept where they stood, as they were.
+                    CondOwner bed = null;
+                    float near = float.MaxValue;
+                    if (bedFree != null)
+                        foreach (CondOwner b in slept.ship.GetCOs(bedFree, true, false, false))
+                        {
+                            if (b == null || b.tf == null || taken.Contains(b)) continue;
+                            Vector2 at = b.GetPos("use", false);
+                            if (!Breathable(slept.ship, at)) continue;
+                            float d = Vector2.Distance(slept.tf.position, b.tf.position);
+                            if (d < near) { near = d; bed = b; }
+                        }
+                    if (bed == null) continue;
+                    taken.Add(bed);
+                    Outfits.AfterSleep(slept, true);
+                    if (Plugin.RestPlaces.Value)
+                    {
+                        Vector2 use = bed.GetPos("use", false);
+                        Vector3 pos = slept.tf.position;
+                        slept.tf.position = new Vector3(use.x, use.y, pos.z);
+                        Pathfinder pf = slept.Pathfinder;
+                        if (pf != null) { pf.ReacquireTILCurrent(); pf.tilDest = null; pf.UpdateManual(); }
+                    }
+                    // If they are still tired enough, they carry on sleeping, the game's own way.
+                    Interaction sleep = DataHandler.GetInteraction("SeekSleepSimple", null, false);
+                    if (sleep != null && !Busy(slept))
+                    {
+                        sleep.objUs = slept; sleep.objThem = bed;
+                        if (sleep.Triggered(slept, bed, false, false, true, false, null)) slept.QueueInteraction(bed, sleep, false, false);
+                    }
+                }
+                catch (Exception e) { Plugin.Once("Settling someone after the long rest failed", e); }
             }
             SleptIn.Clear();
             if (!Plugin.RestPlaces.Value) return;
-            HashSet<CondOwner> taken = new HashSet<CondOwner>();
             foreach (KeyValuePair<CondOwner, string> kv in last)
             {
                 CondOwner co = kv.Key;
                 if (co == null || co.bDestroyed || !co.bAlive || co.tf == null || co.ship == null || Busy(co)) continue;
                 if (co.HasCond("IsAIManual")) continue;                              // left where you put them
-                if (kv.Value == "Sleep")
-                {
-                    // Still their time to sleep: they go to bed the way the game sends anyone to bed.
-                    if (bedFree == null) bedFree = DataHandler.GetCondTrigger("TIsBedFree");
-                    Interaction sleep = DataHandler.GetInteraction("SeekSleepSimple", null, false);
-                    if (bedFree == null || sleep == null) continue;
-                    CondOwner bed = null;
-                    float near = float.MaxValue;
-                    foreach (CondOwner b in co.ship.GetCOs(bedFree, true, false, false))
-                    {
-                        if (b == null || b.tf == null || taken.Contains(b)) continue;
-                        float d = Vector2.Distance(co.tf.position, b.tf.position);
-                        if (d < near) { near = d; bed = b; }
-                    }
-                    if (bed == null) continue;
-                    sleep.objUs = co; sleep.objThem = bed;
-                    if (sleep.Triggered(co, bed, false, false, true, false, null) && co.QueueInteraction(bed, sleep, false, false)) taken.Add(bed);
-                    continue;
-                }
+                if (kv.Value == "Sleep") continue;                                   // settled above
                 CondOwner spot = Spot(co, kv.Value, taken);
                 if (spot == null) continue;
                 Vector2 use = spot.GetPos("use", false);
@@ -2067,13 +2092,17 @@ namespace AbleSpacer
             if (did) Tried.Remove(co);                              // more to do elsewhere: straight on to the next locker
         }
 
-        /// <summary>After sleeping through part of a long rest: dressed for off duty, wherever they are aboard.</summary>
-        internal static void AfterSleep(CondOwner co)
+        /// <summary>
+        /// After sleeping through part of a long rest. In bed: suit put away and their own clothes on, whatever
+        /// is waiting; nobody with a bed to go to sleeps in a suit. Up again since: dressed for what they are on.
+        /// The walking to lockers is taken as read.
+        /// </summary>
+        internal static void AfterSleep(CondOwner co, bool inBed)
         {
             if (!Plugin.OutfitsOn.Value || !Made || co == null || co.bDestroyed || !co.bAlive || co.tf == null || co.ship == null) return;
-            if (co.HasCond("IsAIManual")) return;
-            if (Stores(co).Count == 0 || (OnDuty(co) && SuitWorkWaiting(co))) return;
-            Pending[co] = OnDuty(co) ? "Duty" : "Off";
+            if (co.HasCond("IsAIManual") || Stores(co).Count == 0) return;
+            if (!inBed && OnDuty(co) && SuitWorkWaiting(co)) return;
+            Pending[co] = inBed || !OnDuty(co) ? "Off" : "Duty";
             Change(co, null);
         }
 
