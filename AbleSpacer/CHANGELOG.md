@@ -2,7 +2,7 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
-## 0.9.5
+## 0.9.6
 
 Test build. Not released.
 
@@ -11,6 +11,8 @@ Test build. Not released.
 - **Work on the wreck keeps the suit on.** Jobs aboard a ship that is not yours were being ignored when deciding whether suit work was waiting, so people changed out of their EVA suits with hauling still to do next door. Any job on a ship that is not yours now counts as suit work, whatever its air reads. Your own character counts as on duty whenever there is work they could take.
 - **Clothes under the suit.** Putting on a pressure or EVA suit no longer leaves them without trousers: a top and trousers go on underneath where the suit leaves room.
 - A change at a locker takes twenty seconds, down from a minute.
+- **EVA suit for work outside.** The pressure suit is for duty aboard. When there are jobs waiting on a ship that is not yours (a wreck you are docked to), or in bad air, anyone on shift goes and gets into their EVA suit first, dropping what they were doing, and keeps it on until that work is cleared. Then they change back.
+- **Orders to change work from anywhere.** A "Change:" order is now carried out at once, wherever the person is and whatever they were doing, including aboard a wreck: they drop the job, walk home to their locker and change. Before, the order was only looked at aboard your own ship and only when they were idle.
 - **Change on command.** Right-click your selected crew member for three new entries: Change: Duty Outfit (pressure suit on, helmet on its clip), Change: EVA Suit (EVA suit and helmet on, ready to go outside) and Change: Off-Duty Clothes (suit away, own clothes on). They walk to wherever the kit is kept, one locker after another, and it works with auto-task off. What you tell them to wear stands until their shift changes.
 - Someone who naps through an entire long rest is now counted as asleep by the game itself, so it pays the sleep and no longer has them giving rallying speeches in the same hours.
 - **Where a rest leaves you.** If the rest ends while someone is still sleeping and there is a free bed aboard, that is where they are: suit put away, own clothes on, at the bed, whatever work is waiting. Sleeping in a suit is the last resort: with no free bed they slept where they stood, as they were. Someone who slept earlier in the rest and has been up since is dressed for what they are doing now.

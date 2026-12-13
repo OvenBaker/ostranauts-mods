@@ -17,7 +17,7 @@ namespace TakeASeat
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.takeaseat";
-        public const string Version = "0.1.6";
+        public const string Version = "0.1.7";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Terminals, TVs;
@@ -262,6 +262,40 @@ namespace TakeASeat
                     objInteraction.strTargetPoint = null;
             }
             catch (Exception e) { Plugin.Once("Choosing a chair failed", e); }
+        }
+    }
+
+    /// <summary>
+    /// The next stage of a session is not always queued the ordinary way: the game also takes it straight from
+    /// the stage that just ended and works out a walk for it there and then. Whichever way it comes, someone
+    /// already in the chair has nowhere to walk to.
+    /// </summary>
+    [HarmonyPatch]
+    internal static class StaySeated
+    {
+        private static IEnumerable<System.Reflection.MethodBase> TargetMethods()
+        {
+            foreach (string name in new[] { "CheckWalk", "CheckWalkDeferred" })
+            {
+                System.Reflection.MethodInfo m = AccessTools.Method(typeof(CondOwner), name);
+                if (m != null) yield return m;
+            }
+        }
+
+        private static void Prefix(CondOwner __instance, Interaction objInteraction)
+        {
+            try
+            {
+                if (!Plugin.Enabled.Value || __instance == null || objInteraction == null || objInteraction.strTargetPoint != "use") return;
+                CondOwner chair;
+                if (!Seats.Seated.TryGetValue(__instance, out chair) || chair == null || __instance.tf == null) return;
+                if (!Seats.InSession(objInteraction)) return;
+                if (Vector2.Distance(chair.GetPos("sit", false), __instance.tf.position) > 0.8f) return;
+                Seats.ById[chair.strID] = chair;
+                objInteraction.strTeleport = Seats.SeatPrefix + chair.strID;
+                objInteraction.strTargetPoint = null;
+            }
+            catch (Exception e) { Plugin.Once("Staying seated failed", e); }
         }
     }
 

@@ -27,7 +27,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.9.5";
+        public const string Version = "0.9.6";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
@@ -313,7 +313,7 @@ namespace AbleSpacer
 
         private static bool ownTime, queued;
         private static readonly Dictionary<CondOwner, float> Given = new Dictionary<CondOwner, float>();   // on a duty we handed out -> last looked
-        private static readonly MethodInfo HandleCancels = AccessTools.Method(typeof(CondOwner), "AIHandleCancels");
+        internal static readonly MethodInfo HandleCancels = AccessTools.Method(typeof(CondOwner), "AIHandleCancels");
 
         /// <summary>Real work they could take, by the game's own reckoning, or a job it is already picking for them.</summary>
         internal static bool WorkWaiting(CondOwner co)
@@ -2178,7 +2178,14 @@ namespace AbleSpacer
         {
             if (stores == null) stores = new CondTrigger("AsStores", new[] { "IsInstalled" }, new[] { "IsDamaged" }, null, null);
             List<CondOwner> found = new List<CondOwner>();
-            foreach (CondOwner c in co.ship.GetCOs(stores, true, false, false))
+            // Lockers aboard your own ships, wherever the person is standing: someone on a wreck next door still keeps their kit at home.
+            List<CondOwner> aboard = new List<CondOwner>();
+            CondOwner captain = CrewSim.coPlayer;
+            List<Ship> loaded = CrewSim.GetAllLoadedShips();
+            if (captain != null && loaded != null)
+                foreach (Ship ship in loaded)
+                    if (ship != null && ship.strRegID != null && captain.OwnsShip(ship.strRegID)) aboard.AddRange(ship.GetCOs(stores, true, false, false));
+            foreach (CondOwner c in aboard)
             {
                 if (c == null || c.tf == null || c.objContainer == null || !IsLockerDef(c.strCODef)) continue;
                 string own = Owner(c);
@@ -2236,14 +2243,23 @@ namespace AbleSpacer
             CondOwner player = CrewSim.coPlayer;
             List<Ship> ships = CrewSim.GetAllLoadedShips();
             if (player == null || ships == null) return;
+            bool home = false;
+            foreach (Ship ship in ships) if (ship != null && ship.strRegID != null && player.OwnsShip(ship.strRegID)) { home = true; break; }
+            if (!home) return;
             foreach (Ship ship in ships)
             {
-                if (ship == null || ship.strRegID == null || !player.OwnsShip(ship.strRegID)) continue;
-                try { Relabel(ship); }
-                catch (Exception e) { Plugin.Once("Restoring claim labels failed", e); }
+                if (ship == null || ship.strRegID == null) continue;
+                bool ours = player.OwnsShip(ship.strRegID);
+                if (ours)
+                {
+                    try { Relabel(ship); }
+                    catch (Exception e) { Plugin.Once("Restoring claim labels failed", e); }
+                }
                 foreach (CondOwner co in ship.GetPeople(false))
                 {
                     if (co == null || !co.bAlive || co.tf == null) continue;
+                    // Away from your own ships (aboard a wreck, say), only an order from you is acted on.
+                    if (!ours && !Ordered.ContainsKey(co) && !(!co.HasCond("IsAIManual") && NeedsEva(co))) continue;
                     if (co != player && (co.Company == null || co.Company != player.Company)) continue;
                     if (co.aInteractions != null)
                         foreach (string order in new[] { OrderDuty, OrderEva, OrderOff })
@@ -2268,6 +2284,17 @@ namespace AbleSpacer
             next = 0f;                                              // look at it now, not in five seconds
         }
 
+        /// <summary>
+        /// On shift with jobs waiting aboard a ship that is not yours, or in bad air, and not in an EVA suit
+        /// though there is one for them: the pressure suit is for duty aboard, the EVA suit for work outside.
+        /// </summary>
+        private static bool NeedsEva(CondOwner co)
+        {
+            if (!OnDuty(co) || !SuitWorkWaiting(co)) return false;
+            CondOwner suit = SuitOn(co);
+            return (suit == null || !suit.HasCond("IsEVASuit")) && FindSuit(co, "IsEVASuit") != null;
+        }
+
         private static void Decide(CondOwner co)
         {
             string order;
@@ -2277,10 +2304,14 @@ namespace AbleSpacer
             List<CondOwner> lockers = Stores(co);
             // The stock game strips the suit the moment the air is good. Hold that off while we are in charge:
             // that is, while there is somewhere to stow a suit, or suit work is waiting.
+            // Work outside calls for the EVA suit: fetched before the work goes on, and kept until that work is done.
+            bool fetch = waiting && NeedsEva(co);
+            bool urgent = order != null || fetch;
             bool ours = lockers.Count > 0 || waiting;
             if (ours) { if (co.GetCondAmount("IsSeekUnwearCooldown") <= 0.0) co.SetCondAmount("IsSeekUnwearCooldown", 1.0); }
             else if (co.GetCondAmount("IsSeekUnwearCooldown") > 0.0) co.ZeroCondAmount("IsSeekUnwearCooldown");
-            if (co.HasCond("IsInCombat") || !Safe(co.ship, co.tf.position)) return;
+            // An order is carried out from wherever they are: the change itself happens at the locker, in the ship's air.
+            if (co.HasCond("IsInCombat") || (!urgent && !Safe(co.ship, co.tf.position))) return;
 
             bool duty = OnDuty(co);
             // What you told them to wear stands until their shift changes: nobody quietly changes back.
@@ -2290,7 +2321,7 @@ namespace AbleSpacer
                 if (held.Value == duty) return;
                 Held.Remove(co);
             }
-            string mode = order ?? (duty ? "Duty" : "Off");
+            string mode = order ?? (duty ? (waiting ? "EVA" : "Duty") : "Off");
 
             // The helmet needs no locker: in good air it comes off and goes on the suit's own clip, there and
             // then, whatever they are doing. With suit work waiting it stays on, unless they are off doing
@@ -2300,8 +2331,12 @@ namespace AbleSpacer
             // the middle of other work: only when they are idle or at one of their own pursuits.
             if (mode != "EVA" && HelmetOn(co) && !Outbound(co) && (Duties.AtLeisure(co) || (!waiting && Unoccupied(co)))) ClipHelmet(co);
 
-            if ((!ours && order == null) || waiting || (co.aQueue != null && co.aQueue.Count > 0) || Outbound(co)) return;
+            if (!urgent && (!ours || waiting || (co.aQueue != null && co.aQueue.Count > 0) || Outbound(co))) return;
             if (co.HasCond("Sleeping") || co.HasCond("SleepingComfortable")) return;
+            // Already on their way to change: leave them to it.
+            Interaction doing = co.GetInteractionCurrent();
+            if (doing != null && doing.strName == ChangeIa) return;
+            if (co.aQueue != null) foreach (Interaction q in co.aQueue) if (q != null && q.strName == ChangeIa) return;
             // One try every ten minutes when a visit achieved nothing, so nobody paces to a locker and back.
             double tried;
             if (Tried.TryGetValue(co, out tried) && StarSystem.fEpoch - tried < 600.0 && StarSystem.fEpoch >= tried)
@@ -2324,7 +2359,17 @@ namespace AbleSpacer
             }
             Interaction ia = DataHandler.GetInteraction(ChangeIa, null, false);
             if (ia == null) return;
+            if (urgent && co.aQueue != null && co.aQueue.Count > 0)
+            {
+                // Your order comes before whatever they were in the middle of: that is dropped, and picked up again after.
+                bool changing = false;
+                foreach (Interaction q in co.aQueue) if (q != null && q.strName == ChangeIa) { changing = true; break; }
+                if (changing) return;
+                foreach (Interaction q in co.aQueue) if (q != null) q.bCancel = true;
+                if (Duties.HandleCancels != null) Duties.HandleCancels.Invoke(co, null);
+            }
             ia.objUs = co; ia.objThem = at;
+            ia.bManual = order != null;
             Pending[co] = mode;
             Tried[co] = StarSystem.fEpoch;
             bool queued = co.QueueInteraction(at, ia, false, false);
