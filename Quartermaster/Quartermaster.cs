@@ -25,7 +25,7 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.4.1";
+        public const string Version = "0.4.2";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
@@ -2595,11 +2595,6 @@ namespace Quartermaster
                         if (!sees) continue;
                         if (co.mapGUIPropMaps == null) co.mapGUIPropMaps = new Dictionary<string, Dictionary<string, string>>();
                         co.mapGUIPropMaps[MapKey] = new Dictionary<string, string> { { "by", who.strID } };
-                        int worth = 0;
-                        foreach (CondOwner item in co.objContainer.GetCOs(false, null))
-                            if (item != null && item.coStackHead == null && Jobs.Wants(item.strCODef)) worth++;
-                        if (worth > 0)
-                            who.LogMessage(who.strNameFriendly + " looks into " + co.FriendlyName + ": " + worth + (worth == 1 ? " thing" : " things") + " worth taking.", "Neutral", who.strID);
                         Jobs.Soon();
                         break;
                     }
