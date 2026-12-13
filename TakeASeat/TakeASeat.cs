@@ -17,7 +17,7 @@ namespace TakeASeat
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.takeaseat";
-        public const string Version = "0.1.4";
+        public const string Version = "0.1.5";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Terminals, TVs;
@@ -234,37 +234,25 @@ namespace TakeASeat
                     Plugin.Say(__instance.strName + " " + objInteraction.strName + " has point " + (objInteraction.strTargetPoint ?? "none") + ": left alone");
                     return;            // only walks to the device
                 }
-                CondOwner seat;
-                if (Seats.Seated.TryGetValue(__instance, out seat) && seat != null)
-                {
-                    // Already sitting. Each later stage of the session would otherwise walk them to the
-                    // device's own spot and back: point it at the seat they are in, so they stay put.
-                    Seats.ById[seat.strID] = seat;
-                    objInteraction.strTargetPoint = Seats.SeatPrefix + seat.strID;
-                    objInteraction.fTargetPointRange = 0f;
-                    Plugin.Say(__instance.strName + " seated, next stage " + objInteraction.strName + " kept at the seat");
-                    return;
-                }
+                // The game has its own way of putting someone on a seat: an action can name a spot to be placed
+                // on as it starts, which is how its own Sit works. Every stage of the session is given the chair's
+                // seat as that spot, and enough reach that being on the seat counts as being at the device, so
+                // nobody walks back and forth between stages.
                 CondOwner chair;
-                if (!Seats.Heading.TryGetValue(__instance, out chair) || chair == null)
+                if (!Seats.Seated.TryGetValue(__instance, out chair) || chair == null)
                 {
-                    chair = Seats.Find(__instance, objTarget, kind);
-                    if (chair == null) { Plugin.Say(__instance.strName + " " + objInteraction.strName + ": no free chair in reach of " + objTarget.strName); return; }   // stand, as the game does
-                    // Only if they can walk onto the seat: otherwise the session would never start.
-                    Vector2 sit = chair.GetPos("sit", false);
-                    Tile tile = chair.ship != null ? chair.ship.GetTileAtWorldCoords1(sit.x, sit.y, true) : null;
-                    Pathfinder pf = __instance.Pathfinder;
-                    if (tile == null || pf == null || !pf.CheckGoal(tile, 0f, chair, false).HasPath)
+                    if (!Seats.Heading.TryGetValue(__instance, out chair) || chair == null)
                     {
-                        Plugin.Say(__instance.strName + " " + objInteraction.strName + ": no way onto " + chair.strName);
-                        return;
+                        chair = Seats.Find(__instance, objTarget, kind);
+                        if (chair == null) { Plugin.Say(__instance.strName + " " + objInteraction.strName + ": no free chair in reach of " + objTarget.strName); return; }   // stand, as the game does
+                        Seats.Heading[__instance] = chair;
+                        Plugin.Say(__instance.strName + " " + objInteraction.strName + ": will sit in " + chair.strName);
                     }
-                    Seats.Heading[__instance] = chair;
-                    Plugin.Say(__instance.strName + " " + objInteraction.strName + ": heading for " + chair.strName);
                 }
                 Seats.ById[chair.strID] = chair;
-                objInteraction.strTargetPoint = Seats.SeatPrefix + chair.strID;
-                objInteraction.fTargetPointRange = 0f;
+                float apart = Vector2.Distance(chair.GetPos("sit", false), objTarget.GetPos("use", false));
+                objInteraction.strTeleport = Seats.SeatPrefix + chair.strID;
+                objInteraction.fTargetPointRange = Mathf.Max(objInteraction.fTargetPointRange, Mathf.Ceil(apart) + 1.5f);
             }
             catch (Exception e) { Plugin.Once("Choosing a chair failed", e); }
         }

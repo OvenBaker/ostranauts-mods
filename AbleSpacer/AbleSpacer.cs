@@ -27,7 +27,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.7.6";
+        public const string Version = "0.8.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, ExerciseAtGear, ManualMark;
@@ -186,8 +186,6 @@ namespace AbleSpacer
         {
             try { PlayerTick(); }
             catch (Exception e) { Plugin.Once("Finding the player something to do failed", e); }
-            try { Seat(); }
-            catch (Exception e) { Plugin.Once("Seating the watchkeeper failed", e); }
             try { Relieve(); }
             catch (Exception e) { Plugin.Once("Relieving someone for work failed", e); }
             float now = Time.unscaledTime;
@@ -1493,7 +1491,7 @@ namespace AbleSpacer
                 DataHandler.dictInteractions[ReleaseIa] = release;
                 JsonInteraction change = Copy(equip);
                 change.strName = ChangeIa; change.strTitle = "Change"; change.strDesc = "[us] [changes] at [them].";
-                change.aInverse = null; change.CTTestThem = null; change.bOpener = false; change.fDuration = 0.0167;
+                change.aInverse = null; change.CTTestThem = null; change.bOpener = false; change.fDuration = 0.0056;      // twenty seconds
                 DataHandler.dictInteractions[ChangeIa] = change;
                 JsonInteraction self;
                 if (DataHandler.dictInteractions.TryGetValue("AIModeDisable", out self) && self != null)
@@ -1683,7 +1681,7 @@ namespace AbleSpacer
             return room != null && !room.Void && room.CO != null && room.CO.GetCondAmount("StatGasPressure") >= 50.0;
         }
 
-        /// <summary>A job waiting somewhere without air, that is this person's or nobody's yet.</summary>
+        /// <summary>A job waiting somewhere without air, or aboard a ship that is not ours, that is this person's or nobody's yet.</summary>
         private static bool SuitWorkWaiting(CondOwner co)
         {
             CrewSim sim = CrewSim.objInstance;
@@ -1697,7 +1695,10 @@ namespace AbleSpacer
                 Interaction ia = task.GetIA();
                 CondOwner target = ia != null ? ia.objThem : null;
                 if (target == null || target.tf == null || target.ship == null) continue;
-                if (target.ship != co.ship && !co.OwnsShip(target.ship.strRegID)) continue;
+                // Aboard a ship that is not ours (the wreck alongside), it is suit work whatever its air reads.
+                CondOwner player = CrewSim.coPlayer;
+                bool ours = target.ship == co.ship || co.OwnsShip(target.ship.strRegID) || (player != null && player.OwnsShip(target.ship.strRegID));
+                if (!ours) return true;
                 if (!Safe(target.ship, target.tf.position)) return true;
             }
             return false;
@@ -1841,6 +1842,7 @@ namespace AbleSpacer
             CondOwner at = null;
             foreach (KeyValuePair<CondOwner, CondOwner> put in kit.Stow) { at = put.Value; break; }
             if (at == null) foreach (CondOwner item in kit.Wear) { at = Holder(item); if (at != null) break; }
+            if (at == null) foreach (CondOwner item in kit.Under) { at = Holder(item); if (at != null) break; }
             if (at == null)
             {
                 // Nothing left that needs a locker.
@@ -1853,7 +1855,18 @@ namespace AbleSpacer
             ia.objUs = co; ia.objThem = at;
             Pending[co] = mode;
             Tried[co] = StarSystem.fEpoch;
-            if (!co.QueueInteraction(at, ia, false, false)) Pending.Remove(co);
+            bool queued = co.QueueInteraction(at, ia, false, false);
+            Plugin.Log.LogInfo("Outfits: " + co.strName + " (" + mode + (order != null ? ", ordered" : "") + ") goes to " + at.strName + ": " + Describe(kit) + (queued ? "" : " [could not be queued]"));
+            if (!queued) Pending.Remove(co);
+        }
+
+        private static string Describe(Kit kit)
+        {
+            System.Text.StringBuilder sb = new System.Text.StringBuilder();
+            foreach (KeyValuePair<CondOwner, CondOwner> put in kit.Stow) sb.Append(" stow ").Append(put.Key.strName).Append(" in ").Append(put.Value.strName).Append(';');
+            foreach (CondOwner item in kit.Wear) sb.Append(" wear ").Append(item.strName).Append(" from ").Append(Holder(item) != null ? Holder(item).strName : "?").Append(';');
+            foreach (CondOwner item in kit.Under) sb.Append(" under ").Append(item.strName).Append(" from ").Append(Holder(item) != null ? Holder(item).strName : "?").Append(';');
+            return sb.Length > 0 ? sb.ToString() : " nothing";
         }
 
         /// <summary>Helmet from the suit's clip, or wherever else on them it is, onto the head.</summary>
@@ -1873,7 +1886,9 @@ namespace AbleSpacer
 
         private static bool OnDuty(CondOwner co)
         {
-            return co == CrewSim.coPlayer ? co.GetCondAmount("StatSleep") < 14.0 : co.HasCond("IsShiftWork");
+            // The player keeps no roster: on duty while there is work they could take, or while they are fresh.
+            if (co == CrewSim.coPlayer) return co.GetCondAmount("StatSleep") < 14.0 || Duties.WorkWaiting(co) || SuitWorkWaiting(co);
+            return co.HasCond("IsShiftWork");
         }
 
         private static bool HelmetOn(CondOwner co)
@@ -1921,7 +1936,10 @@ namespace AbleSpacer
         {
             internal readonly List<KeyValuePair<CondOwner, CondOwner>> Stow = new List<KeyValuePair<CondOwner, CondOwner>>();   // item -> locker
             internal readonly List<CondOwner> Wear = new List<CondOwner>();
+            internal readonly List<CondOwner> Under = new List<CondOwner>();    // clothes to go on under a suit, if its slots leave room
         }
+
+        private static readonly HashSet<string> Clash = new HashSet<string>();   // "suit kind|garment kind" that cannot be worn together
 
         private static bool KeptStocked(CondOwner locker) { return locker.mapGUIPropMaps != null && locker.mapGUIPropMaps.ContainsKey("Quartermaster"); }
         private static bool Named(CondOwner locker) { return locker.mapGUIPropMaps != null && locker.mapGUIPropMaps.ContainsKey("Rename"); }
@@ -2008,6 +2026,17 @@ namespace AbleSpacer
                 if (suit != null) Put(kit, co, suit, lockers);
                 else foreach (CondOwner item in worn) if (IsHelmet(item)) Put(kit, co, item, lockers);
                 suitedAfter = false;
+            }
+            {
+                // Clothes: a top and something on the legs. Off duty they are the outfit. Under a suit they go on
+                // too, where the suit leaves the slots free.
+                CondOwner over = null;
+                if (suitedAfter)
+                {
+                    over = suit;
+                    foreach (CondOwner item in kit.Wear) if (IsSuit(item)) over = item;
+                }
+                List<CondOwner> into = suitedAfter ? kit.Under : kit.Wear;
                 bool top = false, legs = false;
                 foreach (CondOwner item in worn)
                 {
@@ -2024,9 +2053,10 @@ namespace AbleSpacer
                                 string slot = SlotFor(item);
                                 if (item == null || slot == null || IsSuit(item) || IsHelmet(item) || !Allowed(co, item)) continue;
                                 if (mineOnly && OwnerOf(item) != co.strID) continue;
+                                if (over != null && Clash.Contains(over.strCODef + "|" + item.strCODef)) continue;
                                 bool isTop = slot.StartsWith("shirt_", StringComparison.Ordinal), isLegs = slot.StartsWith("pants_", StringComparison.Ordinal);
-                                if (isTop && !top) { kit.Wear.Add(item); top = true; if (item.HasCond("IsJumpsuit")) legs = true; }
-                                else if (isLegs && !legs) { kit.Wear.Add(item); legs = true; }
+                                if (isTop && !top) { into.Add(item); top = true; if (item.HasCond("IsJumpsuit")) legs = true; }
+                                else if (isLegs && !legs) { into.Add(item); legs = true; }
                             }
             }
             if (Plugin.Shoes.Value)
@@ -2067,9 +2097,10 @@ namespace AbleSpacer
         internal static void Change(CondOwner co, CondOwner at)
         {
             string want;
-            if (co == null || !Pending.TryGetValue(co, out want)) return;
+            if (co == null) return;
+            if (!Pending.TryGetValue(co, out want)) { Plugin.Log.LogInfo("Outfits: " + co.strName + " finished a change with nothing pending"); return; }
             Pending.Remove(co);
-            if (co.compSlots == null || !Safe(co.ship, co.tf.position)) return;
+            if (co.compSlots == null || !Safe(co.ship, co.tf.position)) { Plugin.Log.LogInfo("Outfits: " + co.strName + " cannot change here: no air"); return; }
             List<CondOwner> lockers = Stores(co);
             bool off = want == "Off";
             Kit kit = Plan(co, want, lockers);
@@ -2088,6 +2119,14 @@ namespace AbleSpacer
                 if (PutOn(co, item, at)) did = true;
             }
             if (want == "EVA" && SuitOn(co) != null && !HelmetOn(co) && HelmetUp(co)) did = true;
+            foreach (CondOwner item in kit.Under)
+            {
+                if (at != null && Holder(item) != at) continue;
+                CondOwner over = SuitOn(co);
+                if (PutOn(co, item, null, false)) did = true;
+                else if (over != null) Clash.Add(over.strCODef + "|" + item.strCODef);      // that suit leaves no room for it: not tried again
+            }
+            Plugin.Log.LogInfo("Outfits: " + co.strName + " at " + (at != null ? at.strName : "(anywhere)") + " (" + want + "): planned" + Describe(kit) + " -> " + (did ? "changed" : "nothing done here"));
             if (off && Variety(co, at)) did = true;
             if (did) Tried.Remove(co);                              // more to do elsewhere: straight on to the next locker
         }
@@ -2138,14 +2177,14 @@ namespace AbleSpacer
         /// in the way (a suit wants the slots their clothes are in), that comes off first and goes in the
         /// locker they are at, or wherever it belongs if they are not at one.
         /// </summary>
-        private static bool PutOn(CondOwner co, CondOwner item, CondOwner at)
+        private static bool PutOn(CondOwner co, CondOwner item, CondOwner at, bool clear = true)
         {
             CondOwner from = Holder(item), inside = item.objCOParent;
             List<string> keys = new List<string>();
             if (item.mapSlotEffects != null) foreach (string key in item.mapSlotEffects.Keys) keys.Add(key);
             item.RemoveFromCurrentHome(true);
             bool on = Slotted(co, item, keys);
-            if (!on)
+            if (!on && clear)
             {
                 // Clear the way: whatever is in the slots it could go in.
                 List<CondOwner> lockers = null;
