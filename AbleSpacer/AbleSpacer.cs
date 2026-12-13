@@ -27,7 +27,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.5.2";
+        public const string Version = "0.5.3";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, ExerciseAtGear, ManualMark;
@@ -2002,7 +2002,7 @@ namespace AbleSpacer
                     rt.anchorMin = new Vector2(0f, 0f);
                     rt.anchorMax = new Vector2(1f, 0f);
                     rt.pivot = new Vector2(0.5f, 0f);
-                    rt.anchoredPosition = new Vector2(0f, 1f);
+                    rt.anchoredPosition = new Vector2(0f, 3f);
                     rt.sizeDelta = new Vector2(0f, text.fontSize * 1.5f);
                     Marks[id] = mark;
                 }
