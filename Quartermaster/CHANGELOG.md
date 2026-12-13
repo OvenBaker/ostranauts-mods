@@ -1,6 +1,8 @@
 # Quartermaster changelog
 
-## 0.3.12
+## 0.4.0
+
+- **Wreck containers.** Crew now look into the containers they pass on a ship that is not yours: anything they can see from within six tiles, once each. After that, whatever is inside that one of your kept-stocked containers wants is fetched like a loose item: a crew member goes to the container, takes it out and carries it home. Nobody knows what is in a locker until someone has looked, and the log says when a look turns up something worth taking. Containers on your own ships are never emptied. Settings under Wrecks: `CheckContainers`, `CheckReach`.
 
 - **Salvage.** Right-click anything installed and choose Mark for Salvage: it gets an ordinary uninstall job, and as soon as it is loose, an ordinary haul job, so it ends up in your haul zone without a second pass. Mark things as you walk a wreck and the crew follow behind. The same thing is a job tool for painting over many at once: press Ctrl+U to pick it up without opening the PDA, or use the SALV button next to Uninstall in the PDA's job tools. The quick key steps through what it marks, written under the cursor: equipment, then conduits, then everything, then put down. The button follows the PDA's filters. Using either on something already ordered uninstalled adds the haul. Cancelling the uninstall cancels the haul with it. The haul follows however long the uninstall takes. It has its own icon, and the PDA's filter panel moves down to make room for the extra button. Settings under Salvage: `Tool`, `Key`.
 

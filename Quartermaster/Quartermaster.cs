@@ -25,7 +25,7 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.3.12";
+        public const string Version = "0.4.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
@@ -35,7 +35,8 @@ namespace Quartermaster
         internal static ConfigEntry<bool> PeekEnabled, PeekNested;
         internal static ConfigEntry<int> PeekReach, PeekLines;
         internal static ConfigEntry<float> SalvageNear;
-        internal static ConfigEntry<bool> SalvageTool;
+        internal static ConfigEntry<bool> SalvageTool, CheckBins;
+        internal static ConfigEntry<int> CheckReach;
         internal static ConfigEntry<bool> NearestFirst, FullLoads, SearchDocked;
         internal enum Way { Auto, Always, Never }
         internal static ConfigEntry<Way> GiveWay;
@@ -102,6 +103,10 @@ namespace Quartermaster
                 "Also collect loose items from ships docked to yours, such as a wreck you are salvaging. Stations are never collected from.");
             Interval = Config.Bind("General", "Interval", 5f,
                 new ConfigDescription("Seconds between looks for loose items to put away.", new AcceptableValueRange<float>(1f, 60f)));
+            CheckBins = Config.Bind("Wrecks", "CheckContainers", true,
+                "Crew look into the containers they pass on a ship that is not yours. Once a container has been looked into, anything in it that one of your kept-stocked containers wants is fetched like a loose item. Containers on your own ships are never emptied.");
+            CheckReach = Config.Bind("Wrecks", "CheckReach", 6,
+                new ConfigDescription("How many tiles away a crew member can be and still look into a container they can see.", new AcceptableValueRange<int>(1, 30)));
             MostJobs = Config.Bind("General", "MostJobs", 12,
                 new ConfigDescription("The most restocking jobs waiting at once. More are added as these are done.", new AcceptableValueRange<int>(1, 100)));
 
@@ -183,6 +188,8 @@ namespace Quartermaster
         {
             try { Strip.Settle(); }
             catch (Exception e) { Once("Following up a salvage order failed", e); }
+            try { Scout.Tick(); }
+            catch (Exception e) { Once("Looking into containers failed", e); }
         }
 
         private static readonly HashSet<string> Reported = new HashSet<string>();
@@ -768,7 +775,55 @@ namespace Quartermaster
                     Send(item, rack);
                     room--;
                 }
+
+                // What is inside containers a crew member has looked into, on a ship that is not ours.
+                if (room <= 0 || !Plugin.CheckBins.Value || Scout.Ours(ship)) continue;
+                foreach (CondOwner bin in Scout.Looked(ship))
+                {
+                    if (room <= 0) break;
+                    if (bin.tf == null || OffLimits(ship, bin)) continue;
+                    foreach (CondOwner item in bin.objContainer.GetCOs(true, null))
+                    {
+                        if (room <= 0) break;
+                        if (item == null || item.bDestroyed || item.coStackHead != null) continue;
+                        if (string.IsNullOrEmpty(item.strCODef) || string.IsNullOrEmpty(item.strID)) continue;
+                        if (!Wanted.ContainsKey(item.strCODef)) continue;
+                        if (item.HasCond("IsInstalled") || item.HasCond("IsSlotted") || item.HasCond("IsLotItem")) continue;
+                        if (work.COIDHasTasks(item.strID) || Resting(item.strID)) continue;
+                        CondOwner rack = Dest(item);
+                        if (rack == null) continue;
+                        Task2 task = new Task2
+                        {
+                            strDuty = "Haul",
+                            strInteraction = Actions.Fetch,
+                            strTargetCOID = item.strID,
+                            strName = "QmJob" + item.strID,
+                            bManual = false
+                        };
+                        if (!work.AddTask(task)) continue;
+                        Send(item, rack);
+                        room--;
+                    }
+                }
             }
+        }
+
+        internal static bool Wants(string def) { return def != null && Wanted.ContainsKey(def); }
+
+        /// <summary>Where an item is: its own spot, or the container it is in.</summary>
+        private static Vector3 At(CondOwner item)
+        {
+            if (item.objCOParent == null) return item.tf.position;
+            Vector2 at = item.GetPos(null, false);
+            return new Vector3(at.x, at.y, item.tf.position.z);
+        }
+
+        /// <summary>In someone's hands or pockets, as against lying loose or sitting in a container.</summary>
+        private static bool OnSomeone(CondOwner item)
+        {
+            if (item.objCOParent == null) return false;
+            CondOwner root = item.RootParent();
+            return root == null || root.IsHumanOrRobot;
         }
 
         /// <summary>
@@ -803,7 +858,7 @@ namespace Quartermaster
                 if (task == null || task.strInteraction != Actions.Fetch || Meant.ContainsKey(task.strTargetCOID)) continue;
                 CondOwner item;
                 if (!DataHandler.mapCOs.TryGetValue(task.strTargetCOID, out item) || item == null) continue;
-                if (item.objCOParent != null) continue;                             // being carried: leave it to the trip
+                if (OnSomeone(item)) continue;                                      // being carried: leave it to the trip
                 CondOwner rack = Dest(item);
                 if (rack != null) Send(item, rack);
                 else work.RemoveTask(task);
@@ -955,7 +1010,7 @@ namespace Quartermaster
             if (pending == null || !pending.TryGetValue("Haul", out haul) || haul == null) return;
 
             // Walking distance from the first item: a flood over tiles that can be crossed.
-            Vector3 from = item.tf.position;
+            Vector3 from = At(item);
             Ship home = item.ship ?? crew.ship;
             if (home == null) return;
             Dictionary<long, int> steps = Salvage.Walk(home, new List<Vector2> { new Vector2(from.x, from.y) });
@@ -968,8 +1023,8 @@ namespace Quartermaster
                 if (task == null || task.strInteraction != Actions.Fetch || task.strTargetCOID == item.strID) continue;
                 CondOwner other;
                 if (!DataHandler.mapCOs.TryGetValue(task.strTargetCOID, out other) || other == null || other.tf == null) continue;
-                if (other.objCOParent != null) continue;
-                float far = Salvage.Steps(steps, other.tf.position);
+                if (OnSomeone(other)) continue;
+                float far = Salvage.Steps(steps, At(other));
                 if (far > reach) continue;                                                                       // too far to walk, or no way to it
                 if (Reserved != null && (bool)Reserved.Invoke(work, new object[] { task, null })) continue;      // someone else is weighing it up
                 walk[task] = far;
@@ -2461,6 +2516,90 @@ namespace Quartermaster
                 if (Strip.Marked(coNew)) Strip.Later(coNew.strID);
             }
             catch (Exception e) { Plugin.Once("Following a salvaged part failed", e); }
+        }
+    }
+
+    /// <summary>
+    /// Nobody knows what is in a wreck's lockers until someone looks. As your crew move about a ship that
+    /// is not yours, each container one of them can see from close by is looked into, once. The mark is
+    /// kept on the container, so it is saved with the game. Only then does what is inside count for stocking.
+    /// </summary>
+    internal static class Scout
+    {
+        private const string MapKey = "QuartermasterSeen";
+        private static float next;
+        private static CondTrigger anything;
+        private static readonly List<CondOwner> Found = new List<CondOwner>();
+
+        internal static bool Ours(Ship ship)
+        {
+            CondOwner player = CrewSim.coPlayer;
+            return ship == null || ship.strRegID == null || (player != null && player.OwnsShip(ship.strRegID));
+        }
+
+        private static bool Bin(CondOwner co)
+        {
+            return co != null && !co.bDestroyed && co.objContainer != null && co.objCOParent == null && co.tf != null
+                && !co.IsHumanOrRobot && !co.HasCond("IsPlaceholder");
+        }
+
+        internal static bool Seen(CondOwner co) { return co.mapGUIPropMaps != null && co.mapGUIPropMaps.ContainsKey(MapKey); }
+
+        /// <summary>The containers on this ship that someone has looked into.</summary>
+        internal static List<CondOwner> Looked(Ship ship)
+        {
+            Found.Clear();
+            if (anything == null) anything = DataHandler.GetCondTrigger("TIsLootSpawnOK");
+            List<CondOwner> things = ship.GetCOs(anything, false, false, true);
+            if (things != null) foreach (CondOwner co in things) if (Bin(co) && Seen(co)) Found.Add(co);
+            return Found;
+        }
+
+        internal static void Tick()
+        {
+            if (!Plugin.CheckBins.Value || Time.unscaledTime < next) return;
+            next = Time.unscaledTime + 1f;
+            CondOwner player = CrewSim.coPlayer;
+            List<Ship> ships = CrewSim.GetAllLoadedShips();
+            if (player == null || ships == null || CrewSim.objInstance == null) return;
+            if (anything == null) anything = DataHandler.GetCondTrigger("TIsLootSpawnOK");
+            int reach = Plugin.CheckReach.Value;
+            foreach (Ship ship in ships)
+            {
+                if (ship == null || Ours(ship) || ship.LoadState < Ship.Loaded.Edit) continue;
+                if (ship.objSS != null && ship.objSS.bIsBO) continue;                    // stations: not ours to rifle through
+                List<CondOwner> people = ship.GetPeople(false);
+                if (people == null || people.Count == 0) continue;
+                List<CondOwner> crew = null;
+                foreach (CondOwner who in people)
+                {
+                    if (who == null || !who.bAlive || who.tf == null) continue;
+                    if (who != player && (who.Company == null || who.Company != player.Company)) continue;
+                    if (crew == null) crew = new List<CondOwner>();
+                    crew.Add(who);
+                }
+                if (crew == null) continue;
+                List<CondOwner> things = ship.GetCOs(anything, false, false, true);
+                if (things == null) continue;
+                foreach (CondOwner co in things)
+                {
+                    if (!Bin(co) || Seen(co)) continue;
+                    foreach (CondOwner who in crew)
+                    {
+                        if (TileUtils.TileRange((Vector2)who.tf.position, co.tf.position) > reach) continue;
+                        if (!Visibility.IsCondOwnerLOSVisible(who, co)) continue;
+                        if (co.mapGUIPropMaps == null) co.mapGUIPropMaps = new Dictionary<string, Dictionary<string, string>>();
+                        co.mapGUIPropMaps[MapKey] = new Dictionary<string, string> { { "by", who.strID } };
+                        int worth = 0;
+                        foreach (CondOwner item in co.objContainer.GetCOs(true, null))
+                            if (item != null && item.coStackHead == null && Jobs.Wants(item.strCODef)) worth++;
+                        if (worth > 0)
+                            who.LogMessage(who.strNameFriendly + " looks into " + co.FriendlyName + ": " + worth + (worth == 1 ? " thing" : " things") + " worth taking.", "Neutral", who.strID);
+                        Jobs.Soon();
+                        break;
+                    }
+                }
+            }
         }
     }
 }
