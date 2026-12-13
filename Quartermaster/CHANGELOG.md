@@ -1,6 +1,8 @@
 # Quartermaster changelog
 
-## 0.4.4
+## 0.4.5
+
+- **Auto-task off means one job.** Fuller haul trips and restocking trips no longer add extra items for someone with auto-task off. They do the haul you gave them and stop.
 
 - **Wreck containers.** When one of your crew walks into a compartment on a ship that is not yours, the unlocked containers in it are looked into, once. After that, whatever is inside that one of your kept-stocked containers wants is fetched like a loose item: a crew member goes to the container, takes it out and carries it home. Nobody knows what is in a locker until someone has been in the room. Nothing is written to the log: the haul jobs appearing is the sign. Locked containers show nothing until they are unlocked. Where the hull is open to space, it takes being within six tiles with a clear view. Containers on your own ships are never emptied. Settings under Wrecks: `CheckContainers`, `CheckReach`.
 

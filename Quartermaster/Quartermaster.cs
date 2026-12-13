@@ -25,7 +25,7 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.4.4";
+        public const string Version = "0.4.5";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
@@ -990,7 +990,8 @@ namespace Quartermaster
             CondOwner first = Dest(item);
             if (first != null) { Send(item, first); Stops.Add(first); }
             // With no rack left for it, it stays on the carried list and the next look round has them put it down.
-            try { More(crew, item); }
+            // Someone with auto-task off does the one thing they were told and stops: no extra items on the trip.
+            try { if (!crew.HasCond("IsAIManual")) More(crew, item); }
             catch (Exception e) { Plugin.Once("Planning a restocking trip failed", e); }
 
             HashSet<string> heading;
@@ -1350,6 +1351,7 @@ namespace Quartermaster
             {
                 if (!Plugin.FullLoads.Value || !Plugin.Enabled.Value || __result == null || __result.Count >= Most || Plugin.GivingWay) return;
                 if (coHauler == null || primaryHaulingTask == null || primaryHaulingTarget == null || primaryHaulingTarget.tf == null || Tasks == null) return;
+                if (coHauler.HasCond("IsAIManual")) return;         // auto-task off: the one haul they were given, as the game has it
                 Ship dest = CrewSim.system != null ? CrewSim.system.GetShipByRegID(destShipRegID) : null;
                 if (dest == null) return;
                 List<JsonZone> zones = dest.GetZones("IsZoneStockpile", coHauler, false);
