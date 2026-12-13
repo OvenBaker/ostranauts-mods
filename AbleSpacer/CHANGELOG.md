@@ -2,13 +2,14 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
-## 0.5.1
+## 0.5.2
 
 Test build. Not released.
 
 - **Auto-task off means hands off.** Anyone with auto-task off is left alone: no duties handed out, no outfit changes, no being moved after a long rest, and they will take claimed gear when you order it. Before, only your own character was treated this way.
 - **MANUAL on the crew bar.** The portrait of anyone with auto-task off says so, without having to select them. Setting: `ManualMark`.
 - **Work comes first.** Nobody is given a duty while there is a job they could take, and anyone already exercising, studying or on watch drops it within a few seconds when a job turns up. Before, a workout could start in the gap between two jobs and then hold them for the hour.
+- Fixed the "(Name)" on claimed lockers and clothing disappearing after loading a save. The claim itself was kept; only the label was lost.
 - **Watchkeepers sit down.** Someone standing watch now sits in the nav station's seat instead of standing behind it.
 - **Exercise happens at the machine.** The stock game lets a workout start from up to 2.5 tiles away, through walls, so crew were exercising in the next room. They now walk to the machine first. This also applies when you order it yourself. Setting: `ExerciseAtMachine`.
 

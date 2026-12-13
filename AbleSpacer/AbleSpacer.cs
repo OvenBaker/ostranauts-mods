@@ -27,7 +27,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.5.1";
+        public const string Version = "0.5.2";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, ExerciseAtGear, ManualMark;
@@ -1445,6 +1445,31 @@ namespace AbleSpacer
             thing.strNameFriendly = Note(thing, "base") + " (" + first + ")";
         }
 
+        private static CondTrigger everything;
+
+        /// <summary>
+        /// The game saves who claimed a thing but not the name we gave it, so after loading a save the
+        /// "(Name)" is gone. This puts it back on anything aboard that is claimed, worn items included.
+        /// </summary>
+        private static void Relabel(Ship ship)
+        {
+            if (everything == null) everything = new CondTrigger("AsEverything", null, null, null, null);
+            List<CondOwner> all = ship.GetCOs(everything, true, false, true) ?? new List<CondOwner>();
+            foreach (CondOwner person in ship.GetPeople(false))                 // and what people are wearing and carrying
+                if (person != null) { List<CondOwner> on = person.GetCOs(true, null); if (on != null) all.AddRange(on); }
+            foreach (CondOwner thing in all)
+            {
+                if (thing == null || thing.mapGUIPropMaps == null || thing.IsHumanOrRobot) continue;
+                string own = Note(thing, "owner"), was = Note(thing, "base");
+                if (own == null || was == null) continue;
+                CondOwner who;
+                if (!DataHandler.mapCOs.TryGetValue(own, out who) || who == null) continue;
+                string label = was + " (" + (who.strNameFriendly ?? "").Split(' ')[0] + ")";
+                if (thing.strNameFriendly != label) thing.strNameFriendly = label;
+                if (!thing.HasCond(Claimed)) thing.SetCondAmount(Claimed, 1.0);
+            }
+        }
+
         internal static void Release(CondOwner thing)
         {
             if (thing == null) return;
@@ -1567,6 +1592,8 @@ namespace AbleSpacer
             foreach (Ship ship in ships)
             {
                 if (ship == null || ship.strRegID == null || !player.OwnsShip(ship.strRegID)) continue;
+                try { Relabel(ship); }
+                catch (Exception e) { Plugin.Once("Restoring claim labels failed", e); }
                 foreach (CondOwner co in ship.GetPeople(false))
                 {
                     if (co == null || !co.bAlive || co.tf == null) continue;
