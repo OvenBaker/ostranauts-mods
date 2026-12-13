@@ -25,7 +25,7 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.4.0";
+        public const string Version = "0.4.1";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
@@ -104,9 +104,9 @@ namespace Quartermaster
             Interval = Config.Bind("General", "Interval", 5f,
                 new ConfigDescription("Seconds between looks for loose items to put away.", new AcceptableValueRange<float>(1f, 60f)));
             CheckBins = Config.Bind("Wrecks", "CheckContainers", true,
-                "Crew look into the containers they pass on a ship that is not yours. Once a container has been looked into, anything in it that one of your kept-stocked containers wants is fetched like a loose item. Containers on your own ships are never emptied.");
+                "When a crew member walks into a compartment on a ship that is not yours, the unlocked containers in it are looked into. After that, anything in them that one of your kept-stocked containers wants is fetched like a loose item. Locked containers show nothing until unlocked. Containers on your own ships are never emptied.");
             CheckReach = Config.Bind("Wrecks", "CheckReach", 6,
-                new ConfigDescription("How many tiles away a crew member can be and still look into a container they can see.", new AcceptableValueRange<int>(1, 30)));
+                new ConfigDescription("Where there is no closed compartment to walk into (a breached hull, open space), how many tiles away a crew member can be and still look into a container they can see.", new AcceptableValueRange<int>(1, 30)));
             MostJobs = Config.Bind("General", "MostJobs", 12,
                 new ConfigDescription("The most restocking jobs waiting at once. More are added as these are done.", new AcceptableValueRange<int>(1, 100)));
 
@@ -781,8 +781,8 @@ namespace Quartermaster
                 foreach (CondOwner bin in Scout.Looked(ship))
                 {
                     if (room <= 0) break;
-                    if (bin.tf == null || OffLimits(ship, bin)) continue;
-                    foreach (CondOwner item in bin.objContainer.GetCOs(true, null))
+                    if (bin.tf == null || bin.HasCond("IsLocked") || OffLimits(ship, bin)) continue;    // locked since: shut is shut
+                    foreach (CondOwner item in bin.objContainer.GetCOs(false, null))                    // and not into a locked box inside
                     {
                         if (room <= 0) break;
                         if (item == null || item.bDestroyed || item.coStackHead != null) continue;
@@ -2583,15 +2583,20 @@ namespace Quartermaster
                 if (things == null) continue;
                 foreach (CondOwner co in things)
                 {
-                    if (!Bin(co) || Seen(co)) continue;
+                    if (!Bin(co) || Seen(co) || co.HasCond("IsLocked")) continue;       // a locked container shows nothing until it is opened
+                    Room room = co.currentRoom ?? ship.GetRoomAtWorldCoords1(co.tf.position, false);
                     foreach (CondOwner who in crew)
                     {
-                        if (TileUtils.TileRange((Vector2)who.tf.position, co.tf.position) > reach) continue;
-                        if (!Visibility.IsCondOwnerLOSVisible(who, co)) continue;
+                        // Walking into a compartment is looking round it. Out in the open (a breached hull, a
+                        // bin set in a bulkhead), it takes being close with a clear view.
+                        bool sees;
+                        if (room != null && !room.Void) sees = who.currentRoom == room;
+                        else sees = TileUtils.TileRange((Vector2)who.tf.position, co.tf.position) <= reach && Visibility.IsCondOwnerLOSVisible(who, co);
+                        if (!sees) continue;
                         if (co.mapGUIPropMaps == null) co.mapGUIPropMaps = new Dictionary<string, Dictionary<string, string>>();
                         co.mapGUIPropMaps[MapKey] = new Dictionary<string, string> { { "by", who.strID } };
                         int worth = 0;
-                        foreach (CondOwner item in co.objContainer.GetCOs(true, null))
+                        foreach (CondOwner item in co.objContainer.GetCOs(false, null))
                             if (item != null && item.coStackHead == null && Jobs.Wants(item.strCODef)) worth++;
                         if (worth > 0)
                             who.LogMessage(who.strNameFriendly + " looks into " + co.FriendlyName + ": " + worth + (worth == 1 ? " thing" : " things") + " worth taking.", "Neutral", who.strID);
