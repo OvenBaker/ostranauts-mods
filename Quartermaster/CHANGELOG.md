@@ -1,8 +1,8 @@
 # Quartermaster changelog
 
-## 0.3.9
+## 0.3.10
 
-- **Salvage.** Right-click anything installed and choose Mark for Salvage: it gets an ordinary uninstall job, and as soon as it is loose, an ordinary haul job, so it ends up in your haul zone without a second pass. Mark things as you walk a wreck and the crew follow behind. The same thing is a job tool for painting over many at once: press Ctrl+U to pick it up without opening the PDA, or use the SALV button next to Uninstall in the PDA's job tools. The quick key marks equipment only, leaving walls, floors and conduits alone; the button follows the PDA's filters. Using either on something already ordered uninstalled adds the haul. Cancelling the uninstall cancels the haul with it. Settings under Salvage: `Tool`, `Key`, `KeyEquipmentOnly`.
+- **Salvage.** Right-click anything installed and choose Mark for Salvage: it gets an ordinary uninstall job, and as soon as it is loose, an ordinary haul job, so it ends up in your haul zone without a second pass. Mark things as you walk a wreck and the crew follow behind. The same thing is a job tool for painting over many at once: press Ctrl+U to pick it up without opening the PDA, or use the SALV button next to Uninstall in the PDA's job tools. The quick key steps through what it marks, written under the cursor: equipment, then conduits, then everything, then put down. The button follows the PDA's filters. Using either on something already ordered uninstalled adds the haul. Cancelling the uninstall cancels the haul with it. Settings under Salvage: `Tool`, `Key`.
 
 ## 0.3.4
 

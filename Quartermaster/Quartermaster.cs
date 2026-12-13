@@ -25,7 +25,7 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.3.9";
+        public const string Version = "0.3.10";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
@@ -35,7 +35,7 @@ namespace Quartermaster
         internal static ConfigEntry<bool> PeekEnabled, PeekNested;
         internal static ConfigEntry<int> PeekReach, PeekLines;
         internal static ConfigEntry<float> SalvageNear;
-        internal static ConfigEntry<bool> SalvageTool, SalvageKeyEquipment;
+        internal static ConfigEntry<bool> SalvageTool;
         internal static ConfigEntry<bool> NearestFirst, FullLoads, SearchDocked;
         internal enum Way { Auto, Always, Never }
         internal static ConfigEntry<Way> GiveWay;
@@ -136,9 +136,7 @@ namespace Quartermaster
             SalvageTool = Config.Bind("Salvage", "Tool", true,
                 "Adds a Salvage tool (SALV) to the PDA's job tools: paint it like Uninstall, and each thing is uninstalled and then hauled.");
             SalvageKey = Config.Bind("Salvage", "Key", new KeyboardShortcut(KeyCode.U, KeyCode.LeftControl),
-                "Picks up the Salvage tool straight away, without opening the PDA: press it, then click or drag over what you want. Press again, or right-click, to put it down.");
-            SalvageKeyEquipment = Config.Bind("Salvage", "KeyEquipmentOnly", true,
-                "The quick key marks equipment only: walls, floors and conduits under the brush are left alone. Off: it follows the filters ticked in the PDA's job tools, like the SALV button does.");
+                "Picks up the Salvage tool without opening the PDA, then steps through what it marks: equipment, conduits, everything, and put down. The mode is written under the cursor.");
             SalvageNear = Config.Bind("Salvage", "Near", 0.3f,
                 new ConfigDescription("How much Salvage Parts favours parts close to your builds over sounder ones further off: the share of condition a part at the far end of the wreck has to make up to be picked ahead of one right beside the builds. 0 = soundest first, wherever it is. 1 = nearest first.", new AcceptableValueRange<float>(0f, 1f)));
 
@@ -165,6 +163,8 @@ namespace Quartermaster
         {
             try { Search.Draw(); }
             catch (Exception e) { Once("Drawing the search box failed", e); }
+            try { Strip.Draw(); }
+            catch (Exception e) { Once("Drawing the salvage mode failed", e); }
         }
 
         private void Update()
@@ -2101,7 +2101,43 @@ namespace Quartermaster
         internal const string Tool = "Salvage";
         private const string MapKey = "QuartermasterSalvage";
         internal static bool Painting;
-        internal static bool EquipmentOnly;                 // the tool in hand came from the quick key
+        internal static int Mode;                           // 0: from the PDA, follows its filters. From the key: 1 equipment, 2 conduits, 3 everything
+        private static readonly string[] Names = { null, "Equipment", "Conduits", "Everything" };
+        private static readonly string[] Filters = { null, "TIsInstalledEquipment", "TIsConduit00Installed", null };   // the PDA's own filters
+        private static GUIStyle style;
+
+        private static bool InHand()
+        {
+            CrewSim sim = CrewSim.objInstance;
+            return sim != null && sim.goPaintJob != null && CrewSim.jiLast != null && CrewSim.jiLast.strName == Tool;
+        }
+
+        /// <summary>Whether the key's mode decides what is marked, and with which filter (null: no filter at all).</summary>
+        internal static bool Filter(out CondTrigger filter)
+        {
+            filter = null;
+            if (Mode < 1 || Mode > 3) return false;
+            if (Filters[Mode] == null) return true;
+            filter = DataHandler.GetCondTrigger(Filters[Mode]);
+            return filter != null;
+        }
+
+        /// <summary>The mode, written under the cursor while the tool from the quick key is in hand.</summary>
+        internal static void Draw()
+        {
+            if (Mode < 1 || Mode > 3 || !InHand()) return;
+            if (style == null)
+            {
+                style = new GUIStyle(GUI.skin.label) { fontSize = 13, fontStyle = FontStyle.Bold, alignment = TextAnchor.UpperCenter };
+            }
+            string text = "Salvage: " + Names[Mode];
+            Vector2 at = Event.current.mousePosition;
+            Rect box = new Rect(at.x - 100f, at.y + 26f, 200f, 22f);
+            style.normal.textColor = Color.black;
+            GUI.Label(new Rect(box.x + 1f, box.y + 1f, box.width, box.height), text, style);
+            style.normal.textColor = new Color(1f, 0.85f, 0.4f);
+            GUI.Label(box, text, style);
+        }
         internal static CondTrigger Held;                   // the PDA's filter, put aside while we paint
         internal static bool Holding;
         private static readonly Dictionary<string, float> Waiting = new Dictionary<string, float>();   // item -> when to look
@@ -2120,19 +2156,25 @@ namespace Quartermaster
             co.mapGUIPropMaps[MapKey] = new Dictionary<string, string> { { "haul", "1" } };
         }
 
-        /// <summary>The quick key: picks the tool up, or puts it down if it is the one in hand.</summary>
+        /// <summary>The quick key: picks the tool up on equipment, then conduits, then everything, then puts it down.</summary>
         internal static void Toggle()
         {
             CrewSim sim = CrewSim.objInstance;
             if (sim == null || sim.workManager == null || CrewSim.GetSelectedCrew() == null) return;
-            bool mine = sim.goPaintJob != null && CrewSim.jiLast != null && CrewSim.jiLast.strName == Tool;
-            sim.FinishPaintingJob();
-            if (mine) CrewSim.jiLast = null;
-            else
+            int next = InHand() && Mode >= 1 ? Mode + 1 : 1;
+            if (next > 3)
             {
-                sim.StartPaintingJob(new JsonInstallable { strName = Tool });
-                EquipmentOnly = Plugin.SalvageKeyEquipment.Value;
+                sim.FinishPaintingJob();
+                CrewSim.jiLast = null;
+                Mode = 0;
+                return;
             }
+            if (!InHand())
+            {
+                sim.FinishPaintingJob();
+                sim.StartPaintingJob(new JsonInstallable { strName = Tool });
+            }
+            Mode = next;
         }
 
         /// <summary>One item, from its own menu: the same order the tool paints.</summary>
@@ -2233,7 +2275,7 @@ namespace Quartermaster
                 button.SetData("SALV", "GUIActionUninstall", delegate
                 {
                     CrewSim.objInstance.StartPaintingJob(new JsonInstallable { strName = Strip.Tool });
-                    Strip.EquipmentOnly = false;            // from the PDA it follows the PDA's filters
+                    Strip.Mode = 0;                         // from the PDA it follows the PDA's filters
                 });
                 button.transform.SetSiblingIndex(Mathf.Min(2, row.transform.childCount - 1));
             }
@@ -2267,11 +2309,8 @@ namespace Quartermaster
             if (ji == null || ji.strName != Strip.Tool) return;
             ji = new JsonInstallable { strName = "Uninstall" };
             Strip.Painting = true;
-            if (Strip.EquipmentOnly)
-            {
-                CondTrigger kit = DataHandler.GetCondTrigger("TIsInstalledEquipment");     // the PDA's own "equipment" filter
-                if (kit != null) { Strip.Held = GUIPDA.ctJobFilter; Strip.Holding = true; GUIPDA.ctJobFilter = kit; }
-            }
+            CondTrigger filter;
+            if (Strip.Filter(out filter)) { Strip.Held = GUIPDA.ctJobFilter; Strip.Holding = true; GUIPDA.ctJobFilter = filter; }
         }
 
         private static void Finalizer()
