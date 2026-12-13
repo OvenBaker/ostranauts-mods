@@ -17,7 +17,7 @@ namespace TakeASeat
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.takeaseat";
-        public const string Version = "0.1.2";
+        public const string Version = "0.1.3";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Terminals, TVs;
@@ -48,6 +48,17 @@ namespace TakeASeat
             if (!Enabled.Value) return;
             try { Seats.Tidy(); }
             catch (Exception e) { Once("Freeing chairs failed", e); }
+        }
+
+        private static string lastSaid;
+        private static int said;
+
+        /// <summary>A line in the log for working out what went wrong: not the same line twice running, and not without end.</summary>
+        internal static void Say(string what)
+        {
+            if (what == lastSaid || said > 400) return;
+            lastSaid = what; said++;
+            Log.LogInfo(what);
         }
 
         internal static void Once(string what, Exception e)
@@ -124,12 +135,21 @@ namespace TakeASeat
         internal static bool Sit(CondOwner who, CondOwner chair)
         {
             if (who == null || chair == null || who.tf == null || chair.tf == null) return false;
-            if (chair.GetCondAmount("IsOccupied") > 0.0 || chair.HasCond("IsDamaged")) return false;
+            if (chair.GetCondAmount("IsOccupied") > 0.0 || chair.HasCond("IsDamaged"))
+            {
+                Plugin.Say(who.strName + " cannot sit in " + chair.strName + ": " + (chair.HasCond("IsDamaged") ? "damaged" : "marked occupied"));
+                return false;
+            }
             Vector3 seat = chair.GetPos("sit", false);
             Vector3 pos = who.tf.position;
             // The spot you step up to can be two tiles off the seat itself (the big Testudo seat's is a tile
             // and a half away diagonally), so "arrived" has to allow for that.
-            if (Vector2.Distance(seat, pos) > 3.5f) return false;       // did not get there
+            if (Vector2.Distance(seat, pos) > 3.5f)
+            {
+                Plugin.Say(who.strName + " did not reach " + chair.strName + ": " + Vector2.Distance(seat, pos).ToString("0.00") + " tiles from the seat");
+                return false;       // did not get there
+            }
+            Plugin.Say(who.strName + " sits in " + chair.strName + " from " + Vector2.Distance(seat, pos).ToString("0.00") + " tiles off");
             seat.z = pos.z;
             who.tf.position = seat;
             Pathfinder pf = who.Pathfinder;
@@ -173,6 +193,8 @@ namespace TakeASeat
                 }
                 if (Vector2.Distance(chair.GetPos("sit", false), who.tf.position) > 0.3f)
                 {
+                    Interaction doing = who.GetInteractionCurrent();
+                    Plugin.Say(who.strName + " is off the seat (" + Vector2.Distance(chair.GetPos("sit", false), who.tf.position).ToString("0.00") + " tiles), doing " + (doing != null ? doing.strName + " at point " + doing.strTargetPoint : "nothing"));
                     Stand(who);
                     continue;
                 }
@@ -181,7 +203,7 @@ namespace TakeASeat
                 int idle;
                 Idle.TryGetValue(who, out idle);
                 idle = busy ? 0 : idle + 1;
-                if (idle >= 4) Stand(who);          // two seconds with no session: they are done
+                if (idle >= 4) { Plugin.Say(who.strName + " gets up: session over"); Stand(who); }          // two seconds with no session: they are done
                 else Idle[who] = idle;
             }
             foreach (CondOwner who in new List<CondOwner>(Heading.Keys))
@@ -208,7 +230,11 @@ namespace TakeASeat
                 if (!Plugin.Enabled.Value || objInteraction == null || __instance == null) return;
                 Kind kind = Seats.KindOf(objInteraction.strName, objTarget);
                 if (kind == Kind.None) return;
-                if (objInteraction.strTargetPoint != "use") return;            // only walks to the device
+                if (objInteraction.strTargetPoint != "use")
+                {
+                    Plugin.Say(__instance.strName + " " + objInteraction.strName + " has point " + (objInteraction.strTargetPoint ?? "none") + ": left alone");
+                    return;            // only walks to the device
+                }
                 CondOwner seat;
                 if (Seats.Seated.TryGetValue(__instance, out seat) && seat != null)
                 {
@@ -217,14 +243,16 @@ namespace TakeASeat
                     Seats.ById[seat.strID] = seat;
                     objInteraction.strTargetPoint = Seats.SeatPrefix + seat.strID;
                     objInteraction.fTargetPointRange = 0.6f;
+                    Plugin.Say(__instance.strName + " seated, next stage " + objInteraction.strName + " kept at the seat");
                     return;
                 }
                 CondOwner chair;
                 if (!Seats.Heading.TryGetValue(__instance, out chair) || chair == null)
                 {
                     chair = Seats.Find(__instance, objTarget, kind);
-                    if (chair == null) return;                                  // stand, as the game does
+                    if (chair == null) { Plugin.Say(__instance.strName + " " + objInteraction.strName + ": no free chair in reach of " + objTarget.strName); return; }   // stand, as the game does
                     Seats.Heading[__instance] = chair;
+                    Plugin.Say(__instance.strName + " " + objInteraction.strName + ": heading for " + chair.strName);
                 }
                 Seats.ById[chair.strID] = chair;
                 objInteraction.strTargetPoint = Seats.PointPrefix + chair.strID;
