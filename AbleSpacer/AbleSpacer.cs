@@ -27,7 +27,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.5.3";
+        public const string Version = "0.6.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, ExerciseAtGear, ManualMark;
@@ -225,6 +225,14 @@ namespace AbleSpacer
         {
             WorkManager work = CrewSim.objInstance != null ? CrewSim.objInstance.workManager : null;
             return work != null && (work.HasPendingWorkClaim(co) || work.HasPotentialWork(co));
+        }
+
+        /// <summary>Doing, or about to do, one of the duties this mod hands out.</summary>
+        internal static bool AtLeisure(CondOwner co)
+        {
+            if (OurDuty(co.GetInteractionCurrent())) return true;
+            if (co.aQueue != null) foreach (Interaction q in co.aQueue) if (OurDuty(q)) return true;
+            return false;
         }
 
         private static bool OurDuty(Interaction ia)
@@ -1539,6 +1547,7 @@ namespace AbleSpacer
                 if (c == null || c.tf == null || c.objContainer == null || !IsLockerDef(c.strCODef)) continue;
                 string own = Owner(c);
                 if (own != null && own != co.strID) continue;
+                if (own == null && KeptStocked(c)) continue;          // Quartermaster keeps that one stocked: not a wardrobe
                 found.Add(c);
             }
             Vector2 at = co.tf.position;
@@ -1607,7 +1616,6 @@ namespace AbleSpacer
 
         private static void Decide(CondOwner co)
         {
-            bool suited = co.HasCond("IsWearingEVASuit") || co.HasCond("IsWearingPressureSuit");
             bool waiting = SuitWorkWaiting(co);
             List<CondOwner> lockers = Stores(co);
             // The stock game strips the suit the moment the air is good. Hold that off while we are in charge:
@@ -1615,76 +1623,36 @@ namespace AbleSpacer
             bool ours = lockers.Count > 0 || waiting;
             if (ours) { if (co.GetCondAmount("IsSeekUnwearCooldown") <= 0.0) co.SetCondAmount("IsSeekUnwearCooldown", 1.0); }
             else if (co.GetCondAmount("IsSeekUnwearCooldown") > 0.0) co.ZeroCondAmount("IsSeekUnwearCooldown");
-            if (!ours || waiting || co.HasCond("IsInCombat") || (co.aQueue != null && co.aQueue.Count > 0)) return;
-            if (!Safe(co.ship, co.tf.position) || co.HasCond("Sleeping") || co.HasCond("SleepingComfortable")) return;
-            // One try every ten minutes: if a change could not be finished (no room, no shoes), they do not pace to the locker and back.
+            if (co.HasCond("IsInCombat") || !Safe(co.ship, co.tf.position)) return;
+
+            // The helmet needs no locker: in good air it comes off and goes on the suit's own clip, there and
+            // then, whatever they are doing. With suit work waiting it stays on, unless they are off doing
+            // something else (a workout, a watch, their books).
+            if (HelmetOn(co) && (!waiting || Duties.AtLeisure(co))) ClipHelmet(co);
+
+            if (!ours || waiting || (co.aQueue != null && co.aQueue.Count > 0)) return;
+            if (co.HasCond("Sleeping") || co.HasCond("SleepingComfortable")) return;
+            // One try every ten minutes when a visit achieved nothing, so nobody paces to a locker and back.
             double tried;
             if (Tried.TryGetValue(co, out tried) && StarSystem.fEpoch - tried < 600.0 && StarSystem.fEpoch >= tried) return;
 
-            bool duty = co == CrewSim.coPlayer ? co.GetCondAmount("StatSleep") < 14.0 : co.HasCond("IsShiftWork");
+            bool duty = OnDuty(co);
+            Kit kit = Plan(co, duty, lockers);
             CondOwner at = null;
-            string want = null;
-            if (Plugin.Shoes.Value && Dressed(co, duty))
-            {
-                // Nothing to change but the feet.
-                List<CondOwner> on = ShoesOn(co);
-                bool wanted = ShoesWanted(co, Suited(co));
-                CondOwner where = null;
-                if (!wanted && on.Count > 0) where = ById(co, Note(on[0], "home")) ?? (lockers.Count > 0 ? lockers[0] : null);
-                else if (wanted && on.Count < 2)
-                {
-                    bool l = false, r = false;
-                    foreach (CondOwner shoe in on) { if (Left(shoe)) l = true; else r = true; }
-                    List<CondOwner> pair = ShoesFor(co, !l, !r);
-                    if (pair.Count > 0) where = Holder(pair[0]);
-                }
-                if (where == null) return;
-                Interaction walk = DataHandler.GetInteraction(ChangeIa, null, false);
-                if (walk == null) return;
-                walk.objUs = co; walk.objThem = where;
-                Pending[co] = "Shoes";
-                Tried[co] = StarSystem.fEpoch;
-                if (!co.QueueInteraction(where, walk, false, false)) Pending.Remove(co);
-                return;
-            }
-            if (duty)
-            {
-                if (co.HasCond("IsWearingPressureSuit") && !HelmetOn(co)) return;       // dressed for duty
-                if (co.HasCond("IsWearingPressureSuit") || co.HasCond("IsWearingEVASuit"))
-                {
-                    // Helmet off, and an EVA suit swapped for a pressure suit if there is one.
-                    CondOwner ps = co.HasCond("IsWearingEVASuit") ? DutySuit(co) : null;
-                    at = ps != null ? Holder(ps) : HomeFor(co, lockers);
-                }
-                else
-                {
-                    CondOwner ps = DutySuit(co);
-                    if (ps == null) return;                                           // no pressure suit to wear: as they are
-                    at = Holder(ps);
-                }
-                want = "Duty";
-            }
-            else
-            {
-                if (!suited && !HelmetOn(co)) return;                                   // already off duty
-                at = HomeFor(co, lockers);
-                want = "Off";
-            }
+            foreach (KeyValuePair<CondOwner, CondOwner> put in kit.Stow) { at = put.Value; break; }
+            if (at == null) foreach (CondOwner item in kit.Wear) { at = Holder(item); if (at != null) break; }
             if (at == null) return;
             Interaction ia = DataHandler.GetInteraction(ChangeIa, null, false);
             if (ia == null) return;
             ia.objUs = co; ia.objThem = at;
-            Pending[co] = want;
+            Pending[co] = duty ? "Duty" : "Off";
             Tried[co] = StarSystem.fEpoch;
             if (!co.QueueInteraction(at, ia, false, false)) Pending.Remove(co);
         }
 
-        /// <summary>Already in the right suit state for the shift, so only shoes could be out of place.</summary>
-        private static bool Dressed(CondOwner co, bool duty)
+        private static bool OnDuty(CondOwner co)
         {
-            bool suited = co.HasCond("IsWearingEVASuit") || co.HasCond("IsWearingPressureSuit");
-            if (duty) return (co.HasCond("IsWearingPressureSuit") && !HelmetOn(co)) || (!suited && DutySuit(co) == null);
-            return !suited && !HelmetOn(co);
+            return co == CrewSim.coPlayer ? co.GetCondAmount("StatSleep") < 14.0 : co.HasCond("IsShiftWork");
         }
 
         private static bool HelmetOn(CondOwner co)
@@ -1693,47 +1661,194 @@ namespace AbleSpacer
             return false;
         }
 
-        /// <summary>Where what they are wearing should go back to: the suit's own locker, else the nearest they may use.</summary>
-        private static CondOwner HomeFor(CondOwner co, List<CondOwner> lockers)
+        private static CondOwner SuitOn(CondOwner co)
         {
-            foreach (CondOwner item in Worn(co))
-                if (IsSuit(item))
+            foreach (CondOwner item in Worn(co)) if (IsSuit(item)) return item;
+            return null;
+        }
+
+        /// <summary>
+        /// Helmet off the head and onto the suit: its clip point first, then any pocket with room. A helmet
+        /// carried this way is the first place the game looks when they next need one.
+        /// </summary>
+        private static bool ClipHelmet(CondOwner co)
+        {
+            CondOwner suit = SuitOn(co), helmet = null;
+            foreach (CondOwner item in Worn(co)) if (IsHelmet(item)) { helmet = item; break; }
+            if (suit == null || helmet == null) return false;
+            List<CondOwner> into = new List<CondOwner>();
+            foreach (CondOwner part in suit.GetCOs(true, null))
+            {
+                if (part == null || part == helmet || part.objContainer == null || part.objCOParent != suit) continue;
+                if (part.strCODef != null && part.strCODef.StartsWith("PocketClip", StringComparison.Ordinal)) into.Insert(0, part); else into.Add(part);
+            }
+            if (suit.objContainer != null) into.Add(suit);
+            foreach (CondOwner box in into)
+            {
+                if (!box.objContainer.CanFit(helmet, false, false, true)) continue;
+                helmet.RemoveFromCurrentHome(true);
+                if (box.objContainer.AddCO(helmet) == null) return true;
+                co.AddCO(helmet, true, false, true);          // it would not go after all: back on
+                return false;
+            }
+            return false;
+        }
+
+        // ---- what should change, and where ----
+        private class Kit
+        {
+            internal readonly List<KeyValuePair<CondOwner, CondOwner>> Stow = new List<KeyValuePair<CondOwner, CondOwner>>();   // item -> locker
+            internal readonly List<CondOwner> Wear = new List<CondOwner>();
+        }
+
+        private static bool KeptStocked(CondOwner locker) { return locker.mapGUIPropMaps != null && locker.mapGUIPropMaps.ContainsKey("Quartermaster"); }
+        private static bool Named(CondOwner locker) { return locker.mapGUIPropMaps != null && locker.mapGUIPropMaps.ContainsKey("Rename"); }
+
+        private static bool Fits(CondOwner item, CondOwner locker)
+        {
+            return locker.objContainer != null && locker.objContainer.CanFit(item, false, true, true);
+        }
+
+        private static bool Holds(CondOwner locker, CondOwner except, Func<CondOwner, bool> what)
+        {
+            foreach (CondOwner inside in locker.objContainer.GetCOs(true, null))
+                if (inside != null && inside != except && what(inside)) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// Where this goes when it comes off, the first of these with room. A suit or helmet: back where it
+        /// came from; a locker that holds their other suit gear; their own locker; a locker that holds suits;
+        /// a common locker nobody has named. Clothes and shoes: back where they came from; their own locker;
+        /// a locker that holds clothes; an unnamed common one. Kept-stocked racks are never used.
+        /// </summary>
+        private static CondOwner PlaceFor(CondOwner co, CondOwner item, List<CondOwner> lockers)
+        {
+            string noted = Note(item, "home");
+            if (noted != null)
+            {
+                foreach (CondOwner c in lockers) if (c.strID == noted && Fits(item, c)) return c;
+                bool known = false;
+                foreach (CondOwner c in lockers) if (c.strID == noted) known = true;
+                if (!known) Note(item, "home", null);              // gone, or not somewhere clothes belong
+            }
+            bool hard = IsSuit(item) || IsHelmet(item);
+            Func<CondOwner, bool> alike = hard
+                ? (Func<CondOwner, bool>)(x => IsSuit(x) || IsHelmet(x))
+                : (x => (SlotFor(x) != null && !IsSuit(x) && !IsHelmet(x)) || x.HasCond("IsShoe"));
+            if (hard)
+                foreach (CondOwner c in lockers)
+                    if (Fits(item, c) && Holds(c, item, x => alike(x) && OwnerOf(x) == co.strID)) return c;
+            foreach (CondOwner c in lockers) if (Owner(c) == co.strID && Fits(item, c)) return c;
+            foreach (CondOwner c in lockers) if (Fits(item, c) && Holds(c, item, alike)) return c;
+            foreach (CondOwner c in lockers) if (!Named(c) && Fits(item, c)) return c;
+            return null;                                            // nowhere suitable has room: it stays on
+        }
+
+        private static Kit Plan(CondOwner co, bool duty, List<CondOwner> lockers)
+        {
+            Kit kit = new Kit();
+            List<CondOwner> worn = Worn(co);
+            CondOwner suit = SuitOn(co);
+            bool suitedAfter = suit != null;
+            if (duty)
+            {
+                if (!co.HasCond("IsWearingPressureSuit"))
                 {
-                    CondOwner home = ById(co, Note(item, "home"));
-                    if (home != null) return home;
+                    CondOwner ps = DutySuit(co);
+                    if (ps != null)
+                    {
+                        if (suit != null) Put(kit, co, suit, lockers);          // the EVA suit goes back first
+                        kit.Wear.Add(ps);
+                        suitedAfter = true;
+                    }
                 }
-            return lockers.Count > 0 ? lockers[0] : null;
+            }
+            else
+            {
+                if (suit != null) Put(kit, co, suit, lockers);
+                else foreach (CondOwner item in worn) if (IsHelmet(item)) Put(kit, co, item, lockers);
+                suitedAfter = false;
+                bool top = false, legs = false;
+                foreach (CondOwner item in worn)
+                {
+                    string slot = SlotFor(item);
+                    if (slot == null || IsHelmet(item) || IsSuit(item)) continue;
+                    if (slot.StartsWith("shirt_", StringComparison.Ordinal)) top = true;
+                    if (slot.StartsWith("pants_", StringComparison.Ordinal) || item.HasCond("IsJumpsuit")) legs = true;
+                }
+                if (!top || !legs)
+                    foreach (bool mineOnly in new[] { true, false })
+                        foreach (CondOwner store in lockers)
+                            foreach (CondOwner item in store.objContainer.GetCOs(true, null))
+                            {
+                                string slot = SlotFor(item);
+                                if (item == null || slot == null || IsSuit(item) || IsHelmet(item) || !Allowed(co, item)) continue;
+                                if (mineOnly && OwnerOf(item) != co.strID) continue;
+                                bool isTop = slot.StartsWith("shirt_", StringComparison.Ordinal), isLegs = slot.StartsWith("pants_", StringComparison.Ordinal);
+                                if (isTop && !top) { kit.Wear.Add(item); top = true; if (item.HasCond("IsJumpsuit")) legs = true; }
+                                else if (isLegs && !legs) { kit.Wear.Add(item); legs = true; }
+                            }
+            }
+            if (Plugin.Shoes.Value)
+            {
+                List<CondOwner> on = ShoesOn(co);
+                if (!ShoesWanted(co, suitedAfter)) foreach (CondOwner shoe in on) Put(kit, co, shoe, lockers);
+                else
+                {
+                    bool left = false, right = false;
+                    foreach (CondOwner shoe in on) { if (Left(shoe)) left = true; else right = true; }
+                    foreach (bool mineOnly in new[] { true, false })
+                        foreach (CondOwner store in lockers)
+                            foreach (CondOwner item in store.objContainer.GetCOs(true, null))
+                            {
+                                if (item == null || !item.HasCond("IsShoe") || !Allowed(co, item) || kit.Wear.Contains(item)) continue;
+                                if (mineOnly && OwnerOf(item) != co.strID) continue;
+                                bool l = Left(item);
+                                if (l && !left) { kit.Wear.Add(item); left = true; }
+                                else if (!l && !right) { kit.Wear.Add(item); right = true; }
+                            }
+                }
+            }
+            return kit;
+        }
+
+        private static void Put(Kit kit, CondOwner co, CondOwner item, List<CondOwner> lockers)
+        {
+            CondOwner place = PlaceFor(co, item, lockers);
+            if (place != null) kit.Stow.Add(new KeyValuePair<CondOwner, CondOwner>(item, place));
         }
 
         // ---- changing, at the locker ----
-        internal static void Change(CondOwner co)
+        /// <summary>
+        /// At a locker, they do what can be done at that locker: put away what belongs in it, and put on what
+        /// is in it. Anything kept elsewhere is another visit. With no locker given (waking from a long rest,
+        /// when the walking is taken as read) everything is done at once.
+        /// </summary>
+        internal static void Change(CondOwner co, CondOwner at)
         {
             string want;
             if (co == null || !Pending.TryGetValue(co, out want)) return;
             Pending.Remove(co);
             if (co.compSlots == null || !Safe(co.ship, co.tf.position)) return;
-            // Feet follow the outfit they are about to be in, not the one they walked up in.
-            bool suitedAfter = want == "Off" ? false : want == "Duty" ? (co.HasCond("IsWearingPressureSuit") || DutySuit(co) != null) : Suited(co);
-            Feet(co, suitedAfter);
-            if (want == "Shoes") return;
-            CondOwner ps = want == "Duty" && !co.HasCond("IsWearingPressureSuit") ? DutySuit(co) : null;
-            foreach (CondOwner item in Worn(co))
+            List<CondOwner> lockers = Stores(co);
+            bool off = want == "Off";
+            Kit kit = Plan(co, !off, lockers);
+            bool did = false;
+            foreach (KeyValuePair<CondOwner, CondOwner> put in kit.Stow)
             {
-                bool off = IsHelmet(item) || (IsSuit(item) && (want == "Off" || (item.HasCond("IsEVASuit") && ps != null)));
-                if (off) Stow(co, item);
+                if (at != null && put.Value != at) continue;
+                if (IsSuit(put.Key)) ClipHelmet(co);                // the helmet goes away with its suit
+                if (StowInto(co, put.Key, put.Value)) did = true;
             }
-            if (ps != null)
+            foreach (CondOwner item in kit.Wear)
             {
-                string slot = SlotFor(ps);
-                CondOwner from = Holder(ps);
-                if (slot != null)
-                {
-                    ps.RemoveFromCurrentHome(true);
-                    if (co.compSlots.SlotItem(slot, ps, true)) { if (from != null) Note(ps, "home", from.strID); }
-                    else if (from != null && from.objContainer != null) from.objContainer.AddCO(ps);
-                }
+                if (at != null && Holder(item) != at) continue;
+                if (IsSuit(item) && SuitOn(co) != null) continue;   // the other suit is still on: its locker comes first
+                if (PutOn(co, item)) did = true;
             }
-            if (want == "Off") { Dress(co); Variety(co); }
+            if (off && Variety(co, at)) did = true;
+            if (did) Tried.Remove(co);                              // more to do elsewhere: straight on to the next locker
         }
 
         /// <summary>After sleeping through part of a long rest: dressed for off duty, wherever they are aboard.</summary>
@@ -1743,70 +1858,41 @@ namespace AbleSpacer
             if (co.HasCond("IsAIManual")) return;
             if (Stores(co).Count == 0 || SuitWorkWaiting(co)) return;
             Pending[co] = "Off";
-            Change(co);
-        }
-
-        /// <summary>Nobody goes about in their underwear: a top and trousers from their own things, else from common stores.</summary>
-        private static void Dress(CondOwner co)
-        {
-            bool top = false, legs = false;
-            foreach (CondOwner item in Worn(co))
-            {
-                string slot = SlotFor(item);
-                if (slot == null || IsHelmet(item)) continue;
-                if (slot.StartsWith("shirt_", StringComparison.Ordinal)) top = true;
-                if (slot.StartsWith("pants_", StringComparison.Ordinal) || item.HasCond("IsJumpsuit")) legs = true;
-            }
-            if (top && legs) return;
-            foreach (bool mineOnly in new[] { true, false })
-                foreach (CondOwner store in Stores(co))
-                    foreach (CondOwner item in store.objContainer.GetCOs(true))
-                    {
-                        string slot = SlotFor(item);
-                        if (item == null || slot == null || IsSuit(item) || IsHelmet(item) || !Allowed(co, item)) continue;
-                        if (mineOnly && OwnerOf(item) != co.strID) continue;
-                        bool isTop = slot.StartsWith("shirt_", StringComparison.Ordinal), isLegs = slot.StartsWith("pants_", StringComparison.Ordinal);
-                        if (!((isTop && !top) || (isLegs && !legs))) continue;
-                        item.RemoveFromCurrentHome(true);
-                        if (co.compSlots.SlotItem(slot, item, true))
-                        {
-                            if (isTop) top = true;
-                            if (isLegs || item.HasCond("IsJumpsuit")) legs = true;
-                        }
-                        else store.objContainer.AddCO(item);
-                        if (top && legs) return;
-                    }
+            Change(co, null);
         }
 
         /// <summary>
-        /// Takes it off and puts it away: its own locker, else theirs, else a common bin. Suits and helmets
-        /// go on the shelf; clothes and shoes go into a bag in the locker if there is one, since a bin has
-        /// few slots. If nothing takes it, it goes back on.
+        /// Into this locker. Suits and helmets go on the shelf; clothes and shoes go into a bag in the locker
+        /// if there is one, since a bin has few slots. If it will not go, it goes back on.
         /// </summary>
-        private static void Stow(CondOwner co, CondOwner item)
+        private static bool StowInto(CondOwner co, CondOwner item, CondOwner place)
         {
-            List<CondOwner> places = new List<CondOwner>();
-            CondOwner home = ById(co, Note(item, "home"));
-            if (home != null) places.Add(home);
-            foreach (CondOwner c in Stores(co)) if (!places.Contains(c)) places.Add(c);
-            if (places.Count == 0) return;
+            if (place == null || place.objContainer == null) return false;
             bool hard = IsSuit(item) || IsHelmet(item);
+            List<CondOwner> into = new List<CondOwner>();
+            foreach (CondOwner inside in place.objContainer.GetCOs(true, null))
+                if (inside != null && inside != item && inside.objContainer != null && inside.objCOParent == place && !inside.HasCond("IsLiquid") && !IsSuit(inside) && Allowed(co, inside)) into.Add(inside);
+            if (hard) into.Insert(0, place); else into.Add(place);
             item.RemoveFromCurrentHome(true);
-            foreach (CondOwner place in places)
-            {
-                if (place.objContainer == null) continue;
-                List<CondOwner> into = new List<CondOwner>();
-                foreach (CondOwner inside in place.objContainer.GetCOs(true))
-                    if (inside != null && inside != item && inside.objContainer != null && !inside.HasCond("IsLiquid") && Allowed(co, inside)) into.Add(inside);
-                if (hard) into.Insert(0, place); else into.Add(place);
-                foreach (CondOwner box in into)
-                    if (box.objContainer.AddCO(item) == null)
-                    {
-                        if (Note(item, "home") == null) Note(item, "home", place.strID);
-                        return;
-                    }
-            }
-            co.AddCO(item, true, false, true);           // nowhere took it: back on
+            foreach (CondOwner box in into)
+                if (box.objContainer.AddCO(item) == null)
+                {
+                    Note(item, "home", place.strID);
+                    return true;
+                }
+            co.AddCO(item, true, false, true);
+            return false;
+        }
+
+        private static bool PutOn(CondOwner co, CondOwner item)
+        {
+            CondOwner from = Holder(item), inside = item.objCOParent;
+            string slot = SlotFor(item);
+            item.RemoveFromCurrentHome(true);
+            bool on = slot != null ? co.compSlots.SlotItem(slot, item, true) : co.AddCO(item, true, false, true) == null;
+            if (on) { if (from != null) Note(item, "home", from.strID); return true; }
+            if (inside != null && inside.objContainer != null) inside.objContainer.AddCO(item);
+            return false;
         }
 
         // ---- shoes ----
@@ -1826,24 +1912,6 @@ namespace AbleSpacer
         {
             if (shoe.mapSlotEffects != null) foreach (string slot in shoe.mapSlotEffects.Keys) return slot == "shoeL";
             return false;
-        }
-
-        /// <summary>A left and a right for them from the stores: their own first.</summary>
-        private static List<CondOwner> ShoesFor(CondOwner co, bool needLeft, bool needRight)
-        {
-            List<CondOwner> pair = new List<CondOwner>();
-            foreach (bool mineOnly in new[] { true, false })
-                foreach (CondOwner store in Stores(co))
-                    foreach (CondOwner item in store.objContainer.GetCOs(true))
-                    {
-                        if (item == null || !item.HasCond("IsShoe") || !Allowed(co, item) || pair.Contains(item)) continue;
-                        if (mineOnly && OwnerOf(item) != co.strID) continue;
-                        bool left = Left(item);
-                        if (left && needLeft) { pair.Add(item); needLeft = false; }
-                        else if (!left && needRight) { pair.Add(item); needRight = false; }
-                        if (!needLeft && !needRight) return pair;
-                    }
-            return pair;
         }
 
         private static bool Suited(CondOwner co) { return co.HasCond("IsWearingEVASuit") || co.HasCond("IsWearingPressureSuit"); }
@@ -1873,52 +1941,31 @@ namespace AbleSpacer
             return !suited && UnderGravity(co.ship);
         }
 
-        private static void Feet(CondOwner co, bool suited)
-        {
-            if (!Plugin.Shoes.Value) return;
-            List<CondOwner> on = ShoesOn(co);
-            if (!ShoesWanted(co, suited))
-            {
-                foreach (CondOwner shoe in on) Stow(co, shoe);
-                return;
-            }
-            bool left = false, right = false;
-            foreach (CondOwner shoe in on) { if (Left(shoe)) left = true; else right = true; }
-            if (left && right) return;
-            foreach (CondOwner shoe in ShoesFor(co, !left, !right))
-            {
-                CondOwner from = Holder(shoe);
-                CondOwner inside = shoe.objCOParent;
-                shoe.RemoveFromCurrentHome(true);
-                if (co.AddCO(shoe, true, false, true) == null) { if (from != null) Note(shoe, "home", from.strID); }
-                else if (inside != null && inside.objContainer != null) inside.objContainer.AddCO(shoe);
-            }
-        }
-
-        /// <summary>Off duty, now and then a change of top from among their own.</summary>
-        private static void Variety(CondOwner co)
+        /// <summary>Off duty, now and then a change of top from among their own, if one is kept in the locker they are at.</summary>
+        private static bool Variety(CondOwner co, CondOwner at)
         {
             string day = ((long)Math.Floor(StarSystem.fEpoch / 86400.0)).ToString();
-            if (Note(co, "changed") == day) return;
-            Note(co, "changed", day);
-            if (Dice.NextDouble() > 0.5) return;
+            if (Note(co, "changed") == day) return false;
             List<CondOwner> options = new List<CondOwner>();
             foreach (CondOwner store in Stores(co))
-                foreach (CondOwner item in store.objContainer.GetCOs(true))
+            {
+                if (at != null && store != at) continue;
+                foreach (CondOwner item in store.objContainer.GetCOs(true, null))
                 {
                     string slot = SlotFor(item);
                     if (item == null || slot == null || !slot.StartsWith("shirt_", StringComparison.Ordinal) || IsSuit(item) || OwnerOf(item) != co.strID) continue;
                     options.Add(item);
                 }
-            if (options.Count == 0) return;
+            }
+            if (options.Count == 0) return false;
+            Note(co, "changed", day);
+            if (Dice.NextDouble() > 0.5) return false;
             CondOwner pick = options[Dice.Next(options.Count)];
-            string want = SlotFor(pick);
-            Slot there = co.compSlots.GetSlot(want);
-            if (there != null && there.aCOs != null)
-                foreach (CondOwner worn in there.aCOs) if (worn != null) Stow(co, worn);
             CondOwner from = Holder(pick);
-            pick.RemoveFromCurrentHome(true);
-            if (!co.compSlots.SlotItem(want, pick, true) && from != null && from.objContainer != null) from.objContainer.AddCO(pick);
+            Slot there = co.compSlots.GetSlot(SlotFor(pick));
+            if (there != null && there.aCOs != null)
+                foreach (CondOwner worn in new List<CondOwner>(there.aCOs)) if (worn != null && !StowInto(co, worn, from)) return false;
+            return PutOn(co, pick);
         }
     }
 
@@ -1934,7 +1981,7 @@ namespace AbleSpacer
                 string n = __instance.strName;
                 if (n == Outfits.ClaimIa) Outfits.Claim(__instance.objUs, __instance.objThem);
                 else if (n == Outfits.ReleaseIa) Outfits.Release(__instance.objThem);
-                else if (n == Outfits.ChangeIa) Outfits.Change(__instance.objUs);
+                else if (n == Outfits.ChangeIa) Outfits.Change(__instance.objUs, __instance.objThem);
             }
             catch (Exception e) { Plugin.Once("An outfit action failed", e); }
         }

@@ -17,7 +17,7 @@ namespace TakeASeat
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.takeaseat";
-        public const string Version = "0.1.1";
+        public const string Version = "0.1.2";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Terminals, TVs;
@@ -127,7 +127,9 @@ namespace TakeASeat
             if (chair.GetCondAmount("IsOccupied") > 0.0 || chair.HasCond("IsDamaged")) return false;
             Vector3 seat = chair.GetPos("sit", false);
             Vector3 pos = who.tf.position;
-            if (Vector2.Distance(seat, pos) > 1.5f) return false;       // did not get there
+            // The spot you step up to can be two tiles off the seat itself (the big Testudo seat's is a tile
+            // and a half away diagonally), so "arrived" has to allow for that.
+            if (Vector2.Distance(seat, pos) > 3.5f) return false;       // did not get there
             seat.z = pos.z;
             who.tf.position = seat;
             Pathfinder pf = who.Pathfinder;

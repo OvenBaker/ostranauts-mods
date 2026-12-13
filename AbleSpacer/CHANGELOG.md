@@ -2,9 +2,14 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
-## 0.5.3
+## 0.6.0
 
 Test build. Not released.
+
+- **Changing clothes, reworked.** Nobody changes at a random bin any more, and nothing is conjured from across the ship. At a locker, a crew member puts away what belongs in that locker and puts on what is kept in it; anything kept elsewhere is another walk.
+- **Where things go.** A suit or helmet goes back where it came from; failing that, to the locker that holds their other suit gear, their own locker, a locker that already holds suits, or a common locker nobody has named. Clothes and shoes: where they came from, their own locker, a locker that holds clothes, or an unnamed common one. Containers that Quartermaster keeps stocked are never used as wardrobes, and a named bin is only used for more of what it already holds. If nowhere suitable has room, the item stays on.
+- **Helmets ride on the suit.** In good air the helmet comes off and goes on the suit's own clip point, on the spot, whatever they are doing, so nobody exercises or studies with a helmet on. It is the first place the game looks when they need it again. With suit work waiting it stays on while they are working.
+
 
 - **Auto-task off means hands off.** Anyone with auto-task off is left alone: no duties handed out, no outfit changes, no being moved after a long rest, and they will take claimed gear when you order it. Before, only your own character was treated this way.
 - **MANUAL on the crew bar.** The portrait of anyone with auto-task off says so, without having to select them. Setting: `ManualMark`.
