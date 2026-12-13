@@ -27,10 +27,10 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.9.4";
+        public const string Version = "0.9.5";
 
         internal static ManualLogSource Log;
-        internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, ExerciseAtGear, ManualMark, RestShowers, Fitness;
+        internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
         internal static ConfigEntry<float> ShowerReserve;
         internal static ConfigEntry<float> SlackChance, WatchHours, LeakRate, ExerciseHours, UpkeepRate, LabourHours, StudyHours;
         internal static ConfigEntry<int> RestBlock;
@@ -44,7 +44,8 @@ namespace AbleSpacer
             Watch = Config.Bind("Duties", "Watch", true, "One idle crew member sits a watch at a powered nav console, and trouble is noticed while they do.");
             Study = Config.Bind("Duties", "Study", true, "Idle crew study at a terminal or from a textbook aboard.");
             Exercise = Config.Bind("Duties", "Exercise", true, "Crew take their daily exercise on a free treadmill or FLEX trainer without being told.");
-            Fitness = Config.Bind("Duties", "FitnessTraining", true, "Crew whose muscles are fine may still work out to get Fit or Strong, by their own choice and inside the same daily hours. Off: they exercise only against atrophy.");
+            Ambitions = Config.Bind("Duties", "Ambitions", true, "Everyone has one private ambition: a skill to learn, or to get Fit or Strong. They pursue it in their own time, and on shift once the ship's needs are seen to. Off: nobody has one.");
+            Fitness = Config.Bind("Duties", "FitnessTraining", true, "Getting Fit or Strong can be someone's ambition, worked at inside the same daily exercise hours. Off: ambitions are skills only, and exercise is only against atrophy.");
             ExerciseHours = Config.Bind("Duties", "ExerciseHours", 1f, new ConfigDescription(
                 "The most exercise anyone takes in a day, in hours, and the length of one session. One hour holds micro-g atrophy level. Doubled, in two sessions, for someone whose atrophy already shows.",
                 new AcceptableValueRange<float>(0f, 4f)));
@@ -206,6 +207,8 @@ namespace AbleSpacer
             catch (Exception e) { Plugin.Once("Finding the player something to do failed", e); }
             try { Relieve(); }
             catch (Exception e) { Plugin.Once("Relieving someone for work failed", e); }
+            try { Leisure(); }
+            catch (Exception e) { Plugin.Once("Finding someone their own pursuit failed", e); }
             float now = Time.unscaledTime;
             foreach (CondOwner co in new List<CondOwner>(Idle.Keys))
             {
@@ -220,22 +223,79 @@ namespace AbleSpacer
         }
 
         /// <summary>
-        /// Exercise first if their muscles are wasting; then a watch or study. Training to get fitter is their
-        /// own choice: now and then instead of the rest, or when there is nothing else, and inside the same daily allowance.
+        /// On shift with nothing to do, the ship comes first: exercise if their muscles are wasting, a watch,
+        /// then whatever the captain has told them to work at, then a skill nobody aboard has. Their own
+        /// ambition fills what is left, and now and then jumps the queue.
         /// </summary>
         private static void Pick(CondOwner co)
         {
+            string want = Ambition.Get(co), told = Ambition.Directive(co);
+            string machine = Ambition.Machine(told) ?? Ambition.Machine(want);
             bool can = Plugin.Exercise.Value && Reserves.CanExercise(co) && Exercised.Allowed(co);
-            if (can && Exercised.Needed(co, false) && TryExercise(co)) return;
-            bool train = can && Exercised.Training(co, null);
-            if (train && Dice.NextDouble() < 0.25 && TryExercise(co)) return;
+            if (can && Exercised.Needed(co, false) && TryExercise(co, machine, false)) return;
             if (Plugin.Watch.Value && Reserves.CanWatch(co) && TryWatch(co)) return;
+            if (told != null && Pursue(co, told)) return;
+            bool train = Ambition.Machine(want) != null;
+            if (train && Dice.NextDouble() < 0.25 && Pursue(co, want)) return;
             if (Plugin.Study.Value && Reserves.CanStudy(co))
             {
-                TryStudy(co);
-                if (Given.ContainsKey(co) && Time.unscaledTime - Given[co] < 0.5f) return;      // study was queued
+                queued = false;
+                TryStudy(co, Ambition.Skill(want), false, false);
+                if (queued) return;
             }
-            if (train) TryExercise(co);
+            if (train) Pursue(co, want);
+        }
+
+        /// <summary>Work at one thing, a skill or a kind of training, if they are up to it and the ship has the means.</summary>
+        private static bool Pursue(CondOwner co, string want)
+        {
+            if (want == null) return false;
+            string machine = Ambition.Machine(want);
+            if (machine != null)
+                return Plugin.Exercise.Value && Reserves.CanExercise(co) && Exercised.Allowed(co) && Exercised.Training(co, machine) && TryExercise(co, machine, true);
+            if (!Plugin.Study.Value || !Reserves.CanStudy(co)) return false;
+            queued = false;
+            TryStudy(co, Ambition.Skill(want), true, true);
+            return queued;
+        }
+
+        /// <summary>
+        /// Off shift and at a loose end. The time is theirs: their own ambition, or what the captain asked for,
+        /// depending on what they make of the captain and the kind of person they are. Nothing else is asked of them.
+        /// </summary>
+        private static void OwnTime(CondOwner co)
+        {
+            string want = Ambition.Get(co), told = Ambition.Directive(co);
+            if (want == null && told == null) return;
+            double heed = Ambition.Heed(co);
+            bool orders = told != null && Dice.NextDouble() < heed;
+            ownTime = true;
+            try
+            {
+                if (Pursue(co, orders ? told : want)) return;
+                if (orders || heed > 0.0) Pursue(co, orders ? want : told);
+            }
+            finally { ownTime = false; }
+        }
+
+        internal static readonly Dictionary<CondOwner, float> Loose = new Dictionary<CondOwner, float>();     // off shift, wandering -> since
+        private static readonly Dictionary<CondOwner, double> Asked = new Dictionary<CondOwner, double>();     // last looked at their ambition, game time
+
+        private static void Leisure()
+        {
+            if (Loose.Count == 0) return;
+            float now = Time.unscaledTime;
+            foreach (CondOwner co in new List<CondOwner>(Loose.Keys))
+            {
+                if (now - Loose[co] < 1.5f) continue;
+                Loose.Remove(co);
+                if (co == null || co.bDestroyed || !Ours(co) || co.HasCond("IsShiftWork") || co.HasCond("IsAIManual") || co.HasCond("IsInCombat")) continue;
+                if (LongRest.Active() || AtLeisure(co)) continue;
+                double last;
+                if (Asked.TryGetValue(co, out last) && StarSystem.fEpoch - last < 900.0 && StarSystem.fEpoch >= last) continue;     // not every stroll
+                Asked[co] = StarSystem.fEpoch;
+                OwnTime(co);
+            }
         }
 
         private static bool Queue(CondOwner co, CondOwner target, string name)
@@ -246,10 +306,12 @@ namespace AbleSpacer
             ia.objThem = target;
             if (!ia.Triggered(co, target, false, false, true, false, null)) return false;
             if (!co.QueueInteraction(target, ia, false, false)) return false;
-            Given[co] = Time.unscaledTime;
+            queued = true;
+            if (!ownTime) Given[co] = Time.unscaledTime;       // off shift there is no work to be relieved for
             return true;
         }
 
+        private static bool ownTime, queued;
         private static readonly Dictionary<CondOwner, float> Given = new Dictionary<CondOwner, float>();   // on a duty we handed out -> last looked
         private static readonly MethodInfo HandleCancels = AccessTools.Method(typeof(CondOwner), "AIHandleCancels");
 
@@ -373,7 +435,7 @@ namespace AbleSpacer
         private static CondTrigger gear;
 
         /// <summary>The game's own workout, on the nearest free treadmill or FLEX trainer.</summary>
-        private static bool TryExercise(CondOwner co)
+        private static bool TryExercise(CondOwner co, string machine, bool only)
         {
             if (gear == null) gear = DataHandler.GetCondTrigger("TIsExerciseGearInstalledOnNotActiveNotReserved");
             if (gear == null) return false;
@@ -383,6 +445,9 @@ namespace AbleSpacer
             {
                 if (g == null) continue;
                 float d = co.tf != null && g.tf != null ? Vector2.Distance(co.tf.position, g.tf.position) : 0f;
+                // The machine their ambition calls for: the only one that will do, or simply preferred.
+                bool theirs = machine == null || (g.strCODef != null && g.strCODef.IndexOf(machine, StringComparison.Ordinal) >= 0);
+                if (!theirs) { if (only) continue; d += 1000f; }
                 if (d < bestD) { bestD = d; best = g; }
             }
             return best != null && Queue(co, best, "ACTExcerciseSimpleAIReserve");
@@ -399,6 +464,16 @@ namespace AbleSpacer
         {
             for (CondOwner p = item.objCOParent; p != null; p = p.objCOParent)
                 if (p.HasCond("IsHuman")) return p != co;
+            return false;
+        }
+
+        /// <summary>Somewhere aboard they could study this.</summary>
+        internal static bool Material(CondOwner co, string subject)
+        {
+            if (co == null || co.ship == null || subject == null) return false;
+            if (materials == null) materials = new CondTrigger("BwStudy", new[] { "IsStudyMaterial" }, null, null, null);
+            foreach (CondOwner m in co.ship.GetCOs(materials, true, false, false))
+                if (m != null && m.HasCond("IsStudyMaterial" + subject) && !HeldByOther(m, co)) return true;
             return false;
         }
 
@@ -422,7 +497,10 @@ namespace AbleSpacer
             }
             if (materials == null) materials = new CondTrigger("BwStudy", new[] { "IsStudyMaterial" }, null, null, null);
             List<CondOwner> found = ship.GetCOs(materials, true, false, false);
-            foreach (List<string> pool in new[] { gaps, lacking })
+            List<string> mine = new List<string>();
+            string own = Ambition.Skill(Ambition.Get(co));
+            if (own != null && lacking.Contains(own)) mine.Add(own);
+            foreach (List<string> pool in new[] { gaps, mine, lacking })
             {
                 List<string> order = new List<string>(pool);
                 for (int i = order.Count - 1; i > 0; i--) { int j = Dice.Next(i + 1); string t = order[i]; order[i] = order[j]; order[j] = t; }
@@ -433,12 +511,15 @@ namespace AbleSpacer
             return null;
         }
 
-        private static void TryStudy(CondOwner co)
+        /// <summary>Study what the ship lacks, then their own ambition, then anything; "ahead" puts the ambition first, "only" makes it all.</summary>
+        private static void TryStudy(CondOwner co, string own, bool ahead, bool only)
         {
             Ship ship = co.ship;
             List<string> lacking = new List<string>();
             foreach (string s in Subjects) if (!Skilled(co, s)) lacking.Add(s);
             if (lacking.Count == 0) return;
+            List<string> mine = new List<string>();
+            if (own != null && lacking.Contains(own)) mine.Add(own);
 
             // What the ship needs first: a skill nobody of ours aboard has.
             List<CondOwner> crew = new List<CondOwner>();
@@ -454,7 +535,7 @@ namespace AbleSpacer
             if (materials == null) materials = new CondTrigger("BwStudy", new[] { "IsStudyMaterial" }, null, null, null);
             if (unused == null) unused = DataHandler.GetCondTrigger("TIsStudyMaterialUnused");
             List<CondOwner> found = ship.GetCOs(materials, true, false, false);
-            foreach (List<string> pool in new[] { gaps, lacking })
+            foreach (List<string> pool in only ? new[] { mine } : ahead ? new[] { mine, gaps, lacking } : new[] { gaps, mine, lacking })
             {
                 List<string> order = new List<string>(pool);
                 for (int i = order.Count - 1; i > 0; i--) { int j = Dice.Next(i + 1); string t = order[i]; order[i] = order[j]; order[j] = t; }
@@ -472,6 +553,162 @@ namespace AbleSpacer
                     if (best != null && Queue(co, best, "ACTStudySkill" + s)) return;
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// One private ambition each: a skill to learn ("Skill:EngElectronic"), or to get "Fit" or "Strong". Chosen
+    /// by the person from what they have already put most work into, kept on them in the save, never shown,
+    /// and replaced with a new one when it is achieved.
+    /// </summary>
+    internal static class Ambition
+    {
+        private const string Key = "AbleSpacer", Field = "ambition";
+
+        internal static string Skill(string want) { return want != null && want.StartsWith("Skill:", StringComparison.Ordinal) ? want.Substring(6) : null; }
+        internal static string Machine(string want) { return want == "Fit" ? "Treadmill" : want == "Strong" ? "StrengthTrainer" : null; }
+
+        private static bool Achieved(CondOwner co, string want)
+        {
+            if (want == "Fit") return co.HasCond("IsFit") || !Plugin.Fitness.Value;
+            if (want == "Strong") return co.HasCond("IsStrong") || !Plugin.Fitness.Value;
+            string skill = Skill(want);
+            return skill == null || Duties.Skilled(co, skill);
+        }
+
+        internal static string Get(CondOwner co)
+        {
+            if (co == null || !Plugin.Ambitions.Value) return null;
+            Dictionary<string, string> map = null;
+            string want = null;
+            if (co.mapGUIPropMaps != null && co.mapGUIPropMaps.TryGetValue(Key, out map) && map != null) map.TryGetValue(Field, out want);
+            if (!string.IsNullOrEmpty(want) && !Achieved(co, want)) return want;
+            string next = Choose(co);
+            if (next == null) return null;
+            if (co.mapGUIPropMaps == null) co.mapGUIPropMaps = new Dictionary<string, Dictionary<string, string>>();
+            if (map == null) co.mapGUIPropMaps[Key] = map = new Dictionary<string, string>();
+            map[Field] = next;
+            return next;
+        }
+
+        /// <summary>What the captain last set them to work at, until it is achieved. It sits beside the ambition and does not replace it.</summary>
+        internal static string Directive(CondOwner co)
+        {
+            if (co == null || !Plugin.Ambitions.Value || co.mapGUIPropMaps == null) return null;
+            Dictionary<string, string> map; string told;
+            if (!co.mapGUIPropMaps.TryGetValue(Key, out map) || map == null || !map.TryGetValue("directive", out told) || string.IsNullOrEmpty(told)) return null;
+            if (!Achieved(co, told)) return told;
+            map.Remove("directive");
+            return null;
+        }
+
+        /// <summary>An order from you to study a subject or use a machine becomes standing: they come back to it unasked.</summary>
+        internal static void Told(CondOwner co, string want)
+        {
+            if (co == null || want == null || !Plugin.Ambitions.Value || Achieved(co, want) || Directive(co) == want) return;
+            if (co.mapGUIPropMaps == null) co.mapGUIPropMaps = new Dictionary<string, Dictionary<string, string>>();
+            Dictionary<string, string> map;
+            if (!co.mapGUIPropMaps.TryGetValue(Key, out map) || map == null) co.mapGUIPropMaps[Key] = map = new Dictionary<string, string>();
+            map["directive"] = want;
+            try { co.LogMessage(co.strName + " takes that as standing orders.", "Neutral", co.strName); }
+            catch (Exception) { }
+        }
+
+        private static readonly string[] Warm = { "RELFriend", "RELClose", "RELLover", "RELPartner" }, Cold = { "RELEnemy", "RELNemesis" };
+
+        /// <summary>
+        /// How likely they are to spend their own time on the captain's orders over their own ambition: what
+        /// they make of the captain, and the kind of person they are. Your own character always does.
+        /// </summary>
+        internal static double Heed(CondOwner co)
+        {
+            CondOwner captain = CrewSim.coPlayer;
+            if (co == null || captain == null) return 0.0;
+            if (co == captain) return 1.0;
+            double heed = 0.35;
+            Relationship rel = co.socUs != null ? co.socUs.GetRelationship(captain.strName) : null;
+            if (rel != null && rel.aRelationships != null)
+            {
+                bool warm = false, cold = false;
+                foreach (string r in rel.aRelationships)
+                {
+                    if (Array.IndexOf(Warm, r) >= 0) warm = true;
+                    if (Array.IndexOf(Cold, r) >= 0) cold = true;
+                }
+                if (cold) heed -= 0.35; else if (warm) heed += 0.25;
+            }
+            if (co.HasCond("IsLoyal")) heed += 0.2;
+            if (co.HasCond("IsDiligent")) heed += 0.15;
+            if (co.HasCond("IsAmbitious")) heed -= 0.1;
+            if (co.HasCond("IsStubborn")) heed -= 0.1;
+            if (co.HasCond("IsSelfish")) heed -= 0.2;
+            if (co.HasCond("IsTreacherous")) heed -= 0.3;
+            return Math.Max(0.0, Math.Min(0.9, heed));
+        }
+
+        /// <summary>Whatever they are furthest along with; a little of the person decides between equals.</summary>
+        private static string Choose(CondOwner co)
+        {
+            int seed = 17;
+            foreach (char c in co.strName ?? "") seed = unchecked(seed * 31 + c);
+            System.Random lean = new System.Random(seed);
+            string best = null;
+            double bestScore = double.MinValue;
+            List<KeyValuePair<string, double>> all = new List<KeyValuePair<string, double>>();
+            foreach (string s in Duties.Subjects)
+                if (!Duties.Skilled(co, s)) all.Add(new KeyValuePair<string, double>("Skill:" + s, co.GetCondAmount("StatTraining" + s)));
+            if (Plugin.Fitness.Value)
+            {
+                if (!co.HasCond("IsFit")) all.Add(new KeyValuePair<string, double>("Fit", co.GetCondAmount(co.HasCond("IsUnfit") ? "StatTrainingUnfit" : "StatTrainingFit")));
+                if (!co.HasCond("IsStrong")) all.Add(new KeyValuePair<string, double>("Strong", co.GetCondAmount(co.HasCond("IsFeeble") ? "StatTrainingFeeble" : "StatTrainingStrong")));
+            }
+            foreach (KeyValuePair<string, double> one in all)
+            {
+                double score = one.Value + lean.NextDouble() * 5.0;
+                if (score > bestScore) { bestScore = score; best = one.Key; }
+            }
+            return best;
+        }
+    }
+
+    /// <summary>
+    /// Your order to study a subject, or to use the treadmill or the trainer, is also noted as a standing one.
+    /// The game sends someone with nothing to do for a wander. Off shift, that is the moment for their own pursuit.</summary>
+    [HarmonyPatch(typeof(CondOwner), "QueueInteraction", new[] { typeof(CondOwner), typeof(Interaction), typeof(bool), typeof(bool) })]
+    internal static class AtALooseEnd
+    {
+        private static void Ordered(CondOwner co, Interaction ia, string n)
+        {
+            CondOwner captain = CrewSim.coPlayer;
+            if (captain == null || (co != captain && (co.Company == null || co.Company != captain.Company))) return;
+            if (n.StartsWith("ACTStudySkill", StringComparison.Ordinal))
+            {
+                string subject = n.Substring("ACTStudySkill".Length);
+                if (Array.IndexOf(Duties.Subjects, subject) >= 0) Ambition.Told(co, "Skill:" + subject);
+            }
+            else if (Plugin.Fitness.Value && (n == "ACTExcerciseSimple" || n == "ACTExcerciseTreadmillStart" || n == "ACTExcerciseStrengthTrainerStart"))
+            {
+                string def = ia.objThem != null ? ia.objThem.strCODef : null;
+                if (def == null) return;
+                if (def.IndexOf("Treadmill", StringComparison.Ordinal) >= 0) Ambition.Told(co, "Fit");
+                else if (def.IndexOf("StrengthTrainer", StringComparison.Ordinal) >= 0) Ambition.Told(co, "Strong");
+            }
+        }
+
+        private static void Postfix(CondOwner __instance, Interaction objInteraction)
+        {
+            if (objInteraction == null || __instance == null || !Plugin.Enabled.Value || !Plugin.Ambitions.Value) return;
+            string n = objInteraction.strName;
+            if (n == null) return;
+            if (objInteraction.bManual && n.StartsWith("ACT", StringComparison.Ordinal))
+            {
+                try { Ordered(__instance, objInteraction, n); }
+                catch (Exception e) { Plugin.Once("Noting an order failed", e); }
+                return;
+            }
+            if (n.Length != 6 || n != "Wander") return;
+            if (__instance.HasCond("IsShiftWork") || Duties.Loose.ContainsKey(__instance)) return;
+            Duties.Loose[__instance] = Time.unscaledTime;
         }
     }
 
@@ -532,13 +769,13 @@ namespace AbleSpacer
         /// <summary>Their muscles call for it: the game's own atrophy figure.</summary>
         internal static bool Needed(CondOwner co, bool going) { return Atrophy(co) >= (going ? NeedDone : NeedStart); }
 
-        /// <summary>Could still get something out of training: not yet Fit (treadmill) or Strong (trainer). Their choice, never a need.</summary>
+        /// <summary>Training is their ambition, or what they were told to work at, and this machine serves it. Never a need.</summary>
         internal static bool Training(CondOwner co, string kind)
         {
-            if (co == null || !Plugin.Fitness.Value || !Reserves.CanTrain(co)) return false;
-            if (kind == "Treadmill") return !co.HasCond("IsFit");
-            if (kind == "StrengthTrainer") return !co.HasCond("IsStrong");
-            return !co.HasCond("IsFit") || !co.HasCond("IsStrong");
+            if (co == null || !Reserves.CanTrain(co)) return false;
+            string own = Ambition.Machine(Ambition.Get(co)), told = Ambition.Machine(Ambition.Directive(co));
+            if (own == null && told == null) return false;
+            return kind == null || kind == own || kind == told;
         }
 
         /// <summary>After a long rest: what the last day of it held.</summary>
@@ -698,6 +935,8 @@ namespace AbleSpacer
         internal class Plan
         {
             public string Subject;                 // what they study, or null
+            public string OwnSubject;              // their ambition, when it is a skill the ship has the means for
+            public int OwnBlocks;
             public string Gear;                    // "Treadmill" / "StrengthTrainer", or null
             public int StudyBlocks, ExerciseBlocks, UpkeepBlocks, NapHours, SleptOnWork, Showers, ExerciseLastDay = -1;
             public double HygieneEnd = -1.0;
@@ -856,6 +1095,16 @@ namespace AbleSpacer
             bool abed = false, going = false;
             double atro = Exercised.Atrophy(co), atroRate = 0.1 * Math.Max(0.0, co.GetCondAmount("StatAtrophyRate"));
             bool training = Exercised.Training(co, plan.Gear);
+            string told = Ambition.Directive(co);
+            bool ordered = plan.Gear != null && Ambition.Machine(told) == plan.Gear;
+            if (Plugin.Study.Value)
+            {
+                // Orders come first on shift. Their own time goes to their ambition, or to the orders if they are the sort to.
+                string own = Ambition.Skill(Ambition.Get(co)), toldSkill = Ambition.Skill(told);
+                bool canTold = toldSkill != null && Duties.Material(co, toldSkill), canOwn = own != null && Duties.Material(co, own);
+                if (canTold) plan.Subject = toldSkill;
+                plan.OwnSubject = canTold && (Ambition.Heed(co) >= 0.5 || !canOwn) ? toldSkill : canOwn ? own : null;
+            }
             for (int h = 0; h < hours; h++)
             {
                 if (h / 24 != day) { day = h / 24; workedToday = 0; }
@@ -902,12 +1151,12 @@ namespace AbleSpacer
                 }
                 else { abed = false; awake += 1.0; }
                 if (noRoster && kind == 0 && workedToday < 8) { kind = 2; workedToday++; }
-                int study = 0, exercise = 0, upkeep = 0;
+                int study = 0, exercise = 0, upkeep = 0, own = 0;
                 for (int b = 0; b < per; b++)
                 {
                     int slot = h * 8 + b;
                     double span = 1.0 / per;
-                    bool wants = atro >= (going ? Exercised.NeedDone : Exercised.NeedStart) || (training && kind == 0 && body >= Reserves.TrainFloor);
+                    bool wants = atro >= (going ? Exercised.NeedDone : Exercised.NeedStart) || (training && (kind == 0 || (ordered && kind == 2)) && body >= Reserves.TrainFloor);
                     going = false;
                     if (plan.Gear != null && wants && exerciseToday < exerciseQuota * (atro >= 10.0 ? 2 : 1) && (!reserves || body >= Reserves.ExerciseFloor))
                     {
@@ -934,9 +1183,16 @@ namespace AbleSpacer
                         study++;
                         Reserves.Step(ref body, ref mind, Reserves.Doing.Study, span, co);
                     }
+                    else if (kind == 0 && plan.OwnSubject != null && (!reserves || mind >= Reserves.StudyStart))
+                    {
+                        own++;
+                        Reserves.Step(ref body, ref mind, Reserves.Doing.Study, span, co);
+                    }
                     else Reserves.Step(ref body, ref mind, kind == 2 ? Reserves.Doing.Idle : Reserves.Doing.Downtime, span, co);
                 }
                 plan.StudyBlocks += study;
+                plan.OwnBlocks += own;
+                study += own;
                 plan.UpkeepBlocks += upkeep;
                 plan.ExerciseBlocks += exercise;
                 plan.ExerciseLastDay = exerciseToday;
@@ -1152,6 +1408,12 @@ namespace AbleSpacer
             if (plan.ExerciseLastDay >= 0) Exercised.Set(co, plan.ExerciseLastDay / (double)per);
             if (plan.ExerciseBlocks > 0 && plan.Gear != null)
                 done.Add(Hours(plan.ExerciseBlocks / per) + (plan.Gear == "Treadmill" ? " Fitness Training" : " Strength Training"));
+            if (plan.OwnBlocks > 0 && plan.OwnSubject != null)
+            {
+                Interaction ia = DataHandler.GetInteraction("Tick1HourStudy" + plan.OwnSubject, null, false);
+                if (Pay(co, "Tick1HourStudy" + plan.OwnSubject, plan.OwnBlocks / per))
+                    done.Add(Hours(plan.OwnBlocks / per) + " " + (ia != null ? ia.strTitle : "Study"));
+            }
             if (plan.StudyBlocks > 0 && plan.Subject != null)
             {
                 Interaction ia = DataHandler.GetInteraction("Tick1HourStudy" + plan.Subject, null, false);
