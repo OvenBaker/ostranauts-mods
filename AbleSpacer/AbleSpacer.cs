@@ -27,7 +27,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.6.0";
+        public const string Version = "0.6.1";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, ExerciseAtGear, ManualMark;
@@ -746,7 +746,9 @@ namespace AbleSpacer
                     if (js != null && js.nID == 1) { naps = false; break; }
                 }
             double awake = co.GetCondAmount("StatSleep");
-            if (naps)
+            // Already asleep as the rest begins: the game counts their sleep itself, every hour. Leave it to it.
+            bool asleep = co.HasCond("Sleeping") || co.HasCond("SleepingComfortable") || co.HasCond("SleepingMedical");
+            if (asleep) naps = false;
             {
                 if (beds == null) beds = new CondTrigger("BwBeds", new[] { "IsInstalled" }, new[] { "IsDamaged" }, null, null);
                 foreach (CondOwner b in co.ship.GetCOs(beds, true, false, false))
@@ -774,9 +776,19 @@ namespace AbleSpacer
                     }
                     awake += 1.0;
                 }
+                if (asleep) { plan.Slept = true; Reserves.Step(ref body, ref mind, Reserves.Doing.Sleep, 1.0, co); continue; }
                 JsonShift shift = co.Company.GetShift((now + h) % 24, co);
                 int kind = shift != null ? shift.nID : 0;          // 0 free, 1 sleep, 2 work
-                if (kind == 1) { plan.Slept = true; Reserves.Step(ref body, ref mind, Reserves.Doing.Sleep, 1.0, co); continue; }
+                if (kind == 1)
+                {
+                    // Their sleep shift. The game only counts sleep for someone already in bed when the rest
+                    // starts; anyone else it leaves idle and getting more tired. They go to bed.
+                    awake = Math.Max(0.0, awake - perNap);
+                    plan.NapHours++; plan.Slept = true;
+                    plan.Hours[h] = "Sleep";
+                    Reserves.Step(ref body, ref mind, Reserves.Doing.Sleep, 1.0, co);
+                    continue;
+                }
                 if (noRoster && kind == 0 && workedToday < 8) { kind = 2; workedToday++; }
                 int study = 0, exercise = 0, upkeep = 0;
                 for (int b = 0; b < per; b++)
