@@ -25,7 +25,7 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.4.3";
+        public const string Version = "0.4.4";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
@@ -1400,6 +1400,13 @@ namespace Quartermaster
                 near.Sort((a, b) => a.Key.CompareTo(b.Key));
 
                 int added = 0;
+                bool dragging = false;
+                foreach (CondOwner held in load) if (Dragged(held)) dragging = true;
+                if (!dragging && coHauler.compSlots != null)
+                {
+                    List<CondOwner> inTow = coHauler.compSlots.GetCOs("drag");
+                    if (inTow != null && inTow.Count > 0) dragging = true;          // still towing something from before
+                }
                 foreach (KeyValuePair<float, Task2> n in near)
                 {
                     if (__result.Count >= Most) break;
@@ -1407,20 +1414,29 @@ namespace Quartermaster
                     JsonZone zone = null;
                     foreach (JsonZone z in zones) if (Takes(z, item)) { zone = z; break; }
                     if (zone == null) continue;
+                    // Something big enough to be dragged takes the one drag slot. A second one can only be picked
+                    // up by letting go of the first, and the game's own capacity check does not see that.
+                    if (Dragged(item) && dragging) continue;
                     List<CondOwner> carried = new List<CondOwner>(load) { item };
                     if (!coHauler.CanTakeItemsSimulated(carried)) continue;
                     List<CondOwner> forZone;
                     List<CondOwner> inZone = byZone.TryGetValue(zone, out forZone) ? new List<CondOwner>(forZone) { item } : new List<CondOwner> { item };
                     if (!dest.CanZoneFitItems(zone, inZone)) continue;
                     load.Add(item);
+                    if (Dragged(item)) dragging = true;
                     byZone[zone] = inZone;
                     __result.Add(new System.Tuple<Task2, JsonZone>(n.Value, zone));
                     added++;
                 }
-                if (added > 0) Plugin.Log.LogInfo("Haul trip widened by " + added + " item(s), " + load.Count + " in all. Flood: " + steps.Count + " tiles in "
+                if (added > 0) Plugin.Log.LogInfo("Haul trip for " + coHauler.strName + " starting with " + primaryHaulingTarget.strName + " widened by " + added + " item(s), " + load.Count + " in all" + (dragging ? " (one dragged)" : "") + ". Flood: " + steps.Count + " tiles in "
                     + clock.Elapsed.TotalMilliseconds.ToString("0.0") + " ms. Searched " + reach.ToString("0") + " tiles round.");
             }
             catch (Exception e) { Plugin.Once("Filling out a haul trip failed", e); }
+        }
+
+        private static bool Dragged(CondOwner item)
+        {
+            return item != null && item.mapSlotEffects != null && item.mapSlotEffects.ContainsKey("drag");
         }
 
         private static bool Takes(JsonZone zone, CondOwner item)
