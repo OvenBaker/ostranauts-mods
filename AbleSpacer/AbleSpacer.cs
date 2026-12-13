@@ -27,7 +27,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.9.2";
+        public const string Version = "0.9.3";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, ExerciseAtGear, ManualMark, RestShowers, Fitness;
@@ -535,7 +535,7 @@ namespace AbleSpacer
         /// <summary>Could still get something out of training: not yet Fit (treadmill) or Strong (trainer). Their choice, never a need.</summary>
         internal static bool Training(CondOwner co, string kind)
         {
-            if (co == null || !Plugin.Fitness.Value) return false;
+            if (co == null || !Plugin.Fitness.Value || !Reserves.CanTrain(co)) return false;
             if (kind == "Treadmill") return !co.HasCond("IsFit");
             if (kind == "StrengthTrainer") return !co.HasCond("IsStrong");
             return !co.HasCond("IsFit") || !co.HasCond("IsStrong");
@@ -867,6 +867,7 @@ namespace AbleSpacer
                 atro += atroRate;
                 JsonShift shift = co.Company.GetShift((now + h) % 24, co);
                 int kind = shift != null ? shift.nID : 0;          // 0 free, 1 sleep, 2 work
+                int rostered = kind;
                 // Asleep through an hour the roster calls work: the game still charges them the hour's work.
                 if (asleep) { plan.Slept = true; if (kind == 2) plan.SleptOnWork++; Reserves.Step(ref body, ref mind, Reserves.Doing.Sleep, 1.0, co); continue; }
                 if (naps)
@@ -907,7 +908,7 @@ namespace AbleSpacer
                 {
                     int slot = h * 8 + b;
                     double span = 1.0 / per;
-                    bool wants = atro >= (going ? Exercised.NeedDone : Exercised.NeedStart) || (training && kind == 0);
+                    bool wants = atro >= (going ? Exercised.NeedDone : Exercised.NeedStart) || (training && kind == 0 && rostered == 0 && body >= Reserves.TrainFloor);
                     going = false;
                     if (plan.Gear != null && wants && exerciseToday < exerciseQuota * (atro >= 10.0 ? 2 : 1) && (!reserves || body >= Reserves.ExerciseFloor))
                     {
@@ -1471,7 +1472,7 @@ namespace AbleSpacer
     internal static class Reserves
     {
         internal enum Doing { Sleep, Labour, Exercise, Study, Watch, Downtime, Idle }
-        internal const double ExerciseFloor = 20.0, LabourFloor = 10.0, StudyFloor = 15.0, StudyStart = 35.0, WatchFloor = 10.0;
+        internal const double TrainFloor = 60.0, ExerciseFloor = 20.0, LabourFloor = 10.0, StudyFloor = 15.0, StudyStart = 35.0, WatchFloor = 10.0;
         private const string Key = "AbleSpacer";
         private const string Tired = "BwBodyTired", Spent = "BwBodySpent", Drained = "BwMindTired", Frazzled = "BwMindSpent";
         private static bool made;
@@ -1543,6 +1544,8 @@ namespace AbleSpacer
 
         private static double Body(CondOwner co) { double b, m; Get(co, out b, out m); return b; }
         private static double Mind(CondOwner co) { double b, m; Get(co, out b, out m); return m; }
+        /// <summary>Fresh enough to work out for its own sake, not because they must.</summary>
+        internal static bool CanTrain(CondOwner co) { return !Plugin.ReservesOn.Value || Body(co) >= TrainFloor; }
         internal static bool CanExercise(CondOwner co) { return !Plugin.ReservesOn.Value || Body(co) >= ExerciseFloor; }
         internal static bool CanWatch(CondOwner co) { return !Plugin.ReservesOn.Value || Mind(co) >= WatchFloor; }
         internal static bool CanStudy(CondOwner co) { return !Plugin.ReservesOn.Value || Mind(co) >= StudyStart; }
