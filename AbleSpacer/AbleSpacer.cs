@@ -27,7 +27,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.7.0";
+        public const string Version = "0.7.1";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, ExerciseAtGear, ManualMark;
@@ -1506,6 +1506,14 @@ namespace AbleSpacer
             {
                 if (thing == null || thing.mapGUIPropMaps == null || thing.IsHumanOrRobot) continue;
                 string own = Note(thing, "owner"), was = Note(thing, "base");
+                // Where you put a thing is where it lives: if it is sitting in a locker other than the one
+                // noted as its home, you moved it, and that locker is its home now.
+                string home = Note(thing, "home");
+                if (home != null || own != null)
+                {
+                    CondOwner sits = Holder(thing);
+                    if (sits != null && sits.strID != home && (Owner(sits) != null || !KeptStocked(sits))) Note(thing, "home", sits.strID);
+                }
                 if (own == null || was == null) continue;
                 CondOwner who;
                 if (!DataHandler.mapCOs.TryGetValue(own, out who) || who == null) continue;
