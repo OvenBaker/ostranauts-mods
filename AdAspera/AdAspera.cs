@@ -41,6 +41,8 @@ namespace AdAspera
     /// 8. Coolers are heat pumps. One that vents outside rejects heat through a radiator, so what
     ///    it can cool depends on the radiator's temperature and on whether the sun is on it.
     ///
+    /// 9. Muscles waste by gravity: full rate weightless, none from about Mars gravity up.
+    ///
     /// Code only: no new items and nothing extra stored in the save.
     /// </summary>
     [BepInPlugin(Guid, Title, Version)]
@@ -48,7 +50,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.11.10";
+        public const string Version = "0.11.11";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -58,7 +60,8 @@ namespace AdAspera
         internal static ConfigEntry<float> HullEmittance, InteriorWallU, StructureHeat;
         internal static ConfigEntry<bool> SunEnabled, SunLight;
         internal static ConfigEntry<float> SolarRatio;
-        internal static ConfigEntry<bool> CrewEnabled, CrewOthers, SuitHeat;
+        internal static ConfigEntry<bool> CrewEnabled, CrewOthers, SuitHeat, GravityAtrophy;
+        internal static ConfigEntry<float> AtrophyFreeG;
         internal static ConfigEntry<float> SuitAbsorb, BodyArea, SuitCooling, CoolingPower, BodyHeating;
         internal static ConfigEntry<bool> CoolersEnabled, HeatersEnabled;
         internal static ConfigEntry<float> HeaterOutput;
@@ -143,6 +146,10 @@ namespace AdAspera
                 "The game's own sun lighting comes from where the sun really is, and goes out in a planet's shadow. Off = the game's fixed sun direction.");
             SolarRatio = Num("Sun", "SolarRatio", 1.0f, 0f, 5f,
                 "How strongly the hull's outer surface absorbs sunlight compared with how well it radiates heat. About 0.25 for white paint, 1 for grey, 3 or more for bare metal. Higher = sunlit walls gain more. The gain also scales with HullEmittance, since the same insulation that keeps heat in keeps the sun out.");
+            GravityAtrophy = Flag("Crew", "GravityAtrophy", true,
+                "Muscles waste by the gravity a person is actually in: at the full rate when weightless, slower under a body's pull or a long burn, and not at all above AtrophyFreeG. Off = the game's flat rate everywhere.");
+            AtrophyFreeG = Num("Crew", "AtrophyFreeG", 0.38f, 0.05f, 1f,
+                "Gravity, in G, at and above which muscles stop wasting. 0.38 is Mars. Nobody has measured this between weightless and 1 G; 1.0 with the same curve is the harsh reading.");
             CrewEnabled = Flag("Crew", "Enabled", true,
                 "Crew outside the hull are warmed by direct sunlight. Shade from the ship, a docked ship or station, or a planet stops it. Needs Sun enabled.");
             CrewOthers = Flag("Crew", "Others", false,
@@ -4082,6 +4089,36 @@ namespace AdAspera
             }
 
             if (co.mapInfo != null) co.mapInfo["Status"] = cooling > 0.0 ? "Cooling" : "Idle";
+        }
+    }
+
+    /// <summary>
+    /// The game wastes everyone's muscles at one rate wherever they are. Here the rate follows the gravity
+    /// of the ship or station they are aboard, which the game already works out: thrust under way, the
+    /// body's own pull at a ground station, nothing in orbit. Full rate at zero, falling as the square of
+    /// what is left to none at AtrophyFreeG. Only gains are scaled; exercise and drugs take off what they always did.
+    /// </summary>
+    [HarmonyPatch(typeof(CondOwner), "AddCondAmount", new Type[] { typeof(string), typeof(double), typeof(double), typeof(float) })]
+    internal static class GravityAtrophyPatch
+    {
+        internal static double Factor(double g)
+        {
+            double free = Plugin.AtrophyFreeG.Value;
+            if (g <= 0.0 || free <= 0.0) return 1.0;
+            if (g >= free) return 0.0;
+            double left = 1.0 - g / free;
+            return left * left;
+        }
+
+        private static void Prefix(CondOwner __instance, string strName, ref double fAmount)
+        {
+            if (fAmount <= 0.0 || strName == null || strName.Length != 11 || strName != "StatAtrophy") return;
+            try
+            {
+                if (!Plugin.GravityAtrophy.Value || __instance == null || __instance.ship == null) return;
+                fAmount *= Factor(__instance.ship.Gravity);
+            }
+            catch (Exception) { }
         }
     }
 }
