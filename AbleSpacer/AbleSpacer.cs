@@ -27,7 +27,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.9.6";
+        public const string Version = "0.9.7";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
@@ -2146,8 +2146,25 @@ namespace AbleSpacer
 
         private static bool Safe(Ship ship, Vector2 at)
         {
-            Room room = ship.GetRoomAtWorldCoords1(at, false);
-            return room != null && !room.Void && room.CO != null && room.CO.GetCondAmount("StatGasPressure") >= 50.0;
+            string why;
+            return Safe(ship, at, out why);
+        }
+
+        /// <summary>
+        /// Breathable where they stand. The spot is looked up across everything docked together: the ship a
+        /// person is counted as aboard is not always the one their feet are on, at a station least of all.
+        /// </summary>
+        private static bool Safe(Ship ship, Vector2 at, out string why)
+        {
+            why = null;
+            if (ship == null) { why = "no ship"; return false; }
+            Room room = ship.GetRoomAtWorldCoords1(at, true);
+            if (room == null) { why = "no compartment found at " + at.x.ToString("0.0") + "," + at.y.ToString("0.0") + " from " + ship.strRegID; return false; }
+            if (room.Void) { why = "open to space"; return false; }
+            if (room.CO == null) { why = "compartment has no air record"; return false; }
+            double p = room.CO.GetCondAmount("StatGasPressure");
+            if (p < 50.0) { why = "pressure " + p.ToString("0.0") + " kPa"; return false; }
+            return true;
         }
 
         /// <summary>A job waiting somewhere without air, or aboard a ship that is not ours, that is this person's or nobody's yet.</summary>
@@ -2329,7 +2346,7 @@ namespace AbleSpacer
             // It never comes off someone who is on their way out: anything they are doing or about to do that
             // is off this ship or in bad air, or a walk that ends there, and it stays exactly as it is. Nor in
             // the middle of other work: only when they are idle or at one of their own pursuits.
-            if (mode != "EVA" && HelmetOn(co) && !Outbound(co) && (Duties.AtLeisure(co) || (!waiting && Unoccupied(co)))) ClipHelmet(co);
+            if (mode != "EVA" && HelmetOn(co) && !Outbound(co) && (Duties.AtLeisure(co) || (!waiting && Unoccupied(co))) && Safe(co.ship, co.tf.position)) ClipHelmet(co);
 
             if (!urgent && (!ours || waiting || (co.aQueue != null && co.aQueue.Count > 0) || Outbound(co))) return;
             if (co.HasCond("Sleeping") || co.HasCond("SleepingComfortable")) return;
@@ -2643,7 +2660,13 @@ namespace AbleSpacer
             if (co == null) return;
             if (!Pending.TryGetValue(co, out want)) { Plugin.Log.LogInfo("Outfits: " + co.strName + " finished a change with nothing pending"); return; }
             Pending.Remove(co);
-            if (co.compSlots == null || !Safe(co.ship, co.tf.position)) { Plugin.Log.LogInfo("Outfits: " + co.strName + " cannot change here: no air"); return; }
+            string why = null;
+            if (co.compSlots == null || !Safe(co.ship, co.tf.position, out why))
+            {
+                Plugin.Log.LogInfo("Outfits: " + co.strName + " cannot change here: " + (why ?? "no slots"));
+                if (Ordered.Remove(co)) co.LogMessage(co.strNameFriendly + " will not change here: the air is not fit to breathe.", "Badish", co.strID, null);
+                return;
+            }
             List<CondOwner> lockers = Stores(co);
             bool off = want == "Off";
             Kit kit = Plan(co, want, lockers);
