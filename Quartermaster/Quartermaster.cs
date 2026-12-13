@@ -25,7 +25,7 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.4.2";
+        public const string Version = "0.4.3";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
@@ -1229,6 +1229,7 @@ namespace Quartermaster
             foreach (CondOwner co in crew.ship.GetCOs(null, true, docked, true))
             {
                 if (co == null || co.tf == null) continue;
+                if (co.coStackHead != null) continue;               // one of a stack: the stack's top item counts for all of it
                 if (co.HasCond("IsInstalled") || co.HasCond("IsHuman") || co.HasCond("IsRobot") || co.HasCond("IsSystem") || co.HasCond("IsPlaceholder") || co.HasCond("IsRoom")) continue;
                 string what = co.FriendlyName;
                 if (string.IsNullOrEmpty(what)) what = co.strCODef;
