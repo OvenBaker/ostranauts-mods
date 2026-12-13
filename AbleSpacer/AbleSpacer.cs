@@ -27,10 +27,10 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.9.1";
+        public const string Version = "0.9.2";
 
         internal static ManualLogSource Log;
-        internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, ExerciseAtGear, ManualMark, RestShowers;
+        internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, ExerciseAtGear, ManualMark, RestShowers, Fitness;
         internal static ConfigEntry<float> ShowerReserve;
         internal static ConfigEntry<float> SlackChance, WatchHours, LeakRate, ExerciseHours, UpkeepRate, LabourHours, StudyHours;
         internal static ConfigEntry<int> RestBlock;
@@ -44,8 +44,9 @@ namespace AbleSpacer
             Watch = Config.Bind("Duties", "Watch", true, "One idle crew member sits a watch at a powered nav console, and trouble is noticed while they do.");
             Study = Config.Bind("Duties", "Study", true, "Idle crew study at a terminal or from a textbook aboard.");
             Exercise = Config.Bind("Duties", "Exercise", true, "Crew take their daily exercise on a free treadmill or FLEX trainer without being told.");
+            Fitness = Config.Bind("Duties", "FitnessTraining", true, "Crew whose muscles are fine may still work out to get Fit or Strong, by their own choice and inside the same daily hours. Off: they exercise only against atrophy.");
             ExerciseHours = Config.Bind("Duties", "ExerciseHours", 1f, new ConfigDescription(
-                "Hours of exercise a day. The equipment recommends at least one, and one holds micro-g atrophy level.",
+                "The most exercise anyone takes in a day, in hours, and the length of one session. One hour holds micro-g atrophy level. Doubled, in two sessions, for someone whose atrophy already shows.",
                 new AcceptableValueRange<float>(0f, 4f)));
             RestMeals = Config.Bind("LongRest", "Meals", true, "During a long rest (fast-forward), crew eat and drink from the ship's own food and water as they get hungry and thirsty. The stock game has them eat nothing.");
             RestPlan = Config.Bind("LongRest", "Activities", true, "Plan each person's long rest by their roster, in short blocks, one thing at a time: daily exercise while a machine is free, then on work hours maintenance while the ship has damage, then study of what the ship needs. Asleep, nothing. Shown in each hour on the screen and paid out by time spent. Replaces the stock credit for every hour, sleep included, for anyone who was studying or exercising when the rest began.");
@@ -196,9 +197,7 @@ namespace AbleSpacer
             if (epoch - playerIdleSince < 120.0) return;
             playerIdleSince = -1.0;
             if (WorkWaiting(p)) return;
-            if (Plugin.Exercise.Value && Reserves.CanExercise(p) && Exercised.Today(p) < Plugin.ExerciseHours.Value && TryExercise(p)) return;
-            if (Plugin.Watch.Value && Reserves.CanWatch(p) && TryWatch(p)) return;
-            if (Plugin.Study.Value && Reserves.CanStudy(p)) TryStudy(p);
+            Pick(p);
         }
 
         internal static void Assign()
@@ -216,10 +215,27 @@ namespace AbleSpacer
                 if (co.HasCond("IsAIManual")) continue;                              // auto-task is off: they are yours to direct
                 if (WorkWaiting(co)) continue;                                       // there is a job for them: the game is only between picks
                 if (Dice.NextDouble() < Plugin.SlackChance.Value) continue;          // not today
-                if (Plugin.Exercise.Value && Reserves.CanExercise(co) && Exercised.Today(co) < Plugin.ExerciseHours.Value && TryExercise(co)) continue;
-                if (Plugin.Watch.Value && Reserves.CanWatch(co) && TryWatch(co)) continue;
-                if (Plugin.Study.Value && Reserves.CanStudy(co)) TryStudy(co);
+                Pick(co);
             }
+        }
+
+        /// <summary>
+        /// Exercise first if their muscles are wasting; then a watch or study. Training to get fitter is their
+        /// own choice: now and then instead of the rest, or when there is nothing else, and inside the same daily allowance.
+        /// </summary>
+        private static void Pick(CondOwner co)
+        {
+            bool can = Plugin.Exercise.Value && Reserves.CanExercise(co) && Exercised.Allowed(co);
+            if (can && Exercised.Needed(co, false) && TryExercise(co)) return;
+            bool train = can && Exercised.Training(co, null);
+            if (train && Dice.NextDouble() < 0.25 && TryExercise(co)) return;
+            if (Plugin.Watch.Value && Reserves.CanWatch(co) && TryWatch(co)) return;
+            if (Plugin.Study.Value && Reserves.CanStudy(co))
+            {
+                TryStudy(co);
+                if (Given.ContainsKey(co) && Time.unscaledTime - Given[co] < 0.5f) return;      // study was queued
+            }
+            if (train) TryExercise(co);
         }
 
         private static bool Queue(CondOwner co, CondOwner target, string name)
@@ -464,14 +480,72 @@ namespace AbleSpacer
     internal static class Exercised
     {
         private const double BlockHours = 0.0027;
-        private static readonly Dictionary<CondOwner, KeyValuePair<long, double>> Log = new Dictionary<CondOwner, KeyValuePair<long, double>>();
+        private const string Key = "AbleSpacer";
+        private const double Gap = 4.0 * 3600.0;        // this long off the machine and the next workout is a new session
+        internal const double NeedStart = 1.2, NeedDone = 0.05;   // StatAtrophy: half a day's wasting starts a workout; none left ends it
+        private static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
 
         private static long Day() { return (long)Math.Floor(StarSystem.fEpoch / 86400.0); }
 
+        private static double Read(CondOwner co, string key)
+        {
+            Dictionary<string, string> map; string v; double d;
+            if (co == null || co.mapGUIPropMaps == null || !co.mapGUIPropMaps.TryGetValue(Key, out map) || map == null) return 0.0;
+            return map.TryGetValue(key, out v) && double.TryParse(v, System.Globalization.NumberStyles.Float, Inv, out d) ? d : 0.0;
+        }
+
+        private static void Write(CondOwner co, double day, double hours, double last, double run)
+        {
+            if (co.mapGUIPropMaps == null) co.mapGUIPropMaps = new Dictionary<string, Dictionary<string, string>>();
+            Dictionary<string, string> map;
+            if (!co.mapGUIPropMaps.TryGetValue(Key, out map) || map == null) co.mapGUIPropMaps[Key] = map = new Dictionary<string, string>();
+            map["exDay"] = day.ToString("0", Inv);
+            map["exHours"] = hours.ToString("0.####", Inv);
+            map["exLast"] = last.ToString("0", Inv);
+            map["exRun"] = run.ToString("0.####", Inv);
+        }
+
+        /// <summary>Hours exercised today. Kept on the person, so it is in the save.</summary>
         internal static double Today(CondOwner co)
         {
-            KeyValuePair<long, double> e;
-            return co != null && Log.TryGetValue(co, out e) && e.Key == Day() ? e.Value : 0.0;
+            return co != null && (long)Read(co, "exDay") == Day() ? Read(co, "exHours") : 0.0;
+        }
+
+        private static bool Fresh(CondOwner co)
+        {
+            double last = Read(co, "exLast");
+            return last <= 0.0 || StarSystem.fEpoch - last >= Gap || StarSystem.fEpoch < last;
+        }
+
+        internal static double Atrophy(CondOwner co) { return co != null ? co.GetCondAmount("StatAtrophy") : 0.0; }
+
+        /// <summary>The day's allowance: the configured hours, doubled for someone whose atrophy already shows.</summary>
+        internal static double Cap(CondOwner co) { return Plugin.ExerciseHours.Value * (Atrophy(co) >= 10.0 ? 2.0 : 1.0); }
+
+        /// <summary>Has allowance left today, and is either rested from the last session or still inside it.</summary>
+        internal static bool Allowed(CondOwner co)
+        {
+            if (co == null || Today(co) >= Cap(co)) return false;
+            return Fresh(co) || Read(co, "exRun") < Plugin.ExerciseHours.Value;
+        }
+
+        /// <summary>Their muscles call for it: the game's own atrophy figure.</summary>
+        internal static bool Needed(CondOwner co, bool going) { return Atrophy(co) >= (going ? NeedDone : NeedStart); }
+
+        /// <summary>Could still get something out of training: not yet Fit (treadmill) or Strong (trainer). Their choice, never a need.</summary>
+        internal static bool Training(CondOwner co, string kind)
+        {
+            if (co == null || !Plugin.Fitness.Value) return false;
+            if (kind == "Treadmill") return !co.HasCond("IsFit");
+            if (kind == "StrengthTrainer") return !co.HasCond("IsStrong");
+            return !co.HasCond("IsFit") || !co.HasCond("IsStrong");
+        }
+
+        /// <summary>After a long rest: what the last day of it held.</summary>
+        internal static void Set(CondOwner co, double hoursToday)
+        {
+            if (co == null) return;
+            Write(co, Day(), hoursToday, hoursToday > 0.0 ? StarSystem.fEpoch : Read(co, "exLast"), hoursToday > 0.0 ? hoursToday : Read(co, "exRun"));
         }
 
         private static void Postfix(Interaction __instance, bool isCancelIa)
@@ -481,7 +555,9 @@ namespace AbleSpacer
                 if (isCancelIa || __instance == null || __instance.objUs == null) return;
                 string n = __instance.strName;
                 if (n == null || !n.StartsWith("ACTExcercise", StringComparison.Ordinal) || n.IndexOf("Do", StringComparison.Ordinal) < 0) return;
-                Log[__instance.objUs] = new KeyValuePair<long, double>(Day(), Today(__instance.objUs) + BlockHours);
+                CondOwner co = __instance.objUs;
+                double run = Fresh(co) ? 0.0 : Read(co, "exRun");
+                Write(co, Day(), Today(co) + BlockHours, StarSystem.fEpoch, run + BlockHours);
             }
             catch (Exception e) { Plugin.Once("Counting exercise failed", e); }
         }
@@ -623,7 +699,7 @@ namespace AbleSpacer
         {
             public string Subject;                 // what they study, or null
             public string Gear;                    // "Treadmill" / "StrengthTrainer", or null
-            public int StudyBlocks, ExerciseBlocks, UpkeepBlocks, NapHours, SleptOnWork, Showers;
+            public int StudyBlocks, ExerciseBlocks, UpkeepBlocks, NapHours, SleptOnWork, Showers, ExerciseLastDay = -1;
             public double HygieneEnd = -1.0;
             public bool Bed, Slept, Abed;
             public double Body = -1.0, Mind = -1.0;       // reserves at the end of the rest
@@ -776,11 +852,19 @@ namespace AbleSpacer
             double body, mind;
             Reserves.Get(co, out body, out mind);
             bool reserves = Plugin.ReservesOn.Value;
-            int exerciseToday = 0, day = -1;
-            bool abed = false;
+            int exerciseToday = 0, day = -1, exDay = -1;
+            bool abed = false, going = false;
+            double atro = Exercised.Atrophy(co), atroRate = 0.1 * Math.Max(0.0, co.GetCondAmount("StatAtrophyRate"));
+            bool training = Exercised.Training(co, plan.Gear);
             for (int h = 0; h < hours; h++)
             {
-                if (h / 24 != day) { day = h / 24; exerciseToday = 0; workedToday = 0; }
+                if (h / 24 != day) { day = h / 24; workedToday = 0; }
+                if ((now + h) / 24 != exDay)
+                {
+                    exerciseToday = exDay < 0 ? Mathf.RoundToInt((float)(Exercised.Today(co) * per)) : 0;
+                    exDay = (now + h) / 24;
+                }
+                atro += atroRate;
                 JsonShift shift = co.Company.GetShift((now + h) % 24, co);
                 int kind = shift != null ? shift.nID : 0;          // 0 free, 1 sleep, 2 work
                 // Asleep through an hour the roster calls work: the game still charges them the hour's work.
@@ -823,7 +907,9 @@ namespace AbleSpacer
                 {
                     int slot = h * 8 + b;
                     double span = 1.0 / per;
-                    if (plan.Gear != null && exerciseToday < exerciseQuota && (!reserves || body >= Reserves.ExerciseFloor))
+                    bool wants = atro >= (going ? Exercised.NeedDone : Exercised.NeedStart) || (training && kind == 0);
+                    going = false;
+                    if (plan.Gear != null && wants && exerciseToday < exerciseQuota * (atro >= 10.0 ? 2 : 1) && (!reserves || body >= Reserves.ExerciseFloor))
                     {
                         int taken = 0;
                         foreach (KeyValuePair<CondOwner, Plan> other in Plans)
@@ -831,7 +917,8 @@ namespace AbleSpacer
                         if (taken < machines)
                         {
                             plan.Booked.Add(slot);
-                            exercise++; exerciseToday++;
+                            exercise++; exerciseToday++; going = true;
+                            atro = Math.Max(0.0, atro - LiveAtrophyPerHour / per);
                             Reserves.Step(ref body, ref mind, Reserves.Doing.Exercise, span, co);
                             continue;
                         }
@@ -852,6 +939,7 @@ namespace AbleSpacer
                 plan.StudyBlocks += study;
                 plan.UpkeepBlocks += upkeep;
                 plan.ExerciseBlocks += exercise;
+                plan.ExerciseLastDay = exerciseToday;
                 string text = "";
                 if (exercise > 0) text = "Exercise " + exercise * minutes + "m";
                 if (upkeep > 0) text += (text.Length > 0 ? ", " : "") + "Upkeep " + upkeep * minutes + "m";
@@ -1061,6 +1149,7 @@ namespace AbleSpacer
                 double grime = (LiveHygienePerHour - 12.0) * plan.ExerciseBlocks / per;
                 if (grime > 0.0) co.AddCondAmount("StatHygiene", grime);
             }
+            if (plan.ExerciseLastDay >= 0) Exercised.Set(co, plan.ExerciseLastDay / (double)per);
             if (plan.ExerciseBlocks > 0 && plan.Gear != null)
                 done.Add(Hours(plan.ExerciseBlocks / per) + (plan.Gear == "Treadmill" ? " Fitness Training" : " Strength Training"));
             if (plan.StudyBlocks > 0 && plan.Subject != null)
@@ -2566,8 +2655,9 @@ namespace AbleSpacer
                 if (objInteraction.bManual || __instance.HasCond("IsAIManual")) return;
                 CondOwner player = CrewSim.coPlayer;
                 if (player == null || (__instance != player && (__instance.Company == null || __instance.Company != player.Company))) return;
-                if (Exercised.Today(__instance) < Plugin.ExerciseHours.Value && Reserves.CanExercise(__instance)) return;
                 string kind = n.IndexOf("Treadmill", StringComparison.Ordinal) >= 0 ? "Treadmill" : "StrengthTrainer";
+                if (Exercised.Allowed(__instance) && Reserves.CanExercise(__instance)
+                    && (Exercised.Needed(__instance, true) || Exercised.Training(__instance, kind))) return;
                 Interaction done = DataHandler.GetInteraction("ASExerciseDone" + kind, null, false);
                 if (done == null) return;
                 done.objUs = __instance;
