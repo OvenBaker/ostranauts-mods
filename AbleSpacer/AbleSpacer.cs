@@ -27,7 +27,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.7.2";
+        public const string Version = "0.7.3";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, ExerciseAtGear, ManualMark;
@@ -1523,6 +1523,29 @@ namespace AbleSpacer
         private static CondTrigger everything;
 
         /// <summary>
+        /// The game marks whatever a person has on them as "carried", and refuses to let anyone else pick such
+        /// a thing up. The mark has to follow the facts: on for what is on a person, off for what is not. A suit
+        /// put in a locker must not leave its battery and pockets still marked as carried.
+        /// </summary>
+        private static void Carried(CondOwner thing)
+        {
+            if (thing.objCOParent == null && thing.coStackHead == null) { if (thing.HasCond("IsCarried")) thing.ZeroCondAmount("IsCarried"); return; }
+            CondOwner root = thing.RootParent();
+            bool held = root != null && root != thing && root.IsHumanOrRobot;
+            bool marked = thing.HasCond("IsCarried");
+            if (held && !marked) thing.SetCondAmount("IsCarried", 1.0);
+            else if (!held && marked) thing.ZeroCondAmount("IsCarried");
+        }
+
+        /// <summary>Straight after moving something on or off a person: it and everything in it.</summary>
+        private static void Recarry(CondOwner item)
+        {
+            Carried(item);
+            List<CondOwner> inside = item.GetCOs(true, null);
+            if (inside != null) foreach (CondOwner c in inside) if (c != null) Carried(c);
+        }
+
+        /// <summary>
         /// The game saves who claimed a thing but not the name we gave it, so after loading a save the
         /// "(Name)" is gone. This puts it back on anything aboard that is claimed, worn items included.
         /// </summary>
@@ -1534,7 +1557,9 @@ namespace AbleSpacer
                 if (person != null) { List<CondOwner> on = person.GetCOs(true, null); if (on != null) all.AddRange(on); }
             foreach (CondOwner thing in all)
             {
-                if (thing == null || thing.mapGUIPropMaps == null || thing.IsHumanOrRobot) continue;
+                if (thing == null || thing.IsHumanOrRobot) continue;
+                Carried(thing);
+                if (thing.mapGUIPropMaps == null) continue;
                 string own = Note(thing, "owner"), was = Note(thing, "base");
                 // Where you put a thing is where it lives: if it is sitting in a locker other than the one
                 // noted as its home, you moved it, and that locker is its home now.
@@ -1773,8 +1798,9 @@ namespace AbleSpacer
                 if (item == null || !IsHelmet(item) || item.HasCond("IsDamaged")) continue;
                 CondOwner was = item.objCOParent;
                 item.RemoveFromCurrentHome(true);
-                if (co.compSlots.SlotItem("head_out", item, true)) return true;
+                if (co.compSlots.SlotItem("head_out", item, true)) { Recarry(item); return true; }
                 if (was != null && was.objContainer != null) was.objContainer.AddCO(item);
+                Recarry(item);
             }
             return false;
         }
@@ -1816,9 +1842,10 @@ namespace AbleSpacer
             {
                 if (!box.objContainer.CanFit(helmet, false, false, true)) continue;
                 helmet.RemoveFromCurrentHome(true);
-                if (box.objContainer.AddCO(helmet) == null) return true;
-                co.AddCO(helmet, true, false, true);          // it would not go after all: back on
-                return false;
+                bool clipped = box.objContainer.AddCO(helmet) == null;
+                if (!clipped) co.AddCO(helmet, true, false, true);          // it would not go after all: back on
+                Recarry(helmet);
+                return clipped;
             }
             return false;
         }
@@ -2026,9 +2053,11 @@ namespace AbleSpacer
                 if (box.objContainer.AddCO(item) == null)
                 {
                     Note(item, "home", place.strID);
+                    Recarry(item);
                     return true;
                 }
             co.AddCO(item, true, false, true);
+            Recarry(item);
             return false;
         }
 
@@ -2038,8 +2067,9 @@ namespace AbleSpacer
             string slot = SlotFor(item);
             item.RemoveFromCurrentHome(true);
             bool on = slot != null ? co.compSlots.SlotItem(slot, item, true) : co.AddCO(item, true, false, true) == null;
-            if (on) { if (from != null) Note(item, "home", from.strID); return true; }
+            if (on) { if (from != null) Note(item, "home", from.strID); Recarry(item); return true; }
             if (inside != null && inside.objContainer != null) inside.objContainer.AddCO(item);
+            Recarry(item);
             return false;
         }
 
