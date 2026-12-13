@@ -25,7 +25,7 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.3.11";
+        public const string Version = "0.3.12";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
@@ -2235,6 +2235,7 @@ namespace Quartermaster
             if (id == null || !DataHandler.mapCOs.TryGetValue(id, out co) || co == null) return;
             if (co.mapGUIPropMaps == null) co.mapGUIPropMaps = new Dictionary<string, Dictionary<string, string>>();
             co.mapGUIPropMaps[MapKey] = new Dictionary<string, string> { { "haul", "1" } };
+            Plugin.Log.LogInfo("Salvage: marked " + co.strName + " (" + id + ")");
         }
 
         /// <summary>The quick key: picks the tool up on equipment, then conduits, then everything, then puts it down.</summary>
@@ -2300,9 +2301,17 @@ namespace Quartermaster
             return false;
         }
 
+        internal static void Unmark(string id)
+        {
+            CondOwner co;
+            if (id != null && DataHandler.mapCOs.TryGetValue(id, out co) && co != null && co.mapGUIPropMaps != null) co.mapGUIPropMaps.Remove(MapKey);
+            if (id != null) { Waiting.Remove(id); Since.Remove(id); }
+        }
+
         /// <summary>
-        /// Looks at a marked item a moment after its uninstall job went away. Loose: order it hauled.
-        /// Still installed with no job: the order was cancelled, so the mark goes too.
+        /// Looks at a marked item once it has come loose, and orders it hauled. The game takes the uninstall
+        /// job off its list when the work starts, not when the part comes free, so a part still installed is
+        /// simply left marked: only cancelling its jobs takes the mark off.
         /// </summary>
         internal static void Settle()
         {
@@ -2317,10 +2326,7 @@ namespace Quartermaster
                 bool done = true;
                 if (DataHandler.mapCOs.TryGetValue(id, out co) && co != null && Marked(co))
                 {
-                    if (co.HasCond("IsInstalled"))
-                    {
-                        if (!UninstallOrdered(work, id)) co.mapGUIPropMaps.Remove(MapKey);
-                    }
+                    if (co.HasCond("IsInstalled")) { }                                   // not loose yet: it is looked at again when it is
                     else if (WorkManager.CTHaul.Triggered(co))
                     {
                         Task2 task = new Task2();
@@ -2328,11 +2334,16 @@ namespace Quartermaster
                         task.strInteraction = "ACTHaulItem";
                         task.strTargetCOID = id;
                         task.strName = "HaulJob" + id;       // the name the game's own haul tool gives it
-                        work.AddTask(task);
+                        bool added = work.AddTask(task);
+                        Plugin.Log.LogInfo("Salvage: " + co.strName + " (" + id + ") is loose, haul job " + (added ? "ordered" : "refused by the game (one may exist already)"));
                         co.mapGUIPropMaps.Remove(MapKey);
                     }
-                    else if (now - Since[id] < 10f) { Waiting[id] = now + 1f; done = false; }    // not settled yet: look again
-                    else co.mapGUIPropMaps.Remove(MapKey);                                        // came out as something that cannot be hauled
+                    else if (now - Since[id] < 120f) { Waiting[id] = now + 1f; done = false; }   // in someone's hands, or not settled: look again
+                    else
+                    {
+                        Plugin.Log.LogInfo("Salvage: " + co.strName + " (" + id + ") came loose but the game will not haul it; mark dropped");
+                        co.mapGUIPropMaps.Remove(MapKey);                                 // came out as something that cannot be hauled
+                    }
                 }
                 if (done) { Waiting.Remove(id); Since.Remove(id); }
             }
@@ -2424,27 +2435,31 @@ namespace Quartermaster
         }
     }
 
-    [HarmonyPatch(typeof(WorkManager), "RemoveTask", new[] { typeof(Task2) })]
-    internal static class SalvageJobGone
+    /// <summary>Cancelling an item's jobs (the Cancel tool, or Cancel Tasks on its menu) cancels the salvage mark with them.</summary>
+    [HarmonyPatch(typeof(WorkManager), "RemoveTask", new[] { typeof(string) })]
+    internal static class SalvageCancelled
     {
-        private static void Postfix(Task2 task)
+        private static void Postfix(string strCOID)
         {
-            try
-            {
-                if (task == null || task.strName == null || !task.strName.StartsWith("UninstallJob", StringComparison.Ordinal)) return;
-                CondOwner co;
-                if (task.strTargetCOID != null && DataHandler.mapCOs.TryGetValue(task.strTargetCOID, out co) && Strip.Marked(co)) Strip.Later(task.strTargetCOID);
-            }
-            catch (Exception e) { Plugin.Once("Following a salvage job failed", e); }
+            try { Strip.Unmark(strCOID); }
+            catch (Exception e) { Plugin.Once("Cancelling a salvage mark failed", e); }
         }
     }
 
     [HarmonyPatch(typeof(CondOwner), "ModeSwitch", new[] { typeof(CondOwner), typeof(Vector3) })]
     internal static class SalvageLoose
     {
-        private static void Postfix(CondOwner coNew)
+        private static void Prefix(CondOwner __instance, out bool __state) { __state = Strip.Marked(__instance); }
+
+        private static void Postfix(CondOwner __instance, CondOwner coNew, bool __state)
         {
-            try { if (Strip.Marked(coNew)) Strip.Later(coNew.strID); }
+            try
+            {
+                if (coNew == null) return;
+                if (__state) Plugin.Log.LogInfo("Salvage: " + __instance.strName + " became " + coNew.strName + " (" + coNew.strID + "), mark carried: " + Strip.Marked(coNew));
+                if (__state && !Strip.Marked(coNew)) Strip.Mark(coNew.strID);       // the loose part is a different object: the mark goes with it
+                if (Strip.Marked(coNew)) Strip.Later(coNew.strID);
+            }
             catch (Exception e) { Plugin.Once("Following a salvaged part failed", e); }
         }
     }
