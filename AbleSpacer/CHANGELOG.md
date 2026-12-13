@@ -2,12 +2,13 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
-## 0.7.1
+## 0.7.2
 
 Test build. Not released.
 
 - **Change on command.** Right-click your selected crew member for three new entries: Change: Duty Outfit (pressure suit on, helmet on its clip), Change: EVA Suit (EVA suit and helmet on, ready to go outside) and Change: Off-Duty Clothes (suit away, own clothes on). They walk to wherever the kit is kept, one locker after another, and it works with auto-task off. What you tell them to wear stands until their shift changes.
-- **Long rest: sleep when tired.** The game only counts sleep for someone already in bed when the rest starts; anyone else showed Idle through their rest hours and came out more tired. Now the roster's sleep hours are a suggestion: someone who has been up eight hours or more turns in and sleeps until rested, and the rest of the shift is their own time. Someone already asleep is left to the game's own count, and is no longer credited twice. Free hours read "Off duty" instead of "Idle".
+- **Long rest: sleep.** The roster's sleep hours are a suggestion: someone who has been up eight hours or more turns in and stays in until rested, and otherwise the hours are their own ("Off duty"). The game already takes tiredness off for every sleep hour on the roster, so nothing extra is paid for these. Someone asleep through hours the roster calls work no longer picks up that work's tiredness. If the rest ends while it is still someone's time to sleep, they walk to a free bed and go to sleep the game's own way, changed out of their suit first.
+- **Suit work only waits for people on shift.** Jobs waiting in vacuum used to stop everyone changing, on duty or off. Now they only keep a suit on someone who is on shift.
 - **Changing clothes, reworked.** Nobody changes at a random bin any more, and nothing is conjured from across the ship. At a locker, a crew member puts away what belongs in that locker and puts on what is kept in it; anything kept elsewhere is another walk.
 - **Where things go.** A suit or helmet goes back where it came from; failing that, to the locker that holds their other suit gear, their own locker, a locker that already holds suits, or a common locker nobody has named. Clothes and shoes: where they came from, their own locker, a locker that holds clothes, or an unnamed common one. Containers that Quartermaster keeps stocked are never used as wardrobes, and a named bin is only used for more of what it already holds. If nowhere suitable has room, the item stays on.
 - **Where you put it is where it lives.** Move a suit, helmet or garment to another locker by hand and that locker becomes its home: it is returned there from then on.

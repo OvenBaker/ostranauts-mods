@@ -27,7 +27,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.7.1";
+        public const string Version = "0.7.2";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, ExerciseAtGear, ManualMark;
@@ -606,7 +606,7 @@ namespace AbleSpacer
         {
             public string Subject;                 // what they study, or null
             public string Gear;                    // "Treadmill" / "StrengthTrainer", or null
-            public int StudyBlocks, ExerciseBlocks, UpkeepBlocks, NapHours;
+            public int StudyBlocks, ExerciseBlocks, UpkeepBlocks, NapHours, SleptOnWork;
             public bool Bed, Slept;
             public double Body = -1.0, Mind = -1.0;       // reserves at the end of the rest
             public readonly HashSet<int> Booked = new HashSet<int>();     // exercise slots, hour * 8 + block
@@ -763,6 +763,10 @@ namespace AbleSpacer
             for (int h = 0; h < hours; h++)
             {
                 if (h / 24 != day) { day = h / 24; exerciseToday = 0; workedToday = 0; }
+                JsonShift shift = co.Company.GetShift((now + h) % 24, co);
+                int kind = shift != null ? shift.nID : 0;          // 0 free, 1 sleep, 2 work
+                // Asleep through an hour the roster calls work: the game still charges them the hour's work.
+                if (asleep) { plan.Slept = true; if (kind == 2) plan.SleptOnWork++; Reserves.Step(ref body, ref mind, Reserves.Doing.Sleep, 1.0, co); continue; }
                 if (naps)
                 {
                     if (!napping && ((h == 0 && hours >= 4 && awake >= 12.0) || awake >= 16.0)) napping = true;
@@ -770,31 +774,31 @@ namespace AbleSpacer
                     {
                         awake -= perNap;
                         plan.NapHours++; plan.Slept = true;
+                        if (kind == 2) plan.SleptOnWork++;
                         plan.Hours[h] = "Sleep";
                         if (awake <= 0.0) { awake = 0.0; napping = false; }
                         Reserves.Step(ref body, ref mind, Reserves.Doing.Sleep, 1.0, co);
                         continue;
                     }
                 }
-                if (asleep) { plan.Slept = true; Reserves.Step(ref body, ref mind, Reserves.Doing.Sleep, 1.0, co); continue; }
-                JsonShift shift = co.Company.GetShift((now + h) % 24, co);
-                int kind = shift != null ? shift.nID : 0;          // 0 free, 1 sleep, 2 work
-                // The roster's sleep hours are a suggestion. They turn in if they have been up eight hours or
-                // more, and sleep until they are rested; the rest of the shift is their own time. (The game only
-                // counts sleep for someone already in bed when the rest starts, and leaves everyone else idle.)
-                if (kind == 1 && !abed && awake >= 8.0) abed = true;
-                if (kind != 1) abed = false;
-                if (abed)
+                if (kind == 1)
                 {
-                    awake -= perNap;
-                    plan.NapHours++; plan.Slept = true;
-                    plan.Hours[h] = "Sleep";
-                    Reserves.Step(ref body, ref mind, Reserves.Doing.Sleep, 1.0, co);
-                    if (awake <= 0.0) { awake = 0.0; abed = false; }
-                    continue;
+                    // A sleep hour on the roster. The game takes 3.5 hours off their tiredness for it whatever
+                    // they do, so nothing more is paid here: this only says how they spend it. Up eight hours or
+                    // more, they turn in and stay in until rested; otherwise it is their own time.
+                    if (!abed && awake >= 8.0) abed = true;
+                    awake = Math.Max(0.0, awake - 3.5);
+                    if (abed)
+                    {
+                        plan.Slept = true;
+                        plan.Hours[h] = "Sleep";
+                        Reserves.Step(ref body, ref mind, Reserves.Doing.Sleep, 1.0, co);
+                        if (awake <= 0.0) abed = false;
+                        continue;
+                    }
+                    kind = 0;                                       // not sleepy: off duty
                 }
-                if (kind == 1) kind = 0;                            // not sleepy: off duty
-                awake += 1.0;
+                else { abed = false; awake += 1.0; }
                 if (noRoster && kind == 0 && workedToday < 8) { kind = 2; workedToday++; }
                 int study = 0, exercise = 0, upkeep = 0;
                 for (int b = 0; b < per; b++)
@@ -889,6 +893,13 @@ namespace AbleSpacer
             }
             float per = BlocksPerHour();
             List<string> done = new List<string>();
+            if (plan.SleptOnWork > 0)
+            {
+                // The game added an hour's "Working" tiredness for each hour the roster called work, though
+                // they slept through it. Take that part back.
+                double back = Math.Min(co.GetCondAmount("StatSleep"), 1.1 * plan.SleptOnWork);
+                if (back > 0.0) co.AddCondAmount("StatSleep", -back);
+            }
             if (plan.NapHours > 0)
             {
                 // The game has already counted these hours as time awake; take that back along with what the sleep restores.
@@ -920,7 +931,7 @@ namespace AbleSpacer
         private static readonly Dictionary<CondOwner, string> LastDid = new Dictionary<CondOwner, string>();
         private static readonly HashSet<CondOwner> SleptIn = new HashSet<CondOwner>();
         private static bool wasActive;
-        private static CondTrigger fittings;
+        private static CondTrigger fittings, bedFree;
 
         /// <summary>Once the rest is over, put each person where their last activity left them.</summary>
         internal static void AfterRest()
@@ -945,6 +956,25 @@ namespace AbleSpacer
                 CondOwner co = kv.Key;
                 if (co == null || co.bDestroyed || !co.bAlive || co.tf == null || co.ship == null || Busy(co)) continue;
                 if (co.HasCond("IsAIManual")) continue;                              // left where you put them
+                if (kv.Value == "Sleep")
+                {
+                    // Still their time to sleep: they go to bed the way the game sends anyone to bed.
+                    if (bedFree == null) bedFree = DataHandler.GetCondTrigger("TIsBedFree");
+                    Interaction sleep = DataHandler.GetInteraction("SeekSleepSimple", null, false);
+                    if (bedFree == null || sleep == null) continue;
+                    CondOwner bed = null;
+                    float near = float.MaxValue;
+                    foreach (CondOwner b in co.ship.GetCOs(bedFree, true, false, false))
+                    {
+                        if (b == null || b.tf == null || taken.Contains(b)) continue;
+                        float d = Vector2.Distance(co.tf.position, b.tf.position);
+                        if (d < near) { near = d; bed = b; }
+                    }
+                    if (bed == null) continue;
+                    sleep.objUs = co; sleep.objThem = bed;
+                    if (sleep.Triggered(co, bed, false, false, true, false, null) && co.QueueInteraction(bed, sleep, false, false)) taken.Add(bed);
+                    continue;
+                }
                 CondOwner spot = Spot(co, kv.Value, taken);
                 if (spot == null) continue;
                 Vector2 use = spot.GetPos("use", false);
@@ -1681,7 +1711,8 @@ namespace AbleSpacer
         {
             string order;
             Ordered.TryGetValue(co, out order);
-            bool waiting = order == null && SuitWorkWaiting(co);
+            // Suit work only holds a change back for someone on shift: off duty, it is not theirs to do.
+            bool waiting = order == null && OnDuty(co) && SuitWorkWaiting(co);
             List<CondOwner> lockers = Stores(co);
             // The stock game strips the suit the moment the air is good. Hold that off while we are in charge:
             // that is, while there is somewhere to stow a suit, or suit work is waiting.
@@ -1973,8 +2004,8 @@ namespace AbleSpacer
         {
             if (!Plugin.OutfitsOn.Value || !Made || co == null || co.bDestroyed || !co.bAlive || co.tf == null || co.ship == null) return;
             if (co.HasCond("IsAIManual")) return;
-            if (Stores(co).Count == 0 || SuitWorkWaiting(co)) return;
-            Pending[co] = "Off";
+            if (Stores(co).Count == 0 || (OnDuty(co) && SuitWorkWaiting(co))) return;
+            Pending[co] = OnDuty(co) ? "Duty" : "Off";
             Change(co, null);
         }
 
