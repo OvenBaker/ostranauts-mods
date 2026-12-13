@@ -27,7 +27,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.8.1";
+        public const string Version = "0.8.2";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, ExerciseAtGear, ManualMark;
@@ -945,6 +945,10 @@ namespace AbleSpacer
                 double atrophy = co.GetCondAmount("StatAtrophy");
                 double more = Math.Min(atrophy, (LiveAtrophyPerHour - 1.188) * plan.ExerciseBlocks / per);
                 if (more > 0.0) co.AddCondAmount("StatAtrophy", -more);
+                // The same goes for the sweat: an hour on the machine leaves you as grubby in a long rest as it
+                // does in ordinary play, about three times the game's hourly figure.
+                double grime = (LiveHygienePerHour - 12.0) * plan.ExerciseBlocks / per;
+                if (grime > 0.0) co.AddCondAmount("StatHygiene", grime);
             }
             if (plan.ExerciseBlocks > 0 && plan.Gear != null)
                 done.Add(Hours(plan.ExerciseBlocks / per) + (plan.Gear == "Treadmill" ? " Fitness Training" : " Strength Training"));
@@ -1078,6 +1082,7 @@ namespace AbleSpacer
         }
 
         private const double LiveAtrophyPerHour = 2.44;     // 0.0066 a block, 370 blocks an hour
+        private const double LiveHygienePerHour = 37.0;     // 0.1 a block, 370 blocks an hour
 
         private static string Hours(float h) { return h.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "h"; }
 
