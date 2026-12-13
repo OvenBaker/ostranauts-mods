@@ -17,7 +17,7 @@ namespace TakeASeat
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.takeaseat";
-        public const string Version = "0.1.0";
+        public const string Version = "0.1.1";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Terminals, TVs;
@@ -62,6 +62,7 @@ namespace TakeASeat
     internal static class Seats
     {
         internal const string PointPrefix = "TaS:";
+        internal const string SeatPrefix = "TaSeat:";        // the seat itself, for stages that follow once they are in it
         internal static readonly Dictionary<CondOwner, CondOwner> Heading = new Dictionary<CondOwner, CondOwner>();
         internal static readonly Dictionary<CondOwner, CondOwner> Seated = new Dictionary<CondOwner, CondOwner>();
         internal static readonly Dictionary<string, CondOwner> ById = new Dictionary<string, CondOwner>();
@@ -205,8 +206,17 @@ namespace TakeASeat
                 if (!Plugin.Enabled.Value || objInteraction == null || __instance == null) return;
                 Kind kind = Seats.KindOf(objInteraction.strName, objTarget);
                 if (kind == Kind.None) return;
-                if (Seats.Seated.ContainsKey(__instance)) return;               // already sitting: carry on
                 if (objInteraction.strTargetPoint != "use") return;            // only walks to the device
+                CondOwner seat;
+                if (Seats.Seated.TryGetValue(__instance, out seat) && seat != null)
+                {
+                    // Already sitting. Each later stage of the session would otherwise walk them to the
+                    // device's own spot and back: point it at the seat they are in, so they stay put.
+                    Seats.ById[seat.strID] = seat;
+                    objInteraction.strTargetPoint = Seats.SeatPrefix + seat.strID;
+                    objInteraction.fTargetPointRange = 0.6f;
+                    return;
+                }
                 CondOwner chair;
                 if (!Seats.Heading.TryGetValue(__instance, out chair) || chair == null)
                 {
@@ -228,10 +238,12 @@ namespace TakeASeat
     {
         private static bool Prefix(CondOwner __instance, string strPointName, bool bIgnoreParent, ref Vector2 __result)
         {
-            if (strPointName == null || !strPointName.StartsWith(Seats.PointPrefix, StringComparison.Ordinal)) return true;
+            if (strPointName == null) return true;
+            bool seat = strPointName.StartsWith(Seats.SeatPrefix, StringComparison.Ordinal);
+            if (!seat && !strPointName.StartsWith(Seats.PointPrefix, StringComparison.Ordinal)) return true;
             CondOwner chair;
-            if (Seats.ById.TryGetValue(strPointName.Substring(Seats.PointPrefix.Length), out chair) && chair != null && chair.tf != null)
-                __result = chair.GetPos("use", false);
+            if (Seats.ById.TryGetValue(strPointName.Substring((seat ? Seats.SeatPrefix : Seats.PointPrefix).Length), out chair) && chair != null && chair.tf != null)
+                __result = chair.GetPos(seat ? "sit" : "use", false);
             else
                 __result = __instance.GetPos("use", bIgnoreParent);         // chair gone: the device's own spot
             return false;
