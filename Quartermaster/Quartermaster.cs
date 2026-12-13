@@ -25,7 +25,7 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.3.10";
+        public const string Version = "0.3.11";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
@@ -2101,6 +2101,87 @@ namespace Quartermaster
         internal const string Tool = "Salvage";
         private const string MapKey = "QuartermasterSalvage";
         internal static bool Painting;
+
+        // The tool's picture, in the PDA's own style: the Uninstall stack, with the part going into a crate.
+        private static readonly string[] Art =
+        {
+            "################################",
+            "#..............................#",
+            "#.###########..................#",
+            "#.###########..................#",
+            "#.###########..................#",
+            "#..............................#",
+            "#.###########..................#",
+            "#.###########..................#",
+            "#.###########..................#",
+            "#..............................#",
+            "#.###########..................#",
+            "#.###########..................#",
+            "#.###########..........#######.#",
+            "#................#.....#.....#.#",
+            "#.......########.##....#.....#.#",
+            "#.......#......#.###...#.....#.#",
+            "#.......########.####..#.....#.#",
+            "#................###...#.....#.#",
+            "#................##....#.....#.#",
+            "#.###########....#.....#.....#.#",
+            "#.###########..........#######.#",
+            "#.###########..................#",
+            "#..............................#",
+            "#.###########..................#",
+            "#.###########..................#",
+            "#.###########..................#",
+            "#..............................#",
+            "#.###########..................#",
+            "#.###########..................#",
+            "#.###########..................#",
+            "#..............................#",
+            "################################"
+        };
+        private static Texture2D icon;
+
+        internal static Texture2D Icon()
+        {
+            if (icon != null) return icon;
+            Texture2D t = new Texture2D(32, 32, TextureFormat.RGBA32, false);
+            t.filterMode = FilterMode.Point;
+            t.wrapMode = TextureWrapMode.Clamp;
+            Color32 ink = new Color32(109, 238, 243, 255), paper = new Color32(17, 25, 29, 255);
+            Color32[] px = new Color32[32 * 32];
+            for (int y = 0; y < 32; y++)
+                for (int x = 0; x < 32; x++)
+                    px[(31 - y) * 32 + x] = Art[y][x] == '#' ? ink : paper;      // textures count rows from the bottom
+            t.SetPixels32(px);
+            t.Apply(false, false);
+            icon = t;
+            return icon;
+        }
+
+        /// <summary>
+        /// A ninth tool does not fit the PDA's one row, and the game does not move the filter panel for a
+        /// second. Once the row is laid out, this moves the panel down by however far the buttons now reach.
+        /// </summary>
+        internal static System.Collections.IEnumerator MakeRoom(GUIPDA pda, GameObject row)
+        {
+            yield return null;
+            yield return new WaitForEndOfFrame();
+            if (pda == null || row == null) yield break;
+            CanvasGroup filters = Traverse.Create(pda).Field("cgJobFilters").GetValue<CanvasGroup>();
+            RectTransform panel = filters != null ? filters.transform as RectTransform : null;
+            if (panel == null) yield break;
+            if (!homeKnown) { home = panel.anchoredPosition; homeKnown = true; }
+            float top = float.MinValue, bottom = float.MaxValue;
+            foreach (Transform child in row.transform)
+            {
+                float y = child.localPosition.y;
+                if (y > top) top = y;
+                if (y < bottom) bottom = y;
+            }
+            float extra = top > bottom ? top - bottom : 0f;                       // one row: nothing
+            panel.anchoredPosition = new Vector2(home.x, home.y - extra);
+        }
+        private static Vector2 home;
+        private static bool homeKnown;
         internal static int Mode;                           // 0: from the PDA, follows its filters. From the key: 1 equipment, 2 conduits, 3 everything
         private static readonly string[] Names = { null, "Equipment", "Conduits", "Everything" };
         private static readonly string[] Filters = { null, "TIsInstalledEquipment", "TIsConduit00Installed", null };   // the PDA's own filters
@@ -2278,6 +2359,9 @@ namespace Quartermaster
                     Strip.Mode = 0;                         // from the PDA it follows the PDA's filters
                 });
                 button.transform.SetSiblingIndex(Mathf.Min(2, row.transform.childCount - 1));
+                UnityEngine.UI.RawImage picture = Traverse.Create(button).Field("_texture").GetValue<UnityEngine.UI.RawImage>();
+                if (picture != null) picture.texture = Strip.Icon();
+                __instance.StartCoroutine(Strip.MakeRoom(__instance, row));
             }
             catch (Exception e) { Plugin.Once("Adding the Salvage job tool failed", e); }
         }
@@ -2293,6 +2377,11 @@ namespace Quartermaster
             try
             {
                 __instance.StartAction("GUIActionUninstall.png");
+                if (__instance.goPaintJob != null)
+                {
+                    UnityEngine.UI.RawImage cursor = __instance.goPaintJob.GetComponent<UnityEngine.UI.RawImage>();
+                    if (cursor != null) cursor.texture = Strip.Icon();
+                }
                 CrewSim.jiLast = ji;
                 return false;
             }

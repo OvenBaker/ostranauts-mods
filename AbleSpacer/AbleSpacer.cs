@@ -27,10 +27,10 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.4.5";
+        public const string Version = "0.5.1";
 
         internal static ManualLogSource Log;
-        internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes;
+        internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, ExerciseAtGear, ManualMark;
         internal static ConfigEntry<float> SlackChance, WatchHours, LeakRate, ExerciseHours, UpkeepRate, LabourHours, StudyHours;
         internal static ConfigEntry<int> RestBlock;
         private static readonly HashSet<string> Reported = new HashSet<string>();
@@ -58,6 +58,8 @@ namespace AbleSpacer
             Player = Config.Bind("Duties", "Player", true, "Your own character picks up standing duties too while auto-task is on and they have had nothing to do for a couple of minutes, whatever the roster says. They never slack. In a long rest, a character with no work hours on the roster is planned as working eight hours a day.");
             OutfitsOn = Config.Bind("Outfits", "Enabled", true, "Lockers and clothing can be claimed, and crew change by what is ahead: pressure suit on duty, suit off when off duty, and no changing while suit work is waiting. Suits go back to the locker they came from. Replaces the stock habit of stripping the suit off the moment the air is good.");
             Shoes = Config.Bind("Outfits", "Shoes", true, "Shoes follow gravity: on and worn while the ship has weight underfoot (a surface station, or a long burn), off and stowed on the float. Never with a suit.");
+            ExerciseAtGear = Config.Bind("Duties", "ExerciseAtMachine", true, "Anyone exercising walks to the machine first. The stock game lets a workout start from up to 2.5 tiles away, even through a wall.");
+            ManualMark = Config.Bind("Crew bar", "ManualMark", true, "Writes MANUAL on the crew bar portrait of anyone whose auto-task is off.");
             ReservesOn = Config.Bind("Reserves", "Enabled", true, "People have a physical and a mental reserve. Hard labour spends the body, fastest in an EVA suit; study and long watches spend the mind. Rest, meals and sleep restore the body; company, TV, a drink and free time restore the mind. Shown as status lines (Worn Out, Spent, Mentally Tired, Frazzled) and used to choose what idle crew do.");
             LabourHours = Config.Bind("Reserves", "LabourHours", 6f, new ConfigDescription("Hours of hard labour in an EVA suit that empty a fresh physical reserve. A pressure suit lasts half as long again, and shirtsleeves twice as long.", new AcceptableValueRange<float>(1f, 48f)));
             StudyHours = Config.Bind("Reserves", "StudyHours", 8f, new ConfigDescription("Hours of study that empty a fresh mental reserve.", new AcceptableValueRange<float>(1f, 48f)));
@@ -134,6 +136,13 @@ namespace AbleSpacer
                 watch.fDuration = Plugin.WatchHours.Value;
                 DataHandler.dictInteractions[WatchIa] = watch;
                 Words.Parse(watch, watch.strDesc);
+                // The stock workout starts from anywhere within 2.5 tiles of the machine, walls or not, so
+                // people exercise in the next room. They walk to the machine first.
+                foreach (string start in new[] { "ACTExcerciseSimple", "ACTExcerciseSimpleAIReserveSuccess" })
+                {
+                    JsonInteraction ia;
+                    if (Plugin.ExerciseAtGear.Value && DataHandler.dictInteractions.TryGetValue(start, out ia) && ia != null) ia.fTargetPointRange = 0f;
+                }
                 Made = true;
                 Plugin.Log.LogInfo("Defined the watch.");
             }
@@ -167,6 +176,7 @@ namespace AbleSpacer
             if (playerIdleSince < 0.0 || epoch < playerIdleSince) { playerIdleSince = epoch; return; }
             if (epoch - playerIdleSince < 120.0) return;
             playerIdleSince = -1.0;
+            if (WorkWaiting(p)) return;
             if (Plugin.Exercise.Value && Reserves.CanExercise(p) && Exercised.Today(p) < Plugin.ExerciseHours.Value && TryExercise(p)) return;
             if (Plugin.Watch.Value && Reserves.CanWatch(p) && TryWatch(p)) return;
             if (Plugin.Study.Value && Reserves.CanStudy(p)) TryStudy(p);
@@ -176,12 +186,18 @@ namespace AbleSpacer
         {
             try { PlayerTick(); }
             catch (Exception e) { Plugin.Once("Finding the player something to do failed", e); }
+            try { Seat(); }
+            catch (Exception e) { Plugin.Once("Seating the watchkeeper failed", e); }
+            try { Relieve(); }
+            catch (Exception e) { Plugin.Once("Relieving someone for work failed", e); }
             float now = Time.unscaledTime;
             foreach (CondOwner co in new List<CondOwner>(Idle.Keys))
             {
                 if (now - Idle[co] < 1.5f) continue;
                 Idle.Remove(co);
                 if (co == null || co.bDestroyed || !Ours(co) || Busy(co) || !co.HasCond("IsShiftWork")) continue;
+                if (co.HasCond("IsAIManual")) continue;                              // auto-task is off: they are yours to direct
+                if (WorkWaiting(co)) continue;                                       // there is a job for them: the game is only between picks
                 if (Dice.NextDouble() < Plugin.SlackChance.Value) continue;          // not today
                 if (Plugin.Exercise.Value && Reserves.CanExercise(co) && Exercised.Today(co) < Plugin.ExerciseHours.Value && TryExercise(co)) continue;
                 if (Plugin.Watch.Value && Reserves.CanWatch(co) && TryWatch(co)) continue;
@@ -196,7 +212,49 @@ namespace AbleSpacer
             ia.objUs = co;
             ia.objThem = target;
             if (!ia.Triggered(co, target, false, false, true, false, null)) return false;
-            return co.QueueInteraction(target, ia, false, false);
+            if (!co.QueueInteraction(target, ia, false, false)) return false;
+            Given[co] = Time.unscaledTime;
+            return true;
+        }
+
+        private static readonly Dictionary<CondOwner, float> Given = new Dictionary<CondOwner, float>();   // on a duty we handed out -> last looked
+        private static readonly MethodInfo HandleCancels = AccessTools.Method(typeof(CondOwner), "AIHandleCancels");
+
+        /// <summary>Real work they could take, by the game's own reckoning, or a job it is already picking for them.</summary>
+        internal static bool WorkWaiting(CondOwner co)
+        {
+            WorkManager work = CrewSim.objInstance != null ? CrewSim.objInstance.workManager : null;
+            return work != null && (work.HasPendingWorkClaim(co) || work.HasPotentialWork(co));
+        }
+
+        private static bool OurDuty(Interaction ia)
+        {
+            if (ia == null || ia.strName == null) return false;
+            string n = ia.strName;
+            return n == WatchIa || n.StartsWith("ACTExcercise", StringComparison.Ordinal) || n.StartsWith("ACTStudySkill", StringComparison.Ordinal);
+        }
+
+        /// <summary>
+        /// Duties fill idle time; they never hold anyone back from a job. Every few seconds, anyone on a duty
+        /// we handed out is checked: if work has turned up that they could take, the duty is dropped.
+        /// </summary>
+        private static void Relieve()
+        {
+            if (Given.Count == 0) return;
+            float now = Time.unscaledTime;
+            foreach (CondOwner co in new List<CondOwner>(Given.Keys))
+            {
+                if (co == null || co.bDestroyed || co.aQueue == null) { Given.Remove(co); continue; }
+                bool ours = false;
+                foreach (Interaction q in co.aQueue) if (OurDuty(q)) { ours = true; break; }
+                if (!ours) { if (now - Given[co] > 5f) Given.Remove(co); continue; }      // a moment's grace: the walk there comes first
+                if (now - Given[co] < 3f) continue;
+                Given[co] = now;
+                if (co.HasCond("IsAIManual") || !WorkWaiting(co)) continue;
+                foreach (Interaction q in co.aQueue) if (q != null) q.bCancel = true;
+                if (HandleCancels != null) HandleCancels.Invoke(co, null);
+                Given.Remove(co);
+            }
         }
 
         internal static bool OnWatch(CondOwner co)
@@ -206,6 +264,50 @@ namespace AbleSpacer
             if (now != null && now.strName == WatchIa) return true;
             if (co.aQueue != null) foreach (Interaction q in co.aQueue) if (q != null && q.strName == WatchIa) return true;
             return false;
+        }
+
+        private static readonly Dictionary<CondOwner, CondOwner> Posts = new Dictionary<CondOwner, CondOwner>();   // watchkeeper -> nav station
+        private static readonly HashSet<CondOwner> Sat = new HashSet<CondOwner>();
+
+        private static void Put(CondOwner co, Vector2 at)
+        {
+            Vector3 pos = co.tf.position;
+            co.tf.position = new Vector3(at.x, at.y, pos.z);
+            Pathfinder pf = co.Pathfinder;
+            if (pf != null) { pf.ReacquireTILCurrent(); pf.tilDest = null; pf.UpdateManual(); }
+        }
+
+        /// <summary>
+        /// The game walks them to the spot behind the nav station's seat and stops there. Once the watch has
+        /// begun, this puts them in the seat, facing the console; when it ends, back on their feet behind it.
+        /// </summary>
+        internal static void Seat()
+        {
+            if (Posts.Count == 0) return;
+            foreach (CondOwner co in new List<CondOwner>(Posts.Keys))
+            {
+                CondOwner nav = Posts[co];
+                if (co == null || co.bDestroyed || co.tf == null || nav == null || nav.bDestroyed || nav.tf == null) { Posts.Remove(co); Sat.Remove(co); continue; }
+                Interaction now = co.GetInteractionCurrent();
+                bool on = now != null && now.strName == WatchIa && now.objThem == nav;
+                Vector2 use = nav.GetPos("use", false), sit = nav.GetPos("sit", false), at = co.tf.position;
+                if (on)
+                {
+                    if (!Sat.Contains(co) && Vector2.Distance(at, use) < 0.6f)
+                    {
+                        Put(co, sit);
+                        Vector3 turn = co.tf.eulerAngles;
+                        turn.z = nav.tf.rotation.eulerAngles.z;
+                        co.tf.eulerAngles = turn;
+                        Sat.Add(co);
+                    }
+                    continue;
+                }
+                if (Sat.Remove(co) && Vector2.Distance(at, sit) < 0.4f) Put(co, use);
+                bool queued = false;
+                if (co.aQueue != null) foreach (Interaction q in co.aQueue) if (q != null && q.strName == WatchIa) { queued = true; break; }
+                if (!queued) Posts.Remove(co);
+            }
         }
 
         private static bool TryWatch(CondOwner co)
@@ -219,6 +321,7 @@ namespace AbleSpacer
                 if (nav == null) continue;
                 if (Queue(co, nav, WatchIa))
                 {
+                    Posts[co] = nav;
                     Watchers[ship] = co;
                     return true;
                 }
@@ -814,6 +917,7 @@ namespace AbleSpacer
             {
                 CondOwner co = kv.Key;
                 if (co == null || co.bDestroyed || !co.bAlive || co.tf == null || co.ship == null || Busy(co)) continue;
+                if (co.HasCond("IsAIManual")) continue;                              // left where you put them
                 CondOwner spot = Spot(co, kv.Value, taken);
                 if (spot == null) continue;
                 Vector2 use = spot.GetPos("use", false);
@@ -1609,7 +1713,7 @@ namespace AbleSpacer
         internal static void AfterSleep(CondOwner co)
         {
             if (!Plugin.OutfitsOn.Value || !Made || co == null || co.bDestroyed || !co.bAlive || co.tf == null || co.ship == null) return;
-            if (co == CrewSim.coPlayer && co.HasCond("IsAIManual")) return;
+            if (co.HasCond("IsAIManual")) return;
             if (Stores(co).Count == 0 || SuitWorkWaiting(co)) return;
             Pending[co] = "Off";
             Change(co);
@@ -1823,12 +1927,61 @@ namespace AbleSpacer
                 if (!Plugin.OutfitsOn.Value || !Outfits.Made || objInteraction == null || objTarget == null || __instance == null) return true;
                 string n = objInteraction.strName;
                 if (n == null || !(n.StartsWith("Equip", StringComparison.Ordinal) || n.StartsWith("PickupItem", StringComparison.Ordinal))) return true;
-                if (__instance == CrewSim.coPlayer && __instance.HasCond("IsAIManual")) return true;
+                if (__instance.HasCond("IsAIManual")) return true;          // under your hand: what you order, they take
                 if (Outfits.Allowed(__instance, objTarget)) return true;
                 __result = false;
                 return false;
             }
             catch (Exception e) { Plugin.Once("Checking a claim failed", e); return true; }
+        }
+    }
+
+    /// <summary>MANUAL on the crew bar portrait of anyone with auto-task off, so it shows without selecting them.</summary>
+    [HarmonyPatch(typeof(Ostranauts.UI.CrewBar.GUICrewCard), "Update")]
+    internal static class ManualMarked
+    {
+        private static readonly FieldInfo Co = AccessTools.Field(typeof(Ostranauts.UI.CrewBar.GUICrewCard), "_co");
+        private static readonly FieldInfo Img = AccessTools.Field(typeof(Ostranauts.UI.CrewBar.GUICrewCard), "_portraitImg");
+        private static readonly FieldInfo Name = AccessTools.Field(typeof(Ostranauts.UI.CrewBar.GUICrewCard), "_txtName");
+        private static readonly Dictionary<int, GameObject> Marks = new Dictionary<int, GameObject>();
+
+        private static void Postfix(Ostranauts.UI.CrewBar.GUICrewCard __instance)
+        {
+            try
+            {
+                if (!Plugin.ManualMark.Value || Co == null || Img == null || Name == null || __instance == null) return;
+                CondOwner co = Co.GetValue(__instance) as CondOwner;
+                bool show = co != null && !co.bDestroyed && co.HasCond("IsAIManual");
+                GameObject mark;
+                int id = __instance.GetInstanceID();
+                if (!Marks.TryGetValue(id, out mark) || mark == null)
+                {
+                    if (!show) return;
+                    UnityEngine.UI.RawImage img = Img.GetValue(__instance) as UnityEngine.UI.RawImage;
+                    TMPro.TMP_Text name = Name.GetValue(__instance) as TMPro.TMP_Text;
+                    if (img == null || name == null) return;
+                    mark = UnityEngine.Object.Instantiate(name.gameObject, img.transform);
+                    mark.name = "AbleSpacerManual";
+                    TMPro.TMP_Text text = mark.GetComponent<TMPro.TMP_Text>();
+                    text.text = "MANUAL";
+                    text.color = new Color(1f, 0.75f, 0.25f);
+                    text.enableAutoSizing = false;
+                    text.fontSize = name.fontSize * 0.8f;
+                    text.fontStyle = TMPro.FontStyles.Bold;
+                    text.alignment = TMPro.TextAlignmentOptions.Bottom;
+                    text.enableWordWrapping = false;
+                    text.raycastTarget = false;
+                    RectTransform rt = mark.GetComponent<RectTransform>();
+                    rt.anchorMin = new Vector2(0f, 0f);
+                    rt.anchorMax = new Vector2(1f, 0f);
+                    rt.pivot = new Vector2(0.5f, 0f);
+                    rt.anchoredPosition = new Vector2(0f, 1f);
+                    rt.sizeDelta = new Vector2(0f, text.fontSize * 1.5f);
+                    Marks[id] = mark;
+                }
+                if (mark.activeSelf != show) mark.SetActive(show);
+            }
+            catch (Exception e) { Plugin.Once("Marking manual crew on the crew bar failed", e); }
         }
     }
 }
