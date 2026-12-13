@@ -27,7 +27,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.9.3";
+        public const string Version = "0.9.4";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, ExerciseAtGear, ManualMark, RestShowers, Fitness;
@@ -867,7 +867,6 @@ namespace AbleSpacer
                 atro += atroRate;
                 JsonShift shift = co.Company.GetShift((now + h) % 24, co);
                 int kind = shift != null ? shift.nID : 0;          // 0 free, 1 sleep, 2 work
-                int rostered = kind;
                 // Asleep through an hour the roster calls work: the game still charges them the hour's work.
                 if (asleep) { plan.Slept = true; if (kind == 2) plan.SleptOnWork++; Reserves.Step(ref body, ref mind, Reserves.Doing.Sleep, 1.0, co); continue; }
                 if (naps)
@@ -908,7 +907,7 @@ namespace AbleSpacer
                 {
                     int slot = h * 8 + b;
                     double span = 1.0 / per;
-                    bool wants = atro >= (going ? Exercised.NeedDone : Exercised.NeedStart) || (training && kind == 0 && rostered == 0 && body >= Reserves.TrainFloor);
+                    bool wants = atro >= (going ? Exercised.NeedDone : Exercised.NeedStart) || (training && kind == 0 && body >= Reserves.TrainFloor);
                     going = false;
                     if (plan.Gear != null && wants && exerciseToday < exerciseQuota * (atro >= 10.0 ? 2 : 1) && (!reserves || body >= Reserves.ExerciseFloor))
                     {

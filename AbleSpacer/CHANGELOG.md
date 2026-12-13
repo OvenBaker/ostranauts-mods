@@ -2,7 +2,7 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
-## 0.9.3
+## 0.9.4
 
 Test build. Not released.
 
@@ -17,7 +17,7 @@ Test build. Not released.
 - Exercise during a long rest now leaves crew as grubby as the same exercise in ordinary play. The game charged about a third as much for it in a rest.
 - **Workouts end.** The game's workout repeats until the person is too tired or too hot to continue, so the daily hour was running on to exhaustion. A session now finishes when it should, or sooner if their body has had enough. This also covers workouts the game's crew start on their own. Exercise you order yourself with auto-task off is left alone.
 - **Exercise follows the body.** Crew work out because their muscles are wasting, read from the game's own atrophy figure: about half a day's worth starts a session, and it ends when the atrophy is gone. At most one hour a day (`ExerciseHours`), which is what holds micro-g atrophy level; someone whose atrophy already shows takes two sessions a day until it clears. The day's exercise is kept in the save.
-- **Getting fit is a choice.** Someone with nothing to make up may still train towards Fit or Strong: now and then in place of a watch or study, when there is nothing else to do, and in free hours of a long rest (never in hours the roster gives to sleep). Only when they are fresh: nobody who has spent the day hauling trains for the sake of it. It comes out of the same daily hour and is never put ahead of exercise someone needs. Setting: `FitnessTraining`.
+- **Getting fit is a choice.** Someone with nothing to make up may still train towards Fit or Strong: now and then in place of a watch or study, when there is nothing else to do, and in their own time during a long rest, which includes sleep hours they are not tired enough to use. Only when they are fresh: nobody who has spent the day hauling trains for the sake of it. It comes out of the same daily hour and is never put ahead of exercise someone needs. Setting: `FitnessTraining`.
 - **Long rest: showers.** With the Ship's Water mod and a working shower aboard, crew shower during a long rest when they get dirty, drawing on the ship's tanks like any other shower. Nobody showers if it would take the tanks below a reserve kept for drinking (10 L per crew member by default). Settings: `Showers`, `ShowerReserve`.
 - **Long rest: sleep.** The roster's sleep hours are a suggestion: someone who has been up eight hours or more turns in and stays in until rested, and otherwise the hours are their own ("Off duty"). The game already takes tiredness off for every sleep hour on the roster, so nothing extra is paid for these. Someone asleep through hours the roster calls work no longer picks up that work's tiredness. If the rest ends while it is still someone's time to sleep, they walk to a free bed and go to sleep the game's own way, changed out of their suit first.
 - **Suit work only waits for people on shift.** Jobs waiting in vacuum used to stop everyone changing, on duty or off. Now they only keep a suit on someone who is on shift.
