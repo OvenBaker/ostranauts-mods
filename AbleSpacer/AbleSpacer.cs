@@ -27,7 +27,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.6.1";
+        public const string Version = "0.6.2";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, ExerciseAtGear, ManualMark;
@@ -759,6 +759,7 @@ namespace AbleSpacer
             Reserves.Get(co, out body, out mind);
             bool reserves = Plugin.ReservesOn.Value;
             int exerciseToday = 0, day = -1;
+            bool abed = false;
             for (int h = 0; h < hours; h++)
             {
                 if (h / 24 != day) { day = h / 24; exerciseToday = 0; workedToday = 0; }
@@ -774,21 +775,26 @@ namespace AbleSpacer
                         Reserves.Step(ref body, ref mind, Reserves.Doing.Sleep, 1.0, co);
                         continue;
                     }
-                    awake += 1.0;
                 }
                 if (asleep) { plan.Slept = true; Reserves.Step(ref body, ref mind, Reserves.Doing.Sleep, 1.0, co); continue; }
                 JsonShift shift = co.Company.GetShift((now + h) % 24, co);
                 int kind = shift != null ? shift.nID : 0;          // 0 free, 1 sleep, 2 work
-                if (kind == 1)
+                // The roster's sleep hours are a suggestion. They turn in if they have been up eight hours or
+                // more, and sleep until they are rested; the rest of the shift is their own time. (The game only
+                // counts sleep for someone already in bed when the rest starts, and leaves everyone else idle.)
+                if (kind == 1 && !abed && awake >= 8.0) abed = true;
+                if (kind != 1) abed = false;
+                if (abed)
                 {
-                    // Their sleep shift. The game only counts sleep for someone already in bed when the rest
-                    // starts; anyone else it leaves idle and getting more tired. They go to bed.
-                    awake = Math.Max(0.0, awake - perNap);
+                    awake -= perNap;
                     plan.NapHours++; plan.Slept = true;
                     plan.Hours[h] = "Sleep";
                     Reserves.Step(ref body, ref mind, Reserves.Doing.Sleep, 1.0, co);
+                    if (awake <= 0.0) { awake = 0.0; abed = false; }
                     continue;
                 }
+                if (kind == 1) kind = 0;                            // not sleepy: off duty
+                awake += 1.0;
                 if (noRoster && kind == 0 && workedToday < 8) { kind = 2; workedToday++; }
                 int study = 0, exercise = 0, upkeep = 0;
                 for (int b = 0; b < per; b++)
@@ -828,7 +834,7 @@ namespace AbleSpacer
                 if (exercise > 0) text = "Exercise " + exercise * minutes + "m";
                 if (upkeep > 0) text += (text.Length > 0 ? ", " : "") + "Upkeep " + upkeep * minutes + "m";
                 if (study > 0) text += (text.Length > 0 ? ", " : "") + "Study " + study * minutes + "m";
-                plan.Hours[h] = text.Length > 0 ? text : null;
+                plan.Hours[h] = text.Length > 0 ? text : (kind == 0 ? "Off duty" : null);
             }
             plan.Body = body; plan.Mind = mind;
             Plans[co] = plan;
@@ -867,6 +873,7 @@ namespace AbleSpacer
             {
                 string did = plan.Hours[h];
                 if (did == null) continue;
+                if (did == "Off duty") break;                       // their own time: left wherever they were
                 // The last thing listed in the last planned hour.
                 LastDid[co] = did.StartsWith("Sleep", StringComparison.Ordinal) ? "Sleep"
                     : did.IndexOf("Study", StringComparison.Ordinal) >= 0 ? (plan.Subject ?? "Upkeep")
