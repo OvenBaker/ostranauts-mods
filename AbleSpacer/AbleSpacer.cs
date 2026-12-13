@@ -27,7 +27,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.7.4";
+        public const string Version = "0.7.5";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, ExerciseAtGear, ManualMark;
@@ -607,7 +607,7 @@ namespace AbleSpacer
             public string Subject;                 // what they study, or null
             public string Gear;                    // "Treadmill" / "StrengthTrainer", or null
             public int StudyBlocks, ExerciseBlocks, UpkeepBlocks, NapHours, SleptOnWork;
-            public bool Bed, Slept;
+            public bool Bed, Slept, Abed;
             public double Body = -1.0, Mind = -1.0;       // reserves at the end of the rest
             public readonly HashSet<int> Booked = new HashSet<int>();     // exercise slots, hour * 8 + block
             public string[] Hours;
@@ -845,6 +845,37 @@ namespace AbleSpacer
             return plan;
         }
 
+        /// <summary>
+        /// Whether they will be asleep for every hour of this rest by the nap rule (nothing on the roster says
+        /// when they sleep, and they are tired enough to start at once and not be done before the end). Returns
+        /// the kind of sleep (in a bed or not), or null.
+        /// </summary>
+        internal static string SleepsThrough(CondOwner co, int hours)
+        {
+            if (!Plugin.RestPlan.Value || !Plugin.Naps.Value || !Ours(co) || co.Company == null || hours <= 0) return null;
+            if (co.HasCond("Sleeping") || co.HasCond("SleepingComfortable") || co.HasCond("SleepingMedical")) return null;
+            for (int h = 0; h < 24; h++)
+            {
+                JsonShift js = co.Company.GetShift(h, co);
+                if (js != null && js.nID == 1) return null;
+            }
+            double awake = co.GetCondAmount("StatSleep");
+            if (!((hours >= 4 && awake >= 12.0) || awake >= 16.0)) return null;
+            bool bed = false;
+            if (beds == null) beds = new CondTrigger("BwBeds", new[] { "IsInstalled" }, new[] { "IsDamaged" }, null, null);
+            foreach (CondOwner b in co.ship.GetCOs(beds, true, false, false))
+                if (b != null && b.strCODef != null && b.strCODef.IndexOf("Bed", StringComparison.Ordinal) >= 0) { bed = true; break; }
+            if (awake - (bed ? 3.75 : 3.5) * (hours - 1) <= 0.0) return null;          // rested before the end: they get up and do things
+            return bed ? "SleepingComfortable" : "Sleeping";
+        }
+
+        /// <summary>They slept the rest through: afterwards, bed is where they belong.</summary>
+        internal static void ToBed(CondOwner co)
+        {
+            Plan plan;
+            if (Plans.TryGetValue(co, out plan)) plan.Abed = true;
+        }
+
         /// <summary>Writes the plan into the row's hour cells, under the shift.</summary>
         internal static void Show(GUIFFWDRow row, Plan plan)
         {
@@ -873,6 +904,7 @@ namespace AbleSpacer
             Plans.Remove(co);
             if (Plugin.ReservesOn.Value && plan.Body >= 0.0) Reserves.Put(co, plan.Body, plan.Mind);
             if (plan.Slept) SleptIn.Add(co);
+            if (plan.Abed) LastDid[co] = "Sleep";
             for (int h = plan.Hours.Length - 1; h >= 0; h--)
             {
                 string did = plan.Hours[h];
@@ -1108,7 +1140,9 @@ namespace AbleSpacer
     {
         private static readonly string[] Workouts = { "IsExercisingCardio", "IsExercisingCardioHot", "IsExercisingStrength", "IsExercisingStrengthHot" };
 
-        private static void Prefix(CondOwner co, out List<KeyValuePair<string, double>> __state)
+        private static string lent;         // a sleeping mark lent for the length of the planning
+
+        private static void Prefix(CondOwner co, int nHours, out List<KeyValuePair<string, double>> __state)
         {
             __state = null;
             try
@@ -1124,6 +1158,11 @@ namespace AbleSpacer
                     __state.Add(new KeyValuePair<string, double>(m, had));
                     co.ZeroCondAmount(m);
                 }
+                // Someone who will sleep the whole rest through is put to the game as asleep, so it counts the
+                // sleep itself and does not have them making speeches in the meantime.
+                lent = null;
+                string how = LongRest.SleepsThrough(co, nHours);
+                if (how != null) { co.SetCondAmount(how, 1.0); lent = how; }
             }
             catch (Exception e) { Plugin.Once("Setting aside sessions for the long rest failed", e); }
         }
@@ -1143,6 +1182,8 @@ namespace AbleSpacer
             catch (Exception e) { Plugin.Once("Restoring sessions after planning failed", e); }
             try { if (Plugin.Enabled.Value) LongRest.Show(__instance, LongRest.Make(co, nHours, already)); }
             catch (Exception e) { Plugin.Once("Planning the long rest failed", e); }
+            try { if (lent != null) { co.ZeroCondAmount(lent); lent = null; LongRest.ToBed(co); } }
+            catch (Exception e) { Plugin.Once("Taking back the sleeping mark failed", e); }
         }
     }
 

@@ -2,12 +2,13 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
-## 0.7.4
+## 0.7.5
 
 Test build. Not released.
 
 - Putting a suit on now works when clothes are in the way: whatever is in the slots the suit needs comes off first and goes in the locker they are at. Before, the change simply failed.
 - **Change on command.** Right-click your selected crew member for three new entries: Change: Duty Outfit (pressure suit on, helmet on its clip), Change: EVA Suit (EVA suit and helmet on, ready to go outside) and Change: Off-Duty Clothes (suit away, own clothes on). They walk to wherever the kit is kept, one locker after another, and it works with auto-task off. What you tell them to wear stands until their shift changes.
+- Someone who naps through an entire long rest is now counted as asleep by the game itself, so it pays the sleep and no longer has them giving rallying speeches in the same hours.
 - **Long rest: sleep.** The roster's sleep hours are a suggestion: someone who has been up eight hours or more turns in and stays in until rested, and otherwise the hours are their own ("Off duty"). The game already takes tiredness off for every sleep hour on the roster, so nothing extra is paid for these. Someone asleep through hours the roster calls work no longer picks up that work's tiredness. If the rest ends while it is still someone's time to sleep, they walk to a free bed and go to sleep the game's own way, changed out of their suit first.
 - **Suit work only waits for people on shift.** Jobs waiting in vacuum used to stop everyone changing, on duty or off. Now they only keep a suit on someone who is on shift.
 - **Changing clothes, reworked.** Nobody changes at a random bin any more, and nothing is conjured from across the ship. At a locker, a crew member puts away what belongs in that locker and puts on what is kept in it; anything kept elsewhere is another walk.
