@@ -63,7 +63,9 @@ The CO2 scrubber is described (0.13.17) as a regenerable unit: a sorbent cartrid
 - The scrubber's inventory is locked while a cycle is running.
 - Loose cartridges can be left in rooms the scrubber's air does not reach (closed cabins, far compartments), and a crew duty in Able Spacer carries full ones to the scrubber and fresh ones back.
 
-Checked: the scrubber only draws from the room at its intake; other rooms rely on air moving through doors and vents (a two-to-one spread in CO2 between rooms in the J-SLA save). The game has a cartridge wear rule (an eighth of a point per use, out of five) that nothing calls for the ship scrubber, and the scrubber's gas rule sets no requirement for a cartridge. Unchecked: whether the scrubber's slot can be made to hold more than one cartridge, and how to lock an inventory. Open question: once cartridges do the absorbing, whether the scrubber should stop stripping room air on its own.
+Checked: the scrubber only draws from the room at its intake; other rooms rely on air moving through doors and vents (a two-to-one spread in CO2 between rooms in the J-SLA save). The game has a cartridge wear rule (an eighth of a point per use, out of five) that nothing calls for the ship scrubber, and the scrubber's gas rule sets no requirement for a cartridge. Unchecked: whether the scrubber's slot can be made to hold more than one cartridge, and how to lock an inventory. Decided since: once cartridges do the absorbing, the scrubber stops stripping room air on its own and only bakes cartridges clean.
+
+Holders: whether a cartridge sits passively or in a holder with a small fan is not worth a game distinction (Gareth, 2026-12-14). The choice offered to the player is between two kinds of cartridge instead: a single-use lithium hydroxide one, which soaks up CO2 until spent and is thrown away, needing no scrubber and no power; and the reusable sorbent one, which needs the scrubber to bake it clean. Unchecked: prices, capacities and where each is sold.
 
 ## Third tier: making it visible in the game's own style
 
