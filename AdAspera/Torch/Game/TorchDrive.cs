@@ -44,6 +44,7 @@ namespace AdAspera.Torch
             public readonly List<double> TankWas = new List<double>();
             public WeakReference Route;
             public double Ledger = double.NaN;
+            public double RemainWas;
             public int Split;                      // where helium tanks start in TankCos
         }
 
@@ -288,7 +289,9 @@ namespace AdAspera.Torch
             FuelChanged(ship, rec.He + rec.D2O - before);
             FusionIC fic = Core(ship);
             if (fic != null) { _reactantD(fic) = rec.D2O; _reactantHe3(fic) = rec.He; }
-            ship.fShallowFusionRemain = TorchLedger.RatedSeconds(rec.He, rec.D2O, rec.HeRate, Cfg);
+            // Until the reactor's fittings have been read (the first moments after loading) there is no rate to
+            // divide by. Leave the game's figure standing: a zero here makes the autopilot drop its course.
+            if (rec.HeRate > 0.0) ship.fShallowFusionRemain = TorchLedger.RatedSeconds(rec.He, rec.D2O, rec.HeRate, Cfg);
         }
 
         // ---------------------------------------------------------------- courses: ours, or one the game plotted before
@@ -404,6 +407,7 @@ namespace AdAspera.Torch
                 if (rec == null) return;
                 Fit(ship, rec);
                 rec.Thrust = 0.0;
+                rec.RemainWas = ship.fShallowFusionRemain;
                 rec.TankCos.Clear();
                 rec.TankWas.Clear();
                 if (CrewSim.objInstance == null) return;
@@ -460,6 +464,8 @@ namespace AdAspera.Torch
                     if ((shortHe > 0.0 || shortD > 0.0) && route == null && rec.Thrust > 0.0) ship.SetThrust(0.0);
                 }
                 Publish(ship, rec, afterGame);
+                // Fittings not read yet: keep the figure the ship had (the one saved with it), not the game's.
+                if (!(rec.HeRate > 0.0) && rec.RemainWas > 0.0) ship.fShallowFusionRemain = rec.RemainWas;
             }
             catch (Exception e) { Report.Once("Torch burn accounting failed", e); }
         }
