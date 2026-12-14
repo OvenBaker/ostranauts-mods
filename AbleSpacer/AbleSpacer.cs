@@ -27,13 +27,15 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.9.8";
+        public const string Version = "0.9.9";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
         internal static ConfigEntry<float> ShowerReserve;
         internal static ConfigEntry<float> SlackChance, WatchHours, LeakRate, ExerciseHours, UpkeepRate, LabourHours, StudyHours;
         internal static ConfigEntry<int> RestBlock;
+        internal static ConfigEntry<bool> GLoad;
+        internal static ConfigEntry<float> GLoadStrength;
         private static readonly HashSet<string> Reported = new HashSet<string>();
         private float next;
 
@@ -46,6 +48,10 @@ namespace AbleSpacer
             Exercise = Config.Bind("Duties", "Exercise", true, "Crew take their daily exercise on a free treadmill or FLEX trainer without being told.");
             Ambitions = Config.Bind("Duties", "Ambitions", true, "Everyone has one private ambition: a skill to learn, or to get Fit or Strong. They pursue it in their own time, and on shift once the ship's needs are seen to. Off: nobody has one.");
             Fitness = Config.Bind("Duties", "FitnessTraining", true, "Getting Fit or Strong can be someone's ambition, worked at inside the same daily exercise hours. Off: ambitions are skills only, and exercise is only against atrophy.");
+            GLoad = Config.Bind("Duties", "WeightCounts", true, "Weight underfoot counts. Muscles waste in proportion to how far below 1 g the ship is, and not at all at 1 g. Above 1 g the load works wasting off and slowly builds strength (never fitness: that takes a treadmill).");
+            GLoadStrength = Config.Bind("Duties", "WeightStrength", 0.1f, new ConfigDescription(
+                "Strength training gained per hour for each g above 1. An hour on the strength trainer is worth about 1.",
+                new AcceptableValueRange<float>(0f, 1f)));
             ExerciseHours = Config.Bind("Duties", "ExerciseHours", 1f, new ConfigDescription(
                 "The most exercise anyone takes in a day, in hours, and the length of one session. One hour holds micro-g atrophy level. Doubled, in two sessions, for someone whose atrophy already shows.",
                 new AcceptableValueRange<float>(0f, 4f)));
@@ -93,6 +99,8 @@ namespace AbleSpacer
             catch (Exception e) { Once("Keeping watch failed", e); }
             try { Outfits.Sweep(); }
             catch (Exception e) { Once("Changing outfits failed", e); }
+            try { Weight.Sweep(); }
+            catch (Exception e) { Once("Counting weight underfoot failed", e); }
             try { Reserves.Sweep(); }
             catch (Exception e) { Once("Tracking reserves failed", e); }
             try { LongRest.AfterRest(); }
@@ -733,6 +741,67 @@ namespace AbleSpacer
 
     /// <summary>How long each person has exercised today, counted from the game's own workout blocks.</summary>
     [HarmonyPatch(typeof(Interaction), "ApplyEffects")]
+    /// <summary>
+    /// Weight underfoot. The game wastes muscle at one rate whatever the ship is doing; here a ship under
+    /// thrust, or sat on a surface, counts. Below 1 g wasting is scaled by how much weight is missing. Above
+    /// 1 g every hour is load-bearing work: wasting comes off, and strength training creeps up. Fitness does not.
+    /// </summary>
+    internal static class Weight
+    {
+        internal const double RecoverPerG = 0.05;      // wasting worked off per hour for each g above 1: a labourer's hour at 2 g
+        private static readonly Dictionary<CondOwner, double> Seen = new Dictionary<CondOwner, double>();
+
+        internal static double G(CondOwner co)
+        {
+            if (!Plugin.GLoad.Value || co == null || co.ship == null) return 0.0;
+            double g = co.ship.Gravity;
+            return double.IsNaN(g) || g < 0.0 ? 0.0 : Math.Min(g, 10.0);
+        }
+
+        /// <summary>The share of the game's wasting that still applies at this weight.</summary>
+        internal static double Wasting(double g) { return Plugin.GLoad.Value ? Math.Max(0.0, 1.0 - g) : 1.0; }
+
+        internal static double Over(double g) { return Math.Max(0.0, g - 1.0); }
+
+        /// <summary>Hours under load, paid: wasting off, strength on.</summary>
+        internal static void Pay(CondOwner co, double g, double hours)
+        {
+            double over = Over(g) * hours;
+            if (co == null || over <= 0.0) return;
+            bool wasted = !co.HasCond("DcAtrophy01");
+            double atrophy = co.GetCondAmount("StatAtrophy");
+            if (atrophy > 0.0) co.AddCondAmount("StatAtrophy", -Math.Min(atrophy, RecoverPerG * over));
+            if (co.HasCond("IsStrong")) return;
+            double gain = Plugin.GLoadStrength.Value * over * (wasted ? 0.5 : 1.0);      // the game halves training for someone whose atrophy shows
+            if (gain > 0.0) co.AddCondAmount(co.HasCond("IsFeeble") ? "StatTrainingFeeble" : "StatTrainingStrong", gain);
+        }
+
+        /// <summary>Ordinary play: once a second, whatever game time has passed.</summary>
+        internal static void Sweep()
+        {
+            if (!Plugin.GLoad.Value || LongRest.Active()) return;
+            CondOwner player = CrewSim.coPlayer;
+            List<Ship> ships = CrewSim.GetAllLoadedShips();
+            if (player == null || ships == null) return;
+            double epoch = StarSystem.fEpoch;
+            if (Seen.Count > 500) Seen.Clear();
+            foreach (Ship ship in ships)
+            {
+                if (ship == null) continue;
+                foreach (CondOwner co in ship.GetPeople(false))
+                {
+                    if (co == null || !co.bAlive || (co != player && (co.Company == null || co.Company != player.Company))) continue;
+                    double at;
+                    bool known = Seen.TryGetValue(co, out at);
+                    Seen[co] = epoch;
+                    double hours = known ? (epoch - at) / 3600.0 : 0.0;
+                    if (hours <= 0.0 || hours > 0.5) continue;          // a gap (loading, a long rest): paid elsewhere or not at all
+                    Pay(co, G(co), hours);
+                }
+            }
+        }
+    }
+
     internal static class Exercised
     {
         private const double BlockHours = 0.0027;
@@ -961,6 +1030,8 @@ namespace AbleSpacer
             public double HygieneEnd = -1.0;
             public bool Bed, Slept, Abed;
             public double Body = -1.0, Mind = -1.0;       // reserves at the end of the rest
+            public double G, WastingRate;                 // weight underfoot through the rest; the game's hourly wasting for them
+            public int Span;                              // hours rested
             public readonly HashSet<int> Booked = new HashSet<int>();     // exercise slots, hour * 8 + block
             public string[] Hours;
         }
@@ -1113,6 +1184,9 @@ namespace AbleSpacer
             int exerciseToday = 0, day = -1, exDay = -1;
             bool abed = false, going = false;
             double atro = Exercised.Atrophy(co), atroRate = 0.1 * Math.Max(0.0, co.GetCondAmount("StatAtrophyRate"));
+            plan.G = Weight.G(co); plan.WastingRate = atroRate; plan.Span = hours;
+            atroRate *= Weight.Wasting(plan.G);
+            double offLoad = Weight.RecoverPerG * Weight.Over(plan.G);
             bool training = Exercised.Training(co, plan.Gear);
             string told = Ambition.Directive(co);
             bool ordered = plan.Gear != null && Ambition.Machine(told) == plan.Gear;
@@ -1132,7 +1206,7 @@ namespace AbleSpacer
                     exerciseToday = exDay < 0 ? Mathf.RoundToInt((float)(Exercised.Today(co) * per)) : 0;
                     exDay = (now + h) / 24;
                 }
-                atro += atroRate;
+                atro = Math.Max(0.0, atro + atroRate - offLoad);
                 JsonShift shift = co.Company.GetShift((now + h) % 24, co);
                 int kind = shift != null ? shift.nID : 0;          // 0 free, 1 sleep, 2 work
                 // Asleep through an hour the roster calls work: the game still charges them the hour's work.
@@ -1423,6 +1497,13 @@ namespace AbleSpacer
                 // does in ordinary play, about three times the game's hourly figure.
                 double grime = (LiveHygienePerHour - 12.0) * plan.ExerciseBlocks / per;
                 if (grime > 0.0) co.AddCondAmount("StatHygiene", grime);
+            }
+            if (Plugin.GLoad.Value && plan.Span > 0)
+            {
+                // The game has just added its flat hourly wasting. Take back the share that weight underfoot spares them.
+                double spared = Math.Min(co.GetCondAmount("StatAtrophy"), plan.WastingRate * (1.0 - Weight.Wasting(plan.G)) * plan.Span);
+                if (spared > 0.0) co.AddCondAmount("StatAtrophy", -spared);
+                Weight.Pay(co, plan.G, plan.Span);
             }
             if (plan.ExerciseLastDay >= 0) Exercised.Set(co, plan.ExerciseLastDay / (double)per);
             if (plan.ExerciseBlocks > 0 && plan.Gear != null)
