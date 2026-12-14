@@ -325,7 +325,7 @@ namespace AdAspera.Torch
         /// <summary>
         /// The game's routine has just charged its own pellet fuel. Put that back and charge what the
         /// thrust it set really costs. On one of our plotted courses the course account does the charging,
-        /// so here nothing is charged at all.
+        /// so here only the idle cycle is charged.
         /// </summary>
         private static void FusionPost(FusionIC __instance, double fDeltaTime)
         {
@@ -350,13 +350,15 @@ namespace AdAspera.Torch
                     double now = tank.GetCondAmount(cond);
                     if (now != rec.TankWas[i]) tank.AddCondAmount(cond, rec.TankWas[i] - now);
                 }
-                if (route == null && rec.Thrust > 0.0)
+                // The cycle has to keep turning whenever the reactor is lit, burning or not, plotted or not.
+                double seconds = Math.Max(fDeltaTime, 1E-05);
+                double he = Plugin.TorchIdle.Value / 86400.0 * seconds;
+                if (route == null && rec.Thrust > 0.0) he += TorchLedger.MassForThrust(rec.Thrust, seconds, rec.Ve) / Cfg.MassPerHe3;
+                if (he > 0.0)
                 {
-                    double seconds = Math.Max(fDeltaTime, 1E-05);
-                    double he = TorchLedger.MassForThrust(rec.Thrust, seconds, rec.Ve) / Cfg.MassPerHe3;
                     double shortHe = Draw(ship, true, he);
                     double shortD = Draw(ship, false, he * Cfg.D2OPerHe3);
-                    if (shortHe > 0.0 || shortD > 0.0) ship.SetThrust(0.0);
+                    if ((shortHe > 0.0 || shortD > 0.0) && route == null && rec.Thrust > 0.0) ship.SetThrust(0.0);
                 }
                 Publish(ship, rec);
             }
