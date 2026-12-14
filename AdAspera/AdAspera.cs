@@ -50,7 +50,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.13.5";
+        public const string Version = "0.13.6";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -226,7 +226,7 @@ namespace AdAspera
             HotTripTemp = Num("Equipment", "TripTemp", 358f, 290f, 700f,
                 "Room temperature, in kelvin, at which running equipment shuts itself down. 358 is 85 C, the usual upper limit for industrial electronics.");
             HotCritical = Num("Equipment", "CriticalMargin", 10f, 0f, 100f,
-                "Equipment the ship cannot fly or breathe without is built to take more: nav consoles, the RCS distributor, CO2 scrubbers, air pumps and lift rotors start to wear, and shut down, this many degrees higher than everything else.");
+                "Equipment the ship most depends on is built to take more: nav consoles, the RCS distributor, CO2 scrubbers and lift rotors start to wear, and shut down, this many degrees higher than everything else.");
             HotWearRate = Num("Equipment", "WearPerHour", 0.1f, 0f, 2f,
                 "Share of a device's life lost per hour of running in a room at TripTemp. Less in a cooler room, down to nothing at WearTemp.");
             HotSmallest = Num("Equipment", "HotSmallestWatts", 200f, 0f, 10000f,
@@ -1302,7 +1302,7 @@ namespace AdAspera
             return kWh;
         }
 
-        private static readonly string[] CriticalNames = { "StationNav", "RCSDistro", "AtmoScrubber", "AirPump", "HeavyLiftRotor" };
+        private static readonly string[] CriticalNames = { "StationNav", "RCSDistro", "AtmoScrubber", "HeavyLiftRotor" };
 
         private static Info Classify(CondOwner co)
         {
@@ -1314,7 +1314,7 @@ namespace AdAspera
                 info.Antenna = co.HasCond("IsAntennaXPDR");
                 info.Installed = co.HasCond("IsInstalled");
                 info.Mechanical = name.IndexOf("ItmVent", StringComparison.Ordinal) >= 0;
-                info.Critical = co.HasCond("IsNavStation") || co.HasCond("IsPowerObjective") || co.HasCond("IsAirPump");
+                info.Critical = co.HasCond("IsNavStation") || co.HasCond("IsPowerObjective");
                 foreach (string part in CriticalNames)
                     if (name.IndexOf(part, StringComparison.Ordinal) >= 0) info.Critical = true;
                 info.Skip = co.HasCond("IsPowerStorage") || co.HasCond("IsFusionCoreModule")
