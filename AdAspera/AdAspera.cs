@@ -50,7 +50,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.13.9";
+        public const string Version = "0.13.10";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -77,6 +77,7 @@ namespace AdAspera
         internal static ConfigEntry<bool> EquipmentEnabled, AntennasEnabled, HotEquipment;
         internal static ConfigEntry<float> HotWearTemp, HotTripTemp, HotWearRate, HotSmallest, HotCritical;
         internal static ConfigEntry<float> EquipmentShare, EquipmentLargest, IdleDraw, AntennaStandby, AntennaMargin, AntennaIndoor, RadiatorArea;
+        internal static ConfigEntry<float> VentDraw;
         internal static ConfigEntry<bool> LogEnabled, SunMarkers, BounceEnabled;
         internal static ConfigEntry<float> SunIconX, SunIconY, BounceStrength, BounceLamps, BounceReach;
         internal static ConfigEntry<float> LogInterval;
@@ -219,6 +220,8 @@ namespace AdAspera
                 "Share of a device's electricity that ends up as heat in its room, 0 to 1.");
             EquipmentLargest = Num("Equipment", "Largest", 10000f, 0f, 1000000f,
                 "Devices rated above this many watts are left to the game's own heat rule. This keeps reactor parts, field coils, laser arrays and the cargo AI, which draw tens or hundreds of kilowatts, from cooking their room.");
+            VentDraw = Num("Equipment", "VentDraw", 5f, 0f, 300f,
+                "What a powered air vent draws, in watts. The game charges an auto or power vent 274 W, the same as an air pump, for a pressure sensor and a louvre. The heat it gives its room follows the draw.");
             HotEquipment = Flag("Equipment", "HotRoomsHurt", true,
                 "Powered equipment suffers in a hot room. Above WearTemp it wears faster the hotter the room is; at TripTemp it shuts itself down and stays off until the room has cooled 10 degrees. Air vents, heaters, coolers, batteries, reactor parts and anything on a station are not affected.");
             HotWearTemp = Num("Equipment", "WearTemp", 333f, 280f, 600f,
@@ -1293,6 +1296,9 @@ namespace AdAspera
                 if (rated > 0.0 && !(hvac.Electric > 0.0)) kWh *= Math.Min(1.0, Plugin.IdleDraw.Value / rated);
                 return kWh;
             }
+
+            // A vent is a sensor and a louvre: it draws a few watts, not an air pump's worth.
+            if (info.Mechanical && rated > Plugin.VentDraw.Value) kWh *= Plugin.VentDraw.Value / rated;
 
             if (!skip) Wear(pwr, co, info, kWh);
 
