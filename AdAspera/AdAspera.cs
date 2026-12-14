@@ -50,7 +50,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.13.13";
+        public const string Version = "0.13.14";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -241,7 +241,7 @@ namespace AdAspera
             HotSmallest = Num("Equipment", "HotSmallestWatts", 200f, 0f, 10000f,
                 "Devices rated below this many watts are not affected by a hot room. Keeps doors, beds and other small fittings working.");
             IdleDraw = Num("Equipment", "IdleDraw", 10f, 0f, 500f,
-                "Power a heater or cooler draws while switched on but not working, in watts. The game charges the full rate all the time.");
+                "Power a heater, cooler, scrubber or air pump draws while switched on but not working, in watts. The game charges the full rate all the time.");
             AntennasEnabled = Flag("Antennas", "Enabled", true,
                 "Transponder antennas use only the power the link needs: one transmits, any others stand by as spares, and transmit power rises with the square of the distance to traffic control. Off = the game's flat full draw for every antenna.");
             AntennaStandby = Num("Antennas", "Standby", 150f, 0f, 2000f,
@@ -1243,6 +1243,7 @@ namespace AdAspera
             public bool Mechanical;       // louvres and the like: nothing in them for heat to hurt
             public bool Critical;         // flight and life support: built to a higher rating
             public bool Gym;              // treadmill or strength trainer
+            public GasPump[] Pumps;       // scrubbers and air pumps: the parts that say whether it is doing anything
             public double Watts;
             public Room Room;
             public double RoomEpoch = -1e30;
@@ -1307,6 +1308,17 @@ namespace AdAspera
             // A vent is a sensor and a louvre: it draws a few watts, not an air pump's worth.
             if (info.Mechanical && rated > Plugin.VentDraw.Value) kWh *= Plugin.VentDraw.Value / rated;
 
+            // A scrubber or air pump that is switched on but has nothing to do: waiting on its sensor, or with
+            // nothing to move. The game charges the full rate all the time; here it idles, as heaters and coolers do.
+            if (rated > Plugin.IdleDraw.Value && info.Pumps != null && info.Pumps.Length > 0 && _pumped != null && _pumpedAir != null && co.Clock != null)
+            {
+                double last = 0.0;
+                foreach (GasPump pump in info.Pumps)
+                    if (pump != null) last = Math.Max(last, Math.Max(_pumped(pump), _pumpedAir(pump)));
+                double since = co.Clock.Epoch - last;
+                if (since > 5.0 || since < 0.0) kWh *= Plugin.IdleDraw.Value / rated;
+            }
+
             // Exercise machines: the game charges one in use as much as a heater. The machine draws far less;
             // the heat in the room is mostly the person on it.
             double sweat = 0.0;
@@ -1355,6 +1367,13 @@ namespace AdAspera
             return true;
         }
 
+        private static readonly AccessTools.FieldRef<GasPump, double> _pumped = PumpField("_lastActivePump"), _pumpedAir = PumpField("_lastActivePumpAir");
+        private static AccessTools.FieldRef<GasPump, double> PumpField(string name)
+        {
+            try { return AccessTools.Field(typeof(GasPump), name) != null ? AccessTools.FieldRefAccess<GasPump, double>(name) : null; }
+            catch (Exception) { return null; }
+        }
+
         private static readonly string[] CriticalNames = { "StationNav", "RCSDistro", "HeavyLiftRotor" };
 
         private static Info Classify(CondOwner co)
@@ -1367,6 +1386,7 @@ namespace AdAspera
                 info.Antenna = co.HasCond("IsAntennaXPDR");
                 info.Installed = co.HasCond("IsInstalled");
                 info.Mechanical = name.IndexOf("ItmVent", StringComparison.Ordinal) >= 0;
+                info.Pumps = co.GetComponents<GasPump>();
                 info.Gym = name.IndexOf("ItmTreadmill", StringComparison.Ordinal) >= 0 || name.IndexOf("ItmStrengthTrainer", StringComparison.Ordinal) >= 0;
                 info.Critical = co.HasCond("IsNavStation") || co.HasCond("IsPowerObjective");
                 foreach (string part in CriticalNames)
