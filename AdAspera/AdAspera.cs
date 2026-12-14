@@ -50,7 +50,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.13.20";
+        public const string Version = "0.13.21";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -222,7 +222,7 @@ namespace AdAspera
                 "Devices rated above this many watts are left to the game's own heat rule. This keeps reactor parts, field coils, laser arrays and the cargo AI, which draw tens or hundreds of kilowatts, from cooking their room.");
             VentDraw = Num("Equipment", "VentDraw", 5f, 0f, 300f,
                 "What a powered air vent draws, in watts. The game charges an auto or power vent 274 W, the same as an air pump, for a pressure sensor and a louvre. The heat it gives its room follows the draw.");
-            TreadmillDraw = Num("Equipment", "TreadmillDraw", 750f, 0f, 4000f,
+            TreadmillDraw = Num("Equipment", "TreadmillDraw", 1000f, 0f, 4000f,
                 "What a treadmill draws while someone is on it, in watts. The game charges 3,960 W, as much as a heater; real ones run at about 700 to 1,500 W.");
             TrainerDraw = Num("Equipment", "TrainerDraw", 100f, 0f, 4000f,
                 "What a strength trainer draws while in use, in watts. The game charges 3,960 W; a resistance machine only powers its electronics.");
