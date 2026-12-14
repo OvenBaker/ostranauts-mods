@@ -50,7 +50,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.13.21";
+        public const string Version = "0.14.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -61,7 +61,7 @@ namespace AdAspera
         internal static ConfigEntry<bool> SunEnabled, SunLight;
         internal static ConfigEntry<float> SolarRatio;
         internal static ConfigEntry<bool> CrewEnabled, CrewOthers, SuitHeat, GravityAtrophy;
-        internal static ConfigEntry<bool> FuelPrices, WreckHelium, TraceTorch, NewTorch;
+        internal static ConfigEntry<bool> FuelPrices, WreckHelium, TraceTorch, NewTorch, TorchPanelOn;
         internal static ConfigEntry<float> PriceHe3, PriceHeavyWater, PriceWater, SealedOdds, VentedMost, SealedLeast, TorchIdle, FuelBuyback, TorchThrust, TorchTopG;
         internal static ConfigEntry<float> AtrophyFreeG;
         internal static ConfigEntry<float> SuitAbsorb, BodyArea, SuitCooling, CoolingPower, BodyHeating;
@@ -150,6 +150,8 @@ namespace AdAspera
                 "The game's own sun lighting comes from where the sun really is, and goes out in a planet's shadow. Off = the game's fixed sun direction.");
             SolarRatio = Num("Sun", "SolarRatio", 1.0f, 0f, 5f,
                 "How strongly the hull's outer surface absorbs sunlight compared with how well it radiates heat. About 0.25 for white paint, 1 for grey, 3 or more for bare metal. Higher = sunlit walls gain more. The gain also scales with HullEmittance, since the same insulation that keeps heat in keeps the sun out.");
+            TorchPanelOn = Flag("Torch", "EngineeringScreen", true,
+                "The reactor panel has a second screen, reached by the tab on its right, showing what the drive is doing. Needs NewDrive.");
             NewTorch = Flag("Torch", "NewDrive", true,
                 "Your own ships fly on the reworked fusion drive: fuel has weight, thrust comes from the lasers and feeders fitted, and a burn costs what the rocket equation says, by hand or on a plotted course. Other ships are not affected. Off = the game's own drive. Change it docked with no course plotted; takes effect at the next start.");
             TorchThrust = Num("Torch", "ThrustPerFeederMN", 1.4f, 0.2f, 4f,
@@ -351,6 +353,7 @@ namespace AdAspera
             }
             Torch.TorchDrive.Install(harmony);
             Torch.TorchTrace.Install(harmony);
+            Torch.TorchPanel.Install(harmony);
             Log.LogInfo(Title + " " + Version + " loaded" + (failed > 0 ? " with " + failed + " part(s) unavailable." : "."));
         }
     }
