@@ -50,7 +50,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.11.14";
+        public const string Version = "0.12.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -61,7 +61,7 @@ namespace AdAspera
         internal static ConfigEntry<bool> SunEnabled, SunLight;
         internal static ConfigEntry<float> SolarRatio;
         internal static ConfigEntry<bool> CrewEnabled, CrewOthers, SuitHeat, GravityAtrophy;
-        internal static ConfigEntry<bool> FuelPrices, WreckHelium, TraceTorch;
+        internal static ConfigEntry<bool> FuelPrices, WreckHelium, TraceTorch, NewTorch;
         internal static ConfigEntry<float> PriceHe3, PriceHeavyWater, PriceWater, SealedOdds, VentedMost, SealedLeast;
         internal static ConfigEntry<float> AtrophyFreeG;
         internal static ConfigEntry<float> SuitAbsorb, BodyArea, SuitCooling, CoolingPower, BodyHeating;
@@ -148,6 +148,8 @@ namespace AdAspera
                 "The game's own sun lighting comes from where the sun really is, and goes out in a planet's shadow. Off = the game's fixed sun direction.");
             SolarRatio = Num("Sun", "SolarRatio", 1.0f, 0f, 5f,
                 "How strongly the hull's outer surface absorbs sunlight compared with how well it radiates heat. About 0.25 for white paint, 1 for grey, 3 or more for bare metal. Higher = sunlit walls gain more. The gain also scales with HullEmittance, since the same insulation that keeps heat in keeps the sun out.");
+            NewTorch = Flag("Torch", "NewDrive", true,
+                "Your own ships fly on the reworked fusion drive: fuel has weight, thrust comes from the lasers and feeders fitted, and a burn costs what the rocket equation says, by hand or on a plotted course. Other ships are not affected. Off = the game's own drive. Change it docked with no course plotted; takes effect at the next start.");
             TraceTorch = Flag("Torch", "Trace", true,
                 "Record what the game's own fusion drive does (controls, fuel, thrust and courses, with what changed each) to BepInEx/AdAspera-torch-trace.log. It changes nothing in the game. For working on the drive; turn off when not needed. Takes effect at the next start.");
             FuelPrices = Flag("Economy", "FuelPrices", true,
@@ -309,6 +311,7 @@ namespace AdAspera
                     Log.LogError("Part unavailable (" + type.Name + "): the game has changed under it. " + e.Message);
                 }
             }
+            Torch.TorchDrive.Install(harmony);
             Torch.TorchTrace.Install(harmony);
             Log.LogInfo(Title + " " + Version + " loaded" + (failed > 0 ? " with " + failed + " part(s) unavailable." : "."));
         }

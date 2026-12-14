@@ -141,6 +141,34 @@ internal static class TorchTests
         Console.WriteLine("RCS");
         Near("wet ship's share of dry cold-gas range", 38500.0 / full.WetMass, 0.46, 1e-2);
 
+        Console.WriteLine("Ledger (what the game adapter bills with)");
+        {
+            double ve = TorchLedger.ExhaustVelocity(h22, Cfg);
+            double rate = TorchLedger.He3Rate(h22, Cfg);
+            Near("exhaust velocity, km/s", ve / 1000.0, 12000.0 * (5.0 / 3.0) / (13.0 / 3.0), 1e-9);
+            Near("helium at rated output, kg/s", rate, 2 * 652365.0 / 12000000.0 * 0.6, 1e-9);
+            TorchState js = Ship(39790, 10432, 44718);
+            // A held 1 g burn for an hour, billed by the ledger and flown by the model.
+            TorchResult flown = TorchModel.Advance(js, h22, Limits(false, false, 1.0), Burn(1.0, 3600.0), Cfg);
+            double lost = TorchLedger.MassForDeltaV(js.WetMass, Cfg.G0 * 3600.0, ve);
+            Near("held burn: ledger matches the model, helium", lost / Cfg.MassPerHe3, flown.He3Used, 1e-6);
+            Near("held burn: heavy water in proportion", lost / Cfg.MassPerHe3 * Cfg.D2OPerHe3, flown.D2OUsed, 1e-6);
+            // Billed in ten pieces, as the game'js planner does, it must come to the same.
+            double jm = js.WetMass, pieces = 0.0;
+            for (int i = 0; i < 10; i++) { double d = TorchLedger.MassForDeltaV(jm, Cfg.G0 * 360.0, ve); pieces += d; jm -= d; }
+            Near("held burn: ten pieces equal one", pieces, lost, 1e-9);
+            // A burn at fixed thrust for a short tick, as hand flying is billed.
+            double thrust = 0.5 * TorchModel.RatedThrust(h22, Cfg);
+            Near("fixed thrust: half output draws half the rated helium", TorchLedger.MassForThrust(thrust, 10.0, ve) / Cfg.MassPerHe3, 0.5 * rate * 10.0, 1e-9);
+            Near("tank life at rated output, h", TorchLedger.RatedSeconds(10432, 44718, rate, Cfg) / 3600.0, 10432 / rate / 3600.0, 1e-9);
+            Near("tank life: heavy water can be the limit", TorchLedger.RatedSeconds(10432, 3000, rate, Cfg), 3000 / (rate * Cfg.D2OPerHe3), 1e-9);
+            double dv = TorchLedger.DeltaVAvailable(js.WetMass, js.He3, js.D2O, ve, Cfg);
+            double usable = Math.Min(js.He3, js.D2O / Cfg.D2OPerHe3) * Cfg.MassPerHe3;
+            Near("speed change aboard matches the rocket equation", dv, ve * Math.Log(js.WetMass / (js.WetMass - usable)), 1e-12);
+            Near("spending it all uses exactly the usable fuel", TorchLedger.MassForDeltaV(js.WetMass, dv, ve), usable, 1e-9);
+            Console.WriteLine("       his ship as loaded: " + (js.WetMass / 1000).ToString("0.0") + " t wet, " + (TorchModel.RatedThrust(h22, Cfg) / js.WetMass / Cfg.G0).ToString("0.00") + " g at rated output, "
+                + (dv / 1000).ToString("0") + " km/s aboard, " + (TorchLedger.RatedSeconds(js.He3, js.D2O, rate, Cfg) / 3600).ToString("0.0") + " h at rated output");
+        }
         Console.WriteLine();
         Console.WriteLine(passed + " passed, " + failed + " failed");
         Environment.Exit(failed == 0 ? 0 : 1);

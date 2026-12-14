@@ -1,0 +1,446 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using HarmonyLib;
+using Ostranauts.ShipGUIs.Utilities;
+using UnityEngine;
+
+namespace AdAspera.Torch
+{
+    /// <summary>
+    /// First playable slice of the new fusion drive, for the player's own ships only. Every other ship
+    /// keeps the game's drive untouched.
+    ///
+    /// What changes: fuel has weight; thrust comes from the reactor's fitted lasers and feeders; a burn
+    /// costs what the rocket equation says, by hand or on a plotted course; and the course account can
+    /// only take fuel out of the tanks, never put it back. The game's own course planner, controls and
+    /// panels are kept: its "seconds remaining" now means seconds at rated output.
+    /// </summary>
+    internal static class TorchDrive
+    {
+        private const double MetresPerAU = 149597870700.0;
+        private const double AccelToGame = 6.6845869117759804E-12;   // m/s2 to the game's AU/s2
+        private const string RouteKey = "aaTorchRoute";
+        private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+        private static readonly TorchConfig Cfg = TorchConfig.Default;
+
+        internal sealed class Rec
+        {
+            public bool Ours;
+            public float CheckedAt = -999f, FuelAt = -999f;
+            public double He, D2O;                 // kg aboard, as last counted
+            public double Rated, HeRate, Ve;       // N, kg/s, m/s for the reactor as fitted and worn
+            public bool InFusion;
+            public double Thrust;                  // N the reactor's own routine set this tick
+            public readonly List<CondOwner> TankCos = new List<CondOwner>();
+            public readonly List<double> TankWas = new List<double>();
+            public WeakReference Route;
+            public double Ledger = double.NaN;
+            public int Split;                      // where helium tanks start in TankCos
+        }
+
+        private sealed class RouteInfo { public double HeRate; }
+
+        private static readonly Dictionary<Ship, Rec> Recs = new Dictionary<Ship, Rec>();
+        private static readonly ConditionalWeakTable<NavData, RouteInfo> Planned = new ConditionalWeakTable<NavData, RouteInfo>();
+        private static readonly HashSet<string> Owned = new HashSet<string>();
+        private static float _ownedAt = -999f;
+        private static MethodInfo _shipUs;
+        private static AccessTools.FieldRef<FusionIC, double> _reactantD, _reactantHe3;
+        private static AccessTools.FieldRef<FusionIC, int> _lasers, _feeders, _pumps;
+        private static bool _on;
+
+        internal static void Install(Harmony h)
+        {
+            try
+            {
+                if (!Plugin.NewTorch.Value) return;
+                _reactantD = AccessTools.FieldRefAccess<FusionIC, double>("fReactantD");
+                _reactantHe3 = AccessTools.FieldRefAccess<FusionIC, double>("fReactantHe3");
+                _lasers = AccessTools.FieldRefAccess<FusionIC, int>("nLasers");
+                _feeders = AccessTools.FieldRefAccess<FusionIC, int>("nPellets");
+                _pumps = AccessTools.FieldRefAccess<FusionIC, int>("nCryos");
+                Type path = AccessTools.TypeByName("Ostranauts.Ships.Commands.FlyToPath");
+                Type baseCommand = AccessTools.TypeByName("Ostranauts.Ships.Commands.BaseCommand");
+                _shipUs = baseCommand == null ? null : AccessTools.PropertyGetter(baseCommand, "ShipUs");
+
+                // All or nothing: a ship flying half on each drive's fuel account is worse than either.
+                MethodInfo mass = AccessTools.PropertyGetter(typeof(Ship), "Mass");
+                MethodInfo maxThrust = AccessTools.Method(typeof(Ship), "GetMaxTorchThrust");
+                MethodInfo setThrust = AccessTools.Method(typeof(Ship), "SetThrust");
+                MethodInfo remaining = AccessTools.Method(typeof(Ship), "DeltaVRemainingFusion");
+                MethodInfo fusion = AccessTools.Method(typeof(FusionIC), "Fusion");
+                MethodInfo setReactants = AccessTools.Method(typeof(FusionIC), "SetReactants");
+                MethodInfo plan = path == null ? null : AccessTools.Method(path, "PlanTrip4");
+                if (mass == null || maxThrust == null || setThrust == null || remaining == null || fusion == null || setReactants == null || plan == null || _shipUs == null)
+                {
+                    Plugin.Log.LogError("New fusion drive not fitted: the game has changed under it. Ships fly on the game's own drive.");
+                    return;
+                }
+                h.Patch(mass, null, Post("MassPost"));
+                h.Patch(maxThrust, Pre("MaxThrustPre"));
+                h.Patch(setThrust, Pre("SetThrustPre"));
+                h.Patch(remaining, null, Post("RemainingPost"));
+                h.Patch(fusion, Pre("FusionPre"), Post("FusionPost"));
+                h.Patch(setReactants, Pre("SetReactantsPre"));
+                h.Patch(plan, null, Post("PlanPost"));
+                _on = true;
+                Plugin.Log.LogInfo("New fusion drive fitted to the player's ships.");
+            }
+            catch (Exception e)
+            {
+                _on = false;
+                Plugin.Log.LogError("New fusion drive could not be fitted cleanly: " + e);
+            }
+        }
+
+        private static HarmonyMethod Pre(string name) { return new HarmonyMethod(typeof(TorchDrive).GetMethod(name, BindingFlags.Static | BindingFlags.NonPublic)); }
+        private static HarmonyMethod Post(string name) { return Pre(name); }
+
+        // ---------------------------------------------------------------- which ships, and what they carry
+
+        private static bool IsOurs(Ship ship)
+        {
+            try
+            {
+                if (ship.bDestroyed || ship.LoadState < Ship.Loaded.Edit || ship.Reactor == null) return false;
+                if (CrewSim.system == null || CrewSim.coPlayer == null) return false;
+                float now = Time.realtimeSinceStartup;
+                if (now - _ownedAt > 2f)
+                {
+                    _ownedAt = now;
+                    Owned.Clear();
+                    foreach (string reg in CrewSim.system.GetShipsForOwner(CrewSim.coPlayer.strID)) Owned.Add(reg);
+                }
+                return ship.strRegID != null && Owned.Contains(ship.strRegID);
+            }
+            catch (Exception) { return false; }
+        }
+
+        /// <summary>The record for one of the player's reactor ships, or null for any other ship. Cheap: called whenever the game asks a ship's mass.</summary>
+        private static Rec For(Ship ship)
+        {
+            if (!_on || ship == null) return null;
+            try { return Find(ship); }
+            catch (Exception) { return null; }      // asked from off the main thread, or mid-load: treat as not ours this once
+        }
+
+        private static Rec Find(Ship ship)
+        {
+            Rec rec;
+            float now = Time.realtimeSinceStartup;
+            if (!Recs.TryGetValue(ship, out rec))
+            {
+                if (Recs.Count > 300) Recs.Clear();
+                rec = new Rec();
+                Recs[ship] = rec;
+            }
+            if (now - rec.CheckedAt > 2f)
+            {
+                rec.CheckedAt = now;
+                bool ours = IsOurs(ship);
+                if (ours && !rec.Ours) { rec.FuelAt = -999f; Fit(ship, rec); }
+                rec.Ours = ours;
+            }
+            if (!rec.Ours) return null;
+            if (now - rec.FuelAt > 1f) Count(ship, rec);
+            return rec;
+        }
+
+        private static FusionIC Core(Ship ship)
+        {
+            CondOwner reactor = ship.Reactor;
+            return reactor == null ? null : reactor.GetComponent<FusionIC>();
+        }
+
+        /// <summary>Counts the fuel aboard and remembers each tank, in the game's own order.</summary>
+        private static void Count(Ship ship, Rec rec)
+        {
+            rec.FuelAt = Time.realtimeSinceStartup;
+            try
+            {
+                FusionIC fic = Core(ship);
+                if (fic == null || CrewSim.objInstance == null) return;
+                double he = 0.0, d = 0.0;
+                List<CondOwner> a = CrewSim.objInstance.coDicts.GetTriggeredCOListByType(fic.CTReactantA, "ItmCanisterLH02");
+                List<CondOwner> b = CrewSim.objInstance.coDicts.GetTriggeredCOListByType(fic.CTReactantB, "ItmCanisterLHe02");
+                if (a != null) foreach (CondOwner co in a) if (co != null && co.ship == ship) d += co.GetCondAmount("StatLiqD2O");
+                if (b != null) foreach (CondOwner co in b) if (co != null && co.ship == ship) he += co.GetCondAmount("StatSolidHe3");
+                rec.He = he; rec.D2O = d;
+            }
+            catch (Exception e) { Report.Once("Torch fuel count failed", e); }
+        }
+
+        /// <summary>Reads the reactor as fitted: working lasers, feeders and pumps, scaled by their wear as the game has it.</summary>
+        private static void Fit(Ship ship, Rec rec)
+        {
+            try
+            {
+                FusionIC fic = Core(ship);
+                CondOwner reactor = ship.Reactor;
+                if (fic == null || reactor == null) return;
+                int lasers = _lasers(fic), feeders = _feeders(fic);
+                if (lasers <= 0 || feeders <= 0) return;      // not counted yet this tick, or shut down: keep the last reading
+                TorchHardware hw = TorchHardware.From(lasers, 99, feeders, 99, _pumps(fic), true, Cfg);
+                double theory = reactor.GetCondAmount("StatICPellMaxTheory"), real = reactor.GetCondAmount("StatICPellMax");
+                double health = theory > 0.0 ? Math.Max(0.0, Math.Min(1.0, real / theory)) : 1.0;
+                rec.Rated = TorchModel.RatedThrust(hw, Cfg) * health;
+                rec.HeRate = TorchLedger.He3Rate(hw, Cfg) * health;
+                rec.Ve = TorchLedger.ExhaustVelocity(hw, Cfg);
+            }
+            catch (Exception e) { Report.Once("Torch fitting read failed", e); }
+        }
+
+        /// <summary>Takes fuel out of the tanks, first tank first. Returns what could not be found.</summary>
+        private static double Draw(Ship ship, bool helium, double amount)
+        {
+            if (!(amount > 0.0)) return 0.0;
+            FusionIC fic = Core(ship);
+            if (fic == null || CrewSim.objInstance == null) return amount;
+            string cond = helium ? "StatSolidHe3" : "StatLiqD2O";
+            List<CondOwner> tanks = helium
+                ? CrewSim.objInstance.coDicts.GetTriggeredCOListByType(fic.CTReactantB, "ItmCanisterLHe02")
+                : CrewSim.objInstance.coDicts.GetTriggeredCOListByType(fic.CTReactantA, "ItmCanisterLH02");
+            if (tanks == null) return amount;
+            foreach (CondOwner co in tanks)
+            {
+                if (co == null || co.ship != ship) continue;
+                double has = co.GetCondAmount(cond);
+                if (has <= 0.0) continue;
+                if (has >= amount) { co.AddCondAmount(cond, -amount); return 0.0; }
+                co.ZeroCondAmount(cond);
+                amount -= has;
+            }
+            return amount;
+        }
+
+        private static void Publish(Ship ship, Rec rec)
+        {
+            Count(ship, rec);
+            FusionIC fic = Core(ship);
+            if (fic != null) { _reactantD(fic) = rec.D2O; _reactantHe3(fic) = rec.He; }
+            ship.fShallowFusionRemain = TorchLedger.RatedSeconds(rec.He, rec.D2O, rec.HeRate, Cfg);
+        }
+
+        // ---------------------------------------------------------------- courses: ours, or one the game plotted before
+
+        private static string Signature(NavData route, double heRate)
+        {
+            List<NavDataPoint> p = route.GetNavDataPoints();
+            if (p == null || p.Count < 2) return null;
+            return p.Count.ToString(Inv) + "_" + p[0].ArrivalTime.ToString("R", Inv) + "_" + p[p.Count - 1].ArrivalTime.ToString("R", Inv) + "_" + heRate.ToString("R", Inv);
+        }
+
+        /// <summary>True when this course was billed by the new drive, in this session or before a reload. Gives the helium rate its account was written in.</summary>
+        private static bool OurRoute(Ship ship, NavData route, out double heRate)
+        {
+            heRate = 0.0;
+            if (route == null) return false;
+            RouteInfo info;
+            if (Planned.TryGetValue(route, out info)) { heRate = info.HeRate; return true; }
+            try
+            {
+                string kept = ship.GetReactorGPMValue(RouteKey);
+                List<NavDataPoint> p = route.GetNavDataPoints();
+                if (string.IsNullOrEmpty(kept) || p == null || p.Count < 2) return false;
+                string[] part = kept.Split('_');
+                if (part.Length != 4) return false;
+                int count = int.Parse(part[0], Inv);
+                double first = double.Parse(part[1], Inv), last = double.Parse(part[2], Inv), rate = double.Parse(part[3], Inv);
+                if (count != p.Count || Math.Abs(first - p[0].ArrivalTime) > 1.0 || Math.Abs(last - p[p.Count - 1].ArrivalTime) > 1.0 || !(rate > 0.0)) return false;
+                info = new RouteInfo { HeRate = rate };
+                Planned.Add(route, info);
+                heRate = rate;
+                return true;
+            }
+            catch (Exception) { return false; }
+        }
+
+        // ---------------------------------------------------------------- hooks
+
+        private static void MassPost(Ship __instance, ref double __result)
+        {
+            Rec rec = For(__instance);
+            if (rec != null) __result += rec.He + rec.D2O;
+        }
+
+        /// <summary>The acceleration a throttle setting gives, in the game's units: a share of rated thrust over the ship's real mass.</summary>
+        private static bool MaxThrustPre(Ship __instance, float fAmount, ref float __result)
+        {
+            Rec rec = For(__instance);
+            if (rec == null) return true;
+            try
+            {
+                double mass = __instance.Mass;
+                double share = fAmount < 0f ? 0.0 : (fAmount > 1f ? 1.0 : fAmount);
+                __result = mass > 0.0 ? (float)(share * rec.Rated / mass * AccelToGame) : 0f;
+                return false;
+            }
+            catch (Exception) { return true; }
+        }
+
+        private static void SetThrustPre(Ship __instance, ref double fAmount)
+        {
+            Rec rec = For(__instance);
+            if (rec == null || !rec.InFusion) return;
+            if (fAmount > rec.Rated) fAmount = rec.Rated;      // no overdrive in this slice
+            if (fAmount < 0.0 || double.IsNaN(fAmount)) fAmount = 0.0;
+            rec.Thrust = fAmount;
+        }
+
+        private static void RemainingPost(Ship __instance, ref double __result)
+        {
+            Rec rec = For(__instance);
+            if (rec == null) return;
+            try { __result = TorchLedger.DeltaVAvailable(__instance.Mass, rec.He, rec.D2O, rec.Ve, Cfg) / MetresPerAU; }
+            catch (Exception) { }
+        }
+
+        private static void FusionPre(FusionIC __instance)
+        {
+            try
+            {
+                CondOwner co = __instance.COSelf;
+                Ship ship = co == null ? null : co.ship;
+                Rec rec = For(ship);
+                if (rec == null) return;
+                Fit(ship, rec);
+                rec.Thrust = 0.0;
+                rec.TankCos.Clear();
+                rec.TankWas.Clear();
+                if (CrewSim.objInstance == null) return;
+                List<CondOwner> a = CrewSim.objInstance.coDicts.GetTriggeredCOListByType(__instance.CTReactantA, "ItmCanisterLH02");
+                List<CondOwner> b = CrewSim.objInstance.coDicts.GetTriggeredCOListByType(__instance.CTReactantB, "ItmCanisterLHe02");
+                if (a != null) foreach (CondOwner tank in a) if (tank != null && tank.ship == ship) { rec.TankCos.Add(tank); rec.TankWas.Add(tank.GetCondAmount("StatLiqD2O")); }
+                int split = rec.TankCos.Count;
+                if (b != null) foreach (CondOwner tank in b) if (tank != null && tank.ship == ship) { rec.TankCos.Add(tank); rec.TankWas.Add(tank.GetCondAmount("StatSolidHe3")); }
+                rec.Split = split;
+                rec.InFusion = true;
+            }
+            catch (Exception e) { Report.Once("Torch burn start failed", e); }
+        }
+
+        /// <summary>
+        /// The game's routine has just charged its own pellet fuel. Put that back and charge what the
+        /// thrust it set really costs. On one of our plotted courses the course account does the charging,
+        /// so here nothing is charged at all.
+        /// </summary>
+        private static void FusionPost(FusionIC __instance, double fDeltaTime)
+        {
+            try
+            {
+                CondOwner co = __instance.COSelf;
+                Ship ship = co == null ? null : co.ship;
+                Rec rec = ship == null ? null : For(ship);
+                if (rec == null || !rec.InFusion) return;
+                rec.InFusion = false;
+                int split = rec.Split;
+                NavData route = ship.objSS != null && ship.objSS.HasNavData() ? ship.objSS.NavData : null;
+                double rate;
+                bool onOurs = OurRoute(ship, route, out rate);
+                if (route != null && !onOurs) return;       // a course the game plotted before the new drive: leave it wholly to the game
+
+                for (int i = 0; i < rec.TankCos.Count; i++)
+                {
+                    CondOwner tank = rec.TankCos[i];
+                    if (tank == null) continue;
+                    string cond = i < split ? "StatLiqD2O" : "StatSolidHe3";
+                    double now = tank.GetCondAmount(cond);
+                    if (now != rec.TankWas[i]) tank.AddCondAmount(cond, rec.TankWas[i] - now);
+                }
+                if (route == null && rec.Thrust > 0.0)
+                {
+                    double seconds = Math.Max(fDeltaTime, 1E-05);
+                    double he = TorchLedger.MassForThrust(rec.Thrust, seconds, rec.Ve) / Cfg.MassPerHe3;
+                    double shortHe = Draw(ship, true, he);
+                    double shortD = Draw(ship, false, he * Cfg.D2OPerHe3);
+                    if (shortHe > 0.0 || shortD > 0.0) ship.SetThrust(0.0);
+                }
+                Publish(ship, rec);
+            }
+            catch (Exception e) { Report.Once("Torch burn accounting failed", e); }
+        }
+
+        /// <summary>
+        /// The course account. The game overwrites the tanks to match its number, which can add fuel.
+        /// Here the number only ever takes out the difference since it was last read.
+        /// </summary>
+        private static bool SetReactantsPre(FusionIC __instance, double fShallowFusionRemain)
+        {
+            try
+            {
+                CondOwner co = __instance.COSelf;
+                Ship ship = co == null ? null : co.ship;
+                Rec rec = ship == null ? null : For(ship);
+                if (rec == null) return true;
+                NavData route = ship.objSS != null && ship.objSS.HasNavData() ? ship.objSS.NavData : null;
+                double rate;
+                if (!OurRoute(ship, route, out rate)) return true;
+                if (double.IsNaN(fShallowFusionRemain)) return false;
+
+                if (rec.Route == null || !ReferenceEquals(rec.Route.Target, route))
+                {
+                    rec.Route = new WeakReference(route);
+                    rec.Ledger = fShallowFusionRemain;       // first reading of this course, or first after a reload: nothing owed yet
+                    string sig = Signature(route, rate);
+                    if (sig != null && ship.GetReactorGPMValue(RouteKey) != sig) ship.SetReactorGPMValue(RouteKey, sig);
+                    return false;
+                }
+                if (fShallowFusionRemain < rec.Ledger)
+                {
+                    double he = (rec.Ledger - fShallowFusionRemain) * rate;
+                    rec.Ledger = fShallowFusionRemain;
+                    Draw(ship, true, he);
+                    Draw(ship, false, he * Cfg.D2OPerHe3);
+                    Publish(ship, rec);
+                }
+                return false;
+            }
+            catch (Exception e)
+            {
+                Report.Once("Torch course accounting failed", e);
+                return false;       // never fall back to the game's overwrite on one of our courses
+            }
+        }
+
+        /// <summary>
+        /// Re-bills a course the game has just plotted. Its legs are flown at held acceleration, so each
+        /// costs the rocket equation's share of whatever the ship weighs by then.
+        /// </summary>
+        private static void PlanPost(object __instance, NavData __result)
+        {
+            if (!_on || __result == null) return;
+            try
+            {
+                Ship ship = _shipUs.Invoke(__instance, null) as Ship;
+                Rec rec = ship == null ? null : For(ship);
+                if (rec == null || !(rec.Ve > 0.0) || !(rec.HeRate > 0.0)) return;
+                List<NavDataPoint> p = __result.GetNavDataPoints();
+                if (p == null || p.Count < 2) return;
+                Count(ship, rec);
+                double mass = ship.Mass;
+                double level = TorchLedger.RatedSeconds(rec.He, rec.D2O, rec.HeRate, Cfg);
+                p[0].TorchFuelLevel = level;
+                for (int i = 1; i < p.Count; i++)
+                {
+                    ShipSitu at = p[i].ObjSS, from = p[i - 1].ObjSS;
+                    if (at != null && from != null && (at.vAccIn.x != 0f || at.vAccIn.y != 0f))
+                    {
+                        double dx = at.vVelX - from.vVelX, dy = at.vVelY - from.vVelY;
+                        double deltaV = Math.Sqrt(dx * dx + dy * dy) * MetresPerAU;
+                        double lost = mass > 0.0 ? TorchLedger.MassForDeltaV(mass, deltaV, rec.Ve) : 0.0;
+                        mass -= lost;
+                        level -= lost / Cfg.MassPerHe3 / rec.HeRate;
+                    }
+                    p[i].TorchFuelLevel = level;
+                }
+                RouteInfo info;
+                if (Planned.TryGetValue(__result, out info)) info.HeRate = rec.HeRate;
+                else Planned.Add(__result, new RouteInfo { HeRate = rec.HeRate });
+            }
+            catch (Exception e) { Report.Once("Torch course billing failed", e); }
+        }
+    }
+}
