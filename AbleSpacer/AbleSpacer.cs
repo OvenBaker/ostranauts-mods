@@ -27,7 +27,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.9.9";
+        public const string Version = "0.9.10";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
@@ -35,7 +35,7 @@ namespace AbleSpacer
         internal static ConfigEntry<float> SlackChance, WatchHours, LeakRate, ExerciseHours, UpkeepRate, LabourHours, StudyHours;
         internal static ConfigEntry<int> RestBlock;
         internal static ConfigEntry<bool> GLoad;
-        internal static ConfigEntry<float> GLoadStrength;
+        internal static ConfigEntry<float> GLoadStrength, GLoadFood;
         private static readonly HashSet<string> Reported = new HashSet<string>();
         private float next;
 
@@ -52,6 +52,9 @@ namespace AbleSpacer
             GLoadStrength = Config.Bind("Duties", "WeightStrength", 0.1f, new ConfigDescription(
                 "Strength training gained per hour for each g above 1. An hour on the strength trainer is worth about 1.",
                 new AcceptableValueRange<float>(0f, 1f)));
+            GLoadFood = Config.Bind("Duties", "WeightAppetite", 0.5f, new ConfigDescription(
+                "Extra hunger for each g above 1 while someone is awake, as a share of normal: 0.5 means half again per extra g. Carrying your own weight costs energy.",
+                new AcceptableValueRange<float>(0f, 2f)));
             ExerciseHours = Config.Bind("Duties", "ExerciseHours", 1f, new ConfigDescription(
                 "The most exercise anyone takes in a day, in hours, and the length of one session. One hour holds micro-g atrophy level. Doubled, in two sessions, for someone whose atrophy already shows.",
                 new AcceptableValueRange<float>(0f, 4f)));
@@ -764,10 +767,18 @@ namespace AbleSpacer
         internal static double Over(double g) { return Math.Max(0.0, g - 1.0); }
 
         /// <summary>Hours under load, paid: wasting off, strength on.</summary>
-        internal static void Pay(CondOwner co, double g, double hours)
+        internal static void Pay(CondOwner co, double g, double hours) { Pay(co, g, hours, Asleep(co) ? 0.0 : hours); }
+
+        private static bool Asleep(CondOwner co) { return co != null && (co.HasCond("Sleeping") || co.HasCond("SleepingComfortable") || co.HasCond("SleepingMedical")); }
+
+        /// <summary>"awake" is how many of the hours they were up: only those make them hungrier.</summary>
+        internal static void Pay(CondOwner co, double g, double hours, double awake)
         {
             double over = Over(g) * hours;
             if (co == null || over <= 0.0) return;
+            // The game adds one point of hunger an hour, times the person's own rate.
+            double hungry = Plugin.GLoadFood.Value * Over(g) * Math.Max(0.0, awake) * Math.Max(0.0, co.GetCondAmount("StatFoodRate"));
+            if (hungry > 0.0) co.AddCondAmount("StatFood", hungry);
             bool wasted = !co.HasCond("DcAtrophy01");
             double atrophy = co.GetCondAmount("StatAtrophy");
             if (atrophy > 0.0) co.AddCondAmount("StatAtrophy", -Math.Min(atrophy, RecoverPerG * over));
@@ -1503,7 +1514,7 @@ namespace AbleSpacer
                 // The game has just added its flat hourly wasting. Take back the share that weight underfoot spares them.
                 double spared = Math.Min(co.GetCondAmount("StatAtrophy"), plan.WastingRate * (1.0 - Weight.Wasting(plan.G)) * plan.Span);
                 if (spared > 0.0) co.AddCondAmount("StatAtrophy", -spared);
-                Weight.Pay(co, plan.G, plan.Span);
+                Weight.Pay(co, plan.G, plan.Span, Math.Max(0, plan.Span - plan.NapHours));
             }
             if (plan.ExerciseLastDay >= 0) Exercised.Set(co, plan.ExerciseLastDay / (double)per);
             if (plan.ExerciseBlocks > 0 && plan.Gear != null)
