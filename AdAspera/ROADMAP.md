@@ -67,6 +67,18 @@ Checked: the scrubber only draws from the room at its intake; other rooms rely o
 
 Holders: whether a cartridge sits passively or in a holder with a small fan is not worth a game distinction (Gareth, 2026-12-14). The choice offered to the player is between two kinds of cartridge instead: a single-use lithium hydroxide one, which soaks up CO2 until spent and is thrown away, needing no scrubber and no power; and the reusable sorbent one, which needs the scrubber to bake it clean. Unchecked: prices, capacities and where each is sold.
 
+### 11d. Reactor engineering screen (in progress)
+A second screen on the reactor panel, reached by the tab on its right. First proof in 0.14.0: the screen opens from a copy of the reactor panel and shows the fuel aboard and the true burn rates. Agreed with Gareth on 2026-12-14:
+
+- Centrepiece: a multi-function display of the reactor as fitted, drawn by code as line work in the style of a vacuum-tube display. It shows the cycle running: a pellet from each working feeder, a beam from each working laser, a flash in the chamber, a pulse out of the nozzle. It is strobed (one cycle shown in every few, with a legend saying so) because the real cycle is several a second; the apparent speed still follows the reactor and is capped at about two a second. Dead parts draw hollow, too few lasers gives weak flashes, short cooling shows in the chamber. It takes the place of rows of lamps for what is fitted.
+- The panel plate, bezel and anything that is not the tube display is artwork, made through Codex.
+- Readouts in the game's own widgets: output, thrust, heat load against cryo capacity, exhaust speed, liner, fuel burn, and one lamp for whatever is holding the drive back.
+- Limits the pilot sets: maximum output, heat limit, maximum laser power. No second safety switch.
+- Not on it: acceleration and reactant remaining (nav console), anything about the course, pellet deviation tolerance (parked).
+- Needs model work first: liner wear, laser assist, and how the game counts capacitors and regulators. No dial goes on that does nothing.
+- With it: the stock panel's fuel-rate displays corrected, and the fusion manual text for the wider laser and feeder options.
+
+
 ## Third tier: making it visible in the game's own style
 
 ### 12. A thermal panel instead of the F8 window
