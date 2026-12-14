@@ -33,7 +33,7 @@ namespace AdAspera.Torch
         public double LasersPerCapacitor = 2.0;
         public double FeedersPerRegulator = 2.0;
         public double IdleHe3PerSecond = 0.0;            // power-only drain; zero until the stock cost is measured
-        public double PulseRate = 5.0;                   // pellets a feeder fires per second at rated output; below rated it skips whole pulses
+        public double PulseRate = 2.0;                   // pellets a feeder fires per second at rated output, as the game has it; below rated it skips whole pulses
 
         public static readonly TorchConfig Default = new TorchConfig();
 

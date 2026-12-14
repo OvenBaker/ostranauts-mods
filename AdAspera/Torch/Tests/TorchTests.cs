@@ -299,10 +299,11 @@ internal static class TorchTests
             Near("stream power at rated, TW", TorchLedger.StreamPower(e22, 1.0, e_cfg) / 1e12, 0.5 * 2800000.0 * 12000000.0 / 1e12, 1e-12);
             Near("  which is half thrust times stream speed", TorchLedger.StreamPower(e22, 0.6, e_cfg), 0.5 * TorchModel.RatedThrust(e22, e_cfg) * 0.6 * 12000000.0, 1e-12);
             Near("a pellet carries the same energy at 30% as at rated", TorchLedger.PelletEnergy(e22, 0.3, e_cfg), TorchLedger.PelletEnergy(e22, 1.0, e_cfg), 1e-12);
+            Near("  4.2 TJ on the 2/2", TorchLedger.PelletEnergy(e22, 1.0, e_cfg) / 1e12, 4.2, 1e-12);
             True("  and less in overdrive", TorchLedger.PelletEnergy(e22, 1.4, e_cfg) < TorchLedger.PelletEnergy(e22, 1.0, e_cfg) * 0.8);
             Near("  by the same factor the liner rule uses", TorchLedger.PelletEnergy(e22, 1.4, e_cfg) / TorchLedger.PelletEnergy(e22, 1.0, e_cfg), Math.Pow(1.4 / TorchModel.Feed(1.4, e_cfg), 2), 1e-12);
             True("more lasers per feeder: a harder burn per pellet", TorchLedger.PelletEnergy(e42, 1.0, e_cfg) > TorchLedger.PelletEnergy(e22, 1.0, e_cfg) * 1.3);
-            Near("ten pellets a second from two feeders at rated", TorchLedger.Pulses(e22, 1.0, e_cfg), 10.0, 1e-12);
+            Near("four pellets a second from two feeders at rated, the game's own figure", TorchLedger.Pulses(e22, 1.0, e_cfg), 4.0, 1e-12);
             Console.WriteLine("       2/2 at rated: " + (TorchLedger.StreamPower(e22, 1.0, e_cfg) / 1e12).ToString("0.0") + " TW in the stream, " + (TorchLedger.PelletEnergy(e22, 1.0, e_cfg) / 1e12).ToString("0.00") + " TJ a pellet; coil " + TorchLedger.CoilHeat(e22, 1.0, e_cfg).ToString("0.00") + ", X-ray " + TorchLedger.XRayHeat(e22, 1.0, e_cfg).ToString("0.00") + " against cooling " + TorchLedger.Cooling(e22, 1.0, e_cfg).ToString("0.00"));
             Console.WriteLine("       2/2 at 140%: coil " + TorchLedger.CoilHeat(e22, 1.4, e_cfg).ToString("0.00") + ", X-ray " + TorchLedger.XRayHeat(e22, 1.4, e_cfg).ToString("0.00") + " against cooling " + TorchLedger.Cooling(e22, 1.4, e_cfg).ToString("0.00") + "; 4/2 at rated: coil " + TorchLedger.CoilHeat(e42, 1.0, e_cfg).ToString("0.00") + ", X-ray " + TorchLedger.XRayHeat(e42, 1.0, e_cfg).ToString("0.00") + " against " + TorchLedger.Cooling(e42, 1.0, e_cfg).ToString("0.00"));
         }
