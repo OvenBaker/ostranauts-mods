@@ -50,7 +50,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.11.12";
+        public const string Version = "0.11.13";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -158,7 +158,7 @@ namespace AdAspera
                 "Price of water per kg. Mods that sell water by the game's water price follow this.");
             WreckHelium = Flag("Economy", "WreckHelium", true,
                 "Helium-3 boils off aboard a wreck. Most tanks found on one are nearly empty; a few stayed sealed and hold half or more. Off = the game's rule: any amount from none to full.");
-            SealedOdds = Num("Economy", "SealedOdds", 0.1f, 0f, 1f,
+            SealedOdds = Num("Economy", "SealedOdds", 0.33f, 0f, 1f,
                 "Chance that a helium-3 tank on a wreck stayed sealed.");
             VentedMost = Num("Economy", "VentedMost", 0.2f, 0f, 1f,
                 "The most a tank that did not stay sealed still holds, as a share of what it held. Each holds a random amount from none up to this.");
