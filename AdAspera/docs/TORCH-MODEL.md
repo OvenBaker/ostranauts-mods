@@ -192,14 +192,22 @@ For the player's own ships with a reactor. Other ships keep the stock drive, by 
 | Aimed braking (0.13.12) | Arriving fast, the braking burn is held a little to one side so the ship stops at the target; it coasts first if there is room. Flown only when it arrives sooner than brake-then-hop. | Fixture; Play: "new plot looks good" |
 | Loading mid-burn (0.13.11) | The reactant figure is no longer zero for the first moments after a load, which made the autopilot drop its course. | Code; not yet re-tested in play |
 
+### Added in 0.15.0 (built, not yet run in the game)
+
+| Part | What it does | Checked |
+|---|---|---|
+| Engineer's limits | Maximum output, heat limit and primary or assisted firing, kept on the reactor. By hand the drive is held to the heat limit (100% unless raised, so it no longer overheats unless the engineer allows it); a plot is held to the lesser of that and what the cooling sustains. With no pump running at all, hand flight is not held. | Fixture for the ceiling; Code |
+| Laser assist as a choice | Primary only caps E at 1. Assisted is the default, as before. | Fixture |
+| Liner wear | So much per kilogram of helium-3 burned for thrust, times the plan's multiplier, added to the game's own wall figure (`StatICABLWall`, a percentage: lamp at 25, damage past 50). Setting `LinerWear`. | Code |
+| Stock panel's fuel rates | The reactor panel's two rate displays now show what the tanks are really losing. | Code |
+| Engineering screen | Built as described in section 7: LIVE and SIM, the tube, the stacked heat meter, the three limits and APPLY. | Code |
+
 ### Not in the game yet
 
 | Part | State |
 |---|---|
-| Liner wear | In the model with fixtures. The game's plots assume a new liner and nothing wears it. **Assumed** harmless for now. |
-| Laser assist as a choice | The model has "primary only" (E capped at 1). The game always uses assisted. |
+| Liner in plots | A plot still assumes a new liner and does not stop for a worn one. |
 | Capacitors and regulators | The model limits lasers to two per capacitor and feeders to two per regulator. The game is told there are plenty. **Code**: the game itself already caps feeders at two per fuel regulator. Whether lasers can fall short of capacitors is unchecked. |
-| The stock panel's fuel rates | Still the game's numbers (heavy water 3.24 kg a day shown against about 16 really). |
 
 ### Not yet seen in play
 

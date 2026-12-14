@@ -385,6 +385,11 @@ namespace AdAspera.Torch
             return double.IsNaN(x) || x < 0.0 ? 0.0 : Math.Min(x, Cfg.MechanicalX);
         }
 
+        internal static FusionIC CoreOf(Ship ship) { try { return Core(ship); } catch (Exception) { return null; } }
+
+        /// <summary>Reads the reactor's fittings and settings again now: a limit has just been changed.</summary>
+        internal static void Refit(Ship ship, Rec rec) { Fit(ship, rec); }
+
         internal static bool OnCourse(Ship ship) { return ship != null && ship.objSS != null && ship.objSS.HasNavData() && ship.objSS.NavData != null; }
 
         /// <summary>
