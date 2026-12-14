@@ -15,7 +15,8 @@ namespace AdAspera.Torch
     ///
     /// What changes: fuel has weight; thrust comes from the reactor's fitted lasers and feeders; a burn
     /// costs what the rocket equation says, by hand or on a plotted course; and the course account can
-    /// only take fuel out of the tanks, never put it back. The game's own course planner, controls and
+    /// only take fuel out of the tanks, never put it back. With the torch safety off the throttle runs past
+    /// rated output to the mechanical limit, at a rising cost in fuel and heat. The game's own course planner, controls and
     /// panels are kept: its "seconds remaining" now means seconds at rated output.
     /// </summary>
     internal static class TorchDrive
@@ -32,6 +33,8 @@ namespace AdAspera.Torch
             public float CheckedAt = -999f, FuelAt = -999f;
             public double He, D2O;                 // kg aboard, as last counted
             public double Rated, HeRate, Ve;       // N, kg/s, m/s for the reactor as fitted and worn
+            public double MassRate;                // kg/s leaving the ship at rated output
+            public TorchHardware Hw;
             public bool InFusion;
             public double Thrust;                  // N the reactor's own routine set this tick
             public readonly List<CondOwner> TankCos = new List<CondOwner>();
@@ -42,6 +45,9 @@ namespace AdAspera.Torch
         }
 
         private sealed class RouteInfo { public double HeRate; }
+
+        /// <summary>The share of the throttle's travel that is rated output. Above it is overdrive, to the mechanical limit at full travel.</summary>
+        internal static float RatedTravel { get { return (float)(Cfg.RatedX / Cfg.MechanicalX); } }
 
         private static readonly Dictionary<Ship, Rec> Recs = new Dictionary<Ship, Rec>();
         private static readonly ConditionalWeakTable<NavData, RouteInfo> Planned = new ConditionalWeakTable<NavData, RouteInfo>();
@@ -86,6 +92,10 @@ namespace AdAspera.Torch
                 h.Patch(fusion, Pre("FusionPre"), Post("FusionPost"));
                 h.Patch(setReactants, Pre("SetReactantsPre"));
                 h.Patch(plan, null, Post("PlanPost"));
+                Type torchPanel = AccessTools.TypeByName("Ostranauts.ShipGUIs.NavStation.NavModTorchDrive");
+                MethodInfo safety = torchPanel == null ? null : AccessTools.Method(torchPanel, "GetLimiterSafetyMax");
+                if (safety != null) h.Patch(safety, null, Post("SafetyPost"));
+                else Plugin.Log.LogWarning("Torch safety could not be tied to rated output; it still holds 2 g.");
                 _on = true;
                 Plugin.Log.LogInfo("New fusion drive fitted to the player's ships.");
             }
@@ -189,6 +199,8 @@ namespace AdAspera.Torch
                 rec.Rated = TorchModel.RatedThrust(hw, Cfg) * health;
                 rec.HeRate = TorchLedger.He3Rate(hw, Cfg) * health;
                 rec.Ve = TorchLedger.ExhaustVelocity(hw, Cfg);
+                rec.MassRate = TorchModel.MassRate(hw, Cfg) * health;
+                rec.Hw = hw;
             }
             catch (Exception e) { Report.Once("Torch fitting read failed", e); }
         }
@@ -266,7 +278,10 @@ namespace AdAspera.Torch
             if (rec != null) __result += rec.He + rec.D2O;
         }
 
-        /// <summary>The acceleration a throttle setting gives, in the game's units: a share of rated thrust over the ship's real mass.</summary>
+        /// <summary>
+        /// The acceleration a throttle setting gives, in the game's units. Full travel is the mechanical
+        /// limit; rated output sits at RatedTravel, which is as far as the torch safety lets the throttle go.
+        /// </summary>
         private static bool MaxThrustPre(Ship __instance, float fAmount, ref float __result)
         {
             Rec rec = For(__instance);
@@ -275,7 +290,7 @@ namespace AdAspera.Torch
             {
                 double mass = __instance.Mass;
                 double share = fAmount < 0f ? 0.0 : (fAmount > 1f ? 1.0 : fAmount);
-                __result = mass > 0.0 ? (float)(share * rec.Rated / mass * AccelToGame) : 0f;
+                __result = mass > 0.0 ? (float)(share * Cfg.MechanicalX * rec.Rated / mass * AccelToGame) : 0f;
                 return false;
             }
             catch (Exception) { return true; }
@@ -285,7 +300,8 @@ namespace AdAspera.Torch
         {
             Rec rec = For(__instance);
             if (rec == null || !rec.InFusion) return;
-            if (fAmount > rec.Rated) fAmount = rec.Rated;      // no overdrive in this slice
+            double most = rec.Rated * Cfg.MechanicalX;
+            if (fAmount > most) fAmount = most;
             if (fAmount < 0.0 || double.IsNaN(fAmount)) fAmount = 0.0;
             rec.Thrust = fAmount;
         }
@@ -353,7 +369,8 @@ namespace AdAspera.Torch
                 // The cycle has to keep turning whenever the reactor is lit, burning or not, plotted or not.
                 double seconds = Math.Max(fDeltaTime, 1E-05);
                 double he = Plugin.TorchIdle.Value / 86400.0 * seconds;
-                if (route == null && rec.Thrust > 0.0) he += TorchLedger.MassForThrust(rec.Thrust, seconds, rec.Ve) / Cfg.MassPerHe3;
+                if (route == null && rec.Thrust > 0.0) he += TorchLedger.MassForOutput(rec.Thrust, seconds, rec.Rated, rec.MassRate, Cfg) / Cfg.MassPerHe3;
+                Warm(ship, rec, route, fDeltaTime);
                 if (he > 0.0)
                 {
                     double shortHe = Draw(ship, true, he);
@@ -363,6 +380,32 @@ namespace AdAspera.Torch
                 Publish(ship, rec);
             }
             catch (Exception e) { Report.Once("Torch burn accounting failed", e); }
+        }
+
+        /// <summary>
+        /// Above rated output the drive makes more heat than its share of thrust. That heat is put into the
+        /// game's own core temperature, scaled so the fitted cryo pumps just hold it at their limit: below
+        /// the limit they pull the core back to its mark each tick, above it the core climbs and the game's
+        /// own consequences follow (liner wear, alarm, the autopilot letting go).
+        /// </summary>
+        private static void Warm(Ship ship, Rec rec, NavData route, double fDeltaTime)
+        {
+            if (!(rec.Rated > 0.0)) return;
+            double thrust = rec.Thrust;
+            if (route != null && ship.objSS != null) thrust = ship.objSS.vAccIn.magnitude / AccelToGame * ship.Mass;   // on a course the plan sets the acceleration
+            double x = Math.Min(thrust / rec.Rated, Cfg.MechanicalX);
+            if (x <= Cfg.RatedX) return;
+            CondOwner reactor = ship.Reactor;
+            if (reactor == null) return;
+            double load = TorchLedger.HeatLoad(rec.Hw, x, Cfg);
+            double pumps = Math.Max(reactor.GetCondAmount("StatICCryoMult"), 0.6);       // what the game's pumps take out per second is 0.08 times this
+            reactor.AddCondAmount("StatICCoreTemp", 0.08 * pumps * load * Math.Min(Math.Max(fDeltaTime, 0.0), 1.0));
+        }
+
+        /// <summary>The torch safety also holds the throttle to rated output.</summary>
+        private static void SafetyPost(Ship shipUs, ref float __result)
+        {
+            if (For(shipUs) != null && __result > RatedTravel) __result = RatedTravel;
         }
 
         /// <summary>
@@ -418,7 +461,7 @@ namespace AdAspera.Torch
             {
                 Ship ship = _shipUs.Invoke(__instance, null) as Ship;
                 Rec rec = ship == null ? null : For(ship);
-                if (rec == null || !(rec.Ve > 0.0) || !(rec.HeRate > 0.0)) return;
+                if (rec == null || !(rec.Rated > 0.0) || !(rec.MassRate > 0.0) || !(rec.HeRate > 0.0)) return;
                 List<NavDataPoint> p = __result.GetNavDataPoints();
                 if (p == null || p.Count < 2) return;
                 Count(ship, rec);
@@ -432,7 +475,8 @@ namespace AdAspera.Torch
                     {
                         double dx = at.vVelX - from.vVelX, dy = at.vVelY - from.vVelY;
                         double deltaV = Math.Sqrt(dx * dx + dy * dy) * MetresPerAU;
-                        double lost = mass > 0.0 ? TorchLedger.MassForDeltaV(mass, deltaV, rec.Ve) : 0.0;
+                        double span = p[i].ArrivalTime - p[i - 1].ArrivalTime;
+                        double lost = mass > 0.0 && span > 0.0 ? TorchLedger.MassForHeldBurn(mass, deltaV / span, span, rec.Rated, rec.MassRate, Cfg) : 0.0;
                         mass -= lost;
                         level -= lost / Cfg.MassPerHe3 / rec.HeRate;
                     }

@@ -166,6 +166,21 @@ internal static class TorchTests
             double usable = Math.Min(js.He3, js.D2O / Cfg.D2OPerHe3) * Cfg.MassPerHe3;
             Near("speed change aboard matches the rocket equation", dv, ve * Math.Log(js.WetMass / (js.WetMass - usable)), 1e-12);
             Near("spending it all uses exactly the usable fuel", TorchLedger.MassForDeltaV(js.WetMass, dv, ve), usable, 1e-9);
+            // Above rated output: a held 2.6 g on a 62.4 t ship starts near 122% and eases as fuel burns off.
+            TorchHardware h223 = Hw(2, 2, 3);
+            TorchState trim = Ship(39790, 5216, 17387);
+            double ratedN = TorchModel.RatedThrust(h223, Cfg), mrate = TorchModel.MassRate(h223, Cfg);
+            True("that burn starts above rated output", 2.6 * Cfg.G0 * trim.WetMass / ratedN > 1.2);
+            TorchResult hot = TorchModel.Advance(trim, h223, Limits(false, true, 1.4), Burn(2.6, 3600.0), Cfg);
+            Near("overdriven burn: ledger matches the model, helium", TorchLedger.MassForHeldBurn(trim.WetMass, 2.6 * Cfg.G0, 3600.0, ratedN, mrate, Cfg) / Cfg.MassPerHe3, hot.He3Used, 1e-5);
+            Near("inside rated output the stepped sum is the rocket equation", TorchLedger.MassForHeldBurn(js.WetMass, Cfg.G0, 3600.0, ratedN, mrate, Cfg), lost, 1e-12);
+            Near("fixed thrust at 120% draws 125% of rated fuel", TorchLedger.MassForOutput(1.2 * ratedN, 10.0, ratedN, mrate, Cfg), 1.25 * mrate * 10.0, 1e-12);
+            Near("fixed thrust at 140% draws 160%", TorchLedger.MassForOutput(1.4 * ratedN, 10.0, ratedN, mrate, Cfg), 1.6 * mrate * 10.0, 1e-12);
+            True("two pumps carry the heat at 120%", TorchLedger.HeatLoad(h22, 1.2, Cfg) < 1.0);
+            True("two pumps cannot at 130%", TorchLedger.HeatLoad(h22, 1.3, Cfg) > 1.0);
+            Near("heat load is exactly 1 at the cooling ceiling", TorchLedger.HeatLoad(h22, TorchModel.CoolingCeiling(h22, 1.4, Cfg), Cfg), 1.0, 1e-6);
+            True("three pumps carry 140%", TorchLedger.HeatLoad(h223, 1.4, Cfg) <= 1.0 + 1e-9);
+            Console.WriteLine("       heat load, two pumps: 100% " + TorchLedger.HeatLoad(h22, 1.0, Cfg).ToString("0.00") + ", 120% " + TorchLedger.HeatLoad(h22, 1.2, Cfg).ToString("0.00") + ", 140% " + TorchLedger.HeatLoad(h22, 1.4, Cfg).ToString("0.00"));
             Console.WriteLine("       his ship as loaded: " + (js.WetMass / 1000).ToString("0.0") + " t wet, " + (TorchModel.RatedThrust(h22, Cfg) / js.WetMass / Cfg.G0).ToString("0.00") + " g at rated output, "
                 + (dv / 1000).ToString("0") + " km/s aboard, " + (TorchLedger.RatedSeconds(js.He3, js.D2O, rate, Cfg) / 3600).ToString("0.0") + " h at rated output");
         }
