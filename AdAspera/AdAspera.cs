@@ -50,7 +50,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.13.19";
+        public const string Version = "0.13.20";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -4161,7 +4161,13 @@ namespace AdAspera
                 Interaction doing = co.GetInteractionCurrent();
                 string name = doing != null ? doing.strName : null;
                 float harder = Plugin.ExerciseBreathing.Value;
-                if (harder > 1f && name != null && name.StartsWith("ACTExcercise", StringComparison.Ordinal) && name.IndexOf("Do", StringComparison.Ordinal) >= 0) fCoeff *= harder;
+                // A workout is as hard as the person makes it, whatever they weigh: at 2 g they walk where at
+                // 1 g they would run. So exercise sets the rate by itself and weight adds nothing to it.
+                if (harder > 1f && name != null && name.StartsWith("ACTExcercise", StringComparison.Ordinal) && name.IndexOf("Do", StringComparison.Ordinal) >= 0)
+                {
+                    fCoeff *= harder;
+                    return;
+                }
                 // Carrying your own weight costs breath in proportion to it. Suits are left as the game has them.
                 float per = Plugin.WeightBreathing.Value;
                 if (per > 0f && co.ship != null && !co.HasCond("IsAirtight") && !co.HasCond("Sleeping") && !co.HasCond("SleepingComfortable") && !co.HasCond("SleepingMedical"))
