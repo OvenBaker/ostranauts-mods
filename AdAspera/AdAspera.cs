@@ -50,7 +50,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.13.8";
+        public const string Version = "0.13.9";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -1236,6 +1236,7 @@ namespace AdAspera
             public double Watts;
             public Room Room;
             public double RoomEpoch = -1e30;
+            public double CasingEpoch = -1e30;
         }
         private class Sender { public string Id; public double Epoch; }
 
@@ -1300,6 +1301,34 @@ namespace AdAspera
             if (!skip && Plugin.EquipmentEnabled.Value && info.Installed && !info.Skip && !station && rated <= Plugin.EquipmentLargest.Value)
                 Give(OwnRoom(co, info), co.ship, kWh * 3.6e6 * Plugin.EquipmentShare.Value);
             return kWh;
+        }
+
+        /// <summary>
+        /// The game marks a few devices (scrubbers among them) as a surface at 800 C and warms the room by
+        /// what such a plate would radiate, on a signal that has nothing to do with whether the device is
+        /// running. Where the electricity a device draws already goes into its room here, that rule is
+        /// dropped and the casing shows a temperature that follows the room and the load.
+        /// True when this device is handled here and the game's rule should not run.
+        /// </summary>
+        internal static bool Casing(CondOwner co)
+        {
+            if (!Plugin.EquipmentEnabled.Value || co == null || co.ship == null || co.tf == null || co.HasCond("IsHeater")) return false;
+            Powered pwr = co.Pwr;
+            double rated = pwr != null && pwr.jsonPI != null ? pwr.jsonPI.fAmount * 3.6e6 : 0.0;
+            if (!(rated > 0.0) || rated > Plugin.EquipmentLargest.Value) return false;
+            Info info = Classify(co);
+            if (!info.Installed || info.Skip || info.Antenna) return false;
+            if (co.ship.objSS != null && co.ship.objSS.bIsBO) return false;          // stations keep the game's rule, as they do for equipment heat
+            double now = StarSystem.fEpoch;
+            if (now - info.CasingEpoch < 2.0 && now >= info.CasingEpoch) return true;
+            info.CasingEpoch = now;
+            double around = Around(co, info);
+            if (around > 1.0)
+            {
+                double rise = co.HasCond("IsPowered") && !co.HasCond("IsOff") ? Math.Min(40.0, rated / 100.0) : 0.0;
+                co.SetCondAmount("StatSolidTemp", around + rise);
+            }
+            return true;
         }
 
         private static readonly string[] CriticalNames = { "StationNav", "RCSDistro", "HeavyLiftRotor" };
@@ -3962,6 +3991,20 @@ namespace AdAspera
     /// solved for and which has to shed any sunlight falling on it as well. A heater has one side
     /// and gives out the electricity it draws. Other one-sided heat sources are left to the game.
     /// </summary>
+    /// <summary>Devices whose draw already warms their room do not also heat it as a red-hot plate.</summary>
+    [HarmonyPatch(typeof(Heater), "Update")]
+    internal static class HotPlatePatch
+    {
+        private static bool Prefix(CondOwner ___coUs, bool ___bUpdateRemote, string ___strSubPoint, string ___strAddPoint)
+        {
+            if (___bUpdateRemote) return true;        // let the game read the device's settings first
+            // Two-sided ones are coolers, which have their own model.
+            if (!string.IsNullOrEmpty(___strSubPoint) && !string.IsNullOrEmpty(___strAddPoint) && ___strSubPoint != "ignore" && ___strAddPoint != "ignore") return true;
+            try { return !Equipment.Casing(___coUs); }
+            catch (Exception e) { Report.Once("Equipment casing step failed", e); return true; }
+        }
+    }
+
     [HarmonyPatch(typeof(Heater), "Heat")]
     internal static class CoolerPatch
     {
