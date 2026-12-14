@@ -50,7 +50,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.13.4";
+        public const string Version = "0.13.5";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -75,7 +75,7 @@ namespace AdAspera
         internal static ConfigEntry<float> BatteryLeakRate, BatteryLeakHot, BatteryLeakRunaway, BatteryLeakOdds, BatteryVentTemp, BatteryVentTime, BatteryIgniteTemp, BatteryBurnTime;
 
         internal static ConfigEntry<bool> EquipmentEnabled, AntennasEnabled, HotEquipment;
-        internal static ConfigEntry<float> HotWearTemp, HotTripTemp, HotWearRate, HotSmallest;
+        internal static ConfigEntry<float> HotWearTemp, HotTripTemp, HotWearRate, HotSmallest, HotCritical;
         internal static ConfigEntry<float> EquipmentShare, EquipmentLargest, IdleDraw, AntennaStandby, AntennaMargin, AntennaIndoor, RadiatorArea;
         internal static ConfigEntry<bool> LogEnabled, SunMarkers, BounceEnabled;
         internal static ConfigEntry<float> SunIconX, SunIconY, BounceStrength, BounceLamps, BounceReach;
@@ -225,6 +225,8 @@ namespace AdAspera
                 "Room temperature, in kelvin, above which running equipment starts to wear. 333 is 60 C.");
             HotTripTemp = Num("Equipment", "TripTemp", 358f, 290f, 700f,
                 "Room temperature, in kelvin, at which running equipment shuts itself down. 358 is 85 C, the usual upper limit for industrial electronics.");
+            HotCritical = Num("Equipment", "CriticalMargin", 10f, 0f, 100f,
+                "Equipment the ship cannot fly or breathe without is built to take more: nav consoles, the RCS distributor, CO2 scrubbers, air pumps and lift rotors start to wear, and shut down, this many degrees higher than everything else.");
             HotWearRate = Num("Equipment", "WearPerHour", 0.1f, 0f, 2f,
                 "Share of a device's life lost per hour of running in a room at TripTemp. Less in a cooler room, down to nothing at WearTemp.");
             HotSmallest = Num("Equipment", "HotSmallestWatts", 200f, 0f, 10000f,
@@ -1230,6 +1232,7 @@ namespace AdAspera
         {
             public bool Checked, Antenna, Skip, Installed, Primary;
             public bool Mechanical;       // louvres and the like: nothing in them for heat to hurt
+            public bool Critical;         // flight and life support: built to a higher rating
             public double Watts;
             public Room Room;
             public double RoomEpoch = -1e30;
@@ -1299,6 +1302,8 @@ namespace AdAspera
             return kWh;
         }
 
+        private static readonly string[] CriticalNames = { "StationNav", "RCSDistro", "AtmoScrubber", "AirPump", "HeavyLiftRotor" };
+
         private static Info Classify(CondOwner co)
         {
             Info info = Infos.GetOrCreateValue(co);
@@ -1309,6 +1314,9 @@ namespace AdAspera
                 info.Antenna = co.HasCond("IsAntennaXPDR");
                 info.Installed = co.HasCond("IsInstalled");
                 info.Mechanical = name.IndexOf("ItmVent", StringComparison.Ordinal) >= 0;
+                info.Critical = co.HasCond("IsNavStation") || co.HasCond("IsPowerObjective") || co.HasCond("IsAirPump");
+                foreach (string part in CriticalNames)
+                    if (name.IndexOf(part, StringComparison.Ordinal) >= 0) info.Critical = true;
                 info.Skip = co.HasCond("IsPowerStorage") || co.HasCond("IsFusionCoreModule")
                     || name.IndexOf("Fusion", StringComparison.Ordinal) >= 0 || name.IndexOf("Reactor", StringComparison.Ordinal) >= 0;
             }
@@ -1340,7 +1348,7 @@ namespace AdAspera
             Info info = Classify(co);
             double rated;
             if (!Suffers(pwr, co, info, out rated)) return false;
-            double t = Around(co, info), trip = Plugin.HotTripTemp.Value;
+            double t = Around(co, info), trip = Plugin.HotTripTemp.Value + (info.Critical ? Plugin.HotCritical.Value : 0f);
             if (!(t > 1.0)) return false;
             bool running = co.HasCond("IsPowered");
             if (running ? t < trip : t < trip - 10.0) return false;
@@ -1358,7 +1366,8 @@ namespace AdAspera
         {
             double rated;
             if (!Suffers(pwr, co, info, out rated) || !(rated > 0.0)) return;
-            double low = Plugin.HotWearTemp.Value, high = Math.Max(low + 1.0, Plugin.HotTripTemp.Value);
+            double margin = info.Critical ? Plugin.HotCritical.Value : 0f;
+            double low = Plugin.HotWearTemp.Value + margin, high = Math.Max(low + 1.0, Plugin.HotTripTemp.Value + margin);
             double t = Around(co, info);
             if (!(t > low)) return;
             double max = co.GetCondAmount("StatDamageMax");
