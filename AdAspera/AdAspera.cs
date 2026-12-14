@@ -50,7 +50,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.13.17";
+        public const string Version = "0.13.18";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -77,7 +77,7 @@ namespace AdAspera
         internal static ConfigEntry<bool> EquipmentEnabled, AntennasEnabled, HotEquipment;
         internal static ConfigEntry<float> HotWearTemp, HotTripTemp, HotWearRate, HotSmallest, HotCritical;
         internal static ConfigEntry<float> EquipmentShare, EquipmentLargest, IdleDraw, AntennaStandby, AntennaMargin, AntennaIndoor, RadiatorArea;
-        internal static ConfigEntry<float> VentDraw, TreadmillDraw, TrainerDraw, ExertionHeat, ScrubberCycle, ScrubberIdle;
+        internal static ConfigEntry<float> VentDraw, TreadmillDraw, TrainerDraw, ExertionHeat, ScrubberCycle, ScrubberIdle, ExerciseBreathing;
         internal static ConfigEntry<bool> LogEnabled, SunMarkers, BounceEnabled;
         internal static ConfigEntry<float> SunIconX, SunIconY, BounceStrength, BounceLamps, BounceReach;
         internal static ConfigEntry<float> LogInterval;
@@ -228,6 +228,8 @@ namespace AdAspera
                 "What a strength trainer draws while in use, in watts. The game charges 3,960 W; a resistance machine only powers its electronics.");
             ExertionHeat = Num("Equipment", "ExertionHeat", 700f, 0f, 2000f,
                 "Heat a person working out on a treadmill or strength trainer gives the room, in watts, on top of what the machine draws.");
+            ExerciseBreathing = Num("Crew", "ExerciseBreathing", 6f, 1f, 12f,
+                "How much harder someone breathes while working out on a treadmill or strength trainer: oxygen used and CO2 given off, as a multiple of rest. The game has everyone breathe at one rate whatever they are doing. 1 = the game's behaviour.");
             ScrubberIdle = Num("Equipment", "ScrubberIdle", 0.1f, 0f, 1f,
                 "Share of its full rate a scrubber draws while waiting on its sensor: fans, sensors and a warm bed. 0.1 is about 400 W for the large scrubber. Air pumps idle at IdleDraw.");
             ScrubberCycle = Num("Equipment", "ScrubberCycle", 300f, 0f, 3600f,
@@ -4082,7 +4084,7 @@ namespace AdAspera
         internal class Call { public bool Forced; public double Before; }
         private static readonly ConditionalWeakTable<GasPump, Cycle> Cycles = new ConditionalWeakTable<GasPump, Cycle>();
         private static readonly AccessTools.FieldRef<GasPump, double> Last = Field("_lastActivePump");
-        private static readonly AccessTools.FieldRef<GasPump, CondOwner> Owner = OwnerField();
+        internal static readonly AccessTools.FieldRef<GasPump, CondOwner> Owner = OwnerField();
 
         private static AccessTools.FieldRef<GasPump, double> Field(string name)
         {
@@ -4137,6 +4139,30 @@ namespace AdAspera
             try { if (__exception != null && __state != null && __state.Forced && Owner != null) { CondOwner co = Owner(__instance); if (co != null) co.ZeroCondAmount("IsOverrideOn"); } }
             catch (Exception) { }
             return __exception;
+        }
+    }
+
+    /// <summary>
+    /// The game has everyone breathe at one rate. Someone working out breathes several times harder: more
+    /// oxygen in, more CO2 out, and more of whatever else is in the air.
+    /// </summary>
+    [HarmonyPatch(typeof(GasPump), "Respire2")]
+    internal static class BreathPatch
+    {
+        private static void Prefix(GasPump __instance, ref float fCoeff)
+        {
+            try
+            {
+                float harder = Plugin.ExerciseBreathing.Value;
+                if (!(harder > 1f) || ScrubberCyclePatch.Owner == null) return;
+                CondOwner co = ScrubberCyclePatch.Owner(__instance);
+                if (co == null || !co.HasCond("IsHuman")) return;
+                Interaction doing = co.GetInteractionCurrent();
+                string name = doing != null ? doing.strName : null;
+                if (name == null || !name.StartsWith("ACTExcercise", StringComparison.Ordinal) || name.IndexOf("Do", StringComparison.Ordinal) < 0) return;
+                fCoeff *= harder;
+            }
+            catch (Exception e) { Report.Once("Exercise breathing failed", e); }
         }
     }
 
