@@ -9,8 +9,9 @@ namespace AdAspera.Torch
     /// Plots a torch course for the player's ships on the drive model, in place of the game's
     /// fixed-acceleration legs. The shape is the game's own: first a burn to match the destination's
     /// velocity, then burn, coast and burn across what distance is left. What differs is that each burn
-    /// follows the drive: the ship pulls harder as it lightens, the braking burn is shorter than the
-    /// run-up, and the peak speed is never more than the tanks can stop from.
+    /// follows the drive: the ship pulls harder as it lightens, and the braking burn is shorter than the
+    /// run-up. Like the game's plots it does not check the tanks: a course that needs more fuel than is
+    /// aboard is still plotted, and its fuel figure shows the shortfall for the pilot to act on.
     /// The game's planner still decides where the destination will be and how long to coast.
     /// </summary>
     internal static class TorchPlotter
@@ -23,6 +24,7 @@ namespace AdAspera.Torch
             public Ship Ship;
             public float Limiter;
             public double Level0, He0, HeRate;
+            public double Short;       // kg of helium-3 the course has asked for beyond what is aboard
             public TorchState At;
             public float Rot;
         }
@@ -88,8 +90,9 @@ namespace AdAspera.Torch
             double matchTime = 0.0;
             if (dv > 1e-3)
             {
-                TorchResult whole = TorchModel.Advance(s, hw, limits, TorchCourse.BurnTo(dvx, dvy, g, dv), cfg);
-                if (whole.Boundary != TorchBoundary.DeltaVReached) return null;       // cannot even match speeds on the fuel aboard
+                double unused = 0.0;
+                TorchResult whole = TorchCourse.BurnThrough(s, hw, limits, TorchCourse.BurnTo(dvx, dvy, g, dv), cfg, ref unused);
+                if (whole.Boundary != TorchBoundary.DeltaVReached) return null;       // the drive gives no thrust at all as set
                 matchTime = whole.Elapsed;
                 Burn(d, hw, limits, cfg, dvx, dvy, g, matchTime, 10, 1, 0);
             }
@@ -132,7 +135,7 @@ namespace AdAspera.Torch
                 TorchCommand c = new TorchCommand();
                 c.Mode = TorchMode.Burn; c.DirX = dirX; c.DirY = dirY; c.RequestG = g; c.Interval = spans[i];
                 TorchState before = d.At;
-                TorchResult r = TorchModel.Advance(before, hw, limits, c, cfg);
+                TorchResult r = TorchCourse.BurnThrough(before, hw, limits, c, cfg, ref d.Short);
                 d.At = r.State;
                 d.At.Epoch = before.Epoch + spans[i];
                 Add(d, before, true);
@@ -181,7 +184,7 @@ namespace AdAspera.Torch
             }
             situ.fRot = d.Rot;
             NavDataPoint last = d.Route.Destination;
-            double level = d.Level0 - (d.He0 - s.He3) / d.HeRate;
+            double level = d.Level0 - (d.He0 - s.He3 + d.Short) / d.HeRate;      // goes below zero when the course needs more than is aboard
             NavDataPoint p = new NavDataPoint(s.Epoch, situ, last.FuelLevel, thrust ? d.Limiter : 0.0, level, d.Ship.RCSCount);
             d.Route.AddNavDataPoint(p);
         }

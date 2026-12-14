@@ -9,7 +9,7 @@ namespace AdAspera.Torch
         public double Peak;                             // m/s reached relative to the destination
         public double AccelTime, CoastTime, BrakeTime;  // s
         public double AccelDist, CoastDist, BrakeDist;  // m
-        public bool FuelLimited;                        // the peak is what the tanks allow, not what was asked or what the distance allows
+        public double He3Short;                         // kg of helium-3 the run needs beyond what is aboard; zero when the tanks cover it
     }
 
     /// <summary>
@@ -28,14 +28,63 @@ namespace AdAspera.Torch
             return c;
         }
 
-        private static bool Try(TorchState start, TorchHardware h, TorchLimits limits, double g, double distance, double peak, TorchConfig cfg, ref StraightCourse p, out bool fuel)
+        /// <summary>
+        /// Advance, but a burn does not stop when the tanks run dry. A plot is allowed to ask for more fuel
+        /// than is aboard, as the game's own plots are: past empty the burn goes on at the ship's empty
+        /// mass and the shortfall is counted in overHe3 (kg), for the pilot to see and deal with.
+        /// </summary>
+        public static TorchResult BurnThrough(TorchState s, TorchHardware h, TorchLimits limits, TorchCommand cmd, TorchConfig cfg, ref double overHe3)
         {
-            fuel = false;
-            TorchResult up = TorchModel.Advance(start, h, limits, BurnTo(1.0, 0.0, g, peak), cfg);
-            if (up.Boundary != TorchBoundary.DeltaVReached) { fuel = true; return false; }
-            TorchState mid = up.State;
-            TorchResult down = TorchModel.Advance(mid, h, limits, BurnTo(-1.0, 0.0, g, peak), cfg);
-            if (down.Boundary != TorchBoundary.DeltaVReached) { fuel = true; return false; }
+            if (cmd.Mode != TorchMode.Burn) return TorchModel.Advance(s, h, limits, cmd, cfg);
+            bool byDeltaV = cmd.StopAtDeltaV > 0.0;
+            // The model coasts out the rest of an interval once the tanks are dry. Here the burn has to go
+            // on, so it is only ever asked to burn while there is fuel, and told to stop the moment there is not.
+            TorchResult r = new TorchResult();
+            r.State = s;
+            double usable = Math.Min(Math.Max(0.0, s.He3), Math.Max(0.0, s.D2O) / cfg.D2OPerHe3) * cfg.MassPerHe3;
+            if (usable > 1e-12 * s.WetMass)
+            {
+                TorchCommand fuelled = cmd;
+                if (!byDeltaV) fuelled.StopAtDeltaV = 1e30;
+                r = TorchModel.Advance(s, h, limits, fuelled, cfg);
+            }
+            else r.Limit = TorchLimit.NoFuel;
+            double left = byDeltaV ? cmd.StopAtDeltaV - r.DeltaV : cmd.Interval - r.Elapsed;
+            if (byDeltaV ? r.Boundary == TorchBoundary.DeltaVReached || left <= cmd.StopAtDeltaV * 1e-13 : left <= cmd.Interval * 1e-13) return r;
+            bool dry = r.Boundary == TorchBoundary.He3Empty || r.Boundary == TorchBoundary.D2OEmpty || r.Limit == TorchLimit.NoFuel;
+            if (!dry) return r;
+
+            double len = Math.Sqrt(cmd.DirX * cmd.DirX + cmd.DirY * cmd.DirY);
+            if (!(len > 0.0)) return r;
+            double ux = cmd.DirX / len, uy = cmd.DirY / len;
+            TorchLimit why;
+            double ceil = TorchModel.OutputCeiling(h, limits, cfg, out why), rated = TorchModel.RatedThrust(h, cfg);
+            TorchState e = r.State;
+            double m = e.WetMass;
+            double want = Math.Max(0.0, cmd.RequestG) * cfg.G0;
+            if (limits.TorchSafety) want = Math.Min(want, cfg.SafetyG * cfg.G0);
+            double a = m > 0.0 ? Math.Min(want, ceil * rated / m) : 0.0;
+            if (!(a > 0.0)) return r;
+            double t = byDeltaV ? left / a : left;
+            double x = a * m / rated;
+            overHe3 += TorchModel.MassRate(h, cfg) * TorchModel.Feed(x, cfg) * t / cfg.MassPerHe3;
+            double dx = e.Vx * t + 0.5 * a * t * t * ux, dy = e.Vy * t + 0.5 * a * t * t * uy;
+            e.X += dx; e.Y += dy; e.Vx += a * t * ux; e.Vy += a * t * uy; e.Epoch += t;
+            r.State = e;
+            r.Elapsed += t; r.DeltaV += a * t; r.DispX += dx; r.DispY += dy;
+            r.GEnd = a / cfg.G0; r.XEnd = x;
+            if (r.GStart <= 0.0) { r.GStart = r.GEnd; r.XStart = x; }
+            if (byDeltaV) r.Boundary = TorchBoundary.DeltaVReached;
+            return r;
+        }
+
+        private static bool Try(TorchState start, TorchHardware h, TorchLimits limits, double g, double distance, double peak, TorchConfig cfg, ref StraightCourse p)
+        {
+            double over = 0.0;
+            TorchResult up = BurnThrough(start, h, limits, BurnTo(1.0, 0.0, g, peak), cfg, ref over);
+            if (up.Boundary != TorchBoundary.DeltaVReached) return false;
+            TorchResult down = BurnThrough(up.State, h, limits, BurnTo(-1.0, 0.0, g, peak), cfg, ref over);
+            if (down.Boundary != TorchBoundary.DeltaVReached) return false;
             // Distances as speeds relative to the start: the ship is at rest there, whatever its real velocity.
             double accelDist = up.DispX - start.Vx * up.Elapsed;
             double brakeDist = down.DispX - start.Vx * down.Elapsed;
@@ -45,30 +94,29 @@ namespace AdAspera.Torch
             p.AccelDist = accelDist; p.BrakeDist = brakeDist;
             p.CoastDist = distance - accelDist - brakeDist;
             p.CoastTime = peak > 0.0 ? p.CoastDist / peak : 0.0;
+            p.He3Short = over;
             return true;
         }
 
         /// <summary>
-        /// The fastest burn-coast-burn over a distance at this throttle that keeps to the speed limit, fits
-        /// inside the distance, and leaves enough fuel to stop.
+        /// The fastest burn-coast-burn over a distance at this throttle that keeps to the speed limit and
+        /// fits inside the distance. It does not check the tanks: He3Short says how much helium-3 the run
+        /// needs beyond what is aboard.
         /// </summary>
         public static StraightCourse RestToRest(TorchState start, TorchHardware h, TorchLimits limits, double g, double distance, double speedLimit, TorchConfig cfg)
         {
             StraightCourse best = new StraightCourse();
             if (!(distance > 0.0) || !(g > 0.0) || !(speedLimit > 0.0)) return best;
             TorchState s = start; s.Vx = 0.0; s.Vy = 0.0; s.X = 0.0; s.Y = 0.0;
-            bool fuel;
-            if (Try(s, h, limits, g, distance, speedLimit, cfg, ref best, out fuel)) return best;
+            if (Try(s, h, limits, g, distance, speedLimit, cfg, ref best)) return best;
             double lo = 0.0, hi = speedLimit;
-            bool fuelStopped = fuel;
-            for (int i = 0; i < 48 && hi - lo > 1e-9 * hi; i++)
+            for (int i = 0; i < 60 && hi - lo > 1e-12 * hi; i++)
             {
                 double mid = 0.5 * (lo + hi);
                 StraightCourse p = new StraightCourse();
-                if (Try(s, h, limits, g, distance, mid, cfg, ref p, out fuel)) { lo = mid; best = p; }
-                else { hi = mid; fuelStopped = fuel; }
+                if (Try(s, h, limits, g, distance, mid, cfg, ref p)) { lo = mid; best = p; }
+                else hi = mid;
             }
-            best.FuelLimited = best.Ok && fuelStopped;
             return best;
         }
     }
