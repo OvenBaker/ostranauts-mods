@@ -50,7 +50,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.13.12";
+        public const string Version = "0.13.13";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -77,7 +77,7 @@ namespace AdAspera
         internal static ConfigEntry<bool> EquipmentEnabled, AntennasEnabled, HotEquipment;
         internal static ConfigEntry<float> HotWearTemp, HotTripTemp, HotWearRate, HotSmallest, HotCritical;
         internal static ConfigEntry<float> EquipmentShare, EquipmentLargest, IdleDraw, AntennaStandby, AntennaMargin, AntennaIndoor, RadiatorArea;
-        internal static ConfigEntry<float> VentDraw;
+        internal static ConfigEntry<float> VentDraw, TreadmillDraw, TrainerDraw, ExertionHeat;
         internal static ConfigEntry<bool> LogEnabled, SunMarkers, BounceEnabled;
         internal static ConfigEntry<float> SunIconX, SunIconY, BounceStrength, BounceLamps, BounceReach;
         internal static ConfigEntry<float> LogInterval;
@@ -222,6 +222,12 @@ namespace AdAspera
                 "Devices rated above this many watts are left to the game's own heat rule. This keeps reactor parts, field coils, laser arrays and the cargo AI, which draw tens or hundreds of kilowatts, from cooking their room.");
             VentDraw = Num("Equipment", "VentDraw", 5f, 0f, 300f,
                 "What a powered air vent draws, in watts. The game charges an auto or power vent 274 W, the same as an air pump, for a pressure sensor and a louvre. The heat it gives its room follows the draw.");
+            TreadmillDraw = Num("Equipment", "TreadmillDraw", 750f, 0f, 4000f,
+                "What a treadmill draws while someone is on it, in watts. The game charges 3,960 W, as much as a heater; real ones run at about 700 to 1,500 W.");
+            TrainerDraw = Num("Equipment", "TrainerDraw", 100f, 0f, 4000f,
+                "What a strength trainer draws while in use, in watts. The game charges 3,960 W; a resistance machine only powers its electronics.");
+            ExertionHeat = Num("Equipment", "ExertionHeat", 700f, 0f, 2000f,
+                "Heat a person working out on a treadmill or strength trainer gives the room, in watts, on top of what the machine draws.");
             HotEquipment = Flag("Equipment", "HotRoomsHurt", true,
                 "Powered equipment suffers in a hot room. Above WearTemp it wears faster the hotter the room is; at TripTemp it shuts itself down and stays off until the room has cooled 10 degrees. Air vents, heaters, coolers, batteries, reactor parts and anything on a station are not affected.");
             HotWearTemp = Num("Equipment", "WearTemp", 333f, 280f, 600f,
@@ -1236,6 +1242,7 @@ namespace AdAspera
             public bool Checked, Antenna, Skip, Installed, Primary;
             public bool Mechanical;       // louvres and the like: nothing in them for heat to hurt
             public bool Critical;         // flight and life support: built to a higher rating
+            public bool Gym;              // treadmill or strength trainer
             public double Watts;
             public Room Room;
             public double RoomEpoch = -1e30;
@@ -1300,12 +1307,23 @@ namespace AdAspera
             // A vent is a sensor and a louvre: it draws a few watts, not an air pump's worth.
             if (info.Mechanical && rated > Plugin.VentDraw.Value) kWh *= Plugin.VentDraw.Value / rated;
 
+            // Exercise machines: the game charges one in use as much as a heater. The machine draws far less;
+            // the heat in the room is mostly the person on it.
+            double sweat = 0.0;
+            if (info.Gym && rated > 0.0 && co.strName != null && co.strName.IndexOf("Active", StringComparison.Ordinal) >= 0)
+            {
+                double seconds = kWh * 3.6e6 / rated;
+                double draw = co.strName.IndexOf("Treadmill", StringComparison.Ordinal) >= 0 ? Plugin.TreadmillDraw.Value : Plugin.TrainerDraw.Value;
+                if (rated > draw) kWh *= draw / rated;
+                sweat = Plugin.ExertionHeat.Value * seconds;      // joules
+            }
+
             if (!skip) Wear(pwr, co, info, kWh);
 
             // Stations are left alone: they are assumed to have their own cooling plant.
             bool station = co.ship.objSS != null && co.ship.objSS.bIsBO;
             if (!skip && Plugin.EquipmentEnabled.Value && info.Installed && !info.Skip && !station && rated <= Plugin.EquipmentLargest.Value)
-                Give(OwnRoom(co, info), co.ship, kWh * 3.6e6 * Plugin.EquipmentShare.Value);
+                Give(OwnRoom(co, info), co.ship, kWh * 3.6e6 * Plugin.EquipmentShare.Value + sweat);
             return kWh;
         }
 
@@ -1349,6 +1367,7 @@ namespace AdAspera
                 info.Antenna = co.HasCond("IsAntennaXPDR");
                 info.Installed = co.HasCond("IsInstalled");
                 info.Mechanical = name.IndexOf("ItmVent", StringComparison.Ordinal) >= 0;
+                info.Gym = name.IndexOf("ItmTreadmill", StringComparison.Ordinal) >= 0 || name.IndexOf("ItmStrengthTrainer", StringComparison.Ordinal) >= 0;
                 info.Critical = co.HasCond("IsNavStation") || co.HasCond("IsPowerObjective");
                 foreach (string part in CriticalNames)
                     if (name.IndexOf(part, StringComparison.Ordinal) >= 0) info.Critical = true;
