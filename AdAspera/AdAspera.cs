@@ -50,7 +50,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.12.6";
+        public const string Version = "0.13.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -62,7 +62,7 @@ namespace AdAspera
         internal static ConfigEntry<float> SolarRatio;
         internal static ConfigEntry<bool> CrewEnabled, CrewOthers, SuitHeat, GravityAtrophy;
         internal static ConfigEntry<bool> FuelPrices, WreckHelium, TraceTorch, NewTorch;
-        internal static ConfigEntry<float> PriceHe3, PriceHeavyWater, PriceWater, SealedOdds, VentedMost, SealedLeast, TorchIdle, FuelBuyback, TorchThrust;
+        internal static ConfigEntry<float> PriceHe3, PriceHeavyWater, PriceWater, SealedOdds, VentedMost, SealedLeast, TorchIdle, FuelBuyback, TorchThrust, TorchTopG;
         internal static ConfigEntry<float> AtrophyFreeG;
         internal static ConfigEntry<float> SuitAbsorb, BodyArea, SuitCooling, CoolingPower, BodyHeating;
         internal static ConfigEntry<bool> CoolersEnabled, HeatersEnabled;
@@ -152,6 +152,8 @@ namespace AdAspera
                 "Your own ships fly on the reworked fusion drive: fuel has weight, thrust comes from the lasers and feeders fitted, and a burn costs what the rocket equation says, by hand or on a plotted course. Other ships are not affected. Off = the game's own drive. Change it docked with no course plotted; takes effect at the next start.");
             TorchThrust = Num("Torch", "ThrustPerFeederMN", 1.4f, 0.2f, 4f,
                 "Thrust at rated output for each working pellet feeder with a laser to match, in meganewtons. Fuel flow rises with it, so it changes how hard a ship can burn, not how far its tanks take it. 1.4 gives a two-feeder ship about 3 g fully fuelled. The game's own drive is about 1.85. New drive only.");
+            TorchTopG = Num("Torch", "ThrottleTopG", 6f, 1f, 20f,
+                "The acceleration, in g, that full throttle asks for with the torch safety off. The throttle and the course plot's limiter set the g you want; the drive gives that, or all it has at the ship's present mass if that is less. New drive only.");
             TorchIdle = Num("Torch", "IdleHe3PerDay", 4.8f, 0f, 500f,
                 "Helium-3 a running reactor uses per day just to keep its cycle turning, in kg, with heavy water in the usual proportion. 4.8 is what the game's own reactor uses at idle. New drive only.");
             TraceTorch = Flag("Torch", "Trace", true,

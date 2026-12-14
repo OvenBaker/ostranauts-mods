@@ -35,6 +35,8 @@ namespace AdAspera.Torch
         public double IdleHe3PerSecond = 0.0;            // power-only drain; zero until the stock cost is measured
 
         public static readonly TorchConfig Default = new TorchConfig();
+
+        public TorchConfig Copy() { return (TorchConfig)MemberwiseClone(); }
     }
 
     /// <summary>Working reactor hardware, already reduced to what can actually fire.</summary>

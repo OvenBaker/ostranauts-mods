@@ -184,6 +184,57 @@ internal static class TorchTests
             Console.WriteLine("       his ship as loaded: " + (js.WetMass / 1000).ToString("0.0") + " t wet, " + (TorchModel.RatedThrust(h22, Cfg) / js.WetMass / Cfg.G0).ToString("0.00") + " g at rated output, "
                 + (dv / 1000).ToString("0") + " km/s aboard, " + (TorchLedger.RatedSeconds(js.He3, js.D2O, rate, Cfg) / 3600).ToString("0.0") + " h at rated output");
         }
+        Console.WriteLine("Climbing course");
+        {
+            TorchConfig k_big = new TorchConfig(); k_big.RatedThrustPerFeeder = 1400000.0;
+            TorchHardware k_hw = TorchHardware.From(2, 99, 2, 99, 2, true, k_big);
+            TorchState k_bal = Ship(39790, 10432, 34773);
+            TorchLimits k_open = Limits(false, false, 1.0), k_safe = Limits(true, false, 1.0);
+            double k_far = 1.2 * AU;
+            // A speed limit the tanks and the distance both allow is simply flown.
+            StraightCourse c12 = TorchCourse.RestToRest(k_bal, k_hw, k_open, 6.0, k_far, 1200000.0, k_big);
+            TransferPlan t12 = TorchTransfer.RestToRest(k_bal, k_hw, k_open, k_far, 6.0, 1200000.0, 0, 0, k_big);
+            True("1,200 km/s limit is flown as asked", c12.Ok && !c12.FuelLimited && Math.Abs(c12.Peak - 1200000.0) < 1e-6);
+            Near("and matches the transfer planner, time", c12.AccelTime + c12.CoastTime + c12.BrakeTime, t12.TotalTime, 1e-9);
+            True("braking is shorter than the run-up (the ship is lighter)", c12.BrakeTime < c12.AccelTime && c12.BrakeDist < c12.AccelDist);
+            Near("the three legs cover the distance", c12.AccelDist + c12.CoastDist + c12.BrakeDist, k_far, 1e-12);
+            // No limit: the tanks decide, and the answer leaves just enough to stop.
+            StraightCourse cMax = TorchCourse.RestToRest(k_bal, k_hw, k_open, 6.0, k_far, 30000000.0, k_big);
+            True("with no speed limit the fuel sets the peak", cMax.Ok && cMax.FuelLimited);
+            double k_ve = TorchLedger.ExhaustVelocity(k_hw, k_big);
+            Near("that peak is half the speed change aboard", cMax.Peak, 0.5 * TorchLedger.DeltaVAvailable(k_bal.WetMass, k_bal.He3, k_bal.D2O, k_ve, k_big), 1e-6);
+            // Short k_hop: the distance decides, with no coast.
+            StraightCourse k_hop = TorchCourse.RestToRest(k_bal, k_hw, k_open, 6.0, 1.0e9, 30000000.0, k_big);
+            True("a short hop is burn and flip with no coast", k_hop.Ok && !k_hop.FuelLimited && k_hop.CoastDist < 1.0e9 * 1e-6);
+            // Safety holds 2 g, so the legs are the textbook ones.
+            StraightCourse k_s2 = TorchCourse.RestToRest(k_bal, k_hw, k_safe, 6.0, k_far, 900000.0, k_big);
+            Near("under the safety, run-up time is speed over 2 g", k_s2.AccelTime, 900000.0 / (2.0 * k_big.G0), 1e-9);
+            // A ship already k_moving plans the same run: only speed relative to the destination counts.
+            TorchState k_moving = k_bal; k_moving.Vx = 250000.0; k_moving.Vy = -90000.0;
+            StraightCourse k_cm = TorchCourse.RestToRest(k_moving, k_hw, k_open, 6.0, k_far, 1200000.0, k_big);
+            Near("own velocity does not change the plan", k_cm.AccelTime + k_cm.CoastTime + k_cm.BrakeTime, c12.AccelTime + c12.CoastTime + c12.BrakeTime, 1e-12);
+            // The game adapter lays waypoints by cutting each burn into time slices. Flown that way the course must still arrive at rest, at the destination.
+            foreach (StraightCourse c in new[] { c12, cMax, k_hop })
+            {
+                TorchState at = k_bal; at.X = 0; at.Vx = 0;
+                double[] legs = { c.AccelTime, c.CoastTime, c.BrakeTime };
+                for (int leg = 0; leg < 3; leg++)
+                    for (int i = 0; i < 10 && legs[leg] > 0.0; i++)
+                    {
+                        TorchCommand cmd = new TorchCommand();
+                        cmd.Mode = leg == 1 ? TorchMode.Coast : TorchMode.Burn; cmd.DirX = leg == 2 ? -1.0 : 1.0; cmd.RequestG = 6.0; cmd.Interval = legs[leg] / 10.0;
+                        at = TorchModel.Advance(at, k_hw, k_open, cmd, k_big).State;
+                    }
+                double dist = c.AccelDist + c.CoastDist + c.BrakeDist;
+                True("sliced: arrives at rest (" + at.Vx.ToString("0.000") + " m/s left of " + (c.Peak / 1000).ToString("0") + " km/s)", Math.Abs(at.Vx) < 1e-6 * c.Peak + 0.05);
+                True("sliced: arrives on the spot (" + ((at.X - dist) / 1000).ToString("0.0") + " km off over " + (dist / 1e9).ToString("0.0") + " Gm)", Math.Abs(at.X - dist) < 1e-6 * dist);
+            }
+            var k_sw = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 0; i < 200; i++) TorchCourse.RestToRest(k_bal, k_hw, k_open, 6.0, k_far * (1.0 + i * 1e-3), 30000000.0, k_big);
+            k_sw.Stop();
+            True("200 fuel-limited solves take under a second (" + k_sw.ElapsedMilliseconds + " ms)", k_sw.ElapsedMilliseconds < 1000);
+            Console.WriteLine("       1.2 AU at 1,200 km/s: " + ((c12.AccelTime + c12.CoastTime + c12.BrakeTime) / 3600).ToString("0.0") + " h; run-up " + (c12.AccelTime / 3600).ToString("0.0") + " h, braking " + (c12.BrakeTime / 3600).ToString("0.0") + " h; fuel-limited peak " + (cMax.Peak / 1000).ToString("0") + " km/s");
+        }
         Console.WriteLine();
         Console.WriteLine(passed + " passed, " + failed + " failed");
         Environment.Exit(failed == 0 ? 0 : 1);

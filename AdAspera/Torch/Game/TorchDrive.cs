@@ -21,11 +21,12 @@ namespace AdAspera.Torch
     /// </summary>
     internal static class TorchDrive
     {
-        private const double MetresPerAU = 149597870700.0;
-        private const double AccelToGame = 6.6845869117759804E-12;   // m/s2 to the game's AU/s2
+        internal const double MetresPerAU = 149597870700.0;
+        internal const double AccelToGame = 6.6845869117759804E-12;   // m/s2 to the game's AU/s2
         private const string RouteKey = "aaTorchRoute";
+        private const string SafetyKey = "aaTorchSafetyOff";
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
-        private static readonly TorchConfig Cfg = new TorchConfig();     // its own copy: the thrust figure is the player's setting
+        internal static readonly TorchConfig Cfg = new TorchConfig();     // its own copy: the thrust figure is the player's setting
 
         internal sealed class Rec
         {
@@ -35,6 +36,8 @@ namespace AdAspera.Torch
             public double Rated, HeRate, Ve;       // N, kg/s, m/s for the reactor as fitted and worn
             public double MassRate;                // kg/s leaving the ship at rated output
             public TorchHardware Hw;
+            public double Health = 1.0;            // wear on lasers and feeders, as the game has it
+            public bool SafetyOff;                 // the nav console's torch safety, as last set
             public bool InFusion;
             public double Thrust;                  // N the reactor's own routine set this tick
             public readonly List<CondOwner> TankCos = new List<CondOwner>();
@@ -44,10 +47,7 @@ namespace AdAspera.Torch
             public int Split;                      // where helium tanks start in TankCos
         }
 
-        private sealed class RouteInfo { public double HeRate; }
-
-        /// <summary>The share of the throttle's travel that is rated output. Above it is overdrive, to the mechanical limit at full travel.</summary>
-        internal static float RatedTravel { get { return (float)(Cfg.RatedX / Cfg.MechanicalX); } }
+        private sealed class RouteInfo { public double HeRate; public bool Billed; }
 
         private static readonly Dictionary<Ship, Rec> Recs = new Dictionary<Ship, Rec>();
         private static readonly ConditionalWeakTable<NavData, RouteInfo> Planned = new ConditionalWeakTable<NavData, RouteInfo>();
@@ -93,9 +93,12 @@ namespace AdAspera.Torch
                 h.Patch(setReactants, Pre("SetReactantsPre"));
                 h.Patch(plan, null, Post("PlanPost"));
                 Type torchPanel = AccessTools.TypeByName("Ostranauts.ShipGUIs.NavStation.NavModTorchDrive");
-                MethodInfo safety = torchPanel == null ? null : AccessTools.Method(torchPanel, "GetLimiterSafetyMax");
-                if (safety != null) h.Patch(safety, null, Post("SafetyPost"));
-                else Plugin.Log.LogWarning("Torch safety could not be tied to rated output; it still holds 2 g.");
+                MethodInfo safety = torchPanel == null ? null : AccessTools.Method(torchPanel, "ToggleTorchSafety");
+                if (safety != null) h.Patch(safety, null, Post("SafetyTogglePost"));
+                else Plugin.Log.LogWarning("The torch safety switch could not be read; the drive stays held to rated output.");
+                MethodInfo sub = AccessTools.Method(path, "PlanTrip4Sub");
+                if (sub != null) h.Patch(sub, new HarmonyMethod(typeof(TorchPlotter).GetMethod("PlanSubPre", BindingFlags.Static | BindingFlags.NonPublic)));
+                else Plugin.Log.LogWarning("Courses could not be re-plotted for the new drive; they hold one acceleration throughout.");
                 _on = true;
                 Plugin.Log.LogInfo("New fusion drive fitted to the player's ships.");
             }
@@ -130,6 +133,14 @@ namespace AdAspera.Torch
         }
 
         /// <summary>The record for one of the player's reactor ships, or null for any other ship. Cheap: called whenever the game asks a ship's mass.</summary>
+        internal static Rec ForShip(Ship ship) { return For(ship); }
+
+        internal static Ship ShipOf(object command)
+        {
+            try { return _shipUs == null || command == null ? null : _shipUs.Invoke(command, null) as Ship; }
+            catch (Exception) { return null; }
+        }
+
         private static Rec For(Ship ship)
         {
             if (!_on || ship == null) return null;
@@ -166,7 +177,7 @@ namespace AdAspera.Torch
         }
 
         /// <summary>Counts the fuel aboard and remembers each tank, in the game's own order.</summary>
-        private static void Count(Ship ship, Rec rec)
+        internal static void Count(Ship ship, Rec rec)
         {
             rec.FuelAt = Time.realtimeSinceStartup;
             try
@@ -197,6 +208,8 @@ namespace AdAspera.Torch
                 TorchHardware hw = TorchHardware.From(lasers, 99, feeders, 99, _pumps(fic), true, Cfg);
                 double theory = reactor.GetCondAmount("StatICPellMaxTheory"), real = reactor.GetCondAmount("StatICPellMax");
                 double health = theory > 0.0 ? Math.Max(0.0, Math.Min(1.0, real / theory)) : 1.0;
+                rec.Health = health;
+                rec.SafetyOff = reactor.GetGPMInfo("Panel A", SafetyKey) == "1";
                 rec.Rated = TorchModel.RatedThrust(hw, Cfg) * health;
                 rec.HeRate = TorchLedger.He3Rate(hw, Cfg) * health;
                 rec.Ve = TorchLedger.ExhaustVelocity(hw, Cfg);
@@ -279,19 +292,31 @@ namespace AdAspera.Torch
             if (rec != null) __result += rec.He + rec.D2O;
         }
 
-        /// <summary>
-        /// The acceleration a throttle setting gives, in the game's units. Full travel is the mechanical
-        /// limit; rated output sits at RatedTravel, which is as far as the torch safety lets the throttle go.
-        /// </summary>
+        /// <summary>Most output the drive may give: rated with the torch safety on, the mechanical limit with it off.</summary>
+        internal static double OutputCap(Rec rec) { return rec.SafetyOff ? Cfg.MechanicalX : Cfg.RatedX; }
+
+        /// <summary>The acceleration the throttle asks for, in g: its travel runs from nothing to ThrottleTopG.</summary>
+        internal static double RequestG(double throttle)
+        {
+            double share = throttle < 0.0 ? 0.0 : (throttle > 1.0 ? 1.0 : throttle);
+            return share * Plugin.TorchTopG.Value;
+        }
+
+        /// <summary>What the ship delivers for a throttle setting, m/s2: what was asked, or all the drive can give at this mass if that is less.</summary>
+        internal static double Accel(Ship ship, Rec rec, double throttle)
+        {
+            double mass = ship.Mass;
+            if (!(mass > 0.0)) return 0.0;
+            return Math.Min(RequestG(throttle) * Cfg.G0, OutputCap(rec) * rec.Rated / mass);
+        }
+
         private static bool MaxThrustPre(Ship __instance, float fAmount, ref float __result)
         {
             Rec rec = For(__instance);
             if (rec == null) return true;
             try
             {
-                double mass = __instance.Mass;
-                double share = fAmount < 0f ? 0.0 : (fAmount > 1f ? 1.0 : fAmount);
-                __result = mass > 0.0 ? (float)(share * Cfg.MechanicalX * rec.Rated / mass * AccelToGame) : 0f;
+                __result = (float)(Accel(__instance, rec, fAmount) * AccelToGame);
                 return false;
             }
             catch (Exception) { return true; }
@@ -301,7 +326,7 @@ namespace AdAspera.Torch
         {
             Rec rec = For(__instance);
             if (rec == null || !rec.InFusion) return;
-            double most = rec.Rated * Cfg.MechanicalX;
+            double most = rec.Rated * OutputCap(rec);
             if (fAmount > most) fAmount = most;
             if (fAmount < 0.0 || double.IsNaN(fAmount)) fAmount = 0.0;
             rec.Thrust = fAmount;
@@ -384,10 +409,10 @@ namespace AdAspera.Torch
         }
 
         /// <summary>
-        /// Above rated output the drive makes more heat than its share of thrust. That heat is put into the
-        /// game's own core temperature, scaled so the fitted cryo pumps just hold it at their limit: below
-        /// the limit they pull the core back to its mark each tick, above it the core climbs and the game's
-        /// own consequences follow (liner wear, alarm, the autopilot letting go).
+        /// The drive's heat rises with output, steeply above rated. While the fitted cryo pumps can carry it
+        /// nothing is added and the game's own balance stands. Past their limit the heat goes into the
+        /// game's core temperature, scaled against what its pumps remove, so the core climbs by the excess
+        /// and the game's own consequences follow (liner wear, alarm, the autopilot letting go).
         /// </summary>
         private static void Warm(Ship ship, Rec rec, NavData route, double fDeltaTime)
         {
@@ -395,18 +420,38 @@ namespace AdAspera.Torch
             double thrust = rec.Thrust;
             if (route != null && ship.objSS != null) thrust = ship.objSS.vAccIn.magnitude / AccelToGame * ship.Mass;   // on a course the plan sets the acceleration
             double x = Math.Min(thrust / rec.Rated, Cfg.MechanicalX);
-            if (x <= Cfg.RatedX) return;
+            if (!(x > 0.0)) return;
+            double load = TorchLedger.HeatLoad(rec.Hw, x, Cfg);
+            if (load <= 1.0) return;        // the pumps carry it: the game's own balance is left exactly as it was
             CondOwner reactor = ship.Reactor;
             if (reactor == null) return;
-            double load = TorchLedger.HeatLoad(rec.Hw, x, Cfg);
             double pumps = Math.Max(reactor.GetCondAmount("StatICCryoMult"), 0.6);       // what the game's pumps take out per second is 0.08 times this
             reactor.AddCondAmount("StatICCoreTemp", 0.08 * pumps * load * Math.Min(Math.Max(fDeltaTime, 0.0), 1.0));
         }
 
-        /// <summary>The torch safety also holds the throttle to rated output.</summary>
-        private static void SafetyPost(Ship shipUs, ref float __result)
+        /// <summary>The nav console's safety switch, copied to the reactor so the drive knows it with the panel closed and after a reload.</summary>
+        private static void SafetyTogglePost(object __instance, bool ___bTorchSafety)
         {
-            if (For(shipUs) != null && __result > RatedTravel) __result = RatedTravel;
+            try
+            {
+                Traverse t = Traverse.Create(__instance);
+                CondOwner co = t.Property("COSelf").GetValue<CondOwner>();
+                if (co == null) co = t.Field("COSelf").GetValue<CondOwner>();
+                Ship ship = co == null ? null : co.ship;
+                Rec rec = ship == null ? null : For(ship);
+                if (rec == null) return;
+                rec.SafetyOff = !___bTorchSafety;
+                string want = rec.SafetyOff ? "1" : "0";
+                if (ship.GetReactorGPMValue(SafetyKey) != want) ship.SetReactorGPMValue(SafetyKey, want);
+            }
+            catch (Exception e) { Report.Once("Torch safety read failed", e); }
+        }
+
+        internal static void MarkPlanned(NavData route, double heRate)
+        {
+            RouteInfo info;
+            if (Planned.TryGetValue(route, out info)) { info.HeRate = heRate; info.Billed = true; }
+            else Planned.Add(route, new RouteInfo { HeRate = heRate, Billed = true });
         }
 
         /// <summary>
@@ -463,6 +508,8 @@ namespace AdAspera.Torch
                 Ship ship = _shipUs.Invoke(__instance, null) as Ship;
                 Rec rec = ship == null ? null : For(ship);
                 if (rec == null || !(rec.Rated > 0.0) || !(rec.MassRate > 0.0) || !(rec.HeRate > 0.0)) return;
+                RouteInfo done;
+                if (Planned.TryGetValue(__result, out done) && done.Billed) return;      // plotted on the drive model, which billed it as it went
                 List<NavDataPoint> p = __result.GetNavDataPoints();
                 if (p == null || p.Count < 2) return;
                 Count(ship, rec);

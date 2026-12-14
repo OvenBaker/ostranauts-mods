@@ -1,0 +1,189 @@
+using System;
+using System.Collections.Generic;
+using Ostranauts.ShipGUIs.Utilities;
+using UnityEngine;
+
+namespace AdAspera.Torch
+{
+    /// <summary>
+    /// Plots a torch course for the player's ships on the drive model, in place of the game's
+    /// fixed-acceleration legs. The shape is the game's own: first a burn to match the destination's
+    /// velocity, then burn, coast and burn across what distance is left. What differs is that each burn
+    /// follows the drive: the ship pulls harder as it lightens, the braking burn is shorter than the
+    /// run-up, and the peak speed is never more than the tanks can stop from.
+    /// The game's planner still decides where the destination will be and how long to coast.
+    /// </summary>
+    internal static class TorchPlotter
+    {
+        private const double AU = TorchDrive.MetresPerAU;
+
+        private sealed class Draft
+        {
+            public NavData Route;
+            public Ship Ship;
+            public float Limiter;
+            public double Level0, He0, HeRate;
+            public TorchState At;
+            public float Rot;
+        }
+
+        private static bool PlanSubPre(object __instance, NavDataPoint navOrigin, NavDataPoint navDestination, float fLimiter, double fDurationEst,
+                                       bool bUsesTorch, bool bInAtmo, ref NavData __result, ref double ___fTorchSpeedLimit, ref double ___LastSpeedMax)
+        {
+            if (!bUsesTorch || navOrigin == null || navDestination == null) return true;
+            try
+            {
+                Ship ship = TorchDrive.ShipOf(__instance);
+                TorchDrive.Rec rec = ship == null ? null : TorchDrive.ForShip(ship);
+                if (rec == null || !(rec.Rated > 0.0) || !(rec.HeRate > 0.0)) return true;
+                if (!(rec.Hw.Pumps > 0.0)) return true;      // nothing to cool with: the model would plot no thrust at all, so leave it to the game's plot and the heat gauge
+                __result = Build(ship, rec, navOrigin, navDestination, fLimiter, fDurationEst, bInAtmo, ___fTorchSpeedLimit, ref ___LastSpeedMax);
+                return false;
+            }
+            catch (Exception e)
+            {
+                Report.Once("Torch course plot failed; the game's own plot was used", e);
+                return true;
+            }
+        }
+
+        private static NavData Build(Ship ship, TorchDrive.Rec rec, NavDataPoint navOrigin, NavDataPoint navDestination, float fLimiter, double fDurationEst,
+                                     bool bInAtmo, double speedLimitAU, ref double lastSpeedMax)
+        {
+            navDestination.ObjSS.UpdateTime(navOrigin.ArrivalTime + fDurationEst);
+            double g = TorchDrive.RequestG(fLimiter);
+            if (!(g > 0.0)) return null;
+
+            TorchConfig cfg = TorchDrive.Cfg.Copy();
+            cfg.RatedThrustPerFeeder *= rec.Health;
+            TorchHardware hw = rec.Hw;
+            TorchLimits limits;
+            limits.TorchSafety = !rec.SafetyOff;
+            limits.Overdrive = rec.SafetyOff;
+            limits.OutputCap = TorchDrive.OutputCap(rec);     // a plot never asks for more heat than the pumps carry: the model stops at their limit
+
+            NavData route = new NavData(ship);
+            NavDataPoint first = navOrigin.Clone();
+            first.ObjSS.bIsBO = first.ObjSS.bBOLocked = false;
+            first.ObjSS.vBOOffsetx = first.ObjSS.vBOOffsety = 0.0;
+            route.InAtmo = bInAtmo;
+
+            TorchDrive.Count(ship, rec);
+            TorchState s = new TorchState();
+            s.He3 = rec.He; s.D2O = rec.D2O; s.Liner = 1.0;
+            s.DryMass = Math.Max(1.0, ship.Mass - rec.He - rec.D2O);
+            s.Epoch = first.ArrivalTime;
+            s.X = first.ObjSS.vPosx * AU; s.Y = first.ObjSS.vPosy * AU;
+            s.Vx = first.ObjSS.vVelX * AU; s.Vy = first.ObjSS.vVelY * AU;
+
+            Draft d = new Draft { Route = route, Ship = ship, Limiter = fLimiter, He0 = s.He3, HeRate = rec.HeRate, At = s, Rot = first.ObjSS.fRot };
+            d.Level0 = TorchLedger.RatedSeconds(rec.He, rec.D2O, rec.HeRate, cfg);
+            first.TorchFuelLevel = d.Level0;
+            route.AddNavDataPoint(first);
+
+            // Leg 1: match the destination's velocity.
+            double tvx = navDestination.ObjSS.vVelX * AU, tvy = navDestination.ObjSS.vVelY * AU;
+            double dvx = tvx - s.Vx, dvy = tvy - s.Vy;
+            double dv = Math.Sqrt(dvx * dvx + dvy * dvy);
+            double matchTime = 0.0;
+            if (dv > 1e-3)
+            {
+                TorchResult whole = TorchModel.Advance(s, hw, limits, TorchCourse.BurnTo(dvx, dvy, g, dv), cfg);
+                if (whole.Boundary != TorchBoundary.DeltaVReached) return null;       // cannot even match speeds on the fuel aboard
+                matchTime = whole.Elapsed;
+                Burn(d, hw, limits, cfg, dvx, dvy, g, matchTime, 10, 1, 0);
+            }
+
+            // Where the destination will be if we then only kept pace with it for the rest of the estimate.
+            double px = d.At.X + tvx * (fDurationEst - matchTime), py = d.At.Y + tvy * (fDurationEst - matchTime);
+            double ox = navDestination.ObjSS.vPosx * AU - px, oy = navDestination.ObjSS.vPosy * AU - py;
+            double dist = Math.Sqrt(ox * ox + oy * oy);
+            if (dist > 1.0)
+            {
+                StraightCourse c = TorchCourse.RestToRest(d.At, hw, limits, g, dist, Math.Max(1.0, speedLimitAU * AU), cfg);
+                if (!c.Ok) return null;
+                Burn(d, hw, limits, cfg, ox, oy, g, c.AccelTime, 10, 2, 0);
+                if (c.CoastTime > 0.0) Coast(d, hw, limits, cfg, c.CoastTime, 4);
+                Burn(d, hw, limits, cfg, -ox, -oy, g, c.BrakeTime, 10, 0, 2);
+                double peak = c.Peak / AU;
+                if (peak > lastSpeedMax) lastSpeedMax = peak;
+            }
+
+            List<NavDataPoint> points = route.GetNavDataPoints();
+            if (points.Count < 2) return null;
+            route.Destination.TorchCycle = 0.0;
+            navDestination.ObjSS.UpdateTime(route.Destination.ArrivalTime);
+            TorchDrive.MarkPlanned(route, rec.HeRate);
+            return route;
+        }
+
+        /// <summary>
+        /// Lays waypoints along one burn. Like the game's own legs it is cut into equal slices, with the
+        /// first or last slice cut finer (and its first or last finer again) where the leg starts from, or
+        /// ends at, something the ship has to meet precisely.
+        /// </summary>
+        private static void Burn(Draft d, TorchHardware hw, TorchLimits limits, TorchConfig cfg, double dirX, double dirY, double g, double seconds, int slices, int easeIn, int easeOut)
+        {
+            if (!(seconds > 0.0)) return;
+            List<double> spans = new List<double>();
+            Cut(spans, seconds, slices, easeIn, easeOut);
+            for (int i = 0; i < spans.Count; i++)
+            {
+                TorchCommand c = new TorchCommand();
+                c.Mode = TorchMode.Burn; c.DirX = dirX; c.DirY = dirY; c.RequestG = g; c.Interval = spans[i];
+                TorchState before = d.At;
+                TorchResult r = TorchModel.Advance(before, hw, limits, c, cfg);
+                d.At = r.State;
+                d.At.Epoch = before.Epoch + spans[i];
+                Add(d, before, true);
+            }
+        }
+
+        private static void Coast(Draft d, TorchHardware hw, TorchLimits limits, TorchConfig cfg, double seconds, int slices)
+        {
+            for (int i = 0; i < slices; i++)
+            {
+                TorchCommand c = new TorchCommand();
+                c.Mode = TorchMode.Coast; c.Interval = seconds / slices;
+                TorchState before = d.At;
+                d.At = TorchModel.Advance(before, hw, limits, c, cfg).State;
+                d.At.Epoch = before.Epoch + seconds / slices;
+                Add(d, before, false);
+            }
+        }
+
+        private static void Cut(List<double> spans, double seconds, int slices, int easeIn, int easeOut)
+        {
+            double each = seconds / slices;
+            for (int i = 0; i < slices; i++)
+            {
+                if (i == 0 && easeIn > 0) Cut(spans, each, slices, easeIn - 1, 0);
+                else if (i == slices - 1 && easeOut > 0) Cut(spans, each, slices, 0, easeOut - 1);
+                else spans.Add(each);
+            }
+        }
+
+        private static void Add(Draft d, TorchState before, bool burning)
+        {
+            TorchState s = d.At;
+            double span = s.Epoch - before.Epoch;
+            ShipSitu situ = new ShipSitu(false);
+            situ.vPosx = s.X / AU; situ.vPosy = s.Y / AU;
+            situ.vVelX = s.Vx / AU; situ.vVelY = s.Vy / AU;
+            situ.bIsBO = situ.bBOLocked = false;
+            situ.vBOOffsetx = situ.vBOOffsety = 0.0;
+            double ax = span > 0.0 ? (s.Vx - before.Vx) / span : 0.0, ay = span > 0.0 ? (s.Vy - before.Vy) / span : 0.0;
+            bool thrust = burning && (ax != 0.0 || ay != 0.0);
+            if (thrust)
+            {
+                situ.vAccIn = new Vector2((float)(ax * TorchDrive.AccelToGame), (float)(ay * TorchDrive.AccelToGame));
+                d.Rot = 0f - Mathf.Atan2((float)ax, (float)ay);
+            }
+            situ.fRot = d.Rot;
+            NavDataPoint last = d.Route.Destination;
+            double level = d.Level0 - (d.He0 - s.He3) / d.HeRate;
+            NavDataPoint p = new NavDataPoint(s.Epoch, situ, last.FuelLevel, thrust ? d.Limiter : 0.0, level, d.Ship.RCSCount);
+            d.Route.AddNavDataPoint(p);
+        }
+    }
+}
