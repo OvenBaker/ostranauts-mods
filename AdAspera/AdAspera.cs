@@ -50,7 +50,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.12.2";
+        public const string Version = "0.12.3";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -4246,6 +4246,27 @@ namespace AdAspera
                     if (d != null) Rows.Add(d);
                 }
                 catch (Exception e) { Report.Once("Fuel buy-back setup failed", e); }
+            }
+        }
+
+        /// <summary>Shows, on the heavy water row, how much heavy water the helium you will leave with can use.</summary>
+        [HarmonyPatch(typeof(GUIStationRefuel), "UpdateFields")]
+        internal static class Match
+        {
+            private static void Postfix(GUIStationRefuel __instance)
+            {
+                try
+                {
+                    Traverse t = Traverse.Create(__instance);
+                    GUIStationRow he = t.Field("rowFuelHe3").GetValue<GUIStationRow>();
+                    GUIStationRow d = t.Field("rowFuelH2").GetValue<GUIStationRow>();
+                    if (he == null || d == null) return;
+                    double ratio = Plugin.NewTorch.Value ? AdAspera.Torch.TorchConfig.Default.D2OPerHe3 : 0.667;
+                    double match = Math.Max(0.0, he.fOnBoard + he.fPurchased) * ratio;
+                    string label = DataHandler.GetString("GUI_REFUEL_SERVICE_D2O") + " (match " + match.ToString("N0") + ")";
+                    Traverse.Create(d).Field("txtService").Property("text").SetValue(label);
+                }
+                catch (Exception e) { Report.Once("Fuel match label failed", e); }
             }
         }
 
