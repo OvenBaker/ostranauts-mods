@@ -50,7 +50,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.13.16";
+        public const string Version = "0.13.17";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -891,6 +891,30 @@ namespace AdAspera
         }
     }
 
+    /// <summary>
+    /// The game describes its CO2 scrubber as a lithium hydroxide unit that eats a cartridge per crew member
+    /// per day, but it runs as a regenerable one: it draws kilowatts, pumps the CO2 out of its outlet and
+    /// never wears its cartridge. The descriptions are brought into line with what it does.
+    /// </summary>
+    internal static class ScrubberText
+    {
+        private const string Unit = "The Kang CDR Series atmosphere scrubber, commonly found on ships as part of the life support system. Cabin air is drawn through a sorbent cartridge that soaks up CO2. When the cycle runs, the cartridge is heated to drive the CO2 back out, and it is pumped to the outlet for a canister to collect. Between cycles the unit idles on its fans.";
+        private const string Cartridge = "A sorbent cartridge for shipboard atmosphere scrubbers. It soaks up CO2 from cabin air and gives it up again when the scrubber heats it, so one cartridge serves cycle after cycle.";
+
+        internal static void Definitions()
+        {
+            if (!Plugin.EquipmentEnabled.Value || DataHandler.dictCOs == null) return;
+            int changed = 0;
+            foreach (KeyValuePair<string, JsonCondOwner> kv in DataHandler.dictCOs)
+            {
+                if (kv.Key == null || kv.Value == null) continue;
+                if (kv.Key.StartsWith("ItmAtmoScrubber01", StringComparison.Ordinal)) { kv.Value.strDesc = Unit; changed++; }
+                else if (kv.Key.StartsWith("ItmFilterCO201", StringComparison.Ordinal)) { kv.Value.strDesc = Cartridge; changed++; }
+            }
+            Plugin.Log.LogInfo("Rewrote " + changed + " CO2 scrubber and cartridge descriptions.");
+        }
+    }
+
     [HarmonyPatch(typeof(DataHandler), "PrepareInteractionInflections")]
     internal static class TankWeightsRead
     {
@@ -898,6 +922,8 @@ namespace AdAspera
         {
             try { TankWeights.Definitions(); }
             catch (Exception e) { Report.Once("Tank weights failed", e); }
+            try { ScrubberText.Definitions(); }
+            catch (Exception e) { Report.Once("Scrubber descriptions failed", e); }
         }
     }
 
