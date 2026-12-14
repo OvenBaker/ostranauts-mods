@@ -23,7 +23,10 @@ for mod in Signals AdAspera Quartermaster MessHimUp Waterboy TinkerTailor Fender
   if [ -d "$mod/res" ]; then
     for f in "$mod"/res/*; do res+=("-resource:$f,$(basename "$f")"); done
   fi
+  # A mod's Torch/ folder holds pure model code compiled into the same DLL. Its Tests/ subfolder is not.
+  extra=()
+  if [ -d "$mod/Torch" ]; then extra=("$mod"/Torch/*.cs); fi
   dotnet "$CSC" -nologo -nostdlib -noconfig -target:library -optimize+ -langversion:7.3 \
-    -out:"out/$mod.dll" "${refs[@]}" "${res[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" "$mod/$mod.cs"
+    -out:"out/$mod.dll" "${refs[@]}" "${res[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" "$mod/$mod.cs" "${extra[@]}"
   echo "built out/$mod.dll"
 done
