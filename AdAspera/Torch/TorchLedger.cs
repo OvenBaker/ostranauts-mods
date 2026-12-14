@@ -83,6 +83,49 @@ namespace AdAspera.Torch
             return heat / carry;
         }
 
+        // ---- the same heat, by where it comes from, and the energy behind it. Nothing here is a new rule:
+        // each is a term the model already computes, or follows from its stream speed and pellet feed.
+
+        /// <summary>Heat that follows the pellet feed: neutrons and pulsed-field heating in the coils. Pump units.</summary>
+        public static double CoilHeat(TorchHardware h, double x, TorchConfig cfg)
+        {
+            return x <= 0.0 ? 0.0 : h.Feeders * cfg.HeatFeed * TorchModel.Feed(x, cfg);
+        }
+
+        /// <summary>Heat that follows the burn: X-rays landing on the liner. Pump units.</summary>
+        public static double XRayHeat(TorchHardware h, double x, TorchConfig cfg)
+        {
+            if (x <= 0.0) return 0.0;
+            return h.Feeders * cfg.HeatDrive * TorchModel.Energy(h) * x * x / TorchModel.Feed(x, cfg);
+        }
+
+        /// <summary>What the pumps and the vented oxygen can carry at output x. Pump units.</summary>
+        public static double Cooling(TorchHardware h, double x, TorchConfig cfg)
+        {
+            return Math.Min(cfg.CoolPerPump * h.Pumps, cfg.CoolPerFeed * h.Feeders * TorchModel.Feed(x, cfg));
+        }
+
+        /// <summary>Power carried off by the fusion stream at output x, W: half the stream's mass flow times its speed squared.</summary>
+        public static double StreamPower(TorchHardware h, double x, TorchConfig cfg)
+        {
+            if (x <= 0.0) return 0.0;
+            double e = TorchModel.Energy(h), y = TorchModel.Feed(x, cfg);
+            return 0.5 * cfg.RatedThrustPerFeeder * cfg.DirectedVelocity * h.Feeders * e * x * x / y;
+        }
+
+        /// <summary>Pellets fired per second across all feeders at output x. Below rated the drive skips whole pulses; overdrive feeds extra.</summary>
+        public static double Pulses(TorchHardware h, double x, TorchConfig cfg)
+        {
+            return x <= 0.0 ? 0.0 : cfg.PulseRate * h.Feeders * TorchModel.Feed(x, cfg);
+        }
+
+        /// <summary>Energy one pellet puts into the stream, J. The same at any throttle inside rated; less in overdrive, where pellets are spent faster than they burn.</summary>
+        public static double PelletEnergy(TorchHardware h, double x, TorchConfig cfg)
+        {
+            double n = Pulses(h, x, cfg);
+            return n <= 0.0 ? 0.0 : StreamPower(h, x, cfg) / n;
+        }
+
         /// <summary>Mass spent holding a thrust for a time, kg.</summary>
         public static double MassForThrust(double thrust, double seconds, double exhaustVelocity)
         {

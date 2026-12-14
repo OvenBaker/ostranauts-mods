@@ -281,6 +281,31 @@ internal static class TorchTests
             True("meets a moving target (" + (a4.Gap / 1000).ToString("0") + " km)", a4.Ok && a4.Gap < 1000000.0);
             True("  at its speed", Math.Abs(a4.End.Vx - 20000.0) < 1.0 && Math.Abs(a4.End.Vy + 15000.0) < 1.0);
         }
+        Console.WriteLine("Heat by source, and the energy behind it");
+        {
+            TorchConfig e_cfg = new TorchConfig(); e_cfg.RatedThrustPerFeeder = 1400000.0;
+            TorchHardware e22 = TorchHardware.From(2, 99, 2, 99, 2, true, e_cfg), e42 = TorchHardware.From(4, 99, 2, 99, 3, true, e_cfg), e24 = TorchHardware.From(2, 99, 4, 99, 2, true, e_cfg);
+            foreach (double ex in new[] { 0.3, 1.0, 1.2, 1.4 })
+                Near("coil and X-ray heat add up to the model's heat at " + ex, TorchLedger.CoilHeat(e22, ex, e_cfg) + TorchLedger.XRayHeat(e22, ex, e_cfg), TorchModel.Heat(e22, ex, e_cfg), 1e-12);
+            Near("heat load is the two over the cooling", (TorchLedger.CoilHeat(e22, 1.2, e_cfg) + TorchLedger.XRayHeat(e22, 1.2, e_cfg)) / TorchLedger.Cooling(e22, 1.2, e_cfg), TorchLedger.HeatLoad(e22, 1.2, e_cfg), 1e-12);
+            // The X-ray load is a fixed share of the stream's energy, whatever the fit or the throttle.
+            double e_ratio = TorchLedger.XRayHeat(e22, 1.0, e_cfg) / TorchLedger.StreamPower(e22, 1.0, e_cfg);
+            Near("X-ray load follows stream power: 2/2 at 40%", TorchLedger.XRayHeat(e22, 0.4, e_cfg) / TorchLedger.StreamPower(e22, 0.4, e_cfg), e_ratio, 1e-12);
+            Near("  2/2 in overdrive", TorchLedger.XRayHeat(e22, 1.4, e_cfg) / TorchLedger.StreamPower(e22, 1.4, e_cfg), e_ratio, 1e-12);
+            Near("  four lasers on two feeders", TorchLedger.XRayHeat(e42, 1.0, e_cfg) / TorchLedger.StreamPower(e42, 1.0, e_cfg), e_ratio, 1e-12);
+            Near("  two lasers on four feeders", TorchLedger.XRayHeat(e24, 0.8, e_cfg) / TorchLedger.StreamPower(e24, 0.8, e_cfg), e_ratio, 1e-12);
+            Near("coil heat follows the feed: double the pellets, double the heat", TorchLedger.CoilHeat(e22, 1.0, e_cfg) / TorchLedger.CoilHeat(e22, 0.5, e_cfg), 2.0, 1e-12);
+            // Stream power is half thrust times stream speed inside rated.
+            Near("stream power at rated, TW", TorchLedger.StreamPower(e22, 1.0, e_cfg) / 1e12, 0.5 * 2800000.0 * 12000000.0 / 1e12, 1e-12);
+            Near("  which is half thrust times stream speed", TorchLedger.StreamPower(e22, 0.6, e_cfg), 0.5 * TorchModel.RatedThrust(e22, e_cfg) * 0.6 * 12000000.0, 1e-12);
+            Near("a pellet carries the same energy at 30% as at rated", TorchLedger.PelletEnergy(e22, 0.3, e_cfg), TorchLedger.PelletEnergy(e22, 1.0, e_cfg), 1e-12);
+            True("  and less in overdrive", TorchLedger.PelletEnergy(e22, 1.4, e_cfg) < TorchLedger.PelletEnergy(e22, 1.0, e_cfg) * 0.8);
+            Near("  by the same factor the liner rule uses", TorchLedger.PelletEnergy(e22, 1.4, e_cfg) / TorchLedger.PelletEnergy(e22, 1.0, e_cfg), Math.Pow(1.4 / TorchModel.Feed(1.4, e_cfg), 2), 1e-12);
+            True("more lasers per feeder: a harder burn per pellet", TorchLedger.PelletEnergy(e42, 1.0, e_cfg) > TorchLedger.PelletEnergy(e22, 1.0, e_cfg) * 1.3);
+            Near("ten pellets a second from two feeders at rated", TorchLedger.Pulses(e22, 1.0, e_cfg), 10.0, 1e-12);
+            Console.WriteLine("       2/2 at rated: " + (TorchLedger.StreamPower(e22, 1.0, e_cfg) / 1e12).ToString("0.0") + " TW in the stream, " + (TorchLedger.PelletEnergy(e22, 1.0, e_cfg) / 1e12).ToString("0.00") + " TJ a pellet; coil " + TorchLedger.CoilHeat(e22, 1.0, e_cfg).ToString("0.00") + ", X-ray " + TorchLedger.XRayHeat(e22, 1.0, e_cfg).ToString("0.00") + " against cooling " + TorchLedger.Cooling(e22, 1.0, e_cfg).ToString("0.00"));
+            Console.WriteLine("       2/2 at 140%: coil " + TorchLedger.CoilHeat(e22, 1.4, e_cfg).ToString("0.00") + ", X-ray " + TorchLedger.XRayHeat(e22, 1.4, e_cfg).ToString("0.00") + " against cooling " + TorchLedger.Cooling(e22, 1.4, e_cfg).ToString("0.00") + "; 4/2 at rated: coil " + TorchLedger.CoilHeat(e42, 1.0, e_cfg).ToString("0.00") + ", X-ray " + TorchLedger.XRayHeat(e42, 1.0, e_cfg).ToString("0.00") + " against " + TorchLedger.Cooling(e42, 1.0, e_cfg).ToString("0.00"));
+        }
         Console.WriteLine(passed + " passed, " + failed + " failed");
         Environment.Exit(failed == 0 ? 0 : 1);
     }
