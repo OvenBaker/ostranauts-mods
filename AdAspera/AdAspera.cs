@@ -50,7 +50,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.11.11";
+        public const string Version = "0.11.12";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -61,6 +61,8 @@ namespace AdAspera
         internal static ConfigEntry<bool> SunEnabled, SunLight;
         internal static ConfigEntry<float> SolarRatio;
         internal static ConfigEntry<bool> CrewEnabled, CrewOthers, SuitHeat, GravityAtrophy;
+        internal static ConfigEntry<bool> FuelPrices, WreckHelium;
+        internal static ConfigEntry<float> PriceHe3, PriceHeavyWater, PriceWater, SealedOdds, VentedMost, SealedLeast;
         internal static ConfigEntry<float> AtrophyFreeG;
         internal static ConfigEntry<float> SuitAbsorb, BodyArea, SuitCooling, CoolingPower, BodyHeating;
         internal static ConfigEntry<bool> CoolersEnabled, HeatersEnabled;
@@ -146,6 +148,22 @@ namespace AdAspera
                 "The game's own sun lighting comes from where the sun really is, and goes out in a planet's shadow. Off = the game's fixed sun direction.");
             SolarRatio = Num("Sun", "SolarRatio", 1.0f, 0f, 5f,
                 "How strongly the hull's outer surface absorbs sunlight compared with how well it radiates heat. About 0.25 for white paint, 1 for grey, 3 or more for bare metal. Higher = sunlit walls gain more. The gain also scales with HullEmittance, since the same insulation that keeps heat in keeps the sun out.");
+            FuelPrices = Flag("Economy", "FuelPrices", true,
+                "Use the prices below for helium-3, heavy water and water. Off = the game's own prices (7.73, 2.43 and 5.60 per kg).");
+            PriceHe3 = Num("Economy", "PriceHe3", 7.0f, 0.1f, 100f,
+                "Price of helium-3 fuel per kg, at the refuel kiosk and in what a tank's contents are worth.");
+            PriceHeavyWater = Num("Economy", "PriceHeavyWater", 0.55f, 0.01f, 100f,
+                "Price of heavy water per kg. The game prices it as hydrogen, so this also sets the hydrogen price.");
+            PriceWater = Num("Economy", "PriceWater", 0.25f, 0.01f, 100f,
+                "Price of water per kg. Mods that sell water by the game's water price follow this.");
+            WreckHelium = Flag("Economy", "WreckHelium", true,
+                "Helium-3 boils off aboard a wreck. Most tanks found on one are nearly empty; a few stayed sealed and hold half or more. Off = the game's rule: any amount from none to full.");
+            SealedOdds = Num("Economy", "SealedOdds", 0.1f, 0f, 1f,
+                "Chance that a helium-3 tank on a wreck stayed sealed.");
+            VentedMost = Num("Economy", "VentedMost", 0.2f, 0f, 1f,
+                "The most a tank that did not stay sealed still holds, as a share of what it held. Each holds a random amount from none up to this.");
+            SealedLeast = Num("Economy", "SealedLeast", 0.5f, 0f, 1f,
+                "The least a sealed tank still holds, as a share of what it held. Each holds a random amount from this up to all of it.");
             GravityAtrophy = Flag("Crew", "GravityAtrophy", true,
                 "Muscles waste by the gravity a person is actually in: at the full rate when weightless, slower under a body's pull or a long burn, and not at all above AtrophyFreeG. Off = the game's flat rate everywhere.");
             AtrophyFreeG = Num("Crew", "AtrophyFreeG", 0.38f, 0.05f, 1f,
@@ -4119,6 +4137,74 @@ namespace AdAspera
                 fAmount *= Factor(__instance.ship.Gravity);
             }
             catch (Exception) { }
+        }
+    }
+
+    /// <summary>Fuel and water prices. Everything that prices these by the kilogram asks here.</summary>
+    [HarmonyPatch(typeof(GasContainer), "GetGasPrice")]
+    internal static class FuelPricePatch
+    {
+        private static void Postfix(string gas, ref float __result)
+        {
+            try
+            {
+                if (gas == null || !Plugin.FuelPrices.Value) return;
+                if (gas == "He3") __result = Plugin.PriceHe3.Value;
+                else if (gas == "H2") __result = Plugin.PriceHeavyWater.Value;
+                else if (gas == "H2O") __result = Plugin.PriceWater.Value;
+            }
+            catch (Exception) { }
+        }
+    }
+
+    /// <summary>
+    /// When the game wrecks a ship it drains each fuel tank by a random share, none to all. Helium-3 is
+    /// held cold and boils off once the ship is dead, so here most tanks keep very little and a few that
+    /// stayed sealed keep most of it. Heavy water is left to the game's rule.
+    /// </summary>
+    [HarmonyPatch(typeof(Ship), "BreakIn")]
+    internal static class WreckHeliumPatch
+    {
+        private const string He3 = "StatSolidHe3";
+
+        private static void Prefix(Ostranauts.Core.Models.DictionaryArray<string, CondOwner> ___mapICOs, out Dictionary<CondOwner, double> __state)
+        {
+            __state = null;
+            try
+            {
+                if (!Plugin.WreckHelium.Value || ___mapICOs == null) return;
+                __state = new Dictionary<CondOwner, double>();
+                foreach (CondOwner co in ___mapICOs.Values)
+                {
+                    if (co == null || !co.HasCond("IsAirtight") || !co.HasCond(He3)) continue;
+                    __state[co] = co.GetCondAmount(He3);
+                }
+            }
+            catch (Exception e) { __state = null; Report.Once("Wreck helium survey failed", e); }
+        }
+
+        private static void Postfix(Ship __instance, Dictionary<CondOwner, double> __state)
+        {
+            if (__state == null) return;
+            try
+            {
+                int sealedTanks = 0, tanks = 0;
+                foreach (KeyValuePair<CondOwner, double> kv in __state)
+                {
+                    CondOwner co = kv.Key;
+                    if (co == null || co.bDestroyed || kv.Value <= 0.0) continue;
+                    bool kept = UnityEngine.Random.value < Plugin.SealedOdds.Value;
+                    float low = kept ? Plugin.SealedLeast.Value : 0f;
+                    float high = kept ? 1f : Plugin.VentedMost.Value;
+                    double want = kv.Value * UnityEngine.Random.Range(Mathf.Min(low, high), high);
+                    co.AddCondAmount(He3, want - co.GetCondAmount(He3));
+                    tanks++;
+                    if (kept) sealedTanks++;
+                }
+                if (tanks > 0 && Plugin.LogEnabled.Value)
+                    Plugin.Log.LogInfo("Wreck " + __instance.strRegID + ": " + tanks + " helium-3 tank(s) left, " + sealedTanks + " still sealed.");
+            }
+            catch (Exception e) { Report.Once("Wreck helium failed", e); }
         }
     }
 }
