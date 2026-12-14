@@ -50,7 +50,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.13.3";
+        public const string Version = "0.13.4";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -220,7 +220,7 @@ namespace AdAspera
             EquipmentLargest = Num("Equipment", "Largest", 10000f, 0f, 1000000f,
                 "Devices rated above this many watts are left to the game's own heat rule. This keeps reactor parts, field coils, laser arrays and the cargo AI, which draw tens or hundreds of kilowatts, from cooking their room.");
             HotEquipment = Flag("Equipment", "HotRoomsHurt", true,
-                "Powered equipment suffers in a hot room. Above WearTemp it wears faster the hotter the room is; at TripTemp it shuts itself down and stays off until the room has cooled 10 degrees. Heaters, coolers, batteries, reactor parts and anything on a station are not affected.");
+                "Powered equipment suffers in a hot room. Above WearTemp it wears faster the hotter the room is; at TripTemp it shuts itself down and stays off until the room has cooled 10 degrees. Air vents, heaters, coolers, batteries, reactor parts and anything on a station are not affected.");
             HotWearTemp = Num("Equipment", "WearTemp", 333f, 280f, 600f,
                 "Room temperature, in kelvin, above which running equipment starts to wear. 333 is 60 C.");
             HotTripTemp = Num("Equipment", "TripTemp", 358f, 290f, 700f,
@@ -1229,6 +1229,7 @@ namespace AdAspera
         internal class Info
         {
             public bool Checked, Antenna, Skip, Installed, Primary;
+            public bool Mechanical;       // louvres and the like: nothing in them for heat to hurt
             public double Watts;
             public Room Room;
             public double RoomEpoch = -1e30;
@@ -1307,6 +1308,7 @@ namespace AdAspera
                 string name = co.strName ?? "";
                 info.Antenna = co.HasCond("IsAntennaXPDR");
                 info.Installed = co.HasCond("IsInstalled");
+                info.Mechanical = name.IndexOf("ItmVent", StringComparison.Ordinal) >= 0;
                 info.Skip = co.HasCond("IsPowerStorage") || co.HasCond("IsFusionCoreModule")
                     || name.IndexOf("Fusion", StringComparison.Ordinal) >= 0 || name.IndexOf("Reactor", StringComparison.Ordinal) >= 0;
             }
@@ -1318,7 +1320,7 @@ namespace AdAspera
         {
             rated = pwr != null && pwr.jsonPI != null ? pwr.jsonPI.fAmount * 3.6e6 : 0.0;
             if (!Plugin.HotEquipment.Value || co.ship == null || co.tf == null) return false;
-            if (!info.Installed || info.Skip || info.Antenna) return false;
+            if (!info.Installed || info.Skip || info.Antenna || info.Mechanical) return false;
             if (rated < Plugin.HotSmallest.Value || CoolerPatch.Readings.TryGetValue(co, out _)) return false;
             return !(co.ship.objSS != null && co.ship.objSS.bIsBO);
         }
