@@ -50,7 +50,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.11.13";
+        public const string Version = "0.11.14";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -61,7 +61,7 @@ namespace AdAspera
         internal static ConfigEntry<bool> SunEnabled, SunLight;
         internal static ConfigEntry<float> SolarRatio;
         internal static ConfigEntry<bool> CrewEnabled, CrewOthers, SuitHeat, GravityAtrophy;
-        internal static ConfigEntry<bool> FuelPrices, WreckHelium;
+        internal static ConfigEntry<bool> FuelPrices, WreckHelium, TraceTorch;
         internal static ConfigEntry<float> PriceHe3, PriceHeavyWater, PriceWater, SealedOdds, VentedMost, SealedLeast;
         internal static ConfigEntry<float> AtrophyFreeG;
         internal static ConfigEntry<float> SuitAbsorb, BodyArea, SuitCooling, CoolingPower, BodyHeating;
@@ -148,13 +148,15 @@ namespace AdAspera
                 "The game's own sun lighting comes from where the sun really is, and goes out in a planet's shadow. Off = the game's fixed sun direction.");
             SolarRatio = Num("Sun", "SolarRatio", 1.0f, 0f, 5f,
                 "How strongly the hull's outer surface absorbs sunlight compared with how well it radiates heat. About 0.25 for white paint, 1 for grey, 3 or more for bare metal. Higher = sunlit walls gain more. The gain also scales with HullEmittance, since the same insulation that keeps heat in keeps the sun out.");
+            TraceTorch = Flag("Torch", "Trace", true,
+                "Record what the game's own fusion drive does (controls, fuel, thrust and courses, with what changed each) to BepInEx/AdAspera-torch-trace.log. It changes nothing in the game. For working on the drive; turn off when not needed. Takes effect at the next start.");
             FuelPrices = Flag("Economy", "FuelPrices", true,
                 "Use the prices below for helium-3, heavy water and water. Off = the game's own prices (7.73, 2.43 and 5.60 per kg).");
             PriceHe3 = Num("Economy", "PriceHe3", 7.0f, 0.1f, 100f,
                 "Price of helium-3 fuel per kg, at the refuel kiosk and in what a tank's contents are worth.");
             PriceHeavyWater = Num("Economy", "PriceHeavyWater", 0.55f, 0.01f, 100f,
                 "Price of heavy water per kg. The game prices it as hydrogen, so this also sets the hydrogen price.");
-            PriceWater = Num("Economy", "PriceWater", 0.25f, 0.01f, 100f,
+            PriceWater = Num("Economy", "PriceWater", 1.33f, 0.01f, 100f,
                 "Price of water per kg. Mods that sell water by the game's water price follow this.");
             WreckHelium = Flag("Economy", "WreckHelium", true,
                 "Helium-3 boils off aboard a wreck. Most tanks found on one are nearly empty; a few stayed sealed and hold half or more. Off = the game's rule: any amount from none to full.");
@@ -307,6 +309,7 @@ namespace AdAspera
                     Log.LogError("Part unavailable (" + type.Name + "): the game has changed under it. " + e.Message);
                 }
             }
+            Torch.TorchTrace.Install(harmony);
             Log.LogInfo(Title + " " + Version + " loaded" + (failed > 0 ? " with " + failed + " part(s) unavailable." : "."));
         }
     }
