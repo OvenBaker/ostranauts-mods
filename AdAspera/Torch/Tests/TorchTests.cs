@@ -307,6 +307,26 @@ internal static class TorchTests
             Console.WriteLine("       2/2 at rated: " + (TorchLedger.StreamPower(e22, 1.0, e_cfg) / 1e12).ToString("0.0") + " TW in the stream, " + (TorchLedger.PelletEnergy(e22, 1.0, e_cfg) / 1e12).ToString("0.00") + " TJ a pellet; coil " + TorchLedger.CoilHeat(e22, 1.0, e_cfg).ToString("0.00") + ", X-ray " + TorchLedger.XRayHeat(e22, 1.0, e_cfg).ToString("0.00") + " against cooling " + TorchLedger.Cooling(e22, 1.0, e_cfg).ToString("0.00"));
             Console.WriteLine("       2/2 at 140%: coil " + TorchLedger.CoilHeat(e22, 1.4, e_cfg).ToString("0.00") + ", X-ray " + TorchLedger.XRayHeat(e22, 1.4, e_cfg).ToString("0.00") + " against cooling " + TorchLedger.Cooling(e22, 1.4, e_cfg).ToString("0.00") + "; 4/2 at rated: coil " + TorchLedger.CoilHeat(e42, 1.0, e_cfg).ToString("0.00") + ", X-ray " + TorchLedger.XRayHeat(e42, 1.0, e_cfg).ToString("0.00") + " against " + TorchLedger.Cooling(e42, 1.0, e_cfg).ToString("0.00"));
         }
+        Console.WriteLine("The engineer's heat limit");
+        {
+            TorchConfig l_cfg = new TorchConfig(); l_cfg.RatedThrustPerFeeder = 1400000.0;
+            TorchHardware l222 = TorchHardware.From(2, 99, 2, 99, 2, true, l_cfg), l221 = TorchHardware.From(2, 99, 2, 99, 1, true, l_cfg);
+            TorchHardware l322 = TorchHardware.From(3, 99, 2, 99, 2, true, l_cfg), l322p = TorchHardware.From(3, 99, 2, 99, 2, false, l_cfg);
+            Near("at 100% a 2/2/2 holds what the cooling sustains", TorchLedger.OutputForHeat(l222, 1.4, 1.0, l_cfg), TorchModel.CoolingCeiling(l222, 1.4, l_cfg), 1e-9);
+            Near("  which is 123.1%", TorchLedger.OutputForHeat(l222, 1.4, 1.0, l_cfg), 1.231, 5e-4);
+            Near("raised to 110% it reaches full overdrive", TorchLedger.OutputForHeat(l222, 1.4, 1.1, l_cfg), 1.4, 1e-9);
+            Near("it never lifts the cap it is given", TorchLedger.OutputForHeat(l222, 1.0, 1.5, l_cfg), 1.0, 1e-12);
+            Near("one pump on two feeders holds 60%", TorchLedger.OutputForHeat(l221, 1.4, 1.0, l_cfg), 0.6, 1e-6);
+            True("a limit below what any burn makes gives no output", TorchLedger.OutputForHeat(l222, 1.4, 0.5, l_cfg) == 0.0);
+            // The commissioning run in the panel proposal: three lasers, two feeders, two pumps, at rated.
+            Near("3/2/2 primary: 2.80 MN", TorchModel.RatedThrust(l322p, l_cfg) / 1e6, 2.80, 1e-9);
+            Near("3/2/2 assisted: 3.07 MN", TorchModel.RatedThrust(l322, l_cfg) / 1e6, 3.0672, 1e-4);
+            Near("  5.04 TJ a pellet", TorchLedger.PelletEnergy(l322, 1.0, l_cfg) / 1e12, 5.04, 1e-9);
+            Near("  X-ray load 75% of cooling", TorchLedger.XRayHeat(l322, 1.0, l_cfg) / TorchLedger.Cooling(l322, 1.0, l_cfg), 0.75, 1e-12);
+            Near("  cooling used 95.8%", TorchLedger.HeatLoad(l322, 1.0, l_cfg), 0.958333333, 1e-8);
+            Near("  liner wears half again as fast", TorchModel.LinerWear(l322, 1.0, l_cfg) / TorchModel.LinerWear(l322p, 1.0, l_cfg), 1.5, 1e-12);
+            Near("  0.81% of a liner an hour, primary", 100.0 * TorchLedger.He3Rate(l322p, l_cfg) * 3600.0 * TorchModel.LinerWear(l322p, 1.0, l_cfg) / l_cfg.LinerHe3, 0.805, 1e-3);
+        }
         Console.WriteLine(passed + " passed, " + failed + " failed");
         Environment.Exit(failed == 0 ? 0 : 1);
     }

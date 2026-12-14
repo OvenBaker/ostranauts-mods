@@ -62,7 +62,7 @@ namespace AdAspera.Torch
             TorchLimits limits;
             limits.TorchSafety = !rec.SafetyOff;
             limits.Overdrive = rec.SafetyOff;
-            limits.OutputCap = TorchDrive.OutputCap(rec);     // a plot never asks for more heat than the pumps carry: the model stops at their limit
+            limits.OutputCap = TorchDrive.OutputCapPlot(rec);     // a plot never asks for more heat than the pumps carry: the model stops at their limit
 
             NavData route = new NavData(ship);
             NavDataPoint first = navOrigin.Clone();

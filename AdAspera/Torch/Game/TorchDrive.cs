@@ -45,6 +45,12 @@ namespace AdAspera.Torch
             public WeakReference Route;
             public double Ledger = double.NaN;
             public double RemainWas;
+            // The engineer's settings, kept on the reactor: the most output allowed, the heat load allowed, and whether spare laser energy drives the late pulse.
+            public double MaxOutput = 1.4, HeatLimit = 1.0;
+            public bool Assist = true;
+            public double CapHand = -1.0, CapPlot = -1.0;       // output ceilings worked out from those, flying by hand and on a plot
+            public double RateEpoch = -1.0, RateHe, RateD;      // tanks at the last rate reading
+            public double HeNow, DNow;                          // kg/s really leaving the tanks, measured over game time
             public int Split;                      // where helium tanks start in TankCos
         }
 
@@ -245,7 +251,10 @@ namespace AdAspera.Torch
                 int lasers = _lasers(fic), feeders = _feeders(fic);
                 if (lasers <= 0 || feeders <= 0) return;      // not counted yet this tick, or shut down: keep the last reading
                 Cfg.RatedThrustPerFeeder = Math.Max(1.0, Plugin.TorchThrust.Value * 1000000.0);
-                TorchHardware hw = TorchHardware.From(lasers, 99, feeders, 99, _pumps(fic), true, Cfg);
+                rec.MaxOutput = Setting(reactor, MaxOutputKey, Cfg.MechanicalX, 0.1, Cfg.MechanicalX);
+                rec.HeatLimit = Setting(reactor, HeatLimitKey, 1.0, 0.5, 2.0);
+                rec.Assist = Setting(reactor, AssistKey, 1.0, 0.0, 1.0) >= 0.5;
+                TorchHardware hw = TorchHardware.From(lasers, 99, feeders, 99, _pumps(fic), rec.Assist, Cfg);
                 double theory = reactor.GetCondAmount("StatICPellMaxTheory"), real = reactor.GetCondAmount("StatICPellMax");
                 double health = theory > 0.0 ? Math.Max(0.0, Math.Min(1.0, real / theory)) : 1.0;
                 rec.Health = health;
@@ -255,6 +264,10 @@ namespace AdAspera.Torch
                 rec.Ve = TorchLedger.ExhaustVelocity(hw, Cfg);
                 rec.MassRate = TorchModel.MassRate(hw, Cfg) * health;
                 rec.Hw = hw;
+                double top = Math.Min(rec.SafetyOff ? Cfg.MechanicalX : Cfg.RatedX, rec.MaxOutput);
+                // With no pump running at all there is nothing to set a limit against: by hand the drive still answers, and the core pays for it.
+                rec.CapHand = hw.Pumps > 0.0 ? TorchLedger.OutputForHeat(hw, top, rec.HeatLimit, Cfg) : top;
+                rec.CapPlot = TorchLedger.OutputForHeat(hw, top, Math.Min(rec.HeatLimit, 1.0), Cfg);
             }
             catch (Exception e) { Report.Once("Torch fitting read failed", e); }
         }
@@ -286,6 +299,7 @@ namespace AdAspera.Torch
         private static void Publish(Ship ship, Rec rec, double before)
         {
             Count(ship, rec);
+            Rates(rec);
             FuelChanged(ship, rec.He + rec.D2O - before);
             FusionIC fic = Core(ship);
             if (fic != null) { _reactantD(fic) = rec.D2O; _reactantHe3(fic) = rec.He; }
@@ -337,7 +351,67 @@ namespace AdAspera.Torch
         }
 
         /// <summary>Most output the drive may give: rated with the torch safety on, the mechanical limit with it off.</summary>
-        internal static double OutputCap(Rec rec) { return rec.SafetyOff ? Cfg.MechanicalX : Cfg.RatedX; }
+        internal static double OutputCap(Rec rec) { return rec.CapHand >= 0.0 ? rec.CapHand : (rec.SafetyOff ? Cfg.MechanicalX : Cfg.RatedX); }
+
+        /// <summary>A plotted burn never asks for more heat than the cooling carries, whatever the heat limit is set to.</summary>
+        internal static double OutputCapPlot(Rec rec) { return rec.CapPlot >= 0.0 ? rec.CapPlot : OutputCap(rec); }
+
+        internal const string MaxOutputKey = "aaMaxOutput", HeatLimitKey = "aaHeatLimit", AssistKey = "aaAssist";
+
+        /// <summary>One of the engineer's settings, read from the reactor's second screen. Missing or unreadable gives the default.</summary>
+        internal static double Setting(CondOwner reactor, string key, double fallback, double min, double max)
+        {
+            try
+            {
+                Dictionary<string, string> map;
+                string text;
+                double value;
+                if (reactor == null || reactor.mapGUIPropMaps == null || !reactor.mapGUIPropMaps.TryGetValue(TorchPanel.Key, out map) || map == null) return fallback;
+                if (!map.TryGetValue(key, out text) || string.IsNullOrEmpty(text)) return fallback;
+                if (!double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out value) || double.IsNaN(value)) return fallback;
+                return Math.Max(min, Math.Min(max, value));
+            }
+            catch (Exception) { return fallback; }
+        }
+
+        /// <summary>Output as a fraction of rated right now: what the reactor's own routine set, or on a course what the plan is flying.</summary>
+        internal static double LiveOutput(Ship ship, Rec rec)
+        {
+            if (ship == null || rec == null || !(rec.Rated > 0.0)) return 0.0;
+            double thrust = rec.Thrust;
+            NavData route = ship.objSS != null && ship.objSS.HasNavData() ? ship.objSS.NavData : null;
+            if (route != null && ship.objSS != null) thrust = ship.objSS.vAccIn.magnitude / AccelToGame * DriveMass(ship);
+            double x = thrust / rec.Rated;
+            return double.IsNaN(x) || x < 0.0 ? 0.0 : Math.Min(x, Cfg.MechanicalX);
+        }
+
+        internal static bool OnCourse(Ship ship) { return ship != null && ship.objSS != null && ship.objSS.HasNavData() && ship.objSS.NavData != null; }
+
+        /// <summary>
+        /// The burn wears the liner: so much per kilogram of helium-3, more when each pellet is driven past
+        /// what the plain burn gives. It goes onto the game's own wall figure (a percentage, 1 new), so the
+        /// game's lamps, its damage past half and its liner replacement all apply as they always have.
+        /// </summary>
+        private static void Wear(Ship ship, Rec rec, double he, double x)
+        {
+            if (!Plugin.TorchLiner.Value || !(he > 0.0) || !(x > 0.0) || !(Cfg.LinerHe3 > 0.0)) return;
+            CondOwner reactor = ship.Reactor;
+            if (reactor == null) return;
+            double worn = 100.0 * he * TorchModel.LinerWear(rec.Hw, x, Cfg) / Cfg.LinerHe3;
+            if (worn > 0.0 && !double.IsNaN(worn)) reactor.AddCondAmount("StatICABLWall", worn);
+        }
+
+        /// <summary>What the tanks are really losing, kg/s, read over a few seconds of game time. Filling up reads as nothing.</summary>
+        private static void Rates(Rec rec)
+        {
+            double epoch = StarSystem.fEpoch;
+            if (rec.RateEpoch < 0.0 || epoch < rec.RateEpoch) { rec.RateEpoch = epoch; rec.RateHe = rec.He; rec.RateD = rec.D2O; return; }
+            double dt = epoch - rec.RateEpoch;
+            if (dt < 2.0) return;
+            rec.HeNow = Math.Max(0.0, rec.RateHe - rec.He) / dt;
+            rec.DNow = Math.Max(0.0, rec.RateD - rec.D2O) / dt;
+            rec.RateEpoch = epoch; rec.RateHe = rec.He; rec.RateD = rec.D2O;
+        }
 
         /// <summary>The acceleration the throttle asks for, in g: its travel runs from nothing to ThrottleTopG.</summary>
         internal static double RequestG(double throttle)
@@ -455,7 +529,12 @@ namespace AdAspera.Torch
                 // The cycle has to keep turning whenever the reactor is lit, burning or not, plotted or not.
                 double seconds = Math.Max(fDeltaTime, 1E-05);
                 double he = Plugin.TorchIdle.Value / 86400.0 * seconds;
-                if (route == null && rec.Thrust > 0.0) he += TorchLedger.MassForOutput(rec.Thrust, seconds, rec.Rated, rec.MassRate, Cfg) / Cfg.MassPerHe3;
+                if (route == null && rec.Thrust > 0.0)
+                {
+                    double burned = TorchLedger.MassForOutput(rec.Thrust, seconds, rec.Rated, rec.MassRate, Cfg) / Cfg.MassPerHe3;
+                    he += burned;
+                    Wear(ship, rec, burned, rec.Thrust / rec.Rated);
+                }
                 Warm(ship, rec, route, fDeltaTime);
                 if (he > 0.0)
                 {
@@ -466,6 +545,9 @@ namespace AdAspera.Torch
                 Publish(ship, rec, afterGame);
                 // Fittings not read yet: keep the figure the ship had (the one saved with it), not the game's.
                 if (!(rec.HeRate > 0.0) && rec.RemainWas > 0.0) ship.fShallowFusionRemain = rec.RemainWas;
+                // The reactor panel's own fuel-rate displays read these two; the game has just filled them with its figures.
+                CondOwner panel = ship.Reactor;
+                if (panel != null && rec.RateEpoch >= 0.0) { panel.SetCondAmount("StatICHe3Rate", rec.HeNow); panel.SetCondAmount("StatICDRate", rec.DNow); }
             }
             catch (Exception e) { Report.Once("Torch burn accounting failed", e); }
         }
@@ -549,6 +631,7 @@ namespace AdAspera.Torch
                     double before = rec.He + rec.D2O;
                     Draw(ship, true, he);
                     Draw(ship, false, he * Cfg.D2OPerHe3);
+                    Wear(ship, rec, he, LiveOutput(ship, rec));
                     Publish(ship, rec, before);
                 }
                 return false;

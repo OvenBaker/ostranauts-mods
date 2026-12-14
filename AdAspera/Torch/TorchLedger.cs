@@ -105,6 +105,23 @@ namespace AdAspera.Torch
             return Math.Min(cfg.CoolPerPump * h.Pumps, cfg.CoolPerFeed * h.Feeders * TorchModel.Feed(x, cfg));
         }
 
+        /// <summary>
+        /// Highest output up to cap at which the heat load stays within "limit" (1 = exactly what the cooling
+        /// carries). The engineer's heat limit: below 1 it holds the drive back early, above 1 it lets the core warm.
+        /// </summary>
+        public static double OutputForHeat(TorchHardware h, double cap, double limit, TorchConfig cfg)
+        {
+            if (cap <= 0.0 || limit <= 0.0 || TorchModel.Energy(h) <= 0.0) return 0.0;
+            if (HeatLoad(h, cap, cfg) <= limit * (1.0 + 1e-12)) return cap;
+            double lo = 0.0, hi = cap;
+            for (int i = 0; i < 60; i++)
+            {
+                double mid = 0.5 * (lo + hi);
+                if (HeatLoad(h, mid, cfg) <= limit * (1.0 + 1e-12)) lo = mid; else hi = mid;
+            }
+            return lo < 1e-6 ? 0.0 : lo;
+        }
+
         /// <summary>Power carried off by the fusion stream at output x, W: half the stream's mass flow times its speed squared.</summary>
         public static double StreamPower(TorchHardware h, double x, TorchConfig cfg)
         {
