@@ -25,7 +25,7 @@ namespace AdAspera.Torch
         private const double AccelToGame = 6.6845869117759804E-12;   // m/s2 to the game's AU/s2
         private const string RouteKey = "aaTorchRoute";
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
-        private static readonly TorchConfig Cfg = TorchConfig.Default;
+        private static readonly TorchConfig Cfg = new TorchConfig();     // its own copy: the thrust figure is the player's setting
 
         internal sealed class Rec
         {
@@ -193,6 +193,7 @@ namespace AdAspera.Torch
                 if (fic == null || reactor == null) return;
                 int lasers = _lasers(fic), feeders = _feeders(fic);
                 if (lasers <= 0 || feeders <= 0) return;      // not counted yet this tick, or shut down: keep the last reading
+                Cfg.RatedThrustPerFeeder = Math.Max(1.0, Plugin.TorchThrust.Value * 1000000.0);
                 TorchHardware hw = TorchHardware.From(lasers, 99, feeders, 99, _pumps(fic), true, Cfg);
                 double theory = reactor.GetCondAmount("StatICPellMaxTheory"), real = reactor.GetCondAmount("StatICPellMax");
                 double health = theory > 0.0 ? Math.Max(0.0, Math.Min(1.0, real / theory)) : 1.0;
