@@ -50,7 +50,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.13.18";
+        public const string Version = "0.13.19";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -77,7 +77,7 @@ namespace AdAspera
         internal static ConfigEntry<bool> EquipmentEnabled, AntennasEnabled, HotEquipment;
         internal static ConfigEntry<float> HotWearTemp, HotTripTemp, HotWearRate, HotSmallest, HotCritical;
         internal static ConfigEntry<float> EquipmentShare, EquipmentLargest, IdleDraw, AntennaStandby, AntennaMargin, AntennaIndoor, RadiatorArea;
-        internal static ConfigEntry<float> VentDraw, TreadmillDraw, TrainerDraw, ExertionHeat, ScrubberCycle, ScrubberIdle, ExerciseBreathing;
+        internal static ConfigEntry<float> VentDraw, TreadmillDraw, TrainerDraw, ExertionHeat, ScrubberCycle, ScrubberIdle, ExerciseBreathing, WeightBreathing;
         internal static ConfigEntry<bool> LogEnabled, SunMarkers, BounceEnabled;
         internal static ConfigEntry<float> SunIconX, SunIconY, BounceStrength, BounceLamps, BounceReach;
         internal static ConfigEntry<float> LogInterval;
@@ -230,6 +230,8 @@ namespace AdAspera
                 "Heat a person working out on a treadmill or strength trainer gives the room, in watts, on top of what the machine draws.");
             ExerciseBreathing = Num("Crew", "ExerciseBreathing", 6f, 1f, 12f,
                 "How much harder someone breathes while working out on a treadmill or strength trainer: oxygen used and CO2 given off, as a multiple of rest. The game has everyone breathe at one rate whatever they are doing. 1 = the game's behaviour.");
+            WeightBreathing = Num("Crew", "WeightBreathing", 0.5f, 0f, 2f,
+                "Extra breathing for each g above 1 while someone is up and about, as a share of rest: 0.5 means half again per extra g, so 1.6 times at 2.2 g. Nothing extra while asleep, or inside a sealed suit. 0 = off.");
             ScrubberIdle = Num("Equipment", "ScrubberIdle", 0.1f, 0f, 1f,
                 "Share of its full rate a scrubber draws while waiting on its sensor: fans, sensors and a warm bed. 0.1 is about 400 W for the large scrubber. Air pumps idle at IdleDraw.");
             ScrubberCycle = Num("Equipment", "ScrubberCycle", 300f, 0f, 3600f,
@@ -4153,14 +4155,20 @@ namespace AdAspera
         {
             try
             {
-                float harder = Plugin.ExerciseBreathing.Value;
-                if (!(harder > 1f) || ScrubberCyclePatch.Owner == null) return;
+                if (ScrubberCyclePatch.Owner == null) return;
                 CondOwner co = ScrubberCyclePatch.Owner(__instance);
                 if (co == null || !co.HasCond("IsHuman")) return;
                 Interaction doing = co.GetInteractionCurrent();
                 string name = doing != null ? doing.strName : null;
-                if (name == null || !name.StartsWith("ACTExcercise", StringComparison.Ordinal) || name.IndexOf("Do", StringComparison.Ordinal) < 0) return;
-                fCoeff *= harder;
+                float harder = Plugin.ExerciseBreathing.Value;
+                if (harder > 1f && name != null && name.StartsWith("ACTExcercise", StringComparison.Ordinal) && name.IndexOf("Do", StringComparison.Ordinal) >= 0) fCoeff *= harder;
+                // Carrying your own weight costs breath in proportion to it. Suits are left as the game has them.
+                float per = Plugin.WeightBreathing.Value;
+                if (per > 0f && co.ship != null && !co.HasCond("IsAirtight") && !co.HasCond("Sleeping") && !co.HasCond("SleepingComfortable") && !co.HasCond("SleepingMedical"))
+                {
+                    double g = co.ship.Gravity;
+                    if (g > 1.0 && g < 20.0) fCoeff *= (float)(1.0 + per * (g - 1.0));
+                }
             }
             catch (Exception e) { Report.Once("Exercise breathing failed", e); }
         }
