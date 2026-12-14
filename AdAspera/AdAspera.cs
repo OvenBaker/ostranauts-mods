@@ -50,7 +50,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.13.15";
+        public const string Version = "0.13.16";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -77,7 +77,7 @@ namespace AdAspera
         internal static ConfigEntry<bool> EquipmentEnabled, AntennasEnabled, HotEquipment;
         internal static ConfigEntry<float> HotWearTemp, HotTripTemp, HotWearRate, HotSmallest, HotCritical;
         internal static ConfigEntry<float> EquipmentShare, EquipmentLargest, IdleDraw, AntennaStandby, AntennaMargin, AntennaIndoor, RadiatorArea;
-        internal static ConfigEntry<float> VentDraw, TreadmillDraw, TrainerDraw, ExertionHeat, ScrubberCycle;
+        internal static ConfigEntry<float> VentDraw, TreadmillDraw, TrainerDraw, ExertionHeat, ScrubberCycle, ScrubberIdle;
         internal static ConfigEntry<bool> LogEnabled, SunMarkers, BounceEnabled;
         internal static ConfigEntry<float> SunIconX, SunIconY, BounceStrength, BounceLamps, BounceReach;
         internal static ConfigEntry<float> LogInterval;
@@ -228,6 +228,8 @@ namespace AdAspera
                 "What a strength trainer draws while in use, in watts. The game charges 3,960 W; a resistance machine only powers its electronics.");
             ExertionHeat = Num("Equipment", "ExertionHeat", 700f, 0f, 2000f,
                 "Heat a person working out on a treadmill or strength trainer gives the room, in watts, on top of what the machine draws.");
+            ScrubberIdle = Num("Equipment", "ScrubberIdle", 0.1f, 0f, 1f,
+                "Share of its full rate a scrubber draws while waiting on its sensor: fans, sensors and a warm bed. 0.1 is about 400 W for the large scrubber. Air pumps idle at IdleDraw.");
             ScrubberCycle = Num("Equipment", "ScrubberCycle", 300f, 0f, 3600f,
                 "Once its sensor sets a scrubber going, it runs for at least this many seconds before it will stop, so it works in steady cycles and does not flicker on and off at the alarm's threshold. 0 = the game's behaviour.");
             HotEquipment = Flag("Equipment", "HotRoomsHurt", true,
@@ -1318,7 +1320,11 @@ namespace AdAspera
                 foreach (GasPump pump in info.Pumps)
                     if (pump != null) last = Math.Max(last, Math.Max(_pumped(pump), _pumpedAir(pump)));
                 double since = co.Clock.Epoch - last;
-                if (since > 5.0 || since < 0.0) kWh *= Plugin.IdleDraw.Value / rated;
+                if (since > 5.0 || since < 0.0)
+                {
+                    bool scrubber = co.strName != null && co.strName.IndexOf("AtmoScrubber", StringComparison.Ordinal) >= 0;
+                    kWh *= scrubber ? Math.Max(Plugin.ScrubberIdle.Value, Math.Min(1.0, Plugin.IdleDraw.Value / rated)) : Plugin.IdleDraw.Value / rated;
+                }
             }
 
             // Exercise machines: the game charges one in use as much as a heater. The machine draws far less;
