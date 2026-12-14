@@ -50,7 +50,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.13.2";
+        public const string Version = "0.13.3";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -74,7 +74,8 @@ namespace AdAspera
         internal static ConfigEntry<float> BatteryCutoutTemp, BatteryReconnectTemp, BatteryCutoutFailure, BatteryCutoutFailureWorn, BatteryFanLimit, BatteryFanPassive;
         internal static ConfigEntry<float> BatteryLeakRate, BatteryLeakHot, BatteryLeakRunaway, BatteryLeakOdds, BatteryVentTemp, BatteryVentTime, BatteryIgniteTemp, BatteryBurnTime;
 
-        internal static ConfigEntry<bool> EquipmentEnabled, AntennasEnabled;
+        internal static ConfigEntry<bool> EquipmentEnabled, AntennasEnabled, HotEquipment;
+        internal static ConfigEntry<float> HotWearTemp, HotTripTemp, HotWearRate, HotSmallest;
         internal static ConfigEntry<float> EquipmentShare, EquipmentLargest, IdleDraw, AntennaStandby, AntennaMargin, AntennaIndoor, RadiatorArea;
         internal static ConfigEntry<bool> LogEnabled, SunMarkers, BounceEnabled;
         internal static ConfigEntry<float> SunIconX, SunIconY, BounceStrength, BounceLamps, BounceReach;
@@ -218,6 +219,16 @@ namespace AdAspera
                 "Share of a device's electricity that ends up as heat in its room, 0 to 1.");
             EquipmentLargest = Num("Equipment", "Largest", 10000f, 0f, 1000000f,
                 "Devices rated above this many watts are left to the game's own heat rule. This keeps reactor parts, field coils, laser arrays and the cargo AI, which draw tens or hundreds of kilowatts, from cooking their room.");
+            HotEquipment = Flag("Equipment", "HotRoomsHurt", true,
+                "Powered equipment suffers in a hot room. Above WearTemp it wears faster the hotter the room is; at TripTemp it shuts itself down and stays off until the room has cooled 10 degrees. Heaters, coolers, batteries, reactor parts and anything on a station are not affected.");
+            HotWearTemp = Num("Equipment", "WearTemp", 333f, 280f, 600f,
+                "Room temperature, in kelvin, above which running equipment starts to wear. 333 is 60 C.");
+            HotTripTemp = Num("Equipment", "TripTemp", 358f, 290f, 700f,
+                "Room temperature, in kelvin, at which running equipment shuts itself down. 358 is 85 C, the usual upper limit for industrial electronics.");
+            HotWearRate = Num("Equipment", "WearPerHour", 0.1f, 0f, 2f,
+                "Share of a device's life lost per hour of running in a room at TripTemp. Less in a cooler room, down to nothing at WearTemp.");
+            HotSmallest = Num("Equipment", "HotSmallestWatts", 200f, 0f, 10000f,
+                "Devices rated below this many watts are not affected by a hot room. Keeps doors, beds and other small fittings working.");
             IdleDraw = Num("Equipment", "IdleDraw", 10f, 0f, 500f,
                 "Power a heater or cooler draws while switched on but not working, in watts. The game charges the full rate all the time.");
             AntennasEnabled = Flag("Antennas", "Enabled", true,
@@ -1178,21 +1189,34 @@ namespace AdAspera
     [HarmonyPatch(typeof(Powered), "UsePower")]
     internal static class PowerUsePatch
     {
-        private static void Prefix(Powered __instance, CondOwner coUs, ref double fAmount, double ___fUpdateLast)
+        private static readonly System.Reflection.MethodInfo ShutDown = AccessTools.Method(typeof(Powered), "ShutDown");
+
+        private static bool Prefix(Powered __instance, CondOwner coUs, ref double fAmount, double ___fUpdateLast)
         {
-            if (!(fAmount > 0.0) || coUs == null) return;
+            if (!(fAmount > 0.0) || coUs == null) return true;
             try
             {
                 // After a time skip the game charges the whole gap in one go. The electricity is still
                 // charged, but no heat is given: the ship's thermal state is taken to have held steady.
                 bool skip = coUs.Clock != null && coUs.Clock.Epoch - ___fUpdateLast > 5.0;
-                if (!CoolerPatch.TopUp) fAmount = Equipment.Adjust(__instance, coUs, fAmount, skip);
+                if (!CoolerPatch.TopUp)
+                {
+                    // Too hot to run: the device drops out exactly as the game drops one that has lost power,
+                    // and is not let back on until the room has cooled.
+                    if (!skip && ShutDown != null && Equipment.TooHot(__instance, coUs, fAmount))
+                    {
+                        ShutDown.Invoke(__instance, new object[] { coUs });
+                        return false;
+                    }
+                    fAmount = Equipment.Adjust(__instance, coUs, fAmount, skip);
+                }
             }
             catch (Exception e)
             {
                 Report.Once("Equipment power step failed", e);
             }
             if (fAmount > 0.0 && Plugin.LogEnabled.Value) Recorder.Drew(coUs, fAmount);
+            return true;
         }
     }
 
@@ -1222,16 +1246,7 @@ namespace AdAspera
         internal static double Adjust(Powered pwr, CondOwner co, double kWh, bool skip)
         {
             if (co.ship == null || co.tf == null) return kWh;
-            Info info = Infos.GetOrCreateValue(co);
-            if (!info.Checked)
-            {
-                info.Checked = true;
-                string name = co.strName ?? "";
-                info.Antenna = co.HasCond("IsAntennaXPDR");
-                info.Installed = co.HasCond("IsInstalled");
-                info.Skip = co.HasCond("IsPowerStorage") || co.HasCond("IsFusionCoreModule")
-                    || name.IndexOf("Fusion", StringComparison.Ordinal) >= 0 || name.IndexOf("Reactor", StringComparison.Ordinal) >= 0;
-            }
+            Info info = Classify(co);
             double rated = pwr != null && pwr.jsonPI != null ? pwr.jsonPI.fAmount * 3.6e6 : 0.0;      // watts
 
             if (info.Antenna)
@@ -1274,11 +1289,82 @@ namespace AdAspera
                 return kWh;
             }
 
+            if (!skip) Wear(pwr, co, info, kWh);
+
             // Stations are left alone: they are assumed to have their own cooling plant.
             bool station = co.ship.objSS != null && co.ship.objSS.bIsBO;
             if (!skip && Plugin.EquipmentEnabled.Value && info.Installed && !info.Skip && !station && rated <= Plugin.EquipmentLargest.Value)
                 Give(OwnRoom(co, info), co.ship, kWh * 3.6e6 * Plugin.EquipmentShare.Value);
             return kWh;
+        }
+
+        private static Info Classify(CondOwner co)
+        {
+            Info info = Infos.GetOrCreateValue(co);
+            if (!info.Checked)
+            {
+                info.Checked = true;
+                string name = co.strName ?? "";
+                info.Antenna = co.HasCond("IsAntennaXPDR");
+                info.Installed = co.HasCond("IsInstalled");
+                info.Skip = co.HasCond("IsPowerStorage") || co.HasCond("IsFusionCoreModule")
+                    || name.IndexOf("Fusion", StringComparison.Ordinal) >= 0 || name.IndexOf("Reactor", StringComparison.Ordinal) >= 0;
+            }
+            return info;
+        }
+
+        /// <summary>Whether a hot room applies to this device at all: real, running, heat-making equipment aboard a ship.</summary>
+        private static bool Suffers(Powered pwr, CondOwner co, Info info, out double rated)
+        {
+            rated = pwr != null && pwr.jsonPI != null ? pwr.jsonPI.fAmount * 3.6e6 : 0.0;
+            if (!Plugin.HotEquipment.Value || co.ship == null || co.tf == null) return false;
+            if (!info.Installed || info.Skip || info.Antenna) return false;
+            if (rated < Plugin.HotSmallest.Value || CoolerPatch.Readings.TryGetValue(co, out _)) return false;
+            return !(co.ship.objSS != null && co.ship.objSS.bIsBO);
+        }
+
+        /// <summary>The temperature a device sits in: the room's air, or its walls and deck where there is no air.</summary>
+        private static double Around(CondOwner co, Info info)
+        {
+            Room room = OwnRoom(co, info);
+            if (room == null || room.Void || room.CO == null) return 0.0;
+            bool air = room.CO.GetCondAmount("StatGasPressure") > 1.0;
+            return air || !Plugin.WallsEnabled.Value ? room.CO.GetCondAmount("StatGasTemp") : RoomThermal.StructureTemp(room.CO);
+        }
+
+        /// <summary>True while the device must stay off: its room is at the trip temperature, or it has tripped and the room has not yet cooled 10 degrees.</summary>
+        internal static bool TooHot(Powered pwr, CondOwner co, double kWh)
+        {
+            Info info = Classify(co);
+            double rated;
+            if (!Suffers(pwr, co, info, out rated)) return false;
+            double t = Around(co, info), trip = Plugin.HotTripTemp.Value;
+            if (!(t > 1.0)) return false;
+            bool running = co.HasCond("IsPowered");
+            if (running ? t < trip : t < trip - 10.0) return false;
+            if (running)
+            {
+                CondOwner crew = CrewSim.GetSelectedCrew();
+                if (crew != null && crew.ship == co.ship)
+                    crew.LogMessage(co.strNameFriendly + " has shut down: the compartment is too hot for it.", "Bad", co.strID);
+            }
+            return true;
+        }
+
+        /// <summary>Wear from running hot: nothing at WearTemp, rising evenly to WearPerHour at TripTemp.</summary>
+        private static void Wear(Powered pwr, CondOwner co, Info info, double kWh)
+        {
+            double rated;
+            if (!Suffers(pwr, co, info, out rated) || !(rated > 0.0)) return;
+            double low = Plugin.HotWearTemp.Value, high = Math.Max(low + 1.0, Plugin.HotTripTemp.Value);
+            double t = Around(co, info);
+            if (!(t > low)) return;
+            double max = co.GetCondAmount("StatDamageMax");
+            if (!(max > 0.0)) return;
+            double seconds = Math.Min(60.0, kWh * 3.6e6 / rated);
+            double share = Math.Min(1.0, (t - low) / (high - low));
+            double damage = max * Plugin.HotWearRate.Value * share * seconds / 3600.0;
+            if (damage > 0.0) co.AddCondAmount("StatDamage", damage);
         }
 
         private static Room OwnRoom(CondOwner co, Info info)
