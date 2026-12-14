@@ -50,7 +50,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.12.5";
+        public const string Version = "0.12.6";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -158,15 +158,15 @@ namespace AdAspera
                 "Record what the game's own fusion drive does (controls, fuel, thrust and courses, with what changed each) to BepInEx/AdAspera-torch-trace.log. It changes nothing in the game. For working on the drive; turn off when not needed. Takes effect at the next start.");
             FuelPrices = Flag("Economy", "FuelPrices", true,
                 "Use the prices below for helium-3, heavy water and water. Off = the game's own prices (7.73, 2.43 and 5.60 per kg).");
-            PriceHe3 = Num("Economy", "PriceHe3", 7.0f, 0.1f, 100f,
+            PriceHe3 = Num("Economy", "PriceHe3", 10.0f, 0.1f, 100f,
                 "Price of helium-3 fuel per kg, at the refuel kiosk and in what a tank's contents are worth.");
             PriceHeavyWater = Num("Economy", "PriceHeavyWater", 0.55f, 0.01f, 100f,
                 "Price of heavy water per kg. The game prices it as hydrogen, so this also sets the hydrogen price.");
             PriceWater = Num("Economy", "PriceWater", 1.33f, 0.01f, 100f,
                 "Price of water per kg. Mods that sell water by the game's water price follow this.");
-            FuelBuyback = Num("Economy", "FuelBuyback", 0.5f, 0f, 1f,
+            FuelBuyback = Num("Economy", "FuelBuyback", 0.8f, 0f, 1f,
                 "A station's refuel kiosk buys helium-3 and heavy water back out of your tanks at this share of its selling price. Drag the row's slider below what you have aboard to sell. 0 = stations do not buy fuel back.");
-            WreckHelium = Flag("Economy", "WreckHelium", true,
+            WreckHelium = Flag("Economy", "WreckHelium", false,
                 "Helium-3 boils off aboard a wreck. Most tanks found on one are nearly empty; a few stayed sealed and hold half or more. Off = the game's rule: any amount from none to full.");
             SealedOdds = Num("Economy", "SealedOdds", 0.33f, 0f, 1f,
                 "Chance that a helium-3 tank on a wreck stayed sealed.");
