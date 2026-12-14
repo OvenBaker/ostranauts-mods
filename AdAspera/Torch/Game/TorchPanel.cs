@@ -104,7 +104,6 @@ namespace AdAspera.Torch
             copy.name = Prefab;
             GUIReactor stock = copy.GetComponent<GUIReactor>();
             if (stock != null) UnityEngine.Object.DestroyImmediate(stock);
-            if (!dumped) { dumped = true; Dump(copy.transform); }
             // Everything but the fuel readouts is put away for now. Switched-off parts neither draw nor act.
             foreach (string path in new[] { "pnlBatt01", "pnlBatt02", "pnlPower", "pnlCoreTemp", "pnlCorePressCap", "pnlCoilPump", "pnlLamps", "pnlIgnit", "pnlInit" })
             {
@@ -130,11 +129,15 @@ namespace AdAspera.Torch
 
         private static void Walk(Transform t, int depth, StringBuilder sb)
         {
-            if (depth > 3 || sb.Length > 60000) return;
+            if (depth > 3 || sb.Length > 90000) return;
             sb.Append(' ', depth * 2).Append(t.name);
             RectTransform rt = t as RectTransform;
-            if (rt != null) sb.Append("  pos ").Append(rt.anchoredPosition.x.ToString("0")).Append(',').Append(rt.anchoredPosition.y.ToString("0"))
+            if (rt != null) sb.Append("  anchors ").Append(rt.anchorMin.x.ToString("0.###")).Append(',').Append(rt.anchorMin.y.ToString("0.###")).Append('-')
+                .Append(rt.anchorMax.x.ToString("0.###")).Append(',').Append(rt.anchorMax.y.ToString("0.###"))
+                .Append(" offsets ").Append(rt.offsetMin.x.ToString("0")).Append(',').Append(rt.offsetMin.y.ToString("0")).Append('/').Append(rt.offsetMax.x.ToString("0")).Append(',').Append(rt.offsetMax.y.ToString("0"))
                 .Append(" size ").Append(rt.rect.width.ToString("0")).Append('x').Append(rt.rect.height.ToString("0"));
+            UnityEngine.UI.Image image = t.GetComponent<UnityEngine.UI.Image>();
+            if (image != null && image.sprite != null) sb.Append(" sprite ").Append(image.sprite.name);
             sb.Append("  [");
             foreach (Component c in t.GetComponents<Component>())
                 if (c != null && !(c is Transform) && !(c is CanvasRenderer)) sb.Append(c.GetType().Name).Append(' ');
@@ -142,8 +145,8 @@ namespace AdAspera.Torch
             TMPro.TMP_Text label = t.GetComponent<TMPro.TMP_Text>();
             if (label != null && !string.IsNullOrEmpty(label.text)) sb.Append(" \"").Append(label.text.Replace("\n", " ")).Append('"');
             sb.Append('\n');
-            // Seven-segment displays are a row of digit images each: no need to list those.
-            if (t.GetComponent<GUI7Seg>() != null || t.GetComponent<GUILedMeter>() != null) return;
+            // Seven-segment displays and meters are rows of the same image: no need to list those.
+            if (t.GetComponent<GUI7Seg>() != null || t.GetComponent<GUILedMeter>() != null || t.name.StartsWith("pnlMeter", StringComparison.Ordinal)) return;
             for (int i = 0; i < t.childCount; i++) Walk(t.GetChild(i), depth + 1, sb);
         }
 
@@ -200,6 +203,8 @@ namespace AdAspera.Torch
                 if (panel == null || harness == null || anim == null) { UnityEngine.Object.Destroy(go); return false; }
                 coSelf.mapGUIRefs[Key] = harness;
                 panel.Init(coSelf, dict, Key);
+                // The reactor panel itself, live and laid out: the map for placing things on the second screen.
+                if (!dumped) { dumped = true; Dump(__instance.transform); }
                 switch (strDir)
                 {
                     case IGUIHarness.DIR_LEFT: anim.SetInteger("AnimState", IGUIHarness.ANIM_LEFT); __instance.goUILeft = go; break;
