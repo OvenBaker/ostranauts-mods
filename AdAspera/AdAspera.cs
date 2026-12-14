@@ -50,7 +50,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.13.14";
+        public const string Version = "0.13.15";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -77,7 +77,7 @@ namespace AdAspera
         internal static ConfigEntry<bool> EquipmentEnabled, AntennasEnabled, HotEquipment;
         internal static ConfigEntry<float> HotWearTemp, HotTripTemp, HotWearRate, HotSmallest, HotCritical;
         internal static ConfigEntry<float> EquipmentShare, EquipmentLargest, IdleDraw, AntennaStandby, AntennaMargin, AntennaIndoor, RadiatorArea;
-        internal static ConfigEntry<float> VentDraw, TreadmillDraw, TrainerDraw, ExertionHeat;
+        internal static ConfigEntry<float> VentDraw, TreadmillDraw, TrainerDraw, ExertionHeat, ScrubberCycle;
         internal static ConfigEntry<bool> LogEnabled, SunMarkers, BounceEnabled;
         internal static ConfigEntry<float> SunIconX, SunIconY, BounceStrength, BounceLamps, BounceReach;
         internal static ConfigEntry<float> LogInterval;
@@ -228,6 +228,8 @@ namespace AdAspera
                 "What a strength trainer draws while in use, in watts. The game charges 3,960 W; a resistance machine only powers its electronics.");
             ExertionHeat = Num("Equipment", "ExertionHeat", 700f, 0f, 2000f,
                 "Heat a person working out on a treadmill or strength trainer gives the room, in watts, on top of what the machine draws.");
+            ScrubberCycle = Num("Equipment", "ScrubberCycle", 300f, 0f, 3600f,
+                "Once its sensor sets a scrubber going, it runs for at least this many seconds before it will stop, so it works in steady cycles and does not flicker on and off at the alarm's threshold. 0 = the game's behaviour.");
             HotEquipment = Flag("Equipment", "HotRoomsHurt", true,
                 "Powered equipment suffers in a hot room. Above WearTemp it wears faster the hotter the room is; at TripTemp it shuts itself down and stays off until the room has cooled 10 degrees. Air vents, heaters, coolers, batteries, reactor parts and anything on a station are not affected.");
             HotWearTemp = Num("Equipment", "WearTemp", 333f, 280f, 600f,
@@ -4036,6 +4038,76 @@ namespace AdAspera
     /// solved for and which has to shed any sunlight falling on it as well. A heater has one side
     /// and gives out the electricity it draws. Other one-sided heat sources are left to the game.
     /// </summary>
+    /// <summary>
+    /// A scrubber on a sensor works only while the alarm is tripped, so at the threshold it starts and
+    /// stops every few seconds. Here a scrubber that has been set going finishes a cycle: for a few minutes
+    /// it runs as if switched on by hand, then goes back to listening to its sensor.
+    /// </summary>
+    [HarmonyPatch(typeof(GasPump), "Respire2")]
+    internal static class ScrubberCyclePatch
+    {
+        private class Cycle { public double Start = -1e30; }
+        internal class Call { public bool Forced; public double Before; }
+        private static readonly ConditionalWeakTable<GasPump, Cycle> Cycles = new ConditionalWeakTable<GasPump, Cycle>();
+        private static readonly AccessTools.FieldRef<GasPump, double> Last = Field("_lastActivePump");
+        private static readonly AccessTools.FieldRef<GasPump, CondOwner> Owner = OwnerField();
+
+        private static AccessTools.FieldRef<GasPump, double> Field(string name)
+        {
+            try { return AccessTools.Field(typeof(GasPump), name) != null ? AccessTools.FieldRefAccess<GasPump, double>(name) : null; }
+            catch (Exception) { return null; }
+        }
+        private static AccessTools.FieldRef<GasPump, CondOwner> OwnerField()
+        {
+            try { return AccessTools.Field(typeof(GasPump), "co") != null ? AccessTools.FieldRefAccess<GasPump, CondOwner>("co") : null; }
+            catch (Exception) { return null; }
+        }
+
+        private static void Prefix(GasPump __instance, out Call __state)
+        {
+            __state = null;
+            try
+            {
+                double hold = Plugin.ScrubberCycle.Value;
+                if (!(hold > 0.0) || Last == null || Owner == null) return;
+                CondOwner co = Owner(__instance);
+                if (co == null || co.Clock == null || co.Pwr == null || co.strName == null || co.strName.IndexOf("AtmoScrubber", StringComparison.Ordinal) < 0) return;
+                __state = new Call { Before = Last(__instance) };
+                Cycle cycle;
+                if (!Cycles.TryGetValue(__instance, out cycle)) return;
+                double into = co.Clock.Epoch - cycle.Start;
+                if (into < 0.0 || into >= hold) return;
+                if (!co.HasCond("IsPowered") || co.HasCond("IsOverrideOff") || co.HasCond("IsOverrideOn") || co.HasCond("IsSignalOff")) return;
+                co.AddCondAmount("IsOverrideOn", 1.0);
+                __state.Forced = true;
+            }
+            catch (Exception e) { Report.Once("Scrubber cycle start failed", e); }
+        }
+
+        private static void Postfix(GasPump __instance, Call __state)
+        {
+            if (__state == null) return;
+            try
+            {
+                CondOwner co = Owner(__instance);
+                if (co == null) return;
+                if (__state.Forced) co.ZeroCondAmount("IsOverrideOn");
+                double now = Last(__instance);
+                // Set going by its sensor after standing idle: a new cycle starts here.
+                if (!__state.Forced && now > __state.Before && now - __state.Before > 10.0) Cycles.GetOrCreateValue(__instance).Start = now;
+            }
+            catch (Exception e) { Report.Once("Scrubber cycle end failed", e); }
+        }
+
+        private static Exception Finalizer(GasPump __instance, Call __state, Exception __exception)
+        {
+            // Never leave the hand override on if the game's routine threw.
+            try { if (__exception != null && __state != null && __state.Forced && Owner != null) { CondOwner co = Owner(__instance); if (co != null) co.ZeroCondAmount("IsOverrideOn"); } }
+            catch (Exception) { }
+            return __exception;
+        }
+    }
+
     /// <summary>Devices whose draw already warms their room do not also heat it as a red-hot plate.</summary>
     [HarmonyPatch(typeof(Heater), "Update")]
     internal static class HotPlatePatch
