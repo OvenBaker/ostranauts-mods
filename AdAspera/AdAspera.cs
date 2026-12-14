@@ -50,7 +50,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.13.7";
+        public const string Version = "0.13.8";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -4331,7 +4331,9 @@ namespace AdAspera
                     float low = kept ? Plugin.SealedLeast.Value : 0f;
                     float high = kept ? 1f : Plugin.VentedMost.Value;
                     double want = kv.Value * UnityEngine.Random.Range(Mathf.Min(low, high), high);
-                    co.AddCondAmount(He3, want - co.GetCondAmount(He3));
+                    double change = want - co.GetCondAmount(He3);
+                    co.AddCondAmount(He3, change);
+                    AdAspera.Torch.TorchDrive.FuelChanged(__instance, change);
                     tanks++;
                     if (kept) sealedTanks++;
                 }
@@ -4467,6 +4469,7 @@ namespace AdAspera
                     taken += take;
                     if (taken >= want) break;
                 }
+                AdAspera.Torch.TorchDrive.FuelChanged(ship, -taken);
                 // Paid for what actually left the tanks, and nothing left for the game's fill loop to do.
                 if (row.fPurchased != 0f) row.fTotal = (float)(row.fTotal * (taken / want));
                 row.fPurchased = 0f;

@@ -58,6 +58,38 @@ namespace AdAspera.Torch
         private static AccessTools.FieldRef<FusionIC, int> _lasers, _feeders, _pumps;
         private static bool _on;
 
+        // The game's test branch weighs fuel itself, counts docked ships in acceleration, and has renamed
+        // its thrust routines. Each is looked for by what the game has, not by its version number, so the
+        // same build flies on either.
+        private static Func<Ship, double> _massDocked;          // Ship.MassWithDockedShips, where the game has it
+        private static Action<Ship, double> _addFluidMass;      // Ship.AddFluidMass, where the game keeps a running fuel weight
+        private static FieldInfo _noGasMass;                    // CrewSim.DoNotAddGasMass: set for saves from before the game weighed fuel
+
+        /// <summary>True when the game itself is adding fuel weight to this save's ships, so we must not add it again.</summary>
+        internal static bool GameWeighsFuel
+        {
+            get
+            {
+                if (_addFluidMass == null || _noGasMass == null) return false;
+                try { return !(bool)_noGasMass.GetValue(null); }
+                catch (Exception) { return false; }
+            }
+        }
+
+        /// <summary>The mass the drive has to push: the ship, and whatever is docked to it where the game counts that.</summary>
+        internal static double DriveMass(Ship ship)
+        {
+            return _massDocked != null ? _massDocked(ship) : ship.Mass;
+        }
+
+        /// <summary>Tells the game's own fuel-weight tally that we changed what is in the tanks.</summary>
+        internal static void FuelChanged(Ship ship, double deltaKg)
+        {
+            if (_addFluidMass == null || ship == null || deltaKg == 0.0 || double.IsNaN(deltaKg)) return;
+            try { _addFluidMass(ship, deltaKg); }
+            catch (Exception e) { Report.Once("Fuel weight could not be passed to the game", e); }
+        }
+
         internal static void Install(Harmony h)
         {
             try
@@ -74,7 +106,13 @@ namespace AdAspera.Torch
 
                 // All or nothing: a ship flying half on each drive's fuel account is worse than either.
                 MethodInfo mass = AccessTools.PropertyGetter(typeof(Ship), "Mass");
-                MethodInfo maxThrust = AccessTools.Method(typeof(Ship), "GetMaxTorchThrust");
+                MethodInfo maxThrust = AccessTools.Method(typeof(Ship), "GetMaxTorchThrust") ?? AccessTools.Method(typeof(Ship), "GetMaxTorchAccel");
+                MethodInfo thrustForce = AccessTools.Method(typeof(Ship), "GetTorchThrustForce");
+                MethodInfo massDocked = AccessTools.PropertyGetter(typeof(Ship), "MassWithDockedShips");
+                MethodInfo addFluid = AccessTools.Method(typeof(Ship), "AddFluidMass");
+                if (massDocked != null) _massDocked = (Func<Ship, double>)Delegate.CreateDelegate(typeof(Func<Ship, double>), massDocked);
+                if (addFluid != null) _addFluidMass = (Action<Ship, double>)Delegate.CreateDelegate(typeof(Action<Ship, double>), addFluid);
+                _noGasMass = AccessTools.Field(typeof(CrewSim), "DoNotAddGasMass");
                 MethodInfo setThrust = AccessTools.Method(typeof(Ship), "SetThrust");
                 MethodInfo remaining = AccessTools.Method(typeof(Ship), "DeltaVRemainingFusion");
                 MethodInfo fusion = AccessTools.Method(typeof(FusionIC), "Fusion");
@@ -87,6 +125,7 @@ namespace AdAspera.Torch
                 }
                 h.Patch(mass, null, Post("MassPost"));
                 h.Patch(maxThrust, Pre("MaxThrustPre"));
+                if (thrustForce != null) h.Patch(thrustForce, Pre("ThrustForcePre"));
                 h.Patch(setThrust, Pre("SetThrustPre"));
                 h.Patch(remaining, null, Post("RemainingPost"));
                 h.Patch(fusion, Pre("FusionPre"), Post("FusionPost"));
@@ -100,7 +139,7 @@ namespace AdAspera.Torch
                 if (sub != null) h.Patch(sub, new HarmonyMethod(typeof(TorchPlotter).GetMethod("PlanSubPre", BindingFlags.Static | BindingFlags.NonPublic)));
                 else Plugin.Log.LogWarning("Courses could not be re-plotted for the new drive; they hold one acceleration throughout.");
                 _on = true;
-                Plugin.Log.LogInfo("New fusion drive fitted to the player's ships.");
+                Plugin.Log.LogInfo("New fusion drive fitted to the player's ships" + (addFluid != null ? " (this game version weighs fuel itself)." : "."));
             }
             catch (Exception e)
             {
@@ -242,9 +281,11 @@ namespace AdAspera.Torch
             return amount;
         }
 
-        private static void Publish(Ship ship, Rec rec)
+        /// <summary>Recounts the tanks after we have changed them. "before" is what they held just before we did, so the game's own tally can be told the difference.</summary>
+        private static void Publish(Ship ship, Rec rec, double before)
         {
             Count(ship, rec);
+            FuelChanged(ship, rec.He + rec.D2O - before);
             FusionIC fic = Core(ship);
             if (fic != null) { _reactantD(fic) = rec.D2O; _reactantHe3(fic) = rec.He; }
             ship.fShallowFusionRemain = TorchLedger.RatedSeconds(rec.He, rec.D2O, rec.HeRate, Cfg);
@@ -289,7 +330,7 @@ namespace AdAspera.Torch
         private static void MassPost(Ship __instance, ref double __result)
         {
             Rec rec = For(__instance);
-            if (rec != null) __result += rec.He + rec.D2O;
+            if (rec != null && !GameWeighsFuel) __result += rec.He + rec.D2O;
         }
 
         /// <summary>Most output the drive may give: rated with the torch safety on, the mechanical limit with it off.</summary>
@@ -305,7 +346,7 @@ namespace AdAspera.Torch
         /// <summary>What the ship delivers for a throttle setting, m/s2: what was asked, or all the drive can give at this mass if that is less.</summary>
         internal static double Accel(Ship ship, Rec rec, double throttle)
         {
-            double mass = ship.Mass;
+            double mass = DriveMass(ship);
             if (!(mass > 0.0)) return 0.0;
             return Math.Min(RequestG(throttle) * Cfg.G0, OutputCap(rec) * rec.Rated / mass);
         }
@@ -317,6 +358,19 @@ namespace AdAspera.Torch
             try
             {
                 __result = (float)(Accel(__instance, rec, fAmount) * AccelToGame);
+                return false;
+            }
+            catch (Exception) { return true; }
+        }
+
+        /// <summary>Where the game asks for thrust in newtons (its test branch does): the same answer, as a force.</summary>
+        private static bool ThrustForcePre(Ship __instance, float amount, ref double __result)
+        {
+            Rec rec = For(__instance);
+            if (rec == null) return true;
+            try
+            {
+                __result = Accel(__instance, rec, amount) * DriveMass(__instance);
                 return false;
             }
             catch (Exception) { return true; }
@@ -336,7 +390,7 @@ namespace AdAspera.Torch
         {
             Rec rec = For(__instance);
             if (rec == null) return;
-            try { __result = TorchLedger.DeltaVAvailable(__instance.Mass, rec.He, rec.D2O, rec.Ve, Cfg) / MetresPerAU; }
+            try { __result = TorchLedger.DeltaVAvailable(DriveMass(__instance), rec.He, rec.D2O, rec.Ve, Cfg) / MetresPerAU; }
             catch (Exception) { }
         }
 
@@ -384,12 +438,14 @@ namespace AdAspera.Torch
                 bool onOurs = OurRoute(ship, route, out rate);
                 if (route != null && !onOurs) return;       // a course the game plotted before the new drive: leave it wholly to the game
 
+                double afterGame = 0.0;      // what the tanks hold once the game's routine has had its turn
                 for (int i = 0; i < rec.TankCos.Count; i++)
                 {
                     CondOwner tank = rec.TankCos[i];
                     if (tank == null) continue;
                     string cond = i < split ? "StatLiqD2O" : "StatSolidHe3";
                     double now = tank.GetCondAmount(cond);
+                    afterGame += now;
                     if (now != rec.TankWas[i]) tank.AddCondAmount(cond, rec.TankWas[i] - now);
                 }
                 // The cycle has to keep turning whenever the reactor is lit, burning or not, plotted or not.
@@ -403,7 +459,7 @@ namespace AdAspera.Torch
                     double shortD = Draw(ship, false, he * Cfg.D2OPerHe3);
                     if ((shortHe > 0.0 || shortD > 0.0) && route == null && rec.Thrust > 0.0) ship.SetThrust(0.0);
                 }
-                Publish(ship, rec);
+                Publish(ship, rec, afterGame);
             }
             catch (Exception e) { Report.Once("Torch burn accounting failed", e); }
         }
@@ -418,7 +474,7 @@ namespace AdAspera.Torch
         {
             if (!(rec.Rated > 0.0)) return;
             double thrust = rec.Thrust;
-            if (route != null && ship.objSS != null) thrust = ship.objSS.vAccIn.magnitude / AccelToGame * ship.Mass;   // on a course the plan sets the acceleration
+            if (route != null && ship.objSS != null) thrust = ship.objSS.vAccIn.magnitude / AccelToGame * DriveMass(ship);   // on a course the plan sets the acceleration
             double x = Math.Min(thrust / rec.Rated, Cfg.MechanicalX);
             if (!(x > 0.0)) return;
             double load = TorchLedger.HeatLoad(rec.Hw, x, Cfg);
@@ -483,9 +539,11 @@ namespace AdAspera.Torch
                 {
                     double he = (rec.Ledger - fShallowFusionRemain) * rate;
                     rec.Ledger = fShallowFusionRemain;
+                    Count(ship, rec);
+                    double before = rec.He + rec.D2O;
                     Draw(ship, true, he);
                     Draw(ship, false, he * Cfg.D2OPerHe3);
-                    Publish(ship, rec);
+                    Publish(ship, rec, before);
                 }
                 return false;
             }
@@ -513,7 +571,7 @@ namespace AdAspera.Torch
                 List<NavDataPoint> p = __result.GetNavDataPoints();
                 if (p == null || p.Count < 2) return;
                 Count(ship, rec);
-                double mass = ship.Mass;
+                double mass = DriveMass(ship);
                 double level = TorchLedger.RatedSeconds(rec.He, rec.D2O, rec.HeRate, Cfg);
                 p[0].TorchFuelLevel = level;
                 for (int i = 1; i < p.Count; i++)
