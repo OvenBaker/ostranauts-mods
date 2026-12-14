@@ -55,6 +55,16 @@ Room-to-vacuum flow still uses the stock rule. A proper flow limit would make a 
 ### 11b. RCS propellant heating
 The game multiplies RCS thrust by 100 and calls it cold gas. Heating the propellant electrically to about 2,000 K would be an honest power sink that scales with manoeuvring and not with time (about 0.5 kWh per kg; a pod's full tank is about 370 kWh), with the heat leaving through the nozzle. It explains only a small part of the factor and contradicts the game's description. Discussed and left for now.
 
+### 11c. Sorbent cartridges that fill and are baked clean
+The CO2 scrubber is described (0.13.17) as a regenerable unit: a sorbent cartridge soaks up CO2 and the scrubber heats it to drive the CO2 out to the outlet. Today that is text only. The scrubber still strips its own room's air directly, and a cartridge never fills. The plan, as set by Gareth on 2026-12-14 and deliberately not built yet:
+
+- A cartridge absorbs CO2 from the room it sits in, with no power, and holds about one person's output for a day. It shows how full it is.
+- The scrubber takes several cartridges. It starts a cycle when one of them reaches 80% full, runs for 5 minutes, and clears every cartridge in it to empty, sending the CO2 to the outlet.
+- The scrubber's inventory is locked while a cycle is running.
+- Loose cartridges can be left in rooms the scrubber's air does not reach (closed cabins, far compartments), and a crew duty in Able Spacer carries full ones to the scrubber and fresh ones back.
+
+Checked: the scrubber only draws from the room at its intake; other rooms rely on air moving through doors and vents (a two-to-one spread in CO2 between rooms in the J-SLA save). The game has a cartridge wear rule (an eighth of a point per use, out of five) that nothing calls for the ship scrubber, and the scrubber's gas rule sets no requirement for a cartridge. Unchecked: whether the scrubber's slot can be made to hold more than one cartridge, and how to lock an inventory. Open question: once cartridges do the absorbing, whether the scrubber should stop stripping room air on its own.
+
 ## Third tier: making it visible in the game's own style
 
 ### 12. A thermal panel instead of the F8 window
