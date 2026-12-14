@@ -119,5 +119,81 @@ namespace AdAspera.Torch
             }
             return best;
         }
+
+        /// <summary>A braking approach aimed at the target: coast, a first burn held a little off the line, then a burn that matches the target's velocity.</summary>
+        public struct AimedBrake
+        {
+            public bool Ok;
+            public double Coast, FirstTime, FirstDirX, FirstDirY;
+            public double Total;               // s, start to velocity matched
+            public double Gap;                 // m still between ship and target once matched
+            public TorchState End;
+        }
+
+        private static bool FlyAimed(TorchState s, TorchHardware h, TorchLimits limits, double g, double coast, double firstTime, double dirX, double dirY,
+                                     double tvx, double tvy, TorchConfig cfg, out TorchState end, out double total)
+        {
+            double unused = 0.0;
+            end = s; total = 0.0;
+            if (coast > 0.0)
+            {
+                TorchCommand c = new TorchCommand();
+                c.Mode = TorchMode.Coast; c.Interval = coast;
+                end = TorchModel.Advance(end, h, limits, c, cfg).State;
+            }
+            if (firstTime > 0.0)
+            {
+                TorchCommand c = new TorchCommand();
+                c.Mode = TorchMode.Burn; c.DirX = dirX; c.DirY = dirY; c.RequestG = g; c.Interval = firstTime;
+                end = BurnThrough(end, h, limits, c, cfg, ref unused).State;
+            }
+            total = coast + firstTime;
+            double dvx = tvx - end.Vx, dvy = tvy - end.Vy, dv = Math.Sqrt(dvx * dvx + dvy * dvy);
+            if (dv > 1e-3)
+            {
+                TorchResult r = BurnThrough(end, h, limits, BurnTo(dvx, dvy, g, dv), cfg, ref unused);
+                if (r.Boundary != TorchBoundary.DeltaVReached) return false;
+                end = r.State; total += r.Elapsed;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Arriving fast at something that is nearly, but not quite, dead ahead. Braking straight against the
+        /// motion stops the ship wherever that happens to leave it, and the gap then costs a second trip.
+        /// Here the same braking is aimed: it starts later if the target is further off than the stopping
+        /// distance, and its first half is held a little to one side so that the ship stops at the target.
+        /// The target is taken to move in a straight line at (tvx, tvy) from (tx, ty) at the start.
+        /// What cannot be closed this way (the ship cannot stop in the room it has) is left as Gap.
+        /// </summary>
+        public static AimedBrake Aim(TorchState s, TorchHardware h, TorchLimits limits, double g, double tx, double ty, double tvx, double tvy, TorchConfig cfg)
+        {
+            AimedBrake best = new AimedBrake();
+            double rvx = s.Vx - tvx, rvy = s.Vy - tvy, v0 = Math.Sqrt(rvx * rvx + rvy * rvy);
+            if (!(v0 > 1.0)) return best;
+            double ux = rvx / v0, uy = rvy / v0;          // the way the ship is closing
+            double nx = -uy, ny = ux;                      // across it
+            TorchState end; double total;
+            if (!FlyAimed(s, h, limits, g, 0.0, 0.0, 0.0, 0.0, tvx, tvy, cfg, out end, out total) || !(total > 0.0)) return best;
+            double brake = total, accel = v0 / brake, first = 0.5 * brake;
+            double coast = 0.0, side = 0.0;
+            for (int i = 0; i < 12; i++)
+            {
+                double along = Math.Sqrt(Math.Max(0.0, 1.0 - side * side));
+                double dx = -ux * along + nx * side, dy = -uy * along + ny * side;
+                if (!FlyAimed(s, h, limits, g, coast, first, dx, dy, tvx, tvy, cfg, out end, out total)) break;
+                double gx = tx + tvx * total - end.X, gy = ty + tvy * total - end.Y;
+                double gap = Math.Sqrt(gx * gx + gy * gy);
+                if (!best.Ok || gap < best.Gap)
+                {
+                    best.Ok = true; best.Coast = coast; best.FirstTime = first; best.FirstDirX = dx; best.FirstDirY = dy;
+                    best.Total = total; best.Gap = gap; best.End = end;
+                }
+                if (gap < 1000.0) break;
+                coast = Math.Max(0.0, coast + (gx * ux + gy * uy) / v0);
+                side = Math.Max(-0.6, Math.Min(0.6, side + (gx * nx + gy * ny) / (accel * first * brake * 0.5)));
+            }
+            return best;
+        }
     }
 }

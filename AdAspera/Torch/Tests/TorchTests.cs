@@ -252,6 +252,35 @@ internal static class TorchTests
             Console.WriteLine("       1.2 AU at 1,200 km/s: " + ((c12.AccelTime + c12.CoastTime + c12.BrakeTime) / 3600).ToString("0.0") + " h; run-up " + (c12.AccelTime / 3600).ToString("0.0") + " h, braking " + (c12.BrakeTime / 3600).ToString("0.0") + " h; straight flip peaks at " + (cMax.Peak / 1000).ToString("0") + " km/s, " + cMax.He3Short.ToString("0") + " kg helium-3 short");
         }
         Console.WriteLine();
+        Console.WriteLine("Aimed braking");
+        {
+            TorchConfig a_cfg = new TorchConfig(); a_cfg.RatedThrustPerFeeder = 1400000.0;
+            TorchHardware a_hw = TorchHardware.From(2, 99, 2, 99, 2, true, a_cfg);
+            TorchLimits a_open = Limits(false, false, 1.0);
+            // His case: closing at 1,641 km/s on a station 61.72 Gm off, 250,000 km to one side of where a straight brake stops.
+            TorchState a_s = Ship(39790, 4438, 15279);
+            a_s.Vx = 1641000.0;
+            double a_un = 0;
+            TorchResult a_plain = TorchCourse.BurnThrough(a_s, a_hw, a_open, TorchCourse.BurnTo(-1, 0, 2.21, 1641000.0), a_cfg, ref a_un);
+            double a_stop = a_plain.State.X;
+            TorchCourse.AimedBrake a1 = TorchCourse.Aim(a_s, a_hw, a_open, 2.21, a_stop, 250000000.0, 0, 0, a_cfg);
+            True("aims", a1.Ok);
+            True("stops within 5,000 km of a station exactly one stopping distance off (" + (a1.Gap / 1000).ToString("0") + " km: holding to one side lengthens the brake a touch)", a1.Gap < 5000000.0);
+            True("ends at rest", Math.Abs(a1.End.Vx) < 1.0 && Math.Abs(a1.End.Vy) < 1.0);
+            True("takes little longer than a straight brake (" + (a1.Total / 3600).ToString("0.00") + " h against " + (a_plain.Elapsed / 3600).ToString("0.00") + " h)", a1.Total < a_plain.Elapsed * 1.01);
+            True("  and burns little more helium", a_s.He3 - a1.End.He3 < (a_s.He3 - a_plain.State.He3) * 1.01);
+            // Target further off than the stopping distance: it coasts first.
+            TorchCourse.AimedBrake a2 = TorchCourse.Aim(a_s, a_hw, a_open, 2.21, a_stop + 5e9, -100000000.0, 0, 0, a_cfg);
+            True("coasts before braking when there is room", a2.Ok && a2.Coast > 2500.0 && a2.Coast < 3500.0);
+            True("  and still stops at the station (" + (a2.Gap / 1000).ToString("0") + " km)", a2.Gap < 1000000.0);
+            // Target nearer than the stopping distance: no aim can stop in time, and the gap says so.
+            TorchCourse.AimedBrake a3 = TorchCourse.Aim(a_s, a_hw, a_open, 2.21, a_stop - 5e9, 0, 0, 0, a_cfg);
+            True("cannot stop short: the overshoot is left as a gap (" + (a3.Gap / 1e9).ToString("0.0") + " Gm)", a3.Ok && a3.Gap > 4e9 && a3.Coast == 0.0);
+            // A moving target.
+            TorchCourse.AimedBrake a4 = TorchCourse.Aim(a_s, a_hw, a_open, 2.21, a_stop + 1e9, 250000000.0, 20000.0, -15000.0, a_cfg);
+            True("meets a moving target (" + (a4.Gap / 1000).ToString("0") + " km)", a4.Ok && a4.Gap < 1000000.0);
+            True("  at its speed", Math.Abs(a4.End.Vx - 20000.0) < 1.0 && Math.Abs(a4.End.Vy + 15000.0) < 1.0);
+        }
         Console.WriteLine(passed + " passed, " + failed + " failed");
         Environment.Exit(failed == 0 ? 0 : 1);
     }

@@ -85,25 +85,57 @@ namespace AdAspera.Torch
 
             // Leg 1: match the destination's velocity.
             double tvx = navDestination.ObjSS.vVelX * AU, tvy = navDestination.ObjSS.vVelY * AU;
+            double destX = navDestination.ObjSS.vPosx * AU, destY = navDestination.ObjSS.vPosy * AU;
+            double t0 = first.ArrivalTime;
+            // The destination is taken to move in a straight line, and to be where the game expects it when the estimate runs out.
+            double startX = destX - tvx * fDurationEst, startY = destY - tvy * fDurationEst;
+            double limit = Math.Max(1.0, speedLimitAU * AU);
             double dvx = tvx - s.Vx, dvy = tvy - s.Vy;
             double dv = Math.Sqrt(dvx * dvx + dvy * dvy);
-            double matchTime = 0.0;
             if (dv > 1e-3)
             {
                 double unused = 0.0;
                 TorchResult whole = TorchCourse.BurnThrough(s, hw, limits, TorchCourse.BurnTo(dvx, dvy, g, dv), cfg, ref unused);
                 if (whole.Boundary != TorchBoundary.DeltaVReached) return null;       // the drive gives no thrust at all as set
-                matchTime = whole.Elapsed;
-                Burn(d, hw, limits, cfg, dvx, dvy, g, matchTime, 10, 1, 0);
+                double matchTime = whole.Elapsed;
+
+                // Arriving fast: brake straight and then cross whatever gap that leaves, or aim the braking at
+                // the destination. Whichever gets there sooner is flown.
+                bool aimed = false;
+                TorchCourse.AimedBrake aim = new TorchCourse.AimedBrake();
+                if (dv > 1000.0 && matchTime > 60.0)
+                {
+                    aim = TorchCourse.Aim(s, hw, limits, g, startX, startY, tvx, tvy, cfg);
+                    if (aim.Ok)
+                    {
+                        double plainGapX = startX + tvx * matchTime - whole.State.X, plainGapY = startY + tvy * matchTime - whole.State.Y;
+                        double plain = matchTime + Crossing(whole.State, hw, limits, g, Math.Sqrt(plainGapX * plainGapX + plainGapY * plainGapY), limit, cfg);
+                        double better = aim.Total + Crossing(aim.End, hw, limits, g, aim.Gap, limit, cfg);
+                        aimed = better < plain;
+                    }
+                }
+                if (aimed)
+                {
+                    if (aim.Coast > 0.0) Coast(d, hw, limits, cfg, aim.Coast, 4);
+                    Burn(d, hw, limits, cfg, aim.FirstDirX, aim.FirstDirY, g, aim.FirstTime, 10, 1, 0);
+                    double mx = tvx - d.At.Vx, my = tvy - d.At.Vy, m = Math.Sqrt(mx * mx + my * my);
+                    if (m > 1e-3)
+                    {
+                        TorchResult rest = TorchCourse.BurnThrough(d.At, hw, limits, TorchCourse.BurnTo(mx, my, g, m), cfg, ref unused);
+                        if (rest.Boundary != TorchBoundary.DeltaVReached) return null;
+                        Burn(d, hw, limits, cfg, mx, my, g, rest.Elapsed, 10, 0, 2);
+                    }
+                }
+                else Burn(d, hw, limits, cfg, dvx, dvy, g, matchTime, 10, 1, 0);
             }
 
-            // Where the destination will be if we then only kept pace with it for the rest of the estimate.
-            double px = d.At.X + tvx * (fDurationEst - matchTime), py = d.At.Y + tvy * (fDurationEst - matchTime);
-            double ox = navDestination.ObjSS.vPosx * AU - px, oy = navDestination.ObjSS.vPosy * AU - py;
+            // Where the destination is by now, and what is left to cross.
+            double gone = d.At.Epoch - t0;
+            double ox = startX + tvx * gone - d.At.X, oy = startY + tvy * gone - d.At.Y;
             double dist = Math.Sqrt(ox * ox + oy * oy);
             if (dist > 1.0)
             {
-                StraightCourse c = TorchCourse.RestToRest(d.At, hw, limits, g, dist, Math.Max(1.0, speedLimitAU * AU), cfg);
+                StraightCourse c = TorchCourse.RestToRest(d.At, hw, limits, g, dist, limit, cfg);
                 if (!c.Ok) return null;
                 Burn(d, hw, limits, cfg, ox, oy, g, c.AccelTime, 10, 2, 0);
                 if (c.CoastTime > 0.0) Coast(d, hw, limits, cfg, c.CoastTime, 4);
@@ -118,6 +150,14 @@ namespace AdAspera.Torch
             navDestination.ObjSS.UpdateTime(route.Destination.ArrivalTime);
             TorchDrive.MarkPlanned(route, rec.HeRate);
             return route;
+        }
+
+        /// <summary>How long a burn, coast and burn across this distance takes from here; a very long time if it cannot be flown.</summary>
+        private static double Crossing(TorchState from, TorchHardware hw, TorchLimits limits, double g, double dist, double limit, TorchConfig cfg)
+        {
+            if (!(dist > 1.0)) return 0.0;
+            StraightCourse c = TorchCourse.RestToRest(from, hw, limits, g, dist, limit, cfg);
+            return c.Ok ? c.AccelTime + c.CoastTime + c.BrakeTime : 1e30;
         }
 
         /// <summary>
