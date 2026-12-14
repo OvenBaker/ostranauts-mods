@@ -27,7 +27,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.9.7";
+        public const string Version = "0.9.8";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
@@ -186,18 +186,36 @@ namespace AbleSpacer
         /// <summary>A moment after the stock game finds them nothing to do (it may still find them upkeep), give them a duty.</summary>
         private static double playerIdleSince = -1.0;
 
+        // The game says "there is work for them" whenever a job exists in a duty they hold, whether or not
+        // they can actually get to it or do it. Someone left standing on that account for ten game minutes
+        // is given a duty anyway: the job, if it ever becomes doable, still takes them off it.
+        private const double StuckAfter = 600.0;
+        private static readonly Dictionary<CondOwner, double> Waiting = new Dictionary<CondOwner, double>();
+
+        /// <summary>True while work the game claims is waiting should still hold them back from a duty.</summary>
+        private static bool HeldForWork(CondOwner co)
+        {
+            if (!WorkWaiting(co)) { Waiting.Remove(co); return false; }
+            double epoch = StarSystem.fEpoch, since;
+            if (!Waiting.TryGetValue(co, out since) || epoch < since) { if (Waiting.Count > 200) Waiting.Clear(); Waiting[co] = epoch; return true; }
+            if (epoch - since < StuckAfter) return true;
+            Waiting.Remove(co);
+            Plugin.Log.LogInfo(co.strNameFriendly + " has had work listed for ten minutes that nobody could start; given a duty meanwhile.");
+            return false;
+        }
+
         /// <summary>Your own character on auto-task: after two game minutes with nothing queued, a duty. No roster needed.</summary>
         private static void PlayerTick()
         {
             CondOwner p = CrewSim.coPlayer;
             bool free = Plugin.Player.Value && p != null && !p.bDestroyed && p.bAlive && !p.HasCond("IsAIManual") && !p.HasCond("IsInCombat")
                 && !Busy(p) && !LongRest.Active() && p.ship != null && p.ship.strRegID != null && p.OwnsShip(p.ship.strRegID);
-            if (!free) { playerIdleSince = -1.0; return; }
+            if (!free) { playerIdleSince = -1.0; if (p != null && Busy(p)) Waiting.Remove(p); return; }
             double epoch = StarSystem.fEpoch;
             if (playerIdleSince < 0.0 || epoch < playerIdleSince) { playerIdleSince = epoch; return; }
             if (epoch - playerIdleSince < 120.0) return;
             playerIdleSince = -1.0;
-            if (WorkWaiting(p)) return;
+            if (HeldForWork(p)) return;
             Pick(p);
         }
 
@@ -214,9 +232,10 @@ namespace AbleSpacer
             {
                 if (now - Idle[co] < 1.5f) continue;
                 Idle.Remove(co);
+                if (co != null && Busy(co)) Waiting.Remove(co);      // they found something real: the clock starts again next time
                 if (co == null || co.bDestroyed || !Ours(co) || Busy(co) || !co.HasCond("IsShiftWork")) continue;
                 if (co.HasCond("IsAIManual")) continue;                              // auto-task is off: they are yours to direct
-                if (WorkWaiting(co)) continue;                                       // there is a job for them: the game is only between picks
+                if (HeldForWork(co)) continue;                                       // there is a job for them: the game is only between picks
                 if (Dice.NextDouble() < Plugin.SlackChance.Value) continue;          // not today
                 Pick(co);
             }
@@ -2511,7 +2530,10 @@ namespace AbleSpacer
 
         private static bool Holds(CondOwner locker, CondOwner except, Func<CondOwner, bool> what)
         {
-            foreach (CondOwner inside in locker.GetCOs(true, null))
+            if (locker == null) return false;
+            List<CondOwner> held = locker.GetCOs(true, null);
+            if (held == null) return false;
+            foreach (CondOwner inside in held)
                 if (inside != null && inside != except && what(inside)) return true;
             return false;
         }
