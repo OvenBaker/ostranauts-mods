@@ -50,7 +50,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.13.1";
+        public const string Version = "0.13.2";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -683,9 +683,32 @@ namespace AdAspera
         // Shell temperature is kept on the vessel as the game's solid temperature, which the heat view already shows.
         internal const string ShellStat = "StatSolidTemp";
 
+        /// <summary>
+        /// Reactor fuel and coolant tanks hold their contents at a few kelvin. They are vacuum flasks: the
+        /// cold stays inside and the outer wall sits at whatever the room is. The game starts them at 4 K,
+        /// which taken at face value made a tonne and a half of steel a heat sink that froze the room.
+        /// </summary>
+        private static bool Flask(CondOwner co)
+        {
+            string name = co.strCODef ?? "";
+            return name.IndexOf("CanisterLH", StringComparison.Ordinal) >= 0
+                || co.HasCond("StatSolidHe3") || co.HasCond("StatLiqD2O") || co.HasCond("StatLiqHe");
+        }
+
         private static void HeatExchange(GasContainer gc, CondOwner co, double dt)
         {
             if (co.tf == null) return;
+            if (Flask(co))
+            {
+                // Its outer wall simply follows the room, taking nothing from it.
+                Room around = co.ship == null ? null : co.ship.GetRoomAtWorldCoords1(co.tf.position, false);
+                if (around != null && !around.Void && around.CO != null)
+                {
+                    double wall = Plugin.WallsEnabled.Value ? RoomThermal.StructureTemp(around.CO) : around.CO.GetCondAmount("StatGasTemp");
+                    if (wall > 1.0) co.SetCondAmount(ShellStat, wall);
+                }
+                return;
+            }
             double volume = co.GetCondAmount("StatVolume");
             if (!(volume > 0.0)) return;
             double area = 4.836 * Math.Pow(volume, 2.0 / 3.0);     // surface of a sphere of that volume, m2
