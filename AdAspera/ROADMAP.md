@@ -104,7 +104,10 @@ Gareth's rulings, from his design conversation exported as AdAspera-Conversation
 - When acceleration reaches the crew's limit during a plotted burn, as it will while the tanks empty, the autopilot steps down a rate. It does not refuse the plot or cut the burn short.
 - Later, from the same thought (Gareth, 2026-12-15): a better long-skip screen, where a plotted trip shows its burn and coast phases and the crew must be strapped into g couches for the burns. With it, a ship-wide warning before a high-g burn begins, long enough for people to get strapped in. Not designed, not started.
 
-Open: what the safety switch means now; whether fitted parts can be switched off in the game; the other agent's layout limits, unverified; making an installation other than 2+3 worth fitting (proposal: FULL needs more than two pumps, so sockets spent on lasers cost cooling). The model's figures are in the R16 simulator, which has not been handed over yet.
+- **The model is R19, approved as the baseline on 2026-12-15** (docs/FUSION-PLANT-R19.md): capacities in place of part counts; no second pulse, heads per feeder as ignition power with diminishing returns; core cycle speed and field coils as ratings. It is in the code as TorchPlant with its own tests, not yet wired to anything.
+- Checked in the game's code: fitted parts are recognised by a tag on the part, so another mod's parts are picked up; the game's own off switch is cleared by the reactor each tick, so isolation is our own saved choice per part.
+
+Open: what the safety switch means now; the other agent's layout limits, unverified against the game's sockets and part shapes; fuel mass on the beta. Order of work: drive, then autopilot, then the reactor and nav controls, then the simulator screen, then the offer on load. Build against the beta.
 
 ## Third tier: making it visible in the game's own style
 

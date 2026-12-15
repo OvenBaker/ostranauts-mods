@@ -1,6 +1,6 @@
-# Ad Aspera | Sulaiman fusion plant | R19 proposal
+# Ad Aspera | Sulaiman fusion plant | R19
 
-**15 December 2026 · Changes to the model in design R18 · For discussion**
+**15 December 2026 · Changes to the model in design R18 · Approved by Gareth as the baseline, 15 December 2026**
 
 Companion simulator: `AdAspera-Sulaiman-SIM-R19-proposal.html` (R18's page with the model function replaced). This replaces the earlier retune proposal of the same date.
 
@@ -136,8 +136,8 @@ These follow from the model as written. They show that better parts move the lim
 ## 8. Open questions
 
 - **The safety switch.** With it on, should the plant refuse a rate its cooling cannot hold? R18 says to prefer declining with the cause shown.
-- **How fitted parts are recognised** by the game, and so whether another mod's part is picked up automatically. Not yet checked in the game's code.
-- **Whether a fitted part can be switched off** in the game. Not yet checked.
+- **How fitted parts are recognised.** Checked in the game's code: by a tag on the part (IsFusionLaserArray, IsFusionPelletFeeder, IsFusionCryoPump, IsFusionCapacitor, IsFusionFuelRegulator, IsFusionCorePump, IsFusionFieldCoils). Another mod's part with the tag is picked up with no code. Its rating can be a further value on the part, read as 1 when absent. The stock game already counts each part by its health, which the ratings can keep.
+- **Switching a fitted part off.** The stock reactor skips a part marked off, but it also clears that mark on its lasers every tick, so the game's own switch cannot be relied on. Isolation is therefore kept as the plant's own saved choice per part, which needs nothing from the game.
 - **The fit list** comes from an earlier layout search and has not been verified against the game's socket and part shapes.
 - **1+3 holds FULL with no margin** (3.00 of 3 pumps). A failed pump drops it to HALF. That may be the right price for the best economy on the stock core, or the heat figure may want easing slightly.
 - **The game's beta** now gives ships their real mass, fuel included, and works out torch thrust as a force. The plant should be wired to that, and must not add fuel mass a second time.
