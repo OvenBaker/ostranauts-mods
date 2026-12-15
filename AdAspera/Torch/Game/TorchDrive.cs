@@ -252,7 +252,7 @@ namespace AdAspera.Torch
                 if (lasers <= 0 || feeders <= 0) return;      // not counted yet this tick, or shut down: keep the last reading
                 Cfg.RatedThrustPerFeeder = Math.Max(1.0, Plugin.TorchThrust.Value * 1000000.0);
                 rec.MaxOutput = Setting(reactor, MaxOutputKey, Cfg.MechanicalX, 0.1, Cfg.MechanicalX);
-                rec.HeatLimit = Setting(reactor, HeatLimitKey, 1.0, 0.5, 1.0);
+                rec.HeatLimit = 1.0;         // a plotted burn is held to what the cooling sustains, and that is not the engineer's to change
                 rec.Assist = Setting(reactor, AssistKey, 1.0, 0.0, 1.0) >= 0.5;
                 TorchHardware hw = TorchHardware.From(lasers, 99, feeders, 99, _pumps(fic), rec.Assist, Cfg);
                 double theory = reactor.GetCondAmount("StatICPellMaxTheory"), real = reactor.GetCondAmount("StatICPellMax");

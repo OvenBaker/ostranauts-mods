@@ -27,7 +27,7 @@ namespace AdAspera.Torch
         private const string Title = "Reactor Engineering";
         private const float W = 1211f, H = 616f;                    // the reactor panel's own size, in its units
 
-        private const double MaxLow = 0.1, HeatLow = 0.6, HeatHigh = 1.0;
+        private const double MaxLow = 0.1;
 
         private static GameObject holder, template;
 
@@ -36,14 +36,14 @@ namespace AdAspera.Torch
         private GUILamp lampLive, lampSim, lampSafety, lampCooling, lampFeed, lampHeating, lampSetup, lampAlarm;
         private GUILedMeter ledLiner;
         private Toggle btnSim, btnAssist, btnApply;
-        private Slider sldMax, sldHeat, sldSim;
-        private TMP_Text lblMax, lblHeat, lblSim, lblNote, lblTrend, lblSimMark, lblStrobe, lblFit;
-        private RectTransform barCoil, barXRay, barCryo, barLimit;
+        private Slider sldMax, sldSim;
+        private TMP_Text lblMax, lblSim, lblNote, lblTrend, lblSimMark, lblStrobe, lblFit;
+        private RectTransform barCoil, barXRay, barCryo;
         private TubeGraphic tube;
 
         // ---- state
         private bool sim, quiet, changed;
-        private double trialMax = 1.4, trialHeat = 1.0, trialThrottle;
+        private double trialMax = 1.4, trialThrottle;
         private bool trialAssist = true;
         private string snapshot;
         private float next, noteUntil;
@@ -63,20 +63,19 @@ namespace AdAspera.Torch
             lampHeating = Get<GUILamp>(t, "plTop/lampHeating"); lampSetup = Get<GUILamp>(t, "plTop/lampSetup"); lampAlarm = Get<GUILamp>(t, "plTop/lampAlarm");
             ledLiner = Get<GUILedMeter>(t, "plHeat/ledLiner");
             btnSim = Get<Toggle>(t, "plTop/btnSim"); btnAssist = Get<Toggle>(t, "plCtrl/btnAssist"); btnApply = Get<Toggle>(t, "plCtrl/btnApply");
-            sldMax = Get<Slider>(t, "plCtrl/sldMax"); sldHeat = Get<Slider>(t, "plCtrl/sldHeat"); sldSim = Get<Slider>(t, "plCtrl/sldSim");
-            lblMax = Get<TMP_Text>(t, "plCtrl/valMax"); lblHeat = Get<TMP_Text>(t, "plCtrl/valHeat"); lblSim = Get<TMP_Text>(t, "plCtrl/valSim");
+            sldMax = Get<Slider>(t, "plCtrl/sldMax"); sldSim = Get<Slider>(t, "plCtrl/sldSim");
+            lblMax = Get<TMP_Text>(t, "plCtrl/valMax"); lblSim = Get<TMP_Text>(t, "plCtrl/valSim");
             lblNote = Get<TMP_Text>(t, "plCtrl/lblNote"); lblTrend = Get<TMP_Text>(t, "plHeat/lblTrend");
             lblSimMark = Get<TMP_Text>(t, "plTube/lblSimMark"); lblStrobe = Get<TMP_Text>(t, "plTube/lblStrobe"); lblFit = Get<TMP_Text>(t, "plTube/lblFit");
             barCoil = Get<RectTransform>(t, "plHeat/bar/coil"); barXRay = Get<RectTransform>(t, "plHeat/bar/xray");
-            barCryo = Get<RectTransform>(t, "plHeat/bar/cryo"); barLimit = Get<RectTransform>(t, "plHeat/bar/limit");
+            barCryo = Get<RectTransform>(t, "plHeat/bar/cryo");
             tube = Get<TubeGraphic>(t, "plTube/screen/tube");
 
-            Range(sldMax, MaxLow, TorchDrive.Cfg.MechanicalX); Range(sldHeat, HeatLow, HeatHigh); Range(sldSim, 0.0, TorchDrive.Cfg.MechanicalX);
+            Range(sldMax, MaxLow, TorchDrive.Cfg.MechanicalX); Range(sldSim, 0.0, TorchDrive.Cfg.MechanicalX);
             if (btnSim != null) btnSim.onValueChanged.AddListener(on => Guard(() => SetMode(on)));
             if (btnAssist != null) btnAssist.onValueChanged.AddListener(on => Guard(() => Turned(() => trialAssist = on, TorchDrive.AssistKey, on ? 1.0 : 0.0)));
             if (btnApply != null) btnApply.onValueChanged.AddListener(on => Guard(() => { if (on) Apply(); }));
             if (sldMax != null) sldMax.onValueChanged.AddListener(v => Guard(() => Turned(() => trialMax = v, TorchDrive.MaxOutputKey, v)));
-            if (sldHeat != null) sldHeat.onValueChanged.AddListener(v => Guard(() => Turned(() => trialHeat = v, TorchDrive.HeatLimitKey, v)));
             if (sldSim != null) sldSim.onValueChanged.AddListener(v => Guard(() => { if (!quiet) trialThrottle = v; }));
         }
 
@@ -131,7 +130,7 @@ namespace AdAspera.Torch
         {
             return rec.Hw.Lasers.ToString("0.##", CultureInfo.InvariantCulture) + "/" + rec.Hw.Feeders.ToString("0.##", CultureInfo.InvariantCulture) + "/" + rec.Hw.Pumps.ToString("0.##", CultureInfo.InvariantCulture)
                 + "/" + rec.Health.ToString("0.00", CultureInfo.InvariantCulture) + "/" + (rec.SafetyOff ? "open" : "safe")
-                + "/" + rec.MaxOutput.ToString("0.000", CultureInfo.InvariantCulture) + "/" + rec.HeatLimit.ToString("0.000", CultureInfo.InvariantCulture) + "/" + (rec.Assist ? "a" : "p");
+                + "/" + rec.MaxOutput.ToString("0.000", CultureInfo.InvariantCulture) + "/" + (rec.Assist ? "a" : "p");
         }
 
         private void SetMode(bool toSim)
@@ -141,7 +140,7 @@ namespace AdAspera.Torch
             if (toSim && rec != null)
             {
                 // A fresh copy of the fitted plant and its present limits. Demand starts at nothing.
-                trialMax = rec.MaxOutput; trialHeat = rec.HeatLimit; trialAssist = rec.Assist; trialThrottle = 0.0;
+                trialMax = rec.MaxOutput; trialAssist = rec.Assist; trialThrottle = 0.0;
                 snapshot = Signature(rec); changed = false;
                 sim = true;
                 ShowTrial();
@@ -165,7 +164,6 @@ namespace AdAspera.Torch
                 if (rec != null)
                 {
                     if (sldMax != null) sldMax.value = (float)rec.MaxOutput;
-                    if (sldHeat != null) sldHeat.value = (float)rec.HeatLimit;
                     if (btnAssist != null) btnAssist.isOn = rec.Assist;
                 }
                 if (sldSim != null) { sldSim.value = 0f; sldSim.interactable = false; }
@@ -181,7 +179,6 @@ namespace AdAspera.Torch
             {
                 if (btnSim != null) btnSim.isOn = true;
                 if (sldMax != null) sldMax.value = (float)trialMax;
-                if (sldHeat != null) sldHeat.value = (float)trialHeat;
                 if (btnAssist != null) btnAssist.isOn = trialAssist;
                 if (sldSim != null) { sldSim.interactable = true; sldSim.value = (float)trialThrottle; }
                 if (btnApply != null) { btnApply.isOn = false; btnApply.interactable = true; }
@@ -222,7 +219,7 @@ namespace AdAspera.Torch
             if (rec != null) TorchDrive.Refit(ship, rec);
         }
 
-        /// <summary>APPLY LIMITS: the three limits, together, and nothing else. Back to LIVE, and the controls are read back from the reactor.</summary>
+        /// <summary>APPLY LIMITS: the limits, together, and nothing else. Back to LIVE, and the controls are read back from the reactor.</summary>
         private void Apply()
         {
             if (quiet) return;
@@ -233,7 +230,6 @@ namespace AdAspera.Torch
             string why = changed ? "SETUP CHANGED" : Blocked();
             if (why != null) { Say(why); return; }
             Store(TorchDrive.MaxOutputKey, trialMax);
-            Store(TorchDrive.HeatLimitKey, trialHeat);
             Store(TorchDrive.AssistKey, trialAssist ? 1.0 : 0.0);
             sim = false;
             ShowLive();
@@ -259,13 +255,12 @@ namespace AdAspera.Torch
             double wall = reactor != null ? reactor.GetCondAmount("StatICABLWall") : 1.0;
             bool alarm = liveLoad > 1.0 || wall >= 25.0;
 
-            TorchHardware hw; double x, request, cap, top, heatLimit, health = rec.Health;
+            TorchHardware hw; double x, request, cap, top, health = rec.Health;
             bool safetyOff = rec.SafetyOff, firing;
             if (sim)
             {
                 if (!changed && snapshot != Signature(rec)) changed = true;
                 hw = TorchHardware.From(rec.Hw.Lasers, 99, rec.Hw.Feeders, 99, rec.Hw.Pumps, trialAssist, cfg);
-                heatLimit = trialHeat;
                 top = Math.Min(safetyOff ? cfg.MechanicalX : cfg.RatedX, trialMax);
                 cap = safetyOff || !(hw.Pumps > 0.0) ? top : TorchLedger.OutputForHeat(hw, top, 1.0, cfg);      // the safety holds it to its cooling; off, nothing does
                 request = trialThrottle;
@@ -274,7 +269,7 @@ namespace AdAspera.Torch
             }
             else
             {
-                hw = rec.Hw; heatLimit = rec.HeatLimit;
+                hw = rec.Hw;
                 top = Math.Min(safetyOff ? cfg.MechanicalX : cfg.RatedX, rec.MaxOutput);
                 cap = TorchDrive.OutputCap(rec);
                 x = liveX; request = liveX;
@@ -306,7 +301,7 @@ namespace AdAspera.Torch
             // What is holding the drive back. A lamp lights only when that limit is the one in the way.
             bool held = sim ? request > cap + 1e-6 : (cap > 0.0 && x >= cap - 0.004 && x > 0.0);
             // Only a plotted burn is held for heat: it never asks for more than the heat limit or than the cooling sustains.
-            double plotCap = sim ? TorchLedger.OutputForHeat(hw, top, Math.Min(heatLimit, 1.0), cfg) : TorchDrive.OutputCapPlot(rec);
+            double plotCap = sim ? TorchLedger.OutputForHeat(hw, top, 1.0, cfg) : TorchDrive.OutputCapPlot(rec);
             bool byHeat = (held && cap < top - 1e-6) || (!sim && TorchDrive.OnCourse(ship) && plotCap < top - 1e-6 && x >= plotCap - 0.004 && x > 0.0);
             if (byHeat) held = false;
             bool bySafety = held && !byHeat && !safetyOff && cfg.RatedX <= (sim ? trialMax : rec.MaxOutput) + 1e-9;
@@ -315,10 +310,9 @@ namespace AdAspera.Torch
             Lamp(lampHeating, load > 1.0 + 1e-9);
             Lamp(lampLive, !sim); Lamp(lampSim, sim); Lamp(lampSetup, sim && changed); Lamp(lampAlarm, alarm);
 
-            Bar(coil, xray, cooling, heatLimit);
+            Bar(coil, xray, cooling);
             Text(lblTrend, hw.Pumps <= 0.0 ? "NO COOLING" : (load > 1.0 + 1e-9 ? "HEATING  +" + ((load - 1.0) * 100.0).ToString("0") + "%" : (x > 0.0 ? "STABLE  " + (load * 100.0).ToString("0") + "%" : "AT REST")));
             Text(lblMax, ((sim ? trialMax : rec.MaxOutput) * 100.0).ToString("0") + "%");
-            Text(lblHeat, ((sim ? trialHeat : rec.HeatLimit) * 100.0).ToString("0") + "%  (" + (plotCap * 100.0).ToString("0") + "% OUT)");
             Text(lblSim, sim ? (trialThrottle * 100.0).ToString("0") + "%" : "--");
             Text(lblNote, Time.unscaledTime < noteUntil ? note : (sim ? "TRIAL: NOTHING HERE REACHES THE PLANT" : ""));
             Text(lblSimMark, sim ? "SIM" : "");
@@ -362,19 +356,18 @@ namespace AdAspera.Torch
 
         /// <summary>
         /// The stacked heat meter. Coil heat and X-ray load end to end on one scale, a marker where the cooling
-        /// gives out, and a thin tick at the engineer's limit. The scale stretches for an overload: the excess is never cut off.
+        /// gives out. The scale stretches for an overload: the excess is never cut off.
         /// </summary>
-        private void Bar(double coil, double xray, double cooling, double heatLimit)
+        private void Bar(double coil, double xray, double cooling)
         {
-            if (barCoil == null || barXRay == null || barCryo == null || barLimit == null) return;
+            if (barCoil == null || barXRay == null || barCryo == null) return;
             double unit = cooling > 0.0 ? cooling : Math.Max(coil + xray, 1.0);
-            double full = Math.Max(1.6, Math.Max((coil + xray) / unit, heatLimit) * 1.05);
+            double full = Math.Max(1.6, (coil + xray) / unit * 1.05);
             float a = (float)(coil / unit / full), b = (float)((coil + xray) / unit / full);
             Span(barCoil, 0f, a); Span(barXRay, a, b);
-            float m = (float)(1.0 / full), l = (float)(heatLimit / full);
+            float m = (float)(1.0 / full);
             barCryo.gameObject.SetActive(cooling > 0.0);
             Span(barCryo, m - 0.004f, m + 0.004f);
-            Span(barLimit, l - 0.002f, l + 0.002f);
         }
 
         private static void Span(RectTransform rt, float from, float to)
@@ -559,15 +552,12 @@ namespace AdAspera.Torch
             kit.Block(bar, "coil", new Color(0.30f, 0.72f, 0.95f, 1f), 0f, 0.12f, 0.2f, 0.88f);
             kit.Block(bar, "xray", new Color(1f, 0.62f, 0.12f, 1f), 0.2f, 0.12f, 0.6f, 0.88f);
             kit.Block(bar, "cryo", new Color(0.95f, 0.95f, 0.95f, 1f), 0.62f, -0.25f, 0.63f, 1.25f);
-            kit.Block(bar, "limit", new Color(1f, 0.25f, 0.2f, 1f), 0.62f, -0.1f, 0.625f, 1.1f);
             kit.Block(kit.At, "keyCoil", new Color(0.30f, 0.72f, 0.95f, 1f), 34f / 604f, 108f / 214f, 48f / 604f, 118f / 214f);
             kit.Words("capCoil", "COIL HEAT", 54f, 104f, 90f, 18f, true, TextAlignmentOptions.Left);
             kit.Block(kit.At, "keyXRay", new Color(1f, 0.62f, 0.12f, 1f), 164f / 604f, 108f / 214f, 178f / 604f, 118f / 214f);
             kit.Words("capXRay", "X-RAY LOAD", 184f, 104f, 100f, 18f, true, TextAlignmentOptions.Left);
             kit.Block(kit.At, "keyCryo", new Color(0.95f, 0.95f, 0.95f, 1f), 304f / 604f, 104f / 214f, 308f / 604f, 122f / 214f);
             kit.Words("capCryo", "CRYO", 314f, 104f, 60f, 18f, true, TextAlignmentOptions.Left);
-            kit.Block(kit.At, "keyLimit", new Color(1f, 0.25f, 0.2f, 1f), 384f / 604f, 104f / 214f, 387f / 604f, 122f / 214f);
-            kit.Words("capLimit", "LIMIT", 393f, 104f, 60f, 18f, true, TextAlignmentOptions.Left);
             kit.Words("lblTrend", "", 440f, 104f, 140f, 18f, true, TextAlignmentOptions.Right);
             kit.Words("capLiner", "LINER WORN", 30f, 66f, 330f, 18f, true, TextAlignmentOptions.Left);
             kit.Copy(kit.LedRow, "ledLiner", 30f, 48f, 330f, 12f);
@@ -577,15 +567,14 @@ namespace AdAspera.Torch
             // ---- lower edge: the engineer's limits, the trial throttle, and APPLY
             kit.Panel("plCtrl", 608f, 4f, 603f, 214f);
             kit.Words("ttl", "LIMITS", 40f, 186f, 300f, 20f);
-            kit.Fader("sldMax", "MAX OUTPUT", 60f, 22f);
-            kit.Fader("sldHeat", "PLOT HEAT LIMIT", 180f, 22f);
-            kit.Words("capLaser", "LASER POWER", 262f, 158f, 110f, 18f, true);
-            kit.Button("btnAssist", "ASSIST", 284f, 76f);
-            kit.Words("capPrimary", "OUT = PRIMARY", 262f, 52f, 110f, 18f, true);
+            kit.Fader("sldMax", "MAX OUTPUT", 80f, 22f);
+            kit.Words("capLaser", "LASER POWER", 212f, 158f, 110f, 18f, true);
+            kit.Button("btnAssist", "ASSIST", 234f, 76f);
+            kit.Words("capPrimary", "OUT = PRIMARY", 212f, 52f, 110f, 18f, true);
             kit.Fader("sldSim", "SIM THROTTLE", 418f, 22f);
             kit.Words("capApply", "APPLY LIMITS", 480f, 158f, 110f, 18f, true);
             kit.Button("btnApply", "APPLY", 502f, 76f);
-            TMP_Text noteLabel = kit.Words("lblNote", "", 262f, 16f, 330f, 18f, true);
+            TMP_Text noteLabel = kit.Words("lblNote", "", 212f, 16f, 380f, 18f, true);
             if (noteLabel != null) noteLabel.color = new Color(1f, 0.75f, 0.3f, 1f);
 
             foreach (GameObject old in originals) UnityEngine.Object.DestroyImmediate(old);
