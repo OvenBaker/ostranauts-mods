@@ -25,11 +25,7 @@ namespace AdAspera.Torch
         private readonly TubeArt art = new TubeArt();
         private VertexHelper into;
 
-        public void Show(int lasersFitted, int lasersWorking, int feedersFitted, int feedersWorking, int pumpsFitted, int pumpsWorking,
-                         bool firing, double rate, double plumeShare, double heatLoad, bool latePulse, bool trial)
-        {
-            art.Show(lasersFitted, lasersWorking, feedersFitted, feedersWorking, pumpsFitted, pumpsWorking, firing, rate, plumeShare, heatLoad, latePulse, trial);
-        }
+        public void Show(TubeScene scene) { art.Show(scene); }
 
         public void Gauss(float amount) { art.Gauss(amount); }
 

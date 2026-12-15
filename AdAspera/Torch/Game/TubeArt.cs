@@ -10,20 +10,33 @@ namespace AdAspera.Torch
         void Dot(Vector2 centre, float radius, Color32 color);
     }
 
+    /// <summary>What the tube is asked to show: which view, of which plant, at which rate.</summary>
+    internal sealed class TubeScene
+    {
+        public int View;                        // 0 CYCLE, 1 ORDER, 2 PERF, 3 THERMAL
+        public bool Trial;                      // a trial build (SIM) rather than the running plant (LIVE)
+        public bool Burning = true;             // LIVE only: the plant is really turning over at this rate. A trial always runs.
+        public int Feeders, FeedersOn, Lasers, LasersLit, Capacitors, Regulators, Pumps, PumpsOn;
+        public TorchRate Rate;
+        public PlantOutput[] Rows;              // this plant at each of the four rates
+        public PlantOutput[] Ref, Actual;       // the factory plant and the ship's own, for the comparison rows; null when not asked for
+        public PlantOutput Now { get { return Rows != null && Rows.Length == 4 ? Rows[(int)Rate] : new PlantOutput(); } }
+    }
+
     /// <summary>
-    /// The engineering screen's tube picture: the reactor as fitted, as amber line work the way a vector tube
-    /// would draw it. Pellet hoppers on the left with their tracks, laser emitters over the chamber, the
-    /// segmented liner inside its helium jacket, the throat, field coils and bell to the right, and the
-    /// cryo pumps on their loop below. Each fitted part is drawn once; a failed one is hollow and crossed.
-    ///
-    /// Each feeder's cycle: a pellet runs to the focus, the lasers fire on it (and, when spare laser energy
-    /// drives a second pulse, fire again on the same pellet a moment later), the chamber flashes, and one
-    /// pulse leaves down the bell. Pellet rate sets the pace, thrust the length of the plume.
+    /// The engineering screen's tube: the Sulaiman reactor performance simulator of design R19, drawn as a
+    /// vector tube would draw it, letters included. Four views of one plant:
+    ///   CYCLE    the plant turning over, slowed as under a strobe: capacitor banks and the laser rail, the heads
+    ///            over the chamber, feeders A and B, the nozzle and its coils, the coolant branches, and the
+    ///            eight-beat firing order along the bottom. Every head on a feeder fires on its pellet together.
+    ///   ORDER    the eight beats as a chart: which feeder feeds and which heads fire on each.
+    ///   PERF     the plant's figures at all four rates, with the factory plant and the ship's own to compare.
+    ///   THERMAL  the same table for heat against cooling.
     ///
     /// The picture can be bowed, as a tube is by a strong field beside it: Gauss() sets it, Degauss() swings
     /// it back square. It is only the picture.
     ///
-    /// Nothing here knows the game or how it is shown: it is handed numbers and a clock, and lays down
+    /// Nothing here knows the game or how it is shown: it is handed a scene and a clock, and lays down
     /// strokes. The glow is not drawn here: it is the same strokes, blurred, by whoever shows them.
     /// </summary>
     internal sealed class TubeArt
@@ -35,10 +48,8 @@ namespace AdAspera.Torch
         public static readonly Color32 Grid = new Color32(255, 186, 60, 70);
         public static readonly Color32 Hot = new Color32(255, 238, 190, 255);
 
-        private int lasersFitted, lasers, feedersFitted, feeders, pumpsFitted, pumps;
-        private bool firing, late, trial;
-        private double rate, plume, load;
-        public double Phase;           // cycles turned, kept running so a change of rate does not jump the picture
+        private TubeScene scene = new TubeScene();
+        public double Clock;           // beats turned: eight to a round of the firing order
         public double Flow;            // the coolant's travelling marks
         private float last = -1f;
 
@@ -49,25 +60,12 @@ namespace AdAspera.Torch
         private Vector2 mid; private float halfW, halfH;
         private ITubeSink sink;
 
-        public bool Trial { get { return trial; } }
-        public bool Firing { get { return firing; } }
+        // The drawing is set out on the simulator's own sheet, 416 high with y running down, and as wide as the glass allows.
+        private float sx, sy, k, wide, line;
 
-        /// <summary>
-        /// rate: pellets a second from each feeder, as shown. plumeShare: thrust as a share of the most the
-        /// plant can make. heatLoad: 1 = all the cooling carries. latePulse: a second pulse on each pellet.
-        /// </summary>
-        public void Show(int lasersFitted, int lasersWorking, int feedersFitted, int feedersWorking, int pumpsFitted, int pumpsWorking,
-                         bool firing, double rate, double plumeShare, double heatLoad, bool latePulse, bool trial)
-        {
-            this.lasersFitted = Mathf.Clamp(lasersFitted, 0, 8); lasers = Mathf.Clamp(lasersWorking, 0, this.lasersFitted);
-            this.feedersFitted = Mathf.Clamp(feedersFitted, 0, 8); feeders = Mathf.Clamp(feedersWorking, 0, this.feedersFitted);
-            this.pumpsFitted = Mathf.Clamp(pumpsFitted, 0, 8); pumps = Mathf.Clamp(pumpsWorking, 0, this.pumpsFitted);
-            this.firing = firing && lasers > 0 && feeders > 0 && rate > 0.0;
-            this.rate = double.IsNaN(rate) ? 0.0 : Math.Max(0.0, Math.Min(rate, 4.0));
-            plume = double.IsNaN(plumeShare) ? 0.0 : Math.Max(0.0, Math.Min(plumeShare, 1.0));
-            load = double.IsNaN(heatLoad) ? 0.0 : Math.Max(0.0, heatLoad);
-            late = latePulse; this.trial = trial;
-        }
+        public bool Trial { get { return scene.Trial; } }
+
+        public void Show(TubeScene s) { if (s != null) scene = s; }
 
         /// <summary>Bows the picture (1) or leaves it square (0). No swing: it is simply how the tube is found.</summary>
         public void Gauss(float amount) { bias = Mathf.Clamp01(amount); swingAt = -10f; }
@@ -81,14 +79,20 @@ namespace AdAspera.Torch
             return true;
         }
 
-        private const float Linger = 0.14f;                             // seconds the phosphor takes to fade behind something moving
         private const float SwingTime = 2.4f;                           // the recording: a thump, then a hum dying over about two seconds
 
         /// <summary>Moves the picture on to this moment. Held, the cycle stands still (the game is paused), though a swing still plays out.</summary>
         public void Tick(float now, bool held)
         {
             float dt = last >= 0f ? Math.Max(0f, Math.Min(now - last, 0.25f)) : 0f;
-            if (firing && !held) { Phase += dt * rate; Flow += dt * 0.6; }
+            PlantOutput o = scene.Now;
+            bool turning = o.Valid && (scene.Trial || scene.Burning);
+            if (turning && !held)
+            {
+                // Slowed as under a strobe, so each beat can be followed: two feeders turn over twice as fast as one.
+                Clock += dt * (scene.Rate == TorchRate.Standby ? 1.6 : (o.FeedersRunning >= 2 ? 1.45 : 0.725));
+                Flow += dt * 0.6;
+            }
             last = now;
             float t = now - swingAt;
             if (t >= 0f && t < SwingTime)
@@ -97,7 +101,7 @@ namespace AdAspera.Torch
                 Swell = 0.05f * swingFrom * Mathf.Exp(-5f * t) * Mathf.Sin(Mathf.PI * Mathf.Min(1f, t * 5f));
             }
             else { Bow = bias; Swell = 0f; }
-            Beam = 0.92f + 0.08f * Mathf.PerlinNoise(now * 11f, 0.37f) - (firing ? 0.03f * Mathf.PerlinNoise(now * 40f, 7.1f) : 0f);
+            Beam = 0.92f + 0.08f * Mathf.PerlinNoise(now * 11f, 0.37f) - (turning ? 0.03f * Mathf.PerlinNoise(now * 40f, 7.1f) : 0f);
         }
 
         /// <summary>Where a point of the square picture lands on the bowed one.</summary>
@@ -113,242 +117,401 @@ namespace AdAspera.Torch
             return new Vector2(x, y);
         }
 
+        private static readonly string[] RateNames = { "STANDBY", "QUARTER", "HALF", "FULL" };
+
         public void Draw(ITubeSink to, Rect r)
         {
             sink = to;
             float w = r.width, h = r.height;
             if (w < 10f || h < 10f) return;
             mid = r.center; halfW = w * 0.5f; halfH = h * 0.5f;
-            float line = Mathf.Max(0.8f, h * 0.0031f);
-            float left = r.xMin, right = r.xMax, top = r.yMax, bottom = r.yMin;
+            line = Mathf.Max(0.8f, h * 0.0031f);
+            k = h / 416f; sx = r.xMin; sy = r.yMax; wide = w / k;
 
-            // ---- a faint square grid, the dashed axis, a fine inset border
             // The graticule is dotted, as on the nav console's display: the same phosphor, laid a dot at a time, inside the border.
-            float inset = h * 0.035f;
-            float cell = h / 6f, pitch = h / 94f, dot = pitch * 0.36f;
-            for (float x = mid.x - Mathf.Floor((mid.x - left) / cell) * cell; x < right - inset - 2f; x += cell)
-                if (x > left + inset + 2f) for (float y = bottom + inset + pitch * 0.5f; y < top - inset - dot; y += pitch) Line(new Vector2(x, y), new Vector2(x, y + dot), line * 0.9f, Grid);
-            for (float y = mid.y - Mathf.Floor((mid.y - bottom) / cell) * cell; y < top - inset - 2f; y += cell)
-                if (y > bottom + inset + 2f) for (float x = left + inset + pitch * 0.5f; x < right - inset - dot; x += pitch) Line(new Vector2(x, y), new Vector2(x + dot, y), line * 0.9f, Grid);
-            Vector2 b0 = new Vector2(left + inset, bottom + inset), b1 = new Vector2(left + inset, top - inset), b2 = new Vector2(right - inset, top - inset), b3 = new Vector2(right - inset, bottom + inset);
-            Line(b0, b1, line * 0.7f, Dim); Line(b1, b2, line * 0.7f, Dim); Line(b2, b3, line * 0.7f, Dim); Line(b3, b0, line * 0.7f, Dim);
+            float cell = 32f, pitch = 416f / 94f, dot = pitch * 0.36f;
+            for (float x = 7f + cell; x < wide - 9f; x += cell) for (float y = 7f + pitch * 0.5f; y < 409f - dot; y += pitch) L(x, y, x, y + dot, 0.9f, Grid);
+            for (float y = 7f + cell; y < 407f; y += cell) for (float x = 7f + pitch * 0.5f; x < wide - 7f - dot; x += pitch) L(x, y, x + dot, y, 0.9f, Grid);
+            Box(7f, 7f, wide - 7f, 409f, 0.7f, Dim);
 
-            Vector2 c = new Vector2(left + 0.40f * w, mid.y + 0.02f * h);          // the focus
-            float rad = 0.17f * h, jacket = rad * 1.14f;
-            for (float x = left + inset + 4f; x < right - inset - 10f; x += 16f) Line(new Vector2(x, c.y), new Vector2(x + 8f, c.y), line * 0.5f, Faint);
-
-            Color32 on = firing ? Bright : Dim;
-
-            // ---- chamber: the helium jacket, and inside it the liner in segments
-            Ring(c, jacket, line, on, 44, 14f, 346f);
-            for (int i = 0; i < 12; i++) Ring(c, rad, line * 1.5f, load > 1.0 + 1e-9 && firing ? Hot : on, 4, 18f + i * 27f + 3f, 18f + i * 27f + 24f);
-
-            // ---- throat, bell and the field coils over and under it
-            float throat = 0.035f * h, mouth = 0.125f * h;
-            float x0 = c.x + jacket * Mathf.Cos(14f * Mathf.Deg2Rad), x1 = x0 + 0.045f * w, x2 = x1 + 0.22f * w;
-            Line(new Vector2(x0, c.y + throat), new Vector2(x1, c.y + throat), line, on); Line(new Vector2(x0, c.y - throat), new Vector2(x1, c.y - throat), line, on);
-            Line(new Vector2(x1, c.y + throat), new Vector2(x2, c.y + mouth), line, on); Line(new Vector2(x1, c.y - throat), new Vector2(x2, c.y - mouth), line, on);
-            Line(new Vector2(x2, c.y + mouth), new Vector2(x2, c.y + mouth * 0.25f), line, on); Line(new Vector2(x2, c.y - mouth), new Vector2(x2, c.y - mouth * 0.25f), line, on);
-            for (int i = 0; i < 3; i++)
+            switch (scene.View)
             {
-                float cx = x1 + 0.035f * w + i * 0.075f * w;
-                Crossed(new Vector2(cx, c.y + mouth + 0.075f * h), 0.052f * w, 0.075f * h, line, firing ? Bright : Dim);
-                Crossed(new Vector2(cx, c.y - mouth - 0.075f * h), 0.052f * w, 0.075f * h, line, firing ? Bright : Dim);
+                case 1: Order(); break;
+                case 2: Table(false); break;
+                case 3: Table(true); break;
+                default: Cycle(); break;
+            }
+        }
+
+        private string Mark { get { return scene.Trial ? "SIM" : "LIVE"; } }
+
+        private int Sockets { get { return 2 + scene.Lasers + scene.Capacitors + scene.Feeders + scene.Regulators + scene.Pumps; } }
+
+        /// <summary>The beat in hand, how far through it, and what fires on it (Feeder -1: a silent beat).</summary>
+        private PlantBeat Beat(PlantOutput o, out int i, out float t)
+        {
+            i = (int)(Math.Floor(Clock) % 8.0); if (i < 0) i += 8;
+            t = (float)(Clock - Math.Floor(Clock));
+            PlantBeat none; none.Feeder = -1; none.Heads = 0;
+            return o.Valid && o.Order != null && o.Order.Length == 8 ? o.Order[i] : none;
+        }
+
+        private string Phase(PlantOutput o, PlantBeat e, float t)
+        {
+            bool m = scene.Rate != TorchRate.Standby;
+            if (!o.Valid) return "IGNITION INHIBITED";
+            if (!scene.Trial && !scene.Burning) return "HOLD";
+            if (e.Feeder < 0) return m ? "RECOVERY" : "STANDBY";
+            if (t < 0.30f) return "INJECTION  " + (char)('A' + e.Feeder);
+            if (t < 0.50f) return "IGNITION  X" + e.Heads;
+            if (t < 0.68f) return "CONFINEMENT";
+            return m ? "EXHAUST" : "CYCLE CLOSED";
+        }
+
+        // ---------------------------------------------------------------- CYCLE
+
+        private void Cycle()
+        {
+            PlantOutput o = scene.Now;
+            int beat; float t;
+            PlantBeat e = Beat(o, out beat, out t);
+            bool m = scene.Rate != TorchRate.Standby, live = o.Valid && (scene.Trial || scene.Burning);
+            bool shot = live && e.Feeder >= 0, pri = shot && t >= 0.30f && t < 0.50f;
+            int F = Mathf.Clamp(scene.Feeders, 0, 3), Ln = Mathf.Clamp(scene.Lasers, 0, 6), P = Mathf.Clamp(scene.Pumps, 0, 6), C = Mathf.Clamp(scene.Capacitors, 0, 3);
+            float right = wide - 30f, stretch = (right - 547f) / 343f;          // the nozzle runs out to the glass edge
+            const float cx = 382f, cy = 196f;
+
+            Dashed(20f, cy, wide - 20f, cy, 10f, 7f, 0.6f, Faint);
+            Text(25f, 37f, Mark + " / " + RateNames[(int)scene.Rate], 15f, -1, Bright);
+            Text(wide - 27f, 37f, Phase(o, e, t), 21f, 1, Bright);
+            Text(wide - 27f, 65f, !m ? "09:00   X108" : Sockets + " / 12 SOCKETS", 16f, 1, Dim);
+
+            // ---- capacitor banks and the laser rail
+            float gap = Ln > 3 ? 64f : 85f;
+            float lastHead = cx + (Ln - 1) * 0.5f * gap;
+            if (Ln > 0 && C > 0)
+            {
+                L(198f, 23f, lastHead, 23f, 0.9f, Dim); L(lastHead, 23f, lastHead, 47f, 0.9f, Dim);
+                L(198f, 70f, 262f, 70f, 0.9f, Dim); L(262f, 70f, 262f, 47f, 0.9f, Dim); L(262f, 47f, lastHead, 47f, 0.9f, Dim);
+            }
+            for (int j = 0; j < C; j++)
+            {
+                float x = 188f + j * 45f;
+                // Charged until the heads fire, drawn down by the shot, filling again through the exhaust.
+                float q = !shot || t < 0.30f ? 1f : Mathf.Min(1f, 0.52f + Mathf.Max(0f, t - 0.68f) * 2.9f);
+                Box(x, 23f, x + 30f, 70f, 1.1f, Bright);
+                for (int n = 0; n < 6; n++) L(x + 6f, 61f - 6f * n, x + 24f, 61f - 6f * n, 2.2f, q * 6f > n ? Bright : Faint);
             }
 
-            // ---- pellet hoppers and their tracks, on the left
-            float fgap = Mathf.Min(0.27f * h, 0.74f * h / Mathf.Max(1, feedersFitted));
-            float hs = Mathf.Min(0.085f * h, fgap * 0.40f);
-            float hx = left + 0.115f * w;
-            for (int i = 0; i < feedersFitted; i++)
+            // ---- nozzle and containment
+            Color32 body = live ? Bright : Dim;
+            Arc(cx, cy, 93f, 24.1f, 335.9f, 1.4f, body, 60);
+            L(467f, 158f, 547f, 158f, 1.4f, body); L(467f, 234f, 547f, 234f, 1.4f, body);
+            Curve(547f, 158f, 547f + 145f * stretch, 84f, right, 84f, 1.4f, body);
+            Curve(547f, 234f, 547f + 145f * stretch, 308f, right, 308f, 1.4f, body);
+            Curve(550f, 163f, 547f + 144f * stretch, 110f, right - 15f, 110f, 0.8f, Dim);
+            Curve(550f, 229f, 547f + 144f * stretch, 282f, right - 15f, 282f, 0.8f, Dim);
+            Arc(cx, cy, 84f, 0f, 360f, 0.6f, Dim, 48);
+            for (int j = 0; j < 16; j++) Arc(cx, cy, 78f, j * 22.5f - 8.5f, j * 22.5f + 8.5f, 2.2f, pri ? Hot : (o.CryoLoad > 1.0 + 1e-9 && live && m ? Hot : body), 4);
+            bool venting = shot && m && t > 0.68f;
+            for (int j = 0; j < 5; j++)
             {
-                bool works = i < feeders;
-                Vector2 at = new Vector2(hx, c.y - (i - (feedersFitted - 1) * 0.5f) * fgap);
-                Hopper(at, hs, line, works ? on : Faint, works, works && firing);
-                Vector2 a, k, e; Track(c, jacket, at, hs, i, out a, out k, out e);
-                Line(a, k, line * 0.8f, works ? Dim : Faint); Line(k, e, line * 0.8f, works ? Dim : Faint);
+                float x = 486f + j * 12f;
+                Box(x, 152f, x + 7f, 240f, 1f, body);
+                if (venting) L(x + 3.5f, 156f, x + 3.5f, 236f, 2.6f, Bright);
+            }
+            if (!m && o.Valid) L(476f, 159f, 476f, 233f, 2.6f, Hot);          // the exhaust, shut
+
+            // ---- laser heads, in a rank over the chamber
+            for (int j = 0; j < Ln; j++)
+            {
+                float x = cx + (j - (Ln - 1) * 0.5f) * gap;
+                bool ok = j < scene.LasersLit, on = pri && ok && (m ? j % Math.Max(1, o.FeedersRunning) == e.Feeder : j == 0);      // the heads are shared between the feeders in turn
+                if (ok) L(x, 47f, x, 69f, 0.9f, Bright); else Dashed(x, 47f, x, 69f, 3f, 5f, 0.8f, Dim);
+                L(x, 90f, cx, cy, on ? 1.7f : 0.8f, on ? Hot : (ok ? Faint : Grid));
+                Box(x - 22f, 69f, x + 22f, 90f, 1.1f, on ? Hot : (ok ? Bright : Dim));
+                if (ok) L(x - 12f, 80f, x + 12f, 80f, on ? 3.2f : 1.7f, on ? Hot : Bright);
+                else L(x - 20f, 67f, x + 20f, 92f, 1f, Dim);
             }
 
-            // ---- laser emitters, over the chamber
-            for (int i = 0; i < lasersFitted; i++)
+            // ---- feeders A and B
+            for (int j = 0; j < F; j++)
             {
-                bool works = i < lasers;
-                Vector2 at = LaserAt(c, rad, i, lasersFitted);
-                float size = Mathf.Clamp(4.5f / Mathf.Max(1, lasersFitted), 0.55f, 1f);
-                Emitter(at, c, 0.055f * h * size, 0.085f * h * size, line, works ? on : Faint, works);
-                if (works) Line(Toward(at, c, (at - c).magnitude - 0.06f * h), Toward(at, c, jacket), line * 0.5f, Faint);
-            }
-
-            // ---- the helium circuit: jacket, down the left riser, the return header, up through each pump, the supply header, back to the jacket
-            float y1 = c.y - jacket - 0.055f * h, y2 = y1 - 0.15f * h;
-            float pgap = Mathf.Min(0.09f * w, 0.42f * w / Mathf.Max(1, pumpsFitted));
-            // Pumps stand either side of the supply stub; an odd one out goes to the right, so none sits under the stub.
-            float pfirst = c.x - (pumpsFitted - 1) * pgap * 0.5f + (pumpsFitted % 2 == 1 ? pgap * 0.5f : 0f);
-            float xl = Mathf.Min(c.x - 0.07f * w, pfirst - 0.035f * w), xr = Mathf.Max(c.x + 0.035f * w, pfirst + (pumpsFitted - 1) * pgap + 0.035f * w);
-            Color32 pipe = pumps > 0 ? Dim : Faint;
-            Vector2 tap = c + Polar(jacket, 236f);
-            Line(tap, new Vector2(xl, tap.y), line * 0.8f, pipe); Line(new Vector2(xl, tap.y), new Vector2(xl, y2), line * 0.8f, pipe);
-            Line(new Vector2(xl, y2), new Vector2(xr, y2), line * 0.8f, pipe);
-            Line(new Vector2(xr, y2), new Vector2(xr, y1), line * 0.8f, pipe);
-            Line(new Vector2(xl + 0.02f * w, y1), new Vector2(xr, y1), line * 0.8f, pipe);
-            Line(new Vector2(c.x, y1), new Vector2(c.x, c.y - jacket), line * 0.8f, pipe);
-            float pr = 0.047f * h;
-            bool circulating = firing && pumps > 0;
-            for (int i = 0; i < pumpsFitted; i++)
-            {
-                bool works = i < pumps;
-                Vector2 at = new Vector2(pfirst + i * pgap, (y1 + y2) * 0.5f);
-                Line(new Vector2(at.x, y2), new Vector2(at.x, at.y - pr), line * 0.8f, works ? Dim : Faint);
-                Line(new Vector2(at.x, at.y + pr), new Vector2(at.x, y1), line * 0.8f, works ? Dim : Faint);
-                Ring(at, pr, line, works ? on : Faint, 18, 0f, 360f);
-                if (works) for (int k = 0; k < 3; k++) Line(at + Polar(pr * 0.62f, k * 60f), at - Polar(pr * 0.62f, k * 60f), line * 0.7f, on);
-                else { Line(at + Polar(pr * 1.3f, 45f), at - Polar(pr * 1.3f, 45f), line, Dim); Line(at + Polar(pr * 1.3f, 135f), at - Polar(pr * 1.3f, 135f), line, Dim); }
-                if (works && circulating)
+                float y = cy + (j - (F - 1) * 0.5f) * 76f;
+                bool works = j < scene.FeedersOn && o.Valid, on = shot && j == e.Feeder;
+                Color32 col = on ? Hot : (works ? Bright : Dim);
+                L(60f, y - 17f, 168f, y - 17f, 1.1f, col); L(168f, y - 17f, 187f, y, 1.1f, col); L(187f, y, 168f, y + 17f, 1.1f, col);
+                L(168f, y + 17f, 60f, y + 17f, 1.1f, col); L(60f, y + 17f, 60f, y - 17f, 1.1f, col);
+                Text(114f, y + 6f, ((char)('A' + j)).ToString(), 18f, 0, col);
+                Dashed(187f, y, cx, cy, 4f, 7f, 0.8f, on ? Bright : Faint);
+                if (!works) L(115f, y + 18f, 165f, y - 18f, 1f, Dim);
+                if (on && t < 0.30f)
                 {
-                    float f = (float)((Flow + i * 0.37) % 1.0);
-                    Disc(new Vector2(at.x, Mathf.Lerp(y2, y1, f)), line * 1.5f, Hot, 6);
-                }
-            }
-            if (circulating)
-            {
-                float f = (float)(Flow % 1.0);
-                Disc(new Vector2(xl, Mathf.Lerp(tap.y, y2, f)), line * 1.5f, Hot, 6);
-                Disc(new Vector2(c.x, Mathf.Lerp(y1, c.y - jacket, f)), line * 1.5f, Hot, 6);
-            }
-
-            // ---- the boxed SIM mark's box; the word is a label laid over it
-            if (trial)
-            {
-                Vector2 s0 = new Vector2(left + 0.885f * w, top - 0.20f * h), s2 = new Vector2(left + 0.965f * w, top - 0.085f * h);
-                Vector2 s1 = new Vector2(s0.x, s2.y), s3 = new Vector2(s2.x, s0.y);
-                Line(s0, s1, line, Bright); Line(s1, s2, line, Bright); Line(s2, s3, line, Bright); Line(s3, s0, line, Bright);
-            }
-
-            if (!firing) return;
-
-            // ---- the cycle, once per working feeder, each a step behind the last
-            float far = right - inset - 0.02f * w;
-            float reach = (far - x2) * Mathf.Lerp(0.12f, 1f, (float)plume);
-            Line(new Vector2(x2, c.y), new Vector2(x2 + reach, c.y), line * 1.2f, Bright);
-            for (int i = 0; i < feeders; i++)
-            {
-                float p = (float)((Phase + i / (double)feeders) % 1.0);
-                Vector2 at = new Vector2(hx, c.y - (i - (feedersFitted - 1) * 0.5f) * fgap);
-                Vector2 a, k, e; Track(c, jacket, at, hs, i, out a, out k, out e);
-                if (p < 0.45f)
-                {
-                    // The pellet: along the track, through the wall, to the focus.
-                    float f = p / 0.45f;
-                    float l1 = (k - a).magnitude, l2 = (e - k).magnitude, l3 = (c - e).magnitude, d = f * (l1 + l2 + l3);
-                    Vector2 at2 = d < l1 ? Vector2.Lerp(a, k, d / l1) : (d < l1 + l2 ? Vector2.Lerp(k, e, (d - l1) / Mathf.Max(0.01f, l2)) : Vector2.Lerp(e, c, (d - l1 - l2) / Mathf.Max(0.01f, l3)));
-                    // The phosphor it has just crossed is still fading: a short tail behind it.
-                    float tail = Mathf.Clamp((float)rate * Linger / 0.45f, 0.01f, 0.25f) * (l1 + l2 + l3);
-                    Vector2 behind = at2;
-                    for (int n = 1; n <= 6; n++)
+                    float u = t / 0.30f;
+                    for (int n = 5; n >= 1; n--)
                     {
-                        float back = Mathf.Max(0f, d - tail * n / 6f);
-                        Vector2 was = back < l1 ? Vector2.Lerp(a, k, back / l1) : (back < l1 + l2 ? Vector2.Lerp(k, e, (back - l1) / Mathf.Max(0.01f, l2)) : Vector2.Lerp(e, c, (back - l1 - l2) / Mathf.Max(0.01f, l3)));
-                        Line(behind, was, line * 1.6f, Fade(Bright, 0.75f * (1f - n / 7f) * (1f - n / 7f)), false);
-                        behind = was;
+                        float b0 = Mathf.Max(0f, u - 0.05f * n), b1 = Mathf.Max(0f, u - 0.05f * (n - 1));
+                        L(187f + 195f * b0, y + (cy - y) * b0, 187f + 195f * b1, y + (cy - y) * b1, 1.8f, Fade(Bright, 0.7f * (1f - n / 6f)), false);
                     }
-                    Disc(at2, line * 2.1f, Hot, 8);
+                    Spot(187f + 195f * u, y + (cy - y) * u, 3.4f, Hot);
                 }
-                float blink = Mathf.Clamp((float)rate * 0.11f, 0.02f, 0.11f);      // a flash is brief however slowly the pellets come
-                bool first = p >= 0.45f && p < 0.45f + blink, second = late && p >= 0.45f + blink * 1.7f && p < 0.45f + blink * 2.6f;
-                if (first || second)
+            }
+
+            // ---- the shot at the focus, and what leaves down the nozzle
+            if (shot && t >= 0.30f && t < 0.68f)
+            {
+                float rr = pri ? 10f + 6f * e.Heads : 8f;
+                Spot(cx, cy, rr * 0.9f, Fade(Hot, pri ? 0.55f : 0.3f));
+                Arc(cx, cy, rr, 0f, 360f, 1.4f, Hot, 24);
+                L(344f, cy, 420f, cy, 0.9f, Hot); L(cx, 158f, cx, 234f, 0.9f, Hot);
+            }
+            if (venting)
+            {
+                float u = (t - 0.68f) / 0.32f, x = cx + (right - 13f - cx) * u, fade = Mathf.Min(1f, (1f - u) * 5f);
+                for (int j = 0; j < 4; j++)
+                    Oval(x - j * 24f * u, cy, 10f + u * (52f - j * 8f), 5f + u * (e.Heads > 1 ? 29f : 19f), 1.2f, Fade(Hot, fade * (1f - j * 0.23f)));
+            }
+
+            // ---- the coolant: one branch a pump, side by side
+            if (P > 0)
+            {
+                float start = 373f - (P - 1) * 29f, end = 373f + (P - 1) * 29f;
+                Color32 pipe = scene.PumpsOn > 0 ? Bright : Dim;
+                L(319f, 265f, 319f, 312f, 1f, pipe); L(458f, 249f, 458f, 312f, 1f, pipe);
+                L(Mathf.Min(319f, start), 312f, Mathf.Max(458f, end), 312f, 1f, pipe);
+                L(end, 382f, 222f, 382f, 1f, pipe); L(222f, 382f, 222f, 287f, 1f, pipe); L(222f, 287f, 300f, 240f, 1f, pipe);
+                for (int j = 0; j < P; j++)
                 {
-                    for (int n = 0; n < lasers; n++) Line(LaserAt(c, rad, n, lasersFitted), c, line * (second ? 1.5f : 1.1f), Hot);
-                    Disc(c, line * (second ? 3.2f : 2.4f), Hot, 10);
-                }
-                else
-                {
-                    // After the flash the beam paths fade over a moment; they do not simply go out.
-                    float since = p - (0.45f + blink * (late ? 2.6f : 1f)), fade = Mathf.Clamp((float)rate * Linger * 1.6f, 0.02f, 0.3f);
-                    if (since >= 0f && since < fade)
+                    float x = start + 58f * j;
+                    bool works = j < scene.PumpsOn;
+                    L(x, 312f, x, 330f, 1f, works ? pipe : Dim); L(x, 364f, x, 382f, 1f, works ? pipe : Dim);
+                    Arc(x, 347f, 17f, 0f, 360f, 1.1f, works ? Bright : Dim, 22);
+                    if (works) for (int n = 0; n < 6; n++)
                     {
-                        float left2 = 1f - since / fade;
-                        for (int n = 0; n < lasers; n++) Line(LaserAt(c, rad, n, lasersFitted), c, line, Fade(Bright, 0.8f * left2 * left2), false);
+                        float a = n * 60f * Mathf.Deg2Rad, ca = Mathf.Cos(a), sa = Mathf.Sin(a);
+                        L(x, 347f, x + sa * 13f, 347f - ca * 13f, 0.8f, Bright);
+                        L(x + sa * 10f - ca * 4f, 347f - ca * 10f - sa * 4f, x + sa * 6f, 347f - ca * 6f, 0.8f, Bright);
+                        L(x + sa * 10f + ca * 4f, 347f - ca * 10f + sa * 4f, x + sa * 6f, 347f - ca * 6f, 0.8f, Bright);
                     }
+                    else { L(x - 16f, 331f, x + 16f, 363f, 1f, Dim); L(x - 16f, 363f, x + 16f, 331f, 1f, Dim); }
+                    if (works && live) Spot(x, 313f + (float)((Flow + j * 0.37) % 1.0) * 68f, 1.6f, Hot);
                 }
-                float ring = Mathf.Clamp((float)rate * 0.5f, 0.06f, 0.5f);
-                if (p >= 0.45f && p < 0.45f + ring)
-                {
-                    // The burning pellet's trace, widening. A second pulse lifts it again partway out.
-                    float f = (p - 0.45f) / ring;
-                    bool lifted = late && p >= 0.45f + blink * 1.7f;
-                    float glow = 1f - f; if (lifted) glow = Mathf.Min(1f, glow + 0.45f);
-                    Ring(c, Mathf.Max(line * 2f, rad * 0.9f * f), line * Mathf.Lerp(2.2f, 1f, f), Fade(lifted ? Hot : Bright, glow), 28, 0f, 360f);
-                }
-                // The pulse it sent out, down the bell through the following cycle.
-                float q = (p + 0.5f) % 1f;
-                float px = x1 + (x2 + reach - x1) * q;
-                float spread = px < x2 ? Mathf.Lerp(throat, mouth, (px - x1) / (x2 - x1)) * 0.82f : mouth * 0.82f * Mathf.Max(0.15f, 1f - (px - x2) / Mathf.Max(1f, reach) * 0.6f);
-                // Where the pulse has just been, the phosphor is still fading: a smear behind it, laid in thin slices so it fades evenly.
-                float smear = Mathf.Clamp((float)rate * Linger * 0.5f, 0.01f, 0.12f);
-                for (int n = 10; n >= 1; n--)
-                {
-                    float q1 = Mathf.Max(0f, q - smear * n / 10f), q0 = Mathf.Max(0f, q - smear * (n - 1) / 10f);
-                    if (q0 - q1 < 0.0005f) continue;
-                    float xa = x1 + (x2 + reach - x1) * q1, xb = x1 + (x2 + reach - x1) * q0, xm = (xa + xb) * 0.5f;
-                    float sm = xm < x2 ? Mathf.Lerp(throat, mouth, (xm - x1) / (x2 - x1)) * 0.82f : mouth * 0.82f * Mathf.Max(0.15f, 1f - (xm - x2) / Mathf.Max(1f, reach) * 0.6f);
-                    Line(new Vector2(xa, c.y), new Vector2(xb, c.y), sm * 2f, Fade(Bright, (1f - q * 0.85f) * 0.28f * (1f - (n - 0.5f) / 10f) * (1f - (n - 0.5f) / 10f)), false);
-                }
-                Line(new Vector2(px, c.y + spread), new Vector2(px, c.y - spread), line * Mathf.Lerp(2.4f, 1f, q), Fade(Hot, 1f - q * 0.85f));
             }
-        }
 
-        /// <summary>Emitters stand in a fan over the chamber, clear of the tracks to the left and the coils to the right.</summary>
-        private static Vector2 LaserAt(Vector2 c, float rad, int i, int count)
-        {
-            float step = count <= 1 ? 0f : Mathf.Min(40f, 108f / (count - 1));
-            float a = 99f + ((count - 1) * 0.5f - i) * step;
-            return c + Polar(rad * 1.95f, a);
-        }
-
-        /// <summary>A feeder's track: out of the hopper's foot, level, then in to the chamber wall.</summary>
-        private void Track(Vector2 c, float jacket, Vector2 hopper, float hs, int i, out Vector2 a, out Vector2 k, out Vector2 e)
-        {
-            float off = ((feedersFitted - 1) * 0.5f - i) * Mathf.Min(26f, 64f / Mathf.Max(1, feedersFitted - 1));
-            e = c + Polar(jacket, 180f - off);
-            a = hopper + new Vector2(hs * 0.9f, -hs * 0.75f);
-            k = new Vector2(c.x - jacket * 1.9f, a.y);
-            if (k.x < a.x + 4f) k.x = a.x + 4f;
-        }
-
-        private void Hopper(Vector2 at, float s, float line, Color32 color, bool works, bool fed)
-        {
-            Vector2 a = at + new Vector2(-s * 1.1f, s), b = at + new Vector2(s * 1.1f, s), cc = at + new Vector2(s * 0.9f, -s * 0.2f), d = at + new Vector2(s * 0.25f, -s), e = at + new Vector2(-s * 0.25f, -s), f = at + new Vector2(-s * 0.9f, -s * 0.2f);
-            Line(a, b, line, color); Line(b, cc, line, color); Line(cc, d, line, color); Line(d, e, line, color); Line(e, f, line, color); Line(f, a, line, color);
-            Line(d, at + new Vector2(s * 0.9f, -s * 0.75f), line * 0.8f, color);
-            if (works)
+            // ---- the firing order, eight beats
+            float shift = wide - 920f;
+            Text(26f, 389f, !o.Valid ? "INHIBITED" : (!live ? "HOLD" : "STROBE"), 16f, -1, Dim);
+            Text(894f + shift, 346f, "ORDER   " + (beat + 1) + " / 8", 15f, 1, Dim);
+            for (int j = 0; j < 8; j++)
             {
-                for (int row = 0; row < 3; row++) for (int n = 0; n <= 2 - row; n++)
-                    Disc(at + new Vector2((n - (2 - row) * 0.5f) * s * 0.42f, s * 0.35f - row * s * 0.36f), line * 0.9f, fed ? Bright : Dim, 5);
+                float x = 572f + shift + j * 42f;
+                bool here = live && beat == j;
+                Box(x - 17f, 358f, x + 17f, 392f, here ? 1.3f : 0.8f, here ? Hot : Dim);
+                PlantBeat b = o.Valid && o.Order != null && o.Order.Length == 8 ? o.Order[j] : default(PlantBeat);
+                if (o.Valid && o.Order != null && b.Feeder >= 0)
+                {
+                    Text(x, 381f, ((char)('A' + b.Feeder)).ToString(), 17f, 0, here ? Hot : Bright);
+                    if (b.Heads > 1) L(x - 10f, 387f, x + 10f, 387f, 1.2f, here ? Hot : Bright);
+                }
+                else L(x - 2f, 375f, x + 2f, 375f, 1.4f, Dim);
             }
-            else { Line(a, d, line, Dim); Line(b, e, line, Dim); }
         }
 
-        /// <summary>An emitter: a box turned to face the focus, with a short barrel. Failed, it is hollow and crossed.</summary>
-        private void Emitter(Vector2 at, Vector2 toward, float width, float length, float line, Color32 color, bool works)
+        // ---------------------------------------------------------------- ORDER
+
+        private void Order()
         {
-            Vector2 dir = (toward - at).normalized, side = new Vector2(-dir.y, dir.x);
-            Vector2 a = at - dir * length * 0.5f - side * width * 0.5f, b = at - dir * length * 0.5f + side * width * 0.5f, cc = at + dir * length * 0.5f + side * width * 0.5f, d = at + dir * length * 0.5f - side * width * 0.5f;
-            Line(a, b, line, color); Line(b, cc, line, color); Line(cc, d, line, color); Line(d, a, line, color);
-            if (works)
+            PlantOutput o = scene.Now;
+            int beat; float t;
+            PlantBeat e = Beat(o, out beat, out t);
+            bool m = scene.Rate != TorchRate.Standby, live = o.Valid && (scene.Trial || scene.Burning);
+            int F = Mathf.Clamp(scene.Feeders, 1, 3), Ln = Mathf.Clamp(scene.Lasers, 1, 6);
+            float shift = (wide - 920f) * 0.5f;
+            Text(24f, 40f, Mark + "   /   " + RateNames[(int)scene.Rate], 18f, -1, Bright);
+            Text(wide - 25f, 40f, Phase(o, e, t), 18f, 1, Bright);
+            L(24f, 60f, wide - 24f, 60f, 0.7f, Dim);
+            int rows = 1 + F + Ln;
+            float dy = 242f / (rows - 1);
+            for (int j = 0; j < rows; j++)
             {
-                Vector2 n0 = at + dir * length * 0.5f, n1 = at + dir * length * 0.85f;
-                Line(n0 - side * width * 0.22f, n1 - side * width * 0.22f, line, color); Line(n0 + side * width * 0.22f, n1 + side * width * 0.22f, line, color);
-                Line(n1 - side * width * 0.22f, n1 + side * width * 0.22f, line, color);
+                string label = j == 0 ? "BEAT" : (j <= F ? "FEED " + (char)('A' + j - 1) : "LASER " + (j - F));
+                Text(27f, 94f + j * dy, label, 16f, -1, j == 0 ? Dim : Bright);
+                Dashed(150f + shift, 87f + j * dy, 894f + shift, 87f + j * dy, 3f, 6f, 0.6f, Faint);
             }
-            else { Line(a, cc, line, Dim); Line(b, d, line, Dim); }
+            for (int j = 0; j < 8; j++)
+            {
+                float x = 196f + shift + 93f * j;
+                if (live && beat == j) Box(x - 38f, 68f, x + 38f, 355f, 1.1f, Hot);
+                Text(x, 94f, (j + 1).ToString(), 20f, 0, Dim);
+                if (!o.Valid || o.Order == null || o.Order[j].Feeder < 0) continue;
+                PlantBeat b = o.Order[j];
+                L(x - 11f, 87f + (1 + b.Feeder) * dy, x + 11f, 87f + (1 + b.Feeder) * dy, 3.4f, Hot);
+                // The heads are shared between the feeders in turn: head h fires on feeder h mod (feeders running).
+                for (int h = 0; h < o.HeadsLit && h < Ln; h++)
+                    if (!m ? h == 0 : h % Math.Max(1, o.FeedersRunning) == b.Feeder) { Arc(x, 87f + (1 + F + h) * dy, 8f, 0f, 360f, 1.3f, Hot, 16); Spot(x, 87f + (1 + F + h) * dy, 4.5f, Bright); }
+            }
+            Text(27f, 390f, "- FEED     O HEAD FIRES", 15f, -1, Dim);
+            Text(wide - 30f, 390f, !m ? "09:00   X108" : Num(o.Ignition, 1) + " HEADS / PELLET", 15f, 1, Dim);
         }
 
-        private void Crossed(Vector2 centre, float width, float height, float line, Color32 color)
+        // ---------------------------------------------------------------- PERF and THERMAL
+
+        private static string Num(double v, int places)
         {
-            float x = width * 0.5f, y = height * 0.5f;
-            Vector2 a = centre + new Vector2(-x, -y), b = centre + new Vector2(-x, y), cc = centre + new Vector2(x, y), d = centre + new Vector2(x, -y);
-            Line(a, b, line, color); Line(b, cc, line, color); Line(cc, d, line, color); Line(d, a, line, color);
-            Line(a, cc, line * 0.8f, color); Line(b, d, line * 0.8f, color);
+            if (double.IsNaN(v) || double.IsInfinity(v)) return "--";
+            return v.ToString(places == 0 ? "0" : (places == 1 ? "0.0" : (places == 2 ? "0.00" : "0.000")), System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        private float[] cols;
+
+        private void Row(float y, string label, string[] vals, Color32 color)
+        {
+            Text(21f, y, label, 16f, -1, color);
+            for (int i = 0; i < vals.Length && i < 4; i++) Text(cols[i], y, vals[i], 17f, 0, color);
+        }
+
+        private static string[] Each(PlantOutput[] rows, Func<PlantOutput, string> pick)
+        {
+            string[] a = new string[4];
+            for (int i = 0; i < 4; i++) a[i] = rows != null && i < rows.Length && rows[i].Valid ? pick(rows[i]) : "--";
+            return a;
+        }
+
+        private static string[] Summary(PlantOutput b)
+        {
+            if (!b.Valid) return new[] { "--", "--", "--", "--" };
+            return new[] { Num(b.Thrust / 1e6, 3), Num(b.He3 * 3600.0, 2), Num(b.ExhaustSpeed / 1000.0, 0), Num(b.CryoLoad * 100.0, 1) };
+        }
+
+        private void Table(bool thermal)
+        {
+            float span = wide - 920f;
+            cols = new[] { 280f + span * 0.25f, 450f + span * 0.5f, 623f + span * 0.75f, 807f + span };
+            int m = (int)scene.Rate;
+            Text(22f, 32f, Mark + " / " + (thermal ? "COOLING" : "PERFORMANCE"), 16f, -1, Bright);
+            Text(wide - 28f, 32f, Sockets + " / 12 SOCKETS", 16f, 1, Dim);
+            Box(cols[m] - 78f, 47f, cols[m] + 78f, 284f, 1.1f, Bright);
+            Row(75f, "FEED RATE", RateNames, Bright);
+            PlantOutput[] all = scene.Rows;
+            if (thermal)
+            {
+                Row(119f, "BASE %", Each(all, b => Num(b.BaseLoad * 100.0, 1)), Bright);
+                Row(158f, "EXTRA HEADS %", Each(all, b => Num(b.HeadLoad * 100.0, 1)), Bright);
+                Row(197f, "CRYO %", Each(all, b => Num(b.CryoLoad * 100.0, 1)), Bright);
+                Row(236f, "MARGIN %", Each(all, b => Num(100.0 - b.CryoLoad * 100.0, 1)), Bright);
+                Row(275f, "THRUST MN", Each(all, b => Num(b.Thrust / 1e6, 3)), Bright);
+            }
+            else
+            {
+                Row(119f, "THRUST MN", Each(all, b => Num(b.Thrust / 1e6, 3)), Bright);
+                Row(158f, "HE3 KG/H", Each(all, b => Num(b.He3 * 3600.0, 2)), Bright);
+                Row(197f, "EXHAUST KM/S", Each(all, b => Num(b.ExhaustSpeed / 1000.0, 0)), Bright);
+                Row(236f, "HEADS/PELLET", Each(all, b => Num(b.Ignition, 1)), Bright);
+                Row(275f, "CRYO %", Each(all, b => Num(b.CryoLoad * 100.0, 1)), Bright);
+            }
+            L(20f, 291f, wide - 21f, 291f, 0.7f, Dim);
+            Row(316f, RateNames[m], new[] { "MN", "HE3 KG/H", "KM/S", "CRYO %" }, Dim);
+            Row(341f, Mark, Summary(scene.Now), Bright);
+            if (scene.Ref != null && scene.Ref.Length == 4) Row(368f, ". . REF", Summary(scene.Ref[m]), Dim);
+            if (scene.Actual != null && scene.Actual.Length == 4) Row(395f, "- - ACTUAL", Summary(scene.Actual[m]), Dim);
+        }
+
+        // ---------------------------------------------------------------- the sheet: the simulator's own coordinates, y down
+
+        private Vector2 At(float x, float y) { return new Vector2(sx + x * k, sy - y * k); }
+
+        /// <summary>A stroke on the sheet. Width is in the tube's own line widths.</summary>
+        private void L(float x0, float y0, float x1, float y1, float width, Color32 color, bool ends = true) { Line(At(x0, y0), At(x1, y1), line * width, color, ends); }
+
+        private void Box(float x0, float y0, float x1, float y1, float width, Color32 color)
+        {
+            L(x0, y0, x1, y0, width, color); L(x1, y0, x1, y1, width, color); L(x1, y1, x0, y1, width, color); L(x0, y1, x0, y0, width, color);
+        }
+
+        private void Dashed(float x0, float y0, float x1, float y1, float on, float off, float width, Color32 color)
+        {
+            float dx = x1 - x0, dy = y1 - y0, len = (float)Math.Sqrt(dx * dx + dy * dy);
+            if (len < 0.01f) return;
+            dx /= len; dy /= len;
+            for (float d = 0f; d < len; d += on + off)
+            {
+                float e = Mathf.Min(len, d + on);
+                L(x0 + dx * d, y0 + dy * d, x0 + dx * e, y0 + dy * e, width, color, false);
+            }
+        }
+
+        /// <summary>An arc about a point of the sheet, in degrees counted anticlockwise from the right as seen on the glass.</summary>
+        private void Arc(float cx, float cy, float radius, float fromDeg, float toDeg, float width, Color32 color, int steps)
+        {
+            Ring(At(cx, cy), radius * k, line * width, color, steps, fromDeg, toDeg);
+        }
+
+        private void Oval(float cx, float cy, float rx, float ry, float width, Color32 color)
+        {
+            const int steps = 22;
+            float px = cx + rx, py = cy;
+            for (int i = 1; i <= steps; i++)
+            {
+                float a = i * 2f * Mathf.PI / steps, x = cx + Mathf.Cos(a) * rx, y = cy + Mathf.Sin(a) * ry;
+                L(px, py, x, y, width, color, false);
+                px = x; py = y;
+            }
+        }
+
+        /// <summary>A curve from one point to another, pulled toward a third between them.</summary>
+        private void Curve(float x0, float y0, float xc, float yc, float x1, float y1, float width, Color32 color)
+        {
+            const int steps = 14;
+            float px = x0, py = y0;
+            for (int i = 1; i <= steps; i++)
+            {
+                float t = i / (float)steps, u = 1f - t;
+                float x = u * u * x0 + 2f * u * t * xc + t * t * x1, y = u * u * y0 + 2f * u * t * yc + t * t * y1;
+                L(px, py, x, y, width, color, false);
+                if (color.a == 255 && i < steps) sink.Dot(Bend(At(x, y)), line * width * 0.5f, Lit(color));
+                px = x; py = y;
+            }
+        }
+
+        private void Spot(float x, float y, float radius, Color32 color) { Disc(At(x, y), radius * k, color, 8); }
+
+        // ---------------------------------------------------------------- lettering: the beam writes it, a stroke at a time
+
+        // Each letter is a few strokes on a grid four wide and six high; a pair of digits is a point, a comma lifts the beam.
+        private static readonly System.Collections.Generic.Dictionary<char, string> Glyphs = new System.Collections.Generic.Dictionary<char, string>
+        {
+            { 'A', "0004264440,0343" }, { 'B', "00063645443303,3342413000" }, { 'C', "4536160501103041" }, { 'D', "00063645413000" },
+            { 'E', "46060040,0333" }, { 'F', "460600,0333" }, { 'G', "45361605011030414323" }, { 'H', "0006,4046,0343" },
+            { 'I', "1030,1636,2026" }, { 'J', "0110304146" }, { 'K', "0006,460340" }, { 'L', "060040" }, { 'M', "0006234640" },
+            { 'N', "00064046" }, { 'O', "100105163645413010" }, { 'P', "00063645443303" }, { 'Q', "100105163645413010,2240" },
+            { 'R', "00063645443303,2340" }, { 'S', "453616050413334241301001" }, { 'T', "0646,2620" }, { 'U', "060110304146" },
+            { 'V', "062046" }, { 'W', "0610233046" }, { 'X', "0046,0640" }, { 'Y', "062346,2320" }, { 'Z', "06460040" },
+            { '0', "100105163645413010" }, { '1', "152620,1030" }, { '2', "05163645440040" }, { '3', "05163645443313,334241301001" },
+            { '4', "30360242" }, { '5', "460603334241301001" }, { '6', "4536160501103041423303" }, { '7', "064610" },
+            { '8', "13040516364544331302011030414233" }, { '9', "0110304145361605041343" },
+            { '/', "0046" }, { '.', "2021" }, { ':', "2122,2425" }, { '-', "0343" }, { '+', "0343,2125" },
+            { '%', "0046,0506161505,3031414030" }, { '*', "1145,1541,0343" },
+        };
+
+        /// <summary>Lettering on the sheet. y is the line the letters stand on; align -1 starts at x, 0 centres on it, 1 ends at it.</summary>
+        private void Text(float x, float y, string text, float size, int align, Color32 color)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            float u = size * 0.72f / 6f, step = u * 5.7f;
+            float at = align < 0 ? x : (align == 0 ? x - (text.Length * step - u * 1.7f) * 0.5f : x - (text.Length * step - u * 1.7f));
+            for (int i = 0; i < text.Length; i++, at += step)
+            {
+                string g;
+                if (!Glyphs.TryGetValue(char.ToUpperInvariant(text[i]), out g)) continue;
+                int from = 0;
+                while (from < g.Length)
+                {
+                    int to = g.IndexOf(',', from); if (to < 0) to = g.Length;
+                    for (int p = from + 2; p + 1 < to; p += 2)
+                        L(at + (g[p - 2] - '0') * u, y - (g[p - 1] - '0') * u, at + (g[p] - '0') * u, y - (g[p + 1] - '0') * u, 0.85f, color);
+                    from = to + 1;
+                }
+            }
         }
 
         // ---------------------------------------------------------------- drawing

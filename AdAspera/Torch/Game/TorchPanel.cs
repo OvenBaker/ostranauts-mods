@@ -32,7 +32,7 @@ namespace AdAspera.Torch
         private const float W = 1211f, H = 616f;                    // the reactor panel's own size, in its units
 
         private const float MeterFull = 1.5f;                       // the heat meters' full scale, as a share of cooling
-        private const string PosRate = "aaSimRate", PosFeeders = "aaSimFeeders", PosLasers = "aaSimLasers", PosPumps = "aaSimPumps", PosMode = "aaPosMode";
+        private const string PosRate = "aaSimRate", PosFeeders = "aaSimFeeders", PosLasers = "aaSimLasers", PosPumps = "aaSimPumps", PosMode = "aaPosMode", PosView = "aaView", PosRef = "aaShowRef", PosActual = "aaShowActual";
         private const int MaxFeeders = 2, MaxLasers = 4, MaxPumps = 5;      // what the trial's dials run to: the stock reactor's sockets
 
         private static GameObject holder, template;
@@ -43,13 +43,16 @@ namespace AdAspera.Torch
         private GUILedMeter ledLiner, ledCoil, ledXRay;
         private GUIKnob knobMode;
         private DragKnob knobFeeders, knobLasers, knobPumps;
-        private Toggle btnDegauss;
+        private Toggle btnDegauss, btnRef, btnActual;
+        private readonly Toggle[] btnView = new Toggle[4];
+        private static readonly string[] ViewNames = { "btnCycle", "btnOrder", "btnPerf", "btnThermal" };
         private Slider sldRate;
-        private TMP_Text lblNote, lblSimMark, lblStrobe;
+        private TMP_Text lblNote;
         private TubeGraphic tube;
 
         // ---- where the trial's controls stand. They reach nothing but the trial: the plant is set at the reactor panel.
-        private bool sim;
+        private bool sim, showRef = true, showActual;
+        private int view;
         private int posRate = 3, posFeeders = 1, posLasers = 1, posPumps = 1;
         private bool quiet;
         private float next, noteUntil;
@@ -68,10 +71,17 @@ namespace AdAspera.Torch
             ledLiner = Get<GUILedMeter>(t, "plHeat/ledLiner"); ledCoil = Get<GUILedMeter>(t, "plHeat/ledCoil"); ledXRay = Get<GUILedMeter>(t, "plHeat/ledXRay");
             knobMode = Get<GUIKnob>(t, "plTop/knobMode");
             knobFeeders = Get<DragKnob>(t, "plCtrl/knobFeeders"); knobLasers = Get<DragKnob>(t, "plCtrl/knobLasers"); knobPumps = Get<DragKnob>(t, "plCtrl/knobPumps");
-            btnDegauss = Get<Toggle>(t, "plTube/tab/btnDegauss");
+            btnDegauss = Get<Toggle>(t, "plTube/btnDegauss"); btnRef = Get<Toggle>(t, "plTube/btnRef"); btnActual = Get<Toggle>(t, "plTube/btnActual");
+            for (int i = 0; i < 4; i++)
+            {
+                int which = i;
+                btnView[i] = Get<Toggle>(t, "plTube/" + ViewNames[i]);
+                if (btnView[i] != null) btnView[i].onValueChanged.AddListener(on => Guard(() => { if (!quiet) { view = which; Keep(PosView, view); Press(); } }));
+            }
+            if (btnRef != null) btnRef.onValueChanged.AddListener(on => Guard(() => { if (!quiet) { showRef = on; Keep(PosRef, on ? 1 : 0); } }));
+            if (btnActual != null) btnActual.onValueChanged.AddListener(on => Guard(() => { if (!quiet) { showActual = on; Keep(PosActual, on ? 1 : 0); } }));
             sldRate = Get<Slider>(t, "plCtrl/sldRate");
             lblNote = Get<TMP_Text>(t, "plCtrl/lblNote");
-            lblSimMark = Get<TMP_Text>(t, "plTube/screen/lblSimMark"); lblStrobe = Get<TMP_Text>(t, "plTube/screen/lblStrobe");
             tube = Get<TubeGraphic>(t, "plTube/screen/tube");
 
             if (sldRate != null) { sldRate.wholeNumbers = true; sldRate.minValue = 0f; sldRate.maxValue = 3f; }
@@ -81,6 +91,14 @@ namespace AdAspera.Torch
             Dial(knobPumps, MaxPumps, n => { posPumps = n; Keep(PosPumps, n); });
             if (sldRate != null) sldRate.onValueChanged.AddListener(v => Guard(() => { if (!quiet) { posRate = Mathf.Clamp(Mathf.RoundToInt(v), 0, 3); Keep(PosRate, posRate); } }));
             if (btnDegauss != null) btnDegauss.onValueChanged.AddListener(on => Guard(() => { if (on) { Release(btnDegauss); if (tube != null && tube.Degauss()) Thunk(); } }));
+        }
+
+        /// <summary>The four view buttons are one selector: the view in hand stays in, the others spring out.</summary>
+        private void Press()
+        {
+            bool was = quiet; quiet = true;
+            try { for (int i = 0; i < 4; i++) if (btnView[i] != null && btnView[i].isOn != (i == view)) btnView[i].isOn = i == view; }
+            finally { quiet = was; }
         }
 
         /// <summary>A dial that counts from 1 to most, in whole parts.</summary>
@@ -132,9 +150,14 @@ namespace AdAspera.Torch
             posFeeders = (int)Kept(PosFeeders, f0, 1, MaxFeeders); posLasers = (int)Kept(PosLasers, l0, 1, MaxLasers); posPumps = (int)Kept(PosPumps, p0, 1, MaxPumps);
             posRate = (int)Kept(PosRate, 3.0, 0.0, 3.0);
             sim = Kept(PosMode, 0.0, 0.0, 1.0) >= 0.5;
+            view = (int)Kept(PosView, 0.0, 0.0, 3.0);
+            showRef = Kept(PosRef, 1.0, 0.0, 1.0) >= 0.5; showActual = Kept(PosActual, 0.0, 0.0, 1.0) >= 0.5;
+            Press();
             quiet = true;
             try
             {
+                if (btnRef != null) btnRef.isOn = showRef;
+                if (btnActual != null) btnActual.isOn = showActual;
                 if (sldRate != null) sldRate.value = posRate;
                 Turn(knobFeeders, MaxFeeders, posFeeders); Turn(knobLasers, MaxLasers, posLasers); Turn(knobPumps, MaxPumps, posPumps);
                 if (knobMode != null) knobMode.SetStateSilent(sim ? 1 : 0);
@@ -314,16 +337,30 @@ namespace AdAspera.Torch
             Lamp(lampLive, !sim); Lamp(lampSim, sim); Lamp(lampAlarm, alarm);
 
             Text(lblNote, "");        // a panel does not write sentences: the windows above say what is holding the rate
-            Text(lblSimMark, sim ? "SIM" : "");
 
             if (tube != null)
             {
-                double perFeeder = firing && o.FeedersRunning > 0 ? o.PelletRate / o.FeedersRunning : 0.0;
-                bool strobe = perFeeder > 2.6;
-                Text(lblStrobe, strobe ? "STROBE" : "");
-                tube.Show(lasersShown, Math.Min(lasersOn, o.Valid ? o.HeadsLit : lasersOn), feedersShown, feedersOn, pumpsShown, pumpsOn, firing, strobe ? 2.6 : perFeeder,
-                    Math.Min(1.0, o.Thrust / 2.5e6), load, false, sim);
+                TubeScene scene = new TubeScene
+                {
+                    View = view, Trial = sim, Rate = run,
+                    Feeders = Math.Max(feedersShown, feedersOn), FeedersOn = feedersOn,
+                    Lasers = Math.Max(lasersShown, lasersOn), LasersLit = Math.Min(lasersOn, (int)Math.Floor(fit.HeadsPowered + 1e-9)),
+                    Capacitors = sim ? (posLasers + 1) / 2 : rec.Reading.CapacitorsFitted, Regulators = sim ? 1 : rec.Reading.RegulatorsFitted,
+                    Pumps = Math.Max(pumpsShown, pumpsOn), PumpsOn = pumpsOn,
+                    Burning = sim || rec.CoreWas >= TorchDrive.CoreReady,          // a lit plant turns over even at STANDBY; a cold one stands still
+                    Rows = Rows(fit, cfg),
+                    Ref = showRef ? Rows(PlantFit.Stock(2, 2, 2), cfg) : null,     // the factory plant: two feeders, two heads, two pumps
+                    Actual = showActual ? Rows(rec.Plant, cfg) : null,
+                };
+                tube.Show(scene);
             }
+        }
+
+        private static PlantOutput[] Rows(PlantFit fit, PlantConfig cfg)
+        {
+            PlantOutput[] rows = new PlantOutput[4];
+            for (int i = 0; i < 4; i++) rows[i] = TorchPlant.Evaluate(fit, (TorchRate)i, cfg);
+            return rows;
         }
 
         /// <summary>How many of a part are attached to the core, working or not. Never fewer than are working.</summary>
@@ -558,7 +595,7 @@ namespace AdAspera.Torch
 
             // ---- the tube, and the degauss button let into its bezel
             kit.Panel("plTube", 236f, 222f, 739f, 310f);
-            RectTransform screen = kit.Block(kit.At, "screen", new Color(0.035f, 0.027f, 0.018f, 1f), 0.02f, 0.045f, 0.98f, 0.955f);
+            RectTransform screen = kit.Block(kit.At, "screen", new Color(0.035f, 0.027f, 0.018f, 1f), 0.02f, 0.152f, 0.98f, 0.955f);      // above the row of view buttons
             // The glow goes under the picture: blurred copies of it, wide then close. The tube fills them in; until it does they are off.
             foreach (string layer in new[] { "glowWide0", "glowTight0" })
             {
@@ -574,16 +611,22 @@ namespace AdAspera.Torch
             RectTransform trt = (RectTransform)tubeGo.transform;
             trt.anchorMin = Vector2.zero; trt.anchorMax = Vector2.one; trt.offsetMin = Vector2.zero; trt.offsetMax = Vector2.zero;
             tubeGo.GetComponent<TubeGraphic>().raycastTarget = false;
-            Transform plate = kit.At;
-            kit.At = screen; kit.Pw = 1f; kit.Ph = 1f;          // laid over the glass in shares of it, to sit in the drawn box
-            foreach (TMP_Text mark in new[] { kit.Words("lblSimMark", "", 0.885f, 0.80f, 0.08f, 0.115f, false),
-                                              kit.Words("lblStrobe", "", 0.70f, 0.80f, 0.17f, 0.115f, false, TextAlignmentOptions.Right) })
-                if (mark != null) mark.color = Phosphor;
-            kit.At = plate; kit.Pw = 739f; kit.Ph = 310f;
-            RectTransform tab = kit.Mark("tab", new Color(0.16f, 0.16f, 0.16f, 1f), 583f, 6f, 150f, 50f);
-            kit.At = tab; kit.Pw = 150f; kit.Ph = 50f;
-            kit.Button("btnDegauss", "", 8f, 6f, 38f, 38f);
-            kit.Words("capDegauss", Z("消磁", "DEGAUSS"), 50f, 8f, 96f, 34f, true);
+            // The row under the glass: which view, what to compare with, and the degauss button. The tube writes its own lettering.
+            string[] caps = { Z("循环", "CYCLE"), Z("顺序", "ORDER"), Z("性能", "PERF"), Z("热负荷|热量", "THERMAL"), Z("基准|标准", "REF"), Z("实装|实际", "ACTUAL"), Z("消磁", "DEGAUSS") };
+            string[] names = { "btnCycle", "btnOrder", "btnPerf", "btnThermal", "btnRef", "btnActual", "btnDegauss" };
+            float bx = 16f;
+            for (int i = 0; i < names.Length; i++)
+            {
+                Toggle key = kit.Button(names[i], caps[i], bx, 6f, 86f, 36f);
+                if (key != null) foreach (TMP_Text label in key.GetComponentsInChildren<TMP_Text>(true))
+                {
+                    // The stock button keeps its lettering to a small window in the middle; these are wide and low, so it is given the whole face.
+                    RectTransform lr = label.rectTransform;
+                    lr.anchorMin = new Vector2(0.06f, 0.08f); lr.anchorMax = new Vector2(0.94f, 0.92f); lr.offsetMin = Vector2.zero; lr.offsetMax = Vector2.zero;
+                    label.enableWordWrapping = false; label.enableAutoSizing = true; label.fontSizeMin = 2f;
+                }
+                bx += 86f + (i == 3 || i == 5 ? 34f : 6f);
+            }
 
             // ---- right of the tube: what comes out
             kit.Panel("plRight", 979f, 222f, 232f, 310f);

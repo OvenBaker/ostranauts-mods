@@ -7,6 +7,6 @@ OUT="${1:-out/tube}"; mkdir -p "$OUT"
 CSC="${CSC:-$(ls -d "$(dirname "$(readlink -f "$(command -v dotnet)")")"/sdk/*/Roslyn/bincore/csc.dll | tail -1)}"
 L=/usr/lib/mono/4.5
 dotnet "$CSC" -nologo -nostdlib -noconfig -target:exe -optimize+ -langversion:7.3 -out:out/tube-preview.exe \
-  -r:$L/mscorlib.dll -r:$L/System.dll -r:$L/System.Core.dll AdAspera/Torch/Game/TubeArt.cs AdAspera/Torch/Game/TubeBloom.cs tools/tube-preview/*.cs
-mono out/tube-preview.exe "$OUT" "${2:-709.5}" "${3:-282}"
+  -r:$L/mscorlib.dll -r:$L/System.dll -r:$L/System.Core.dll AdAspera/Torch/TorchPlant.cs AdAspera/Torch/Game/TubeArt.cs AdAspera/Torch/Game/TubeBloom.cs tools/tube-preview/*.cs
+mono out/tube-preview.exe "$OUT" "${2:-709.5}" "${3:-249}"
 python3 -I tools/tube-preview/render.py "$OUT"
