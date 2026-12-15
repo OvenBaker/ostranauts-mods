@@ -18,6 +18,8 @@ namespace AdAspera.Torch
         public double HeadsPowered;        // heads the capacitors can carry between them
         public double FeedersSupplied;     // feeders the regulators can supply between them
         public double Cooling;             // the working pumps' cooling, added up
+        public double Cycle;               // how fast the core turns its whole pulse cycle over: 1 for the stock core (0 reads as 1). A fast-cycling field raises it; the heat rises with it.
+        public double Coils;               // how well the core's field turns the burn into thrust: 1 for the stock core (0 reads as 1)
 
         /// <summary>A plant of stock parts, by count.</summary>
         public static PlantFit Stock(int feeders, int lasers, int pumps, int capacitors = -1, int regulators = -1)
@@ -126,12 +128,12 @@ namespace AdAspera.Torch
                 return o;
             }
 
-            double share = m == 1 ? 0.25 : (m == 2 ? 0.5 : 1.0);
+            double share = (m == 1 ? 0.25 : (m == 2 ? 0.5 : 1.0)) * (fit.Cycle > 0.0 ? fit.Cycle : 1.0);
             double extra = Math.Max(0.0, o.Ignition - 1.0), slow = 1.0 / (1.0 + cfg.IgnitionTime * extra);
             o.PelletRate = feed * share * slow * cfg.PelletsPerFeeder;
             o.He3 = o.PelletRate * cfg.PelletHe3; o.HeavyWater = o.PelletRate * cfg.PelletHeavyWater;
             o.MassLost = o.He3 + o.HeavyWater;
-            o.ExhaustSpeed = (m == 1 ? cfg.SpeedQuarter : (m == 2 ? cfg.SpeedHalf : cfg.SpeedFull)) * cfg.Burn(o.Ignition);
+            o.ExhaustSpeed = (m == 1 ? cfg.SpeedQuarter : (m == 2 ? cfg.SpeedHalf : cfg.SpeedFull)) * cfg.Burn(o.Ignition) * (fit.Coils > 0.0 ? fit.Coils : 1.0);
             o.Thrust = o.PelletRate * (cfg.PelletHe3 + cfg.PelletDeuterium) * o.ExhaustSpeed;          // the oxygen leaves cold and pushes nothing
             double baseHeat = cfg.BaseHeat * feed * share * slow, headHeat = cfg.HeadHeat * extra * feed * share * slow;
             if (fit.Cooling > 0.0) { o.BaseLoad = baseHeat / fit.Cooling; o.HeadLoad = headHeat / fit.Cooling; o.CryoLoad = o.BaseLoad + o.HeadLoad; }

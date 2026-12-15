@@ -106,6 +106,15 @@ internal static class TorchTests
         PlantFit fast = PlantFit.Stock(1, 1, 5); fast.Feeders[0] = 1.5;
         Near("a feeder rated 1.5 feeds half as much again", TorchPlant.Evaluate(fast, TorchRate.Full, c).PelletRate / Out(1, 1, 5, TorchRate.Full).PelletRate, 1.5, 1e-12);
 
+        PlantFit quick = PlantFit.Stock(2, 2, 4); quick.Cycle = 1.25;
+        PlantOutput q0 = Out(2, 2, 4, TorchRate.Full), q1 = TorchPlant.Evaluate(quick, TorchRate.Full, c);
+        Near("a core that cycles a quarter faster: a quarter more thrust", q1.Thrust / q0.Thrust, 1.25, 1e-12);
+        Near("and a quarter more heat, so it needs the cooling", q1.CryoLoad / q0.CryoLoad, 1.25, 1e-12);
+        True("four stock pumps hold it; three would not", q1.CryoLoad <= 1.0 && q1.CryoLoad * 4.0 / 3.0 > 1.0);
+        PlantFit fine = PlantFit.Stock(2, 2, 4); fine.Coils = 1.1;
+        PlantOutput f1 = TorchPlant.Evaluate(fine, TorchRate.Full, c);
+        True("better field coils: more from the same pellets, no more fuel or heat", Math.Abs(f1.ExhaustSpeed / q0.ExhaustSpeed - 1.1) < 1e-12 && f1.He3 == q0.He3 && f1.CryoLoad == q0.CryoLoad);
+
         Console.WriteLine("Plant: firing order and faults");
         PlantOutput h = Out(2, 3, 2, TorchRate.Half), fl = Out(2, 3, 2, TorchRate.Full);
         True("2+3 HALF fires on beats 1,3,5,7 as A B A B", h.Order[0].Feeder == 0 && h.Order[2].Feeder == 1 && h.Order[4].Feeder == 0 && h.Order[6].Feeder == 1 && h.Order[1].Feeder == -1);
