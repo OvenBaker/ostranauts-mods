@@ -90,7 +90,11 @@ Gareth's rulings, from his design conversation exported as AdAspera-Conversation
 - Feeders and lasers can be isolated from engineering in STANDBY, at once. Locked while burning; the pilot may change rate during a burn. No shutdown or restart to re-tune.
 - One lever replaces FLOW and CYCLE on the reactor and nav panels.
 - No bursts: torch burns are long distance, so a setting either holds for the whole burn or is not available.
-- It stays in Ad Aspera behind one switch, offered when a save is loaded. The switch turns on fuel weight and the new torch together. It has no tie to the stock game's balance, and that is accepted.
+- It stays in Ad Aspera behind one switch, which turns on fuel weight and the new torch together. It has no tie to the stock game's balance, and that is accepted.
+  - New saves have it on.
+  - An existing save is offered it when loaded. Yes or no is remembered with that save.
+  - A setting in the mod's config turns the whole thing off; then no save is offered it.
+  - A save that said no opts in later by a command in the game's console.
 
 Open: what the safety switch means now; what the autopilot does when acceleration rises past the crew's limit as fuel burns off; whether fitted parts can be switched off in the game; the other agent's layout limits, unverified; making an installation other than 2+3 worth fitting (proposal: FULL needs more than two pumps, so sockets spent on lasers cost cooling). The model's figures are in the R16 simulator, which has not been handed over yet.
 
