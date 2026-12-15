@@ -32,7 +32,7 @@ namespace AdAspera.Torch
         public static readonly Color32 Dim = new Color32(168, 112, 30, 255);
         // The faint ones are the bright colour laid thinly, not a dark colour laid solid: over another stroke's glow they add to it, where a dark line would cut across it.
         public static readonly Color32 Faint = new Color32(255, 186, 60, 84);
-        public static readonly Color32 Grid = new Color32(255, 186, 60, 15);
+        public static readonly Color32 Grid = new Color32(255, 186, 60, 70);
         public static readonly Color32 Hot = new Color32(255, 238, 190, 255);
 
         private int lasersFitted, lasers, feedersFitted, feeders, pumpsFitted, pumps;
@@ -118,14 +118,17 @@ namespace AdAspera.Torch
             float w = r.width, h = r.height;
             if (w < 10f || h < 10f) return;
             mid = r.center; halfW = w * 0.5f; halfH = h * 0.5f;
-            float line = Mathf.Max(1.2f, h * 0.0042f);
+            float line = Mathf.Max(0.8f, h * 0.0031f);
             float left = r.xMin, right = r.xMax, top = r.yMax, bottom = r.yMin;
 
             // ---- a faint square grid, the dashed axis, a fine inset border
-            float cell = h / 10f;
-            for (float x = mid.x - Mathf.Floor((mid.x - left) / cell) * cell; x < right; x += cell) if (x > left + 2f) Line(new Vector2(x, bottom), new Vector2(x, top), line * 0.4f, Grid);
-            for (float y = bottom + cell; y < top - 1f; y += cell) Line(new Vector2(left, y), new Vector2(right, y), line * 0.4f, Grid);
+            // The graticule is dotted, as on the nav console's display: the same phosphor, laid a dot at a time, inside the border.
             float inset = h * 0.035f;
+            float cell = h / 6f, pitch = h / 94f, dot = pitch * 0.36f;
+            for (float x = mid.x - Mathf.Floor((mid.x - left) / cell) * cell; x < right - inset - 2f; x += cell)
+                if (x > left + inset + 2f) for (float y = bottom + inset + pitch * 0.5f; y < top - inset - dot; y += pitch) Line(new Vector2(x, y), new Vector2(x, y + dot), line * 0.9f, Grid);
+            for (float y = mid.y - Mathf.Floor((mid.y - bottom) / cell) * cell; y < top - inset - 2f; y += cell)
+                if (y > bottom + inset + 2f) for (float x = left + inset + pitch * 0.5f; x < right - inset - dot; x += pitch) Line(new Vector2(x, y), new Vector2(x + dot, y), line * 0.9f, Grid);
             Vector2 b0 = new Vector2(left + inset, bottom + inset), b1 = new Vector2(left + inset, top - inset), b2 = new Vector2(right - inset, top - inset), b3 = new Vector2(right - inset, bottom + inset);
             Line(b0, b1, line * 0.7f, Dim); Line(b1, b2, line * 0.7f, Dim); Line(b2, b3, line * 0.7f, Dim); Line(b3, b0, line * 0.7f, Dim);
 

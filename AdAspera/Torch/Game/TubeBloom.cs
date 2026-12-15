@@ -16,7 +16,7 @@ namespace AdAspera.Torch
         public const int Across = 352;                  // the close map, across: a quarter of the tube's width on a 1440p screen
         public const int Coarser = 4;                   // the wide map is this many times coarser again
         public const float StrokeWidth = 1.3f, StrokeExtra = 0.25f;     // glow strokes against sharp ones: times as wide, plus this much (panel units)
-        public const float TightGain = 1.7f, WideGain = 2.0f;           // how strongly each map shows
+        public const float TightGain = 2.6f, WideGain = 1.6f;           // how strongly each map shows
 
         public int W, H, Ww, Wh;
         public byte[] Tight, Wide;                      // row 0 is the bottom of the picture
@@ -40,7 +40,7 @@ namespace AdAspera.Torch
         /// <summary>A stroke, in the picture's own units, burning at "level" (0 to 1).</summary>
         public void Stroke(float ax, float ay, float bx, float by, float width, float level)
         {
-            if (!(level > 0.01f)) return;       // the grid and its like do not glow
+            if (!(level > 0.01f)) return;
             ax = (ax - x0) * sx; ay = (ay - y0) * sy; bx = (bx - x0) * sx; by = (by - y0) * sy;
             float half = (width * StrokeWidth + StrokeExtra) * sx * 0.5f, reach = half + 1f;
             int i0 = Math.Max(0, (int)Math.Floor(Math.Min(ax, bx) - reach)), i1 = Math.Min(W - 1, (int)Math.Ceiling(Math.Max(ax, bx) + reach));

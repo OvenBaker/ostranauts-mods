@@ -75,6 +75,7 @@ namespace AdAspera.Torch
             v.position = to + side; into.AddVert(v);
             v.position = to - side; into.AddVert(v);
             into.AddTriangle(n, n + 1, n + 2); into.AddTriangle(n, n + 2, n + 3);
+            if (color.a < 100 && len < 2f) return;          // the graticule's dots, thousands of them, go without
             // The stroke's edge, feathered to nothing over most of a pixel: the panel has no other smoothing.
             Color32 clear = new Color32(color.r, color.g, color.b, 0);
             Vector2 soft = across * 0.45f;
