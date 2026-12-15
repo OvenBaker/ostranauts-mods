@@ -452,6 +452,25 @@ namespace AdAspera.Torch
             return double.IsNaN(x) || x < 0.0 ? 0.0 : Math.Min(x, Cfg.MechanicalX);
         }
 
+        /// <summary>The rate the plant is running at this moment: by hand what the lever gave, on a course the rate whose thrust the plan is flying.</summary>
+        internal static TorchRate LiveRate(Ship ship, Rec rec)
+        {
+            if (ship == null || rec == null) return TorchRate.Standby;
+            if (OnCourse(ship) && ship.objSS != null)
+            {
+                double thrust = ship.objSS.vAccIn.magnitude / AccelToGame * DriveMass(ship);
+                if (!(thrust > 0.0)) return TorchRate.Standby;
+                TorchRate best = TorchRate.Standby; double gap = double.PositiveInfinity;
+                for (int m = 1; m <= 3; m++)
+                {
+                    double t = TorchPlant.Evaluate(rec.Plant, (TorchRate)m, PlantCfg).Thrust;
+                    if (t > 0.0 && Math.Abs(t - thrust) < gap) { gap = Math.Abs(t - thrust); best = (TorchRate)m; }
+                }
+                return best;
+            }
+            return rec.Thrust > 0.0 ? rec.Running : TorchRate.Standby;
+        }
+
         internal static FusionIC CoreOf(Ship ship) { try { return Core(ship); } catch (Exception) { return null; } }
 
         /// <summary>Reads the reactor's fittings and settings again now: a limit has just been changed.</summary>
@@ -576,6 +595,8 @@ namespace AdAspera.Torch
                     double rest = LeverAt(rec.Selected);
                     if (Math.Abs(rest - lever) > 1e-4)
                         try { co.ApplyGPMChanges(new string[] { "Panel A,slidCycle," + rest.ToString("0.####", Inv) }); } catch (Exception) { }
+                    // FLOW is off the panels. Left open it would go on heating the core with nothing to balance it, so it stays shut.
+                    try { string flow = co.GetGPMInfo("Panel A", "slidFlow"); double f; if (double.TryParse(flow, NumberStyles.Float, Inv, out f) && f != 0.0) co.ApplyGPMChanges(new string[] { "Panel A,slidFlow,0" }); } catch (Exception) { }
                     rec.CoreWas = co.GetCondAmount("StatICCoreTemp");
                     if (rec.CoreWas < CoreReady) rec.Selected = TorchRate.Standby;      // not up to temperature: nothing to burn with yet
                     TorchRate running;
@@ -713,13 +734,14 @@ namespace AdAspera.Torch
             }
             double dt = Math.Min(Math.Max(fDeltaTime, 0.0), 1.0);
             double pumps = Math.Max(reactor.GetCondAmount("StatICCryoMult"), 0.0);
-            double temp = rec.CoreWas;
+            // The game has already run its own balance this tick: its old CYCLE control cooled the core (put that back: the lever
+            // is not a coolant valve) and its pumps took their share off anything above the working point.
+            double temp = reactor.GetCondAmount("StatICCoreTemp") + rec.Lever * 0.20000000298023224 * dt;
             if (load > 0.0 && !(pumps > 0.0)) load = double.PositiveInfinity;      // burning with the pumps switched off
-            if (double.IsInfinity(load) || load > 1.0) temp += 0.08 * Math.Max(pumps, 0.6) * (double.IsInfinity(load) ? 2.0 : load - 1.0) * dt;   // the rate the old drive warmed at
-            else temp = Math.Max(CoreWorking, temp - 0.08 * pumps * dt);
+            if (double.IsInfinity(load) || load > 1.0) temp += 0.08 * Math.Max(pumps, 0.6) * (double.IsInfinity(load) ? 3.0 : load) * dt;   // more than the pumps take out: the rate the old drive warmed at
+            else if (temp < CoreWorking) temp = CoreWorking;                        // held: a lit plant within its cooling sits at its working point
             reactor.SetCondAmount("StatICCoreTemp", temp);
             reactor.SetCondAmount("StatICPressureA", temp);
-            reactor.SetCondAmount("StatICPwrTotal", 0.34999999403953552 * temp / CoreWorking);
         }
 
         /// <summary>The nav console's safety switch, copied to the reactor so the drive knows it with the panel closed and after a reload.</summary>

@@ -96,8 +96,8 @@ namespace AdAspera.Torch
                 for (int i = 0; i < 4; i++)
                 {
                     float y = Detent(0.269f, 0.758f, i);
-                    Mark(p, "aaTick" + i, 0.938f, y - 0.003f, 0.950f, y + 0.003f);
-                    Letter(small, p, "aaRate" + i, Letters[i], 0.951f, y - 0.022f, 0.992f, y + 0.022f);
+                    Mark(p, "aaTick" + i, 0.940f, y - 0.003f, 0.966f, y + 0.003f);
+                    Letter(small, p, "aaRate" + i, Letters[i], 0.967f, y - 0.022f, 0.999f, y + 0.022f);      // clear of the caution stripes behind the lever
                 }
 
                 // The isolation switches, in the room FLOW leaves: feeders above, laser heads below. Lit is in circuit.
@@ -210,7 +210,8 @@ namespace AdAspera.Torch
             if (label == null || rec == null) return;
             TorchRate asked = TorchDrive.RateFor(rec.Lever);
             string text = TorchDrive.RateName(asked);
-            if (asked != TorchRate.Standby && rec.Selected == TorchRate.Standby) text = "WARMING";
+            if (asked != TorchRate.Standby && rec.Selected == TorchRate.Standby) text = "COLD";
+            else if (asked != TorchRate.Standby && !(rec.RunThrust > 0.0)) text = "NO IGN";
             else if (asked != TorchRate.Standby && rec.Running != asked && rec.Thrust > 0.0) text = TorchDrive.RateName(rec.Running) + " LIM";
             if (label.text != text) label.text = text;
         }

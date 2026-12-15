@@ -31,9 +31,9 @@ namespace AdAspera.Torch
         private const string Title = "Reactor Engineering";
         private const float W = 1211f, H = 616f;                    // the reactor panel's own size, in its units
 
-        private const double MaxLow = 0.1;
         private const float MeterFull = 1.5f;                       // the heat meters' full scale, as a share of cooling
-        private const string PosMax = "aaPosMax", PosPulse = "aaPosPulse", PosThrottle = "aaPosThrottle", PosMode = "aaPosMode";
+        private const string PosRate = "aaSimRate", PosFeeders = "aaSimFeeders", PosLasers = "aaSimLasers", PosPumps = "aaSimPumps", PosMode = "aaPosMode";
+        private const int MaxFeeders = 2, MaxLasers = 4, MaxPumps = 5;      // what the trial's dials run to: the stock reactor's sockets
 
         private static GameObject holder, template;
 
@@ -42,16 +42,15 @@ namespace AdAspera.Torch
         private GUILamp lampLive, lampSim, lampSafety, lampCooling, lampCap, lampReg, lampAlarm;
         private GUILedMeter ledLiner, ledCoil, ledXRay;
         private GUIKnob knobMode;
-        private DragKnob knobSim;
-        private Toggle btnPulse, btnApply, btnDegauss;
-        private Slider sldMax;
+        private DragKnob knobFeeders, knobLasers, knobPumps;
+        private Toggle btnDegauss;
+        private Slider sldRate;
         private TMP_Text lblNote, lblSimMark, lblStrobe;
-        private Image witMax, witOn, witOff, lens;
         private TubeGraphic tube;
 
-        // ---- where the controls stand. Not the plant's settings: those are on the drive's record.
-        private bool sim, posPulse = true;
-        private double posMax = 1.4, posThrottle;
+        // ---- where the trial's controls stand. They reach nothing but the trial: the plant is set at the reactor panel.
+        private bool sim;
+        private int posRate = 3, posFeeders = 1, posLasers = 1, posPumps = 1;
         private bool quiet;
         private float next, noteUntil;
         private string note = "";
@@ -67,22 +66,32 @@ namespace AdAspera.Torch
             lampSafety = Get<GUILamp>(t, "plTop/lampSafety"); lampCooling = Get<GUILamp>(t, "plTop/lampCooling");
             lampCap = Get<GUILamp>(t, "plTop/lampCap"); lampReg = Get<GUILamp>(t, "plTop/lampReg"); lampAlarm = Get<GUILamp>(t, "plTop/lampAlarm");
             ledLiner = Get<GUILedMeter>(t, "plHeat/ledLiner"); ledCoil = Get<GUILedMeter>(t, "plHeat/ledCoil"); ledXRay = Get<GUILedMeter>(t, "plHeat/ledXRay");
-            knobMode = Get<GUIKnob>(t, "plTop/knobMode"); knobSim = Get<DragKnob>(t, "plCtrl/knobSim");
-            btnPulse = Get<Toggle>(t, "plCtrl/btnPulse"); btnApply = Get<Toggle>(t, "plCtrl/btnApply"); btnDegauss = Get<Toggle>(t, "plTube/tab/btnDegauss");
-            sldMax = Get<Slider>(t, "plCtrl/sldMax");
+            knobMode = Get<GUIKnob>(t, "plTop/knobMode");
+            knobFeeders = Get<DragKnob>(t, "plCtrl/knobFeeders"); knobLasers = Get<DragKnob>(t, "plCtrl/knobLasers"); knobPumps = Get<DragKnob>(t, "plCtrl/knobPumps");
+            btnDegauss = Get<Toggle>(t, "plTube/tab/btnDegauss");
+            sldRate = Get<Slider>(t, "plCtrl/sldRate");
             lblNote = Get<TMP_Text>(t, "plCtrl/lblNote");
             lblSimMark = Get<TMP_Text>(t, "plTube/screen/lblSimMark"); lblStrobe = Get<TMP_Text>(t, "plTube/screen/lblStrobe");
-            witMax = Get<Image>(t, "plCtrl/witMax"); witOn = Get<Image>(t, "plCtrl/witOn"); witOff = Get<Image>(t, "plCtrl/witOff"); lens = Get<Image>(t, "plCtrl/lens");
             tube = Get<TubeGraphic>(t, "plTube/screen/tube");
 
-            if (sldMax != null) { sldMax.wholeNumbers = false; sldMax.minValue = 0f; sldMax.maxValue = (float)TorchDrive.Cfg.MechanicalX; }
+            if (sldRate != null) { sldRate.wholeNumbers = true; sldRate.minValue = 0f; sldRate.maxValue = 3f; }
             if (knobMode != null) knobMode.Callback = state => Guard(() => SetMode(state == 1));
-            if (knobSim != null) knobSim.Changed = v => Guard(() => { if (!quiet) { posThrottle = v * TorchDrive.Cfg.MechanicalX; Keep(PosThrottle, posThrottle); } });
-            if (btnPulse != null) btnPulse.onValueChanged.AddListener(on => Guard(() => { if (!quiet) { posPulse = on; Keep(PosPulse, on ? 1.0 : 0.0); } }));
-            if (sldMax != null) sldMax.onValueChanged.AddListener(v => Guard(() => { if (!quiet) { posMax = Math.Round(v, 2); Keep(PosMax, posMax); } }));
-            if (btnApply != null) btnApply.onValueChanged.AddListener(on => Guard(() => { if (on) Apply(); }));
+            Dial(knobFeeders, MaxFeeders, n => { posFeeders = n; Keep(PosFeeders, n); });
+            Dial(knobLasers, MaxLasers, n => { posLasers = n; Keep(PosLasers, n); });
+            Dial(knobPumps, MaxPumps, n => { posPumps = n; Keep(PosPumps, n); });
+            if (sldRate != null) sldRate.onValueChanged.AddListener(v => Guard(() => { if (!quiet) { posRate = Mathf.Clamp(Mathf.RoundToInt(v), 0, 3); Keep(PosRate, posRate); } }));
             if (btnDegauss != null) btnDegauss.onValueChanged.AddListener(on => Guard(() => { if (on) { Release(btnDegauss); if (tube != null && tube.Degauss()) Thunk(); } }));
         }
+
+        /// <summary>A dial that counts from 1 to most, in whole parts.</summary>
+        private void Dial(DragKnob knob, int most, Action<int> set)
+        {
+            if (knob == null) return;
+            knob.Steps = most; knob.Sweep = 45f * (most - 1);
+            knob.Changed = v => Guard(() => { if (!quiet) set(1 + Mathf.RoundToInt(v * (most - 1))); });
+        }
+
+        private static void Turn(DragKnob knob, int most, int n) { if (knob != null) { knob.Steps = most; knob.Sweep = 45f * (most - 1); knob.Set(most > 1 ? (n - 1) / (float)(most - 1) : 0f); } }
 
         private static T Get<T>(Transform root, string path) where T : Component
         {
@@ -113,20 +122,22 @@ namespace AdAspera.Torch
                 if (seg != null) seg.State = GUI7Seg.STATE_ON;
             foreach (GUILedMeter led in new[] { ledLiner, ledCoil, ledXRay }) if (led != null) led.SetState(GUILedMeter.STATE_ON);
 
-            // The controls are found where they were left. Never touched before, they stand at the plant's own settings.
+            // The trial's controls are found where they were left. Never touched before, they stand at what the ship has fitted.
             TorchDrive.Rec rec = Plant;
-            posMax = Kept(PosMax, rec != null ? rec.MaxOutput : TorchDrive.Cfg.MechanicalX, 0.0, TorchDrive.Cfg.MechanicalX);
-            posPulse = Kept(PosPulse, rec == null || rec.Assist ? 1.0 : 0.0, 0.0, 1.0) >= 0.5;
-            posThrottle = Kept(PosThrottle, 0.0, 0.0, TorchDrive.Cfg.MechanicalX);
+            int f0 = 1, l0 = 1, p0 = 1;
+            if (rec != null)
+            {
+                f0 = Mathf.Clamp(rec.Reading.FeedersFitted, 1, MaxFeeders); l0 = Mathf.Clamp(rec.Reading.LasersFitted, 1, MaxLasers); p0 = Mathf.Clamp(rec.Reading.PumpsFitted, 1, MaxPumps);
+            }
+            posFeeders = (int)Kept(PosFeeders, f0, 1, MaxFeeders); posLasers = (int)Kept(PosLasers, l0, 1, MaxLasers); posPumps = (int)Kept(PosPumps, p0, 1, MaxPumps);
+            posRate = (int)Kept(PosRate, 3.0, 0.0, 3.0);
             sim = Kept(PosMode, 0.0, 0.0, 1.0) >= 0.5;
             quiet = true;
             try
             {
-                if (sldMax != null) sldMax.value = (float)posMax;
-                if (btnPulse != null) btnPulse.isOn = posPulse;
-                if (knobSim != null) knobSim.Set((float)(posThrottle / TorchDrive.Cfg.MechanicalX));
+                if (sldRate != null) sldRate.value = posRate;
+                Turn(knobFeeders, MaxFeeders, posFeeders); Turn(knobLasers, MaxLasers, posLasers); Turn(knobPumps, MaxPumps, posPumps);
                 if (knobMode != null) knobMode.SetStateSilent(sim ? 1 : 0);
-                if (btnApply != null) btnApply.isOn = false;
                 if (btnDegauss != null) btnDegauss.isOn = false;
             }
             finally { quiet = false; }
@@ -186,47 +197,6 @@ namespace AdAspera.Torch
             Refresh();
         }
 
-        /// <summary>The ceiling the MAX OUTPUT slider is asking for. The plant will not take less than a tenth of rated.</summary>
-        private double AskedMax { get { return Math.Max(MaxLow, Math.Min(TorchDrive.Cfg.MechanicalX, posMax)); } }
-
-        private bool Waiting(TorchDrive.Rec rec) { return rec != null && (Math.Abs(AskedMax - rec.MaxOutput) > 0.004 || posPulse != rec.Assist); }
-
-        /// <summary>Why the transfer circuit is dead this moment, or null if it is live.</summary>
-        private string Blocked()
-        {
-            Ship ship = Vessel;
-            TorchDrive.Rec rec = Plant;
-            if (ship == null || rec == null) return "NO REACTOR";
-            if (!sim) return "SELECT SIM";
-            if (TorchDrive.OnCourse(ship)) return "COURSE ACTIVE";
-            if (rec.Thrust > 0.0 || TorchDrive.LiveOutput(ship, rec) > 0.001) return "THRUST ACTIVE";
-            return null;
-        }
-
-        private void Store(string key, double value)
-        {
-            Dictionary<string, string> map = Map;
-            if (map == null) return;
-            map[key] = value.ToString("0.####", CultureInfo.InvariantCulture);
-        }
-
-        /// <summary>APPLY: MAX OUTPUT and SEC. PULSE, together, and nothing else. The selector stays in SIM. An inhibited button still travels.</summary>
-        private void Apply()
-        {
-            if (quiet) return;
-            Release(btnApply);
-            Ship ship = Vessel;
-            TorchDrive.Rec rec = Plant;
-            if (ship == null || rec == null || !Waiting(rec)) return;
-            string why = Blocked();
-            if (why != null) { Say(why); return; }
-            Store(TorchDrive.MaxOutputKey, AskedMax);
-            Store(TorchDrive.AssistKey, posPulse ? 1.0 : 0.0);
-            TorchDrive.Refit(ship, rec);
-            Say("SETTINGS TRANSFERRED");
-            Refresh();
-        }
-
         // The degauss sound: one recording carried inside the plugin, played flat (it is the panel, not a place in the ship).
         private static AudioClip thunk; private static bool thunkTried;
         private AudioSource speaker;
@@ -283,101 +253,84 @@ namespace AdAspera.Torch
 
         // ---------------------------------------------------------------- the instruments
 
-        private static readonly Color WitnessLit = new Color(1f, 0.72f, 0.22f, 1f), WitnessDark = new Color(0.10f, 0.08f, 0.05f, 1f);
-        private static readonly Color LensDark = new Color(0.09f, 0.07f, 0.04f, 1f), LensDim = new Color(0.45f, 0.30f, 0.08f, 1f), LensBright = new Color(1f, 0.80f, 0.30f, 1f);
-
         private void Refresh()
         {
             Ship ship = Vessel;
             TorchDrive.Rec rec = Plant;
             if (ship == null || rec == null) return;
-            TorchConfig cfg = TorchDrive.Cfg;
+            PlantConfig cfg = TorchDrive.PlantCfg;
+            double mass = TorchDrive.DriveMass(ship);
+            bool safety = !rec.SafetyOff;
 
             // The running plant, always worked out: the alarm repeater reads it in either mode.
-            double liveX = TorchDrive.LiveOutput(ship, rec);
-            double liveLoad = liveX > 0.0 ? TorchLedger.HeatLoad(rec.Hw, liveX, cfg) : 0.0;
+            TorchRate liveRate = TorchDrive.LiveRate(ship, rec);
+            PlantOutput live = TorchPlant.Evaluate(rec.Plant, liveRate, cfg);
             CondOwner reactor = COSelf;
             double wall = reactor != null ? reactor.GetCondAmount("StatICABLWall") : 1.0;
-            bool alarm = liveLoad > 1.0 || wall >= 25.0;
+            bool alarm = (liveRate != TorchRate.Standby && live.CryoLoad > 1.0 + 1e-9) || wall >= 25.0;
 
-            TorchHardware hw; double x, request, cap, top, health = rec.Health;
-            bool safetyOff = rec.SafetyOff;
+            PlantFit fit; TorchRate asked, run; PlantOutput o;
+            int feedersShown, feedersOn, lasersShown, lasersOn, pumpsShown, pumpsOn;
             if (sim)
             {
-                hw = TorchHardware.From(rec.Hw.Lasers, 99, rec.Hw.Feeders, 99, rec.Hw.Pumps, posPulse, cfg);
-                top = Math.Min(safetyOff ? cfg.MechanicalX : cfg.RatedX, AskedMax);
-                cap = safetyOff || !(hw.Pumps > 0.0) ? top : TorchLedger.OutputForHeat(hw, top, 1.0, cfg);      // the safety holds it to its cooling; off, nothing does
-                request = posThrottle;
-                x = Math.Min(request, cap);
+                // The trial: new stock parts in the numbers dialled, on this ship at its present mass, under the safety as it stands.
+                fit = PlantFit.Stock(posFeeders, posLasers, posPumps);
+                asked = (TorchRate)posRate;
+                run = TorchPlant.Allowed(fit, asked, mass, TorchDrive.CrewGees, safety, cfg);
+                feedersShown = feedersOn = posFeeders; lasersShown = lasersOn = posLasers; pumpsShown = pumpsOn = posPumps;
             }
             else
             {
-                hw = rec.Hw;
-                top = Math.Min(safetyOff ? cfg.MechanicalX : cfg.RatedX, rec.MaxOutput);
-                cap = TorchDrive.OutputCap(rec);
-                x = liveX; request = liveX;
+                fit = rec.Plant;
+                asked = TorchDrive.OnCourse(ship) ? liveRate : TorchDrive.RateFor(rec.Lever);
+                run = liveRate;
+                feedersShown = Math.Min(rec.Reading.FeedersFitted, 8); feedersOn = fit.Feeders != null ? fit.Feeders.Length : 0;
+                lasersShown = Math.Min(rec.Reading.LasersFitted, 8); lasersOn = fit.Lasers != null ? fit.Lasers.Length : 0;
+                pumpsShown = Math.Min(rec.Reading.PumpsFitted, 8); pumpsOn = (int)Math.Round(fit.Cooling);
             }
-            if (TorchModel.Energy(hw) <= 0.0) x = 0.0;
-            bool firing = x > 0.0;
+            o = TorchPlant.Evaluate(fit, run, cfg);
+            PlantOutput want = TorchPlant.Evaluate(fit, asked, cfg);
+            bool firing = run != TorchRate.Standby && o.Thrust > 0.0;
+            double load = double.IsInfinity(o.CryoLoad) ? 9.99 : o.CryoLoad;
+            double baseShare = double.IsInfinity(o.BaseLoad) ? 9.99 : o.BaseLoad, headShare = double.IsInfinity(o.HeadLoad) ? 9.99 : o.HeadLoad;
+            double share = run == TorchRate.Full ? 100.0 : (run == TorchRate.Half ? 50.0 : (run == TorchRate.Quarter ? 25.0 : 0.0));
 
-            double e = TorchModel.Energy(hw), y = TorchModel.Feed(x, cfg);
-            double thrust = TorchModel.RatedThrust(hw, cfg) * health * x;
-            double pellets = TorchLedger.Pulses(hw, x, cfg);
-            double pulse = TorchLedger.PelletEnergy(hw, x, cfg) * health;
-            double speed = x > 0.0 && y > 0.0 ? cfg.DirectedVelocity * Math.Sqrt(e) * x / y : 0.0;
-            double coil = TorchLedger.CoilHeat(hw, x, cfg), xray = TorchLedger.XRayHeat(hw, x, cfg);
-            double cooling = hw.Pumps > 0.0 && x > 0.0 ? TorchLedger.Cooling(hw, x, cfg) : 0.0;
-            // Both rows are a share of the cooling on hand, so their sum is the cryo load: 100 is balance, more is heat building.
-            double coilShare = cooling > 0.0 ? coil / cooling : (coil > 0.0 ? 9.99 : 0.0), xrayShare = cooling > 0.0 ? xray / cooling : (xray > 0.0 ? 9.99 : 0.0);
-            double load = coilShare + xrayShare;
-
-            double heBurn = TorchLedger.He3Rate(hw, cfg) * health * y;                     // kg/s for propulsion
-            double heDay = sim ? heBurn * 86400.0 + Plugin.TorchIdle.Value : rec.HeNow * 86400.0;
-            double ablation = cfg.LinerHe3 > 0.0 && x > 0.0 ? 100.0 * heBurn * 3600.0 * TorchModel.LinerWear(hw, x, cfg) / cfg.LinerHe3 : 0.0;
-
-            Set(segOutput, x * 100.0); Set(segPellets, pellets); Set(segPulse, pulse / 1e12);
-            Set(segThrust, thrust / 1e6); Set(segExhaust, speed / 1000.0); Set(segHe3, heDay);
-            Set(segAblation, ablation); Set(segCryo, Math.Min(999.0, Math.Round(load * 100.0)));
-            Meter(ledCoil, coilShare / MeterFull); Meter(ledXRay, xrayShare / MeterFull);
+            Set(segOutput, firing ? share : 0.0); Set(segPellets, firing ? o.PelletRate : 0.0); Set(segPulse, o.Valid ? o.Ignition : 0.0);
+            Set(segThrust, o.Thrust / 1e6); Set(segExhaust, o.ExhaustSpeed / 1000.0); Set(segHe3, o.He3 * 3600.0);
+            Set(segAblation, TorchPlant.Gees(o, mass)); Set(segCryo, Math.Min(999.0, Math.Round(load * 100.0)));
+            Meter(ledCoil, baseShare / MeterFull); Meter(ledXRay, headShare / MeterFull);
             // The liner itself, never moved by a trial: empty when new, filling as it wears.
             Meter(ledLiner, Math.Max(0.0, wall - 1.0) / 100.0);
 
-            // OUTPUT LIMIT: a window lights only while that constraint is cutting into what is being asked for.
-            bool held = sim ? request > cap + 1e-6 : (cap > 0.0 && x > 0.0 && x >= cap - 0.004);
-            double plotCap = TorchDrive.OutputCapPlot(rec);
-            bool byCooling = (held && cap < top - 1e-6) || (!sim && TorchDrive.OnCourse(ship) && plotCap < top - 1e-6 && x > 0.0 && x >= plotCap - 0.004);
-            bool bySafety = held && !byCooling && !safetyOff && (sim ? AskedMax : rec.MaxOutput) >= cfg.RatedX - 1e-9;
-            Lamp(lampSafety, bySafety); Lamp(lampCooling, byCooling);
-            Lamp(lampCap, false); Lamp(lampReg, false);       // capacitors and regulators are not yet a limit the drive knows
+            // The windows light for what stands between the rate asked for and the rate given, or makes the build unworkable.
+            bool stepped = asked != TorchRate.Standby && run != asked;
+            bool hot = asked != TorchRate.Standby && want.CryoLoad > 1.0 + 1e-9;
+            int capHeads = (int)Math.Floor(rec.Plant.HeadsPowered + 1e-9), regFeeders = (int)Math.Floor(rec.Plant.FeedersSupplied + 1e-9);
+            double limitG = safety ? Math.Min(TorchDrive.CrewGees, TorchPlant.SafetyGees) : TorchDrive.CrewGees;
+            Lamp(lampSafety, stepped && TorchPlant.Gees(want, mass) > limitG);        // held for acceleration: the safety's 2 g, or the crew's ceiling with it off
+            Lamp(lampCooling, hot);
+            Lamp(lampCap, lasersOn > capHeads);               // in a trial: more heads than this ship's capacitors could power
+            Lamp(lampReg, feedersOn > regFeeders || !o.Valid);
             Lamp(lampLive, !sim); Lamp(lampSim, sim); Lamp(lampAlarm, alarm);
 
-            // Witness marks: where the plant's own settings stand, whatever the controls have been moved to.
-            if (witMax != null)
+            string say = Time.unscaledTime < noteUntil ? note : "";
+            if (say.Length == 0)
             {
-                float at = SliderLow + (SliderHigh - SliderLow) * (float)(rec.MaxOutput / cfg.MechanicalX);
-                RectTransform rt = witMax.rectTransform;
-                if (Mathf.Abs(rt.anchorMin.y - (at - 3f) / CtrlH) > 0.0005f)
-                {
-                    rt.anchorMin = new Vector2(rt.anchorMin.x, (at - 3f) / CtrlH); rt.anchorMax = new Vector2(rt.anchorMax.x, (at + 3f) / CtrlH);
-                    rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
-                }
+                if (!o.Valid) say = "NO IGNITION: A FEEDER HAS NO HEAD";
+                else if (sim && lasersOn > capHeads) say = "CAPACITORS SHORT ON THIS SHIP";
+                else if (stepped) say = "HELD AT " + TorchDrive.RateName(run);
+                else if (hot && !safety) say = "COOLING WILL NOT HOLD THIS RATE";
             }
-            Tint(witOn, rec.Assist ? WitnessLit : WitnessDark); Tint(witOff, rec.Assist ? WitnessDark : WitnessLit);
-            bool waiting = Waiting(rec);
-            Tint(lens, !waiting ? LensDark : (Blocked() == null ? LensBright : LensDim));
-
-            Text(lblNote, Time.unscaledTime < noteUntil ? note : "");
+            Text(lblNote, say);
             Text(lblSimMark, sim ? "SIM" : "");
 
             if (tube != null)
             {
-                FusionIC fic = TorchDrive.CoreOf(ship);
-                double perFeeder = x > 0.0 ? cfg.PulseRate * y : 0.0;
+                double perFeeder = firing && o.FeedersRunning > 0 ? o.PelletRate / o.FeedersRunning : 0.0;
                 bool strobe = perFeeder > 2.6;
                 Text(lblStrobe, strobe ? "STROBE" : "");
-                tube.Show(Fitted(fic, "aLasers", hw.Lasers), (int)Math.Round(hw.Lasers), Fitted(fic, "aPellets", hw.Feeders), (int)Math.Round(hw.Feeders),
-                    Fitted(fic, "aCryos", hw.Pumps), (int)Math.Round(hw.Pumps), firing, strobe ? 2.6 : perFeeder,
-                    x / cfg.MechanicalX, load, e > 1.0 + 1e-9, sim);
+                tube.Show(lasersShown, Math.Min(lasersOn, o.Valid ? o.HeadsLit : lasersOn), feedersShown, feedersOn, pumpsShown, pumpsOn, firing, strobe ? 2.6 : perFeeder,
+                    Math.Min(1.0, o.Thrust / 2.5e6), load, false, sim);
             }
         }
 
@@ -597,7 +550,7 @@ namespace AdAspera.Torch
             kit.Words("capSim", Z("模拟|仿真|试算|测试", "SIM"), 120f, 22f, 50f, 32f, true, TextAlignmentOptions.Left);
             kit.Light(kit.LampGreen, "lampLive", Z("实时", "LIVE"), 178f, 6f, 78f);
             kit.Light(kit.LampWhite, "lampSim", Z("模拟|仿真|试算|测试", "SIM"), 262f, 6f, 78f);
-            kit.Words("capHeld", Han("输出限制") + " / OUTPUT LIMIT", 420f, 60f, 430f, 18f, true);
+            kit.Words("capHeld", Han("输出限制") + " / RATE LIMIT", 420f, 60f, 430f, 18f, true);
             kit.Light(kit.LampWhite, "lampSafety", Z("安全", "SAFETY"), 420f, 6f, 102f);
             kit.Light(kit.LampWhite, "lampCooling", Z("冷却", "COOLING"), 530f, 6f, 102f);
             kit.Light(kit.LampWhite, "lampCap", Z("电容", "CAPACITOR"), 640f, 6f, 102f);
@@ -607,9 +560,9 @@ namespace AdAspera.Torch
 
             // ---- left of the tube: what goes in
             kit.Panel("plLeft", 0f, 222f, 232f, 310f);
-            kit.Display("segOutput", Z("输出", "OUTPUT  %"), 25f, 212f);
+            kit.Display("segOutput", Z("档位", "RATE  %"), 25f, 212f);
             kit.Display("segPellets", Z("供料", "PELLET RATE  /S"), 25f, 114f);
-            kit.Display("segPulse", Z("脉冲能量", "PULSE ENERGY  TJ"), 25f, 16f);
+            kit.Display("segPulse", Z("点火功率|点火", "IGNITION  HEADS/PELLET"), 25f, 16f);
 
             // ---- the tube, and the degauss button let into its bezel
             kit.Panel("plTube", 236f, 222f, 739f, 310f);
@@ -644,14 +597,14 @@ namespace AdAspera.Torch
             kit.Panel("plRight", 979f, 222f, 232f, 310f);
             kit.Display("segThrust", Z("推力", "THRUST  MN"), 25f, 212f);
             kit.Display("segExhaust", Z("排气速度", "EXHAUST  KM/S"), 25f, 114f);
-            kit.Display("segHe3", Z("燃料流量", "He3  KG/DAY"), 25f, 16f);
+            kit.Display("segHe3", Z("燃料流量", "He3  KG/H"), 25f, 16f);
 
             // ---- below, left: heat against the cooling on hand, and the liner
             kit.Panel("plHeat", 0f, 4f, 604f, 214f);
             kit.Words("ttl", Han("热负荷") + " / THERMAL LOAD", 100f, 188f, 404f, 20f);
-            kit.Words("capCoil", Z("线圈热负荷", "COIL HEAT"), 16f, 138f, 112f, 34f, true, TextAlignmentOptions.Left);
+            kit.Words("capCoil", Z("基础热负荷|基础负荷", "BASE HEAT"), 16f, 138f, 112f, 34f, true, TextAlignmentOptions.Left);
             kit.Copy(kit.LedRow, "ledCoil", 132f, 148f, 262f, 14f);
-            kit.Words("capXRay", Z("X射线负荷", "X-RAY LOAD"), 16f, 96f, 112f, 34f, true, TextAlignmentOptions.Left);
+            kit.Words("capXRay", Z("激光热负荷|激光负荷", "HEAD HEAT"), 16f, 96f, 112f, 34f, true, TextAlignmentOptions.Left);
             kit.Copy(kit.LedRow, "ledXRay", 132f, 106f, 262f, 14f);
             kit.Mark("divA", new Color(0.3f, 0.3f, 0.3f, 1f), 402f, 96f, 1f, 80f);
             kit.Words("capCryo", Z("冷却负荷", "CRYO LOAD  %"), 404f, 146f, 196f, 34f, true);
@@ -660,59 +613,53 @@ namespace AdAspera.Torch
             kit.Words("capLiner", Z("内衬磨损", "LINER WEAR"), 16f, 36f, 112f, 34f, true, TextAlignmentOptions.Left);
             kit.Copy(kit.LedRow, "ledLiner", 132f, 46f, 262f, 14f);
             kit.Mark("divC", new Color(0.3f, 0.3f, 0.3f, 1f), 402f, 8f, 1f, 74f);
-            kit.Words("capAbl", Z("烧蚀率", "ABLATION  %/H"), 404f, 52f, 196f, 34f, true);
+            kit.Words("capAbl", Z("加速度", "ACCEL  G"), 404f, 52f, 196f, 34f, true);
             kit.Copy(kit.Seg, "segAblation", 412f, 6f, 181f, 44f);
 
             // ---- below, right: the engineer's controls
             kit.Panel("plCtrl", 608f, 4f, CtrlW, CtrlH);
-            // MAX OUTPUT: a slider against an engraved scale, 100 marked for good, overdrive above it.
-            kit.Words("capMax", Z("最大输出", "MAX OUTPUT"), 10f, 172f, 140f, 36f, true);
-            Transform fader = kit.Copy(kit.Slider, "sldMax", SliderX, SliderY, 46f, SliderTall);
+            // TRIAL RATE: the lever, as on the reactor panel, but reaching only the trial.
+            kit.Words("capRate", Z("试算档位|档位", "SIM RATE"), 6f, 172f, 140f, 36f, true);
+            Transform fader = kit.Copy(kit.Slider, "sldRate", SliderX, SliderY, 46f, SliderTall);
             Slider slider = fader.GetComponent<Slider>();
             if (slider != null) slider.onValueChanged = new Slider.SliderEvent();
-            foreach (int at in new[] { 0, 20, 40, 60, 80, 100, 120, 140 })
+            string[] rates = { "STBY", "1/4", "1/2", "FULL" };
+            for (int i = 0; i < 4; i++)
             {
-                float y = SliderLow + (SliderHigh - SliderLow) * at / 140f;
-                bool major = at == 0 || at == 100 || at == 140;
-                kit.Mark("tick" + at, at > 100 ? new Color(0.95f, 0.75f, 0.15f, 1f) : Engraved, 104f, y - 1f, major ? 12f : 6f, 2f);
-                if (major) kit.Words("num" + at, at.ToString(), 118f, y - 8f, 30f, 16f, true, TextAlignmentOptions.Left);
+                float y = SliderLow + (SliderHigh - SliderLow) * i / 3f;
+                kit.Mark("tick" + i, Engraved, 104f, y - 1f, 10f, 2f);
+                kit.Words("num" + i, rates[i], 116f, y - 8f, 40f, 16f, true, TextAlignmentOptions.Left);
             }
-            kit.Mark("witMax", new Color(1f, 0.72f, 0.22f, 1f), 40f, SliderHigh - 3f, 8f, 6f);
             kit.Mark("div1", new Color(0.3f, 0.3f, 0.3f, 1f), 158f, 16f, 1f, 180f);
 
-            // SEC. PULSE: a maintained rocker, I over O, a witness mark beside each.
-            kit.Words("capPulse", Z("二次脉冲", "SEC. PULSE"), 160f, 172f, 140f, 36f, true);
-            Transform rocker = kit.Copy(kit.Rocker, "btnPulse", 208f, 46f, 44f, 88f);
-            Toggle pulse = rocker.GetComponent<Toggle>();
-            if (pulse != null) pulse.onValueChanged = new Toggle.ToggleEvent();
-            kit.Words("numI", "I", 258f, 106f, 20f, 18f, true); kit.Words("numO", "O", 258f, 56f, 20f, 18f, true);
-            kit.Mark("witOn", new Color(1f, 0.72f, 0.22f, 1f), 194f, 110f, 8f, 6f);
-            kit.Mark("witOff", new Color(0.10f, 0.08f, 0.05f, 1f), 194f, 62f, 8f, 6f);
-            kit.Mark("div2", new Color(0.3f, 0.3f, 0.3f, 1f), 304f, 16f, 1f, 180f);
-
-            // SIM THROTTLE: a knob against a graduated arc. It turns in either mode and reaches nothing but the trial.
-            kit.Words("capThrottle", Z("模拟油门|仿真油门|试算油门|测试油门", "SIM THROTTLE"), 308f, 172f, 140f, 36f, true);
-            const float kx = 378f, ky = 88f;
-            for (int i = 0; i <= 14; i++)
-                kit.Tick("arc" + i, kx, ky, 44f, 225f - 270f * i / 14f, i % 5 == 0 || i == 14 ? 10f : 6f, i > 10 ? new Color(0.95f, 0.75f, 0.15f, 1f) : Engraved);
-            kit.Words("numT0", "0", 322f, 36f, 24f, 16f, true); kit.Words("numT140", "140", 408f, 36f, 34f, 16f, true);
-            kit.Copy(kit.KnobBase, "baseSim", kx - 33f, ky - 33f, 66f, 66f);
-            Transform throttle = kit.Copy(kit.Knob, "knobSim", kx - 37f, ky - 37f, 74f, 74f);
-            GUIKnob stockKnob = throttle.GetComponent<GUIKnob>();
-            if (stockKnob != null)
+            // The trial build: three dials that count parts. They turn in either mode and reach nothing but the trial.
+            string[] dialNames = { "knobFeeders", "knobLasers", "knobPumps" };
+            string[] dialCaps = { Z("供料器", "FEEDERS"), Z("激光器", "LASERS"), Z("低温泵|冷却泵", "CRYO PUMPS") };
+            int[] dialMost = { MaxFeeders, MaxLasers, MaxPumps };
+            for (int d = 0; d < 3; d++)
             {
-                Image face = throttle.GetComponent<Image>();
-                if (face != null && stockKnob.aStates != null && stockKnob.aStates.Length > 0) face.sprite = stockKnob.aStates[0];      // the one that points low and left: zero
-                UnityEngine.Object.DestroyImmediate(stockKnob);
+                float left = 160f + d * 147f, kx = left + 73f, ky = 84f;
+                kit.Words("cap" + dialNames[d], dialCaps[d], left + 3f, 172f, 140f, 36f, true);
+                float sweep = 45f * (dialMost[d] - 1);
+                for (int i = 0; i < dialMost[d]; i++)
+                {
+                    float deg = 225f - sweep * i / Mathf.Max(1, dialMost[d] - 1), a = deg * Mathf.Deg2Rad;
+                    kit.Tick("arc" + d + "_" + i, kx, ky, 40f, deg, 8f, Engraved);
+                    kit.Words("n" + d + "_" + i, (i + 1).ToString(), kx + Mathf.Cos(a) * 60f - 10f, ky + Mathf.Sin(a) * 60f - 8f, 20f, 16f, true);
+                }
+                kit.Copy(kit.KnobBase, "base" + d, kx - 30f, ky - 30f, 60f, 60f);
+                Transform dial = kit.Copy(kit.Knob, dialNames[d], kx - 34f, ky - 34f, 68f, 68f);
+                GUIKnob stockKnob = dial.GetComponent<GUIKnob>();
+                if (stockKnob != null)
+                {
+                    Image face = dial.GetComponent<Image>();
+                    if (face != null && stockKnob.aStates != null && stockKnob.aStates.Length > 0) face.sprite = stockKnob.aStates[0];      // the one that points low and left: the first position
+                    UnityEngine.Object.DestroyImmediate(stockKnob);
+                }
+                dial.gameObject.AddComponent<DragKnob>();
+                if (d < 2) kit.Mark("div" + (d + 2), new Color(0.3f, 0.3f, 0.3f, 1f), left + 146f, 16f, 1f, 180f);
             }
-            throttle.gameObject.AddComponent<DragKnob>();
-            kit.Mark("div3", new Color(0.3f, 0.3f, 0.3f, 1f), 452f, 16f, 1f, 180f);
-
-            // APPLY: a push button under a lens. Dark, nothing waiting; dim, a change waiting; bright, the transfer circuit is live.
-            kit.Words("capApply", Z("应用", "APPLY"), 456f, 172f, 140f, 36f, true);
-            kit.Mark("lens", new Color(0.09f, 0.07f, 0.04f, 1f), 502f, 136f, 48f, 8f);
-            kit.Button("btnApply", "APPLY", 493f, 56f);
-            TMP_Text noteLabel = kit.Words("lblNote", "", 308f, 8f, 290f, 18f, true);
+            TMP_Text noteLabel = kit.Words("lblNote", "", 160f, 4f, 438f, 18f, true);
             if (noteLabel != null) noteLabel.color = new Color(1f, 0.75f, 0.3f, 1f);
 
             foreach (GameObject old in originals) UnityEngine.Object.DestroyImmediate(old);
@@ -727,7 +674,7 @@ namespace AdAspera.Torch
         {
             try
             {
-                if (!Plugin.NewTorch.Value || !Plugin.TorchPanelOn.Value) return;
+                if (!Plugin.NewTorch.Value || !Plugin.TorchPanelOn.Value || !TorchDrive.FixedRates) return;      // the screen is the fixed-rate plant's; the old drive has none
                 h.Patch(AccessTools.Method(typeof(GUIReactor), "Init"), prefix: new HarmonyMethod(typeof(TorchPanel), nameof(ReactorInitPre)));
                 h.Patch(AccessTools.Method(typeof(IGUIHarness), "SetGUIDir"), prefix: new HarmonyMethod(typeof(TorchPanel), nameof(SetDirPre)));
                 Plugin.Log.LogInfo("Reactor engineering screen fitted.");
@@ -793,8 +740,9 @@ namespace AdAspera.Torch
     /// </summary>
     internal sealed class DragKnob : MonoBehaviour, IPointerDownHandler, IDragHandler
     {
-        private const float Sweep = 270f;
-        private float value;
+        public float Sweep = 270f;         // degrees from first position to last
+        public int Steps;                  // 0 or 1: turns smoothly. More: that many positions, and it clicks between them
+        private float value, raw;
         public Action<float> Changed;
 
         public float Value { get { return value; } }
@@ -802,6 +750,7 @@ namespace AdAspera.Torch
         public void Set(float share)
         {
             value = Mathf.Clamp01(float.IsNaN(share) ? 0f : share);
+            raw = value;
             transform.localRotation = Quaternion.Euler(0f, 0f, -Sweep * value);
         }
 
@@ -811,7 +760,11 @@ namespace AdAspera.Torch
         {
             if (eventData == null) return;
             float before = value;
-            Set(value + (eventData.delta.x + eventData.delta.y) / 220f);
+            raw = Mathf.Clamp01(raw + (eventData.delta.x + eventData.delta.y) / (Steps > 1 ? 40f * (Steps - 1) : 220f));
+            float held = raw;
+            value = Steps > 1 ? Mathf.Round(raw * (Steps - 1)) / (Steps - 1) : raw;
+            transform.localRotation = Quaternion.Euler(0f, 0f, -Sweep * value);
+            raw = held;
             if (value != before && Changed != null) Changed(value);
         }
     }
