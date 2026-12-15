@@ -86,6 +86,44 @@ namespace AdAspera.Torch
             switch (rate) { case TorchRate.Quarter: return "QUARTER"; case TorchRate.Half: return "HALF"; case TorchRate.Full: return "FULL"; default: return "STANDBY"; }
         }
 
+        internal const string ModelKey = "aaDriveModel";       // on the reactor: which drive model this ship last flew under
+
+        /// <summary>
+        /// Ends a torch course as the pilot's own disengage does. A course is a list of accelerations worked out
+        /// for one drive model; under another the plant cannot fly it, so it is not left running.
+        /// </summary>
+        internal static void AbortCourse(Ship ship)
+        {
+            if (ship == null || ship.objSS == null || !ship.objSS.HasNavData()) return;
+            ship.ClearShipTarget();
+            ship.objSS.ResetNavData();
+            ship.objSS.vAccIn.Set(0f, 0f);
+            try
+            {
+                var pilot = AIShipManager.GetAIShipByRegID(ship.strRegID);
+                if (pilot != null && pilot.ActiveCommandName == "FlyToAutoPilot")
+                {
+                    AIShipManager.UnregisterShip(ship);
+                    ship.LogAdd(DataHandler.GetString("NAV_LOG_AP_DISABLED"), StarSystem.fEpoch, bShowEpoch: true);
+                }
+            }
+            catch (Exception e) { Report.Once("Torch course ended, but the autopilot could not be told", e); }
+            Plugin.Log.LogInfo("Torch course ended: the drive model changed under it. Plot it again.");
+        }
+
+        /// <summary>Notes which model the ship flies under, and ends any course left over from the other one.</summary>
+        private static void ModelCheck(Ship ship, CondOwner reactor)
+        {
+            if (reactor == null || reactor.mapGUIPropMaps == null) return;
+            string now = FixedRates ? "R19" : "continuous", was;
+            Dictionary<string, string> map;
+            if (!reactor.mapGUIPropMaps.TryGetValue(TorchPanel.Key, out map) || map == null) reactor.mapGUIPropMaps[TorchPanel.Key] = map = new Dictionary<string, string>();
+            if (map.TryGetValue(ModelKey, out was) && was == now) return;
+            map[ModelKey] = now;
+            if (was == null && !FixedRates) return;       // a ship that has only ever flown the old drive
+            AbortCourse(ship);
+        }
+
         /// <summary>Switches a fitted feeder or laser head in or out. Only at STANDBY: the plant will not re-order its firing under load.</summary>
         internal static bool Isolate(Ship ship, Rec rec, CondOwner part, bool switchedIn)
         {
@@ -582,6 +620,7 @@ namespace AdAspera.Torch
                 Ship ship = co == null ? null : co.ship;
                 Rec rec = For(ship);
                 if (rec == null) return;
+                ModelCheck(ship, co);
                 Fit(ship, rec);
                 rec.Thrust = 0.0;
                 rec.RemainWas = ship.fShallowFusionRemain;
