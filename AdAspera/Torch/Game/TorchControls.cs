@@ -78,6 +78,57 @@ namespace AdAspera.Torch
         private static readonly string[] Names = { "STBY", "1/4", "1/2", "FULL" };
         private static readonly float[] Stops = { 0f, 0.25f, 0.5f, 1f };
 
+        private static void Click(Transform lever)
+        {
+            if (lever != null && lever.GetComponent<Slider>() != null && lever.GetComponent<Detents>() == null) lever.gameObject.AddComponent<Detents>();
+        }
+
+        /// <summary>
+        /// Makes a slider a four-position lever: the handle does not slide, it jumps from one position to the next
+        /// as the hand passes the halfway point, with the game's own switch click each time.
+        /// </summary>
+        internal sealed class Detents : MonoBehaviour
+        {
+            private Slider slider;
+            private float last = -1f;
+            private bool busy;
+
+            private void Awake()
+            {
+                slider = GetComponent<Slider>();
+                if (slider == null) return;
+                last = Stop(slider.value);
+                slider.onValueChanged.AddListener(Moved);
+            }
+
+            private float Stop(float value)
+            {
+                float best = Stops[0];
+                for (int i = 1; i < Stops.Length; i++)
+                    if (Stops[i] <= slider.maxValue + 1e-4f && Mathf.Abs(Stops[i] - value) < Mathf.Abs(best - value)) best = Stops[i];
+                return best;
+            }
+
+            private void Moved(float value)
+            {
+                if (busy || slider == null) return;
+                try
+                {
+                    float stop = Stop(value);
+                    if (Mathf.Abs(stop - value) > 1e-4f)
+                    {
+                        busy = true;
+                        try { slider.value = stop; }       // everything listening hears the position, not the point between
+                        finally { busy = false; }
+                    }
+                    if (stop == last) return;
+                    last = stop;
+                    if (Input.GetMouseButton(0) && AudioManager.am != null && !AudioManager.bShutdown) AudioManager.am.PlayAudioEmitter("ShipUIKnobFocus", false);
+                }
+                catch (Exception e) { Report.Once("Rate lever click failed", e); }
+            }
+        }
+
         // ---------------------------------------------------------------- the reactor panel
 
         private static void ReactorInitPost(GUIReactor __instance, CondOwner coSelf)
@@ -96,7 +147,7 @@ namespace AdAspera.Torch
                 const float shrink = 0.82f;
                 Transform caution = p.Find("bmpCycleCaution"), lever = p.Find("SliderCycle");
                 if (caution != null) { Span(caution, 0.8015f, 0.258f, 0.9485f, 0.770f); caution.localScale = new Vector3(shrink, shrink, 1f); }
-                if (lever != null) { Span(lever, 0.8043f, 0.269f, 0.9203f, 0.758f); lever.localScale = new Vector3(shrink, shrink, 1f); }
+                if (lever != null) { Span(lever, 0.8043f, 0.269f, 0.9203f, 0.758f); lever.localScale = new Vector3(shrink, shrink, 1f); Click(lever); }
                 float low = 0.5135f - 0.2445f * shrink, tall = 0.489f * shrink;
                 for (int i = 0; i < 4; i++)
                 {
@@ -229,7 +280,8 @@ namespace AdAspera.Torch
                 Blank(p, "SliderFlow"); Off(p, "lblFlow"); Off(p, "lblFlowMin"); Off(p, "lblCycleMin"); Off(p, "lblCycleMax");
                 if (small != null) small.gameObject.SetActive(false);
                 TMP_Text cycle = Words(p, "lblCycle");
-                if (cycle != null) { cycle.text = "RATE"; cycle.enableWordWrapping = false; }
+                if (cycle != null) { cycle.text = "THRUST\nRATE"; cycle.enableWordWrapping = false; }      // two lines, as THRUST LIMITER and THRUST CYCLE beside it
+                Click(p.Find("SliderCycle"));
                 // The four positions, engraved in the room FLOW leaves, against the lever's own marks.
                 for (int i = 0; i < 4; i++)
                 {
