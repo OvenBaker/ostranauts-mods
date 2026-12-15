@@ -261,8 +261,22 @@ namespace AdAspera.Torch
                 catch (Exception e) { Report.Once("Degauss sound could not be read", e); }
             }
             if (thunk == null) return;
-            if (speaker == null) { speaker = gameObject.AddComponent<AudioSource>(); speaker.playOnAwake = false; speaker.spatialBlend = 0f; }
-            speaker.PlayOneShot(thunk, 0.6f);
+            float volume = 0.6f;
+            if (speaker == null)
+            {
+                // Set up as the game sets up its own panel sounds: flat, and on the mixer group its knob click uses,
+                // so the player's volume settings and the game's own muting reach it.
+                speaker = gameObject.AddComponent<AudioSource>(); speaker.playOnAwake = false; speaker.spatialBlend = 0f; speaker.dopplerLevel = 0f;
+                try
+                {
+                    JsonAudioEmitter like = DataHandler.GetAudioEmitter("ShipUIKnobFocus");
+                    UnityEngine.Audio.AudioMixerGroup group;
+                    if (like != null && like.strMixerName != null && AudioManager.am != null && AudioManager.MixerGroups.TryGetValue(like.strMixerName, out group)) speaker.outputAudioMixerGroup = group;
+                }
+                catch (Exception e) { Report.Once("Degauss sound could not join the game's mixer", e); }
+            }
+            if (AudioManager.bShutdown) return;
+            speaker.PlayOneShot(thunk, volume);
         }
 
         private void Say(string text) { note = text; noteUntil = Time.unscaledTime + 4f; }
