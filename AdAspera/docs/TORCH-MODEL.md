@@ -196,7 +196,7 @@ For the player's own ships with a reactor. Other ships keep the stock drive, by 
 
 | Part | What it does | Checked |
 |---|---|---|
-| Engineer's limits | Maximum output, heat limit and primary or assisted firing, kept on the reactor. By hand nothing holds the drive back for heat: past what the cooling carries, the core pays (Gareth: "You can cook the core, don't enforce safeties"). The heat limit applies to plotted burns only, which are held to the lesser of it and what the cooling sustains. Maximum output is a ceiling in both. | Fixture for the ceiling; Code |
+| Engineer's limits | Maximum output, heat limit and primary or assisted firing, kept on the reactor. The safety switch is the protection: engaged, the drive is held to rated output and to what its cooling carries. Off, nothing holds it back by hand, and past what the cooling carries the core pays (Gareth: "To cook the core you've already turned it off"). The heat limit applies to plotted burns only, which are held to the lesser of it and what the cooling sustains. Maximum output is a ceiling in both. | Fixture for the ceiling; Code |
 | Laser assist as a choice | Primary only caps E at 1. Assisted is the default, as before. | Fixture |
 | Liner wear | So much per kilogram of helium-3 burned for thrust, times the plan's multiplier, added to the game's own wall figure (`StatICABLWall`, a percentage: lamp at 25, damage past 50). Setting `LinerWear`. | Code |
 | Stock panel's fuel rates | The reactor panel's two rate displays now show what the tanks are really losing. | Code |

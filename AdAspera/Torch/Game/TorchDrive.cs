@@ -265,9 +265,10 @@ namespace AdAspera.Torch
                 rec.MassRate = TorchModel.MassRate(hw, Cfg) * health;
                 rec.Hw = hw;
                 double top = Math.Min(rec.SafetyOff ? Cfg.MechanicalX : Cfg.RatedX, rec.MaxOutput);
-                // Flying by hand nothing holds the drive back for heat: push past what the cooling carries and the core pays for it.
-                // The heat limit is for plotted burns, which never ask for more than it or than the cooling sustains.
-                rec.CapHand = top;
+                // The safety is the protection. Engaged, the drive is held to rated output and to what its cooling carries.
+                // Off, nothing holds it back by hand: push past the cooling and the core pays for it.
+                // (With no pump running at all there is nothing to measure against, and it is not held.)
+                rec.CapHand = rec.SafetyOff || !(hw.Pumps > 0.0) ? top : TorchLedger.OutputForHeat(hw, top, 1.0, Cfg);
                 rec.CapPlot = TorchLedger.OutputForHeat(hw, top, Math.Min(rec.HeatLimit, 1.0), Cfg);
             }
             catch (Exception e) { Report.Once("Torch fitting read failed", e); }

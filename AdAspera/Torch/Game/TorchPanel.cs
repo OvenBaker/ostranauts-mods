@@ -267,7 +267,7 @@ namespace AdAspera.Torch
                 hw = TorchHardware.From(rec.Hw.Lasers, 99, rec.Hw.Feeders, 99, rec.Hw.Pumps, trialAssist, cfg);
                 heatLimit = trialHeat;
                 top = Math.Min(safetyOff ? cfg.MechanicalX : cfg.RatedX, trialMax);
-                cap = top;             // by hand nothing holds the drive back for heat
+                cap = safetyOff || !(hw.Pumps > 0.0) ? top : TorchLedger.OutputForHeat(hw, top, 1.0, cfg);      // the safety holds it to its cooling; off, nothing does
                 request = trialThrottle;
                 x = Math.Min(request, cap);
                 firing = x > 0.0;
@@ -306,7 +306,7 @@ namespace AdAspera.Torch
             bool held = sim ? request > cap + 1e-6 : (cap > 0.0 && x >= cap - 0.004 && x > 0.0);
             // Only a plotted burn is held for heat: it never asks for more than the heat limit or than the cooling sustains.
             double plotCap = sim ? TorchLedger.OutputForHeat(hw, top, Math.Min(heatLimit, 1.0), cfg) : TorchDrive.OutputCapPlot(rec);
-            bool byHeat = !sim && TorchDrive.OnCourse(ship) && plotCap < top - 1e-6 && x >= plotCap - 0.004 && x > 0.0;
+            bool byHeat = (held && cap < top - 1e-6) || (!sim && TorchDrive.OnCourse(ship) && plotCap < top - 1e-6 && x >= plotCap - 0.004 && x > 0.0);
             if (byHeat) held = false;
             bool bySafety = held && !byHeat && !safetyOff && cfg.RatedX <= (sim ? trialMax : rec.MaxOutput) + 1e-9;
             bool byFeed = held && !byHeat && !bySafety;
