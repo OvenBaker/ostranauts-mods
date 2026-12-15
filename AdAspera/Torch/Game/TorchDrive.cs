@@ -687,6 +687,11 @@ namespace AdAspera.Torch
                     if (Math.Abs(rest - lever) > 1e-4)
                         try { co.ApplyGPMChanges(new string[] { "Panel A,slidCycle," + rest.ToString("0.####", Inv) }); } catch (Exception) { }
                     rec.Fused = true;
+                    // The game is about to draw its own pellet fuel for this stretch, at the rate its FLOW control stands at, and it
+                    // shuts the reactor down if the tanks cannot cover that. Its figure is not the plant's (and over a six-hour step
+                    // with FLOW open it is more than the tanks hold), so it is given next to nothing to draw. What the plant really
+                    // burned is charged afterwards, and the pellet rate the panels read is put right there too.
+                    if (co.GetCondAmount("StatICPellRate") > 0.0) co.SetCondAmount("StatICPellRate", 0.001);
                     rec.CoreWas = co.GetCondAmount("StatICCoreTemp");
                     if (rec.CoreWas < CoreReady) rec.Selected = TorchRate.Standby;      // not up to temperature: nothing to burn with yet
                     TorchRate running;
@@ -760,6 +765,11 @@ namespace AdAspera.Torch
                 // The reactor panel's own fuel-rate displays read these two; the game has just filled them with its figures.
                 CondOwner panel = ship.Reactor;
                 if (panel != null && rec.RateEpoch >= 0.0) { panel.SetCondAmount("StatICHe3Rate", rec.HeNow); panel.SetCondAmount("StatICDRate", rec.DNow); }
+                if (FixedRates && panel != null)
+                {
+                    double pellets = TorchPlant.Evaluate(rec.Plant, LiveRate(ship, rec), PlantCfg).PelletRate;
+                    if (pellets > 0.0) panel.SetCondAmount("StatICPellRate", pellets);
+                }
             }
             catch (Exception e) { Report.Once("Torch burn accounting failed", e); }
         }
