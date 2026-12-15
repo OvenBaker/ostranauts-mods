@@ -168,3 +168,9 @@ Not a study penalty. What the stock game already does (read from its data and co
 
 A torch course is a list of timed accelerations, so every burn start on a plotted course is known in advance.
 Hand flight has no schedule: the lever is the only warning there is.
+
+Rulings on 11g, same day: the warning is five minutes before any burn, whatever the g ("5 minutes, any burn. I
+don't think G amount should matter."). No hold is added to the start of a course ("For now no delay on start. At
+least until we can add a button for the burn alarm."): a course that opens with a burn sounds the alarm at engage,
+with no lead; later burns on the course get the full five minutes. A burn-alarm button is the intended later answer.
+Defaults offered and not contradicted: crew without a chair lie on the floor; the player's character gets the alarm only.
