@@ -615,7 +615,7 @@ namespace AdAspera.Torch
             kit.Panel("plTube", 236f, 222f, 739f, 310f);
             RectTransform screen = kit.Block(kit.At, "screen", new Color(0.035f, 0.027f, 0.018f, 1f), 0.02f, 0.045f, 0.98f, 0.955f);
             // The glow goes under the picture: blurred copies of it, wide then close. The tube fills them in; until it does they are off.
-            foreach (string layer in new[] { "glowWide0", "glowWide1", "glowTight0", "glowTight1" })
+            foreach (string layer in new[] { "glowWide0", "glowTight0" })
             {
                 GameObject glowGo = new GameObject(layer, typeof(RectTransform), typeof(CanvasRenderer), typeof(RawImage));
                 glowGo.transform.SetParent(screen, false);
