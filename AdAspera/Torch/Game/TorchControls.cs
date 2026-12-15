@@ -72,10 +72,11 @@ namespace AdAspera.Torch
             Span(go.transform, x0, y0, x1, y1);
         }
 
-        /// <summary>Where the lever's handle stands at each position, as a share of the slider's height. The handle stops short of both ends.</summary>
-        private static float Detent(float low, float high, int position) { return low + (high - low) * (0.10f + 0.80f * position / 3f); }
+        /// <summary>Where the lever's handle stands for a value, as a share of the slider's height: its engraved scale stops short of both ends.</summary>
+        private static float Travel(float value) { return 0.094f + 0.812f * value; }
 
-        private static readonly string[] Letters = { "S", "Q", "H", "F" };
+        private static readonly string[] Names = { "STBY", "1/4", "1/2", "FULL" };
+        private static readonly float[] Stops = { 0f, 0.25f, 0.5f, 1f };
 
         // ---------------------------------------------------------------- the reactor panel
 
@@ -88,28 +89,32 @@ namespace AdAspera.Torch
                 if (p == null || p.Find("aaIsolate") != null) return;
                 TMP_Text small = Words(p, "lblFlowMax");
 
-                // FLOW goes; the lever that was CYCLE is the rate.
-                Blank(p, "SliderFlow"); Off(p, "lblFlowMin");
-                TMP_Text cycle = Words(p, "lblCycle"), cycleMax = Words(p, "lblCycleMax");
-                if (cycle != null) { cycle.text = "RATE"; cycle.enableWordWrapping = false; }
-                Off(p, "lblCycleMin");
+                // FLOW goes; the lever that was CYCLE is the rate. It is drawn a little smaller, to leave room for its four engraved positions.
+                Blank(p, "SliderFlow"); Off(p, "lblFlowMin"); Off(p, "lblCycleMin"); Off(p, "lblCycleMax");
+                TMP_Text cycle = Words(p, "lblCycle");
+                if (cycle != null) { Span(cycle.transform, 0.800f, 0.811f, 0.950f, 0.912f); cycle.text = TorchPanel.Han("档位|功率") + "\nRATE"; cycle.enableWordWrapping = false; }
+                const float shrink = 0.82f;
+                Transform caution = p.Find("bmpCycleCaution"), lever = p.Find("SliderCycle");
+                if (caution != null) { Span(caution, 0.8015f, 0.258f, 0.9485f, 0.770f); caution.localScale = new Vector3(shrink, shrink, 1f); }
+                if (lever != null) { Span(lever, 0.8043f, 0.269f, 0.9203f, 0.758f); lever.localScale = new Vector3(shrink, shrink, 1f); }
+                float low = 0.5135f - 0.2445f * shrink, tall = 0.489f * shrink;
                 for (int i = 0; i < 4; i++)
                 {
-                    float y = Detent(0.269f, 0.758f, i);
-                    Mark(p, "aaTick" + i, 0.940f, y - 0.003f, 0.966f, y + 0.003f);
-                    Letter(small, p, "aaRate" + i, Letters[i], 0.967f, y - 0.022f, 0.999f, y + 0.022f);      // clear of the caution stripes behind the lever
+                    float y = low + tall * Travel(Stops[i]);
+                    TMP_Text mark = Letter(small, p, "aaRate" + i, Names[i], 0.941f, y - 0.022f, 0.999f, y + 0.022f);
+                    if (mark != null) mark.alignment = TextAlignmentOptions.Left;
                 }
 
                 // The isolation switches, in the room FLOW leaves: feeders above, laser heads below. Lit is in circuit.
                 TMP_Text title = Words(p, "lblFlow");
-                if (title != null) { Span(title.transform, 0.004f, 0.832f, 0.166f, 0.933f); title.text = "ISOLATE"; title.enableWordWrapping = false; }
+                if (title != null) { Span(title.transform, 0.015f, 0.811f, 0.155f, 0.912f); title.text = TorchPanel.Han("隔离|断开|切断") + "\nISOLATE"; title.enableWordWrapping = false; }      // the size and height of the meter headings beside it
                 if (small != null) { Span(small.transform, 0.004f, 0.770f, 0.166f, 0.812f); small.text = "FEED    LASER"; small.enableWordWrapping = false; small.gameObject.SetActive(false); }
                 GameObject holder = new GameObject("aaIsolate", typeof(RectTransform));
                 holder.transform.SetParent(p, false);
                 Span(holder.transform, 0f, 0f, 1f, 1f);
                 Transform like = __instance.transform.Find("pnlCoilPump/chkCoilFwd");
                 Isolation iso = holder.AddComponent<Isolation>();
-                iso.Reactor = coSelf; iso.RateLabel = cycleMax;
+                iso.Reactor = coSelf;
                 if (like != null)
                 {
                     string[] names = { "F1", "F2", "L1", "L2", "L3", "L4" };
@@ -139,7 +144,6 @@ namespace AdAspera.Torch
         internal sealed class Isolation : MonoBehaviour
         {
             public CondOwner Reactor;
-            public TMP_Text RateLabel;
             private readonly List<Toggle> toggles = new List<Toggle>();
             private readonly List<bool> feeder = new List<bool>();
             private readonly List<int> slot = new List<int>();
@@ -200,20 +204,7 @@ namespace AdAspera.Torch
                     }
                 }
                 finally { quiet = false; }
-                Show(RateLabel, rec);
             }
-        }
-
-        /// <summary>What the lever is asking for, and what the plant is giving if that is less.</summary>
-        internal static void Show(TMP_Text label, TorchDrive.Rec rec)
-        {
-            if (label == null || rec == null) return;
-            TorchRate asked = TorchDrive.RateFor(rec.Lever);
-            string text = TorchDrive.RateName(asked);
-            if (asked != TorchRate.Standby && rec.Selected == TorchRate.Standby) text = "COLD";
-            else if (asked != TorchRate.Standby && !(rec.RunThrust > 0.0)) text = "NO IGN";
-            else if (asked != TorchRate.Standby && rec.Running != asked && rec.Thrust > 0.0) text = TorchDrive.RateName(rec.Running) + " LIM";
-            if (label.text != text) label.text = text;
         }
 
         // ---------------------------------------------------------------- the nav console
@@ -235,39 +226,20 @@ namespace AdAspera.Torch
                 if (co == null) Plugin.Log.LogInfo("Nav console: the torch module's ship was not found, so its lever keeps the game's lettering.");
                 if (co == null || co.ship == null || TorchDrive.ForShip(co.ship) == null) return;
                 TMP_Text small = Words(p, "lblFlowMax");
-                Blank(p, "SliderFlow"); Off(p, "lblFlow"); Off(p, "lblFlowMin"); Off(p, "lblCycleMin");
+                Blank(p, "SliderFlow"); Off(p, "lblFlow"); Off(p, "lblFlowMin"); Off(p, "lblCycleMin"); Off(p, "lblCycleMax");
                 if (small != null) small.gameObject.SetActive(false);
                 TMP_Text cycle = Words(p, "lblCycle");
                 if (cycle != null) { cycle.text = "RATE"; cycle.enableWordWrapping = false; }
+                // The four positions, engraved in the room FLOW leaves, against the lever's own marks.
                 for (int i = 0; i < 4; i++)
                 {
-                    float y = Detent(0.164f, 0.688f, i);
-                    Mark(p, "aaTick" + i, 0.126f, y - 0.003f, 0.148f, y + 0.003f);
-                    Letter(small, p, "aaRate" + i, Letters[i], 0.086f, y - 0.025f, 0.126f, y + 0.025f);
+                    float y = 0.164f + 0.524f * Travel(Stops[i]);
+                    Mark(p, "aaTick" + i, 0.132f, y - 0.003f, 0.148f, y + 0.003f);
+                    TMP_Text mark = Letter(small, p, "aaRate" + i, Names[i], 0.040f, y - 0.025f, 0.128f, y + 0.025f);
+                    if (mark != null) mark.alignment = TextAlignmentOptions.Right;
                 }
-                Readout read = p.gameObject.AddComponent<Readout>();
-                read.Console = co; read.Label = Words(p, "lblCycleMax");
             }
             catch (Exception e) { Report.Once("Nav console could not be re-lettered for the rate lever", e); }
-        }
-
-        internal sealed class Readout : MonoBehaviour
-        {
-            public CondOwner Console;
-            public TMP_Text Label;
-            private float next;
-
-            private void Update()
-            {
-                if (Time.unscaledTime < next) return;
-                next = Time.unscaledTime + 0.25f;
-                try
-                {
-                    Ship ship = Console != null ? Console.ship : null;
-                    Show(Label, ship != null ? TorchDrive.ForShip(ship) : null);
-                }
-                catch (Exception e) { Report.Once("Nav console rate read-out failed", e); }
-            }
         }
     }
 }

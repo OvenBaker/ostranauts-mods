@@ -67,17 +67,17 @@ namespace AdAspera.Torch
         internal static bool FixedRates { get { try { return Plugin.TorchRates.Value; } catch (Exception) { return true; } } }
 
         /// <summary>
-        /// The four positions, read off the game's one sliding control until it has a lever of its own:
-        /// closed is STANDBY, and its travel is cut in three for QUARTER, HALF and FULL.
+        /// The four positions, read off the game's one sliding control: closed is STANDBY, and QUARTER, HALF and
+        /// FULL stand at a quarter, a half and the whole of its travel. Anywhere else counts as the nearest.
         /// </summary>
         internal static TorchRate RateFor(double amount)
         {
-            if (!(amount > 0.02)) return TorchRate.Standby;
-            return amount < 0.5 ? TorchRate.Quarter : (amount < 5.0 / 6.0 ? TorchRate.Half : TorchRate.Full);
+            if (!(amount >= 0.125)) return TorchRate.Standby;
+            return amount < 0.375 ? TorchRate.Quarter : (amount < 0.75 ? TorchRate.Half : TorchRate.Full);
         }
 
-        /// <summary>Where the lever rests for a rate: the control's travel in thirds.</summary>
-        internal static double LeverAt(TorchRate rate) { return (int)rate / 3.0; }
+        /// <summary>Where the lever rests for a rate: at that share of its travel, a quarter, a half, all of it. Those fall on the control's own engraved marks.</summary>
+        internal static double LeverAt(TorchRate rate) { return rate == TorchRate.Full ? 1.0 : (rate == TorchRate.Half ? 0.5 : (rate == TorchRate.Quarter ? 0.25 : 0.0)); }
 
         internal const double CoreReady = 0.70;       // the game's core temperature from which the plant will burn; its pumps hold it at 0.725
 

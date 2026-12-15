@@ -313,15 +313,7 @@ namespace AdAspera.Torch
             Lamp(lampReg, feedersOn > regFeeders || !o.Valid);
             Lamp(lampLive, !sim); Lamp(lampSim, sim); Lamp(lampAlarm, alarm);
 
-            string say = Time.unscaledTime < noteUntil ? note : "";
-            if (say.Length == 0)
-            {
-                if (!o.Valid) say = "NO IGNITION: A FEEDER HAS NO HEAD";
-                else if (sim && lasersOn > capHeads) say = "CAPACITORS SHORT ON THIS SHIP";
-                else if (stepped) say = "HELD AT " + TorchDrive.RateName(run);
-                else if (hot && !safety) say = "COOLING WILL NOT HOLD THIS RATE";
-            }
-            Text(lblNote, say);
+            Text(lblNote, "");        // a panel does not write sentences: the windows above say what is holding the rate
             Text(lblSimMark, sim ? "SIM" : "");
 
             if (tube != null)
@@ -382,7 +374,7 @@ namespace AdAspera.Torch
         /// The panel font does not carry every character. Alternatives are given separated by '|', best first;
         /// the first the font can draw whole is used, and what it could not draw goes in the log once.
         /// </summary>
-        private static string Han(string options)
+        internal static string Han(string options)
         {
             string[] each = options.Split('|');
             if (legendFont == null) return each[0];
@@ -550,7 +542,7 @@ namespace AdAspera.Torch
             kit.Words("capSim", Z("模拟|仿真|试算|测试", "SIM"), 120f, 22f, 50f, 32f, true, TextAlignmentOptions.Left);
             kit.Light(kit.LampGreen, "lampLive", Z("实时", "LIVE"), 178f, 6f, 78f);
             kit.Light(kit.LampWhite, "lampSim", Z("模拟|仿真|试算|测试", "SIM"), 262f, 6f, 78f);
-            kit.Words("capHeld", Han("输出限制") + " / RATE LIMIT", 420f, 60f, 430f, 18f, true);
+            kit.Words("capHeld", Han("输出限制") + " / RATE LIMIT", 640f, 60f, 212f, 18f, true);      // clear of the game's PAUSE, which sits over the middle
             kit.Light(kit.LampWhite, "lampSafety", Z("安全", "SAFETY"), 420f, 6f, 102f);
             kit.Light(kit.LampWhite, "lampCooling", Z("冷却", "COOLING"), 530f, 6f, 102f);
             kit.Light(kit.LampWhite, "lampCap", Z("电容", "CAPACITOR"), 640f, 6f, 102f);
