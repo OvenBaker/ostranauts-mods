@@ -81,7 +81,7 @@ namespace AdAspera.Torch
             if (btnPulse != null) btnPulse.onValueChanged.AddListener(on => Guard(() => { if (!quiet) { posPulse = on; Keep(PosPulse, on ? 1.0 : 0.0); } }));
             if (sldMax != null) sldMax.onValueChanged.AddListener(v => Guard(() => { if (!quiet) { posMax = Math.Round(v, 2); Keep(PosMax, posMax); } }));
             if (btnApply != null) btnApply.onValueChanged.AddListener(on => Guard(() => { if (on) Apply(); }));
-            if (btnDegauss != null) btnDegauss.onValueChanged.AddListener(on => Guard(() => { if (on) { Release(btnDegauss); if (tube != null) tube.Degauss(); } }));
+            if (btnDegauss != null) btnDegauss.onValueChanged.AddListener(on => Guard(() => { if (on) { Release(btnDegauss); if (tube != null && tube.Degauss()) Thunk(); } }));
         }
 
         private static T Get<T>(Transform root, string path) where T : Component
@@ -225,6 +225,44 @@ namespace AdAspera.Torch
             TorchDrive.Refit(ship, rec);
             Say("SETTINGS TRANSFERRED");
             Refresh();
+        }
+
+        // The degauss sound: one recording carried inside the plugin, played flat (it is the panel, not a place in the ship).
+        private static AudioClip thunk; private static bool thunkTried;
+        private AudioSource speaker;
+
+        private void Thunk()
+        {
+            if (!thunkTried)
+            {
+                thunkTried = true;
+                try
+                {
+                    using (System.IO.Stream stream = typeof(TorchPanel).Assembly.GetManifestResourceStream("degauss.wav"))
+                    {
+                        if (stream != null)
+                        {
+                            byte[] raw = new byte[stream.Length];
+                            int got = 0; while (got < raw.Length) { int n = stream.Read(raw, got, raw.Length - got); if (n <= 0) break; got += n; }
+                            // 16-bit mono PCM: find the "data" chunk and read it as samples.
+                            int rate = BitConverter.ToInt32(raw, 24), at = 12;
+                            while (at + 8 <= raw.Length && !(raw[at] == 'd' && raw[at + 1] == 'a' && raw[at + 2] == 't' && raw[at + 3] == 'a')) at += 8 + BitConverter.ToInt32(raw, at + 4);
+                            if (at + 8 <= raw.Length)
+                            {
+                                int count = Math.Min(BitConverter.ToInt32(raw, at + 4), raw.Length - at - 8) / 2;
+                                float[] samples = new float[count];
+                                for (int i = 0; i < count; i++) samples[i] = BitConverter.ToInt16(raw, at + 8 + i * 2) / 32768f;
+                                thunk = AudioClip.Create("AdAsperaDegauss", count, 1, rate, false);
+                                thunk.SetData(samples, 0);
+                            }
+                        }
+                    }
+                }
+                catch (Exception e) { Report.Once("Degauss sound could not be read", e); }
+            }
+            if (thunk == null) return;
+            if (speaker == null) { speaker = gameObject.AddComponent<AudioSource>(); speaker.playOnAwake = false; speaker.spatialBlend = 0f; }
+            speaker.PlayOneShot(thunk, 0.6f);
         }
 
         private void Say(string text) { note = text; noteUntil = Time.unscaledTime + 4f; }

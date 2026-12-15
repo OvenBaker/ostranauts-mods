@@ -60,14 +60,15 @@ namespace AdAspera.Torch
         public void Gauss(float amount) { bias = Mathf.Clamp01(amount); swingAt = -10f; }
 
         /// <summary>The degauss button: the picture swells, swings the other way and settles square.</summary>
-        public void Degauss()
+        public bool Degauss()
         {
-            if (Time.unscaledTime - swingAt < SwingTime) return;        // already swinging
+            if (Time.unscaledTime - swingAt < SwingTime) return false;  // already swinging
             swingFrom = Mathf.Max(bias, 0.45f);                         // a clean tube still kicks
             bias = 0f; swingAt = Time.unscaledTime;
+            return true;
         }
 
-        private const float SwingTime = 1.4f;
+        private const float SwingTime = 2.4f;                           // the recording: a thump, then a hum dying over about two seconds
 
         private void Update()
         {
@@ -80,7 +81,7 @@ namespace AdAspera.Torch
             float t = now - swingAt;
             if (t >= 0f && t < SwingTime)
             {
-                bow = swingFrom * Mathf.Exp(-3.2f * t) * Mathf.Cos(2f * Mathf.PI * 2.6f * t);
+                bow = swingFrom * Mathf.Exp(-2.0f * t) * Mathf.Cos(2f * Mathf.PI * 2.6f * t);
                 swell = 0.05f * swingFrom * Mathf.Exp(-5f * t) * Mathf.Sin(Mathf.PI * Mathf.Min(1f, t * 5f));
             }
             else { bow = bias; swell = 0f; }
