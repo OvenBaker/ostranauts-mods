@@ -48,6 +48,24 @@ namespace AdAspera.Torch
         public double Pumps;       // active cryo pumps
         public bool Assisted;      // spare laser energy drives the late pulse; only matters when L > F
 
+        // The plant of design R19, when the ship flies on it: what is switched in, the rate selected, and its figures.
+        // With these set, the drive runs at fixed rates and the fields above are only what the old screens read.
+        public bool UsePlant;
+        public PlantFit Plant;
+        public TorchRate Rate;
+        public PlantConfig PlantCfg;
+
+        /// <summary>The same reactor with the plant of design R19 in charge, at this rate.</summary>
+        public TorchHardware OnPlant(PlantFit fit, TorchRate rate, PlantConfig cfg)
+        {
+            TorchHardware h = this;
+            h.UsePlant = true; h.Plant = fit; h.Rate = rate; h.PlantCfg = cfg ?? PlantConfig.Default;
+            return h;
+        }
+
+        /// <summary>What the plant gives at the rate selected, with no stepping down.</summary>
+        public PlantOutput AtRate { get { return TorchPlant.Evaluate(Plant, Rate, PlantCfg ?? PlantConfig.Default); } }
+
         /// <summary>Applies the capacitor and regulator caps to the installed, working counts.</summary>
         public static TorchHardware From(double lasers, double capacitors, double feeders, double regulators, double pumps, bool assisted, TorchConfig cfg)
         {
@@ -56,6 +74,7 @@ namespace AdAspera.Torch
             h.Feeders = Math.Max(0.0, Math.Min(feeders, regulators * cfg.FeedersPerRegulator));
             h.Pumps = Math.Max(0.0, pumps);
             h.Assisted = assisted;
+            h.UsePlant = false; h.Plant = new PlantFit(); h.Rate = TorchRate.Standby; h.PlantCfg = null;
             return h;
         }
     }
@@ -130,6 +149,7 @@ namespace AdAspera.Torch
         /// <summary>Thrust at output fraction 1, N.</summary>
         public static double RatedThrust(TorchHardware h, TorchConfig cfg)
         {
+            if (h.UsePlant) return h.AtRate.Thrust;
             double e = Energy(h);
             return e <= 0.0 ? 0.0 : cfg.RatedThrustPerFeeder * h.Feeders * Math.Sqrt(e);
         }
@@ -144,6 +164,7 @@ namespace AdAspera.Torch
         /// <summary>Ship mass leaving per second at feed factor 1, kg/s.</summary>
         public static double MassRate(TorchHardware h, TorchConfig cfg)
         {
+            if (h.UsePlant) return h.AtRate.MassLost;
             return cfg.MassPerHe3 * cfg.He3Fraction * (cfg.RatedThrustPerFeeder / cfg.DirectedVelocity) * h.Feeders;
         }
 
@@ -178,6 +199,7 @@ namespace AdAspera.Torch
         /// <summary>Highest output every enabled ceiling allows, and which one sets it.</summary>
         public static double OutputCeiling(TorchHardware h, TorchLimits limits, TorchConfig cfg, out TorchLimit why)
         {
+            if (h.UsePlant) { PlantOutput at = h.AtRate; why = at.Thrust > 0.0 ? TorchLimit.Rated : TorchLimit.NoHardware; return at.Thrust > 0.0 ? 1.0 : 0.0; }
             if (RatedThrust(h, cfg) <= 0.0) { why = TorchLimit.NoHardware; return 0.0; }
             double machine = limits.Overdrive ? cfg.MechanicalX : cfg.RatedX;
             double cap = machine;
@@ -192,6 +214,7 @@ namespace AdAspera.Torch
         /// <summary>Liner wear multiplier at output x.</summary>
         public static double LinerWear(TorchHardware h, double x, TorchConfig cfg)
         {
+            if (h.UsePlant) return 0.0;      // design R18: burning adds no liner wear of ours
             if (x <= 0.0) return 1.0;
             double r = x / Feed(x, cfg);
             double over = Math.Max(0.0, Energy(h) * r * r - 1.0);
@@ -209,6 +232,15 @@ namespace AdAspera.Torch
         /// <summary>What the drive would deliver right now, in g, for a request. Changes nothing.</summary>
         public static double DeliveredG(TorchState s, TorchHardware h, TorchLimits limits, double requestG, TorchConfig cfg, out double x, out TorchLimit why)
         {
+            if (h.UsePlant)
+            {
+                PlantConfig pc = h.PlantCfg ?? PlantConfig.Default;
+                TorchRate run = TorchPlant.Allowed(h.Plant, h.Rate, s.WetMass, requestG, limits.TorchSafety, pc);
+                PlantOutput o = TorchPlant.Evaluate(h.Plant, run, pc), top = h.AtRate;
+                x = top.Thrust > 0.0 ? o.Thrust / top.Thrust : 0.0;
+                why = run != h.Rate ? (limits.TorchSafety ? TorchLimit.TorchSafety : TorchLimit.Request) : TorchLimit.Rated;
+                return TorchPlant.Gees(o, s.WetMass);
+            }
             bool safety;
             double aCap = AccelCap(limits, requestG, cfg, out safety);
             double ceil = OutputCeiling(h, limits, cfg, out why);
@@ -235,6 +267,7 @@ namespace AdAspera.Torch
             double len = Math.Sqrt(cmd.DirX * cmd.DirX + cmd.DirY * cmd.DirY);
             double ux = len > 0.0 ? cmd.DirX / len : 0.0, uy = len > 0.0 ? cmd.DirY / len : 0.0;
             double m0 = s.WetMass;
+            if (h.UsePlant) return PlantStep(r, s, h, limits, cmd, cfg, dt, len, ux, uy, m0);
 
             bool safety;
             double aCap = AccelCap(limits, cmd.RequestG, cfg, out safety);
@@ -384,6 +417,54 @@ namespace AdAspera.Torch
         {
             if (double.IsNaN(candidate) || candidate < 0.0) return;
             if (candidate < t) { t = candidate; end = why; }
+        }
+
+        /// <summary>
+        /// One stretch of a burn on the plant of design R19: the rate does not change within it. The plant runs at the
+        /// highest rate, up to the one selected, that the acceleration allowed and (safety on) the cooling permit at
+        /// this mass; thrust and flow are then fixed and acceleration climbs as the tanks empty. The stretch ends
+        /// early where the next step down falls due, so the caller's next stretch takes it up at the lower rate.
+        /// </summary>
+        private static TorchResult PlantStep(TorchResult r, TorchState s, TorchHardware h, TorchLimits limits, TorchCommand cmd, TorchConfig cfg,
+                                             double dt, double len, double ux, double uy, double m0)
+        {
+            PlantConfig pc = h.PlantCfg ?? PlantConfig.Default;
+            double limitG = Math.Max(0.0, cmd.RequestG);
+            bool burn = cmd.Mode == TorchMode.Burn && dt > 0.0 && len > 0.0 && limitG > 0.0 && m0 > 0.0 && h.Rate != TorchRate.Standby;
+            TorchRate run = burn ? TorchPlant.Allowed(h.Plant, h.Rate, m0, limitG, limits.TorchSafety, pc) : TorchRate.Standby;
+            PlantOutput o = burn ? TorchPlant.Evaluate(h.Plant, run, pc) : new PlantOutput();
+            if (burn && !(o.Thrust > 0.0 && o.MassLost > 0.0)) { burn = false; r.Limit = TorchLimit.NoHardware; }
+
+            double he = Math.Max(0.0, s.He3 - Math.Max(0.0, cmd.ReserveHe3)), d2o = Math.Max(0.0, s.D2O - Math.Max(0.0, cmd.ReserveD2O));
+            double budgetHe = he * cfg.MassPerHe3, budgetD = d2o * cfg.MassPerHe3 / cfg.D2OPerHe3;
+            double budget = Math.Min(budgetHe, budgetD);
+            TorchBoundary dry = budgetHe <= budgetD ? TorchBoundary.He3Empty : TorchBoundary.D2OEmpty;
+            if (burn && budget <= Tiny * m0) { burn = false; r.Limit = TorchLimit.NoFuel; r.Boundary = dry; }
+            if (!burn)
+            {
+                if (cmd.Mode == TorchMode.Burn && r.Limit == TorchLimit.None) r.Limit = TorchLimit.Request;
+                return Finish(r, s, dt, 0.0, 0.0, 0.0, 0.0, ux, uy, cfg);
+            }
+
+            double thrust = o.Thrust, rate = o.MassLost, ve = thrust / rate;
+            double held = limits.TorchSafety ? Math.Min(limitG, TorchPlant.SafetyGees) : limitG;
+            double t = dt;
+            TorchBoundary end = TorchBoundary.None;
+            Earlier(ref t, ref end, budget / rate, dry);
+            // The next step down falls due when the ship is light enough for this rate to reach the limit. At QUARTER there is nothing lower.
+            if (run != TorchRate.Quarter) Earlier(ref t, ref end, (m0 - thrust / (held * cfg.G0)) / rate, TorchBoundary.RegimeChange);
+            if (cmd.StopAtDeltaV > 0.0) Earlier(ref t, ref end, m0 * (1.0 - Math.Exp(-cmd.StopAtDeltaV / ve)) / rate, TorchBoundary.DeltaVReached);
+            if (t < 0.0) t = 0.0;
+            if (end == TorchBoundary.RegimeChange && t <= 0.0) t = Math.Min(dt, 1e-3);      // never stand still on a boundary
+            double m1 = m0 - rate * t;
+            double ln = Math.Log(m0 / m1);
+            double dv = ve * ln, along = ve * (t - m1 / rate * ln);
+            PlantOutput top = h.AtRate;
+            r.XStart = r.XEnd = top.Thrust > 0.0 ? thrust / top.Thrust : 0.0;
+            r.Limit = run != h.Rate ? (limits.TorchSafety && held < limitG ? TorchLimit.TorchSafety : TorchLimit.Request) : TorchLimit.Rated;
+            r.GStart = thrust / m0 / cfg.G0; r.GEnd = thrust / m1 / cfg.G0;
+            r.Impulse = thrust * t; r.Boundary = end;
+            return Finish(r, s, t, m0 - m1, dv, along, 0.0, ux, uy, cfg);
         }
 
         private static TorchResult Finish(TorchResult r, TorchState s, double t, double massLost, double dv, double along, double liner, double ux, double uy, TorchConfig cfg)

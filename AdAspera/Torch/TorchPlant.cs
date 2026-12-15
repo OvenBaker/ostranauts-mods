@@ -3,7 +3,7 @@ using System;
 namespace AdAspera.Torch
 {
     /// <summary>The four rates the plant runs at. Nothing between them.</summary>
-    internal enum TorchRate { Standby = 0, Quarter = 1, Half = 2, Full = 3 }
+    public enum TorchRate { Standby = 0, Quarter = 1, Half = 2, Full = 3 }
 
     /// <summary>
     /// What is switched in for the next burn, as capacities, not as a count of particular parts. Each part
@@ -11,7 +11,7 @@ namespace AdAspera.Torch
     /// ignition power, the heads a capacitor can power, the feeders a regulator can supply (stock: 2 each),
     /// a pump's cooling. A better part from another mod declares a bigger number and everything here follows.
     /// </summary>
-    internal struct PlantFit
+    public struct PlantFit
     {
         public double[] Feeders;           // pellet-rate rating of each feeder switched in
         public double[] Lasers;            // ignition power of each head switched in, in the order they are powered
@@ -36,10 +36,10 @@ namespace AdAspera.Torch
     }
 
     /// <summary>One beat of the eight: which feeder fired (-1 for a silent beat) and how many heads struck its pellet.</summary>
-    internal struct PlantBeat { public int Feeder, Heads; }
+    public struct PlantBeat { public int Feeder, Heads; }
 
     /// <summary>What the plant delivers at one rate. Rates per second; nothing here knows the ship.</summary>
-    internal struct PlantOutput
+    public struct PlantOutput
     {
         public bool Valid;                 // every feeder switched in is supplied and has a powered head to light it
         public int FeedersRunning, HeadsLit;
@@ -59,7 +59,7 @@ namespace AdAspera.Torch
     /// and a cleaner, hotter burn, with diminishing returns, and each one adds the same heat.
     /// All of it is tuning.
     /// </summary>
-    internal sealed class PlantConfig
+    public sealed class PlantConfig
     {
         public double PelletsPerFeeder = 95.0 / 60.0;      // a second, at FULL, for a feeder rated 1
         public double PelletHe3 = 0.030, PelletDeuterium = 0.020, PelletHeavyWater = 0.100;     // kg; 80 g of each 100 g of heavy water is oxygen, put overboard
@@ -86,7 +86,7 @@ namespace AdAspera.Torch
     /// what comes out: thrust, fuel from each tank, heat against the cooling, and the firing order over eight beats.
     /// One function for hand flight, plotting, time skips and the simulator, so they cannot disagree.
     /// </summary>
-    internal static class TorchPlant
+    public static class TorchPlant
     {
         public static PlantOutput Evaluate(PlantFit fit, TorchRate rate, PlantConfig cfg)
         {

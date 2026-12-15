@@ -76,6 +76,7 @@ namespace AdAspera.Torch
         /// <summary>Heat to shed at output x, as a share of what the pumps and vented oxygen can carry. Above 1 the core warms.</summary>
         public static double HeatLoad(TorchHardware h, double x, TorchConfig cfg)
         {
+            if (h.UsePlant) { double load = h.AtRate.CryoLoad; return double.IsInfinity(load) ? (x > 0.0 ? 3.0 : 0.0) : load * Math.Max(0.0, x); }
             double y = TorchModel.Feed(x, cfg);
             double carry = Math.Min(cfg.CoolPerPump * h.Pumps, cfg.CoolPerFeed * h.Feeders * y);
             double heat = TorchModel.Heat(h, x, cfg);

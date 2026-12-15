@@ -148,6 +148,26 @@ internal static class TorchTests
         PlantFit thin = PlantFit.Stock(2, 2, 2);
         True("safety on passes over a rate the cooling cannot hold", TorchPlant.Allowed(thin, TorchRate.Full, 200000.0, 3.0, true, c) == TorchRate.Half && !TorchPlant.Holds(thin, TorchRate.Full, c));
         True("safety off: off is off, heat and all", TorchPlant.Allowed(thin, TorchRate.Full, 200000.0, 3.0, false, c) == TorchRate.Full);
+
+        Console.WriteLine("Plant: whole trips through the course planner (reference ship: 39.79 t dry, 85 t fuelled; safety off)");
+        TorchLimits off; off.TorchSafety = false; off.Overdrive = true; off.OutputCap = 1.0;
+        TorchState js = Ship(39790.0, 10432.0, 34773.0);
+        TorchHardware sprint = Hw(2, 2, 4).OnPlant(PlantFit.Stock(2, 2, 4), TorchRate.Full, c);
+        TorchHardware haul = Hw(3, 1, 3).OnPlant(PlantFit.Stock(1, 3, 3), TorchRate.Full, c);
+        StraightCourse a3 = TorchCourse.RestToRest(js, sprint, off, 3.0, 0.3 * AU, 1e12, Cfg);
+        StraightCourse b3 = TorchCourse.RestToRest(js, haul, off, 3.0, 0.3 * AU, 1e12, Cfg);
+        StraightCourse a5 = TorchCourse.RestToRest(js, sprint, off, 5.0, 0.3 * AU, 1e12, Cfg);
+        True("the planner finds all three courses", a3.Ok && b3.Ok && a5.Ok);
+        Near("0.3 AU, 3 g crew, 2+2 with four pumps: hours", (a3.AccelTime + a3.CoastTime + a3.BrakeTime) / 3600.0, 27.2, 0.01);
+        Near("0.3 AU, 3 g crew, 1+3 with three pumps: hours", (b3.AccelTime + b3.CoastTime + b3.BrakeTime) / 3600.0, 27.4, 0.01);
+        Near("0.3 AU, 5 g crew, 2+2 with four pumps: hours", (a5.AccelTime + a5.CoastTime + a5.BrakeTime) / 3600.0, 22.2, 0.01);
+        double unused = 0.0;
+        TorchResult leg = TorchCourse.BurnThrough(js, sprint, off, TorchCourse.BurnTo(1.0, 0.0, 3.0, 1e9), Cfg, ref unused);
+        True("a 3 g crew on the sprinter is never over 3 g by more than the last step leaves", leg.GEnd <= 3.0 + 1e-6 || leg.XEnd < 0.3);
+        TorchLimits on = off; on.TorchSafety = true;
+        TorchResult safe = TorchModel.Step(js, sprint, on, TorchCourse.BurnTo(1.0, 0.0, 3.0, 0.0), Cfg);
+        Near("safety on: the sprinter starts at HALF, 85 t", safe.GStart, 0.871e6 / 84995.0 / 9.80665, 0.002);
+        True("and is held under 2 g", safe.GEnd <= 2.0 + 1e-9);
     }
 
     private static void Main()
