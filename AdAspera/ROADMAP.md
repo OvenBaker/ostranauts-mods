@@ -92,7 +92,7 @@ Gareth's rulings, from his design conversation exported as AdAspera-Conversation
 - No bursts: torch burns are long distance, so a setting either holds for the whole burn or is not available.
 - It stays in Ad Aspera behind one switch, which turns on fuel weight and the new torch together. It has no tie to the stock game's balance, and that is accepted.
   - New saves have it on.
-  - An existing save is offered it when loaded. Yes or no is remembered with that save.
+  - An existing save is offered it when loaded (kept, though the beta's own opt-in never asks). Yes or no is remembered with that save. Gareth will help write the offer's text, and it comes with a preview of the reactor engineering panel.
   - A setting in the mod's config turns the whole thing off; then no save is offered it.
   - A save that said no opts in later by a command in the game's console.
   - Done the way the game's beta (1.1.0.7) does its own gas-mass opt-in: the choice is kept in the save's list of applied patches (CrewSim.aPatchesApplied, e.g. "DoNotAddGasMass=true"), and a console command with true or false flips it and takes effect at once. Ours follows the same shape and lives in the same list.
