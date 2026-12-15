@@ -174,3 +174,10 @@ don't think G amount should matter."). No hold is added to the start of a course
 least until we can add a button for the burn alarm."): a course that opens with a burn sounds the alarm at engage,
 with no lead; later burns on the course get the full five minutes. A burn-alarm button is the intended later answer.
 Defaults offered and not contradicted: crew without a chair lie on the floor; the player's character gets the alarm only.
+
+Found in play, same day (0.18.1 to 0.18.9): the stock reactor shuts down if its own pellet draw (from FLOW, over the
+whole stretch) exceeds the tanks, which a six-hour skip step with FLOW open always does: the draw is now cut to next
+to nothing before it runs. A skip is one uninterruptible jump of the whole star system; a course dropped inside it
+coasts on to the end. Sudden changes of more than 1 g knock down anyone not seated: left as it is, on the ruling
+"This is what the alarm is for which we don't have yet." A cut in thrust from outside the reactor while the lever
+still calls for a rate is held for up to two seconds of game time, so re-engaging a course mid-burn no longer jolts.

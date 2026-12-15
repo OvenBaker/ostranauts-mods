@@ -612,7 +612,17 @@ namespace AdAspera.Torch
         private static void SetThrustPre(Ship __instance, ref double fAmount)
         {
             Rec rec = For(__instance);
-            if (rec == null || !rec.InFusion) return;
+            if (rec == null) return;
+            if (FixedRates && !rec.InFusion && !zeroing && !(fAmount > 0.0) && rec.Thrust > 0.0 && LeverCalls(__instance))
+            {
+                // Something outside the reactor has cut the thrust while the lever still calls for a rate (dropping or changing a
+                // course does it). The plant would have it back at the reactor's next turn, a moment later: several g off and on
+                // again for nothing. So it is held, and only let go if the reactor does not in fact come back to it.
+                held = new WeakReference(__instance); heldAt = StarSystem.fEpoch;
+                fAmount = rec.Thrust;
+                return;
+            }
+            if (!rec.InFusion) return;
             if (FixedRates)
             {
                 // The lever decides, not the game's sum: the plant gives exactly what its rate gives, or nothing.
@@ -624,6 +634,30 @@ namespace AdAspera.Torch
             if (fAmount > most) fAmount = most;
             if (fAmount < 0.0 || double.IsNaN(fAmount)) fAmount = 0.0;
             rec.Thrust = fAmount;
+        }
+
+        private static WeakReference held;
+        private static double heldAt;
+        private static bool zeroing;
+
+        private static bool LeverCalls(Ship ship)
+        {
+            double lever;
+            return double.TryParse(ship.GetReactorGPMValue("slidCycle"), NumberStyles.Float, Inv, out lever) && RateFor(lever) != TorchRate.Standby;
+        }
+
+        /// <summary>Every frame: a cut in thrust that was held, and that the reactor has not answered within two seconds of the game's time, is let through.</summary>
+        internal static void Sweep()
+        {
+            if (held == null) return;
+            Ship ship = held.Target as Ship;
+            if (ship == null) { held = null; return; }
+            if (StarSystem.fEpoch - heldAt < 2.0) return;
+            held = null;
+            Rec rec = For(ship);
+            zeroing = true;
+            try { if (rec != null) rec.Thrust = 0.0; ship.SetThrust(0.0); }
+            finally { zeroing = false; }
         }
 
         private static void RemainingPost(Ship __instance, ref double __result)
@@ -726,6 +760,7 @@ namespace AdAspera.Torch
                 Rec rec = ship == null ? null : For(ship);
                 if (rec == null || !rec.InFusion) return;
                 rec.InFusion = false;
+                if (held != null && ReferenceEquals(held.Target, ship)) held = null;       // the reactor has had its turn: the thrust is whatever it set
                 int split = rec.Split;
                 NavData route = ship.objSS != null && ship.objSS.HasNavData() ? ship.objSS.NavData : null;
                 double rate;
@@ -757,7 +792,11 @@ namespace AdAspera.Torch
                 {
                     double shortHe = Draw(ship, true, he);
                     double shortD = Draw(ship, false, he * Cfg.D2OPerHe3);
-                    if ((shortHe > 0.0 || shortD > 0.0) && route == null && rec.Thrust > 0.0) ship.SetThrust(0.0);
+                    if ((shortHe > 0.0 || shortD > 0.0) && route == null && rec.Thrust > 0.0)
+                    {
+                        if (FixedRates) ship.SetReactorGPMValue("slidCycle", "0");       // a tank has run dry: the plant drops to STANDBY and stays there
+                        ship.SetThrust(0.0);
+                    }
                 }
                 Publish(ship, rec, afterGame);
                 // Fittings not read yet: keep the figure the ship had (the one saved with it), not the game's.

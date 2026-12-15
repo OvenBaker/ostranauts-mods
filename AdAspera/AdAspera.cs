@@ -50,7 +50,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.18.8";
+        public const string Version = "0.18.9";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -2460,6 +2460,7 @@ namespace AdAspera
         {
             Watchdog.Beat();
             try { Equipment.Roll(); } catch (Exception) { }
+            try { Torch.TorchDrive.Sweep(); } catch (Exception e) { Report.Once("Torch thrust hold failed", e); }
             try { HeatViewPatch.Refresh(); } catch (Exception e) { Report.Once("Refreshing the heat view failed", e); }
             try { Recorder.Tick(); }
             catch (Exception e) { Plugin.Log.LogError("Log sample failed, logging switched off: " + e); Plugin.LogEnabled.Value = false; }
