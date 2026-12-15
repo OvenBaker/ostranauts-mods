@@ -86,6 +86,7 @@ namespace AdAspera.Torch
                 swell = 0.05f * swingFrom * Mathf.Exp(-5f * t) * Mathf.Sin(Mathf.PI * Mathf.Min(1f, t * 5f));
             }
             else { bow = bias; swell = 0f; }
+            try { glow = Plugin.TubeGlow.Value; } catch (Exception) { glow = 1f; }
             beam = 0.90f + 0.10f * Mathf.PerlinNoise(now * 11f, 0.37f) - (firing ? 0.03f * Mathf.PerlinNoise(now * 40f, 7.1f) : 0f);
             SetVerticesDirty();
         }
@@ -114,7 +115,7 @@ namespace AdAspera.Torch
             float left = r.xMin, right = r.xMax, top = r.yMax, bottom = r.yMin;
 
             // ---- the glass itself: lit phosphor spills a little light into it, most where the picture is
-            Wash(vh, new Vector2(left + 0.46f * w, mid.y), w * 0.42f, h * 0.48f, new Color32(255, 140, 30, (byte)(firing ? 16 : 9)));
+            Wash(vh, new Vector2(left + 0.46f * w, mid.y), w * 0.42f, h * 0.48f, new Color32(255, 140, 30, (byte)Mathf.Clamp((firing ? 22f : 13f) * glow, 0f, 80f)));
 
             // ---- a faint square grid, the dashed axis, a fine inset border
             float cell = h / 10f;
@@ -350,16 +351,18 @@ namespace AdAspera.Torch
             return new Color32((byte)(c.r * beam), (byte)(c.g * beam), (byte)(c.b * beam), c.a);
         }
 
-        /// <summary>How strongly a trace blooms into the glass round it: bright traces some, dim ones barely, the grid not at all.</summary>
-        private static float Bloom(Color32 c)
+        /// <summary>How strongly a trace blooms into the glass round it: bright traces plainly, dim ones a little, the grid not at all.</summary>
+        private float Bloom(Color32 c)
         {
             if (c.r < 120) return 0f;
             float level = c.r / 255f;
-            return (c.g > 215 ? 0.30f : 0.15f) * level * level * level * (c.a / 255f);
+            return (c.g > 215 ? 0.62f : 0.40f) * level * level * (c.a / 255f) * glow;
         }
 
+        private float glow = 1f;       // the player's setting, read each frame
+
         // The bloom is the phosphor's own colour, never the pale of a hot core: pale light spread thin over dark glass reads as fog.
-        private static readonly Color32 Glow = new Color32(255, 150, 28, 255);
+        private static readonly Color32 Glow = new Color32(255, 160, 36, 255);
 
         /// <summary>A soft band along a stroke: full at the middle, nothing at its edges.</summary>
         private void Halo(VertexHelper vh, Vector2 from, Vector2 to, float half, Color32 color, float strength)
@@ -392,7 +395,7 @@ namespace AdAspera.Torch
             if (len < 0.01f) return;
             bool bent = bow != 0f || swell != 0f;
             int pieces = bent ? Mathf.Clamp(Mathf.CeilToInt(len / (halfH * 0.16f)), 1, 40) : 1;
-            float bloom = Bloom(color), reach = width * 1.4f + halfH * 0.012f;
+            float bloom = Bloom(color), near = width * 1.0f + halfH * 0.011f, far = width * 2.5f + halfH * 0.05f;
             Vector2 from = bent ? Bend(a) : a;
             for (int i = 1; i <= pieces; i++)
             {
@@ -402,7 +405,12 @@ namespace AdAspera.Torch
                 float l = dd.magnitude;
                 if (l > 0.001f)
                 {
-                    if (bloom > 0f) Halo(vh, from, to, reach, Glow, bloom);
+                    if (bloom > 0f)
+                    {
+                        // Two layers, as light spreads in glass: a wide faint skirt, and a close strong one that stays tight to the stroke.
+                        Halo(vh, from, to, far, Glow, bloom * 0.30f);
+                        Halo(vh, from, to, near, Glow, bloom);
+                    }
                     Vector2 side = new Vector2(-dd.y, dd.x) * (width * 0.5f / l);
                     Quad(vh, from - side, from + side, to + side, to - side, color);
                     // The stroke's own edge, feathered: a beam has no hard side.
@@ -427,8 +435,12 @@ namespace AdAspera.Torch
         {
             centre = Bend(centre);
             float bloom = Bloom(color);
-            float spread = radius * 2.0f + halfH * 0.012f;
-            if (bloom > 0f) Fan(vh, centre, spread, spread, Lit(Glow), Mathf.Min(1f, bloom * 1.6f), 14);
+            float spread = radius * 2.0f + halfH * 0.02f;
+            if (bloom > 0f)
+            {
+                Fan(vh, centre, spread * 2.4f, spread * 2.4f, Lit(Glow), Mathf.Min(1f, bloom * 0.35f), 16);
+                Fan(vh, centre, spread, spread, Lit(Glow), Mathf.Min(1f, bloom * 1.1f), 14);
+            }
             Fan(vh, centre, radius, radius, Lit(color), color.a / 255f, steps, false);
         }
 
