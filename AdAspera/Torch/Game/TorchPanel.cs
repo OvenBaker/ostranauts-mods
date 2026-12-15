@@ -614,6 +614,16 @@ namespace AdAspera.Torch
             // ---- the tube, and the degauss button let into its bezel
             kit.Panel("plTube", 236f, 222f, 739f, 310f);
             RectTransform screen = kit.Block(kit.At, "screen", new Color(0.035f, 0.027f, 0.018f, 1f), 0.02f, 0.045f, 0.98f, 0.955f);
+            // The glow goes under the picture: blurred copies of it, wide then close. The tube fills them in; until it does they are off.
+            foreach (string layer in new[] { "glowWide0", "glowWide1", "glowTight0", "glowTight1" })
+            {
+                GameObject glowGo = new GameObject(layer, typeof(RectTransform), typeof(CanvasRenderer), typeof(RawImage));
+                glowGo.transform.SetParent(screen, false);
+                RectTransform grt = (RectTransform)glowGo.transform;
+                grt.anchorMin = Vector2.zero; grt.anchorMax = Vector2.one; grt.offsetMin = Vector2.zero; grt.offsetMax = Vector2.zero;
+                RawImage shown = glowGo.GetComponent<RawImage>();
+                shown.raycastTarget = false; shown.enabled = false;
+            }
             GameObject tubeGo = new GameObject("tube", typeof(RectTransform), typeof(CanvasRenderer), typeof(TubeGraphic));
             tubeGo.transform.SetParent(screen, false);
             RectTransform trt = (RectTransform)tubeGo.transform;
@@ -621,8 +631,8 @@ namespace AdAspera.Torch
             tubeGo.GetComponent<TubeGraphic>().raycastTarget = false;
             Transform plate = kit.At;
             kit.At = screen; kit.Pw = 1f; kit.Ph = 1f;          // laid over the glass in shares of it, to sit in the drawn box
-            foreach (TMP_Text mark in new[] { kit.Words("lblSimMark", "", 0.035f, 0.80f, 0.08f, 0.115f, false),
-                                              kit.Words("lblStrobe", "", 0.80f, 0.80f, 0.16f, 0.115f, false, TextAlignmentOptions.Right) })
+            foreach (TMP_Text mark in new[] { kit.Words("lblSimMark", "", 0.885f, 0.80f, 0.08f, 0.115f, false),
+                                              kit.Words("lblStrobe", "", 0.70f, 0.80f, 0.17f, 0.115f, false, TextAlignmentOptions.Right) })
                 if (mark != null) mark.color = Phosphor;
             kit.At = plate; kit.Pw = 739f; kit.Ph = 310f;
             RectTransform tab = kit.Mark("tab", new Color(0.16f, 0.16f, 0.16f, 1f), 583f, 6f, 150f, 50f);
