@@ -252,7 +252,7 @@ namespace AdAspera.Torch
                 if (lasers <= 0 || feeders <= 0) return;      // not counted yet this tick, or shut down: keep the last reading
                 Cfg.RatedThrustPerFeeder = Math.Max(1.0, Plugin.TorchThrust.Value * 1000000.0);
                 rec.MaxOutput = Setting(reactor, MaxOutputKey, Cfg.MechanicalX, 0.1, Cfg.MechanicalX);
-                rec.HeatLimit = Setting(reactor, HeatLimitKey, 1.0, 0.5, 2.0);
+                rec.HeatLimit = Setting(reactor, HeatLimitKey, 1.0, 0.5, 1.0);
                 rec.Assist = Setting(reactor, AssistKey, 1.0, 0.0, 1.0) >= 0.5;
                 TorchHardware hw = TorchHardware.From(lasers, 99, feeders, 99, _pumps(fic), rec.Assist, Cfg);
                 double theory = reactor.GetCondAmount("StatICPellMaxTheory"), real = reactor.GetCondAmount("StatICPellMax");
@@ -265,8 +265,9 @@ namespace AdAspera.Torch
                 rec.MassRate = TorchModel.MassRate(hw, Cfg) * health;
                 rec.Hw = hw;
                 double top = Math.Min(rec.SafetyOff ? Cfg.MechanicalX : Cfg.RatedX, rec.MaxOutput);
-                // With no pump running at all there is nothing to set a limit against: by hand the drive still answers, and the core pays for it.
-                rec.CapHand = hw.Pumps > 0.0 ? TorchLedger.OutputForHeat(hw, top, rec.HeatLimit, Cfg) : top;
+                // Flying by hand nothing holds the drive back for heat: push past what the cooling carries and the core pays for it.
+                // The heat limit is for plotted burns, which never ask for more than it or than the cooling sustains.
+                rec.CapHand = top;
                 rec.CapPlot = TorchLedger.OutputForHeat(hw, top, Math.Min(rec.HeatLimit, 1.0), Cfg);
             }
             catch (Exception e) { Report.Once("Torch fitting read failed", e); }

@@ -27,7 +27,7 @@ namespace AdAspera.Torch
         private const string Title = "Reactor Engineering";
         private const float W = 1211f, H = 616f;                    // the reactor panel's own size, in its units
 
-        private const double MaxLow = 0.1, HeatLow = 0.6, HeatHigh = 1.6;
+        private const double MaxLow = 0.1, HeatLow = 0.6, HeatHigh = 1.0;
 
         private static GameObject holder, template;
 
@@ -267,7 +267,7 @@ namespace AdAspera.Torch
                 hw = TorchHardware.From(rec.Hw.Lasers, 99, rec.Hw.Feeders, 99, rec.Hw.Pumps, trialAssist, cfg);
                 heatLimit = trialHeat;
                 top = Math.Min(safetyOff ? cfg.MechanicalX : cfg.RatedX, trialMax);
-                cap = hw.Pumps > 0.0 ? TorchLedger.OutputForHeat(hw, top, heatLimit, cfg) : top;
+                cap = top;             // by hand nothing holds the drive back for heat
                 request = trialThrottle;
                 x = Math.Min(request, cap);
                 firing = x > 0.0;
@@ -304,7 +304,10 @@ namespace AdAspera.Torch
 
             // What is holding the drive back. A lamp lights only when that limit is the one in the way.
             bool held = sim ? request > cap + 1e-6 : (cap > 0.0 && x >= cap - 0.004 && x > 0.0);
-            bool byHeat = held && cap < top - 1e-6;
+            // Only a plotted burn is held for heat: it never asks for more than the heat limit or than the cooling sustains.
+            double plotCap = sim ? TorchLedger.OutputForHeat(hw, top, Math.Min(heatLimit, 1.0), cfg) : TorchDrive.OutputCapPlot(rec);
+            bool byHeat = !sim && TorchDrive.OnCourse(ship) && plotCap < top - 1e-6 && x >= plotCap - 0.004 && x > 0.0;
+            if (byHeat) held = false;
             bool bySafety = held && !byHeat && !safetyOff && cfg.RatedX <= (sim ? trialMax : rec.MaxOutput) + 1e-9;
             bool byFeed = held && !byHeat && !bySafety;
             Lamp(lampSafety, bySafety); Lamp(lampCooling, byHeat); Lamp(lampFeed, byFeed);
@@ -314,7 +317,7 @@ namespace AdAspera.Torch
             Bar(coil, xray, cooling, heatLimit);
             Text(lblTrend, hw.Pumps <= 0.0 ? "NO COOLING" : (load > 1.0 + 1e-9 ? "HEATING  +" + ((load - 1.0) * 100.0).ToString("0") + "%" : (x > 0.0 ? "STABLE  " + (load * 100.0).ToString("0") + "%" : "AT REST")));
             Text(lblMax, ((sim ? trialMax : rec.MaxOutput) * 100.0).ToString("0") + "%");
-            Text(lblHeat, ((sim ? trialHeat : rec.HeatLimit) * 100.0).ToString("0") + "%");
+            Text(lblHeat, ((sim ? trialHeat : rec.HeatLimit) * 100.0).ToString("0") + "%  =  " + (plotCap * 100.0).ToString("0"));
             Text(lblSim, sim ? (trialThrottle * 100.0).ToString("0") + "%" : "--");
             Text(lblNote, Time.unscaledTime < noteUntil ? note : (sim ? "TRIAL: NOTHING HERE REACHES THE PLANT" : ""));
             Text(lblSimMark, sim ? "SIM" : "");
@@ -574,7 +577,7 @@ namespace AdAspera.Torch
             kit.Panel("plCtrl", 608f, 4f, 603f, 214f);
             kit.Words("ttl", "LIMITS", 40f, 186f, 300f, 20f);
             kit.Fader("sldMax", "MAX OUTPUT", 60f, 22f);
-            kit.Fader("sldHeat", "HEAT LIMIT", 180f, 22f);
+            kit.Fader("sldHeat", "PLOT HEAT LIMIT", 180f, 22f);
             kit.Words("capLaser", "LASER POWER", 262f, 158f, 110f, 18f, true);
             kit.Button("btnAssist", "ASSIST", 284f, 76f);
             kit.Words("capPrimary", "OUT = PRIMARY", 262f, 52f, 110f, 18f, true);
