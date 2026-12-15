@@ -80,6 +80,20 @@ A second screen on the reactor panel, reached by the tab on its right. First pro
 - With it: the stock panel's fuel-rate displays corrected, and the fusion manual text for the wider laser and feeder options.
 
 
+### 11e. Torch redesign: fixed firing rates (agreed in outline 2026-12-15, not built)
+
+Gareth's rulings, from his design conversation exported as AdAspera-Conversation.md and the discussion after it:
+
+- The continuous thrust lever was the fault: it made every reactor the same machine below its ceiling. The plant runs at fixed rates only: STANDBY, QUARTER, HALF, FULL. The fractions are pellet frequency. Higher rates burn cleaner.
+- No gentle torch. "You push start, you get pushed into your chair." Fine corrections come from burn time and from cold gas.
+- STANDBY is one standard cold shot every nine minutes: 4.8 kg He3 and 16 kg heavy water a day, whatever is fitted.
+- Feeders and lasers can be isolated from engineering in STANDBY, at once. Locked while burning; the pilot may change rate during a burn. No shutdown or restart to re-tune.
+- One lever replaces FLOW and CYCLE on the reactor and nav panels.
+- No bursts: torch burns are long distance, so a setting either holds for the whole burn or is not available.
+- It stays in Ad Aspera behind one switch, offered when a save is loaded. The switch turns on fuel weight and the new torch together. It has no tie to the stock game's balance, and that is accepted.
+
+Open: what the safety switch means now; what the autopilot does when acceleration rises past the crew's limit as fuel burns off; whether fitted parts can be switched off in the game; the other agent's layout limits, unverified; making an installation other than 2+3 worth fitting (proposal: FULL needs more than two pumps, so sockets spent on lasers cost cooling). The model's figures are in the R16 simulator, which has not been handed over yet.
+
 ## Third tier: making it visible in the game's own style
 
 ### 12. A thermal panel instead of the F8 window
