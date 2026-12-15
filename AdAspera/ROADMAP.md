@@ -95,6 +95,8 @@ Gareth's rulings, from his design conversation exported as AdAspera-Conversation
   - An existing save is offered it when loaded. Yes or no is remembered with that save.
   - A setting in the mod's config turns the whole thing off; then no save is offered it.
   - A save that said no opts in later by a command in the game's console.
+  - Done the way the game's beta (1.1.0.7) does its own gas-mass opt-in: the choice is kept in the save's list of applied patches (CrewSim.aPatchesApplied, e.g. "DoNotAddGasMass=true"), and a console command with true or false flips it and takes effect at once. Ours follows the same shape and lives in the same list.
+  - The beta now adds gas and fluid mass to a ship itself (Ship mass, unless DoNotAddGasMass). Our own fuel weight must not be added on top of it: to be worked out before the mod is run on the beta.
 
 Open: what the safety switch means now; what the autopilot does when acceleration rises past the crew's limit as fuel burns off; whether fitted parts can be switched off in the game; the other agent's layout limits, unverified; making an installation other than 2+3 worth fitting (proposal: FULL needs more than two pumps, so sockets spent on lasers cost cooling). The model's figures are in the R16 simulator, which has not been handed over yet.
 
