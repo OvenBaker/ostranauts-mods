@@ -16,7 +16,9 @@ namespace AdAspera.Torch
         public const int Across = 352;                  // the close map, across: a quarter of the tube's width on a 1440p screen
         public const int Coarser = 4;                   // the wide map is this many times coarser again
         public const float StrokeWidth = 1.3f, StrokeExtra = 0.25f;     // glow strokes against sharp ones: times as wide, plus this much (panel units)
-        public const float TightGain = 2.6f, WideGain = 1.6f;           // how strongly each map shows
+        // Set against the nav console's display, measured from a screenshot (2026-12-15): beside a full-bright line its halo
+        // stands at about 30% of the line, 20% a dozen pixels out, 12% at twenty-five. One lighting model for both tubes.
+        public const float TightGain = 1.1f, WideGain = 2.8f;           // how strongly each map shows
 
         public int W, H, Ww, Wh;
         public byte[] Tight, Wide;                      // row 0 is the bottom of the picture
@@ -72,9 +74,9 @@ namespace AdAspera.Torch
         /// <summary>Blurs what was laid down into the two maps. strength scales both (the player's setting).</summary>
         public void Finish(float strength)
         {
-            // Close: three passes of a three-wide average, each way, is near enough a bell curve about a pixel and a half across.
+            // Close: six passes of a three-wide average, each way, is near enough a bell curve two pixels of the map across (eight on screen).
             Array.Copy(lit, close, lit.Length);
-            for (int pass = 0; pass < 3; pass++) Soften(close, spare, W, H);
+            for (int pass = 0; pass < 6; pass++) Soften(close, spare, W, H);
             // Wide: the same at a quarter the size.
             for (int j = 0; j < Wh; j++)
                 for (int i = 0; i < Ww; i++)
