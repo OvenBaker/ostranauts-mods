@@ -151,3 +151,20 @@ Not in it: the offer on load and the console command (the config flag is the onl
 THERMAL views and REF / ACTUAL; a NO FIT lamp (the fit list is unverified); part ratings from modded data are read
 but untested. The panel layouts come from the prefab geometry in `resources.assets` (UnityPy dump), not from a
 screenshot. `Torch/Trace` is still on by default.
+
+### 11g. Crew under g: belongs to Able Spacer (ruled 2026-12-15, not built)
+
+Ruling: "The able spacer enhancement is G aware behavior. Alarms from scheduled burn starts. Crew using chairs."
+Not a study penalty. What the stock game already does (read from its data and code, 1.1.0.4):
+
+- Load = mass x ship g against the ordinary encumbrance tiers (100 / 130 / 190). Overloaded cannot walk. Sitting does
+  not lift this (the game only silences the notice once).
+- StatGrav thresholds 4 g (G-LOC: about 30 s warning, then knocked out, repeating; fatigue up) and 9 g (blunt wounds).
+  Threshold shifts: Prone +75% (knock-downs and tackles only; no bed gives it), anti-grav stim +50% / +25%,
+  SittingSecure +25%, Sitting +12.5%, Fit / Strong / Tough +12.5% each, Feeble / Fragile / Unfit -12.5% each,
+  compression pants +3%. How they combine is not confirmed (assumed additive).
+- A jump in g can knock down anyone not Sitting, SittingSecure, Prone or Unconscious.
+- Study needs only consciousness.
+
+A torch course is a list of timed accelerations, so every burn start on a plotted course is known in advance.
+Hand flight has no schedule: the lever is the only warning there is.
