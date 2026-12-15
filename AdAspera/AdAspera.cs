@@ -50,7 +50,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.18.12";
+        public const string Version = "0.18.13";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -61,7 +61,7 @@ namespace AdAspera
         internal static ConfigEntry<bool> SunEnabled, SunLight;
         internal static ConfigEntry<float> SolarRatio;
         internal static ConfigEntry<bool> CrewEnabled, CrewOthers, SuitHeat, GravityAtrophy;
-        internal static ConfigEntry<bool> FuelPrices, WreckHelium, TraceTorch, NewTorch, TorchPanelOn, TorchLiner, TorchRates;
+        internal static ConfigEntry<bool> FuelPrices, WreckHelium, TraceTorch, NewTorch, TorchPanelOn, TorchLiner, TorchRates, TorchNoWake;
         internal static ConfigEntry<float> PriceHe3, PriceHeavyWater, PriceWater, SealedOdds, VentedMost, SealedLeast, TorchIdle, FuelBuyback, TorchThrust, TorchTopG, TubeGlow;
         internal static ConfigEntry<float> AtrophyFreeG;
         internal static ConfigEntry<float> SuitAbsorb, BodyArea, SuitCooling, CoolingPower, BodyHeating;
@@ -154,6 +154,8 @@ namespace AdAspera
                 "The reactor panel has a second screen, reached by the tab on its right, showing what the drive is doing. Needs NewDrive.");
             NewTorch = Flag("Torch", "NewDrive", true,
                 "Your own ships fly on the reworked fusion drive: fuel has weight, thrust comes from the lasers and feeders fitted, and a burn costs what the rocket equation says, by hand or on a plotted course. Other ships are not affected. Off = the game's own drive. Change it docked with no course plotted; takes effect at the next start.");
+            TorchNoWake = Flag("Torch", "NoWakeLock", true,
+                "The game's no-wake rule: within about 300 km of any station the torch is switched off and cannot be switched on. Off = the NO WAKE ZONE lamp still lights, but the torch stays yours to fire. The stock rule has no override, and where two stations' zones overlap over a planet a ship without rotors can be left with nothing that will hold it up.");
             TorchRates = Flag("Torch", "FixedRates", true,
                 "The new drive runs at four fixed rates (STANDBY, QUARTER, HALF, FULL) and reads its performance from the parts fitted: design R19. Off = the continuous drive of earlier builds. Change it docked with no course plotted; takes effect at the next start.");
             TorchThrust = Num("Torch", "ThrustPerFeederMN", 1.4f, 0.2f, 4f,

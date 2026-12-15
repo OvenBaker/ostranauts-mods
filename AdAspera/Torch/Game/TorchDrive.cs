@@ -235,6 +235,8 @@ namespace AdAspera.Torch
                 if (limiter != null) h.Patch(limiter, Pre("LimiterSafetyPre"));
                 h.Patch(remaining, null, Post("RemainingPost"));
                 h.Patch(fusion, Pre("FusionPre"), Post("FusionPost"));
+                MethodInfo nwz = AccessTools.Method(typeof(FusionIC), "CheckNWZ");
+                if (nwz != null) h.Patch(nwz, Pre("NoWakePre"), Post("NoWakePost"));
                 MethodInfo run = AccessTools.Method(typeof(FusionIC), "Run");
                 if (run != null) h.Patch(run, Pre("RunPre"), Post("RunPost"));
                 h.Patch(setReactants, Pre("SetReactantsPre"));
@@ -680,6 +682,35 @@ namespace AdAspera.Torch
             if (rec == null) return;
             try { __result = TorchLedger.DeltaVAvailable(DriveMass(__instance), rec.He, rec.D2O, rec.Ve, Cfg) / MetresPerAU; }
             catch (Exception) { }
+        }
+
+        /// <summary>The no-wake check is about to run: note where the torch's enable switch and lever stand.</summary>
+        private static void NoWakePre(FusionIC __instance, out string[] __state)
+        {
+            __state = null;
+            try
+            {
+                if (Plugin.TorchNoWake.Value) return;
+                CondOwner co = __instance.COSelf;
+                if (co == null || For(co.ship) == null) return;
+                __state = new[] { co.GetGPMInfo("Panel A", "knobRatio"), co.GetGPMInfo("Panel A", "slidCycle") };
+            }
+            catch (Exception) { __state = null; }
+        }
+
+        /// <summary>With the lock switched off in the settings, the check keeps its lamp and gives back the switch and lever it took.</summary>
+        private static void NoWakePost(FusionIC __instance, string[] __state)
+        {
+            try
+            {
+                if (__state == null) return;
+                CondOwner co = __instance.COSelf;
+                Dictionary<string, string> map;
+                if (co == null || co.mapGUIPropMaps == null || !co.mapGUIPropMaps.TryGetValue("Panel A", out map) || map == null) return;
+                if (__state[0] != null) map["knobRatio"] = __state[0];
+                if (__state[1] != null) map["slidCycle"] = __state[1];
+            }
+            catch (Exception e) { Report.Once("No-wake lock could not be lifted", e); }
         }
 
         /// <summary>Before the reactor's own routine: note the core temperature it starts from, so the plant's heat can be worked from that and not from the game's FLOW-against-CYCLE balance.</summary>
