@@ -181,3 +181,9 @@ to nothing before it runs. A skip is one uninterruptible jump of the whole star 
 coasts on to the end. Sudden changes of more than 1 g knock down anyone not seated: left as it is, on the ruling
 "This is what the alarm is for which we don't have yet." A cut in thrust from outside the reactor while the lever
 still calls for a rate is held for up to two seconds of game time, so re-engaging a course mid-burn no longer jolts.
+
+Ruling, 2026-12-15 evening, replacing "no gentle torch" for the change itself: "Accel and decel need to ease between
+values. This falling over constantly thing is no good. A short ease is fine." By hand the thrust moves at most 0.8 g
+per turn of the reactor (a second or two from STANDBY to FULL), so the game's knock-down rule (more than 1 g between
+moments) never fires. On a course the reactor's turn writes the plan's own acceleration and nothing else: before
+0.18.12 it wrote the lever's thrust over a coasting plan every turn, which was the "pulsing at 4.5 g".

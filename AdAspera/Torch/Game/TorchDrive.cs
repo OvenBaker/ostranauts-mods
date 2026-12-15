@@ -613,20 +613,33 @@ namespace AdAspera.Torch
         {
             Rec rec = For(__instance);
             if (rec == null) return;
-            if (FixedRates && !rec.InFusion && !zeroing && !(fAmount > 0.0) && rec.Thrust > 0.0 && LeverCalls(__instance))
+            if (FixedRates && !rec.InFusion && !zeroing && !(fAmount > 0.0) && rec.Thrust > 0.0)
             {
-                // Something outside the reactor has cut the thrust while the lever still calls for a rate (dropping or changing a
-                // course does it). The plant would have it back at the reactor's next turn, a moment later: several g off and on
-                // again for nothing. So it is held, and only let go if the reactor does not in fact come back to it.
-                held = new WeakReference(__instance); heldAt = StarSystem.fEpoch;
+                // Something outside the reactor has cut the thrust: a course dropped or changed, a tank run dry. Thrust is never
+                // cut dead. It is held here, and the reactor's next turns ease it to wherever the lever now stands, which may be
+                // where it already is. If the reactor does not answer (it has shut down), Sweep eases it off instead.
+                if (held == null || !ReferenceEquals(held.Target, __instance)) { held = new WeakReference(__instance); heldAt = StarSystem.fEpoch; sweptAt = heldAt; }      // the game may ask again every frame: the clock runs from the first
                 fAmount = rec.Thrust;
                 return;
             }
             if (!rec.InFusion) return;
             if (FixedRates)
             {
-                // The lever decides, not the game's sum: the plant gives exactly what its rate gives, or nothing.
-                fAmount = fAmount > 0.0 && rec.Selected != TorchRate.Standby ? rec.RunThrust : 0.0;
+                if (OnCourse(__instance) && __instance.objSS != null)
+                {
+                    // On a course the plan sets the acceleration, moment by moment, and eases it from leg to leg itself. The
+                    // reactor's turn must not write anything else over it: the lever's own thrust, set here every turn against a
+                    // plan that was coasting, was several g on and off again a few times a second.
+                    fAmount = __instance.objSS.vAccIn.magnitude / AccelToGame * __instance.Mass;
+                    rec.Thrust = fAmount;
+                    return;
+                }
+                // By hand the lever decides, not the game's sum: the plant gives what its rate gives, or nothing. It gets there in
+                // steps of under a g each turn of the reactor, a second or two from STANDBY to FULL: the game throws anyone not
+                // seated when the ship's g changes by more than one between moments.
+                double target = fAmount > 0.0 && rec.Selected != TorchRate.Standby ? rec.RunThrust : 0.0;
+                double step = EaseGees * Cfg.G0 * Math.Max(1.0, __instance.Mass);
+                fAmount = target > rec.Thrust ? Math.Min(target, rec.Thrust + step) : Math.Max(target, rec.Thrust - step);
                 rec.Thrust = fAmount;
                 return;
             }
@@ -636,28 +649,29 @@ namespace AdAspera.Torch
             rec.Thrust = fAmount;
         }
 
+        private const double EaseGees = 0.8;         // the most the thrust changes in one turn of the reactor, as g on the ship
+
         private static WeakReference held;
-        private static double heldAt;
+        private static double heldAt, sweptAt;
         private static bool zeroing;
 
-        private static bool LeverCalls(Ship ship)
-        {
-            double lever;
-            return double.TryParse(ship.GetReactorGPMValue("slidCycle"), NumberStyles.Float, Inv, out lever) && RateFor(lever) != TorchRate.Standby;
-        }
-
-        /// <summary>Every frame: a cut in thrust that was held, and that the reactor has not answered within two seconds of the game's time, is let through.</summary>
+        /// <summary>Every frame: thrust that was held against a cut, and that the reactor has not answered within two seconds of the game's time, is eased off here.</summary>
         internal static void Sweep()
         {
             if (held == null) return;
             Ship ship = held.Target as Ship;
-            if (ship == null) { held = null; return; }
-            if (StarSystem.fEpoch - heldAt < 2.0) return;
-            held = null;
-            Rec rec = For(ship);
+            Rec rec = ship == null ? null : For(ship);
+            if (rec == null) { held = null; return; }
+            double now = StarSystem.fEpoch;
+            if (now - heldAt < 2.0) { sweptAt = now; return; }
+            double dt = Math.Max(0.0, Math.Min(now - sweptAt, 0.4));
+            sweptAt = now;
+            if (!(dt > 0.0)) return;                      // paused
+            double next = Math.Max(0.0, rec.Thrust - 2.0 * dt * Cfg.G0 * Math.Max(1.0, ship.Mass));
             zeroing = true;
-            try { if (rec != null) rec.Thrust = 0.0; ship.SetThrust(0.0); }
+            try { rec.Thrust = next; ship.SetThrust(next); }
             finally { zeroing = false; }
+            if (!(next > 0.0)) held = null;
         }
 
         private static void RemainingPost(Ship __instance, ref double __result)
