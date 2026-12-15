@@ -508,7 +508,7 @@ namespace AdAspera.Torch
                 {
                     int to = g.IndexOf(',', from); if (to < 0) to = g.Length;
                     for (int p = from + 2; p + 1 < to; p += 2)
-                        L(at + (g[p - 2] - '0') * u, y - (g[p - 1] - '0') * u, at + (g[p] - '0') * u, y - (g[p + 1] - '0') * u, 0.85f, color);
+                        L(at + (g[p - 2] - '0') * u, y - (g[p - 1] - '0') * u, at + (g[p] - '0') * u, y - (g[p + 1] - '0') * u, 0.85f, color, false);      // lettering goes without the round ends: a screenful of it would be more than one mesh can hold
                     from = to + 1;
                 }
             }

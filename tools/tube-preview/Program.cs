@@ -10,8 +10,9 @@ internal sealed class Dump : ITubeSink
     public readonly StringWriter Out = new StringWriter(CultureInfo.InvariantCulture);
     public readonly TubeBloom Bloom = new TubeBloom();
     public static float Level(Color32 c) { float l = c.r / 255f * (c.a / 255f); return l * l; }
-    public void Stroke(Vector2 a, Vector2 b, float width, Color32 c) { Bloom.Stroke(a.x, a.y, b.x, b.y, width, Level(c)); Out.WriteLine("S {0:0.##} {1:0.##} {2:0.##} {3:0.##} {4:0.###} {5} {6} {7} {8}", a.x, a.y, b.x, b.y, width, c.r, c.g, c.b, c.a); }
-    public void Dot(Vector2 at, float radius, Color32 c) { Bloom.Dot(at.x, at.y, radius, Level(c)); Out.WriteLine("D {0:0.##} {1:0.##} {2:0.###} {3} {4} {5} {6}", at.x, at.y, radius, c.r, c.g, c.b, c.a); }
+    public int Verts;
+    public void Stroke(Vector2 a, Vector2 b, float width, Color32 c) { Verts += c.a < 100 && (b - a).magnitude < 2f ? 4 : 8; Bloom.Stroke(a.x, a.y, b.x, b.y, width, Level(c)); Out.WriteLine("S {0:0.##} {1:0.##} {2:0.##} {3:0.##} {4:0.###} {5} {6} {7} {8}", a.x, a.y, b.x, b.y, width, c.r, c.g, c.b, c.a); }
+    public void Dot(Vector2 at, float radius, Color32 c) { Verts += radius < 1.5f ? 8 : 12; Bloom.Dot(at.x, at.y, radius, Level(c)); Out.WriteLine("D {0:0.##} {1:0.##} {2:0.###} {3} {4} {5} {6}", at.x, at.y, radius, c.r, c.g, c.b, c.a); }
 }
 
 internal static class Program
@@ -40,6 +41,7 @@ internal static class Program
         dump.Bloom.Begin(-w / 2, -h / 2, w, h);
         art.Draw(dump, new Rect(-w / 2, -h / 2, w, h));
         dump.Bloom.Finish(1f);
+        Console.WriteLine(name + ": " + dump.Verts + " mesh points (the game allows 65000)");
         Map(Path.Combine(dir, name + ".tight.pgm"), dump.Bloom.Tight, dump.Bloom.W, dump.Bloom.H);
         Map(Path.Combine(dir, name + ".wide.pgm"), dump.Bloom.Wide, dump.Bloom.Ww, dump.Bloom.Wh);
         File.WriteAllText(Path.Combine(dir, name + ".txt"), w.ToString(CultureInfo.InvariantCulture) + " " + h.ToString(CultureInfo.InvariantCulture) + "\n" + dump.Out);

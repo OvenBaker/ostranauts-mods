@@ -101,15 +101,18 @@ namespace AdAspera.Torch
             finally { quiet = was; }
         }
 
+        // The game's knob picture at rest points a little above the low-left diagonal the dials' first mark stands on: turned back by this much, it points at the mark.
+        private const float KnobZero = 28f;
+
         /// <summary>A dial that counts from 1 to most, in whole parts.</summary>
         private void Dial(DragKnob knob, int most, Action<int> set)
         {
             if (knob == null) return;
-            knob.Steps = most; knob.Sweep = 45f * (most - 1);
+            knob.Steps = most; knob.Sweep = 45f * (most - 1); knob.Zero = KnobZero;
             knob.Changed = v => Guard(() => { if (!quiet) set(1 + Mathf.RoundToInt(v * (most - 1))); });
         }
 
-        private static void Turn(DragKnob knob, int most, int n) { if (knob != null) { knob.Steps = most; knob.Sweep = 45f * (most - 1); knob.Set(most > 1 ? (n - 1) / (float)(most - 1) : 0f); } }
+        private static void Turn(DragKnob knob, int most, int n) { if (knob != null) { knob.Steps = most; knob.Sweep = 45f * (most - 1); knob.Zero = KnobZero; knob.Set(most > 1 ? (n - 1) / (float)(most - 1) : 0f); } }
 
         private static T Get<T>(Transform root, string path) where T : Component
         {
@@ -612,7 +615,8 @@ namespace AdAspera.Torch
             trt.anchorMin = Vector2.zero; trt.anchorMax = Vector2.one; trt.offsetMin = Vector2.zero; trt.offsetMax = Vector2.zero;
             tubeGo.GetComponent<TubeGraphic>().raycastTarget = false;
             // The row under the glass: which view, what to compare with, and the degauss button. The tube writes its own lettering.
-            string[] caps = { Z("循环", "CYCLE"), Z("顺序", "ORDER"), Z("性能", "PERF"), Z("热负荷|热量", "THERMAL"), Z("基准|标准", "REF"), Z("实装|实际", "ACTUAL"), Z("消磁", "DEGAUSS") };
+            // One line each, Chinese then English: the keys are wide and low, and two lines ran off the bottom of them.
+            string[] caps = { Han("循环") + " CYCLE", Han("顺序") + " ORDER", Han("性能") + " PERF", Han("热负荷|热量") + " THERMAL", Han("基准|标准") + " REF", Han("实装|实际") + " ACTUAL", Han("消磁") + " DEGAUSS" };
             string[] names = { "btnCycle", "btnOrder", "btnPerf", "btnThermal", "btnRef", "btnActual", "btnDegauss" };
             float bx = 16f;
             for (int i = 0; i < names.Length; i++)
@@ -622,7 +626,7 @@ namespace AdAspera.Torch
                 {
                     // The stock button keeps its lettering to a small window in the middle; these are wide and low, so it is given the whole face.
                     RectTransform lr = label.rectTransform;
-                    lr.anchorMin = new Vector2(0.06f, 0.08f); lr.anchorMax = new Vector2(0.94f, 0.92f); lr.offsetMin = Vector2.zero; lr.offsetMax = Vector2.zero;
+                    lr.anchorMin = new Vector2(0.09f, 0.22f); lr.anchorMax = new Vector2(0.91f, 0.78f); lr.offsetMin = Vector2.zero; lr.offsetMax = Vector2.zero;
                     label.enableWordWrapping = false; label.enableAutoSizing = true; label.fontSizeMin = 2f;
                 }
                 bx += 86f + (i == 3 || i == 5 ? 34f : 6f);
@@ -777,6 +781,7 @@ namespace AdAspera.Torch
     {
         public float Sweep = 270f;         // degrees from first position to last
         public int Steps;                  // 0 or 1: turns smoothly. More: that many positions, and it clicks between them
+        public float Zero;                 // degrees the picture is turned at its first position, to square its pointer with the scale
         private float value, raw;
         public Action<float> Changed;
 
@@ -786,7 +791,7 @@ namespace AdAspera.Torch
         {
             value = Mathf.Clamp01(float.IsNaN(share) ? 0f : share);
             raw = value;
-            transform.localRotation = Quaternion.Euler(0f, 0f, -Sweep * value);
+            transform.localRotation = Quaternion.Euler(0f, 0f, Zero - Sweep * value);
         }
 
         public void OnPointerDown(PointerEventData eventData) { }
@@ -798,7 +803,7 @@ namespace AdAspera.Torch
             raw = Mathf.Clamp01(raw + (eventData.delta.x + eventData.delta.y) / (Steps > 1 ? 40f * (Steps - 1) : 220f));
             float held = raw;
             value = Steps > 1 ? Mathf.Round(raw * (Steps - 1)) / (Steps - 1) : raw;
-            transform.localRotation = Quaternion.Euler(0f, 0f, -Sweep * value);
+            transform.localRotation = Quaternion.Euler(0f, 0f, Zero - Sweep * value);
             raw = held;
             if (value != before && Changed != null) Changed(value);
         }
