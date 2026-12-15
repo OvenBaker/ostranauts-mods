@@ -137,3 +137,17 @@ Sun or shade, and how hard the cooling is working, on the helmet display.
 - Play testing of everything marked untested in the README.
 - Log RCS propellant use, to size idea 11b if it is ever wanted.
 - A proper roof rule for crew on a landed ship; the walled-in test is a guess.
+
+
+### 11f. R19 build state (0.18.0, installed, not yet played)
+
+In the build: the drive flies `TorchPlant` behind `[Torch] FixedRates` (hand flight, fuel per pellet, standby shots,
+core heat from the cooling load, no liner wear of ours); the course planner flies the same plant with step-down
+(`TorchModel.PlantStep`); the game's CYCLE control is the rate lever on both consoles (the drive rests it at 0, 1/3,
+2/3, 1), FLOW is blanked and held shut; six isolation switches on the reactor panel (STANDBY only); the engineering
+screen is the trial (SIM RATE lever, FEEDERS / LASERS / CRYO PUMPS dials) or the running plant (LIVE).
+
+Not in it: the offer on load and the console command (the config flag is the only switch); the ORDER / PERF /
+THERMAL views and REF / ACTUAL; a NO FIT lamp (the fit list is unverified); part ratings from modded data are read
+but untested. The panel layouts come from the prefab geometry in `resources.assets` (UnityPy dump), not from a
+screenshot. `Torch/Trace` is still on by default.
