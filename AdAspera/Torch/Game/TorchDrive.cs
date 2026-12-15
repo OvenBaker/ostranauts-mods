@@ -58,6 +58,8 @@ namespace AdAspera.Torch
             public TorchRate Selected, Running;
             public double RunThrust, RunHe, RunLoad;            // N, kg/s of helium-3, share of the cooling in use
             public double Lever;                                // where the game's control stood, 0 to 1
+            public double CoreBefore = double.NaN;              // the same, before the reactor's routine ran at all this tick
+            public bool Fused;                                  // the reactor fused this tick
             public double CoreWas = double.NaN;                 // the game's core temperature before its own routine ran
         }
 
@@ -233,6 +235,8 @@ namespace AdAspera.Torch
                 if (limiter != null) h.Patch(limiter, Pre("LimiterSafetyPre"));
                 h.Patch(remaining, null, Post("RemainingPost"));
                 h.Patch(fusion, Pre("FusionPre"), Post("FusionPost"));
+                MethodInfo run = AccessTools.Method(typeof(FusionIC), "Run");
+                if (run != null) h.Patch(run, Pre("RunPre"), Post("RunPost"));
                 h.Patch(setReactants, Pre("SetReactantsPre"));
                 h.Patch(plan, null, Post("PlanPost"));
                 Type torchPanel = AccessTools.TypeByName("Ostranauts.ShipGUIs.NavStation.NavModTorchDrive");
@@ -630,6 +634,36 @@ namespace AdAspera.Torch
             catch (Exception) { }
         }
 
+        /// <summary>Before the reactor's own routine: note the core temperature it starts from, so the plant's heat can be worked from that and not from the game's FLOW-against-CYCLE balance.</summary>
+        private static void RunPre(FusionIC __instance)
+        {
+            try
+            {
+                if (!FixedRates) return;
+                CondOwner co = __instance.COSelf;
+                Rec rec = co == null ? null : For(co.ship);
+                if (rec == null) return;
+                rec.CoreBefore = co.GetCondAmount("StatICCoreTemp");
+                rec.Fused = false;
+            }
+            catch (Exception) { }
+        }
+
+        /// <summary>After it: if the plant was lit and up to temperature, the core is where the plant's own cooling load puts it.</summary>
+        private static void RunPost(FusionIC __instance, double fDeltaTime)
+        {
+            try
+            {
+                if (!FixedRates) return;
+                CondOwner co = __instance.COSelf;
+                Ship ship = co == null ? null : co.ship;
+                Rec rec = ship == null ? null : For(ship);
+                if (rec == null || !rec.Fused || double.IsNaN(rec.CoreBefore)) return;
+                PlantHeat(ship, rec, co, fDeltaTime);
+            }
+            catch (Exception e) { Report.Once("Torch core temperature failed", e); }
+        }
+
         private static void FusionPre(FusionIC __instance)
         {
             try
@@ -652,8 +686,7 @@ namespace AdAspera.Torch
                     double rest = LeverAt(rec.Selected);
                     if (Math.Abs(rest - lever) > 1e-4)
                         try { co.ApplyGPMChanges(new string[] { "Panel A,slidCycle," + rest.ToString("0.####", Inv) }); } catch (Exception) { }
-                    // FLOW is off the panels. Left open it would go on heating the core with nothing to balance it, so it stays shut.
-                    try { string flow = co.GetGPMInfo("Panel A", "slidFlow"); double f; if (double.TryParse(flow, NumberStyles.Float, Inv, out f) && f != 0.0) co.ApplyGPMChanges(new string[] { "Panel A,slidFlow,0" }); } catch (Exception) { }
+                    rec.Fused = true;
                     rec.CoreWas = co.GetCondAmount("StatICCoreTemp");
                     if (rec.CoreWas < CoreReady) rec.Selected = TorchRate.Standby;      // not up to temperature: nothing to burn with yet
                     TorchRate running;
@@ -739,7 +772,7 @@ namespace AdAspera.Torch
         /// </summary>
         private static void Warm(Ship ship, Rec rec, NavData route, double fDeltaTime)
         {
-            if (FixedRates) { PlantHeat(ship, rec, route, fDeltaTime); return; }
+            if (FixedRates) return;      // the plant's heat is set after the reactor's whole routine: see RunPost
             if (!(rec.Rated > 0.0)) return;
             double thrust = rec.Thrust;
             if (route != null && ship.objSS != null) thrust = ship.objSS.vAccIn.magnitude / AccelToGame * DriveMass(ship);   // on a course the plan sets the acceleration
@@ -757,46 +790,32 @@ namespace AdAspera.Torch
 
         /// <summary>
         /// The plant's own heat, in the game's core temperature. The stock balance of FLOW against CYCLE is retired
-        /// with those controls: while the reactor is lit and up to temperature, a rate the cooling holds keeps the
-        /// core at its working point, and one it does not hold warms it by the excess, for as long as it is flown.
-        /// What follows from a hot core is the game's own: the gauge, the alarm, the liner. Lighting the reactor
-        /// from cold is left to the game.
+        /// with those controls, and the autopilot ends a course whose core strays a fifth either way from its working
+        /// point, so once the reactor is lit and up to temperature the core is not left to that balance at all: it is
+        /// worked from where it stood before the game's routine ran. A rate the cooling holds brings it to its working
+        /// point and keeps it there. One it does not hold warms it by the excess, for as long as it is flown. What
+        /// follows from a hot core is the game's own: the gauge, the alarm, the liner, the autopilot letting go.
+        /// Lighting the reactor from cold is left to the game.
         /// </summary>
-        private static void PlantHeat(Ship ship, Rec rec, NavData route, double fDeltaTime)
+        private static void PlantHeat(Ship ship, Rec rec, CondOwner reactor, double fDeltaTime)
         {
-            CondOwner reactor = ship.Reactor;
-            if (reactor == null || double.IsNaN(rec.CoreWas)) return;
             if (!(reactor.GetCondAmount("StatICPwrTotal") > 0.0)) return;      // not lit
-            if (rec.CoreWas < CoreReady)
+            double dt = Math.Min(Math.Max(fDeltaTime, 0.0), 1.0);              // as the game counts it: a long step warms no more than a second does
+            if (rec.CoreBefore < CoreReady)
             {
                 // Warming up after ignition is the game's own. Its old CYCLE control cooled the core; the lever that replaced it does not.
-                if (rec.Lever > 0.0) reactor.AddCondAmount("StatICCoreTemp", rec.Lever * 0.20000000298023224 * Math.Min(Math.Max(fDeltaTime, 0.0), 1.0));
+                if (rec.Lever > 0.0) reactor.AddCondAmount("StatICCoreTemp", rec.Lever * 0.20000000298023224 * dt);
                 return;
             }
-            double load = rec.Thrust > 0.0 ? rec.RunLoad : 0.0;
-            if (route != null && ship.objSS != null)
-            {
-                // On a course the plan sets the acceleration: find the rate that gives it.
-                double thrust = ship.objSS.vAccIn.magnitude / AccelToGame * DriveMass(ship);
-                load = 0.0;
-                if (thrust > 0.0)
-                {
-                    double best = double.PositiveInfinity;
-                    for (int m = 1; m <= 3; m++)
-                    {
-                        PlantOutput o = TorchPlant.Evaluate(rec.Plant, (TorchRate)m, PlantCfg);
-                        if (Math.Abs(o.Thrust - thrust) < best) { best = Math.Abs(o.Thrust - thrust); load = o.CryoLoad; }
-                    }
-                }
-            }
-            double dt = Math.Min(Math.Max(fDeltaTime, 0.0), 1.0);
+            double load = 0.0;
+            TorchRate rate = LiveRate(ship, rec);
+            if (rate != TorchRate.Standby) load = TorchPlant.Evaluate(rec.Plant, rate, PlantCfg).CryoLoad;
             double pumps = Math.Max(reactor.GetCondAmount("StatICCryoMult"), 0.0);
-            // The game has already run its own balance this tick: its old CYCLE control cooled the core (put that back: the lever
-            // is not a coolant valve) and its pumps took their share off anything above the working point.
-            double temp = reactor.GetCondAmount("StatICCoreTemp") + rec.Lever * 0.20000000298023224 * dt;
             if (load > 0.0 && !(pumps > 0.0)) load = double.PositiveInfinity;      // burning with the pumps switched off
-            if (double.IsInfinity(load) || load > 1.0) temp += 0.08 * Math.Max(pumps, 0.6) * (double.IsInfinity(load) ? 3.0 : load) * dt;   // more than the pumps take out: the rate the old drive warmed at
-            else if (temp < CoreWorking) temp = CoreWorking;                        // held: a lit plant within its cooling sits at its working point
+            double temp = rec.CoreBefore;
+            if (double.IsInfinity(load)) temp += 0.08 * 2.0 * dt;
+            else if (load > 1.0) temp += 0.08 * Math.Max(pumps, 0.6) * (load - 1.0) * dt;        // only the excess warms it
+            else temp = Math.Max(CoreWorking, temp - 0.08 * Math.Max(pumps, 0.6) * (1.0 - load) * dt);   // spare cooling brings a hot core back down
             reactor.SetCondAmount("StatICCoreTemp", temp);
             reactor.SetCondAmount("StatICPressureA", temp);
         }
@@ -846,10 +865,11 @@ namespace AdAspera.Torch
                 if (rec.Route == null || !ReferenceEquals(rec.Route.Target, route))
                 {
                     rec.Route = new WeakReference(route);
-                    rec.Ledger = fShallowFusionRemain;       // first reading of this course, or first after a reload: nothing owed yet
+                    // First reading of this course, or first after a reload. What has been paid is what the tanks show, not
+                    // what the course says here: a first reading that comes after a long step has a burn behind it already.
+                    rec.Ledger = Math.Max(fShallowFusionRemain, ship.fShallowFusionRemain);
                     string sig = Signature(route, rate);
                     if (sig != null && ship.GetReactorGPMValue(RouteKey) != sig) ship.SetReactorGPMValue(RouteKey, sig);
-                    return false;
                 }
                 if (fShallowFusionRemain < rec.Ledger)
                 {

@@ -325,7 +325,7 @@ namespace AdAspera.Torch
                     sb.Append(" resume=").Append(ship.GetReactorGPMValue("fFlowEpochResume"));
                     if (ss != null) sb.Append(" px=").Append(F(ss.vPosx)).Append(" py=").Append(F(ss.vPosy));
                     CondOwner reactor = ship.Reactor;
-                    if (reactor != null) sb.Append(" liner=").Append(F(reactor.GetCondAmount("StatICABLWall")));
+                    if (reactor != null) sb.Append(" liner=").Append(F(reactor.GetCondAmount("StatICABLWall"))).Append(" core_temp=").Append(F(reactor.GetCondAmount("StatICCoreTemp")));
                     FusionIC fic = Core(ship);
                     if (fic != null) sb.Append(" core_he3=").Append(F(fic.ReactantHe3)).Append(" core_d=").Append(F(fic.ReactantD));
                 }
