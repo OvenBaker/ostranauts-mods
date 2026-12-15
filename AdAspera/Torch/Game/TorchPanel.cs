@@ -300,7 +300,8 @@ namespace AdAspera.Torch
             Set(segOutput, x * 100.0); Set(segPellets, pellets); Set(segPulse, pulse / 1e12);
             Set(segThrust, thrust / 1e6); Set(segExhaust, speed / 1000.0); Set(segHe3, heDay);
             Set(segAblation, ablation);
-            if (ledLiner != null) ledLiner.SetValue((float)Math.Max(0.0, Math.Min(1.0, (100.0 - Math.Max(0.0, wall - 1.0)) / 100.0)));     // the liner itself: never moved by a trial
+            // The liner itself, never moved by a trial. The meter runs green to red, so it shows wear: empty when new, into the red as it goes.
+            if (ledLiner != null) ledLiner.SetValue((float)Math.Max(0.0, Math.Min(1.0, Math.Max(0.0, wall - 1.0) / 100.0)));
 
             // What is holding the drive back. A lamp lights only when that limit is the one in the way.
             bool held = sim ? request > cap + 1e-6 : (cap > 0.0 && x >= cap - 0.004 && x > 0.0);
@@ -317,7 +318,7 @@ namespace AdAspera.Torch
             Bar(coil, xray, cooling, heatLimit);
             Text(lblTrend, hw.Pumps <= 0.0 ? "NO COOLING" : (load > 1.0 + 1e-9 ? "HEATING  +" + ((load - 1.0) * 100.0).ToString("0") + "%" : (x > 0.0 ? "STABLE  " + (load * 100.0).ToString("0") + "%" : "AT REST")));
             Text(lblMax, ((sim ? trialMax : rec.MaxOutput) * 100.0).ToString("0") + "%");
-            Text(lblHeat, ((sim ? trialHeat : rec.HeatLimit) * 100.0).ToString("0") + "%  =  " + (plotCap * 100.0).ToString("0"));
+            Text(lblHeat, ((sim ? trialHeat : rec.HeatLimit) * 100.0).ToString("0") + "%  (" + (plotCap * 100.0).ToString("0") + "% OUT)");
             Text(lblSim, sim ? (trialThrottle * 100.0).ToString("0") + "%" : "--");
             Text(lblNote, Time.unscaledTime < noteUntil ? note : (sim ? "TRIAL: NOTHING HERE REACHES THE PLANT" : ""));
             Text(lblSimMark, sim ? "SIM" : "");
@@ -568,7 +569,7 @@ namespace AdAspera.Torch
             kit.Block(kit.At, "keyLimit", new Color(1f, 0.25f, 0.2f, 1f), 384f / 604f, 104f / 214f, 387f / 604f, 122f / 214f);
             kit.Words("capLimit", "LIMIT", 393f, 104f, 60f, 18f, true, TextAlignmentOptions.Left);
             kit.Words("lblTrend", "", 440f, 104f, 140f, 18f, true, TextAlignmentOptions.Right);
-            kit.Words("capLiner", "LINER REMAINING", 30f, 66f, 330f, 18f, true, TextAlignmentOptions.Left);
+            kit.Words("capLiner", "LINER WORN", 30f, 66f, 330f, 18f, true, TextAlignmentOptions.Left);
             kit.Copy(kit.LedRow, "ledLiner", 30f, 48f, 330f, 12f);
             kit.Words("capAbl", "ABLATION   % / HOUR", 383f, 70f, 201f, 18f, true);
             kit.Copy(kit.Seg, "segAblation", 393f, 22f, 181f, 44f);

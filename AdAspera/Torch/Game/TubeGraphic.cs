@@ -53,8 +53,9 @@ namespace AdAspera.Torch
         private void Update()
         {
             // The running plant's picture keeps the game's time, so it stops when the game is paused. A trial is only a picture, and runs regardless.
-            float now = trial ? Time.unscaledTime : Time.time;
-            if (last >= 0f && firing) phase += Math.Max(0f, Math.Min(now - last, 0.25f)) * rate;
+            float now = Time.unscaledTime;
+            bool held = !trial && CrewSim.Paused;
+            if (last >= 0f && firing && !held) phase += Math.Max(0f, Math.Min(now - last, 0.25f)) * rate;
             last = now;
             SetVerticesDirty();
         }
@@ -93,8 +94,7 @@ namespace AdAspera.Torch
             for (int i = 0; i < lasersFitted; i++)
             {
                 bool works = i < lasers;
-                float a = lasersFitted == 1 ? 180f : Mathf.Lerp(118f, 242f, i / (float)(lasersFitted - 1));
-                Vector2 at = c + Polar(Mathf.Min(0.46f * h, 0.30f * w), a);
+                Vector2 at = LaserAt(c, w, h, i, lasersFitted);
                 Box(vh, at, 0.05f * w, 0.075f * h, line, works ? Bright : Amber, works);
                 Line(vh, at, Toward(at, c, rad * 1.5f), line * 0.6f, works ? Faint : new Color32(60, 44, 14, 255));
             }
@@ -124,8 +124,7 @@ namespace AdAspera.Torch
                     bool second = p >= 0.66f;
                     for (int k = 0; k < lasers; k++)
                     {
-                        float a = lasersFitted == 1 ? 180f : Mathf.Lerp(118f, 242f, k / (float)(lasersFitted - 1));
-                        Vector2 at = c + Polar(Mathf.Min(0.46f * h, 0.30f * w), a);
+                        Vector2 at = LaserAt(c, w, h, k, lasersFitted);
                         Line(vh, at, c, second ? line : line * 1.8f, second ? Bright : White);
                     }
                     Disc(vh, c, line * 2.6f, White, 10);
@@ -142,6 +141,15 @@ namespace AdAspera.Torch
                 float spread = Mathf.Lerp(lipUp.y - c.y, endUp.y - c.y, (px - lipUp.x) / Mathf.Max(1f, endUp.x - lipUp.x)) * 0.86f;
                 Line(vh, new Vector2(px, c.y + spread), new Vector2(px, c.y - spread), line * Mathf.Lerp(2.6f, 1f, q), Fade(Bright, 1f - q * 0.85f));
             }
+        }
+
+        /// <summary>Laser arrays stand in an arc behind the chamber, well clear of the feeders above and the pumps below.</summary>
+        private static Vector2 LaserAt(Vector2 c, float w, float h, int i, int count)
+        {
+            float half = count <= 1 ? 0f : Mathf.Min(38f, 14f * (count - 1));
+            float a = count <= 1 ? 180f : Mathf.Lerp(180f - half, 180f + half, i / (float)(count - 1));
+            float rad = a * Mathf.Deg2Rad;
+            return c + new Vector2(Mathf.Cos(rad) * 0.25f * w, Mathf.Sin(rad) * 0.42f * h);
         }
 
         // ---------------------------------------------------------------- drawing
