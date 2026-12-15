@@ -226,7 +226,13 @@ namespace AdAspera.Torch
                 Transform p = __instance.transform.Find("Container");
                 if (p == null || p.Find("aaTick0") != null) return;
                 CondOwner co = null;
-                try { co = Traverse.Create(__instance).Property("COSelf").GetValue<CondOwner>(); } catch (Exception) { }
+                try
+                {
+                    Traverse t = Traverse.Create(__instance);
+                    co = t.Property("COSelf").PropertyExists() ? t.Property("COSelf").GetValue<CondOwner>() : t.Field("COSelf").GetValue<CondOwner>();
+                }
+                catch (Exception) { }
+                if (co == null) Plugin.Log.LogInfo("Nav console: the torch module's ship was not found, so its lever keeps the game's lettering.");
                 if (co == null || co.ship == null || TorchDrive.ForShip(co.ship) == null) return;
                 TMP_Text small = Words(p, "lblFlowMax");
                 Blank(p, "SliderFlow"); Off(p, "lblFlow"); Off(p, "lblFlowMin"); Off(p, "lblCycleMin");
