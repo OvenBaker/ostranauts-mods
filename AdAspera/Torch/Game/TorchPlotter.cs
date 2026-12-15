@@ -27,6 +27,9 @@ namespace AdAspera.Torch
             public double Short;       // kg of helium-3 the course has asked for beyond what is aboard
             public TorchState At;
             public float Rot;
+            public ShipSitu First;      // the course's starting point, whose acceleration is set from the first leg and not from whatever the ship was doing when it was plotted
+            public bool Begun;
+            public PlantFit Plant; public bool OnPlant;
         }
 
         private static bool PlanSubPre(object __instance, NavDataPoint navOrigin, NavDataPoint navDestination, float fLimiter, double fDurationEst,
@@ -86,7 +89,7 @@ namespace AdAspera.Torch
             s.X = first.ObjSS.vPosx * AU; s.Y = first.ObjSS.vPosy * AU;
             s.Vx = first.ObjSS.vVelX * AU; s.Vy = first.ObjSS.vVelY * AU;
 
-            Draft d = new Draft { Route = route, Ship = ship, Limiter = fLimiter, He0 = s.He3, HeRate = rec.HeRate, At = s, Rot = first.ObjSS.fRot };
+            Draft d = new Draft { Route = route, Ship = ship, Limiter = fLimiter, He0 = s.He3, HeRate = rec.HeRate, At = s, Rot = first.ObjSS.fRot, First = first.ObjSS, Plant = rec.Plant, OnPlant = TorchDrive.FixedRates };
             d.Level0 = TorchLedger.RatedSeconds(rec.He, rec.D2O, rec.HeRate, cfg);
             first.TorchFuelLevel = d.Level0;
             route.AddNavDataPoint(first);
@@ -231,9 +234,27 @@ namespace AdAspera.Torch
                 d.Rot = 0f - Mathf.Atan2((float)ax, (float)ay);
             }
             situ.fRot = d.Rot;
+            if (!d.Begun)
+            {
+                // The game runs the acceleration smoothly from each point to the next. Plotted while burning, the starting point
+                // carried that burn's acceleration, and a course opening on a coast read as thrust dying away with no change of speed.
+                d.Begun = true;
+                if (d.First != null) { d.First.vAccIn = thrust ? situ.vAccIn : Vector2.zero; d.First.vAccRCS = Vector2.zero; }
+            }
+            // On the plant, the lever position recorded for this leg is the rate it is flown at, so the lever on the consoles shows it.
+            double cycle = thrust ? d.Limiter : 0.0;
+            if (thrust && d.OnPlant)
+            {
+                double force = Math.Sqrt(ax * ax + ay * ay) * before.WetMass, best = double.PositiveInfinity;
+                for (int m = 1; m <= 3; m++)
+                {
+                    double t = TorchPlant.Evaluate(d.Plant, (TorchRate)m, TorchDrive.PlantCfg).Thrust;
+                    if (t > 0.0 && Math.Abs(t - force) < best) { best = Math.Abs(t - force); cycle = TorchDrive.LeverAt((TorchRate)m); }
+                }
+            }
             NavDataPoint last = d.Route.Destination;
             double level = d.Level0 - (d.He0 - s.He3 + d.Short) / d.HeRate;      // goes below zero when the course needs more than is aboard
-            NavDataPoint p = new NavDataPoint(s.Epoch, situ, last.FuelLevel, thrust ? d.Limiter : 0.0, level, d.Ship.RCSCount);
+            NavDataPoint p = new NavDataPoint(s.Epoch, situ, last.FuelLevel, cycle, level, d.Ship.RCSCount);
             d.Route.AddNavDataPoint(p);
         }
     }
