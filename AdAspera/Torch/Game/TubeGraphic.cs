@@ -37,6 +37,7 @@ namespace AdAspera.Torch
         private float bias;            // how far the picture is bowed, 0 = square
         private float swingFrom, swingAt = -10f;
         private float bow, swell;      // this frame's
+        private float beam = 1f;       // the beam's brightness this frame: a tube never holds quite steady
         private Vector2 mid; private float halfW, halfH;
 
         /// <summary>
@@ -85,6 +86,7 @@ namespace AdAspera.Torch
                 swell = 0.05f * swingFrom * Mathf.Exp(-5f * t) * Mathf.Sin(Mathf.PI * Mathf.Min(1f, t * 5f));
             }
             else { bow = bias; swell = 0f; }
+            beam = 0.90f + 0.10f * Mathf.PerlinNoise(now * 11f, 0.37f) - (firing ? 0.03f * Mathf.PerlinNoise(now * 40f, 7.1f) : 0f);
             SetVerticesDirty();
         }
 
@@ -111,7 +113,10 @@ namespace AdAspera.Torch
             float line = Mathf.Max(1.3f, h * 0.007f);
             float left = r.xMin, right = r.xMax, top = r.yMax, bottom = r.yMin;
 
-            // ---- the glass: a faint square grid, the dashed axis, a fine inset border
+            // ---- the glass itself: lit phosphor spills a little light into it, most where the picture is
+            Wash(vh, new Vector2(left + 0.46f * w, mid.y), w * 0.42f, h * 0.48f, new Color32(255, 150, 40, (byte)(firing ? 26 : 14)));
+
+            // ---- a faint square grid, the dashed axis, a fine inset border
             float cell = h / 10f;
             for (float x = mid.x - Mathf.Floor((mid.x - left) / cell) * cell; x < right; x += cell) if (x > left + 2f) Line(vh, new Vector2(x, bottom), new Vector2(x, top), line * 0.5f, Grid);
             for (float y = bottom + cell; y < top - 1f; y += cell) Line(vh, new Vector2(left, y), new Vector2(right, y), line * 0.5f, Grid);
@@ -323,11 +328,11 @@ namespace AdAspera.Torch
             return new Color32(c.r, c.g, c.b, (byte)Mathf.Clamp(Mathf.RoundToInt(255f * alpha), 0, 255));
         }
 
-        private static void Quad(VertexHelper vh, Vector2 a, Vector2 b, Vector2 cc, Vector2 d, Color32 color)
+        private void Quad(VertexHelper vh, Vector2 a, Vector2 b, Vector2 cc, Vector2 d, Color32 color)
         {
             int n = vh.currentVertCount;
             UIVertex v = UIVertex.simpleVert;
-            v.color = color;
+            v.color = Lit(color);
             v.position = a; vh.AddVert(v);
             v.position = b; vh.AddVert(v);
             v.position = cc; vh.AddVert(v);
@@ -336,7 +341,44 @@ namespace AdAspera.Torch
             vh.AddTriangle(n, n + 2, n + 3);
         }
 
-        /// <summary>A stroke. On a bowed picture it is laid in short pieces so that it bends.</summary>
+        /// <summary>The colour as the beam lays it down this frame.</summary>
+        private Color32 Lit(Color32 c)
+        {
+            return new Color32((byte)(c.r * beam), (byte)(c.g * beam), (byte)(c.b * beam), c.a);
+        }
+
+        /// <summary>How strongly a trace blooms into the glass round it: bright traces a good deal, dim ones a little, the grid not at all.</summary>
+        private static float Bloom(Color32 c)
+        {
+            if (c.r < 120) return 0f;
+            float level = c.r / 255f;
+            return (c.g > 215 ? 0.46f : 0.30f) * level * level * (c.a / 255f);
+        }
+
+        /// <summary>A soft band along a stroke: full at the middle, nothing at its edges.</summary>
+        private void Halo(VertexHelper vh, Vector2 from, Vector2 to, float half, Color32 color, float strength)
+        {
+            Vector2 d = to - from;
+            float len = d.magnitude;
+            if (len < 0.001f || strength <= 0f) return;
+            Vector2 along = d / len, side = new Vector2(-along.y, along.x) * half;
+            from -= along * (half * 0.35f); to += along * (half * 0.35f);          // run a little past the ends, so corners and tips glow too
+            Color32 lit = Lit(color);
+            Color32 mid = new Color32(lit.r, lit.g, lit.b, (byte)Mathf.Clamp(Mathf.RoundToInt(255f * strength), 0, 255));
+            Color32 edge = new Color32(lit.r, lit.g, lit.b, 0);
+            int n = vh.currentVertCount;
+            UIVertex v = UIVertex.simpleVert;
+            v.color = edge; v.position = from - side; vh.AddVert(v);
+            v.color = mid; v.position = from; vh.AddVert(v);
+            v.color = edge; v.position = from + side; vh.AddVert(v);
+            v.color = edge; v.position = to - side; vh.AddVert(v);
+            v.color = mid; v.position = to; vh.AddVert(v);
+            v.color = edge; v.position = to + side; vh.AddVert(v);
+            vh.AddTriangle(n, n + 1, n + 4); vh.AddTriangle(n, n + 4, n + 3);
+            vh.AddTriangle(n + 1, n + 2, n + 5); vh.AddTriangle(n + 1, n + 5, n + 4);
+        }
+
+        /// <summary>A stroke, with its bloom. On a bowed picture it is laid in short pieces so that it bends.</summary>
         private void Line(VertexHelper vh, Vector2 a, Vector2 b, float width, Color32 color)
         {
             Vector2 d = b - a;
@@ -344,6 +386,7 @@ namespace AdAspera.Torch
             if (len < 0.01f) return;
             bool bent = bow != 0f || swell != 0f;
             int pieces = bent ? Mathf.Clamp(Mathf.CeilToInt(len / (halfH * 0.16f)), 1, 40) : 1;
+            float bloom = Bloom(color), reach = width * 2.2f + halfH * 0.022f;
             Vector2 from = bent ? Bend(a) : a;
             for (int i = 1; i <= pieces; i++)
             {
@@ -353,8 +396,11 @@ namespace AdAspera.Torch
                 float l = dd.magnitude;
                 if (l > 0.001f)
                 {
+                    if (bloom > 0f) Halo(vh, from, to, reach, color, bloom);
                     Vector2 side = new Vector2(-dd.y, dd.x) * (width * 0.5f / l);
                     Quad(vh, from - side, from + side, to + side, to - side, color);
+                    // The stroke's own edge, feathered: a beam has no hard side.
+                    Halo(vh, from, to, width * 0.5f + 0.9f, color, 0.55f * (color.a / 255f));
                 }
                 from = to;
             }
@@ -374,12 +420,31 @@ namespace AdAspera.Torch
         private void Disc(VertexHelper vh, Vector2 centre, float radius, Color32 color, int steps)
         {
             centre = Bend(centre);
+            float bloom = Bloom(color);
+            if (bloom > 0f) Fan(vh, centre, radius * 3.2f + halfH * 0.02f, radius * 3.2f + halfH * 0.02f, Lit(color), Mathf.Min(1f, bloom * 1.5f), 14);
+            Fan(vh, centre, radius, radius, Lit(color), color.a / 255f, steps, false);
+        }
+
+        /// <summary>A filled oval: solid, or fading to nothing at its rim.</summary>
+        private static void Fan(VertexHelper vh, Vector2 centre, float rx, float ry, Color32 color, float alpha, int steps, bool fade = true)
+        {
             int n = vh.currentVertCount;
             UIVertex v = UIVertex.simpleVert;
-            v.color = color;
+            v.color = new Color32(color.r, color.g, color.b, (byte)Mathf.Clamp(Mathf.RoundToInt(255f * alpha), 0, 255));
             v.position = centre; vh.AddVert(v);
-            for (int i = 0; i <= steps; i++) { v.position = centre + Polar(radius, 360f * i / steps); vh.AddVert(v); }
+            if (fade) v.color = new Color32(color.r, color.g, color.b, 0);
+            for (int i = 0; i <= steps; i++)
+            {
+                float a = 2f * Mathf.PI * i / steps;
+                v.position = centre + new Vector2(Mathf.Cos(a) * rx, Mathf.Sin(a) * ry); vh.AddVert(v);
+            }
             for (int i = 0; i < steps; i++) vh.AddTriangle(n, n + 1 + i, n + 2 + i);
+        }
+
+        /// <summary>Light in the glass: a wide, very faint pool.</summary>
+        private void Wash(VertexHelper vh, Vector2 centre, float rx, float ry, Color32 color)
+        {
+            Fan(vh, centre, rx, ry, Lit(color), color.a / 255f, 28);
         }
     }
 }
