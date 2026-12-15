@@ -200,7 +200,7 @@ For the player's own ships with a reactor. Other ships keep the stock drive, by 
 | Laser assist as a choice | Primary only caps E at 1. Assisted is the default, as before. | Fixture |
 | Liner wear | So much per kilogram of helium-3 burned for thrust, times the plan's multiplier, added to the game's own wall figure (`StatICABLWall`, a percentage: lamp at 25, damage past 50). Setting `LinerWear`. | Code |
 | Stock panel's fuel rates | The reactor panel's two rate displays now show what the tanks are really losing. | Code |
-| Engineering screen | Built as described in section 7: LIVE and SIM, the tube, the stacked heat meter, the three limits and APPLY. | Code |
+| Engineering screen | 0.16.0, to Gareth's visual design revision 4: MODE selector; mechanical controls that keep their positions, with witness marks for the plant's settings; APPLY carries MAX OUTPUT and SEC. PULSE only, from SIM at rest with no course; OUTPUT LIMIT windows (capacitor and regulator never light: not yet in the model); coil and X-ray meter rows with CRYO LOAD; amber vector tube; bilingual legends. No plot heat limit. Degauss kept simple: the tube is found bowed if opened while the torch burns, and the button squares it; nothing is tracked. | Code |
 
 ### Not in the game yet
 

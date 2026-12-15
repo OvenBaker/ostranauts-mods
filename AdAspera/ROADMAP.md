@@ -73,7 +73,8 @@ A second screen on the reactor panel, reached by the tab on its right. First pro
 - Centrepiece: a multi-function display of the reactor as fitted, drawn by code as line work in the style of a vacuum-tube display. It shows the cycle running: a pellet from each working feeder, a beam from each working laser, a flash in the chamber, a pulse out of the nozzle. The game fires two pellets a second from each feeder (its pellet figure is twice the lesser of feeders and lasers), which is slow enough to show as it happens at rated output; it is strobed, with a legend saying so, only if the feed climbs past what the eye can follow. Dead parts draw hollow, too few lasers gives weak flashes, short cooling shows in the chamber. It takes the place of rows of lamps for what is fitted.
 - The panel plate, bezel and anything that is not the tube display is artwork, made through Codex.
 - Readouts in the game's own widgets: output, thrust, heat load against cryo capacity, exhaust speed, liner, fuel burn, and one lamp for whatever is holding the drive back.
-- Limits the pilot sets: maximum output, heat limit, maximum laser power. No second safety switch.
+- Limits the pilot sets: maximum output and the second pulse. The heat limit was removed on 2026-12-15 (the screen tunes the reactor, not the autopilot). No second safety switch.
+- 0.16.0 rebuilt the screen to Gareth's visual design revision 4 (staged controls with witness marks, MODE selector, amber tube, bilingual legends as on the Sulaiman panels, a simple degauss). Plate artwork still to come through Codex.
 - Not on it: acceleration and reactant remaining (nav console), anything about the course, pellet deviation tolerance (parked).
 - Needs model work first: liner wear, laser assist, and how the game counts capacitors and regulators. No dial goes on that does nothing.
 - With it: the stock panel's fuel-rate displays corrected, and the fusion manual text for the wider laser and feeder options.
