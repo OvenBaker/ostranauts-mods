@@ -30,8 +30,9 @@ namespace AdAspera.Torch
     {
         public static readonly Color32 Bright = new Color32(255, 186, 60, 255);
         public static readonly Color32 Dim = new Color32(168, 112, 30, 255);
-        public static readonly Color32 Faint = new Color32(84, 56, 16, 255);
-        public static readonly Color32 Grid = new Color32(40, 27, 9, 255);
+        // The faint ones are the bright colour laid thinly, not a dark colour laid solid: over another stroke's glow they add to it, where a dark line would cut across it.
+        public static readonly Color32 Faint = new Color32(255, 186, 60, 84);
+        public static readonly Color32 Grid = new Color32(255, 186, 60, 15);
         public static readonly Color32 Hot = new Color32(255, 238, 190, 255);
 
         private int lasersFitted, lasers, feedersFitted, feeders, pumpsFitted, pumps;
@@ -122,8 +123,8 @@ namespace AdAspera.Torch
 
             // ---- a faint square grid, the dashed axis, a fine inset border
             float cell = h / 10f;
-            for (float x = mid.x - Mathf.Floor((mid.x - left) / cell) * cell; x < right; x += cell) if (x > left + 2f) Line(new Vector2(x, bottom), new Vector2(x, top), line * 0.5f, Grid);
-            for (float y = bottom + cell; y < top - 1f; y += cell) Line(new Vector2(left, y), new Vector2(right, y), line * 0.5f, Grid);
+            for (float x = mid.x - Mathf.Floor((mid.x - left) / cell) * cell; x < right; x += cell) if (x > left + 2f) Line(new Vector2(x, bottom), new Vector2(x, top), line * 0.4f, Grid);
+            for (float y = bottom + cell; y < top - 1f; y += cell) Line(new Vector2(left, y), new Vector2(right, y), line * 0.4f, Grid);
             float inset = h * 0.035f;
             Vector2 b0 = new Vector2(left + inset, bottom + inset), b1 = new Vector2(left + inset, top - inset), b2 = new Vector2(right - inset, top - inset), b3 = new Vector2(right - inset, bottom + inset);
             Line(b0, b1, line * 0.7f, Dim); Line(b1, b2, line * 0.7f, Dim); Line(b2, b3, line * 0.7f, Dim); Line(b3, b0, line * 0.7f, Dim);

@@ -124,7 +124,7 @@ namespace AdAspera.Torch
         /// <summary>How much a stroke feeds the glow: by its brightness. Given as the vertex alpha that lays that much down (the pass blends alpha by alpha).</summary>
         private static Color Feed(Color32 c)
         {
-            float level = c.r / 255f; level = level * level * (c.a / 255f);
+            float level = c.r / 255f * (c.a / 255f); level *= level;
             return new Color(Amber.r, Amber.g, Amber.b, Mathf.Sqrt(Mathf.Clamp01(level)));
         }
 

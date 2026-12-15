@@ -63,7 +63,7 @@ def render(path, params=P, scale=1.0):
         tmp = np.concatenate([sharp, cover[..., None]], 2)
         paint(tmp, p, np.array([col[0], col[1], col[2], 1.0], np.float32), al)
         sharp, cover = tmp[..., :3], tmp[..., 3]
-        level = float(col[0]) ** 2 * al                                  # how much a stroke feeds the glow: by its brightness
+        level = (float(col[0]) * al) ** 2                                # how much a stroke feeds the glow: by its brightness
         if level > 0.004: paint(src, g, None, min(1.0, level), square=False)
     # the glow: halve, halve again, then double back up; each layer is one such chain
     out = np.tile(BG, (H, W, 1)).astype(np.float32)
