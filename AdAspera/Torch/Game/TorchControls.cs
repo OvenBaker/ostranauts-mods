@@ -84,20 +84,22 @@ namespace AdAspera.Torch
         }
 
         /// <summary>
-        /// Makes a slider a four-position lever: the handle does not slide, it jumps from one position to the next
-        /// as the hand passes the halfway point, with the game's own switch click each time.
+        /// Makes a slider a four-position lever. It has no in-between: as the hand passes the halfway point the
+        /// position changes at once for everything listening, and the handle is thrown across to it in a quick
+        /// snap with the game's own switch click.
         /// </summary>
         internal sealed class Detents : MonoBehaviour
         {
+            private const float Throw = 0.09f;      // seconds for the handle to cross to the next position
             private Slider slider;
-            private float last = -1f;
-            private bool busy;
+            private float last = -1f, from, start = -10f;
+            private bool busy, moving;
 
             private void Awake()
             {
                 slider = GetComponent<Slider>();
                 if (slider == null) return;
-                last = Stop(slider.value);
+                last = from = Stop(slider.value);
                 slider.onValueChanged.AddListener(Moved);
             }
 
@@ -109,23 +111,42 @@ namespace AdAspera.Torch
                 return best;
             }
 
+            /// <summary>Where the handle is drawn this moment: at its position, or part-way through the throw to it.</summary>
+            private float Shown()
+            {
+                float k = Mathf.Clamp01((Time.unscaledTime - start) / Throw);
+                k = 1f - (1f - k) * (1f - k) * (1f - k);          // fast away, settling as it seats
+                return Mathf.Lerp(from, last, k);
+            }
+
             private void Moved(float value)
             {
                 if (busy || slider == null) return;
                 try
                 {
                     float stop = Stop(value);
-                    if (Mathf.Abs(stop - value) > 1e-4f)
+                    busy = true;
+                    try
                     {
-                        busy = true;
-                        try { slider.value = stop; }       // everything listening hears the position, not the point between
-                        finally { busy = false; }
+                        if (Mathf.Abs(slider.value - stop) > 1e-4f) slider.value = stop;      // everything listening hears the position, never the point between
+                        if (stop != last)
+                        {
+                            from = moving ? Shown() : last;
+                            last = stop; start = Time.unscaledTime; moving = true;
+                            if (Input.GetMouseButton(0) && AudioManager.am != null && !AudioManager.bShutdown) AudioManager.am.PlayAudioEmitter("ShipUIKnobFocus", false);
+                        }
+                        slider.SetValueWithoutNotify(Shown());
                     }
-                    if (stop == last) return;
-                    last = stop;
-                    if (Input.GetMouseButton(0) && AudioManager.am != null && !AudioManager.bShutdown) AudioManager.am.PlayAudioEmitter("ShipUIKnobFocus", false);
+                    finally { busy = false; }
                 }
                 catch (Exception e) { Report.Once("Rate lever click failed", e); }
+            }
+
+            private void Update()
+            {
+                if (!moving || slider == null) return;
+                if (Time.unscaledTime - start >= Throw) moving = false;
+                slider.SetValueWithoutNotify(moving ? Shown() : last);
             }
         }
 
