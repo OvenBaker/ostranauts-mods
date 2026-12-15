@@ -229,6 +229,8 @@ namespace AdAspera.Torch
                 h.Patch(maxThrust, Pre("MaxThrustPre"));
                 if (thrustForce != null) h.Patch(thrustForce, Pre("ThrustForcePre"));
                 h.Patch(setThrust, Pre("SetThrustPre"));
+                MethodInfo limiter = AccessTools.Method(typeof(Ostranauts.ShipGUIs.NavStation.NavModTorchDrive), "GetLimiterSafetyMax");
+                if (limiter != null) h.Patch(limiter, Pre("LimiterSafetyPre"));
                 h.Patch(remaining, null, Post("RemainingPost"));
                 h.Patch(fusion, Pre("FusionPre"), Post("FusionPost"));
                 h.Patch(setReactants, Pre("SetReactantsPre"));
@@ -556,10 +558,26 @@ namespace AdAspera.Torch
             if (!(mass > 0.0)) return 0.0;
             if (FixedRates)
             {
-                TorchRate selected = RateFor(throttle), running;
-                return selected == TorchRate.Standby ? 0.0 : PlantAt(ship, rec, selected, out running).Thrust / mass;
+                // Here the setting is an acceleration limit, as the course plotter's is: it reads as the g it allows, up to
+                // what the safety permits and the plant can ever give. The rates that fit under it are the plan's business.
+                // (By hand the lever picks the rate and the thrust is set from that, not from this figure.)
+                if (!(throttle > 0.0)) return 0.0;
+                double limit = RequestG(throttle);
+                if (!rec.SafetyOff) limit = Math.Min(limit, TorchPlant.SafetyGees);
+                return Math.Min(limit * Cfg.G0, TorchPlant.Evaluate(rec.Plant, TorchRate.Full, PlantCfg).Thrust / mass);
             }
             return Math.Min(RequestG(throttle) * Cfg.G0, OutputCap(rec) * rec.Rated / mass);
+        }
+
+        /// <summary>
+        /// The game narrows its sliders under the torch safety until the drive gives 2 g. The plant keeps to the safety
+        /// itself, by stepping down, so the lever keeps its whole travel and the course limit its whole scale.
+        /// </summary>
+        private static bool LimiterSafetyPre(Ship shipUs, ref float __result)
+        {
+            if (!FixedRates || For(shipUs) == null) return true;
+            __result = 1f;
+            return false;
         }
 
         private static bool MaxThrustPre(Ship __instance, float fAmount, ref float __result)

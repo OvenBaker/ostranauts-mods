@@ -65,11 +65,10 @@ namespace AdAspera.Torch
             limits.OutputCap = TorchDrive.OutputCapPlot(rec);     // a plot never asks for more heat than the pumps carry: the model stops at their limit
             if (TorchDrive.FixedRates)
             {
-                // One configuration for the whole trip, at the rate the lever asks for; the model steps it down as the tanks empty.
-                TorchRate selected = TorchDrive.RateFor(fLimiter);
-                if (selected == TorchRate.Standby) return null;
-                hw = hw.OnPlant(rec.Plant, selected, TorchDrive.PlantCfg);
-                g = TorchDrive.CrewGees;
+                // One configuration for the whole trip. The course limit is an acceleration, as it reads on the console:
+                // the plan flies the highest rate that keeps under it, stepping down as the tanks empty. It never goes
+                // below QUARTER: a limit under what QUARTER gives is exceeded, there being no gentler torch.
+                hw = hw.OnPlant(rec.Plant, TorchRate.Full, TorchDrive.PlantCfg);
                 limits.OutputCap = 1.0;
             }
 
