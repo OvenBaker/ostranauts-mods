@@ -52,6 +52,63 @@ namespace AdAspera.Torch
             public double RateEpoch = -1.0, RateHe, RateD;      // tanks at the last rate reading
             public double HeNow, DNow;                          // kg/s really leaving the tanks, measured over game time
             public int Split;                      // where helium tanks start in TankCos
+            // The plant of design R19: what is switched in, the rate the lever stands at, and what it is really running at this tick.
+            public PlantFit Plant;
+            public TorchFit.Reading Reading;
+            public TorchRate Selected, Running;
+            public double RunThrust, RunHe, RunLoad;            // N, kg/s of helium-3, share of the cooling in use
+            public double Lever;                                // where the game's control stood, 0 to 1
+            public double CoreWas = double.NaN;                 // the game's core temperature before its own routine ran
+        }
+
+        internal static readonly PlantConfig PlantCfg = new PlantConfig();
+
+        /// <summary>The ship flies on the fixed-rate plant of design R19, not the continuous drive it replaced.</summary>
+        internal static bool FixedRates { get { try { return Plugin.TorchRates.Value; } catch (Exception) { return true; } } }
+
+        /// <summary>
+        /// The four positions, read off the game's one sliding control until it has a lever of its own:
+        /// closed is STANDBY, and its travel is cut in three for QUARTER, HALF and FULL.
+        /// </summary>
+        internal static TorchRate RateFor(double amount)
+        {
+            if (!(amount > 0.02)) return TorchRate.Standby;
+            return amount < 0.5 ? TorchRate.Quarter : (amount < 5.0 / 6.0 ? TorchRate.Half : TorchRate.Full);
+        }
+
+        /// <summary>Where the lever rests for a rate: the control's travel in thirds.</summary>
+        internal static double LeverAt(TorchRate rate) { return (int)rate / 3.0; }
+
+        internal const double CoreReady = 0.70;       // the game's core temperature from which the plant will burn; its pumps hold it at 0.725
+
+        internal static string RateName(TorchRate rate)
+        {
+            switch (rate) { case TorchRate.Quarter: return "QUARTER"; case TorchRate.Half: return "HALF"; case TorchRate.Full: return "FULL"; default: return "STANDBY"; }
+        }
+
+        /// <summary>Switches a fitted feeder or laser head in or out. Only at STANDBY: the plant will not re-order its firing under load.</summary>
+        internal static bool Isolate(Ship ship, Rec rec, CondOwner part, bool switchedIn)
+        {
+            CondOwner reactor = ship != null ? ship.Reactor : null;
+            if (reactor == null || rec == null || part == null || reactor.mapGUIPropMaps == null) return false;
+            if (rec.Selected != TorchRate.Standby || rec.Thrust > 0.0 || OnCourse(ship)) return false;
+            Dictionary<string, string> map;
+            if (!reactor.mapGUIPropMaps.TryGetValue(TorchPanel.Key, out map) || map == null) reactor.mapGUIPropMaps[TorchPanel.Key] = map = new Dictionary<string, string>();
+            HashSet<string> off = TorchFit.SwitchedOut(reactor);
+            if (switchedIn) off.Remove(part.strID); else off.Add(part.strID);
+            map[TorchFit.SwitchedOutKey] = string.Join(",", new List<string>(off).ToArray());
+            Fit(ship, rec);
+            return true;
+        }
+
+        /// <summary>The acceleration the plant may reach with the safety off: the ceiling the player has set.</summary>
+        internal static double CrewGees { get { return Math.Max(0.1, Plugin.TorchTopG.Value); } }
+
+        /// <summary>What the plant runs at for a lever position on this ship, now: stepped down for the safety or the ceiling as its mass requires.</summary>
+        internal static PlantOutput PlantAt(Ship ship, Rec rec, TorchRate selected, out TorchRate running)
+        {
+            running = TorchPlant.Allowed(rec.Plant, selected, DriveMass(ship), CrewGees, !rec.SafetyOff, PlantCfg);
+            return TorchPlant.Evaluate(rec.Plant, running, PlantCfg);
         }
 
         private sealed class RouteInfo { public double HeRate; public bool Billed; }
@@ -257,6 +314,14 @@ namespace AdAspera.Torch
                 TorchHardware hw = TorchHardware.From(lasers, 99, feeders, 99, _pumps(fic), rec.Assist, Cfg);
                 double theory = reactor.GetCondAmount("StatICPellMaxTheory"), real = reactor.GetCondAmount("StatICPellMax");
                 double health = theory > 0.0 ? Math.Max(0.0, Math.Min(1.0, real / theory)) : 1.0;
+                if (FixedRates)
+                {
+                    // The plant reads the parts themselves, ratings and wear and what is switched out. FULL is the standing reference the fuel gauges count in.
+                    rec.Reading = TorchFit.Read(fic, reactor);
+                    rec.Plant = rec.Reading.Fit;
+                    hw = hw.OnPlant(rec.Plant, TorchRate.Full, PlantCfg);
+                    health = 1.0;
+                }
                 rec.Health = health;
                 rec.SafetyOff = reactor.GetGPMInfo("Panel A", SafetyKey) == "1";
                 rec.Rated = TorchModel.RatedThrust(hw, Cfg) * health;
@@ -432,6 +497,11 @@ namespace AdAspera.Torch
         {
             double mass = DriveMass(ship);
             if (!(mass > 0.0)) return 0.0;
+            if (FixedRates)
+            {
+                TorchRate selected = RateFor(throttle), running;
+                return selected == TorchRate.Standby ? 0.0 : PlantAt(ship, rec, selected, out running).Thrust / mass;
+            }
             return Math.Min(RequestG(throttle) * Cfg.G0, OutputCap(rec) * rec.Rated / mass);
         }
 
@@ -464,6 +534,13 @@ namespace AdAspera.Torch
         {
             Rec rec = For(__instance);
             if (rec == null || !rec.InFusion) return;
+            if (FixedRates)
+            {
+                // The lever decides, not the game's sum: the plant gives exactly what its rate gives, or nothing.
+                fAmount = fAmount > 0.0 && rec.Selected != TorchRate.Standby ? rec.RunThrust : 0.0;
+                rec.Thrust = fAmount;
+                return;
+            }
             double most = rec.Rated * OutputCap(rec);
             if (fAmount > most) fAmount = most;
             if (fAmount < 0.0 || double.IsNaN(fAmount)) fAmount = 0.0;
@@ -489,6 +566,22 @@ namespace AdAspera.Torch
                 Fit(ship, rec);
                 rec.Thrust = 0.0;
                 rec.RemainWas = ship.fShallowFusionRemain;
+                if (FixedRates)
+                {
+                    double lever = 0.0;
+                    try { double.TryParse(co.GetGPMInfo("Panel A", "slidCycle"), NumberStyles.Float, Inv, out lever); } catch (Exception) { }
+                    rec.Selected = RateFor(lever);
+                    rec.Lever = lever;
+                    // The lever has four positions and comes to rest in one of them: both consoles follow the reactor's value.
+                    double rest = LeverAt(rec.Selected);
+                    if (Math.Abs(rest - lever) > 1e-4)
+                        try { co.ApplyGPMChanges(new string[] { "Panel A,slidCycle," + rest.ToString("0.####", Inv) }); } catch (Exception) { }
+                    rec.CoreWas = co.GetCondAmount("StatICCoreTemp");
+                    if (rec.CoreWas < CoreReady) rec.Selected = TorchRate.Standby;      // not up to temperature: nothing to burn with yet
+                    TorchRate running;
+                    PlantOutput now = PlantAt(ship, rec, rec.Selected, out running);
+                    rec.Running = running; rec.RunThrust = now.Thrust; rec.RunHe = now.He3; rec.RunLoad = now.CryoLoad;
+                }
                 rec.TankCos.Clear();
                 rec.TankWas.Clear();
                 if (CrewSim.objInstance == null) return;
@@ -536,7 +629,8 @@ namespace AdAspera.Torch
                 // The cycle has to keep turning whenever the reactor is lit, burning or not, plotted or not.
                 double seconds = Math.Max(fDeltaTime, 1E-05);
                 double he = Plugin.TorchIdle.Value / 86400.0 * seconds;
-                if (route == null && rec.Thrust > 0.0)
+                if (FixedRates && route == null && rec.Thrust > 0.0) he = rec.RunHe * seconds;      // pellets at the rate it ran, in place of the standby shots
+                else if (route == null && rec.Thrust > 0.0)
                 {
                     double burned = TorchLedger.MassForOutput(rec.Thrust, seconds, rec.Rated, rec.MassRate, Cfg) / Cfg.MassPerHe3;
                     he += burned;
@@ -567,6 +661,7 @@ namespace AdAspera.Torch
         /// </summary>
         private static void Warm(Ship ship, Rec rec, NavData route, double fDeltaTime)
         {
+            if (FixedRates) { PlantHeat(ship, rec, route, fDeltaTime); return; }
             if (!(rec.Rated > 0.0)) return;
             double thrust = rec.Thrust;
             if (route != null && ship.objSS != null) thrust = ship.objSS.vAccIn.magnitude / AccelToGame * DriveMass(ship);   // on a course the plan sets the acceleration
@@ -578,6 +673,53 @@ namespace AdAspera.Torch
             if (reactor == null) return;
             double pumps = Math.Max(reactor.GetCondAmount("StatICCryoMult"), 0.6);       // what the game's pumps take out per second is 0.08 times this
             reactor.AddCondAmount("StatICCoreTemp", 0.08 * pumps * load * Math.Min(Math.Max(fDeltaTime, 0.0), 1.0));
+        }
+
+        private const double CoreWorking = 0.72500002384185791;       // where the game's pumps hold the core
+
+        /// <summary>
+        /// The plant's own heat, in the game's core temperature. The stock balance of FLOW against CYCLE is retired
+        /// with those controls: while the reactor is lit and up to temperature, a rate the cooling holds keeps the
+        /// core at its working point, and one it does not hold warms it by the excess, for as long as it is flown.
+        /// What follows from a hot core is the game's own: the gauge, the alarm, the liner. Lighting the reactor
+        /// from cold is left to the game.
+        /// </summary>
+        private static void PlantHeat(Ship ship, Rec rec, NavData route, double fDeltaTime)
+        {
+            CondOwner reactor = ship.Reactor;
+            if (reactor == null || double.IsNaN(rec.CoreWas)) return;
+            if (!(reactor.GetCondAmount("StatICPwrTotal") > 0.0)) return;      // not lit
+            if (rec.CoreWas < CoreReady)
+            {
+                // Warming up after ignition is the game's own. Its old CYCLE control cooled the core; the lever that replaced it does not.
+                if (rec.Lever > 0.0) reactor.AddCondAmount("StatICCoreTemp", rec.Lever * 0.20000000298023224 * Math.Min(Math.Max(fDeltaTime, 0.0), 1.0));
+                return;
+            }
+            double load = rec.Thrust > 0.0 ? rec.RunLoad : 0.0;
+            if (route != null && ship.objSS != null)
+            {
+                // On a course the plan sets the acceleration: find the rate that gives it.
+                double thrust = ship.objSS.vAccIn.magnitude / AccelToGame * DriveMass(ship);
+                load = 0.0;
+                if (thrust > 0.0)
+                {
+                    double best = double.PositiveInfinity;
+                    for (int m = 1; m <= 3; m++)
+                    {
+                        PlantOutput o = TorchPlant.Evaluate(rec.Plant, (TorchRate)m, PlantCfg);
+                        if (Math.Abs(o.Thrust - thrust) < best) { best = Math.Abs(o.Thrust - thrust); load = o.CryoLoad; }
+                    }
+                }
+            }
+            double dt = Math.Min(Math.Max(fDeltaTime, 0.0), 1.0);
+            double pumps = Math.Max(reactor.GetCondAmount("StatICCryoMult"), 0.0);
+            double temp = rec.CoreWas;
+            if (load > 0.0 && !(pumps > 0.0)) load = double.PositiveInfinity;      // burning with the pumps switched off
+            if (double.IsInfinity(load) || load > 1.0) temp += 0.08 * Math.Max(pumps, 0.6) * (double.IsInfinity(load) ? 2.0 : load - 1.0) * dt;   // the rate the old drive warmed at
+            else temp = Math.Max(CoreWorking, temp - 0.08 * pumps * dt);
+            reactor.SetCondAmount("StatICCoreTemp", temp);
+            reactor.SetCondAmount("StatICPressureA", temp);
+            reactor.SetCondAmount("StatICPwrTotal", 0.34999999403953552 * temp / CoreWorking);
         }
 
         /// <summary>The nav console's safety switch, copied to the reactor so the drive knows it with the panel closed and after a reload.</summary>

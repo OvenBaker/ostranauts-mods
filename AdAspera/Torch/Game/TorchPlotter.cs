@@ -63,6 +63,15 @@ namespace AdAspera.Torch
             limits.TorchSafety = !rec.SafetyOff;
             limits.Overdrive = rec.SafetyOff;
             limits.OutputCap = TorchDrive.OutputCapPlot(rec);     // a plot never asks for more heat than the pumps carry: the model stops at their limit
+            if (TorchDrive.FixedRates)
+            {
+                // One configuration for the whole trip, at the rate the lever asks for; the model steps it down as the tanks empty.
+                TorchRate selected = TorchDrive.RateFor(fLimiter);
+                if (selected == TorchRate.Standby) return null;
+                hw = hw.OnPlant(rec.Plant, selected, TorchDrive.PlantCfg);
+                g = TorchDrive.CrewGees;
+                limits.OutputCap = 1.0;
+            }
 
             NavData route = new NavData(ship);
             NavDataPoint first = navOrigin.Clone();
