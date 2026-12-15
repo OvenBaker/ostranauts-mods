@@ -144,12 +144,32 @@ namespace AdAspera.Torch
         /// <summary>Acceleration in g for a ship of this mass, now. It rises as the tanks empty: thrust does not change.</summary>
         public static double Gees(PlantOutput o, double massKg) { return massKg > 0.0 ? o.Thrust / massKg / 9.80665 : 0.0; }
 
-        /// <summary>The highest rate, no higher than the one selected, that keeps a ship of this mass within the crew's limit. The autopilot steps down to it as the tanks empty.</summary>
-        public static TorchRate WithinLimit(PlantFit fit, TorchRate selected, double massKg, double limitGees, PlantConfig cfg)
+        public const double SafetyGees = 2.0;       // what the torch safety holds a ship to, as in the stock game
+
+        /// <summary>
+        /// The rate the plant actually runs at: the highest, no higher than the one selected, that keeps a ship of
+        /// this mass within the acceleration allowed, stepping down as the tanks empty.
+        ///
+        /// With the safety on, that is 2 g at most, whatever the crew can take, and a rate the cooling cannot hold
+        /// is passed over as well. With it off, only the limit given applies and nothing is held back for heat:
+        /// off is off. It never steps below QUARTER while burning: there is no gentler torch than that.
+        /// </summary>
+        public static TorchRate Allowed(PlantFit fit, TorchRate selected, double massKg, double limitGees, bool safety, PlantConfig cfg)
         {
+            if (selected == TorchRate.Standby) return TorchRate.Standby;
+            double limit = safety ? Math.Min(limitGees, SafetyGees) : limitGees;
             for (int m = (int)selected; m > (int)TorchRate.Quarter; m--)
-                if (Gees(Evaluate(fit, (TorchRate)m, cfg), massKg) <= limitGees) return (TorchRate)m;
-            return selected == TorchRate.Standby ? TorchRate.Standby : TorchRate.Quarter;
+            {
+                PlantOutput o = Evaluate(fit, (TorchRate)m, cfg);
+                if (Gees(o, massKg) <= limit && (!safety || o.CryoLoad <= 1.0 + 1e-9)) return (TorchRate)m;
+            }
+            return TorchRate.Quarter;
+        }
+
+        /// <summary>True if, with the safety on, this rate may be selected at all: the cooling holds it. (Acceleration is handled by stepping down, not by refusing.)</summary>
+        public static bool Holds(PlantFit fit, TorchRate rate, PlantConfig cfg)
+        {
+            return rate == TorchRate.Standby || Evaluate(fit, rate, cfg).CryoLoad <= 1.0 + 1e-9;
         }
     }
 }

@@ -136,10 +136,18 @@ internal static class TorchTests
         Near("mass leaving the ship per pellet, kg", fl.MassLost / fl.PelletRate, 0.130, 1e-9);
         PlantFit p22 = PlantFit.Stock(2, 2, 4);
         Near("2+2 FULL, 85 t fuelled, g", TorchPlant.Gees(Out(2, 2, 4, TorchRate.Full), 84995.0), 2.2795, 1e-3);
-        True("fuelled, the crew can take FULL", TorchPlant.WithinLimit(p22, TorchRate.Full, 84995.0, 3.0, c) == TorchRate.Full);
-        True("near empty, the autopilot has stepped down to HALF", TorchPlant.WithinLimit(p22, TorchRate.Full, 45000.0, 3.0, c) == TorchRate.Half);
-        True("it never steps below QUARTER while burning", TorchPlant.WithinLimit(p22, TorchRate.Full, 1000.0, 3.0, c) == TorchRate.Quarter);
-        True("and never steps up past what was selected", TorchPlant.WithinLimit(p22, TorchRate.Half, 84995.0, 3.0, c) == TorchRate.Half);
+        True("safety off, fuelled, a 3 g crew can take FULL", TorchPlant.Allowed(p22, TorchRate.Full, 84995.0, 3.0, false, c) == TorchRate.Full);
+        True("near empty, the autopilot has stepped down to HALF", TorchPlant.Allowed(p22, TorchRate.Full, 45000.0, 3.0, false, c) == TorchRate.Half);
+        True("it never steps below QUARTER while burning", TorchPlant.Allowed(p22, TorchRate.Full, 1000.0, 3.0, false, c) == TorchRate.Quarter);
+        True("and never steps up past what was selected", TorchPlant.Allowed(p22, TorchRate.Half, 84995.0, 3.0, false, c) == TorchRate.Half);
+        True("STANDBY stays STANDBY", TorchPlant.Allowed(p22, TorchRate.Standby, 84995.0, 3.0, true, c) == TorchRate.Standby);
+
+        Console.WriteLine("Plant: the safety");
+        True("safety on holds a 3 g crew to 2 g: FULL at 85 t (2.28 g) becomes HALF", TorchPlant.Allowed(p22, TorchRate.Full, 84995.0, 3.0, true, c) == TorchRate.Half);
+        True("safety on, a heavier ship under 2 g keeps FULL", TorchPlant.Allowed(p22, TorchRate.Full, 100000.0, 3.0, true, c) == TorchRate.Full);
+        PlantFit thin = PlantFit.Stock(2, 2, 2);
+        True("safety on passes over a rate the cooling cannot hold", TorchPlant.Allowed(thin, TorchRate.Full, 200000.0, 3.0, true, c) == TorchRate.Half && !TorchPlant.Holds(thin, TorchRate.Full, c));
+        True("safety off: off is off, heat and all", TorchPlant.Allowed(thin, TorchRate.Full, 200000.0, 3.0, false, c) == TorchRate.Full);
     }
 
     private static void Main()

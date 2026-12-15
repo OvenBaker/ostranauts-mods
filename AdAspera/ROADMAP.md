@@ -107,7 +107,9 @@ Gareth's rulings, from his design conversation exported as AdAspera-Conversation
 - **The model is R19, approved as the baseline on 2026-12-15** (docs/FUSION-PLANT-R19.md): capacities in place of part counts; no second pulse, heads per feeder as ignition power with diminishing returns; core cycle speed and field coils as ratings. It is in the code as TorchPlant with its own tests, not yet wired to anything.
 - Checked in the game's code: fitted parts are recognised by a tag on the part, so another mod's parts are picked up; the game's own off switch is cleared by the reactor each tick, so isolation is our own saved choice per part.
 
-Open: what the safety switch means now; the other agent's layout limits, unverified against the game's sockets and part shapes; fuel mass on the beta. Order of work: drive, then autopilot, then the reactor and nav controls, then the simulator screen, then the offer on load. Build against the beta.
+- The torch safety (Gareth, 2026-12-15): on, it prevents going over 2 g and keeps all plots within thermal limits. Off is off: only the crew's limit applies and a rate that overheats may be flown. In the model as TorchPlant.Allowed.
+
+Open: the other agent's layout limits, unverified against the game's sockets and part shapes; fuel mass on the beta. Order of work: drive, then autopilot, then the reactor and nav controls, then the simulator screen, then the offer on load. Build against the beta.
 
 ## Third tier: making it visible in the game's own style
 
