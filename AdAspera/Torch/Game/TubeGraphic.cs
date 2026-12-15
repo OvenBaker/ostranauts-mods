@@ -158,6 +158,7 @@ namespace AdAspera.Torch
             rt.antiAliasing = smooth; rt.filterMode = FilterMode.Bilinear; rt.wrapMode = TextureWrapMode.Clamp; rt.useMipMap = false;
             rt.hideFlags = HideFlags.HideAndDontSave;
             rt.Create();
+            rt.filterMode = FilterMode.Bilinear;
             return rt;
         }
 
@@ -215,11 +216,15 @@ namespace AdAspera.Torch
             try
             {
                 RenderTexture.active = half;
+                // Everything about where the strokes land is set here outright. Left to what the last camera had,
+                // the picture came out 40 units to one side of itself (0.17.1).
+                GL.Viewport(new Rect(0f, 0f, half.width, half.height));
                 GL.Clear(true, true, new Color(Amber.r, Amber.g, Amber.b, 0f));         // the phosphor's colour everywhere, lit nowhere
                 GL.PushMatrix();
                 try
                 {
-                    GL.LoadPixelMatrix(r.xMin, r.xMax, r.yMin, r.yMax);
+                    GL.LoadProjectionMatrix(Matrix4x4.Ortho(r.xMin, r.xMax, r.yMin, r.yMax, -1f, 1f));
+                    GL.modelview = Matrix4x4.identity;
                     if (ink.SetPass(0)) Graphics.DrawMeshNow(mesh, Matrix4x4.identity);
                 }
                 finally { GL.PopMatrix(); }
@@ -230,6 +235,7 @@ namespace AdAspera.Torch
                 Graphics.Blit(thirtySecond, sixteenthUp); Graphics.Blit(sixteenthUp, wide);
             }
             finally { RenderTexture.active = before; }
+            if (!dumped && Plugin.TubeGlowDump.Value && ++frames > 90) { dumped = true; Dump(r); }
 
             float strength = Mathf.Clamp(Plugin.TubeGlow.Value, 0f, 2f);
             Lay(tightShown, tight, strength); Lay(wideShown, wide, strength);
@@ -253,6 +259,44 @@ namespace AdAspera.Torch
                 Rect uv = Plugin.TubeGlowFlipped.Value ? new Rect(0f, 1f, 1f, -1f) : new Rect(0f, 0f, 1f, 1f);
                 if (at.uvRect != uv) at.uvRect = uv;
             }
+        }
+
+        private static bool dumped; private int frames;
+
+        /// <summary>Writes each stage of the glow to a picture file, once a session, so a fault can be seen stage by stage without the game.</summary>
+        private void Dump(Rect r)
+        {
+            try
+            {
+                string dir = System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "AdAspera-tube");
+                System.IO.Directory.CreateDirectory(dir);
+                RenderTexture before = RenderTexture.active;
+                string[] names = { "half", "quarter", "eighth", "quarterUp", "tight", "sixteenth", "thirtySecond", "sixteenthUp", "wide" };
+                RenderTexture[] sheets = { half, quarter, eighth, quarterUp, tight, sixteenth, thirtySecond, sixteenthUp, wide };
+                System.Text.StringBuilder note = new System.Text.StringBuilder();
+                note.Append("rect ").Append(r.ToString()).Append("  screen ").Append(Screen.width).Append('x').Append(Screen.height)
+                    .Append("  colour space ").Append(QualitySettings.activeColorSpace).Append("  graphics ").Append(SystemInfo.graphicsDeviceType)
+                    .Append("  strokes ").Append(points.Count / 4).Append('\n');
+                Camera main = Camera.main;
+                if (main != null) note.Append("main camera at ").Append(main.transform.position.ToString("F3")).Append(" pixelRect ").Append(main.pixelRect.ToString()).Append('\n');
+                Canvas canvas = GetComponentInParent<Canvas>();
+                if (canvas != null) note.Append("canvas ").Append(canvas.renderMode).Append(" scale ").Append(canvas.scaleFactor).Append('\n');
+                for (int i = 0; i < sheets.Length; i++)
+                {
+                    RenderTexture rt = sheets[i];
+                    if (rt == null) continue;
+                    RenderTexture.active = rt;
+                    Texture2D copy = new Texture2D(rt.width, rt.height, TextureFormat.RGBA32, false);
+                    copy.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0); copy.Apply();
+                    System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, names[i] + ".png"), ImageConversion.EncodeToPNG(copy));
+                    Destroy(copy);
+                    note.Append(names[i]).Append(' ').Append(rt.width).Append('x').Append(rt.height).Append(" filter ").Append(rt.filterMode).Append(" aa ").Append(rt.antiAliasing).Append('\n');
+                }
+                RenderTexture.active = before;
+                System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "note.txt"), note.ToString());
+                Plugin.Log.LogInfo("Tube glow stages written to " + dir);
+            }
+            catch (Exception e) { Report.Once("Tube glow stages could not be written", e); }
         }
 
         private void Hide()
