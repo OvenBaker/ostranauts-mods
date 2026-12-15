@@ -45,56 +45,76 @@ internal static class TorchTests
         return c;
     }
 
-    // ---- the plant at four fixed rates (design R18)
+    // ---- the plant at four fixed rates
     private static PlantOutput Out(int f, int l, int p, TorchRate r, PlantConfig c = null, int caps = -1)
     {
-        return TorchPlant.Evaluate(new PlantFit(f, l, p, caps), r, c ?? PlantConfig.Default);
+        return TorchPlant.Evaluate(PlantFit.Stock(f, l, p, caps), r, c ?? PlantConfig.Default);
     }
 
     private static void Plant()
     {
-        Console.WriteLine("Plant: R18 reference table");
+        Console.WriteLine("Plant: reference table at FULL (MN, km/s, He3 kg/h, cooling needed)");
         object[][] table =
         {
-            new object[] { 1, 1, 1, 0.198, 0.435, 0.950, 12000.0, 171.0 },
-            new object[] { 1, 2, 2, 0.257, 0.566, 1.235, 15600.0, 171.0 },
-            new object[] { 2, 2, 2, 0.396, 0.871, 1.900, 12000.0, 342.0 },
-            new object[] { 2, 3, 2, 0.515, 1.132, 2.185, 13800.0, 342.0 },
-            new object[] { 2, 4, 1, 0.515, 1.132, 2.470, 15600.0, 342.0 },
+            new object[] { 1, 1, 0.950, 12000.0, 171.0, 1.40 },
+            new object[] { 1, 2, 1.235, 15600.0, 171.0, 2.20 },
+            new object[] { 1, 3, 1.3775, 17400.0, 171.0, 3.00 },
+            new object[] { 1, 4, 1.44875, 18300.0, 171.0, 3.80 },
+            new object[] { 2, 2, 1.900, 12000.0, 342.0, 2.80 },
+            new object[] { 2, 3, 2.2339, 14108.83, 342.0, 3.60 },
+            new object[] { 2, 4, 2.470, 15600.0, 342.0, 4.40 },
         };
         foreach (object[] row in table)
         {
-            int f = (int)row[0], l = (int)row[1], p = (int)row[2];
+            int f = (int)row[0], l = (int)row[1];
+            PlantOutput full = Out(f, l, 1, TorchRate.Full);
             string name = f + "+" + l;
-            Near(name + " QUARTER MN", Out(f, l, p, TorchRate.Quarter).Thrust / 1e6, (double)row[3], 0.002);
-            Near(name + " HALF MN", Out(f, l, p, TorchRate.Half).Thrust / 1e6, (double)row[4], 0.002);
-            PlantOutput full = Out(f, l, p, TorchRate.Full);
-            Near(name + " FULL MN", full.Thrust / 1e6, (double)row[5], 0.002);
-            Near(name + " FULL km/s", full.ExhaustSpeed / 1000.0, (double)row[6], 1e-9);
-            Near(name + " FULL He3 kg/h", full.He3 * 3600.0, (double)row[7], 1e-9);
+            Near(name + " FULL MN", full.Thrust / 1e6, (double)row[2], 1e-4);
+            Near(name + " FULL km/s", full.ExhaustSpeed / 1000.0, (double)row[3], 1e-5);
+            Near(name + " FULL He3 kg/h", full.He3 * 3600.0, (double)row[4], 1e-9);
+            Near(name + " FULL cooling needed", full.CryoLoad, (double)row[5], 1e-9);
         }
-        Console.WriteLine("Plant: cooling");
-        Near("1+1 one pump FULL", Out(1, 1, 1, TorchRate.Full).CryoLoad, 0.80, 1e-9);
-        Near("1+2 two pumps FULL", Out(1, 2, 2, TorchRate.Full).CryoLoad, 0.60, 1e-9);
-        Near("2+2 two pumps FULL", Out(2, 2, 2, TorchRate.Full).CryoLoad, 0.80, 1e-9);
-        Near("2+3 two pumps FULL", Out(2, 3, 2, TorchRate.Full).CryoLoad, 1.00, 1e-9);
-        Near("2+4 one pump QUARTER", Out(2, 4, 1, TorchRate.Quarter).CryoLoad, 0.60, 1e-9);
-        Near("2+4 one pump HALF", Out(2, 4, 1, TorchRate.Half).CryoLoad, 1.20, 1e-9);
-        Near("2+4 one pump FULL", Out(2, 4, 1, TorchRate.Full).CryoLoad, 2.40, 1e-9);
-        True("no pumps: cooling unavailable, not a division by zero", double.IsPositiveInfinity(Out(2, 2, 0, TorchRate.Half).CryoLoad));
+        Near("1+1 QUARTER MN", Out(1, 1, 1, TorchRate.Quarter).Thrust / 1e6, 0.198, 0.002);
+        Near("1+1 HALF MN", Out(1, 1, 1, TorchRate.Half).Thrust / 1e6, 0.435, 0.002);
+        Near("2+2 HALF MN", Out(2, 2, 2, TorchRate.Half).Thrust / 1e6, 0.871, 0.002);
+        True("a higher rate burns cleaner", Out(2, 2, 4, TorchRate.Full).ExhaustSpeed > Out(2, 2, 4, TorchRate.Half).ExhaustSpeed && Out(2, 2, 4, TorchRate.Half).ExhaustSpeed > Out(2, 2, 4, TorchRate.Quarter).ExhaustSpeed);
 
-        Console.WriteLine("Plant: firing order");
-        PlantOutput h = Out(2, 3, 2, TorchRate.Half), fl = Out(2, 3, 2, TorchRate.Full), q = Out(2, 3, 2, TorchRate.Quarter);
-        Near("2+3 QUARTER paired", q.Paired, 1.0, 1e-9); Near("2+3 HALF paired", h.Paired, 1.0, 1e-9); Near("2+3 FULL paired", fl.Paired, 0.5, 1e-9);
+        Console.WriteLine("Plant: more ignition power, less from each step");
+        PlantConfig c = PlantConfig.Default;
+        Near("two heads on a feeder: 30% more", c.Burn(2.0), 1.30, 1e-9);
+        True("each head adds less than the last", c.Burn(2) - c.Burn(1) > c.Burn(3) - c.Burn(2) && c.Burn(3) - c.Burn(2) > c.Burn(4) - c.Burn(3));
+        True("no number of heads passes the ceiling", c.Burn(50.0) <= 1.0 + c.IgnitionGain + 1e-12 && c.Burn(50.0) > 1.59);
+        Near("each head adds the same heat", Out(1, 4, 1, TorchRate.Full).CryoLoad - Out(1, 3, 1, TorchRate.Full).CryoLoad, Out(1, 2, 1, TorchRate.Full).CryoLoad - Out(1, 1, 1, TorchRate.Full).CryoLoad, 1e-9);
+
+        Console.WriteLine("Plant: what each installation can hold at FULL");
+        True("2+2 with four pumps holds 2+2", Out(2, 2, 4, TorchRate.Full).CryoLoad <= 1.0);
+        True("1+3 with three pumps holds 1+3, just", Out(1, 3, 3, TorchRate.Full).CryoLoad <= 1.0 + 1e-9);
+        True("2+3 with two pumps holds neither 2+3 nor 2+2 nor 1+3", Out(2, 3, 2, TorchRate.Full).CryoLoad > 1.0 && Out(2, 2, 2, TorchRate.Full).CryoLoad > 1.0 && Out(1, 3, 2, TorchRate.Full).CryoLoad > 1.0);
+        True("1+4 with two pumps does not hold", Out(1, 4, 2, TorchRate.Full).CryoLoad > 1.0);
+        True("no cooling: unavailable, not a division by zero", double.IsPositiveInfinity(Out(2, 2, 0, TorchRate.Half).CryoLoad));
+
+        Console.WriteLine("Plant: ratings, not counts");
+        PlantFit better = PlantFit.Stock(2, 3, 2); better.Cooling = 2 * 1.5;
+        True("two pumps rated 1.5 let a 2+3 chassis hold 2+2 at FULL", TorchPlant.Evaluate(PlantFit.Stock(2, 2, 3), TorchRate.Full, c).CryoLoad <= 1.0 && better.Cooling >= 2.8);
+        True("and still not 2+3 at FULL", TorchPlant.Evaluate(better, TorchRate.Full, c).CryoLoad > 1.0);
+        PlantFit bank = PlantFit.Stock(1, 4, 3, 1); 
+        True("four heads on one stock bank: two lit", TorchPlant.Evaluate(bank, TorchRate.Full, c).HeadsLit == 2);
+        bank.HeadsPowered = 4.0;
+        True("one bank rated for four lights all four", TorchPlant.Evaluate(bank, TorchRate.Full, c).HeadsLit == 4 && Math.Abs(TorchPlant.Evaluate(bank, TorchRate.Full, c).Ignition - 4.0) < 1e-9);
+        PlantFit hot = PlantFit.Stock(1, 1, 5); hot.Lasers[0] = 2.0;
+        Near("one head rated 2 burns as two stock heads do", TorchPlant.Evaluate(hot, TorchRate.Full, c).ExhaustSpeed, Out(1, 2, 5, TorchRate.Full).ExhaustSpeed, 1e-12);
+        PlantFit fast = PlantFit.Stock(1, 1, 5); fast.Feeders[0] = 1.5;
+        Near("a feeder rated 1.5 feeds half as much again", TorchPlant.Evaluate(fast, TorchRate.Full, c).PelletRate / Out(1, 1, 5, TorchRate.Full).PelletRate, 1.5, 1e-12);
+
+        Console.WriteLine("Plant: firing order and faults");
+        PlantOutput h = Out(2, 3, 2, TorchRate.Half), fl = Out(2, 3, 2, TorchRate.Full);
         True("2+3 HALF fires on beats 1,3,5,7 as A B A B", h.Order[0].Feeder == 0 && h.Order[2].Feeder == 1 && h.Order[4].Feeder == 0 && h.Order[6].Feeder == 1 && h.Order[1].Feeder == -1);
-        True("2+3 FULL: the third head strikes on beats 1,3,5,7 only", fl.Order[0].Second == 2 && fl.Order[1].Second == -1 && fl.Order[2].Second == 2 && fl.Order[7].Second == -1);
-        Near("2+3 HALF to FULL doubles the He3", fl.He3 / h.He3, 2.0, 1e-9);
-        PlantConfig kept = new PlantConfig { SharedSecondary = false };
-        Near("2+3 dedicated at HALF: half the pellets paired", Out(2, 3, 2, TorchRate.Half, kept).Paired, 0.5, 1e-9);
-        True("2+3 dedicated: the third head follows A only", Out(2, 3, 2, TorchRate.Half, kept).Order[2].Second == -1 && Out(2, 3, 2, TorchRate.Half, kept).Order[0].Second == 2);
+        True("2+3: A's pellets take two heads, B's one", fl.Order[0].Heads == 2 && fl.Order[1].Heads == 1 && fl.Order[2].Heads == 2);
+        True("1+3: every pellet takes three heads", Out(1, 3, 3, TorchRate.Full).Order[5].Heads == 3 && Out(1, 3, 3, TorchRate.Full).Order[5].Feeder == 0);
+        Near("HALF to FULL doubles the He3", fl.He3 / h.He3, 2.0, 1e-9);
         True("two feeders, one powered head: no propulsion, no phantom stream", !Out(2, 1, 2, TorchRate.Full).Valid && Out(2, 1, 2, TorchRate.Full).Thrust == 0.0);
         PlantOutput short1 = Out(2, 3, 2, TorchRate.Full, null, 1);
-        True("three heads on one bank: the third is dark, two primaries run", short1.Valid && short1.PoweredLasers == 2 && short1.Paired == 0.0);
+        True("three heads on one bank: the third is dark, two feeders run", short1.Valid && short1.HeadsLit == 2 && Math.Abs(short1.Ignition - 1.0) < 1e-9);
         Near("three heads on one bank flies as 2+2", short1.Thrust / 1e6, 1.900, 0.002);
 
         Console.WriteLine("Plant: standby and the ship");
@@ -103,17 +123,14 @@ internal static class TorchTests
         Near("standby He3 a day", sb.He3 * 86400.0, 4.8, 1e-9);
         Near("standby heavy water a day", sb.HeavyWater * 86400.0, 16.0, 1e-9);
         True("standby: no thrust, and the same whatever is fitted", sb.Thrust == 0.0 && sb.He3 == sb1.He3);
-        Near("38.5 t at 2+3 HALF, g", TorchPlant.Gees(h, 38500.0), 2.998, 0.0005);
-        Near("2+3 HALF crosses 3 g at this mass, t", h.Thrust / (3.0 * 9.80665) / 1000.0, 38.480, 0.0005);
         Near("heavy water to He3 by mass", fl.HeavyWater / fl.He3, 10.0 / 3.0, 1e-9);
         Near("mass leaving the ship per pellet, kg", fl.MassLost / fl.PelletRate, 0.130, 1e-9);
-
-        Console.WriteLine("Plant: the retune tried on 2026-12-15 (a second strike takes time; primaries run hotter)");
-        PlantConfig r17 = new PlantConfig { SecondStrikeTime = 0.5, PrimaryHeat = 1.05, SecondaryHeat = 0.35 };
-        Near("retune 2+3 FULL MN", Out(2, 3, 2, TorchRate.Full, r17).Thrust / 1e6, 1.748, 0.002);
-        Near("retune 2+3 FULL cooling", Out(2, 3, 2, TorchRate.Full, r17).CryoLoad, 0.98, 1e-9);
-        Near("retune 2+2 two pumps FULL cooling", Out(2, 2, 2, TorchRate.Full, r17).CryoLoad, 1.05, 1e-9);
-        Near("retune 1+2 FULL MN", Out(1, 2, 4, TorchRate.Full, r17).Thrust / 1e6, 0.823, 0.002);
+        PlantFit p22 = PlantFit.Stock(2, 2, 4);
+        Near("2+2 FULL, 85 t fuelled, g", TorchPlant.Gees(Out(2, 2, 4, TorchRate.Full), 84995.0), 2.2795, 1e-3);
+        True("fuelled, the crew can take FULL", TorchPlant.WithinLimit(p22, TorchRate.Full, 84995.0, 3.0, c) == TorchRate.Full);
+        True("near empty, the autopilot has stepped down to HALF", TorchPlant.WithinLimit(p22, TorchRate.Full, 45000.0, 3.0, c) == TorchRate.Half);
+        True("it never steps below QUARTER while burning", TorchPlant.WithinLimit(p22, TorchRate.Full, 1000.0, 3.0, c) == TorchRate.Quarter);
+        True("and never steps up past what was selected", TorchPlant.WithinLimit(p22, TorchRate.Half, 84995.0, 3.0, c) == TorchRate.Half);
     }
 
     private static void Main()
