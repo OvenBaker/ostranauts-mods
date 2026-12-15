@@ -420,7 +420,32 @@ namespace AdAspera.Torch
         private const float SliderLow = SliderY + SliderTall * 0.12f, SliderHigh = SliderY + SliderTall * 0.88f;        // where the handle's travel ends, near enough
 
         /// <summary>A fixed legend, Chinese over English, as the Sulaiman panels beside it are engraved.</summary>
-        private static string Z(string zh, string en) { return zh + "\n" + en; }
+        private static string Z(string zh, string en) { return Han(zh) + "\n" + en; }
+
+        private static TMP_FontAsset legendFont;
+        private static readonly HashSet<char> missing = new HashSet<char>();
+
+        /// <summary>
+        /// The panel font does not carry every character. Alternatives are given separated by '|', best first;
+        /// the first the font can draw whole is used, and what it could not draw goes in the log once.
+        /// </summary>
+        private static string Han(string options)
+        {
+            string[] each = options.Split('|');
+            if (legendFont == null) return each[0];
+            foreach (string option in each)
+            {
+                bool whole = true;
+                foreach (char ch in option)
+                {
+                    bool has = true;
+                    try { has = ch < 0x2E80 || legendFont.HasCharacter(ch, true); } catch (Exception) { }
+                    if (!has) { whole = false; if (missing.Add(ch)) Plugin.Log.LogInfo("Reactor engineering screen: the panel font has no '" + ch + "' (U+" + ((int)ch).ToString("X4") + ")."); }
+                }
+                if (whole) return option;
+            }
+            return each[each.Length - 1];
+        }
 
         private static RectTransform Place(Transform item, float pw, float ph, float x, float y, float w, float h)
         {
@@ -551,12 +576,14 @@ namespace AdAspera.Torch
                 UnityEngine.Object.DestroyImmediate(copy);
                 return null;
             }
+            TMP_Text sample = kit.Small.GetComponent<TMP_Text>();
+            legendFont = sample != null ? sample.font : null;
             List<GameObject> originals = new List<GameObject>();
             for (int i = 0; i < root.childCount; i++) originals.Add(root.GetChild(i).gameObject);
 
             // ---- upper strip: the mode selector, what is cutting output, and the ship's own alarm. The middle is left to the game's PAUSE.
             kit.Panel("plTop", 0f, 536f, W, 80f);
-            kit.Words("capMode", "运行模式 / MODE", 20f, 60f, 330f, 18f, true);
+            kit.Words("capMode", Han("运行模式|模式") + " / MODE", 20f, 60f, 330f, 18f, true);
             kit.Words("capLive", Z("实时", "LIVE"), 4f, 22f, 50f, 32f, true, TextAlignmentOptions.Right);
             kit.Copy(kit.KnobBase, "baseMode", 61f, 3f, 52f, 52f);
             Transform mode = kit.Copy(kit.Knob, "knobMode", 58f, 0f, 58f, 58f);
@@ -567,15 +594,15 @@ namespace AdAspera.Torch
                 if (selector.aStates != null && selector.aStates.Length >= 3) selector.aStates = new[] { selector.aStates[1], selector.aStates[2] };
                 selector.bWrap = true;
             }
-            kit.Words("capSim", Z("模拟", "SIM"), 120f, 22f, 50f, 32f, true, TextAlignmentOptions.Left);
+            kit.Words("capSim", Z("模拟|仿真|试算|测试", "SIM"), 120f, 22f, 50f, 32f, true, TextAlignmentOptions.Left);
             kit.Light(kit.LampGreen, "lampLive", Z("实时", "LIVE"), 178f, 6f, 78f);
-            kit.Light(kit.LampWhite, "lampSim", Z("模拟", "SIM"), 262f, 6f, 78f);
-            kit.Words("capHeld", "输出限制 / OUTPUT LIMIT", 420f, 60f, 430f, 18f, true);
+            kit.Light(kit.LampWhite, "lampSim", Z("模拟|仿真|试算|测试", "SIM"), 262f, 6f, 78f);
+            kit.Words("capHeld", Han("输出限制") + " / OUTPUT LIMIT", 420f, 60f, 430f, 18f, true);
             kit.Light(kit.LampWhite, "lampSafety", Z("安全", "SAFETY"), 420f, 6f, 102f);
             kit.Light(kit.LampWhite, "lampCooling", Z("冷却", "COOLING"), 530f, 6f, 102f);
             kit.Light(kit.LampWhite, "lampCap", Z("电容", "CAPACITOR"), 640f, 6f, 102f);
             kit.Light(kit.LampWhite, "lampReg", Z("调节器", "REGULATOR"), 750f, 6f, 102f);
-            kit.Words("capAlarm", "实机报警 / LIVE ALARM", 1020f, 60f, 180f, 18f, true);
+            kit.Words("capAlarm", Han("实机报警|报警") + " / LIVE ALARM", 1020f, 60f, 180f, 18f, true);
             kit.Light(kit.LampRed, "lampAlarm", Z("报警", "ALARM"), 1067f, 6f);
 
             // ---- left of the tube: what goes in
@@ -611,7 +638,7 @@ namespace AdAspera.Torch
 
             // ---- below, left: heat against the cooling on hand, and the liner
             kit.Panel("plHeat", 0f, 4f, 604f, 214f);
-            kit.Words("ttl", "热负荷 / THERMAL LOAD", 100f, 188f, 404f, 20f);
+            kit.Words("ttl", Han("热负荷") + " / THERMAL LOAD", 100f, 188f, 404f, 20f);
             kit.Words("capCoil", Z("线圈热负荷", "COIL HEAT"), 16f, 138f, 112f, 34f, true, TextAlignmentOptions.Left);
             kit.Copy(kit.LedRow, "ledCoil", 132f, 148f, 262f, 14f);
             kit.Words("capXRay", Z("X射线负荷", "X-RAY LOAD"), 16f, 96f, 112f, 34f, true, TextAlignmentOptions.Left);
@@ -654,7 +681,7 @@ namespace AdAspera.Torch
             kit.Mark("div2", new Color(0.3f, 0.3f, 0.3f, 1f), 304f, 16f, 1f, 180f);
 
             // SIM THROTTLE: a knob against a graduated arc. It turns in either mode and reaches nothing but the trial.
-            kit.Words("capThrottle", Z("模拟油门", "SIM THROTTLE"), 308f, 172f, 140f, 36f, true);
+            kit.Words("capThrottle", Z("模拟油门|仿真油门|试算油门|测试油门", "SIM THROTTLE"), 308f, 172f, 140f, 36f, true);
             const float kx = 378f, ky = 88f;
             for (int i = 0; i <= 14; i++)
                 kit.Tick("arc" + i, kx, ky, 44f, 225f - 270f * i / 14f, i % 5 == 0 || i == 14 ? 10f : 6f, i > 10 ? new Color(0.95f, 0.75f, 0.15f, 1f) : Engraved);
