@@ -81,6 +81,7 @@ namespace AdAspera.Torch
             return true;
         }
 
+        private const float Linger = 0.14f;                             // seconds the phosphor takes to fade behind something moving
         private const float SwingTime = 2.4f;                           // the recording: a thump, then a hum dying over about two seconds
 
         /// <summary>Moves the picture on to this moment. Held, the cycle stands still (the game is paused), though a swing still plays out.</summary>
@@ -240,6 +241,16 @@ namespace AdAspera.Torch
                     float f = p / 0.45f;
                     float l1 = (k - a).magnitude, l2 = (e - k).magnitude, l3 = (c - e).magnitude, d = f * (l1 + l2 + l3);
                     Vector2 at2 = d < l1 ? Vector2.Lerp(a, k, d / l1) : (d < l1 + l2 ? Vector2.Lerp(k, e, (d - l1) / Mathf.Max(0.01f, l2)) : Vector2.Lerp(e, c, (d - l1 - l2) / Mathf.Max(0.01f, l3)));
+                    // The phosphor it has just crossed is still fading: a short tail behind it.
+                    float tail = Mathf.Clamp((float)rate * Linger / 0.45f, 0.01f, 0.25f) * (l1 + l2 + l3);
+                    Vector2 behind = at2;
+                    for (int n = 1; n <= 6; n++)
+                    {
+                        float back = Mathf.Max(0f, d - tail * n / 6f);
+                        Vector2 was = back < l1 ? Vector2.Lerp(a, k, back / l1) : (back < l1 + l2 ? Vector2.Lerp(k, e, (back - l1) / Mathf.Max(0.01f, l2)) : Vector2.Lerp(e, c, (back - l1 - l2) / Mathf.Max(0.01f, l3)));
+                        Line(behind, was, line * 1.6f, Fade(Bright, 0.75f * (1f - n / 7f) * (1f - n / 7f)), false);
+                        behind = was;
+                    }
                     Disc(at2, line * 2.1f, Hot, 8);
                 }
                 float blink = Mathf.Clamp((float)rate * 0.11f, 0.02f, 0.11f);      // a flash is brief however slowly the pellets come
@@ -248,6 +259,16 @@ namespace AdAspera.Torch
                 {
                     for (int n = 0; n < lasers; n++) Line(LaserAt(c, rad, n, lasersFitted), c, line * (second ? 1.5f : 1.1f), Hot);
                     Disc(c, line * (second ? 3.2f : 2.4f), Hot, 10);
+                }
+                else
+                {
+                    // After the flash the beam paths fade over a moment; they do not simply go out.
+                    float since = p - (0.45f + blink * (late ? 2.6f : 1f)), fade = Mathf.Clamp((float)rate * Linger * 1.6f, 0.02f, 0.3f);
+                    if (since >= 0f && since < fade)
+                    {
+                        float left2 = 1f - since / fade;
+                        for (int n = 0; n < lasers; n++) Line(LaserAt(c, rad, n, lasersFitted), c, line, Fade(Bright, 0.8f * left2 * left2), false);
+                    }
                 }
                 float ring = Mathf.Clamp((float)rate * 0.5f, 0.06f, 0.5f);
                 if (p >= 0.45f && p < 0.45f + ring)
@@ -262,6 +283,16 @@ namespace AdAspera.Torch
                 float q = (p + 0.5f) % 1f;
                 float px = x1 + (x2 + reach - x1) * q;
                 float spread = px < x2 ? Mathf.Lerp(throat, mouth, (px - x1) / (x2 - x1)) * 0.82f : mouth * 0.82f * Mathf.Max(0.15f, 1f - (px - x2) / Mathf.Max(1f, reach) * 0.6f);
+                // Where the pulse has just been, the phosphor is still fading: a smear behind it, laid in thin slices so it fades evenly.
+                float smear = Mathf.Clamp((float)rate * Linger * 0.5f, 0.01f, 0.12f);
+                for (int n = 10; n >= 1; n--)
+                {
+                    float q1 = Mathf.Max(0f, q - smear * n / 10f), q0 = Mathf.Max(0f, q - smear * (n - 1) / 10f);
+                    if (q0 - q1 < 0.0005f) continue;
+                    float xa = x1 + (x2 + reach - x1) * q1, xb = x1 + (x2 + reach - x1) * q0, xm = (xa + xb) * 0.5f;
+                    float sm = xm < x2 ? Mathf.Lerp(throat, mouth, (xm - x1) / (x2 - x1)) * 0.82f : mouth * 0.82f * Mathf.Max(0.15f, 1f - (xm - x2) / Mathf.Max(1f, reach) * 0.6f);
+                    Line(new Vector2(xa, c.y), new Vector2(xb, c.y), sm * 2f, Fade(Bright, (1f - q * 0.85f) * 0.28f * (1f - (n - 0.5f) / 10f) * (1f - (n - 0.5f) / 10f)), false);
+                }
                 Line(new Vector2(px, c.y + spread), new Vector2(px, c.y - spread), line * Mathf.Lerp(2.4f, 1f, q), Fade(Hot, 1f - q * 0.85f));
             }
         }
@@ -347,8 +378,12 @@ namespace AdAspera.Torch
             return new Color32((byte)(c.r * Beam), (byte)(c.g * Beam), (byte)(c.b * Beam), c.a);
         }
 
-        /// <summary>A stroke. On a bowed picture it is laid in short pieces so that it bends.</summary>
-        private void Line(Vector2 a, Vector2 b, float width, Color32 color)
+        /// <summary>
+        /// A stroke, as a beam lays it: round at its ends, and a little hotter there, where the beam stops to turn.
+        /// On a bowed picture it is laid in short pieces so that it bends. "ends" off is for a piece of a longer
+        /// curve, or a stroke too faint to have them.
+        /// </summary>
+        private void Line(Vector2 a, Vector2 b, float width, Color32 color, bool ends = true)
         {
             Vector2 d = b - a;
             float len = d.magnitude;
@@ -356,7 +391,7 @@ namespace AdAspera.Torch
             bool bent = Bow != 0f || Swell != 0f;
             int pieces = bent ? Mathf.Clamp(Mathf.CeilToInt(len / (halfH * 0.16f)), 1, 40) : 1;
             Color32 lit = Lit(color);
-            Vector2 from = bent ? Bend(a) : a;
+            Vector2 first = bent ? Bend(a) : a, from = first;
             for (int i = 1; i <= pieces; i++)
             {
                 Vector2 to = i == pieces ? b : a + d * (i / (float)pieces);
@@ -364,6 +399,11 @@ namespace AdAspera.Torch
                 sink.Stroke(from, to, width, lit);
                 from = to;
             }
+            if (!ends || color.a < 255) return;
+            sink.Dot(first, width * 0.5f, lit); sink.Dot(from, width * 0.5f, lit);
+            if (color.r < 200) return;                       // only a bright stroke shows where the beam dwelt
+            Color32 dwell = Lit(new Color32(Hot.r, Hot.g, Hot.b, 150));
+            sink.Dot(first, width * 0.62f, dwell); sink.Dot(from, width * 0.62f, dwell);
         }
 
         private void Ring(Vector2 centre, float radius, float width, Color32 color, int steps, float fromDeg, float toDeg)
@@ -372,9 +412,18 @@ namespace AdAspera.Torch
             for (int i = 1; i <= steps; i++)
             {
                 Vector2 at = centre + Polar(radius, Mathf.Lerp(fromDeg, toDeg, i / (float)steps));
-                Line(before, at, width, color);
+                Line(before, at, width, color, false);
+                if (color.a == 255 && i < steps) sink.Dot(Bend(at), width * 0.5f, Lit(color));       // keeps the curve whole where its pieces meet
                 before = at;
             }
+            if (color.a < 255 || Mathf.Abs(toDeg - fromDeg) >= 359.9f) return;
+            // An arc has ends like any stroke.
+            Color32 lit = Lit(color);
+            Vector2 p0 = Bend(centre + Polar(radius, fromDeg)), p1 = Bend(centre + Polar(radius, toDeg));
+            sink.Dot(p0, width * 0.5f, lit); sink.Dot(p1, width * 0.5f, lit);
+            if (color.r < 200) return;
+            Color32 dwell = Lit(new Color32(Hot.r, Hot.g, Hot.b, 150));
+            sink.Dot(p0, width * 0.62f, dwell); sink.Dot(p1, width * 0.62f, dwell);
         }
 
         private void Disc(Vector2 centre, float radius, Color32 color, int steps)

@@ -50,6 +50,7 @@ internal static class Program
         Scene(dir, w, h, "idle-222", 2, 2, 2, 2, 2, 2, false, 0, 0, 0, false, false, 0, 0f);
         Scene(dir, w, h, "live-222-pellet", 2, 2, 2, 2, 2, 2, true, 2, 0.7, 0.83, false, false, 0.30, 0f);
         Scene(dir, w, h, "live-222-flash", 2, 2, 2, 2, 2, 2, true, 2, 0.7, 0.83, false, false, 0.50, 0f);
+        Scene(dir, w, h, "live-222-after", 2, 2, 2, 2, 2, 2, true, 2, 0.7, 0.83, false, false, 0.60, 0f);
         Scene(dir, w, h, "live-222-ring", 2, 2, 2, 2, 2, 2, true, 2, 0.7, 0.83, false, false, 0.70, 0f);
         Scene(dir, w, h, "sim-322-second", 3, 3, 2, 2, 2, 2, true, 2, 0.8, 0.96, true, true, 0.655, 0f);
         Scene(dir, w, h, "bowed-222", 2, 2, 2, 2, 2, 2, true, 2, 1.0, 1.1, false, false, 0.50, 1f);
