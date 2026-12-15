@@ -350,7 +350,7 @@ namespace AdAspera.Torch
                     Lasers = Math.Max(lasersShown, lasersOn), LasersLit = Math.Min(lasersOn, (int)Math.Floor(fit.HeadsPowered + 1e-9)),
                     Capacitors = sim ? (posLasers + 1) / 2 : rec.Reading.CapacitorsFitted, Regulators = sim ? 1 : rec.Reading.RegulatorsFitted,
                     Pumps = Math.Max(pumpsShown, pumpsOn), PumpsOn = pumpsOn,
-                    Burning = sim || rec.CoreWas >= TorchDrive.CoreReady,          // a lit plant turns over even at STANDBY; a cold one stands still
+                    Burning = sim || (double.IsNaN(rec.CoreBefore) ? rec.CoreWas : rec.CoreBefore) >= TorchDrive.CoreReady,          // a lit plant turns over even at STANDBY; a cold one stands still
                     Rows = Rows(fit, cfg),
                     Ref = showRef ? Rows(PlantFit.Stock(2, 2, 2), cfg) : null,     // the factory plant: two feeders, two heads, two pumps
                     Actual = showActual ? Rows(rec.Plant, cfg) : null,

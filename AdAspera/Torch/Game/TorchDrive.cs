@@ -727,7 +727,10 @@ namespace AdAspera.Torch
                     // burned is charged afterwards, and the pellet rate the panels read is put right there too.
                     if (co.GetCondAmount("StatICPellRate") > 0.0) co.SetCondAmount("StatICPellRate", 0.001);
                     rec.CoreWas = co.GetCondAmount("StatICCoreTemp");
-                    if (rec.CoreWas < CoreReady) rec.Selected = TorchRate.Standby;      // not up to temperature: nothing to burn with yet
+                    // Not up to temperature: nothing to burn with yet. Judged on the core as it stood before the game's routine ran:
+                    // by now that routine has knocked it about with its old FLOW and CYCLE arithmetic, by more the longer the tick,
+                    // and a long tick used to read as a cold core and cut the thrust for that tick.
+                    if ((double.IsNaN(rec.CoreBefore) ? rec.CoreWas : rec.CoreBefore) < CoreReady) rec.Selected = TorchRate.Standby;
                     TorchRate running;
                     PlantOutput now = PlantAt(ship, rec, rec.Selected, out running);
                     rec.Running = running; rec.RunThrust = now.Thrust; rec.RunHe = now.He3; rec.RunLoad = now.CryoLoad;
