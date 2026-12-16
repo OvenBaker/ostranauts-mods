@@ -4,6 +4,38 @@ What changed for players in each version, newest first. For game version 1.1.0.4
 
 A note on settings: when a version changes a standard value, a config file you already have keeps your old value. Press "std" beside the setting in the tuning window (F8) to pick up the new one.
 
+## 0.12.0
+
+**Outside air**
+
+- A ship inside a planet's atmosphere trades heat with the air outside, through its hull. Hull insulation is made for vacuum and works poorly with gas in it, so a ship at a cloud city drifts towards the outside temperature over hours: your heaters or coolers have to carry it.
+- Radiators shed into the air as well as by glowing, so coolers do more in an atmosphere, and more still in moving air. Air hotter than the radiator can run means no cooling.
+- Speed heats. Air brought to rest against the hull is hotter than the air round it: nothing you would notice at 50 m/s, about 425 K hotter at 1 km/s. In a fast aerobrake the coolers stop working and the hull warms.
+- Stations are not affected. Settings under Atmosphere: `Enabled`, `HullAirU`, `BrakingHeat`. Not yet played.
+
+**Equipment**
+
+- Powered equipment suffers in a hot room. Above 60 C it wears faster the hotter it gets; at 85 C it shuts itself down and stays off until the room has cooled 10 degrees. Nav consoles, the RCS distributor and lift rotors take 10 degrees more. Vents, heaters, coolers and batteries are not affected. Settings: `HotRoomsHurt`, `WearTemp`, `TripTemp`, `CriticalMargin`.
+- Scrubbers and air pumps idle when they have nothing to do, as heaters and coolers already did. The game charges them the full rate all the time.
+- A scrubber set going by its sensor runs a full five-minute cycle, so it no longer flickers on and off at the alarm's threshold. Setting: `ScrubberCycle`.
+- Powered vents draw 5 W. A vent is a sensor and a louvre, not an air pump.
+- Exercise machines draw what real ones do: a treadmill 1 kW, a strength trainer 100 W. The person working out warms the room instead, by about 700 W.
+- Equipment that warms its room by what it draws no longer also heats it as a red-hot plate, which the game did for a few devices whether they were working or not.
+- The CO2 scrubber and its cartridge are described as the regenerable unit they behave as.
+
+**Crew**
+
+- Someone working out breathes about six times harder: more oxygen used, more CO2 given off. The game has everyone breathe at one rate. Setting: `ExerciseBreathing`.
+- Breathing rises with weight underfoot: half again for each g above 1, while up and about. Nothing extra asleep or in a sealed suit. Setting: `WeightBreathing`.
+
+**Fixes**
+
+- AI cargo units were being treated as ship batteries, and overheated and burned as soon as they were loaded in. They are left alone now.
+
+**Other mods**
+
+- Ship's Water: its Water Recycler stays switched on at 5.8 kW whether or not it has water to treat. With Ad Aspera it idles at 10 W until it is treating.
+
 ## 0.11.11
 
 - Muscle atrophy follows gravity. The game wastes everyone at one rate wherever they are. Now it is the full rate when weightless, slower under a body's pull or a long burn, and nothing from about Mars gravity up: roughly a third of the rate at Port Shajiang on Luna, none at the Mars ports, and close to full on small bodies like Ceres, Deimos and the rock K-Leg sits on. Orbital stations count as weightless, as the game has them. Settings: `GravityAtrophy`, `AtrophyFreeG` under Crew.

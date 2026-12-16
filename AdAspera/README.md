@@ -1,6 +1,6 @@
 # Ad Aspera Per Ostra
 
-**Realistic gas, heat and sunlight for Ostranauts.** Version 0.11.11, for game version 1.1.0.4.
+**Realistic gas, heat and sunlight for Ostranauts.** Version 0.12.0, for game version 1.1.0.4.
 
 "Per aspera ad astra" turned round: to hardship, through Ostra. Your ship's air, tanks, hull and batteries follow physics, and keeping them alive takes more care.
 
@@ -101,6 +101,19 @@ For a 185-tile room at OKLG's start distance, that is about 360 W with the sun o
 
 The game's own sun lighting is also moved to match: light now arrives from the true direction and goes out in a planet's shadow. (The stock game always lights ships from the same side.) The backdrop art is not changed, so a painted sun may not line up with the light.
 
+### Outside air
+
+New in 0.12.0. Not yet played: the figures are from the model.
+
+A ship inside a planet's atmosphere trades heat with the air outside. The air's pressure, temperature and density come from the game's own altitude tables, the same ones it uses for drag.
+
+- **The hull.** Insulation made for vacuum works poorly with gas in it. The hull passes `HullAirU` (2 W per square metre per kelvin at one atmosphere, scaled by the outside pressure) to or from the air, far more than it loses to space. A ship at a Venus cloud city drifts towards the outside temperature over some hours, and its heaters or coolers have to carry the difference.
+- **The sky.** Under a thick atmosphere the hull glows at the air's own temperature, not at deep space.
+- **Radiators** shed into the air as well as by glowing, so a cooler does more there, and more again in moving air. Air hotter than the radiator can run (450 K) means no cooling.
+- **Speed heats.** Air brought to rest against the hull is hotter than the air round it: about 1 K at 50 m/s, 40 K at 300 m/s, 425 K at 1 km/s. In thin air the hull's outer skin takes up that heat and the ship inside feels the skin. In a fast aerobrake the coolers stop working and the hull warms. `BrakingHeat` scales it.
+- Speed counts only while the game is applying drag, so a docked or landed ship sees still air.
+- Stations are left alone, as for equipment heat. Sunlight is not yet dimmed by cloud.
+
 ### Heaters
 
 The stock heater draws a flat 3,960 W, but the heat it gives out is divided by the room's volume: about 21,000 W in a 25-tile cabin, 2,800 W in a 185-tile hold, 1,300 W in a 400-tile one. Here it is a plain electric heater: **3,960 W of heat for 3,960 W of electricity, in any room.**
@@ -145,7 +158,10 @@ In the stock game most equipment gives off almost no heat. Here, installed equip
 
 - In a sealed room with no air, the heat goes into the room's walls and deck instead.
 - Only equipment open to space, or mounted on the outside of the hull, warms nothing indoors.
-- Devices have no temperature of their own yet, so equipment that cannot shed its heat does not overheat.
+- **A hot room hurts powered equipment.** Above 60 C (`WearTemp`) it wears faster the hotter the room is. At 85 C (`TripTemp`) it shuts itself down and stays off until the room has cooled 10 degrees. Nav consoles, the RCS distributor and lift rotors take 10 degrees more (`CriticalMargin`). Vents, heaters, coolers, batteries, reactor parts and anything on a station are not affected. Setting: `HotRoomsHurt`.
+- **Idle equipment idles.** A scrubber or air pump with nothing to do draws a trickle, as heaters and coolers do; the game charges the full rate all the time. A scrubber set going by its sensor runs for at least five minutes (`ScrubberCycle`), so it works in steady cycles. A powered vent draws 5 W.
+- **Exercise machines** draw what real ones do: a treadmill 1 kW, a strength trainer 100 W. The person working out warms the room instead, by about 700 W (`ExertionHeat`).
+- Equipment that warms its room by what it draws no longer also heats it as a red-hot plate, which the game did for a few devices whether they were working or not.
 - Stations are left alone; they are taken to have their own cooling plant.
 - Batteries, heaters and coolers have their own rules. Anything rated above 10 kW (reactor parts, field coils, laser arrays, the cargo AI) and the RTG still use the stock rule, so a reactor room is no hotter than before.
 - After a time skip, the electricity for the gap is charged but temperatures are left as they were.
@@ -215,6 +231,12 @@ Calculated for a suit in continuous direct sun, with its cooling on:
 So for almost all of the system the cost of working in the sun is battery life, and working on the shaded side of a hull gets it back. Short EVAs will barely notice.
 
 Near Mercury a cooled suit cannot keep up in direct sun. From normal: overheating in 3 minutes, heat exhaustion in 8, heat stroke in 17, organ failure in 23. Step into shadow and you recover.
+
+### Breathing and muscles
+
+- **Muscles waste by gravity.** Full rate weightless, slower under a body's pull or a long burn, nothing from about Mars gravity up.
+- **Working out, people breathe about six times harder** (`ExerciseBreathing`): more oxygen used, more CO2 given off. The game has everyone breathe at one rate.
+- **Breathing rises with weight underfoot:** half again for each g above 1 while up and about (`WeightBreathing`). Nothing extra asleep or in a sealed suit.
 
 ### Suit cooling now matters
 
@@ -350,6 +372,14 @@ This table is generated from the source by `tools/settings_table.py`, so it matc
 | `Largest` | 10000 | 0 to 1000000 | Devices rated above this many watts are left to the game's own heat rule. This keeps reactor parts, field coils, laser arrays and the cargo AI, which draw tens or hundreds of kilowatts, from cooking their room. |
 | `IdleDraw` | 10 | 0 to 500 | Power a heater or cooler draws while switched on but not working, in watts. The game charges the full rate all the time. |
 
+### [Atmosphere]
+
+| Setting | Standard | Range | What it does |
+|---|---|---|---|
+| `Enabled` | on | on / off | A ship inside a planet's atmosphere trades heat with the air outside, through its hull and off its radiators. Off = every ship is treated as being in vacuum. |
+| `HullAirU` | 2 | 0 to 20 | Heat the hull passes to or from outside air, in watts per square metre per kelvin at one atmosphere. Scales down with outside pressure. |
+| `BrakingHeat` | 1 | 0 to 5 | Air heating from speed. 1 = as worked out, 0 = speed heats nothing. |
+
 ### [Antennas]
 
 | Setting | Standard | Range | What it does |
@@ -414,12 +444,16 @@ For anyone tuning or reporting a problem: tick `Debug.Log` in the tuning window 
 - **Other mods:** it changes the game's gas exchange between rooms, the pressure-damage check for vessels, station refills, heaters, coolers, what every powered device is charged, crew body temperature, the item info panel and the sun light, and it adds a control panel to antennas. A mod that changes the same things may conflict.
 - **Game updates:** written against game version 1.1.0.4. See [what to check when the game updates](docs/GAME-UPDATES.md).
 
+## Other mods
+
+- **Ship's Water** (seen in 0.16.13): its Water Recycler stays switched on at 5.8 kW whether or not it has water to treat. With Ad Aspera it idles at 10 W, in power and in heat, until it is treating.
+
 ## Not modelled yet
 
 So you know what is and is not physics:
 
 - **Reactor parts, other very large loads and the RTG** still use the game's own fixed heat sources.
-- **Atmospheres.** A ship on Mars or in the Venus clouds still loses heat as if it were in space.
+- **Cloud.** Sunlight is not dimmed by an atmosphere, and crew and loose tanks outside do not feel the outside air.
 - **Radiators are part of the cooler.** They cannot be placed, sized or damaged separately.
 - **Time skips** freeze temperatures: a jump of more than five seconds adds no heat from batteries or equipment, and a jump of more than a minute leaves rooms, tanks and batteries as they were.
 - **Partial shadow.** An eclipse is all or nothing.

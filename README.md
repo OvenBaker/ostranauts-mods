@@ -5,12 +5,12 @@ Three BepInEx mods for [Ostranauts](https://store.steampowered.com/app/1022980/O
 | Mod | Version | What it does |
 |---|---|---|
 | [Signals](Signals/) | 0.7.6 | Tunable O2, N2 and CO2 alarms and a tunable thermostat, on a small control plate beside each panel. Pumps, heaters and coolers choose what they listen for, and alarms, nav and airlocks feed the Signal Box. |
-| [Quartermaster](Quartermaster/) | 0.3.4 | Tell a container what to hold; crew on Haul duty keep it stocked from loose items. Order parts for your builds cut out of a docked wreck. See a container's contents by pointing at it. |
+| [Quartermaster](Quartermaster/) | 0.4.7 | Tell a container what to hold; crew on Haul duty keep it stocked from loose items. Order parts for your builds cut out of a docked wreck. See a container's contents by pointing at it. |
 | [Mess Him Up](MessHimUp/) | 0.1.0, untested | One command hands a fight to your crew member, who attacks on their own until the target is down. Not on the Workshop yet. |
 | [Waterboy](Waterboy/) | 0.3.0, untested | Buy water for sinks, flasks and bottles at the station resupply kiosk. Not on the Workshop yet. |
 | [Tinker & Tailor](TinkerTailor/) | 0.11.15, partly tested | Paint symbols, typed lettering and your own logo onto your deck. Sew your ship's patch onto uniforms and mend bags with a portable stitcher. |
 | [Fender](Fender/) | 0.4.0, partly tested | Ship collisions done properly: tested on hull outlines, not circles; damage where the hulls met, by closing speed; grace for ships undocking from you; results held to the ships' masses. Not on the Workshop yet. |
-| [Ad Aspera Per Ostra](AdAspera/) | 0.11.10 | Realistic gas, heat and sunlight: room-to-room air flow, compression heating, hull heat loss, sunlight with shadows and eclipses, heaters and coolers that obey physics, equipment that warms its room, antennas that use only the power they need, and batteries that can overheat. |
+| [Ad Aspera Per Ostra](AdAspera/) | 0.12.0 | Realistic gas, heat and sunlight: room-to-room air flow, compression heating, hull heat loss, sunlight with shadows and eclipses, heaters and coolers that obey physics, equipment that warms its room, antennas that use only the power they need, and batteries that can overheat. |
 | [Torchship](Torchship/) | 0.1.0, not released | A fusion drive with four fixed firing rates whose thrust and economy come from the feeders, laser heads and cooling pumps fitted. Fuel has weight. Split out of Ad Aspera in December 2026. Not on the Workshop yet. |
 
 All are code only: no new items, safe to add to or remove from an existing save.
@@ -39,7 +39,7 @@ Some of what these mods do is put right a fault in the game, or in another mod. 
 | Fix | In | Fault seen in | How to recheck |
 |---|---|---|---|
 | Tracking Mode loses its target when the nav map looks ahead in time | Logbook 0.2.0, `TrackingLookAhead` | Game 1.1.0.4 | Turn the setting off, track a ship or station, run the map forward. If it stays centred, the game has fixed it |
-| Water Recycler draws its full 5.8 kW with nothing to treat | Ad Aspera 0.19.4 | Ship's Water 0.16.13 | Watch the recycler's draw with an empty waste tank and Ad Aspera's equipment heat off. If it falls by itself, retire the rule |
+| Water Recycler draws its full 5.8 kW with nothing to treat | Ad Aspera 0.12.0 | Ship's Water 0.16.13 | Watch the recycler's draw with an empty waste tank and Ad Aspera's equipment heat off. If it falls by itself, retire the rule |
 
 When a new fix of this kind goes in, it gets a row here in the same change.
 
