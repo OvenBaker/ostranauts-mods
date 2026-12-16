@@ -1,0 +1,188 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Reflection;
+using HarmonyLib;
+using Ostranauts.ShipGUIs.NavStation;
+
+namespace Torchship
+{
+    /// <summary>
+    /// The course limiter on the fixed-rate drive: a lever with engraved positions in g (the setting LimiterPositions),
+    /// in place of the game's unmarked 0 to 1 slider. The position is kept on the nav console under its own name, so the
+    /// game's slider and its value (fCrsLim) are left exactly as they were for everything that still reads them: RCS
+    /// courses, ships not on the new drive, and saves without Torchship.
+    ///
+    /// A course is plotted against the g of the position selected. While the game plans one of our ships' courses, every
+    /// figure it asks of the drive along the way (its first estimate of the trip, its fallback plot) is read at that limit,
+    /// so all of it agrees with the plan.
+    /// </summary>
+    internal static class TorchLimiter
+    {
+        internal const string Key = "aaCrsLimG";          // on the nav console's Panel A: the limit selected, in g
+        private const string OldKey = "fCrsLim";          // the game's own slider value, 0 to 1
+
+        private static string seenText;
+        private static double[] seen;
+        private static bool warned;
+
+        /// <summary>The positions engraved on the lever, from the setting, read again whenever it changes.</summary>
+        internal static double[] Positions
+        {
+            get
+            {
+                string text = null;
+                try { text = Plugin.LimiterList != null ? Plugin.LimiterList.Value : null; } catch (Exception) { }
+                if (seen == null || !string.Equals(text, seenText, StringComparison.Ordinal))
+                {
+                    bool valid;
+                    seen = LimiterScale.Parse(text, out valid);
+                    seenText = text;
+                    if (!valid && !warned && !string.IsNullOrEmpty(text))
+                    {
+                        warned = true;
+                        Plugin.Log.LogWarning("LimiterPositions \"" + text + "\" could not be read (2 to 10 values, rising, each 0.1 to 20 g): the standard " + LimiterScale.DefaultText + " is used.");
+                    }
+                }
+                return seen;
+            }
+        }
+
+        /// <summary>The top position: the most the plant is ever asked for, by hand or by a plot.</summary>
+        internal static double TopG { get { return LimiterScale.Top(Positions); } }
+
+        /// <summary>The old figure that the game's slider ran up to, for carrying an old setting over.</summary>
+        private static double OldTopG { get { try { return Plugin.TorchTopG.Value; } catch (Exception) { return 6.0; } } }
+
+        /// <summary>
+        /// Torchship's lever is the limiter for this ship now: one of the player's ships on the fixed-rate drive, with its
+        /// reactor running (so a plot would use the torch). Otherwise the game's own slider is.
+        /// </summary>
+        internal static bool InCharge(Ship ship)
+        {
+            if (ship == null || !TorchDrive.FixedRates) return false;
+            try { return ship.bFusionReactorRunning && TorchDrive.ForShip(ship) != null; }
+            catch (Exception) { return false; }
+        }
+
+        private static Dictionary<string, string> PanelA(CondOwner nav)
+        {
+            Dictionary<string, string> map;
+            if (nav == null || nav.mapGUIPropMaps == null || !nav.mapGUIPropMaps.TryGetValue("Panel A", out map)) return null;
+            return map;
+        }
+
+        /// <summary>
+        /// The position this console's lever stands at: the one it was set to, or for a console last used before the lever
+        /// was fitted, the nearest position at or below what its old slider asked for; with neither, 3 g.
+        /// </summary>
+        internal static int StoredIndex(CondOwner nav, double[] positions, out bool kept)
+        {
+            kept = false;
+            Dictionary<string, string> map = PanelA(nav);
+            string text;
+            if (map != null && map.TryGetValue(Key, out text))
+            {
+                double g = LimiterScale.Read(text);
+                if (!double.IsNaN(g)) { kept = true; return LimiterScale.AtOrBelow(positions, g); }
+            }
+            if (map != null && map.TryGetValue(OldKey, out text) && !string.IsNullOrEmpty(text))
+            {
+                float old;
+                // The game writes it in the player's own number format, and reads it back the same way.
+                if (float.TryParse(text, out old) || float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out old))
+                    if (old > 0f) return LimiterScale.FromOld(positions, old, OldTopG);       // the game ignores a stored 0 too
+            }
+            return LimiterScale.DefaultIndex(positions);
+        }
+
+        internal static double StoredG(CondOwner nav)
+        {
+            double[] p = Positions;
+            bool kept;
+            return LimiterScale.G(p, StoredIndex(nav, p, out kept));
+        }
+
+        // ---------------------------------------------------------------- planning
+
+        private static CondOwner console;        // the console whose PLOT is being worked, while it is
+        private static Ship planShip;
+        private static double planG;
+        private static int depth;
+
+        /// <summary>The limit a course for this ship is plotted at: the console being used, or else the ship's first, as the game's autopilot reads it.</summary>
+        internal static double LimitFor(Ship ship)
+        {
+            if (console != null && ReferenceEquals(console.ship, ship)) return StoredG(console);
+            CondOwner nav = null;
+            try { if (ship != null && ship.aNavs != null && ship.aNavs.Count > 0) nav = ship.aNavs[0]; } catch (Exception) { }
+            return StoredG(nav);
+        }
+
+        /// <summary>True while the game is planning a course for this ship on our drive, with the limit it is planned at.</summary>
+        internal static bool Planning(Ship ship, out double g)
+        {
+            g = planG;
+            return ship != null && ReferenceEquals(ship, planShip);
+        }
+
+        /// <summary>The limit for the course being plotted now; read afresh if asked outside a plot.</summary>
+        internal static double PlanG(Ship ship)
+        {
+            double g;
+            return Planning(ship, out g) ? g : LimitFor(ship);
+        }
+
+        internal static void Install(Harmony h)
+        {
+            if (!TorchDrive.FixedRates) return;
+            try
+            {
+                Type path = AccessTools.TypeByName("Ostranauts.Ships.Commands.FlyToPath");
+                MethodInfo plan = path == null ? null : AccessTools.Method(path, "PlanTrip4");
+                MethodInfo plot = AccessTools.Method(typeof(NavModCoursePlot), "PlanTrip");
+                if (plan == null)
+                {
+                    Plugin.Log.LogWarning("The course limiter could not be fitted to the planner; courses plot at the game's own limit.");
+                    return;
+                }
+                h.Patch(plan, prefix: new HarmonyMethod(typeof(TorchLimiter), nameof(PlanPre)), finalizer: new HarmonyMethod(typeof(TorchLimiter), nameof(PlanFinal)));
+                if (plot != null) h.Patch(plot, prefix: new HarmonyMethod(typeof(TorchLimiter), nameof(PlotPre)), finalizer: new HarmonyMethod(typeof(TorchLimiter), nameof(PlotFinal)));
+                else Plugin.Log.LogWarning("The course limiter could not tell consoles apart; each ship plots at its first console's limit.");
+                _coSelf = AccessTools.FieldRefAccess<NavModBase, CondOwner>("COSelf");
+            }
+            catch (Exception e) { Report.Once("Course limiter could not be fitted", e); }
+        }
+
+        private static AccessTools.FieldRef<NavModBase, CondOwner> _coSelf;
+
+        private static void PlotPre(NavModCoursePlot __instance)
+        {
+            try { console = _coSelf != null && __instance != null ? _coSelf(__instance) : null; }
+            catch (Exception) { console = null; }
+        }
+
+        private static void PlotFinal() { console = null; }
+
+        /// <summary>The game plans a course (and calls itself again for each part of it): the limit is fixed for the whole of it.</summary>
+        private static void PlanPre(object __instance)
+        {
+            if (depth++ > 0) return;
+            try
+            {
+                Ship ship = TorchDrive.ShipOf(__instance);
+                if (ship == null || TorchDrive.ForShip(ship) == null) return;
+                planG = LimitFor(ship);
+                planShip = ship;
+            }
+            catch (Exception e) { planShip = null; Report.Once("Course limit could not be read; the plot used the game's limit", e); }
+        }
+
+        private static void PlanFinal()
+        {
+            if (--depth > 0) return;
+            depth = 0;
+            planShip = null;
+        }
+    }
+}

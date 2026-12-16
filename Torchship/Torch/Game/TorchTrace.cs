@@ -600,7 +600,9 @@ namespace Torchship
                     about = "points=" + __result.GetNavDataPoints().Count + " arrives_ep=" + F(__result.GetArrivalEpoch())
                         + " uses_torch=" + (__result.IsUsingTorchDrive() ? 1 : 0) + " arrival_remain_s=" + F(__result.GetArrivalTorchFuel())
                         + " id=" + RuntimeHelpers.GetHashCode(__result).ToString("x");
-                Throttled("plan|" + ship.strRegID, 1f, "PLAN limiter=" + F(fLimiter) + " coast=" + F(fCoast) + " -> " + about + " by " + Caller(), ship);
+                double limitG;
+                string limit = TorchLimiter.Planning(ship, out limitG) ? "limit_g=" + F(limitG) : "limiter=" + F(fLimiter);      // the lever's g on the new drive; the game's slider otherwise
+                Throttled("plan|" + ship.strRegID, 1f, "PLAN " + limit + " coast=" + F(fCoast) + " -> " + about + " by " + Caller(), ship);
             }
             catch (Exception) { }
         }

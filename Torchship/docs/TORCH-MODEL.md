@@ -182,7 +182,7 @@ For the player's own ships with a reactor. Other ships keep the stock drive, by 
 | Part | What it does | Checked |
 |---|---|---|
 | Mass | The ship's mass includes its helium-3 and heavy water. | Play |
-| Acceleration | The lesser of what the throttle asks for and what the reactor can give at the ship's present mass. The throttle runs from nothing to `ThrottleTopG` (6 g). | Play: accelerometer matched the plot at 2.21 g |
+| Acceleration | The lesser of what is asked for and what the reactor can give at the ship's present mass. On the fixed-rate drive a course is plotted to the nav console's course limiter, a lever with positions engraved in g (`LimiterPositions`, standard 1, 1.5, 2, 3, 4, 5, 6, 8; a new console stands at 3 g), evenly spaced; the torch safety still holds plots to 2 g. By hand the lever picks the rate, stepped down only past the limiter's top position with the safety off. The game's 0 to 1 slider (`fCrsLim`) is left to RCS courses; a value set before 0.1.6 is carried over once to the nearest position at or below it times `ThrottleTopG`. The continuous drive keeps the slider, running from nothing to `ThrottleTopG` (6 g). | Play: accelerometer matched the plot at 2.21 g (before 0.1.6). Lever: code and fixtures only |
 | Safety | On: output capped at rated. Off: up to 140%. The nav console's own switch; no second one. | Code |
 | Fuel, flying by hand | What the delivered thrust costs, each tick. | Code |
 | Fuel, on a course | Charged by the course's own account, which only ever takes out the difference since it was last read. The stock account could add fuel back. | Play, in part |
@@ -272,7 +272,7 @@ The tube is code-drawn because it is vector work by nature. The plate, the bezel
 | Assumption | Set by | Risk if wrong |
 |---|---|---|
 | Rated thrust per feeder is 1.40 MN | Gareth, by feel | Balance only; one setting |
-| The throttle tops out at 6 g | Mod | Balance only; one setting |
+| The course limiter tops out at 8 g, and that is also the most asked for by hand with the safety off (6 g before 0.1.6) | Mod, from Gareth's g ladder: 2 g the bottom, 3 g normal, 4 to 5 g by crew, 6 to 7 g only plotted and ridden out | Balance only; one setting |
 | Two pellets a second per feeder | The game's code | Display and energy per pellet only |
 | The two heat terms are coil heat and X-ray load | Reading of the plan, physics from memory | Labels only; the sums are the plan's |
 | A fifth of the yield as X-rays, a few percent as neutrons | Memory | None on the numbers: the model never uses these shares |

@@ -142,8 +142,8 @@ namespace Torchship
             return true;
         }
 
-        /// <summary>The acceleration the plant may reach with the safety off: the ceiling the player has set.</summary>
-        internal static double CrewGees { get { return Math.Max(0.1, Plugin.TorchTopG.Value); } }
+        /// <summary>The acceleration the plant may reach with the safety off: the top position on the course limiter.</summary>
+        internal static double CrewGees { get { return Math.Max(0.1, TorchLimiter.TopG); } }
 
         /// <summary>What the plant runs at for a lever position on this ship, now: stepped down for the safety or the ceiling as its mass requires.</summary>
         internal static PlantOutput PlantAt(Ship ship, Rec rec, TorchRate selected, out TorchRate running)
@@ -259,6 +259,7 @@ namespace Torchship
                 MethodInfo sub = AccessTools.Method(path, "PlanTrip4Sub");
                 if (sub != null) h.Patch(sub, new HarmonyMethod(typeof(TorchPlotter).GetMethod("PlanSubPre", BindingFlags.Static | BindingFlags.NonPublic)));
                 else Plugin.Log.LogWarning("Courses could not be re-plotted for the new drive; they hold one acceleration throughout.");
+                TorchLimiter.Install(h);
                 _on = true;
                 Plugin.Log.LogInfo("New fusion drive fitted to the player's ships" + (addFluid != null ? " (this game version weighs fuel itself)." : "."));
             }
@@ -564,7 +565,7 @@ namespace Torchship
             rec.RateEpoch = epoch; rec.RateHe = rec.He; rec.RateD = rec.D2O;
         }
 
-        /// <summary>The acceleration the throttle asks for, in g: its travel runs from nothing to ThrottleTopG.</summary>
+        /// <summary>The continuous drive's throttle and course limiter, in g: their travel runs from nothing to ThrottleTopG.</summary>
         internal static double RequestG(double throttle)
         {
             double share = throttle < 0.0 ? 0.0 : (throttle > 1.0 ? 1.0 : throttle);
@@ -580,9 +581,16 @@ namespace Torchship
             {
                 // Here the setting is an acceleration limit, as the course plotter's is: it reads as the g it allows, up to
                 // what the safety permits and the plant can ever give. The rates that fit under it are the plan's business.
-                // (By hand the lever picks the rate and the thrust is set from that, not from this figure.)
-                if (!(throttle > 0.0)) return 0.0;
-                double limit = RequestG(throttle);
+                // While a course for this ship is being planned, the limit is the course limiter's position, whatever figure
+                // the game passes (it passes its own slider's, which the lever has taken over). Otherwise the game's 0 to 1
+                // figure runs up to the limiter's top position. (By hand the lever picks the rate and the thrust is set from
+                // that, not from this figure.)
+                double limit;
+                if (!TorchLimiter.Planning(ship, out limit))
+                {
+                    if (!(throttle > 0.0)) return 0.0;
+                    limit = Math.Min(throttle, 1.0) * TorchLimiter.TopG;
+                }
                 if (!rec.SafetyOff) limit = Math.Min(limit, TorchPlant.SafetyGees);
                 return Math.Min(limit * Cfg.G0, TorchPlant.Evaluate(rec.Plant, TorchRate.Full, PlantCfg).Thrust / mass);
             }

@@ -170,6 +170,86 @@ internal static class TorchTests
         True("and is held under 2 g", safe.GEnd <= 2.0 + 1e-9);
 
         PlotPeak(js, sprint, off, on, c);
+        Limiter(sprint, off, on, c);
+    }
+
+    /// <summary>The course limiter's positions: what each reads as, old settings carried over, bad lists refused, and plans at the extremes.</summary>
+    private static void Limiter(TorchHardware sprint, TorchLimits off, TorchLimits on, PlantConfig c)
+    {
+        Console.WriteLine("Limiter: positions in g");
+        bool valid;
+        double[] p = LimiterScale.Parse(LimiterScale.DefaultText, out valid);
+        True("the standard list reads: 1, 1.5, 2, 3, 4, 5, 6, 8", valid && p.Length == 8 && p[0] == 1.0 && p[1] == 1.5 && p[3] == 3.0 && p[7] == 8.0);
+        Near("position 1 is 1 g", LimiterScale.G(p, 0), 1.0, 1e-12);
+        Near("position 4 is 3 g", LimiterScale.G(p, 3), 3.0, 1e-12);
+        Near("the top position is 8 g", LimiterScale.Top(p), 8.0, 1e-12);
+        Near("a new lever stands at 3 g", LimiterScale.G(p, LimiterScale.DefaultIndex(p)), 3.0, 1e-12);
+        Near("  or the highest below 3 g where the list has no 3", LimiterScale.G(LimiterScale.Parse("1, 2.5, 4, 6"), LimiterScale.DefaultIndex(LimiterScale.Parse("1, 2.5, 4, 6"))), 2.5, 1e-12);
+        bool even = true, back = true;
+        for (int i = 0; i < p.Length; i++)
+        {
+            if (i > 0 && Math.Abs((LimiterScale.Travel(i, p.Length) - LimiterScale.Travel(i - 1, p.Length)) - 1.0 / 7.0) > 1e-12) even = false;
+            if (LimiterScale.IndexAt(LimiterScale.Travel(i, p.Length), p.Length) != i) back = false;
+        }
+        True("positions are evenly spaced along the travel, 0 to 1", even && LimiterScale.Travel(0, 8) == 0.0 && LimiterScale.Travel(7, 8) == 1.0);
+        True("each position's place on the travel reads back as that position", back);
+        True("a hand between two positions seats in the nearer", LimiterScale.IndexAt(0.30, 8) == 2 && LimiterScale.IndexAt(0.36, 8) == 3 && LimiterScale.IndexAt(-1.0, 8) == 0 && LimiterScale.IndexAt(9.0, 8) == 7);
+        True("legends: 1, 1.5, 8", LimiterScale.Legend(1.0) == "1" && LimiterScale.Legend(1.5) == "1.5" && LimiterScale.Legend(8.0) == "8");
+        True("a stored limit reads back", LimiterScale.Read(LimiterScale.Write(1.5)) == 1.5 && double.IsNaN(LimiterScale.Read("fast")) && double.IsNaN(LimiterScale.Read(null)));
+
+        Console.WriteLine("Limiter: an old slider setting carried over (old top 6 g)");
+        Near("full slider, 6 g: the 6 g position", LimiterScale.G(p, LimiterScale.FromOld(p, 1.0, 6.0)), 6.0, 1e-12);
+        Near("half slider, 3 g: the 3 g position", LimiterScale.G(p, LimiterScale.FromOld(p, 0.5f, 6.0)), 3.0, 1e-12);
+        Near("0.6 of 6 g is 3.6 g: down to 3 g", LimiterScale.G(p, LimiterScale.FromOld(p, 0.6, 6.0)), 3.0, 1e-12);
+        Near("a quarter is 1.5 g", LimiterScale.G(p, LimiterScale.FromOld(p, 0.25, 6.0)), 1.5, 1e-12);
+        Near("a third, as the game's float keeps it (1.9999998 g): 2 g, not 1.5", LimiterScale.G(p, LimiterScale.FromOld(p, 1f / 3f, 6.0)), 2.0, 1e-12);
+        Near("0.1 of 6 g is below every position: the lowest, 1 g", LimiterScale.G(p, LimiterScale.FromOld(p, 0.1, 6.0)), 1.0, 1e-12);
+        Near("an old top of 8 g at full slider: 8 g", LimiterScale.G(p, LimiterScale.FromOld(p, 1.0, 8.0)), 8.0, 1e-12);
+        Near("an old top of 20 g at full slider: the top position", LimiterScale.G(p, LimiterScale.FromOld(p, 1.0, 20.0)), 8.0, 1e-12);
+        Near("a figure past the slider's end reads as its end", LimiterScale.G(p, LimiterScale.FromOld(p, 3.0, 6.0)), 6.0, 1e-12);
+        Near("a stored limit no longer in the list: the position below it", LimiterScale.G(p, LimiterScale.AtOrBelow(p, 3.5)), 3.0, 1e-12);
+
+        Console.WriteLine("Limiter: lists refused for the standard one");
+        string[] bad = { null, "", "3", "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11", "1, 3, 2", "1, 1, 2", "0.05, 1", "1, 25", "1, fast", "1,,2", "1, NaN", "-1, 2" };
+        foreach (string b in bad)
+        {
+            double[] got = LimiterScale.Parse(b, out valid);
+            True("  \"" + (b ?? "(none)") + "\" gives the standard list", !valid && got.Length == 8 && got[7] == 8.0);
+        }
+        double[] two = LimiterScale.Parse("1.5, 2.5", out valid);
+        True("two positions are enough", valid && two.Length == 2 && two[1] == 2.5);
+        double[] ten = LimiterScale.Parse("0.1, 1, 2, 3, 4, 5, 6, 7, 8, 20", out valid);
+        True("ten positions, 0.1 to 20 g, are allowed", valid && ten.Length == 10 && ten[0] == 0.1 && ten[9] == 20.0);
+        double[] marked = LimiterScale.Parse("2; 4g; 6 G", out valid);
+        True("semicolons and a trailing g are read", valid && marked.Length == 3 && marked[1] == 4.0 && marked[2] == 6.0);
+        True("ten positions lay out evenly too", Math.Abs(LimiterScale.Travel(1, 10) - 1.0 / 9.0) < 1e-12 && LimiterScale.IndexAt(LimiterScale.Travel(8, 10), 10) == 8);
+
+        Console.WriteLine("Limiter: plans at the top position (2+2 with four pumps on a light ship, 25 t fuelled)");
+        double eight = LimiterScale.Top(p), g0 = Cfg.G0;
+        PlantOutput full = Out(2, 2, 4, TorchRate.Full);
+        TorchState light = Ship(12000.0, 3000.0, 10000.0);
+        True("  FULL starts under 8 g", TorchPlant.Gees(full, light.WetMass) < eight);
+        double burn = 0.8 * 13000.0 / full.MassLost;
+        CoursePeak p8 = new CoursePeak();
+        TorchState e8 = PeakBurn(light, sprint, off, eight, burn, 10, p8);
+        True("  and FULL would pass 8 g by the burn's end", full.Thrust / e8.WetMass / g0 > eight);
+        Near("safety off at 8 g: the plan steps down and peaks at 8 g", p8.Whole, eight, 1e-6);
+        True("  never above it", p8.Whole <= eight + 1e-6);
+        double unused = 0.0;
+        TorchResult leg = TorchCourse.BurnThrough(light, sprint, off, TorchCourse.BurnTo(1.0, 0.0, eight, 1e9), Cfg, ref unused);
+        True("a whole 8 g burn ends stepped down, under 8 g or at QUARTER", leg.GEnd <= eight + 1e-6 || leg.XEnd < 0.3);
+        StraightCourse c8 = TorchCourse.RestToRest(light, sprint, off, eight, 0.05 * AU, 1e12, Cfg);
+        StraightCourse c3 = TorchCourse.RestToRest(light, sprint, off, 3.0, 0.05 * AU, 1e12, Cfg);
+        True("an 8 g course is found, and is quicker than a 3 g one", c8.Ok && c3.Ok && c8.AccelTime + c8.CoastTime + c8.BrakeTime < c3.AccelTime + c3.CoastTime + c3.BrakeTime);
+        CoursePeak s8 = new CoursePeak();
+        PeakBurn(light, sprint, on, eight, burn, 10, s8);
+        True("safety on with the lever at 8 g: the plan never passes 2 g", s8.Any && s8.Whole <= TorchPlant.SafetyGees + 1e-9);
+        CoursePeak s6 = new CoursePeak();
+        PeakBurn(light, sprint, on, LimiterScale.G(p, 6), burn, 10, s6);
+        Near("  nor at 6 g: the same plan as at 8 g", s6.Whole, s8.Whole, 1e-12);
+        CoursePeak low = new CoursePeak();
+        PeakBurn(light, sprint, off, LimiterScale.G(p, 0), burn, 10, low);
+        True("at 1 g the plan runs at QUARTER, which is more than 1 g here: there is no gentler torch", low.Whole > 1.0 && low.Whole <= TorchPlant.Gees(Out(2, 2, 4, TorchRate.Quarter), 12000.0) + 1e-9);
     }
 
     /// <summary>Flies a burn as the plotter lays it, in slices, noting each slice's peak as the plotter does.</summary>
@@ -192,28 +272,30 @@ internal static class TorchTests
         Console.WriteLine("Plan: the course plot's peak acceleration (reference ship, 85 t fuelled)");
         PlantOutput full = Out(2, 2, 4, TorchRate.Full), half = Out(2, 2, 4, TorchRate.Half);
         double g0 = Cfg.G0;       // the model's own g, which the peak is reckoned in
+        double six = LimiterScale.G(LimiterScale.Default, 6);      // the limiter's 6 g position, where the old full-scale slider stood
+        Near("  the limiter's seventh position is 6 g", six, 6.0, 1e-12);
         // Safety off, 6 g allowed: FULL all the way. A long burn that takes the ship from 85 t to about 50 t peaks at its end.
         double longBurn = 0.85 * (js.WetMass - 50000.0) / full.MassLost;
         CoursePeak p1 = new CoursePeak();
-        TorchState e1 = PeakBurn(js, sprint, off, 6.0, longBurn, 10, p1);
+        TorchState e1 = PeakBurn(js, sprint, off, six, longBurn, 10, p1);
         True("  a long burn loses a lot of mass", e1.WetMass < 0.7 * js.WetMass);
         Near("safety off, long burn: peak is thrust over end-of-burn mass", p1.Whole, full.Thrust / e1.WetMass / g0, 1e-9);
         True("  well above the start figure the plot used to show", p1.Whole > 1.4 * TorchPlant.Gees(full, js.WetMass));
         CoursePeak p2 = new CoursePeak();
-        TorchState e2 = PeakBurn(js, sprint, off, 6.0, 60.0, 10, p2);
+        TorchState e2 = PeakBurn(js, sprint, off, six, 60.0, 10, p2);
         Near("safety off, short burn: peak about equal to start", p2.Whole, TorchPlant.Gees(full, js.WetMass), 1e-3);
         Near("  and exactly thrust over its end mass", p2.Whole, full.Thrust / e2.WetMass / g0, 1e-9);
         // Safety on: 2 g at most. The sprinter starts at HALF and the peak is HALF over the end mass, never above 2 g.
         CoursePeak p3 = new CoursePeak();
-        TorchState e3 = PeakBurn(js, sprint, on, 6.0, 0.85 * (js.WetMass - 50000.0) / half.MassLost, 10, p3);
+        TorchState e3 = PeakBurn(js, sprint, on, six, 0.85 * (js.WetMass - 50000.0) / half.MassLost, 10, p3);
         True("safety on, long burn: never shown over the 2 g cap", p3.Whole <= 2.0 + 1e-9);
         Near("  peak is HALF over end-of-burn mass", p3.Whole, half.Thrust / e3.WetMass / g0, 1e-9);
         CoursePeak p4 = new CoursePeak();
-        PeakBurn(js, sprint, on, 6.0, 60.0, 10, p4);
+        PeakBurn(js, sprint, on, six, 60.0, 10, p4);
         Near("safety on, short burn: peak about equal to start", p4.Whole, TorchPlant.Gees(half, js.WetMass), 1e-3);
         // A burn that reaches the cap partway steps down there: the peak is the cap, reached inside a slice, not the slice's end.
         CoursePeak p5 = new CoursePeak();
-        PeakBurn(js, sprint, on, 6.0, 2.0 * (js.WetMass - half.Thrust / (2.0 * g0)) / half.MassLost, 3, p5);
+        PeakBurn(js, sprint, on, six, 2.0 * (js.WetMass - half.Thrust / (2.0 * g0)) / half.MassLost, 3, p5);
         Near("safety on, a burn that reaches 2 g and steps down: peak is the cap", p5.Whole, 2.0, 1e-6);
         CoursePeak p6 = new CoursePeak();
         PeakBurn(js, sprint, off, 2.5, longBurn, 10, p6);

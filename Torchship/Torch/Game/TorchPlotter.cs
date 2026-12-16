@@ -57,7 +57,8 @@ namespace Torchship
                                      bool bInAtmo, double speedLimitAU, ref double lastSpeedMax)
         {
             navDestination.ObjSS.UpdateTime(navOrigin.ArrivalTime + fDurationEst);
-            double g = TorchDrive.RequestG(fLimiter);
+            // On the fixed-rate drive the limit is the course limiter's position, in g; the game's slider figure is not used.
+            double g = TorchDrive.FixedRates ? TorchLimiter.PlanG(ship) : TorchDrive.RequestG(fLimiter);
             if (!(g > 0.0)) return null;
 
             TorchConfig cfg = TorchDrive.Cfg.Copy();

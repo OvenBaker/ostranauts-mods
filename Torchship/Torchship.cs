@@ -21,11 +21,12 @@ namespace Torchship
     {
         public const string Guid = "com.badmojo.ostranauts.torchship";
         public const string Title = "Torchship";
-        public const string Version = "0.1.5";
+        public const string Version = "0.1.6";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> TraceTorch, NewTorch, TorchPanelOn, TorchLiner, TorchRates, TorchNoWake;
         internal static ConfigEntry<float> TorchIdle, TorchThrust, TorchTopG, TubeGlow;
+        internal static ConfigEntry<string> LimiterList;
         internal static ConfigEntry<bool> FuelPrices, WreckHelium;
         internal static ConfigEntry<float> PriceHe3, PriceHeavyWater, SealedOdds, VentedMost, SealedLeast, FuelBuyback;
 
@@ -60,8 +61,10 @@ namespace Torchship
                 "Thrust at rated output for each working pellet feeder with a laser to match, in meganewtons. Fuel flow rises with it, so it changes how hard a ship can burn, not how far its tanks take it. 1.4 gives a two-feeder ship about 3 g fully fuelled. The game's own drive is about 1.85. ");
             TorchLiner = Flag("Torch", "LinerWear", true,
                 "Burning wears the reactor's liner: about 0.8% of a liner an hour at rated output, and faster when extra lasers drive each pellet harder. It goes onto the game's own wall figure, so the game's warning lamps, its damage past half and its liner replacement at a station all apply.");
+            LimiterList = Config.Bind("Torch", "LimiterPositions", LimiterScale.DefaultText,
+                "The course limiter's positions, in g, lowest first: 2 to 10 values, each from 0.1 to 20. The nav console's limiter is a lever with one position for each, evenly spaced, and a course is plotted to stay within the one selected (the torch safety still holds it to 2 g). The top position is also the most the plant is ever asked for by hand with the safety off. Anything that cannot be read gives the standard list.");
             TorchTopG = Num("Torch", "ThrottleTopG", 6f, 1f, 20f,
-                "The acceleration, in g, that full throttle asks for with the torch safety off. The throttle and the course plot's limiter set the g you want; the drive gives that, or all it has at the ship's present mass if that is less. ");
+                "Kept for the continuous drive (FixedRates off), whose throttle and course limiter run from nothing to this many g. On the fixed-rate drive it is read only to carry a limit set before 0.1.6 over to the limiter: the old setting times this, to the nearest position at or below it. ");
             TubeGlow = Num("Torch", "TubeGlow", 1f, 0f, 2f,
                 "How strongly the engineering screen's tube glows. 1 is as built, 0 is bare line work, 2 is the most.");
             TorchIdle = Num("Torch", "IdleHe3PerDay", 4.8f, 0f, 500f,
