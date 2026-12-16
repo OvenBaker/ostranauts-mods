@@ -27,7 +27,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.10.7";
+        public const string Version = "0.10.8";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, UniformSheet, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
@@ -38,6 +38,8 @@ namespace AbleSpacer
         internal static ConfigEntry<float> GLoadStrength, GLoadFood;
         internal static ConfigEntry<bool> TeachesPiloting;
         internal static ConfigEntry<float> PilotingHours, SimulatorRate;
+        internal static ConfigEntry<bool> BurnAlarm, BurnSafePlaces;
+        internal static ConfigEntry<float> BurnAlarmLead, BurnDressLead;
         private static readonly HashSet<string> Reported = new HashSet<string>();
         private float next;
 
@@ -101,6 +103,14 @@ namespace AbleSpacer
             RestToilet = Config.Bind("LongRest", "Toilet", true, "During a long rest (fast-forward), crew use a toilet aboard when they need to, with the game's own effects on them and on the toilet (so a mod that plumbs toilets, such as Ship's Water, sees the flush). With no working toilet aboard they finish the rest needing one.");
             RestTiredness = Config.Bind("LongRest", "Tiredness", true, "During a long rest the game counts each waking hour's tiredness twice: once in the hour's roster effect and again in the hourly tiredness that keeps running. This takes the second one back, so a waking hour in a rest tires as much as one in play (about 1 point) and a normal roster leaves people rested. Sleep hours are not changed: they already restore what real sleep does. Off: as stock.");
             CaptainPaysMedical = Config.Bind("Crew", "CaptainPaysMedical", true, "When one of your crew uses a medical kiosk's paid treatments (first aid, removing a scar or chronic ailment), the bill is yours: the price comes out of your own character's money, and they see the treatments you can afford. The stock game makes them pay from their own pocket, which they can never fill. Off: as stock.");
+            BurnAlarm = Config.Bind("Burn", "Alarm", true, "Before the drive starts, stops or turns on a plotted course, the nav station sounds a burn alarm: a line in the message log and the nav console's warning tone, once per burn. Thrust put on by hand is alarmed as it starts. Off: no alarm, though crew still take their places if SafePlaces is on.");
+            BurnAlarmLead = Config.Bind("Burn", "AlarmLeadMinutes", 5f, new ConfigDescription(
+                "Game minutes of warning before a planned change of thrust. A course engaged with less than this to go sounds the alarm at once. The burn itself is never delayed.",
+                new AcceptableValueRange<float>(0f, 60f)));
+            BurnDressLead = Config.Bind("Burn", "DressLeadMinutes", 30f, new ConfigDescription(
+                "Game minutes before a planned burn that the uniform sheet's BURN column comes into force, so there is time to change and still get to a seat. It stays in force until the burn ends.",
+                new AcceptableValueRange<float>(0f, 240f)));
+            BurnSafePlaces = Config.Bind("Burn", "SafePlaces", true, "When the burn alarm sounds, or thrust comes on without warning, crew who are free to go take the safest place aboard: a strap chair, then any chair, then a bunk if they are tired enough to sleep. They stay seated until the thrust has been steady a little while, and for as long as the g is more than they could work in standing. The watchkeeper sits it out at the nav station. Your own character only moves with auto-task on. Off: nobody moves.");
             new Harmony(Guid).PatchAll();
             Log.LogInfo("Able Spacer " + Version + " loaded.");
         }
@@ -114,6 +124,8 @@ namespace AbleSpacer
             catch (Exception e) { Once("Handing out duties failed", e); }
             try { Watchkeeping.Check(); }
             catch (Exception e) { Once("Keeping watch failed", e); }
+            try { Burns.Tick(); }
+            catch (Exception e) { Once("Watching for burns failed", e); }
             try { Piloting.Sweep(); }
             catch (Exception e) { Once("Counting watch hours toward piloting failed", e); }
             try { Outfits.Sweep(); }
@@ -279,6 +291,14 @@ namespace AbleSpacer
         /// </summary>
         private static void Pick(CondOwner co)
         {
+            // A burn is coming or under way: only the watch is handed out; everyone else is seen to by the burn rules.
+            if (Burns.Holds(co)) return;
+            if (Burns.Moving(co.ship))
+            {
+                CondOwner was;
+                if (Plugin.Watch.Value && Watchers.TryGetValue(co.ship, out was) && was == co) TryWatch(co);
+                return;
+            }
             string want = Ambition.Get(co), told = Ambition.Directive(co);
             string machine = Ambition.Machine(told) ?? Ambition.Machine(want);
             bool can = Plugin.Exercise.Value && Reserves.CanExercise(co) && Exercised.Allowed(co);
@@ -318,6 +338,7 @@ namespace AbleSpacer
         private static void OwnTime(CondOwner co)
         {
             string want = Ambition.Get(co), told = Ambition.Directive(co);
+            if (Burns.Holds(co) || Burns.Moving(co.ship)) return;    // a burn: their place is a seat
             if (Outfits.ChangeFirst(co)) return;                 // the uniform sheet asks for a change first
             if (want == null && told == null) return;
             double heed = Ambition.Heed(co);
@@ -527,7 +548,7 @@ namespace AbleSpacer
             if (stations == null || stations.Count == 0) return false;
             // The uniform sheet may ask for something else on watch: they change first, then take the seat.
             // Nothing else is handed to them meanwhile, so the change is what they do next.
-            if (Uniform.DressFor(co, "Watch")) return true;
+            if (Uniform.DressFor(co, Uniform.BurnDress(co) ? "Burn" : "Watch")) return true;
             foreach (CondOwner nav in stations)
             {
                 if (nav == null) continue;
@@ -3191,6 +3212,8 @@ namespace AbleSpacer
 
             // An order is carried out from wherever they are: the change itself happens at the locker, in the ship's air.
             if (co.HasCond("IsInCombat")) { cannot("in a fight", null); return; }
+            // Held in a seat for a burn: the seat comes first; only an order of yours moves them.
+            if (order == null && Burns.Holds(co)) { cannot("in a safe place for a burn", null); return; }
             if (!urgent && !Safe(co.ship, co.tf.position)) { cannot("the air where they stand is not fit to change in", null); return; }
 
             // What you told them to wear stands until their shift changes: nobody quietly changes back. A change
@@ -4101,14 +4124,14 @@ namespace AbleSpacer
     /// PDA and works the same way: a row for each person, a column for each situation, click a cell to
     /// step through the choices. AUTO leaves it to the outfit rules as they were.
     ///
-    /// Situations: off duty, on duty, on watch, work that needs a suit outside, and an emergency, which is
+    /// Situations: off duty, on duty, on watch, work that needs a suit outside, a burn (from the dressing lead before a planned one until it ends; AUTO there means the situation underneath), and an emergency, which is
     /// a call-out from whoever is on watch (a hull strike, a fire, falling air) and lasts fifteen minutes
     /// past the last one. The choices are kept on the person as hidden conditions, so they are saved.
     /// </summary>
     internal static class Uniform
     {
-        internal static readonly string[] Situations = { "OffDuty", "OnDuty", "Watch", "EvaWork", "Emergency" };
-        internal static readonly string[] Headings = { "OFF DUTY", "ON DUTY", "WATCH", "EVA WORK", "EMERGENCY" };
+        internal static readonly string[] Situations = { "OffDuty", "OnDuty", "Watch", "EvaWork", "Burn", "Emergency" };
+        internal static readonly string[] Headings = { "OFF DUTY", "ON DUTY", "WATCH", "EVA WORK", "BURN", "EMERGENCY" };
         internal static readonly string[] Labels = { "AUTO", "CIVVIES", "P-SUIT", "G-SUIT", "EVA" };
         internal const int Auto = 0, Civvies = 1, PSuit = 2, GSuit = 3, Eva = 4;
         private const double EmergencyLasts = 900.0;        // game seconds after the last call-out
@@ -4220,9 +4243,17 @@ namespace AbleSpacer
             return false;
         }
 
+        /// <summary>The BURN column applies to them now: a burn is near or under way, and the sheet has a choice for it.</summary>
+        internal static bool BurnDress(CondOwner co)
+        {
+            try { return co != null && Get(co, "Burn") != Auto && Burns.Dressing(co.ship); }
+            catch (Exception) { return false; }
+        }
+
         internal static string Situation(CondOwner co, bool duty, bool suitWork)
         {
             if (Emergency(co.ship)) return "Emergency";
+            if (BurnDress(co)) return "Burn";               // AUTO for a burn: whatever the situation underneath calls for
             if (Duties.Keeping(co) || Heading.ContainsKey(co)) return "Watch";
             if (duty && suitWork) return "EvaWork";
             return duty ? "OnDuty" : "OffDuty";
@@ -4483,6 +4514,682 @@ namespace AbleSpacer
                     + " for " + (patient.strNameFriendly ?? patient.strName) + "'s treatment at the medical kiosk (" + what + ").");
             }
             catch (Exception e) { Plugin.Once("Charging the captain for a crew treatment failed", e); }
+        }
+    }
+}
+
+namespace AbleSpacer
+{
+    /// <summary>
+    /// The burn alarm, for other mods. Found by name, so nothing needs to reference Able Spacer:
+    /// AbleSpacer.BurnAlarm.On(Ship) or On(string regId) is true from the moment the burn alarm sounds on
+    /// one of the player's ships until the thrust it warned of has settled; SecondsToBurn(Ship) is the time
+    /// to the next scheduled change of main thrust on a plotted course, or -1 if none is known.
+    /// </summary>
+    public static class BurnAlarm
+    {
+        public static bool On(Ship ship)
+        {
+            try { return Burns.AlarmOn(ship); }
+            catch (Exception) { return false; }
+        }
+
+        public static bool On(string regId)
+        {
+            try { return Burns.AlarmOn(regId); }
+            catch (Exception) { return false; }
+        }
+
+        public static double SecondsToBurn(Ship ship)
+        {
+            try { return Burns.SecondsTo(ship); }
+            catch (Exception) { return -1.0; }
+        }
+    }
+
+    /// <summary>
+    /// Burns. Read from the course the ship is flying (the stock NavData, which Torchship's plotter fills the
+    /// same way): each plan point carries the drive's acceleration for the stretch ending there, and the game
+    /// runs it smoothly from point to point. Wherever it changes by the stock knock-down floor or more (the
+    /// game knocks standing people off their feet when the felt g changes by more than 1 g from one setting
+    /// to the next, in either direction), that is a burn starting, stopping or turning. Five game minutes
+    /// before one (at once for a course just engaged) the nav station sounds the burn alarm, and the crew who
+    /// are free to go take the safest place aboard: a strap chair, then any chair, then, for someone tired
+    /// enough to sleep, a bunk. Thrust that comes with no plan (the throttle by hand) is caught as it happens.
+    /// They stay put until the thrust has been steady a little while; if the g is then more than they can work
+    /// in on their feet (the onset of the game's own G-LOC risk condition for them, standing), they stay put
+    /// while it lasts, getting up only for the needs that end a seat in the stock game.
+    /// </summary>
+    internal static class Burns
+    {
+        internal const double KnockFloor = 1.0;                      // Ship.Gravity setter: a change of more than 1 g knocks down
+        private const double ToG = 1.0 / 6.684587E-12 / 9.81;        // the game's own AU/s² to g
+        private const double Settle = 30.0;                          // game seconds of steady thrust before anyone gets up
+        private const double SteadyBand = 0.1;                       // g of change from one look to the next that is not steady
+        private const double MaxRamp = 600.0;                        // a plan stretch longer than this is a slow change: hold no longer
+        private const double Hysteresis = 0.1;                       // g below their limit before someone kept down gets up
+
+        private class Change { public double Start, End, From, To; }
+
+        private class State
+        {
+            public object Plan;
+            public List<Change> Changes = new List<Change>();
+            public readonly List<double> Alarmed = new List<double>();
+            public double Thrust = -1.0, SteadySince, HoldUntil, AlarmAt = -1.0, LoggedG = -1.0, LoggedAt = -1.0;
+            public bool Moving, Fresh = true;
+        }
+
+        private class Sent { public CondOwner Place; public string Kind; public double At; public bool Arrived; public Ship Ship; }
+
+        private static readonly Dictionary<Ship, State> Ships = new Dictionary<Ship, State>();
+        private static readonly Dictionary<CondOwner, Sent> Placed = new Dictionary<CondOwner, Sent>();
+        private static readonly Dictionary<string, double> Failed = new Dictionary<string, double>();
+        private static readonly Dictionary<string, double> Said = new Dictionary<string, double>();
+        private static readonly HashSet<CondOwner> WatchSat = new HashSet<CondOwner>();
+        private static CondTrigger strapFree, chairFree, bedFree, sleepy, sitOk;
+        private static bool skipping;
+        private static float nextSweep;
+        private static double prone = -1.0, secure = -1.0, sitting = -1.0;
+        private const string Key = "AbleSpacer", SatNote = "burnSat";
+
+        // ---- for other code ----
+
+        internal static bool AlarmOn(Ship ship)
+        {
+            State s;
+            return ship != null && Plugin.BurnAlarm.Value && Ships.TryGetValue(ship, out s) && s.Moving;
+        }
+
+        internal static bool AlarmOn(string regId)
+        {
+            if (regId == null) return false;
+            foreach (KeyValuePair<Ship, State> kv in Ships)
+                if (kv.Key != null && kv.Key.strRegID == regId) return Plugin.BurnAlarm.Value && kv.Value.Moving;
+            return false;
+        }
+
+        internal static double SecondsTo(Ship ship)
+        {
+            State s;
+            if (ship == null || !Ships.TryGetValue(ship, out s)) return -1.0;
+            Change c = Next(s, StarSystem.fEpoch);
+            return c == null ? -1.0 : Math.Max(0.0, c.Start - StarSystem.fEpoch);
+        }
+
+        /// <summary>The uniform sheet's BURN situation: from the dressing lead before a planned change, through the burn.</summary>
+        internal static bool Dressing(Ship ship)
+        {
+            State s;
+            if (ship == null || !Ships.TryGetValue(ship, out s)) return false;
+            if (s.Moving || s.Thrust >= KnockFloor) return true;
+            Change c = Next(s, StarSystem.fEpoch);
+            return c != null && c.Start - StarSystem.fEpoch <= Plugin.BurnDressLead.Value * 60.0;
+        }
+
+        /// <summary>Sent to a safe place for a burn and not let go yet.</summary>
+        internal static bool Holds(CondOwner co) { return co != null && Placed.ContainsKey(co); }
+
+        /// <summary>The ship's crew are going to, or keeping, their safe places: nothing else is handed out.</summary>
+        internal static bool Moving(Ship ship)
+        {
+            State s;
+            return ship != null && Plugin.BurnSafePlaces.Value && Ships.TryGetValue(ship, out s) && s.Moving;
+        }
+
+        // ---- every second ----
+
+        internal static void Tick()
+        {
+            if (LongRest.Active()) { skipping = true; return; }
+            if (skipping) { skipping = false; AfterSkip(); }
+            CondOwner player = CrewSim.coPlayer;
+            List<Ship> ships = CrewSim.GetAllLoadedShips();
+            if (player == null || ships == null) return;
+            double now = StarSystem.fEpoch;
+            HashSet<Ship> seen = new HashSet<Ship>();
+            foreach (Ship ship in ships)
+            {
+                if (ship == null || ship.bDestroyed || ship.strRegID == null || ship.objSS == null || !player.OwnsShip(ship.strRegID)) continue;
+                if (ship.LoadState < Ship.Loaded.Edit) continue;
+                seen.Add(ship);
+                State s;
+                if (!Ships.TryGetValue(ship, out s)) Ships[ship] = s = new State();
+                try { Step(ship, s, now); }
+                catch (Exception e) { Plugin.Once("Watching a ship for burns failed", e); }
+            }
+            foreach (Ship gone in new List<Ship>(Ships.Keys)) if (!seen.Contains(gone)) Ships.Remove(gone);
+            foreach (CondOwner co in new List<CondOwner>(Placed.Keys))
+            {
+                Sent p = Placed[co];
+                if (co == null || co.bDestroyed || !co.bAlive || p.Ship == null || co.ship != p.Ship || !seen.Contains(p.Ship))
+                {
+                    try { if (co != null && !co.bDestroyed) Release(co, p, null); }
+                    catch (Exception) { }
+                    Placed.Remove(co);
+                }
+            }
+            if (Time.unscaledTime >= nextSweep)
+            {
+                nextSweep = Time.unscaledTime + 10f;
+                try { SweepSeats(seen); }
+                catch (Exception e) { Plugin.Once("Tidying watch seats after a burn failed", e); }
+            }
+        }
+
+        private static double Thrust(Ship ship)
+        {
+            Vector2 a = ship.objSS.vAccIn;
+            double g = Math.Sqrt((double)a.x * a.x + (double)a.y * a.y) * ToG;
+            return double.IsNaN(g) || double.IsInfinity(g) ? 0.0 : g;
+        }
+
+        private static void Step(Ship ship, State s, double now)
+        {
+            double thrust = Thrust(ship);
+            bool fresh = s.Fresh;
+            if (fresh || s.Thrust < 0.0) { s.Thrust = thrust; s.SteadySince = now; s.Fresh = false; s.Moving = false; }
+            double jump = Math.Abs(thrust - s.Thrust);
+            if (jump > SteadyBand) s.SteadySince = now;
+
+            object plan = ship.objSS.HasNavData() ? ship.objSS.NavData : null;
+            if (!ReferenceEquals(plan, s.Plan))
+            {
+                s.Plan = plan;
+                s.Changes = plan != null ? Read(ship.objSS.NavData, s.Thrust, now) : new List<Change>();
+            }
+            if (fresh) foreach (Change c in s.Changes) if (c.Start <= now) Mark(s, c.Start);      // already under way when first seen
+            s.Thrust = thrust;
+
+            Change next = Next(s, now);
+            if (next != null && next.Start - now <= Plugin.BurnAlarmLead.Value * 60.0)
+            {
+                Mark(s, next.Start);
+                Raise(ship, s, now, Math.Max(0.0, next.Start - now), "the plotted course", next);
+                s.HoldUntil = Math.Max(s.HoldUntil, Math.Min(next.End, next.Start + MaxRamp));
+            }
+            else if (jump >= KnockFloor && !s.Moving)
+            {
+                Raise(ship, s, now, 0.0, "thrust that came with no warning", null);
+                s.HoldUntil = Math.Max(s.HoldUntil, now);
+            }
+            if (s.Moving && now >= s.HoldUntil && now - s.SteadySince >= Settle)
+            {
+                s.Moving = false;
+                Plugin.Log.LogInfo("Burns: " + ship.strRegID + " thrust steady at " + F(thrust) + " g (felt " + F(Felt(ship)) + " g); the alarm is over.");
+            }
+            for (int i = s.Alarmed.Count - 1; i >= 0; i--) if (now - s.Alarmed[i] > 86400.0) s.Alarmed.RemoveAt(i);
+            Crew(ship, s, now, thrust);
+        }
+
+        private static bool Alarmed(State s, double start)
+        {
+            foreach (double a in s.Alarmed) if (Math.Abs(a - start) < 90.0) return true;
+            return false;
+        }
+
+        private static void Mark(State s, double start) { if (!Alarmed(s, start)) s.Alarmed.Add(start); }
+
+        /// <summary>The next change of thrust on the course not yet alarmed, or one still under way.</summary>
+        private static Change Next(State s, double now)
+        {
+            foreach (Change c in s.Changes)
+            {
+                if (c.End < now - 1.0 || (c.Start < now - 30.0 && Alarmed(s, c.Start))) continue;
+                if (Alarmed(s, c.Start)) continue;
+                return c;
+            }
+            return null;
+        }
+
+        /// <summary>The course's changes of main thrust: stretches where its acceleration moves by the knock-down floor or more.</summary>
+        private static List<Change> Read(Ostranauts.ShipGUIs.Utilities.NavData plan, double nowG, double now)
+        {
+            List<Change> found = new List<Change>();
+            List<Ostranauts.ShipGUIs.Utilities.NavDataPoint> pts = plan != null ? plan.GetNavDataPoints() : null;
+            if (pts == null || pts.Count < 2) return found;
+            double px, py;
+            Acc(pts[0], out px, out py);
+            double first = Math.Sqrt(px * px + py * py);
+            // A course just engaged that opens at a thrust the ship is not yet at (Torchship opens on the first burn).
+            if (pts[0].ArrivalTime >= now - 120.0 && Math.Abs(first - nowG) >= KnockFloor)
+                found.Add(new Change { Start = pts[0].ArrivalTime, End = pts[0].ArrivalTime, From = nowG, To = first });
+            for (int i = 1; i < pts.Count; i++)
+            {
+                double ax, ay;
+                Acc(pts[i], out ax, out ay);
+                double d = Math.Sqrt((ax - px) * (ax - px) + (ay - py) * (ay - py));
+                if (d >= KnockFloor)
+                    found.Add(new Change { Start = pts[i - 1].ArrivalTime, End = pts[i].ArrivalTime, From = Math.Sqrt(px * px + py * py), To = Math.Sqrt(ax * ax + ay * ay) });
+                px = ax; py = ay;
+            }
+            // At the end of the course the drive stops.
+            double last = Math.Sqrt(px * px + py * py);
+            if (last >= KnockFloor)
+            {
+                double end = pts[pts.Count - 1].ArrivalTime;
+                found.Add(new Change { Start = end, End = end, From = last, To = 0.0 });
+            }
+            return found;
+        }
+
+        private static void Acc(Ostranauts.ShipGUIs.Utilities.NavDataPoint p, out double x, out double y)
+        {
+            x = y = 0.0;
+            if (p == null || p.ObjSS == null) return;
+            x = p.ObjSS.vAccIn.x * ToG; y = p.ObjSS.vAccIn.y * ToG;
+            if (double.IsNaN(x) || double.IsNaN(y)) x = y = 0.0;
+        }
+
+        private static double Felt(Ship ship)
+        {
+            double g = ship.Gravity;
+            return double.IsNaN(g) || g < 0.0 ? 0.0 : g;
+        }
+
+        private static string F(double v) { return v.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture); }
+
+        /// <summary>The alarm: once per burn, a line in the crew's message log from the nav station, and the nav console's warning tone.</summary>
+        private static void Raise(Ship ship, State s, double now, double seconds, string source, Change c)
+        {
+            bool first = !s.Moving;
+            s.Moving = true;
+            Plugin.Log.LogInfo("Burns: " + ship.strRegID + (first ? " burn alarm: " : " burn alarm already on: ") + "thrust change in " + seconds.ToString("0") + " s"
+                + (c != null ? " (" + F(c.From) + " g to " + F(c.To) + " g)" : " (now " + F(s.Thrust) + " g)") + ", from " + source
+                + (Plugin.BurnAlarm.Value ? "" : "; alarm switched off, crew still move"));
+            if (!first) return;
+            s.AlarmAt = now;
+            if (!Plugin.BurnAlarm.Value) return;
+            CondOwner player = CrewSim.coPlayer;
+            CondOwner nav = null;
+            if (ship.aNavs != null) foreach (CondOwner n in ship.aNavs) if (n != null && !n.bDestroyed) { nav = n; break; }
+            string who = nav != null && !string.IsNullOrEmpty(nav.strNameFriendly) ? nav.strNameFriendly : (!string.IsNullOrEmpty(ship.publicName) ? ship.publicName : ship.strRegID);
+            string line = who + ": Burn alarm.";
+            foreach (CondOwner co in ship.GetPeople(false))
+            {
+                if (co == null || co.bDestroyed || !co.bAlive || player == null) continue;
+                if (co != player && (co.Company == null || co.Company != player.Company)) continue;
+                try { co.LogMessage(line, "Bad", nav != null ? nav.strID : co.strID, null); }
+                catch (Exception e) { Plugin.Once("Writing the burn alarm to the log failed", e); }
+            }
+            if (player != null && player.ship == ship)
+            {
+                try { if (AudioManager.am != null) AudioManager.am.PlayAudioEmitter("ShipUIBtnNSProxWarn", false, false); }
+                catch (Exception e) { Plugin.Once("Sounding the burn alarm failed", e); }
+                if (seconds > 0.0) CrewSim.ResetTimeScale();         // as the watch does: nobody gets to a seat at high speed
+            }
+        }
+
+        // ---- the crew ----
+
+        private static void Crew(Ship ship, State s, double now, double thrust)
+        {
+            bool burning = thrust >= KnockFloor;
+            bool any = false;
+            foreach (Sent p in Placed.Values) if (p.Ship == ship) { any = true; break; }
+            if (!s.Moving && !burning && !any) { WatchSeat(ship, null, false); return; }
+            if (!Plugin.BurnSafePlaces.Value)
+            {
+                if (any) ReleaseShip(ship, "safe places switched off");
+                WatchSeat(ship, null, false);
+                return;
+            }
+            CondOwner watcher = Watchkeeping.Watcher(ship);
+            if (Uniform.Emergency(ship))
+            {
+                // A call-out from the watch: people must be free to act.
+                if (any) ReleaseShip(ship, "an emergency has been called");
+                WatchSeat(ship, null, false);
+                return;
+            }
+            WatchSeat(ship, watcher, true);
+            double g = Felt(ship);
+            List<CondOwner> crew = new List<CondOwner>();
+            Dictionary<CondOwner, double> limits = new Dictionary<CondOwner, double>();
+            foreach (CondOwner co in ship.GetPeople(false))
+            {
+                if (!Eligible(co, ship, watcher)) continue;
+                crew.Add(co);
+                limits[co] = Limit(co);
+            }
+            crew.Sort((a, b) => limits[a].CompareTo(limits[b]));          // the least able first: they get the best seats
+            foreach (CondOwner co in new List<CondOwner>(Placed.Keys))
+                if (Placed[co].Ship == ship && !limits.ContainsKey(co)) { Release(co, Placed[co], "no longer free to be held (asleep, on watch, auto-task off or gone)"); }
+
+            List<CondOwner> places = null;
+            HashSet<CondOwner> taken = null;
+            bool kept = false;
+            foreach (CondOwner co in crew)
+            {
+                double lim = limits[co];
+                Sent p;
+                Placed.TryGetValue(co, out p);
+                bool down = burning && g >= lim - (p != null ? Hysteresis : 0.0);
+                if (!s.Moving && !down)
+                {
+                    if (p != null) Release(co, p, "steady at " + F(g) + " g, which they can work in standing (up to " + F(lim) + " g)");
+                    continue;
+                }
+                if (!s.Moving && down)
+                {
+                    kept = true;
+                    if (p != null && p.Arrived) Say(co, "kept", "Burns: " + co.strName + " kept in their place: " + F(g) + " g is more than they can work in standing (" + F(lim) + " g)", 1800.0);
+                }
+                if (Safe(co)) { if (p != null) p.Arrived = true; continue; }
+                if (p != null)
+                {
+                    if (p.Arrived) { Placed.Remove(co); p = null; }                     // up for a need: sent back once it is seen to
+                    else if (Heading(co, p.Place)) continue;
+                    else if (now - p.At < 20.0 && now >= p.At) continue;
+                    else
+                    {
+                        Failed[co.strID + "|" + p.Place.strID] = now;
+                        Say(co, "lost", "Burns: " + co.strName + " did not get to " + p.Place.strName + "; trying elsewhere", 600.0);
+                        Placed.Remove(co);
+                        p = null;
+                    }
+                }
+                string why = Busy(co);
+                if (why != null) { Say(co, "busy", "Burns: " + co.strName + " not sent to a safe place yet: " + why, 600.0); continue; }
+                if (places == null) { places = Places(ship); taken = Taken(ship); }
+                string kind;
+                CondOwner best = Choose(co, places, taken, now, out kind);
+                if (best == null) { Say(co, "none", "Burns: " + co.strName + " has no safe place: no free chair" + (Sleepy(co) ? " or bunk" : "") + " aboard they can reach", 600.0); continue; }
+                if (Send(co, best, kind, ship, now)) taken.Add(best);
+                else Failed[co.strID + "|" + best.strID] = now;
+            }
+            if (kept && (Math.Abs(g - s.LoggedG) > 0.25 || now - s.LoggedAt > 3600.0 || now < s.LoggedAt))
+            {
+                s.LoggedG = g; s.LoggedAt = now;
+                Plugin.Log.LogInfo("Burns: " + ship.strRegID + " steady at " + F(g) + " g: anyone who cannot work in that standing keeps their place.");
+            }
+        }
+
+        private static bool Eligible(CondOwner co, Ship ship, CondOwner watcher)
+        {
+            if (co == null || co.bDestroyed || !co.bAlive || co.tf == null || co.ship != ship || !co.HasCond("IsHuman")) return false;
+            if (co.HasCond("IsAIManual")) return false;                       // auto-task off: the alarm is their warning, nothing more
+            if (co != CrewSim.coPlayer && !Duties.Ours(co)) return false;
+            if (co == watcher || Duties.OnWatch(co)) return false;             // the nav station seat is theirs
+            if (Asleep(co)) return false;                                      // asleep: already safe
+            Room room = ship.GetRoomAtWorldCoords1(co.tf.position, false);
+            if (room == null || room.Void) return false;                       // outside, or somewhere without a room
+            return true;
+        }
+
+        private static bool Asleep(CondOwner co)
+        {
+            return co.HasCond("Unconscious") || co.HasCond("Sleeping") || co.HasCond("SleepingComfortable") || co.HasCond("SleepingMedical");
+        }
+
+        /// <summary>Somewhere the game will not knock them down: seated, or asleep.</summary>
+        private static bool Safe(CondOwner co) { return co.HasCond("SittingSecure") || co.HasCond("Sitting") || co.HasCond("Unconscious"); }
+
+        private static bool Heading(CondOwner co, CondOwner place)
+        {
+            Interaction now = co.GetInteractionCurrent();
+            if (now != null && now.objThem == place) return true;
+            if (co.aQueue != null) foreach (Interaction q in co.aQueue) if (q != null && q.objThem == place) return true;
+            return false;
+        }
+
+        /// <summary>Why they cannot be sent just now, or null. They finish these first; the stock game's own seated needs come first too.</summary>
+        private static string Busy(CondOwner co)
+        {
+            if (co.HasCond("IsInCombat")) return "in a fight";
+            if (co.HasCond("Prone")) return "knocked down, getting up";
+            Interaction now = co.GetInteractionCurrent();
+            if (now != null && now.strName == Outfits.ChangeIa) return "finishing a change of dress";
+            if (co.aQueue != null) foreach (Interaction q in co.aQueue) if (q != null && q.strName == Outfits.ChangeIa) return "finishing a change of dress";
+            if (now != null && now.bManual) return "doing something you ordered (" + now.strName + ")";
+            if (now != null && now.strName != null)
+            {
+                string n = now.strName;
+                foreach (string need in new[] { "Food", "Drink", "Eat", "Defecat", "Urinat", "Vomit" })
+                    if (n.IndexOf(need, StringComparison.Ordinal) >= 0) return "seeing to a need (" + n + ")";
+            }
+            if (sitOk == null) sitOk = DataHandler.GetCondTrigger("TNoDiscomfortsSitting");
+            if (sitOk != null && !sitOk.Triggered(co, null, false)) return "a need too pressing to sit through";
+            return null;
+        }
+
+        private static bool Sleepy(CondOwner co)
+        {
+            if (sleepy == null) sleepy = DataHandler.GetCondTrigger("TIsSleepy");
+            return sleepy != null && sleepy.Triggered(co, null, false);
+        }
+
+        private static List<CondOwner> Places(Ship ship)
+        {
+            if (strapFree == null) strapFree = DataHandler.GetCondTrigger("TIsChairStrapFree");
+            if (chairFree == null) chairFree = DataHandler.GetCondTrigger("TIsChairFree");
+            if (bedFree == null) bedFree = DataHandler.GetCondTrigger("TIsBedFree");
+            List<CondOwner> all = new List<CondOwner>();
+            foreach (CondTrigger ct in new[] { strapFree, chairFree, bedFree })
+            {
+                if (ct == null) continue;
+                foreach (CondOwner c in ship.GetCOs(ct, true, false, false))
+                {
+                    if (c == null || c.bDestroyed || c.tf == null || c.HasCond("IsDamaged") || !c.HasCond("IsInstalled") || all.Contains(c)) continue;
+                    Room room = ship.GetRoomAtWorldCoords1(c.GetPos("use", false), false);
+                    if (room == null || room.Void) continue;
+                    all.Add(c);
+                }
+            }
+            return all;
+        }
+
+        /// <summary>Places already spoken for: ours, and any chair someone is sitting in.</summary>
+        private static HashSet<CondOwner> Taken(Ship ship)
+        {
+            HashSet<CondOwner> taken = new HashSet<CondOwner>();
+            foreach (Sent p in Placed.Values) if (p.Place != null) taken.Add(p.Place);
+            foreach (CondOwner co in ship.GetPeople(false))
+            {
+                if (co == null || co.bDestroyed) continue;
+                Interaction now = co.GetInteractionCurrent();
+                if (now != null && now.objThem != null && (co.HasCond("Sitting") || co.HasCond("SittingSecure") || co.HasCond("Sleeping") || co.HasCond("SleepingComfortable"))) taken.Add(now.objThem);
+            }
+            return taken;
+        }
+
+        private static int Rank(CondOwner place)
+        {
+            if (place.HasCond("IsChair")) return place.HasCond("IsHarness") ? 0 : 1;
+            return 2;                                                         // a bunk
+        }
+
+        /// <summary>The best place still free: strap chair, then chair, then (if they could sleep) a bunk; their own first, then the nearest.</summary>
+        private static CondOwner Choose(CondOwner co, List<CondOwner> places, HashSet<CondOwner> taken, double now, out string kind)
+        {
+            kind = null;
+            bool sleepy = Sleepy(co);
+            CondOwner best = null;
+            int bestRank = int.MaxValue;
+            float bestD = float.MaxValue;
+            foreach (CondOwner place in places)
+            {
+                if (taken.Contains(place)) continue;
+                int rank = Rank(place);
+                if (rank == 2 && !sleepy) continue;                           // lying awake in a bunk gives nothing in the game
+                if (!Outfits.Allowed(co, place)) continue;                    // someone else's
+                double at;
+                if (Failed.TryGetValue(co.strID + "|" + place.strID, out at) && now - at < 600.0 && now >= at) continue;
+                bool own = Outfits.OwnerOf(place) == co.strID;
+                float d = Vector2.Distance(co.tf.position, place.tf.position) - (own ? 10000f : 0f);
+                if (rank < bestRank || (rank == bestRank && d < bestD)) { best = place; bestRank = rank; bestD = d; }
+            }
+            if (best != null) kind = bestRank == 0 ? "strap chair" : bestRank == 1 ? "chair" : "bunk";
+            return best;
+        }
+
+        private static bool Send(CondOwner co, CondOwner place, string kind, Ship ship, double now)
+        {
+            string name = kind == "strap chair" ? "ACTChairSitSecure" : kind == "chair" ? "ACTChairSit" : "SeekSleepSimple";
+            Interaction ia = DataHandler.GetInteraction(name, null, false);
+            if (ia == null) return false;
+            ia.objUs = co;
+            ia.objThem = place;
+            if (!ia.Triggered(co, place, false, false, true, false, null))
+            {
+                Say(co, "refused", "Burns: " + co.strName + " cannot use " + place.strName + " (" + name + " refused)", 600.0);
+                return false;
+            }
+            if (co.aQueue != null && co.aQueue.Count > 0)
+            {
+                foreach (Interaction q in co.aQueue) if (q != null) q.bCancel = true;
+                if (Duties.HandleCancels != null) Duties.HandleCancels.Invoke(co, null);
+            }
+            if (!co.QueueInteraction(place, ia, false, false))
+            {
+                Say(co, "refused", "Burns: " + co.strName + " could not be sent to " + place.strName, 600.0);
+                return false;
+            }
+            Placed[co] = new Sent { Place = place, Kind = kind, At = now, Ship = ship };
+            Plugin.Log.LogInfo("Burns: " + co.strName + " goes to " + place.strName + " (" + kind + ")" + (Outfits.OwnerOf(place) == co.strID ? ", their own" : ""));
+            return true;
+        }
+
+        /// <summary>Let go: out of a chair we put them in (the game's own getting up). A sleeper is left asleep.</summary>
+        private static void Release(CondOwner co, Sent p, string why)
+        {
+            Placed.Remove(co);
+            if (co == null || co.bDestroyed || p == null) return;
+            if (p.Kind != "bunk" && co.aQueue != null)
+            {
+                bool any = false;
+                foreach (Interaction q in co.aQueue)
+                    if (q != null && q.objThem == p.Place && q.strName != null && (q.strName.StartsWith("ACTChairSit", StringComparison.Ordinal) || q.strName.StartsWith("ACTSeekSecurityChair", StringComparison.Ordinal)))
+                    { q.bCancel = true; any = true; }
+                if (any && Duties.HandleCancels != null) Duties.HandleCancels.Invoke(co, null);
+            }
+            if (why != null) Plugin.Log.LogInfo("Burns: " + co.strName + " released: " + why);
+        }
+
+        private static void ReleaseShip(Ship ship, string why)
+        {
+            foreach (CondOwner co in new List<CondOwner>(Placed.Keys))
+                if (Placed[co].Ship == ship) Release(co, Placed[co], why);
+        }
+
+        private static void Say(CondOwner co, string what, string line, double every)
+        {
+            string key = co.strID + "|" + what;
+            double at, now = StarSystem.fEpoch;
+            if (Said.TryGetValue(key, out at) && now - at < every && now >= at) return;
+            if (Said.Count > 500) Said.Clear();
+            Said[key] = now;
+            Plugin.Log.LogInfo(line);
+        }
+
+        // ---- tolerance ----
+
+        private static double Bonus(string loot, double fallback)
+        {
+            try
+            {
+                Loot l;
+                if (DataHandler.dictLoot == null || !DataHandler.dictLoot.TryGetValue(loot, out l) || l == null || l.aCOs == null) return fallback;
+                foreach (string line in l.aCOs)
+                {
+                    if (line == null || !line.StartsWith("ThreshStatGrav=", StringComparison.Ordinal)) continue;
+                    int x = line.LastIndexOf('x');
+                    double v;
+                    if (x > 0 && double.TryParse(line.Substring(x + 1), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v)) return v;
+                }
+            }
+            catch (Exception) { }
+            return fallback;
+        }
+
+        /// <summary>
+        /// The most g this person can work in on their feet: where the game's own G-LOC risk condition (DcGrav03,
+        /// which brings the G-LOC warning, cramps and fatigue) starts for them, with whatever their posture adds taken off.
+        /// </summary>
+        internal static double Limit(CondOwner co)
+        {
+            if (prone < 0.0) { prone = Bonus("CONDPronePer", 0.75); secure = Bonus("CONDSittingSecurePer", 0.25); sitting = Bonus("CONDSittingPer", 0.125); }
+            CondRule rule = co != null ? co.GetCondRule("StatGrav") : null;
+            if (rule == null || rule.aThresholds == null || rule.aThresholds.Length == 0) return 4.0;
+            double onset = rule.aThresholds.Length > 2 ? rule.aThresholds[2].fMin : 4.0;
+            foreach (CondRuleThresh t in rule.aThresholds) if (t != null && t.strLootNew == "CONDDcGrav03") { onset = t.fMin; break; }
+            double mod = rule.Modifier;
+            if (co.HasCond("Prone")) mod -= prone;
+            if (co.HasCond("SittingSecure")) mod -= secure;
+            if (co.HasCond("Sitting")) mod -= sitting;
+            return Math.Max(0.5, onset * Math.Max(0.05, mod));
+        }
+
+        // ---- the watchkeeper's seat ----
+
+        private static void Note(CondOwner co, bool on)
+        {
+            if (co.mapGUIPropMaps == null) { if (!on) return; co.mapGUIPropMaps = new Dictionary<string, Dictionary<string, string>>(); }
+            Dictionary<string, string> map;
+            if (!co.mapGUIPropMaps.TryGetValue(Key, out map) || map == null) { if (!on) return; co.mapGUIPropMaps[Key] = map = new Dictionary<string, string>(); }
+            if (on) map[SatNote] = "1"; else map.Remove(SatNote);
+        }
+
+        private static bool Noted(CondOwner co)
+        {
+            Dictionary<string, string> map;
+            return co != null && co.mapGUIPropMaps != null && co.mapGUIPropMaps.TryGetValue(Key, out map) && map != null && map.ContainsKey(SatNote);
+        }
+
+        /// <summary>
+        /// The watch seats its keeper at the nav station without the game's "Sitting" condition, so a burn could
+        /// knock them out of it. Through a burn they are given it, as the stock nav station seat gives it; it is
+        /// taken back when the burn is over or they leave the watch.
+        /// </summary>
+        private static void WatchSeat(Ship ship, CondOwner watcher, bool on)
+        {
+            foreach (CondOwner co in new List<CondOwner>(WatchSat))
+            {
+                if (co == null || co.bDestroyed) { WatchSat.Remove(co); continue; }
+                if (co.ship != ship) continue;
+                Interaction now = co.GetInteractionCurrent();
+                if (on && co == watcher && now != null && now.strName == Duties.WatchIa) continue;
+                Unsit(co);
+            }
+            if (!on || watcher == null || watcher.bDestroyed || WatchSat.Contains(watcher)) return;
+            Interaction doing = watcher.GetInteractionCurrent();
+            if (doing == null || doing.strName != Duties.WatchIa || watcher.HasCond("Sitting") || watcher.HasCond("SittingSecure")) return;
+            watcher.AddCondAmount("Sitting", 1.0);
+            Note(watcher, true);
+            WatchSat.Add(watcher);
+            Plugin.Log.LogInfo("Burns: " + watcher.strName + " sits the burn out in the watch seat.");
+        }
+
+        private static void Unsit(CondOwner co)
+        {
+            WatchSat.Remove(co);
+            if (co == null || co.bDestroyed) return;
+            if (co.HasCond("Sitting")) co.ZeroCondAmount("Sitting");
+            Note(co, false);
+        }
+
+        /// <summary>A watch seat left marked by a save or a skip, on someone no longer keeping it.</summary>
+        private static void SweepSeats(HashSet<Ship> ships)
+        {
+            foreach (Ship ship in ships)
+                foreach (CondOwner co in ship.GetPeople(false))
+                    if (co != null && !WatchSat.Contains(co) && Noted(co)) Unsit(co);
+        }
+
+        /// <summary>
+        /// A long rest knocks nobody down and runs none of this. Afterwards everything starts afresh from the
+        /// ship as it is: whoever we had seated is let go, changes the skip went past are not alarmed, and anyone
+        /// the burn now under way is too much for is sent to a seat by the usual rule.
+        /// </summary>
+        private static void AfterSkip()
+        {
+            foreach (CondOwner co in new List<CondOwner>(Placed.Keys))
+                try { Release(co, Placed[co], null); } catch (Exception) { Placed.Remove(co); }
+            Placed.Clear();
+            foreach (CondOwner co in new List<CondOwner>(WatchSat)) try { Unsit(co); } catch (Exception) { WatchSat.Remove(co); }
+            Failed.Clear();
+            foreach (State s in Ships.Values) { s.Fresh = true; s.Moving = false; s.HoldUntil = 0.0; }
+            Plugin.Log.LogInfo("Burns: long rest over; burn watching starts afresh.");
         }
     }
 }
