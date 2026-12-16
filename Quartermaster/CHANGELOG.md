@@ -6,7 +6,7 @@
 
 - **Wreck containers.** When one of your crew walks into a compartment on a ship that is not yours, the unlocked containers in it are looked into, once. After that, whatever is inside that one of your kept-stocked containers wants is fetched like a loose item: a crew member goes to the container, takes it out and carries it home. Nobody knows what is in a locker until someone has been in the room. Nothing is written to the log: the haul jobs appearing is the sign. Locked containers show nothing until they are unlocked. Where the hull is open to space, it takes being within six tiles with a clear view. Containers on your own ships are never emptied. Settings under Wrecks: `CheckContainers`, `CheckReach`.
 
-- **Salvage Parts: Pristine.** An optional fourth choice on an ordered build that takes only parts the game itself calls pristine. Off by default; turn on `PristineChoice` under Salvage. (Asked for by Major Turnip.)
+- **Salvage Parts: Pristine.** An optional fourth choice on an ordered build that takes only parts the game itself calls pristine. Off by default; turn on `PristineChoice` under Salvage.
 
 - Fixed the item finder miscounting stacks: every item in a stack was counted, and listed as a place, on top of the stack's own count. Two stacks of 17 and 5 showed as 42 in 22 places; they now show as 22 in 2 places.
 
