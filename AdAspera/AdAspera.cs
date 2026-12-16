@@ -50,7 +50,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.12.1";
+        public const string Version = "0.12.2";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -2743,6 +2743,9 @@ namespace AdAspera
         private const double UpperDeck = 0.16;          // top face of one floor tile: 0.4 m x 0.4 m
         private const double Redraw = 2.0 * Math.PI / 180.0;
 
+        /// <summary>Set only while a time skip is worked through: the ship's distance from the sun, AU, at the step being worked.</summary>
+        internal static double SkipDistance = double.NaN;
+
         public static void Update(Ship ship, RoomThermal.ShipGeo g, double epoch)
         {
             if (epoch >= g.SunEpoch && epoch - g.SunEpoch < 1.0) return;
@@ -2806,6 +2809,8 @@ namespace AdAspera
             r = Math.Sqrt(vx * vx + vy * vy);
             if (!(r > 1e-6)) return false;
             double ux = vx / r, uy = vy / r;
+            // In a time skip the distance is where the ship will be at that moment of the skip; the direction stays.
+            if (TimeSkip.Active && SkipDistance > 1e-6) r = SkipDistance;
             // Into the deck plan: undo the ship's heading, then the turn (in degrees) its plan has been given.
             double turn = -ship.objSS.fRot - ship.nGridRotation * Math.PI / 180.0;
             wx = ux * Math.Cos(turn) - uy * Math.Sin(turn);
@@ -2824,7 +2829,8 @@ namespace AdAspera
             StarSystem system = CrewSim.system;
             BodyOrbit sol = system.aBOs["Sol"];
             double px = ship.objSS.vPosx, py = ship.objSS.vPosy;
-            double ux = (sol.dXReal - px) / r, uy = (sol.dYReal - py) / r;
+            double rx = sol.dXReal - px, ry = sol.dYReal - py, here = Math.Sqrt(rx * rx + ry * ry);      // r may be a time skip's distance
+            double ux = rx / here, uy = ry / here;
 
             // Eclipse: a planet or moon between the ship and the sun, or the night side of one we sit on.
             foreach (BodyOrbit bo in system.aBOs.Values)
@@ -2839,7 +2845,7 @@ namespace AdAspera
                     continue;
                 }
                 double along = bx * ux + by * uy;                  // how far towards the sun the body lies
-                if (along <= 0.0 || along >= r) continue;
+                if (along <= 0.0 || along >= here) continue;
                 double offX = bx - along * ux, offY = by - along * uy;
                 if (offX * offX + offY * offY < radius * radius) { shade = bo.strName; break; }
             }
@@ -4382,7 +4388,7 @@ namespace AdAspera
             }
         }
 
-        private static bool IsOn(CondOwner co, string signal, string remoteId)
+        internal static bool IsOn(CondOwner co, string signal, string remoteId)
         {
             if (co.HasCond("IsOverrideOn")) return true;
             if (co.HasCond("IsOverrideOff")) return false;
@@ -4655,11 +4661,12 @@ namespace AdAspera
     ///  - tanks and canisters trading heat with their room,
     ///  - installed equipment that was running when the skip began, at the draw it was charged: its heat in
     ///    its room, its shutdown at TripTemp and its wear above WearTemp, as in play,
-    ///  - heaters and coolers. Their switching signals cannot be worked out without running the game, so
-    ///    one under a signal is taken to hold its room at the temperature the room had when the skip began,
-    ///    as far as its output allows; one switched on by hand runs flat out, one switched off stays off.
-    /// Left out: batteries (their heat and runaway), breathing, scrubbers and pumps, fires and leaks, and
-    /// the sun's movement (it stays where it was when the skip began).
+    ///  - heaters and coolers at their real output, switched by the thermostat they are wired to, which is
+    ///    checked every step against the room it senses (see Wire). Anything wired to another kind of source
+    ///    stays as it was when the skip began; switched on by hand runs flat out, switched off stays off,
+    ///  - the sun's distance, from the ship's course, every five minutes of skipped time (see SunFrom).
+    /// Left out: batteries (their heat and runaway), breathing, scrubbers and pumps, fires and leaks, the
+    /// sun's direction across the deck plan, eclipses and outside air (as they were when the skip began).
     /// The electricity is still charged by the game in one go after the skip, so none is charged here.
     ///
     /// Link with Able Spacer, which does not depend on this mod nor this mod on it: Able Spacer looks this
@@ -4676,6 +4683,35 @@ namespace AdAspera
         public const double Step = 60.0;
         private const double ColdLimit = 273.15;     // K: a room with air below freezing is out of safe limits
         private const double ThinAir = 10.0;         // kPa: below this a room's temperature is not watched
+
+        private const int SunEvery = 5;              // steps: the sun's distance is brought up to date every five minutes of skipped time
+
+        /// <summary>
+        /// The ship's distance from the sun at this many seconds into the skip, for the sunlight on its hull and radiators.
+        /// From its plotted course where it has one (the same course the skip itself moves it along), otherwise from
+        /// where it is now and its velocity. A ship held to a station or a body stays where it is. The direction of the
+        /// sun across the deck plan, and so which faces are lit, and any eclipse stay as they were when the skip began.
+        /// </summary>
+        private static void SunFrom(Ship ship, double seconds)
+        {
+            ShipSitu ss = ship.objSS;
+            if (ss == null || ss.bBOLocked || ss.bOrbitLocked || ss.bIsBO || CrewSim.system == null || CrewSim.system.aBOs == null) return;
+            BodyOrbit sol;
+            if (!CrewSim.system.aBOs.TryGetValue("Sol", out sol) || sol == null) return;
+            double x = ss.vPosx + ss.vVelX * seconds, y = ss.vPosy + ss.vVelY * seconds;
+            if (ss.HasNavData())
+            {
+                ShipSitu at = null;
+                try { at = ss.NavData.GetShipSituAtTime(StarSystem.fEpoch + seconds, false); }
+                catch (Exception) { at = null; }
+                if (at != null) { x = at.vPosx; y = at.vPosy; }
+            }
+            double dx = sol.dXReal - x, dy = sol.dYReal - y, r = Math.Sqrt(dx * dx + dy * dy);
+            if (!(r > 1e-6) || double.IsNaN(r)) return;
+            Sun.SkipDistance = r;
+            RoomThermal.ShipGeo g;
+            if (RoomThermal.Ships.TryGetValue(ship, out g)) g.SunEpoch = -1.0;       // work the sunlight out again at the new distance
+        }
 
         /// <summary>True while skipped time is being worked through.</summary>
         internal static bool Active;
@@ -4705,10 +4741,36 @@ namespace AdAspera
 
         private class Hvac
         {
-            public CondOwner Co; public bool Cooler, Forced;
+            public CondOwner Co; public bool Cooler;
             public string Signal, Remote, Cold, Hot;
             public Room Room;           // the room it heats, or the cold side of a cooler
-            public double Hold;         // K: the temperature it holds that room at
+            public Thermostat Source;   // the thermostat it follows, or null
+            public int Wants;           // with a thermostat: -1 runs on "too cold", 0 on "fine", +1 on "too warm"
+            public bool On;             // without one: whether it runs, as it was when the skip began
+        }
+
+        /// <summary>
+        /// A thermostat followed through the skip: the room it senses, its trip points and its state. The game's own
+        /// thermostat reads "too cold" below 296 K and "too warm" from 299 K, with no margin; Signals, when installed,
+        /// stores a midpoint, a deadband (the full width) and a reset margin on the item, under "Panel A".
+        /// </summary>
+        private class Thermostat
+        {
+            public CondOwner Co; public Room Room; public bool Silent;
+            public double Set = 297.5, Range = 3.0, Reset = 0.0;
+            public int State;           // -1 too cold, 0 fine, +1 too warm
+
+            public void Decide()
+            {
+                if (Silent || Room == null || Room.CO == null) return;
+                double t = Room.CO.GetCondAmount("StatGasTemp");
+                double low = Set - Range * 0.5, high = Set + Range * 0.5;
+                if (t < low) State = -1;
+                else if (t >= high) State = 1;
+                else if (State < 0) State = t < low + Reset ? -1 : 0;
+                else if (State > 0) State = t > high - Reset ? 1 : 0;
+                else State = 0;
+            }
         }
 
         private class Watched { public Room Room; public bool Out; }
@@ -4746,18 +4808,24 @@ namespace AdAspera
                 List<Hvac> hvacs = new List<Hvac>();
                 List<GasExchange> exchanges = new List<GasExchange>();
                 List<KeyValuePair<GasContainer, CondOwner>> vessels = new List<KeyValuePair<GasContainer, CondOwner>>();
+                Dictionary<CondOwner, Thermostat> thermostats = new Dictionary<CondOwner, Thermostat>();
                 CondTrigger all = DataHandler.GetCondTrigger("Blank");
                 foreach (CondOwner co in ship.GetCOs(all, true, false, false))
                 {
                     if (co == null || co.bDestroyed || co.ship != ship) continue;
-                    try { Gather(co, ship, devices, hvacs, exchanges, vessels); }
+                    try { Gather(co, ship, devices, hvacs, exchanges, vessels, thermostats); }
                     catch (Exception e) { Report.Once("A time skip passed over something it could not read", e); }
                 }
 
                 int steps = (int)Math.Round(3600.0 / Step);
                 for (int h = 1; h <= hours; h++)
                 {
-                    for (int i = 0; i < steps; i++) Tick(rooms, devices, hvacs, exchanges, vessels);
+                    for (int i = 0; i < steps; i++)
+                    {
+                        if (i % SunEvery == 0) SunFrom(ship, ((h - 1) * steps + i) * Step);
+                        foreach (Thermostat th in thermostats.Values) th.Decide();
+                        Tick(rooms, devices, hvacs, exchanges, vessels);
+                    }
                     done = h;
                     string found = Findings(devices, watched);
                     if (afterHour != null)
@@ -4779,13 +4847,106 @@ namespace AdAspera
             finally
             {
                 Active = false;
+                Sun.SkipDistance = double.NaN;
+                try { RoomThermal.ShipGeo g; if (RoomThermal.Ships.TryGetValue(ship, out g)) g.SunEpoch = -1.0; } catch (Exception) { }
                 watch.Stop();
                 Plugin.Log.LogInfo("Time skip: " + done + " hour(s) worked through in " + watch.ElapsedMilliseconds + " ms.");
             }
         }
 
+        private static readonly AccessTools.FieldRef<global::Sensor, string> SensorPoint = Ref<global::Sensor, string>("strPoint");
+        private static int signalsLoaded = -1;
+
+        /// <summary>Whether the Signals mod is loaded, found by name so that this mod does not depend on it.</summary>
+        private static bool SignalsLoaded()
+        {
+            if (signalsLoaded < 0)
+            {
+                bool found = false;
+                try
+                {
+                    foreach (Assembly a in AppDomain.CurrentDomain.GetAssemblies())
+                        if (a.GetName().Name == "Signals" && a.GetType("Signals.Sig", false) != null) { found = true; break; }
+                }
+                catch (Exception) { }
+                signalsLoaded = found ? 1 : 0;
+            }
+            return signalsLoaded == 1;
+        }
+
+        private static string Prop(Dictionary<string, string> map, string key)
+        {
+            string v;
+            return map != null && map.TryGetValue(key, out v) ? v : null;
+        }
+
+        private static double Num(Dictionary<string, string> map, string key, double fallback)
+        {
+            double v;
+            string s = Prop(map, key);
+            return s != null && double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v) ? v : fallback;
+        }
+
+        /// <summary>
+        /// What a heater or cooler listens to. Its wiring is in its own "Panel A" settings: the source's id under
+        /// strInput01 and the condition it asks the source for under strCondMonitor01 (the game's: DcGasTemp01,
+        /// too cold, for a heater; DcGasTemp03, too warm, for a cooler). Signals adds a picked signal under sigPick
+        /// (and rewrites the live question, so the saved settings are read here, not the live fields). A thermostat
+        /// source is followed step by step; one without power says nothing, so its listeners stay off. Any other
+        /// source (a gas alarm, the nav station, a door, a signal box) cannot be worked out in a skip: the device
+        /// stays as it was when the skip began. With no source, it also stays as it was.
+        /// </summary>
+        private static void Wire(Hvac v, Ship ship, Dictionary<CondOwner, Thermostat> thermostats)
+        {
+            CondOwner co = v.Co;
+            v.On = co.HasCond("IsOverrideOn") || CoolerPatch.IsOn(co, v.Signal, v.Remote);
+            if (co.HasCond("IsOverrideOn")) return;
+            Dictionary<string, string> map = null;
+            if (co.mapGUIPropMaps != null) co.mapGUIPropMaps.TryGetValue("Panel A", out map);
+            string input = Prop(map, "strInput01");
+            if (string.IsNullOrEmpty(input) || input == co.strID) return;
+            CondOwner src = ship.GetCOByID(input);
+            if (src == null || !src.HasCond("IsAlarmTemp")) return;
+            bool signals = SignalsLoaded();
+            string pick = signals ? Prop(map, "sigPick") : null;
+            int wants;
+            if (!string.IsNullOrEmpty(pick))
+            {
+                if (pick == "cold") wants = -1; else if (pick == "warm") wants = 1; else if (pick == "fine") wants = 0; else return;
+            }
+            else
+            {
+                string cond = Prop(map, "strCondMonitor01");
+                if (cond == "DcGasTemp01") wants = -1; else if (cond == "DcGasTemp03") wants = 1; else return;
+            }
+            Thermostat th;
+            if (!thermostats.TryGetValue(src, out th))
+            {
+                th = new Thermostat { Co = src };
+                global::Sensor sensor = src.GetComponent<global::Sensor>();
+                th.Silent = sensor == null || !src.HasCond("IsPowered") || SensorPoint == null;
+                if (!th.Silent)
+                {
+                    th.Room = ship.GetRoomAtWorldCoords1(src.GetPos(SensorPoint(sensor)), false);
+                    if (th.Room == null || th.Room.Void || th.Room.CO == null) th.Silent = true;
+                }
+                th.State = src.HasCond("IsBlue") ? -1 : (src.HasCond("IsRed") ? 1 : 0);
+                if (signals)
+                {
+                    Dictionary<string, string> tmap = null;
+                    if (src.mapGUIPropMaps != null) src.mapGUIPropMaps.TryGetValue("Panel A", out tmap);
+                    th.Set = Math.Max(273.0, Math.Min(323.0, Num(tmap, "sigSet", th.Set)));
+                    th.Range = Math.Max(1.0, Math.Min(20.0, Num(tmap, "sigRange", th.Range)));
+                    th.Reset = Math.Max(0.0, Math.Min(th.Range * 0.5, Num(tmap, "sigReset", th.Reset)));
+                }
+                thermostats[src] = th;
+            }
+            v.Source = th;
+            v.Wants = wants;
+        }
+
         private static void Gather(CondOwner co, Ship ship, List<Device> devices, List<Hvac> hvacs, List<GasExchange> exchanges,
-            List<KeyValuePair<GasContainer, CondOwner>> vessels)
+            List<KeyValuePair<GasContainer, CondOwner>> vessels, Dictionary<CondOwner, Thermostat> thermostats)
         {
             GasExchange ge = co.GetComponent<GasExchange>();
             if (ge != null) exchanges.Add(ge);
@@ -4800,12 +4961,12 @@ namespace AdAspera
                 if (cooler ? Plugin.CoolersEnabled.Value : Plugin.HeatersEnabled.Value && co.HasCond("IsHeater"))
                 {
                     if (co.HasCond("IsOverrideOff")) return;
-                    Hvac v = new Hvac { Co = co, Cooler = cooler, Forced = co.HasCond("IsOverrideOn"), Signal = HeaterSignal(heater), Remote = HeaterRemote(heater), Cold = sub, Hot = add };
+                    Hvac v = new Hvac { Co = co, Cooler = cooler, Signal = HeaterSignal(heater), Remote = HeaterRemote(heater), Cold = sub, Hot = add };
+                    Wire(v, ship, thermostats);
                     Vector2 at = cooler ? co.GetPos(sub) : (!string.IsNullOrEmpty(add) && add != "ignore" ? co.GetPos(add) : (Vector2)co.tf.position);
                     v.Room = ship.GetRoomAtWorldCoords1(at, false);
                     if (!cooler && (v.Room == null || v.Room.Void)) v.Room = ship.GetRoomAtWorldCoords1(co.tf.position, false);
                     if (v.Room == null || v.Room.Void || v.Room.CO == null || v.Room.CO.GasContainer == null) return;
-                    v.Hold = v.Room.CO.GetCondAmount("StatGasTemp");
                     hvacs.Add(v);
                     return;
                 }
@@ -4866,31 +5027,16 @@ namespace AdAspera
                     Equipment.Adjust(d.Pwr, d.Co, kWh, false);
                 }
 
-            // Heaters and coolers.
+            // Heaters and coolers, each at its real output while it runs. Nothing holds a room to its setpoint:
+            // a cooler moves what its plate and radiator can shed at that moment, and a heater gives its rating.
             foreach (Hvac v in hvacs)
             {
                 if (v.Co == null || v.Co.bDestroyed || v.Room == null || v.Room.CO == null) continue;
-                GasContainer gc = v.Room.CO.GasContainer;
-                double n;
-                gc.mapGasMols1.TryGetValue("StatGasMolTotal", out n);
-                bool air = n > 1e-6 && v.Room.CO.GetCondAmount("StatGasPressure") > 1.0;
-                double t = v.Room.CO.GetCondAmount("StatGasTemp") + gc.fDGasTemp;
-                if (v.Cooler)
-                {
-                    double most = v.Forced ? double.PositiveInfinity : (air ? (t - v.Hold) * n * Heat.Cv : 0.0);
-                    if (most > 0.0) CoolerPatch.Step(v.Co, dt, v.Cold, v.Hot, v.Signal, v.Remote, true, most);
-                    continue;
-                }
+                bool on = v.Source != null ? !v.Source.Silent && v.Source.State == v.Wants : v.On;
+                if (!on) continue;
+                if (v.Cooler) { CoolerPatch.Step(v.Co, dt, v.Cold, v.Hot, v.Signal, v.Remote, true); continue; }
                 double watts = v.Co.Pwr != null && v.Co.Pwr.jsonPI != null ? v.Co.Pwr.jsonPI.fAmount * 3.6e6 * Plugin.HeaterOutput.Value : 0.0;
-                if (!(watts > 0.0)) continue;
-                if (air)
-                {
-                    double joules = watts * dt;
-                    if (!v.Forced) joules = Math.Min(joules, Math.Max(0.0, (v.Hold - t) * n * Heat.Cv));
-                    if (joules > 0.0) gc.fDGasTemp += joules / (n * Heat.Cv);
-                }
-                else if (v.Forced && Plugin.WallsEnabled.Value)
-                    Equipment.Give(v.Room, v.Co.ship, watts * dt);
+                if (watts > 0.0) Equipment.Give(v.Room, v.Co.ship, watts * dt);
             }
 
             // Tanks with their rooms.

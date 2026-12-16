@@ -1,6 +1,6 @@
 # Ad Aspera Per Ostra
 
-**Realistic gas, heat and sunlight for Ostranauts.** Version 0.12.1, for game version 1.1.0.4.
+**Realistic gas, heat and sunlight for Ostranauts.** Version 0.12.2, for game version 1.1.0.4.
 
 "Per aspera ad astra" turned round: to hardship, through Ostra. Your ship's air, tanks, hull and batteries follow physics, and keeping them alive takes more care.
 
@@ -262,8 +262,10 @@ The game's fast-forward (one to six hours) leaves out heat and wear. Here the sk
 - Rooms, walls, the hull's loss to space or outside air, sunlight, and conduction between rooms carry on, and air keeps moving and mixing between sealed rooms. Rooms end the skip at the temperature they would have reached.
 - Tanks and canisters keep trading heat with their room.
 - Equipment that was running when the skip began keeps heating its room, wears in a hot room and shuts down at `TripTemp`, as in play. So a long burn in a hot compartment can now end with a device worn or broken.
-- Heaters and coolers under a thermostat or other signal are taken to hold their room at the temperature it had when the skip began, as far as they are able. One switched on by hand runs flat out; one switched off stays off. A cooler that cannot keep up lets the room warm, as it would in play.
-- Not counted: batteries (their heat and runaway), breathing, scrubbers and pumps, fires and leaks. The sun stays where it was when the skip began. The game charges the electricity in one go afterwards, as before.
+- Heaters and coolers wired to a thermostat switch as the thermostat would, checked every step against the room it senses: by the Signals plate's setpoint, deadband and reset if Signals is installed, otherwise the game's own 296 to 299 K. A room still warming or cooling carries on to its band and then cycles in it; a room with no heater or cooler of its own follows its neighbours through open doors. Nothing holds a room in its band: a cooler moves only what its plate and radiator can shed at that moment (sun, distance, outside air), and a heater gives only its rating, so a room with more heat coming in than its cooler can shed keeps climbing.
+- A heater or cooler wired to anything else (a gas alarm, the nav station, a door, a signal box) stays on or off as it was when the skip began; one switched on by hand runs flat out; one switched off stays off. A thermostat without power says nothing, so its heaters and coolers stay off.
+- The sun's distance is brought up to date every five minutes of skipped time, from the ship's plotted course (or its present speed and heading if it has none), so sunlight grows as you fall sunward. Which faces are lit, eclipses and outside air stay as they were when the skip began.
+- Not counted: batteries (their heat and runaway), breathing, scrubbers and pumps, fires and leaks. The game charges the electricity in one go afterwards, as before.
 - A six-hour skip takes 360 steps; the time it took is written to the BepInEx log.
 - With Able Spacer, someone on watch stops the skip in the hour a device breaks down or shuts down in the heat, or a compartment gets dangerously hot (above `WearTemp`) or cold (below freezing).
 
@@ -527,7 +529,7 @@ So you know what is and is not physics:
 - **Reactor parts, other very large loads and the RTG** still use the game's own fixed heat sources.
 - **Cloud.** Sunlight is not dimmed by an atmosphere, and crew and loose tanks outside do not feel the outside air.
 - **Radiators are part of the cooler.** They cannot be placed, sized or damaged separately.
-- **Time skips** leave out batteries, breathing, scrubbers, fires and leaks, and the sun stays still; see [Time skips](#time-skips). Any other jump in time of more than a minute (outside fast-forward) leaves rooms, tanks and batteries as they were.
+- **Time skips** leave out batteries, breathing, scrubbers, fires and leaks, and the sun's direction and eclipses stay as they began; see [Time skips](#time-skips). Any other jump in time of more than a minute (outside fast-forward) leaves rooms, tanks and batteries as they were.
 - **Partial shadow.** An eclipse is all or nothing.
 - **Windows** lose heat like any other wall and let no sunlight in.
 - **Fires** are unchanged.

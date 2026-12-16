@@ -4,11 +4,13 @@ What changed for players in each version, newest first. For game version 1.1.0.4
 
 A note on settings: when a version changes a standard value, a config file you already have keeps your old value. Press "std" beside the setting in the tuning window (F8) to pick up the new one.
 
-## 0.12.1
+## 0.12.2
 
 Test build. Not released.
 
-- **Skipped hours count.** In a fast-forward, rooms, walls, tanks, equipment heat, heaters and coolers, and air moving between rooms carry on as they would in play, so rooms end the skip at the temperature they would have reached. Equipment running in a hot room wears and shuts down as in play, so a long burn can now end with something worn or broken. Heaters and coolers under a thermostat are taken to hold their room where it was when the skip began. Batteries, breathing, scrubbers, fires and leaks are still left out. Setting: TimeSkip, `Simulate`.
+- **Skipped hours count.** In a fast-forward, rooms, walls, tanks, equipment heat, heaters and coolers, and air moving between rooms carry on as they would in play, so rooms end the skip at the temperature they would have reached. Equipment running in a hot room wears and shuts down as in play, so a long burn can now end with something worn or broken. Batteries, breathing, scrubbers, fires and leaks are still left out. Setting: TimeSkip, `Simulate`.
+- **Thermostats are followed through a skip.** A heater or cooler wired to a thermostat switches on and off as the thermostat would, by its own setpoint and deadband (the Signals plate's, or the game's 296 to 299 K), so a room still warming up or cooling down carries on to its band and then cycles in it. Rooms without their own heater or cooler follow their neighbours through open doors. Nothing holds a room in its band: a cooler moves only what its radiator can shed, so a room with more heat coming in than that keeps climbing, as in play. Anything wired to another kind of source stays as it was when the skip began.
+- **The sun moves with you.** Sunlight on the hull and radiators follows the ship's distance from the sun through the skip, from its plotted course: falling sunward on a burn, it gets stronger by the hour.
 - With Able Spacer 0.10.4, someone on watch stops the skip in the hour a device breaks down or shuts down in the heat, or a compartment gets dangerously hot or cold.
 
 ## 0.12.0
