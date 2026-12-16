@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
@@ -14,42 +13,40 @@ namespace Torchship
     /// from the parts fitted. Fuel has weight. The reactor panel and nav console get a rate lever and
     /// isolation switches, and the reactor gains an engineering screen.
     ///
-    /// It began inside Ad Aspera Per Ostra (0.12 to 0.18) and was made its own mod on 16 December 2026.
-    /// It needs nothing from Ad Aspera and neither needs the other.
+    /// It also sets the price of fusion fuel, what helium a wreck still holds, and what a kiosk pays for
+    /// fuel sold back. It needs no other mod.
     /// </summary>
     [BepInPlugin(Guid, Title, Version)]
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.torchship";
         public const string Title = "Torchship";
-        public const string Version = "0.1.0";
+        public const string Version = "0.1.2";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> TraceTorch, NewTorch, TorchPanelOn, TorchLiner, TorchRates, TorchNoWake;
         internal static ConfigEntry<float> TorchIdle, TorchThrust, TorchTopG, TubeGlow;
+        internal static ConfigEntry<bool> FuelPrices, WreckHelium;
+        internal static ConfigEntry<float> PriceHe3, PriceHeavyWater, PriceWater, SealedOdds, VentedMost, SealedLeast, FuelBuyback;
 
-        private readonly List<ConfigEntryBase> entries = new List<ConfigEntryBase>();
         private bool live;
 
         private ConfigEntry<float> Num(string section, string key, float value, float min, float max, string description)
         {
             ConfigEntry<float> entry = Config.Bind(section, key, value,
                 new ConfigDescription(description, new AcceptableValueRange<float>(min, max)));
-            entries.Add(entry);
             return entry;
         }
 
         private ConfigEntry<bool> Flag(string section, string key, bool value, string description)
         {
             ConfigEntry<bool> entry = Config.Bind(section, key, value, description);
-            entries.Add(entry);
             return entry;
         }
 
         private void Awake()
         {
             Log = Logger;
-            bool first = !File.Exists(Config.ConfigFilePath);
 
             TorchPanelOn = Flag("Torch", "EngineeringScreen", true,
                 "The reactor panel has a second screen, reached by the tab on its right, showing what the drive is doing.");
@@ -72,15 +69,24 @@ namespace Torchship
             TraceTorch = Flag("Torch", "Trace", true,
                 "Record what the game's own fusion drive does (controls, fuel, thrust and courses, with what changed each) to BepInEx/Torchship-trace.log. It changes nothing in the game. For working on the drive; turn off when not needed. Takes effect at the next start.");
 
-            if (first) Inherit();
-
-            // An Ad Aspera from before the drive was split off carries the same drive. Two of them on one
-            // ship would each bill the fuel, so this one stands down and says so.
-            if (AccessTools.TypeByName("AdAspera.Torch.TorchDrive") != null)
-            {
-                Log.LogWarning(Title + " " + Version + " is standing down: the installed Ad Aspera Per Ostra still has this drive built in. Update Ad Aspera to 0.19.0 or later.");
-                return;
-            }
+            FuelPrices = Flag("Economy", "FuelPrices", true,
+                "Use the prices below for helium-3, heavy water and water. Off = the game's own prices (7.73, 2.43 and 5.60 per kg).");
+            PriceHe3 = Num("Economy", "PriceHe3", 10.0f, 0.1f, 100f,
+                "Price of helium-3 fuel per kg, at the refuel kiosk and in what a tank's contents are worth.");
+            PriceHeavyWater = Num("Economy", "PriceHeavyWater", 0.55f, 0.01f, 100f,
+                "Price of heavy water per kg. The game prices it as hydrogen, so this also sets the hydrogen price.");
+            PriceWater = Num("Economy", "PriceWater", 1.33f, 0.01f, 100f,
+                "Price of water per kg. Mods that sell water by the game's water price follow this.");
+            FuelBuyback = Num("Economy", "FuelBuyback", 0.8f, 0f, 1f,
+                "A station's refuel kiosk buys helium-3 and heavy water back out of your tanks at this share of its selling price. Drag the row's slider below what you have aboard to sell. 0 = stations do not buy fuel back.");
+            WreckHelium = Flag("Economy", "WreckHelium", false,
+                "Helium-3 boils off aboard a wreck. Most tanks found on one are nearly empty; a few stayed sealed and hold half or more. Off = the game's rule: any amount from none to full.");
+            SealedOdds = Num("Economy", "SealedOdds", 0.33f, 0f, 1f,
+                "Chance that a helium-3 tank on a wreck stayed sealed.");
+            VentedMost = Num("Economy", "VentedMost", 0.2f, 0f, 1f,
+                "The most a tank that did not stay sealed still holds, as a share of what it held. Each holds a random amount from none up to this.");
+            SealedLeast = Num("Economy", "SealedLeast", 0.5f, 0f, 1f,
+                "The least a sealed tank still holds, as a share of what it held. Each holds a random amount from this up to all of it.");
 
             Harmony harmony = new Harmony(Guid);
             TorchDrive.Install(harmony);
@@ -88,44 +94,14 @@ namespace Torchship
             TorchPanel.Install(harmony);
             TorchControls.Install(harmony);
             TorchSwitch.Install(harmony);
-            try { harmony.CreateClassProcessor(typeof(RefuelMatch)).Patch(); }
-            catch (Exception e) { Log.LogError("Part unavailable (RefuelMatch): the game has changed under it. " + e.Message); }
+            foreach (Type type in AccessTools.GetTypesFromAssembly(typeof(Plugin).Assembly))
+            {
+                if (type.GetCustomAttributes(typeof(HarmonyPatch), false).Length == 0) continue;
+                try { harmony.CreateClassProcessor(type).Patch(); }
+                catch (Exception e) { Log.LogError("Part unavailable (" + type.Name + "): the game has changed under it. " + e.Message); }
+            }
             live = true;
             Log.LogInfo(Title + " " + Version + " loaded.");
-        }
-
-        /// <summary>
-        /// First run only: take over the settings this drive had while it lived in Ad Aspera, so a player
-        /// who had tuned it there keeps what they chose.
-        /// </summary>
-        private void Inherit()
-        {
-            try
-            {
-                string old = Path.Combine(Paths.ConfigPath, "com.badmojo.ostranauts.adaspera.cfg");
-                if (!File.Exists(old)) return;
-                Dictionary<string, string> had = new Dictionary<string, string>();
-                bool inTorch = false;
-                foreach (string raw in File.ReadAllLines(old))
-                {
-                    string line = raw.Trim();
-                    if (line.Length == 0 || line[0] == '#') continue;
-                    if (line[0] == '[') { inTorch = line == "[Torch]"; continue; }
-                    int eq = line.IndexOf('=');
-                    if (!inTorch || eq <= 0) continue;
-                    had[line.Substring(0, eq).Trim()] = line.Substring(eq + 1).Trim();
-                }
-                int taken = 0;
-                foreach (ConfigEntryBase entry in entries)
-                {
-                    string key = entry.Definition.Key == "Enabled" ? "NewDrive" : entry.Definition.Key, value;
-                    if (!had.TryGetValue(key, out value)) continue;
-                    entry.SetSerializedValue(value);
-                    taken++;
-                }
-                if (taken > 0) Log.LogInfo("Took over " + taken + " drive settings from Ad Aspera's file.");
-            }
-            catch (Exception e) { Log.LogWarning("Ad Aspera's drive settings could not be read; defaults are used. " + e.Message); }
         }
 
         private void Update()

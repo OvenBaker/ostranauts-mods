@@ -6,11 +6,11 @@ Design notes: `docs/FUSION-PLANT-R19.md` (the model in force), `docs/FUSION-DRIV
 
 ## The split (2026-12-16)
 
-- Torchship holds the drive, fuel weight, the rate lever and isolation switches, the engineering screen, liner wear, the no-wake setting, the trace, and the heavy water "match" figure on the refuel screen. Fuel prices, wreck helium and kiosk buy-back stayed in Ad Aspera.
-- Neither mod needs the other. If an Ad Aspera older than 0.19.0 is installed, Torchship stands down and says so in the log, so the drive is never fitted twice.
-- Settings: `BepInEx/config/com.badmojo.ostranauts.torchship.cfg`, section Torch. On its first run it takes over the values the drive had in Ad Aspera's file. `NewDrive` there is `Enabled` here.
-- Per-save choice: `Torchship=true` or `=false` in the save's applied-patch list. Console: `torchship`, `torchship true`, `torchship false`. The `AdAsperaTorch=` entry written by Ad Aspera 0.18.18 is still read.
-- Kept as they were, so existing saves carry on: the names stored on the reactor (`AdAsperaEngineering` and the `aa...` keys under it).
+- Torchship holds the drive, fuel weight, the rate lever and isolation switches, the engineering screen, liner wear, the no-wake setting, the trace, and the fuel economy: He3 and heavy water prices (and the bulk water price that sits with them), wreck helium, kiosk buy-back and the heavy water "match" figure on the refuel screen. Ad Aspera 0.19.1 has none of it.
+- Neither mod needs the other. None of the drive work was ever published inside Ad Aspera, so nothing is carried over from it: no settings import, no old save keys, no check for an older Ad Aspera.
+- Settings: `BepInEx/config/com.badmojo.ostranauts.torchship.cfg`, sections Torch and Economy. `Torch/Enabled` is the master switch.
+- Per-save choice: `Torchship=true` or `=false` in the save's applied-patch list. Console: `torchship`, `torchship true`, `torchship false`.
+- Kept as they were, so Gareth's own saves carry on: the names stored on the reactor (`AdAsperaEngineering` and the `aa...` keys under it).
 - The trace is now `BepInEx/Torchship-trace.log`.
 - Not tested in play as a separate mod.
 

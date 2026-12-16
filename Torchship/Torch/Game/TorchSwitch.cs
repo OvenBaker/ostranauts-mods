@@ -14,7 +14,6 @@ namespace Torchship
     {
         internal const string Key = "Torchship";
         private const string Yes = Key + "=true", No = Key + "=false";
-        private const string OldYes = "AdAsperaTorch=true", OldNo = "AdAsperaTorch=false";      // written by Ad Aspera 0.18.18, before the drive became its own mod
 
         private static bool _newGame;
         private static List<string> _listBefore;
@@ -26,8 +25,8 @@ namespace Torchship
             {
                 List<string> list = CrewSim.aPatchesApplied;
                 if (list == null) return null;
-                if (list.Contains(Yes) || list.Contains(OldYes)) return true;
-                if (list.Contains(No) || list.Contains(OldNo)) return false;
+                if (list.Contains(Yes)) return true;
+                if (list.Contains(No)) return false;
                 return null;
             }
         }
@@ -53,8 +52,6 @@ namespace Torchship
             bool was = On;
             list.Remove(Yes);
             list.Remove(No);
-            list.Remove(OldYes);
-            list.Remove(OldNo);
             list.Add(on ? Yes : No);
             if (On == was) return;
             try

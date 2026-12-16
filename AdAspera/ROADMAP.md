@@ -95,4 +95,4 @@ Sun or shade, and how hard the cooling is working, on the helmet display.
 - A proper roof rule for crew on a landed ship; the walled-in test is a guess.
 
 ### 11d to 11g. The fusion torch
-Moved out on 2026-12-16: the drive, fuel weight, the reactor controls and the engineering screen are now the Torchship mod, with their notes in `Torchship/ROADMAP.md`. Ad Aspera 0.19.0 no longer contains any of it.
+Moved out on 2026-12-16: the drive, fuel weight, the reactor controls and the engineering screen are now the Torchship mod, with their notes in `Torchship/ROADMAP.md`. The fuel economy settings (He3, heavy water and water prices, wreck helium, kiosk buy-back) went with it. Ad Aspera 0.19.1 no longer contains any of it.
