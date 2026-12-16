@@ -2,10 +2,12 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
-## 0.10.4
+## 0.10.5
 
 Test build. Not released.
 
+- **Standing watch teaches piloting.** Anyone without the piloting skill, your own character included, learns it on watch: watchstanding is mostly waiting, and the nav console can run a simulator. Time actually spent on watch counts, in play and in the hours of a fast-forward in which they keep the watch. With a qualified pilot of your company aboard, on duty and awake at the same time, they are under instruction and every hour counts; otherwise an hour on the simulator counts a quarter. At 200 counted hours (200 instructed, 800 on the simulator alone, or any mix) they gain the skill, as if they had studied it. Progress shows on the character sheet as "Training: Spaceship Piloting", stepping up like study towards a skill. Settings: Watch, TeachesPiloting, PilotingHours, SimulatorRate.
+- In a fast-forward, someone still learning to pilot takes the watch ahead of a qualified pilot.
 - **The watch stops a fast-forward.** A skip is now worked through an hour at a time. In an hour when someone would be standing watch (a work hour on their roster, awake, with a nav console aboard), trouble they would notice ends the skip at that hour, and they call it out as they do in play (emergency dress included). Needs, pay and the skip's chance events are worked out for the hours actually skipped. In an hour with nobody on watch, nothing stops it. With Ad Aspera Per Ostra, that trouble includes equipment breaking down or shutting down in the heat and a compartment getting dangerously hot or cold. Setting: Watch, InterruptsTimeSkip.
 - **Meals at the right time in a long rest.** Crew used to eat and drink before the rest's hunger and thirst were counted, so they ate one rest late. They now eat after.
 - **The toilet in a long rest.** Crew who need the toilet during a long rest use one aboard, with the game's own effects (a plumbing mod such as Ship's Water sees the flush). With no working toilet aboard they finish the rest needing one. Setting: LongRest, Toilet.

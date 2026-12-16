@@ -27,7 +27,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.10.4";
+        public const string Version = "0.10.5";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, UniformSheet, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
@@ -36,6 +36,8 @@ namespace AbleSpacer
         internal static ConfigEntry<int> RestBlock;
         internal static ConfigEntry<bool> GLoad, CaptainPaysMedical, InterruptsSkip, RestToilet, RestTiredness;
         internal static ConfigEntry<float> GLoadStrength, GLoadFood;
+        internal static ConfigEntry<bool> TeachesPiloting;
+        internal static ConfigEntry<float> PilotingHours, SimulatorRate;
         private static readonly HashSet<string> Reported = new HashSet<string>();
         private float next;
 
@@ -89,6 +91,13 @@ namespace AbleSpacer
                 "Fraction of the ship's air lost per game minute that the watch calls out as a leak. 0.02 = 2% a minute. Cycling an airlock loses far less.",
                 new AcceptableValueRange<float>(0.002f, 0.5f)));
             InterruptsSkip = Config.Bind("Watch", "InterruptsTimeSkip", true, "A fast-forward is worked through an hour at a time. In an hour when someone on your ship would be standing watch (on a work hour by the roster, awake, with a nav console to sit at), trouble the watch would notice stops the skip at the end of that hour and they call it out as in play. With Ad Aspera Per Ostra installed, that includes a device breaking down or shutting down in the heat and a compartment getting dangerously hot or cold. In an hour nobody is on watch, nothing stops it. Off: skips always run their full length.");
+            TeachesPiloting = Config.Bind("Watch", "TeachesPiloting", true, "Standing watch teaches spaceship piloting to anyone who lacks it, your own character included. Time actually spent on watch counts, in play and in a long rest. With a qualified pilot of your company aboard, on duty and awake at the same time, the trainee is under instruction and every hour on watch counts in full. Otherwise they practise on the nav console's simulator and an hour counts for less (see SimulatorRate). When the counted hours reach PilotingHours they gain the skill, as if they had studied it. Off: the watch teaches nothing, and progress so far is kept.");
+            PilotingHours = Config.Bind("Watch", "PilotingHours", 200f, new ConfigDescription(
+                "Hours on watch under instruction that make a pilot. Without an instructor it takes this many hours divided by SimulatorRate: at the defaults, 200 hours instructed or 800 on the simulator alone, or any mix of the two.",
+                new AcceptableValueRange<float>(10f, 2000f)));
+            SimulatorRate = Config.Bind("Watch", "SimulatorRate", 0.25f, new ConfigDescription(
+                "How much an hour on watch counts with no instructor on duty, as a fraction of an instructed hour. 0.25 means four hours on the simulator are worth one under instruction. 0 means nobody learns without an instructor.",
+                new AcceptableValueRange<float>(0f, 1f)));
             RestToilet = Config.Bind("LongRest", "Toilet", true, "During a long rest (fast-forward), crew use a toilet aboard when they need to, with the game's own effects on them and on the toilet (so a mod that plumbs toilets, such as Ship's Water, sees the flush). With no working toilet aboard they finish the rest needing one.");
             RestTiredness = Config.Bind("LongRest", "Tiredness", true, "During a long rest the game counts each waking hour's tiredness twice: once in the hour's roster effect and again in the hourly tiredness that keeps running. This takes the second one back, so a waking hour in a rest tires as much as one in play (about 1 point) and a normal roster leaves people rested. Sleep hours are not changed: they already restore what real sleep does. Off: as stock.");
             CaptainPaysMedical = Config.Bind("Crew", "CaptainPaysMedical", true, "When one of your crew uses a medical kiosk's paid treatments (first aid, removing a scar or chronic ailment), the bill is yours: the price comes out of your own character's money, and they see the treatments you can afford. The stock game makes them pay from their own pocket, which they can never fill. Off: as stock.");
@@ -105,6 +114,8 @@ namespace AbleSpacer
             catch (Exception e) { Once("Handing out duties failed", e); }
             try { Watchkeeping.Check(); }
             catch (Exception e) { Once("Keeping watch failed", e); }
+            try { Piloting.Sweep(); }
+            catch (Exception e) { Once("Counting watch hours toward piloting failed", e); }
             try { Outfits.Sweep(); }
             catch (Exception e) { Once("Changing outfits failed", e); }
             try { Weight.Sweep(); }
@@ -944,7 +955,7 @@ namespace AbleSpacer
     [HarmonyPatch(typeof(DataHandler), "PrepareInteractionInflections")]
     internal static class DataRead
     {
-        private static void Postfix() { Duties.Make(); Reserves.Make(); Outfits.Make(); }
+        private static void Postfix() { Duties.Make(); Reserves.Make(); Outfits.Make(); Piloting.Make(); }
     }
 
     /// <summary>
@@ -1087,9 +1098,11 @@ namespace AbleSpacer
         /// Who keeps the watch in this hour of a fast-forward (0 = the first), or null. The same people who take
         /// the watch in play (your crew, and your own character if they take duties), on a work hour by the
         /// roster the skip screen uses, not asleep by the long-rest plan, with a nav console aboard to sit at.
+        /// While the watch teaches piloting, someone still learning it takes the watch ahead of a qualified pilot.
         /// </summary>
         internal static CondOwner SkipWatcher(Ship ship, int hour)
         {
+            CondOwner first = null;
             if (ship == null || !Plugin.Enabled.Value || !Plugin.Watch.Value) return null;
             if (skipNavs == null) skipNavs = new CondTrigger("BwSkipNavs", new[] { "IsNavStation", "IsInstalled" }, new[] { "IsOff" }, null, null);
             List<CondOwner> stations = ship.GetCOs(skipNavs, true, false, false);
@@ -1105,9 +1118,10 @@ namespace AbleSpacer
                 if (shift == null || shift.nID != 2) continue;
                 LongRest.Plan plan;
                 if (LongRest.Plans.TryGetValue(co, out plan) && plan != null && plan.Hours != null && hour < plan.Hours.Length && plan.Hours[hour] == "Sleep") continue;
-                return co;
+                if (!Piloting.Teaching() || Piloting.Learner(co)) return co;
+                if (first == null) first = co;
             }
-            return null;
+            return first;
         }
 
         /// <summary>
@@ -1164,6 +1178,238 @@ namespace AbleSpacer
     }
 
     /// <summary>
+    /// Piloting learned on watch. Watchstanding is mostly waiting, and the nav console can run a simulator, so
+    /// anyone of yours who lacks the piloting skill learns it by standing watch, the way real crews qualify: hours
+    /// logged on watch, under instruction when they can be. An hour actually spent on watch counts in full if a
+    /// qualified pilot of the same company is aboard, on duty and awake at the same time; otherwise it counts at
+    /// the simulator rate. At the configured number of counted hours they gain the skill.
+    ///
+    /// Progress is shown as the stock game shows study toward a skill: a hidden training stat holding the
+    /// percentage, and a "Training: Spaceship Piloting n%" status line that steps up through the same bands as
+    /// "Training: Spaceship Engineering". The game has those for the studied skills only, so they are made here
+    /// from the Spaceship Engineering ones. Completing it applies what the stock 100% step applies: the 100% line
+    /// and the skill itself, with the skill's own effect on the piloting stat.
+    /// </summary>
+    internal static class Piloting
+    {
+        internal const string Skill = "SkillOpsSpaceship", Stat = "StatTrainingOpsSpaceship", Band = "DcTrainingOpsSpaceship";
+        internal const string Taught = "StatAsPilotTaught", Sim = "StatAsPilotSim";      // watch hours stood each way, for the log
+        private const string Like = "EngSpaceship";
+        // The stock training bands: the line shown from each percentage up.
+        private static readonly string[] Steps = { "", "01", "05", "10", "25", "50", "75", "85", "90", "95", "98", "99" };
+        private static readonly double[] From = { 0.00027, 1, 5, 10, 25, 50, 75, 85, 90, 95, 98, 99 };
+        private static bool made;
+        private static readonly Dictionary<CondOwner, double> Since = new Dictionary<CondOwner, double>();   // on watch -> last counted, game time
+        private static readonly Dictionary<CondOwner, int> Noted = new Dictionary<CondOwner, int>();        // last 25 counted hours logged
+
+        private static JsonCond Copy(JsonCond of) { return (JsonCond)AccessTools.Method(typeof(object), "MemberwiseClone").Invoke(of, null); }
+
+        internal static void Make()
+        {
+            if (made || DataHandler.dictConds == null) return;
+            try
+            {
+                JsonCond stat;
+                if (!DataHandler.dictConds.TryGetValue("StatTraining" + Like, out stat) || stat == null) return;
+                List<KeyValuePair<string, JsonCond>> lines = new List<KeyValuePair<string, JsonCond>>();
+                List<string> steps = new List<string>(Steps) { "100" };
+                foreach (string step in steps)
+                {
+                    JsonCond like;
+                    if (!DataHandler.dictConds.TryGetValue("DcTraining" + Like + step, out like) || like == null) return;
+                    string pct = step == "" ? "0" : step.TrimStart('0');
+                    JsonCond c = Copy(like);
+                    Traverse t = Traverse.Create(c);
+                    t.Property("strName").SetValue(Band + step);
+                    t.Property("strNameFriendly").SetValue("Training: Spaceship Piloting " + pct + "%");
+                    string desc = step == "" ? "[us] [is] training to become skilled in spaceship piloting."
+                        : step == "100" ? "Well done! [us] [has] completed training Spaceship Piloting to 100%!"
+                        : "[us] [has] trained Spaceship Piloting over " + pct + "%.";
+                    t.Property("strDesc").SetValue(desc);
+                    t.Property("strTrackCond").SetValue(Stat);
+                    lines.Add(new KeyValuePair<string, JsonCond>(Band + step, c));
+                }
+                foreach (KeyValuePair<string, JsonCond> kv in lines) { DataHandler.dictConds[kv.Key] = kv.Value; Words.Parse(kv.Value, kv.Value.strDesc); }
+                Hidden(stat, Stat, "Training: Spaceship Piloting", "The amount of training progress [us] [has] made to learn spaceship piloting.");
+                Hidden(stat, Taught, "Watch Hours Under Instruction", "Hours [us] [has] stood watch with a pilot on duty to teach [us].");
+                Hidden(stat, Sim, "Watch Hours on the Simulator", "Hours [us] [has] stood watch practising on the nav console's simulator.");
+                made = true;
+                Plugin.Log.LogInfo("Defined piloting training on watch.");
+            }
+            catch (Exception e) { Plugin.Once("Defining piloting training failed", e); }
+        }
+
+        private static void Hidden(JsonCond like, string name, string friendly, string desc)
+        {
+            JsonCond c = Copy(like);
+            Traverse t = Traverse.Create(c);
+            t.Property("strName").SetValue(name);
+            t.Property("strNameFriendly").SetValue(friendly);
+            t.Property("strDesc").SetValue(desc);
+            t.Property("nDisplaySelf").SetValue(0);
+            t.Property("nDisplayOther").SetValue(0);
+            DataHandler.dictConds[name] = c;
+        }
+
+        /// <summary>The watch is teaching piloting at all.</summary>
+        internal static bool Teaching()
+        {
+            return made && Plugin.Enabled.Value && Plugin.Watch.Value && Plugin.TeachesPiloting.Value;
+        }
+
+        /// <summary>Still has piloting to learn.</summary>
+        internal static bool Learner(CondOwner co)
+        {
+            return co != null && !co.bDestroyed && co.bAlive && co.HasCond("IsHuman") && !co.HasCond(Skill);
+        }
+
+        private static bool Asleep(CondOwner co)
+        {
+            return co.HasCond("Sleeping") || co.HasCond("SleepingComfortable") || co.HasCond("SleepingMedical") || co.HasCond("Unconscious");
+        }
+
+        /// <summary>Someone else of the trainee's company with the skill, aboard the same ship.</summary>
+        private static bool Qualified(CondOwner co, CondOwner trainee, Ship ship)
+        {
+            return co != null && co != trainee && !co.bDestroyed && co.bAlive && co.ship == ship && co.HasCond("IsHuman")
+                && co.Company != null && co.Company == trainee.Company && co.HasCond(Skill);
+        }
+
+        /// <summary>
+        /// In play: a pilot is there to teach. Crew must be on a work hour by their roster (the game's
+        /// IsShiftWork) and awake. Your own character keeps no roster the mod reads in play, so they teach
+        /// whenever they are aboard and awake.
+        /// </summary>
+        private static bool Instructed(CondOwner trainee, Ship ship)
+        {
+            foreach (CondOwner co in ship.GetPeople(false))
+            {
+                if (!Qualified(co, trainee, ship) || Asleep(co)) continue;
+                if (co == CrewSim.coPlayer || co.HasCond("IsShiftWork")) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// In an hour of a long rest (0 = the first): a pilot is there to teach. Awake as the rest begins and not
+        /// asleep in that hour by the long-rest plan, as the watchkeeper is judged; crew also on a work hour by the
+        /// roster the skip screen uses. Your own character needs only to be awake.
+        /// </summary>
+        private static bool InstructedInHour(CondOwner trainee, Ship ship, int hour)
+        {
+            int now = StarSystem.nUTCHour;
+            foreach (CondOwner co in ship.GetPeople(false))
+            {
+                if (!Qualified(co, trainee, ship) || Asleep(co)) continue;
+                LongRest.Plan plan;
+                if (LongRest.Plans.TryGetValue(co, out plan) && plan != null && plan.Hours != null && hour < plan.Hours.Length && plan.Hours[hour] == "Sleep") continue;
+                if (co == CrewSim.coPlayer) return true;
+                if (co.Company == null) continue;
+                JsonShift shift = co.Company.GetShift(now + hour, co);        // as the skip screen asks
+                if (shift != null && shift.nID == 2) return true;
+            }
+            return false;
+        }
+
+        /// <summary>Live play: whoever is on watch now has the time since the last look counted.</summary>
+        internal static void Sweep()
+        {
+            if (!Teaching() || LongRest.Active()) { Since.Clear(); return; }
+            double epoch = StarSystem.fEpoch;
+            HashSet<CondOwner> seen = new HashSet<CondOwner>();
+            foreach (Ship ship in new List<Ship>(Duties.Watchers.Keys))
+            {
+                if (ship == null || ship.bDestroyed) continue;
+                CondOwner w = Watchkeeping.Watcher(ship);
+                if (w == null || !Learner(w)) continue;
+                Interaction now = w.GetInteractionCurrent();
+                if (now == null || now.strName != Duties.WatchIa) continue;      // walking there, or between stints: not yet on watch
+                seen.Add(w);
+                double last;
+                if (!Since.TryGetValue(w, out last) || epoch < last || epoch - last > 1800.0) { Since[w] = epoch; continue; }   // a gap is not watch time
+                double hours = (epoch - last) / 3600.0;
+                if (hours <= 0.0) continue;
+                Since[w] = epoch;
+                Credit(w, hours, Instructed(w, ship));
+            }
+            foreach (CondOwner co in new List<CondOwner>(Since.Keys)) if (!seen.Contains(co)) Since.Remove(co);
+        }
+
+        /// <summary>A long rest of this many hours: each hour's watchkeeper, if still learning, has the hour counted.</summary>
+        internal static void CreditSkip(Ship ship, int hours)
+        {
+            Since.Clear();
+            if (!Teaching() || ship == null || hours <= 0) return;
+            Dictionary<CondOwner, int[]> tally = new Dictionary<CondOwner, int[]>();      // person -> { instructed, simulator }
+            for (int h = 0; h < hours; h++)
+            {
+                CondOwner w = Watchkeeping.SkipWatcher(ship, h);
+                if (w == null || !Learner(w)) continue;
+                int[] t;
+                if (!tally.TryGetValue(w, out t)) tally[w] = t = new int[2];
+                t[InstructedInHour(w, ship, h) ? 0 : 1]++;
+            }
+            foreach (KeyValuePair<CondOwner, int[]> kv in tally)
+            {
+                if (kv.Value[0] > 0) Credit(kv.Key, kv.Value[0], true);
+                if (kv.Value[1] > 0) Credit(kv.Key, kv.Value[1], false);
+            }
+        }
+
+        /// <summary>Counts hours on watch toward the skill, and grants it when the hours are made up.</summary>
+        internal static void Credit(CondOwner co, double hours, bool taught)
+        {
+            if (!Teaching() || !Learner(co) || hours <= 0.0) return;
+            double rate = taught ? 1.0 : Math.Max(0.0, Math.Min(1.0, (double)Plugin.SimulatorRate.Value));
+            double need = Math.Max(1.0, (double)Plugin.PilotingHours.Value);
+            co.AddCondAmount(taught ? Taught : Sim, hours);
+            double counted = hours * rate;
+            if (counted <= 0.0) return;
+            double pct = co.GetCondAmount(Stat) + counted / need * 100.0;
+            if (pct >= 100.0) { Qualify(co, need); return; }
+            co.SetCondAmount(Stat, pct);
+            Show(co, pct);
+            int bucket = (int)Math.Floor(pct / 100.0 * need / 25.0);
+            int was;
+            if (!Noted.TryGetValue(co, out was)) { Noted[co] = bucket; return; }
+            if (bucket <= was) return;
+            Noted[co] = bucket;
+            Plugin.Log.LogInfo(co.strNameFriendly + " has " + (pct / 100.0 * need).ToString("0") + " of " + need.ToString("0") + " counted hour(s) toward piloting ("
+                + co.GetCondAmount(Taught).ToString("0.#") + " h on watch under instruction, " + co.GetCondAmount(Sim).ToString("0.#") + " h on the simulator).");
+        }
+
+        /// <summary>The one training line for this percentage, as the stock bands step.</summary>
+        private static void Show(CondOwner co, double pct)
+        {
+            int at = -1;
+            for (int i = 0; i < From.Length; i++) if (pct >= From[i]) at = i;
+            for (int i = 0; i < Steps.Length; i++)
+            {
+                string name = Band + Steps[i];
+                bool has = co.GetCondAmount(name) > 0.0;
+                if (i != at && has) co.ZeroCondAmount(name);
+            }
+            if (at >= 0 && co.GetCondAmount(Band + Steps[at]) <= 0.0) co.AddCondAmount(Band + Steps[at], 1.0);
+        }
+
+        /// <summary>What the stock 100% step applies: the 100% line and the skill. The counters are then cleared.</summary>
+        private static void Qualify(CondOwner co, double need)
+        {
+            double taught = co.GetCondAmount(Taught), sim = co.GetCondAmount(Sim);
+            foreach (string step in Steps) if (co.GetCondAmount(Band + step) > 0.0) co.ZeroCondAmount(Band + step);
+            co.AddCondAmount(Band + "100", 1.0);
+            co.AddCondAmount(Skill, 1.0);
+            co.ZeroCondAmount(Stat);
+            co.ZeroCondAmount(Taught);
+            co.ZeroCondAmount(Sim);
+            Noted.Remove(co);
+            Since.Remove(co);
+            Plugin.Log.LogInfo(co.strNameFriendly + " is now a qualified pilot after " + (taught + sim).ToString("0.#") + " h on watch: "
+                + taught.ToString("0.#") + " h under instruction, " + sim.ToString("0.#") + " h on the simulator (" + need.ToString("0") + " counted hours needed).");
+        }
+    }
+
+    /// <summary>
     /// The watch in a fast-forward. As the skip starts, and before the game moves the clock, the hours are
     /// worked through one by one (see Watchkeeping.SkipHours). If the watch sees trouble in an hour it is kept,
     /// the skip is cut to end there: the screen's rows are planned again for the shorter skip and its length is
@@ -1186,12 +1432,25 @@ namespace AbleSpacer
                 if (!Plugin.Enabled.Value || TimeDelta == null || Rows == null || __instance == null || __instance.COSelf == null) return;
                 int hours = Mathf.RoundToInt((float)TimeDelta.GetValue(__instance) / 3600f);
                 LongRest.SkipStart(hours);
-                if (!Plugin.InterruptsSkip.Value || !Plugin.Watch.Value) return;
                 Ship ship = __instance.COSelf.ship;
+                int ran = Cut(__instance, ship, hours);
+                // The hours actually skipped, each with its watchkeeper, count toward piloting.
+                try { Piloting.CreditSkip(ship, ran); }
+                catch (Exception e) { Plugin.Once("Counting watch hours toward piloting in the long rest failed", e); }
+            }
+            catch (Exception e) { Plugin.Once("The watch in a long rest failed", e); }
+        }
+
+        /// <summary>Cuts the skip short if the watch sees trouble. Returns the hours that will be skipped.</summary>
+        private static int Cut(GUIFFWD __instance, Ship ship, int hours)
+        {
+            try
+            {
+                if (!Plugin.InterruptsSkip.Value || !Plugin.Watch.Value) return hours;
                 int stop = Watchkeeping.SkipHours(ship, hours);
-                if (stop >= hours || stop < 1) return;
+                if (stop >= hours || stop < 1) return hours;
                 Transform rows = Rows.GetValue(__instance) as Transform;
-                if (rows == null) return;
+                if (rows == null) return hours;
                 List<GUIFFWDRow> list = new List<GUIFFWDRow>();
                 foreach (Transform t in rows) { GUIFFWDRow row = t != null ? t.GetComponent<GUIFFWDRow>() : null; if (row != null && row.CO != null) list.Add(row); }
                 int changed = 0;
@@ -1201,6 +1460,7 @@ namespace AbleSpacer
                     TimeDelta.SetValue(__instance, GUIFFWD.FFWDTIMEUNIT * stop);
                     LongRest.SkipStart(stop);
                     Plugin.Log.LogInfo("The watch stopped the long rest after " + stop + " of " + hours + " hour(s).");
+                    return stop;
                 }
                 catch (Exception e)
                 {
@@ -1209,9 +1469,11 @@ namespace AbleSpacer
                     for (int i = 0; i < changed; i++) try { list[i].SetCrew(list[i].CO, hours); } catch (Exception) { }
                     try { TimeDelta.SetValue(__instance, GUIFFWD.FFWDTIMEUNIT * hours); } catch (Exception) { }
                     LongRest.SkipStart(hours);
+                    return hours;
                 }
             }
-            catch (Exception e) { Plugin.Once("The watch in a long rest failed", e); }
+            catch (Exception e) { Plugin.Once("Cutting the long rest short failed", e); }
+            return hours;
         }
     }
 }
