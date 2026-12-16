@@ -30,3 +30,9 @@ for mod in Signals AdAspera Quartermaster MessHimUp Waterboy TinkerTailor Fender
     -out:"out/$mod.dll" "${refs[@]}" "${res[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" "$mod/$mod.cs" "${extra[@]}"
   echo "built out/$mod.dll"
 done
+
+# A file that has been emptied by a slipped edit is easy to commit without noticing. Say so.
+if command -v git >/dev/null 2>&1 && git rev-parse --git-dir >/dev/null 2>&1; then
+  empty=$(git ls-files | while read -r f; do [ -e "$f" ] && [ ! -s "$f" ] && echo "$f"; done || true)
+  if [ -n "$empty" ]; then echo "WARNING: these tracked files are empty:"; echo "$empty"; fi
+fi
