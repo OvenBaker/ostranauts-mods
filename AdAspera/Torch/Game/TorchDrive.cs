@@ -58,6 +58,7 @@ namespace AdAspera.Torch
             public TorchRate Selected, Running;
             public double RunThrust, RunHe, RunLoad;            // N, kg/s of helium-3, share of the cooling in use
             public double Lever;                                // where the game's control stood, 0 to 1
+            public double Eased;                                // N: the thrust as last set, kept from turn to turn for the ease to work from
             public double CoreBefore = double.NaN;              // the same, before the reactor's routine ran at all this tick
             public bool Fused;                                  // the reactor fused this tick
             public double CoreWas = double.NaN;                 // the game's core temperature before its own routine ran
@@ -633,16 +634,18 @@ namespace AdAspera.Torch
                     // reactor's turn must not write anything else over it: the lever's own thrust, set here every turn against a
                     // plan that was coasting, was several g on and off again a few times a second.
                     fAmount = __instance.objSS.vAccIn.magnitude / AccelToGame * __instance.Mass;
-                    rec.Thrust = fAmount;
+                    rec.Thrust = rec.Eased = fAmount;
                     return;
                 }
                 // By hand the lever decides, not the game's sum: the plant gives what its rate gives, or nothing. It gets there in
                 // steps of under a g each turn of the reactor, a second or two from STANDBY to FULL: the game throws anyone not
                 // seated when the ship's g changes by more than one between moments.
                 double target = fAmount > 0.0 && rec.Selected != TorchRate.Standby ? rec.RunThrust : 0.0;
+                // Eased from where the thrust really stood last turn. (rec.Thrust is cleared at the start of every turn, and easing
+                // from that held every rate to a single step: 0.8 g, whatever the lever said.)
                 double step = EaseGees * Cfg.G0 * Math.Max(1.0, __instance.Mass);
-                fAmount = target > rec.Thrust ? Math.Min(target, rec.Thrust + step) : Math.Max(target, rec.Thrust - step);
-                rec.Thrust = fAmount;
+                fAmount = target > rec.Eased ? Math.Min(target, rec.Eased + step) : Math.Max(target, rec.Eased - step);
+                rec.Thrust = rec.Eased = fAmount;
                 return;
             }
             double most = rec.Rated * OutputCap(rec);
@@ -671,7 +674,7 @@ namespace AdAspera.Torch
             if (!(dt > 0.0)) return;                      // paused
             double next = Math.Max(0.0, rec.Thrust - 2.0 * dt * Cfg.G0 * Math.Max(1.0, ship.Mass));
             zeroing = true;
-            try { rec.Thrust = next; ship.SetThrust(next); }
+            try { rec.Thrust = rec.Eased = next; ship.SetThrust(next); }
             finally { zeroing = false; }
             if (!(next > 0.0)) held = null;
         }
@@ -737,7 +740,9 @@ namespace AdAspera.Torch
                 CondOwner co = __instance.COSelf;
                 Ship ship = co == null ? null : co.ship;
                 Rec rec = ship == null ? null : For(ship);
-                if (rec == null || !rec.Fused || double.IsNaN(rec.CoreBefore)) return;
+                if (rec == null) return;
+                if (!rec.Fused) { if (held == null) rec.Eased = 0.0; return; }      // not fusing: nothing is being pushed, and the next burn starts from rest
+                if (double.IsNaN(rec.CoreBefore)) return;
                 PlantHeat(ship, rec, co, fDeltaTime);
             }
             catch (Exception e) { Report.Once("Torch core temperature failed", e); }
@@ -828,7 +833,8 @@ namespace AdAspera.Torch
                 // The cycle has to keep turning whenever the reactor is lit, burning or not, plotted or not.
                 double seconds = Math.Max(fDeltaTime, 1E-05);
                 double he = Plugin.TorchIdle.Value / 86400.0 * seconds;
-                if (FixedRates && route == null && rec.Thrust > 0.0) he = rec.RunHe * seconds;      // pellets at the rate it ran, in place of the standby shots
+                if (FixedRates && route == null && rec.Thrust > 0.0)
+                    he = rec.RunHe * seconds * (rec.RunThrust > 0.0 ? Math.Min(1.0, rec.Thrust / rec.RunThrust) : 1.0);      // pellets at the rate it ran, in place of the standby shots; while the thrust is easing, in proportion
                 else if (route == null && rec.Thrust > 0.0)
                 {
                     double burned = TorchLedger.MassForOutput(rec.Thrust, seconds, rec.Rated, rec.MassRate, Cfg) / Cfg.MassPerHe3;
