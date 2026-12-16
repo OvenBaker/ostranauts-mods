@@ -50,7 +50,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.18.16";
+        public const string Version = "0.18.17";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -2097,7 +2097,10 @@ namespace AdAspera
             {
                 state.Checked = true;
                 state.IsBattery = co.HasCond("IsPowerStorage") && co.HasCond("IsInstalled")
-                    && co.GetCondAmount("StatPowerMax") >= MinCapacityKWh;
+                    && co.GetCondAmount("StatPowerMax") >= MinCapacityKWh
+                    // An AI cargo unit stores power but is not a battery: the game marks it as an 800 C plate
+                    // that warms its room, and read as a battery that mark is a cell far past its fire point.
+                    && !co.HasCond("IsAICargo") && co.GetComponent<Heater>() == null;
                 state.Mass = co.GetCondAmount("StatMass");
                 state.Area = co.GetCondAmount("StatHeatArea");
                 if (!(state.Area > 0.0)) state.Area = 2.0;
