@@ -152,7 +152,7 @@ namespace Torchship
             return TorchPlant.Evaluate(rec.Plant, running, PlantCfg);
         }
 
-        private sealed class RouteInfo { public double HeRate; public bool Billed; }
+        private sealed class RouteInfo { public double HeRate; public bool Billed; public CoursePeak Peak; }
 
         private static readonly Dictionary<Ship, Rec> Recs = new Dictionary<Ship, Rec>();
         private static readonly ConditionalWeakTable<NavData, RouteInfo> Planned = new ConditionalWeakTable<NavData, RouteInfo>();
@@ -246,6 +246,16 @@ namespace Torchship
                 MethodInfo safety = torchPanel == null ? null : AccessTools.Method(torchPanel, "ToggleTorchSafety");
                 if (safety != null) h.Patch(safety, null, Post("SafetyTogglePost"));
                 else Plugin.Log.LogWarning("The torch safety switch could not be read; the drive stays held to rated output.");
+                try
+                {
+                    Type plotGui = typeof(Ostranauts.ShipGUIs.NavStation.NavModCoursePlot);
+                    MethodInfo plotUI = AccessTools.DeclaredMethod(plotGui, "UpdateUI");
+                    _crsAcc = AccessTools.FieldRefAccess<Ostranauts.ShipGUIs.NavStation.NavModCoursePlot, TMPro.TMP_Text>("txtCrsAcc");
+                    _coSelf = AccessTools.FieldRefAccess<Ostranauts.ShipGUIs.NavStation.NavModBase, CondOwner>("COSelf");
+                    if (plotUI != null) h.Patch(plotUI, null, Post("CoursePlotUIPost"));
+                    else Plugin.Log.LogWarning("The course plot's acceleration figure could not be fitted; it reads the drive at the ship's present mass.");
+                }
+                catch (Exception e) { Plugin.Log.LogWarning("The course plot's acceleration figure could not be fitted: " + e.Message); }
                 MethodInfo sub = AccessTools.Method(path, "PlanTrip4Sub");
                 if (sub != null) h.Patch(sub, new HarmonyMethod(typeof(TorchPlotter).GetMethod("PlanSubPre", BindingFlags.Static | BindingFlags.NonPublic)));
                 else Plugin.Log.LogWarning("Courses could not be re-plotted for the new drive; they hold one acceleration throughout.");
@@ -944,12 +954,50 @@ namespace Torchship
             catch (Exception e) { Report.Once("Torch safety read failed", e); }
         }
 
-        internal static void MarkPlanned(NavData route, double heRate)
+        internal static void MarkPlanned(NavData route, double heRate, CoursePeak peak)
         {
             RouteInfo info;
-            if (Planned.TryGetValue(route, out info)) { info.HeRate = heRate; info.Billed = true; }
-            else Planned.Add(route, new RouteInfo { HeRate = heRate, Billed = true });
+            if (Planned.TryGetValue(route, out info)) { info.HeRate = heRate; info.Billed = true; info.Peak = peak; }
+            else Planned.Add(route, new RouteInfo { HeRate = heRate, Billed = true, Peak = peak });
         }
+
+        /// <summary>
+        /// The most acceleration this course will ask from here on, in g, as its plot worked it out at the mass each burn
+        /// ends with. False for a course plotted before this was kept (one reloaded from a save), or not on the new drive.
+        /// </summary>
+        internal static bool PlannedPeak(NavData route, double epoch, out double gees)
+        {
+            gees = 0.0;
+            RouteInfo info;
+            if (route == null || !Planned.TryGetValue(route, out info) || info.Peak == null || !info.Peak.Any) return false;
+            gees = info.Peak.From(epoch);
+            return true;
+        }
+
+        /// <summary>
+        /// The course plot's acceleration figure reads the course's peak. The game shows what the drive could give at the
+        /// ship's present mass, capped at the limit set, which for a course flown at a fixed rate is its first moment and
+        /// its gentlest: the ship pulls harder as the tanks empty.
+        /// </summary>
+        private static void CoursePlotUIPost(Ostranauts.ShipGUIs.NavStation.NavModCoursePlot __instance)
+        {
+            if (!_on || _crsAcc == null || _coSelf == null) return;
+            try
+            {
+                CondOwner co = _coSelf(__instance);
+                Ship ship = co == null ? null : co.ship;
+                if (ship == null || !ship.bFusionReactorRunning || For(ship) == null) return;
+                NavData route = ship.objSS != null && ship.objSS.HasNavData() ? ship.objSS.NavData : __instance.NavPlan;
+                double g;
+                if (!PlannedPeak(route, StarSystem.fEpoch, out g)) return;
+                TMPro.TMP_Text text = _crsAcc(__instance);
+                if (text != null) text.text = g.ToString("#.00") + "G";
+            }
+            catch (Exception e) { Report.Once("Torch course peak readout failed", e); }
+        }
+
+        private static AccessTools.FieldRef<Ostranauts.ShipGUIs.NavStation.NavModCoursePlot, TMPro.TMP_Text> _crsAcc;
+        private static AccessTools.FieldRef<Ostranauts.ShipGUIs.NavStation.NavModBase, CondOwner> _coSelf;
 
         /// <summary>
         /// The course account. The game overwrites the tanks to match its number, which can add fuel.

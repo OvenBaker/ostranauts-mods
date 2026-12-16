@@ -168,6 +168,62 @@ internal static class TorchTests
         TorchResult safe = TorchModel.Step(js, sprint, on, TorchCourse.BurnTo(1.0, 0.0, 3.0, 0.0), Cfg);
         Near("safety on: the sprinter starts at HALF, 85 t", safe.GStart, 0.871e6 / 84995.0 / 9.80665, 0.002);
         True("and is held under 2 g", safe.GEnd <= 2.0 + 1e-9);
+
+        PlotPeak(js, sprint, off, on, c);
+    }
+
+    /// <summary>Flies a burn as the plotter lays it, in slices, noting each slice's peak as the plotter does.</summary>
+    private static TorchState PeakBurn(TorchState s, TorchHardware hw, TorchLimits lim, double g, double seconds, int slices, CoursePeak peak)
+    {
+        double unused = 0.0;
+        for (int i = 0; i < slices; i++)
+        {
+            TorchCommand cmd = Burn(g, seconds / slices);
+            TorchState before = s;
+            TorchResult r = TorchCourse.BurnThrough(before, hw, lim, cmd, Cfg, ref unused);
+            s = r.State; s.Epoch = before.Epoch + seconds / slices;
+            peak.Note(s.Epoch, r.GPeak);
+        }
+        return s;
+    }
+
+    private static void PlotPeak(TorchState js, TorchHardware sprint, TorchLimits off, TorchLimits on, PlantConfig c)
+    {
+        Console.WriteLine("Plan: the course plot's peak acceleration (reference ship, 85 t fuelled)");
+        PlantOutput full = Out(2, 2, 4, TorchRate.Full), half = Out(2, 2, 4, TorchRate.Half);
+        double g0 = Cfg.G0;       // the model's own g, which the peak is reckoned in
+        // Safety off, 6 g allowed: FULL all the way. A long burn that takes the ship from 85 t to about 50 t peaks at its end.
+        double longBurn = 0.85 * (js.WetMass - 50000.0) / full.MassLost;
+        CoursePeak p1 = new CoursePeak();
+        TorchState e1 = PeakBurn(js, sprint, off, 6.0, longBurn, 10, p1);
+        True("  a long burn loses a lot of mass", e1.WetMass < 0.7 * js.WetMass);
+        Near("safety off, long burn: peak is thrust over end-of-burn mass", p1.Whole, full.Thrust / e1.WetMass / g0, 1e-9);
+        True("  well above the start figure the plot used to show", p1.Whole > 1.4 * TorchPlant.Gees(full, js.WetMass));
+        CoursePeak p2 = new CoursePeak();
+        TorchState e2 = PeakBurn(js, sprint, off, 6.0, 60.0, 10, p2);
+        Near("safety off, short burn: peak about equal to start", p2.Whole, TorchPlant.Gees(full, js.WetMass), 1e-3);
+        Near("  and exactly thrust over its end mass", p2.Whole, full.Thrust / e2.WetMass / g0, 1e-9);
+        // Safety on: 2 g at most. The sprinter starts at HALF and the peak is HALF over the end mass, never above 2 g.
+        CoursePeak p3 = new CoursePeak();
+        TorchState e3 = PeakBurn(js, sprint, on, 6.0, 0.85 * (js.WetMass - 50000.0) / half.MassLost, 10, p3);
+        True("safety on, long burn: never shown over the 2 g cap", p3.Whole <= 2.0 + 1e-9);
+        Near("  peak is HALF over end-of-burn mass", p3.Whole, half.Thrust / e3.WetMass / g0, 1e-9);
+        CoursePeak p4 = new CoursePeak();
+        PeakBurn(js, sprint, on, 6.0, 60.0, 10, p4);
+        Near("safety on, short burn: peak about equal to start", p4.Whole, TorchPlant.Gees(half, js.WetMass), 1e-3);
+        // A burn that reaches the cap partway steps down there: the peak is the cap, reached inside a slice, not the slice's end.
+        CoursePeak p5 = new CoursePeak();
+        PeakBurn(js, sprint, on, 6.0, 2.0 * (js.WetMass - half.Thrust / (2.0 * g0)) / half.MassLost, 3, p5);
+        Near("safety on, a burn that reaches 2 g and steps down: peak is the cap", p5.Whole, 2.0, 1e-6);
+        CoursePeak p6 = new CoursePeak();
+        PeakBurn(js, sprint, off, 2.5, longBurn, 10, p6);
+        Near("safety off under a 2.5 g limit: the plan steps down and peaks at the limit", p6.Whole, 2.5, 1e-6);
+        // Burns ahead and behind: the figure for the rest of a course is the most still to come.
+        CoursePeak p7 = new CoursePeak();
+        p7.Note(100.0, 4.0); p7.Note(200.0, 3.0); p7.Note(300.0, 3.5);
+        Near("still to come: the later burns only", p7.From(150.0), 3.5, 1e-12);
+        Near("every burn behind: the whole course's", p7.From(400.0), 4.0, 1e-12);
+        True("a coast or nothing at all notes nothing", !new CoursePeak().Any);
     }
 
     private static void Main()

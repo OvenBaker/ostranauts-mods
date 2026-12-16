@@ -30,6 +30,7 @@ namespace Torchship
             public ShipSitu First;      // the course's starting point, whose acceleration is set from the first leg and not from whatever the ship was doing when it was plotted
             public bool Begun;
             public PlantFit Plant; public bool OnPlant;
+            public CoursePeak Peak = new CoursePeak();      // the most each burn slice asks, at the mass where it ends
         }
 
         private static bool PlanSubPre(object __instance, NavDataPoint navOrigin, NavDataPoint navDestination, float fLimiter, double fDurationEst,
@@ -159,7 +160,7 @@ namespace Torchship
             if (points.Count < 2) return null;
             route.Destination.TorchCycle = 0.0;
             navDestination.ObjSS.UpdateTime(route.Destination.ArrivalTime);
-            TorchDrive.MarkPlanned(route, rec.HeRate);
+            TorchDrive.MarkPlanned(route, rec.HeRate, d.Peak);
             return route;
         }
 
@@ -189,6 +190,7 @@ namespace Torchship
                 TorchResult r = TorchCourse.BurnThrough(before, hw, limits, c, cfg, ref d.Short);
                 d.At = r.State;
                 d.At.Epoch = before.Epoch + spans[i];
+                d.Peak.Note(d.At.Epoch, r.GPeak);
                 Add(d, before, true);
             }
         }

@@ -129,6 +129,7 @@ namespace Torchship
         public double He3Used, D2OUsed, OxygenVented, MassLost;   // kg
         public double LinerUsed;           // fraction of a liner
         public double GStart, GEnd;        // delivered acceleration, in g
+        public double GPeak;               // the most delivered over the whole result, in g: a plant that steps down peaks before the end
         public double XStart, XEnd;        // output fraction
         public TorchLimit Limit;
         public TorchBoundary Boundary;
@@ -512,6 +513,7 @@ namespace Torchship
                 TorchResult r = Step(total.State, h, limits, c, cfg);
                 if (first) { total.GStart = r.GStart; total.XStart = r.XStart; total.Limit = r.Limit; first = false; }
                 if (r.Elapsed > 0.0 || r.Limit != TorchLimit.None) { total.GEnd = r.GEnd; total.XEnd = r.XEnd; total.Limit = r.Limit; }
+                if (r.Elapsed > 0.0) total.GPeak = Math.Max(total.GPeak, Math.Max(r.GPeak, Math.Max(r.GStart, r.GEnd)));
                 total.State = r.State;
                 total.Elapsed += r.Elapsed; total.Impulse += r.Impulse; total.DeltaV += r.DeltaV;
                 total.DispX += r.DispX; total.DispY += r.DispY;

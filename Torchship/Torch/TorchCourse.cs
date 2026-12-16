@@ -73,6 +73,7 @@ namespace Torchship
             r.State = e;
             r.Elapsed += t; r.DeltaV += a * t; r.DispX += dx; r.DispY += dy;
             r.GEnd = a / cfg.G0; r.XEnd = x;
+            r.GPeak = Math.Max(r.GPeak, r.GEnd);
             if (r.GStart <= 0.0) { r.GStart = r.GEnd; r.XStart = x; }
             if (byDeltaV) r.Boundary = TorchBoundary.DeltaVReached;
             return r;
