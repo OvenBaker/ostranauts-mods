@@ -326,6 +326,14 @@ namespace AdAspera.Torch
                     if (ss != null) sb.Append(" px=").Append(F(ss.vPosx)).Append(" py=").Append(F(ss.vPosy));
                     CondOwner reactor = ship.Reactor;
                     if (reactor != null) sb.Append(" liner=").Append(F(reactor.GetCondAmount("StatICABLWall"))).Append(" core_temp=").Append(F(reactor.GetCondAmount("StatICCoreTemp")));
+                    // What the accelerometer reads is the torch with the thrusters and the air added in: each is recorded, in g.
+                    if (ship.objSS != null)
+                    {
+                        const double toG = 1.0 / 6.6845869117759804E-12 / 9.80665;
+                        sb.Append(" g_read=").Append(F(ship.Gravity)).Append(" g_torch=").Append(F(ship.objSS.vAccIn.magnitude * toG))
+                          .Append(" g_rcs=").Append(F(ship.objSS.vAccRCS.magnitude * toG)).Append(" g_drag=").Append(F(ship.objSS.vAccDrag.magnitude * toG))
+                          .Append(" g_lift=").Append(F(ship.objSS.vAccLift.magnitude * toG));
+                    }
                     FusionIC fic = Core(ship);
                     if (fic != null) sb.Append(" core_he3=").Append(F(fic.ReactantHe3)).Append(" core_d=").Append(F(fic.ReactantD));
                 }
