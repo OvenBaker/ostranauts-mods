@@ -50,7 +50,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.18.15";
+        public const string Version = "0.18.16";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -1381,6 +1381,10 @@ namespace AdAspera
             }
 
             if (!skip) Wear(pwr, co, info, kWh);
+
+            // A water recycler (Ship's Water) is charged its full rate whenever it is switched on, but only
+            // treats water now and then. It warms its room only while it is treating.
+            if (co.HasCond("IsWaterRecycler") && !co.HasCond("IsWaterRecyclerRunning")) return kWh;
 
             // Stations are left alone: they are assumed to have their own cooling plant.
             bool station = co.ship.objSS != null && co.ship.objSS.bIsBO;
