@@ -50,7 +50,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.19.2";
+        public const string Version = "0.19.3";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -962,12 +962,14 @@ namespace AdAspera
             public double Film;             // W / (m2 K) between a surface and the air, wind included
             public double Driving;          // K, the temperature the air presents to a surface: hotter than the air when moving fast
             public double Sink;             // K, what an outer surface radiates to: deep space in vacuum, the air's temperature under a thick sky
+            public double Skin;             // K, the hull's outer skin: Sink in still air, hotter when fast air is heating it
             public string Body = "";
         }
 
         private const double Cp = 1000.0;           // J / (kg K), near enough for CO2, nitrogen and air
         private const double Stanton = 0.002;       // share of the passing air's heat a surface takes up
         private const double Recovery = 0.85;       // share of the air's speed that turns to heat at the surface
+        private const double SkinEmissivity = 0.8;
         private const double HottestFlow = 3000.0;  // K: past this the surface sheds by glowing as fast as it is heated
         private const double SpaceTemp = 3.0;
         private const double MetresPerAU = 1.0 / 6.6845869117759804E-12;
@@ -982,7 +984,7 @@ namespace AdAspera
             double now = StarSystem.fEpoch;
             if (now >= s.Epoch && now - s.Epoch < 1.0) return s;
             s.Epoch = now;
-            s.Any = false; s.Pressure = 0.0; s.Speed = 0.0; s.Density = 0.0; s.Film = 0.0; s.Temp = SpaceTemp; s.Driving = SpaceTemp; s.Sink = SpaceTemp; s.Body = "";
+            s.Any = false; s.Pressure = 0.0; s.Speed = 0.0; s.Density = 0.0; s.Film = 0.0; s.Temp = SpaceTemp; s.Driving = SpaceTemp; s.Sink = SpaceTemp; s.Skin = SpaceTemp; s.Body = "";
             try
             {
                 ShipSitu situ = ship.objSS;
@@ -1010,6 +1012,19 @@ namespace AdAspera
                 s.Film = Heat.Convection(pressure) + Stanton * s.Density * s.Speed * Cp;
                 double thick = Math.Min(1.0, pressure / Heat.Atmosphere);
                 s.Sink = SpaceTemp + (s.Temp - SpaceTemp) * thick;
+                // The outer skin sits where what the fast air gives it equals what it glows away. In thin air
+                // the insulation under it still works, so this skin is what the ship inside is exposed to.
+                s.Skin = s.Sink;
+                if (s.Driving > s.Temp + 1.0 && s.Film > 0.0)
+                {
+                    double lo = s.Sink, hi = s.Driving, sink4 = s.Sink * s.Sink * s.Sink * s.Sink;
+                    for (int i = 0; i < 30; i++)
+                    {
+                        double mid = 0.5 * (lo + hi);
+                        if (s.Film * (s.Driving - mid) > SkinEmissivity * Heat.Sigma * (mid * mid * mid * mid - sink4)) lo = mid; else hi = mid;
+                    }
+                    s.Skin = lo;
+                }
             }
             catch (Exception e)
             {
@@ -1227,7 +1242,7 @@ namespace AdAspera
             // Inside an atmosphere it radiates to the sky it can see, not to deep space, and trades heat
             // with the air through insulation that was made for vacuum.
             Outside.State sky = Outside.For(ship);
-            double sink = sky.Any ? sky.Sink : SpaceTemp;
+            double sink = sky.Any ? sky.Skin : SpaceTemp;
             if (outside > 0.0 && emittance > 0.0)
             {
                 double conductance = Heat.Radiative(emittance, structure, sink) * outside;
@@ -1772,7 +1787,7 @@ namespace AdAspera
             {
                 Outside.State sky = Outside.For(ship);
                 if (sky.Any) B.Append(",\"air\":{\"body\":").Append(Q(sky.Body)).Append(",\"kpa\":").Append(N(sky.Pressure)).Append(",\"temp\":").Append(N(sky.Temp))
-                    .Append(",\"speed\":").Append(N(sky.Speed)).Append(",\"felt\":").Append(N(sky.Driving)).Append(",\"film\":").Append(N(sky.Film)).Append('}');
+                    .Append(",\"speed\":").Append(N(sky.Speed)).Append(",\"felt\":").Append(N(sky.Driving)).Append(",\"skin\":").Append(N(sky.Skin)).Append(",\"film\":").Append(N(sky.Film)).Append('}');
             }
             if (haveGeo) B.Append(",\"sun\":{\"note\":").Append(Q(geo.SunNote)).Append(",\"flux\":").Append(N(geo.SunFlux)).Append(",\"au\":").Append(N(geo.SunDistance)).Append('}');
 
