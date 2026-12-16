@@ -50,7 +50,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.19.1";
+        public const string Version = "0.19.2";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -60,6 +60,8 @@ namespace AdAspera
         internal static ConfigEntry<float> HullEmittance, InteriorWallU, StructureHeat;
         internal static ConfigEntry<bool> SunEnabled, SunLight;
         internal static ConfigEntry<float> SolarRatio;
+        internal static ConfigEntry<bool> AtmoEnabled;
+        internal static ConfigEntry<float> HullAirU, BrakingHeat;
         internal static ConfigEntry<bool> CrewEnabled, CrewOthers, SuitHeat, GravityAtrophy;
         internal static ConfigEntry<float> AtrophyFreeG;
         internal static ConfigEntry<float> SuitAbsorb, BodyArea, SuitCooling, CoolingPower, BodyHeating;
@@ -146,6 +148,12 @@ namespace AdAspera
                 "Sunlight warms outer walls that face the sun and are not in shadow. Off = the hull only ever loses heat.");
             SunLight = Flag("Sun", "MatchLight", true,
                 "The game's own sun lighting comes from where the sun really is, and goes out in a planet's shadow. Off = the game's fixed sun direction.");
+            AtmoEnabled = Flag("Atmosphere", "Enabled", true,
+                "A ship inside a planet's atmosphere trades heat with the air outside: through its hull, and off its radiators, which also stop radiating to cold space. Moving fast through air heats both. Off = every ship is treated as being in vacuum. Stations are not affected.");
+            HullAirU = Num("Atmosphere", "HullAirU", 2f, 0f, 20f,
+                "How much heat the hull passes to or from outside air, in watts per square metre per kelvin at one atmosphere. Hull insulation is made for vacuum and works poorly with gas in it, so this is far more than the hull loses to space. It scales down with outside pressure. Higher = the ship follows the outside temperature faster.");
+            BrakingHeat = Num("Atmosphere", "BrakingHeat", 1f, 0f, 5f,
+                "Air heating from speed. Air brought to rest against the hull is hotter than the air around it, by about 0.4 K at 30 m/s, 425 K at 1 km/s and far more above that. 1 = as worked out, 0 = speed does not heat anything, higher = harsher.");
             SolarRatio = Num("Sun", "SolarRatio", 1.0f, 0f, 5f,
                 "How strongly the hull's outer surface absorbs sunlight compared with how well it radiates heat. About 0.25 for white paint, 1 for grey, 3 or more for bare metal. Higher = sunlit walls gain more. The gain also scales with HullEmittance, since the same insulation that keeps heat in keeps the sun out.");
             GravityAtrophy = Flag("Crew", "GravityAtrophy", true,
@@ -937,6 +945,82 @@ namespace AdAspera
     }
 
     /// <summary>
+    /// The air outside a ship that is inside a planet's atmosphere, from the game's own altitude tables:
+    /// the same pressure, temperature and density the game uses for drag and for rooms open to the outside.
+    /// Worked out once a second for each ship.
+    /// </summary>
+    internal static class Outside
+    {
+        internal sealed class State
+        {
+            public double Epoch = -1e30;
+            public bool Any;                // there is air out there worth counting
+            public double Pressure;         // kPa
+            public double Temp;             // K, the air itself
+            public double Density;          // kg / m3
+            public double Speed;            // m / s through the air; 0 unless the game is applying drag
+            public double Film;             // W / (m2 K) between a surface and the air, wind included
+            public double Driving;          // K, the temperature the air presents to a surface: hotter than the air when moving fast
+            public double Sink;             // K, what an outer surface radiates to: deep space in vacuum, the air's temperature under a thick sky
+            public string Body = "";
+        }
+
+        private const double Cp = 1000.0;           // J / (kg K), near enough for CO2, nitrogen and air
+        private const double Stanton = 0.002;       // share of the passing air's heat a surface takes up
+        private const double Recovery = 0.85;       // share of the air's speed that turns to heat at the surface
+        private const double HottestFlow = 3000.0;  // K: past this the surface sheds by glowing as fast as it is heated
+        private const double SpaceTemp = 3.0;
+        private const double MetresPerAU = 1.0 / 6.6845869117759804E-12;
+
+        private static readonly ConditionalWeakTable<Ship, State> States = new ConditionalWeakTable<Ship, State>();
+        private static readonly State None = new State();
+
+        internal static State For(Ship ship)
+        {
+            if (ship == null) return None;
+            State s = States.GetOrCreateValue(ship);
+            double now = StarSystem.fEpoch;
+            if (now >= s.Epoch && now - s.Epoch < 1.0) return s;
+            s.Epoch = now;
+            s.Any = false; s.Pressure = 0.0; s.Speed = 0.0; s.Density = 0.0; s.Film = 0.0; s.Temp = SpaceTemp; s.Driving = SpaceTemp; s.Sink = SpaceTemp; s.Body = "";
+            try
+            {
+                ShipSitu situ = ship.objSS;
+                if (!Plugin.AtmoEnabled.Value || situ == null || CrewSim.system == null) return s;
+                if (situ.bIsBO || ship.IsGroundStation()) return s;         // stations look after themselves
+                BodyOrbit body = CrewSim.system.GetNearestBO(situ, now, false);
+                if (body == null) return s;
+                double distance = (double)situ.GetRadiusAU() + situ.GetDistance(body.dXReal, body.dYReal);
+                JsonAtmosphere air = body.GetAtmosphereAtDistance(distance);
+                if (air == null) return s;
+                double pressure = air.GetTotalKPA();
+                if (!(pressure > 0.05) || !(air.fTemp > 1f)) return s;
+                s.Any = true;
+                s.Pressure = pressure;
+                s.Temp = air.fTemp;
+                s.Density = Math.Max(0.0, GasContainer.GetGasDensity(air));
+                s.Body = body.strName ?? "";
+                // Speed through the air counts only while the game itself is applying drag: a ship held to a
+                // station or to the ground has a velocity on paper that means nothing here.
+                if (!situ.bBOLocked && !situ.bOrbitLocked && situ.vAccDrag.sqrMagnitude > 0f)
+                    s.Speed = (situ.vVel - body.vVel).magnitude * MetresPerAU;
+                if (double.IsNaN(s.Speed) || s.Speed < 0.0) s.Speed = 0.0;
+                double rise = Plugin.BrakingHeat.Value * Recovery * s.Speed * s.Speed / (2.0 * Cp);
+                s.Driving = Math.Max(s.Temp, Math.Min(HottestFlow, s.Temp + rise));
+                s.Film = Heat.Convection(pressure) + Stanton * s.Density * s.Speed * Cp;
+                double thick = Math.Min(1.0, pressure / Heat.Atmosphere);
+                s.Sink = SpaceTemp + (s.Temp - SpaceTemp) * thick;
+            }
+            catch (Exception e)
+            {
+                s.Any = false;
+                Report.Once("Outside air could not be read", e);
+            }
+            return s;
+        }
+    }
+
+    /// <summary>
     /// A room's structure: its walls, deck and fittings, with one temperature and far more heat
     /// capacity than the air. The temperature is kept in the game's own solid-temperature stat on
     /// the room.
@@ -1140,10 +1224,23 @@ namespace AdAspera
             // Hull to space: outer walls, and the deck and overhead if counted as hull.
             double outside = rg.Exterior * WallArea + (Plugin.DecksRadiate.Value ? tiles * DeckArea : 0.0);
             double emittance = Mathf.Clamp01(Plugin.HullEmittance.Value);
+            // Inside an atmosphere it radiates to the sky it can see, not to deep space, and trades heat
+            // with the air through insulation that was made for vacuum.
+            Outside.State sky = Outside.For(ship);
+            double sink = sky.Any ? sky.Sink : SpaceTemp;
             if (outside > 0.0 && emittance > 0.0)
             {
-                double conductance = Heat.Radiative(emittance, structure, SpaceTemp) * outside;
-                structure += (SpaceTemp - structure) * (1.0 - Math.Exp(-conductance * dt / capacity));
+                double conductance = Heat.Radiative(emittance, structure, sink) * outside;
+                structure += (sink - structure) * (1.0 - Math.Exp(-conductance * dt / capacity));
+            }
+            if (sky.Any && outside > 0.0 && sky.Film > 0.0)
+            {
+                double wall = Plugin.HullAirU.Value * Math.Min(1.0, sky.Pressure / Heat.Atmosphere);
+                if (wall > 0.0)
+                {
+                    double through = 1.0 / (1.0 / wall + 1.0 / sky.Film) * outside;
+                    structure += (sky.Driving - structure) * (1.0 - Math.Exp(-through * dt / capacity));
+                }
             }
 
             // Sunlight on outer walls. The insulation that limits heat loss limits the gain the same way.
@@ -1672,6 +1769,11 @@ namespace AdAspera
             B.Append(",\"mem\":{\"used\":").Append(N(UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong() / 1048576.0))
                 .Append(",\"heap\":").Append(N(UnityEngine.Profiling.Profiler.GetMonoHeapSizeLong() / 1048576.0))
                 .Append(",\"all\":").Append(N(UnityEngine.Profiling.Profiler.GetTotalReservedMemoryLong() / 1048576.0)).Append('}');
+            {
+                Outside.State sky = Outside.For(ship);
+                if (sky.Any) B.Append(",\"air\":{\"body\":").Append(Q(sky.Body)).Append(",\"kpa\":").Append(N(sky.Pressure)).Append(",\"temp\":").Append(N(sky.Temp))
+                    .Append(",\"speed\":").Append(N(sky.Speed)).Append(",\"felt\":").Append(N(sky.Driving)).Append(",\"film\":").Append(N(sky.Film)).Append('}');
+            }
             if (haveGeo) B.Append(",\"sun\":{\"note\":").Append(Q(geo.SunNote)).Append(",\"flux\":").Append(N(geo.SunFlux)).Append(",\"au\":").Append(N(geo.SunDistance)).Append('}');
 
             B.Append(",\"atc\":{\"km\":").Append(N(Equipment.AtcKm)).Append(",\"antw\":").Append(N(Equipment.AntennaWatts)).Append('}');
@@ -4193,9 +4295,18 @@ namespace AdAspera
         }
 
         /// <summary>What a radiator at this temperature can shed beyond what the load needs (watts).</summary>
-        private static double Spare(double k, double th, double sunLoad, double cooling, double share, double cold)
+        private static double Spare(double k, double th, double sunLoad, double cooling, double share, double cold, double back, double film, double air)
         {
-            return k * th * th * th * th - sunLoad - cooling * (1.0 + 1.0 / Cop(share, cold, th));
+            return Sheds(k, th, back, film, air) - sunLoad - cooling * (1.0 + 1.0 / Cop(share, cold, th));
+        }
+
+        /// <summary>
+        /// What a radiator at temperature th gets rid of, in watts: by glowing, less what the sky sends back,
+        /// and into the air around it where there is any. Negative when the air is hotter than the radiator.
+        /// </summary>
+        private static double Sheds(double k, double th, double back, double film, double air)
+        {
+            return k * th * th * th * th - back + film * (th - air);
         }
 
         /// <summary>Share of recent time spent working: a running average over about ten minutes.</summary>
@@ -4411,26 +4522,37 @@ namespace AdAspera
                 // sunlight soaked up. Hotter means a bigger lift and more electricity, so solve for the
                 // coolest temperature that balances; at the limit, move less heat instead.
                 double k = RadiatorEmissivity * Sigma * area;
+                // In an atmosphere the radiator also sheds into the air, by how fast that air is moving past,
+                // and the sky it glows at is no colder than that air. Air hotter than the radiator heats it.
+                Outside.State sky = Outside.For(ship);
+                double back = 0.0, film = 0.0, outT = 0.0;
+                if (sky.Any)
+                {
+                    back = k * sky.Sink * sky.Sink * sky.Sink * sky.Sink;
+                    film = sky.Film * area;
+                    outT = sky.Driving;
+                    note += ", in " + sky.Temp.ToString("0") + " K air";
+                }
                 double top = Math.Max(plate + MinLift, Plugin.RadiatorTemp.Value);
                 double lo = plate + MinLift, hi = top, th;
-                if (Spare(k, lo, sunLoad, want, share, plate) >= 0.0) th = lo;
-                else if (Spare(k, hi, sunLoad, want, share, plate) < 0.0) th = hi;
+                if (Spare(k, lo, sunLoad, want, share, plate, back, film, outT) >= 0.0) th = lo;
+                else if (Spare(k, hi, sunLoad, want, share, plate, back, film, outT) < 0.0) th = hi;
                 else
                 {
                     for (int i = 0; i < 40; i++)
                     {
                         double mid = 0.5 * (lo + hi);
-                        if (Spare(k, mid, sunLoad, want, share, plate) >= 0.0) hi = mid; else lo = mid;
+                        if (Spare(k, mid, sunLoad, want, share, plate, back, film, outT) >= 0.0) hi = mid; else lo = mid;
                     }
                     th = hi;
                 }
                 cop = Cop(share, plate, th);
-                double net = Math.Max(0.0, k * th * th * th * th - sunLoad);
+                double net = Math.Max(0.0, Sheds(k, th, back, film, outT) - sunLoad);
                 cooling = Math.Min(want, net / (1.0 + 1.0 / cop));
                 r.Shed = cooling * (1.0 + 1.0 / cop);
                 r.SunLoad = sunLoad;
                 r.HotTemp = th;
-                r.Note = net <= 0.0 ? "radiator swamped by the sun" : (cooling < want - 1.0 ? note + ", at its limit" : note);
+                r.Note = net <= 0.0 ? (sky.Any && outT >= th ? "air outside too hot for the radiator" : "radiator swamped by the sun") : (cooling < want - 1.0 ? note + ", at its limit" : note);
             }
 
             if (cooling > 0.0) coldGas.fDGasTemp -= cooling * dt / airCapacity;

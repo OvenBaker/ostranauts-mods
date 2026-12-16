@@ -23,6 +23,14 @@ Coolers are heat pumps with a radiator: one unit holds both the cold plate and t
 ### 2. Hull in an atmosphere
 A ship in an atmosphere should trade heat with the air outside instead of radiating to deep space, and its radiators should shed into that air. Checked: the game gives the outside a temperature and pressure from per-body altitude tables. It matters at the Venus cloud cities (about 140 kPa of CO2 at 335 K), which are a fleshed-out part of the game; barely on the Mars surface (0.6 kPa); and nowhere a cold-gas ship can reach. Open: how much the cloud deck dims the sun.
 
+**Built in 0.19.2 (2026-12-16, not tested in play).** Gareth asked for three things: radiator efficiency in atmosphere, thermal transfer, and braking heating. One mechanism covers all three: the outside air (pressure, temperature, density from the game's altitude tables, read once a second per ship) presents a temperature and a film coefficient to every outer surface.
+- Hull: passes `HullAirU` (2 W/m2/K at one atmosphere, scaled by outside pressure) in series with the film, over the same outer area that radiates. Radiation goes to the sky's temperature, which slides from deep space to the air's own as pressure rises to one atmosphere.
+- Radiators: shed into the air as well as by glowing (film times radiator area), and glow at the sky, not at space. Air hotter than the radiator's ceiling means no cooling.
+- Braking: air brought to rest on a surface is hotter by 0.85 v2 / 2cp (about 1 K at 50 m/s, 425 K at 1 km/s, capped at 3,000 K), and the film grows with density times speed. Speed counts only while the game is applying drag, so docked and landed ships see still air. `BrakingHeat` scales the rise.
+- Stations and ground stations are left out, as for equipment heat.
+- Worked figures for the J-SLA docked at Long Beach (270 K, 92 kPa): about 1.4 kW per kelvin through the hull, so 36 kW lost at 295 K inside; time constant about six hours. A radiator at 400 K sheds 12.7 kW there against 7.8 kW in vacuum.
+- Not done: sunlight dimmed by cloud, crew and loose tanks outside, exterior equipment damaged by hot flow, the heat view showing outside air.
+
 ### 3. Fusion reactor and RTG heat
 Reactor parts and the RTG are still stock fixed-temperature surfaces, unrelated to the power involved. Tie reactor-room heat to what the reactor is doing, and let the cryo system reject it. An RTG makes heat as a side effect of power whether or not the power is drawn, so it would be a fixed leak into its room. Needs its own pass; the reactor has its own abstract core temperature already.
 
