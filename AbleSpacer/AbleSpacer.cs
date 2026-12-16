@@ -27,7 +27,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.10.5";
+        public const string Version = "0.10.6";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, UniformSheet, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
@@ -92,8 +92,8 @@ namespace AbleSpacer
                 new AcceptableValueRange<float>(0.002f, 0.5f)));
             InterruptsSkip = Config.Bind("Watch", "InterruptsTimeSkip", true, "A fast-forward is worked through an hour at a time. In an hour when someone on your ship would be standing watch (on a work hour by the roster, awake, with a nav console to sit at), trouble the watch would notice stops the skip at the end of that hour and they call it out as in play. With Ad Aspera Per Ostra installed, that includes a device breaking down or shutting down in the heat and a compartment getting dangerously hot or cold. In an hour nobody is on watch, nothing stops it. Off: skips always run their full length.");
             TeachesPiloting = Config.Bind("Watch", "TeachesPiloting", true, "Standing watch teaches spaceship piloting to anyone who lacks it, your own character included. Time actually spent on watch counts, in play and in a long rest. With a qualified pilot of your company aboard, on duty and awake at the same time, the trainee is under instruction and every hour on watch counts in full. Otherwise they practise on the nav console's simulator and an hour counts for less (see SimulatorRate). When the counted hours reach PilotingHours they gain the skill, as if they had studied it. Off: the watch teaches nothing, and progress so far is kept.");
-            PilotingHours = Config.Bind("Watch", "PilotingHours", 200f, new ConfigDescription(
-                "Hours on watch under instruction that make a pilot. Without an instructor it takes this many hours divided by SimulatorRate: at the defaults, 200 hours instructed or 800 on the simulator alone, or any mix of the two.",
+            PilotingHours = Config.Bind("Watch", "PilotingHours", 120f, new ConfigDescription(
+                "Hours on watch under instruction that make a pilot. Without an instructor it takes this many hours divided by SimulatorRate: at the defaults, 120 hours instructed or 480 on the simulator alone, or any mix of the two.",
                 new AcceptableValueRange<float>(10f, 2000f)));
             SimulatorRate = Config.Bind("Watch", "SimulatorRate", 0.25f, new ConfigDescription(
                 "How much an hour on watch counts with no instructor on duty, as a fraction of an instructed hour. 0.25 means four hours on the simulator are worth one under instruction. 0 means nobody learns without an instructor.",
