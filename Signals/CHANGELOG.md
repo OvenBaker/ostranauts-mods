@@ -2,6 +2,14 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
+## 0.8.0
+
+Test build. Not released.
+
+- **Emergency lights.** Lights you can set to a colour have a Control Panel with an EMGY input. Wire it to a Signal Box on the same ship and the light shows red while the box's signal is on, then goes back to its own colour. A red lamp on the panel shows the box's signal.
+- The box does not power the light for this, and a light that is off stays off.
+- Other colours are still set from the light's menu. A config setting (`Lights > EmergencyPanel`) turns the feature off.
+
 ## 0.7.6
 
 - **Fixed an error on load** (`NullReferenceException` in `Electrical.AddSignal`): a Signal Box could send to a device that had not finished starting up, and the signal was lost. It is now held and delivered a moment later.

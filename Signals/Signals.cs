@@ -27,10 +27,11 @@ namespace Signals
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.signals";
-        public const string Version = "0.7.6";
+        public const string Version = "0.8.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<float> OutsideKpa, BoxScale;
+        internal static ConfigEntry<bool> EmgyPanel;
 
         private void Awake()
         {
@@ -39,6 +40,8 @@ namespace Signals
                 new ConfigDescription("A door's \"pressure outside\" signal is on at or above this many kPa on its far side, and its \"vacuum outside\" signal is on below it.", new AcceptableValueRange<float>(0.1f, 100f)));
             BoxScale = Config.Bind("Panels", "SignalBoxScale", 0.6f,
                 new ConfigDescription("Size of the Signal Box panel, as a share of the size the game draws it (which fills the screen). 1 = as the game has it.", new AcceptableValueRange<float>(0.3f, 1f)));
+            EmgyPanel = Config.Bind("Lights", "EmergencyPanel", true,
+                "Colour-setting lights get a control panel with an EMGY input: pick a Signal Box, and while its signal is on the light shows red. Takes effect on the next start of the game.");
             // Each hook is applied on its own, so that one the game no longer has (after an update)
             // costs only that part of the mod and says which.
             Harmony harmony = new Harmony(Guid);
@@ -64,6 +67,8 @@ namespace Signals
             _nextFeed = Time.unscaledTime + 0.5f;
             try { Feed.Tick(); }
             catch (Exception e) { Once("Feeding the signal boxes failed", e); }
+            try { Emgy.Tick(); }
+            catch (Exception e) { Once("Running the emergency lights failed", e); }
         }
 
         private static readonly HashSet<string> Reported = new HashSet<string>();
@@ -2080,7 +2085,7 @@ namespace Signals
     [HarmonyPatch(typeof(CrewSim), "HideInputSelector")]
     internal static class WiringOver
     {
-        private static void Postfix() { InputsPlate.Wiring = null; }
+        private static void Postfix() { InputsPlate.Wiring = null; LightPanel.Wiring = null; }
     }
 
     /// <summary>
@@ -2279,6 +2284,489 @@ namespace Signals
                 try { on = Sig.Is(box.ship.GetCOByID(_lampFor[i].Source), _lampFor[i].Signal, box); } catch (Exception) { }
                 _lamps[i].sprite = on ? _on : _off;
             }
+        }
+    }
+
+    /// <summary>
+    /// Signals, part four: emergency lighting. The lights that can be set to a colour get a small
+    /// control panel with one input, EMGY, which takes a Signal Box on the same ship. While that
+    /// box's signal is on, a lit light is switched to its red setting by the game's own "set to
+    /// red" step; when the signal goes off, it is switched back to the colour it had. A dark light
+    /// is left dark. The box does not power or gate the light for this: the pick is separate from
+    /// the light's wiring. The pick and the colour to go back to live in the light's Electrical
+    /// settings ("sigEmgy", "sigNormal"), which the game carries over when a light changes colour
+    /// or is switched off and on (each of those swaps the light for a new one with the same ID).
+    /// </summary>
+    public static class Emgy
+    {
+        public const string MapKey = "Electrical", BoxKey = "sigEmgy", NormalKey = "sigNormal";
+        public const string PanelKey = "SigLight", PanelMap = "SigLightUI";
+        public const string Action = "ACTSigLightPanel", ActionAllow = "ACTSigLightPanelAllow";
+        private const string CeilingCond = "IsCustomizableCeilingLight1x0", WallCond = "IsCustomizableWallLight1x0";
+        private const string CeilingRedAllow = "ACTSwitchCeilingLightColorRedAllow", WallRedAllow = "ACTSwitchLightColorRedAllow";
+
+        /// <summary>IDs of lights with a pick, or a colour still to put back. Never the lights themselves.</summary>
+        private static readonly HashSet<string> Lights = new HashSet<string>();
+        private static readonly List<string> Scratch = new List<string>();
+        /// <summary>A light definition, and the game's step that sets a light to it.</summary>
+        private static readonly Dictionary<string, string> AllowFor = new Dictionary<string, string>();
+        private static string _redCeiling, _redWall;
+        private static double _last = -1.0;
+        private static CondTrigger _boxes;
+
+        /// <summary>An installed Signal Box.</summary>
+        public static CondTrigger Boxes
+        {
+            get
+            {
+                if (_boxes == null)
+                {
+                    _boxes = new CondTrigger("TSigEmgyBox", new[] { "IsElectricalBox", "IsInstalled" }, new string[0], new string[0], new string[0]);
+                    _boxes.bAND = true;
+                }
+                return _boxes;
+            }
+        }
+
+        /// <summary>
+        /// Once the game's data is in, before any save is read: the panel and its menu entry are
+        /// added to the colour-setting light definitions (lit and dark, not loose), and the game's
+        /// own colour steps are noted. Safe to run more than once.
+        /// </summary>
+        internal static void Setup()
+        {
+            if (Plugin.EmgyPanel == null || !Plugin.EmgyPanel.Value) return;
+            if (DataHandler.dictInteractions == null || DataHandler.dictCOs == null || DataHandler.dictGUIPropMaps == null) return;
+
+            AllowFor.Clear();
+            foreach (KeyValuePair<string, JsonInteraction> kv in DataHandler.dictInteractions)
+            {
+                string n = kv.Key;
+                JsonInteraction ia = kv.Value;
+                if (n == null || ia == null || string.IsNullOrEmpty(ia.objLootModeSwitch)) continue;
+                if (!n.EndsWith("Allow", StringComparison.Ordinal)) continue;
+                if (!n.StartsWith("ACTSwitchCeilingLightColor", StringComparison.Ordinal) && !n.StartsWith("ACTSwitchLightColor", StringComparison.Ordinal)) continue;
+                // The step names a loot of the light to become; for these it carries the definition's own name.
+                if (!DataHandler.dictCOs.ContainsKey(ia.objLootModeSwitch)) continue;
+                AllowFor[ia.objLootModeSwitch] = n;
+            }
+            _redCeiling = _redWall = null;
+            foreach (KeyValuePair<string, string> kv in AllowFor)
+            {
+                if (kv.Value == CeilingRedAllow) _redCeiling = kv.Key;
+                else if (kv.Value == WallRedAllow) _redWall = kv.Key;
+            }
+            if (_redCeiling == null && _redWall == null)
+            {
+                Plugin.Log.LogWarning("Emergency lights unavailable: the game's \"set to red\" steps for lights were not found.");
+                return;
+            }
+
+            JsonInteraction open, allow;
+            Dictionary<string, string> sensor;
+            if (!DataHandler.dictInteractions.TryGetValue("GUISensor", out open) || open == null
+                || !DataHandler.dictInteractions.TryGetValue("GUISensorAllow", out allow) || allow == null
+                || !DataHandler.dictGUIPropMaps.TryGetValue("SensorUI", out sensor) || sensor == null)
+            {
+                Plugin.Log.LogWarning("Emergency light panel unavailable: the game's control panel step was not found.");
+                return;
+            }
+
+            // The game's "Control Panel" step for a sensor, pointed at the light's own panel.
+            JsonInteraction mine = open.Clone();
+            mine.strName = Action;
+            mine.strTooltip = "Opens the light's control panel. Its EMGY input takes a Signal Box: while the box's signal is on, the light shows red.";
+            mine.aInverse = new[] { ActionAllow };
+            mine.CTTestThem = "TIsInstalled";
+            mine.strDuty = null;
+            Add(mine);
+            JsonInteraction mineAllow = allow.Clone();
+            mineAllow.strName = ActionAllow;
+            mineAllow.strRaiseUI = PanelKey;
+            Add(mineAllow);
+
+            // The panel: the game's small on/off panel (the one sensors use), titled for a light.
+            Dictionary<string, string> map = new Dictionary<string, string>(sensor);
+            map["strTitle"] = "Light";
+            map["strFriendlyName"] = "Light";
+            DataHandler.dictGUIPropMaps[PanelMap] = map;
+
+            int count = 0;
+            foreach (JsonCondOwner def in DataHandler.dictCOs.Values)
+            {
+                if (!IsPanelDef(def)) continue;
+                List<string> ias = def.aInteractions != null ? new List<string>(def.aInteractions) : new List<string>();
+                if (!ias.Contains(Action)) { ias.Add(Action); def.aInteractions = ias.ToArray(); }
+                // Pairs of key and map name. Put ours first so an odd entry at the end stays where it was.
+                string[] maps = def.mapGUIPropMaps ?? new string[0];
+                bool has = false;
+                for (int i = 0; i + 1 < maps.Length; i += 2) if (maps[i] == PanelKey) has = true;
+                if (!has)
+                {
+                    string[] grown = new string[maps.Length + 2];
+                    grown[0] = PanelKey;
+                    grown[1] = PanelMap;
+                    Array.Copy(maps, 0, grown, 2, maps.Length);
+                    def.mapGUIPropMaps = grown;
+                }
+                count++;
+            }
+            Plugin.Log.LogInfo("Emergency light panel added to " + count + " light definitions.");
+        }
+
+        private static bool IsPanelDef(JsonCondOwner def)
+        {
+            if (def == null || def.strName == null || def.aStartingConds == null) return false;
+            string n = def.strName;
+            if (!n.EndsWith("Custom", StringComparison.Ordinal) || n.IndexOf("Loose", StringComparison.Ordinal) >= 0) return false;
+            bool light = false, installed = false;
+            foreach (string c in def.aStartingConds)
+            {
+                if (c == null) continue;
+                if (c.StartsWith(CeilingCond + "=", StringComparison.Ordinal) || c.StartsWith(WallCond + "=", StringComparison.Ordinal)) light = true;
+                if (c.StartsWith("IsInstalled=", StringComparison.Ordinal)) installed = true;
+            }
+            return light && installed;
+        }
+
+        // As Quartermaster does: an action added after the game prepared its texts goes through the same step.
+        private static readonly MethodInfo Prepare =
+            AccessTools.Method(typeof(DataHandler), "PrepareInflectedString", new[] { typeof(object), typeof(string) });
+
+        private static void Add(JsonInteraction mine)
+        {
+            DataHandler.dictInteractions[mine.strName] = mine;
+            try
+            {
+                if (Prepare == null) return;
+                if (!string.IsNullOrEmpty(mine.strDesc)) Prepare.Invoke(null, new object[] { mine, mine.strDesc });
+                if (!string.IsNullOrEmpty(mine.strTooltip)) Prepare.Invoke(null, new object[] { mine, mine.strTooltip });
+            }
+            catch (Exception e)
+            {
+                Plugin.Once("Preparing the light panel action's text failed", e);
+            }
+        }
+
+        public static Dictionary<string, string> Map(CondOwner light)
+        {
+            Dictionary<string, string> map;
+            if (light == null || light.mapGUIPropMaps == null || !light.mapGUIPropMaps.TryGetValue(MapKey, out map)) return null;
+            return map;
+        }
+
+        public static void Register(CondOwner light)
+        {
+            if (light != null && !string.IsNullOrEmpty(light.strID)) Lights.Add(light.strID);
+        }
+
+        /// <summary>The box picked for this light, if it is on the light's ship.</summary>
+        public static CondOwner Picked(CondOwner light)
+        {
+            Dictionary<string, string> map = Map(light);
+            string id;
+            if (map == null || light.ship == null || !map.TryGetValue(BoxKey, out id) || string.IsNullOrEmpty(id)) return null;
+            return light.ship.GetCOByID(id);
+        }
+
+        /// <summary>
+        /// A box's signal is on when it would be powering its outputs: it has power, its gate is
+        /// passing (no IsSignalOff) and its main switch is on (no IsOverrideOff). Those are the
+        /// conditions the box's own wiring keeps in step with its gate and its switch.
+        /// </summary>
+        public static bool BoxOn(CondOwner box)
+        {
+            return box != null && !box.bDestroyed && box.HasCond("IsElectricalBox") && box.HasCond("IsInstalled")
+                && box.HasCond("IsPowered") && !box.HasCond("IsSignalOff") && !box.HasCond("IsOverrideOff");
+        }
+
+        /// <summary>Takes a box as the light's EMGY input. False if it is not an installed box on the light's ship.</summary>
+        public static bool Pick(CondOwner light, CondOwner box)
+        {
+            Dictionary<string, string> map = Map(light);
+            if (map == null || box == null || light.ship == null || box.ship != light.ship || !Boxes.Triggered(box, null, false)) return false;
+            map[BoxKey] = box.strID;
+            Register(light);
+            _last = -1.0;
+            return true;
+        }
+
+        /// <summary>Clears the pick. A light still red from an emergency goes back to its colour on the next tick.</summary>
+        public static void Clear(CondOwner light)
+        {
+            Dictionary<string, string> map = Map(light);
+            if (map == null) return;
+            map.Remove(BoxKey);
+            Register(light);
+            _last = -1.0;
+        }
+
+        /// <summary>About once a second of game time, every light with a pick or a colour to restore.</summary>
+        public static void Tick()
+        {
+            if (Lights.Count == 0 || Plugin.EmgyPanel == null || !Plugin.EmgyPanel.Value) return;
+            double now = StarSystem.fEpoch;
+            if (_last >= 0.0 && now >= _last && now - _last < 1.0) return;
+            _last = now;
+            Scratch.Clear();
+            Scratch.AddRange(Lights);
+            for (int i = 0; i < Scratch.Count; i++)
+            {
+                bool keep = true;
+                try { keep = Step(Scratch[i]); }
+                catch (Exception e) { Plugin.Once("Switching an emergency light failed", e); }
+                if (!keep) Lights.Remove(Scratch[i]);
+            }
+        }
+
+        /// <summary>One light. False when there is nothing more to do for it (the light is gone, or has neither pick nor colour to restore).</summary>
+        private static bool Step(string id)
+        {
+            CondOwner light;
+            if (DataHandler.mapCOs == null || !DataHandler.mapCOs.TryGetValue(id, out light) || light == null || light.bDestroyed) return false;
+            Dictionary<string, string> map = Map(light);
+            if (map == null) return false;
+            string boxId, normal;
+            map.TryGetValue(BoxKey, out boxId);
+            map.TryGetValue(NormalKey, out normal);
+            if (string.IsNullOrEmpty(boxId) && string.IsNullOrEmpty(normal)) return false;
+
+            // Wait for a ship that is loaded and a light whose wiring has started.
+            Ship ship = light.ship;
+            if (ship == null || ship.LoadState < Ship.Loaded.Edit) return true;
+            Electrical elec = light.Electrical;
+            if (elec != null && elec.isInitialising) return true;
+            string red = light.HasCond(CeilingCond) ? _redCeiling : light.HasCond(WallCond) ? _redWall : null;
+            if (red == null || string.IsNullOrEmpty(light.strCODef)) return true;
+            // A dark light stays dark; it turns red, or back, once it is lit again.
+            if (!light.HasCond("IsInstalled") || light.HasCond("IsOff") || !light.HasCond("IsPowered")) return true;
+            // Busy (its panel is open, or a colour change is already under way): next time.
+            if (light.GetInteractionCurrent() != null) return true;
+
+            string def = light.strCODef;
+            CondOwner box = string.IsNullOrEmpty(boxId) ? null : ship.GetCOByID(boxId);
+            if (BoxOn(box))
+            {
+                if (def == red) return true;
+                if (!AllowFor.ContainsKey(def)) return true;        // a colour that could not be put back: leave it
+                map[NormalKey] = def;
+                Switch(light, AllowFor[red]);
+            }
+            else if (!string.IsNullOrEmpty(normal))
+            {
+                string allow;
+                // Changed by hand since (or never went red): just forget the colour.
+                if (def != red || normal == red || !AllowFor.TryGetValue(normal, out allow)) map.Remove(NormalKey);
+                else Switch(light, allow);
+            }
+            return true;
+        }
+
+        /// <summary>Runs the game's own colour step on the light, as its power switch runs its on and off steps.</summary>
+        private static void Switch(CondOwner light, string allow)
+        {
+            Interaction ia = DataHandler.GetInteraction(allow);
+            if (ia != null) light.QueueInteraction(light, ia, true);
+        }
+    }
+
+    /// <summary>The panel and its menu entry are added once the game has its data, before a save is read.</summary>
+    [HarmonyPatch(typeof(DataHandler), "PrepareInteractionInflections")]
+    internal static class EmgySetup
+    {
+        private static void Postfix()
+        {
+            try { Emgy.Setup(); }
+            catch (Exception e) { Plugin.Once("Setting up the emergency light panel failed", e); }
+        }
+    }
+
+    /// <summary>A light loaded from a save with a pick (or a colour to restore) is picked up as soon as its wiring is read.</summary>
+    [HarmonyPatch(typeof(Electrical), "InitGPMValues")]
+    internal static class LightLoaded
+    {
+        private static void Postfix(Electrical __instance)
+        {
+            try
+            {
+                if (__instance == null || __instance.coSelf == null) return;
+                Dictionary<string, string> map = Emgy.Map(__instance.coSelf);
+                if (map != null && (map.ContainsKey(Emgy.BoxKey) || map.ContainsKey(Emgy.NormalKey))) Emgy.Register(__instance.coSelf);
+            }
+            catch (Exception e)
+            {
+                Plugin.Once("Picking up an emergency light failed", e);
+            }
+        }
+    }
+
+    [HarmonyPatch(typeof(GUIOnOff), "Init")]
+    internal static class LightPanelOpened
+    {
+        private static void Postfix(GUIOnOff __instance)
+        {
+            try
+            {
+                if (__instance == null || __instance.strCOKey != Emgy.PanelKey) return;
+                LightPanel panel = __instance.GetComponentInChildren<LightPanel>(true);
+                if (panel == null) panel = LightPanel.Build(__instance);
+                if (panel != null) panel.Show(__instance);
+            }
+            catch (Exception e)
+            {
+                Plugin.Once("Could not build the light's panel", e);
+            }
+        }
+    }
+
+    /// <summary>A box picked while wiring the EMGY input goes to the light.</summary>
+    [HarmonyPatch(typeof(GUIData), "SetInput")]
+    internal static class LightWired
+    {
+        private static bool Prefix(GUIData __instance, CondOwner co)
+        {
+            if (LightPanel.Wiring == null || LightPanel.Wiring != __instance) return true;
+            LightPanel.Wiring = null;
+            try
+            {
+                if (Emgy.Pick(__instance.COSelf, co)) TuningPlate.Click();
+                LightPanel panel = __instance.GetComponentInChildren<LightPanel>(true);
+                if (panel != null) panel.Show(__instance);
+            }
+            catch (Exception e)
+            {
+                Plugin.Once("Wiring a light's EMGY input failed", e);
+            }
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// The light's panel: the game's small on/off panel with its knob taken off, and in its place
+    /// the EMGY legend with a red lamp (lit while the picked box's signal is on), the picked box's
+    /// name, a WIRE button to pick a box and an X to clear it.
+    /// </summary>
+    public class LightPanel : MonoBehaviour
+    {
+        /// <summary>The light panel that asked for the wiring picker, until the pick is made or abandoned.</summary>
+        internal static GUIData Wiring;
+
+        private static readonly string[] StockKnob = { "lblKnob", "bmpKnobBase", "lblOff", "knob", "lblOn" };
+        private static readonly Color Red = new Color(0.96f, 0.22f, 0.12f);
+
+        private GUIData _gui;
+        private TMP_Text _labelSrc, _name;
+        private Color _grey;
+        private Image _lamp;
+        private Sprite _on, _off;
+        private float _next;
+
+        public static LightPanel Build(GUIOnOff gui)
+        {
+            RectTransform root = gui.transform as RectTransform;
+            Transform lblT = gui.transform.Find("lblKnob");
+            TMP_Text lblSrc = lblT != null ? lblT.GetComponent<TMP_Text>() : null;
+            if (root == null || lblSrc == null)
+            {
+                Plugin.Log.LogWarning("Light panel art not found; the game's layout may have changed.");
+                return null;
+            }
+            RectTransform rt = TuningPlate.Fill(TuningPlate.NewRect("pnlEmgy", root), 0f, 0f, 1f, 1f);
+            LightPanel panel = rt.gameObject.AddComponent<LightPanel>();
+            panel._labelSrc = lblSrc;
+            panel._grey = lblSrc.color;
+            panel._on = TuningPlate.LedSprite(Red, true);
+            panel._off = TuningPlate.LedSprite(Red, false);
+
+            panel.Label(rt, "lblEmgy", "EMGY", 0.12f, 0.60f, 0.62f, 0.70f, TextAlignmentOptions.Left, 18f, panel._grey);
+            RectTransform lamp = TuningPlate.Fill(TuningPlate.NewRect("lamp", rt), 0.64f, 0.585f, 0.88f, 0.715f);
+            panel._lamp = TuningPlate.AddImage(lamp, panel._off, Color.white);
+            panel._lamp.preserveAspect = true;
+            panel._name = panel.Label(rt, "lblName", "", 0.12f, 0.50f, 0.88f, 0.57f, TextAlignmentOptions.Left, 11f, panel._grey);
+
+            RectTransform wire = TuningPlate.Fill(TuningPlate.NewRect("btnWire", rt), 0.12f, 0.33f, 0.62f, 0.44f);
+            Image wi = TuningPlate.AddImage(wire, TuningPlate.WellSprite(), Color.white);
+            wi.type = Image.Type.Sliced;
+            wi.raycastTarget = true;
+            wire.gameObject.AddComponent<ClickTarget>().OnClick = delegate { panel.Wire(); };
+            panel.Label(wire, "lbl", "WIRE", 0.05f, 0.1f, 0.95f, 0.9f, TextAlignmentOptions.Center, 12f, Color.white);
+
+            RectTransform eject = TuningPlate.Fill(TuningPlate.NewRect("btnClear", rt), 0.68f, 0.33f, 0.88f, 0.44f);
+            Image ei = TuningPlate.AddImage(eject, TuningPlate.WellSprite(), Color.white);
+            ei.type = Image.Type.Sliced;
+            ei.raycastTarget = true;
+            eject.gameObject.AddComponent<ClickTarget>().OnClick = delegate { panel.ClearPick(); };
+            panel.Label(eject, "lbl", "X", 0.1f, 0.1f, 0.9f, 0.9f, TextAlignmentOptions.Center, 12f, Color.white);
+
+            // The light's on/off is its own business (power and the Signal Box's outputs); the panel carries only EMGY.
+            foreach (string n in StockKnob)
+            {
+                Transform t = gui.transform.Find(n);
+                if (t != null) t.gameObject.SetActive(false);
+            }
+            return panel;
+        }
+
+        private TMP_Text Label(RectTransform parent, string name, string text, float x0, float y0, float x1, float y1, TextAlignmentOptions align, float size, Color colour)
+        {
+            GameObject go = Instantiate(_labelSrc.gameObject, parent, false);
+            go.name = name;
+            go.SetActive(true);
+            TuningPlate.Fill((RectTransform)go.transform, x0, y0, x1, y1);
+            TMP_Text t = go.GetComponent<TMP_Text>();
+            t.text = text;
+            t.color = colour;
+            t.alignment = align;
+            t.enableAutoSizing = true;
+            t.fontSizeMin = 5f;
+            t.fontSizeMax = size;
+            t.textWrappingMode = TextWrappingModes.NoWrap;
+            t.raycastTarget = false;
+            return t;
+        }
+
+        private void Wire()
+        {
+            if (_gui == null || _gui.COSelf == null || CrewSim.objInstance == null) return;
+            Wiring = _gui;
+            CrewSim.bJustClickedInput = true;
+            CrewSim.objInstance.ShowInputSelector(Emgy.Boxes, _gui);
+        }
+
+        private void ClearPick()
+        {
+            if (_gui == null) return;
+            Emgy.Clear(_gui.COSelf);
+            TuningPlate.Click();
+            Show(_gui);
+        }
+
+        public void Show(GUIData gui)
+        {
+            _gui = gui;
+            _next = 0f;
+            Refresh();
+        }
+
+        private void Refresh()
+        {
+            CondOwner light = _gui != null ? _gui.COSelf : null;
+            CondOwner box = Emgy.Picked(light);
+            string name = null;
+            if (box != null)
+            {
+                name = box.strNameShort;
+                if (string.IsNullOrEmpty(name)) name = box.strNameFriendly ?? box.strName;
+            }
+            _name.text = name != null ? name.ToUpperInvariant() : "";
+            _lamp.sprite = Emgy.BoxOn(box) ? _on : _off;
+        }
+
+        private void Update()
+        {
+            if (_gui == null || Time.unscaledTime < _next) return;
+            _next = Time.unscaledTime + 0.25f;
+            try { Refresh(); } catch (Exception) { }
         }
     }
 }
