@@ -6,7 +6,8 @@ Design notes: `docs/FUSION-PLANT-R19.md` (the model in force), `docs/FUSION-DRIV
 
 ## The split (2026-12-16)
 
-- Torchship holds the drive, fuel weight, the rate lever and isolation switches, the engineering screen, liner wear, the no-wake setting, the trace, and the fuel economy: He3 and heavy water prices (and the bulk water price that sits with them), wreck helium, kiosk buy-back and the heavy water "match" figure on the refuel screen. Ad Aspera 0.19.1 has none of it.
+- Torchship holds the drive, fuel weight, the rate lever and isolation switches, the engineering screen, liner wear, the no-wake setting, the trace, and the fuel economy: He3 and heavy water prices, wreck helium, kiosk buy-back and the heavy water "match" figure on the refuel screen. Ad Aspera 0.19.1 has none of it.
+- The bulk water price override was dropped on 2026-12-16 (Gareth: water belongs to another person's mod). Water is priced by the game, or by whatever water mod is installed.
 - Neither mod needs the other. None of the drive work was ever published inside Ad Aspera, so nothing is carried over from it: no settings import, no old save keys, no check for an older Ad Aspera.
 - Settings: `BepInEx/config/com.badmojo.ostranauts.torchship.cfg`, sections Torch and Economy. `Torch/Enabled` is the master switch.
 - Per-save choice: `Torchship=true` or `=false` in the save's applied-patch list. Console: `torchship`, `torchship true`, `torchship false`.

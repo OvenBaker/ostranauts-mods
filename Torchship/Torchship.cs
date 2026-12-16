@@ -21,13 +21,13 @@ namespace Torchship
     {
         public const string Guid = "com.badmojo.ostranauts.torchship";
         public const string Title = "Torchship";
-        public const string Version = "0.1.2";
+        public const string Version = "0.1.3";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> TraceTorch, NewTorch, TorchPanelOn, TorchLiner, TorchRates, TorchNoWake;
         internal static ConfigEntry<float> TorchIdle, TorchThrust, TorchTopG, TubeGlow;
         internal static ConfigEntry<bool> FuelPrices, WreckHelium;
-        internal static ConfigEntry<float> PriceHe3, PriceHeavyWater, PriceWater, SealedOdds, VentedMost, SealedLeast, FuelBuyback;
+        internal static ConfigEntry<float> PriceHe3, PriceHeavyWater, SealedOdds, VentedMost, SealedLeast, FuelBuyback;
 
         private bool live;
 
@@ -70,13 +70,11 @@ namespace Torchship
                 "Record what the game's own fusion drive does (controls, fuel, thrust and courses, with what changed each) to BepInEx/Torchship-trace.log. It changes nothing in the game. For working on the drive; turn off when not needed. Takes effect at the next start.");
 
             FuelPrices = Flag("Economy", "FuelPrices", true,
-                "Use the prices below for helium-3, heavy water and water. Off = the game's own prices (7.73, 2.43 and 5.60 per kg).");
+                "Use the prices below for helium-3 and heavy water. Off = the game's own prices (7.73 and 2.43 per kg).");
             PriceHe3 = Num("Economy", "PriceHe3", 10.0f, 0.1f, 100f,
                 "Price of helium-3 fuel per kg, at the refuel kiosk and in what a tank's contents are worth.");
             PriceHeavyWater = Num("Economy", "PriceHeavyWater", 0.55f, 0.01f, 100f,
                 "Price of heavy water per kg. The game prices it as hydrogen, so this also sets the hydrogen price.");
-            PriceWater = Num("Economy", "PriceWater", 1.33f, 0.01f, 100f,
-                "Price of water per kg. Mods that sell water by the game's water price follow this.");
             FuelBuyback = Num("Economy", "FuelBuyback", 0.8f, 0f, 1f,
                 "A station's refuel kiosk buys helium-3 and heavy water back out of your tanks at this share of its selling price. Drag the row's slider below what you have aboard to sell. 0 = stations do not buy fuel back.");
             WreckHelium = Flag("Economy", "WreckHelium", false,

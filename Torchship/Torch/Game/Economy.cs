@@ -7,7 +7,7 @@ using UnityEngine.UI;
 
 namespace Torchship
 {
-    /// <summary>Fuel and water prices. Everything that prices these by the kilogram asks here.</summary>
+    /// <summary>Fusion fuel prices. Everything that prices these by the kilogram asks here.</summary>
     [HarmonyPatch(typeof(GasContainer), "GetGasPrice")]
     internal static class FuelPricePatch
     {
@@ -18,7 +18,6 @@ namespace Torchship
                 if (gas == null || !Plugin.FuelPrices.Value) return;
                 if (gas == "He3") __result = Plugin.PriceHe3.Value;
                 else if (gas == "H2") __result = Plugin.PriceHeavyWater.Value;
-                else if (gas == "H2O") __result = Plugin.PriceWater.Value;
             }
             catch (Exception) { }
         }
