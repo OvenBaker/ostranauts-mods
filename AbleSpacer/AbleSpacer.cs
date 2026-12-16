@@ -27,14 +27,14 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.10.2";
+        public const string Version = "0.10.3";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, UniformSheet, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
         internal static ConfigEntry<float> ShowerReserve;
         internal static ConfigEntry<float> SlackChance, WatchHours, LeakRate, ExerciseHours, UpkeepRate, LabourHours, StudyHours;
         internal static ConfigEntry<int> RestBlock;
-        internal static ConfigEntry<bool> GLoad;
+        internal static ConfigEntry<bool> GLoad, CaptainPaysMedical;
         internal static ConfigEntry<float> GLoadStrength, GLoadFood;
         private static readonly HashSet<string> Reported = new HashSet<string>();
         private float next;
@@ -88,6 +88,7 @@ namespace AbleSpacer
             LeakRate = Config.Bind("Watch", "LeakRate", 0.02f, new ConfigDescription(
                 "Fraction of the ship's air lost per game minute that the watch calls out as a leak. 0.02 = 2% a minute. Cycling an airlock loses far less.",
                 new AcceptableValueRange<float>(0.002f, 0.5f)));
+            CaptainPaysMedical = Config.Bind("Crew", "CaptainPaysMedical", true, "When one of your crew uses a medical kiosk's paid treatments (first aid, removing a scar or chronic ailment), the bill is yours: the price comes out of your own character's money, and they see the treatments you can afford. The stock game makes them pay from their own pocket, which they can never fill. Off: as stock.");
             new Harmony(Guid).PatchAll();
             Log.LogInfo("Able Spacer " + Version + " loaded.");
         }
@@ -3543,6 +3544,91 @@ namespace AbleSpacer
             if (group == null) return;
             group.childControlWidth = true;
             group.childForceExpandWidth = true;
+        }
+    }
+
+    /// <summary>
+    /// The captain pays for the crew's treatment at a medical kiosk. In the stock game the kiosk's paid services
+    /// are checked against, and taken from, the money of whoever stands at it, and a hired hand has none of the
+    /// captain's money and no way to be given any; so a crew member could never be treated. Here, for a member
+    /// of the player's own company who is not the player, the same price is checked against and taken from the
+    /// player character's money instead. Recognised by name: the kiosk's paid options are the interactions
+    /// ENCOKLGMedService... and ENCMedService..., and their price records share those names. Nothing else a crew
+    /// member buys is touched, and the player's own use of the kiosk is as stock.
+    /// </summary>
+    internal static class CaptainPays
+    {
+        /// <summary>The kiosk option being carried out just now, for the log line.</summary>
+        internal static Interaction Doing;
+
+        internal static bool Medical(string name)
+        {
+            return !string.IsNullOrEmpty(name) && (name.StartsWith("ENCOKLGMedService", StringComparison.Ordinal) || name.StartsWith("ENCMedService", StringComparison.Ordinal));
+        }
+
+        /// <summary>The player character, when this person is someone else in the player's company; otherwise null.</summary>
+        internal static CondOwner Captain(CondOwner co)
+        {
+            if (!Plugin.CaptainPaysMedical.Value || co == null) return null;
+            CondOwner captain = CrewSim.coPlayer;
+            if (captain == null || co == captain || captain.Company == null || captain.Company.mapRoster == null) return null;
+            if (co.Company != captain.Company || !captain.Company.mapRoster.ContainsKey(co.strID)) return null;
+            return captain;
+        }
+    }
+
+    /// <summary>Can they afford it: for crew at the medical kiosk, the captain's money is what counts.</summary>
+    [HarmonyPatch(typeof(Interaction), "ValidateLedger")]
+    internal static class CaptainPaysCheck
+    {
+        private static void Prefix(Interaction __instance, ref CondOwner us)
+        {
+            try
+            {
+                if (__instance == null || !CaptainPays.Medical(__instance.strName) || !CaptainPays.Medical(__instance.strLedgerDef)) return;
+                CondOwner captain = CaptainPays.Captain(us);
+                if (captain != null) us = captain;
+            }
+            catch (Exception e) { Plugin.Once("Checking the captain's money for a crew treatment failed", e); }
+        }
+    }
+
+    /// <summary>Remembers which kiosk option is being carried out, so the payment can say what it was for.</summary>
+    [HarmonyPatch(typeof(Interaction), "ApplyEffects")]
+    internal static class CaptainPaysTreatment
+    {
+        private static void Prefix(Interaction __instance)
+        {
+            CaptainPays.Doing = __instance != null && CaptainPays.Medical(__instance.strName) ? __instance : null;
+        }
+
+        private static void Postfix() { CaptainPays.Doing = null; }
+    }
+
+    /// <summary>The charge itself: a crew member's medical kiosk bill is paid by the captain, exactly as if he had used it himself.</summary>
+    [HarmonyPatch(typeof(Ledger), "AddLI", new[] { typeof(string), typeof(CondOwner), typeof(CondOwner) })]
+    internal static class CaptainPaysCharge
+    {
+        private static void Prefix(string strLedgerDef, ref CondOwner coPayor, ref CondOwner coPayee)
+        {
+            try
+            {
+                if (!CaptainPays.Medical(strLedgerDef)) return;
+                CondOwner patient = coPayor;
+                CondOwner captain = CaptainPays.Captain(patient);
+                if (captain == null) return;
+                JsonLedgerDef def = DataHandler.GetLedgerDef(strLedgerDef);
+                if (def == null) return;
+                // A treatment is bought for oneself, so payer and payee are the same person. Paid to nobody else,
+                // the payee must move with the payer, or the patient would be handed the captain's money.
+                if (coPayee == patient && !def.bPayATC && string.IsNullOrEmpty(def.strPSpecOrCtPayee)) coPayee = captain;
+                coPayor = captain;
+                Interaction doing = CaptainPays.Doing;
+                string what = doing != null ? doing.strName : strLedgerDef;
+                Plugin.Log.LogInfo((captain.strNameFriendly ?? captain.strName) + " paid $" + Math.Abs(def.fAmount).ToString("N0")
+                    + " for " + (patient.strNameFriendly ?? patient.strName) + "'s treatment at the medical kiosk (" + what + ").");
+            }
+            catch (Exception e) { Plugin.Once("Charging the captain for a crew treatment failed", e); }
         }
     }
 }
