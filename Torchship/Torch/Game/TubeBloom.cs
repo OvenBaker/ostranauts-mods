@@ -1,6 +1,6 @@
 using System;
 
-namespace AdAspera.Torch
+namespace Torchship
 {
     /// <summary>
     /// The tube's glow, worked out in plain arithmetic. The picture's strokes are laid into a small grid of

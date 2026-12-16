@@ -1,6 +1,6 @@
 using System;
 
-namespace AdAspera.Torch
+namespace Torchship
 {
     /// <summary>The four rates the plant runs at. Nothing between them.</summary>
     public enum TorchRate { Standby = 0, Quarter = 1, Half = 2, Full = 3 }

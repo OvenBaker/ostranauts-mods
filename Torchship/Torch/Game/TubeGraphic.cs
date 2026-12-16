@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace AdAspera.Torch
+namespace Torchship
 {
     /// <summary>
     /// Shows the engineering screen's tube. The picture itself is TubeArt's; this lays it down twice.

@@ -10,13 +10,13 @@ using HarmonyLib;
 using Ostranauts.ShipGUIs.Utilities;
 using UnityEngine;
 
-namespace AdAspera.Torch
+namespace Torchship
 {
     /// <summary>
     /// Watches the game's own fusion drive and writes down who changes what: reactor controls, fuel
     /// tanks, thrust and courses, each with the routine that did it. It changes nothing. The record is
     /// what the new drive is fitted against, so every stock writer is known before any is replaced.
-    /// Written to BepInEx/AdAspera-torch-trace.log.
+    /// Written to BepInEx/Torchship-trace.log.
     /// </summary>
     internal static class TorchTrace
     {
@@ -76,11 +76,11 @@ namespace AdAspera.Torch
             try
             {
                 if (!Plugin.TraceTorch.Value) return;
-                string path = Path.Combine(BepInEx.Paths.BepInExRootPath, "AdAspera-torch-trace.log");
+                string path = Path.Combine(BepInEx.Paths.BepInExRootPath, "Torchship-trace.log");
                 _out = new StreamWriter(path, true, new UTF8Encoding(false));
                 _on = true;
                 Raw("");
-                Raw("==== Ad Aspera " + Plugin.Version + " torch trace, session " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", Inv) + " ====");
+                Raw("==== Torchship " + Plugin.Version + " torch trace, session " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", Inv) + " ====");
 
                 _propMap = AccessTools.Field(typeof(GUIData), "dictPropMap");
                 Type baseCommand = AccessTools.TypeByName("Ostranauts.Ships.Commands.BaseCommand");

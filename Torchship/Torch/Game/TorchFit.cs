@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using HarmonyLib;
 
-namespace AdAspera.Torch
+namespace Torchship
 {
     /// <summary>
     /// Reads a ship's reactor as the plant model wants it: what is fitted, what each part is rated at, how

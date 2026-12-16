@@ -11,6 +11,7 @@ Three BepInEx mods for [Ostranauts](https://store.steampowered.com/app/1022980/O
 | [Tinker & Tailor](TinkerTailor/) | 0.11.15, partly tested | Paint symbols, typed lettering and your own logo onto your deck. Sew your ship's patch onto uniforms and mend bags with a portable stitcher. |
 | [Fender](Fender/) | 0.4.0, partly tested | Ship collisions done properly: tested on hull outlines, not circles; damage where the hulls met, by closing speed; grace for ships undocking from you; results held to the ships' masses. Not on the Workshop yet. |
 | [Ad Aspera Per Ostra](AdAspera/) | 0.11.10 | Realistic gas, heat and sunlight: room-to-room air flow, compression heating, hull heat loss, sunlight with shadows and eclipses, heaters and coolers that obey physics, equipment that warms its room, antennas that use only the power they need, and batteries that can overheat. |
+| [Torchship](Torchship/) | 0.1.0, not released | A fusion drive with four fixed firing rates whose thrust and economy come from the feeders, laser heads and cooling pumps fitted. Fuel has weight. Split out of Ad Aspera in December 2026. Not on the Workshop yet. |
 
 All are code only: no new items, safe to add to or remove from an existing save.
 

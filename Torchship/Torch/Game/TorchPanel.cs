@@ -7,7 +7,7 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
-namespace AdAspera.Torch
+namespace Torchship
 {
     /// <summary>
     /// The reactor's second screen: reactor engineering. Reached by the tab on the reactor panel's right.

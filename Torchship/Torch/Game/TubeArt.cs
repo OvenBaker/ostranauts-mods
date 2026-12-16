@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-namespace AdAspera.Torch
+namespace Torchship
 {
     /// <summary>What the tube's picture is laid down with: strokes and dots of one colour each. The game side turns them into a mesh; the preview rig into an image.</summary>
     internal interface ITubeSink

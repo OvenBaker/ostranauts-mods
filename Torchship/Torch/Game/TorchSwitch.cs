@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using HarmonyLib;
 
-namespace AdAspera.Torch
+namespace Torchship
 {
     /// <summary>
     /// Which drive a save flies on. The new torch and fuel weight go together and are chosen per save:
@@ -12,8 +12,9 @@ namespace AdAspera.Torch
     /// </summary>
     internal static class TorchSwitch
     {
-        internal const string Key = "AdAsperaTorch";
+        internal const string Key = "Torchship";
         private const string Yes = Key + "=true", No = Key + "=false";
+        private const string OldYes = "AdAsperaTorch=true", OldNo = "AdAsperaTorch=false";      // written by Ad Aspera 0.18.18, before the drive became its own mod
 
         private static bool _newGame;
         private static List<string> _listBefore;
@@ -25,8 +26,8 @@ namespace AdAspera.Torch
             {
                 List<string> list = CrewSim.aPatchesApplied;
                 if (list == null) return null;
-                if (list.Contains(Yes)) return true;
-                if (list.Contains(No)) return false;
+                if (list.Contains(Yes) || list.Contains(OldYes)) return true;
+                if (list.Contains(No) || list.Contains(OldNo)) return false;
                 return null;
             }
         }
@@ -52,6 +53,8 @@ namespace AdAspera.Torch
             bool was = On;
             list.Remove(Yes);
             list.Remove(No);
+            list.Remove(OldYes);
+            list.Remove(OldNo);
             list.Add(on ? Yes : No);
             if (On == was) return;
             try
@@ -65,7 +68,7 @@ namespace AdAspera.Torch
             }
             catch (Exception e) { Report.Once("Drive changed, but a plotted course could not be ended", e); }
             TorchDrive.Forget();
-            Plugin.Log.LogInfo("Fusion drive for this save: " + (on ? "Ad Aspera torch, fuel has weight." : "the game's own."));
+            Plugin.Log.LogInfo("Fusion drive for this save: " + (on ? "Torchship, fuel has weight." : "the game's own."));
         }
 
         internal static void Install(Harmony h)
@@ -95,18 +98,18 @@ namespace AdAspera.Torch
             if (Plugin.NewTorch.Value && Choice == null) list.Add(Yes);
         }
 
-        /// <summary>Console: "adaspera torch" reports the choice; "adaspera torch true" or "false" sets it.</summary>
+        /// <summary>Console: "torchship" reports the choice; "torchship true" or "false" sets it.</summary>
         private static bool ConsolePre(ref string strInput, ref bool __result)
         {
             try
             {
                 if (strInput == null) return true;
                 string[] words = strInput.Trim().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-                if (words.Length < 2 || words[0].ToLowerInvariant() != "adaspera" || words[1].ToLowerInvariant() != "torch") return true;
+                if (words.Length < 1 || words[0].ToLowerInvariant() != "torchship") return true;
                 __result = true;
                 if (!Plugin.NewTorch.Value)
                 {
-                    strInput += "\nThe Ad Aspera torch is turned off in the mod's settings (Torch, NewDrive). No save uses it.";
+                    strInput += "\nTorchship is turned off in its settings (Torch, Enabled). No save uses it.";
                     return false;
                 }
                 if (CrewSim.aPatchesApplied == null || CrewSim.coPlayer == null)
@@ -116,17 +119,17 @@ namespace AdAspera.Torch
                     return false;
                 }
                 bool on;
-                if (words.Length >= 3 && bool.TryParse(words[2], out on)) Set(on);
-                else if (words.Length >= 3)
+                if (words.Length >= 2 && bool.TryParse(words[1], out on)) Set(on);
+                else if (words.Length >= 2)
                 {
-                    strInput += "\nUse: adaspera torch true, or adaspera torch false.";
+                    strInput += "\nUse: torchship true, or torchship false.";
                     __result = false;
                     return false;
                 }
                 bool? choice = Choice;
-                strInput += "\nThis save flies " + (On ? "the Ad Aspera torch. Fuel has weight." : "the game's own fusion drive.")
+                strInput += "\nThis save flies " + (On ? "the Torchship drive. Fuel has weight." : "the game's own fusion drive.")
                     + (choice == null ? " It has not been asked yet." : "")
-                    + (words.Length >= 3 ? " Any plotted torch course has been ended. Close and reopen the reactor and nav panels." : "");
+                    + (words.Length >= 2 ? " Any plotted torch course has been ended. Close and reopen the reactor and nav panels." : "");
                 return false;
             }
             catch (Exception e)

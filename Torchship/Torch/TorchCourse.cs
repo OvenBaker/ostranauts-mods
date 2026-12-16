@@ -1,6 +1,6 @@
 using System;
 
-namespace AdAspera.Torch
+namespace Torchship
 {
     /// <summary>A straight run from rest to rest relative to the destination: burn, coast, burn.</summary>
     public struct StraightCourse

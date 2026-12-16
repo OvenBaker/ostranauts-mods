@@ -1,6 +1,6 @@
 using System;
 
-namespace AdAspera.Torch
+namespace Torchship
 {
     /// <summary>
     /// Fuel sums for burns inside rated output, where the drive spends mass in proportion to thrust. The

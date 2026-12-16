@@ -7,7 +7,7 @@
 // Rules are those of the working design of 14 December 2026, section 4. Coefficients live in TorchConfig.
 using System;
 
-namespace AdAspera.Torch
+namespace Torchship
 {
     /// <summary>Every tunable number in one place. Bump Version when a value changes what a saved course means.</summary>
     public sealed class TorchConfig

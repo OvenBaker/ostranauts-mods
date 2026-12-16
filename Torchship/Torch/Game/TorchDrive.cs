@@ -7,7 +7,7 @@ using HarmonyLib;
 using Ostranauts.ShipGUIs.Utilities;
 using UnityEngine;
 
-namespace AdAspera.Torch
+namespace Torchship
 {
     /// <summary>
     /// First playable slice of the new fusion drive, for the player's own ships only. Every other ship

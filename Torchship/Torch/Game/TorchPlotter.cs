@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using Ostranauts.ShipGUIs.Utilities;
 using UnityEngine;
 
-namespace AdAspera.Torch
+namespace Torchship
 {
     /// <summary>
     /// Plots a torch course for the player's ships on the drive model, in place of the game's

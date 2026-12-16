@@ -5,7 +5,7 @@
 // replaces this later; the phases and their bookkeeping stay the same.
 using System;
 
-namespace AdAspera.Torch
+namespace Torchship
 {
     public struct TransferPlan
     {

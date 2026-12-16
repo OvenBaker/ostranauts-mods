@@ -6,7 +6,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace AdAspera.Torch
+namespace Torchship
 {
     /// <summary>
     /// The game's own reactor panel and nav console, re-lettered for the fixed-rate plant. Their scripts are

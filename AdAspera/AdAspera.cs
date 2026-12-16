@@ -50,7 +50,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.18.18";
+        public const string Version = "0.19.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -61,8 +61,8 @@ namespace AdAspera
         internal static ConfigEntry<bool> SunEnabled, SunLight;
         internal static ConfigEntry<float> SolarRatio;
         internal static ConfigEntry<bool> CrewEnabled, CrewOthers, SuitHeat, GravityAtrophy;
-        internal static ConfigEntry<bool> FuelPrices, WreckHelium, TraceTorch, NewTorch, TorchPanelOn, TorchLiner, TorchRates, TorchNoWake;
-        internal static ConfigEntry<float> PriceHe3, PriceHeavyWater, PriceWater, SealedOdds, VentedMost, SealedLeast, TorchIdle, FuelBuyback, TorchThrust, TorchTopG, TubeGlow;
+        internal static ConfigEntry<bool> FuelPrices, WreckHelium;
+        internal static ConfigEntry<float> PriceHe3, PriceHeavyWater, PriceWater, SealedOdds, VentedMost, SealedLeast, FuelBuyback;
         internal static ConfigEntry<float> AtrophyFreeG;
         internal static ConfigEntry<float> SuitAbsorb, BodyArea, SuitCooling, CoolingPower, BodyHeating;
         internal static ConfigEntry<bool> CoolersEnabled, HeatersEnabled;
@@ -150,26 +150,6 @@ namespace AdAspera
                 "The game's own sun lighting comes from where the sun really is, and goes out in a planet's shadow. Off = the game's fixed sun direction.");
             SolarRatio = Num("Sun", "SolarRatio", 1.0f, 0f, 5f,
                 "How strongly the hull's outer surface absorbs sunlight compared with how well it radiates heat. About 0.25 for white paint, 1 for grey, 3 or more for bare metal. Higher = sunlit walls gain more. The gain also scales with HullEmittance, since the same insulation that keeps heat in keeps the sun out.");
-            TorchPanelOn = Flag("Torch", "EngineeringScreen", true,
-                "The reactor panel has a second screen, reached by the tab on its right, showing what the drive is doing. Needs NewDrive.");
-            NewTorch = Flag("Torch", "NewDrive", true,
-                "Your own ships fly on the reworked fusion drive: fuel has weight, thrust comes from the lasers and feeders fitted, and a burn costs what the rocket equation says, by hand or on a plotted course. Other ships are not affected. Off = the game's own drive. Change it docked with no course plotted; takes effect at the next start.");
-            TorchNoWake = Flag("Torch", "NoWakeLock", true,
-                "The game's no-wake rule: within about 300 km of any station the torch is switched off and cannot be switched on. Off = the NO WAKE ZONE lamp still lights, but the torch stays yours to fire. The stock rule has no override, and where two stations' zones overlap over a planet a ship without rotors can be left with nothing that will hold it up.");
-            TorchRates = Flag("Torch", "FixedRates", true,
-                "The new drive runs at four fixed rates (STANDBY, QUARTER, HALF, FULL) and reads its performance from the parts fitted: design R19. Off = the continuous drive of earlier builds. Change it docked with no course plotted; takes effect at the next start.");
-            TorchThrust = Num("Torch", "ThrustPerFeederMN", 1.4f, 0.2f, 4f,
-                "Thrust at rated output for each working pellet feeder with a laser to match, in meganewtons. Fuel flow rises with it, so it changes how hard a ship can burn, not how far its tanks take it. 1.4 gives a two-feeder ship about 3 g fully fuelled. The game's own drive is about 1.85. New drive only.");
-            TorchLiner = Flag("Torch", "LinerWear", true,
-                "Burning wears the reactor's liner: about 0.8% of a liner an hour at rated output, and faster when extra lasers drive each pellet harder. It goes onto the game's own wall figure, so the game's warning lamps, its damage past half and its liner replacement at a station all apply.");
-            TorchTopG = Num("Torch", "ThrottleTopG", 6f, 1f, 20f,
-                "The acceleration, in g, that full throttle asks for with the torch safety off. The throttle and the course plot's limiter set the g you want; the drive gives that, or all it has at the ship's present mass if that is less. New drive only.");
-            TubeGlow = Num("Torch", "TubeGlow", 1f, 0f, 2f,
-                "How strongly the engineering screen's tube glows. 1 is as built, 0 is bare line work, 2 is the most.");
-            TorchIdle = Num("Torch", "IdleHe3PerDay", 4.8f, 0f, 500f,
-                "Helium-3 a running reactor uses per day just to keep its cycle turning, in kg, with heavy water in the usual proportion. 4.8 is what the game's own reactor uses at idle. New drive only.");
-            TraceTorch = Flag("Torch", "Trace", true,
-                "Record what the game's own fusion drive does (controls, fuel, thrust and courses, with what changed each) to BepInEx/AdAspera-torch-trace.log. It changes nothing in the game. For working on the drive; turn off when not needed. Takes effect at the next start.");
             FuelPrices = Flag("Economy", "FuelPrices", true,
                 "Use the prices below for helium-3, heavy water and water. Off = the game's own prices (7.73, 2.43 and 5.60 per kg).");
             PriceHe3 = Num("Economy", "PriceHe3", 10.0f, 0.1f, 100f,
@@ -359,11 +339,6 @@ namespace AdAspera
                     Log.LogError("Part unavailable (" + type.Name + "): the game has changed under it. " + e.Message);
                 }
             }
-            Torch.TorchDrive.Install(harmony);
-            Torch.TorchTrace.Install(harmony);
-            Torch.TorchPanel.Install(harmony);
-            Torch.TorchControls.Install(harmony);
-            Torch.TorchSwitch.Install(harmony);
             Log.LogInfo(Title + " " + Version + " loaded" + (failed > 0 ? " with " + failed + " part(s) unavailable." : "."));
         }
     }
@@ -2470,8 +2445,6 @@ namespace AdAspera
         {
             Watchdog.Beat();
             try { Equipment.Roll(); } catch (Exception) { }
-            try { Torch.TorchDrive.Sweep(); } catch (Exception e) { Report.Once("Torch thrust hold failed", e); }
-            try { Torch.TorchSwitch.Tick(); } catch (Exception e) { Report.Once("New game drive choice failed", e); }
             try { HeatViewPatch.Refresh(); } catch (Exception e) { Report.Once("Refreshing the heat view failed", e); }
             try { Recorder.Tick(); }
             catch (Exception e) { Plugin.Log.LogError("Log sample failed, logging switched off: " + e); Plugin.LogEnabled.Value = false; }
@@ -4528,6 +4501,25 @@ namespace AdAspera
         }
     }
 
+    /// <summary>
+    /// Where the game keeps a running weight of the fuel aboard (its test branch does), it has to be told
+    /// when we change what is in a tank. Where it does not, there is nothing to tell.
+    /// </summary>
+    internal static class FuelTally
+    {
+        private static bool looked;
+        private static MethodInfo add;
+
+        internal static void Changed(Ship ship, double deltaKg)
+        {
+            if (ship == null || deltaKg == 0.0 || double.IsNaN(deltaKg)) return;
+            if (!looked) { looked = true; add = AccessTools.Method(typeof(Ship), "AddFluidMass"); }
+            if (add == null) return;
+            try { add.Invoke(ship, new object[] { deltaKg }); }
+            catch (Exception e) { Report.Once("Fuel weight could not be passed to the game", e); }
+        }
+    }
+
     /// <summary>Fuel and water prices. Everything that prices these by the kilogram asks here.</summary>
     [HarmonyPatch(typeof(GasContainer), "GetGasPrice")]
     internal static class FuelPricePatch
@@ -4587,7 +4579,7 @@ namespace AdAspera
                     double want = kv.Value * UnityEngine.Random.Range(Mathf.Min(low, high), high);
                     double change = want - co.GetCondAmount(He3);
                     co.AddCondAmount(He3, change);
-                    AdAspera.Torch.TorchDrive.FuelChanged(__instance, change);
+                    FuelTally.Changed(__instance, change);
                     tanks++;
                     if (kept) sealedTanks++;
                 }
@@ -4626,27 +4618,6 @@ namespace AdAspera
                     if (d != null) Rows.Add(d);
                 }
                 catch (Exception e) { Report.Once("Fuel buy-back setup failed", e); }
-            }
-        }
-
-        /// <summary>Shows, on the heavy water row, how much heavy water the helium you will leave with can use.</summary>
-        [HarmonyPatch(typeof(GUIStationRefuel), "UpdateFields")]
-        internal static class Match
-        {
-            private static void Postfix(GUIStationRefuel __instance)
-            {
-                try
-                {
-                    Traverse t = Traverse.Create(__instance);
-                    GUIStationRow he = t.Field("rowFuelHe3").GetValue<GUIStationRow>();
-                    GUIStationRow d = t.Field("rowFuelH2").GetValue<GUIStationRow>();
-                    if (he == null || d == null) return;
-                    double ratio = AdAspera.Torch.TorchSwitch.On ? AdAspera.Torch.TorchConfig.Default.D2OPerHe3 : 0.667;
-                    double match = Math.Max(0.0, he.fOnBoard + he.fPurchased) * ratio;
-                    string label = DataHandler.GetString("GUI_REFUEL_SERVICE_D2O") + " (match " + match.ToString("N0") + ")";
-                    Traverse.Create(d).Field("txtService").Property("text").SetValue(label);
-                }
-                catch (Exception e) { Report.Once("Fuel match label failed", e); }
             }
         }
 
@@ -4723,7 +4694,7 @@ namespace AdAspera
                     taken += take;
                     if (taken >= want) break;
                 }
-                AdAspera.Torch.TorchDrive.FuelChanged(ship, -taken);
+                FuelTally.Changed(ship, -taken);
                 // Paid for what actually left the tanks, and nothing left for the game's fill loop to do.
                 if (row.fPurchased != 0f) row.fTotal = (float)(row.fTotal * (taken / want));
                 row.fPurchased = 0f;

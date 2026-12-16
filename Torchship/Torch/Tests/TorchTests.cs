@@ -1,6 +1,6 @@
 // Acceptance fixtures for the fusion drive model. Run with tools/torch-tests.sh. Not part of the mod DLL.
 using System;
-using AdAspera.Torch;
+using Torchship;
 
 internal static class TorchTests
 {
