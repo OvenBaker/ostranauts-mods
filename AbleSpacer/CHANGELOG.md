@@ -2,12 +2,12 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
-## 0.10.0
+## 0.10.1
 
 Test build. Not released.
 
 - **Uniform sheet.** The PDA's duties screen has a second grid under the duties: a row for each person, a column for each situation (off duty, on duty, watch, EVA work, emergency). Click a cell to step through what they wear there: AUTO (as before), CIVVIES, P-SUIT, G-SUIT or EVA. Right-click steps back.
-- G-SUIT means a pressure suit that helps under g, which in the stock game is the CDA Linha Serafim racing suit; P-SUIT means the plain working one. If the sort asked for is not aboard they wear the other.
+- G-SUIT means a pressure suit that helps under g, which in the stock game is the CDA Linha Serafim racing suit; P-SUIT means the plain working one. If the sort asked for is not aboard they wear the other. G-SUIT also puts on legwear that helps under g (compression leggings), under the suit.
 - Someone due to stand a watch changes first if the sheet asks for something else on watch, then takes the seat.
 - Emergency is a call-out from whoever is on watch (a hull strike, a fire, falling air). For fifteen minutes after the last one, everyone wears what the sheet says for an emergency (a pressure suit, on AUTO) and helmets go on and stay on.
 - A watchkeeper keeps the seat between stints. Before, they stood up behind it every fifteen minutes.

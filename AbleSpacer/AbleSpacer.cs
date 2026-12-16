@@ -27,7 +27,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.10.0";
+        public const string Version = "0.10.1";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, UniformSheet, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
@@ -2810,6 +2810,35 @@ namespace AbleSpacer
                                 if (isTop && !top) { into.Add(item); top = true; if (item.HasCond("IsJumpsuit")) legs = true; }
                                 else if (isLegs && !legs) { into.Add(item); legs = true; }
                             }
+                // Dressing for g: legwear that helps under g goes on as well (compression leggings fit under a
+                // pressure suit). Whatever is in its slot comes off when it is put on.
+                if (mode == "G")
+                {
+                    bool helped = false;
+                    foreach (CondOwner item in worn) if (!IsSuit(item) && Uniform.GHelp(item)) helped = true;
+                    foreach (CondOwner item in into) if (Uniform.GHelp(item)) helped = true;
+                    if (!helped)
+                        foreach (bool mineOnly in new[] { true, false })
+                        {
+                            if (helped) break;
+                            foreach (CondOwner store in lockers)
+                            {
+                                if (helped) break;
+                                foreach (CondOwner item in store.objContainer.GetCOs(true, null))
+                                {
+                                    string slot = SlotFor(item);
+                                    if (item == null || slot == null || !slot.StartsWith("pants_", StringComparison.Ordinal) || IsSuit(item) || !Allowed(co, item)) continue;
+                                    if (mineOnly && OwnerOf(item) != co.strID) continue;
+                                    if (over != null && Clash.Contains(over.strCODef + "|" + item.strCODef)) continue;
+                                    if (!Uniform.GHelp(item)) continue;
+                                    into.RemoveAll(x => SlotFor(x) == slot);
+                                    into.Add(item);
+                                    helped = true;
+                                    break;
+                                }
+                            }
+                        }
+                }
             }
             if (Plugin.Shoes.Value)
             {
@@ -3249,8 +3278,8 @@ namespace AbleSpacer
             if (suit == null || suit.strCODef == null) return false;
             bool yes;
             if (Supports.TryGetValue(suit.strCODef, out yes)) return yes;
-            yes = false;
-            try
+            yes = GHelp(suit);
+            if (!yes) try
             {
                 System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(suit.strCODef, @"PS(\d+)");
                 Loot worn;
@@ -3261,6 +3290,49 @@ namespace AbleSpacer
             catch (Exception) { }
             Supports[suit.strCODef] = yes;
             return yes;
+        }
+
+        private static readonly Dictionary<string, bool> Helps = new Dictionary<string, bool>();
+
+        /// <summary>
+        /// True for anything worn that raises g tolerance, read from the game's data: what putting it on
+        /// gives the wearer, either the tolerance itself or a condition that carries it.
+        /// </summary>
+        internal static bool GHelp(CondOwner item)
+        {
+            if (item == null || item.strCODef == null || item.mapSlotEffects == null) return false;
+            bool yes;
+            if (Helps.TryGetValue(item.strCODef, out yes)) return yes;
+            yes = false;
+            try
+            {
+                foreach (JsonSlotEffects effect in item.mapSlotEffects.Values)
+                {
+                    JsonInteraction ia;
+                    if (effect == null || string.IsNullOrEmpty(effect.strIASlot) || !DataHandler.dictInteractions.TryGetValue(effect.strIASlot, out ia) || ia == null) continue;
+                    if (Raises(ia.LootCondsThem, true)) { yes = true; break; }
+                }
+            }
+            catch (Exception) { }
+            Helps[item.strCODef] = yes;
+            return yes;
+        }
+
+        private static bool Raises(string loot, bool deeper)
+        {
+            Loot l;
+            if (string.IsNullOrEmpty(loot) || DataHandler.dictLoot == null || !DataHandler.dictLoot.TryGetValue(loot, out l) || l == null || l.aCOs == null) return false;
+            foreach (string line in l.aCOs)
+            {
+                if (string.IsNullOrEmpty(line) || line[0] == '-') continue;
+                int eq = line.IndexOf('=');
+                string cond = eq > 0 ? line.Substring(0, eq) : line;
+                if (cond == "ThreshStatGrav") return true;
+                JsonCond jc;
+                if (deeper && DataHandler.dictConds.TryGetValue(cond, out jc) && jc != null && jc.aPer != null)
+                    foreach (string per in jc.aPer) if (Raises(per, false)) return true;
+            }
+            return false;
         }
 
         internal static string Situation(CondOwner co, bool duty, bool suitWork)
