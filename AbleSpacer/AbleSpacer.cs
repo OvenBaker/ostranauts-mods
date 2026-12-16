@@ -27,10 +27,10 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.9.11";
+        public const string Version = "0.10.0";
 
         internal static ManualLogSource Log;
-        internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
+        internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, UniformSheet, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
         internal static ConfigEntry<float> ShowerReserve;
         internal static ConfigEntry<float> SlackChance, WatchHours, LeakRate, ExerciseHours, UpkeepRate, LabourHours, StudyHours;
         internal static ConfigEntry<int> RestBlock;
@@ -69,6 +69,7 @@ namespace AbleSpacer
             RestBlock = Config.Bind("LongRest", "BlockMinutes", 30, new ConfigDescription("Length of a block in the long-rest plan: 30 or 15 minutes.", new AcceptableValueList<int>(15, 30)));
             Player = Config.Bind("Duties", "Player", true, "Your own character picks up standing duties too while auto-task is on and they have had nothing to do for a couple of minutes, whatever the roster says. They never slack. In a long rest, a character with no work hours on the roster is planned as working eight hours a day.");
             OutfitsOn = Config.Bind("Outfits", "Enabled", true, "Lockers and clothing can be claimed, and crew change by what is ahead: pressure suit on duty, suit off when off duty, and no changing while suit work is waiting. Suits go back to the locker they came from. Replaces the stock habit of stripping the suit off the moment the air is good.");
+            UniformSheet = Config.Bind("Outfits", "UniformSheet", true, "The PDA's duties screen has a uniform sheet under the duties grid: for each person, what they wear off duty, on duty, on watch, for work outside and in an emergency. AUTO leaves a situation to the outfit rules. Off: no sheet, and choices already made on it are ignored.");
             Shoes = Config.Bind("Outfits", "Shoes", true, "Shoes follow gravity: on and worn while the ship has weight underfoot (a surface station, or a long burn), off and stowed on the float. Never with a suit.");
             ExerciseAtGear = Config.Bind("Duties", "ExerciseAtMachine", true, "Anyone exercising walks to the machine first. The stock game lets a workout start from up to 2.5 tiles away, even through a wall.");
             ManualMark = Config.Bind("Crew bar", "ManualMark", true, "Writes MANUAL on the crew bar portrait of anyone whose auto-task is off.");
@@ -468,13 +469,21 @@ namespace AbleSpacer
             }
         }
 
+        /// <summary>On watch, about to be, or keeping the seat between stints.</summary>
+        internal static bool Keeping(CondOwner co) { return co != null && (OnWatch(co) || Posts.ContainsKey(co)); }
+
         private static bool TryWatch(CondOwner co)
         {
             Ship ship = co.ship;
             CondOwner watcher;
             if (Watchers.TryGetValue(ship, out watcher) && watcher != co && OnWatch(watcher) && watcher.ship == ship) return false;
             if (navs == null) navs = new CondTrigger("BwNavs", new[] { "IsNavStation", "IsInstalled" }, new[] { "IsOff" }, null, null);
-            foreach (CondOwner nav in ship.GetCOs(navs, true, false, false))
+            List<CondOwner> stations = ship.GetCOs(navs, true, false, false);
+            if (stations == null || stations.Count == 0) return false;
+            // The uniform sheet may ask for something else on watch: they change first, then take the seat.
+            // Nothing else is handed to them meanwhile, so the change is what they do next.
+            if (Uniform.DressFor(co, "Watch")) return true;
+            foreach (CondOwner nav in stations)
             {
                 if (nav == null) continue;
                 if (Queue(co, nav, WatchIa))
@@ -1008,6 +1017,7 @@ namespace AbleSpacer
             Quiet[ship] = Time.unscaledTime + 20f;
             CrewSim.ResetTimeScale();
             w.LogMessage(w.strNameFriendly + " on watch: " + what + ".", "Bad", w.strID, null);
+            Uniform.Raise(ship);
         }
 
         internal static void Check()
@@ -2080,6 +2090,19 @@ namespace AbleSpacer
                     t.Property("nDisplayOther").SetValue(0);
                     DataHandler.dictConds[Claimed] = c;
                 }
+                if (like != null)
+                    foreach (string sit in Uniform.Situations)
+                    {
+                        JsonCond u = Copy(like);
+                        Traverse ut = Traverse.Create(u);
+                        ut.Property("strName").SetValue(Uniform.Cond(sit));
+                        ut.Property("strNameFriendly").SetValue("Uniform: " + sit);
+                        ut.Property("strDesc").SetValue("What this person wears, by the ship's uniform sheet.");
+                        ut.Property("strColor").SetValue("Neutral");
+                        ut.Property("nDisplaySelf").SetValue(0);
+                        ut.Property("nDisplayOther").SetValue(0);
+                        DataHandler.dictConds[Uniform.Cond(sit)] = u;
+                    }
                 DataHandler.dictCTs["TAsUnclaimed"] = new CondTrigger("TAsUnclaimed", null, new[] { Claimed }, null, null);
                 DataHandler.dictCTs["TAsClaimed"] = new CondTrigger("TAsClaimed", new[] { Claimed }, null, null, null);
 
@@ -2366,18 +2389,22 @@ namespace AbleSpacer
         /// <summary>A pressure suit for duty: their own claimed one nearest, else one in common stores.</summary>
         private static CondOwner DutySuit(CondOwner co) { return FindSuit(co, "IsPSSuit"); }
 
-        private static CondOwner FindSuit(CondOwner co, string kind)
+        private static CondOwner FindSuit(CondOwner co, string kind) { return FindSuit(co, kind, null); }
+
+        /// <summary>The same, favouring suits of one sort (with g support, or without) over where they are and whose they are.</summary>
+        private static CondOwner FindSuit(CondOwner co, string kind, Func<CondOwner, bool> prefer)
         {
             CondOwner best = null;
             float bestD = float.MaxValue;
-            bool bestMine = false;
+            bool bestMine = false, bestLiked = false;
             foreach (CondOwner store in Stores(co))
                 foreach (CondOwner item in store.objContainer.GetCOs(true))
                 {
                     if (item == null || !item.HasCond(kind) || item.HasCond("IsDamaged") || !Allowed(co, item)) continue;
                     bool mine = OwnerOf(item) == co.strID;
+                    bool liked = prefer == null || prefer(item);
                     float d = Vector2.Distance(co.tf.position, store.tf.position);
-                    if ((mine && !bestMine) || (mine == bestMine && d < bestD)) { best = item; bestD = d; bestMine = mine; }
+                    if (best == null || (liked && !bestLiked) || (liked == bestLiked && ((mine && !bestMine) || (mine == bestMine && d < bestD)))) { best = item; bestD = d; bestMine = mine; bestLiked = liked; }
                 }
             return best;
         }
@@ -2458,7 +2485,8 @@ namespace AbleSpacer
             // The stock game strips the suit the moment the air is good. Hold that off while we are in charge:
             // that is, while there is somewhere to stow a suit, or suit work is waiting.
             // Work outside calls for the EVA suit: fetched before the work goes on, and kept until that work is done.
-            bool fetch = waiting && NeedsEva(co);
+            int evaChoice = Uniform.Get(co, "EvaWork");
+            bool fetch = waiting && NeedsEva(co) && (evaChoice == Uniform.Auto || evaChoice == Uniform.Eva);
             bool urgent = order != null || fetch;
             bool ours = lockers.Count > 0 || waiting;
             if (ours) { if (co.GetCondAmount("IsSeekUnwearCooldown") <= 0.0) co.SetCondAmount("IsSeekUnwearCooldown", 1.0); }
@@ -2474,7 +2502,10 @@ namespace AbleSpacer
                 if (held.Value == duty) return;
                 Held.Remove(co);
             }
-            string mode = order ?? (duty ? (waiting ? "EVA" : "Duty") : "Off");
+            bool alarm = Uniform.Emergency(co.ship);
+            string mode = order ?? Uniform.Mode(co, duty, waiting);
+            // Called out by the watch: helmets go on over whatever suit is worn, and stay on.
+            if (alarm && order == null && SuitOn(co) != null && !HelmetOn(co)) HelmetUp(co);
 
             // The helmet needs no locker: in good air it comes off and goes on the suit's own clip, there and
             // then, whatever they are doing. With suit work waiting it stays on, unless they are off doing
@@ -2482,7 +2513,7 @@ namespace AbleSpacer
             // It never comes off someone who is on their way out: anything they are doing or about to do that
             // is off this ship or in bad air, or a walk that ends there, and it stays exactly as it is. Nor in
             // the middle of other work: only when they are idle or at one of their own pursuits.
-            if (mode != "EVA" && HelmetOn(co) && !Outbound(co) && (Duties.AtLeisure(co) || (!waiting && Unoccupied(co))) && Safe(co.ship, co.tf.position)) ClipHelmet(co);
+            if (mode != "EVA" && !alarm && HelmetOn(co) && !Outbound(co) && (Duties.AtLeisure(co) || (!waiting && Unoccupied(co))) && Safe(co.ship, co.tf.position)) ClipHelmet(co);
 
             if (!urgent && (!ours || waiting || (co.aQueue != null && co.aQueue.Count > 0) || Outbound(co))) return;
             if (co.HasCond("Sleeping") || co.HasCond("SleepingComfortable")) return;
@@ -2684,24 +2715,46 @@ namespace AbleSpacer
             return null;                                            // nowhere suitable has room: it stays on
         }
 
+        /// <summary>True when there is nothing to put on or take off for this mode: dressed for it, or as near as the ship's kit allows.</summary>
+        internal static bool Dressed(CondOwner co, string mode)
+        {
+            try
+            {
+                if (!Plugin.OutfitsOn.Value || !Made || co == null || co.tf == null) return true;
+                List<CondOwner> lockers = Stores(co);
+                if (lockers.Count == 0) return true;
+                Kit kit = Plan(co, mode, lockers);
+                foreach (CondOwner item in kit.Wear) if (IsSuit(item)) return false;
+                foreach (KeyValuePair<CondOwner, CondOwner> put in kit.Stow) if (IsSuit(put.Key)) return false;
+                return true;
+            }
+            catch (Exception) { return true; }
+        }
+
         private static Kit Plan(CondOwner co, string mode, List<CondOwner> lockers)
         {
             Kit kit = new Kit();
             List<CondOwner> worn = Worn(co);
             CondOwner suit = SuitOn(co);
             bool suitedAfter = suit != null;
-            if (mode == "Duty" || mode == "EVA")
+            if (mode == "Duty" || mode == "EVA" || mode == "PS" || mode == "G")
             {
                 string kind = mode == "EVA" ? "IsEVASuit" : "IsPSSuit";
-                if (suit == null || !suit.HasCond(kind))
+                // The uniform sheet can ask for a pressure suit of one sort: with g support, or the plain working one.
+                Func<CondOwner, bool> prefer = mode == "G" ? (Func<CondOwner, bool>)Uniform.GSupport : mode == "PS" ? (Func<CondOwner, bool>)(x => !Uniform.GSupport(x)) : null;
+                CondOwner want = null;
+                if (suit == null || !suit.HasCond(kind)) want = FindSuit(co, kind, prefer);
+                else if (prefer != null && !prefer(suit))
                 {
-                    CondOwner want = FindSuit(co, kind);
-                    if (want != null)
-                    {
-                        if (suit != null) Put(kit, co, suit, lockers);          // the other suit goes back first
-                        kit.Wear.Add(want);
-                        suitedAfter = true;
-                    }
+                    // Suited, but in the other sort: change only if the sort asked for is to be had.
+                    want = FindSuit(co, kind, prefer);
+                    if (want != null && !prefer(want)) want = null;
+                }
+                if (want != null)
+                {
+                    if (suit != null) Put(kit, co, suit, lockers);          // the other suit goes back first
+                    kit.Wear.Add(want);
+                    suitedAfter = true;
                 }
                 if (mode == "EVA" && !HelmetOn(co))
                 {
@@ -2846,7 +2899,7 @@ namespace AbleSpacer
             if (!Plugin.OutfitsOn.Value || !Made || co == null || co.bDestroyed || !co.bAlive || co.tf == null || co.ship == null) return;
             if (co.HasCond("IsAIManual") || Stores(co).Count == 0) return;
             if (!inBed && OnDuty(co) && SuitWorkWaiting(co)) return;
-            Pending[co] = inBed || !OnDuty(co) ? "Off" : "Duty";
+            Pending[co] = inBed ? "Off" : Uniform.Mode(co, OnDuty(co), false);
             Change(co, null);
         }
 
@@ -3136,6 +3189,250 @@ namespace AbleSpacer
                 objInteraction = done;
             }
             catch (Exception e) { Plugin.Once("Ending a workout failed", e); }
+        }
+    }
+
+    /// <summary>
+    /// The uniform sheet: what each person wears in each situation. It sits under the duties grid in the
+    /// PDA and works the same way: a row for each person, a column for each situation, click a cell to
+    /// step through the choices. AUTO leaves it to the outfit rules as they were.
+    ///
+    /// Situations: off duty, on duty, on watch, work that needs a suit outside, and an emergency, which is
+    /// a call-out from whoever is on watch (a hull strike, a fire, falling air) and lasts fifteen minutes
+    /// past the last one. The choices are kept on the person as hidden conditions, so they are saved.
+    /// </summary>
+    internal static class Uniform
+    {
+        internal static readonly string[] Situations = { "OffDuty", "OnDuty", "Watch", "EvaWork", "Emergency" };
+        internal static readonly string[] Headings = { "OFF DUTY", "ON DUTY", "WATCH", "EVA WORK", "EMERGENCY" };
+        internal static readonly string[] Labels = { "AUTO", "CIVVIES", "P-SUIT", "G-SUIT", "EVA" };
+        internal const int Auto = 0, Civvies = 1, PSuit = 2, GSuit = 3, Eva = 4;
+        private const double EmergencyLasts = 900.0;        // game seconds after the last call-out
+
+        private static readonly Dictionary<Ship, double> Alarms = new Dictionary<Ship, double>();
+        private static readonly Dictionary<CondOwner, float> Heading = new Dictionary<CondOwner, float>();     // changing for a watch: since when
+        private static readonly Dictionary<CondOwner, float> GaveUp = new Dictionary<CondOwner, float>();      // could not change for one: when
+        private static readonly Dictionary<string, bool> Supports = new Dictionary<string, bool>();
+
+        internal static string Cond(string situation) { return "StatAsUniform" + situation; }
+
+        internal static int Get(CondOwner co, string situation)
+        {
+            if (co == null || !Plugin.UniformSheet.Value) return Auto;
+            int k = (int)Math.Round(co.GetCondAmount(Cond(situation)));
+            return k < 0 || k >= Labels.Length ? Auto : k;
+        }
+
+        internal static void Set(CondOwner co, string situation, int kind)
+        {
+            if (co == null) return;
+            string cond = Cond(situation);
+            if (kind <= 0 || kind >= Labels.Length) co.ZeroCondAmount(cond);
+            else co.SetCondAmount(cond, kind);
+        }
+
+        internal static void Raise(Ship ship) { if (ship != null) Alarms[ship] = StarSystem.fEpoch; }
+
+        internal static bool Emergency(Ship ship)
+        {
+            double at;
+            if (ship == null || !Alarms.TryGetValue(ship, out at)) return false;
+            double since = StarSystem.fEpoch - at;
+            if (since >= 0.0 && since < EmergencyLasts) return true;
+            Alarms.Remove(ship);
+            return false;
+        }
+
+        /// <summary>True for a pressure suit that helps its wearer under g: the game says so in what wearing it does.</summary>
+        internal static bool GSupport(CondOwner suit)
+        {
+            if (suit == null || suit.strCODef == null) return false;
+            bool yes;
+            if (Supports.TryGetValue(suit.strCODef, out yes)) return yes;
+            yes = false;
+            try
+            {
+                System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(suit.strCODef, @"PS(\d+)");
+                Loot worn;
+                if (m.Success && DataHandler.dictLoot != null && DataHandler.dictLoot.TryGetValue("CONDPressureSuit" + m.Groups[1].Value, out worn) && worn != null && worn.aCOs != null)
+                    foreach (string line in worn.aCOs)
+                        if (line != null && line.StartsWith("ThreshStatGrav=", StringComparison.Ordinal)) { yes = true; break; }
+            }
+            catch (Exception) { }
+            Supports[suit.strCODef] = yes;
+            return yes;
+        }
+
+        internal static string Situation(CondOwner co, bool duty, bool suitWork)
+        {
+            if (Emergency(co.ship)) return "Emergency";
+            if (Duties.Keeping(co) || Heading.ContainsKey(co)) return "Watch";
+            if (duty && suitWork) return "EvaWork";
+            return duty ? "OnDuty" : "OffDuty";
+        }
+
+        /// <summary>The outfit to be in now: the sheet's choice for the situation, or what the outfit rules always did.</summary>
+        internal static string Mode(CondOwner co, bool duty, bool suitWork)
+        {
+            string situation = Situation(co, duty, suitWork);
+            switch (Get(co, situation))
+            {
+                case Civvies: return "Off";
+                case PSuit: return "PS";
+                case GSuit: return "G";
+                case Eva: return "EVA";
+            }
+            if (situation == "Emergency") return "Duty";
+            return duty ? (suitWork ? "EVA" : "Duty") : "Off";
+        }
+
+        /// <summary>
+        /// Before a watch: true while this person should go and change first. It gives them three minutes,
+        /// and if the change cannot be made it lets the watch go ahead and does not ask again for ten.
+        /// </summary>
+        internal static bool DressFor(CondOwner co, string situation)
+        {
+            try
+            {
+                int kind = Get(co, situation);
+                if (kind == Auto) { Heading.Remove(co); return false; }
+                string mode = kind == Civvies ? "Off" : kind == PSuit ? "PS" : kind == GSuit ? "G" : "EVA";
+                if (Outfits.Dressed(co, mode)) { Heading.Remove(co); return false; }
+                float now = Time.unscaledTime, t;
+                if (GaveUp.TryGetValue(co, out t) && now - t < 600f) return false;
+                if (!Heading.TryGetValue(co, out t)) { Heading[co] = now; return true; }
+                if (now - t < 180f) return true;
+                Heading.Remove(co);
+                GaveUp[co] = now;
+                return false;
+            }
+            catch (Exception) { return false; }
+        }
+    }
+
+    /// <summary>One cell of the uniform sheet: click to step forward through the choices, right-click back.</summary>
+    internal class UniformCell : MonoBehaviour, UnityEngine.EventSystems.IPointerDownHandler
+    {
+        internal CondOwner Who;
+        internal string Situation;
+        internal TMPro.TMP_Text Label;
+        internal UnityEngine.UI.Image Back;
+
+        internal void Show()
+        {
+            int kind = Uniform.Get(Who, Situation);
+            if (Label != null) Label.text = Uniform.Labels[kind];
+            if (Back != null)
+            {
+                float f = kind == Uniform.Auto ? 0.25f : 0.9f;
+                Back.color = new Color(JsonCompanyRules.clrDuty.r * f, JsonCompanyRules.clrDuty.g * f, JsonCompanyRules.clrDuty.b * f);
+            }
+        }
+
+        public void OnPointerDown(UnityEngine.EventSystems.PointerEventData e)
+        {
+            if (Who == null) return;
+            int n = Uniform.Labels.Length;
+            int step = e != null && e.button == UnityEngine.EventSystems.PointerEventData.InputButton.Right ? n - 1 : 1;
+            Uniform.Set(Who, Situation, (Uniform.Get(Who, Situation) + step) % n);
+            Show();
+        }
+    }
+
+    /// <summary>
+    /// Fits the uniform sheet under the duties grid. The grid's own list is shortened to the upper half of
+    /// the screen and the sheet is made from copies of the grid's header, list, rows and cells, so it looks
+    /// and scrolls the same.
+    /// </summary>
+    [HarmonyPatch(typeof(GUIDuties), "Init")]
+    internal static class UniformSheet
+    {
+        private static void Postfix(GUIDuties __instance, CondOwner coSelf)
+        {
+            try
+            {
+                if (!Plugin.Enabled.Value || !Plugin.OutfitsOn.Value || !Plugin.UniformSheet.Value || __instance == null || coSelf == null || coSelf.Company == null) return;
+                Transform root = __instance.transform;
+                if (root.Find("asUniformHeader") != null) return;
+                RectTransform header = root.Find("pnlHeader") as RectTransform, list = root.Find("pnlList") as RectTransform;
+                GUIDutiesRow rowPrefab = Resources.Load<GUIDutiesRow>("GUIShip/GUIDuties/GUIDutiesRow");
+                GUIDutiesItem cellPrefab = Resources.Load<GUIDutiesItem>("GUIShip/GUIDuties/GUIDutiesItem");
+                TMPro.TMP_Text columnPrefab = Resources.Load<TMPro.TMP_Text>("GUIShip/GUIDuties/txtColumn");
+                if (header == null || list == null || rowPrefab == null || cellPrefab == null || columnPrefab == null) return;
+
+                // The duties list gives up its lower half.
+                float top = list.anchorMax.y, bottom = list.anchorMin.y, split = bottom + (top - bottom) * 0.52f;
+                float headerHeight = header.anchorMax.y - header.anchorMin.y, gap = top < header.anchorMin.y ? header.anchorMin.y - top : 0.004f;
+                list.anchorMin = new Vector2(list.anchorMin.x, split);
+
+                // Our header: the same strip, lower down, with the situations for columns.
+                RectTransform myHeader = UnityEngine.Object.Instantiate(header.gameObject, root).GetComponent<RectTransform>();
+                myHeader.name = "asUniformHeader";
+                myHeader.anchorMin = new Vector2(header.anchorMin.x, split - gap - headerHeight);
+                myHeader.anchorMax = new Vector2(header.anchorMax.x, split - gap);
+                Transform name = myHeader.Find("txtName");
+                TMPro.TMP_Text nameText = name != null ? name.GetComponent<TMPro.TMP_Text>() : null;
+                if (nameText != null) nameText.text = "UNIFORM";
+                Transform columns = myHeader.Find("pnlItems");
+                if (columns == null) return;
+                for (int i = columns.childCount - 1; i >= 0; i--) UnityEngine.Object.DestroyImmediate(columns.GetChild(i).gameObject);
+                Even(columns);
+                foreach (string heading in Uniform.Headings)
+                {
+                    TMPro.TMP_Text t = UnityEngine.Object.Instantiate(columnPrefab, columns);
+                    t.text = heading;
+                    t.enableAutoSizing = true;
+                    t.fontSizeMin = 6f;
+                }
+
+                // Our list: the same scrolling panel, emptied, under that header.
+                RectTransform myList = UnityEngine.Object.Instantiate(list.gameObject, root).GetComponent<RectTransform>();
+                myList.name = "asUniformList";
+                myList.anchorMin = new Vector2(list.anchorMin.x, bottom);
+                myList.anchorMax = new Vector2(list.anchorMax.x, split - gap - headerHeight - gap);
+                Transform content = myList.Find("scrollMask/pnlContent");
+                if (content == null) return;
+                for (int i = content.childCount - 1; i >= 0; i--) UnityEngine.Object.DestroyImmediate(content.GetChild(i).gameObject);
+
+                foreach (CondOwner crew in coSelf.Company.GetCrewMembers())
+                {
+                    if (crew == null || crew.bDestroyed) continue;
+                    GUIDutiesRow row = UnityEngine.Object.Instantiate(rowPrefab, content);
+                    row.name = "asUniformRow";
+                    Transform rowName = row.transform.Find("txtName");
+                    TMPro.TMP_Text rowText = rowName != null ? rowName.GetComponent<TMPro.TMP_Text>() : null;
+                    if (rowText != null) rowText.text = crew.strNameFriendly ?? crew.strName;
+                    Transform cells = row.transform.Find("pnlItems");
+                    UnityEngine.Object.DestroyImmediate(row);            // the row's own script is for duty priorities
+                    if (cells == null) continue;
+                    Even(cells);
+                    foreach (string situation in Uniform.Situations)
+                    {
+                        GUIDutiesItem made = UnityEngine.Object.Instantiate(cellPrefab, cells);
+                        GameObject go = made.gameObject;
+                        UnityEngine.Object.DestroyImmediate(made);       // likewise the cell's: ours steps through outfits
+                        UniformCell cell = go.AddComponent<UniformCell>();
+                        cell.Who = crew;
+                        cell.Situation = situation;
+                        Transform back = go.transform.Find("pnlColor"), text = go.transform.Find("Text");
+                        cell.Back = back != null ? back.GetComponent<UnityEngine.UI.Image>() : null;
+                        cell.Label = text != null ? text.GetComponent<TMPro.TMP_Text>() : null;
+                        if (cell.Label != null) { cell.Label.enableAutoSizing = true; cell.Label.fontSizeMin = 6f; cell.Label.enableWordWrapping = false; }
+                        cell.Show();
+                    }
+                }
+                Plugin.Log.LogInfo("Uniform sheet fitted under the duties grid.");
+            }
+            catch (Exception e) { Plugin.Once("Fitting the uniform sheet failed", e); }
+        }
+
+        /// <summary>Header and rows share out their width the same way, so the columns line up whatever the labels.</summary>
+        private static void Even(Transform strip)
+        {
+            UnityEngine.UI.HorizontalLayoutGroup group = strip.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>();
+            if (group == null) return;
+            group.childControlWidth = true;
+            group.childForceExpandWidth = true;
         }
     }
 }
