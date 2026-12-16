@@ -727,7 +727,13 @@ namespace AdAspera.Torch
             try
             {
                 if (coSelf == null || dict == null || strCOKey == null || coSelf.mapGUIPropMaps == null) return;
-                if (coSelf.ship == null || TorchDrive.ForShip(coSelf.ship) == null) return;        // only ships on the new drive
+                if (coSelf.ship == null || TorchDrive.ForShip(coSelf.ship) == null)        // only ships on the new drive
+                {
+                    // A save that has gone back to the game's drive: take the tab to our screen off again.
+                    string right;
+                    if (!TorchSwitch.On && dict.TryGetValue("strGUIPrefabRight", out right) && right == Key) dict["strGUIPrefabRight"] = "";
+                    return;
+                }
                 Dictionary<string, string> ours;
                 if (!coSelf.mapGUIPropMaps.TryGetValue(Key, out ours) || ours == null) coSelf.mapGUIPropMaps[Key] = ours = new Dictionary<string, string>();
                 ours["strGUIPrefab"] = Prefab;

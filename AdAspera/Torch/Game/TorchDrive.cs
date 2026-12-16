@@ -293,10 +293,13 @@ namespace AdAspera.Torch
 
         private static Rec For(Ship ship)
         {
-            if (!_on || ship == null) return null;
+            if (!_on || ship == null || !TorchSwitch.On) return null;
             try { return Find(ship); }
             catch (Exception) { return null; }      // asked from off the main thread, or mid-load: treat as not ours this once
         }
+
+        /// <summary>Drops what is remembered of every ship, so each is read afresh. For when the save changes drive.</summary>
+        internal static void Forget() { Recs.Clear(); _ownedAt = -999f; }
 
         private static Rec Find(Ship ship)
         {

@@ -109,6 +109,8 @@ Gareth's rulings, from his design conversation exported as AdAspera-Conversation
 
 - The torch safety (Gareth, 2026-12-15): on, it prevents going over 2 g and keeps all plots within thermal limits. Off is off: only the crew's limit applies and a rate that overheats may be flown. In the model as TorchPlant.Allowed.
 
+- **Per-save switch, first part (0.18.18, not tested in play).** The choice is kept in the save's applied-patch list as `AdAsperaTorch=true` or `=false`. A new game is written as true. The console command `adaspera torch` reports it, and `adaspera torch true` / `false` sets it at once: any plotted torch course is ended and every ship is read afresh. With the choice false, or NewDrive off in the config, the drive, fuel weight, the rate lever, the isolation switches and the engineering screen all stand down and the game's own drive runs. Still to do: the offer when an existing save is loaded (Gareth to help with its text; it carries a preview of the engineering panel). Until that exists a save that has never been asked flies the new torch, as before; once it exists such a save keeps the game's drive until it answers.
+
 Open: the other agent's layout limits, unverified against the game's sockets and part shapes; fuel mass on the beta. Order of work: drive, then autopilot, then the reactor and nav controls, then the simulator screen, then the offer on load. Build against the beta.
 
 ## Third tier: making it visible in the game's own style

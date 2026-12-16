@@ -50,7 +50,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.18.17";
+        public const string Version = "0.18.18";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -363,6 +363,7 @@ namespace AdAspera
             Torch.TorchTrace.Install(harmony);
             Torch.TorchPanel.Install(harmony);
             Torch.TorchControls.Install(harmony);
+            Torch.TorchSwitch.Install(harmony);
             Log.LogInfo(Title + " " + Version + " loaded" + (failed > 0 ? " with " + failed + " part(s) unavailable." : "."));
         }
     }
@@ -2470,6 +2471,7 @@ namespace AdAspera
             Watchdog.Beat();
             try { Equipment.Roll(); } catch (Exception) { }
             try { Torch.TorchDrive.Sweep(); } catch (Exception e) { Report.Once("Torch thrust hold failed", e); }
+            try { Torch.TorchSwitch.Tick(); } catch (Exception e) { Report.Once("New game drive choice failed", e); }
             try { HeatViewPatch.Refresh(); } catch (Exception e) { Report.Once("Refreshing the heat view failed", e); }
             try { Recorder.Tick(); }
             catch (Exception e) { Plugin.Log.LogError("Log sample failed, logging switched off: " + e); Plugin.LogEnabled.Value = false; }
@@ -4639,7 +4641,7 @@ namespace AdAspera
                     GUIStationRow he = t.Field("rowFuelHe3").GetValue<GUIStationRow>();
                     GUIStationRow d = t.Field("rowFuelH2").GetValue<GUIStationRow>();
                     if (he == null || d == null) return;
-                    double ratio = Plugin.NewTorch.Value ? AdAspera.Torch.TorchConfig.Default.D2OPerHe3 : 0.667;
+                    double ratio = AdAspera.Torch.TorchSwitch.On ? AdAspera.Torch.TorchConfig.Default.D2OPerHe3 : 0.667;
                     double match = Math.Max(0.0, he.fOnBoard + he.fPurchased) * ratio;
                     string label = DataHandler.GetString("GUI_REFUEL_SERVICE_D2O") + " (match " + match.ToString("N0") + ")";
                     Traverse.Create(d).Field("txtService").Property("text").SetValue(label);
