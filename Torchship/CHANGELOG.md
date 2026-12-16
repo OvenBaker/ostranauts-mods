@@ -4,11 +4,11 @@ What changed for players in each version, newest first. For game version 1.1.0.4
 
 Nothing has been released yet.
 
-## 0.1.6
+## 0.1.7
 
 Test build. Not released.
 
-- The nav console's course limiter is now a lever with fixed positions engraved in g: 1, 1.5, 2, 3, 4, 5, 6 and 8, evenly spaced, that clicks from one to the next like the reactor's rate lever. A course is plotted to stay within the g selected, and the plot's acceleration figure reads the most it will ask, never more than that. The torch safety still holds every plot to 2 g, whatever the lever says. A console starts at 3 g; one set with the old slider keeps its setting, to the nearest position at or below it. With the reactor not running (an RCS course) the game's own slider is shown instead, and works as before. The positions can be changed in the settings (LimiterPositions, which replaces ThrottleTopG on this drive). By hand with the safety off the plant now steps down at the top position, 8 g, where it used to at 6 g.
+- The nav console's course limiter is now a lever with a scale engraved in g: marks at 1, 1.5, 2, 3, 4, 5, 6 and 8, evenly spaced. It moves smoothly and stays wherever it is put; between two marks the limit runs straight from one to the next, so halfway between 6 and 8 is 7 g. A course is plotted to stay within the limit the lever stands at, and the plot's acceleration figure reads the most it will ask, never more than that. The torch safety still holds every plot to 2 g, whatever the lever says. A console starts at 3 g; one set with the old slider keeps its setting. With the reactor not running (an RCS course) the game's own slider is shown instead, and works as before. The marks can be changed in the settings (LimiterPositions, which replaces ThrottleTopG on this drive). By hand with the safety off the plant now steps down at the top of the scale, 8 g, where it used to at 6 g.
 
 ## 0.1.5
 

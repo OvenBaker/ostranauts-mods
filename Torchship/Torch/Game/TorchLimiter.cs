@@ -8,12 +8,12 @@ using Ostranauts.ShipGUIs.NavStation;
 namespace Torchship
 {
     /// <summary>
-    /// The course limiter on the fixed-rate drive: a lever with engraved positions in g (the setting LimiterPositions),
-    /// in place of the game's unmarked 0 to 1 slider. The position is kept on the nav console under its own name, so the
+    /// The course limiter on the fixed-rate drive: a lever with a scale engraved in g (the marks are the setting
+    /// LimiterPositions), in place of the game's unmarked 0 to 1 slider. It moves smoothly and stands anywhere. The limit is kept on the nav console under its own name, so the
     /// game's slider and its value (fCrsLim) are left exactly as they were for everything that still reads them: RCS
     /// courses, ships not on the new drive, and saves without Torchship.
     ///
-    /// A course is plotted against the g of the position selected. While the game plans one of our ships' courses, every
+    /// A course is plotted against the g the lever stands at. While the game plans one of our ships' courses, every
     /// figure it asks of the drive along the way (its first estimate of the trip, its fallback plot) is read at that limit,
     /// so all of it agrees with the plan.
     /// </summary>
@@ -26,7 +26,7 @@ namespace Torchship
         private static double[] seen;
         private static bool warned;
 
-        /// <summary>The positions engraved on the lever, from the setting, read again whenever it changes.</summary>
+        /// <summary>The marks engraved on the lever's scale, from the setting, read again whenever it changes.</summary>
         internal static double[] Positions
         {
             get
@@ -48,7 +48,7 @@ namespace Torchship
             }
         }
 
-        /// <summary>The top position: the most the plant is ever asked for, by hand or by a plot.</summary>
+        /// <summary>The top of the scale: the most the plant is ever asked for, by hand or by a plot.</summary>
         internal static double TopG { get { return LimiterScale.Top(Positions); } }
 
         /// <summary>The old figure that the game's slider ran up to, for carrying an old setting over.</summary>
@@ -73,10 +73,11 @@ namespace Torchship
         }
 
         /// <summary>
-        /// The position this console's lever stands at: the one it was set to, or for a console last used before the lever
-        /// was fitted, the nearest position at or below what its old slider asked for; with neither, 3 g.
+        /// The limit this console's lever stands at, in g: the one it was set to (kept to the scale's range), or for a console
+        /// last used before the lever was fitted, what its old slider asked for (the old figure times ThrottleTopG, kept to
+        /// the scale's range); with neither, 3 g.
         /// </summary>
-        internal static int StoredIndex(CondOwner nav, double[] positions, out bool kept)
+        internal static double StoredG(CondOwner nav, double[] positions, out bool kept)
         {
             kept = false;
             Dictionary<string, string> map = PanelA(nav);
@@ -84,23 +85,22 @@ namespace Torchship
             if (map != null && map.TryGetValue(Key, out text))
             {
                 double g = LimiterScale.Read(text);
-                if (!double.IsNaN(g)) { kept = true; return LimiterScale.AtOrBelow(positions, g); }
+                if (!double.IsNaN(g)) { kept = true; return LimiterScale.Clamp(positions, g); }
             }
             if (map != null && map.TryGetValue(OldKey, out text) && !string.IsNullOrEmpty(text))
             {
                 float old;
                 // The game writes it in the player's own number format, and reads it back the same way.
                 if (float.TryParse(text, out old) || float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out old))
-                    if (old > 0f) return LimiterScale.FromOld(positions, old, OldTopG);       // the game ignores a stored 0 too
+                    if (old > 0f) return LimiterScale.FromOldG(positions, old, OldTopG);       // the game ignores a stored 0 too
             }
-            return LimiterScale.DefaultIndex(positions);
+            return LimiterScale.DefaultG(positions);
         }
 
         internal static double StoredG(CondOwner nav)
         {
-            double[] p = Positions;
             bool kept;
-            return LimiterScale.G(p, StoredIndex(nav, p, out kept));
+            return StoredG(nav, Positions, out kept);
         }
 
         // ---------------------------------------------------------------- planning

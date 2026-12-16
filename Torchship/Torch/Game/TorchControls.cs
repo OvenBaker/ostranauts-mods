@@ -112,8 +112,25 @@ namespace Torchship
             {
                 slider = GetComponent<Slider>();
                 if (slider == null) return;
-                last = from = Stop(slider.value);
+                last = from = Continuous ? slider.value : Stop(slider.value);
                 slider.onValueChanged.AddListener(Moved);
+            }
+
+            /// <summary>
+            /// Continuous: the lever has no positions to seat in. It moves with the hand and stays wherever it is let go, and
+            /// At is simply where it stands. (The course limiter; the rate lever keeps its four.)
+            /// </summary>
+            public bool Continuous;
+
+            /// <summary>Makes the lever continuous and stands it at this value, without a click.</summary>
+            public void Smooth(float value)
+            {
+                Continuous = true;
+                if (slider == null) slider = GetComponent<Slider>();
+                if (slider == null) return;
+                moving = false;
+                slider.SetValueWithoutNotify(value);
+                last = from = slider.value;
             }
 
             /// <summary>Gives the lever its own positions and seats it in the nearest, without a throw or a click.</summary>
@@ -146,6 +163,7 @@ namespace Torchship
             private void Moved(float value)
             {
                 if (busy || slider == null) return;
+                if (Continuous) { last = from = value; moving = false; return; }
                 try
                 {
                     float stop = Stop(value);
@@ -168,7 +186,7 @@ namespace Torchship
 
             private void Update()
             {
-                if (!moving || slider == null) return;
+                if (Continuous || !moving || slider == null) return;
                 if (Time.unscaledTime - start >= Throw) moving = false;
                 slider.SetValueWithoutNotify(moving ? Shown() : last);
             }
@@ -370,7 +388,9 @@ namespace Torchship
         }
 
         /// <summary>
-        /// The course plot's limiter becomes a lever with engraved positions in g. The game's slider stays where it is,
+        /// The course plot's limiter becomes a lever with a scale engraved in g. It moves smoothly and stays wherever it
+        /// is put, like the game's slider it sits over (a click on the track jumps the handle there; the wheel does
+        /// nothing, as on the game's). The game's slider stays where it is,
         /// still the game's, and is shown whenever the lever is not in charge (reactor not running, so the plot would use
         /// RCS); the lever is shown when it is. Nothing is built for a ship not on the fixed-rate drive.
         /// </summary>
@@ -422,14 +442,12 @@ namespace Torchship
                 float right = sx0 + sw * LeverScale * bgRight;          // where the lever's track ends on the right
                 float room = sx0 + sw * bgRight + 0.014f;               // the room the game's slider took, and no more
 
-                // The scale: a tick and a fixed legend for each position, evenly spaced up the travel, and its unit at the top.
+                // The scale: a tick and a fixed legend for each mark, evenly spaced up the travel, and its unit at the top.
                 float step = drawn * (hi - lo) / Mathf.Max(1, n - 1), box = Mathf.Min(0.05f, step * 0.92f);
                 float size = like != null && like.fontSize > 0f ? like.fontSize : 12f;
-                float[] stops = new float[n];
                 for (int i = 0; i < n; i++)
                 {
-                    stops[i] = (float)LimiterScale.Travel(i, n);
-                    float y = y0 + drawn * (lo + (hi - lo) * stops[i]);
+                    float y = y0 + drawn * (lo + (hi - lo) * (float)LimiterScale.Travel(i, n));
                     Mark(holder.transform, "aaLimTick" + i, right + 0.002f, y - 0.003f, right + 0.010f, y + 0.003f);
                     TMP_Text mark = Letter(like, holder.transform, "aaLimG" + i, "", right + 0.012f, y - box / 2f, room, y + box / 2f);
                     if (mark != null) { foreach (CanvasGroup g in mark.GetComponents<CanvasGroup>()) UnityEngine.Object.DestroyImmediate(g); Fit(mark, LimiterScale.Legend(positions[i]), size, TextAlignmentOptions.Left); }
@@ -439,15 +457,16 @@ namespace Torchship
                 if (unit != null) { foreach (CanvasGroup g in unit.GetComponents<CanvasGroup>()) UnityEngine.Object.DestroyImmediate(g); Fit(unit, "G", size, TextAlignmentOptions.Left); }
 
                 Detents det = go.AddComponent<Detents>();
+                det.Continuous = true;
                 Limiter limiter = holder.AddComponent<Limiter>();
-                limiter.Plot = __instance; limiter.Nav = co; limiter.Lever = lever; limiter.Det = det; limiter.Positions = positions; limiter.Stops = stops; limiter.Ours = ours;
+                limiter.Plot = __instance; limiter.Nav = co; limiter.Lever = lever; limiter.Det = det; limiter.Positions = positions; limiter.Ours = ours;
                 limiter.Stock.Add(Group(stock.transform)); limiter.Stock.Add(Group(p.Find("lblCrsLimMin"))); limiter.Stock.Add(Group(p.Find("lblCrsLimMax")));
                 limiter.Begin();
             }
             catch (Exception e) { Report.Once("Course limiter lever could not be fitted; the game's slider stays", e); }
         }
 
-        /// <summary>The course limiter lever: which position it stands at, kept on the console, and whether it or the game's slider is showing.</summary>
+        /// <summary>The course limiter lever: the limit it stands at, kept on the console, and whether it or the game's slider is showing.</summary>
         internal sealed class Limiter : MonoBehaviour
         {
             public NavModCoursePlot Plot;
@@ -455,47 +474,49 @@ namespace Torchship
             public Slider Lever;
             public Detents Det;
             public double[] Positions;
-            public float[] Stops;
             public CanvasGroup Ours;
             public readonly List<CanvasGroup> Stock = new List<CanvasGroup>();
-            private int index = -1, shown = -1;
+            private double g = double.NaN;
+            private int shown = -1;
             private float next;
 
             public void Begin()
             {
                 Seat();
-                Lever.onValueChanged.AddListener(v => { try { Moved(); } catch (Exception e) { Report.Once("Course limiter lever failed", e); } });
+                Lever.onValueChanged.AddListener(v => { try { Moved(v); } catch (Exception e) { Report.Once("Course limiter lever failed", e); } });
                 Refresh();
             }
 
-            /// <summary>To the position the console has kept. One last set with the game's old slider is carried over once, and kept from then on.</summary>
+            /// <summary>To the limit the console has kept. One last set with the game's old slider is carried over once, and kept from then on.</summary>
             private void Seat()
             {
                 bool kept;
-                index = TorchLimiter.StoredIndex(Nav, Positions, out kept);
+                g = TorchLimiter.StoredG(Nav, Positions, out kept);
                 if (!kept) Save();
-                if (Det != null) Det.Use(Stops, Stops[index]);
+                float at = (float)LimiterScale.TravelOf(Positions, g);
+                if (Det != null) Det.Smooth(at); else Lever.SetValueWithoutNotify(at);
             }
 
-            private void Moved()
+            private void Moved(float travel)
             {
-                if (Det == null) return;
-                int i = LimiterScale.IndexAt(Det.At, Positions.Length);
-                if (i == index) return;
-                index = i;
+                double now = LimiterScale.GAt(Positions, travel);
+                if (now == g) return;
+                g = now;
                 Save();
-                // As the game's slider did: a course on the screen is plotted again at the new limit. One under way is not touched.
+                // As the game's slider does: a course on the screen is plotted again at the new limit, half a second after
+                // the first movement and at wherever the lever stands by then, so a drag re-plots at most twice a second and
+                // always ends on where it was let go. One under way is not touched.
                 try { if (_drift != null && Plot != null) _drift.Invoke(Plot, new object[] { 0 }); }
                 catch (Exception e) { Report.Once("Course could not be re-plotted for the new limit", e); }
             }
 
             private void Save()
             {
-                string g = LimiterScale.Write(LimiterScale.G(Positions, index));
-                try { GUIOrbitDraw draw = _draw != null && Plot != null ? _draw(Plot) : null; if (draw != null) draw.SetPropMapData(TorchLimiter.Key, g); }
+                string text = LimiterScale.Write(g);
+                try { GUIOrbitDraw draw = _draw != null && Plot != null ? _draw(Plot) : null; if (draw != null) draw.SetPropMapData(TorchLimiter.Key, text); }
                 catch (Exception) { }
                 Dictionary<string, string> map;
-                if (Nav != null && Nav.mapGUIPropMaps != null && Nav.mapGUIPropMaps.TryGetValue("Panel A", out map) && map != null) map[TorchLimiter.Key] = g;
+                if (Nav != null && Nav.mapGUIPropMaps != null && Nav.mapGUIPropMaps.TryGetValue("Panel A", out map) && map != null) map[TorchLimiter.Key] = text;
             }
 
             private void Update()

@@ -173,41 +173,61 @@ internal static class TorchTests
         Limiter(sprint, off, on, c);
     }
 
-    /// <summary>The course limiter's positions: what each reads as, old settings carried over, bad lists refused, and plans at the extremes.</summary>
+    /// <summary>The course limiter's scale: what the lever reads anywhere on it, old settings carried over, bad lists refused, and plans at the extremes.</summary>
     private static void Limiter(TorchHardware sprint, TorchLimits off, TorchLimits on, PlantConfig c)
     {
-        Console.WriteLine("Limiter: positions in g");
+        Console.WriteLine("Limiter: a continuous lever on a scale engraved in g");
         bool valid;
         double[] p = LimiterScale.Parse(LimiterScale.DefaultText, out valid);
-        True("the standard list reads: 1, 1.5, 2, 3, 4, 5, 6, 8", valid && p.Length == 8 && p[0] == 1.0 && p[1] == 1.5 && p[3] == 3.0 && p[7] == 8.0);
-        Near("position 1 is 1 g", LimiterScale.G(p, 0), 1.0, 1e-12);
-        Near("position 4 is 3 g", LimiterScale.G(p, 3), 3.0, 1e-12);
-        Near("the top position is 8 g", LimiterScale.Top(p), 8.0, 1e-12);
-        Near("a new lever stands at 3 g", LimiterScale.G(p, LimiterScale.DefaultIndex(p)), 3.0, 1e-12);
-        Near("  or the highest below 3 g where the list has no 3", LimiterScale.G(LimiterScale.Parse("1, 2.5, 4, 6"), LimiterScale.DefaultIndex(LimiterScale.Parse("1, 2.5, 4, 6"))), 2.5, 1e-12);
-        bool even = true, back = true;
-        for (int i = 0; i < p.Length; i++)
+        True("the standard marks read: 1, 1.5, 2, 3, 4, 5, 6, 8", valid && p.Length == 8 && p[0] == 1.0 && p[1] == 1.5 && p[3] == 3.0 && p[7] == 8.0);
+        Near("bottom of travel is the lowest mark, 1 g", LimiterScale.GAt(p, 0.0), 1.0, 1e-12);
+        Near("top of travel is the highest mark, 8 g", LimiterScale.GAt(p, 1.0), 8.0, 1e-12);
+        bool marks = true;
+        for (int i = 0; i < p.Length; i++) if (Math.Abs(LimiterScale.GAt(p, LimiterScale.Travel(i, p.Length)) - p[i]) > 1e-9) marks = false;
+        True("at each mark, evenly spaced, the lever reads that mark's value", marks && Math.Abs(LimiterScale.Travel(1, 8) - 1.0 / 7.0) < 1e-12);
+        Near("halfway between the 3 and 4 marks: 3.5 g", LimiterScale.GAt(p, 3.5 / 7.0), 3.5, 1e-9);
+        Near("halfway between the 6 and 8 marks: 7 g", LimiterScale.GAt(p, 6.5 / 7.0), 7.0, 1e-9);
+        Near("a quarter of the way from 1 to 1.5: 1.125 g", LimiterScale.GAt(p, 0.25 / 7.0), 1.125, 1e-9);
+        Near("past the bottom reads as the bottom", LimiterScale.GAt(p, -0.5), 1.0, 1e-12);
+        Near("past the top reads as the top", LimiterScale.GAt(p, 1.5), 8.0, 1e-12);
+        Near("3.5 g stands halfway between the 3 and 4 marks", LimiterScale.TravelOf(p, 3.5), 3.5 / 7.0, 1e-12);
+        Near("7 g stands halfway between the 6 and 8 marks", LimiterScale.TravelOf(p, 7.0), 6.5 / 7.0, 1e-12);
+        Near("a limit under the scale stands at the bottom", LimiterScale.TravelOf(p, 0.2), 0.0, 1e-12);
+        Near("a limit over the scale stands at the top", LimiterScale.TravelOf(p, 12.0), 1.0, 1e-12);
+        bool round = true, roundG = true;
+        for (int k = 0; k <= 200; k++)
         {
-            if (i > 0 && Math.Abs((LimiterScale.Travel(i, p.Length) - LimiterScale.Travel(i - 1, p.Length)) - 1.0 / 7.0) > 1e-12) even = false;
-            if (LimiterScale.IndexAt(LimiterScale.Travel(i, p.Length), p.Length) != i) back = false;
+            float t = k / 200f;          // the slider's own float
+            double g = LimiterScale.GAt(p, t);
+            double back = LimiterScale.TravelOf(p, LimiterScale.Read(LimiterScale.Write(g)));
+            if (Math.Abs(back - t) > 1e-9) round = false;
+            if (Math.Abs(LimiterScale.GAt(p, back) - g) > 1e-9) roundG = false;
         }
-        True("positions are evenly spaced along the travel, 0 to 1", even && LimiterScale.Travel(0, 8) == 0.0 && LimiterScale.Travel(7, 8) == 1.0);
-        True("each position's place on the travel reads back as that position", back);
-        True("a hand between two positions seats in the nearer", LimiterScale.IndexAt(0.30, 8) == 2 && LimiterScale.IndexAt(0.36, 8) == 3 && LimiterScale.IndexAt(-1.0, 8) == 0 && LimiterScale.IndexAt(9.0, 8) == 7);
+        True("round trip: lever -> stored g -> lever comes back to the same place", round);
+        True("  and reads the same g", roundG);
+        bool rising = true;
+        for (int k = 1; k <= 700; k++) if (!(LimiterScale.GAt(p, k / 700.0) > LimiterScale.GAt(p, (k - 1) / 700.0))) rising = false;
+        True("the limit rises all the way up the travel", rising);
+        double[] q = LimiterScale.Parse("2, 2.5, 6");
+        Near("other marks: halfway up 2, 2.5, 6 is the 2.5 mark", LimiterScale.GAt(q, 0.5), 2.5, 1e-12);
+        Near("  three quarters up is halfway from 2.5 to 6: 4.25 g", LimiterScale.GAt(q, 0.75), 4.25, 1e-12);
+        Near("  4.25 g stands three quarters up", LimiterScale.TravelOf(q, 4.25), 0.75, 1e-12);
+        Near("  a new lever on them stands at 3 g", LimiterScale.DefaultG(q), 3.0, 1e-12);
+        double[] hi = LimiterScale.Parse("4, 6, 8");
+        Near("marks starting above 3 g: a new lever stands at the bottom, 4 g", LimiterScale.DefaultG(hi), 4.0, 1e-12);
+        Near("a new lever on the standard marks stands at 3 g", LimiterScale.DefaultG(p), 3.0, 1e-12);
+        Near("  which is the 3 g mark", LimiterScale.TravelOf(p, LimiterScale.DefaultG(p)), 3.0 / 7.0, 1e-12);
+        Near("a stored limit no longer on a narrower scale is kept to its end", LimiterScale.Clamp(LimiterScale.Parse("1, 2, 4"), 7.0), 4.0, 1e-12);
         True("legends: 1, 1.5, 8", LimiterScale.Legend(1.0) == "1" && LimiterScale.Legend(1.5) == "1.5" && LimiterScale.Legend(8.0) == "8");
-        True("a stored limit reads back", LimiterScale.Read(LimiterScale.Write(1.5)) == 1.5 && double.IsNaN(LimiterScale.Read("fast")) && double.IsNaN(LimiterScale.Read(null)));
+        True("a stored limit reads back exactly", LimiterScale.Read(LimiterScale.Write(3.4285714285714284)) == 3.4285714285714284 && double.IsNaN(LimiterScale.Read("fast")) && double.IsNaN(LimiterScale.Read(null)));
 
         Console.WriteLine("Limiter: an old slider setting carried over (old top 6 g)");
-        Near("full slider, 6 g: the 6 g position", LimiterScale.G(p, LimiterScale.FromOld(p, 1.0, 6.0)), 6.0, 1e-12);
-        Near("half slider, 3 g: the 3 g position", LimiterScale.G(p, LimiterScale.FromOld(p, 0.5f, 6.0)), 3.0, 1e-12);
-        Near("0.6 of 6 g is 3.6 g: down to 3 g", LimiterScale.G(p, LimiterScale.FromOld(p, 0.6, 6.0)), 3.0, 1e-12);
-        Near("a quarter is 1.5 g", LimiterScale.G(p, LimiterScale.FromOld(p, 0.25, 6.0)), 1.5, 1e-12);
-        Near("a third, as the game's float keeps it (1.9999998 g): 2 g, not 1.5", LimiterScale.G(p, LimiterScale.FromOld(p, 1f / 3f, 6.0)), 2.0, 1e-12);
-        Near("0.1 of 6 g is below every position: the lowest, 1 g", LimiterScale.G(p, LimiterScale.FromOld(p, 0.1, 6.0)), 1.0, 1e-12);
-        Near("an old top of 8 g at full slider: 8 g", LimiterScale.G(p, LimiterScale.FromOld(p, 1.0, 8.0)), 8.0, 1e-12);
-        Near("an old top of 20 g at full slider: the top position", LimiterScale.G(p, LimiterScale.FromOld(p, 1.0, 20.0)), 8.0, 1e-12);
-        Near("a figure past the slider's end reads as its end", LimiterScale.G(p, LimiterScale.FromOld(p, 3.0, 6.0)), 6.0, 1e-12);
-        Near("a stored limit no longer in the list: the position below it", LimiterScale.G(p, LimiterScale.AtOrBelow(p, 3.5)), 3.0, 1e-12);
+        Near("full slider: 6 g", LimiterScale.FromOldG(p, 1.0, 6.0), 6.0, 1e-12);
+        Near("half slider: 3 g", LimiterScale.FromOldG(p, 0.5f, 6.0), 3.0, 1e-12);
+        Near("0.6 of 6 g: 3.6 g exactly, no rounding to a mark", LimiterScale.FromOldG(p, 0.6, 6.0), 3.6, 1e-12);
+        Near("0.1 of 6 g is under the scale: its bottom, 1 g", LimiterScale.FromOldG(p, 0.1, 6.0), 1.0, 1e-12);
+        Near("an old top of 20 g at full slider: the scale's top, 8 g", LimiterScale.FromOldG(p, 1.0, 20.0), 8.0, 1e-12);
+        Near("a figure past the slider's end reads as its end", LimiterScale.FromOldG(p, 3.0, 6.0), 6.0, 1e-12);
 
         Console.WriteLine("Limiter: lists refused for the standard one");
         string[] bad = { null, "", "3", "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11", "1, 3, 2", "1, 1, 2", "0.05, 1", "1, 25", "1, fast", "1,,2", "1, NaN", "-1, 2" };
@@ -217,14 +237,15 @@ internal static class TorchTests
             True("  \"" + (b ?? "(none)") + "\" gives the standard list", !valid && got.Length == 8 && got[7] == 8.0);
         }
         double[] two = LimiterScale.Parse("1.5, 2.5", out valid);
-        True("two positions are enough", valid && two.Length == 2 && two[1] == 2.5);
+        True("two marks are enough", valid && two.Length == 2 && two[1] == 2.5);
         double[] ten = LimiterScale.Parse("0.1, 1, 2, 3, 4, 5, 6, 7, 8, 20", out valid);
-        True("ten positions, 0.1 to 20 g, are allowed", valid && ten.Length == 10 && ten[0] == 0.1 && ten[9] == 20.0);
+        True("ten marks, 0.1 to 20 g, are allowed", valid && ten.Length == 10 && ten[0] == 0.1 && ten[9] == 20.0);
         double[] marked = LimiterScale.Parse("2; 4g; 6 G", out valid);
         True("semicolons and a trailing g are read", valid && marked.Length == 3 && marked[1] == 4.0 && marked[2] == 6.0);
-        True("ten positions lay out evenly too", Math.Abs(LimiterScale.Travel(1, 10) - 1.0 / 9.0) < 1e-12 && LimiterScale.IndexAt(LimiterScale.Travel(8, 10), 10) == 8);
+        True("ten marks lay out evenly too", Math.Abs(LimiterScale.Travel(1, 10) - 1.0 / 9.0) < 1e-12 && Math.Abs(LimiterScale.GAt(ten, LimiterScale.Travel(8, 10)) - 8.0) < 1e-12);
+        Near("  and halfway between the 8 and 20 marks reads 14 g", LimiterScale.GAt(ten, 8.5 / 9.0), 14.0, 1e-9);
 
-        Console.WriteLine("Limiter: plans at the top position (2+2 with four pumps on a light ship, 25 t fuelled)");
+        Console.WriteLine("Limiter: plans at the top of the scale (2+2 with four pumps on a light ship, 25 t fuelled)");
         double eight = LimiterScale.Top(p), g0 = Cfg.G0;
         PlantOutput full = Out(2, 2, 4, TorchRate.Full);
         TorchState light = Ship(12000.0, 3000.0, 10000.0);
@@ -235,6 +256,11 @@ internal static class TorchTests
         True("  and FULL would pass 8 g by the burn's end", full.Thrust / e8.WetMass / g0 > eight);
         Near("safety off at 8 g: the plan steps down and peaks at 8 g", p8.Whole, eight, 1e-6);
         True("  never above it", p8.Whole <= eight + 1e-6);
+        double seven = LimiterScale.GAt(p, 6.5 / 7.0);
+        CoursePeak p7 = new CoursePeak();
+        PeakBurn(light, sprint, off, seven, burn, 10, p7);
+        Near("  the lever halfway between the 6 and 8 marks asks 7 g", seven, 7.0, 1e-9);
+        True("  FULL (7.75 g here) is over it from the start, so the plan opens a rate lower and never passes 7 g", p7.Any && p7.Whole <= seven + 1e-6 && p7.Whole < TorchPlant.Gees(full, light.WetMass));
         double unused = 0.0;
         TorchResult leg = TorchCourse.BurnThrough(light, sprint, off, TorchCourse.BurnTo(1.0, 0.0, eight, 1e9), Cfg, ref unused);
         True("a whole 8 g burn ends stepped down, under 8 g or at QUARTER", leg.GEnd <= eight + 1e-6 || leg.XEnd < 0.3);

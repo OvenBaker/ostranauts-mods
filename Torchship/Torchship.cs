@@ -21,7 +21,7 @@ namespace Torchship
     {
         public const string Guid = "com.badmojo.ostranauts.torchship";
         public const string Title = "Torchship";
-        public const string Version = "0.1.6";
+        public const string Version = "0.1.7";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> TraceTorch, NewTorch, TorchPanelOn, TorchLiner, TorchRates, TorchNoWake;
@@ -62,9 +62,9 @@ namespace Torchship
             TorchLiner = Flag("Torch", "LinerWear", true,
                 "Burning wears the reactor's liner: about 0.8% of a liner an hour at rated output, and faster when extra lasers drive each pellet harder. It goes onto the game's own wall figure, so the game's warning lamps, its damage past half and its liner replacement at a station all apply.");
             LimiterList = Config.Bind("Torch", "LimiterPositions", LimiterScale.DefaultText,
-                "The course limiter's positions, in g, lowest first: 2 to 10 values, each from 0.1 to 20. The nav console's limiter is a lever with one position for each, evenly spaced, and a course is plotted to stay within the one selected (the torch safety still holds it to 2 g). The top position is also the most the plant is ever asked for by hand with the safety off. Anything that cannot be read gives the standard list.");
+                "The marks engraved on the course limiter's scale, in g, lowest first: 2 to 10 values, each from 0.1 to 20. The nav console's limiter is a lever that moves smoothly from the lowest mark at the bottom to the highest at the top, the marks evenly spaced; between two marks the limit runs straight from one to the next. A course is plotted to stay within the limit the lever stands at (the torch safety still holds it to 2 g). The highest mark is also the most the plant is ever asked for by hand with the safety off. Anything that cannot be read gives the standard list.");
             TorchTopG = Num("Torch", "ThrottleTopG", 6f, 1f, 20f,
-                "Kept for the continuous drive (FixedRates off), whose throttle and course limiter run from nothing to this many g. On the fixed-rate drive it is read only to carry a limit set before 0.1.6 over to the limiter: the old setting times this, to the nearest position at or below it. ");
+                "Kept for the continuous drive (FixedRates off), whose throttle and course limiter run from nothing to this many g. On the fixed-rate drive it is read only to carry a limit set before 0.1.6 over to the limiter: the old setting times this, kept to the limiter's scale. ");
             TubeGlow = Num("Torch", "TubeGlow", 1f, 0f, 2f,
                 "How strongly the engineering screen's tube glows. 1 is as built, 0 is bare line work, 2 is the most.");
             TorchIdle = Num("Torch", "IdleHe3PerDay", 4.8f, 0f, 500f,

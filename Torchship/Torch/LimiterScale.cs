@@ -5,9 +5,10 @@ using System.Globalization;
 namespace Torchship
 {
     /// <summary>
-    /// The course limiter's engraved positions, in g. The lever has a fixed number of positions spaced evenly
-    /// along its travel; the values engraved against them need not be: equal travel between unequal steps is
-    /// how 8 g fits on a lever whose working range is 2 to 5.
+    /// The course limiter's engraved scale, in g. The marks are spaced evenly along the lever's travel; the values
+    /// engraved against them need not be: equal travel between unequal steps is how 8 g fits on a lever whose working
+    /// range is 2 to 5. The lever moves smoothly and stands anywhere: between two marks the limit runs straight from
+    /// one mark's value to the next, so the scale is piecewise linear. Bottom of travel is the lowest mark, top the highest.
     /// </summary>
     public static class LimiterScale
     {
@@ -47,30 +48,6 @@ namespace Torchship
 
         public static double[] Parse(string text) { bool valid; return Parse(text, out valid); }
 
-        /// <summary>The highest position at or below this many g; the lowest position if every one is above it.</summary>
-        public static int AtOrBelow(double[] positions, double g)
-        {
-            if (positions == null || positions.Length == 0) return 0;
-            int at = 0;
-            if (double.IsNaN(g)) return 0;
-            for (int i = 0; i < positions.Length; i++) if (positions[i] <= g + 1e-6) at = i;
-            return at;
-        }
-
-        /// <summary>Where a new lever stands: at 3 g, or the highest position below it.</summary>
-        public static int DefaultIndex(double[] positions) { return AtOrBelow(positions, NormalG); }
-
-        /// <summary>
-        /// A limit set before the lever had positions: the game's 0 to 1 slider, read as that share of the old top figure
-        /// (the setting ThrottleTopG, 6 g as standard). It goes to the nearest position at or below what it asked for.
-        /// </summary>
-        public static int FromOld(double[] positions, double fraction, double oldTopG)
-        {
-            if (double.IsNaN(fraction) || fraction < 0.0) fraction = 0.0;
-            if (fraction > 1.0) fraction = 1.0;
-            return AtOrBelow(positions, fraction * Math.Max(0.0, oldTopG));
-        }
-
         /// <summary>The g engraved at a position. A position off either end reads as the end.</summary>
         public static double G(double[] positions, int index)
         {
@@ -91,12 +68,52 @@ namespace Torchship
             return (double)index / (count - 1);
         }
 
-        /// <summary>The nearest position to a point on the travel.</summary>
-        public static int IndexAt(double travel, int count)
+        /// <summary>The limit, in g, with the lever at this point of its travel (0 bottom, 1 top): straight between the two marks either side.</summary>
+        public static double GAt(double[] positions, double travel)
         {
-            if (count <= 1 || double.IsNaN(travel)) return 0;
-            int i = (int)Math.Round(Math.Max(0.0, Math.Min(1.0, travel)) * (count - 1), MidpointRounding.AwayFromZero);
-            return Math.Max(0, Math.Min(count - 1, i));
+            if (positions == null || positions.Length == 0) return NormalG;
+            int n = positions.Length;
+            if (n == 1 || double.IsNaN(travel) || travel <= 0.0) return positions[0];
+            if (travel >= 1.0) return positions[n - 1];
+            double at = travel * (n - 1);
+            int i = Math.Min(n - 2, (int)Math.Floor(at));
+            double k = at - i;
+            return positions[i] + (positions[i + 1] - positions[i]) * k;
+        }
+
+        /// <summary>Where the lever stands for a limit in g: the inverse of GAt. A limit off the scale stands at its end.</summary>
+        public static double TravelOf(double[] positions, double g)
+        {
+            if (positions == null || positions.Length < 2 || double.IsNaN(g)) return 0.0;
+            int n = positions.Length;
+            if (g <= positions[0]) return 0.0;
+            if (g >= positions[n - 1]) return 1.0;
+            for (int i = 0; i < n - 1; i++)
+                if (g <= positions[i + 1])
+                    return (i + (g - positions[i]) / (positions[i + 1] - positions[i])) / (n - 1);
+            return 1.0;
+        }
+
+        /// <summary>A limit kept on the scale's range: the lowest mark to the highest.</summary>
+        public static double Clamp(double[] positions, double g)
+        {
+            if (positions == null || positions.Length == 0) return NormalG;
+            if (double.IsNaN(g)) return positions[0];
+            return Math.Max(positions[0], Math.Min(positions[positions.Length - 1], g));
+        }
+
+        /// <summary>Where a new lever stands: 3 g, or the end of the scale nearest it.</summary>
+        public static double DefaultG(double[] positions) { return Clamp(positions, NormalG); }
+
+        /// <summary>
+        /// A limit set with the game's old 0 to 1 slider, read as that share of the old top figure (the setting ThrottleTopG,
+        /// 6 g as standard), kept on the scale's range.
+        /// </summary>
+        public static double FromOldG(double[] positions, double fraction, double oldTopG)
+        {
+            if (double.IsNaN(fraction) || fraction < 0.0) fraction = 0.0;
+            if (fraction > 1.0) fraction = 1.0;
+            return Clamp(positions, fraction * Math.Max(0.0, oldTopG));
         }
 
         /// <summary>The legend engraved against a position: the figure alone ("1.5"), the g being on the scale's heading.</summary>
