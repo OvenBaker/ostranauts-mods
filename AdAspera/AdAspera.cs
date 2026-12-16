@@ -50,7 +50,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.19.3";
+        public const string Version = "0.19.4";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -1448,11 +1448,14 @@ namespace AdAspera
                 sweat = Plugin.ExertionHeat.Value * seconds;      // joules
             }
 
+            // Compatibility, Ship's Water: its recycler is left switched on at its full 5.8 kW whether or not
+            // it has water to treat, since the mod tracks "running" itself and the game only knows on and off.
+            // While it is not running it idles, as a heater or cooler with nothing to do does.
+            if (rated > Plugin.IdleDraw.Value && co.HasCond("IsWaterRecycler") && !co.HasCond("IsWaterRecyclerRunning"))
+                kWh *= Plugin.IdleDraw.Value / rated;
+
             if (!skip) Wear(pwr, co, info, kWh);
 
-            // A water recycler (Ship's Water) is charged its full rate whenever it is switched on, but only
-            // treats water now and then. It warms its room only while it is treating.
-            if (co.HasCond("IsWaterRecycler") && !co.HasCond("IsWaterRecyclerRunning")) return kWh;
 
             // Stations are left alone: they are assumed to have their own cooling plant.
             bool station = co.ship.objSS != null && co.ship.objSS.bIsBO;
