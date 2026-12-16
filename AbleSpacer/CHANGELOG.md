@@ -2,9 +2,15 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
-## 0.10.3
+## 0.10.4
 
 Test build. Not released.
+
+- **The watch stops a fast-forward.** A skip is now worked through an hour at a time. In an hour when someone would be standing watch (a work hour on their roster, awake, with a nav console aboard), trouble they would notice ends the skip at that hour, and they call it out as they do in play (emergency dress included). Needs, pay and the skip's chance events are worked out for the hours actually skipped. In an hour with nobody on watch, nothing stops it. With Ad Aspera Per Ostra, that trouble includes equipment breaking down or shutting down in the heat and a compartment getting dangerously hot or cold. Setting: Watch, InterruptsTimeSkip.
+- **Meals at the right time in a long rest.** Crew used to eat and drink before the rest's hunger and thirst were counted, so they ate one rest late. They now eat after.
+- **The toilet in a long rest.** Crew who need the toilet during a long rest use one aboard, with the game's own effects (a plumbing mod such as Ship's Water sees the flush). With no working toilet aboard they finish the rest needing one. Setting: LongRest, Toilet.
+- **Rested after a long rest.** The game counted every waking hour of a fast-forward twice towards tiredness (about 2 points an hour instead of 1), while a sleep hour gave back only what it does in play, so people on a normal roster came out of each skip more tired. The extra is taken back. Setting: LongRest, Tiredness.
+- The long-rest plan reads the roster's hour 24 (the game's day has 25 hours), as the skip screen does.
 
 - **The captain pays for crew treatment.** A crew member using a medical kiosk now sees the paid treatments your own character can afford (first aid, removing a scar or chronic ailment such as emphysema), and the price comes out of your money. Before, it was checked against their own pocket, so the options never appeared. Select the crew member, have them use the kiosk, and keep them selected while they choose. Setting: Crew, CaptainPaysMedical.
 - Fixed crew taking a suit off and putting it straight back on. Nobody now starts a change when their suit will not go in the locker (a rack with free space but no gap the suit's shape fits counted as room), a locker that turned a suit away is not tried again for ten minutes, and someone who has just changed suits does not change back for ten minutes because suit work came and went between jobs.

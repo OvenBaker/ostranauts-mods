@@ -1,6 +1,6 @@
 # Ad Aspera Per Ostra
 
-**Realistic gas, heat and sunlight for Ostranauts.** Version 0.12.0, for game version 1.1.0.4.
+**Realistic gas, heat and sunlight for Ostranauts.** Version 0.12.1, for game version 1.1.0.4.
 
 "Per aspera ad astra" turned round: to hardship, through Ostra. Your ship's air, tanks, hull and batteries follow physics, and keeping them alive takes more care.
 
@@ -164,7 +164,7 @@ In the stock game most equipment gives off almost no heat. Here, installed equip
 - Equipment that warms its room by what it draws no longer also heats it as a red-hot plate, which the game did for a few devices whether they were working or not.
 - Stations are left alone; they are taken to have their own cooling plant.
 - Batteries, heaters and coolers have their own rules. Anything rated above 10 kW (reactor parts, field coils, laser arrays, the cargo AI) and the RTG still use the stock rule, so a reactor room is no hotter than before.
-- After a time skip, the electricity for the gap is charged but temperatures are left as they were.
+- In a time skip, equipment heats its room and wears in a hot room as it would have in play. See [Time skips](#time-skips).
 
 The first thing you will notice is the heater running less; a ship with a lot of equipment in a small room needs its coolers.
 
@@ -255,6 +255,20 @@ A suit's cooling goes off when the suit is switched off or its battery runs flat
 
 `SuitHeat` under Crew turns this off.
 
+### Time skips
+
+The game's fast-forward (one to six hours) leaves out heat and wear. Here the skipped hours count as hours played for what this mod models, worked through in one-minute steps before the game moves the clock:
+
+- Rooms, walls, the hull's loss to space or outside air, sunlight, and conduction between rooms carry on, and air keeps moving and mixing between sealed rooms. Rooms end the skip at the temperature they would have reached.
+- Tanks and canisters keep trading heat with their room.
+- Equipment that was running when the skip began keeps heating its room, wears in a hot room and shuts down at `TripTemp`, as in play. So a long burn in a hot compartment can now end with a device worn or broken.
+- Heaters and coolers under a thermostat or other signal are taken to hold their room at the temperature it had when the skip began, as far as they are able. One switched on by hand runs flat out; one switched off stays off. A cooler that cannot keep up lets the room warm, as it would in play.
+- Not counted: batteries (their heat and runaway), breathing, scrubbers and pumps, fires and leaks. The sun stays where it was when the skip began. The game charges the electricity in one go afterwards, as before.
+- A six-hour skip takes 360 steps; the time it took is written to the BepInEx log.
+- With Able Spacer, someone on watch stops the skip in the hour a device breaks down or shuts down in the heat, or a compartment gets dangerously hot (above `WearTemp`) or cold (below freezing).
+
+Setting: `Simulate` under TimeSkip. Off = temperatures are left as they were across a skip and nothing wears, as before.
+
 ## Seeing what is going on
 
 Select an item to open the game's info panel, the one that already lists a tank's gas temperature. It gains rows for what this mod tracks, and pointing at a row explains it:
@@ -310,8 +324,11 @@ This table is generated from the source by `tools/settings_table.py`, so it matc
 | `Enabled` | on | on / off | Pressure vessels cool when emptied, heat when filled, and drift back to room temperature. |
 | `Gamma` | 1.4 | 1 to 1.67 | Heat capacity ratio used for expansion cooling and compression heating. 1.0 disables the effect; 1.4 is air. |
 | `Convection` | 8 | 0 to 50 | Heat transfer between a vessel and the room's air, in watts per square metre per kelvin at one atmosphere. It falls with the room's pressure and is zero in vacuum. |
+| `ShellHeat` | 950 | 0 to 2000 | Heat capacity of a vessel's shell, in joules per kilogram per kelvin of the vessel's empty weight. Carbon composite over a light liner is about 950; steel is about 490. The shell soaks up the heat of a fill and the chill of a drain, then passes it to the room. 0 = the gas alone, with no shell. |
+| `TankWeights` | on | on / off | Gas bottles and canisters weigh what a composite vessel of their size and rating would: the 3 L oxygen bottle 2 kg (the game says 11), the 787 L canisters 230 kg (70 to 115), the 40 m3 nitrogen tank 6.7 t (1.5 t). Off = the game's weights. Takes effect on the next start. |
+| `ShellCoupling` | 100 | 1 to 1000 | Heat transfer between the gas inside a vessel and its shell, in watts per square metre per kelvin. Higher = the gas follows the shell faster after a fill or drain. |
 | `Emissivity` | 0.8 | 0 to 1 | How well a vessel's surface radiates heat, 0 to 1. Radiation works in vacuum too. |
-| `HullTemp` | 280 | 3 to 350 | Temperature, in kelvin, that a vessel radiates to when it is not inside a sealed room (or when walls are turned off). Also what a room's structure starts at if its air has no temperature. |
+| `HullTemp` | 280 | 3 to 350 | Only used when the sun cannot be found. Normally a vessel outside a sealed room radiates to, and newly built hull starts at, the temperature a bare hull settles to in sunlight at the ship's distance from the sun: 278 K at 1 AU, about 205 K at 1.85 AU. |
 | `BurstMargin` | 1.1 | 1 to 3 | How far over its rated pressure a canister, bottle or tank can go before it is damaged. The game's own limit is the rated pressure itself, and its canisters are sold full to exactly that at 293 K, so with gas that follows room temperature they would fail in any warm room. 1.1 lets a full canister reach about 49 C (322 K) and leaves 10% for deliberate overfilling; 1.0 is the game's limit. |
 
 ### [Walls]
@@ -322,6 +339,7 @@ This table is generated from the source by `tools/settings_table.py`, so it matc
 | `HullEmittance` | 0.03 | 0 to 1 | Effective emittance of the insulated outer hull, 0 to 1. Real multi-layer insulation is about 0.01 to 0.05; a bare painted wall is about 0.9. Higher = colder ships. |
 | `InteriorWallU` | 1.0 | 0 to 20 | Heat conducted through a wall shared by two rooms, in watts per square metre per kelvin. Higher = neighbouring rooms even out faster. |
 | `StructureHeat` | 10 | 0.5 to 100 | Heat capacity of a room's structure, in kilojoules per kelvin per floor tile. An arbitrary figure, to be tuned for play. Higher = temperatures change more slowly and heaters feel more sluggish; lower = rooms respond faster but a hot tank swings them further. The air itself is about 0.2. |
+| `HeatView` | on | on / off | The PDA's heat view colours walls and floors by the temperature of the structure, where the game colours them by the room's air, and it is brought up to date every two seconds while it is showing. Equipment and loose things still show air. |
 | `DecksRadiate` | on | on / off | Count the deck and overhead of every room as outer hull. Off = only outer side walls lose heat. |
 
 ### [Sun]
@@ -330,12 +348,27 @@ This table is generated from the source by `tools/settings_table.py`, so it matc
 |---|---|---|---|
 | `Enabled` | on | on / off | Sunlight warms outer walls that face the sun and are not in shadow. Off = the hull only ever loses heat. |
 | `MatchLight` | on | on / off | The game's own sun lighting comes from where the sun really is, and goes out in a planet's shadow. Off = the game's fixed sun direction. |
+
+### [Atmosphere]
+
+| Setting | Standard | Range | What it does |
+|---|---|---|---|
+| `Enabled` | on | on / off | A ship inside a planet's atmosphere trades heat with the air outside: through its hull, and off its radiators, which also stop radiating to cold space. Moving fast through air heats both. Off = every ship is treated as being in vacuum. Stations are not affected. |
+| `HullAirU` | 2 | 0 to 20 | How much heat the hull passes to or from outside air, in watts per square metre per kelvin at one atmosphere. Hull insulation is made for vacuum and works poorly with gas in it, so this is far more than the hull loses to space. It scales down with outside pressure. Higher = the ship follows the outside temperature faster. |
+| `BrakingHeat` | 1 | 0 to 5 | Air heating from speed. Air brought to rest against the hull is hotter than the air around it, by about 0.4 K at 30 m/s, 425 K at 1 km/s and far more above that. 1 = as worked out, 0 = speed does not heat anything, higher = harsher. |
+
+### [Sun]
+
+| Setting | Standard | Range | What it does |
+|---|---|---|---|
 | `SolarRatio` | 1.0 | 0 to 5 | How strongly the hull's outer surface absorbs sunlight compared with how well it radiates heat. About 0.25 for white paint, 1 for grey, 3 or more for bare metal. Higher = sunlit walls gain more. The gain also scales with HullEmittance, since the same insulation that keeps heat in keeps the sun out. |
 
 ### [Crew]
 
 | Setting | Standard | Range | What it does |
 |---|---|---|---|
+| `GravityAtrophy` | on | on / off | Muscles waste by the gravity a person is actually in: at the full rate when weightless, slower under a body's pull or a long burn, and not at all above AtrophyFreeG. Off = the game's flat rate everywhere. |
+| `AtrophyFreeG` | 0.38 | 0.05 to 1 | Gravity, in G, at and above which muscles stop wasting. 0.38 is Mars. Nobody has measured this between weightless and 1 G; 1.0 with the same curve is the harsh reading. |
 | `Enabled` | on | on / off | Crew outside the hull are warmed by direct sunlight. Shade from the ship, a docked ship or station, or a planet stops it. Needs Sun enabled. |
 | `Others` | off | on / off | Also apply sunlight to people who are not your crew. Off = only you and your crew. |
 | `SuitHeat` | on | on / off | In thin air or vacuum, an EVA suit with its cooling off traps the wearer's own body heat: body temperature climbs at the game's own rate (15 K per hour times insulation) with no automatic recovery. Off = the game's behaviour, where body temperature recovers by itself even in vacuum. Works without Sun enabled. |
@@ -370,15 +403,31 @@ This table is generated from the source by `tools/settings_table.py`, so it matc
 | `Enabled` | on | on / off | Installed equipment warms the room it sits in by the electricity it draws. In a sealed room with no air the heat goes into the room's walls and deck; equipment open to space or mounted on the outside of the hull warms nothing indoors. Heaters, coolers, batteries and reactor parts are handled separately. |
 | `Share` | 1 | 0 to 1 | Share of a device's electricity that ends up as heat in its room, 0 to 1. |
 | `Largest` | 10000 | 0 to 1000000 | Devices rated above this many watts are left to the game's own heat rule. This keeps reactor parts, field coils, laser arrays and the cargo AI, which draw tens or hundreds of kilowatts, from cooking their room. |
-| `IdleDraw` | 10 | 0 to 500 | Power a heater or cooler draws while switched on but not working, in watts. The game charges the full rate all the time. |
+| `VentDraw` | 5 | 0 to 300 | What a powered air vent draws, in watts. The game charges an auto or power vent 274 W, the same as an air pump, for a pressure sensor and a louvre. The heat it gives its room follows the draw. |
+| `TreadmillDraw` | 1000 | 0 to 4000 | What a treadmill draws while someone is on it, in watts. The game charges 3,960 W, as much as a heater; real ones run at about 700 to 1,500 W. |
+| `TrainerDraw` | 100 | 0 to 4000 | What a strength trainer draws while in use, in watts. The game charges 3,960 W; a resistance machine only powers its electronics. |
+| `ExertionHeat` | 700 | 0 to 2000 | Heat a person working out on a treadmill or strength trainer gives the room, in watts, on top of what the machine draws. |
 
-### [Atmosphere]
+### [Crew]
 
 | Setting | Standard | Range | What it does |
 |---|---|---|---|
-| `Enabled` | on | on / off | A ship inside a planet's atmosphere trades heat with the air outside, through its hull and off its radiators. Off = every ship is treated as being in vacuum. |
-| `HullAirU` | 2 | 0 to 20 | Heat the hull passes to or from outside air, in watts per square metre per kelvin at one atmosphere. Scales down with outside pressure. |
-| `BrakingHeat` | 1 | 0 to 5 | Air heating from speed. 1 = as worked out, 0 = speed heats nothing. |
+| `ExerciseBreathing` | 6 | 1 to 12 | How much harder someone breathes while working out on a treadmill or strength trainer: oxygen used and CO2 given off, as a multiple of rest. The game has everyone breathe at one rate whatever they are doing. 1 = the game's behaviour. |
+| `WeightBreathing` | 0.5 | 0 to 2 | Extra breathing for each g above 1 while someone is up and about, as a share of rest: 0.5 means half again per extra g, so 1.6 times at 2.2 g. Nothing extra while asleep, or inside a sealed suit. 0 = off. |
+
+### [Equipment]
+
+| Setting | Standard | Range | What it does |
+|---|---|---|---|
+| `ScrubberIdle` | 0.1 | 0 to 1 | Share of its full rate a scrubber draws while waiting on its sensor: fans, sensors and a warm bed. 0.1 is about 400 W for the large scrubber. Air pumps idle at IdleDraw. |
+| `ScrubberCycle` | 300 | 0 to 3600 | Once its sensor sets a scrubber going, it runs for at least this many seconds before it will stop, so it works in steady cycles and does not flicker on and off at the alarm's threshold. 0 = the game's behaviour. |
+| `HotRoomsHurt` | on | on / off | Powered equipment suffers in a hot room. Above WearTemp it wears faster the hotter the room is; at TripTemp it shuts itself down and stays off until the room has cooled 10 degrees. Air vents, heaters, coolers, batteries, reactor parts and anything on a station are not affected. |
+| `WearTemp` | 333 | 280 to 600 | Room temperature, in kelvin, above which running equipment starts to wear. 333 is 60 C. |
+| `TripTemp` | 358 | 290 to 700 | Room temperature, in kelvin, at which running equipment shuts itself down. 358 is 85 C, the usual upper limit for industrial electronics. |
+| `CriticalMargin` | 10 | 0 to 100 | Equipment the ship most depends on is built to take more: nav consoles, the RCS distributor and lift rotors start to wear, and shut down, this many degrees higher than everything else. |
+| `WearPerHour` | 0.1 | 0 to 2 | Share of a device's life lost per hour of running in a room at TripTemp. Less in a cooler room, down to nothing at WearTemp. |
+| `HotSmallestWatts` | 200 | 0 to 10000 | Devices rated below this many watts are not affected by a hot room. Keeps doors, beds and other small fittings working. |
+| `IdleDraw` | 10 | 0 to 500 | Power a heater, cooler, scrubber or air pump draws while switched on but not working, in watts. The game charges the full rate all the time. |
 
 ### [Antennas]
 
@@ -394,8 +443,8 @@ This table is generated from the source by `tools/settings_table.py`, so it matc
 | Setting | Standard | Range | What it does |
 |---|---|---|---|
 | `SunMarkers` | on | on / off | In the PDA's heat view, trace the outer walls the sun is landing on and show a sun indicator: a ray for the sun's direction, a ring when a planet or moon is in the way, and a ground line with the sun's height when landed. |
-| `SunIconX` | 0.5 | 0 to 1 | Where the sun indicator sits across the screen, 0 = left edge, 1 = right edge. |
-| `SunIconY` | 0.12 | 0 to 1 | Where the sun indicator sits down the screen, 0 = top edge, 1 = bottom edge. |
+| `SunIconX` | 0.9 | 0 to 1 | Where the sun indicator sits across the screen, 0 = left edge, 1 = right edge. |
+| `SunIconY` | 0.82 | 0 to 1 | Where the sun indicator sits down the screen, 0 = top edge, 1 = bottom edge. |
 
 ### [Bounce]
 
@@ -423,6 +472,29 @@ This table is generated from the source by `tools/settings_table.py`, so it matc
 | `SpecificHeat` | 1.0 | 0.1 to 5 | Heat capacity of a battery, in kilojoules per kilogram per kelvin. Higher = it warms more slowly. |
 | `DamageTemp` | 363 | 300 to 600 | Battery temperature, in kelvin, above which it takes damage (363 K = 90 C). |
 | `CookTime` | 300 | 0 to 3600 | Seconds for a battery held 30 K above DamageTemp to be destroyed. Damage is faster the hotter it gets. 0 = overheating does no damage. |
+| `FanLimit` | 373 | 300 to 1000 | Battery temperature, in kelvin, above which its fans have failed (373 K = 100 C). |
+| `FanPassive` | 0.15 | 0 to 1 | Share of FanCooling that still reaches the room's air once the fans have failed, 0 to 1. |
+| `Cutout` | on | on / off | A battery that gets too hot disconnects itself: it neither charges nor supplies power until it has cooled. The cutout can fail, more often on a battery in poor condition. |
+| `CutoutTemp` | 348 | 300 to 600 | Battery temperature, in kelvin, at which it disconnects (348 K = 75 C). |
+| `ReconnectTemp` | 333 | 280 to 600 | Battery temperature, in kelvin, below which a disconnected battery reconnects (333 K = 60 C). |
+| `CutoutFailure` | 0.001 | 0 to 1 | Chance that the cutout fails to open on a battery in perfect condition, each time it overheats, 0 to 1. |
+| `CutoutFailureWorn` | 0.35 | 0 to 1 | Extra chance of failure on a battery with no condition left. It grows with the cube of the wear: half worn adds an eighth of this. |
+| `SalvagedCharge` | on | on / off | A wrecked battery keeps its charge through being wrecked and repaired. One found already wrecked, as on a derelict, is flat four times in ten, full three times in twenty, and otherwise holds 8% to 80%; the game hands those back full. |
+| `Runaway` | on | on / off | An overheated battery leaks its charge as heat, then vents its oxygen into the room, then burns. Each stage depends only on the battery's temperature, so cooling it stops it. |
+| `LeakRate` | 0.2 | 0 to 2 | Leaking: share of the energy in a battery that turns to heat per hour once it has reached VentTemp. It rises evenly from nothing at DamageTemp. 0 = no leak. |
+| `LeakHot` | 3 | 1 to 20 | Leaking: how many times stronger the leak is when a battery cooks hot. How badly it cooks is settled each time it overheats. |
+| `LeakRunaway` | 10 | 1 to 50 | Leaking: how many times stronger the leak is in a runaway. |
+| `LeakOdds` | 1 | 0 to 3 | Leaking: scales the chance that an overheating battery cooks hot or runs away. At 1 a battery in perfect condition cooks hot 3 times in 10 and runs away 1 in 10; nearly scrap, 4 in 10 each. 0 = always a slow cook. |
+| `VentTemp` | 413 | 330 to 900 | Battery temperature, in kelvin, at which its relief valve opens and it vents oxygen and smoke into the room (413 K = 140 C). |
+| `VentTime` | 600 | 30 to 7200 | Seconds for a venting battery to lose nearly all of its oxygen, and with it its charge. |
+| `IgniteTemp` | 453 | 350 to 1200 | Battery temperature, in kelvin, at which it catches fire (453 K = 180 C, where lithium melts). |
+| `BurnTime` | 600 | 30 to 7200 | Seconds for a burning battery to turn nearly all of the energy left in it into heat. |
+
+### [TimeSkip]
+
+| Setting | Standard | Range | What it does |
+|---|---|---|---|
+| `Simulate` | on | on / off | Hours skipped with fast-forward count as hours played for what this mod models: rooms, walls, tanks, equipment heat, heaters and coolers, air moving between rooms, and wear on equipment running in a hot room. Worked through in one-minute steps. Off = temperatures are left as they were across a skip and nothing wears, as before 0.12.1. |
 
 ### [Tuning]
 
@@ -455,7 +527,7 @@ So you know what is and is not physics:
 - **Reactor parts, other very large loads and the RTG** still use the game's own fixed heat sources.
 - **Cloud.** Sunlight is not dimmed by an atmosphere, and crew and loose tanks outside do not feel the outside air.
 - **Radiators are part of the cooler.** They cannot be placed, sized or damaged separately.
-- **Time skips** freeze temperatures: a jump of more than five seconds adds no heat from batteries or equipment, and a jump of more than a minute leaves rooms, tanks and batteries as they were.
+- **Time skips** leave out batteries, breathing, scrubbers, fires and leaks, and the sun stays still; see [Time skips](#time-skips). Any other jump in time of more than a minute (outside fast-forward) leaves rooms, tanks and batteries as they were.
 - **Partial shadow.** An eclipse is all or nothing.
 - **Windows** lose heat like any other wall and let no sunlight in.
 - **Fires** are unchanged.

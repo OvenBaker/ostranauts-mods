@@ -27,14 +27,14 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.10.3";
+        public const string Version = "0.10.4";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, UniformSheet, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
         internal static ConfigEntry<float> ShowerReserve;
         internal static ConfigEntry<float> SlackChance, WatchHours, LeakRate, ExerciseHours, UpkeepRate, LabourHours, StudyHours;
         internal static ConfigEntry<int> RestBlock;
-        internal static ConfigEntry<bool> GLoad, CaptainPaysMedical;
+        internal static ConfigEntry<bool> GLoad, CaptainPaysMedical, InterruptsSkip, RestToilet, RestTiredness;
         internal static ConfigEntry<float> GLoadStrength, GLoadFood;
         private static readonly HashSet<string> Reported = new HashSet<string>();
         private float next;
@@ -88,6 +88,9 @@ namespace AbleSpacer
             LeakRate = Config.Bind("Watch", "LeakRate", 0.02f, new ConfigDescription(
                 "Fraction of the ship's air lost per game minute that the watch calls out as a leak. 0.02 = 2% a minute. Cycling an airlock loses far less.",
                 new AcceptableValueRange<float>(0.002f, 0.5f)));
+            InterruptsSkip = Config.Bind("Watch", "InterruptsTimeSkip", true, "A fast-forward is worked through an hour at a time. In an hour when someone on your ship would be standing watch (on a work hour by the roster, awake, with a nav console to sit at), trouble the watch would notice stops the skip at the end of that hour and they call it out as in play. With Ad Aspera Per Ostra installed, that includes a device breaking down or shutting down in the heat and a compartment getting dangerously hot or cold. In an hour nobody is on watch, nothing stops it. Off: skips always run their full length.");
+            RestToilet = Config.Bind("LongRest", "Toilet", true, "During a long rest (fast-forward), crew use a toilet aboard when they need to, with the game's own effects on them and on the toilet (so a mod that plumbs toilets, such as Ship's Water, sees the flush). With no working toilet aboard they finish the rest needing one.");
+            RestTiredness = Config.Bind("LongRest", "Tiredness", true, "During a long rest the game counts each waking hour's tiredness twice: once in the hour's roster effect and again in the hourly tiredness that keeps running. This takes the second one back, so a waking hour in a rest tires as much as one in play (about 1 point) and a normal roster leaves people rested. Sleep hours are not changed: they already restore what real sleep does. Off: as stock.");
             CaptainPaysMedical = Config.Bind("Crew", "CaptainPaysMedical", true, "When one of your crew uses a medical kiosk's paid treatments (first aid, removing a scar or chronic ailment), the bill is yours: the price comes out of your own character's money, and they see the treatments you can afford. The stock game makes them pay from their own pocket, which they can never fill. Off: as stock.");
             new Harmony(Guid).PatchAll();
             Log.LogInfo("Able Spacer " + Version + " loaded.");
@@ -110,6 +113,10 @@ namespace AbleSpacer
             catch (Exception e) { Once("Tracking reserves failed", e); }
             try { LongRest.AfterRest(); }
             catch (Exception e) { Once("Placing crew after the long rest failed", e); }
+            try { LongRest.CareLeftOver(); }
+            catch (Exception e) { Once("Long-rest care afterwards failed", e); }
+            try { Watchkeeping.CallOutAfterSkip(); }
+            catch (Exception e) { Once("Calling out after the long rest failed", e); }
         }
 
         internal static void Once(string what, Exception e)
@@ -1011,8 +1018,13 @@ namespace AbleSpacer
 
         internal static void Raise(Ship ship, string what)
         {
-            CondOwner w = Watcher(ship);
-            if (w == null || !Plugin.Enabled.Value || !Plugin.Watch.Value) return;
+            Raise(ship, what, Watcher(ship));
+        }
+
+        /// <summary>The call-out itself, by a named watchkeeper: the one on watch now, or the one on watch in the hour a fast-forward was stopped.</summary>
+        internal static void Raise(Ship ship, string what, CondOwner w)
+        {
+            if (w == null || w.bDestroyed || !w.bAlive || !Plugin.Enabled.Value || !Plugin.Watch.Value) return;
             float until;
             if (Quiet.TryGetValue(ship, out until) && Time.unscaledTime < until) return;     // one call-out at a time
             Quiet[ship] = Time.unscaledTime + 20f;
@@ -1029,26 +1041,177 @@ namespace AbleSpacer
             {
                 if (ship == null || ship.bDestroyed) { Duties.Watchers.Remove(ship); Last.Remove(ship); continue; }
                 if (Watcher(ship) == null) { Last.Remove(ship); continue; }
-                int burning = fires != null ? ship.GetCOs(fires, true, false, false).Count : 0;
-                double air = 0.0;
-                if (ship.aRooms != null)
-                    foreach (Room r in ship.aRooms)
-                    {
-                        if (r == null || r.Void || r.CO == null || r.CO.GasContainer == null || r.CO.GasContainer.mapGasMols1 == null) continue;
-                        double n;
-                        if (r.CO.GasContainer.mapGasMols1.TryGetValue("StatGasMolTotal", out n) && n > 0.0) air += n;
-                    }
-                double epoch = StarSystem.fEpoch;
+                Seen now = Look(ship, StarSystem.fEpoch);
                 Seen seen;
                 if (Last.TryGetValue(ship, out seen))
                 {
-                    if (burning > seen.Fires) Raise(ship, "fire aboard");
-                    double minutes = (epoch - seen.Epoch) / 60.0;
-                    if (seen.Air > 1.0 && minutes > 0.0 && (seen.Air - air) / seen.Air / minutes > Plugin.LeakRate.Value)
-                        Raise(ship, "we are losing air");
+                    string what = Trouble(seen, now);
+                    if (what != null) Raise(ship, what);
                 }
-                Last[ship] = new Seen { Fires = burning, Air = air, Epoch = epoch };
+                Last[ship] = now;
             }
+        }
+
+        /// <summary>What the watch sees: fires burning and the air aboard.</summary>
+        private static Seen Look(Ship ship, double epoch)
+        {
+            if (fires == null) fires = DataHandler.GetCondTrigger("TIsFireNotExtinguished");
+            int burning = fires != null ? ship.GetCOs(fires, true, false, false).Count : 0;
+            double air = 0.0;
+            if (ship.aRooms != null)
+                foreach (Room r in ship.aRooms)
+                {
+                    if (r == null || r.Void || r.CO == null || r.CO.GasContainer == null || r.CO.GasContainer.mapGasMols1 == null) continue;
+                    double n;
+                    if (r.CO.GasContainer.mapGasMols1.TryGetValue("StatGasMolTotal", out n) && n > 0.0) air += n;
+                }
+            return new Seen { Fires = burning, Air = air, Epoch = epoch };
+        }
+
+        /// <summary>What the watch would call out between two looks, or null.</summary>
+        private static string Trouble(Seen before, Seen now)
+        {
+            if (now.Fires > before.Fires) return "fire aboard";
+            double minutes = (now.Epoch - before.Epoch) / 60.0;
+            if (before.Air > 1.0 && minutes > 0.0 && (before.Air - now.Air) / before.Air / minutes > Plugin.LeakRate.Value) return "we are losing air";
+            return null;
+        }
+
+        // ---- the watch in a fast-forward ----
+
+        private class CallOut { public Ship Ship; public CondOwner Watcher; public string What; public double Epoch; }
+        private static CallOut pending;
+        private static CondTrigger skipNavs;
+
+        /// <summary>
+        /// Who keeps the watch in this hour of a fast-forward (0 = the first), or null. The same people who take
+        /// the watch in play (your crew, and your own character if they take duties), on a work hour by the
+        /// roster the skip screen uses, not asleep by the long-rest plan, with a nav console aboard to sit at.
+        /// </summary>
+        internal static CondOwner SkipWatcher(Ship ship, int hour)
+        {
+            if (ship == null || !Plugin.Enabled.Value || !Plugin.Watch.Value) return null;
+            if (skipNavs == null) skipNavs = new CondTrigger("BwSkipNavs", new[] { "IsNavStation", "IsInstalled" }, new[] { "IsOff" }, null, null);
+            List<CondOwner> stations = ship.GetCOs(skipNavs, true, false, false);
+            if (stations == null || stations.Count == 0) return null;
+            int now = StarSystem.nUTCHour;
+            foreach (CondOwner co in ship.GetPeople(false))
+            {
+                if (co == null || co.bDestroyed || !co.bAlive || co.ship != ship || co.Company == null) continue;
+                bool takesDuties = Duties.Ours(co) || (co == CrewSim.coPlayer && Plugin.Player.Value && !co.HasCond("IsAIManual"));
+                if (!takesDuties) continue;
+                if (co.HasCond("Sleeping") || co.HasCond("SleepingComfortable") || co.HasCond("SleepingMedical")) continue;
+                JsonShift shift = co.Company.GetShift(now + hour, co);        // as the skip screen asks: the game wraps its own day
+                if (shift == null || shift.nID != 2) continue;
+                LongRest.Plan plan;
+                if (LongRest.Plans.TryGetValue(co, out plan) && plan != null && plan.Hours != null && hour < plan.Hours.Length && plan.Hours[hour] == "Sleep") continue;
+                return co;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Works out where a fast-forward of this many hours stops. Each hour is worked through (by Ad Aspera Per
+        /// Ostra, if installed) and, if the watch is kept in it, checked for trouble. Returns the hours to skip:
+        /// all of them, or up to and including the first hour in which the watch saw something.
+        /// </summary>
+        internal static int SkipHours(Ship ship, int hours)
+        {
+            pending = null;
+            if (ship == null || hours <= 0) return hours;
+            Seen start = Look(ship, StarSystem.fEpoch);
+            int stop = hours;
+            Func<int, string, bool> afterHour = (h, found) =>
+            {
+                CondOwner w = SkipWatcher(ship, h - 1);
+                if (w == null) return false;
+                string what = Trouble(start, Look(ship, start.Epoch + h * 3600.0));
+                if (what == null && !string.IsNullOrEmpty(found)) what = found;
+                if (what == null) return false;
+                stop = h;
+                pending = new CallOut { Ship = ship, Watcher = w, What = what, Epoch = StarSystem.fEpoch + h * 3600.0 };
+                return true;
+            };
+            // Ad Aspera Per Ostra works through the hours itself and asks after each one. Found by name, so
+            // neither mod needs the other: AdAspera.TimeSkip.Run(Ship, int, Func<int, string, bool>) returns
+            // the hours it worked through, or -1 if it did none, in which case the watch looks on its own.
+            int worked = -1;
+            try
+            {
+                Type link = AccessTools.TypeByName("AdAspera.TimeSkip");
+                MethodInfo run = link != null ? link.GetMethod("Run", BindingFlags.Public | BindingFlags.Static, null,
+                    new[] { typeof(Ship), typeof(int), typeof(Func<int, string, bool>) }, null) : null;
+                if (run != null) worked = Convert.ToInt32(run.Invoke(null, new object[] { ship, hours, afterHour }));
+            }
+            catch (Exception e) { Plugin.Once("Asking Ad Aspera Per Ostra to work through the skip failed", e); worked = -1; }
+            if (worked < 0)
+                for (int h = 1; h <= hours; h++)
+                    if (afterHour(h, null)) break;
+            return Math.Max(1, Math.Min(hours, stop));
+        }
+
+        internal static void Forget() { pending = null; }
+
+        /// <summary>Once a stopped fast-forward is over, the watchkeeper calls out what they saw.</summary>
+        internal static void CallOutAfterSkip()
+        {
+            if (pending == null || LongRest.Active()) return;
+            CallOut c = pending;
+            pending = null;
+            if (StarSystem.fEpoch < c.Epoch - 60.0) return;         // the skip did not run after all
+            Raise(c.Ship, c.What, c.Watcher);
+        }
+    }
+
+    /// <summary>
+    /// The watch in a fast-forward. As the skip starts, and before the game moves the clock, the hours are
+    /// worked through one by one (see Watchkeeping.SkipHours). If the watch sees trouble in an hour it is kept,
+    /// the skip is cut to end there: the screen's rows are planned again for the shorter skip and its length is
+    /// set before the game uses it, so everything the game does at the end of a skip (needs, pay, the one roll
+    /// for sudden death and for a random event per person) happens once, for the hours actually skipped. Any
+    /// fault leaves the skip as it was. Runs before Ad Aspera Per Ostra's own skip hook, which then sees the
+    /// skip already worked through.
+    /// </summary>
+    [HarmonyPatch(typeof(GUIFFWD), "FFWD")]
+    internal static class SkipWatch
+    {
+        private static readonly FieldInfo TimeDelta = AccessTools.Field(typeof(GUIFFWD), "fTimeDelta");
+        private static readonly FieldInfo Rows = AccessTools.Field(typeof(GUIFFWD), "tfCrew");
+
+        [HarmonyPriority(Priority.High)]
+        private static void Prefix(GUIFFWD __instance)
+        {
+            try
+            {
+                if (!Plugin.Enabled.Value || TimeDelta == null || Rows == null || __instance == null || __instance.COSelf == null) return;
+                int hours = Mathf.RoundToInt((float)TimeDelta.GetValue(__instance) / 3600f);
+                LongRest.SkipStart(hours);
+                if (!Plugin.InterruptsSkip.Value || !Plugin.Watch.Value) return;
+                Ship ship = __instance.COSelf.ship;
+                int stop = Watchkeeping.SkipHours(ship, hours);
+                if (stop >= hours || stop < 1) return;
+                Transform rows = Rows.GetValue(__instance) as Transform;
+                if (rows == null) return;
+                List<GUIFFWDRow> list = new List<GUIFFWDRow>();
+                foreach (Transform t in rows) { GUIFFWDRow row = t != null ? t.GetComponent<GUIFFWDRow>() : null; if (row != null && row.CO != null) list.Add(row); }
+                int changed = 0;
+                try
+                {
+                    foreach (GUIFFWDRow row in list) { row.SetCrew(row.CO, stop); changed++; }
+                    TimeDelta.SetValue(__instance, GUIFFWD.FFWDTIMEUNIT * stop);
+                    LongRest.SkipStart(stop);
+                    Plugin.Log.LogInfo("The watch stopped the long rest after " + stop + " of " + hours + " hour(s).");
+                }
+                catch (Exception e)
+                {
+                    Plugin.Once("Cutting the long rest short failed; it runs its full length", e);
+                    Watchkeeping.Forget();
+                    for (int i = 0; i < changed; i++) try { list[i].SetCrew(list[i].CO, hours); } catch (Exception) { }
+                    try { TimeDelta.SetValue(__instance, GUIFFWD.FFWDTIMEUNIT * hours); } catch (Exception) { }
+                    LongRest.SkipStart(hours);
+                }
+            }
+            catch (Exception e) { Plugin.Once("The watch in a long rest failed", e); }
         }
     }
 }
@@ -1076,6 +1239,7 @@ namespace AbleSpacer
             public int StudyBlocks, ExerciseBlocks, UpkeepBlocks, NapHours, SleptOnWork, Showers, ExerciseLastDay = -1;
             public double HygieneEnd = -1.0;
             public bool Bed, Slept, Abed;
+            public bool Asleep;                           // already asleep as the rest began
             public double Body = -1.0, Mind = -1.0;       // reserves at the end of the rest
             public double G, WastingRate;                 // weight underfoot through the rest; the game's hourly wasting for them
             public int Span;                              // hours rested
@@ -1219,6 +1383,7 @@ namespace AbleSpacer
             // Already asleep as the rest begins: the game counts their sleep itself, every hour. Leave it to it.
             bool asleep = co.HasCond("Sleeping") || co.HasCond("SleepingComfortable") || co.HasCond("SleepingMedical");
             if (asleep) naps = false;
+            plan.Asleep = asleep;
             {
                 if (beds == null) beds = new CondTrigger("BwBeds", new[] { "IsInstalled" }, new[] { "IsDamaged" }, null, null);
                 foreach (CondOwner b in co.ship.GetCOs(beds, true, false, false))
@@ -1254,7 +1419,7 @@ namespace AbleSpacer
                     exDay = (now + h) / 24;
                 }
                 atro = Math.Max(0.0, atro + atroRate - offLoad);
-                JsonShift shift = co.Company.GetShift((now + h) % 24, co);
+                JsonShift shift = co.Company.GetShift((now + h) % 25, co);       // the game's day has 25 hours (0 to 24), as the skip screen counts them
                 int kind = shift != null ? shift.nID : 0;          // 0 free, 1 sleep, 2 work
                 // Asleep through an hour the roster calls work: the game still charges them the hour's work.
                 if (asleep) { plan.Slept = true; if (kind == 2) plan.SleptOnWork++; Reserves.Step(ref body, ref mind, Reserves.Doing.Sleep, 1.0, co); continue; }
@@ -1706,6 +1871,108 @@ namespace AbleSpacer
             return true;
         }
 
+        // ---- care through the rest: meals, drinks, the toilet, tiredness ----
+        private static int skipHours, skipFrom;
+        private static readonly Dictionary<CondOwner, double> CareDue = new Dictionary<CondOwner, double>();      // person -> tiredness to take back
+        internal static int CareCount { get { return CareDue.Count; } }
+
+        /// <summary>The rest about to run: its length and the hour it starts.</summary>
+        internal static void SkipStart(int hours) { skipHours = hours; skipFrom = StarSystem.nUTCHour; }
+
+        /// <summary>
+        /// The rest's per-person effects are being applied: note them for care once their needs have caught up,
+        /// with the tiredness to take back. The game's hourly tiredness keeps running through a rest for anyone
+        /// awake as it begins (+1 an hour), and each waking roster hour adds its own +1 (+1.1 on work), so a waking
+        /// hour counts twice. A sleep hour's -3.5 already allows for the +1: net -2.5, the same as sleep in play.
+        /// Taken back: 1 for each hour they were awake by the roster and not asleep by the plan (nap hours are
+        /// already settled in PayOut), and nothing for anyone asleep as it began.
+        /// </summary>
+        internal static void NoteCare(CondOwner co)
+        {
+            if (co == null || !Ours(co) || co.Company == null) return;
+            double back = 0.0;
+            Plan plan;
+            Plans.TryGetValue(co, out plan);
+            bool asleep = plan != null ? plan.Asleep : (co.HasCond("Sleeping") || co.HasCond("SleepingComfortable") || co.HasCond("SleepingMedical"));
+            if (Plugin.RestTiredness.Value && !asleep && co.GetTicker("SleepSimpleAwake") != null)
+                for (int h = 0; h < skipHours; h++)
+                {
+                    JsonShift js = co.Company.GetShift(skipFrom + h, co);       // as the skip screen asks
+                    if (js != null && js.nID == 1) continue;
+                    if (plan != null && plan.Hours != null && h < plan.Hours.Length && plan.Hours[h] == "Sleep") continue;
+                    back += 1.0;
+                }
+            CareDue[co] = back;
+        }
+
+        /// <summary>Straight after the game has caught their needs up: eat, drink, use the toilet, and the double-counted tiredness comes off.</summary>
+        internal static void Care(CondOwner co)
+        {
+            double back;
+            if (co == null || !CareDue.TryGetValue(co, out back)) return;
+            CareDue.Remove(co);
+            if (!co.bAlive || co.bDestroyed) return;
+            if (back > 0.0)
+            {
+                double off = Math.Min(co.GetCondAmount("StatSleep"), back);
+                if (off > 0.0) co.AddCondAmount("StatSleep", -off);
+            }
+            Feed(co);
+            try
+            {
+                int visits = Toilet(co);
+                if (visits > 0) Plugin.Log.LogInfo(co.strNameFriendly + " used the toilet " + visits + " time(s) during the long rest.");
+            }
+            catch (Exception e) { Plugin.Once("Long-rest toilet failed", e); }
+        }
+
+        /// <summary>Anyone the game was still catching up when the rest ended is seen to now.</summary>
+        internal static void CareLeftOver()
+        {
+            if (CareDue.Count == 0 || Active()) return;
+            foreach (CondOwner co in new List<CondOwner>(CareDue.Keys))
+                try { Care(co); }
+                catch (Exception e) { Plugin.Once("Long-rest care failed", e); CareDue.Remove(co); }
+        }
+
+        private static CondTrigger canGo, toilets;
+
+        /// <summary>
+        /// Visits to a toilet aboard while they need one (the game's own test, TCanDefecate), each one the stock
+        /// success path: the effects of SeekDefecation, Defecation and DefecationFinish on them, and
+        /// DefecationFinish's effects on the toilet (where a plumbing mod puts its flush). No working toilet, no visit.
+        /// </summary>
+        private static int Toilet(CondOwner co)
+        {
+            if (!Plugin.RestToilet.Value || Scaled == null || co.ship == null) return 0;
+            if (canGo == null) canGo = DataHandler.GetCondTrigger("TCanDefecate");
+            if (toilets == null) toilets = DataHandler.GetCondTrigger("TIsToilet");
+            if (canGo == null || toilets == null) return 0;
+            if (!canGo.Triggered(co, null, false)) return 0;
+            CondOwner toilet = null;
+            foreach (CondOwner t in co.ship.GetCOs(toilets, true, false, false))
+                if (t != null && !t.bDestroyed && !t.HasCond("IsDamaged")) { toilet = t; break; }
+            if (toilet == null) return 0;
+            string[] chain = { "SeekDefecation", "Defecation", "DefecationFinish" };
+            int visits = 0;
+            for (int guard = 0; guard < 6 && canGo.Triggered(co, null, false); guard++)
+            {
+                double before = co.GetCondAmount("StatDefecate");
+                foreach (string name in chain)
+                {
+                    Interaction ia = DataHandler.GetInteraction(name, null, false);
+                    if (ia == null) continue;
+                    ia.objUs = co;
+                    ia.objThem = toilet;
+                    if (ia.LootCTsUs != null) Scaled.Invoke(ia, new object[] { ia.LootCTsUs, null, co, toilet, 1f });
+                    if (ia.LootCTsThem != null) Scaled.Invoke(ia, new object[] { ia.LootCTsThem, null, toilet, co, 1f });
+                }
+                visits++;
+                if (co.GetCondAmount("StatDefecate") >= before) break;        // it did nothing: stop rather than loop
+            }
+            return visits;
+        }
+
         /// <summary>Their needs have just caught up with the hours skipped: they eat and drink as they would have.</summary>
         internal static void Feed(CondOwner co)
         {
@@ -1850,6 +2117,8 @@ namespace AbleSpacer
             try
             {
                 if (!Plugin.Enabled.Value) return;
+                try { LongRest.NoteCare(__instance.CO); }
+                catch (Exception e) { Plugin.Once("Noting long-rest care failed", e); }
                 string did = LongRest.PayOut(__instance.CO);
                 if (did != null) __result = string.IsNullOrEmpty(__result) || __result == "None" ? did : __result + ", " + did;
             }
@@ -1857,13 +2126,20 @@ namespace AbleSpacer
         }
     }
 
-    /// <summary>During a long rest this follows each person's needs catching up, just before they take effect.</summary>
-    [HarmonyPatch(typeof(CondOwner), "ShiftChange")]
+    /// <summary>
+    /// Meals, drinks, the toilet and tiredness for the hours of a long rest. The game catches each person's needs
+    /// up over the skipped hours in one call per person, after their shift change; up to 0.10.3 meals ran at
+    /// that shift change, before the hunger and thirst of the rest had been added, so people ate one rest late.
+    /// Now it all runs straight after that call, with the rest's needs in place. If the game still has
+    /// catching up to finish for someone, theirs runs once the rest is over instead.
+    /// </summary>
+    [HarmonyPatch(typeof(CondOwner), "UpdateManualDeferred")]
     internal static class RestMeals
     {
-        private static void Postfix(CondOwner __instance)
+        private static void Postfix(CondOwner __instance, bool completeEndTurnOnly)
         {
-            try { if (Plugin.Enabled.Value && LongRest.Active()) LongRest.Feed(__instance); }
+            if (!completeEndTurnOnly || LongRest.CareCount == 0) return;
+            try { if (Plugin.Enabled.Value && LongRest.Active() && !__instance.HasEndTurnContinuation) LongRest.Care(__instance); }
             catch (Exception e) { Plugin.Once("Long-rest meals failed", e); }
         }
     }

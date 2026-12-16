@@ -50,7 +50,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.12.0";
+        public const string Version = "0.12.1";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -82,6 +82,7 @@ namespace AdAspera
         internal static ConfigEntry<float> SunIconX, SunIconY, BounceStrength, BounceLamps, BounceReach;
         internal static ConfigEntry<float> LogInterval;
         internal static ConfigEntry<KeyCode> TuneKey;
+        internal static ConfigEntry<bool> SkipSimulate;
         internal static Plugin Instance;
 
         private ConfigEntry<float> Num(string section, string key, float value, float min, float max, string description)
@@ -306,6 +307,8 @@ namespace AdAspera
                 "Battery temperature, in kelvin, at which it catches fire (453 K = 180 C, where lithium melts).");
             BatteryBurnTime = Num("Batteries", "BurnTime", 600f, 30f, 7200f,
                 "Seconds for a burning battery to turn nearly all of the energy left in it into heat.");
+            SkipSimulate = Flag("TimeSkip", "Simulate", true,
+                "Hours skipped with fast-forward count as hours played for what this mod models: rooms, walls, tanks, equipment heat, heaters and coolers, air moving between rooms, and wear on equipment running in a hot room. Worked through in one-minute steps. Off = temperatures are left as they were across a skip and nothing wears, as before 0.12.1.");
             GameObject host = new GameObject("AdAsperaTuner");
             host.hideFlags = HideFlags.HideAndDontSave;
             DontDestroyOnLoad(host);
@@ -355,23 +358,27 @@ namespace AdAspera
         private static readonly MethodInfo StopAudio = AccessTools.Method(typeof(GasExchange), "StopAudio");
         private static readonly List<string> Keys = new List<string>();
 
+        // During a time skip only this exchange between two sealed rooms runs: the game's own leaks to
+        // vacuum and open space are not something the skip models, so they are left out rather than run stock.
+        private static bool Stock { get { return !TimeSkip.Active; } }
+
         private static bool Prefix(GasExchange __instance, double fVolA, double fVolB, CondOwner coA, bool roomAIsVoid,
             CondOwner coB, bool roomBIsVoid, float fWall, double fTime, Vector2 ___ptA, Vector2 ___ptB, AudioSource ___srcLow)
         {
             try
             {
-                if (!Plugin.FlowEnabled.Value) return true;
+                if (!Plugin.FlowEnabled.Value) return Stock;
                 // Only two real, pressurisable rooms. Vacuum, open space and vessels stay stock.
-                if (coA == null || coB == null || roomAIsVoid || roomBIsVoid) return true;
-                if (!(fVolA > 0.0) || !(fVolB > 0.0) || double.IsInfinity(fVolA) || double.IsInfinity(fVolB)) return true;
-                if (!(fWall > 0f) || !(fTime > 0.0)) return true;
-                if (!coA.HasCond("IsRoom") || !coB.HasCond("IsRoom")) return true;
+                if (coA == null || coB == null || roomAIsVoid || roomBIsVoid) return Stock;
+                if (!(fVolA > 0.0) || !(fVolB > 0.0) || double.IsInfinity(fVolA) || double.IsInfinity(fVolB)) return Stock;
+                if (!(fWall > 0f) || !(fTime > 0.0)) return Stock;
+                if (!coA.HasCond("IsRoom") || !coB.HasCond("IsRoom")) return Stock;
                 GasContainer gcA = coA.GasContainer, gcB = coB.GasContainer;
-                if (gcA == null || gcB == null || gcA.IsVoid || gcB.IsVoid) return true;
+                if (gcA == null || gcB == null || gcA.IsVoid || gcB.IsVoid) return Stock;
 
                 Dictionary<string, double> molsA = gcA.mapGasMols1, molsB = gcB.mapGasMols1;
                 double nA = Get(molsA, Total), nB = Get(molsB, Total);
-                if (nA < 0.0 || nB < 0.0 || nA + nB <= 0.0) return true;
+                if (nA < 0.0 || nB < 0.0 || nA + nB <= 0.0) return Stock;
                 double tA = GasExchange.GetStatGasTemp(coA), tB = GasExchange.GetStatGasTemp(coB);
                 double pA = nA * R * tA / fVolA, pB = nB * R * tB / fVolB;
 
@@ -426,7 +433,7 @@ namespace AdAspera
                 if (!double.IsNaN(dTA)) gcA.fDGasTemp += dTA;
                 if (!double.IsNaN(dTB)) gcB.fDGasTemp += dTB;
 
-                Effects(__instance, ___ptA, ___ptB, ___srcLow, outOfA, intoA, fWall, fTime);
+                if (!TimeSkip.Active) Effects(__instance, ___ptA, ___ptB, ___srcLow, outOfA, intoA, fWall, fTime);
                 gcA.Run();
                 gcB.Run();
                 return false;
@@ -434,7 +441,7 @@ namespace AdAspera
             catch (Exception e)
             {
                 Report.Once("Room flow failed, falling back to the game's exchange", e);
-                return true;
+                return Stock;
             }
         }
 
@@ -642,6 +649,17 @@ namespace AdAspera
                 Report.Once("Vessel thermal step failed", e);
             }
         }
+
+        /// <summary>For a time skip: true for a vessel standing in the world that this patch has already been looking after.</summary>
+        internal static bool SkipVessel(GasContainer gc, CondOwner co)
+        {
+            State state;
+            if (gc == null || co == null || !States.TryGetValue(gc, out state) || !state.Checked || !state.IsVessel) return false;
+            return co.objCOParent == null && co.Crew == null && !co.HasCond("IsGasRequiresInit") && co.ship != null;
+        }
+
+        /// <summary>For a time skip: the vessel's exchange with its room over dt seconds, exactly as in play.</summary>
+        internal static void SkipStep(GasContainer gc, CondOwner co, double dt) { HeatExchange(gc, co, dt); }
 
         // Gas leaving does work on its way out, so what stays behind cools. Gas forced in is
         // compressed, so the contents end up warmer than a plain blend of old and new.
@@ -4425,7 +4443,12 @@ namespace AdAspera
             r.Shed = heat;
         }
 
-        private static void Step(CondOwner co, double dt, string coldPoint, string hotPoint, string signal, string remoteId)
+        /// <summary>
+        /// One cooler step. In a time skip (skip true) the cooler is taken to be running whatever its signal says,
+        /// moves no more than most joules out of the cold room, and draws nothing beyond its standard rate.
+        /// </summary>
+        internal static void Step(CondOwner co, double dt, string coldPoint, string hotPoint, string signal, string remoteId,
+            bool skip = false, double most = double.PositiveInfinity)
         {
             Reading r;
             if (!Readings.TryGetValue(co, out r))
@@ -4437,7 +4460,7 @@ namespace AdAspera
             r.Cooling = r.Electric = r.Shed = r.SunLoad = r.HotTemp = 0.0;
             r.Outside = false;
 
-            bool on = IsOn(co, signal, remoteId);
+            bool on = skip || IsOn(co, signal, remoteId);
             if (co.mapInfo != null) co.mapInfo.Remove("Status");
             if (!on || !(dt > 0.0))
             {
@@ -4467,6 +4490,7 @@ namespace AdAspera
             double airCapacity = n * Heat.Cv;
             double want = Plugin.CoolerCapacity.Value * Math.Min(1.0, pressure / Heat.Atmosphere);
             want = Math.Min(want, (airT - CoolestAir) * airCapacity / dt);          // never drag the air below the plate
+            if (skip) want = Math.Min(want, Math.Max(0.0, most) / dt);
             double share = Math.Min(1.0, Math.Max(0.05, Plugin.CoolerEfficiency.Value));
             double plate = Math.Max(200.0, airT - PlateDrop);        // the cold plate runs a little below the air
             double cop;
@@ -4580,7 +4604,7 @@ namespace AdAspera
             double standard = standardWatts;
             double needed = cooling / cop;
             r.Electric = Math.Max(standard, needed);
-            if (needed > standard && co.Pwr != null)
+            if (needed > standard && co.Pwr != null && !skip)
             {
                 TopUp = true;
                 try { co.Pwr.UserPowerExt((needed - standard) * dt / 3.6e6); }
@@ -4618,6 +4642,331 @@ namespace AdAspera
                 fAmount *= Factor(__instance.ship.Gravity);
             }
             catch (Exception) { }
+        }
+    }
+
+    /// <summary>
+    /// Time skips (the game's fast-forward, one to six hours). The game itself leaves heat and wear out of a
+    /// skip; here the skipped hours are worked through before the game moves the clock, in one-minute steps,
+    /// so rooms end the skip at the temperature they would have reached and running equipment wears as it
+    /// would have. What is worked through, all of it this mod's own model:
+    ///  - air moving and mixing between two sealed rooms (this mod's exchange; the game's leaks to vacuum stay out),
+    ///  - each room's air, walls, hull loss, sunlight and outside air, and conduction through shared walls,
+    ///  - tanks and canisters trading heat with their room,
+    ///  - installed equipment that was running when the skip began, at the draw it was charged: its heat in
+    ///    its room, its shutdown at TripTemp and its wear above WearTemp, as in play,
+    ///  - heaters and coolers. Their switching signals cannot be worked out without running the game, so
+    ///    one under a signal is taken to hold its room at the temperature the room had when the skip began,
+    ///    as far as its output allows; one switched on by hand runs flat out, one switched off stays off.
+    /// Left out: batteries (their heat and runaway), breathing, scrubbers and pumps, fires and leaks, and
+    /// the sun's movement (it stays where it was when the skip began).
+    /// The electricity is still charged by the game in one go after the skip, so none is charged here.
+    ///
+    /// Link with Able Spacer, which does not depend on this mod nor this mod on it: Able Spacer looks this
+    /// class up by name ("AdAspera.TimeSkip") and calls Run, with a callback after each hour that may stop
+    /// the skip there (its watch). Without Able Spacer this mod's own hook below runs the whole skip, and
+    /// nothing interrupts it. Run marks the skip as done, so the work is never done twice.
+    /// </summary>
+    public static class TimeSkip
+    {
+        /// <summary>Step length, in seconds. The fastest thing in the model, air with its walls, takes about 20 s
+        /// to settle, but every exchange is worked out exactly for the step, so it cannot overshoot; what
+        /// sets the step is the hot-room wear rule, which counts at most 60 s per charge, and the heaters'
+        /// and coolers' hold on their room, which is coarser the longer the step. 60 s keeps both as in play.</summary>
+        public const double Step = 60.0;
+        private const double ColdLimit = 273.15;     // K: a room with air below freezing is out of safe limits
+        private const double ThinAir = 10.0;         // kPa: below this a room's temperature is not watched
+
+        /// <summary>True while skipped time is being worked through.</summary>
+        internal static bool Active;
+        private static double doneEpoch = double.NaN;
+        private static Ship doneShip;
+
+        private static readonly MethodInfo DoGas = AccessTools.Method(typeof(GasExchange), "DoGas");
+        private static readonly MethodInfo ShutDown = AccessTools.Method(typeof(Powered), "ShutDown");
+        private static readonly AccessTools.FieldRef<Powered, bool> UsesPower = Ref<Powered, bool>("bUsesPower");
+        private static readonly AccessTools.FieldRef<Powered, CondTrigger> UsePowerCT = Ref<Powered, CondTrigger>("ctUsePower");
+        private static readonly AccessTools.FieldRef<Heater, string> HeaterSignal = Ref<Heater, string>("strSignalCond");
+        private static readonly AccessTools.FieldRef<Heater, string> HeaterRemote = Ref<Heater, string>("strRemoteID");
+        private static readonly AccessTools.FieldRef<Heater, string> HeaterSub = Ref<Heater, string>("strSubPoint");
+        private static readonly AccessTools.FieldRef<Heater, string> HeaterAdd = Ref<Heater, string>("strAddPoint");
+
+        private static AccessTools.FieldRef<T, F> Ref<T, F>(string name) where T : class
+        {
+            try { return AccessTools.Field(typeof(T), name) != null ? AccessTools.FieldRefAccess<T, F>(name) : null; }
+            catch (Exception) { return null; }
+        }
+
+        private class Device
+        {
+            public CondOwner Co; public Powered Pwr; public double Rated;
+            public bool Tripped, TrippedSeen, Broken;
+        }
+
+        private class Hvac
+        {
+            public CondOwner Co; public bool Cooler, Forced;
+            public string Signal, Remote, Cold, Hot;
+            public Room Room;           // the room it heats, or the cold side of a cooler
+            public double Hold;         // K: the temperature it holds that room at
+        }
+
+        private class Watched { public Room Room; public bool Out; }
+
+        /// <summary>
+        /// Works through up to hours of skipped time on this ship, an hour at a time. After each hour,
+        /// afterHour (if given) is told the hour (1 = the first) and what went wrong in it ("" for nothing),
+        /// and returning true stops the work there. Returns the hours worked through, or -1 if none were
+        /// (switched off, nothing to do, or a fault), in which case the skip goes ahead as the game has it.
+        /// Never throws.
+        /// </summary>
+        public static int Run(Ship ship, int hours, Func<int, string, bool> afterHour)
+        {
+            if (ship == null || hours <= 0) return -1;
+            if (doneShip == ship && doneEpoch == StarSystem.fEpoch) return -1;      // already worked through for this skip
+            doneShip = ship;
+            doneEpoch = StarSystem.fEpoch;
+            if (Plugin.SkipSimulate == null || !Plugin.SkipSimulate.Value) return -1;
+            if (ship.objSS != null && ship.objSS.bIsBO) return -1;                  // stations look after themselves
+            System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+            int done = 0;
+            Active = true;
+            try
+            {
+                List<Room> rooms = new List<Room>();
+                List<Watched> watched = new List<Watched>();
+                if (ship.aRooms != null)
+                    foreach (Room r in ship.aRooms)
+                        if (r != null && !r.Void && r.CO != null && r.CO.GasContainer != null)
+                        {
+                            rooms.Add(r);
+                            watched.Add(new Watched { Room = r, Out = OutOfLimits(r) });
+                        }
+                List<Device> devices = new List<Device>();
+                List<Hvac> hvacs = new List<Hvac>();
+                List<GasExchange> exchanges = new List<GasExchange>();
+                List<KeyValuePair<GasContainer, CondOwner>> vessels = new List<KeyValuePair<GasContainer, CondOwner>>();
+                CondTrigger all = DataHandler.GetCondTrigger("Blank");
+                foreach (CondOwner co in ship.GetCOs(all, true, false, false))
+                {
+                    if (co == null || co.bDestroyed || co.ship != ship) continue;
+                    try { Gather(co, ship, devices, hvacs, exchanges, vessels); }
+                    catch (Exception e) { Report.Once("A time skip passed over something it could not read", e); }
+                }
+
+                int steps = (int)Math.Round(3600.0 / Step);
+                for (int h = 1; h <= hours; h++)
+                {
+                    for (int i = 0; i < steps; i++) Tick(rooms, devices, hvacs, exchanges, vessels);
+                    done = h;
+                    string found = Findings(devices, watched);
+                    if (afterHour != null)
+                    {
+                        bool stop;
+                        try { stop = afterHour(h, found); }
+                        catch (Exception e) { Report.Once("A time skip's hourly check failed", e); stop = false; }
+                        if (stop) break;
+                    }
+                }
+                // Whatever a hot room shut down stays down: the game lets it back on once the room has cooled.
+                return done;
+            }
+            catch (Exception e)
+            {
+                Report.Once("Working through a time skip failed; the rest of it is left to the game", e);
+                return done > 0 ? done : -1;
+            }
+            finally
+            {
+                Active = false;
+                watch.Stop();
+                Plugin.Log.LogInfo("Time skip: " + done + " hour(s) worked through in " + watch.ElapsedMilliseconds + " ms.");
+            }
+        }
+
+        private static void Gather(CondOwner co, Ship ship, List<Device> devices, List<Hvac> hvacs, List<GasExchange> exchanges,
+            List<KeyValuePair<GasContainer, CondOwner>> vessels)
+        {
+            GasExchange ge = co.GetComponent<GasExchange>();
+            if (ge != null) exchanges.Add(ge);
+            GasContainer gc = co.GasContainer;
+            if (gc != null && !co.HasCond("IsRoom") && VesselThermalPatch.SkipVessel(gc, co)) vessels.Add(new KeyValuePair<GasContainer, CondOwner>(gc, co));
+            if (!co.HasCond("IsInstalled") || co.tf == null) return;
+            Heater heater = co.GetComponent<Heater>();
+            if (heater != null && !heater.bUpdateRemote && HeaterSignal != null)
+            {
+                string sub = HeaterSub(heater), add = HeaterAdd(heater);
+                bool cooler = !string.IsNullOrEmpty(sub) && !string.IsNullOrEmpty(add) && sub != "ignore" && add != "ignore";
+                if (cooler ? Plugin.CoolersEnabled.Value : Plugin.HeatersEnabled.Value && co.HasCond("IsHeater"))
+                {
+                    if (co.HasCond("IsOverrideOff")) return;
+                    Hvac v = new Hvac { Co = co, Cooler = cooler, Forced = co.HasCond("IsOverrideOn"), Signal = HeaterSignal(heater), Remote = HeaterRemote(heater), Cold = sub, Hot = add };
+                    Vector2 at = cooler ? co.GetPos(sub) : (!string.IsNullOrEmpty(add) && add != "ignore" ? co.GetPos(add) : (Vector2)co.tf.position);
+                    v.Room = ship.GetRoomAtWorldCoords1(at, false);
+                    if (!cooler && (v.Room == null || v.Room.Void)) v.Room = ship.GetRoomAtWorldCoords1(co.tf.position, false);
+                    if (v.Room == null || v.Room.Void || v.Room.CO == null || v.Room.CO.GasContainer == null) return;
+                    v.Hold = v.Room.CO.GetCondAmount("StatGasTemp");
+                    hvacs.Add(v);
+                    return;
+                }
+                if (cooler || co.HasCond("IsHeater")) return;        // a heater or cooler this mod is not running: left to the game
+                // Anything else with a heater part (a scrubber's hot plate) is ordinary equipment below.
+            }
+            Powered pwr = co.Pwr;
+            if (pwr == null || pwr.jsonPI == null || co.HasCond("IsPowerStorage")) return;
+            if (!Running(pwr, co)) return;
+            devices.Add(new Device { Co = co, Pwr = pwr, Rated = pwr.jsonPI.fAmount * 3.6e6, Broken = Broken(co) });
+        }
+
+        /// <summary>Whether the device is drawing power now, by the same test the game makes every second.</summary>
+        private static bool Running(Powered pwr, CondOwner co)
+        {
+            if (co.HasCond("IsOverrideOff") || co.HasCond("IsSignalOff") || !co.HasCond("IsPowered")) return false;
+            if (UsesPower != null && !UsesPower(pwr)) return false;
+            CondTrigger ct = UsePowerCT != null ? UsePowerCT(pwr) : null;
+            return ct == null || ct.Triggered(co);
+        }
+
+        private static bool Broken(CondOwner co)
+        {
+            double max = co.GetCondAmount("StatDamageMax");
+            return max > 0.0 && co.GetCondAmount("StatDamage") >= max;
+        }
+
+        private static bool OutOfLimits(Room r)
+        {
+            if (r == null || r.CO == null || r.CO.GetCondAmount("StatGasPressure") < ThinAir) return false;
+            double t = r.CO.GetCondAmount("StatGasTemp");
+            return t > Plugin.HotWearTemp.Value || (t > 1.0 && t < ColdLimit);
+        }
+
+        private static void Tick(List<Room> rooms, List<Device> devices, List<Hvac> hvacs, List<GasExchange> exchanges,
+            List<KeyValuePair<GasContainer, CondOwner>> vessels)
+        {
+            double dt = Step;
+            // Air between rooms. Each exchange runs its rooms' pending changes itself.
+            if (DoGas != null)
+                foreach (GasExchange ge in exchanges)
+                    if (ge != null) DoGas.Invoke(ge, new object[] { dt });
+
+            // Equipment that was running: its heat and its wear, and its shutdown in a hot room.
+            if (Plugin.EquipmentEnabled.Value || Plugin.HotEquipment.Value)
+                foreach (Device d in devices)
+                {
+                    if (d.Co == null || d.Co.bDestroyed || !(d.Rated > 0.0)) continue;
+                    double kWh = d.Rated * dt / 3.6e6;
+                    bool hot = Equipment.TooHot(d.Pwr, d.Co, kWh);
+                    if (hot)
+                    {
+                        if (!d.Tripped && ShutDown != null) ShutDown.Invoke(d.Pwr, new object[] { d.Co });
+                        d.Tripped = true;
+                        continue;
+                    }
+                    d.Tripped = false;
+                    Equipment.Adjust(d.Pwr, d.Co, kWh, false);
+                }
+
+            // Heaters and coolers.
+            foreach (Hvac v in hvacs)
+            {
+                if (v.Co == null || v.Co.bDestroyed || v.Room == null || v.Room.CO == null) continue;
+                GasContainer gc = v.Room.CO.GasContainer;
+                double n;
+                gc.mapGasMols1.TryGetValue("StatGasMolTotal", out n);
+                bool air = n > 1e-6 && v.Room.CO.GetCondAmount("StatGasPressure") > 1.0;
+                double t = v.Room.CO.GetCondAmount("StatGasTemp") + gc.fDGasTemp;
+                if (v.Cooler)
+                {
+                    double most = v.Forced ? double.PositiveInfinity : (air ? (t - v.Hold) * n * Heat.Cv : 0.0);
+                    if (most > 0.0) CoolerPatch.Step(v.Co, dt, v.Cold, v.Hot, v.Signal, v.Remote, true, most);
+                    continue;
+                }
+                double watts = v.Co.Pwr != null && v.Co.Pwr.jsonPI != null ? v.Co.Pwr.jsonPI.fAmount * 3.6e6 * Plugin.HeaterOutput.Value : 0.0;
+                if (!(watts > 0.0)) continue;
+                if (air)
+                {
+                    double joules = watts * dt;
+                    if (!v.Forced) joules = Math.Min(joules, Math.Max(0.0, (v.Hold - t) * n * Heat.Cv));
+                    if (joules > 0.0) gc.fDGasTemp += joules / (n * Heat.Cv);
+                }
+                else if (v.Forced && Plugin.WallsEnabled.Value)
+                    Equipment.Give(v.Room, v.Co.ship, watts * dt);
+            }
+
+            // Tanks with their rooms.
+            if (Plugin.ThermalEnabled.Value)
+                foreach (KeyValuePair<GasContainer, CondOwner> kv in vessels)
+                {
+                    if (kv.Key == null || kv.Value == null || kv.Value.bDestroyed) continue;
+                    VesselThermalPatch.SkipStep(kv.Key, kv.Value, dt);
+                    kv.Key.Run();
+                }
+
+            // Rooms: air with walls, walls with neighbours and the hull, then make it all count.
+            foreach (Room r in rooms)
+            {
+                if (r == null || r.CO == null || r.CO.GasContainer == null) continue;
+                if (Plugin.WallsEnabled.Value) RoomThermal.Step(r.CO.GasContainer, r.CO, dt);
+                r.CO.GasContainer.Run();
+            }
+        }
+
+        /// <summary>What went wrong in the hour just worked through: a device broken or shut down by heat, or a room gone out of limits.</summary>
+        private static string Findings(List<Device> devices, List<Watched> watched)
+        {
+            string found = "";
+            foreach (Device d in devices)
+            {
+                if (d.Co == null) continue;
+                bool broken = Broken(d.Co);
+                if (broken && !d.Broken && found.Length == 0) found = (d.Co.strNameFriendly ?? "a device") + " has broken down";
+                d.Broken = broken;
+            }
+            foreach (Device d in devices)
+            {
+                if (found.Length == 0 && d.Tripped && !d.TrippedSeen && d.Co != null) found = (d.Co.strNameFriendly ?? "a device") + " has shut down in the heat";
+                d.TrippedSeen = d.Tripped;
+            }
+            foreach (Watched w in watched)
+            {
+                bool now = OutOfLimits(w.Room);
+                if (now && !w.Out && found.Length == 0)
+                {
+                    double t = w.Room.CO.GetCondAmount("StatGasTemp");
+                    found = t > Plugin.HotWearTemp.Value ? "a compartment is getting dangerously hot" : "a compartment is getting dangerously cold";
+                }
+                w.Out = now;
+            }
+            return found;
+        }
+    }
+
+    /// <summary>
+    /// The skip itself. Runs as the game starts the skip and before it moves the clock: the hours on the
+    /// screen are worked through here unless Able Spacer has already done it (and perhaps cut the skip short).
+    /// Any fault leaves the skip as the game has it.
+    /// </summary>
+    [HarmonyPatch(typeof(GUIFFWD), "FFWD")]
+    internal static class TimeSkipPatch
+    {
+        private static readonly AccessTools.FieldRef<GUIFFWD, float> TimeDelta = Field();
+
+        private static AccessTools.FieldRef<GUIFFWD, float> Field()
+        {
+            try { return AccessTools.FieldRefAccess<GUIFFWD, float>("fTimeDelta"); }
+            catch (Exception) { return null; }
+        }
+
+        [HarmonyPriority(Priority.Low)]
+        private static void Prefix(GUIFFWD __instance)
+        {
+            try
+            {
+                if (TimeDelta == null || __instance == null || __instance.COSelf == null) return;
+                int hours = Mathf.RoundToInt(TimeDelta(__instance) / 3600f);
+                TimeSkip.Run(__instance.COSelf.ship, hours, null);
+            }
+            catch (Exception e) { Report.Once("Time skip hook failed", e); }
         }
     }
 }

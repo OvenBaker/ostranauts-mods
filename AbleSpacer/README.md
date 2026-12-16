@@ -1,7 +1,9 @@
 # Able Spacer
 
-**Daily life aboard, for Ostranauts.** Version 0.10.3, for game version 1.1.0.4. Needs BepInEx 5. Was called Busywork.
+**Daily life aboard, for Ostranauts.** Version 0.10.4, for game version 1.1.0.4. Needs BepInEx 5. Was called Busywork.
 
 Crew find something sensible to do when the work runs out: exercise, a watch at the nav console, study. Long rests are planned hour by hour by the roster, with meals, naps, maintenance and study paid for the time spent. And people have a body and a mind to spend in a day: hard labour wears out one, study the other, and each comes back its own way. Works best with Night School and Take a Seat. When a crew member is treated at a station's medical kiosk, the captain pays, so crew can at last have a chronic ailment or scar removed.
+
+The watch also keeps an eye on fast-forward: the skip is worked through an hour at a time, and in an hour someone would be on watch (a work hour on the roster, awake, with a nav console aboard), trouble they would notice stops the skip there and they call it out as usual. In an hour nobody is on watch, the skip carries on and you find out at the end. With Ad Aspera Per Ostra installed, that trouble includes equipment breaking down or shutting down in the heat and a compartment getting dangerously hot or cold. Setting: Watch, InterruptsTimeSkip.
 
 It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Able Spacer 0.9.2 loaded".

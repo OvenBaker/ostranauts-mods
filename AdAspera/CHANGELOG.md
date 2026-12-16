@@ -4,6 +4,13 @@ What changed for players in each version, newest first. For game version 1.1.0.4
 
 A note on settings: when a version changes a standard value, a config file you already have keeps your old value. Press "std" beside the setting in the tuning window (F8) to pick up the new one.
 
+## 0.12.1
+
+Test build. Not released.
+
+- **Skipped hours count.** In a fast-forward, rooms, walls, tanks, equipment heat, heaters and coolers, and air moving between rooms carry on as they would in play, so rooms end the skip at the temperature they would have reached. Equipment running in a hot room wears and shuts down as in play, so a long burn can now end with something worn or broken. Heaters and coolers under a thermostat are taken to hold their room where it was when the skip began. Batteries, breathing, scrubbers, fires and leaks are still left out. Setting: TimeSkip, `Simulate`.
+- With Able Spacer 0.10.4, someone on watch stops the skip in the hour a device breaks down or shuts down in the heat, or a compartment gets dangerously hot or cold.
+
 ## 0.12.0
 
 **Outside air**
