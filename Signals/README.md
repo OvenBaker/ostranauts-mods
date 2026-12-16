@@ -1,6 +1,6 @@
 # Signals
 
-**Tunable alarms and thermostat, and a choice of what each device listens for, for Ostranauts.** Version 0.8.1, for game version 1.1.0.4.
+**Tunable alarms and thermostat, and a choice of what each device listens for, for Ostranauts.** Version 0.8.2, for game version 1.1.0.4.
 
 The stock O2, N2 and CO2 alarms and the thermostat have fixed trip points. Signals bolts a small control plate beside each panel so you can set them.
 
@@ -62,7 +62,7 @@ Colour switches: one small switch per colour the light can take (B blue, O orang
 
 EMGY:
 
-- **WIRE** picks a Signal Box: click it, then click an SB-8011 on the same ship. The box's name appears under the legend. **X** clears it.
+- **INPUT** wires a Signal Box: click it, then click an SB-8011 on the same ship. The box's name appears under the legend, and the green lamp beside INPUT lights while a box is wired. To unwire it, click INPUT and then click empty space, as with any input in the game; right-click backs out without changing anything.
 - **The red lamp** is lit while that box's signal is on: the box has power, its OVERRIDE is ON and its inputs say on. That is the same state in which it powers its outputs.
 - **While the signal is on, the light shows red.** When it goes off, the light goes back to the colour it had.
 

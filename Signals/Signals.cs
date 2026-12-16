@@ -27,7 +27,7 @@ namespace Signals
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.signals";
-        public const string Version = "0.8.1";
+        public const string Version = "0.8.2";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<float> OutsideKpa, BoxScale;
@@ -2606,6 +2606,14 @@ namespace Signals
             if (light != null && !string.IsNullOrEmpty(light.strID)) Lights.Add(light.strID);
         }
 
+        /// <summary>True while the light has a box picked (even one since removed, until INPUT clears it).</summary>
+        public static bool Wired(CondOwner light)
+        {
+            Dictionary<string, string> map = Map(light);
+            string id;
+            return map != null && map.TryGetValue(BoxKey, out id) && !string.IsNullOrEmpty(id);
+        }
+
         /// <summary>The box picked for this light, if it is on the light's ship.</summary>
         public static CondOwner Picked(CondOwner light)
         {
@@ -2775,7 +2783,10 @@ namespace Signals
             LightPanel.Wiring = null;
             try
             {
-                if (Emgy.Pick(__instance.COSelf, co)) TuningPlate.Click();
+                // The picker hands back nothing when the player clicks empty space: the game's own
+                // way to unwire an input. A light showing emergency red then goes back to its colour.
+                if (co == null) { Emgy.Clear(__instance.COSelf); TuningPlate.Click(); }
+                else if (Emgy.Pick(__instance.COSelf, co)) TuningPlate.Click();
                 LightPanel panel = __instance.GetComponentInChildren<LightPanel>(true);
                 if (panel != null) panel.Show(__instance);
             }
@@ -2803,7 +2814,8 @@ namespace Signals
         private GUIData _gui;
         private TMP_Text _labelSrc, _name;
         private Color _grey;
-        private Image _lamp;
+        private Image _lamp, _wired;
+        private Sprite _wiredOn, _wiredOff;
         private Sprite _on, _off;
         private float _next;
         // The colour strip along the bottom edge: one small lettered switch per colour, with a lamp in that colour above it.
@@ -2851,19 +2863,20 @@ namespace Signals
             panel._lamp.preserveAspect = true;
             panel._name = panel.Label(rt, "lblName", "", 0.12f, 0.50f, 0.88f, 0.57f, TextAlignmentOptions.Left, 11f, panel._grey);
 
-            RectTransform wire = TuningPlate.Fill(TuningPlate.NewRect("btnWire", rt), 0.12f, 0.33f, 0.62f, 0.44f);
-            Image wi = TuningPlate.AddImage(wire, TuningPlate.WellSprite(), Color.white);
-            wi.type = Image.Type.Sliced;
-            wi.raycastTarget = true;
-            wire.gameObject.AddComponent<ClickTarget>().OnClick = delegate { panel.Wire(); };
-            panel.Label(wire, "lbl", "WIRE", 0.05f, 0.1f, 0.95f, 0.9f, TextAlignmentOptions.Center, 12f, Color.white);
-
-            RectTransform eject = TuningPlate.Fill(TuningPlate.NewRect("btnClear", rt), 0.68f, 0.33f, 0.88f, 0.44f);
-            Image ei = TuningPlate.AddImage(eject, TuningPlate.WellSprite(), Color.white);
-            ei.type = Image.Type.Sliced;
-            ei.raycastTarget = true;
-            eject.gameObject.AddComponent<ClickTarget>().OnClick = delegate { panel.ClearPick(); };
-            panel.Label(eject, "lbl", "X", 0.1f, 0.1f, 0.9f, 0.9f, TextAlignmentOptions.Center, 12f, Color.white);
+            // One button: INPUT opens the game's picker (click a box to wire it, empty space to unwire).
+            // The green lamp beside it is lit while a box is wired.
+            RectTransform input = TuningPlate.Fill(TuningPlate.NewRect("btnInput", rt), 0.12f, 0.33f, 0.62f, 0.44f);
+            Image ii = TuningPlate.AddImage(input, TuningPlate.WellSprite(), Color.white);
+            ii.type = Image.Type.Sliced;
+            ii.raycastTarget = true;
+            input.gameObject.AddComponent<ClickTarget>().OnClick = delegate { panel.Input(); };
+            panel.Label(input, "lbl", "INPUT", 0.05f, 0.1f, 0.95f, 0.9f, TextAlignmentOptions.Center, 12f, Color.white);
+            Color green = new Color(0.30f, 0.92f, 0.16f);
+            panel._wiredOn = TuningPlate.LedSprite(green, true);
+            panel._wiredOff = TuningPlate.LedSprite(green, false);
+            RectTransform wired = TuningPlate.Fill(TuningPlate.NewRect("lampWired", rt), 0.66f, 0.33f, 0.80f, 0.44f);
+            panel._wired = TuningPlate.AddImage(wired, panel._wiredOff, Color.white);
+            panel._wired.preserveAspect = true;
             panel._strip = TuningPlate.Fill(TuningPlate.NewRect("grpColour", rt), 0f, 0f, 1f, 1f);
 
             // The light's on/off is its own business (power and the Signal Box's outputs); the panel carries only EMGY.
@@ -2893,20 +2906,26 @@ namespace Signals
             return t;
         }
 
+        private void Input()
+        {
+            try
+            {
+                // Always the game's picker. As for any input there, clicking empty space unwires
+                // (the picker hands back nothing), and right-click leaves things as they were.
+                if (_gui != null) Wire();
+            }
+            catch (Exception e)
+            {
+                Plugin.Once("The light panel's INPUT button failed", e);
+            }
+        }
+
         private void Wire()
         {
             if (_gui == null || _gui.COSelf == null || CrewSim.objInstance == null) return;
             Wiring = _gui;
             CrewSim.bJustClickedInput = true;
             CrewSim.objInstance.ShowInputSelector(Emgy.Boxes, _gui);
-        }
-
-        private void ClearPick()
-        {
-            if (_gui == null) return;
-            Emgy.Clear(_gui.COSelf);
-            TuningPlate.Click();
-            Show(_gui);
         }
 
         /// <summary>The strip is made once the light is known, since ceiling and wall lights may offer different colours.</summary>
@@ -3000,6 +3019,7 @@ namespace Signals
             }
             _name.text = name != null ? name.ToUpperInvariant() : "";
             _lamp.sprite = Emgy.BoxOn(box) ? _on : _off;
+            if (_wired != null) _wired.sprite = Emgy.Wired(light) ? _wiredOn : _wiredOff;
             if (_colours == null) { BuildStrip(light); return; }
             if (_pwrLamp != null) _pwrLamp.sprite = light != null && !light.HasCond("IsOverrideOff") ? _pwrOn : _pwrOff;
             string shown = Emgy.Shown(light);
