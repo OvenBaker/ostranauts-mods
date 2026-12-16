@@ -4,12 +4,14 @@ A BepInEx mod for Ostranauts. Tell a container what to hold, and your crew keep 
 
 Version 0.4.6, for game version 1.1.0.4.
 
-> **Early version.** Keep Stocked and restocking have been played. Salvage Parts, the contents list and Put Away by crew you have not selected are new and have had little play. Reports welcome.
+> **Early version.** Keep Stocked and restocking have been played. Mark for Salvage being limited to derelicts is new in 0.4.6 and has not been played. Salvage Parts, the contents list and Put Away by crew you have not selected have had little play. Reports welcome.
 
 ## What it does
 
 - **See inside without opening.** Point at a container and its contents are listed under its name beside the cursor, with identical items counted together and a kept-stocked container saying what it has run out of. Your selected crew member has to be able to see it.
 - **Salvage parts for your builds.** With a wreck docked, choose "Salvage Parts" on anything you have ordered built. It counts what all your ordered builds still need, takes off loose parts you already have, and orders the rest uninstalled from the wreck: the same kind of thing you are building, the soundest and nearest first, in any condition, 75%+ or 90%+.
+- **Mark for Salvage.** On a derelict, right-click anything installed and choose Mark for Salvage: it gets an ordinary uninstall job and, as soon as it is loose, an ordinary haul job, so it ends up in your haul zone without a second pass. Mark things as you walk a wreck and the crew follow behind. As a job tool for painting over many at once: Ctrl+U, or the SALV button next to Uninstall in the PDA's job tools. The key steps through equipment, conduits, everything. Cancelling the uninstall cancels the haul with it. Derelicts only: it is not offered on your own ships or on a station, and the tool painted over them orders nothing. Settings under Salvage: `Tool`, `Key`.
+- **Wreck containers.** When one of your crew walks into a compartment on a ship that is not yours, the unlocked containers in it are looked into, once. After that, whatever is inside that one of your kept-stocked containers wants is fetched like a loose item. Locked containers show nothing until they are unlocked, and containers on your own ships are never emptied. Settings under Wrecks: `CheckContainers`, `CheckReach`.
 - **Keep Stocked.** A new action on storage you can open and put general goods in: racks, lockers, crates, fridges. Things with an inside for one purpose only, such as battery chargers, launchers and bottles, do not get it. It remembers the kinds of item inside the container at that moment. That list is the container's stock list.
 - **Restocking jobs.** A loose item of a listed kind, lying on your ship or on a ship docked to it, gets a job on the Haul duty. A crew member picks it up, carries it to the nearest listed container with room, and puts it inside.
 - **Trips are combined.** Having reached one loose item, a crew member also collects other waiting items nearby, as many as they can carry, then visits each container those belong in.
