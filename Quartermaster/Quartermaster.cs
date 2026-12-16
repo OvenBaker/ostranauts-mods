@@ -25,7 +25,7 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.4.6";
+        public const string Version = "0.4.7";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
@@ -35,7 +35,7 @@ namespace Quartermaster
         internal static ConfigEntry<bool> PeekEnabled, PeekNested;
         internal static ConfigEntry<int> PeekReach, PeekLines;
         internal static ConfigEntry<float> SalvageNear;
-        internal static ConfigEntry<bool> SalvageTool, CheckBins;
+        internal static ConfigEntry<bool> SalvageTool, CheckBins, SalvagePristine;
         internal static ConfigEntry<int> CheckReach;
         internal static ConfigEntry<bool> NearestFirst, FullLoads, SearchDocked;
         internal enum Way { Auto, Always, Never }
@@ -140,6 +140,8 @@ namespace Quartermaster
                 "Within each duty, crew take the job that is the shortest walk away. Off: the game's own order, which is the order the jobs were created in.");
             SalvageTool = Config.Bind("Salvage", "Tool", true,
                 "Adds a Salvage tool (SALV) to the PDA's job tools: paint it like Uninstall, and each thing is uninstalled and then hauled.");
+            SalvagePristine = Config.Bind("Salvage", "PristineChoice", false,
+                "Adds a fourth choice to Salvage Parts on an ordered build: Pristine, which takes only parts the game itself calls pristine. Off by default, since few parts on a wreck are.");
             SalvageKey = Config.Bind("Salvage", "Key", new KeyboardShortcut(KeyCode.U, KeyCode.LeftControl),
                 "Picks up the Salvage tool without opening the PDA, then steps through what it marks: equipment, conduits, everything, and put down. The mode is written under the cursor.");
             SalvageNear = Config.Bind("Salvage", "Near", 0.3f,
@@ -212,6 +214,8 @@ namespace Quartermaster
         internal const string SalvageAny = "ACTQmSalvageAny";   // on an ordered build: cut parts for the builds out of a docked wreck
         internal const string Salvage75 = "ACTQmSalvage75";
         internal const string Salvage90 = "ACTQmSalvage90";
+        internal const string SalvagePristine = "ACTQmSalvagePristine";
+        internal const float PristineOnly = 2f;                 // in place of a least condition: only what the game calls pristine
         internal const string Strip = "ACTQmStrip";             // on something installed: uninstall it, then haul it
 
         private static bool made, failed;
@@ -245,6 +249,7 @@ namespace Quartermaster
                 Add(Build(Use(order, SalvageAny, "Salvage Parts: Any Condition", sourcing, what + "Takes parts in any condition.")));
                 Add(Build(Use(order, Salvage75, "Salvage Parts: 75%+", sourcing, what + "Takes only parts in at least 75% condition.")));
                 Add(Build(Use(order, Salvage90, "Salvage Parts: 90%+", sourcing, what + "Takes only parts in at least 90% condition.")));
+                Add(Build(Use(order, SalvagePristine, "Salvage Parts: Pristine", sourcing, what + "Takes only pristine parts.")));
 
                 JsonInteraction strip = Build(Use(order, Strip, "Mark for Salvage", "[us] [is] marking [them] for salvage.",
                     "Orders this uninstalled, and hauled to your haul zone once it is loose."));
@@ -323,10 +328,16 @@ namespace Quartermaster
 
         internal static void OfferSalvage(CondOwner build)
         {
-            if (build == null || build.aInteractions == null || build.aInteractions.Contains(SalvageAny)) return;
+            if (build == null || build.aInteractions == null) return;
+            // The pristine choice comes and goes with its setting.
+            bool pristine = Plugin.SalvagePristine.Value, has = build.aInteractions.Contains(SalvagePristine);
+            if (pristine && !has && build.aInteractions.Contains(SalvageAny)) build.aInteractions.Add(SalvagePristine);
+            else if (!pristine && has) build.aInteractions.Remove(SalvagePristine);
+            if (build.aInteractions.Contains(SalvageAny)) return;
             build.aInteractions.Add(SalvageAny);
             build.aInteractions.Add(Salvage75);
             build.aInteractions.Add(Salvage90);
+            if (pristine) build.aInteractions.Add(SalvagePristine);
         }
 
         // The game works out the [us], [is], [them] parts of every action's text once, when it loads
@@ -1646,6 +1657,7 @@ namespace Quartermaster
                 if (name == Actions.SalvageAny) least = 0f;
                 else if (name == Actions.Salvage75) least = 0.75f;
                 else if (name == Actions.Salvage90) least = 0.9f;
+                else if (name == Actions.SalvagePristine) least = Actions.PristineOnly;
                 else return true;
                 Salvage.Order(interaction.objUs ?? CrewSim.GetSelectedCrew(), interaction.objThem, least);
                 return false;
@@ -1676,6 +1688,7 @@ namespace Quartermaster
                 else if (name == Actions.SalvageAny) Salvage.Order(__instance.objUs, __instance.objThem, 0f);
                 else if (name == Actions.Salvage75) Salvage.Order(__instance.objUs, __instance.objThem, 0.75f);
                 else if (name == Actions.Salvage90) Salvage.Order(__instance.objUs, __instance.objThem, 0.9f);
+                else if (name == Actions.SalvagePristine) Salvage.Order(__instance.objUs, __instance.objThem, Actions.PristineOnly);
             }
             catch (Exception e)
             {
@@ -2018,7 +2031,7 @@ namespace Quartermaster
                         continue;                           // already someone's job
                     }
                     w.Seen++;
-                    if (Condition(co) < least) { w.TooWorn++; continue; }
+                    if (least > 1f ? !co.HasCond("IsPristine") : Condition(co) < least) { w.TooWorn++; continue; }
                     w.From.Add(co);
                 }
 
@@ -2069,13 +2082,13 @@ namespace Quartermaster
                 if (need > 0)
                 {
                     said.Append(", ").Append(need).Append(" short");
-                    if (w.TooWorn > 0) said.Append(" (").Append(w.TooWorn).Append(" more below ").Append(Mathf.RoundToInt(least * 100f)).Append("%)");
+                    if (w.TooWorn > 0) said.Append(" (").Append(w.TooWorn).Append(least > 1f ? " more not pristine)" : " more below " + Mathf.RoundToInt(least * 100f) + "%)");
                     else if (w.Seen == 0) said.Append(" (none on the wreck)");
                 }
             }
             string head = wrecks.Count == 0 ? "No wreck is docked. " : added > 0 ? "Ordered " + added + " part" + (added == 1 ? "" : "s") + " cut out. " : "Nothing more to order. ";
             Racks.Say(crew, head + said + ".", added > 0 ? "Neutral" : "Badish");
-            Plugin.Log.LogInfo("Salvage Parts (" + Mathf.RoundToInt(least * 100f) + "%+), " + wrecks.Count + " docked, flood reached " + reached + " tiles: " + head + said + ".");
+            Plugin.Log.LogInfo("Salvage Parts (" + (least > 1f ? "pristine" : Mathf.RoundToInt(least * 100f) + "%+") + "), " + wrecks.Count + " docked, flood reached " + reached + " tiles: " + head + said + ".");
         }
 
         private static long Key(int x, int y) { return ((long)x << 32) ^ (uint)y; }
