@@ -1,6 +1,6 @@
 # Signals
 
-**Tunable alarms and thermostat, and a choice of what each device listens for, for Ostranauts.** Version 0.8.2, for game version 1.1.0.4.
+**Tunable alarms and thermostat, and a choice of what each device listens for, for Ostranauts.** Version 0.8.3, for game version 1.1.0.4.
 
 The stock O2, N2 and CO2 alarms and the thermostat have fixed trip points. Signals bolts a small control plate beside each panel so you can set them.
 
@@ -20,6 +20,7 @@ Pumps, scrubbers, heaters and coolers can already be wired to a source with the 
 - **More things can be the source.** Any alarm, a thermostat, the nav station, an exterior airlock or a door.
 - **A SOURCE plate appears beside the panel** once a source is wired. It names the source and lists what it can say, each with a lamp that is lit while it is saying it.
 - **A slide switch picks which one the device listens for.** Click a row to move it.
+- **While you pick, the existing wire shows.** A green line runs from the device to the source it is already wired to (the same for a Signal Box's inputs and a light's EMGY box). `Picker > ShowWired` in the config turns it off.
 
 | Source | What it can say |
 |---|---|

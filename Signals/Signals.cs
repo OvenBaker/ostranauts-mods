@@ -14,6 +14,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using Vectrosity;
 
 namespace Signals
 {
@@ -27,11 +28,11 @@ namespace Signals
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.signals";
-        public const string Version = "0.8.2";
+        public const string Version = "0.8.3";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<float> OutsideKpa, BoxScale;
-        internal static ConfigEntry<bool> EmgyPanel;
+        internal static ConfigEntry<bool> EmgyPanel, ShowWired;
 
         private void Awake()
         {
@@ -40,6 +41,8 @@ namespace Signals
                 new ConfigDescription("A door's \"pressure outside\" signal is on at or above this many kPa on its far side, and its \"vacuum outside\" signal is on below it.", new AcceptableValueRange<float>(0.1f, 100f)));
             BoxScale = Config.Bind("Panels", "SignalBoxScale", 0.6f,
                 new ConfigDescription("Size of the Signal Box panel, as a share of the size the game draws it (which fills the screen). 1 = as the game has it.", new AcceptableValueRange<float>(0.3f, 1f)));
+            ShowWired = Config.Bind("Picker", "ShowWired", true,
+                "While picking a source for a device, a Signal Box or a light, a green line runs to what it is already wired to.");
             EmgyPanel = Config.Bind("Lights", "EmergencyPanel", true,
                 "Colour-setting lights get a control panel with an EMGY input: pick a Signal Box, and while its signal is on the light shows red. Takes effect on the next start of the game.");
             // Each hook is applied on its own, so that one the game no longer has (after an update)
@@ -3032,6 +3035,187 @@ namespace Signals
             if (_gui == null || Time.unscaledTime < _next) return;
             _next = Time.unscaledTime + 0.25f;
             try { Refresh(); } catch (Exception) { }
+        }
+    }
+
+    /// <summary>
+    /// While the game's click-a-source picker is open, a line in Signals green runs from the
+    /// device to each source it is already wired to, in the same line style as the picker's own
+    /// wire (which follows the mouse). Covers a pump, scrubber, heater or cooler's input button,
+    /// the Signal Box's WIRE INPUT, and a light's EMGY INPUT. Sources are looked up by ID every
+    /// frame, so a source replaced meanwhile (a light changing colour) is followed, and one that
+    /// is gone, uninstalled or on another ship is simply not marked. Everything is destroyed when
+    /// the picker closes, by whatever route.
+    /// </summary>
+    public class WiredMarks : MonoBehaviour
+    {
+        private static WiredMarks _live;
+        private static readonly Color Green = new Color(0.30f, 0.92f, 0.16f, 1f);
+        private string _device;
+        private readonly List<string> _sources = new List<string>();
+        private readonly List<VectorLine> _lines = new List<VectorLine>();
+
+        /// <summary>What the picker that is opening already has wired, by ID. Empty if nothing or not known.</summary>
+        private static List<string> Wired(GUIData igd)
+        {
+            List<string> ids = new List<string>();
+            CondOwner device = igd != null ? igd.COSelf : null;
+            if (device == null) return ids;
+            if (LightPanel.Wiring != null && LightPanel.Wiring == igd)
+            {
+                Dictionary<string, string> map = Emgy.Map(device);
+                string id;
+                if (map != null && map.TryGetValue(Emgy.BoxKey, out id) && !string.IsNullOrEmpty(id)) ids.Add(id);
+            }
+            else if (igd is GUIBreaker)
+            {
+                if (InputsPlate.Wiring != null && InputsPlate.Wiring == igd) ids.AddRange(Feed.Sources(Feed.Read(device)));
+            }
+            else if (igd is GUIAirPump)
+            {
+                string key = InputField != null ? InputField.GetValue(igd) as string : null;
+                if (string.IsNullOrEmpty(key)) key = Sig.InputKey;
+                Dictionary<string, string> map = igd.GetPropMap();
+                string id;
+                if (map != null && map.TryGetValue(key, out id) && !string.IsNullOrEmpty(id) && id != device.strID) ids.Add(id);
+            }
+            return ids;
+        }
+
+        private static readonly FieldInfo InputField = AccessTools.Field(typeof(GUIAirPump), "strConnectModeInput");
+
+        internal static void Open(GUIData igd)
+        {
+            Close();
+            if (Plugin.ShowWired == null || !Plugin.ShowWired.Value || igd == null || igd.COSelf == null) return;
+            List<string> ids = Wired(igd);
+            if (ids.Count == 0) return;
+            GameObject original = Resources.Load<GameObject>("prefabSignalLine");
+            GameObject canvas = CrewSim.CanvasManager != null ? CrewSim.CanvasManager.goCanvasGUI : null;
+            if (original == null || canvas == null) return;
+            GameObject holder = new GameObject("SignalsWiredMarks");
+            WiredMarks marks = holder.AddComponent<WiredMarks>();
+            _live = marks;
+            marks._device = igd.COSelf.strID;
+            foreach (string id in ids)
+            {
+                if (marks._sources.Contains(id) || marks._sources.Count >= 8) continue;
+                VectorLine line = Instantiate(original).GetComponent<VectorObject2D>().vectorLine;
+                line.SetCanvas(canvas, false);
+                line.color = Green;
+                line.textureScale = 128f;                   // drawn solid, as the picker's own line when it is over nothing
+                line.textureOffset = 0f;
+                marks._sources.Add(id);
+                marks._lines.Add(line);
+            }
+            marks.Draw();
+        }
+
+        internal static void Close()
+        {
+            WiredMarks marks = _live;
+            _live = null;
+            if (marks == null) return;
+            marks.Clean();
+            Destroy(marks.gameObject);
+        }
+
+        private void Clean()
+        {
+            for (int i = 0; i < _lines.Count; i++)
+            {
+                VectorLine line = _lines[i];
+                try { if (line != null) VectorLine.Destroy(ref line); } catch (Exception) { }
+            }
+            _lines.Clear();
+            _sources.Clear();
+        }
+
+        private void OnDestroy()
+        {
+            Clean();
+            if (_live == this) _live = null;
+        }
+
+        private void LateUpdate()
+        {
+            try
+            {
+                // The picker closed by some route that did not tell us: go.
+                if (CrewSim.objInstance == null || CrewSim.objInstance.coConnectMode == null) { Close(); return; }
+                Draw();
+            }
+            catch (Exception e)
+            {
+                Plugin.Once("Marking a wired source failed", e);
+                Close();
+            }
+        }
+
+        private void Draw()
+        {
+            Camera cam = CrewSim.objInstance != null ? CrewSim.objInstance.camMain : null;
+            GameObject gui = CrewSim.CanvasManager != null ? CrewSim.CanvasManager.goCanvasGUI : null;
+            Canvas canvas = gui != null ? gui.GetComponent<Canvas>() : null;
+            CondOwner device;
+            if (cam == null || canvas == null || DataHandler.mapCOs == null || !DataHandler.mapCOs.TryGetValue(_device, out device) || device == null || device.bDestroyed || device.tf == null)
+            {
+                Hide();
+                return;
+            }
+            float scale = canvas.scaleFactor > 0f ? canvas.scaleFactor : 1f;
+            Vector2 a = (Vector2)cam.WorldToScreenPoint(device.tf.position) / scale;
+            for (int i = 0; i < _lines.Count; i++)
+            {
+                VectorLine line = _lines[i];
+                if (line == null || line.rectTransform == null) continue;
+                CondOwner src = device.ship != null ? device.ship.GetCOByID(_sources[i]) : null;
+                line.points2.Clear();
+                if (src != null && !src.bDestroyed && src.tf != null && src.ship == device.ship && src.HasCond("IsInstalled"))
+                {
+                    // The same elbow the picker's own line makes: across, then up or down.
+                    Vector2 b = (Vector2)cam.WorldToScreenPoint(src.tf.position) / scale;
+                    line.points2.Add(a);
+                    line.points2.Add(new Vector2(b.x, a.y));
+                    line.points2.Add(b);
+                }
+                line.Draw();
+            }
+        }
+
+        private void Hide()
+        {
+            for (int i = 0; i < _lines.Count; i++)
+            {
+                VectorLine line = _lines[i];
+                if (line == null || line.rectTransform == null) continue;
+                line.points2.Clear();
+                line.Draw();
+            }
+        }
+    }
+
+    [HarmonyPatch(typeof(CrewSim), "ShowInputSelector")]
+    internal static class PickerOpened
+    {
+        private static void Postfix(GUIData igd)
+        {
+            try { WiredMarks.Open(igd); }
+            catch (Exception e)
+            {
+                Plugin.Once("Showing the existing wire in the picker failed", e);
+                try { WiredMarks.Close(); } catch (Exception) { }
+            }
+        }
+    }
+
+    [HarmonyPatch(typeof(CrewSim), "HideInputSelector")]
+    internal static class PickerClosed
+    {
+        private static void Prefix()
+        {
+            try { WiredMarks.Close(); }
+            catch (Exception e) { Plugin.Once("Clearing the existing wire from the picker failed", e); }
         }
     }
 }

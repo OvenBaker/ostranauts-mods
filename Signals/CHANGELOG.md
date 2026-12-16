@@ -2,7 +2,7 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
-## 0.8.2
+## 0.8.3
 
 Test build. Not released.
 
@@ -12,6 +12,7 @@ Test build. Not released.
 - During an emergency the colour switches set the colour the light goes back to, and their lamps show that colour.
 - The box does not power the light for this, and a light that is off stays off.
 - A config setting (`Lights > EmergencyPanel`) turns the panel off.
+- **See the existing wire while picking.** When you pick a source for a pump, scrubber, heater or cooler, an input for a Signal Box, or a box for a light, a green line runs from the device to what it is already wired to. `Picker > ShowWired` turns it off.
 
 ## 0.7.6
 
