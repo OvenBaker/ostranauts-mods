@@ -27,7 +27,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.9.10";
+        public const string Version = "0.9.11";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
@@ -334,6 +334,8 @@ namespace AbleSpacer
             if (ia == null) return false;
             ia.objUs = co;
             ia.objThem = target;
+            // Already in the seat from the stint before: the next one starts from there, with no walk round to the back of it.
+            if (name == WatchIa && Seated(co, target)) ia.fTargetPointRange = Math.Max(ia.fTargetPointRange, 2f);
             if (!ia.Triggered(co, target, false, false, true, false, null)) return false;
             if (!co.QueueInteraction(target, ia, false, false)) return false;
             queued = true;
@@ -401,6 +403,15 @@ namespace AbleSpacer
 
         private static readonly Dictionary<CondOwner, CondOwner> Posts = new Dictionary<CondOwner, CondOwner>();   // watchkeeper -> nav station
         private static readonly HashSet<CondOwner> Sat = new HashSet<CondOwner>();
+        private static readonly Dictionary<CondOwner, double> Rose = new Dictionary<CondOwner, double>();   // seated with no stint running -> since when
+        private const double SeatWait = 45.0;       // game seconds a watchkeeper keeps the seat waiting for the next stint
+
+        /// <summary>True while this person is sitting at this nav station from a stint just ended.</summary>
+        private static bool Seated(CondOwner co, CondOwner nav)
+        {
+            CondOwner post;
+            return Sat.Contains(co) && Posts.TryGetValue(co, out post) && post == nav;
+        }
 
         private static void Put(CondOwner co, Vector2 at)
         {
@@ -420,13 +431,14 @@ namespace AbleSpacer
             foreach (CondOwner co in new List<CondOwner>(Posts.Keys))
             {
                 CondOwner nav = Posts[co];
-                if (co == null || co.bDestroyed || co.tf == null || nav == null || nav.bDestroyed || nav.tf == null) { Posts.Remove(co); Sat.Remove(co); continue; }
+                if (co == null || co.bDestroyed || co.tf == null || nav == null || nav.bDestroyed || nav.tf == null) { Posts.Remove(co); Sat.Remove(co); Rose.Remove(co); continue; }
                 Interaction now = co.GetInteractionCurrent();
                 bool on = now != null && now.strName == WatchIa && now.objThem == nav;
                 Vector2 use = nav.GetPos("use", false), sit = nav.GetPos("sit", false), at = co.tf.position;
                 if (on)
                 {
-                    if (!Sat.Contains(co) && Vector2.Distance(at, use) < 0.6f)
+                    Rose.Remove(co);
+                    if ((!Sat.Contains(co) || Vector2.Distance(at, sit) > 0.4f) && Vector2.Distance(at, use) < 0.6f)
                     {
                         Put(co, sit);
                         Vector3 turn = co.tf.eulerAngles;
@@ -436,10 +448,23 @@ namespace AbleSpacer
                     }
                     continue;
                 }
-                if (Sat.Remove(co) && Vector2.Distance(at, sit) < 0.4f) Put(co, use);
+                // Between one stint and the next they keep the seat. They get up when no further stint has
+                // been taken after a short wait, or as soon as they have been sent somewhere else.
                 bool queued = false;
                 if (co.aQueue != null) foreach (Interaction q in co.aQueue) if (q != null && q.strName == WatchIa) { queued = true; break; }
-                if (!queued) Posts.Remove(co);
+                if (queued) { Rose.Remove(co); continue; }
+                if (Sat.Contains(co))
+                {
+                    bool inSeat = Vector2.Distance(at, sit) < 0.4f;
+                    double since;
+                    if (!Rose.TryGetValue(co, out since)) { Rose[co] = since = StarSystem.fEpoch; }
+                    bool busy = now != null || (co.aQueue != null && co.aQueue.Count > 0);
+                    if (inSeat && !busy && StarSystem.fEpoch - since < SeatWait && StarSystem.fEpoch >= since) continue;
+                    Sat.Remove(co);
+                    Rose.Remove(co);
+                    if (inSeat && !busy) Put(co, use);
+                }
+                Posts.Remove(co);
             }
         }
 
