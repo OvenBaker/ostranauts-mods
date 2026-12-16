@@ -25,7 +25,7 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.4.5";
+        public const string Version = "0.4.6";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
@@ -309,6 +309,8 @@ namespace Quartermaster
         internal static void OfferStrip(CondOwner co)
         {
             if (co == null || co.aInteractions == null || co.strCODef == null || !Plugin.SalvageTool.Value) return;
+            // Derelicts only: not on your own ships, and not on a station.
+            if (!global::Quartermaster.Strip.Wreck(co.ship)) { co.aInteractions.Remove(Strip); return; }
             bool can;
             if (!Strippable.TryGetValue(co.strCODef, out can))
             {
@@ -2176,6 +2178,25 @@ namespace Quartermaster
         private const string MapKey = "QuartermasterSalvage";
         internal static bool Painting;
 
+        /// <summary>Salvage is for derelicts: a ship the game marks as one, that is not yours and is not a station.</summary>
+        internal static bool Wreck(Ship ship)
+        {
+            try
+            {
+                if (ship == null || ship.DMGStatus != Ship.Damage.Derelict || Scout.Ours(ship)) return false;
+                if (ship.objSS != null && ship.objSS.bIsBO) return false;
+                return !ship.IsStation() && !ship.IsGroundStation();
+            }
+            catch (Exception) { return false; }
+        }
+
+        /// <summary>The same question of a thing, by its id.</summary>
+        internal static bool OnWreck(string id)
+        {
+            CondOwner co;
+            return id != null && DataHandler.mapCOs.TryGetValue(id, out co) && co != null && Wreck(co.ship);
+        }
+
         // The tool's picture, in the PDA's own style: the Uninstall stack, with the part going into a crate.
         private static readonly string[] Art =
         {
@@ -2337,7 +2358,7 @@ namespace Quartermaster
         internal static void Order(CondOwner crew, CondOwner part)
         {
             WorkManager work = CrewSim.objInstance != null ? CrewSim.objInstance.workManager : null;
-            if (work == null || crew == null || part == null) return;
+            if (work == null || crew == null || part == null || !Wreck(part.ship)) return;
             if (!UninstallOrdered(work, part.strID))
             {
                 Interaction ia = null;
@@ -2497,12 +2518,29 @@ namespace Quartermaster
     [HarmonyPatch(typeof(WorkManager), "AddTask")]
     internal static class SalvageOrdered
     {
+        /// <summary>The Salvage tool painted over your own ship or a station orders nothing there. Jobs already ordered are untouched.</summary>
+        private static bool Prefix(Task2 task, ref bool __result)
+        {
+            try
+            {
+                if (Strip.Painting && task != null && task.strName != null && task.strName.StartsWith("UninstallJob", StringComparison.Ordinal)
+                    && !Strip.OnWreck(task.strTargetCOID))
+                {
+                    __result = false;
+                    return false;
+                }
+            }
+            catch (Exception e) { Plugin.Once("Checking a salvage order failed", e); }
+            return true;
+        }
+
         private static void Postfix(Task2 task)
         {
             try
             {
                 // Whether or not the job was new: painting Salvage over an ordered uninstall upgrades it.
-                if (Strip.Painting && task != null && task.strName != null && task.strName.StartsWith("UninstallJob", StringComparison.Ordinal))
+                if (Strip.Painting && task != null && task.strName != null && task.strName.StartsWith("UninstallJob", StringComparison.Ordinal)
+                    && Strip.OnWreck(task.strTargetCOID))
                     Strip.Mark(task.strTargetCOID);
             }
             catch (Exception e) { Plugin.Once("Marking for salvage failed", e); }

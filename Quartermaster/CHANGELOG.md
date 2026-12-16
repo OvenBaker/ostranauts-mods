@@ -1,6 +1,6 @@
 # Quartermaster changelog
 
-## 0.4.5
+## 0.4.6
 
 - **Auto-task off means one job.** Fuller haul trips and restocking trips no longer add extra items for someone with auto-task off. They do the haul you gave them and stop.
 
@@ -10,7 +10,7 @@
 
 - Fuller haul trips no longer take a second item that has to be dragged. Only one thing can be dragged at a time, so the first was being dropped for the second.
 
-- **Salvage.** Right-click anything installed and choose Mark for Salvage: it gets an ordinary uninstall job, and as soon as it is loose, an ordinary haul job, so it ends up in your haul zone without a second pass. Mark things as you walk a wreck and the crew follow behind. The same thing is a job tool for painting over many at once: press Ctrl+U to pick it up without opening the PDA, or use the SALV button next to Uninstall in the PDA's job tools. The quick key steps through what it marks, written under the cursor: equipment, then conduits, then everything, then put down. The button follows the PDA's filters. Using either on something already ordered uninstalled adds the haul. Cancelling the uninstall cancels the haul with it. The haul follows however long the uninstall takes. It has its own icon, and the PDA's filter panel moves down to make room for the extra button. Settings under Salvage: `Tool`, `Key`.
+- **Salvage.** On a derelict, right-click anything installed and choose Mark for Salvage: it gets an ordinary uninstall job, and as soon as it is loose, an ordinary haul job, so it ends up in your haul zone without a second pass. Mark things as you walk a wreck and the crew follow behind. The same thing is a job tool for painting over many at once: press Ctrl+U to pick it up without opening the PDA, or use the SALV button next to Uninstall in the PDA's job tools. The quick key steps through what it marks, written under the cursor: equipment, then conduits, then everything, then put down. The button follows the PDA's filters. Using either on something already ordered uninstalled adds the haul. Cancelling the uninstall cancels the haul with it. The haul follows however long the uninstall takes. It has its own icon, and the PDA's filter panel moves down to make room for the extra button. It works on derelicts only: the action is not offered on your own ships or on a station, and the tool painted over them orders nothing. Settings under Salvage: `Tool`, `Key`.
 
 ## 0.3.4
 
