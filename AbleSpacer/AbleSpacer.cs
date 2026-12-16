@@ -27,7 +27,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.10.6";
+        public const string Version = "0.10.7";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, UniformSheet, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
@@ -284,6 +284,8 @@ namespace AbleSpacer
             bool can = Plugin.Exercise.Value && Reserves.CanExercise(co) && Exercised.Allowed(co);
             if (can && Exercised.Needed(co, false) && TryExercise(co, machine, false)) return;
             if (Plugin.Watch.Value && Reserves.CanWatch(co) && TryWatch(co)) return;
+            // The uniform sheet asks for something else on duty: they change before anything else is handed them.
+            if (Outfits.ChangeFirst(co)) return;
             if (told != null && Pursue(co, told)) return;
             bool train = Ambition.Machine(want) != null;
             if (train && Dice.NextDouble() < 0.25 && Pursue(co, want)) return;
@@ -316,6 +318,7 @@ namespace AbleSpacer
         private static void OwnTime(CondOwner co)
         {
             string want = Ambition.Get(co), told = Ambition.Directive(co);
+            if (Outfits.ChangeFirst(co)) return;                 // the uniform sheet asks for a change first
             if (want == null && told == null) return;
             double heed = Ambition.Heed(co);
             bool orders = told != null && Dice.NextDouble() < heed;
@@ -380,6 +383,29 @@ namespace AbleSpacer
             if (OurDuty(co.GetInteractionCurrent())) return true;
             if (co.aQueue != null) foreach (Interaction q in co.aQueue) if (OurDuty(q)) return true;
             return false;
+        }
+
+        /// <summary>
+        /// Busy only with duties this mod handed out (study, a workout, and the watch if asked), nothing else:
+        /// those give way to a change of dress.
+        /// </summary>
+        internal static bool OnlyOurs(CondOwner co, bool watchToo)
+        {
+            if (co.aQueue == null || co.aQueue.Count == 0) return false;
+            foreach (Interaction q in co.aQueue)
+            {
+                if (q == null) continue;
+                if (!OurDuty(q) || (!watchToo && q.strName == WatchIa)) return false;
+            }
+            return true;
+        }
+
+        /// <summary>Doing nothing but wander about: as good as idle.</summary>
+        internal static bool OnlyWandering(CondOwner co)
+        {
+            if (co.aQueue == null || co.aQueue.Count == 0) return false;
+            foreach (Interaction q in co.aQueue) if (q != null && q.strName != "Wander") return false;
+            return true;
         }
 
         private static bool OurDuty(Interaction ia)
@@ -2598,6 +2624,13 @@ namespace AbleSpacer
         private static readonly System.Random Dice = new System.Random();
         private static readonly Dictionary<CondOwner, double> Tried = new Dictionary<CondOwner, double>();
         private static readonly Dictionary<CondOwner, KeyValuePair<string, double>> Settled = new Dictionary<CondOwner, KeyValuePair<string, double>>();   // the dress a suit last went on or off for, and when
+        private static readonly Dictionary<CondOwner, double> Prompt = new Dictionary<CondOwner, double>();      // the uniform sheet was changed for them: when
+        private static readonly Dictionary<CondOwner, string> SheetMode = new Dictionary<CondOwner, string>();   // the mode the sheet last had them dressed for, for the log
+        private static readonly Dictionary<string, double> Noted = new Dictionary<string, double>();           // "person|reason" -> when it was last logged
+        private static readonly Dictionary<CondOwner, float> Heading = new Dictionary<CondOwner, float>();      // held off a duty to change first: since when (real time)
+        private static readonly Dictionary<CondOwner, float> GaveUp = new Dictionary<CondOwner, float>();
+        private const double PromptLasts = 1800.0;
+        private static readonly Dictionary<string, double> Unwearable = new Dictionary<string, double>();   // helmet -> when it would not go on or ride on the suit          // game seconds a sheet change counts as fresh
 
         private static T Copy<T>(T of) where T : class { return (T)AccessTools.Method(typeof(object), "MemberwiseClone").Invoke(of, null); }
 
@@ -2984,7 +3017,12 @@ namespace AbleSpacer
                     if (co.aInteractions != null)
                         foreach (string order in new[] { OrderDuty, OrderEva, OrderOff })
                             if (!co.aInteractions.Contains(order)) co.aInteractions.Add(order);
-                    if (co.HasCond("IsAIManual") && !Ordered.ContainsKey(co)) continue;   // you dress yourself, unless you have told them to change
+                    if (co.HasCond("IsAIManual") && !Ordered.ContainsKey(co))            // you dress yourself, unless you have told them to change
+                    {
+                        foreach (string sit in Uniform.Situations)
+                            if (Uniform.Get(co, sit) != Uniform.Auto) { Why(co, "has auto-task off, so the uniform sheet is not applied to them"); break; }
+                        continue;
+                    }
                     try { Decide(co); }
                     catch (Exception e) { Plugin.Once("Deciding an outfit failed", e); }
                 }
@@ -3006,6 +3044,102 @@ namespace AbleSpacer
         }
 
         /// <summary>
+        /// You changed their row on the uniform sheet: that is your order too. Whatever was holding a change
+        /// back (an earlier order standing until the shift changes, a fruitless locker visit, a recent suit
+        /// change, a locker that turned their suit away) is forgotten, and they are looked at straight away.
+        /// For the next half hour a duty this mod handed them (study, a workout, the watch) gives way to it.
+        /// </summary>
+        internal static void SheetChanged(CondOwner co)
+        {
+            if (co == null || !Made) return;
+            Held.Remove(co);
+            Tried.Remove(co);
+            Settled.Remove(co);
+            Heading.Remove(co);
+            GaveUp.Remove(co);
+            List<CondOwner> on = co.GetCOs(true, null);
+            if (on != null && Refused.Count > 0)
+            {
+                HashSet<string> ids = new HashSet<string>();
+                foreach (CondOwner item in on) if (item != null && item.strID != null) ids.Add(item.strID);
+                foreach (string key in new List<string>(Refused.Keys))
+                {
+                    int bar = key.IndexOf('|');
+                    if (bar > 0 && ids.Contains(key.Substring(0, bar))) Refused.Remove(key);
+                }
+            }
+            string me = co.strID + "|";
+            foreach (string key in new List<string>(Noted.Keys)) if (key.StartsWith(me, StringComparison.Ordinal)) Noted.Remove(key);
+            Prompt[co] = StarSystem.fEpoch;
+            next = 0f;
+        }
+
+        private static bool Prompted(CondOwner co)
+        {
+            double at;
+            if (!Prompt.TryGetValue(co, out at)) return false;
+            if (StarSystem.fEpoch - at < PromptLasts && StarSystem.fEpoch >= at) return true;
+            Prompt.Remove(co);
+            return false;
+        }
+
+        private static bool Due(CondOwner co, string reason)
+        {
+            double at;
+            return !Noted.TryGetValue(co.strID + "|" + reason, out at) || StarSystem.fEpoch - at >= 3600.0 || StarSystem.fEpoch < at;
+        }
+
+        /// <summary>Logs why a choice cannot be met, once an hour of game time for each person and reason.</summary>
+        private static void Why(CondOwner co, string reason, string detail = null)
+        {
+            string key = co.strID + "|" + reason;
+            if (detail != null) reason += detail;
+            double at;
+            if (Noted.TryGetValue(key, out at) && StarSystem.fEpoch - at < 3600.0 && StarSystem.fEpoch >= at) return;
+            if (Noted.Count > 500) Noted.Clear();
+            Noted[key] = StarSystem.fEpoch;
+            Plugin.Log.LogInfo("Outfits: " + co.strName + " " + reason);
+        }
+
+        private static bool SettledHold(CondOwner co, string mode)
+        {
+            KeyValuePair<string, double> settled;
+            return Settled.TryGetValue(co, out settled) && settled.Key != mode && StarSystem.fEpoch - settled.Value < 600.0 && StarSystem.fEpoch >= settled.Value;
+        }
+
+        private static bool TriedHold(CondOwner co)
+        {
+            double tried;
+            return Tried.TryGetValue(co, out tried) && StarSystem.fEpoch - tried < 600.0 && StarSystem.fEpoch >= tried;
+        }
+
+        /// <summary>
+        /// Before handing someone a duty: true while they should change first, because the uniform sheet asks
+        /// for something they are not wearing in the situation they are in. Nothing is handed to them, so the
+        /// change is the next thing they do. Three minutes at most; if it cannot be made, the duty goes ahead
+        /// and this does not ask again for ten.
+        /// </summary>
+        internal static bool ChangeFirst(CondOwner co)
+        {
+            try
+            {
+                if (!Plugin.OutfitsOn.Value || !Made || co == null || co.tf == null || co.HasCond("IsAIManual") || LongRest.Active()) return false;
+                bool duty = OnDuty(co), waiting = duty && SuitWorkWaiting(co);
+                string situation = Uniform.Situation(co, duty, waiting);
+                if (situation == "Watch" || Uniform.Get(co, situation) == Uniform.Auto) { Heading.Remove(co); return false; }
+                string mode = Uniform.Mode(co, duty, waiting);
+                if (Held.ContainsKey(co) || TriedHold(co) || SettledHold(co, mode) || Dressed(co, mode)) { Heading.Remove(co); return false; }
+                float now = Time.unscaledTime, t;
+                if (GaveUp.TryGetValue(co, out t) && now - t < 600f) return false;
+                if (!Heading.TryGetValue(co, out t)) Heading[co] = t = now;
+                if (now - t >= 180f) { Heading.Remove(co); GaveUp[co] = now; return false; }
+                next = 0f;                                          // the change is looked at within the second
+                return true;
+            }
+            catch (Exception) { return false; }
+        }
+
+        /// <summary>
         /// On shift with jobs waiting aboard a ship that is not yours, or in bad air, and not in an EVA suit
         /// though there is one for them: the pressure suit is for duty aboard, the EVA suit for work outside.
         /// </summary>
@@ -3020,8 +3154,9 @@ namespace AbleSpacer
         {
             string order;
             Ordered.TryGetValue(co, out order);
+            bool duty = OnDuty(co);
             // Suit work only holds a change back for someone on shift: off duty, it is not theirs to do.
-            bool waiting = order == null && OnDuty(co) && SuitWorkWaiting(co);
+            bool waiting = order == null && duty && SuitWorkWaiting(co);
             List<CondOwner> lockers = Stores(co);
             // The stock game strips the suit the moment the air is good. Hold that off while we are in charge:
             // that is, while there is somewhere to stow a suit, or suit work is waiting.
@@ -3032,19 +3167,42 @@ namespace AbleSpacer
             bool ours = lockers.Count > 0 || waiting;
             if (ours) { if (co.GetCondAmount("IsSeekUnwearCooldown") <= 0.0) co.SetCondAmount("IsSeekUnwearCooldown", 1.0); }
             else if (co.GetCondAmount("IsSeekUnwearCooldown") > 0.0) co.ZeroCondAmount("IsSeekUnwearCooldown");
-            // An order is carried out from wherever they are: the change itself happens at the locker, in the ship's air.
-            if (co.HasCond("IsInCombat") || (!urgent && !Safe(co.ship, co.tf.position))) return;
 
-            bool duty = OnDuty(co);
-            // What you told them to wear stands until their shift changes: nobody quietly changes back.
+            // What the sheet asks of them now, for the log: a line when that changes, and why when it cannot be met.
+            string situation = Uniform.Situation(co, duty, waiting);
+            int kind = Uniform.Get(co, situation);
+            bool sheet = order == null && kind != Uniform.Auto;
+            string sheetMode = Uniform.Mode(co, duty, waiting);
+            string was;
+            SheetMode.TryGetValue(co, out was);
+            if (sheet && was != sheetMode)
+                Plugin.Log.LogInfo("Uniform: " + co.strName + " " + Uniform.Title(situation) + ": the sheet says " + Uniform.Labels[kind] + ", so dressed for " + sheetMode + (was != null ? " (was " + was + ")" : ""));
+            else if (!sheet && order == null && was != null)
+                Plugin.Log.LogInfo("Uniform: " + co.strName + " " + Uniform.Title(situation) + ": AUTO, so dressed for " + sheetMode + " by the usual rules (was " + was + " by the sheet)");
+            if (sheet) SheetMode[co] = sheetMode; else if (order == null) SheetMode.Remove(co);
+            bool prompt = order == null && Prompted(co);
+            // A change you asked for on the sheet waits while they are at work: no wider than that.
+            Func<string, string, bool> cannot = (reason, detail) =>
+            {
+                string line = "cannot wear " + Uniform.Labels[kind] + " for " + Uniform.Title(situation) + " yet: " + reason;
+                if (sheet && Due(co, line) && (lockers.Count == 0 || !Dressed(co, sheetMode))) Why(co, line, detail);      // only when it matters: not dressed for it
+                return true;
+            };
+
+            // An order is carried out from wherever they are: the change itself happens at the locker, in the ship's air.
+            if (co.HasCond("IsInCombat")) { cannot("in a fight", null); return; }
+            if (!urgent && !Safe(co.ship, co.tf.position)) { cannot("the air where they stand is not fit to change in", null); return; }
+
+            // What you told them to wear stands until their shift changes: nobody quietly changes back. A change
+            // on the uniform sheet since then replaces it (the click clears it).
             KeyValuePair<string, bool> held;
             if (order == null && Held.TryGetValue(co, out held))
             {
-                if (held.Value == duty) return;
+                if (held.Value == duty) { cannot("keeping the outfit you ordered until their shift changes", " (" + held.Key + ")"); return; }
                 Held.Remove(co);
             }
             bool alarm = Uniform.Emergency(co.ship);
-            string mode = order ?? Uniform.Mode(co, duty, waiting);
+            string mode = order ?? sheetMode;
             // Called out by the watch: helmets go on over whatever suit is worn, and stay on.
             if (alarm && order == null && SuitOn(co) != null && !HelmetOn(co)) HelmetUp(co);
 
@@ -3056,28 +3214,42 @@ namespace AbleSpacer
             // the middle of other work: only when they are idle or at one of their own pursuits.
             if (mode != "EVA" && !alarm && HelmetOn(co) && !Outbound(co) && (Duties.AtLeisure(co) || (!waiting && Unoccupied(co))) && Safe(co.ship, co.tf.position)) ClipHelmet(co);
 
-            if (!urgent && (!ours || waiting || (co.aQueue != null && co.aQueue.Count > 0) || Outbound(co))) return;
-            if (co.HasCond("Sleeping") || co.HasCond("SleepingComfortable")) return;
+            // Suit work waiting holds a change back, unless the sheet has its own choice for EVA work other
+            // than the EVA suit: then that is what they change into, like any other choice on the sheet.
+            bool waitHolds = waiting && (evaChoice == Uniform.Auto || evaChoice == Uniform.Eva);
+            // A duty this mod handed out (study, a workout) is no reason to wait: after a change on the sheet,
+            // or when called out, it is dropped for the change. After a change on the sheet a watch is too.
+            bool leisure = Duties.OnlyOurs(co, prompt);
+            bool preempt = urgent || ((prompt || alarm) && leisure);
+            bool free = co.aQueue == null || co.aQueue.Count == 0 || Duties.OnlyWandering(co);
+            if (!urgent)
+            {
+                if (!ours) { cannot("no locker aboard they may use", null); return; }
+                if (waitHolds) { cannot("suit work is waiting", null); return; }
+                if (Outbound(co)) { cannot("on their way off the ship", null); return; }
+                if (!free && !preempt) { cannot("busy with something that is not one of this mod's duties; they change when it is done", " (" + Doing(co) + ")"); return; }
+            }
+            if (co.HasCond("Sleeping") || co.HasCond("SleepingComfortable")) { cannot("asleep", null); return; }
             // Already on their way to change: leave them to it.
             Interaction doing = co.GetInteractionCurrent();
             if (doing != null && doing.strName == ChangeIa) return;
             if (co.aQueue != null) foreach (Interaction q in co.aQueue) if (q != null && q.strName == ChangeIa) return;
             // One try every ten minutes when a visit achieved nothing, so nobody paces to a locker and back.
-            double tried;
-            if (Tried.TryGetValue(co, out tried) && StarSystem.fEpoch - tried < 600.0 && StarSystem.fEpoch >= tried)
+            if (TriedHold(co))
             {
                 if (order != null) { Ordered.Remove(co); co.LogMessage(co.strNameFriendly + " cannot finish changing: nowhere to put something, or nothing to put on.", "Badish", co.strID, null); }
+                else cannot("a locker visit a few minutes ago achieved nothing; tries again ten minutes after it", null);
                 return;
             }
 
             // Someone who has just changed suits for one thing does not change back for ten minutes unless
             // told to, called out, or sent outside: suit work that comes and goes between jobs is no reason
-            // to strip and re-dress.
-            KeyValuePair<string, double> settled;
-            if (order == null && !fetch && !alarm && Settled.TryGetValue(co, out settled) && settled.Key != mode
-                && StarSystem.fEpoch - settled.Value < 600.0 && StarSystem.fEpoch >= settled.Value) return;
+            // to strip and re-dress. A change on the sheet clears this.
+            if (order == null && !fetch && !alarm && SettledHold(co, mode)) { cannot("changed suits less than ten minutes ago", null); return; }
 
             Kit kit = Plan(co, mode, lockers);
+            foreach (string note in kit.Notes)
+                if (sheet || note.StartsWith("has no helmet", StringComparison.Ordinal) || note.StartsWith("cannot carry", StringComparison.Ordinal)) Why(co, note);
             CondOwner at = null;
             foreach (KeyValuePair<CondOwner, CondOwner> put in kit.Stow) { at = put.Value; break; }
             if (at == null) foreach (CondOwner item in kit.Wear) { at = Holder(item); if (at != null) break; }
@@ -3085,21 +3257,20 @@ namespace AbleSpacer
             if (at == null)
             {
                 // Nothing left that needs a locker.
-                if (mode == "EVA" && SuitOn(co) != null && !HelmetOn(co)) HelmetUp(co);
+                if ((mode == "EVA" || alarm) && SuitOn(co) != null && !HelmetOn(co)) HelmetUp(co);
                 if (order != null) { Ordered.Remove(co); Held[co] = new KeyValuePair<string, bool>(order, duty); }
+                Prompt.Remove(co);
                 return;
             }
             Interaction ia = DataHandler.GetInteraction(ChangeIa, null, false);
             if (ia == null) return;
-            if (urgent && co.aQueue != null && co.aQueue.Count > 0)
+            if ((preempt || free) && co.aQueue != null && co.aQueue.Count > 0)
             {
                 // Your order comes before whatever they were in the middle of: that is dropped, and picked up again after.
-                bool changing = false;
-                foreach (Interaction q in co.aQueue) if (q != null && q.strName == ChangeIa) { changing = true; break; }
-                if (changing) return;
                 foreach (Interaction q in co.aQueue) if (q != null) q.bCancel = true;
                 if (Duties.HandleCancels != null) Duties.HandleCancels.Invoke(co, null);
             }
+            Prompt.Remove(co);
             ia.objUs = co; ia.objThem = at;
             ia.bManual = order != null;
             Pending[co] = mode;
@@ -3131,6 +3302,12 @@ namespace AbleSpacer
                 Recarry(item);
             }
             return false;
+        }
+
+        private static string Doing(CondOwner co)
+        {
+            Interaction now = co.GetInteractionCurrent();
+            return now != null && now.strName != null ? now.strName : "something queued";
         }
 
         private static bool Unoccupied(CondOwner co)
@@ -3212,6 +3389,7 @@ namespace AbleSpacer
             internal readonly List<KeyValuePair<CondOwner, CondOwner>> Stow = new List<KeyValuePair<CondOwner, CondOwner>>();   // item -> locker
             internal readonly List<CondOwner> Wear = new List<CondOwner>();
             internal readonly List<CondOwner> Under = new List<CondOwner>();    // clothes to go on under a suit, if its slots leave room
+            internal readonly List<string> Notes = new List<string>();          // why something asked for is not in the plan, for the log
         }
 
         private static readonly HashSet<string> Clash = new HashSet<string>();   // "suit kind|garment kind" that cannot be worn together
@@ -3292,7 +3470,7 @@ namespace AbleSpacer
                 List<CondOwner> lockers = Stores(co);
                 if (lockers.Count == 0) return true;
                 Kit kit = Plan(co, mode, lockers);
-                foreach (CondOwner item in kit.Wear) if (IsSuit(item)) return false;
+                foreach (CondOwner item in kit.Wear) if (IsSuit(item) || IsHelmet(item)) return false;      // a helmet to fetch counts too
                 foreach (KeyValuePair<CondOwner, CondOwner> put in kit.Stow) if (IsSuit(put.Key)) return false;
                 return true;
             }
@@ -3311,12 +3489,19 @@ namespace AbleSpacer
                 // The uniform sheet can ask for a pressure suit of one sort: with g support, or the plain working one.
                 Func<CondOwner, bool> prefer = mode == "G" ? (Func<CondOwner, bool>)Uniform.GSupport : mode == "PS" ? (Func<CondOwner, bool>)(x => !Uniform.GSupport(x)) : null;
                 CondOwner want = null;
-                if (suit == null || !suit.HasCond(kind)) want = FindSuit(co, kind, prefer);
+                string sort = mode == "EVA" ? "EVA suit" : mode == "G" ? "pressure suit with g support" : mode == "PS" ? "plain pressure suit" : "pressure suit";
+                if (suit == null || !suit.HasCond(kind))
+                {
+                    want = FindSuit(co, kind, prefer);
+                    if (want == null) kit.Notes.Add("has no " + (mode == "EVA" ? "EVA suit" : "pressure suit") + " aboard in a locker they may use");
+                    else if (prefer != null && !prefer(want)) kit.Notes.Add("has no " + sort + " aboard they may use; wears " + want.strName + " instead");
+                }
                 else if (prefer != null && !prefer(suit))
                 {
                     // Suited, but in the other sort: change only if the sort asked for is to be had.
                     want = FindSuit(co, kind, prefer);
                     if (want != null && !prefer(want)) want = null;
+                    if (want == null) kit.Notes.Add("has no " + sort + " aboard they may use; keeps " + suit.strName + " on");
                 }
                 // The other suit goes back first. With nowhere to put it, the change is not started: it stays on.
                 if (want != null && (suit == null || Put(kit, co, suit, lockers)))
@@ -3324,27 +3509,22 @@ namespace AbleSpacer
                     kit.Wear.Add(want);
                     suitedAfter = true;
                 }
-                if (mode == "EVA" && !HelmetOn(co))
-                {
-                    // A helmet for going outside: on them already (the clip), or else one from a locker.
-                    bool have = false;
-                    foreach (CondOwner item in co.GetCOs(true, null)) if (IsHelmet(item) && !item.HasCond("IsDamaged")) { have = true; break; }
-                    foreach (CondOwner item in kit.Wear) if (!have && Holds(item, null, x => IsHelmet(x))) have = true;   // clipped to the suit they are about to put on
-                    if (!have)
-                    {
-                        CondOwner best = null;
-                        foreach (bool mineOnly in new[] { true, false })
-                            foreach (CondOwner store in lockers)
-                                foreach (CondOwner item in store.objContainer.GetCOs(true, null))
-                                    if (best == null && item != null && item.HasCond("IsEVAHelmet") && !item.HasCond("IsDamaged") && Allowed(co, item) && (!mineOnly || OwnerOf(item) == co.strID)) best = item;
-                        if (best != null) kit.Wear.Add(best);
-                    }
-                }
+                else if (want != null) kit.Notes.Add("cannot take off " + suit.strName + " for " + want.strName + ": no locker they may use has a gap it fits");
+                // Whatever suit they will be in, its helmet comes too: carried on the suit, or worn for outside.
+                CondOwner target = null;
+                foreach (CondOwner item in kit.Wear) if (IsSuit(item)) target = item;
+                bool swap = target != null && suit != null;
+                if (target == null) target = suit;
+                if (target != null) HelmetFor(kit, co, mode, target, swap ? suit : null, lockers);
             }
             else
             {
                 // A suit with nowhere to go stays on, and clothes go under it as usual.
-                if (suit != null) suitedAfter = !Put(kit, co, suit, lockers);
+                if (suit != null)
+                {
+                    suitedAfter = !Put(kit, co, suit, lockers);
+                    if (suitedAfter) kit.Notes.Add("cannot take off " + suit.strName + ": no locker they may use has a gap it fits, so it stays on");
+                }
                 else
                 {
                     foreach (CondOwner item in worn) if (IsHelmet(item)) Put(kit, co, item, lockers);
@@ -3435,6 +3615,108 @@ namespace AbleSpacer
             return kit;
         }
 
+        private static Dictionary<string, string> suitHelmets;
+
+        /// <summary>
+        /// The helmet made for a suit, read from the game's own "suit plus helmet" loot (OutfitPS03 with
+        /// OutfitHelmet02, OutfitPS04 with OutfitHelmetPS04, OutfitEVA01A with OutfitHelmet03, and so on).
+        /// </summary>
+        private static string HelmetDefFor(CondOwner suit)
+        {
+            if (suit == null || suit.strCODef == null) return null;
+            if (suitHelmets == null)
+            {
+                suitHelmets = new Dictionary<string, string>();
+                const string tail = "FullPlusHelmet";
+                if (DataHandler.dictLoot != null)
+                    foreach (KeyValuePair<string, Loot> kv in DataHandler.dictLoot)
+                    {
+                        if (kv.Key == null || !kv.Key.EndsWith(tail, StringComparison.Ordinal) || kv.Value == null || kv.Value.aLoots == null) continue;
+                        foreach (string line in kv.Value.aLoots)
+                        {
+                            if (line == null || !line.StartsWith("OutfitHelmet", StringComparison.Ordinal)) continue;
+                            int eq = line.IndexOf('=');
+                            suitHelmets[kv.Key.Substring(0, kv.Key.Length - tail.Length)] = eq > 0 ? line.Substring(0, eq) : line;
+                            break;
+                        }
+                    }
+            }
+            string def = suit.strCODef, helmet;
+            foreach (string end in new[] { "Off", "Dmg" }) if (def.EndsWith(end, StringComparison.Ordinal)) def = def.Substring(0, def.Length - end.Length);
+            if (suitHelmets.TryGetValue(def, out helmet)) return helmet;
+            if (suitHelmets.TryGetValue(def + "A", out helmet)) return helmet;
+            return null;
+        }
+
+        private static bool Within(CondOwner item, CondOwner outer)
+        {
+            for (CondOwner p = item.objCOParent; p != null; p = p.objCOParent) if (p == outer) return true;
+            return false;
+        }
+
+        /// <summary>The suit has a clip or a pocket the helmet would go in, as ClipHelmet would put it.</summary>
+        private static bool CanCarry(CondOwner suit, CondOwner helmet)
+        {
+            List<CondOwner> parts = suit.GetCOs(true, null);
+            if (parts != null)
+                foreach (CondOwner part in parts)
+                    if (part != null && part != helmet && part.objContainer != null && part.objCOParent == suit && part.objContainer.CanFit(helmet, false, false, true)) return true;
+            return suit.objContainer != null && suit.objContainer.CanFit(helmet, false, false, true);
+        }
+
+        /// <summary>
+        /// The helmet for the suit they will be wearing. A helmet already with them counts: on their head or
+        /// clipped to a suit that stays on, in their hands or pockets, or clipped to the suit they are about to
+        /// fetch. One worn with, or clipped to, a suit that is going back to its locker goes with that suit.
+        /// Otherwise one is fetched from a locker they may use: the one made for that suit first, then one of
+        /// the same sort (pressure suit or EVA), their own before common ones, the suit's own locker before
+        /// another, nearest first. It is carried on the suit unless it is going on their head (outside work,
+        /// an emergency); a helmet that has nowhere on the suit to ride is left where it is.
+        /// </summary>
+        private static void HelmetFor(Kit kit, CondOwner co, string mode, CondOwner target, CondOwner leaving, List<CondOwner> lockers)
+        {
+            List<CondOwner> on = co.GetCOs(true, null) ?? new List<CondOwner>();
+            bool goes = false;
+            foreach (CondOwner item in on)
+            {
+                if (item == null || !IsHelmet(item) || item.HasCond("IsDamaged")) continue;
+                if (leaving != null && (Within(item, leaving) || Worn(co).Contains(item))) { goes = true; continue; }     // goes away with the suit that comes off
+                return;
+            }
+            if (target != SuitOn(co))
+            {
+                List<CondOwner> inside = target.GetCOs(true, null);
+                if (inside != null) foreach (CondOwner item in inside) if (item != null && IsHelmet(item) && !item.HasCond("IsDamaged")) return;
+            }
+            bool eva = target.HasCond("IsEVASuit");
+            string made = HelmetDefFor(target);
+            CondOwner home = Holder(target);
+            CondOwner best = null;
+            int bestScore = -1;
+            float bestD = float.MaxValue;
+            foreach (CondOwner store in lockers)
+            {
+                List<CondOwner> held = store.objContainer.GetCOs(true, null);
+                if (held == null) continue;
+                float d = Vector2.Distance(co.tf.position, store.tf.position);
+                foreach (CondOwner item in held)
+                {
+                    if (item == null || !IsHelmet(item) || item.HasCond("IsDamaged") || !Allowed(co, item) || kit.Wear.Contains(item)) continue;
+                    if (leaving != null && Within(item, leaving)) continue;
+                    double when;
+                    if (Unwearable.TryGetValue(item.strID, out when) && StarSystem.fEpoch - when < 3600.0 && StarSystem.fEpoch >= when) continue;
+                    int score = (made != null && item.strCODef == made ? 8 : 0) + ((eva ? item.HasCond("IsEVAHelmet") : item.HasCond("IsPSHelmet")) ? 4 : 0)
+                        + (OwnerOf(item) == co.strID ? 2 : 0) + (store == home ? 1 : 0);
+                    if (score > bestScore || (score == bestScore && d < bestD)) { best = item; bestScore = score; bestD = d; }
+                }
+            }
+            if (best == null && goes) return;                       // theirs goes in the locker with the old suit: fetched from there next
+            if (best == null) { kit.Notes.Add("has no helmet for " + target.strName + " in any locker they may use; goes without"); return; }
+            bool onHead = mode == "EVA" || Uniform.Emergency(co.ship);
+            if (!onHead && !CanCarry(target, best)) { kit.Notes.Add("cannot carry " + best.strName + " on " + target.strName + ": no clip or pocket with room; left in its locker"); return; }
+            kit.Wear.Add(best);
+        }
+
         /// <summary>Plans putting it away; false when no locker has room for it.</summary>
         private static bool Put(Kit kit, CondOwner co, CondOwner item, List<CondOwner> lockers)
         {
@@ -3466,21 +3748,37 @@ namespace AbleSpacer
             bool off = want == "Off";
             Kit kit = Plan(co, want, lockers);
             bool did = false;
+            bool head = want == "EVA" || Uniform.Emergency(co.ship);
             CondOwner suitBefore = SuitOn(co);
             foreach (KeyValuePair<CondOwner, CondOwner> put in kit.Stow)
             {
                 if (at != null && put.Value != at) continue;
                 if (IsSuit(put.Key)) ClipHelmet(co);                // the helmet goes away with its suit
-                if (StowInto(co, put.Key, put.Value)) did = true;
+                if (!StowInto(co, put.Key, put.Value)) continue;
+                did = true;
+                // A helmet that would not go on the suit's clip goes in the same locker, if there is a gap for it.
+                if (IsSuit(put.Key) && SuitOn(co) == null)
+                    foreach (CondOwner item in Worn(co))
+                        if (IsHelmet(item) && Fits(item, put.Value)) { StowInto(co, item, put.Value); break; }
             }
             foreach (CondOwner item in kit.Wear)
             {
                 if (at != null && Holder(item) != at) continue;
                 if (IsSuit(item) && SuitOn(co) != null) continue;   // the other suit is still on: its locker comes first
                 if (IsHelmet(item) && SuitOn(co) == null) continue; // helmet after suit
-                if (PutOn(co, item, at)) did = true;
+                CondOwner came = IsHelmet(item) ? Holder(item) : null;
+                if (!PutOn(co, item, at)) { if (IsHelmet(item)) Unwearable[item.strID] = StarSystem.fEpoch; continue; }
+                did = true;
+                // A helmet fetched for a suit rides on the suit's clip, not on the head: sealed in, they would
+                // breathe the suit's own bottle. On the head only for outside work or an emergency.
+                if (IsHelmet(item) && !head && !ClipHelmet(co))
+                {
+                    bool back = came != null && StowInto(co, item, came);
+                    Unwearable[item.strID] = StarSystem.fEpoch;
+                    Plugin.Log.LogInfo("Outfits: " + co.strName + " could not clip " + item.strName + " to the suit: " + (back ? "put back" : "left on"));
+                }
             }
-            if (want == "EVA" && SuitOn(co) != null && !HelmetOn(co) && HelmetUp(co)) did = true;
+            if (head && SuitOn(co) != null && !HelmetOn(co) && HelmetUp(co)) did = true;
             foreach (CondOwner item in kit.Under)
             {
                 if (at != null && Holder(item) != at) continue;
@@ -3822,6 +4120,16 @@ namespace AbleSpacer
 
         internal static string Cond(string situation) { return "StatAsUniform" + situation; }
 
+        /// <summary>The situation as the sheet's column heading calls it, for the log.</summary>
+        internal static string Title(string situation)
+        {
+            int i = Array.IndexOf(Situations, situation);
+            return i >= 0 ? Headings[i].ToLowerInvariant() : situation;
+        }
+
+        /// <summary>A cell was clicked: the watch's own change-first timer starts again too.</summary>
+        internal static void Forget(CondOwner co) { if (co != null) { Heading.Remove(co); GaveUp.Remove(co); } }
+
         internal static int Get(CondOwner co, string situation)
         {
             if (co == null || !Plugin.UniformSheet.Value) return Auto;
@@ -3983,8 +4291,16 @@ namespace AbleSpacer
             if (Who == null) return;
             int n = Uniform.Labels.Length;
             int step = e != null && e.button == UnityEngine.EventSystems.PointerEventData.InputButton.Right ? n - 1 : 1;
-            Uniform.Set(Who, Situation, (Uniform.Get(Who, Situation) + step) % n);
+            int to = (Uniform.Get(Who, Situation) + step) % n;
+            Uniform.Set(Who, Situation, to);
             Show();
+            try
+            {
+                Plugin.Log.LogInfo("Uniform: " + Who.strName + " " + Uniform.Title(Situation) + " set to " + Uniform.Labels[to] + " on the sheet");
+                Uniform.Forget(Who);
+                Outfits.SheetChanged(Who);
+            }
+            catch (Exception ex) { Plugin.Once("Acting on the uniform sheet failed", ex); }
         }
     }
 

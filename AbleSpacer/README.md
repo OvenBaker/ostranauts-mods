@@ -1,6 +1,6 @@
 # Able Spacer
 
-**Daily life aboard, for Ostranauts.** Version 0.10.6, for game version 1.1.0.4. Needs BepInEx 5. Was called Busywork.
+**Daily life aboard, for Ostranauts.** Version 0.10.7, for game version 1.1.0.4. Needs BepInEx 5. Was called Busywork.
 
 Crew find something sensible to do when the work runs out: exercise, a watch at the nav console, study. Long rests are planned hour by hour by the roster, with meals, naps, maintenance and study paid for the time spent. And people have a body and a mind to spend in a day: hard labour wears out one, study the other, and each comes back its own way. Works best with Night School and Take a Seat. When a crew member is treated at a station's medical kiosk, the captain pays, so crew can at last have a chronic ailment or scar removed.
 
@@ -8,4 +8,6 @@ The watch also keeps an eye on fast-forward: the skip is worked through an hour 
 
 Standing watch teaches piloting. Anyone without the piloting skill, your own character included, learns it from hours actually spent on watch, in play and in a fast-forward. With a qualified pilot of your company aboard, on duty and awake at the same time, every hour counts; otherwise they practise on the nav console's simulator and an hour counts a quarter. At 120 counted hours (120 instructed, 480 on the simulator alone, or a mix) they gain the skill. Progress shows on the character sheet as "Training: Spaceship Piloting", like study towards a skill. Settings: Watch, TeachesPiloting, PilotingHours, SimulatorRate.
 
-It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Able Spacer 0.9.2 loaded".
+Uniforms and outfits. Crew keep their suits and clothes in lockers and dress for what is ahead: a pressure suit on duty, an EVA suit for work outside, their own clothes off duty. The PDA's duties screen has a uniform sheet under the duties grid, a row for each person and a column for each situation (off duty, on duty, watch, EVA work, emergency); click a cell to step through AUTO, CIVVIES, P-SUIT, G-SUIT and EVA. A change on the sheet is an order: it is acted on within seconds, and a study session, workout or watch this mod handed them gives way to it (real work is finished first). Whoever is put in a suit takes its helmet too, from the lockers they may use: it rides on the suit's clip, and goes on the head only for work outside or an emergency, since a sealed helmet breathes from the suit's own small bottle. Suit and helmet go back to the locker together. The BepInEx log says, a line per person, what the sheet has them dressed for and, when a choice cannot be met, why. Settings: Outfits, Enabled and UniformSheet.
+
+It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Able Spacer 0.10.7 loaded".
