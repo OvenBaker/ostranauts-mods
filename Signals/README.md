@@ -1,6 +1,6 @@
 # Signals
 
-**Tunable alarms and thermostat, and a choice of what each device listens for, for Ostranauts.** Version 0.8.0, for game version 1.1.0.4.
+**Tunable alarms and thermostat, and a choice of what each device listens for, for Ostranauts.** Version 0.8.1, for game version 1.1.0.4.
 
 The stock O2, N2 and CO2 alarms and the thermostat have fixed trip points. Signals bolts a small control plate beside each panel so you can set them.
 
@@ -54,18 +54,24 @@ A source without power says nothing, so everything listening to it stops. (An ex
 
 ## Emergency lights
 
-The lights you can set to a colour (the overhead and wall lights sold as "... Setting") get a **Control Panel** entry on their menu. Their panel has one input, **EMGY**:
+The lights you can set to a colour (the overhead and wall lights sold as "... Setting") get a **Control Panel** entry on their menu. The panel has an input, **EMGY**, and a strip of colour switches along its bottom edge.
+
+Power switch: PWR, at the left of the strip, switches the light on and off the way the game's own panel knobs do. Its green lamp shows the switch, not the ship's power: a light switched on with no power to it still shows on.
+
+Colour switches: one small switch per colour the light can take (B blue, O orange, R red, P purple, G green, W white), each with a lamp in its colour. The lit lamp is the light's colour. Click a switch to set it. A light that is off takes the colour too, and shows it when it comes back on. The colour entries on the light's menu still work.
+
+EMGY:
 
 - **WIRE** picks a Signal Box: click it, then click an SB-8011 on the same ship. The box's name appears under the legend. **X** clears it.
 - **The red lamp** is lit while that box's signal is on: the box has power, its OVERRIDE is ON and its inputs say on. That is the same state in which it powers its outputs.
 - **While the signal is on, the light shows red.** When it goes off, the light goes back to the colour it had.
 
-So one box, wired to whatever counts as an emergency for you (a tripped alarm, vacuum outside, a proximity alarm), can turn a whole deck red. Other colours are still set from the light's own menu, as before.
+So one box, wired to whatever counts as an emergency for you (a tripped alarm, vacuum outside, a proximity alarm), can turn a whole deck red.
 
 - The box does not power the light for this: the light does not need to be on the box's outputs, and the box never switches it off.
-- A light that is switched off or has no power stays dark. If it comes on during an emergency, it turns red within a second or so.
+- A light that is switched off (PWR) or has no power stays dark. If it comes on during an emergency, it turns red within a second or so.
 - If the box is removed, loses power or is switched OFF, the light goes back to its colour.
-- Changing a light's colour by hand during an emergency sets the colour it goes back to.
+- During an emergency the colour lamps show the colour the light will go back to, not the red. Clicking a colour switch changes that colour; the light stays red until the signal clears. (Choosing a colour from the light's menu during an emergency does the same.)
 - `Lights > EmergencyPanel` in the config turns the panel and the switching off (takes effect on the next start).
 
 The pick and the colour to go back to are saved with the light (sigEmgy and sigNormal in its Electrical settings). Removing the mod leaves them unused, and a light that was red at that moment stays red until you set its colour.

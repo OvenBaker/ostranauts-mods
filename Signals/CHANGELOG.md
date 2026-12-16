@@ -2,13 +2,16 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
-## 0.8.0
+## 0.8.1
 
 Test build. Not released.
 
-- **Emergency lights.** Lights you can set to a colour have a Control Panel with an EMGY input. Wire it to a Signal Box on the same ship and the light shows red while the box's signal is on, then goes back to its own colour. A red lamp on the panel shows the box's signal.
+- **A control panel for lights you can set to a colour.** A strip of colour switches along its bottom edge sets the light's colour, with a lamp showing which one is in use. A light that is off takes the new colour when it comes back on. The colour entries on the light's menu still work.
+- A PWR switch on the same strip switches the light on and off, with a lamp showing the switch.
+- **Emergency lights.** The panel has an EMGY input. Wire it to a Signal Box on the same ship and the light shows red while the box's signal is on, then goes back to its own colour. A red lamp on the panel shows the box's signal.
+- During an emergency the colour switches set the colour the light goes back to, and their lamps show that colour.
 - The box does not power the light for this, and a light that is off stays off.
-- Other colours are still set from the light's menu. A config setting (`Lights > EmergencyPanel`) turns the feature off.
+- A config setting (`Lights > EmergencyPanel`) turns the panel off.
 
 ## 0.7.6
 

@@ -27,7 +27,7 @@ namespace Signals
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.signals";
-        public const string Version = "0.8.0";
+        public const string Version = "0.8.1";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<float> OutsideKpa, BoxScale;
@@ -2311,6 +2311,16 @@ namespace Signals
         /// <summary>A light definition, and the game's step that sets a light to it.</summary>
         private static readonly Dictionary<string, string> AllowFor = new Dictionary<string, string>();
         private static string _redCeiling, _redWall;
+
+        /// <summary>One colour a light can be set to: the colour's word in the game's step name, the lit definition, and the step.</summary>
+        public struct Colour { public string Word, OnDef, Allow; }
+        private static readonly List<Colour> CeilingColours = new List<Colour>(), WallColours = new List<Colour>();
+        /// <summary>Lit and dark definitions of the same colour, both ways.</summary>
+        private static readonly Dictionary<string, string> OffOf = new Dictionary<string, string>(), OnOf = new Dictionary<string, string>();
+        /// <summary>A dark definition, and the mod's step that turns a dark light of another colour into it.</summary>
+        private static readonly Dictionary<string, string> DarkStep = new Dictionary<string, string>();
+        private const string DarkPrefix = "ACTSigLightDark";
+        private static readonly string[] ColourOrder = { "Blue", "Orange", "Red", "Purple", "Green", "White" };
         private static double _last = -1.0;
         private static CondTrigger _boxes;
 
@@ -2351,6 +2361,7 @@ namespace Signals
                 AllowFor[ia.objLootModeSwitch] = n;
             }
             _redCeiling = _redWall = null;
+            BuildColours();
             foreach (KeyValuePair<string, string> kv in AllowFor)
             {
                 if (kv.Value == CeilingRedAllow) _redCeiling = kv.Key;
@@ -2411,7 +2422,142 @@ namespace Signals
                 }
                 count++;
             }
-            Plugin.Log.LogInfo("Emergency light panel added to " + count + " light definitions.");
+            Plugin.Log.LogInfo("Emergency light panel added to " + count + " light definitions; " + CeilingColours.Count + " ceiling and "
+                + WallColours.Count + " wall colours, " + DarkStep.Count + " dark-light colour steps.");
+        }
+
+        private static bool HasStart(JsonCondOwner def, string cond)
+        {
+            if (def == null || def.aStartingConds == null) return false;
+            foreach (string c in def.aStartingConds)
+                if (c != null && c.StartsWith(cond + "=", StringComparison.Ordinal)) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// The colours for each family, from the game's own colour steps; the dark twin of each lit
+        /// definition (the one with the same power settings, which is what the game switches a
+        /// light to and from when its power goes); and, for each dark definition the game itself
+        /// switches lights to, a step that makes a dark light that colour.
+        /// </summary>
+        private static void BuildColours()
+        {
+            CeilingColours.Clear();
+            WallColours.Clear();
+            OffOf.Clear();
+            OnOf.Clear();
+            DarkStep.Clear();
+            foreach (KeyValuePair<string, string> kv in AllowFor)
+            {
+                JsonCondOwner def;
+                if (!DataHandler.dictCOs.TryGetValue(kv.Key, out def) || def == null || HasStart(def, "IsOff")) continue;
+                string step = kv.Value;
+                int at = step.IndexOf("Color", StringComparison.Ordinal);
+                string word = at >= 0 ? step.Substring(at + 5, step.Length - at - 5 - "Allow".Length) : "";
+                if (word.Length == 0) continue;
+                Colour c = new Colour { Word = word, OnDef = kv.Key, Allow = step };
+                if (HasStart(def, CeilingCond)) CeilingColours.Add(c);
+                else if (HasStart(def, WallCond)) WallColours.Add(c);
+            }
+            Comparison<Colour> order = delegate (Colour a, Colour b)
+            {
+                int ia = Array.IndexOf(ColourOrder, a.Word), ib = Array.IndexOf(ColourOrder, b.Word);
+                if (ia < 0) ia = ColourOrder.Length;
+                if (ib < 0) ib = ColourOrder.Length;
+                return ia != ib ? ia.CompareTo(ib) : string.CompareOrdinal(a.Word, b.Word);
+            };
+            CeilingColours.Sort(order);
+            WallColours.Sort(order);
+
+            // Pair lit and dark by their shared power settings.
+            Dictionary<string, string> litByPower = new Dictionary<string, string>(), darkByPower = new Dictionary<string, string>();
+            foreach (JsonCondOwner def in DataHandler.dictCOs.Values)
+            {
+                if (!IsPanelDef(def) || string.IsNullOrEmpty(def.jsonPI)) continue;
+                Dictionary<string, string> into = HasStart(def, "IsOff") ? darkByPower : litByPower;
+                if (into.ContainsKey(def.jsonPI)) into[def.jsonPI] = null;     // not one to one: leave that colour out
+                else into[def.jsonPI] = def.strName;
+            }
+            foreach (KeyValuePair<string, string> kv in litByPower)
+            {
+                string dark;
+                if (kv.Value == null || !darkByPower.TryGetValue(kv.Key, out dark) || dark == null) continue;
+                OffOf[kv.Value] = dark;
+                OnOf[dark] = kv.Value;
+            }
+
+            // Only dark definitions the game itself switches lights into (so the game has the means to make one).
+            HashSet<string> targets = new HashSet<string>();
+            foreach (JsonInteraction ia in DataHandler.dictInteractions.Values)
+                if (ia != null && !string.IsNullOrEmpty(ia.objLootModeSwitch)) targets.Add(ia.objLootModeSwitch);
+            foreach (KeyValuePair<string, string> kv in OffOf)
+            {
+                string allow;
+                JsonInteraction src;
+                if (!targets.Contains(kv.Value) || !AllowFor.TryGetValue(kv.Key, out allow)) continue;
+                if (!DataHandler.dictInteractions.TryGetValue(allow, out src) || src == null) continue;
+                // The game's own colour step for that colour, ending in the dark definition instead of the lit one.
+                JsonInteraction dark = src.Clone();
+                dark.strName = DarkPrefix + kv.Value;
+                dark.objLootModeSwitch = kv.Value;
+                Add(dark);
+                DarkStep[kv.Value] = dark.strName;
+            }
+        }
+
+        /// <summary>The colours this light can be set to, in a fixed order. Empty if none are known.</summary>
+        public static List<Colour> ColoursFor(CondOwner light)
+        {
+            if (light == null) return new List<Colour>();
+            if (light.HasCond(CeilingCond)) return CeilingColours;
+            if (light.HasCond(WallCond)) return WallColours;
+            return new List<Colour>();
+        }
+
+        /// <summary>
+        /// The colour the light is set to, as a lit definition: the one it returns to after an
+        /// emergency if one is stored, otherwise its own (a dark light's lit twin).
+        /// </summary>
+        public static string Shown(CondOwner light)
+        {
+            Dictionary<string, string> map = Map(light);
+            string normal;
+            if (map != null && map.TryGetValue(NormalKey, out normal) && !string.IsNullOrEmpty(normal)) return normal;
+            if (light == null || light.strCODef == null) return null;
+            string on;
+            return OnOf.TryGetValue(light.strCODef, out on) ? on : light.strCODef;
+        }
+
+        /// <summary>
+        /// Sets the light's colour. With a colour stored for after an emergency, that is what
+        /// changes; the light itself is left alone. Otherwise the light is switched now, by the
+        /// game's colour step if lit, or by the mod's matching step if dark. False if nothing was done.
+        /// </summary>
+        public static bool SetColour(CondOwner light, string onDef)
+        {
+            Dictionary<string, string> map = Map(light);
+            if (map == null || string.IsNullOrEmpty(onDef)) return false;
+            string normal;
+            if (map.TryGetValue(NormalKey, out normal) && !string.IsNullOrEmpty(normal))
+            {
+                if (normal == onDef) return false;
+                map[NormalKey] = onDef;
+                _last = -1.0;
+                return true;
+            }
+            if (light.ship == null || light.strCODef == null || !light.HasCond("IsInstalled")) return false;
+            // Busy with anything but its own open panel: leave it.
+            Interaction head = light.GetInteractionCurrent();
+            if (head != null && head.strName != ActionAllow) return false;
+            string def = light.strCODef, step;
+            if (light.HasCond("IsOff"))
+            {
+                string dark;
+                if (!OffOf.TryGetValue(onDef, out dark) || dark == def || !DarkStep.TryGetValue(dark, out step)) return false;
+            }
+            else if (def == onDef || !AllowFor.TryGetValue(onDef, out step)) return false;
+            Switch(light, step);
+            return true;
         }
 
         private static bool IsPanelDef(JsonCondOwner def)
@@ -2660,6 +2806,27 @@ namespace Signals
         private Image _lamp;
         private Sprite _on, _off;
         private float _next;
+        // The colour strip along the bottom edge: one small lettered switch per colour, with a lamp in that colour above it.
+        private RectTransform _strip;
+        private List<Emgy.Colour> _colours;
+        private readonly List<Image> _colourLamps = new List<Image>();
+        private readonly List<Sprite> _colourOn = new List<Sprite>(), _colourOff = new List<Sprite>();
+        private Image _pwrLamp;
+        private Sprite _pwrOn, _pwrOff;
+        private const float StripLeft = 0.12f, StripRight = 0.88f, LampBottom = 0.185f, LampTop = 0.255f, KeyBottom = 0.095f, KeyTop = 0.175f;
+
+        private static Color Tint(string word)
+        {
+            switch (word)
+            {
+                case "Blue": return new Color(0.25f, 0.55f, 1.00f);
+                case "Orange": return new Color(1.00f, 0.55f, 0.10f);
+                case "Red": return new Color(0.96f, 0.22f, 0.12f);
+                case "Purple": return new Color(0.70f, 0.30f, 1.00f);
+                case "Green": return new Color(0.30f, 0.92f, 0.16f);
+                default: return new Color(0.92f, 0.93f, 0.95f);
+            }
+        }
 
         public static LightPanel Build(GUIOnOff gui)
         {
@@ -2697,6 +2864,7 @@ namespace Signals
             ei.raycastTarget = true;
             eject.gameObject.AddComponent<ClickTarget>().OnClick = delegate { panel.ClearPick(); };
             panel.Label(eject, "lbl", "X", 0.1f, 0.1f, 0.9f, 0.9f, TextAlignmentOptions.Center, 12f, Color.white);
+            panel._strip = TuningPlate.Fill(TuningPlate.NewRect("grpColour", rt), 0f, 0f, 1f, 1f);
 
             // The light's on/off is its own business (power and the Signal Box's outputs); the panel carries only EMGY.
             foreach (string n in StockKnob)
@@ -2741,9 +2909,81 @@ namespace Signals
             Show(_gui);
         }
 
+        /// <summary>The strip is made once the light is known, since ceiling and wall lights may offer different colours.</summary>
+        private void BuildStrip(CondOwner light)
+        {
+            if (_colours != null || light == null) return;
+            List<Emgy.Colour> colours = Emgy.ColoursFor(light);
+            if (colours.Count == 0) return;
+            _colours = new List<Emgy.Colour>(colours);
+            // The power switch first, a cell's gap, then the colours.
+            float step = (StripRight - StripLeft) / (_colours.Count + 1.5f), pad = step * 0.08f;
+            {
+                float x0 = StripLeft + pad, x1 = StripLeft + step - pad;
+                Color green = new Color(0.30f, 0.92f, 0.16f);
+                _pwrOn = TuningPlate.LedSprite(green, true);
+                _pwrOff = TuningPlate.LedSprite(green, false);
+                RectTransform lamp = TuningPlate.Fill(TuningPlate.NewRect("lampPower", _strip), x0, LampBottom, x1, LampTop);
+                _pwrLamp = TuningPlate.AddImage(lamp, _pwrOff, Color.white);
+                _pwrLamp.preserveAspect = true;
+                RectTransform key = TuningPlate.Fill(TuningPlate.NewRect("btnPower", _strip), x0, KeyBottom, x1, KeyTop);
+                Image ki = TuningPlate.AddImage(key, TuningPlate.WellSprite(), Color.white);
+                ki.type = Image.Type.Sliced;
+                ki.raycastTarget = true;
+                key.gameObject.AddComponent<ClickTarget>().OnClick = delegate { TogglePower(); };
+                Label(key, "lbl", "PWR", 0.05f, 0.1f, 0.95f, 0.9f, TextAlignmentOptions.Center, 9f, Color.white);
+            }
+            for (int i = 0; i < _colours.Count; i++)
+            {
+                Emgy.Colour c = _colours[i];
+                float left = StripLeft + step * (i + 1.5f);
+                float x0 = left + pad, x1 = left + step - pad;
+                Color tint = Tint(c.Word);
+                _colourOn.Add(TuningPlate.LedSprite(tint, true));
+                _colourOff.Add(TuningPlate.LedSprite(tint, false));
+                RectTransform lamp = TuningPlate.Fill(TuningPlate.NewRect("lampColour" + i, _strip), x0, LampBottom, x1, LampTop);
+                Image li = TuningPlate.AddImage(lamp, _colourOff[i], Color.white);
+                li.preserveAspect = true;
+                _colourLamps.Add(li);
+                RectTransform key = TuningPlate.Fill(TuningPlate.NewRect("btnColour" + i, _strip), x0, KeyBottom, x1, KeyTop);
+                Image ki = TuningPlate.AddImage(key, TuningPlate.WellSprite(), Color.white);
+                ki.type = Image.Type.Sliced;
+                ki.raycastTarget = true;
+                string onDef = c.OnDef;
+                key.gameObject.AddComponent<ClickTarget>().OnClick = delegate { SetColour(onDef); };
+                Label(key, "lbl", c.Word.Substring(0, 1).ToUpperInvariant(), 0.05f, 0.1f, 0.95f, 0.9f, TextAlignmentOptions.Center, 11f, Color.white);
+            }
+        }
+
+        /// <summary>
+        /// The light's own on/off, set exactly as the game's on/off knob for this panel sets it
+        /// (IsOverrideOff for off, IsOverrideOn for on). The game's power code does the rest:
+        /// off shuts the light down and swaps it dark, on lets it draw power and light again.
+        /// </summary>
+        private void TogglePower()
+        {
+            CondOwner light = _gui != null ? _gui.COSelf : null;
+            if (light == null || light.bDestroyed) return;
+            bool on = !light.HasCond("IsOverrideOff");
+            light.AddCondAmount("IsOverrideOff", 0.0 - light.GetCondAmount("IsOverrideOff"));
+            light.AddCondAmount("IsOverrideOn", 0.0 - light.GetCondAmount("IsOverrideOn"));
+            light.AddCondAmount(on ? "IsOverrideOff" : "IsOverrideOn", 1.0);
+            TuningPlate.Click();
+            _next = 0f;
+        }
+
+        private void SetColour(string onDef)
+        {
+            if (_gui == null) return;
+            // Always looked up afresh: a colour change replaces the light with a new one under the same ID.
+            if (Emgy.SetColour(_gui.COSelf, onDef)) TuningPlate.Click();
+            _next = 0f;
+        }
+
         public void Show(GUIData gui)
         {
             _gui = gui;
+            BuildStrip(gui != null ? gui.COSelf : null);
             _next = 0f;
             Refresh();
         }
@@ -2760,6 +3000,11 @@ namespace Signals
             }
             _name.text = name != null ? name.ToUpperInvariant() : "";
             _lamp.sprite = Emgy.BoxOn(box) ? _on : _off;
+            if (_colours == null) { BuildStrip(light); return; }
+            if (_pwrLamp != null) _pwrLamp.sprite = light != null && !light.HasCond("IsOverrideOff") ? _pwrOn : _pwrOff;
+            string shown = Emgy.Shown(light);
+            for (int i = 0; i < _colours.Count && i < _colourLamps.Count; i++)
+                if (_colourLamps[i] != null) _colourLamps[i].sprite = _colours[i].OnDef == shown ? _colourOn[i] : _colourOff[i];
         }
 
         private void Update()
