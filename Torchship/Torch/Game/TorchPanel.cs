@@ -443,6 +443,8 @@ namespace Torchship
 
         private sealed class Kit
         {
+            private const float FaceLo = 0.22f, FaceHi = 0.78f;        // the lit face of the stock key, less a hair: its own legend sits at 0.218 to 0.782
+
             public Transform Root, Plate, Seg, Label, Small, LampGreen, LampRed, LampWhite, LedRow, Slider, LitButton, Knob, KnobBase, Rocker;
             public float Pw, Ph;
             public Transform At;
@@ -491,8 +493,27 @@ namespace Torchship
                 Transform t = Copy(LitButton, name, x, y, w, h);
                 Toggle toggle = t.GetComponent<Toggle>();
                 if (toggle != null) toggle.onValueChanged = new Toggle.ToggleEvent();       // nothing of the stock panel's rides along
-                foreach (TMP_Text label in t.GetComponentsInChildren<TMP_Text>(true)) { label.text = text; label.enableWordWrapping = true; }
+                foreach (TMP_Text label in t.GetComponentsInChildren<TMP_Text>(true)) Fit(label, text);
                 return toggle;
+            }
+
+            /// <summary>
+            /// A key's legend, kept to its face. The key's picture is stretched whole, so its side posts and top and bottom bars
+            /// scale with the key: the lit face between them is always about the middle 56% each way, whatever the key's shape.
+            /// The legend is given that face less a hair, never more, and shrinks to fit it. The stock floor of 9 is too big for
+            /// two lines on a low key, and that, not the window, is what ran them off the bottom before.
+            /// </summary>
+            private static void Fit(TMP_Text label, string text)
+            {
+                RectTransform lr = label.rectTransform;
+                lr.anchorMin = new Vector2(FaceLo, FaceLo); lr.anchorMax = new Vector2(FaceHi, FaceHi);
+                lr.offsetMin = Vector2.zero; lr.offsetMax = Vector2.zero;
+                label.margin = Vector4.zero;
+                label.text = text;
+                label.enableWordWrapping = false;           // lines break only where the legend says; never inside a word
+                label.enableAutoSizing = true; label.fontSizeMin = 4f; label.fontSizeMax = 36f;
+                label.overflowMode = TextOverflowModes.Overflow;
+                label.alignment = TextAlignmentOptions.Center;
             }
 
             public RectTransform Block(Transform parent, string name, Color color, float x0, float y0, float x1, float y1)
@@ -615,20 +636,13 @@ namespace Torchship
             trt.anchorMin = Vector2.zero; trt.anchorMax = Vector2.one; trt.offsetMin = Vector2.zero; trt.offsetMax = Vector2.zero;
             tubeGo.GetComponent<TubeGraphic>().raycastTarget = false;
             // The row under the glass: which view, what to compare with, and the degauss button. The tube writes its own lettering.
-            // One line each, Chinese then English: the keys are wide and low, and two lines ran off the bottom of them.
-            string[] caps = { Han("循环") + " CYCLE", Han("顺序") + " ORDER", Han("性能") + " PERF", Han("热负荷|热量") + " THERMAL", Han("基准|标准") + " REF", Han("实装|实际") + " ACTUAL", Han("消磁") + " DEGAUSS" };
+            // Chinese over English, as the lamps above them; the key's own fitting keeps both lines inside its face.
+            string[] caps = { Z("循环", "CYCLE"), Z("顺序", "ORDER"), Z("性能", "PERF"), Z("热负荷|热量", "THERMAL"), Z("基准|标准", "REF"), Z("实装|实际", "ACTUAL"), Z("消磁", "DEGAUSS") };
             string[] names = { "btnCycle", "btnOrder", "btnPerf", "btnThermal", "btnRef", "btnActual", "btnDegauss" };
             float bx = 16f;
             for (int i = 0; i < names.Length; i++)
             {
-                Toggle key = kit.Button(names[i], caps[i], bx, 6f, 86f, 36f);
-                if (key != null) foreach (TMP_Text label in key.GetComponentsInChildren<TMP_Text>(true))
-                {
-                    // The stock button keeps its lettering to a small window in the middle; these are wide and low, so it is given the whole face.
-                    RectTransform lr = label.rectTransform;
-                    lr.anchorMin = new Vector2(0.09f, 0.22f); lr.anchorMax = new Vector2(0.91f, 0.78f); lr.offsetMin = Vector2.zero; lr.offsetMax = Vector2.zero;
-                    label.enableWordWrapping = false; label.enableAutoSizing = true; label.fontSizeMin = 2f;
-                }
+                kit.Button(names[i], caps[i], bx, 6f, 86f, 36f);
                 bx += 86f + (i == 3 || i == 5 ? 34f : 6f);
             }
 
