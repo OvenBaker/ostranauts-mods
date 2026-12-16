@@ -2,9 +2,11 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
-## 0.10.9
+## 0.10.10
 
 Test build. Not released.
+
+- **Burns on the skip window.** The fast-forward window has a BURN row under the crew, in the same six hour columns: the ship's peak acceleration in each hour of its plotted course, in g, and nothing while it coasts. An hour in which the drive starts, stops or changes by 1 g or more is picked out in red with the minute it happens, so you can see how far to skip and when to play a stretch by hand. Hours past the skip you have chosen are shown faded. With no course the row is empty. Display only: the skip itself is unchanged. Setting: Burn, ShowOnSkipWindow.
 
 - **The watch seat works, and a watch ends.** Since 0.8.0 the code that keeps the watchkeeper's post never ran, so two things were broken. Watchkeepers still got up and walked round the seat between stints (the "bouncing out of the seat" fix never took effect). And anyone who had ever stood a watch counted as on watch until the game was restarted, so the uniform sheet dressed them from the WATCH column for good, and they were never told to change first for their duty or off-duty dress. Now the watchkeeper stays in the seat between stints, and the watch is over when it really is: no further stint after a short wait, their shift ends, they are given other work, they fall asleep, they leave the ship or the crew, or the nav station is switched off or removed, or someone else takes the watch. Piloting hours, the watch in a fast-forward and the burn alarm's watchkeeper were not affected.
 

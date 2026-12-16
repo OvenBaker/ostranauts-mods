@@ -27,7 +27,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.10.9";
+        public const string Version = "0.10.10";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, UniformSheet, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
@@ -38,7 +38,7 @@ namespace AbleSpacer
         internal static ConfigEntry<float> GLoadStrength, GLoadFood;
         internal static ConfigEntry<bool> TeachesPiloting;
         internal static ConfigEntry<float> PilotingHours, SimulatorRate;
-        internal static ConfigEntry<bool> BurnAlarm, BurnSafePlaces;
+        internal static ConfigEntry<bool> BurnAlarm, BurnSafePlaces, BurnOnSkip;
         internal static ConfigEntry<float> BurnAlarmLead, BurnDressLead;
         private static readonly HashSet<string> Reported = new HashSet<string>();
         private float next;
@@ -110,6 +110,7 @@ namespace AbleSpacer
             BurnDressLead = Config.Bind("Burn", "DressLeadMinutes", 30f, new ConfigDescription(
                 "Game minutes before a planned burn that the uniform sheet's BURN column comes into force, so there is time to change and still get to a seat. It stays in force until the burn ends.",
                 new AcceptableValueRange<float>(0f, 240f)));
+            BurnOnSkip = Config.Bind("Burn", "ShowOnSkipWindow", true, "The fast-forward window gets a BURN row under the crew, in the same six hour columns: the ship's peak acceleration in each hour from its plotted course, in g, empty while coasting. An hour in which the drive starts, stops or changes by 1 g or more is picked out, with the minute it happens. Hours past the chosen skip are shown faded. Display only: the skip is unchanged.");
             BurnSafePlaces = Config.Bind("Burn", "SafePlaces", true, "When the burn alarm sounds, or thrust comes on without warning, crew who are free to go take the safest place aboard: a strap chair, then any chair, then a bunk if they are tired enough to sleep. They stay seated until the thrust has been steady a little while, and for as long as the g is more than they could work in standing. The watchkeeper sits it out at the nav station. Your own character only moves with auto-task on. Off: nobody moves.");
             new Harmony(Guid).PatchAll();
             Log.LogInfo("Able Spacer " + Version + " loaded.");
@@ -4801,6 +4802,53 @@ namespace AbleSpacer
             return null;
         }
 
+        /// <summary>
+        /// For the skip window: hour by hour from now, the course's peak acceleration in g (0 for a coast or no
+        /// course), and the game seconds into the hour of the first change of thrust the alarm would sound for
+        /// (-1 if none). Read from the course itself, as the alarm reads it.
+        /// </summary>
+        internal static void Hours(Ship ship, double now, double[] peak, double[] change)
+        {
+            for (int h = 0; h < peak.Length; h++) { peak[h] = 0.0; change[h] = -1.0; }
+            if (ship == null || ship.objSS == null || !ship.objSS.HasNavData()) return;
+            Ostranauts.ShipGUIs.Utilities.NavData plan = ship.objSS.NavData;
+            List<Ostranauts.ShipGUIs.Utilities.NavDataPoint> pts = plan != null ? plan.GetNavDataPoints() : null;
+            if (pts == null || pts.Count < 2) return;
+            for (int h = 0; h < peak.Length; h++)
+            {
+                double a = now + h * 3600.0, b = a + 3600.0;
+                // The game runs the acceleration in straight lines from point to point, so the most in any stretch is at its ends.
+                double m = Math.Max(At(pts, a), At(pts, b));
+                foreach (Ostranauts.ShipGUIs.Utilities.NavDataPoint p in pts)
+                    if (p != null && p.ArrivalTime > a && p.ArrivalTime < b && p.ArrivalTime <= pts[pts.Count - 1].ArrivalTime) { double x, y; Acc(p, out x, out y); m = Math.Max(m, Math.Sqrt(x * x + y * y)); }
+                peak[h] = m;
+            }
+            foreach (Change c in Read(plan, Thrust(ship), now))
+            {
+                if (c.Start < now) continue;
+                int h = (int)Math.Floor((c.Start - now) / 3600.0);
+                if (h >= 0 && h < change.Length && change[h] < 0.0) change[h] = c.Start - now - h * 3600.0;
+            }
+        }
+
+        /// <summary>The course's acceleration in g at a moment: between its points as the game runs it, nothing outside the course.</summary>
+        private static double At(List<Ostranauts.ShipGUIs.Utilities.NavDataPoint> pts, double t)
+        {
+            if (t < pts[0].ArrivalTime || t > pts[pts.Count - 1].ArrivalTime) return 0.0;
+            for (int i = 1; i < pts.Count; i++)
+            {
+                if (pts[i] == null || t > pts[i].ArrivalTime) continue;
+                double ax, ay, bx, by;
+                Acc(pts[i - 1], out ax, out ay);
+                Acc(pts[i], out bx, out by);
+                double span = pts[i].ArrivalTime - pts[i - 1].ArrivalTime;
+                double f = span > 0.0 ? Math.Max(0.0, Math.Min(1.0, (t - pts[i - 1].ArrivalTime) / span)) : 1.0;
+                double x = ax + (bx - ax) * f, y = ay + (by - ay) * f;
+                return Math.Sqrt(x * x + y * y);
+            }
+            return 0.0;
+        }
+
         /// <summary>The course's changes of main thrust: stretches where its acceleration moves by the knock-down floor or more.</summary>
         private static List<Change> Read(Ostranauts.ShipGUIs.Utilities.NavData plan, double nowG, double now)
         {
@@ -5254,6 +5302,124 @@ namespace AbleSpacer
             Failed.Clear();
             foreach (State s in Ships.Values) { s.Fresh = true; s.Moving = false; s.HoldUntil = 0.0; }
             Plugin.Log.LogInfo("Burns: long rest over; burn watching starts afresh.");
+        }
+    }
+}
+
+namespace AbleSpacer
+{
+    /// <summary>Keeps the skip window's BURN row out of sight while the window shows its report instead of the plan.</summary>
+    internal class BurnRowView : MonoBehaviour
+    {
+        internal CanvasGroup Follow, Own;
+
+        private void Update()
+        {
+            try { if (Follow != null && Own != null && Own.alpha != Follow.alpha) Own.alpha = Follow.alpha; }
+            catch (Exception) { }
+        }
+    }
+
+    /// <summary>
+    /// The fast-forward window's BURN row. A copy of the stock crew row (its script removed), on the window itself
+    /// beneath the crew list, which gives up a row's height to it. It is not among the crew rows the game counts
+    /// and applies the skip to: those are whatever sits in the crew list. Each hour cell shows the ship's peak
+    /// acceleration in that hour of its plotted course, in g, empty on a coast; an hour with a change of thrust
+    /// the burn alarm would sound for is coloured as the game colours bad news, with the minute it comes. All six
+    /// hours are shown, those past the chosen skip faded. Display only.
+    /// </summary>
+    [HarmonyPatch(typeof(GUIFFWD), "SetSlider")]
+    internal static class SkipBurnRow
+    {
+        private const string Name = "asBurnRow";
+        private const float Height = 68f, Gap = 4f;
+        private static readonly FieldInfo Prefab = AccessTools.Field(typeof(GUIFFWD), "prefabCrewRow");
+        private static readonly FieldInfo Slider = AccessTools.Field(typeof(GUIFFWD), "sldHours");
+        private static readonly FieldInfo SliderGroup = AccessTools.Field(typeof(GUIFFWD), "cgSlider");
+
+        private static void Postfix(GUIFFWD __instance)
+        {
+            try
+            {
+                if (__instance == null) return;
+                Transform root = __instance.transform;
+                Transform row = root.Find(Name);
+                if (!Plugin.Enabled.Value || !Plugin.BurnOnSkip.Value)
+                {
+                    if (row != null) row.gameObject.SetActive(false);
+                    return;
+                }
+                if (row == null) row = Make(__instance, root);
+                if (row == null) return;
+                row.gameObject.SetActive(true);
+                Fill(__instance, row);
+            }
+            catch (Exception e) { Plugin.Once("Showing burns on the skip window failed", e); }
+        }
+
+        private static Transform Make(GUIFFWD window, Transform root)
+        {
+            GameObject prefab = Prefab != null ? Prefab.GetValue(window) as GameObject : null;
+            RectTransform list = root.Find("scrCrew") as RectTransform, header = root.Find("pnlFFWDCrewHeader") as RectTransform;
+            if (prefab == null || list == null || header == null) return null;
+            GameObject go = UnityEngine.Object.Instantiate(prefab, root);
+            go.name = Name;
+            GUIFFWDRow script = go.GetComponent<GUIFFWDRow>();
+            if (script != null) UnityEngine.Object.DestroyImmediate(script);        // the row's own script is for a crew member
+            foreach (UnityEngine.UI.LayoutElement le in go.GetComponents<UnityEngine.UI.LayoutElement>()) le.ignoreLayout = true;
+            RectTransform rt = go.GetComponent<RectTransform>();
+            if (rt == null) { UnityEngine.Object.Destroy(go); return null; }
+            // The crew list gives up a row's height at its foot; the row sits there, as wide as the column headings.
+            float bottom = list.anchorMin.y;
+            list.offsetMin = new Vector2(list.offsetMin.x, list.offsetMin.y + Height + Gap);
+            rt.anchorMin = new Vector2(header.anchorMin.x, bottom);
+            rt.anchorMax = new Vector2(header.anchorMax.x, bottom);
+            rt.pivot = new Vector2(0.5f, 0f);
+            rt.sizeDelta = new Vector2(0f, Height);
+            rt.anchoredPosition = new Vector2(0f, Gap * 0.5f);
+            CanvasGroup own = go.GetComponent<CanvasGroup>() ?? go.AddComponent<CanvasGroup>();
+            own.interactable = false;
+            own.blocksRaycasts = false;
+            BurnRowView view = go.AddComponent<BurnRowView>();
+            view.Own = own;
+            view.Follow = SliderGroup != null ? SliderGroup.GetValue(window) as CanvasGroup : null;
+            Plugin.Log.LogInfo("Burns: BURN row fitted to the skip window.");
+            return go.transform;
+        }
+
+        private static TMPro.TMP_Text Text(Transform row, string child)
+        {
+            Transform t = row.Find(child);
+            return t != null ? t.GetComponent<TMPro.TMP_Text>() : null;
+        }
+
+        private static void Fill(GUIFFWD window, Transform row)
+        {
+            TMPro.TMP_Text legend = Text(row, "txtCrew"), mood = Text(row, "txtMood");
+            if (legend != null) legend.text = "BURN";
+            if (mood != null) mood.text = "";
+            UnityEngine.UI.Slider slider = Slider != null ? Slider.GetValue(window) as UnityEngine.UI.Slider : null;
+            int chosen = slider != null ? Mathf.RoundToInt(slider.value) : 6;
+            Ship ship = window.COSelf != null ? window.COSelf.ship : null;
+            double[] peak = new double[6], change = new double[6];
+            try { Burns.Hours(ship, StarSystem.fEpoch, peak, change); }
+            catch (Exception e) { Plugin.Once("Reading the course for the skip window failed", e); for (int i = 0; i < 6; i++) { peak[i] = 0.0; change[i] = -1.0; } }
+            string bad = "#" + ColorUtility.ToHtmlStringRGB(DataHandler.GetColor("Bad"));
+            for (int h = 0; h < 6; h++)
+            {
+                TMPro.TMP_Text cell = Text(row, "txtHour" + (h + 1));
+                if (cell == null) continue;
+                string text = "";
+                if (peak[h] >= 0.05) text = peak[h].ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " g";
+                if (change[h] >= 0.0)
+                {
+                    int minute = Mathf.Clamp((int)Math.Floor(change[h] / 60.0), 0, 59);
+                    text = "<color=" + bad + (h >= chosen ? "66" : "") + ">" + (text.Length > 0 ? text : "0.0 g") + "\n<size=75%>:" + minute.ToString("00") + "</size></color>";
+                }
+                else if (h >= chosen && text.Length > 0) text = "<alpha=#66>" + text;
+                cell.richText = true;
+                cell.text = text;
+            }
         }
     }
 }
