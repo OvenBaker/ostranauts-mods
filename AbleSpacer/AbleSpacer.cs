@@ -27,7 +27,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.10.8";
+        public const string Version = "0.10.9";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, UniformSheet, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
@@ -266,6 +266,8 @@ namespace AbleSpacer
         {
             try { PlayerTick(); }
             catch (Exception e) { Plugin.Once("Finding the player something to do failed", e); }
+            try { Seat(); }
+            catch (Exception e) { Plugin.Once("Keeping the watch seat failed", e); }
             try { Relieve(); }
             catch (Exception e) { Plugin.Once("Relieving someone for work failed", e); }
             try { Leisure(); }
@@ -489,24 +491,29 @@ namespace AbleSpacer
         }
 
         /// <summary>
-        /// The game walks them to the spot behind the nav station's seat and stops there. Once the watch has
-        /// begun, this puts them in the seat, facing the console; when it ends, back on their feet behind it.
+        /// The watch's own action seats them: it places them on the nav station's seat as each stint starts (the
+        /// game's own placing, as its Sit does). This keeps the post: they stay in the seat between one stint and
+        /// the next instead of being walked round to the back of it, and the post is given up (with the list of
+        /// who is keeping watch) when the watch really ends. Run every second from Assign.
         /// </summary>
         internal static void Seat()
         {
-            if (Posts.Count == 0) return;
+            if (Posts.Count == 0 || LongRest.Active()) return;
             foreach (CondOwner co in new List<CondOwner>(Posts.Keys))
             {
                 CondOwner nav = Posts[co];
-                if (co == null || co.bDestroyed || co.tf == null || nav == null || nav.bDestroyed || nav.tf == null) { Posts.Remove(co); Sat.Remove(co); Rose.Remove(co); continue; }
+                string ended = Ended(co, nav);
+                if (ended != null) { EndPost(co, nav, ended); continue; }
                 Interaction now = co.GetInteractionCurrent();
                 bool on = now != null && now.strName == WatchIa && now.objThem == nav;
                 Vector2 use = nav.GetPos("use", false), sit = nav.GetPos("sit", false), at = co.tf.position;
                 if (on)
                 {
                     Rose.Remove(co);
-                    if ((!Sat.Contains(co) || Vector2.Distance(at, sit) > 0.4f) && Vector2.Distance(at, use) < 0.6f)
+                    if (Vector2.Distance(at, sit) <= 0.4f) Sat.Add(co);                   // placed there by the stint itself
+                    else if (Vector2.Distance(at, use) < 0.6f)
                     {
+                        // Standing behind it with the stint running: into the seat, facing the console.
                         Put(co, sit);
                         Vector3 turn = co.tf.eulerAngles;
                         turn.z = nav.tf.rotation.eulerAngles.z;
@@ -516,9 +523,9 @@ namespace AbleSpacer
                     continue;
                 }
                 // Between one stint and the next they keep the seat. They get up when no further stint has
-                // been taken after a short wait, or as soon as they have been sent somewhere else.
+                // been taken after a short wait, off shift, or as soon as they have been sent somewhere else.
                 bool queued = false;
-                if (co.aQueue != null) foreach (Interaction q in co.aQueue) if (q != null && q.strName == WatchIa) { queued = true; break; }
+                if (co.aQueue != null) foreach (Interaction q in co.aQueue) if (q != null && q.strName == WatchIa && q.objThem == nav) { queued = true; break; }
                 if (queued) { Rose.Remove(co); continue; }
                 if (Sat.Contains(co))
                 {
@@ -526,13 +533,60 @@ namespace AbleSpacer
                     double since;
                     if (!Rose.TryGetValue(co, out since)) { Rose[co] = since = StarSystem.fEpoch; }
                     bool busy = now != null || (co.aQueue != null && co.aQueue.Count > 0);
-                    if (inSeat && !busy && StarSystem.fEpoch - since < SeatWait && StarSystem.fEpoch >= since) continue;
-                    Sat.Remove(co);
-                    Rose.Remove(co);
-                    if (inSeat && !busy) Put(co, use);
+                    bool shift = co == CrewSim.coPlayer || co.HasCond("IsShiftWork");
+                    if (inSeat && !busy && shift && StarSystem.fEpoch - since < SeatWait && StarSystem.fEpoch >= since) continue;
+                    EndPost(co, nav, busy ? "given something else to do" : !shift ? "off shift" : !inSeat ? "out of the seat" : "no further stint taken");
+                    continue;
                 }
-                Posts.Remove(co);
+                EndPost(co, nav, "no stint running or queued");
             }
+        }
+
+        /// <summary>Why this watch is over whatever they are doing, or null.</summary>
+        private static string Ended(CondOwner co, CondOwner nav)
+        {
+            if (co == null || co.bDestroyed || co.tf == null) return "gone";
+            if (!co.bAlive) return "dead";
+            if (nav == null || nav.bDestroyed || nav.tf == null || !nav.HasCond("IsInstalled")) return "the nav station is gone";
+            if (nav.HasCond("IsOff")) return "the nav station is switched off";
+            if (co.ship == null || nav.ship != co.ship) return "left the ship";
+            if (co != CrewSim.coPlayer && !Ours(co)) return "no longer one of the crew";
+            if (co.HasCond("Unconscious") || co.HasCond("Sleeping") || co.HasCond("SleepingComfortable") || co.HasCond("SleepingMedical")) return "asleep";
+            return null;
+        }
+
+        /// <summary>The post given up: off the list of who keeps watch, and on their feet behind the seat if they were sitting idle in it.</summary>
+        private static void EndPost(CondOwner co, CondOwner nav, string why)
+        {
+            bool sat = Sat.Remove(co);
+            Rose.Remove(co);
+            Posts.Remove(co);
+            foreach (Ship ship in new List<Ship>(Watchers.Keys)) if (Watchers[ship] == co && !OnWatch(co)) Watchers.Remove(ship);
+            try
+            {
+                if (sat && co != null && !co.bDestroyed && co.bAlive && co.tf != null && nav != null && !nav.bDestroyed && nav.tf != null && co.ship == nav.ship
+                    && co.GetInteractionCurrent() == null && (co.aQueue == null || co.aQueue.Count == 0)
+                    && Vector2.Distance(co.tf.position, nav.GetPos("sit", false)) < 0.4f)
+                    Put(co, nav.GetPos("use", false));
+            }
+            catch (Exception e) { Plugin.Once("Standing up from the watch seat failed", e); }
+            if (co != null) Plugin.Log.LogInfo("Watch: " + co.strName + " is off watch: " + why + ".");
+        }
+
+        /// <summary>In the nav station seat as the keeper of the watch, on a stint or between two.</summary>
+        internal static bool InSeat(CondOwner co)
+        {
+            CondOwner nav;
+            if (co == null || co.tf == null || !Sat.Contains(co) || !Posts.TryGetValue(co, out nav) || nav == null || nav.tf == null) return false;
+            return Vector2.Distance(co.tf.position, nav.GetPos("sit", false)) < 0.4f;
+        }
+
+        /// <summary>Whoever keeps the post on this ship (on a stint or waiting in the seat for the next), or null.</summary>
+        internal static CondOwner Keeper(Ship ship)
+        {
+            if (ship == null) return null;
+            foreach (KeyValuePair<CondOwner, CondOwner> kv in Posts) if (kv.Key != null && kv.Key.ship == ship && Keeping(kv.Key)) return kv.Key;
+            return null;
         }
 
         /// <summary>On watch, about to be, or keeping the seat between stints.</summary>
@@ -554,6 +608,9 @@ namespace AbleSpacer
                 if (nav == null) continue;
                 if (Queue(co, nav, WatchIa))
                 {
+                    // One watch to a ship: anyone else still keeping a post aboard gives it up.
+                    foreach (KeyValuePair<CondOwner, CondOwner> kv in new List<KeyValuePair<CondOwner, CondOwner>>(Posts))
+                        if (kv.Key != co && kv.Key != null && (kv.Value == nav || kv.Key.ship == ship)) EndPost(kv.Key, kv.Value, "someone else has the watch");
                     Posts[co] = nav;
                     Watchers[ship] = co;
                     return true;
@@ -4669,6 +4726,8 @@ namespace AbleSpacer
                     Placed.Remove(co);
                 }
             }
+            foreach (CondOwner co in new List<CondOwner>(WatchSat))
+                if (co == null || co.bDestroyed || co.ship == null || !seen.Contains(co.ship)) { try { Unsit(co); } catch (Exception) { WatchSat.Remove(co); } }
             if (Time.unscaledTime >= nextSweep)
             {
                 nextSweep = Time.unscaledTime + 10f;
@@ -4834,7 +4893,7 @@ namespace AbleSpacer
                 WatchSeat(ship, null, false);
                 return;
             }
-            CondOwner watcher = Watchkeeping.Watcher(ship);
+            CondOwner watcher = Watchkeeping.Watcher(ship) ?? Duties.Keeper(ship);
             if (Uniform.Emergency(ship))
             {
                 // A call-out from the watch: people must be free to act.
@@ -4910,7 +4969,7 @@ namespace AbleSpacer
             if (co == null || co.bDestroyed || !co.bAlive || co.tf == null || co.ship != ship || !co.HasCond("IsHuman")) return false;
             if (co.HasCond("IsAIManual")) return false;                       // auto-task off: the alarm is their warning, nothing more
             if (co != CrewSim.coPlayer && !Duties.Ours(co)) return false;
-            if (co == watcher || Duties.OnWatch(co)) return false;             // the nav station seat is theirs
+            if (co == watcher || Duties.Keeping(co)) return false;            // the nav station seat is theirs
             if (Asleep(co)) return false;                                      // asleep: already safe
             Room room = ship.GetRoomAtWorldCoords1(co.tf.position, false);
             if (room == null || room.Void) return false;                       // outside, or somewhere without a room
@@ -5147,17 +5206,22 @@ namespace AbleSpacer
             {
                 if (co == null || co.bDestroyed) { WatchSat.Remove(co); continue; }
                 if (co.ship != ship) continue;
-                Interaction now = co.GetInteractionCurrent();
-                if (on && co == watcher && now != null && now.strName == Duties.WatchIa) continue;
+                if (on && co == watcher && InWatchSeat(co)) continue;
                 Unsit(co);
             }
             if (!on || watcher == null || watcher.bDestroyed || WatchSat.Contains(watcher)) return;
-            Interaction doing = watcher.GetInteractionCurrent();
-            if (doing == null || doing.strName != Duties.WatchIa || watcher.HasCond("Sitting") || watcher.HasCond("SittingSecure")) return;
+            if (!InWatchSeat(watcher) || watcher.HasCond("Sitting") || watcher.HasCond("SittingSecure")) return;
             watcher.AddCondAmount("Sitting", 1.0);
             Note(watcher, true);
             WatchSat.Add(watcher);
             Plugin.Log.LogInfo("Burns: " + watcher.strName + " sits the burn out in the watch seat.");
+        }
+
+        /// <summary>On a stint at the nav station (the stint places them in its seat), or in the seat between stints.</summary>
+        private static bool InWatchSeat(CondOwner co)
+        {
+            Interaction now = co.GetInteractionCurrent();
+            return (now != null && now.strName == Duties.WatchIa) || Duties.InSeat(co);
         }
 
         private static void Unsit(CondOwner co)

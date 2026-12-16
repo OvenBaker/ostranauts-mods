@@ -1,6 +1,6 @@
 # Able Spacer
 
-**Daily life aboard, for Ostranauts.** Version 0.10.8, for game version 1.1.0.4. Needs BepInEx 5. Was called Busywork.
+**Daily life aboard, for Ostranauts.** Version 0.10.9, for game version 1.1.0.4. Needs BepInEx 5. Was called Busywork.
 
 Crew find something sensible to do when the work runs out: exercise, a watch at the nav console, study. Long rests are planned hour by hour by the roster, with meals, naps, maintenance and study paid for the time spent. And people have a body and a mind to spend in a day: hard labour wears out one, study the other, and each comes back its own way. Works best with Night School and Take a Seat. When a crew member is treated at a station's medical kiosk, the captain pays, so crew can at last have a chronic ailment or scar removed.
 
@@ -12,4 +12,4 @@ Uniforms and outfits. Crew keep their suits and clothes in lockers and dress for
 
 Burns. Five game minutes before the drive starts, stops or turns on a plotted course, or at once when a course is engaged with less than that to go, the nav station sounds a burn alarm: "Burn alarm." in the message log and the nav console's warning tone, once per burn. The burn is never delayed. Thrust put on by hand is alarmed as it comes on. Only changes that could knock someone over count (the game knocks standing people down when the g changes by more than 1 g at once). Crew who are awake and free drop what they are doing and take the safest place aboard: a strap chair, then any chair, then a bunk if they are tired enough to sleep (lying awake gives nothing in the game). Their own place first, then the nearest; one each; the least g-tolerant choose first. The watchkeeper stays in the nav station seat; your own character moves only with auto-task on; anyone asleep is left asleep. They get up once the thrust has been steady half a minute, unless the g is more than they could work in standing, in which case they keep the seat while it lasts and get up only for pressing needs. An emergency called by the watch frees everyone. Settings, section Burn: Alarm (the alarm itself), AlarmLeadMinutes (5), DressLeadMinutes (30), SafePlaces (the crew moving). Other mods can ask `AbleSpacer.BurnAlarm.On(ship)`.
 
-It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Able Spacer 0.10.8 loaded".
+It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Able Spacer 0.10.9 loaded".

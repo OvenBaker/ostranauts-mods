@@ -2,9 +2,11 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
-## 0.10.8
+## 0.10.9
 
 Test build. Not released.
+
+- **The watch seat works, and a watch ends.** Since 0.8.0 the code that keeps the watchkeeper's post never ran, so two things were broken. Watchkeepers still got up and walked round the seat between stints (the "bouncing out of the seat" fix never took effect). And anyone who had ever stood a watch counted as on watch until the game was restarted, so the uniform sheet dressed them from the WATCH column for good, and they were never told to change first for their duty or off-duty dress. Now the watchkeeper stays in the seat between stints, and the watch is over when it really is: no further stint after a short wait, their shift ends, they are given other work, they fall asleep, they leave the ship or the crew, or the nav station is switched off or removed, or someone else takes the watch. Piloting hours, the watch in a fast-forward and the burn alarm's watchkeeper were not affected.
 
 - **Burn alarm.** Five game minutes before the drive starts, stops or turns on a plotted course (at once for a course engaged with less than that to go), the nav station sounds a burn alarm: "Burn alarm." in the message log and the nav console's warning tone, once per burn, and the game drops out of time compression. It reads the course itself, so it works with or without Torchship. The burn is never delayed. Thrust you put on by hand cannot be foreseen; it is alarmed the moment it comes on. Only changes big enough to knock someone over count (the game knocks standing people down when the felt g changes by more than 1 g at once), so manoeuvring thrusters never sound it. Settings: Burn, Alarm and AlarmLeadMinutes.
 - **Crew take their seats.** When the alarm sounds, or thrust comes on without one, crew who are awake and free to go drop what they are doing and take the safest place aboard: a strap chair first, then any chair, then, for someone tired enough to sleep, a bunk. The least g-tolerant choose first, their own place before a common one, nearest first, one person to a place. Anyone changing clothes finishes first; anyone with a pressing need (hunger, thirst, the toilet) sees to it first. Asleep is already safe and they are left alone. The watchkeeper sits it out at the nav station. Your own character moves only with auto-task on. With nowhere free, they carry on. Setting: Burn, SafePlaces.
