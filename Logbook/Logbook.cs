@@ -21,10 +21,11 @@ namespace Logbook
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.logbook";
-        public const string Version = "0.2.0";
+        public const string Version = "0.2.1";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, TrackAhead;
+        internal static ConfigEntry<string> TraceMade;
         private static readonly System.Collections.Generic.HashSet<string> Reported = new System.Collections.Generic.HashSet<string>();
 
         private void Awake()
@@ -32,6 +33,7 @@ namespace Logbook
             Log = Logger;
             Enabled = Config.Bind("General", "Enabled", true, "Show when you were last aboard a target in the nav console's target readout.");
             TrackAhead = Config.Bind("Fixes", "TrackingLookAhead", true, "Tracking Mode keeps the tracked ship, station or target in view while the nav map looks ahead in time. The game (1.1.0.4) follows where it is now while drawing it where it will be, so it slides off the map. Off = the game's own behaviour.");
+            TraceMade = Config.Bind("Debug", "TraceMade", "Backpack,ItmTV,WristPDA", "For chasing duplicated items. Whenever the game makes a new item whose kind contains one of these comma-separated fragments (not when it loads one from a save), the log records what made it. Empty = off.");
             new Harmony(Guid).PatchAll();
             Log.LogInfo("Logbook " + Version + " loaded.");
         }
@@ -180,6 +182,40 @@ namespace Logbook
         {
             try { if (Map != null) TrackingLookAhead.Cleared(Map.GetValue(__instance) as GUIOrbitDraw); }
             catch (Exception e) { Plugin.Once("Tracking knob follow-up failed", e); }
+        }
+    }
+
+    /// <summary>
+    /// Debug aid. Items were being duplicated (a tote, wrist PDAs, earlier TVs) with no error logged. This
+    /// records every new item of the kinds named in TraceMade as it is made, with the chain of calls that
+    /// made it, so one repeat of the fault names the code responsible. Items read back from a save are skipped.
+    /// </summary>
+    [HarmonyPatch(typeof(DataHandler), "GetCondOwner", new[] { typeof(string), typeof(string), typeof(string), typeof(bool), typeof(string), typeof(JsonCondOwnerSave), typeof(string), typeof(UnityEngine.Transform) })]
+    internal static class MadeTrace
+    {
+        private static void Postfix(string strCO, JsonCondOwnerSave jcos, string strIDOld, CondOwner __result)
+        {
+            try
+            {
+                string want = Plugin.TraceMade.Value;
+                if (string.IsNullOrEmpty(want) || strCO == null || jcos != null || CrewSim.coPlayer == null) return;
+                bool hit = false;
+                foreach (string part in want.Split(','))
+                    if (part.Trim().Length > 0 && strCO.IndexOf(part.Trim(), StringComparison.OrdinalIgnoreCase) >= 0) { hit = true; break; }
+                if (!hit) return;
+                string[] lines = Environment.StackTrace.Split('\n');
+                System.Text.StringBuilder sb = new System.Text.StringBuilder();
+                int shown = 0;
+                foreach (string line in lines)
+                {
+                    string t = line.Trim();
+                    if (t.Length == 0 || t.Contains("MadeTrace") || t.Contains("System.Environment") || t.Contains("DMD<") && t.Contains("GetCondOwner")) continue;
+                    sb.Append("\n    ").Append(t.Length > 150 ? t.Substring(0, 150) : t);
+                    if (++shown >= 14) break;
+                }
+                Plugin.Log.LogInfo("MADE " + strCO + " id " + (__result != null ? __result.strID : "?") + (strIDOld != null ? " (old id " + strIDOld + ")" : "") + " at " + StarSystem.fEpoch.ToString("0") + sb);
+            }
+            catch (Exception e) { Plugin.Once("Tracing a new item failed", e); }
         }
     }
 }
