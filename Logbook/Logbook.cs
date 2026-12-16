@@ -3,6 +3,9 @@
 // when you were last aboard. Nothing shows it. This adds a short note beside the target's ID in the
 // nav console's readout: when you were last aboard, or that you docked but never went aboard. It
 // only appears once the target is identified, as the other identity lines do.
+//
+// It also carries corrections to the nav console's own behaviour:
+//  - Tracking Mode holds what it is tracking while the map looks ahead in time (stock 1.1.0.4 loses it).
 using System;
 using System.Reflection;
 using BepInEx;
@@ -10,6 +13,7 @@ using BepInEx.Configuration;
 using BepInEx.Logging;
 using HarmonyLib;
 using Ostranauts.ShipGUIs.NavStation;
+using Ostranauts.ShipGUIs.Utilities;
 
 namespace Logbook
 {
@@ -17,16 +21,17 @@ namespace Logbook
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.logbook";
-        public const string Version = "0.1.2";
+        public const string Version = "0.2.0";
 
         internal static ManualLogSource Log;
-        internal static ConfigEntry<bool> Enabled;
+        internal static ConfigEntry<bool> Enabled, TrackAhead;
         private static readonly System.Collections.Generic.HashSet<string> Reported = new System.Collections.Generic.HashSet<string>();
 
         private void Awake()
         {
             Log = Logger;
             Enabled = Config.Bind("General", "Enabled", true, "Show when you were last aboard a target in the nav console's target readout.");
+            TrackAhead = Config.Bind("Fixes", "TrackingLookAhead", true, "Tracking Mode keeps the tracked ship, station or target in view while the nav map looks ahead in time. The game (1.1.0.4) follows where it is now while drawing it where it will be, so it slides off the map. Off = the game's own behaviour.");
             new Harmony(Guid).PatchAll();
             Log.LogInfo("Logbook " + Version + " loaded.");
         }
@@ -101,6 +106,80 @@ namespace Logbook
             }
             if (last < 0.0 || first > 0.0) return "[docked]";
             return null;
+        }
+    }
+
+    /// <summary>
+    /// Stock bug, seen in 1.1.0.4. With the map looking ahead in time, everything is drawn where it will be,
+    /// but Tracking Mode goes on following where its subject is now: a free ship at its present position, a
+    /// station at its present place round its planet. The further ahead the map looks, the further the
+    /// subject sits from the centre, until it is off the map. (The game can place a point at its future
+    /// position, and does for a target clicked on the map while looking ahead; it never does for the
+    /// tracked one.)
+    ///
+    /// The correction is to the view only. Each frame it works out how far the subject's future position
+    /// is from the one the game will follow, and carries that in the map's own follow offset, which is the
+    /// same offset the pan keys move. Nothing about the target, the readouts or a plotted course changes.
+    /// </summary>
+    [HarmonyPatch(typeof(GUIOrbitDraw), "Update")]
+    internal static class TrackingLookAhead
+    {
+        private sealed class Held { public double X, Y; }
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<GUIOrbitDraw, Held> Maps = new System.Runtime.CompilerServices.ConditionalWeakTable<GUIOrbitDraw, Held>();
+        private static readonly FieldInfo Epoch = AccessTools.Field(typeof(GUIOrbitDraw), "dEpoch");
+
+        private static void Prefix(GUIOrbitDraw __instance)
+        {
+            try
+            {
+                if (__instance == null || Epoch == null) return;
+                Held held = Maps.GetOrCreateValue(__instance);
+                double x = 0.0, y = 0.0;
+                NavPOI subject = __instance.follow;
+                if (Plugin.TrackAhead.Value && subject != null && !(subject.fTargetFuture > 0.0))
+                {
+                    double shown = (double)Epoch.GetValue(__instance);
+                    double ahead = shown - StarSystem.fEpoch;
+                    if (ahead > 1.0)
+                    {
+                        // What the game is about to follow: it moves the subject to the shown time first, which
+                        // carries a planet (and a station's planet) forward but not a ship or a station's own orbit.
+                        subject.UpdateTime(shown);
+                        double followedX, followedY, futureX, futureY;
+                        subject.GetSXY(out followedX, out followedY);
+                        subject.fTargetFuture = ahead;
+                        try { subject.GetSXY(out futureX, out futureY); }
+                        finally { subject.fTargetFuture = 0.0; }
+                        x = futureX - followedX;
+                        y = futureY - followedY;
+                        if (double.IsNaN(x) || double.IsNaN(y) || double.IsInfinity(x) || double.IsInfinity(y)) { x = 0.0; y = 0.0; }
+                    }
+                }
+                __instance.dFollowOffsetSX += x - held.X;
+                __instance.dFollowOffsetSY += y - held.Y;
+                held.X = x;
+                held.Y = y;
+            }
+            catch (Exception e) { Plugin.Once("Keeping the tracked target in view failed", e); }
+        }
+
+        /// <summary>Turning the Tracking Mode knob clears the map's follow offset, ours included.</summary>
+        internal static void Cleared(GUIOrbitDraw map)
+        {
+            Held held;
+            if (map != null && Maps.TryGetValue(map, out held)) { held.X = 0.0; held.Y = 0.0; }
+        }
+    }
+
+    [HarmonyPatch(typeof(NavModDisplayControls), "SetFollow")]
+    internal static class TrackingKnobTurned
+    {
+        private static readonly FieldInfo Map = AccessTools.Field(typeof(NavModBase), "_guiOrbitDraw");
+
+        private static void Postfix(NavModDisplayControls __instance)
+        {
+            try { if (Map != null) TrackingLookAhead.Cleared(Map.GetValue(__instance) as GUIOrbitDraw); }
+            catch (Exception e) { Plugin.Once("Tracking knob follow-up failed", e); }
         }
     }
 }

@@ -32,6 +32,17 @@ For anyone curious about the reasoning, or maintaining the mods:
 - [Ideas for later](AdAspera/ROADMAP.md).
 - [Releasing](RELEASING.md): how a version gets to the Workshop and to GitHub.
 
+## Fixes to bugs that are not ours
+
+Some of what these mods do is put right a fault in the game, or in another mod. Each is listed here with the version the fault was seen in, so it can be checked again when that version moves on, and retired once the fault is gone.
+
+| Fix | In | Fault seen in | How to recheck |
+|---|---|---|---|
+| Tracking Mode loses its target when the nav map looks ahead in time | Logbook 0.2.0, `TrackingLookAhead` | Game 1.1.0.4 | Turn the setting off, track a ship or station, run the map forward. If it stays centred, the game has fixed it |
+| Water Recycler draws its full 5.8 kW with nothing to treat | Ad Aspera 0.19.4 | Ship's Water 0.16.13 | Watch the recycler's draw with an empty waste tank and Ad Aspera's equipment heat off. If it falls by itself, retire the rule |
+
+When a new fix of this kind goes in, it gets a row here in the same change.
+
 The game will change. Some of what these mods do will clash with new mechanisms or balance, and they will be adjusted to fit. The hope is that one day none of it is needed.
 
 ## Installing

@@ -2,6 +2,12 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
+## 0.2.0
+
+Test build. Not released.
+
+- Fixes a stock bug (game 1.1.0.4): with the nav map looking ahead in time, Tracking Mode lost what it was following, in every position of the knob. The map now stays on the tracked ship, station or target. Only the view changes. Setting: `TrackingLookAhead`.
+
 ## 0.1.2
 
 Test build. Not released.

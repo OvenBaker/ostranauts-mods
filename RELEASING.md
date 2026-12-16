@@ -10,6 +10,7 @@ How a version of any of the mods gets from the `dev` branch to players. Written 
 4. **The changelog entry is written for players**: what they will notice, what was fixed, and any setting whose standard value changed.
 5. **The Workshop description** (`strNotes` in `workshop/mod_info.json`) matches what the mod now does.
 6. **The README's "played" and "calculated" marks** are still true.
+7. **Bug fixes that are not ours** (the table in the root README): on a new game version, recheck each row against that version and retire what the game now does itself.
 
 ## Package
 
