@@ -2,10 +2,11 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
-## 0.10.1
+## 0.10.2
 
 Test build. Not released.
 
+- Fixed crew taking a suit off and putting it straight back on. Nobody now starts a change when their suit will not go in the locker (a rack with free space but no gap the suit's shape fits counted as room), a locker that turned a suit away is not tried again for ten minutes, and someone who has just changed suits does not change back for ten minutes because suit work came and went between jobs.
 - **Uniform sheet.** The PDA's duties screen has a second grid under the duties: a row for each person, a column for each situation (off duty, on duty, watch, EVA work, emergency). Click a cell to step through what they wear there: AUTO (as before), CIVVIES, P-SUIT, G-SUIT or EVA. Right-click steps back.
 - G-SUIT means a pressure suit that helps under g, which in the stock game is the CDA Linha Serafim racing suit; P-SUIT means the plain working one. If the sort asked for is not aboard they wear the other. G-SUIT also puts on legwear that helps under g (compression leggings), under the suit.
 - Someone due to stand a watch changes first if the sheet asks for something else on watch, then takes the seat.

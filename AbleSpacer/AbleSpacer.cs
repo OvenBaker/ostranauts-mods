@@ -27,7 +27,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.10.1";
+        public const string Version = "0.10.2";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, UniformSheet, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
@@ -2058,6 +2058,7 @@ namespace AbleSpacer
         internal static readonly Dictionary<CondOwner, string> Pending = new Dictionary<CondOwner, string>();   // person -> "Duty" / "Off"
         private static readonly System.Random Dice = new System.Random();
         private static readonly Dictionary<CondOwner, double> Tried = new Dictionary<CondOwner, double>();
+        private static readonly Dictionary<CondOwner, KeyValuePair<string, double>> Settled = new Dictionary<CondOwner, KeyValuePair<string, double>>();   // the dress a suit last went on or off for, and when
 
         private static T Copy<T>(T of) where T : class { return (T)AccessTools.Method(typeof(object), "MemberwiseClone").Invoke(of, null); }
 
@@ -2461,6 +2462,7 @@ namespace AbleSpacer
             Ordered[co] = mode;
             Held.Remove(co);
             Tried.Remove(co);
+            Settled.Remove(co);
             next = 0f;                                              // look at it now, not in five seconds
         }
 
@@ -2528,6 +2530,13 @@ namespace AbleSpacer
                 if (order != null) { Ordered.Remove(co); co.LogMessage(co.strNameFriendly + " cannot finish changing: nowhere to put something, or nothing to put on.", "Badish", co.strID, null); }
                 return;
             }
+
+            // Someone who has just changed suits for one thing does not change back for ten minutes unless
+            // told to, called out, or sent outside: suit work that comes and goes between jobs is no reason
+            // to strip and re-dress.
+            KeyValuePair<string, double> settled;
+            if (order == null && !fetch && !alarm && Settled.TryGetValue(co, out settled) && settled.Key != mode
+                && StarSystem.fEpoch - settled.Value < 600.0 && StarSystem.fEpoch >= settled.Value) return;
 
             Kit kit = Plan(co, mode, lockers);
             CondOwner at = null;
@@ -2671,10 +2680,30 @@ namespace AbleSpacer
         private static bool KeptStocked(CondOwner locker) { return locker.mapGUIPropMaps != null && locker.mapGUIPropMaps.ContainsKey("Quartermaster"); }
         private static bool Named(CondOwner locker) { return locker.mapGUIPropMaps != null && locker.mapGUIPropMaps.ContainsKey("Rename"); }
 
+        /// <summary>
+        /// There is a free space in this locker the item's shape will go in: on its shelf, or in a bag in it.
+        /// The game's own room check only adds up free squares, so a suit could pass it in a rack with no
+        /// gap its size, come off, fail to go in, and go straight back on. A locker that would not take
+        /// the item is not offered it again for ten minutes.
+        /// </summary>
         private static bool Fits(CondOwner item, CondOwner locker)
         {
-            return locker.objContainer != null && locker.objContainer.CanFit(item, false, true, true);
+            if (locker.objContainer == null || !locker.objContainer.CanFit(item, false, true, true)) return false;
+            double when;
+            if (Refused.TryGetValue(item.strID + "|" + locker.strID, out when) && StarSystem.fEpoch - when < 600.0 && StarSystem.fEpoch >= when) return false;
+            if (Space(locker.objContainer, item)) return true;
+            foreach (CondOwner inside in locker.objContainer.GetCOs(true, null))
+                if (inside != null && inside != item && inside.objContainer != null && inside.objCOParent == locker && !inside.HasCond("IsLiquid") && !IsSuit(inside) && Space(inside.objContainer, item)) return true;
+            return false;
         }
+
+        private static bool Space(Container box, CondOwner item)
+        {
+            PairXY xy;
+            return box.AllowedCO(item) && box.CanAddSimple(item, out xy);
+        }
+
+        private static readonly Dictionary<string, double> Refused = new Dictionary<string, double>();   // "item|locker" -> when it would not go in
 
         private static bool Holds(CondOwner locker, CondOwner except, Func<CondOwner, bool> what)
         {
@@ -2750,9 +2779,9 @@ namespace AbleSpacer
                     want = FindSuit(co, kind, prefer);
                     if (want != null && !prefer(want)) want = null;
                 }
-                if (want != null)
+                // The other suit goes back first. With nowhere to put it, the change is not started: it stays on.
+                if (want != null && (suit == null || Put(kit, co, suit, lockers)))
                 {
-                    if (suit != null) Put(kit, co, suit, lockers);          // the other suit goes back first
                     kit.Wear.Add(want);
                     suitedAfter = true;
                 }
@@ -2775,9 +2804,13 @@ namespace AbleSpacer
             }
             else
             {
-                if (suit != null) Put(kit, co, suit, lockers);
-                else foreach (CondOwner item in worn) if (IsHelmet(item)) Put(kit, co, item, lockers);
-                suitedAfter = false;
+                // A suit with nowhere to go stays on, and clothes go under it as usual.
+                if (suit != null) suitedAfter = !Put(kit, co, suit, lockers);
+                else
+                {
+                    foreach (CondOwner item in worn) if (IsHelmet(item)) Put(kit, co, item, lockers);
+                    suitedAfter = false;
+                }
             }
             {
                 // Clothes: a top and something on the legs. Off duty they are the outfit. Under a suit they go on
@@ -2863,10 +2896,12 @@ namespace AbleSpacer
             return kit;
         }
 
-        private static void Put(Kit kit, CondOwner co, CondOwner item, List<CondOwner> lockers)
+        /// <summary>Plans putting it away; false when no locker has room for it.</summary>
+        private static bool Put(Kit kit, CondOwner co, CondOwner item, List<CondOwner> lockers)
         {
             CondOwner place = PlaceFor(co, item, lockers);
             if (place != null) kit.Stow.Add(new KeyValuePair<CondOwner, CondOwner>(item, place));
+            return place != null;
         }
 
         // ---- changing, at the locker ----
@@ -2892,6 +2927,7 @@ namespace AbleSpacer
             bool off = want == "Off";
             Kit kit = Plan(co, want, lockers);
             bool did = false;
+            CondOwner suitBefore = SuitOn(co);
             foreach (KeyValuePair<CondOwner, CondOwner> put in kit.Stow)
             {
                 if (at != null && put.Value != at) continue;
@@ -2916,6 +2952,7 @@ namespace AbleSpacer
             Plugin.Log.LogInfo("Outfits: " + co.strName + " at " + (at != null ? at.strName : "(anywhere)") + " (" + want + "): planned" + Describe(kit) + " -> " + (did ? "changed" : "nothing done here"));
             if (off && Variety(co, at)) did = true;
             if (did) Tried.Remove(co);                              // more to do elsewhere: straight on to the next locker
+            if (SuitOn(co) != suitBefore) Settled[co] = new KeyValuePair<string, double>(want, StarSystem.fEpoch);
         }
 
         /// <summary>
@@ -2955,6 +2992,7 @@ namespace AbleSpacer
                 }
             co.AddCO(item, true, false, true);
             Recarry(item);
+            Refused[item.strID + "|" + place.strID] = StarSystem.fEpoch;
             Plugin.Log.LogInfo("Outfits: " + co.strName + " could not stow " + item.strName + " in " + place.strName + ": no room");
             return false;
         }
