@@ -28,7 +28,7 @@ namespace Signals
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.signals";
-        public const string Version = "0.8.3";
+        public const string Version = "0.8.4";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<float> OutsideKpa, BoxScale;
@@ -700,10 +700,16 @@ namespace Signals
         /// One LED, drawn in code so the glow is round and fades out before the edge of the picture.
         /// Unlit: a dark tinted lens with a thin rim. Lit: a bright lens with a pale centre and a halo.
         /// </summary>
-        internal static Sprite LedSprite(Color colour, bool lit)
+        internal static Sprite LedSprite(Color colour, bool lit) { return LedSprite(colour, lit, 14f, 17f); }
+
+        /// <summary>
+        /// The same LED with the size of its lens and halo given, out of a 64-pixel picture. A big
+        /// lens with a thin halo suits a lamp drawn very small, where a wide halo leaves the lit
+        /// part only a few pixels across.
+        /// </summary>
+        internal static Sprite LedSprite(Color colour, bool lit, float lens, float halo)
         {
             const int n = 64;
-            const float lens = 14f, halo = 17f;
             Color32[] px = new Color32[n * n];
             for (int y = 0; y < n; y++)
             {
@@ -2162,8 +2168,10 @@ namespace Signals
             plate._baseScale = root.localScale;
             plate._labelSrc = lblSrc;
             plate._grey = new Color(0.38f, 0.36f, 0.33f, 1f);
-            plate._on = gui.litLED != null ? gui.litLED : TuningPlate.LedSprite(new Color(0.30f, 0.92f, 0.16f), true);
-            plate._off = gui.unlitLED != null ? gui.unlitLED : TuningPlate.LedSprite(new Color(0.30f, 0.92f, 0.16f), false);
+            // These lamps are drawn very small, where the game's own breaker LED reads as barely lit.
+            // Drawn here instead, with a lens that nearly fills the picture.
+            plate._on = TuningPlate.LedSprite(new Color(0.30f, 0.92f, 0.16f), true, 26f, 5f);
+            plate._off = TuningPlate.LedSprite(new Color(0.30f, 0.92f, 0.16f), false, 26f, 5f);
 
             // A plain card in the panel's own cream, with a dark edge. (The panel's backing picture
             // is its whole printed face, so it cannot be borrowed the way the alarm's can.)
@@ -2256,7 +2264,7 @@ namespace Signals
                     pi.type = Image.Type.Sliced;
                     pi.raycastTarget = true;
                     pick.gameObject.AddComponent<ClickTarget>().OnClick = delegate { Feed.Toggle(_gui.COSelf, source, signal); TuningPlate.Click(); Show(_gui); };
-                    RectTransform lamp = TuningPlate.Fill(TuningPlate.NewRect("lamp", pick), 0.03f, 0.12f, 0.25f, 0.88f);
+                    RectTransform lamp = TuningPlate.Fill(TuningPlate.NewRect("lamp", pick), 0.02f, 0.06f, 0.26f, 0.94f);
                     Image li = TuningPlate.AddImage(lamp, _off, Color.white);
                     li.preserveAspect = true;
                     li.enabled = wired;

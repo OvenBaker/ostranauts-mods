@@ -2,6 +2,12 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
+## 0.8.4
+
+Test build. Not released.
+
+- The lamps beside a Signal Box's inputs are brighter when lit and darker when not, so you can tell them apart at their small size.
+
 ## 0.8.3
 
 Test build. Not released.
