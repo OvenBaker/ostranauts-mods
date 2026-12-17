@@ -2,6 +2,10 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
+## 0.2.0
+
+Merged into Able Spacer (0.11.0), 17 December 2026. This version is an empty stub that only writes a line to the log; it stands in for the old NightSchool.dll so the two never run together. Terminal study, lesson cards and your settings carry on in Able Spacer, and study no longer costs meaning or contact.
+
 ## 0.1.6
 
 Test build. Not released.

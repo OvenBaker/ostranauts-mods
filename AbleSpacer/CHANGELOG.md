@@ -2,9 +2,15 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
-## 0.10.13
+## 0.11.0
 
 Test build. Not released.
+
+- **Night School is now part of Able Spacer.** Terminals teach, lesson cards, the civilian syllabus on stations, sessions that keep to their subject and the study rate all carry on, with the same names, so lesson files already on terminals, cards and training progress in your saves are unchanged. Settings are in section Study; your Night School settings are copied over once (the log says which). Replace NightSchool.dll with the 0.2.0 stub, or delete it: while an older Night School is installed, Able Spacer's study features stand down.
+- **One mind reserve limits study.** Study no longer costs meaning or contact (Night School added both on every block at a terminal, so long sessions ended in "Wants Meaning" and a long lockout). The mind reserve is the only limit: below 35 "Mentally Tired" and no study is offered; below 15 "Frazzled".
+- **"Too Frazzled".** A frazzled person stops studying at the next stage and the game refuses new study, your own orders included, with "Too Frazzled", in the same way it refuses for meaning. It lifts once the reserve is back to 35. Roughly 7 hours of study a day on an ordinary roster.
+- **Meaning at milestones.** Reaching 25, 50, 75 and 100% of a skill through study, in play or in a long rest, eases lack of meaning by 10, once each. Setting: Study, MeaningPerMilestone.
+- **Books open terminals.** A terminal on your own ship teaches any civilian subject whose textbook is aboard, two people at a time. Lesson cards remain the way to Combat Engineering and Hacking. Setting: Study, BooksOpenTerminals.
 
 - **Lockers are found in their rooms again.** The new "is the air fit to change in where this locker stands" test could not find the room of a locker hung on a wall, or of a 2x2 one whose centre falls on a tile corner, so every locker read as unfit and nobody could change or stow anything. Rooms are now found the way the game itself finds them: a person by the room the game keeps for them, a fitting by the room it is listed in, else the tile under it, else the tile it is used from. A locker whose room still cannot be found is used as before the test (the air where the person changes is still tested), and the log says so once per locker.
 - The same lookup is used for helmets: the room they stand in, the thing they are working on, and where they are walking. Before, working at anything hung on a wall counted as heading into airless space, so helmets stayed on aboard. A room that cannot be found still keeps the helmet on.

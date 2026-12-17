@@ -9,8 +9,8 @@ using System.Reflection;
 //    is noticed at once: a hull hit, a fire breaking out, or the ship losing air drops the game out
 //    of fast-forward and the watchstander calls it out. With nobody on watch, things go as they do.
 //  - Study: at a terminal or from a textbook aboard, on what the ship needs: first a skill nobody
-//    aboard has, then anything else they lack. (Night School makes terminals teach; Take a Seat
-//    puts them in a chair.)
+//    aboard has, then anything else they lack. Terminals teach (the Study section near the end of
+//    this file, which was the Night School mod); Take a Seat puts them in a chair.
 // Upkeep needs nothing new: tick "Restore" for a crew member in the roster and the stock game has
 // them maintain worn gear when they are idle.
 using System;
@@ -24,10 +24,11 @@ using UnityEngine;
 namespace AbleSpacer
 {
     [BepInPlugin(Guid, "Able Spacer", Version)]
+    [BepInDependency(School.OldGuid, BepInDependency.DependencyFlags.SoftDependency)]     // an old Night School loads first, so it can be seen
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.10.13";
+        public const string Version = "0.11.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, UniformSheet, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
@@ -82,7 +83,7 @@ namespace AbleSpacer
             RestShowers = Config.Bind("LongRest", "Showers", true, "With the Ship's Water mod and a working shower aboard: during a long rest, crew shower when they get dirty, drawing on the ship's water tanks like any other shower.");
             ShowerReserve = Config.Bind("LongRest", "ShowerReserve", 10f,
                 new ConfigDescription("Litres of tank water kept back per crew member for drinking. In a long rest nobody showers if it would take the tanks below this.", new AcceptableValueRange<float>(0f, 500f)));
-            ReservesOn = Config.Bind("Reserves", "Enabled", true, "People have a physical and a mental reserve. Hard labour spends the body, fastest in an EVA suit; study and long watches spend the mind. Rest, meals and sleep restore the body; company, TV, a drink and free time restore the mind. Shown as status lines (Worn Out, Spent, Mentally Tired, Frazzled) and used to choose what idle crew do.");
+            ReservesOn = Config.Bind("Reserves", "Enabled", true, "People have a physical and a mental reserve. Hard labour spends the body, fastest in an EVA suit; study and long watches spend the mind. Rest, meals and sleep restore the body; company, TV, a drink and free time restore the mind. Shown as status lines (Worn Out, Spent, Mentally Tired, Frazzled) and used to choose what idle crew do. Frazzled stops all study, the player's orders included (\"Too Frazzled\"), until the mind is back to Mentally Tired. Takes effect when the game starts.");
             LabourHours = Config.Bind("Reserves", "LabourHours", 6f, new ConfigDescription("Hours of hard labour in an EVA suit that empty a fresh physical reserve. A pressure suit lasts half as long again, and shirtsleeves twice as long.", new AcceptableValueRange<float>(1f, 48f)));
             StudyHours = Config.Bind("Reserves", "StudyHours", 8f, new ConfigDescription("Hours of study that empty a fresh mental reserve.", new AcceptableValueRange<float>(1f, 48f)));
             SlackChance = Config.Bind("Duties", "SlackChance", 0.15f, new ConfigDescription(
@@ -114,12 +115,16 @@ namespace AbleSpacer
                 new AcceptableValueRange<float>(0f, 240f)));
             BurnOnSkip = Config.Bind("Burn", "ShowOnSkipWindow", true, "The fast-forward window gets a BURN row under the crew, in the same six hour columns: the ship's peak acceleration in each hour from its plotted course, in g, empty while coasting. An hour in which the drive starts, stops or changes by 1 g or more is picked out, with the minute it happens. Hours past the chosen skip are shown faded. Display only: the skip is unchanged.");
             BurnSafePlaces = Config.Bind("Burn", "SafePlaces", true, "When the burn alarm sounds, or thrust comes on without warning, crew who are free to go take the safest place aboard: a strap chair, then any chair, then a bunk if they are tired enough to sleep. They stay seated until the thrust has been steady a little while, and for as long as the g is more than they could work in standing. The watchkeeper sits it out at the nav station. Your own character only moves with auto-task on. Off: nobody moves.");
+            School.Bind(Config);
+            School.CarryOver(Config);
+            School.CheckOld();
             new Harmony(Guid).PatchAll();
             Log.LogInfo("Able Spacer " + Version + " loaded.");
         }
 
         private void Update()
         {
+            SchoolTerminals.Tick();
             if (Time.unscaledTime < next) return;
             next = Time.unscaledTime + 1f;
             if (!Enabled.Value || !Duties.Made) return;
@@ -1233,7 +1238,7 @@ namespace AbleSpacer
     [HarmonyPatch(typeof(DataHandler), "PrepareInteractionInflections")]
     internal static class DataRead
     {
-        private static void Postfix() { Duties.Make(); Reserves.Make(); Outfits.Make(); Piloting.Make(); }
+        private static void Postfix() { Duties.Make(); Reserves.Make(); Reserves.Refusal.Make(); Outfits.Make(); Piloting.Make(); School.Make(); }
     }
 
     /// <summary>
@@ -2714,17 +2719,29 @@ namespace AbleSpacer
     [HarmonyPatch(typeof(GUIFFWDRow), "ApplyEffects")]
     internal static class RestPaid
     {
-        private static void Postfix(GUIFFWDRow __instance, ref string __result)
+        private static void Prefix(GUIFFWDRow __instance, out double[] __state)
+        {
+            __state = null;
+            try { __state = School.Snapshot(__instance.CO); }
+            catch (Exception e) { Plugin.Once("Noting training before the long rest failed", e); }
+        }
+
+        private static void Postfix(GUIFFWDRow __instance, ref string __result, double[] __state)
         {
             try
             {
-                if (!Plugin.Enabled.Value) return;
-                try { LongRest.NoteCare(__instance.CO); }
-                catch (Exception e) { Plugin.Once("Noting long-rest care failed", e); }
-                string did = LongRest.PayOut(__instance.CO);
-                if (did != null) __result = string.IsNullOrEmpty(__result) || __result == "None" ? did : __result + ", " + did;
+                if (Plugin.Enabled.Value)
+                {
+                    try { LongRest.NoteCare(__instance.CO); }
+                    catch (Exception e) { Plugin.Once("Noting long-rest care failed", e); }
+                    string did = LongRest.PayOut(__instance.CO);
+                    if (did != null) __result = string.IsNullOrEmpty(__result) || __result == "None" ? did : __result + ", " + did;
+                }
             }
             catch (Exception e) { Plugin.Once("Paying out the long rest failed", e); }
+            // Skill milestones reached in the rest, by the plan or by the stock hourly credit.
+            try { School.Reward(__instance.CO, __state); }
+            catch (Exception e) { Plugin.Once("Skill milestones after the long rest failed", e); }
         }
     }
 
@@ -2817,8 +2834,73 @@ namespace AbleSpacer
             if (!made) return;
             Line(co, Spent, body < LabourFloor);
             Line(co, Tired, body >= LabourFloor && body < 35.0);
-            Line(co, Frazzled, mind < StudyFloor);
-            Line(co, Drained, mind >= StudyFloor && mind < StudyStart);
+            // Frazzled holds until the mind is back to the Mentally Tired line, so study is not stopped and
+            // started again around one figure. While it holds, the game refuses study (see Refusal).
+            bool was = co.GetCondAmount(Frazzled) > 0.0;
+            bool frazzled = mind < StudyFloor || (was && mind < StudyStart);
+            Line(co, Frazzled, frazzled);
+            Line(co, Drained, !frazzled && mind < StudyStart);
+            if (frazzled != was) Refusal.Changed(co, frazzled, mind);
+        }
+
+        /// <summary>
+        /// Study refused while Frazzled: a reply of the game's own kind ("Too Frazzled"), offered wherever the
+        /// game offers "Wants Meaning", so it stops a session at the next stage and turns new study away, the
+        /// player's own orders included. Named in the game's pattern, so the Study back-off reads it as about
+        /// the person. The test is the Frazzled status line itself (condition BwMindSpent).
+        /// </summary>
+        internal static class Refusal
+        {
+            internal const string Name = "ACTStudySkillDenyMentalFatigue", Test = "TAsFrazzled";
+            private static bool made;
+            private static readonly Dictionary<string, double> Said = new Dictionary<string, double>();
+
+            internal static void Make()
+            {
+                if (made || !Plugin.ReservesOn.Value || DataHandler.dictInteractions == null || DataHandler.dictCTs == null) return;
+                try
+                {
+                    JsonInteraction meaning;
+                    if (!DataHandler.dictInteractions.TryGetValue("ACTStudySkillDenyMeaning", out meaning) || meaning == null) return;
+                    DataHandler.dictCTs[Test] = new CondTrigger(Test, new[] { Frazzled }, null, null, null);
+                    JsonInteraction deny = (JsonInteraction)AccessTools.Method(typeof(object), "MemberwiseClone").Invoke(meaning, null);
+                    deny.strName = Name;
+                    deny.strTitle = "Too Frazzled";
+                    deny.strDesc = "[us] [is] too frazzled to take anything in from [them] right now, and [needs] time off first.";
+                    deny.CTTestUs = Test;
+                    deny.fForcedChance = 1f;        // once it applies, no other reply (a side question, a challenge) can stand in for it
+                    DataHandler.dictInteractions[Name] = deny;
+                    Words.Parse(deny, deny.strDesc);
+                    string entry = Name + ",[us],[them]";
+                    int hooked = 0;
+                    foreach (JsonInteraction ia in DataHandler.dictInteractions.Values)
+                    {
+                        if (ia == null || ia.aInverse == null || ia == deny) continue;
+                        int at = Array.FindIndex(ia.aInverse, x => x != null && x.StartsWith("ACTStudySkillDenyMeaning,", StringComparison.Ordinal));
+                        if (at < 0 || Array.IndexOf(ia.aInverse, entry) >= 0) continue;
+                        List<string> list = new List<string>(ia.aInverse);
+                        list.Insert(at, entry);
+                        ia.aInverse = list.ToArray();
+                        hooked++;
+                    }
+                    made = true;
+                    Plugin.Log.LogInfo("Defined the \"Too Frazzled\" refusal to study, offered by " + hooked + " study interactions.");
+                }
+                catch (Exception e) { Plugin.Once("Defining the refusal to study when frazzled failed", e); }
+            }
+
+            /// <summary>Logged when someone becomes Frazzled and stops studying, and when they are fit to study again.</summary>
+            internal static void Changed(CondOwner co, bool frazzled, double mind)
+            {
+                string key = co.strID + (frazzled ? "|on" : "|off");
+                double at;
+                if (Said.TryGetValue(key, out at) && StarSystem.fEpoch - at < 600.0 && StarSystem.fEpoch >= at) return;
+                if (Said.Count > 300) Said.Clear();
+                Said[key] = StarSystem.fEpoch;
+                Plugin.Log.LogInfo("Reserves: " + co.strName + (frazzled
+                    ? " is frazzled (mind " + mind.ToString("0") + "): no study until it is back to " + StudyStart.ToString("0")
+                    : " has recovered enough to study again (mind " + mind.ToString("0") + ")"));
+            }
         }
 
         private static void Line(CondOwner co, string cond, bool on)
@@ -6042,6 +6124,623 @@ namespace AbleSpacer
                 cell.richText = true;
                 cell.text = text;
             }
+        }
+    }
+}
+
+namespace AbleSpacer
+{
+    // ==== Study: this was the Night School mod (0.1.6), merged into Able Spacer in 0.11.0 ====
+    //  - Station terminals teach the civilian syllabus (everything but Combat Engineering and Hacking).
+    //  - A terminal on your own ship teaches Business Administration, any civilian subject whose textbook
+    //    is aboard, and any subject whose lesson file has been moved onto it (a data file on a Renbao R014
+    //    card, moved with the PDA's Storage screen; files move, they do not copy). Lesson cards are the
+    //    only way to Combat Engineering and Hacking at a terminal.
+    //  - A study session keeps to the subject it started with (the stock game drifts back to the first
+    //    subject on its list after every block), and NPCs pick a subject they do not know yet.
+    //  - Study is topped up to a set rate, the same at a terminal and from a textbook.
+    //  - Reaching 25, 50, 75 and 100% of a skill through study eases the lack of meaning, once each.
+    // How long anyone can study is up to the mind reserve (Reserves): Frazzled stops study.
+    // Every saved name is Night School's own (DataNsLesson*, ItmNsCard*, the "NightSchool" property map),
+    // so lesson files, cards and terminals in existing saves carry on.
+
+    internal class SchoolSubject
+    {
+        public string Key, Name, File, About;
+        public bool Station, Sold;
+    }
+
+    /// <summary>The subjects, the lesson files and cards, the settings, and the changes to the game's study data.</summary>
+    internal static class School
+    {
+        internal const string OldGuid = "com.badmojo.ostranauts.nightschool";
+        internal const string BuiltIn = "Admin";
+        internal const string FileStem = "DataNsLesson", CardStem = "ItmNsCard";
+        internal const string Key = "NightSchool";        // Night School's property map on terminals and cards: kept for saves
+        internal static bool Made, StandDown;
+
+        internal static ConfigEntry<bool> Enabled, BooksOpenTerminals, CarriedOver;
+        internal static ConfigEntry<float> LessonPrice, HackingPrice, CombatPrice, KioskChance, FixerChance, DerelictChance, StudyRate, MeaningPerMilestone;
+
+        /// <summary>The study features are on: switched on, and no old Night School running alongside.</summary>
+        internal static bool Active { get { return !StandDown && Enabled != null && Enabled.Value; } }
+
+        internal static readonly SchoolSubject[] All =
+        {
+            new SchoolSubject { Key = "Admin", Name = "Business Administration", File = "LIFE_SKILLS_DEMO.BIN", Station = true, Sold = false,
+                About = "A demonstration module of the life-skills course every station school runs: budgets, contracts, rent, tax, and filling in forms the way the office wants them filled in." },
+            new SchoolSubject { Key = "EngConstruction", Name = "Construction Engineering", File = "LESSONS_CONSTRUCTION.BIN", Station = true, Sold = true,
+                About = "A self-paced course in pressurised construction: framing, fasteners, seals, load paths and reading a build plan." },
+            new SchoolSubject { Key = "EngCivil", Name = "Civil Engineering", File = "LESSONS_CIVIL.BIN", Station = true, Sold = true,
+                About = "A self-paced course in habitat infrastructure: water, waste, air handling and the services a station runs on." },
+            new SchoolSubject { Key = "EngElectronic", Name = "Electrical Engineering", File = "LESSONS_ELECTRICAL.BIN", Station = true, Sold = true,
+                About = "A self-paced course in shipboard power: circuits, conduit, batteries, breakers and fault finding." },
+            new SchoolSubject { Key = "EngExcavation", Name = "Excavation", File = "LESSONS_EXCAVATION.BIN", Station = true, Sold = true,
+                About = "A self-paced course in working rock in low gravity: drilling, charges, spoil handling and staying alive near both." },
+            new SchoolSubject { Key = "EngMechanical", Name = "Mechanical Engineering", File = "LESSONS_MECHANICAL.BIN", Station = true, Sold = true,
+                About = "A self-paced course in machinery: pumps, motors, bearings, tolerances and maintenance schedules." },
+            new SchoolSubject { Key = "EngRobotics", Name = "Robotics Engineering", File = "LESSONS_ROBOTICS.BIN", Station = true, Sold = true,
+                About = "A self-paced course in robots: actuators, sensors, control boards and the firmware that ties them together." },
+            new SchoolSubject { Key = "EngSoftware", Name = "Software Engineering", File = "LESSONS_SOFTWARE.BIN", Station = true, Sold = true,
+                About = "A self-paced course in programming: languages, data, debugging and the systems ship software runs on." },
+            new SchoolSubject { Key = "EngSpaceship", Name = "Spaceship Engineering", File = "LESSONS_SPACESHIP.BIN", Station = true, Sold = true,
+                About = "A self-paced course in how a ship holds together: hull, life support, propulsion and the regulations that cover all three." },
+            new SchoolSubject { Key = "EngCombat", Name = "Combat Engineering", File = "LESSONS_COMBAT_ENG.BIN", Station = false, Sold = false,
+                About = "A military course in combat engineering: breaching, demolition, field fortification and damage control under fire. Not the sort of thing a station school hands out." },
+            new SchoolSubject { Key = "Hacking", Name = "Hacking", File = "LESSONS_INTRUSION.BIN", Station = false, Sold = false,
+                About = "An underground course in getting into systems that would rather you did not: locks, PDAs, robots and the habits of the people who secure them." },
+        };
+
+        // ---- settings ----
+
+        internal static void Bind(ConfigFile config)
+        {
+            Enabled = config.Bind("Study", "Enabled", true, "Terminals teach, lesson files and textbooks open subjects on them, study sessions keep to their subject, study is topped up to Rate, and skill milestones ease the lack of meaning. Off: terminals keep whatever subjects they last had and nothing here runs. The Frazzled limit on study belongs to Reserves.");
+            LessonPrice = Num(config, "Price", 9000f, 0f, 100000f, "What a lesson card is worth while it holds a lesson: about a month of a crew member's wages. A blank card is worth what any R014 card is. Takes effect when the game starts.");
+            HackingPrice = Num(config, "HackingPrice", 80000f, 0f, 1000000f, "What a Hacking lesson card is worth. Far more than the PDA and robot cracker files (10,000 and 12,000), since the skill does what they do, for good.");
+            CombatPrice = Num(config, "CombatPrice", 15000f, 0f, 1000000f, "What a Combat Engineering lesson card is worth: military training, never sold openly.");
+            KioskChance = Num(config, "KioskChance", 0.3f, 0f, 1f, "Chance that a station supply kiosk stocks a given civilian lesson card. Takes effect when the game starts.");
+            FixerChance = Num(config, "FixerChance", 0.25f, 0f, 1f, "Chance that the fixer on K-Leg has a Hacking lesson card in stock. Black market, priced to match. Takes effect when the game starts.");
+            DerelictChance = Num(config, "DerelictChance", 0.2f, 0f, 1f, "Chance that a terminal on a derelict or another crew's ship still holds a lesson file when you first come across it. Combat Engineering and Hacking lessons turn up here, and Hacking also at K-Leg's fixer.");
+            StudyRate = Num(config, "Rate", 2.5f, 0.5f, 10f, "Training gained per hour of study, in percent, at a terminal or from a textbook: each stage of study is topped up to this. 40 hours to a skill at 2.5. The stock game gives about half; a long rest gives 2.5.");
+            MeaningPerMilestone = Num(config, "MeaningPerMilestone", 10f, 0f, 60f, "How much a person's lack of meaning eases, once each, when study takes a skill to 25, 50, 75 and 100%. The game's meaning bands are 60 wide. 0: none.");
+            BooksOpenTerminals = config.Bind("Study", "BooksOpenTerminals", true, "A terminal on your own ship teaches any civilian subject whose textbook is aboard (installed, in a locker or container, or carried by the crew), two people at a time. Off: only Business Administration and lesson files.");
+            CarriedOver = config.Bind("Study", "NightSchoolSettingsCarriedOver", false, "Set by the mod once it has copied your settings from the old Night School file. Set to false to copy them again at the next start.");
+        }
+
+        private static ConfigEntry<float> Num(ConfigFile config, string key, float value, float min, float max, string about)
+        {
+            return config.Bind("Study", key, value, new ConfigDescription(about, new AcceptableValueRange<float>(min, max)));
+        }
+
+        /// <summary>
+        /// Once: the player's own values from Night School's settings file, if there is one. The file is left
+        /// where it is. Night School's sections were General (Enabled), Lessons (the prices and chances) and
+        /// Study (Rate, and TerminalWear, which is retired).
+        /// </summary>
+        internal static void CarryOver(ConfigFile config)
+        {
+            try
+            {
+                if (CarriedOver.Value) return;
+                string path = System.IO.Path.Combine(Paths.ConfigPath, OldGuid + ".cfg");
+                if (!System.IO.File.Exists(path)) return;
+                Dictionary<string, string> old = new Dictionary<string, string>();
+                string section = "";
+                foreach (string raw in System.IO.File.ReadAllLines(path))
+                {
+                    string line = raw.Trim();
+                    if (line.Length == 0 || line.StartsWith("#", StringComparison.Ordinal)) continue;
+                    if (line.StartsWith("[", StringComparison.Ordinal) && line.EndsWith("]", StringComparison.Ordinal)) { section = line.Substring(1, line.Length - 2).Trim(); continue; }
+                    int eq = line.IndexOf('=');
+                    if (eq <= 0) continue;
+                    old[section + "." + line.Substring(0, eq).Trim()] = line.Substring(eq + 1).Trim();
+                }
+                List<string> moved = new List<string>();
+                string v;
+                bool b;
+                if (old.TryGetValue("General.Enabled", out v) && bool.TryParse(v, out b) && b != Enabled.Value) { Enabled.Value = b; moved.Add("Enabled=" + b); }
+                Take(old, "Lessons.Price", LessonPrice, moved, 1500f, 9000f);          // Night School's own fix-up of its 0.1.0 price
+                Take(old, "Lessons.HackingPrice", HackingPrice, moved, 25000f, 80000f);  // and of its 0.1.3 Hacking price
+                Take(old, "Lessons.CombatPrice", CombatPrice, moved, float.NaN, 0f);
+                Take(old, "Lessons.KioskChance", KioskChance, moved, float.NaN, 0f);
+                Take(old, "Lessons.FixerChance", FixerChance, moved, float.NaN, 0f);
+                Take(old, "Lessons.DerelictChance", DerelictChance, moved, float.NaN, 0f);
+                Take(old, "Study.Rate", StudyRate, moved, float.NaN, 0f);
+                CarriedOver.Value = true;
+                Plugin.Log.LogInfo("Study: read Night School's settings file; " + (moved.Count > 0 ? "carried over " + string.Join(", ", moved.ToArray()) : "all its values were the defaults")
+                    + ". Its TerminalWear setting is retired. The old file is left in place and is no longer read.");
+            }
+            catch (Exception e) { Plugin.Once("Carrying over Night School's settings failed", e); }
+        }
+
+        private static void Take(Dictionary<string, string> old, string key, ConfigEntry<float> to, List<string> moved, float stale, float fresh)
+        {
+            string v;
+            float f;
+            if (!old.TryGetValue(key, out v) || !float.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out f)) return;
+            if (!float.IsNaN(stale) && Mathf.Approximately(f, stale)) f = fresh;
+            if (Mathf.Approximately(f, to.Value)) return;
+            to.Value = f;      // BepInEx holds it to the setting's range
+            moved.Add(key.Substring(key.IndexOf('.') + 1) + "=" + to.Value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        /// <summary>
+        /// An old Night School (before 0.2.0, when it became an empty stub) would patch the same things. If
+        /// one is loaded, the study features here stand down for the session.
+        /// </summary>
+        internal static void CheckOld()
+        {
+            try
+            {
+                BepInEx.PluginInfo info;
+                if (!BepInEx.Bootstrap.Chainloader.PluginInfos.TryGetValue(OldGuid, out info) || info == null || info.Metadata == null) return;
+                if (info.Metadata.Version >= new Version(0, 2, 0)) return;
+                StandDown = true;
+                Plugin.Log.LogWarning("Night School " + info.Metadata.Version + " is installed, and Night School is now part of Able Spacer. Able Spacer's study features are off for this session so the two do not both run. Replace NightSchool.dll with the 0.2.0 stub, or delete it.");
+            }
+            catch (Exception e) { Plugin.Once("Checking for an old Night School failed", e); }
+        }
+
+        // ---- data ----
+
+        internal static double Price(SchoolSubject s)
+        {
+            if (s.Key == "Hacking") return HackingPrice.Value;
+            if (s.Key == "EngCombat") return CombatPrice.Value;
+            return LessonPrice.Value;
+        }
+
+        internal static SchoolSubject ByKey(string key)
+        {
+            foreach (SchoolSubject s in All) if (s.Key == key) return s;
+            return null;
+        }
+
+        /// <summary>The subject a lesson file teaches, from its name; null for any other file.</summary>
+        internal static SchoolSubject OfFile(CondOwner file)
+        {
+            if (file == null) return null;
+            string name = file.strName;
+            if (name == null || !name.StartsWith(FileStem, StringComparison.Ordinal)) return null;
+            return ByKey(name.Substring(FileStem.Length));
+        }
+
+        private static T Copy<T>(T of) where T : class
+        {
+            return (T)AccessTools.Method(typeof(object), "MemberwiseClone").Invoke(of, null);
+        }
+
+        private static string[] Without(string[] had, params string[] drop)
+        {
+            List<string> keep = new List<string>();
+            foreach (string c in had ?? new string[0])
+                if (c != null && !Array.Exists(drop, d => c.StartsWith(d + "=", StringComparison.Ordinal))) keep.Add(c);
+            return keep.ToArray();
+        }
+
+        private static string[] With(string[] had, params string[] add)
+        {
+            List<string> all = new List<string>(had ?? new string[0]);
+            foreach (string a in add) if (!all.Contains(a)) all.Add(a);
+            return all.ToArray();
+        }
+
+        /// <summary>Data only, once the game has read its own. Night School's definitions, unchanged.</summary>
+        internal static void Make()
+        {
+            if (Made || !Active) return;
+            if (DataHandler.dictCOs == null || DataHandler.dictCTs == null || DataHandler.dictInteractions == null
+                || DataHandler.dictCOOverlays == null || DataHandler.dictLoot == null) return;
+            try
+            {
+                // Lesson files: data files like the game's own, each with something to read when run.
+                JsonInteraction readMe;
+                DataHandler.dictInteractions.TryGetValue("TEMPDataGeneric", out readMe);
+                foreach (SchoolSubject s in All)
+                {
+                    string file = FileStem + s.Key;
+                    DataHandler.dictCOOverlays[file] = new JsonCOOverlay
+                    {
+                        strName = file,
+                        strNameFriendly = s.File,
+                        strDesc = "Lesson files for " + s.Name + ". Move them onto a terminal you own and it can teach the subject.",
+                        strCOBase = "DataFile",
+                        strCondLoot = "CNDOLDatafileBIN",
+                    };
+                    if (readMe != null)
+                    {
+                        JsonInteraction run = Copy(readMe);
+                        run.strName = file;
+                        run.strTitle = s.File;
+                        run.strDesc = s.About + "\n\nLoaded onto a terminal, it lets the terminal teach " + s.Name
+                            + ". Moving the file off the terminal takes the subject with it.";
+                        DataHandler.dictInteractions[file] = run;
+                    }
+                }
+
+                // Lesson cards: an R014 data card with one lesson on it.
+                JsonCondOwner card;
+                if (DataHandler.dictCOs.TryGetValue("ItmDataCard01", out card) && card != null)
+                {
+                    foreach (SchoolSubject s in All)
+                    {
+                        if (s.Key == BuiltIn) continue;
+                        JsonCondOwner mine = Copy(card);
+                        mine.strName = CardStem + s.Key;
+                        mine.strNameFriendly = "Lesson Card: " + s.Name;
+                        mine.strNameShort = "Lesson Card";
+                        mine.strDesc = "A Renbao R014 data card holding a course in " + s.Name
+                            + ". Move the lesson file onto a terminal you own with your PDA's Storage screen, and the terminal can teach it.";
+                        mine.aStartingConds = With(Without(card.aStartingConds, "StatBasePrice"), "StatBasePrice=1.0x" + Mathf.RoundToInt((float)Price(s)));
+                        DataHandler.dictCOs[mine.strName] = mine;
+                    }
+                }
+
+                // Terminals keep their files in a data slot, as data cards and the nav station do. The
+                // off and loose versions have it too, so switching off or uninstalling keeps the files.
+                // The subjects themselves are set while playing.
+                foreach (string t in new[] { "ItmTerminal01", "ItmTerminal01Off", "ItmTerminal01Loose" })
+                {
+                    JsonCondOwner term;
+                    if (!DataHandler.dictCOs.TryGetValue(t, out term) || term == null) continue;
+                    term.aSlotsWeHave = With(term.aSlotsWeHave, "data");
+                    if (t == "ItmTerminal01")
+                    {
+                        term.aStartingConds = Without(term.aStartingConds, "IsStudyMaterialEngSoftware");
+                        List<string> ias = new List<string>(term.aInteractions ?? new string[0]);
+                        foreach (SchoolSubject s in All)
+                            if (DataHandler.dictInteractions.ContainsKey("ACTStudySkill" + s.Key) && !ias.Contains("ACTStudySkill" + s.Key))
+                                ias.Add("ACTStudySkill" + s.Key);
+                        term.aInteractions = ias.ToArray();
+                    }
+                }
+
+                // A session keeps to its subject: each subject's next stage needs that subject chosen.
+                CondTrigger canStudy;
+                DataHandler.dictCTs.TryGetValue("TCanStudy", out canStudy);
+                if (canStudy != null)
+                {
+                    foreach (SchoolSubject s in All)
+                    {
+                        JsonInteraction allow;
+                        if (!DataHandler.dictInteractions.TryGetValue("ACTStudySkill" + s.Key + "Allow", out allow) || allow == null) continue;
+                        CondTrigger ct = canStudy.Clone();
+                        ct.strName = "NsStudying" + s.Key;
+                        ct.aReqs = With(canStudy.aReqs, "IsSkillStudying" + s.Key);
+                        DataHandler.dictCTs[ct.strName] = ct;
+                        allow.CTTestUs = ct.strName;
+                    }
+                }
+
+                // Civilian lessons at station supply kiosks.
+                int kiosks = 0;
+                string chance = KioskChance.Value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+                foreach (KeyValuePair<string, Loot> l in DataHandler.dictLoot)
+                {
+                    if (l.Value == null || l.Key.IndexOf("SupplyKiosk", StringComparison.Ordinal) < 0 || !l.Key.EndsWith("Inv", StringComparison.Ordinal)) continue;
+                    List<string> has = new List<string>(l.Value.aCOs ?? new string[0]);
+                    foreach (SchoolSubject s in All)
+                        if (s.Sold && DataHandler.dictCOs.ContainsKey(CardStem + s.Key) && !has.Exists(h => h.StartsWith(CardStem + s.Key + "=", StringComparison.Ordinal)))
+                            has.Add(CardStem + s.Key + "=" + chance + "x1");
+                    l.Value.aCOs = has.ToArray();
+                    kiosks++;
+                }
+
+                // The black market: K-Leg's fixer sometimes has a Hacking lesson.
+                Loot fixer;
+                if (DataHandler.dictLoot.TryGetValue("ItmOKLGFixer", out fixer) && fixer != null && DataHandler.dictCOs.ContainsKey(CardStem + "Hacking"))
+                {
+                    List<string> has = new List<string>(fixer.aCOs ?? new string[0]);
+                    if (!has.Exists(h => h.StartsWith(CardStem + "Hacking=", StringComparison.Ordinal)))
+                        has.Add(CardStem + "Hacking=" + FixerChance.Value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + "x1");
+                    fixer.aCOs = has.ToArray();
+                }
+
+                Made = true;
+                Plugin.Log.LogInfo("Study: defined " + All.Length + " lesson files and " + (All.Length - 1) + " lesson cards; terminals teach; lessons stocked at " + kiosks + " supply kiosks.");
+            }
+            catch (Exception e) { Plugin.Once("Defining the lessons failed", e); }
+        }
+
+        // ---- meaning at milestones ----
+
+        private static readonly double[] Milestones = { 25.0, 50.0, 75.0, 100.0 };
+
+        /// <summary>Each subject's training, before something that may add to it.</summary>
+        internal static double[] Snapshot(CondOwner co)
+        {
+            if (co == null || !Active) return null;
+            double[] had = new double[All.Length];
+            for (int i = 0; i < All.Length; i++) had[i] = co.GetCondAmount("StatTraining" + All[i].Key);
+            return had;
+        }
+
+        /// <summary>
+        /// After study: each milestone (25, 50, 75, 100%) newly passed since the snapshot eases the lack of
+        /// meaning once. The highest milestone rewarded is kept on the person, per subject, so a reload or a
+        /// wobble in the counter cannot reward it twice; the first time a subject is seen, milestones already
+        /// behind them count as rewarded, so nothing is paid out for study done before this version.
+        /// </summary>
+        internal static void Reward(CondOwner co, double[] before)
+        {
+            if (co == null || before == null || !Active || before.Length != All.Length) return;
+            Dictionary<string, string> map = null;
+            for (int i = 0; i < All.Length; i++)
+            {
+                double now = co.GetCondAmount("StatTraining" + All[i].Key);
+                if (now <= before[i]) continue;
+                if (map == null)
+                {
+                    if (co.mapGUIPropMaps == null) co.mapGUIPropMaps = new Dictionary<string, Dictionary<string, string>>();
+                    if (!co.mapGUIPropMaps.TryGetValue(Key, out map) || map == null) co.mapGUIPropMaps[Key] = map = new Dictionary<string, string>();
+                }
+                string mk = "ms" + All[i].Key;
+                string v;
+                int done;
+                if (!map.TryGetValue(mk, out v) || !int.TryParse(v, out done))
+                    done = (int)(Math.Floor(Math.Min(before[i], 100.0) / 25.0) * 25.0);
+                int reached = done;
+                foreach (double m in Milestones) if (now >= m - 1e-6 && m > done) reached = (int)m;
+                int steps = (reached - done) / 25;
+                map[mk] = reached.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                if (steps <= 0) continue;
+                double ease = MeaningPerMilestone.Value * steps;
+                double lack = co.GetCondAmount("StatMeaning");
+                ease = Math.Min(ease, Math.Max(0.0, lack));
+                if (ease > 0.0) co.AddCondAmount("StatMeaning", -ease);
+                Plugin.Log.LogInfo("Study: " + co.strName + " reached " + reached + "% in " + All[i].Name + "; meaning eased by " + ease.ToString("0.#"));
+            }
+        }
+    }
+
+    /// <summary>Keeps every terminal's subjects and storage, and every lesson card's name and value, up to date.</summary>
+    internal static class SchoolTerminals
+    {
+        private static CondTrigger terminals, cards, files, books;
+        private static readonly System.Random Dice = new System.Random();
+        private static float next;
+
+        /// <summary>Every 3 seconds, whatever Able Spacer's other switches say.</summary>
+        internal static void Tick()
+        {
+            if (Time.unscaledTime < next) return;
+            next = Time.unscaledTime + 3f;
+            if (!School.Active || !School.Made) return;
+            try { Sweep(); }
+            catch (Exception e) { Plugin.Once("Updating terminals failed", e); }
+        }
+
+        private static void Sweep()
+        {
+            if (CrewSim.coPlayer == null) return;
+            List<Ship> ships = CrewSim.GetAllLoadedShips();
+            if (ships == null) return;
+            if (terminals == null) terminals = new CondTrigger("NsTerminals", new[] { "IsTerminal" }, null, null, null);
+            if (cards == null) cards = new CondTrigger("NsCards", new[] { "IsDataCard" }, null, null, null);
+            if (files == null) files = new CondTrigger("NsFiles", new[] { "IsDataItem" }, null, null, null);
+            if (books == null) books = new CondTrigger("NsBooks", new[] { "IsStudyMaterial" }, new[] { "IsTerminal" }, null, null);
+            foreach (Ship ship in ships)
+            {
+                if (ship == null) continue;
+                // The ship's own standing: docking to a station does not make a ship part of it. Some stations
+                // are several ships (K-Leg's bar is its own), so their sub-stations count too.
+                bool station = ship.IsStation(true) || ship.IsSubStation();
+                bool mine = !station && ship.strRegID != null && CrewSim.coPlayer.OwnsShip(ship.strRegID);
+                HashSet<string> shelf = mine && School.BooksOpenTerminals.Value ? Books(ship) : null;
+                foreach (CondOwner term in ship.GetCOs(terminals, true, false, true))
+                {
+                    if (term == null || term.strCODef == null || !term.strCODef.StartsWith("ItmTerminal01", StringComparison.Ordinal)) continue;
+                    Keep(term, station, mine, shelf);
+                }
+                if (station) continue;
+                foreach (CondOwner card in ship.GetCOs(cards, true, false, true)) Label(card);
+            }
+        }
+
+        /// <summary>The civilian subjects whose textbooks are aboard: anything that teaches and is not a terminal, wherever it is kept.</summary>
+        private static HashSet<string> Books(Ship ship)
+        {
+            HashSet<string> found = new HashSet<string>();
+            foreach (CondOwner b in ship.GetCOs(books, true, false, true))
+            {
+                if (b == null || (b.strCODef != null && b.strCODef.StartsWith("ItmTerminal", StringComparison.Ordinal))) continue;    // a switched-off terminal is not a book
+                foreach (SchoolSubject s in School.All)
+                    if (s.Station && s.Key != School.BuiltIn && b.HasCond("IsStudyMaterial" + s.Key)) found.Add(s.Key);
+            }
+            return found;
+        }
+
+        private static void Keep(CondOwner term, bool station, bool mine, HashSet<string> shelf)
+        {
+            HashSet<string> teaches = new HashSet<string>();
+            if (station)
+            {
+                // A station's terminal runs the civilian syllabus, and is not one of your storage devices.
+                foreach (SchoolSubject s in School.All) if (s.Station) teaches.Add(s.Key);
+                Set(term, "IsComputer", false);
+            }
+            else
+            {
+                CondOwner store = Store(term);
+                if (store != null && !mine && !Seen(term)) Seed(store);
+                Mark(term);
+                teaches.Add(School.BuiltIn);
+                foreach (CondOwner file in term.GetCOs(true, files))
+                {
+                    SchoolSubject s = School.OfFile(file);
+                    if (s != null) teaches.Add(s.Key);
+                }
+                if (shelf != null) teaches.UnionWith(shelf);
+                // Listed on the PDA's Storage screen while it is on, so files can be moved to and from it.
+                Set(term, "IsComputer", store != null);
+            }
+            Set(term, "IsStudyMaterial", true);
+            foreach (SchoolSubject s in School.All) Set(term, "IsStudyMaterial" + s.Key, teaches.Contains(s.Key));
+        }
+
+        /// <summary>The terminal's data store, made if it has a data slot and nothing in it.</summary>
+        private static CondOwner Store(CondOwner co)
+        {
+            if (co.compSlots == null) return null;
+            Slot slot = co.compSlots.GetSlot("data");
+            if (slot == null) return null;
+            if (slot.aCOs != null) foreach (CondOwner had in slot.aCOs) if (had != null) return had;
+            CondOwner store = DataHandler.GetCondOwner("DataStore");
+            if (store == null) return null;
+            if (!co.compSlots.SlotItem("data", store, true))
+            {
+                store.Destroy();
+                return null;
+            }
+            return store;
+        }
+
+        /// <summary>A terminal met on a derelict or another crew's ship may still hold a lesson.</summary>
+        private static void Seed(CondOwner store)
+        {
+            if (Dice.NextDouble() >= School.DerelictChance.Value) return;
+            List<SchoolSubject> pool = new List<SchoolSubject>();
+            foreach (SchoolSubject s in School.All) if (s.Key != School.BuiltIn) pool.Add(s);
+            SchoolSubject pick = pool[Dice.Next(pool.Count)];
+            CondOwner file = DataHandler.GetCondOwner(School.FileStem + pick.Key);
+            if (file != null && store.AddCO(file, false, true, true) != null) file.Destroy();
+        }
+
+        private static bool Seen(CondOwner co)
+        {
+            Dictionary<string, string> map;
+            return co.mapGUIPropMaps != null && co.mapGUIPropMaps.TryGetValue(School.Key, out map) && map != null && map.ContainsKey("seen");
+        }
+
+        private static void Mark(CondOwner co)
+        {
+            if (Seen(co)) return;
+            if (co.mapGUIPropMaps == null) co.mapGUIPropMaps = new Dictionary<string, Dictionary<string, string>>();
+            Dictionary<string, string> map;
+            if (!co.mapGUIPropMaps.TryGetValue(School.Key, out map) || map == null) co.mapGUIPropMaps[School.Key] = map = new Dictionary<string, string>();
+            map["seen"] = "1";
+        }
+
+        /// <summary>
+        /// A data card is named and valued by what is on it. A new lesson card that came without its
+        /// file (a kiosk may hand over just the card) gets it the first time it is seen.
+        /// </summary>
+        private static void Label(CondOwner card)
+        {
+            if (card == null || card.strCODef == null) return;
+            SchoolSubject on = null;
+            foreach (CondOwner file in card.GetCOs(true, files))
+            {
+                on = School.OfFile(file);
+                if (on != null) break;
+            }
+            bool lessonCard = card.strCODef.StartsWith(School.CardStem, StringComparison.Ordinal);
+            if (on == null && lessonCard && !Seen(card))
+            {
+                on = School.ByKey(card.strCODef.Substring(School.CardStem.Length));
+                CondOwner store = Store(card);
+                CondOwner file = on != null && store != null ? DataHandler.GetCondOwner(School.FileStem + on.Key) : null;
+                if (file == null || store.AddCO(file, false, true, true) != null)
+                {
+                    if (file != null) file.Destroy();
+                    on = null;
+                }
+            }
+            if (lessonCard) Mark(card);
+            if (!lessonCard && on == null) return;      // an ordinary card that never held a lesson
+
+            JsonCondOwner plain;
+            DataHandler.dictCOs.TryGetValue("ItmDataCard01", out plain);
+            string name = on != null ? "Lesson Card: " + on.Name : (plain != null ? plain.strNameFriendly : "Renbao R014 Data Card");
+            if (card.strNameFriendly != name) card.strNameFriendly = name;
+            double blank = 31.0;
+            if (plain != null && plain.aStartingConds != null)
+                foreach (string c in plain.aStartingConds)
+                    if (c != null && c.StartsWith("StatBasePrice=", StringComparison.Ordinal))
+                        double.TryParse(c.Substring(c.LastIndexOf('x') + 1), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out blank);
+            double value = on != null ? School.Price(on) : blank;
+            if (Math.Abs(card.GetCondAmount("StatBasePrice") - value) > 0.5) card.SetCondAmount("StatBasePrice", value);
+        }
+
+        internal static void Set(CondOwner co, string cond, bool on)
+        {
+            bool has = co.GetCondAmount(cond) > 0.0;
+            if (on && !has) co.SetCondAmount(cond, 1.0);
+            else if (!on && has) co.ZeroCondAmount(cond);
+        }
+    }
+
+    /// <summary>
+    /// Study sessions keep to their subject, NPCs choose what to learn, each stage is topped up to the set
+    /// rate, and milestones reached ease the lack of meaning. Study no longer costs meaning or contact.
+    /// </summary>
+    [HarmonyPatch(typeof(Interaction), "ApplyEffects")]
+    internal static class SchoolStudying
+    {
+        private static readonly System.Random Dice = new System.Random();
+        private const double StageHours = 0.00834;       // Night School's figure for one stage of study (see the README on stage length)
+        private const double StockRate = 0.01 / StageHours;    // the stock step of 0.01 per stage, per hour
+
+        private static void Prefix(Interaction __instance, bool isCancelIa, out double[] __state)
+        {
+            __state = null;
+            try
+            {
+                if (isCancelIa || !School.Active || !School.Made || __instance == null) return;
+                string name = __instance.strName;
+                if (name == null || !name.StartsWith("ACTStudySkill", StringComparison.Ordinal)) return;
+                CondOwner student = __instance.objUs, material = __instance.objThem;
+                if (student == null || material == null) return;
+                if (name.EndsWith("Allow", StringComparison.Ordinal)) __state = School.Snapshot(student);
+
+                if (name == "ACTStudySkill")
+                {
+                    // Free choice (how NPCs study): something this material teaches that they do not know yet.
+                    List<SchoolSubject> open = new List<SchoolSubject>();
+                    foreach (SchoolSubject s in School.All)
+                        if (material.HasCond("IsStudyMaterial" + s.Key) && !Duties.Skilled(student, s.Key)) open.Add(s);
+                    if (open.Count > 0) Choose(student, open[Dice.Next(open.Count)].Key);
+                    return;
+                }
+                // A chosen subject ("Study Hacking").
+                string key = name.Substring("ACTStudySkill".Length);
+                if (School.ByKey(key) != null) Choose(student, key);
+            }
+            catch (Exception e) { Plugin.Once("Choosing a study subject failed", e); }
+        }
+
+        private static void Postfix(Interaction __instance, bool isCancelIa, double[] __state)
+        {
+            try
+            {
+                if (isCancelIa || !School.Active || !School.Made || __instance == null) return;
+                string name = __instance.strName;
+                if (name == null || !name.StartsWith("ACTStudySkill", StringComparison.Ordinal) || !name.EndsWith("Allow", StringComparison.Ordinal)) return;
+                CondOwner student = __instance.objUs;
+                if (student == null) return;
+                string subject = name.Substring("ACTStudySkill".Length, name.Length - "ACTStudySkill".Length - "Allow".Length);
+                if (School.ByKey(subject) != null)
+                {
+                    // Each stage of study pays a fixed step. Top it up to the set rate.
+                    if (!student.HasCond("Skill" + subject))
+                    {
+                        double more = (School.StudyRate.Value - StockRate) * StageHours;
+                        if (more > 0.0) student.AddCondAmount("StatTraining" + subject, more);
+                    }
+                    // Each stage adds one to "studying"; keep it at one so stopping clears it.
+                    if (student.GetCondAmount("IsSkillStudying" + subject) > 1.0) student.SetCondAmount("IsSkillStudying" + subject, 1.0);
+                }
+                School.Reward(student, __state);
+            }
+            catch (Exception e) { Plugin.Once("Study effects failed", e); }
+        }
+
+        private static void Choose(CondOwner student, string key)
+        {
+            foreach (SchoolSubject s in School.All)
+                if (s.Key != key && student.GetCondAmount("IsSkillStudying" + s.Key) > 0.0) student.ZeroCondAmount("IsSkillStudying" + s.Key);
+            student.SetCondAmount("IsSkillStudying" + key, 1.0);
         }
     }
 }
