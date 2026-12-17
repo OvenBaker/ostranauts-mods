@@ -2,7 +2,7 @@
 
 A BepInEx mod for Ostranauts. Tell a container what to hold, and your crew keep it stocked.
 
-Version 0.4.8, for game version 1.1.0.4.
+Version 0.4.9, for game version 1.1.0.4.
 
 > **Early version.** Keep Stocked and restocking have been played. Mark for Salvage being limited to derelicts is new in 0.4.6 and has not been played. Salvage Parts, the contents list and Put Away by crew you have not selected have had little play. Reports welcome.
 
@@ -53,11 +53,11 @@ Press **Ctrl+F** for a search box. Type two or more letters of a name and it lis
 - **Click a line** and the camera goes there, with a marker over the spot for a few seconds.
 - **Click again to see the next.** A line that covers the same thing in several places (loose items scattered about the deck) says how many places; each click steps to the next, and the marker says which one you are on.
 - **Docked ships too** widens the search to whatever you are docked with, a station included; those lines carry the ship's registration.
-- **Installed equipment is found too.** Signal boxes, alarms, thermostats, pumps, scrubbers, heaters, coolers, batteries, terminals, the nav station, reactor parts, mounted canisters, lights, doors and airlocks, lockers and racks, beds, chairs, kiosks: anything installed with a name. Its name is tinted and the line says "installed". All of one kind on a ship is one line (six signal boxes: `6 x 'SB-8011' Signal Box`), and clicking steps through them. If they are all in the same kind of room (bridge, galley, reactor room) the line says so, and the marker names the room as you step through.
+- **Fitted equipment too** (a second tick, under the first) adds installed equipment. It is off each time the box opens; untick it and the search is for things you can pick up. Signal boxes, alarms, thermostats, pumps, scrubbers, heaters, coolers, batteries, terminals, the nav station, reactor parts, mounted canisters, lights, doors and airlocks, lockers and racks, beds, chairs, kiosks: anything installed with a name. Its name is tinted and the line says "installed". All of one kind on a ship is one line (six signal boxes: `6 x 'SB-8011' Signal Box`), and clicking steps through them. If they are all in the same kind of room (bridge, galley, reactor room) the line says so, and the marker names the room as you step through.
 - **Names.** Installed things are matched by the name the game shows, the short name and the model, so `signal`, `box` and `SB-8011` all find a signal box. Something you have renamed is listed by its new name and found by either. The state the game writes in brackets, such as (On) or (Closed, Locked), is left off the line, so on and off are counted together; damaged ones get their own line.
 - **Outline.** An installed find also gets the outline the game puts on an objective's target, which shows even in rooms your crew cannot see into.
 - **Structure.** Walls, floor tiles and power conduits (what the PDA's Equipment filter leaves out) only appear when you type their name, as one line per kind with a count, marked "installed structure". A subfloor bin or storage bay counts as equipment, not floor.
-- People and build orders are left out. `InstalledEquipment` under Find turns installed things off, leaving only what you can pick up.
+- People and build orders are left out. `InstalledEquipment` under Find set to off removes the fitted equipment tick altogether.
 
 Ctrl+F or the X in its corner closes it. Clicking a line moves the view there, puts brackets round the thing and makes it pulse for a few seconds. While the cursor is in the box your typing does not trigger the game's own keys. The key is `Key` under Search.
 
@@ -99,7 +99,7 @@ Some other mods also change how crew pick or batch their work: Smart Orders and 
 | `GatherShare` | 0.4 | How far round the first item to look for more, as a share of the walk from that item to where it is going. |
 | `GatherLeast` | 3 | The search never shrinks below this many tiles. |
 | `GatherMost` | 60 | The search never grows beyond this many tiles. |
-| `InstalledEquipment` (Find) | on | Find aboard also lists installed equipment. Off: only things you can pick up. |
+| `InstalledEquipment` (Find) | on | Find aboard shows the "fitted equipment too" tick (itself off each time the box opens). Off: no tick, only things you can pick up. |
 
 ## Known limits
 

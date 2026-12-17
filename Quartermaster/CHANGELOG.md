@@ -1,16 +1,16 @@
 # Quartermaster changelog
 
-## 0.4.8
+## 0.4.9
 
 Test build. Not released.
 
-- **Find aboard finds installed equipment.** Ctrl+F now also finds things installed on the ship: signal boxes, alarms, thermostats, pumps, scrubbers, heaters, coolers, batteries, terminals, the nav station, reactor parts, mounted canisters, lights, doors and airlocks, lockers and racks, beds and chairs, exercise machines. Their names are tinted and the line says "installed". Six signal boxes are one line; click it to step through them one at a time.
+- **Find aboard can find installed equipment.** Ctrl+F has a second tick, "fitted equipment too", under "docked ships too". It is off each time the box opens, and with it off the search is as before. Ticked, it also finds things installed on the ship: signal boxes, alarms, thermostats, pumps, scrubbers, heaters, coolers, batteries, terminals, the nav station, reactor parts, mounted canisters, lights, doors and airlocks, lockers and racks, beds and chairs, exercise machines. Their names are tinted and the line says "installed". Six signal boxes are one line; click it to step through them one at a time.
 - They are found by the name the game shows, by their short name, and by the model, so `signal`, `box` and `SB-8011` all find a signal box. A renamed one is found by its new name and its stock one.
 - A thing that is on and one that is off are the same line: the state in brackets is left off ("Door", not "Door (Closed, Locked)"). Damaged ones get a line of their own.
 - When everything on a line is in the same kind of room (bridge, galley, reactor room), the line says which. The marker over the thing names the room as you step through.
 - An installed find is outlined the way the game outlines an objective, which shows even in a room your crew cannot see into, as well as the brackets and pulse items get.
 - Walls, floor tiles and conduits are not listed unless you type their name, and then as one line per kind with a count, never one per tile.
-- Setting: `InstalledEquipment` under Find. Off: only things you can pick up, as before.
+- Setting: `InstalledEquipment` under Find. Off: the tick is not shown, and the box finds only things you can pick up.
 
 ## 0.4.7
 

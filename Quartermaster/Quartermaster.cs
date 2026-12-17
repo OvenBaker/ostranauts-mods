@@ -25,7 +25,7 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.4.8";
+        public const string Version = "0.4.9";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
@@ -135,7 +135,7 @@ namespace Quartermaster
             SearchDocked = Config.Bind("Search", "Docked", false,
                 "The search box starts with docked ships included. It can be switched in the box either way.");
             FindInstalled = Config.Bind("Find", "InstalledEquipment", true,
-                "The search box also finds things installed aboard (signal boxes, alarms, pumps, lockers, beds, doors and the like), marked as installed. Walls, floors and conduits are listed only when their own name is typed, one line per kind. Off: only things you can pick up.");
+                "The search box has a \"fitted equipment too\" tick, off each time the box opens: ticked, it also finds things installed aboard (signal boxes, alarms, pumps, lockers, beds, doors and the like), marked as installed, and walls, floors and conduits when their own name is typed, one line per kind. Off here: no tick, only things you can pick up.");
             GiveWay = Config.Bind("Compatibility", "GiveWay", Way.Auto,
                 "Auto: if another mod changes how crew pick or batch their work (Smart Orders, Smarter Hauling, or anything that patches the same routines), nearest job first and fuller haul trips are left to it; the log says so. Always: leave them to others regardless. Never: keep them on.");
             NearestFirst = Config.Bind("Jobs", "NearestFirst", true,
@@ -1168,7 +1168,7 @@ namespace Quartermaster
 
         private const string Field = "QmSearchField";
         private const int Most = 150;
-        private static bool open, focus, docked, typing;
+        private static bool open, focus, docked, fittedToo, typing;
         private static string text = "", shown;
         private static float scanned = -10f, markUntil;
         private static Rect window = new Rect(0f, 0f, 460f, 420f);
@@ -1184,7 +1184,7 @@ namespace Quartermaster
         internal static void Toggle()
         {
             open = !open;
-            if (open) { focus = true; docked = Plugin.SearchDocked.Value; shown = null; Turn.Clear(); Fixtures.Clear(); }
+            if (open) { focus = true; docked = Plugin.SearchDocked.Value; fittedToo = false; shown = null; Turn.Clear(); Fixtures.Clear(); }
             else Close();
         }
 
@@ -1225,12 +1225,22 @@ namespace Quartermaster
             text = GUILayout.TextField(text ?? "", 60, GUILayout.MinWidth(250f));
             bool both = GUILayout.Toggle(docked, " docked ships too", GUILayout.Width(140f));
             GUILayout.EndHorizontal();
+            // Installed equipment is asked for, like docked ships: a second tick under the first, off each time the box opens.
+            bool withFitted = fittedToo;
+            if (Plugin.FindInstalled.Value)
+            {
+                GUILayout.BeginHorizontal();
+                GUILayout.FlexibleSpace();
+                withFitted = GUILayout.Toggle(fittedToo, " fitted equipment too", GUILayout.Width(140f));
+                GUILayout.EndHorizontal();
+            }
             if (focus) { GUI.FocusControl(Field); focus = false; }
             // While the cursor is in the box, the game must not read the letters as its own keys.
             bool now = GUI.GetNameOfFocusedControl() == Field;
             if (now != typing) { CrewSim.Typing = now; typing = now; }
 
             if (both != docked) { docked = both; shown = null; }
+            if (withFitted != fittedToo) { fittedToo = withFitted; shown = null; }
             if (text != shown || Time.unscaledTime - scanned > 3f) Scan();
 
             if (text.Trim().Length < 2) GUILayout.Label("<color=#9FB4C0>Type two letters or more of a name.</color>", dim);
@@ -1257,7 +1267,7 @@ namespace Quartermaster
             CondOwner crew = CrewSim.GetSelectedCrew();
             if (crew == null || crew.ship == null) return;
             Dictionary<string, Hit> found = new Dictionary<string, Hit>();
-            bool fitted = Plugin.FindInstalled.Value;
+            bool fitted = Plugin.FindInstalled.Value && fittedToo;
             foreach (CondOwner co in crew.ship.GetCOs(null, true, docked, true))
             {
                 if (co == null || co.tf == null) continue;
