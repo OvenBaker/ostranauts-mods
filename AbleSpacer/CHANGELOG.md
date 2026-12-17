@@ -2,9 +2,14 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
-## 0.10.11
+## 0.10.12
 
 Test build. Not released.
+
+- **Crew stick with what they start.** Crew flitted from one thing to the next every few seconds. Someone whose meaning was low would sit at a terminal, get the game's own "Wants Meaning" refusal, stand up, and be offered study again moments later. And any job in the list (salvage on a wreck that is not docked, work outside under a burn) counted as work waiting, so a workout or study session was dropped within seconds for work nobody could do. Now only work they can actually reach takes them off an activity, and what the mod hands out is left alone until it ends by itself.
+- **Back-off by category.** Idle activities come in three categories: Study (any subject or terminal), Exercise (any machine) and Watch. If one ends by itself within 90 game seconds, the whole category is off for that person for 10 game minutes, then 30, then an hour if it keeps failing, so they are not offered another subject or another machine straight away. A success, a new shift, sleep, or a burn starting or ending resets it. A failure plainly about the object (in use, broken, unpowered, never reached) lets them try one other of the kind first. With every category off, they are left to the game's own idle habits. Study is not offered at all while the game would refuse it for lack of meaning.
+- One decision per person each second, in a fixed order (your orders, burn seat, emergency, reachable work, a sheet change you just made, what they are already doing, then idle activities), written in the README. The log names the category and reason whenever the mod stops something it handed out or backs off a category.
+
 
 - **Helmets come off again in good air.** A helmet that went on for an airless room or for outside work now comes off, onto the suit's clip (or into a pocket or bag if the clip is full), as soon as its wearer is back in breathable air and not walking out again, whoever put it on and whatever they are doing; no walk to a locker. Before, it only came off when they were idle and not dressed for EVA work, and the mod also stopped the game's own habit of taking it off, so anyone in an EVA suit with salvage waiting kept it on all shift, breathing from the suit's bottle.
 - **And on before airless space.** Someone in a suit with the helmet on its clip puts it on when they are in air not fit to breathe, or walking to somewhere without air, off the ship, or through an airless room on the way (a pumped-down vestibule).

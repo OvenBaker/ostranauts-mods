@@ -27,7 +27,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.10.11";
+        public const string Version = "0.10.12";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, UniformSheet, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
@@ -271,6 +271,8 @@ namespace AbleSpacer
             catch (Exception e) { Plugin.Once("Finding the player something to do failed", e); }
             try { Seat(); }
             catch (Exception e) { Plugin.Once("Keeping the watch seat failed", e); }
+            try { Track(); }
+            catch (Exception e) { Plugin.Once("Following handed-out activities failed", e); }
             try { Relieve(); }
             catch (Exception e) { Plugin.Once("Relieving someone for work failed", e); }
             try { Leisure(); }
@@ -379,6 +381,11 @@ namespace AbleSpacer
 
         private static bool Queue(CondOwner co, CondOwner target, string name)
         {
+            string cat = Category(name);
+            if (cat != null && BackedOff(co, cat)) return false;
+            if (cat != null && Avoided(co, cat, target)) return false;
+            // The game's own refusal to study when meaning is low ("Wants Meaning"): known before they walk over.
+            if (cat == Study && WantsMeaning(co)) { Fail(co, cat, name, "wants meaning (the game's own refusal to study)", false, null); return false; }
             Interaction ia = DataHandler.GetInteraction(name, null, false);
             if (ia == null) return false;
             ia.objUs = co;
@@ -389,7 +396,167 @@ namespace AbleSpacer
             if (!co.QueueInteraction(target, ia, false, false)) return false;
             queued = true;
             if (!ownTime) Given[co] = Time.unscaledTime;       // off shift there is no work to be relieved for
+            if (cat != null) Handed[co] = new Hand { Cat = cat, Name = name, Target = target, At = StarSystem.fEpoch };
             return true;
+        }
+
+        // ---- what the mod hands out, by category, and how long it is left alone ----
+        //
+        // Categories of idle-time activity this mod hands out, every one in exactly one:
+        //   Study    - ACTStudySkill<subject> (any subject, at any terminal or textbook), and the game's study stages after it
+        //   Exercise - ACTExcercise... on any treadmill or FLEX trainer (need, training, or an order taken as standing)
+        //   Watch    - BWStandWatch at a nav station
+        // Leisure (television, wandering, admiring things) is the game's own, never handed out by this mod.
+        //
+        // One decision per person per second, in this order; nothing lower ever undoes what is above it:
+        //   1. your direct orders (a "Change:" order, auto-task off: left alone)
+        //   2. a burn alarm sending them to a seat (once per alarm)
+        //   3. an emergency called out by the watch (dress for it)
+        //   4. real work they can actually reach (the job list, less anything on a wreck not docked, or outside under thrust)
+        //   5. a change of dress you have just asked for on the uniform sheet (once per click)
+        //   6. what they are already doing, if this mod handed it to them: left alone until it ends by itself
+        //   7. for anyone idle: exercise against wasting, the watch, a change of dress the sheet asks for, your standing
+        //      order, their ambition, study; skipping any category backed off for them; if all are, the game's own idle.
+        internal const string Study = "Study", Exercise = "Exercise", Watch = "Watch";
+        private const double QuickEnd = 90.0;                   // game seconds: ended sooner than this by itself, it failed
+
+        private class Hand { public string Cat, Name, Why; public CondOwner Target; public double At; public float Missing = -1f; public bool Ours, Object; }
+        private class Back { public double Until, Set; public int Strikes; public string Why, Shape; }
+
+        private static readonly Dictionary<CondOwner, Hand> Handed = new Dictionary<CondOwner, Hand>();
+        private static readonly Dictionary<string, Back> Backs = new Dictionary<string, Back>();          // "person|category"
+        private static readonly Dictionary<string, KeyValuePair<string, double>> Avoid = new Dictionary<string, KeyValuePair<string, double>>();   // "person|category" -> the object that failed, when
+        private static readonly Dictionary<CondOwner, double> Slept = new Dictionary<CondOwner, double>();
+        private static readonly Dictionary<string, double> Said = new Dictionary<string, double>();
+
+        internal static string Category(string name)
+        {
+            if (name == null) return null;
+            if (name == WatchIa) return Watch;
+            if (name.StartsWith("ACTExcercise", StringComparison.Ordinal)) return Exercise;
+            if (name.StartsWith("ACTStudySkill", StringComparison.Ordinal)) return Study;
+            return null;
+        }
+
+        private static bool WantsMeaning(CondOwner co)
+        {
+            JsonInteraction deny;
+            CondTrigger ct;
+            if (DataHandler.dictInteractions == null || !DataHandler.dictInteractions.TryGetValue("ACTStudySkillDenyMeaning", out deny) || deny == null || string.IsNullOrEmpty(deny.CTTestUs)) return false;
+            ct = DataHandler.GetCondTrigger(deny.CTTestUs);
+            return ct != null && ct.Triggered(co, null, false);
+        }
+
+        /// <summary>What their circumstances are: a change (shift, burn) ends a back-off early.</summary>
+        private static string Shape(CondOwner co)
+        {
+            return (co.HasCond("IsShiftWork") ? "S" : "s") + (Burns.Dressing(co.ship) ? "B" : "b");
+        }
+
+        private static bool BackedOff(CondOwner co, string cat)
+        {
+            Back b;
+            string key = co.strID + "|" + cat;
+            if (!Backs.TryGetValue(key, out b)) return false;
+            double now = StarSystem.fEpoch, slept;
+            bool changed = b.Shape != Shape(co) || (Slept.TryGetValue(co, out slept) && slept > b.Set) || now < b.Set;
+            if (changed) { Backs.Remove(key); return false; }       // a new shift, a sleep, a burn begun or ended: a fresh start
+            return now < b.Until;
+        }
+
+        private static bool Avoided(CondOwner co, string cat, CondOwner target)
+        {
+            KeyValuePair<string, double> a;
+            if (target == null || !Avoid.TryGetValue(co.strID + "|" + cat, out a)) return false;
+            if (StarSystem.fEpoch - a.Value > 1800.0 || StarSystem.fEpoch < a.Value) { Avoid.Remove(co.strID + "|" + cat); return false; }
+            return a.Key == target.strID;
+        }
+
+        /// <summary>
+        /// It failed. About the thing (in use, broken, unpowered, could not get to it): that one is avoided and
+        /// another of the kind may be tried, once. About the person, or unknown: the whole category is off for
+        /// them for 10 game minutes, then 30, then an hour if it keeps failing.
+        /// </summary>
+        private static void Fail(CondOwner co, string cat, string name, string why, bool aboutObject, CondOwner target)
+        {
+            string key = co.strID + "|" + cat;
+            if (aboutObject && target != null && !Avoid.ContainsKey(key))
+            {
+                Avoid[key] = new KeyValuePair<string, double>(target.strID, StarSystem.fEpoch);
+                Plugin.Log.LogInfo("Duties: " + co.strName + " " + cat + " (" + name + " at " + target.strName + ") failed: " + why + "; another one may be tried");
+                return;
+            }
+            Back b;
+            if (!Backs.TryGetValue(key, out b)) Backs[key] = b = new Back();
+            b.Strikes++;
+            double minutes = b.Strikes <= 1 ? 10.0 : b.Strikes == 2 ? 30.0 : 60.0;
+            b.Set = StarSystem.fEpoch; b.Until = b.Set + minutes * 60.0; b.Why = why; b.Shape = Shape(co);
+            Avoid.Remove(key);
+            Plugin.Log.LogInfo("Duties: " + co.strName + " " + cat + " (" + name + ") failed: " + why + "; no " + cat + " offered for " + minutes.ToString("0") + " game minutes");
+        }
+
+        /// <summary>This mod itself stops something it handed out (work, a burn, an emergency, a change you asked for). Logged.</summary>
+        internal static void EndedByMod(CondOwner co, string reason)
+        {
+            Hand h;
+            if (co == null || !Handed.TryGetValue(co, out h) || h == null) return;
+            h.Ours = true;
+            string key = co.strID + "|" + reason;
+            double at;
+            if (Said.TryGetValue(key, out at) && StarSystem.fEpoch - at < 600.0 && StarSystem.fEpoch >= at) return;
+            if (Said.Count > 300) Said.Clear();
+            Said[key] = StarSystem.fEpoch;
+            Plugin.Log.LogInfo("Duties: " + co.strName + " stops " + h.Cat + " (" + h.Name + ") after " + (StarSystem.fEpoch - h.At).ToString("0") + " s: " + reason);
+        }
+
+        /// <summary>The game said why (one of its "Deny" replies): kept for the log, and to judge whose fault it was.</summary>
+        internal static void Refused(CondOwner co, Interaction ia)
+        {
+            Hand h;
+            if (co == null || ia == null || ia.strName == null || !Handed.TryGetValue(co, out h)) return;
+            string n = ia.strName;
+            if (n.IndexOf("Deny", StringComparison.Ordinal) < 0 && n.IndexOf("Fail", StringComparison.Ordinal) < 0) return;
+            h.Why = (ia.strTitle ?? n) + " (" + n + ")";
+            h.Object = n.IndexOf("InUse", StringComparison.Ordinal) >= 0 || n.IndexOf("Damaged", StringComparison.Ordinal) >= 0
+                || n.IndexOf("Power", StringComparison.Ordinal) >= 0 || n.IndexOf("Broken", StringComparison.Ordinal) >= 0;
+        }
+
+        internal static void Noted(CondOwner co, string why)
+        {
+            Hand h;
+            if (co != null && Handed.TryGetValue(co, out h) && h.Why == null) h.Why = why;
+        }
+
+        /// <summary>Every second: has what we handed out ended, and did it run its course?</summary>
+        private static void Track()
+        {
+            double now = StarSystem.fEpoch;
+            foreach (string key in new List<string>(Backs.Keys))
+            {
+                CondOwner who;
+                int bar = key.IndexOf('|');
+                if (bar > 0 && DataHandler.mapCOs != null && DataHandler.mapCOs.TryGetValue(key.Substring(0, bar), out who) && who != null
+                    && (who.HasCond("Sleeping") || who.HasCond("SleepingComfortable"))) Slept[who] = now;
+            }
+            foreach (CondOwner co in new List<CondOwner>(Handed.Keys))
+            {
+                Hand h = Handed[co];
+                if (co == null || co.bDestroyed || h == null) { Handed.Remove(co); continue; }
+                if (co.HasCond("Sleeping") || co.HasCond("SleepingComfortable")) Slept[co] = now;
+                bool still = false;
+                if (co.aQueue != null) foreach (Interaction q in co.aQueue) if (q != null && Category(q.strName) == h.Cat) { still = true; break; }
+                if (still) { h.Missing = -1f; continue; }
+                if (h.Missing < 0f) { h.Missing = Time.unscaledTime; continue; }
+                if (Time.unscaledTime - h.Missing < 2f) continue;      // a moment between one stage and the next
+                Handed.Remove(co);
+                double ran = now - h.At;
+                if (h.Ours || ran < 0.0) continue;
+                string key = co.strID + "|" + h.Cat;
+                if (ran >= QuickEnd) { Backs.Remove(key); Avoid.Remove(key); continue; }      // ran its course: a success
+                bool far = h.Target != null && h.Target.tf != null && co.tf != null && Vector2.Distance(co.tf.position, h.Target.tf.position) > 3f && h.Why == null;
+                string why = h.Why ?? (far ? "never got there" : "ended after " + ran.ToString("0") + " s, the game gave no reason");
+                Fail(co, h.Cat, h.Name, why, h.Object || far, h.Target);
+            }
         }
 
         private static bool ownTime, queued;
@@ -400,7 +567,10 @@ namespace AbleSpacer
         internal static bool WorkWaiting(CondOwner co)
         {
             WorkManager work = CrewSim.objInstance != null ? CrewSim.objInstance.workManager : null;
-            return work != null && (work.HasPendingWorkClaim(co) || work.HasPotentialWork(co));
+            if (work == null) return false;
+            if (work.HasPendingWorkClaim(co)) return true;
+            // Work in their duties that they could actually get to: not on a wreck that is not docked, not outside under thrust.
+            return work.HasPotentialWork(co) && Outfits.ReachableWork(co);
         }
 
         /// <summary>Doing, or about to do, one of the duties this mod hands out.</summary>
@@ -458,6 +628,7 @@ namespace AbleSpacer
                 if (now - Given[co] < 3f) continue;
                 Given[co] = now;
                 if (co.HasCond("IsAIManual") || !WorkWaiting(co)) continue;
+                EndedByMod(co, "real work they can reach is waiting");
                 foreach (Interaction q in co.aQueue) if (q != null) q.bCancel = true;
                 if (HandleCancels != null) HandleCancels.Invoke(co, null);
                 Given.Remove(co);
@@ -3157,6 +3328,39 @@ namespace AbleSpacer
         /// the ship under thrust, nothing outside the hull or on another ship counts: nobody goes outside under
         /// a burn. Jobs in an airless room aboard still count.
         /// </summary>
+        /// <summary>
+        /// Some job in the list they could get to now: aboard the ship they are on or one docked to it, and, under
+        /// thrust, not outside the hull or on another ship. Jobs on a wreck that is not docked do not count.
+        /// </summary>
+        internal static bool ReachableWork(CondOwner co)
+        {
+            CrewSim sim = CrewSim.objInstance;
+            if (sim == null || sim.workManager == null || co == null || co.ship == null) return false;
+            List<Task2> tasks = sim.workManager.GetAllTasks();
+            if (tasks == null) return false;
+            bool thrust = Burns.UnderThrust(co.ship);
+            foreach (Task2 task in tasks)
+            {
+                if (task == null) continue;
+                if (task.aOwnerIDs != null && task.aOwnerIDs.Length > 0 && Array.IndexOf(task.aOwnerIDs, co.strID) < 0) continue;
+                Interaction ia = task.GetIA();
+                CondOwner target = ia != null ? ia.objThem : null;
+                if (target == null || target.tf == null || target.ship == null) return true;      // nothing to judge by: count it
+                Ship there = target.ship;
+                bool reach = there == co.ship;
+                if (!reach) { try { reach = co.ship.IsDockedWith(there); } catch (Exception) { reach = false; } }
+                if (!reach) continue;
+                if (thrust)
+                {
+                    if (there != co.ship) continue;
+                    Room room = there.GetRoomAtWorldCoords1(target.tf.position, true);
+                    if (room == null || room.Void) continue;
+                }
+                return true;
+            }
+            return false;
+        }
+
         private static bool SuitWork(CondOwner co, out string where)
         {
             where = null;
@@ -3550,6 +3754,7 @@ namespace AbleSpacer
             if (ia == null) return;
             if ((preempt || free) && co.aQueue != null && co.aQueue.Count > 0)
             {
+                Duties.EndedByMod(co, order != null ? "your order to change" : fetch ? "sent for an EVA suit for outside work" : alarm ? "an emergency: changing" : prompt ? "a change of dress you asked for on the sheet" : "a change of dress while wandering");
                 // Your order comes before whatever they were in the middle of: that is dropped, and picked up again after.
                 foreach (Interaction q in co.aQueue) if (q != null) q.bCancel = true;
                 if (Duties.HandleCancels != null) Duties.HandleCancels.Invoke(co, null);
@@ -4361,6 +4566,21 @@ namespace AbleSpacer
         }
     }
 
+    /// <summary>The game's own refusals ("Wants Meaning", in use, and so on) of something this mod handed out: noted for the log and the back-off.</summary>
+    [HarmonyPatch(typeof(CondOwner), "QueueInteraction", new[] { typeof(CondOwner), typeof(Interaction), typeof(bool), typeof(bool) })]
+    internal static class DutyRefused
+    {
+        private static void Postfix(CondOwner __instance, Interaction objInteraction)
+        {
+            try
+            {
+                if (__instance == null || objInteraction == null || !Plugin.Enabled.Value) return;
+                Duties.Refused(__instance, objInteraction);
+            }
+            catch (Exception e) { Plugin.Once("Noting a refusal failed", e); }
+        }
+    }
+
     /// <summary>
     /// The game's workout repeats until the person is too tired or hot to continue, so one session ran to
     /// exhaustion. When the day's exercise is done, or their body has had enough, the next repeat is swapped
@@ -4382,6 +4602,7 @@ namespace AbleSpacer
                 string kind = n.IndexOf("Treadmill", StringComparison.Ordinal) >= 0 ? "Treadmill" : "StrengthTrainer";
                 if (Exercised.Allowed(__instance) && Reserves.CanExercise(__instance)
                     && (Exercised.Needed(__instance, true) || Exercised.Training(__instance, kind))) return;
+                Duties.Noted(__instance, !Exercised.Allowed(__instance) ? "the day's exercise is done" : !Reserves.CanExercise(__instance) ? "too worn out to go on" : "no wasting left and not training on " + kind);
                 Interaction done = DataHandler.GetInteraction("ASExerciseDone" + kind, null, false);
                 if (done == null) return;
                 done.objUs = __instance;
@@ -5399,6 +5620,7 @@ namespace AbleSpacer
             }
             if (co.aQueue != null && co.aQueue.Count > 0)
             {
+                Duties.EndedByMod(co, "burn alarm: sent to a " + kind);
                 foreach (Interaction q in co.aQueue) if (q != null) q.bCancel = true;
                 if (Duties.HandleCancels != null) Duties.HandleCancels.Invoke(co, null);
             }
