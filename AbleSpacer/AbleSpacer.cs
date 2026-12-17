@@ -28,7 +28,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.11.8";
+        public const string Version = "0.11.9";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, UniformSheet, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
@@ -1350,6 +1350,24 @@ namespace AbleSpacer
                 if (!GrammarUtils.inflectedStrings.ContainsKey(text)) Prepare.Invoke(null, new[] { owner, text });
             }
             catch (Exception e) { Plugin.Once("Preparing a log line failed", e); }
+        }
+    }
+
+    /// <summary>
+    /// The claim gate: a job in airless space is not offered to anyone the mod manages who is not in an EVA suit
+    /// or is backed off from such work. Their job waiting sends them to change instead (Outfits.Decide).
+    /// </summary>
+    [HarmonyPatch(typeof(WorkManager), "PrepareTaskCandidate")]
+    internal static class SuitWorkGate
+    {
+        private static bool Prefix(CondOwner co, Task2 task, ref Ostranauts.WorkManager.Models.TaskCandidate __result)
+        {
+            try
+            {
+                if (Outfits.RefuseClaim(co, task)) { __result = null; return false; }
+            }
+            catch (Exception e) { Plugin.Once("Checking a job for an EVA suit failed", e); }
+            return true;
         }
     }
 
@@ -4280,12 +4298,33 @@ namespace AbleSpacer
             }
             if (purpose == "emergency") { Why(co, "stays unsealed in the emergency for now: " + no); return; }
             string what = going != null ? " (" + going + (job != null ? "; job: " + job : tiles >= 0 ? "; " + tiles + " tiles in airless air" : "") + ")" : null;
+            Interaction cur = co.GetInteractionCurrent();
+            bool yours = cur != null && cur.bManual;
+            // Work mode: a job in airless space is done in an EVA suit. Not in one: they turn round to change (the
+            // job waiting sends them, and the claim gate keeps them off it meanwhile), or, with no EVA suit free,
+            // are backed off from such work. In one that fails its own check and nothing aboard fixes it: backed off.
+            if (purpose == "long" && job != null && !yours && Plugin.OutfitsOn.Value)
+            {
+                string backed;
+                if (!k.Eva)
+                {
+                    if (EvaBackedOff(co, out backed)) Why(co, "leaves the job: " + backed, what);
+                    else if (FindSuit(co, "IsEVASuit") == null) BackOffEva(co, "suit", "no EVA suit free for them aboard (work in airless space is done in one)");
+                    else Why(co, "turns round to change into an EVA suit first: work in airless space is done in one", what);
+                    StopWalk(co, "work in airless space: EVA suit first");
+                    next = 0f;      // the change is looked at within the second
+                    return;
+                }
+                if (FetchBottle(co, k, true, "kit check before going: " + no, Plugin.SuitGoOutMinutes.Value)) return;
+                BackOffEva(co, "kit", "the EVA suit's kit check failed and nothing aboard fixes it: " + no);
+                StopWalk(co, "kit check failed");
+                return;
+            }
             // A short trip in a pressure suit with a spent bottle that would not come out: a bottle that will do the
             // trip replaces it (the spent one is left at the locker). Work: one with GoOutMinutes for this suit.
             double need = purpose == "short" ? ShortTripMinutes : Plugin.SuitGoOutMinutes.Value;
             if (FetchBottle(co, k, true, "kit check before going: " + no, need)) return;
-            Interaction now = co.GetInteractionCurrent();
-            if (now != null && now.bManual)
+            if (yours)
             {
                 if (HelmetUp(co)) { Sealed[co] = StarSystem.fEpoch; Why(co, "puts the helmet on for your order although the kit check failed: " + no, what); }
                 return;
@@ -4460,6 +4499,7 @@ namespace AbleSpacer
                 Why(co, "could not fit the O2 bottle into " + k.Suit.strName);
                 return false;
             }
+            ClearEva(co, "kit", "an O2 bottle was swapped into the suit");
             if (old != null)
             {
                 CondOwner rest = box != null && box.objContainer != null ? box.objContainer.AddCO(old) : old;
@@ -4553,36 +4593,239 @@ namespace AbleSpacer
             return false;
         }
 
+        /// <summary>
+        /// Work in airless space waiting for this person: a job they have claimed, or one on the list they could
+        /// claim (allowed to them, in a duty their roster has on), at something needing a suit (see SuitNeeded),
+        /// aboard the ship they are on or one docked to it. An unclaimed job counts only while nobody else aboard
+        /// with that duty is already in an EVA suit or changing into one: one person goes into work mode for a
+        /// trickle of jobs, not the whole crew. Nothing while they are backed off from work in airless space.
+        /// Worked out once a frame per person.
+        /// </summary>
         private static bool SuitWork(CondOwner co, out string where)
         {
             where = null;
+            if (co == null || co.ship == null) return false;
+            KeyValuePair<int, string> memo;
+            int frame = Time.frameCount;
+            if (SuitWorkMemo.TryGetValue(co, out memo) && memo.Key == frame) { where = memo.Value == "" ? null : memo.Value; return memo.Value != null; }
+            bool yes = SuitWorkNow(co, out where);
+            if (SuitWorkMemo.Count > 200) SuitWorkMemo.Clear();
+            SuitWorkMemo[co] = new KeyValuePair<int, string>(frame, yes ? (where ?? "") : null);
+            if (yes) EvaWorked[co] = StarSystem.fEpoch;
+            return yes;
+        }
+
+        private static readonly Dictionary<CondOwner, KeyValuePair<int, string>> SuitWorkMemo = new Dictionary<CondOwner, KeyValuePair<int, string>>();
+        private static readonly Dictionary<CondOwner, double> EvaWorked = new Dictionary<CondOwner, double>();     // suit work last seen waiting for them
+
+        private static bool SuitWorkNow(CondOwner co, out string where)
+        {
+            where = null;
+            string backed;
+            if (EvaBackedOff(co, out backed)) return false;
             CrewSim sim = CrewSim.objInstance;
             if (sim == null || sim.workManager == null || co.ship == null) return false;
             List<Task2> tasks = sim.workManager.GetAllTasks();
             if (tasks == null) return false;
             bool thrust = Burns.UnderThrust(co.ship);
-            CondOwner player = CrewSim.coPlayer;
+            bool manual = co.HasCond("IsAIManual");
+            JsonCompanyRules jr = null;
+            try { if (co.Company != null && co.Company.mapRoster != null) co.Company.mapRoster.TryGetValue(co.strID, out jr); } catch (Exception) { jr = null; }
+            Dictionary<string, bool> taken = null;      // per duty: someone else aboard already in work mode for it
             foreach (Task2 task in tasks)
             {
                 if (task == null) continue;
-                if (task.aOwnerIDs != null && task.aOwnerIDs.Length > 0 && Array.IndexOf(task.aOwnerIDs, co.strID) < 0) continue;
+                Task2.Allowed own = task.GetOwnership(co.strID);
+                if (own == Task2.Allowed.Forbidden) continue;
                 Interaction ia = task.GetIA();
-                CondOwner target = ia != null ? ia.objThem : null;
-                if (target == null || target.tf == null || target.ship == null) continue;
-                Ship there = target.ship;
-                bool reach = there == co.ship;
-                if (!reach) { try { reach = co.ship.IsDockedWith(there); } catch (Exception) { reach = false; } }
-                if (!reach) continue;                                    // not docked: out of reach for now
-                // Aboard a ship that is not ours (the wreck alongside), it is suit work whatever its air reads.
-                bool ours = there == co.ship || co.OwnsShip(there.strRegID) || (player != null && player.OwnsShip(there.strRegID));
-                Room room = RoomOf(target);
-                if (thrust && (!ours || room == null || room.Void)) continue;   // outside, or on another ship, under thrust
-                if (!ours) { where = there.strRegID; return true; }
-                // No room found for it at all: outside the hull, so suit work, as before.
-                string bad;
-                if (room == null || !AirFit(room, out bad)) { where = "an airless room aboard (" + target.strName + ")"; return true; }
+                CondOwner target;
+                if (ia != null)
+                {
+                    if (ia.objUs != null && ia.objUs != co) continue;           // someone else's job
+                    target = ia.objThem;
+                }
+                else
+                {
+                    // Not claimed yet (the game drops a job's action until someone claims it): judged by its target.
+                    if (manual && own != Task2.Allowed.Owned) continue;
+                    if (!DutyOn(jr, task.strDuty)) continue;
+                    if (taken == null) taken = new Dictionary<string, bool>();
+                    bool other;
+                    string duty = task.strDuty ?? "";
+                    if (!taken.TryGetValue(duty, out other)) taken[duty] = other = OtherInWorkMode(co, jr == null ? null : task.strDuty);
+                    if (other) continue;
+                    target = null;
+                    if (task.strTargetCOID != null && DataHandler.mapCOs != null) DataHandler.mapCOs.TryGetValue(task.strTargetCOID, out target);
+                }
+                if (SuitNeeded(co, target, thrust, out where)) return true;
             }
+            where = null;
             return false;
+        }
+
+        /// <summary>
+        /// Work at this target needs a suit: aboard the ship they are on or one docked to it, and on a ship that
+        /// is not yours (the wreck alongside, whatever its air reads), outside the hull (no room found), or in an
+        /// airless room aboard. With thrust true, nothing outside the hull or on another ship counts.
+        /// </summary>
+        private static bool SuitNeeded(CondOwner co, CondOwner target, bool thrust, out string where)
+        {
+            where = null;
+            if (target == null || target.tf == null || target.ship == null || co.ship == null) return false;
+            CondOwner player = CrewSim.coPlayer;
+            Ship there = target.ship;
+            bool reach = there == co.ship;
+            if (!reach) { try { reach = co.ship.IsDockedWith(there); } catch (Exception) { reach = false; } }
+            if (!reach) return false;                                    // not docked: out of reach for now
+            bool ours = there == co.ship || co.OwnsShip(there.strRegID) || (player != null && player.OwnsShip(there.strRegID));
+            Room room = RoomOf(target);
+            if (thrust && (!ours || room == null || room.Void)) return false;   // outside, or on another ship, under thrust
+            if (!ours) { where = there.strRegID; return true; }
+            string bad;
+            if (room == null || !AirFit(room, out bad)) { where = "an airless room aboard (" + target.strName + ")"; return true; }
+            return false;
+        }
+
+        /// <summary>The duty is one their roster has on (any priority the game works to); true if it cannot be read.</summary>
+        private static bool DutyOn(JsonCompanyRules jr, string duty)
+        {
+            if (jr == null || jr.aDutyLvls == null || duty == null) return true;
+            int i = Array.IndexOf(JsonCompanyRules.aDutiesNew, duty);
+            if (i < 0 || i >= jr.aDutyLvls.Length) return true;
+            return jr.aDutyLvls[i] >= JsonCompanyRules.nPriorityMin && jr.aDutyLvls[i] <= JsonCompanyRules.nPriorityMax;
+        }
+
+        /// <summary>Someone else aboard on auto-task, with that duty on, is in an EVA suit or on their way to change into one.</summary>
+        private static bool OtherInWorkMode(CondOwner co, string duty)
+        {
+            try
+            {
+                foreach (CondOwner o in co.ship.GetPeople(false))
+                {
+                    if (o == null || o == co || !o.bAlive || o.HasCond("IsAIManual") || o.Company == null || o.Company != co.Company) continue;
+                    string pend;
+                    bool eva = WornSuitMode(o) == "EVA" || (Pending.TryGetValue(o, out pend) && pend == "EVA");
+                    if (!eva) continue;
+                    string backed;
+                    if (EvaBackedOff(o, out backed)) continue;
+                    if (duty != null)
+                    {
+                        JsonCompanyRules jr = null;
+                        if (o.Company.mapRoster != null) o.Company.mapRoster.TryGetValue(o.strID, out jr);
+                        if (!DutyOn(jr, duty)) continue;
+                    }
+                    return true;
+                }
+            }
+            catch (Exception) { }
+            return false;
+        }
+
+        // ---- work mode: work in airless space is done in an EVA suit ----
+        //
+        // Nobody the mod manages claims a job in airless space unless they are in an EVA suit (the claim gate on the
+        // game's job search, below); the job waiting sends them to change instead (Decide). If the change cannot be
+        // made, they are backed off from such work, per reason: 10 game minutes, then 30, then an hour while it keeps
+        // failing; cleared when the reason goes (an EVA suit free again, the EVA suit's kit check passing after a
+        // bottle or battery swap), when the uniform sheet is changed for them, or by loading a game.
+        private class EvaBack { public double Until; public int Level; public string Reason; }
+        private static readonly Dictionary<CondOwner, Dictionary<string, EvaBack>> EvaBacks = new Dictionary<CondOwner, Dictionary<string, EvaBack>>();
+        private static readonly double[] EvaBackSteps = { 600.0, 1800.0, 3600.0 };
+        private static readonly Dictionary<CondOwner, double> GateSaid = new Dictionary<CondOwner, double>();
+
+        /// <summary>Backed off from work in airless space now, and why.</summary>
+        internal static bool EvaBackedOff(CondOwner co, out string why)
+        {
+            why = null;
+            Dictionary<string, EvaBack> mine;
+            if (co == null || !EvaBacks.TryGetValue(co, out mine)) return false;
+            double now = StarSystem.fEpoch;
+            foreach (EvaBack b in mine.Values)
+                if (b != null && now < b.Until && now >= b.Until - EvaBackSteps[EvaBackSteps.Length - 1] - 1.0)
+                { why = b.Reason + " (backed off for " + Min((b.Until - now) / 60.0) + " more)"; return true; }
+            return false;
+        }
+
+        /// <summary>Back them off from work in airless space for this reason: longer each time it fails again. One log line per back-off.</summary>
+        private static void BackOffEva(CondOwner co, string kind, string reason)
+        {
+            if (co == null) return;
+            double now = StarSystem.fEpoch;
+            Dictionary<string, EvaBack> mine;
+            if (!EvaBacks.TryGetValue(co, out mine)) EvaBacks[co] = mine = new Dictionary<string, EvaBack>();
+            EvaBack b;
+            if (mine.TryGetValue(kind, out b) && b != null && now < b.Until && now >= b.Until - EvaBackSteps[EvaBackSteps.Length - 1] - 1.0) return;   // already backed off
+            int level = b != null && now >= b.Until && now - b.Until < 7200.0 ? Math.Min(b.Level + 1, EvaBackSteps.Length - 1) : 0;
+            mine[kind] = new EvaBack { Until = now + EvaBackSteps[level], Level = level, Reason = reason };
+            SuitWorkMemo.Remove(co);
+            Plugin.Log.LogInfo("Outfits: " + co.strName + " leaves work in airless space for " + (EvaBackSteps[level] / 60.0).ToString("0") + " game minutes: " + reason);
+        }
+
+        /// <summary>The back-off is over: for one reason, or all (kind null).</summary>
+        private static void ClearEva(CondOwner co, string kind, string why)
+        {
+            Dictionary<string, EvaBack> mine;
+            if (co == null || !EvaBacks.TryGetValue(co, out mine)) return;
+            double now = StarSystem.fEpoch;
+            foreach (string k in new List<string>(mine.Keys))
+            {
+                if (kind != null && k != kind) continue;
+                EvaBack b = mine[k];
+                if (b != null && now < b.Until) Plugin.Log.LogInfo("Outfits: " + co.strName + " may take work in airless space again: " + why + " (was: " + b.Reason + ")");
+                mine.Remove(k);
+            }
+            if (mine.Count == 0) EvaBacks.Remove(co);
+            SuitWorkMemo.Remove(co);
+        }
+
+        /// <summary>Each sweep: a back-off whose reason has gone is cleared.</summary>
+        private static void EvaClearCheck(CondOwner co)
+        {
+            Dictionary<string, EvaBack> mine;
+            if (!EvaBacks.TryGetValue(co, out mine)) return;
+            double now = StarSystem.fEpoch;
+            EvaBack b;
+            if (mine.TryGetValue("suit", out b) && b != null && now < b.Until && (WornSuitMode(co) == "EVA" || FindSuit(co, "IsEVASuit") != null))
+                ClearEva(co, "suit", "an EVA suit is free for them");
+            if (mine.TryGetValue("kit", out b) && b != null && now < b.Until)
+            {
+                SuitKit k = SuitCheck(co);
+                string no;
+                if (k.Suit != null && k.Eva && MaySeal(co, k, "long", -1, now, out no)) ClearEva(co, "kit", "the EVA suit's kit check passes now (" + BottleText(k) + ")");
+            }
+            // Long expired: the next failure starts again at ten minutes.
+            if (EvaBacks.TryGetValue(co, out mine))
+            {
+                foreach (string k in new List<string>(mine.Keys)) if (mine[k] == null || now - mine[k].Until > 7200.0) mine.Remove(k);
+                if (mine.Count == 0) EvaBacks.Remove(co);
+            }
+        }
+
+        /// <summary>
+        /// The claim gate: the game's job search offers this person a job. Refused if the work is in airless space
+        /// (see SuitNeeded) and they are backed off from such work or not in an EVA suit. Not for anyone on
+        /// auto-task off, nor for jobs you ordered, nor with suit safety or outfits off.
+        /// </summary>
+        internal static bool RefuseClaim(CondOwner co, Task2 task)
+        {
+            if (!Made || !Plugin.Enabled.Value || !Plugin.OutfitsOn.Value || !Plugin.SuitSafety.Value || co == null || task == null || co.ship == null) return false;
+            if (co.HasCond("IsAIManual") || task.bManual || LongRest.Active()) return false;
+            Interaction ia = task.GetIA();
+            CondOwner target = ia != null ? ia.objThem : null;
+            if (target == null && task.strTargetCOID != null && DataHandler.mapCOs != null) DataHandler.mapCOs.TryGetValue(task.strTargetCOID, out target);
+            string where;
+            if (!SuitNeeded(co, target, false, out where)) return false;
+            string why;
+            bool backed = EvaBackedOff(co, out why);
+            if (!backed && WornSuitMode(co) == "EVA") return false;
+            double now = StarSystem.fEpoch, said;
+            if (!GateSaid.TryGetValue(co, out said) || now - said > 600.0 || now < said)
+            {
+                GateSaid[co] = now;
+                Plugin.Log.LogInfo("Outfits: " + co.strName + " does not take the job " + (task.strName ?? task.strInteraction) + " on " + where + ": "
+                    + (backed ? why : "work in airless space is done in an EVA suit" + (FindSuit(co, "IsEVASuit") != null ? "; changing into one first" : "")));
+            }
+            return true;
         }
 
         /// <summary>Lockers and bins aboard that this person may use, nearest first; their own before common ones.</summary>
@@ -4715,6 +4958,8 @@ namespace AbleSpacer
                             if (Uniform.Get(co, sit) != Uniform.Auto) { Why(co, "has auto-task off, so the uniform sheet is not applied to them"); break; }
                         continue;
                     }
+                    try { EvaClearCheck(co); }
+                    catch (Exception e) { Plugin.Once("Clearing a back-off from outside work failed", e); }
                     try { Decide(co); }
                     catch (Exception e) { Plugin.Once("Deciding an outfit failed", e); }
                 }
@@ -4745,6 +4990,8 @@ namespace AbleSpacer
         internal static void SheetChanged(CondOwner co)
         {
             if (co == null || !Made) return;
+            ClearEva(co, null, "the uniform sheet was changed");
+            EvaWorked.Remove(co);
             Held.Remove(co);
             Tried.Remove(co);
             Settled.Remove(co);
@@ -4857,6 +5104,13 @@ namespace AbleSpacer
             int evaChoice = Uniform.Get(co, "EvaWork");
             // Only when outside work is the situation in force: not in an emergency, not under a burn.
             bool fetch = waiting && Uniform.Situation(co, duty, waiting) == "EvaWork" && !Burns.Dressing(co.ship) && NeedsEva(co) && (evaChoice == Uniform.Auto || evaChoice == Uniform.Eva);
+            // Work mode: outside work waiting and not in an EVA suit, with none free for them: backed off from that
+            // work (the claim gate keeps them off it) rather than sent to a lock they would be turned back from.
+            if (waiting && !fetch && Plugin.SuitSafety.Value && WornSuitMode(co) != "EVA" && Uniform.Situation(co, duty, waiting) == "EvaWork" && !Burns.Dressing(co.ship) && FindSuit(co, "IsEVASuit") == null)
+            {
+                BackOffEva(co, "suit", "no EVA suit free for them aboard (work in airless space is done in one)");
+                return;
+            }
             bool urgent = order != null || fetch;
             bool ours = lockers.Count > 0 || waiting;
             if (ours) { if (co.GetCondAmount("IsSeekUnwearCooldown") <= 0.0) co.SetCondAmount("IsSeekUnwearCooldown", 1.0); }
@@ -4905,6 +5159,11 @@ namespace AbleSpacer
             }
             bool alarm = Uniform.Emergency(co.ship);
             string mode = order ?? sheetMode;
+            // Back from work in airless space: the EVA suit stays on ten minutes after the last of it was waiting,
+            // so a trickle of jobs does not have them change in and out.
+            double worked;
+            if (order == null && !alarm && mode != "EVA" && WornSuitMode(co) == "EVA" && EvaWorked.TryGetValue(co, out worked) && StarSystem.fEpoch >= worked && StarSystem.fEpoch - worked < 600.0)
+            { cannot("work in airless space was waiting less than ten minutes ago: stays in the EVA suit", null); return; }
             // Called out by the watch: helmets go on over whatever suit is worn, and stay on.
             // (With suit safety on, the helmet is left to Helmets(), which checks the suit's air first.)
             if (alarm && order == null && SuitOn(co) != null && !HelmetOn(co) && !Plugin.SuitSafety.Value) HelmetUp(co);
@@ -4941,6 +5200,7 @@ namespace AbleSpacer
             if (TriedHold(co))
             {
                 if (order != null) { Ordered.Remove(co); co.LogMessage(co.strNameFriendly + " cannot finish changing: nowhere to put something, or nothing to put on.", "Badish", co.strID, null); }
+                else if (fetch) BackOffEva(co, "change", "a visit to a locker for the EVA suit achieved nothing (no room to stow what comes off, or the suit or helmet would not go on)");
                 else cannot("a locker visit a few minutes ago achieved nothing; tries again ten minutes after it", null);
                 return;
             }
@@ -4960,6 +5220,7 @@ namespace AbleSpacer
             if (at == null)
             {
                 // Nothing left that needs a locker.
+                if (fetch && WornSuitMode(co) != "EVA") { BackOffEva(co, "change", "no way to get into an EVA suit at a locker they may use" + (kit.Notes.Count > 0 ? " (" + kit.Notes[0] + ")" : "")); return; }
                 if (alarm && SuitOn(co) != null && !HelmetOn(co) && !Plugin.SuitSafety.Value) HelmetUp(co);   // with suit safety on, Helmets() seals after its checks
                 if (order != null) { Ordered.Remove(co); Held[co] = new KeyValuePair<string, bool>(order, duty); }
                 Prompt.Remove(co);
@@ -5879,7 +6140,16 @@ namespace AbleSpacer
         {
             if (co == null || !Plugin.UniformSheet.Value) return Auto;
             int k = (int)Math.Round(co.GetCondAmount(Cond(situation)));
-            return k < 0 || k >= Labels.Length ? Auto : k;
+            if (k < 0 || k >= Labels.Length) return Auto;
+            // Work in airless space is only done in an EVA suit: EVA WORK offers AUTO and EVA, and anything else
+            // kept from an earlier version is read as AUTO and rewritten.
+            if (situation == "EvaWork" && k != Auto && k != Eva)
+            {
+                co.ZeroCondAmount(Cond(situation));
+                Plugin.Log.LogInfo("Uniform: " + co.strName + " eva work was " + Labels[k] + " on the sheet: now AUTO (outside work is always done in an EVA suit)");
+                return Auto;
+            }
+            return k;
         }
 
         internal static void Set(CondOwner co, string situation, int kind)
@@ -6077,6 +6347,7 @@ namespace AbleSpacer
             int n = Uniform.Labels.Length;
             int step = e != null && e.button == UnityEngine.EventSystems.PointerEventData.InputButton.Right ? n - 1 : 1;
             int to = (Uniform.Get(Who, Situation) + step) % n;
+            if (Situation == "EvaWork") to = Uniform.Get(Who, Situation) == Uniform.Auto ? Uniform.Eva : Uniform.Auto;   // outside work: always an EVA suit
             Uniform.Set(Who, Situation, to);
             Show();
             try
