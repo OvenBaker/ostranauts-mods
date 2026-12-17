@@ -2,9 +2,20 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
-## 0.10.10
+## 0.10.11
 
 Test build. Not released.
+
+- **Helmets come off again in good air.** A helmet that went on for an airless room or for outside work now comes off, onto the suit's clip (or into a pocket or bag if the clip is full), as soon as its wearer is back in breathable air and not walking out again, whoever put it on and whatever they are doing; no walk to a locker. Before, it only came off when they were idle and not dressed for EVA work, and the mod also stopped the game's own habit of taking it off, so anyone in an EVA suit with salvage waiting kept it on all shift, breathing from the suit's bottle.
+- **And on before airless space.** Someone in a suit with the helmet on its clip puts it on when they are in air not fit to breathe, or walking to somewhere without air, off the ship, or through an airless room on the way (a pumped-down vestibule).
+- A short hold after coming in from airless space stops a helmet coming off and going straight back on when crossing one pressurised room between two airless ones. Setting: Outfits, HelmetHoldMinutes (default 1 game minute).
+- "Breathable" is the game's own: at least 50 kPa in the room they are standing in (gasping starts at 16), oxygen at the game's "Norm O2" level of 20 kPa, CO2 and smoke below its "unsafe" levels, and not open to space. A change of dress also now needs oxygen above the 17 kPa the game's own survival check counts as air.
+- **Nobody changes in an airless room.** A locker or rack in a room without air (a suit rack in a pumped-down airlock) is not used to change at or to stow anything in until it has air again; they stay as they are, and the log says why.
+- **Outside work has to be within reach.** Jobs on a wreck count as suit work only while it is docked to the ship they are on, and under thrust nothing outside the hull or on another ship counts. Before, any salvage job anywhere kept crew in EVA dress, and could send them for EVA suits under a burn.
+- **No suit swaps under a burn.** While BURN is in force (thrust of 1 g or more, or the dressing lead before a planned burn), only the BURN cell puts someone into a different suit or takes one off. On AUTO, and in an emergency, anyone already suited keeps that suit (in an emergency the helmet goes up), and nobody is dressed for outside work. Before, a pressure suit could be swapped for an EVA suit in the middle of a burn.
+- **Pumping a room down is not "losing air".** The watch now counts air pumped into the ship's tanks as kept, so pumping down an airlock or vestibule no longer raises an emergency (which also kept helmets on for 15 minutes). A room that simply stays in vacuum never did.
+- The log line for each change of dress now gives the situation, the sheet's cell or AUTO, the mode and the reason, such as "AUTO, outside work waiting on <ship>" or "under a burn: keeps the suit on". Helmets on and off are logged too, with the air seen, and why a helmet stays on.
+
 
 - **Burns on the skip window.** The fast-forward window has a BURN row under the crew, in the same six hour columns: the ship's peak acceleration in each hour of its plotted course, in g, and nothing while it coasts. An hour in which the drive starts, stops or changes by 1 g or more is picked out in red with the minute it happens, so you can see how far to skip and when to play a stretch by hand. Hours past the skip you have chosen are shown faded. With no course the row is empty. Display only: the skip itself is unchanged. Setting: Burn, ShowOnSkipWindow.
 

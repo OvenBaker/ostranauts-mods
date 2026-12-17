@@ -27,12 +27,12 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.10.10";
+        public const string Version = "0.10.11";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, UniformSheet, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
         internal static ConfigEntry<float> ShowerReserve;
-        internal static ConfigEntry<float> SlackChance, WatchHours, LeakRate, ExerciseHours, UpkeepRate, LabourHours, StudyHours;
+        internal static ConfigEntry<float> HelmetHoldMinutes, SlackChance, WatchHours, LeakRate, ExerciseHours, UpkeepRate, LabourHours, StudyHours;
         internal static ConfigEntry<int> RestBlock;
         internal static ConfigEntry<bool> GLoad, CaptainPaysMedical, InterruptsSkip, RestToilet, RestTiredness;
         internal static ConfigEntry<float> GLoadStrength, GLoadFood;
@@ -73,6 +73,8 @@ namespace AbleSpacer
             RestBlock = Config.Bind("LongRest", "BlockMinutes", 30, new ConfigDescription("Length of a block in the long-rest plan: 30 or 15 minutes.", new AcceptableValueList<int>(15, 30)));
             Player = Config.Bind("Duties", "Player", true, "Your own character picks up standing duties too while auto-task is on and they have had nothing to do for a couple of minutes, whatever the roster says. They never slack. In a long rest, a character with no work hours on the roster is planned as working eight hours a day.");
             OutfitsOn = Config.Bind("Outfits", "Enabled", true, "Lockers and clothing can be claimed, and crew change by what is ahead: pressure suit on duty, suit off when off duty, and no changing while suit work is waiting. Suits go back to the locker they came from. Replaces the stock habit of stripping the suit off the moment the air is good.");
+            HelmetHoldMinutes = Config.Bind("Outfits", "HelmetHoldMinutes", 1f, new ConfigDescription("Game minutes a helmet stays on after its wearer comes back into breathable air from an airless room or from outside, so someone crossing one pressurised room between two airless ones does not take it off and put it back on. After that it comes off in good air (unless they are walking out again, an emergency is on, or you ordered it on). Kept short: a helmet worn shut breathes from the suit's own small bottle.",
+                new AcceptableValueRange<float>(0f, 10f)));
             UniformSheet = Config.Bind("Outfits", "UniformSheet", true, "The PDA's duties screen has a uniform sheet under the duties grid: for each person, what they wear off duty, on duty, on watch, for work outside and in an emergency. AUTO leaves a situation to the outfit rules. Off: no sheet, and choices already made on it are ignored.");
             Shoes = Config.Bind("Outfits", "Shoes", true, "Shoes follow gravity: on and worn while the ship has weight underfoot (a surface station, or a long burn), off and stowed on the float. Never with a suit.");
             ExerciseAtGear = Config.Bind("Duties", "ExerciseAtMachine", true, "Anyone exercising walks to the machine first. The stock game lets a workout start from up to 2.5 tiles away, even through a wall.");
@@ -1120,10 +1122,11 @@ namespace AbleSpacer
     /// <summary>The watch's damage-control eye: fires and falling air.</summary>
     internal static class Watchkeeping
     {
-        private class Seen { public int Fires; public double Air, Epoch; }
+        private class Seen { public int Fires; public double Air, Stored, Epoch; }
         private static readonly Dictionary<Ship, float> Quiet = new Dictionary<Ship, float>();
         private static readonly Dictionary<Ship, Seen> Last = new Dictionary<Ship, Seen>();
-        private static CondTrigger fires;
+        private static CondTrigger fires, cans;
+        private static float nextLook;
 
         internal static CondOwner Watcher(Ship ship)
         {
@@ -1152,6 +1155,8 @@ namespace AbleSpacer
         internal static void Check()
         {
             if (!Plugin.Watch.Value) return;
+            if (Time.unscaledTime < nextLook) return;            // every three seconds: the air look walks the ship's tanks
+            nextLook = Time.unscaledTime + 3f;
             if (fires == null) fires = DataHandler.GetCondTrigger("TIsFireNotExtinguished");
             foreach (Ship ship in new List<Ship>(Duties.Watchers.Keys))
             {
@@ -1181,7 +1186,23 @@ namespace AbleSpacer
                     double n;
                     if (r.CO.GasContainer.mapGasMols1.TryGetValue("StatGasMolTotal", out n) && n > 0.0) air += n;
                 }
-            return new Seen { Fires = burning, Air = air, Epoch = epoch };
+            // And what is in the ship's tanks and canisters: air pumped out of a room into a tank (an airlock
+            // or a vestibule pumped down on purpose) has not been lost.
+            double stored = 0.0;
+            try
+            {
+                if (cans == null) cans = DataHandler.GetCondTrigger("TIsAirtightShipCan");
+                List<CondOwner> held = cans != null ? ship.GetCOs(cans, true, false, true) : null;
+                if (held != null)
+                    foreach (CondOwner c in held)
+                    {
+                        if (c == null || c.GasContainer == null || c.GasContainer.mapGasMols1 == null) continue;
+                        double n;
+                        if (c.GasContainer.mapGasMols1.TryGetValue("StatGasMolTotal", out n) && n > 0.0) stored += n;
+                    }
+            }
+            catch (Exception e) { Plugin.Once("Reading the ship's tanks for the watch failed", e); }
+            return new Seen { Fires = burning, Air = air, Stored = stored, Epoch = epoch };
         }
 
         /// <summary>What the watch would call out between two looks, or null.</summary>
@@ -1189,7 +1210,10 @@ namespace AbleSpacer
         {
             if (now.Fires > before.Fires) return "fire aboard";
             double minutes = (now.Epoch - before.Epoch) / 60.0;
-            if (before.Air > 1.0 && minutes > 0.0 && (before.Air - now.Air) / before.Air / minutes > Plugin.LeakRate.Value) return "we are losing air";
+            // Air gone from the rooms, less what went into the tanks. A room that stays in vacuum adds nothing
+            // either time, so a steady vacuum never calls anything out.
+            double lost = (before.Air - now.Air) - Math.Max(0.0, now.Stored - before.Stored);
+            if (before.Air > 1.0 && minutes > 0.0 && lost / before.Air / minutes > Plugin.LeakRate.Value) return "we are losing air";
             return null;
         }
 
@@ -2975,16 +2999,173 @@ namespace AbleSpacer
             if (room.CO == null) { why = "compartment has no air record"; return false; }
             double p = room.CO.GetCondAmount("StatGasPressure");
             if (p < 50.0) { why = "pressure " + p.ToString("0.0") + " kPa"; return false; }
+            // The stock survival check counts air with less than 17 kPa of oxygen as having none.
+            double o2 = room.CO.GetCondAmount("StatGasPpO2");
+            if (o2 < 17.0) { why = "oxygen " + o2.ToString("0.0") + " kPa"; return false; }
             return true;
+        }
+
+        // ---- helmets: on for airless space, off again in good air ----
+        private const double HelmetPressure = 50.0;   // kPa: the stock harm thresholds are 16 (gasping) and 3 (ebullism)
+        private const double HelmetO2 = 20.0;         // kPa: the stock "Norm O2" threshold, below which the helmet's own feed starts
+        private const double HelmetCO2 = 3.0;         // kPa: the stock "unsafe" CO2 level
+        private const double HelmetSmoke = 0.2;       // kPa: the stock "unsafe" smoke level
+        private static readonly Dictionary<CondOwner, double> Airless = new Dictionary<CondOwner, double>();   // last seen in air not fit to breathe
+
+        /// <summary>
+        /// The air of the room they are actually standing in is fit to breathe without a helmet, by the game's
+        /// own harm thresholds: total pressure well above where gasping starts, oxygen at the game's "Norm O2"
+        /// level, carbon dioxide and smoke below the game's "unsafe" levels, and the room not open to space.
+        /// </summary>
+        private static bool Breathes(CondOwner co, out string why, out double p, out double o2)
+        {
+            why = null; p = 0.0; o2 = 0.0;
+            Room room = co.currentRoom;
+            if (room == null && co.ship != null && co.tf != null) room = co.ship.GetRoomAtWorldCoords1(co.tf.position, true);
+            if (room == null) { why = "no compartment here (outside?)"; return false; }
+            if (room.Void) { why = "open to space"; return false; }
+            if (room.CO == null) { why = "compartment has no air record"; return false; }
+            p = room.CO.GetCondAmount("StatGasPressure");
+            o2 = room.CO.GetCondAmount("StatGasPpO2");
+            if (p < HelmetPressure) { why = "pressure " + p.ToString("0.0") + " kPa, under " + HelmetPressure.ToString("0") ; return false; }
+            if (o2 < HelmetO2) { why = "oxygen " + o2.ToString("0.0") + " kPa, under " + HelmetO2.ToString("0"); return false; }
+            double co2 = room.CO.GetCondAmount("StatGasPpCO2"), smoke = room.CO.GetCondAmount("StatGasPpSmoke");
+            if (co2 >= HelmetCO2) { why = "CO2 " + co2.ToString("0.00") + " kPa"; return false; }
+            if (smoke >= HelmetSmoke) { why = "smoke " + smoke.ToString("0.00") + " kPa"; return false; }
+            return true;
+        }
+
+        /// <summary>
+        /// Where they are walking right now, if a helmet is needed there: the thing their current action is
+        /// aimed at, or the end of the walk they are on, is on another ship, in a room not fit to breathe, or
+        /// in no room at all. Only what they are doing now counts, not jobs further down their list, and not
+        /// the mere existence of work on a wreck.
+        /// </summary>
+        private static string HeadingOut(CondOwner co)
+        {
+            Interaction now = co.GetInteractionCurrent();
+            if (now != null && now.strName != ChangeIa && Elsewhere(co, now.objThem)) return now.objThem.strName;
+            Pathfinder pf = co.Pathfinder;
+            Tile dest = pf != null ? pf.tilDest : null;
+            if (dest != null)
+            {
+                if (dest.coProps != null && Elsewhere(co, dest.coProps)) return dest.coProps.strName;
+                Room room = dest.room;
+                if (room == null && dest.tf != null && co.ship != null) room = co.ship.GetRoomAtWorldCoords1(dest.tf.position, true);
+                if (dest.tf != null && Vector2.Distance(dest.tf.position, co.tf.position) > 0.5f)
+                {
+                    if (room == null) return "a spot outside";
+                    if (AirlessRoom(room)) return "an airless compartment";
+                }
+                // The way there: a walk to good air that crosses an airless room (a pumped-down vestibule).
+                List<Tile> path = pf.currentPath;
+                if (path != null)
+                    for (int i = 0; i < path.Count && i < 80; i++)
+                    {
+                        Tile t = path[i];
+                        if (t == null) continue;
+                        if (t.room == null ? !t.bShipTile : AirlessRoom(t.room)) return "the way there, through an airless compartment";
+                    }
+            }
+            return null;
+        }
+
+        private static bool AirlessRoom(Room room)
+        {
+            return room == null || room.Void || room.CO == null || room.CO.GetCondAmount("StatGasPressure") < HelmetPressure || room.CO.GetCondAmount("StatGasPpO2") < 17.0;
+        }
+
+        /// <summary>
+        /// Every decision tick, for each of your people in a suit: the helmet goes on before airless space and
+        /// comes off again in good air, whoever put it on, without stopping what they are doing. It stays on
+        /// in an emergency, when you ordered the EVA suit, when the sheet asks for EVA dress in the situation
+        /// in force (other than EVA work, where it means the suit, not the helmet), while they are walking out,
+        /// and for a short hold after coming in. Off means onto the suit's clip, or into a pocket or bag.
+        /// </summary>
+        private static void Helmets(CondOwner co)
+        {
+            if (co.compSlots == null || co.HasCond("IsInCombat")) return;
+            string why; double p, o2;
+            bool good = Breathes(co, out why, out p, out o2);
+            double now = StarSystem.fEpoch, since;
+            if (!good) Airless[co] = now;
+            bool on = HelmetOn(co);
+            CondOwner suit = SuitOn(co);
+            string going = good ? HeadingOut(co) : null;
+            if (!on)
+            {
+                bool alarm = Uniform.Emergency(co.ship);
+                if (suit == null || (good && going == null && !alarm)) return;
+                bool have = false;
+                List<CondOwner> carried = co.GetCOs(true, null);
+                if (carried != null) foreach (CondOwner item in carried) if (item != null && IsHelmet(item) && !item.HasCond("IsDamaged")) { have = true; break; }
+                if (!have) return;
+                if (HelmetUp(co)) Why(co, "puts the helmet on: " + (!good ? "the air here is not breathable" : going != null ? "walking out" : "an emergency is in force"), !good ? " (" + why + ")" : going != null ? " (to " + going + ")" : null);
+                return;
+            }
+            string keep = null, detail = null, order;
+            KeyValuePair<string, bool> held;
+            if (!good) { keep = "the air here is not breathable"; detail = " (" + why + ")"; }
+            else if (Uniform.Emergency(co.ship)) keep = "an emergency is in force";
+            else if ((Ordered.TryGetValue(co, out order) && order == "EVA") || (Held.TryGetValue(co, out held) && held.Key == "EVA")) keep = "you ordered the EVA suit on";
+            else if (going != null) { keep = "walking out"; detail = " (to " + going + ")"; }
+            else if (Airless.TryGetValue(co, out since) && now >= since && now - since < Plugin.HelmetHoldMinutes.Value * 60.0)
+            { keep = "just came in from airless space (hold)"; detail = " (" + (now - since).ToString("0") + " s ago)"; }
+            else
+            {
+                bool duty = OnDuty(co), waiting = duty && SuitWorkWaiting(co);
+                string situation = Uniform.Situation(co, duty, waiting);
+                if (situation != "EvaWork" && Uniform.Get(co, situation) == Uniform.Eva) { keep = "the uniform sheet asks for EVA dress"; detail = " (" + Uniform.Title(situation) + ")"; }
+            }
+            if (keep != null) { Why(co, "keeps the helmet on: " + keep, detail); return; }
+            if (LowerHelmet(co)) Why(co, "takes the helmet off in good air", " (" + p.ToString("0") + " kPa, O2 " + o2.ToString("0.0") + " kPa)");
+            else Why(co, "keeps the helmet on: could not clip it to the suit or carry it");
+        }
+
+        /// <summary>Off the head, there and then: onto the suit's clip, else into anything they carry with room.</summary>
+        private static bool LowerHelmet(CondOwner co)
+        {
+            if (ClipHelmet(co)) return true;
+            CondOwner helmet = null;
+            foreach (CondOwner item in Worn(co)) if (IsHelmet(item)) { helmet = item; break; }
+            if (helmet == null) return false;
+            List<CondOwner> on = co.GetCOs(true, null);
+            if (on == null) return false;
+            foreach (CondOwner box in on)
+            {
+                if (box == null || box == helmet || box.objContainer == null || Within(box, helmet) || IsHelmet(box) || box.HasCond("IsLiquid")) continue;
+                if (!box.objContainer.CanFit(helmet, false, false, true)) continue;
+                helmet.RemoveFromCurrentHome(true);
+                bool put = box.objContainer.AddCO(helmet) == null;
+                if (!put) co.AddCO(helmet, true, false, true);
+                Recarry(helmet);
+                if (put) return true;
+            }
+            return false;
         }
 
         /// <summary>A job waiting somewhere without air, or aboard a ship that is not ours, that is this person's or nobody's yet.</summary>
         private static bool SuitWorkWaiting(CondOwner co)
         {
+            string where;
+            return SuitWork(co, out where);
+        }
+
+        /// <summary>
+        /// Suit work they could actually go and do now. A job counts only if it is aboard the ship they are on
+        /// or a ship docked to it; a wreck that is not docked is out of reach, whatever the job list says. With
+        /// the ship under thrust, nothing outside the hull or on another ship counts: nobody goes outside under
+        /// a burn. Jobs in an airless room aboard still count.
+        /// </summary>
+        private static bool SuitWork(CondOwner co, out string where)
+        {
+            where = null;
             CrewSim sim = CrewSim.objInstance;
-            if (sim == null || sim.workManager == null) return false;
+            if (sim == null || sim.workManager == null || co.ship == null) return false;
             List<Task2> tasks = sim.workManager.GetAllTasks();
             if (tasks == null) return false;
+            bool thrust = Burns.UnderThrust(co.ship);
+            CondOwner player = CrewSim.coPlayer;
             foreach (Task2 task in tasks)
             {
                 if (task == null) continue;
@@ -2992,11 +3173,16 @@ namespace AbleSpacer
                 Interaction ia = task.GetIA();
                 CondOwner target = ia != null ? ia.objThem : null;
                 if (target == null || target.tf == null || target.ship == null) continue;
+                Ship there = target.ship;
+                bool reach = there == co.ship;
+                if (!reach) { try { reach = co.ship.IsDockedWith(there); } catch (Exception) { reach = false; } }
+                if (!reach) continue;                                    // not docked: out of reach for now
                 // Aboard a ship that is not ours (the wreck alongside), it is suit work whatever its air reads.
-                CondOwner player = CrewSim.coPlayer;
-                bool ours = target.ship == co.ship || co.OwnsShip(target.ship.strRegID) || (player != null && player.OwnsShip(target.ship.strRegID));
-                if (!ours) return true;
-                if (!Safe(target.ship, target.tf.position)) return true;
+                bool ours = there == co.ship || co.OwnsShip(there.strRegID) || (player != null && player.OwnsShip(there.strRegID));
+                Room room = there.GetRoomAtWorldCoords1(target.tf.position, true);
+                if (thrust && (!ours || room == null || room.Void)) continue;   // outside, or on another ship, under thrust
+                if (!ours) { where = there.strRegID; return true; }
+                if (!Safe(there, target.tf.position)) { where = "an airless room aboard (" + target.strName + ")"; return true; }
             }
             return false;
         }
@@ -3019,6 +3205,9 @@ namespace AbleSpacer
                 string own = Owner(c);
                 if (own != null && own != co.strID) continue;
                 if (own == null && KeptStocked(c)) continue;          // Quartermaster keeps that one stocked: not a wardrobe
+                // Nobody changes in an airless room: a rack in a pumped-down airlock is no wardrobe until it has air again.
+                string bad;
+                if (!Safe(c.ship, c.tf.position, out bad)) { Why(co, "cannot change at " + c.strName + ": it stands where " + "the air is not fit to change in", " (" + bad + ")"); continue; }
                 found.Add(c);
             }
             Vector2 at = co.tf.position;
@@ -3090,9 +3279,16 @@ namespace AbleSpacer
                 foreach (CondOwner co in ship.GetPeople(false))
                 {
                     if (co == null || !co.bAlive || co.tf == null) continue;
+                    if (co != player && (co.Company == null || co.Company != player.Company)) continue;
+                    // The helmet: on for airless space, off again in good air, whatever they are doing. Not for
+                    // anyone with auto-task off: you dress them.
+                    if (!co.HasCond("IsAIManual"))
+                    {
+                        try { Helmets(co); }
+                        catch (Exception e) { Plugin.Once("Putting on or taking off a helmet failed", e); }
+                    }
                     // Away from your own ships (aboard a wreck, say), only an order from you is acted on.
                     if (!ours && !Ordered.ContainsKey(co) && !(!co.HasCond("IsAIManual") && NeedsEva(co))) continue;
-                    if (co != player && (co.Company == null || co.Company != player.Company)) continue;
                     if (co.aInteractions != null)
                         foreach (string order in new[] { OrderDuty, OrderEva, OrderOff })
                             if (!co.aInteractions.Contains(order)) co.aInteractions.Add(order);
@@ -3241,7 +3437,8 @@ namespace AbleSpacer
             // that is, while there is somewhere to stow a suit, or suit work is waiting.
             // Work outside calls for the EVA suit: fetched before the work goes on, and kept until that work is done.
             int evaChoice = Uniform.Get(co, "EvaWork");
-            bool fetch = waiting && NeedsEva(co) && (evaChoice == Uniform.Auto || evaChoice == Uniform.Eva);
+            // Only when outside work is the situation in force: not in an emergency, not under a burn.
+            bool fetch = waiting && Uniform.Situation(co, duty, waiting) == "EvaWork" && !Burns.Dressing(co.ship) && NeedsEva(co) && (evaChoice == Uniform.Auto || evaChoice == Uniform.Eva);
             bool urgent = order != null || fetch;
             bool ours = lockers.Count > 0 || waiting;
             if (ours) { if (co.GetCondAmount("IsSeekUnwearCooldown") <= 0.0) co.SetCondAmount("IsSeekUnwearCooldown", 1.0); }
@@ -3251,14 +3448,20 @@ namespace AbleSpacer
             string situation = Uniform.Situation(co, duty, waiting);
             int kind = Uniform.Get(co, situation);
             bool sheet = order == null && kind != Uniform.Auto;
-            string sheetMode = Uniform.Mode(co, duty, waiting);
+            string modeWhy;
+            string sheetMode = Uniform.Mode(co, duty, waiting, out modeWhy);
+            if (waiting && Uniform.Get(co, "EvaWork") == Uniform.Auto && modeWhy.StartsWith("AUTO, outside work", StringComparison.Ordinal))
+            {
+                string where;
+                if (SuitWork(co, out where) && where != null) modeWhy += " on " + where;
+            }
+            // One line whenever what they are dressed for changes: the situation, the sheet's cell (or AUTO), the
+            // mode, and why.
             string was;
             SheetMode.TryGetValue(co, out was);
-            if (sheet && was != sheetMode)
-                Plugin.Log.LogInfo("Uniform: " + co.strName + " " + Uniform.Title(situation) + ": the sheet says " + Uniform.Labels[kind] + ", so dressed for " + sheetMode + (was != null ? " (was " + was + ")" : ""));
-            else if (!sheet && order == null && was != null)
-                Plugin.Log.LogInfo("Uniform: " + co.strName + " " + Uniform.Title(situation) + ": AUTO, so dressed for " + sheetMode + " by the usual rules (was " + was + " by the sheet)");
-            if (sheet) SheetMode[co] = sheetMode; else if (order == null) SheetMode.Remove(co);
+            if (order == null && was != sheetMode)
+                Plugin.Log.LogInfo("Uniform: " + co.strName + " " + Uniform.Title(situation) + " (" + Uniform.Labels[kind] + "): dressed for " + sheetMode + ": " + modeWhy + (was != null ? " (was " + was + ")" : ""));
+            if (order == null) SheetMode[co] = sheetMode;
             bool prompt = order == null && Prompted(co);
             // A change you asked for on the sheet waits while they are at work: no wider than that.
             Func<string, string, bool> cannot = (reason, detail) =>
@@ -3293,7 +3496,7 @@ namespace AbleSpacer
             // It never comes off someone who is on their way out: anything they are doing or about to do that
             // is off this ship or in bad air, or a walk that ends there, and it stays exactly as it is. Nor in
             // the middle of other work: only when they are idle or at one of their own pursuits.
-            if (mode != "EVA" && !alarm && HelmetOn(co) && !Outbound(co) && (Duties.AtLeisure(co) || (!waiting && Unoccupied(co))) && Safe(co.ship, co.tf.position)) ClipHelmet(co);
+            // Helmets on and off are done every tick by Helmets(), whatever they are doing: not here.
 
             // Suit work waiting holds a change back, unless the sheet has its own choice for EVA work other
             // than the EVA suit: then that is what they change into, like any other choice on the sheet.
@@ -3338,7 +3541,7 @@ namespace AbleSpacer
             if (at == null)
             {
                 // Nothing left that needs a locker.
-                if ((mode == "EVA" || alarm) && SuitOn(co) != null && !HelmetOn(co)) HelmetUp(co);
+                if (alarm && SuitOn(co) != null && !HelmetOn(co)) HelmetUp(co);
                 if (order != null) { Ordered.Remove(co); Held[co] = new KeyValuePair<string, bool>(order, duty); }
                 Prompt.Remove(co);
                 return;
@@ -3422,6 +3625,15 @@ namespace AbleSpacer
             // The player keeps no roster: on duty while there is work they could take, or while they are fresh.
             if (co == CrewSim.coPlayer) return co.GetCondAmount("StatSleep") < 14.0 || Duties.WorkWaiting(co) || SuitWorkWaiting(co);
             return co.HasCond("IsShiftWork");
+        }
+
+        /// <summary>The mode that keeps the suit they have on: EVA, G (a pressure suit with g support) or PS; null if none.</summary>
+        internal static string WornSuitMode(CondOwner co)
+        {
+            CondOwner suit = SuitOn(co);
+            if (suit == null) return null;
+            if (suit.HasCond("IsEVASuit")) return "EVA";
+            return Uniform.GSupport(suit) ? "G" : "PS";
         }
 
         private static bool HelmetOn(CondOwner co)
@@ -3829,7 +4041,9 @@ namespace AbleSpacer
             bool off = want == "Off";
             Kit kit = Plan(co, want, lockers);
             bool did = false;
-            bool head = want == "EVA" || Uniform.Emergency(co.ship);
+            // A helmet goes on the head here only in an emergency or for someone already on their way out;
+            // otherwise it rides on the suit, and goes on as they walk into airless space (see Helmets).
+            bool head = Uniform.Emergency(co.ship) || (want == "EVA" && HeadingOut(co) != null);
             CondOwner suitBefore = SuitOn(co);
             foreach (KeyValuePair<CondOwner, CondOwner> put in kit.Stow)
             {
@@ -3854,6 +4068,7 @@ namespace AbleSpacer
                 // breathe the suit's own bottle. On the head only for outside work or an emergency.
                 if (IsHelmet(item) && !head && !ClipHelmet(co))
                 {
+                    if (want == "EVA") { Plugin.Log.LogInfo("Outfits: " + co.strName + " could not clip " + item.strName + " to the EVA suit: kept on"); continue; }
                     bool back = came != null && StowInto(co, item, came);
                     Unwearable[item.strID] = StarSystem.fEpoch;
                     Plugin.Log.LogInfo("Outfits: " + co.strName + " could not clip " + item.strName + " to the suit: " + (back ? "put back" : "left on"));
@@ -4313,23 +4528,55 @@ namespace AbleSpacer
             if (Emergency(co.ship)) return "Emergency";
             if (BurnDress(co)) return "Burn";               // AUTO for a burn: whatever the situation underneath calls for
             if (Duties.Keeping(co) || Heading.ContainsKey(co)) return "Watch";
-            if (duty && suitWork) return "EvaWork";
+            if (duty && suitWork && !Burns.Dressing(co.ship)) return "EvaWork";     // nobody goes outside under a burn
             return duty ? "OnDuty" : "OffDuty";
         }
 
         /// <summary>The outfit to be in now: the sheet's choice for the situation, or what the outfit rules always did.</summary>
         internal static string Mode(CondOwner co, bool duty, bool suitWork)
         {
+            string why;
+            return Mode(co, duty, suitWork, out why);
+        }
+
+        /// <summary>
+        /// The same, with the reason for the log. Under a burn (BURN in force: the ship under thrust of 1 g or
+        /// more, or within the dressing lead of a planned burn) nobody is put into a different suit except by
+        /// the BURN cell itself: someone already suited keeps that suit (in an emergency the helmet goes up
+        /// over it), and on AUTO someone unsuited dresses as the situation underneath calls for, never for
+        /// outside work.
+        /// </summary>
+        internal static string Mode(CondOwner co, bool duty, bool suitWork, out string why)
+        {
+            bool burn = Burns.Dressing(co.ship);
+            if (burn) suitWork = false;                         // nobody goes outside under a burn
             string situation = Situation(co, duty, suitWork);
-            switch (Get(co, situation))
+            int kind = Get(co, situation);
+            string mode = null;
+            switch (kind)
             {
-                case Civvies: return "Off";
-                case PSuit: return "PS";
-                case GSuit: return "G";
-                case Eva: return "EVA";
+                case Civvies: mode = "Off"; break;
+                case PSuit: mode = "PS"; break;
+                case GSuit: mode = "G"; break;
+                case Eva: mode = "EVA"; break;
             }
-            if (situation == "Emergency") return "Duty";
-            return duty ? (suitWork ? "EVA" : "Duty") : "Off";
+            if (mode != null) why = "the sheet's " + Labels[kind] + " for " + Title(situation);
+            else if (situation == "Emergency") { mode = "Duty"; why = "AUTO for an emergency: a pressure suit"; }
+            else if (duty && suitWork) { mode = "EVA"; why = "AUTO, outside work waiting"; }
+            else if (duty) { mode = "Duty"; why = "AUTO, on duty"; }
+            else { mode = "Off"; why = "AUTO, off duty"; }
+            if (burn && situation != "Burn")
+            {
+                // Under a burn only the BURN cell changes a suit for another, or takes one off.
+                string worn = Outfits.WornSuitMode(co);
+                if (worn != null && worn != mode && !(mode == "Duty" && worn != "EVA"))
+                {
+                    why = "under a burn: keeps the suit on (" + why + " would mean " + mode + ")";
+                    mode = worn;
+                }
+                else why += ", under a burn";
+            }
+            return mode;
         }
 
         /// <summary>
@@ -4683,6 +4930,14 @@ namespace AbleSpacer
             if (s.Moving || s.Thrust >= KnockFloor) return true;
             Change c = Next(s, StarSystem.fEpoch);
             return c != null && c.Start - StarSystem.fEpoch <= Plugin.BurnDressLead.Value * 60.0;
+        }
+
+        /// <summary>The ship is under any thrust at all, as last seen (steady or not): nobody goes outside.</summary>
+        internal static bool UnderThrust(Ship ship)
+        {
+            State s;
+            if (ship == null || !Ships.TryGetValue(ship, out s)) return false;
+            return s.Moving || s.Thrust > 0.01;
         }
 
         /// <summary>Sent to a safe place for a burn and not let go yet.</summary>
