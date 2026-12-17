@@ -28,7 +28,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.11.0";
+        public const string Version = "0.11.1";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, UniformSheet, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
@@ -913,6 +913,7 @@ namespace AbleSpacer
                     {
                         if (m == null || !m.HasCond("IsStudyMaterial" + s) || HeldByOther(m, co)) continue;
                         if (unused != null && !unused.Triggered(m, null, false)) continue;
+                        if (m.HasCond("IsInUse") && m.HasCond("IsTerminal")) continue;      // one student to a terminal (Study section)
                         float d = co.tf != null && m.tf != null ? Vector2.Distance(co.tf.position, m.tf.position) : 0f;
                         if (d < bestD) { bestD = d; best = m; }
                     }
@@ -6132,13 +6133,15 @@ namespace AbleSpacer
 {
     // ==== Study: this was the Night School mod (0.1.6), merged into Able Spacer in 0.11.0 ====
     //  - Station terminals teach the civilian syllabus (everything but Combat Engineering and Hacking).
-    //  - A terminal on your own ship teaches Business Administration, any civilian subject whose textbook
-    //    is aboard, and any subject whose lesson file has been moved onto it (a data file on a Renbao R014
-    //    card, moved with the PDA's Storage screen; files move, they do not copy). Lesson cards are the
-    //    only way to Combat Engineering and Hacking at a terminal.
+    //  - A terminal on your own ship teaches Business Administration and any subject whose lesson file
+    //    has been moved onto it (a data file on a Renbao R014 card, moved with the PDA's Storage screen;
+    //    files move, they do not copy). Lesson cards are the only way to Combat Engineering and Hacking
+    //    at a terminal. A textbook teaches its own subject anywhere, as in the stock game.
+    //  - One student to a terminal: the game's own "in use" mark is kept on a terminal while someone studies at it.
+    //  - Book and terminal together, for the same subject, teach faster (BothBonus).
     //  - A study session keeps to the subject it started with (the stock game drifts back to the first
     //    subject on its list after every block), and NPCs pick a subject they do not know yet.
-    //  - Study is topped up to a set rate, the same at a terminal and from a textbook.
+    //  - Study is topped up to a set rate per hour, the same at a terminal and from a textbook.
     //  - Reaching 25, 50, 75 and 100% of a skill through study eases the lack of meaning, once each.
     // How long anyone can study is up to the mind reserve (Reserves): Frazzled stops study.
     // Every saved name is Night School's own (DataNsLesson*, ItmNsCard*, the "NightSchool" property map),
@@ -6159,8 +6162,8 @@ namespace AbleSpacer
         internal const string Key = "NightSchool";        // Night School's property map on terminals and cards: kept for saves
         internal static bool Made, StandDown;
 
-        internal static ConfigEntry<bool> Enabled, BooksOpenTerminals, CarriedOver;
-        internal static ConfigEntry<float> LessonPrice, HackingPrice, CombatPrice, KioskChance, FixerChance, DerelictChance, StudyRate, MeaningPerMilestone;
+        internal static ConfigEntry<bool> Enabled, CarriedOver;
+        internal static ConfigEntry<float> LessonPrice, HackingPrice, CombatPrice, KioskChance, FixerChance, DerelictChance, StudyRate, MeaningPerMilestone, BothBonus;
 
         /// <summary>The study features are on: switched on, and no old Night School running alongside.</summary>
         internal static bool Active { get { return !StandDown && Enabled != null && Enabled.Value; } }
@@ -6195,16 +6198,16 @@ namespace AbleSpacer
 
         internal static void Bind(ConfigFile config)
         {
-            Enabled = config.Bind("Study", "Enabled", true, "Terminals teach, lesson files and textbooks open subjects on them, study sessions keep to their subject, study is topped up to Rate, and skill milestones ease the lack of meaning. Off: terminals keep whatever subjects they last had and nothing here runs. The Frazzled limit on study belongs to Reserves.");
+            Enabled = config.Bind("Study", "Enabled", true, "Terminals teach, lesson files open subjects on them, one student to a terminal, book and terminal together teach faster, study sessions keep to their subject, study is topped up to Rate, and skill milestones ease the lack of meaning. Off: terminals keep whatever subjects they last had and nothing here runs. The Frazzled limit on study belongs to Reserves.");
             LessonPrice = Num(config, "Price", 9000f, 0f, 100000f, "What a lesson card is worth while it holds a lesson: about a month of a crew member's wages. A blank card is worth what any R014 card is. Takes effect when the game starts.");
             HackingPrice = Num(config, "HackingPrice", 80000f, 0f, 1000000f, "What a Hacking lesson card is worth. Far more than the PDA and robot cracker files (10,000 and 12,000), since the skill does what they do, for good.");
             CombatPrice = Num(config, "CombatPrice", 15000f, 0f, 1000000f, "What a Combat Engineering lesson card is worth: military training, never sold openly.");
             KioskChance = Num(config, "KioskChance", 0.3f, 0f, 1f, "Chance that a station supply kiosk stocks a given civilian lesson card. Takes effect when the game starts.");
             FixerChance = Num(config, "FixerChance", 0.25f, 0f, 1f, "Chance that the fixer on K-Leg has a Hacking lesson card in stock. Black market, priced to match. Takes effect when the game starts.");
             DerelictChance = Num(config, "DerelictChance", 0.2f, 0f, 1f, "Chance that a terminal on a derelict or another crew's ship still holds a lesson file when you first come across it. Combat Engineering and Hacking lessons turn up here, and Hacking also at K-Leg's fixer.");
-            StudyRate = Num(config, "Rate", 2.5f, 0.5f, 10f, "Training gained per hour of study, in percent, at a terminal or from a textbook: each stage of study is topped up to this. 40 hours to a skill at 2.5. The stock game gives about half; a long rest gives 2.5.");
+            StudyRate = Num(config, "Rate", 2.5f, 0.5f, 10f, "Training gained per hour of study, in percent of a skill, at a terminal or from a textbook: each 20-second stage of study is topped up to this. 40 hours to a skill at 2.5. The stock game gives 1.8 an hour played out (about 56 hours to a skill) and 2.5 in a long rest.");
             MeaningPerMilestone = Num(config, "MeaningPerMilestone", 10f, 0f, 60f, "How much a person's lack of meaning eases, once each, when study takes a skill to 25, 50, 75 and 100%. The game's meaning bands are 60 wide. 0: none.");
-            BooksOpenTerminals = config.Bind("Study", "BooksOpenTerminals", true, "A terminal on your own ship teaches any civilian subject whose textbook is aboard (installed, in a locker or container, or carried by the crew), two people at a time. Off: only Business Administration and lesson files.");
+            BothBonus = Num(config, "BothBonus", 1.5f, 1f, 3f, "Book and terminal together: studying at a terminal with the textbook for the same subject in hand or within a tile of the terminal, or reading the textbook within a tile of a free terminal that teaches the subject, learns this many times as fast (1.5 at the default Rate: 3.75 an hour, about 27 hours to a skill). The mind is spent at the same rate. 1: no bonus.");
             CarriedOver = config.Bind("Study", "NightSchoolSettingsCarriedOver", false, "Set by the mod once it has copied your settings from the old Night School file. Set to false to copy them again at the next start.");
         }
 
@@ -6497,7 +6500,7 @@ namespace AbleSpacer
     /// <summary>Keeps every terminal's subjects and storage, and every lesson card's name and value, up to date.</summary>
     internal static class SchoolTerminals
     {
-        private static CondTrigger terminals, cards, files, books;
+        private static CondTrigger terminals, cards, files;
         private static readonly System.Random Dice = new System.Random();
         private static float next;
 
@@ -6519,7 +6522,6 @@ namespace AbleSpacer
             if (terminals == null) terminals = new CondTrigger("NsTerminals", new[] { "IsTerminal" }, null, null, null);
             if (cards == null) cards = new CondTrigger("NsCards", new[] { "IsDataCard" }, null, null, null);
             if (files == null) files = new CondTrigger("NsFiles", new[] { "IsDataItem" }, null, null, null);
-            if (books == null) books = new CondTrigger("NsBooks", new[] { "IsStudyMaterial" }, new[] { "IsTerminal" }, null, null);
             foreach (Ship ship in ships)
             {
                 if (ship == null) continue;
@@ -6527,31 +6529,49 @@ namespace AbleSpacer
                 // are several ships (K-Leg's bar is its own), so their sub-stations count too.
                 bool station = ship.IsStation(true) || ship.IsSubStation();
                 bool mine = !station && ship.strRegID != null && CrewSim.coPlayer.OwnsShip(ship.strRegID);
-                HashSet<string> shelf = mine && School.BooksOpenTerminals.Value ? Books(ship) : null;
+                HashSet<CondOwner> taken = Occupied(ship);
                 foreach (CondOwner term in ship.GetCOs(terminals, true, false, true))
                 {
                     if (term == null || term.strCODef == null || !term.strCODef.StartsWith("ItmTerminal01", StringComparison.Ordinal)) continue;
-                    Keep(term, station, mine, shelf);
+                    Keep(term, station, mine);
+                    // One student to a terminal: the game's own "in use" mark, which its "Material Already In Use"
+                    // reply reads. Set as a session starts (SchoolStudying), and cleared here once nobody is at it,
+                    // however the session ended.
+                    Set(term, "IsInUse", taken.Contains(term));
                 }
                 if (station) continue;
                 foreach (CondOwner card in ship.GetCOs(cards, true, false, true)) Label(card);
             }
         }
 
-        /// <summary>The civilian subjects whose textbooks are aboard: anything that teaches and is not a terminal, wherever it is kept.</summary>
-        private static HashSet<string> Books(Ship ship)
+        /// <summary>The terminals someone aboard is studying at right now, or has a study stage queued for.</summary>
+        private static HashSet<CondOwner> Occupied(Ship ship)
         {
-            HashSet<string> found = new HashSet<string>();
-            foreach (CondOwner b in ship.GetCOs(books, true, false, true))
+            HashSet<CondOwner> taken = new HashSet<CondOwner>();
+            List<CondOwner> people = ship.GetPeople(false);
+            if (people == null) return taken;
+            foreach (CondOwner p in people)
             {
-                if (b == null || (b.strCODef != null && b.strCODef.StartsWith("ItmTerminal", StringComparison.Ordinal))) continue;    // a switched-off terminal is not a book
-                foreach (SchoolSubject s in School.All)
-                    if (s.Station && s.Key != School.BuiltIn && b.HasCond("IsStudyMaterial" + s.Key)) found.Add(s.Key);
+                if (p == null || p.aQueue == null) continue;
+                foreach (Interaction q in p.aQueue)
+                    if (q != null && q.objThem != null && q.strName != null && q.strName.StartsWith("ACTStudySkill", StringComparison.Ordinal)
+                        && InSession(q.strName) && q.objThem.HasCond("IsTerminal"))
+                        taken.Add(q.objThem);
             }
-            return found;
+            return taken;
         }
 
-        private static void Keep(CondOwner term, bool station, bool mine, HashSet<string> shelf)
+        /// <summary>
+        /// A stage of a session under way: not the opening choice ("Study ..."), which is where the game's in-use
+        /// reply is given, so a student is never turned away by their own mark; not a refusal or the stop.
+        /// </summary>
+        internal static bool InSession(string n)
+        {
+            if (n == "ACTStudySkill" || n == "ACTStudySkillStop" || n.IndexOf("Deny", StringComparison.Ordinal) >= 0) return false;
+            return School.ByKey(n.Substring("ACTStudySkill".Length)) == null;
+        }
+
+        private static void Keep(CondOwner term, bool station, bool mine)
         {
             HashSet<string> teaches = new HashSet<string>();
             if (station)
@@ -6571,7 +6591,6 @@ namespace AbleSpacer
                     SchoolSubject s = School.OfFile(file);
                     if (s != null) teaches.Add(s.Key);
                 }
-                if (shelf != null) teaches.UnionWith(shelf);
                 // Listed on the PDA's Storage screen while it is on, so files can be moved to and from it.
                 Set(term, "IsComputer", store != null);
             }
@@ -6679,8 +6698,14 @@ namespace AbleSpacer
     internal static class SchoolStudying
     {
         private static readonly System.Random Dice = new System.Random();
-        private const double StageHours = 0.00834;       // Night School's figure for one stage of study (see the README on stage length)
-        private const double StockRate = 0.01 / StageHours;    // the stock step of 0.01 per stage, per hour
+        // One stage of study is the 20-second block (ACTStudySkillCont, ContSide or ContChallenge, 0.00556 h each);
+        // the steps between blocks take no time, and the game carries any overshoot into the next interaction,
+        // so a session is 180 stages an hour. The 10-second "Preparing to Study" runs once, at the start.
+        // Night School 0.1.6 counted a stage as 30 seconds, so its top-up came to about 3.75% an hour, not 2.5.
+        internal const double StageHours = 0.00556;
+        private const double StockStep = 0.01;             // the stock training step per stage (TUpStatTraining 0.005 x2)
+        private static readonly Dictionary<string, double> Said = new Dictionary<string, double>();
+        private static CondTrigger bookCt;
 
         private static void Prefix(Interaction __instance, bool isCancelIa, out double[] __state)
         {
@@ -6716,16 +6741,23 @@ namespace AbleSpacer
             {
                 if (isCancelIa || !School.Active || !School.Made || __instance == null) return;
                 string name = __instance.strName;
+                if (name == "ACTStudySkillDenyInUse" && __instance.objUs != null && __instance.objThem != null && __instance.objThem.HasCond("IsTerminal"))
+                    Note(__instance.objUs, "|inuse|" + __instance.objThem.strID, null);
                 if (name == null || !name.StartsWith("ACTStudySkill", StringComparison.Ordinal) || !name.EndsWith("Allow", StringComparison.Ordinal)) return;
                 CondOwner student = __instance.objUs;
                 if (student == null) return;
                 string subject = name.Substring("ACTStudySkill".Length, name.Length - "ACTStudySkill".Length - "Allow".Length);
                 if (School.ByKey(subject) != null)
                 {
-                    // Each stage of study pays a fixed step. Top it up to the set rate.
+                    CondOwner material = __instance.objThem;
+                    // A terminal is one student's while they are at it: the game's own in-use mark (cleared by the sweep).
+                    if (material != null && material.HasCond("IsTerminal") && material.GetCondAmount("IsInUse") <= 0.0) material.SetCondAmount("IsInUse", 1.0);
+                    // Each stage pays the stock step. Top it up to the set rate per hour, times the bonus for
+                    // having book and terminal together: the whole stage's progress is Rate x bonus x stage length.
                     if (!student.HasCond("Skill" + subject))
                     {
-                        double more = (School.StudyRate.Value - StockRate) * StageHours;
+                        double bonus = Both(student, material, subject) ? Math.Max(1.0, School.BothBonus.Value) : 1.0;
+                        double more = School.StudyRate.Value * bonus * StageHours - StockStep;
                         if (more > 0.0) student.AddCondAmount("StatTraining" + subject, more);
                     }
                     // Each stage adds one to "studying"; keep it at one so stopping clears it.
@@ -6734,6 +6766,57 @@ namespace AbleSpacer
                 School.Reward(student, __state);
             }
             catch (Exception e) { Plugin.Once("Study effects failed", e); }
+        }
+
+        /// <summary>
+        /// Book and terminal together for this subject. At a terminal: the textbook in the student's own
+        /// inventory or hands, or anywhere within a tile and a half of the terminal (on the floor, a desk, a
+        /// locker beside it) and not in someone else's pocket. Reading a textbook: a terminal that teaches the
+        /// subject within a tile and a half of the reader and not in use by anyone else. The book is not
+        /// marked as in use for a terminal session.
+        /// </summary>
+        private static bool Both(CondOwner student, CondOwner material, string subject)
+        {
+            if (material == null || School.BothBonus.Value <= 1.0f || student.ship == null) return false;
+            if (bookCt == null) bookCt = new CondTrigger("NsBookFor", new[] { "IsStudyMaterial" }, null, null, null);
+            bool atTerminal = material.HasCond("IsTerminal");
+            string cond = "IsStudyMaterial" + subject;
+            bool found = false;
+            if (atTerminal)
+            {
+                foreach (CondOwner b in student.GetCOs(true, bookCt))
+                    if (b != null && !b.HasCond("IsTerminal") && b.HasCond(cond)) { found = true; break; }
+                if (!found && material.tf != null)
+                    foreach (CondOwner b in student.ship.GetCOs(bookCt, true, false, true))
+                    {
+                        if (b == null || b.HasCond("IsTerminal") || !b.HasCond(cond) || b.tf == null || Duties.HeldByOther(b, student)) continue;
+                        if (b.strCODef != null && b.strCODef.StartsWith("ItmTerminal", StringComparison.Ordinal)) continue;
+                        if (Vector2.Distance(b.tf.position, material.tf.position) <= 1.5f) { found = true; break; }
+                    }
+            }
+            else if (student.tf != null)
+            {
+                foreach (CondOwner t in student.ship.GetCOs(bookCt, true, false, true))
+                {
+                    if (t == null || !t.HasCond("IsTerminal") || !t.HasCond(cond) || t.HasCond("IsInUse") || t.tf == null) continue;
+                    if (Vector2.Distance(t.tf.position, student.tf.position) <= 1.5f) { found = true; break; }
+                }
+            }
+            if (found) Note(student, subject, atTerminal ? "studying at a terminal with the textbook to hand" : "reading the textbook beside a terminal that teaches it");
+            return found;
+        }
+
+        private static void Note(CondOwner co, string subject, string how)
+        {
+            string key = co.strID + "|" + subject;
+            double at;
+            if (Said.TryGetValue(key, out at) && StarSystem.fEpoch - at < 3600.0 && StarSystem.fEpoch >= at) return;
+            if (Said.Count > 300) Said.Clear();
+            Said[key] = StarSystem.fEpoch;
+            if (how == null) { Plugin.Log.LogInfo("Study: " + co.strName + " was turned away from a terminal: someone else is studying at it"); return; }
+            SchoolSubject s = School.ByKey(subject);
+            Plugin.Log.LogInfo("Study: " + co.strName + " is " + how + " (" + (s != null ? s.Name : subject) + "): book and terminal together, x"
+                + School.BothBonus.Value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
         }
 
         private static void Choose(CondOwner student, string key)

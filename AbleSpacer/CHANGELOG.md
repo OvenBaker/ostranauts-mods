@@ -2,7 +2,7 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
-## 0.11.0
+## 0.11.1
 
 Test build. Not released.
 
@@ -10,7 +10,9 @@ Test build. Not released.
 - **One mind reserve limits study.** Study no longer costs meaning or contact (Night School added both on every block at a terminal, so long sessions ended in "Wants Meaning" and a long lockout). The mind reserve is the only limit: below 35 "Mentally Tired" and no study is offered; below 15 "Frazzled".
 - **"Too Frazzled".** A frazzled person stops studying at the next stage and the game refuses new study, your own orders included, with "Too Frazzled", in the same way it refuses for meaning. It lifts once the reserve is back to 35. Roughly 7 hours of study a day on an ordinary roster.
 - **Meaning at milestones.** Reaching 25, 50, 75 and 100% of a skill through study, in play or in a long rest, eases lack of meaning by 10, once each. Setting: Study, MeaningPerMilestone.
-- **Books open terminals.** A terminal on your own ship teaches any civilian subject whose textbook is aboard, two people at a time. Lesson cards remain the way to Combat Engineering and Hacking. Setting: Study, BooksOpenTerminals.
+- **One student to a terminal.** A terminal is in use while someone studies at it; anyone else gets the game's own "Material Already In Use" and is sent to another terminal or a book.
+- **Book and terminal together teach faster.** A textbook teaches its subject on its own and a terminal teaches what is loaded on it, as before; studying at a terminal with the book for the same subject to hand, or reading the book beside a free terminal that teaches it, learns 1.5 times as fast for the same mental effort. Setting: Study, BothBonus.
+- **The study rate is what it says.** Rate is now percent of a skill per hour of study: 2.5, 40 hours to a skill, as Night School always said. Night School counted each 20-second stage as 30 seconds, so it actually gave about 3.75 an hour (27 hours).
 
 - **Lockers are found in their rooms again.** The new "is the air fit to change in where this locker stands" test could not find the room of a locker hung on a wall, or of a 2x2 one whose centre falls on a tile corner, so every locker read as unfit and nobody could change or stow anything. Rooms are now found the way the game itself finds them: a person by the room the game keeps for them, a fitting by the room it is listed in, else the tile under it, else the tile it is used from. A locker whose room still cannot be found is used as before the test (the air where the person changes is still tested), and the log says so once per locker.
 - The same lookup is used for helmets: the room they stand in, the thing they are working on, and where they are walking. Before, working at anything hung on a wall counted as heading into airless space, so helmets stayed on aboard. A room that cannot be found still keeps the helmet on.
