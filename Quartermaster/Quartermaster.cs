@@ -25,7 +25,7 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.4.7";
+        public const string Version = "0.4.8";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
@@ -37,7 +37,7 @@ namespace Quartermaster
         internal static ConfigEntry<float> SalvageNear;
         internal static ConfigEntry<bool> SalvageTool, CheckBins, SalvagePristine;
         internal static ConfigEntry<int> CheckReach;
-        internal static ConfigEntry<bool> NearestFirst, FullLoads, SearchDocked;
+        internal static ConfigEntry<bool> NearestFirst, FullLoads, SearchDocked, FindInstalled;
         internal enum Way { Auto, Always, Never }
         internal static ConfigEntry<Way> GiveWay;
         private static bool? givesWay;
@@ -134,6 +134,8 @@ namespace Quartermaster
                 "Opens and closes the item search box.");
             SearchDocked = Config.Bind("Search", "Docked", false,
                 "The search box starts with docked ships included. It can be switched in the box either way.");
+            FindInstalled = Config.Bind("Find", "InstalledEquipment", true,
+                "The search box also finds things installed aboard (signal boxes, alarms, pumps, lockers, beds, doors and the like), marked as installed. Walls, floors and conduits are listed only when their own name is typed, one line per kind. Off: only things you can pick up.");
             GiveWay = Config.Bind("Compatibility", "GiveWay", Way.Auto,
                 "Auto: if another mod changes how crew pick or batch their work (Smart Orders, Smarter Hauling, or anything that patches the same routines), nearest job first and fuller haul trips are left to it; the log says so. Always: leave them to others regardless. Never: keep them on.");
             NearestFirst = Config.Bind("Jobs", "NearestFirst", true,
@@ -1141,11 +1143,25 @@ namespace Quartermaster
     /// <summary>
     /// A search box for things aboard: type part of a name and get what there is, how many, and
     /// where (which container, who is carrying it, or loose on the deck). Clicking a line moves
-    /// the camera there and marks the spot.
+    /// the camera there and marks the spot. Installed things (equipment and fittings) are found too,
+    /// one line per kind, marked as installed; walls, floors and conduits only by their own name.
     /// </summary>
     internal static class Search
     {
-        private sealed class Hit { public string What, Where, Line, Key; public int Count; public CondOwner At; public List<CondOwner> Places = new List<CondOwner>(); }
+        private sealed class Hit { public string What, Where, Line, Key; public int Count; public CondOwner At; public List<CondOwner> Places = new List<CondOwner>(); public bool Fixed, Frame; }
+
+        /// <summary>
+        /// What the search knows about one installed thing: the name it is listed under, the text it is
+        /// matched against, and whether it is structure. Worked out the first time the thing is seen
+        /// while the box is open, and again only if the thing changes kind or name (switched off, damaged,
+        /// renamed). Forgotten when the box closes.
+        /// </summary>
+        private sealed class Fixture { public string Def, Name, Kind, Hay, Room; public bool Frame, Skip, RoomKnown; }
+        private static readonly Dictionary<CondOwner, Fixture> Fixtures = new Dictionary<CondOwner, Fixture>();
+        private static CondTrigger equipment;
+        private static bool equipmentLooked;
+        private static bool markFixed;
+        private static CondOwner outlined;
 
         // Which of a line's places was shown last, so that clicking the line again steps to the next.
         private static readonly Dictionary<string, int> Turn = new Dictionary<string, int>();
@@ -1168,13 +1184,14 @@ namespace Quartermaster
         internal static void Toggle()
         {
             open = !open;
-            if (open) { focus = true; docked = Plugin.SearchDocked.Value; shown = null; Turn.Clear(); }
+            if (open) { focus = true; docked = Plugin.SearchDocked.Value; shown = null; Turn.Clear(); Fixtures.Clear(); }
             else Close();
         }
 
         private static void Close()
         {
             open = false;
+            Fixtures.Clear();
             if (typing) { CrewSim.Typing = false; typing = false; }
         }
 
@@ -1240,11 +1257,17 @@ namespace Quartermaster
             CondOwner crew = CrewSim.GetSelectedCrew();
             if (crew == null || crew.ship == null) return;
             Dictionary<string, Hit> found = new Dictionary<string, Hit>();
+            bool fitted = Plugin.FindInstalled.Value;
             foreach (CondOwner co in crew.ship.GetCOs(null, true, docked, true))
             {
                 if (co == null || co.tf == null) continue;
                 if (co.coStackHead != null) continue;               // one of a stack: the stack's top item counts for all of it
-                if (co.HasCond("IsInstalled") || co.HasCond("IsHuman") || co.HasCond("IsRobot") || co.HasCond("IsSystem") || co.HasCond("IsPlaceholder") || co.HasCond("IsRoom")) continue;
+                if (co.HasCond("IsHuman") || co.HasCond("IsRobot") || co.HasCond("IsSystem") || co.HasCond("IsPlaceholder") || co.HasCond("IsRoom")) continue;
+                if (co.HasCond("IsInstalled"))
+                {
+                    if (fitted && co.objCOParent == null) Fitted(co, crew.ship, terms, found);
+                    continue;
+                }
                 string what = co.FriendlyName;
                 if (string.IsNullOrEmpty(what)) what = co.strCODef;
                 if (string.IsNullOrEmpty(what)) continue;
@@ -1272,9 +1295,143 @@ namespace Quartermaster
             for (int i = 0; i < all.Count && i < Most; i++)
             {
                 Hit h = all[i];
-                h.Line = h.Count + " x " + h.What + "   <color=#9FB4C0>" + h.Where + (h.Places.Count > 1 ? ", " + h.Places.Count + " places" : "") + "</color>";
+                if (h.Fixed)
+                {
+                    // Top to bottom, left to right, so that clicking steps across the ship in an order that stays put.
+                    h.Places.Sort((a, b) => { int c = b.tf.position.y.CompareTo(a.tf.position.y); return c != 0 ? c : a.tf.position.x.CompareTo(b.tf.position.x); });
+                    string room = h.Frame ? null : OneRoom(h.Places);
+                    h.Line = h.Count + " x <color=#E8C77A>" + h.What + "</color>   <color=#9FB4C0>" + h.Where + (room != null ? ", " + room : "")
+                        + (h.Places.Count > 1 && room == null ? ", " + h.Places.Count + " places" : "") + "</color>";
+                }
+                else h.Line = h.Count + " x " + h.What + "   <color=#9FB4C0>" + h.Where + (h.Places.Count > 1 ? ", " + h.Places.Count + " places" : "") + "</color>";
                 Hits.Add(h);
             }
+        }
+
+        /// <summary>
+        /// One installed thing, added to the lines if it matches. Equipment is matched by its name, its short
+        /// name, its stock names (if it has been renamed) and "installed", and grouped by kind on each ship.
+        /// Structure is matched by its names only, so it shows up only when asked for by name.
+        /// </summary>
+        private static void Fitted(CondOwner co, Ship home, string[] terms, Dictionary<string, Hit> found)
+        {
+            Fixture f = Describe(co);
+            if (f == null || f.Skip) return;
+            Ship ship = co.ship;
+            string reg = ship != null && ship != home ? "  [" + ship.strRegID + "]" : "";
+            string where = (f.Frame ? "installed structure" : "installed") + reg;
+            string hay = f.Frame ? f.Hay : f.Hay + " installed" + reg.ToLowerInvariant();
+            foreach (string t in terms) if (hay.IndexOf(t, StringComparison.Ordinal) < 0) return;
+            string key = (f.Frame ? "frame|" : "fitted|") + f.Kind + "|" + (ship != null ? ship.strRegID : "");
+            Hit h;
+            if (!found.TryGetValue(key, out h)) { h = new Hit { What = f.Kind, Where = where, At = co, Key = key, Fixed = true, Frame = f.Frame }; found[key] = h; }
+            h.Count++;
+            h.Places.Add(co);
+        }
+
+        /// <summary>The search's notes on an installed thing, from the box's memory if nothing about it has changed.</summary>
+        private static Fixture Describe(CondOwner co)
+        {
+            string def = co.strCODef, name = co.FriendlyName;
+            Fixture f;
+            if (Fixtures.TryGetValue(co, out f) && f.Def == def && f.Name == name) return f;
+            f = new Fixture { Def = def, Name = name };
+            Fixtures[co] = f;
+            // Parts with no name of their own (hull struts and the like) are nothing anyone looks for.
+            if (string.IsNullOrEmpty(co.strNameFriendly)) { f.Skip = true; return f; }
+            string stock = null, stockShort = null;
+            try { stock = DataHandler.GetCOFriendlyName(co.strName); stockShort = DataHandler.GetCOShortName(co.strName); }
+            catch (Exception) { }
+            bool renamed = !string.IsNullOrEmpty(stock) && stock != co.strName && name != stock;
+            f.Kind = renamed ? name : Plain(name);
+            f.Frame = Structure(co);
+            f.Hay = (name + " " + co.ShortName + " " + (renamed ? stock + " " + stockShort : "") + " " + def).ToLowerInvariant();
+            return f;
+        }
+
+        /// <summary>
+        /// The name to list an installed thing under: its name without the passing state the game writes in
+        /// brackets ("(On)", "(Closed, Locked)"), so that a signal box that is on and one that is off are one line.
+        /// Damage is kept, as "(damaged)": a broken one is worth telling apart.
+        /// </summary>
+        private static string Plain(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return name;
+            System.Text.StringBuilder sb = new System.Text.StringBuilder(name.Length);
+            bool damaged = false;
+            int depth = 0, from = 0;
+            for (int i = 0; i < name.Length; i++)
+            {
+                char c = name[i];
+                if (c == '(') { if (depth++ == 0) from = i; continue; }
+                if (c == ')' && depth > 0)
+                {
+                    if (--depth == 0 && name.Substring(from, i - from).IndexOf("damage", StringComparison.OrdinalIgnoreCase) >= 0) damaged = true;
+                    continue;
+                }
+                if (depth == 0) sb.Append(c);
+            }
+            if (depth > 0) return name;                         // unbalanced brackets: leave the name as the game wrote it
+            string plain = System.Text.RegularExpressions.Regex.Replace(sb.ToString(), @"\s+", " ").Replace(" :", ":").Replace(" ,", ",").Trim();
+            if (plain.Length == 0) return name;
+            return damaged ? plain + " (damaged)" : plain;
+        }
+
+        /// <summary>
+        /// Whether an installed thing is structure rather than equipment. The game's own answer is the PDA's
+        /// "installed equipment" filter, which leaves out walls, floor tiles and power conduits. Two kinds of
+        /// thing it leaves out are equipment all the same: a container built as a floor tile (a subfloor bin,
+        /// a storage bay), and anything with a panel of its own (a reactor in battery mode).
+        /// </summary>
+        private static bool Structure(CondOwner co)
+        {
+            if (co.HasCond("IsContainer")) return false;
+            if (co.mapGUIPropMaps != null && co.mapGUIPropMaps.Count > 0) return false;
+            if (!equipmentLooked)
+            {
+                equipmentLooked = true;
+                try { equipment = DataHandler.GetCondTrigger("TIsInstalledEquipment"); }
+                catch (Exception) { equipment = null; }
+                if (equipment != null && equipment.strName != "TIsInstalledEquipment") equipment = null;      // the game hands back a blank test for a name it does not know
+            }
+            if (equipment != null)
+            {
+                try { return !equipment.Triggered(co, null, false); }
+                catch (Exception e) { Plugin.Once("Telling equipment from structure failed", e); equipment = null; }
+            }
+            return co.HasCond("IsWall") || co.HasCond("IsFloorGrate") || co.HasCond("IsPowerConduit");
+        }
+
+        /// <summary>The kind of room an installed thing is in, as the game names it (Bridge, Galley...), or null for an ordinary compartment.</summary>
+        private static string RoomOf(CondOwner co)
+        {
+            Fixture f;
+            if (!Fixtures.TryGetValue(co, out f)) f = null;
+            if (f != null && f.RoomKnown) return f.Room;
+            string name = null;
+            try
+            {
+                Ship ship = co.ship;
+                Room room = ship != null && co.tf != null ? ship.GetRoomAtWorldCoords1(co.tf.position, false) : null;
+                Ostranauts.Ships.Rooms.RoomSpec spec = room != null ? room.GetRoomSpec() : null;
+                if (spec != null && !spec.IsBlank && !string.IsNullOrEmpty(spec.strNameFriendly)) name = spec.strNameFriendly;
+            }
+            catch (Exception) { name = null; }
+            if (f != null) { f.Room = name; f.RoomKnown = true; }
+            return name;
+        }
+
+        /// <summary>The room every place on a line is in, if they are all in the same named one.</summary>
+        private static string OneRoom(List<CondOwner> places)
+        {
+            string one = null;
+            foreach (CondOwner co in places)
+            {
+                string r = RoomOf(co);
+                if (r == null || (one != null && r != one)) return null;
+                one = r;
+            }
+            return one;
         }
 
         private static void Point(Hit h)
@@ -1287,7 +1444,9 @@ namespace Quartermaster
             int next = Turn.TryGetValue(h.Key, out last) ? (last + 1) % places.Count : 0;
             Turn[h.Key] = next;
             mark = places[next];
+            markFixed = h.Fixed;
             markName = h.What + (places.Count > 1 ? "  (" + (next + 1) + " of " + places.Count + ")" : "");
+            if (h.Fixed && !h.Frame) { string room = RoomOf(mark); if (room != null) markName += "  -  " + room; }
             markUntil = Time.unscaledTime + 12f;
             try { CrewSim.objInstance.CamCenter(mark); }
             catch (Exception e) { Plugin.Once("Moving the camera to a find failed", e); }
@@ -1302,10 +1461,34 @@ namespace Quartermaster
             catch (Exception e) { Plugin.Once("Highlighting a find failed", e); }
         }
 
+        /// <summary>
+        /// For an installed thing, the outline the game draws round an objective's target, which shows through
+        /// the dark of rooms the crew cannot see into. Taken off again when the marker goes. Only a thing on the
+        /// ordinary layer is touched, so one the game has highlighted itself, or a ship drawn off screen, is left alone.
+        /// </summary>
+        private static void Outline(CondOwner co)
+        {
+            if (outlined == co) return;
+            if (outlined != null)
+            {
+                try { if (!outlined.bDestroyed && outlined.HighlightObjective) outlined.HighlightObjective = false; }
+                catch (Exception) { }
+            }
+            outlined = null;
+            if (co == null || co.bDestroyed) return;
+            try
+            {
+                if (co.gameObject.layer != LayerMask.NameToLayer("Default")) return;
+                co.HighlightObjective = true;
+                outlined = co;
+            }
+            catch (Exception e) { Plugin.Once("Outlining a find failed", e); }
+        }
+
         /// <summary>For a few seconds: corner brackets round the thing last pointed at, the game's highlight pulsing on it, and its name above.</summary>
         private static void Marker()
         {
-            if (mark == null || mark.tf == null || Time.unscaledTime > markUntil) { Glow(null, 0f); mark = null; return; }
+            if (mark == null || mark.tf == null || Time.unscaledTime > markUntil) { Glow(null, 0f); Outline(null); mark = null; return; }
             Camera cam = CrewSim.objInstance.camMain != null ? CrewSim.objInstance.camMain : Camera.main;
             if (cam == null) return;
             if (flag == null) flag = new GUIStyle(GUI.skin.box) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
@@ -1313,9 +1496,12 @@ namespace Quartermaster
             if (dot == null) { dot = new Texture2D(1, 1); dot.SetPixel(0, 0, Color.white); dot.Apply(); }
             bool blink = (int)(Time.unscaledTime * 3f) % 2 == 0;
             Glow(mark, blink ? 1f : 0.35f);
+            Outline(markFixed ? mark : null);
             // The thing's outline on screen: its drawn bounds if it has them, else one tile about its position.
+            // An installed thing's own picture comes first: a light's glow, drawn by a child, is far bigger than the light.
             Vector3 lo = mark.tf.position - new Vector3(0.5f, 0.5f, 0f), hi = mark.tf.position + new Vector3(0.5f, 0.5f, 0f);
-            Renderer drawn = mark.GetComponentInChildren<Renderer>();
+            Renderer drawn = markFixed ? mark.GetComponent<Renderer>() : null;
+            if (drawn == null) drawn = mark.GetComponentInChildren<Renderer>();
             if (drawn != null && drawn.bounds.size.x > 0.05f) { lo = drawn.bounds.min; hi = drawn.bounds.max; }
             Vector3 a = cam.WorldToScreenPoint(lo), b = cam.WorldToScreenPoint(hi);
             if (a.z < 0f) return;
