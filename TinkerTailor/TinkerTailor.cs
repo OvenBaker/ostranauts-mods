@@ -17,7 +17,7 @@ namespace TinkerTailor
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.tinkertailor";
-        public const string Version = "0.11.15";
+        public const string Version = "0.11.16";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Lit;
@@ -542,6 +542,7 @@ namespace TinkerTailor
             lastKey = null;
             CondOwner floor = Put(PendKey, ship, x, y, id, rot, colour, finish, tiles);
             if (floor == null) return false;
+            Jobs.Touched(floor, false);
             Jobs.Ensure(floor);
             if (lastKey != null) Tool.Ordered(floor.strID, lastKey);
             return true;
@@ -559,11 +560,13 @@ namespace TinkerTailor
             if (key.StartsWith("!", StringComparison.Ordinal))
             {
                 if (!floor.mapGUIPropMaps.TryGetValue(CleanKey, out map) || map == null || !map.Remove(key.Substring(1))) return false;
+                Jobs.Touched(floor, true);
                 if (map.Count == 0) { floor.mapGUIPropMaps.Remove(CleanKey); Jobs.CancelClean(floor); }
                 Show(floor);
                 return true;
             }
             if (!floor.mapGUIPropMaps.TryGetValue(PendKey, out map) || map == null || !map.Remove(key)) return false;
+            Jobs.Touched(floor, false);
             if (map.Count == 0) { floor.mapGUIPropMaps.Remove(PendKey); Jobs.Cancel(floor); }
             Show(floor);
             return true;
@@ -622,6 +625,7 @@ namespace TinkerTailor
             string spot = Spot(floor, x, y);
             if (floor.mapGUIPropMaps.TryGetValue(PendKey, out map) && map != null && Clear(map, spot))
             {
+                Jobs.Touched(floor, false);
                 if (map.Count == 0) { floor.mapGUIPropMaps.Remove(PendKey); Jobs.Cancel(floor); }
                 Show(floor);
                 return true;
@@ -634,6 +638,7 @@ namespace TinkerTailor
                 if (!floor.mapGUIPropMaps.TryGetValue(CleanKey, out clean) || clean == null) { clean = new Dictionary<string, string>(); floor.mapGUIPropMaps[CleanKey] = clean; }
                 if (!clean.ContainsKey(spot)) { clean[spot] = "1"; Tool.Ordered(floor.strID, "!" + spot); }
                 Show(floor);
+                Jobs.Touched(floor, true);
                 Jobs.EnsureClean(floor);
                 return true;
             }
@@ -1561,18 +1566,34 @@ namespace TinkerTailor
             catch (Exception e) { Plugin.Once("Teaching the game that a printer is a tool failed; print jobs will not fetch one", e); return false; }
         }
 
-        /// <summary>Printers from before the mark existed are given it, so jobs can find them.</summary>
-        internal static void Remark(Ship ship)
+        /// <summary>
+        /// Printers from before the mark existed are given it, so jobs can find them. A printer with no solution left
+        /// loses it, so the game does not send anyone to fetch it for a print job. Returns the tiles of solution aboard
+        /// (a printer that never runs out counts as one).
+        /// </summary>
+        internal static int Remark(Ship ship)
         {
-            if (!Tooled || ship == null) return;
+            int tiles = 0;
+            if (!Tooled || ship == null) return 0;
             foreach (CondOwner co in ship.GetCOs(null, true, true, true))
-                if (co != null && co.strCODef == Name) { if (!co.HasCond(Mark)) co.AddCondAmount(Mark, 1.0); Left(co); }
+                if (co != null && co.strCODef == Name) tiles += Mark1(co);
             foreach (CondOwner person in ship.GetPeople(true))
             {
                 if (person == null) continue;
-                foreach (CondOwner co in person.GetCOs(true, null))
-                    if (co != null && co.strCODef == Name) { if (!co.HasCond(Mark)) co.AddCondAmount(Mark, 1.0); Left(co); }
+                List<CondOwner> held = person.GetCOs(true, null);
+                if (held == null) continue;
+                foreach (CondOwner co in held)
+                    if (co != null && co.strCODef == Name) tiles += Mark1(co);
             }
+            return tiles;
+        }
+
+        private static int Mark1(CondOwner co)
+        {
+            int left = Plugin.Uses.Value <= 0 ? 1 : Left(co);
+            if (left > 0 && !co.HasCond(Mark)) co.AddCondAmount(Mark, 1.0);
+            else if (left <= 0 && co.HasCond(Mark)) co.ZeroCondAmount(Mark);
+            return left;
         }
 
         private static void JobAction()
@@ -1781,8 +1802,10 @@ namespace TinkerTailor
         internal static CondOwner Carried(CondOwner crew)
         {
             if (crew == null) return null;
-            foreach (CondOwner co in crew.GetCOs(true, null))
-                if (co != null && co.strCODef == Name) { Left(co); return co; }
+            List<CondOwner> held = crew.GetCOs(true, null);
+            if (held == null) return null;
+            foreach (CondOwner co in held)
+                if (co != null && co.strCODef == Name && (Plugin.Uses.Value <= 0 || Left(co) > 0)) return co;
             return null;
         }
 
@@ -2734,8 +2757,8 @@ namespace TinkerTailor
                 if (isCancelIa || __instance == null || __instance.strName == null) return;
                 if (__instance.strName == Kit.Job) { Jobs.Begin(__instance.objUs, __instance.objThem, Kit.Work); return; }
                 if (__instance.strName == Kit.CleanJob) { Jobs.Begin(__instance.objUs, __instance.objThem, Kit.CleanWork); return; }
-                if (__instance.strName == Kit.Work) { Jobs.Done(__instance.objUs, __instance.objThem); return; }
-                if (__instance.strName == Kit.CleanWork) { Paint.Cleaned(__instance.objThem); Jobs.CancelClean(__instance.objThem); return; }
+                if (__instance.strName == Kit.Work) { Jobs.Ran(__instance); Jobs.Done(__instance.objUs, __instance.objThem); return; }
+                if (__instance.strName == Kit.CleanWork) { Jobs.Ran(__instance); Jobs.Scrubbed(__instance.objUs, __instance.objThem); return; }
                 if (!__instance.strName.StartsWith("SOCGreet", StringComparison.Ordinal)) return;
                 Sew.Greeted(__instance.objUs, __instance.objThem);
             }
@@ -2879,18 +2902,122 @@ namespace TinkerTailor
         private static readonly Dictionary<string, float> Wait = new Dictionary<string, float>();
         private static float marked = -100f;
 
+        // Work that ends without printing (or cleaning) is a failed attempt, counted per floor piece and per kind of job.
+        // After Tries failures in a row the piece is parked: its orders stay on the deck, faint or dim, but no job is
+        // queued for it until something changes that could let it succeed.
+        private const int Tries = 3;
+        private static readonly Dictionary<string, int> Fails = new Dictionary<string, int>();
+        private static readonly HashSet<string> Parked = new HashSet<string>();
+        private static readonly Dictionary<string, int> Stock = new Dictionary<string, int>();     // printer tiles aboard each ship, last seen
+        private static readonly HashSet<Interaction> Applied = new HashSet<Interaction>();       // work steps that ran to their end
+        private static CondOwner player;
+
+        private static string Key(CondOwner floor, bool clean) { return (clean ? "clean:" : "print:") + floor.strID; }
+        private static string Kind(bool clean) { return clean ? "Cleaning" : "Printing"; }
+
+        /// <summary>A fresh game load forgets every count and every parked piece.</summary>
+        private static void Fresh()
+        {
+            if (player == CrewSim.coPlayer) return;
+            player = CrewSim.coPlayer;
+            Wait.Clear(); Fails.Clear(); Parked.Clear(); Stock.Clear(); Applied.Clear();
+        }
+
         internal static void Ensure(CondOwner floor)
         {
             try
             {
                 if (floor == null || floor.strID == null || CrewSim.objInstance == null || CrewSim.objInstance.workManager == null || !Kit.Ready()) return;
+                Fresh();
+                if (Time.unscaledTime - marked > 5f) { marked = Time.unscaledTime; Restock(floor.ship); }
+                if (Parked.Contains(Key(floor, false))) return;
                 float until;
                 if (Wait.TryGetValue(floor.strID, out until) && Time.unscaledTime < until) return;
-                if (Time.unscaledTime - marked > 5f) { marked = Time.unscaledTime; Kit.Remark(floor.ship); }
                 Task2 task = new Task2 { strDuty = "Construct", strInteraction = Kit.Job, strTargetCOID = floor.strID, strName = "TtPrintJob" + floor.strID, bManual = false };
                 CrewSim.objInstance.workManager.AddTask(task);      // refused if the job is already there
             }
             catch (Exception e) { Plugin.Once("Ordering a print job failed", e); }
+        }
+
+        /// <summary>
+        /// Printers are marked so the job can fetch one; an empty one loses the mark, so the game does not hand the job
+        /// out for it. When the printer tiles aboard go up (a printer bought, brought aboard or found), parked print
+        /// orders on that ship are tried again.
+        /// </summary>
+        private static void Restock(Ship ship)
+        {
+            if (ship == null || ship.strRegID == null) return;
+            int now = Kit.Remark(ship), before;
+            bool had = Stock.TryGetValue(ship.strRegID, out before);
+            Stock[ship.strRegID] = now;
+            if (!had || now <= before) return;
+            List<string> back = new List<string>();
+            foreach (string key in Parked)
+            {
+                CondOwner floor;
+                if (!key.StartsWith("print:", StringComparison.Ordinal) || DataHandler.mapCOs == null) continue;
+                if (DataHandler.mapCOs.TryGetValue(key.Substring(6), out floor) && floor != null && floor.ship == ship) back.Add(key);
+            }
+            foreach (string key in back)
+            {
+                Parked.Remove(key); Fails.Remove(key);
+                Plugin.Log.LogInfo("Print orders on floor piece " + key.Substring(6) + " are tried again: a surface printer with solution is aboard.");
+            }
+        }
+
+        /// <summary>The player has ordered, erased or taken back something on this piece: whatever failed before is tried afresh.</summary>
+        internal static void Touched(CondOwner floor, bool clean)
+        {
+            if (floor == null || floor.strID == null) return;
+            Fresh();
+            string key = Key(floor, clean);
+            Fails.Remove(key);
+            if (Parked.Remove(key)) Plugin.Log.LogInfo(Kind(clean) + " orders on floor piece " + floor.strID + " are tried again: the player changed them.");
+        }
+
+        /// <summary>The orders of this kind are gone from the piece: nothing to count any more.</summary>
+        internal static void Forget(CondOwner floor, bool clean)
+        {
+            if (floor == null || floor.strID == null) return;
+            Fails.Remove(Key(floor, clean));
+            Parked.Remove(Key(floor, clean));
+        }
+
+        private static void Succeeded(CondOwner floor, bool clean)
+        {
+            if (floor == null || floor.strID == null) return;
+            Fails.Remove(Key(floor, clean));
+            Parked.Remove(Key(floor, clean));
+        }
+
+        /// <summary>An attempt ended without the work being done. Three in a row and the piece is parked.</summary>
+        private static void Failed(CondOwner us, CondOwner floor, bool clean, string why)
+        {
+            Stand(us);
+            if (floor == null || floor.strID == null) return;
+            Fresh();
+            string key = Key(floor, clean);
+            int n;
+            Fails.TryGetValue(key, out n);
+            Fails[key] = ++n;
+            Plugin.Log.LogInfo(Kind(clean) + " on floor piece " + floor.strID + " by " + (us != null ? us.strName : "nobody") + " failed (" + n + " in a row): " + why + ".");
+            if (n < Tries || !Parked.Add(key)) return;
+            if (clean) CancelClean(floor); else Cancel(floor);
+            Plugin.Log.LogInfo(Kind(clean) + " on floor piece " + floor.strID + " is parked after " + n + " failures: the orders stay on the deck, but no job is queued "
+                + (clean ? "until they are erased again or the game is loaded." : "until a surface printer with solution comes aboard, the orders there are changed, or the game is loaded."));
+        }
+
+        /// <summary>Up off the deck: the kneeling pose taken up for the work is dropped, however the work ended.</summary>
+        internal static void Stand(CondOwner us)
+        {
+            try
+            {
+                if (us == null) return;
+                string idle = "Idle";
+                if (us.Pathfinder != null) idle = us.Pathfinder.GetAnimFor(idle) ?? idle;
+                us.strIdleAnim = idle;
+            }
+            catch (Exception e) { Plugin.Once("Standing a crew member up after marking work failed", e); }
         }
 
         /// <summary>
@@ -2899,14 +3026,33 @@ namespace TinkerTailor
         /// </summary>
         internal static void Begin(CondOwner us, CondOwner floor, string work)
         {
+            bool clean = work == Kit.CleanWork;
             try
             {
                 if (us == null || floor == null) return;
                 if (floor.strID != null) Wait[floor.strID] = Time.unscaledTime + 15f;
                 Interaction ia = DataHandler.GetInteraction(work);
-                if (ia != null) us.QueueInteraction(floor, ia, true);
+                if (ia == null) { Failed(us, floor, clean, "the work step could not be made"); return; }
+                us.QueueInteraction(floor, ia, true);       // if it is refused, the game clears it, and Ended counts that
             }
-            catch (Exception e) { Plugin.Once("Starting the work on a marking failed", e); }
+            catch (Exception e) { Plugin.Once("Starting the work on a marking failed", e); Failed(us, floor, clean, "starting the work threw an error"); }
+        }
+
+        /// <summary>A work step ran to its end. Called before the game clears it from the queue.</summary>
+        internal static void Ran(Interaction ia) { if (ia != null) Applied.Add(ia); }
+
+        /// <summary>
+        /// A work step is leaving a crew member's queue. If it did not run to its end it was interrupted or dropped:
+        /// that is a failed attempt, and the crew member stands up.
+        /// </summary>
+        internal static void Ended(CondOwner us, Interaction ia)
+        {
+            if (ia == null || ia.strName == null || (ia.strName != Kit.Work && ia.strName != Kit.CleanWork)) return;
+            if (Applied.Remove(ia)) return;
+            if (us == null || us.aQueue == null || !us.aQueue.Contains(ia)) return;      // already gone: cleared twice
+            bool clean = ia.strName == Kit.CleanWork;
+            Failed(us, ia.objThem, clean, "the work was interrupted before it was done");
+            if (ia.objThem != null && ia.objThem.strID != null) Wait[ia.objThem.strID] = Time.unscaledTime + 5f;
         }
 
         internal static void EnsureClean(CondOwner floor)
@@ -2914,6 +3060,8 @@ namespace TinkerTailor
             try
             {
                 if (floor == null || floor.strID == null || CrewSim.objInstance == null || CrewSim.objInstance.workManager == null || !Kit.Ready()) return;
+                Fresh();
+                if (Parked.Contains(Key(floor, true))) return;
                 float until;
                 if (Wait.TryGetValue(floor.strID, out until) && Time.unscaledTime < until) return;
                 Task2 task = new Task2 { strDuty = "Construct", strInteraction = Kit.CleanJob, strTargetCOID = floor.strID, strName = "TtCleanJob" + floor.strID, bManual = false };
@@ -2934,16 +3082,28 @@ namespace TinkerTailor
             catch (Exception e) { Plugin.Once("Cancelling a print job failed", e); }
         }
 
+        /// <summary>A crew member has finished cleaning this piece.</summary>
+        internal static void Scrubbed(CondOwner us, CondOwner floor)
+        {
+            Stand(us);
+            Paint.Cleaned(floor);
+            CancelClean(floor);
+            Succeeded(floor, true);
+        }
+
         /// <summary>A crew member has reached the deck and done the work.</summary>
         internal static void Done(CondOwner us, CondOwner floor)
         {
-            if (us == null || floor == null || !Paint.Pending(floor)) return;
+            Stand(us);
+            if (us == null || floor == null) return;
+            if (!Paint.Pending(floor)) { Succeeded(floor, false); return; }
             CondOwner kit = Kit.Carried(us);
             if (kit == null && Plugin.NeedKit.Value)
             {
                 // Should not happen when the job fetches its own tool. Try again in a while; someone may have one by then.
                 Wait[floor.strID] = Time.unscaledTime + 30f;
                 Tool.Tell(us.strName + " has no surface printer to print with.");
+                Failed(us, floor, false, "no surface printer in hand when the printing ended");
                 return;
             }
             bool spent;
@@ -2953,8 +3113,45 @@ namespace TinkerTailor
                 Kit.Bin(us, kit);
                 Tool.Tell("That was the last of the solution. " + us.strName + "'s printer is empty: it is trash now.");
             }
+            if (done == 0 && Paint.Pending(floor)) Failed(us, floor, false, "the printer had no solution left");
+            else Succeeded(floor, false);
             if (Paint.Pending(floor)) { Wait[floor.strID] = Time.unscaledTime + 5f; }      // the rest waits for another printer
             else { Wait.Remove(floor.strID); Cancel(floor); }
+        }
+    }
+
+    /// <summary>A work step leaving a crew member's queue, however it ends: see Jobs.Ended.</summary>
+    [HarmonyPatch(typeof(CondOwner), "ClearInteraction")]
+    internal static class WorkCleared
+    {
+        private static void Prefix(CondOwner __instance, Interaction objInteraction)
+        {
+            try { Jobs.Ended(__instance, objInteraction); }
+            catch (Exception e) { Plugin.Once("Noticing the end of marking work failed", e); }
+        }
+    }
+
+    /// <summary>
+    /// The delete button on a row of the PDA's job list. Only the player presses it, so cancelling a print or cleaning
+    /// job there cancels its orders, as Cancel Task does. The game's own removals of a task (a worker giving it up, a job
+    /// done, a target gone) go through WorkManager.RemoveTask and never through here.
+    /// </summary>
+    [HarmonyPatch(typeof(GUITaskRow), "DeleteTask")]
+    internal static class JobListCancel
+    {
+        private static void Prefix(Task2 ___task)
+        {
+            try
+            {
+                CondOwner floor;
+                if (___task == null || ___task.strTargetCOID == null || DataHandler.mapCOs == null) return;
+                if (___task.strInteraction != Kit.Job && ___task.strInteraction != Kit.CleanJob) return;
+                if (!DataHandler.mapCOs.TryGetValue(___task.strTargetCOID, out floor) || floor == null) return;
+                if (___task.strInteraction == Kit.Job) { Paint.Withdraw(floor); Jobs.Forget(floor, false); }
+                else { Paint.Spare(floor); Jobs.Forget(floor, true); }
+                Plugin.Log.LogInfo("Marking job on floor piece " + floor.strID + " cancelled from the job list; its orders are taken back.");
+            }
+            catch (Exception e) { Plugin.Once("Cancelling marking orders from the job list failed", e); }
         }
     }
 
@@ -2985,8 +3182,8 @@ namespace TinkerTailor
             {
                 CondOwner co;
                 if (strCOID == null || DataHandler.mapCOs == null || !DataHandler.mapCOs.TryGetValue(strCOID, out co) || co == null) return;
-                if (Paint.Pending(co)) Paint.Withdraw(co);
-                if (Paint.ToClean(co)) Paint.Spare(co);
+                if (Paint.Pending(co)) { Paint.Withdraw(co); Jobs.Forget(co, false); }
+                if (Paint.ToClean(co)) { Paint.Spare(co); Jobs.Forget(co, true); }
             }
             catch (Exception e) { Plugin.Once("Withdrawing cancelled markings failed", e); }
         }

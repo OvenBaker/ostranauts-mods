@@ -1,5 +1,13 @@
 # Tinker & Tailor: changelog
 
+## 0.11.16
+
+- Cancelling a Print Marking or Clean Off Markings job from the PDA's job list now takes back its orders, as Cancel Task does. Before, the job came straight back.
+- A crew member no longer stays kneeling when printing or cleaning is interrupted or fails.
+- A marking job that fails three times in a row is set aside: the order stays on the deck, but nobody is sent until a printer with solution comes aboard, you change the orders on that spot, or you load the game.
+- Empty printers are no longer fetched for print jobs.
+- The log now says when a print or cleaning attempt fails and why, when a spot is set aside, and when it is tried again.
+
 ## 0.11.15
 
 First release.
