@@ -2,9 +2,15 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
-## 0.11.6
+## 0.11.7
 
 Test build. Not released.
+
+- **Suit safety.** Nobody is sealed in a suit that cannot keep them alive. The air trapped in a sealed helmet is read: at the first harm, oxygen under 19 kPa or CO2 at 1 kPa, the helmet comes off in good air (to go back on with fresh air after a minute if an air emergency still needs it), or they make for good air and "suit air low" is called out. Before 0.11.7 the mod sealed helmets with no regard to the bottle, and an emergency kept them sealed 15 minutes on trapped air, long enough to harm.
+- **Kit check before going out.** A short crossing of an airless room aboard to good air is done on trapped air; work outside, in an airless room or on another ship without air needs an O2 bottle at least half full (and a charged suit for an EVA suit). A fuller bottle is swapped in from a locker first; with none aboard they do not go, and the log says why. Nobody seals in bad air unless a bottle can feed the helmet.
+- **Bottles topped up in play.** Back in from airless space, or dressed for outside work, a bottle under half full is swapped for a fuller one from a locker. Never in a time skip.
+- A walk to a docked ship or station with good air no longer counts as walking out.
+- Settings, new section Suits: SafetyChecks, CautionO2, CautionCO2, BottleReserve, GoOutFill, CrossingTiles, ResealMinutes.
 
 - **Helmets only for air emergencies.** The watch's call-outs now come in two kinds. A hit on the hull, air being lost or a fire is an air emergency, as before: emergency dress, helmets up, burn seats given up. A compartment too hot or too cold, or a device broken down or shut down in the heat, is a call-out for attention: the same line in the message log and the skip still stops, but no emergency, so nobody changes or seals a helmet for it. Before, a hot airlock put everyone in helmets for 15 minutes after every skip.
 - **A hot room is not news twice.** Once the watch has called out a room (or a device shut down in the heat), it is called out again only after moving another 3 K the wrong way from where it was at that call-out, or after coming back inside the limits and going out again; before, each new skip measured from its own start, so a room warming a few degrees an hour stopped every skip in its first hour. Needs Ad Aspera Per Ostra 0.12.4.

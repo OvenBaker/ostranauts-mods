@@ -28,11 +28,14 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.11.6";
+        public const string Version = "0.11.7";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, UniformSheet, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
         internal static ConfigEntry<float> ShowerReserve;
+        internal static ConfigEntry<bool> SuitSafety;
+        internal static ConfigEntry<float> SuitCautionO2, SuitCautionCO2, SuitReserve, SuitGoOut, SuitResealMinutes;
+        internal static ConfigEntry<int> SuitCrossingTiles;
         internal static ConfigEntry<float> HelmetHoldMinutes, SlackChance, WatchHours, LeakRate, ExerciseHours, UpkeepRate, LabourHours, StudyHours;
         internal static ConfigEntry<int> RestBlock;
         internal static ConfigEntry<bool> GLoad, CaptainPaysMedical, InterruptsSkip, RestToilet, RestTiredness;
@@ -76,6 +79,13 @@ namespace AbleSpacer
             OutfitsOn = Config.Bind("Outfits", "Enabled", true, "Lockers and clothing can be claimed, and crew change by what is ahead: pressure suit on duty, suit off when off duty, and no changing while suit work is waiting. Suits go back to the locker they came from. Replaces the stock habit of stripping the suit off the moment the air is good.");
             HelmetHoldMinutes = Config.Bind("Outfits", "HelmetHoldMinutes", 1f, new ConfigDescription("Game minutes a helmet stays on after its wearer comes back into breathable air from an airless room or from outside, so someone crossing one pressurised room between two airless ones does not take it off and put it back on. After that it comes off in good air (unless they are walking out again, an emergency is on, or you ordered it on). Kept short: a helmet worn shut breathes from the suit's own small bottle.",
                 new AcceptableValueRange<float>(0f, 10f)));
+            SuitSafety = Config.Bind("Suits", "SafetyChecks", true, "Nobody is sealed in a suit that cannot keep them alive. Before the mod puts a helmet on it checks the suit: air trapped from a breathable room is enough for an emergency or a short crossing of an airless room aboard; anything longer, or leaving the ship, needs an O2 bottle in the suit with at least GoOutFill in it (and a charged suit for an EVA suit). While a helmet is on, the air inside it is watched: at the caution levels below it comes off in good air, or they head for good air. Off: helmets go on and off as before 0.11.7, unchecked.");
+            SuitCautionO2 = Config.Bind("Suits", "CautionO2", 19f, new ConfigDescription("Oxygen inside a sealed helmet, in kPa, below which the suit's air counts as running low. A bottle keeps it at 20; breathed down from room air it passes 19 a few minutes in, before the game's hypoxia begins (oxygen debt builds below about 18 kPa).", new AcceptableValueRange<float>(15f, 21f)));
+            SuitCautionCO2 = Config.Bind("Suits", "CautionCO2", 1.0f, new ConfigDescription("Carbon dioxide inside a sealed helmet, in kPa, at or above which the suit's air counts as running low. A suit that clears CO2 keeps it under 0.3; trapped air with nothing clearing it reaches 1 kPa in about two minutes, before CO2 poisoning starts to build (from about 1.2 kPa).", new AcceptableValueRange<float>(0.3f, 3f)));
+            SuitReserve = Config.Bind("Suits", "BottleReserve", 10f, new ConfigDescription("Percent of a full O2 bottle below which a sealed wearer takes the helmet off in good air, or heads for good air.", new AcceptableValueRange<float>(0f, 50f)));
+            SuitGoOut = Config.Bind("Suits", "GoOutFill", 50f, new ConfigDescription("Percent of a full O2 bottle (and, for an EVA suit, of its battery) needed before going outside, to another ship, or into an airless room to work. Below it they swap in a fuller bottle from a locker first, or do not go.", new AcceptableValueRange<float>(0f, 100f)));
+            SuitCrossingTiles = Config.Bind("Suits", "CrossingTiles", 30, new ConfigDescription("A walk through an airless room aboard to good air on the other side counts as a short crossing, done on trapped air without a bottle, if the path left is at most this many tiles.", new AcceptableValueRange<int>(0, 200)));
+            SuitResealMinutes = Config.Bind("Suits", "ResealMinutes", 1f, new ConfigDescription("Game minutes a helmet taken off to air the suit stays off before it may be sealed again on fresh air (in a long emergency, without a bottle).", new AcceptableValueRange<float>(0f, 10f)));
             UniformSheet = Config.Bind("Outfits", "UniformSheet", true, "The PDA's duties screen has a uniform sheet under the duties grid: for each person, what they wear off duty, on duty, on watch, for work outside and in an emergency. AUTO leaves a situation to the outfit rules. Off: no sheet, and choices already made on it are ignored.");
             Shoes = Config.Bind("Outfits", "Shoes", true, "Shoes follow gravity: on and worn while the ship has weight underfoot (a surface station, or a long burn), off and stowed on the float. Never with a suit.");
             ExerciseAtGear = Config.Bind("Duties", "ExerciseAtMachine", true, "Anyone exercising walks to the machine first. The stock game lets a workout start from up to 2.5 tiles away, even through a wall.");
@@ -1327,7 +1337,7 @@ namespace AbleSpacer
         private static readonly string[][] Verbs =
         {
             new[] { "changes", "change" }, new[] { "keeps", "keep" }, new[] { "claims", "claim" },
-            new[] { "gives", "give" }, new[] { "needs", "need" }, new[] { "finishes", "finish" }, new[] { "has", "have" }, new[] { "is", "are" }, new[] { "fetches", "fetch" },
+            new[] { "gives", "give" }, new[] { "swaps", "swap" }, new[] { "needs", "need" }, new[] { "finishes", "finish" }, new[] { "has", "have" }, new[] { "is", "are" }, new[] { "fetches", "fetch" },
         };
 
         internal static void Parse(object owner, string text)
@@ -1424,6 +1434,32 @@ namespace AbleSpacer
             else
                 Plugin.Log.LogInfo("Watch: call-out on " + ship.strRegID + " by " + w.strName + " (on watch): " + what
                     + (string.IsNullOrEmpty(detail) ? "" : " (" + detail + ")") + "; for attention only: no emergency raised, no emergency dress or helmets.");
+        }
+
+        private static readonly Dictionary<CondOwner, float> LowSaid = new Dictionary<CondOwner, float>();
+
+        /// <summary>
+        /// "Suit air low" for one person sealed in a suit whose air is running out where there is no good air to
+        /// open it in: called out by whoever is on watch (or by the person, with nobody on watch), play drops to
+        /// normal speed, and the log says what was read. Made for anyone, auto-task off included: it is
+        /// information, not an action. It does not raise the ship's air emergency, which would seal everyone
+        /// else's helmet for one person's suit. Once in two real minutes per person.
+        /// </summary>
+        internal static void SuitAirLow(CondOwner co, string detail)
+        {
+            try
+            {
+                if (co == null || co.bDestroyed || !co.bAlive || !Plugin.Enabled.Value) return;
+                float at;
+                if (LowSaid.TryGetValue(co, out at) && Time.unscaledTime - at < 120f && Time.unscaledTime >= at) return;
+                LowSaid[co] = Time.unscaledTime;
+                CondOwner w = co.ship != null ? Watcher(co.ship) : null;
+                CrewSim.ResetTimeScale();
+                if (w != null && w != co) w.LogMessage(w.strNameFriendly + " on watch: suit air low, " + co.strNameFriendly + ".", "Bad", w.strID, null);
+                else co.LogMessage(co.strNameFriendly + ": suit air low.", "Bad", co.strID, null);
+                Plugin.Log.LogInfo("Watch: suit air low, " + co.strName + (w != null && w != co ? " (called out by " + w.strName + " on watch)" : "") + ": " + detail + "; no ship-wide emergency raised for one suit.");
+            }
+            catch (Exception e) { Plugin.Once("Calling out suit air failed", e); }
         }
 
         /// <summary>Ad Aspera Per Ostra's finding for an hour of a skip: the call-out, then " | " and what it saw, for the log.</summary>
@@ -3350,6 +3386,12 @@ namespace AbleSpacer
                 change.strName = ChangeIa; change.strTitle = "Change"; change.strDesc = "[us] [changes] at [them].";
                 change.aInverse = null; change.CTTestThem = null; change.bOpener = false; change.fDuration = 0.0056;      // twenty seconds
                 DataHandler.dictInteractions[ChangeIa] = change;
+                JsonInteraction swap = Copy(change);
+                swap.strName = SwapIa; swap.strTitle = "Swap O2 Bottle"; swap.strDesc = "[us] [swaps] the O2 bottle in [us.their] suit at [them].";
+                swap.fDuration = 0.0028;      // ten seconds
+                DataHandler.dictInteractions[SwapIa] = swap;
+                Words.Parse(swap, "[us] [swaps] an O2 bottle at [them].");
+                swap.strDesc = "[us] [swaps] an O2 bottle at [them].";
                 JsonInteraction self;
                 if (DataHandler.dictInteractions.TryGetValue("AIModeDisable", out self) && self != null)
                 {
@@ -3692,6 +3734,14 @@ namespace AbleSpacer
         /// </summary>
         private static string HeadingOut(CondOwner co, bool sure)
         {
+            bool crossing;
+            return HeadingOut(co, sure, out crossing);
+        }
+
+        /// <summary>The same; crossing is true when the only reason is the way there (a walk through an airless room aboard to good air).</summary>
+        private static string HeadingOut(CondOwner co, bool sure, out bool crossing)
+        {
+            crossing = false;
             string where;
             Interaction now = co.GetInteractionCurrent();
             CondOwner aim = now != null && now.strName != ChangeIa ? now.objThem : null;
@@ -3717,7 +3767,7 @@ namespace AbleSpacer
                     Tile t = path[i];
                     if (t == null) continue;
                     int b = TileAir(t, out where);
-                    if (b > 0 || (b < 0 && !sure)) return "the way there, " + where;
+                    if (b > 0 || (b < 0 && !sure)) { crossing = where == null || where.IndexOf("out in space", StringComparison.Ordinal) < 0; return "the way there, " + where; }
                 }
             return null;
         }
@@ -3734,8 +3784,16 @@ namespace AbleSpacer
             Tile tile = target.GetComponent<Tile>();
             if (tile != null && target.ship == co.ship) return TileAir(tile, out where);
             string name = target.strName + " (" + Short(target.strID) + ")";
-            if (target.ship != co.ship) { where = name + " on " + target.ship.strRegID + ", another ship"; return 1; }
             Room room = RoomOf(target);
+            if (target.ship != co.ship)
+            {
+                // Another ship: judged by its own compartment's air when that can be found (a docked station or
+                // ship with good air needs no helmet; the way across is still checked tile by tile).
+                string bad;
+                if (room != null && AirFit(room, out bad)) return 0;
+                where = name + " on " + target.ship.strRegID + ", another ship" + (room != null && room.CO != null ? ", compartment " + Short(room.CO.strID) + " at " + room.CO.GetCondAmount("StatGasPressure").ToString("0.0") + " kPa" : "");
+                return 1;
+            }
             if (room == null) { NoteUnplaced(target, "for helmets: kept on if already on, never put on for it"); where = name + ": compartment not found"; return -1; }
             return RoomAir(room, name, out where);
         }
@@ -3789,7 +3847,35 @@ namespace AbleSpacer
             bool on = HelmetOn(co);
             CondOwner suit = SuitOn(co);
             // To put it on, only a walk known to lead to bad air; to keep it on, one that might.
-            string going = good ? HeadingOut(co, !on) : null;
+            bool crossing = false;
+            string going = good ? HeadingOut(co, !on, out crossing) : null;
+            SuitKit kit = SuitCheck(co);
+            if (on) { if (!Sealed.ContainsKey(co)) Sealed[co] = now; }
+            else Sealed.Remove(co);
+            // The suit's own air, watched whatever the helmet is on for: running low, it comes off in good air
+            // (to be sealed again later on fresh air if still needed), or they make for good air.
+            if (on && Plugin.SuitSafety.Value && suit != null)
+            {
+                string low = AirLow(co, kit, good, now);
+                if (low != null)
+                {
+                    if (good)
+                    {
+                        if (LowerHelmet(co))
+                        {
+                            Aired[co] = now;
+                            Sealed.Remove(co);
+                            Why(co, "takes the helmet off to air the suit: " + low, " (room " + p.ToString("0") + " kPa, O2 " + o2.ToString("0.0") + " kPa)");
+                            if (!kit.Feeds || kit.Fill * 100.0 < Plugin.SuitGoOut.Value) FetchBottle(co, kit, Uniform.Emergency(co.ship), "the suit's air ran low");
+                        }
+                        else Why(co, "cannot take the helmet off to air the suit (no clip or room to carry it): " + low);
+                        return;
+                    }
+                    Watchkeeping.SuitAirLow(co, low);
+                    HeadForAir(co, low);
+                    return;
+                }
+            }
             if (!on)
             {
                 bool alarm = Uniform.Emergency(co.ship);
@@ -3798,7 +3884,20 @@ namespace AbleSpacer
                 List<CondOwner> carried = co.GetCOs(true, null);
                 if (carried != null) foreach (CondOwner item in carried) if (item != null && IsHelmet(item) && !item.HasCond("IsDamaged")) { have = true; break; }
                 if (!have) return;
-                if (HelmetUp(co)) Why(co, "puts the helmet on: " + (!good ? "the air here is not breathable" : going != null ? "walking out" : "an air emergency is in force"), !good ? " (" + why + ")" : going != null ? " (" + going + ")" : null);
+                string purpose = !good ? "air" : going != null ? (crossing ? "crossing" : "out") : "emergency";
+                int tiles = PathLeft(co);
+                string no;
+                if (!MaySeal(co, kit, purpose, tiles, now, out no))
+                {
+                    NotSealed(co, kit, purpose, going, no);
+                    return;
+                }
+                if (HelmetUp(co))
+                {
+                    Sealed[co] = now;
+                    Why(co, "puts the helmet on: " + (!good ? "the air here is not breathable" : going != null ? (crossing ? "crossing an airless room" : "walking out") : "an air emergency is in force"),
+                        (!good ? " (" + why + ")" : going != null ? " (" + going + ")" : "") + "; " + AirNote(kit, good, tiles, purpose));
+                }
                 return;
             }
             string keep = null, detail = null, order;
@@ -3815,8 +3914,367 @@ namespace AbleSpacer
                 if (situation != "EvaWork" && Uniform.Get(co, situation) == Uniform.Eva) { keep = "the uniform sheet asks for EVA dress"; detail = " (" + Uniform.Title(situation) + ")"; }
             }
             if (keep != null) { Why(co, "keeps the helmet on: " + keep, detail); return; }
-            if (LowerHelmet(co)) Why(co, "takes the helmet off in good air", " (" + p.ToString("0") + " kPa, O2 " + o2.ToString("0.0") + " kPa)");
+            if (LowerHelmet(co))
+            {
+                Why(co, "takes the helmet off in good air", " (" + p.ToString("0") + " kPa, O2 " + o2.ToString("0.0") + " kPa)");
+                // Back in from airless space: a fuller bottle into the suit, so it is ready next time (live play only).
+                if (Plugin.SuitSafety.Value && Airless.TryGetValue(co, out since) && now >= since && now - since < 600.0 && kit.Suit != null && kit.Fill * 100.0 < Plugin.SuitGoOut.Value)
+                    FetchBottle(co, kit, false, "back in from airless space");
+            }
             else Why(co, "keeps the helmet on: could not clip it to the suit or carry it");
+        }
+
+        // ---- suit safety: nobody sealed in a suit that cannot keep them alive ----
+        //
+        // How the game does it (1.1.0.4 data): putting a helmet on makes the wearer airtight, and the air of the
+        // room they stand in is carved off into their own 0.125 m3 of gas (CondOwner, IsAirtight: CarveNewGasContainer-
+        // FromRoom); taking it off merges it back. They breathe that. The suit feeds it from the O2 bottle in its
+        // pocket (pocket_EVAO2) whenever its oxygen falls under the game's "Norm O2" of 20 kPa: an EVA suit only
+        // while it is switched on (a flat battery turns it Off, and its CO2 scrubber too); a pressure suit with no
+        // power at all (HelmetO2Unpowered), and it vents its helmet when CO2 passes 0.3 kPa, losing oxygen with it.
+        // A damaged suit has no feed. The sealed wearer's own StatGasPpO2 and StatGasPpCO2 are that trapped air, and
+        // are what is watched here.
+        private const double BottleFull = 25.47;            // mol: a full O2 Bottle (ItmCanisterO2Small), if a bottle does not say
+        private static CondTrigger bottleCT, battCT;
+        private static readonly Dictionary<CondOwner, double> Sealed = new Dictionary<CondOwner, double>();      // helmet on since
+        private static readonly Dictionary<CondOwner, double> Aired = new Dictionary<CondOwner, double>();       // taken off to air the suit
+        private static readonly Dictionary<CondOwner, double> Headed = new Dictionary<CondOwner, double>();      // sent for good air
+        private static readonly Dictionary<CondOwner, double> BottleTried = new Dictionary<CondOwner, double>();
+        private static readonly Dictionary<CondOwner, KeyValuePair<CondOwner, CondOwner>> BottleFor = new Dictionary<CondOwner, KeyValuePair<CondOwner, CondOwner>>();   // bottle, and the locker it is in
+        internal const string SwapIa = "ASSwapBottle";
+        private static readonly string[] Harm = { "DcOxygen02", "DcOxygen03", "DcCO2Poisoning01", "DcCO2Poisoning02", "DcCO2Poisoning02a", "DcCO2Poisoning03", "DcCO2Poisoning04", "DcCO2Poisoning05", "DcCO2Poisoning06", "DcCO2Poisoning07" };
+
+        private class SuitKit { public CondOwner Suit, Bottle; public double Mol, Fill, Power = 1.0; public bool Feeds, Damaged, Eva; }
+
+        private static CondTrigger BottleCT() { if (bottleCT == null) bottleCT = DataHandler.GetCondTrigger("TIsFitContainerEVABottle"); return bottleCT; }
+
+        private static double Full(CondOwner bottle)
+        {
+            double r = bottle != null ? bottle.GetCondAmount("StatRef") : 0.0;
+            return r > 0.0 ? r : BottleFull;
+        }
+
+        /// <summary>The suit they wear: its bottle (the fullest in it), how full, whether it can feed the helmet, its battery if an EVA suit.</summary>
+        private static SuitKit SuitCheck(CondOwner co)
+        {
+            SuitKit k = new SuitKit { Suit = SuitOn(co) };
+            if (k.Suit == null) return k;
+            k.Damaged = k.Suit.HasCond("IsDamaged");
+            k.Eva = k.Suit.HasCond("IsEVASuit");
+            List<CondOwner> held = k.Suit.GetCOs(true, BottleCT());
+            if (held != null)
+                foreach (CondOwner b in held)
+                {
+                    if (b == null || b.HasCond("IsDamaged")) continue;
+                    double mol = b.GetCondAmount("StatGasMolO2");
+                    if (k.Bottle == null || mol > k.Mol) { k.Bottle = b; k.Mol = mol; }
+                }
+            k.Fill = k.Bottle != null ? Math.Max(0.0, k.Mol / Full(k.Bottle)) : 0.0;
+            if (k.Eva)
+            {
+                if (battCT == null) battCT = DataHandler.GetCondTrigger("TIsFitContainerEVABattery");
+                double best = 0.0;
+                List<CondOwner> batts = k.Suit.GetCOs(true, battCT);
+                if (batts != null)
+                    foreach (CondOwner b in batts)
+                    {
+                        double max = b != null ? b.GetCondAmount("StatPowerMax") : 0.0;
+                        if (max > 0.0) best = Math.Max(best, b.GetCondAmount("StatPower") / max);
+                    }
+                k.Power = k.Suit.HasCond("IsOff") ? 0.0 : best;
+            }
+            // The bottle feeds the helmet: not from a damaged suit, nor from an EVA suit that is switched off.
+            k.Feeds = k.Bottle != null && k.Mol > 0.1 && !k.Damaged && !(k.Eva && k.Suit.HasCond("IsOff"));
+            return k;
+        }
+
+        /// <summary>The air trapped in their helmet, as the game keeps it on them while they are airtight.</summary>
+        private static bool InsideAir(CondOwner co, out double o2, out double co2)
+        {
+            o2 = 0.0; co2 = 0.0;
+            if (!co.HasCond("IsAirtight") || co.GasContainer == null || co.HasCond("IsGasContCarving")) return false;
+            o2 = co.GetCondAmount("StatGasPpO2");
+            co2 = co.GetCondAmount("StatGasPpCO2");
+            return true;
+        }
+
+        /// <summary>
+        /// Why the air in their sealed suit is running low, or null. The game's own harm (hypoxia, CO2 poisoning)
+        /// at once; else the helmet's oxygen or CO2 past the caution levels; out of good air, also a bottle under
+        /// the reserve. If the helmet's air cannot be read, a bottle-less seal counts as low after two minutes.
+        /// </summary>
+        private static string AirLow(CondOwner co, SuitKit k, bool good, double now)
+        {
+            foreach (string h in Harm) if (co.HasCond(h)) return "they are already harmed (" + h + ")";
+            double o2, co2;
+            if (InsideAir(co, out o2, out co2))
+            {
+                if (o2 < Plugin.SuitCautionO2.Value) return "oxygen in the helmet " + o2.ToString("0.0") + " kPa, under " + Plugin.SuitCautionO2.Value.ToString("0.0") + (k.Feeds ? "" : " (no bottle feeding it)");
+                if (co2 >= Plugin.SuitCautionCO2.Value) return "CO2 in the helmet " + co2.ToString("0.00") + " kPa, at or over " + Plugin.SuitCautionCO2.Value.ToString("0.00");
+            }
+            else if (!k.Feeds)
+            {
+                double since;
+                if (Sealed.TryGetValue(co, out since) && now - since > 120.0) return "sealed " + (now - since).ToString("0") + " s with no bottle feeding it (the helmet's air could not be read)";
+            }
+            if (!good && k.Bottle != null && k.Fill * 100.0 < Plugin.SuitReserve.Value) return "O2 bottle at " + (k.Fill * 100.0).ToString("0") + "%, under the " + Plugin.SuitReserve.Value.ToString("0") + "% reserve";
+            if (!good && k.Eva && k.Bottle != null && !k.Feeds && !k.Damaged) return "the EVA suit is switched off (flat battery?): its bottle and CO2 scrubber are not working";
+            return null;
+        }
+
+        /// <summary>
+        /// May the helmet be sealed now, for this purpose? air: the air here is bad, so only a bottle that can feed
+        /// helps. emergency: an air emergency in good air, on trapped air if need be, but not straight after airing
+        /// it. crossing: through an airless room aboard to good air, on trapped air if the path left is short, else
+        /// with a bottle over the reserve. out: work in airless space or off the ship, which needs a bottle with
+        /// GoOutFill, an undamaged suit, and for an EVA suit a battery with GoOutFill.
+        /// </summary>
+        private static bool MaySeal(CondOwner co, SuitKit k, string purpose, int tiles, double now, out string no)
+        {
+            no = null;
+            if (!Plugin.SuitSafety.Value) return true;
+            if (k.Suit == null) { no = "no suit on"; return false; }
+            if (k.Damaged) { no = "the suit is damaged (" + k.Suit.strName + ")"; return false; }
+            double aired;
+            switch (purpose)
+            {
+                case "air":
+                    if (k.Feeds) return true;
+                    no = k.Bottle == null ? "no O2 bottle in the suit, and sealing would only trap the bad air" : "the suit's O2 bottle cannot feed the helmet (" + (k.Mol <= 0.1 ? "empty" : "suit switched off") + "), and sealing would only trap the bad air";
+                    return false;
+                case "emergency":
+                    if (!k.Feeds && Aired.TryGetValue(co, out aired) && now >= aired && now - aired < Plugin.SuitResealMinutes.Value * 60.0)
+                    { no = "airing the suit (" + (now - aired).ToString("0") + " s of " + (Plugin.SuitResealMinutes.Value * 60.0).ToString("0") + ")"; return false; }
+                    return true;
+                case "crossing":
+                    if (k.Feeds && k.Fill * 100.0 >= Plugin.SuitReserve.Value) return true;
+                    if (tiles >= 0 && tiles <= Plugin.SuitCrossingTiles.Value) return true;
+                    no = "the way across is " + (tiles < 0 ? "of unknown length" : tiles + " tiles") + ", over the " + Plugin.SuitCrossingTiles.Value + " a short crossing on trapped air allows, and " + BottleText(k);
+                    return false;
+                default:
+                    if (!k.Feeds || k.Fill * 100.0 < Plugin.SuitGoOut.Value) { no = BottleText(k) + "; going out needs " + Plugin.SuitGoOut.Value.ToString("0") + "%"; return false; }
+                    if (k.Eva && k.Power * 100.0 < Plugin.SuitGoOut.Value) { no = "the EVA suit's battery is at " + (k.Power * 100.0).ToString("0") + "% (it runs the O2 feed and the CO2 scrubber); going out needs " + Plugin.SuitGoOut.Value.ToString("0") + "%"; return false; }
+                    return true;
+            }
+        }
+
+        private static string BottleText(SuitKit k)
+        {
+            if (k.Bottle == null) return "no O2 bottle in the suit";
+            if (!k.Feeds) return "the O2 bottle cannot feed the helmet (" + (k.Mol <= 0.1 ? "empty" : "suit switched off") + ")";
+            return "the O2 bottle is at " + (k.Fill * 100.0).ToString("0") + "%";
+        }
+
+        /// <summary>For the log: what they are sealed on.</summary>
+        private static string AirNote(SuitKit k, bool good, int tiles, string purpose)
+        {
+            if (!Plugin.SuitSafety.Value) return "suit checks off";
+            if (k.Feeds) return "O2 bottle " + (k.Fill * 100.0).ToString("0") + "% (" + k.Mol.ToString("0.0") + " mol)" + (k.Eva ? ", battery " + (k.Power * 100.0).ToString("0") + "%" : "");
+            return "on trapped room air, no bottle feeding it" + (purpose == "crossing" ? " (a short crossing, " + tiles + " tiles)" : "") + "; watched, off again before it runs low";
+        }
+
+        /// <summary>Tiles left on the walk they are on, or -1.</summary>
+        private static int PathLeft(CondOwner co)
+        {
+            Pathfinder pf = co.Pathfinder;
+            return pf != null && pf.currentPath != null ? pf.currentPath.Count : -1;
+        }
+
+        /// <summary>The suit check said no: say why, and fix what can be fixed, or stop them going.</summary>
+        private static void NotSealed(CondOwner co, SuitKit k, string purpose, string going, string no)
+        {
+            if (purpose == "air") { Why(co, "does not seal the helmet: " + no); HeadForAir(co, "the air here is not breathable and the suit has none to give"); return; }
+            if (purpose == "emergency")
+            {
+                Why(co, "stays unsealed in the emergency for now: " + no);
+                if (!k.Feeds) FetchBottle(co, k, true, "an air emergency with no bottle in the suit");
+                return;
+            }
+            // Walking out, or across: a fuller bottle first if there is one; else they do not go.
+            if (FetchBottle(co, k, true, "kit check before going: " + no)) return;
+            Interaction now = co.GetInteractionCurrent();
+            if (now != null && now.bManual)
+            {
+                if (HelmetUp(co)) { Sealed[co] = StarSystem.fEpoch; Why(co, "puts the helmet on for your order although the kit check failed: " + no, going != null ? " (" + going + ")" : null); }
+                return;
+            }
+            Why(co, "does not go: kit check failed: " + no, going != null ? " (" + going + ")" : null);
+            StopWalk(co, "kit check failed");
+        }
+
+        private static void StopWalk(CondOwner co, string why)
+        {
+            try
+            {
+                Duties.EndedByMod(co, why);
+                if (co.aQueue != null) foreach (Interaction q in co.aQueue) if (q != null && !q.bManual) q.bCancel = true;
+                if (Duties.HandleCancels != null) Duties.HandleCancels.Invoke(co, null);
+            }
+            catch (Exception e) { Plugin.Once("Stopping someone walking out failed", e); }
+        }
+
+        /// <summary>
+        /// Off to good air, ahead of everything but your direct orders: the nearest room aboard (or on a ship docked
+        /// with it) that is fit to breathe. Once in 30 game seconds at most; not while already walking to one.
+        /// </summary>
+        private static void HeadForAir(CondOwner co, string why)
+        {
+            try
+            {
+                if (co == null || co.ship == null || co.tf == null || co.HasCond("IsAIManual")) return;
+                Interaction cur = co.GetInteractionCurrent();
+                if (cur != null && cur.bManual) return;
+                double now = StarSystem.fEpoch, last;
+                if (Headed.TryGetValue(co, out last) && now >= last && now - last < 30.0) return;
+                Pathfinder pf = co.Pathfinder;
+                string bad;
+                if (pf != null && pf.tilDest != null && Current(pf.tilDest.room) && AirFit(pf.tilDest.room, out bad)) return;
+                List<Ship> ships = new List<Ship> { co.ship };
+                try { foreach (Ship d in co.ship.GetAllDockedShips()) if (d != null && !ships.Contains(d)) ships.Add(d); } catch (Exception) { }
+                Tile best = null;
+                float bestD = float.MaxValue;
+                foreach (Ship s in ships)
+                {
+                    if (s == null || s.aRooms == null) continue;
+                    foreach (Room r in s.aRooms)
+                    {
+                        if (!Current(r) || !AirFit(r, out bad)) continue;
+                        Tile t = r.GetRandomWalkableTile();
+                        if (t == null || t.tf == null) continue;
+                        float d = Vector2.Distance(t.tf.position, co.tf.position);
+                        if (d < bestD) { best = t; bestD = d; }
+                    }
+                }
+                Headed[co] = now;
+                if (best == null) { Why(co, "has nowhere aboard with good air to make for: " + why); return; }
+                Duties.EndedByMod(co, "suit air: making for good air");
+                bool sent = co.AIIssueOrder(null, null, false, best, best.tf.position.x, best.tf.position.y);
+                Why(co, sent ? "makes for good air: " + why : "could not be sent to good air: " + why, " (compartment " + Short(best.room != null && best.room.CO != null ? best.room.CO.strID : null) + ", " + bestD.ToString("0") + " m)");
+            }
+            catch (Exception e) { Plugin.Once("Sending someone to good air failed", e); }
+        }
+
+        /// <summary>
+        /// A fuller O2 bottle into their suit: one they carry is swapped in at once; else the nearest in a locker,
+        /// bin or bag aboard (not in anyone's suit or pockets, not claimed by someone else, in breathable air) with at
+        /// least GoOutFill in it and more than theirs, fetched with a short swap at that locker (the empty one is left
+        /// there). urgent puts the fetch first. True if a bottle was swapped or sent for. Live play only: the long-rest
+        /// planner never calls this.
+        /// </summary>
+        private static bool FetchBottle(CondOwner co, SuitKit k, bool urgent, string why)
+        {
+            try
+            {
+                if (co == null || co.ship == null || co.tf == null || k == null || k.Suit == null || k.Damaged || co.HasCond("IsAIManual") || !Plugin.SuitSafety.Value) return false;
+                KeyValuePair<CondOwner, CondOwner> pend;
+                if (BottleFor.TryGetValue(co, out pend) && co.aQueue != null)
+                    foreach (Interaction q in co.aQueue) if (q != null && q.strName == SwapIa) return true;
+                double now = StarSystem.fEpoch, last;
+                if (BottleTried.TryGetValue(co, out last) && now >= last && now - last < 120.0) return false;
+                BottleTried[co] = now;
+                double floor = Math.Max(k.Mol + 1.0, 0.0);
+                // One they carry.
+                CondOwner carried = null;
+                List<CondOwner> mine = co.GetCOs(true, BottleCT());
+                if (mine != null)
+                    foreach (CondOwner b in mine)
+                    {
+                        if (b == null || b.HasCond("IsDamaged") || Within(b, k.Suit)) continue;
+                        double mol = b.GetCondAmount("StatGasMolO2");
+                        if (mol > floor && (carried == null || mol > carried.GetCondAmount("StatGasMolO2"))) carried = b;
+                    }
+                if (carried != null) return SwapInto(co, k, carried, null, why);
+                // One aboard.
+                CondOwner best = null, box = null;
+                float bestD = float.MaxValue;
+                List<CondOwner> aboard = co.ship.GetCOs(BottleCT(), true, false, false);
+                if (aboard != null)
+                    foreach (CondOwner b in aboard)
+                    {
+                        if (b == null || b.bDestroyed || b.HasCond("IsDamaged") || !Allowed(co, b) || Duties.HeldByOther(b, co)) continue;
+                        double mol = b.GetCondAmount("StatGasMolO2");
+                        if (mol <= floor || mol < Full(b) * Plugin.SuitGoOut.Value / 100.0) continue;
+                        CondOwner parent = b.objCOParent;
+                        if (parent == null || parent.objContainer == null || parent.tf == null || parent.HasCond("IsHuman") || IsSuit(parent)) continue;
+                        if (b.RootParent() != null && b.RootParent().HasCond("IsHuman")) continue;
+                        string bad; bool known;
+                        if (!SafeAt(parent, out bad, out known) && known) continue;
+                        float d = Vector2.Distance(parent.tf.position, co.tf.position);
+                        if (d < bestD) { best = b; box = parent; bestD = d; }
+                    }
+                if (best == null) { Why(co, "finds no fuller O2 bottle aboard (" + why + "): " + BottleText(k)); return false; }
+                Interaction ia = DataHandler.GetInteraction(SwapIa, null, false);
+                if (ia == null) return false;
+                ia.objUs = co; ia.objThem = box;
+                if (!co.QueueInteraction(box, ia, urgent, urgent)) { Why(co, "could not be sent for an O2 bottle at " + box.strName); return false; }
+                BottleFor[co] = new KeyValuePair<CondOwner, CondOwner>(best, box);
+                Why(co, "goes for an O2 bottle (" + why + "): " + best.strName + " with " + (best.GetCondAmount("StatGasMolO2") / Full(best) * 100.0).ToString("0") + "% in " + box.strName, " (theirs: " + BottleText(k) + ")");
+                return true;
+            }
+            catch (Exception e) { Plugin.Once("Fetching an O2 bottle failed", e); return false; }
+        }
+
+        /// <summary>At the locker: the fetched bottle goes into their suit, theirs into the locker.</summary>
+        internal static void Swapped(CondOwner co, CondOwner box)
+        {
+            KeyValuePair<CondOwner, CondOwner> pend;
+            if (co == null || !BottleFor.TryGetValue(co, out pend)) return;
+            BottleFor.Remove(co);
+            try
+            {
+                CondOwner b = pend.Key;
+                if (b == null || b.bDestroyed || b.objCOParent != pend.Value || (box != null && box != pend.Value)) { Why(co, "found the O2 bottle gone from the locker"); return; }
+                SuitKit k = SuitCheck(co);
+                if (k.Suit == null) return;
+                SwapInto(co, k, b, pend.Value, "at " + pend.Value.strName);
+            }
+            catch (Exception e) { Plugin.Once("Swapping an O2 bottle failed", e); }
+        }
+
+        private static bool SwapInto(CondOwner co, SuitKit k, CondOwner fresh, CondOwner box, string why)
+        {
+            CondOwner old = k.Bottle;
+            if (old == null && k.Suit != null)
+            {
+                List<CondOwner> any = k.Suit.GetCOs(true, BottleCT());
+                if (any != null && any.Count > 0) old = any[0];            // a damaged one
+            }
+            if (old != null) old.RemoveFromCurrentHome(true);
+            fresh.RemoveFromCurrentHome(true);
+            CondOwner left = k.Suit.AddCO(fresh, true, true, false);
+            if (left != null)
+            {
+                // It would not go in: everything back as it was.
+                if (old != null && k.Suit.AddCO(old, true, true, false) != null) co.AddCO(old, false, true, true);
+                if (box != null && box.objContainer != null) { if (box.objContainer.AddCO(fresh) != null) co.AddCO(fresh, false, true, true); }
+                else co.AddCO(fresh, false, true, true);
+                Recarry(fresh);
+                Why(co, "could not fit the O2 bottle into " + k.Suit.strName);
+                return false;
+            }
+            if (old != null)
+            {
+                CondOwner rest = box != null && box.objContainer != null ? box.objContainer.AddCO(old) : old;
+                if (rest != null) { rest = co.AddCO(rest, false, true, true); Recarry(old); }
+                if (rest != null && co.ship != null) co.ship.AddCO(rest, false);
+            }
+            Plugin.Log.LogInfo("Outfits: " + co.strName + " swaps an O2 bottle into " + k.Suit.strName + " (" + why + "): " + (fresh.GetCondAmount("StatGasMolO2") / Full(fresh) * 100.0).ToString("0") + "% in, "
+                + (old != null ? (k.Fill * 100.0).ToString("0") + "% out" + (box != null ? ", left in " + box.strName : ", carried") : "none out"));
+            return true;
+        }
+
+        /// <summary>Someone with auto-task off, sealed: their suit's air is read and, running low, called out. Nothing else.</summary>
+        private static void WatchOnly(CondOwner co)
+        {
+            if (!Plugin.SuitSafety.Value || co.compSlots == null || !HelmetOn(co)) { Sealed.Remove(co); return; }
+            double now = StarSystem.fEpoch;
+            if (!Sealed.ContainsKey(co)) Sealed[co] = now;
+            string why; double p, o2;
+            bool good = Breathes(co, out why, out p, out o2);
+            SuitKit kit = SuitCheck(co);
+            if (kit.Suit == null) return;
+            string low = AirLow(co, kit, good, now);
+            if (low != null) Watchkeeping.SuitAirLow(co, low + (good ? " (good air here: taking the helmet off would do)" : " (" + why + ")"));
         }
 
         /// <summary>Off the head, there and then: onto the suit's clip, else into anything they carry with room.</summary>
@@ -4024,6 +4482,12 @@ namespace AbleSpacer
                     {
                         Manual[co] = manual;
                         Plugin.Log.LogInfo("Outfits: " + co.strName + " has auto-task " + (manual ? "off: their dress and helmet are left to you" : "on"));
+                    }
+                    // Auto-task off: nothing is done for them, but a sealed suit running low is still called out.
+                    if (manual)
+                    {
+                        try { WatchOnly(co); }
+                        catch (Exception e) { Plugin.Once("Watching a suit's air failed", e); }
                     }
                     // The helmet: on for airless space, off again in good air, whatever they are doing. Not for
                     // anyone with auto-task off: you dress them.
@@ -4234,7 +4698,8 @@ namespace AbleSpacer
             bool alarm = Uniform.Emergency(co.ship);
             string mode = order ?? sheetMode;
             // Called out by the watch: helmets go on over whatever suit is worn, and stay on.
-            if (alarm && order == null && SuitOn(co) != null && !HelmetOn(co)) HelmetUp(co);
+            // (With suit safety on, the helmet is left to Helmets(), which checks the suit's air first.)
+            if (alarm && order == null && SuitOn(co) != null && !HelmetOn(co) && !Plugin.SuitSafety.Value) HelmetUp(co);
 
             // The helmet needs no locker: in good air it comes off and goes on the suit's own clip, there and
             // then, whatever they are doing. With suit work waiting it stays on, unless they are off doing
@@ -4795,7 +5260,8 @@ namespace AbleSpacer
             bool did = false;
             // A helmet goes on the head here only in an emergency or for someone already on their way out;
             // otherwise it rides on the suit, and goes on as they walk into airless space (see Helmets).
-            bool head = (Uniform.Emergency(co.ship) && !co.HasCond("IsAIManual")) || (want == "EVA" && HeadingOut(co, true) != null);
+            // With suit safety on it rides the clip here, and Helmets() seals it within seconds if the suit can keep them alive.
+            bool head = !Plugin.SuitSafety.Value && ((Uniform.Emergency(co.ship) && !co.HasCond("IsAIManual")) || (want == "EVA" && HeadingOut(co, true) != null));
             CondOwner suitBefore = SuitOn(co);
             foreach (KeyValuePair<CondOwner, CondOwner> put in kit.Stow)
             {
@@ -4837,6 +5303,12 @@ namespace AbleSpacer
             Plugin.Log.LogInfo("Outfits: " + co.strName + " at " + (at != null ? at.strName : "(anywhere)") + " (" + want + "): planned" + Describe(kit) + " -> " + (did ? "changed" : "nothing done here"));
             if (off && Variety(co, at)) did = true;
             if (did) Tried.Remove(co);                              // more to do elsewhere: straight on to the next locker
+            // Dressed for outside work: a bottle with at least GoOutFill in the suit, swapped in from a locker if need be.
+            if (did && want == "EVA" && Plugin.SuitSafety.Value && !co.HasCond("IsAIManual"))
+            {
+                SuitKit sk = SuitCheck(co);
+                if (sk.Suit != null && sk.Fill * 100.0 < Plugin.SuitGoOut.Value) FetchBottle(co, sk, false, "dressed for outside work");
+            }
             if (SuitOn(co) != suitBefore) Settled[co] = new KeyValuePair<string, double>(want, StarSystem.fEpoch);
         }
 
@@ -5018,6 +5490,7 @@ namespace AbleSpacer
                 if (n == Outfits.ClaimIa) Outfits.Claim(__instance.objUs, __instance.objThem);
                 else if (n == Outfits.ReleaseIa) Outfits.Release(__instance.objThem);
                 else if (n == Outfits.ChangeIa) Outfits.Change(__instance.objUs, __instance.objThem);
+                else if (n == Outfits.SwapIa) Outfits.Swapped(__instance.objUs, __instance.objThem);
             }
             catch (Exception e) { Plugin.Once("An outfit action failed", e); }
         }
