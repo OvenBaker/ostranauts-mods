@@ -28,7 +28,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.11.3";
+        public const string Version = "0.11.4";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, UniformSheet, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
@@ -121,6 +121,7 @@ namespace AbleSpacer
                 "Extra exercise a day, in hours, for someone set to FIT or STRONG on the routine sheet, on top of ExerciseHours, spent on the treadmill (FIT) or the strength trainer (STRONG). It stops early when their body reserve runs low. Exercise against wasting is always done whatever the sheet says.",
                 new AcceptableValueRange<float>(0f, 4f)));
             School.CarryOver(Config);
+            School.ReviseRate();          // after the carry-over, so a Night School 2.5 is caught too
             School.CheckOld();
             new Harmony(Guid).PatchAll();
             Log.LogInfo("Able Spacer " + Version + " loaded.");
@@ -1941,6 +1942,10 @@ namespace AbleSpacer
             public double Body = -1.0, Mind = -1.0;       // reserves at the end of the rest
             public double G, WastingRate;                 // weight underfoot through the rest; the game's hourly wasting for them
             public int Span;                              // hours rested
+            public bool Bonus, OwnBonus;                  // book and terminal together for Subject / OwnSubject (Study on)
+            public int WatchHours, ReadHours;             // hours they keep the watch; of those, hours they read on it
+            public string ReadSubject;                    // what they read on watch, or null
+            public readonly HashSet<CondOwner> Claimed = new HashSet<CondOwner>();   // the terminal and book their bonus uses
             public readonly HashSet<int> Booked = new HashSet<int>();     // exercise slots, hour * 8 + block
             public string[] Hours;
         }
@@ -2128,6 +2133,21 @@ namespace AbleSpacer
                     plan.OwnSubject = sub;
                 }
             }
+            // Book and terminal together, as in play: only if both are aboard for that subject at the start, and not
+            // already taken by someone planned before them (one student to a terminal, one reader to a book).
+            if (School.Active)
+            {
+                plan.Bonus = plan.Subject != null && BothAboard(co, plan.Subject, plan);
+                plan.OwnBonus = plan.OwnSubject != null && (plan.OwnSubject == plan.Subject ? plan.Bonus : BothAboard(co, plan.OwnSubject, plan));
+            }
+            // Reading on watch: the subject they would read, decided as the rest begins (Reading.CreditSkip pays it).
+            plan.ReadSubject = Reading.SkipSubject(co);
+            // The mind's Frazzled hold, as in play: study stops below StudyFloor and starts again only from StudyStart;
+            // a session already under way carries on until the floor.
+            bool frazzled = reserves && (co.GetCondAmount("BwMindSpent") > 0.0 || mind < Reserves.StudyFloor);
+            bool studying = already != null && !frazzled;
+            // In the table now, so the watch for each hour can be worked out with this plan's sleep in it.
+            Plans[co] = plan;
             for (int h = 0; h < hours; h++)
             {
                 if (h / 24 != day) { day = h / 24; workedToday = 0; }
@@ -2140,7 +2160,7 @@ namespace AbleSpacer
                 JsonShift shift = co.Company.GetShift((now + h) % 25, co);       // the game's day has 25 hours (0 to 24), as the skip screen counts them
                 int kind = shift != null ? shift.nID : 0;          // 0 free, 1 sleep, 2 work
                 // Asleep through an hour the roster calls work: the game still charges them the hour's work.
-                if (asleep) { plan.Slept = true; if (kind == 2) plan.SleptOnWork++; Reserves.Step(ref body, ref mind, Reserves.Doing.Sleep, 1.0, co); continue; }
+                if (asleep) { plan.Slept = true; if (kind == 2) plan.SleptOnWork++; Reserves.Step(ref body, ref mind, Reserves.Doing.Sleep, 1.0, co); studying = false; continue; }
                 if (naps)
                 {
                     if (!napping && ((h == 0 && hours >= 4 && awake >= 12.0) || awake >= 16.0)) napping = true;
@@ -2152,6 +2172,7 @@ namespace AbleSpacer
                         plan.Hours[h] = "Sleep";
                         if (awake <= 0.0) { awake = 0.0; napping = false; }
                         Reserves.Step(ref body, ref mind, Reserves.Doing.Sleep, 1.0, co);
+                        studying = false;
                         continue;
                     }
                 }
@@ -2167,6 +2188,7 @@ namespace AbleSpacer
                         plan.Slept = true;
                         plan.Hours[h] = "Sleep";
                         Reserves.Step(ref body, ref mind, Reserves.Doing.Sleep, 1.0, co);
+                        studying = false;
                         if (awake <= 0.0) abed = false;
                         continue;
                     }
@@ -2174,11 +2196,32 @@ namespace AbleSpacer
                 }
                 else { abed = false; awake += 1.0; }
                 if (noRoster && kind == 0 && workedToday < 8) { kind = 2; workedToday++; }
+                // Their hour on watch: on duty with no work, nothing else planned (no maintenance, study or exercise).
+                // The watch's own drain on the mind, and reading on it at WatchReadingRate if they have their book
+                // and are not frazzled; the training for the reading is paid by Reading.CreditSkip.
+                if (Watchkeeping.SkipWatcher(co.ship, h) == co)
+                {
+                    if (reserves) { if (mind < Reserves.StudyFloor) frazzled = true; else if (mind >= Reserves.StudyStart) frazzled = false; }
+                    bool reads = plan.ReadSubject != null && !frazzled;
+                    Reserves.Step(ref body, ref mind, Reserves.Doing.Watch, 1.0, co);
+                    if (reads)
+                    {
+                        plan.ReadHours++;
+                        mind = Math.Max(0.0, mind - 100.0 / Math.Max(1f, Plugin.StudyHours.Value) * Reading.Share());
+                    }
+                    plan.WatchHours++;
+                    studying = false;
+                    plan.Hours[h] = reads ? "Watch, reading" : "Watch";
+                    continue;
+                }
                 int study = 0, exercise = 0, upkeep = 0, own = 0;
                 for (int b = 0; b < per; b++)
                 {
                     int slot = h * 8 + b;
                     double span = 1.0 / per;
+                    if (reserves) { if (mind < Reserves.StudyFloor) frazzled = true; else if (mind >= Reserves.StudyStart) frazzled = false; }
+                    bool canStudy = !reserves || (!frazzled && (studying || mind >= Reserves.StudyStart));
+                    studying = false;
                     bool wants = atro >= (going ? Exercised.NeedDone : Exercised.NeedStart) || (training && (kind == 0 || (ordered && kind == 2)) && body >= Reserves.TrainFloor);
                     going = false;
                     if (plan.Gear != null && wants && exerciseToday < exerciseQuota * (atro >= 10.0 ? 2 : 1) + trainQuota && (!reserves || body >= Reserves.ExerciseFloor))
@@ -2201,14 +2244,14 @@ namespace AbleSpacer
                         upkeep++; repairs -= RepairPerHour / per;
                         Reserves.Step(ref body, ref mind, Reserves.Doing.Labour, span, co);
                     }
-                    else if (working && plan.Subject != null && (!reserves || mind >= Reserves.StudyFloor))
+                    else if (working && plan.Subject != null && canStudy)
                     {
-                        study++;
+                        study++; studying = true;
                         Reserves.Step(ref body, ref mind, Reserves.Doing.Study, span, co);
                     }
-                    else if (kind == 0 && plan.OwnSubject != null && (!reserves || mind >= Reserves.StudyStart))
+                    else if (kind == 0 && plan.OwnSubject != null && canStudy)
                     {
-                        own++;
+                        own++; studying = true;
                         Reserves.Step(ref body, ref mind, Reserves.Doing.Study, span, co);
                     }
                     else Reserves.Step(ref body, ref mind, kind == 2 ? Reserves.Doing.Idle : Reserves.Doing.Downtime, span, co);
@@ -2299,7 +2342,7 @@ namespace AbleSpacer
                         if (end > at && int.TryParse(did.Substring(at + 9, end - at - 9), out mins)) grime += LiveGrimePerHour * mins / 60.0;
                     }
                 }
-                if (did == "Sleep" || grime < DirtyAt) continue;
+                if (did == "Sleep" || (did != null && did.StartsWith("Watch", StringComparison.Ordinal)) || grime < DirtyAt) continue;
                 if (litres - (spoken + plan.Showers + 1) * each < keep) continue;        // what is left is for drinking
                 plan.Showers++;
                 grime = 0.0;
@@ -2365,6 +2408,8 @@ namespace AbleSpacer
             Plan plan;
             if (co == null || !Plans.TryGetValue(co, out plan)) return null;
             Plans.Remove(co);
+            double bodyBefore, mindBefore;
+            Reserves.Get(co, out bodyBefore, out mindBefore);
             if (Plugin.ReservesOn.Value && plan.Body >= 0.0) Reserves.Put(co, plan.Body, plan.Mind);
             if (plan.Slept) SleptIn.Add(co);
             if (plan.Abed) LastDid[co] = "Sleep";
@@ -2373,6 +2418,7 @@ namespace AbleSpacer
                 string did = plan.Hours[h];
                 if (did == null) continue;
                 if (did == "Off duty") break;                       // their own time: left wherever they were
+                if (did.StartsWith("Watch", StringComparison.Ordinal)) break;     // the watch: the duties carry on as in play
                 // The last thing listed in the last planned hour.
                 LastDid[co] = did.StartsWith("Sleep", StringComparison.Ordinal) ? "Sleep"
                     : did.IndexOf("Study", StringComparison.Ordinal) >= 0 ? (plan.Subject ?? "Upkeep")
@@ -2438,19 +2484,118 @@ namespace AbleSpacer
             if (plan.ExerciseLastDay >= 0) Exercised.Set(co, plan.ExerciseLastDay / (double)per);
             if (plan.ExerciseBlocks > 0 && plan.Gear != null)
                 done.Add(Hours(plan.ExerciseBlocks / per) + (plan.Gear == "Treadmill" ? " Fitness Training" : " Strength Training"));
-            if (plan.OwnBlocks > 0 && plan.OwnSubject != null)
+            if (School.Active)
+                Studied(co, plan, per, mindBefore, done);
+            else
             {
-                Interaction ia = DataHandler.GetInteraction("Tick1HourStudy" + plan.OwnSubject, null, false);
-                if (Pay(co, "Tick1HourStudy" + plan.OwnSubject, plan.OwnBlocks / per))
-                    done.Add(Hours(plan.OwnBlocks / per) + " " + (ia != null ? ia.strTitle : "Study"));
-            }
-            if (plan.StudyBlocks > 0 && plan.Subject != null)
-            {
-                Interaction ia = DataHandler.GetInteraction("Tick1HourStudy" + plan.Subject, null, false);
-                if (Pay(co, "Tick1HourStudy" + plan.Subject, plan.StudyBlocks / per))
-                    done.Add(Hours(plan.StudyBlocks / per) + " " + (ia != null ? ia.strTitle : "Study"));
+                // Study switched off: the game's own hourly figure, for the hours planned.
+                if (plan.OwnBlocks > 0 && plan.OwnSubject != null)
+                {
+                    Interaction ia = DataHandler.GetInteraction("Tick1HourStudy" + plan.OwnSubject, null, false);
+                    if (Pay(co, "Tick1HourStudy" + plan.OwnSubject, plan.OwnBlocks / per))
+                        done.Add(Hours(plan.OwnBlocks / per) + " " + (ia != null ? ia.strTitle : "Study"));
+                }
+                if (plan.StudyBlocks > 0 && plan.Subject != null)
+                {
+                    Interaction ia = DataHandler.GetInteraction("Tick1HourStudy" + plan.Subject, null, false);
+                    if (Pay(co, "Tick1HourStudy" + plan.Subject, plan.StudyBlocks / per))
+                        done.Add(Hours(plan.StudyBlocks / per) + " " + (ia != null ? ia.strTitle : "Study"));
+                }
             }
             return done.Count > 0 ? string.Join(", ", done.ToArray()) : null;
+        }
+
+        /// <summary>
+        /// The rest's study, with Study on: exactly what the same hours give in play. Rate percent of the subject an
+        /// hour, times BothBonus only where book and terminal were both there for it as the rest began. The hours are
+        /// the plan's own (never sleep, maintenance, exercise or the watch), and the mind was charged for them in the
+        /// plan. The game's own hourly study credit was kept out when the plan was made (RestPlanned); its effect on
+        /// moods is kept. One log line per person.
+        /// </summary>
+        private static void Studied(CondOwner co, Plan plan, float per, double mindBefore, List<string> done)
+        {
+            double hours = 0.0, gained = 0.0;
+            List<string> what = new List<string>();
+            string[] subjects = { plan.Subject, plan.OwnSubject };
+            int[] blocks = { plan.StudyBlocks, plan.OwnBlocks };
+            bool[] bonus = { plan.Bonus, plan.OwnBonus };
+            Dictionary<string, double> bySubject = new Dictionary<string, double>();
+            for (int i = 0; i < 2; i++)
+            {
+                if (blocks[i] <= 0 || subjects[i] == null) continue;
+                double h = blocks[i] / (double)per;
+                hours += h;
+                double before = co.GetCondAmount("StatTraining" + subjects[i]);
+                if (!Duties.Skilled(co, subjects[i]))
+                {
+                    double x = bonus[i] ? Math.Max(1.0, (double)School.BothBonus.Value) : 1.0;
+                    co.AddCondAmount("StatTraining" + subjects[i], School.StudyRate.Value * x * h);
+                }
+                gained += co.GetCondAmount("StatTraining" + subjects[i]) - before;
+                Moods(co, subjects[i], (float)h);
+                double had;
+                bySubject.TryGetValue(subjects[i], out had);
+                bySubject[subjects[i]] = had + h;
+                SchoolSubject s = School.ByKey(subjects[i]);
+                string name = (s != null ? s.Name : subjects[i]) + (bonus[i] ? " (book and terminal)" : "");
+                if (!what.Contains(name)) what.Add(name);
+            }
+            foreach (KeyValuePair<string, double> kv in bySubject)
+            {
+                SchoolSubject s = School.ByKey(kv.Key);
+                done.Add(Hours((float)kv.Value) + " " + (s != null ? s.Name : kv.Key) + " Training");
+            }
+            System.Globalization.CultureInfo inv = System.Globalization.CultureInfo.InvariantCulture;
+            Plugin.Log.LogInfo("Study: " + co.strName + " studied " + hours.ToString("0.##", inv) + " h in the long rest"
+                + (what.Count > 0 ? " (" + string.Join(", ", what.ToArray()) + ")" : "") + ", +" + gained.ToString("0.##", inv) + "%"
+                + (Plugin.ReservesOn.Value && plan.Mind >= 0.0 ? "; mind " + mindBefore.ToString("0", inv) + " -> " + plan.Mind.ToString("0", inv) : "")
+                + (plan.WatchHours > 0 ? "; " + plan.WatchHours + " h on watch" + (plan.ReadHours > 0 ? ", " + plan.ReadHours + " h reading" : "") : ""));
+        }
+
+        /// <summary>The game's hourly study effect on moods, without its training.</summary>
+        private static void Moods(CondOwner co, string subject, float hours)
+        {
+            Interaction ia = DataHandler.GetInteraction("Tick1HourStudy" + subject, null, false);
+            Loot moods = DataHandler.GetLoot("CTTick1HourStudyMoodsUs");
+            if (ia == null || moods == null || Scaled == null || moods.strName == "Blank") return;
+            ia.objUs = co;
+            ia.objThem = co;
+            Scaled.Invoke(ia, new object[] { moods, null, co, co, hours });
+        }
+
+        private static CondTrigger studyStuff;
+
+        /// <summary>
+        /// Book and terminal for this subject both aboard as the rest begins and free for them: a terminal that
+        /// teaches it, and the textbook (carried, or aboard and not in someone else's pocket), neither already
+        /// taken by someone else's plan. Claimed for them if so.
+        /// </summary>
+        private static bool BothAboard(CondOwner co, string subject, Plan plan)
+        {
+            if (!School.Active || subject == null || School.BothBonus.Value <= 1f || co.ship == null) return false;
+            if (studyStuff == null) studyStuff = new CondTrigger("AsStudyStuff", new[] { "IsStudyMaterial" }, null, null, null);
+            string cond = "IsStudyMaterial" + subject;
+            CondOwner terminal = null, book = null;
+            foreach (CondOwner b in co.GetCOs(true, studyStuff))
+                if (Reading.IsBook(b) && b.HasCond(cond) && !ClaimedByOther(b, co)) { book = b; break; }
+            foreach (CondOwner m in co.ship.GetCOs(studyStuff, true, false, true))
+            {
+                if (m == null || m.bDestroyed || !m.HasCond(cond) || ClaimedByOther(m, co)) continue;
+                if (m.HasCond("IsTerminal")) { if (terminal == null) terminal = m; }
+                else if (book == null && Reading.IsBook(m) && !Duties.HeldByOther(m, co)) book = m;
+                if (terminal != null && book != null) break;
+            }
+            if (terminal == null || book == null) return false;
+            plan.Claimed.Add(terminal);
+            plan.Claimed.Add(book);
+            return true;
+        }
+
+        private static bool ClaimedByOther(CondOwner thing, CondOwner co)
+        {
+            foreach (KeyValuePair<CondOwner, Plan> other in Plans)
+                if (other.Key != null && other.Key != co && other.Key.ship == co.ship && other.Value.Claimed.Contains(thing)) return true;
+            return false;
         }
 
         // ---- where people are afterwards ----
@@ -2803,7 +2948,7 @@ namespace AbleSpacer
             }
             catch (Exception e) { Plugin.Once("Restoring sessions after planning failed", e); }
             try { if (Plugin.Enabled.Value) LongRest.Show(__instance, LongRest.Make(co, nHours, already)); }
-            catch (Exception e) { Plugin.Once("Planning the long rest failed", e); }
+            catch (Exception e) { Plugin.Once("Planning the long rest failed", e); LongRest.Plans.Remove(co); }
             try { if (lent != null) { co.ZeroCondAmount(lent); lent = null; LongRest.ToBed(co); } }
             catch (Exception e) { Plugin.Once("Taking back the sleeping mark failed", e); }
         }
@@ -6326,7 +6471,7 @@ namespace AbleSpacer
     //  - Book and terminal together, for the same subject, teach faster (BothBonus).
     //  - A study session keeps to the subject it started with (the stock game drifts back to the first
     //    subject on its list after every block), and NPCs pick a subject they do not know yet.
-    //  - Study is topped up to a set rate per hour, the same at a terminal and from a textbook.
+    //  - Study is held to a set rate per hour, the same at a terminal and from a textbook.
     //  - Reaching 25, 50, 75 and 100% of a skill through study eases the lack of meaning, once each.
     // How long anyone can study is up to the mind reserve (Reserves): Frazzled stops study.
     // Every saved name is Night School's own (DataNsLesson*, ItmNsCard*, the "NightSchool" property map),
@@ -6348,6 +6493,8 @@ namespace AbleSpacer
         internal static bool Made, StandDown;
 
         internal static ConfigEntry<bool> Enabled, CarriedOver;
+        internal static ConfigEntry<int> RateRevision;
+        internal const float OldRate = 2.5f, NewRate = 1.25f;      // Rate's default up to 0.11.3, and from 0.11.4
         internal static ConfigEntry<float> LessonPrice, HackingPrice, CombatPrice, KioskChance, FixerChance, DerelictChance, StudyRate, MeaningPerMilestone, BothBonus, WatchReadingRate;
 
         /// <summary>The study features are on: switched on, and no old Night School running alongside.</summary>
@@ -6383,18 +6530,39 @@ namespace AbleSpacer
 
         internal static void Bind(ConfigFile config)
         {
-            Enabled = config.Bind("Study", "Enabled", true, "Terminals teach, lesson files open subjects on them, one student to a terminal, book and terminal together teach faster, study sessions keep to their subject, study is topped up to Rate, and skill milestones ease the lack of meaning. Off: terminals keep whatever subjects they last had and nothing here runs. The Frazzled limit on study belongs to Reserves.");
+            Enabled = config.Bind("Study", "Enabled", true, "Terminals teach, lesson files open subjects on them, one student to a terminal, book and terminal together teach faster, study sessions keep to their subject, study is held to Rate, and skill milestones ease the lack of meaning. Off: terminals keep whatever subjects they last had and nothing here runs. The Frazzled limit on study belongs to Reserves.");
             LessonPrice = Num(config, "Price", 9000f, 0f, 100000f, "What a lesson card is worth while it holds a lesson: about a month of a crew member's wages. A blank card is worth what any R014 card is. Takes effect when the game starts.");
             HackingPrice = Num(config, "HackingPrice", 80000f, 0f, 1000000f, "What a Hacking lesson card is worth. Far more than the PDA and robot cracker files (10,000 and 12,000), since the skill does what they do, for good.");
             CombatPrice = Num(config, "CombatPrice", 15000f, 0f, 1000000f, "What a Combat Engineering lesson card is worth: military training, never sold openly.");
             KioskChance = Num(config, "KioskChance", 0.3f, 0f, 1f, "Chance that a station supply kiosk stocks a given civilian lesson card. Takes effect when the game starts.");
             FixerChance = Num(config, "FixerChance", 0.25f, 0f, 1f, "Chance that the fixer on K-Leg has a Hacking lesson card in stock. Black market, priced to match. Takes effect when the game starts.");
             DerelictChance = Num(config, "DerelictChance", 0.2f, 0f, 1f, "Chance that a terminal on a derelict or another crew's ship still holds a lesson file when you first come across it. Combat Engineering and Hacking lessons turn up here, and Hacking also at K-Leg's fixer.");
-            StudyRate = Num(config, "Rate", 2.5f, 0.5f, 10f, "Training gained per hour of study, in percent of a skill, at a terminal or from a textbook: each 20-second stage of study is topped up to this. 40 hours to a skill at 2.5. The stock game gives 1.8 an hour played out (about 56 hours to a skill) and 2.5 in a long rest.");
+            StudyRate = Num(config, "Rate", NewRate, 0.5f, 10f, "Training gained per hour of study, in percent of a skill, at a terminal or from a textbook, in play and in a long rest alike: each 20-second stage of study is brought to this (up or down from the stock step), and a long rest pays it for the hours its plan gives to study. 80 hours to a skill at 1.25 (about 53 with book and terminal together, 160 hours of reading on watch). The stock game gives 1.8 an hour played out (about 56 hours to a skill), and in a long rest 2.5 for every hour, sleep included, for anyone studying as it began.");
             MeaningPerMilestone = Num(config, "MeaningPerMilestone", 10f, 0f, 60f, "How much a person's lack of meaning eases, once each, when study takes a skill to 25, 50, 75 and 100%. The game's meaning bands are 60 wide. 0: none.");
             WatchReadingRate = Num(config, "WatchReadingRate", 0.5f, 0f, 1f, "Reading on watch: a watchkeeper with the textbook for a subject they are learning to hand (carried, or within a tile and a half of the nav station) reads between checks, at this share of the study rate, and spends the mind at the same share of the study drain on top of the watch's own. Piloting on watch counts as before. Someone who studies (not STUDY NONE on the routine sheet) fetches their book from a locker before the watch, their STUDY focus first. 0: no reading on watch.");
-            BothBonus = Num(config, "BothBonus", 1.5f, 1f, 3f, "Book and terminal together: studying at a terminal with the textbook for the same subject in hand or within a tile of the terminal, or reading the textbook within a tile of a free terminal that teaches the subject, learns this many times as fast (1.5 at the default Rate: 3.75 an hour, about 27 hours to a skill). The mind is spent at the same rate. 1: no bonus.");
+            BothBonus = Num(config, "BothBonus", 1.5f, 1f, 3f, "Book and terminal together: studying at a terminal with the textbook for the same subject in hand or within a tile of the terminal, or reading the textbook within a tile of a free terminal that teaches the subject, learns this many times as fast (1.5 at the default Rate: 1.875 an hour, about 53 hours to a skill). The mind is spent at the same rate. 1: no bonus.");
             CarriedOver = config.Bind("Study", "NightSchoolSettingsCarriedOver", false, "Set by the mod once it has copied your settings from the old Night School file. Set to false to copy them again at the next start.");
+            RateRevision = config.Bind("Study", "RateRevision", 0, "Set by the mod. 1: Rate has been checked against the 0.11.4 change of default (2.5 to 1.25). Leave it alone.");
+        }
+
+        /// <summary>
+        /// Once, after the Night School carry-over: Rate's default went from 2.5 to 1.25 in 0.11.4. A config file still
+        /// holding the old default (written by an earlier 0.11.x, or carried over from Night School) is moved to the new
+        /// one; any other value was chosen by the player and is kept. Recorded in RateRevision so it never runs again.
+        /// </summary>
+        internal static void ReviseRate()
+        {
+            try
+            {
+                if (RateRevision.Value >= 1) return;
+                if (Mathf.Approximately(StudyRate.Value, OldRate))
+                {
+                    StudyRate.Value = NewRate;
+                    Plugin.Log.LogInfo("Study: Rate was the old default of 2.5; set to the new default of 1.25 (80 hours of study to a skill). Set it back in the config file if you want the old pace.");
+                }
+                RateRevision.Value = 1;
+            }
+            catch (Exception e) { Plugin.Once("Revising the study rate failed", e); }
         }
 
         private static ConfigEntry<float> Num(ConfigFile config, string key, float value, float min, float max, string about)
@@ -6435,7 +6603,7 @@ namespace AbleSpacer
                 Take(old, "Lessons.KioskChance", KioskChance, moved, float.NaN, 0f);
                 Take(old, "Lessons.FixerChance", FixerChance, moved, float.NaN, 0f);
                 Take(old, "Lessons.DerelictChance", DerelictChance, moved, float.NaN, 0f);
-                Take(old, "Study.Rate", StudyRate, moved, float.NaN, 0f);
+                Take(old, "Study.Rate", StudyRate, moved, OldRate, NewRate);          // Night School's default was 2.5: the new default here
                 CarriedOver.Value = true;
                 Plugin.Log.LogInfo("Study: read Night School's settings file; " + (moved.Count > 0 ? "carried over " + string.Join(", ", moved.ToArray()) : "all its values were the defaults")
                     + ". Its TerminalWear setting is retired. The old file is left in place and is no longer read.");
@@ -6877,7 +7045,7 @@ namespace AbleSpacer
     }
 
     /// <summary>
-    /// Study sessions keep to their subject, NPCs choose what to learn, each stage is topped up to the set
+    /// Study sessions keep to their subject, NPCs choose what to learn, each stage is brought to the set
     /// rate, and milestones reached ease the lack of meaning. Study no longer costs meaning or contact.
     /// </summary>
     [HarmonyPatch(typeof(Interaction), "ApplyEffects")]
@@ -6939,13 +7107,15 @@ namespace AbleSpacer
                     CondOwner material = __instance.objThem;
                     // A terminal is one student's while they are at it: the game's own in-use mark (cleared by the sweep).
                     if (material != null && material.HasCond("IsTerminal") && material.GetCondAmount("IsInUse") <= 0.0) material.SetCondAmount("IsInUse", 1.0);
-                    // Each stage pays the stock step. Top it up to the set rate per hour, times the bonus for
+                    // Each stage pays the stock step. Bring it to the set rate per hour, times the bonus for
                     // having book and terminal together: the whole stage's progress is Rate x bonus x stage length.
                     if (!student.HasCond("Skill" + subject))
                     {
                         double bonus = Both(student, material, subject) ? Math.Max(1.0, School.BothBonus.Value) : 1.0;
+                        // Below the stock step (Rate under 1.8, as at the default 1.25) the difference is taken back.
                         double more = School.StudyRate.Value * bonus * StageHours - StockStep;
-                        if (more > 0.0) student.AddCondAmount("StatTraining" + subject, more);
+                        if (more < 0.0) more = -Math.Min(-more, Math.Max(0.0, student.GetCondAmount("StatTraining" + subject)));
+                        if (more != 0.0) student.AddCondAmount("StatTraining" + subject, more);
                     }
                     // Each stage adds one to "studying"; keep it at one so stopping clears it.
                     if (student.GetCondAmount("IsSkillStudying" + subject) > 1.0) student.SetCondAmount("IsSkillStudying" + subject, 1.0);
@@ -7344,7 +7514,7 @@ namespace AbleSpacer
             return books;
         }
 
-        private static bool IsBook(CondOwner b)
+        internal static bool IsBook(CondOwner b)
         {
             return b != null && !b.bDestroyed && !b.HasCond("IsTerminal") && (b.strCODef == null || !b.strCODef.StartsWith("ItmTerminal", StringComparison.Ordinal));
         }
@@ -7429,7 +7599,23 @@ namespace AbleSpacer
             foreach (CondOwner co in new List<CondOwner>(Since.Keys)) if (!seen.Contains(co)) Since.Remove(co);
         }
 
-        /// <summary>A long rest: each hour's watchkeeper reads, at the same reduced rate, if they have their book to hand as it starts.</summary>
+        /// <summary>Reading's share of the study rate (and of its drain on the mind).</summary>
+        internal static double Share() { return On ? Math.Max(0.0, Math.Min(1.0, (double)School.WatchReadingRate.Value)) : 0.0; }
+
+        /// <summary>What they would read on a watch in a long rest starting now, with their book to hand at a nav station aboard; null if nothing.</summary>
+        internal static string SkipSubject(CondOwner co)
+        {
+            if (!On || co == null || co.ship == null) return null;
+            List<CondOwner> navs = co.ship.GetCOs(new CondTrigger("RdNavs", new[] { "IsNavStation", "IsInstalled" }, new[] { "IsOff" }, null, null), true, false, false);
+            foreach (CondOwner nav in navs) { string s = Subject(co, nav); if (s != null) return s; }
+            return navs.Count == 0 ? Subject(co, null) : null;
+        }
+
+        /// <summary>
+        /// A long rest: each hour's watchkeeper reads, at the same reduced rate, if they have their book to hand as it
+        /// starts. With a long-rest plan for them, the plan's reading hours and subject are used (it stops the reading
+        /// while they are frazzled, and charges the mind for it); without one, every watch hour counts.
+        /// </summary>
         internal static void CreditSkip(Ship ship, int hours)
         {
             Since.Clear();
@@ -7448,12 +7634,22 @@ namespace AbleSpacer
             foreach (KeyValuePair<CondOwner, int> kv in tally)
             {
                 string subject = null;
-                foreach (CondOwner nav in navs) { subject = Subject(kv.Key, nav); if (subject != null) break; }
-                if (subject == null && navs.Count == 0) subject = Subject(kv.Key, null);
-                if (subject == null) continue;
+                int read = kv.Value;
+                LongRest.Plan plan;
+                if (LongRest.Plans.TryGetValue(kv.Key, out plan) && plan != null)
+                {
+                    subject = plan.ReadSubject;
+                    read = Math.Min(read, plan.ReadHours);
+                }
+                else
+                {
+                    foreach (CondOwner nav in navs) { subject = Subject(kv.Key, nav); if (subject != null) break; }
+                    if (subject == null && navs.Count == 0) subject = Subject(kv.Key, null);
+                }
+                if (subject == null || read <= 0) continue;
                 // The mind is left to the long-rest plan, which works out the whole rest's reserves itself.
-                Credit(kv.Key, subject, kv.Value, false);
-                Plugin.Log.LogInfo("Study: " + kv.Key.strName + " read " + subject + " through " + kv.Value + " hour(s) on watch in the long rest");
+                Credit(kv.Key, subject, read, false);
+                Plugin.Log.LogInfo("Study: " + kv.Key.strName + " read " + subject + " through " + read + " of " + kv.Value + " hour(s) on watch in the long rest");
             }
         }
 
