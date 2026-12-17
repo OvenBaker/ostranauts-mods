@@ -2,7 +2,7 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
-## 0.11.4
+## 0.11.5
 
 Test build. Not released.
 
@@ -10,7 +10,7 @@ Test build. Not released.
 - **Skipped study counts only hours studied.** In a long rest, study is paid only for the hours the plan gives to it, at Rate an hour (times BothBonus only if book and terminal were both there as the rest began), never for sleep, maintenance, exercise or the watch. Before, a long rest paid the stock 2.5 an hour whatever Rate said, never gave the book-and-terminal bonus, and a watchkeeper was planned to study and repair in their watch hours while also reading on watch.
 - The long-rest plan spends the mind as play does: study stops at Frazzled and resumes only once rest has brought it back to 35 (before, duty-time study resumed as soon as the mind crept back over 15). Watch hours now spend the mind for the watch and for any reading on it, and reading stops while frazzled. One log line per person per rest gives hours studied, subject, percent gained and the mind before and after.
 
-- **Routine sheet.** The duties screen's lower sheet switches between UNIFORM and ROUTINE (click the name at its top left). Two columns per person. FOCUS: AUTO (the mod's own choice, as before), FIT, STRONG, or a subject to study toward. ALSO: one other priority from the same set. With a focus, their spare time (their own time, and duty time with no work and the watch already kept) goes to the focus, else ALSO, else nothing; the subject in FOCUS or ALSO is also what they read on watch, fetch a book for and study in long rests. Exercise against wasting is always done. FIT and STRONG train on the treadmill and the strength trainer, TrainingHours (1) more a day. What they are doing now is lit. The watch stays what someone on duty with no work does. Settings: Routine, Sheet and TrainingHours.
+- **Routine sheet.** The duties screen's lower sheet switches between UNIFORM and ROUTINE (click the name at its top left). Three independent columns per person. WATCH, YES or NO: whether they may be handed the watch, which stays what someone on duty with no work does. FITNESS, KEEP, FIT or STRONG: everyone always exercises against wasting; FIT and STRONG add TrainingHours (1) a day on the treadmill or the strength trainer, until the trait is gained. STUDY, AUTO, NONE or a subject: the subject is their target for terminal, book, reading on watch, book fetching and long rests; NONE hands them no study. The defaults change nothing. What they are doing now is lit. Settings: Routine, Sheet and TrainingHours.
 - **Reading on watch.** A watchkeeper with the textbook for a subject they are learning to hand reads between checks, at half the study rate and half the study's mental drain, with piloting counting as before. Before the watch they fetch their book from a locker if they need it. Also in long rests. Setting: Study, WatchReadingRate.
 - **Exercise is counted.** The daily exercise allowance (ExerciseHours, 1 hour; 2 for anyone already wasting) now actually runs out: its counter had never been hooked up, so workouts went on until the person tired.
 
