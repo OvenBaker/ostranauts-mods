@@ -28,14 +28,14 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.11.9";
+        public const string Version = "0.11.10";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, UniformSheet, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
         internal static ConfigEntry<float> ShowerReserve;
         internal static ConfigEntry<bool> SuitSafety;
         internal static ConfigEntry<float> SuitCautionO2, SuitCautionCO2, SuitGoOutMinutes, SuitLowAirMinutes, SuitResealMinutes;
-        internal static ConfigEntry<int> SuitShortTripTiles;
+        internal static ConfigEntry<int> SuitShortTripTiles, SuitBriefCrossingTiles;
         internal static ConfigEntry<float> HelmetHoldMinutes, SlackChance, WatchHours, LeakRate, ExerciseHours, UpkeepRate, LabourHours, StudyHours;
         internal static ConfigEntry<int> RestBlock;
         internal static ConfigEntry<bool> GLoad, CaptainPaysMedical, InterruptsSkip, RestToilet, RestTiredness;
@@ -85,6 +85,7 @@ namespace AbleSpacer
             SuitGoOutMinutes = Config.Bind("Suits", "GoOutMinutes", 60f, new ConfigDescription("Minutes of air, for the suit worn, needed before work in airless space (a job outside, in an airless room or on a wreck, or a long walk out). An EVA suit only breathes from its bottle (about 0.022 mol a minute: a full small bottle is about 19 hours, 25% about 4.6 hours) and its battery runs about 8 hours; a pressure suit vents its helmet every few seconds and gets only about 11 minutes from a full small bottle, so at the default it is never sent to work in airless space. Below it they swap in the emptiest bottle that will do, or do not go.", new AcceptableValueRange<float>(0f, 600f)));
             SuitLowAirMinutes = Config.Bind("Suits", "LowAirMinutes", 10f, new ConfigDescription("Out of good air and not just passing through, a sealed wearer whose bottle (or EVA battery) has this many minutes left for their suit turns back for good air, and suit air low is called out.", new AcceptableValueRange<float>(0f, 120f)));
             SuitShortTripTiles = Config.Bind("Suits", "ShortTripTiles", 30, new ConfigDescription("A short trip, made on trapped air without a bottle: a walk through airless space (an airless room aboard, outside the hull, onto a docked wreck) that is not to start a job there and has at most this many tiles left in airless air. Starting work in airless space, or a longer walk, needs GoOutMinutes.", new AcceptableValueRange<int>(0, 200)));
+            SuitBriefCrossingTiles = Config.Bind("Suits", "BriefCrossingTiles", 6, new ConfigDescription("A stretch of bad air this short on the way to a job (a pumped-down airlock or vestibule) needs no suit at all: a few seconds of rough air. In the game, hard vacuum gives gasping and ebullism at once (a little pain, gone soon after) and hypoxia from about 10 seconds; a person walks about 4 tiles a second, 2 in zero g, so 6 tiles and two doors stay well inside that. Someone with a helmet on their suit may still put it on. Longer stretches up to ShortTripTiles need a sealed suit; beyond that, an EVA suit.", new AcceptableValueRange<int>(0, 30)));
             SuitResealMinutes = Config.Bind("Suits", "ResealMinutes", 1f, new ConfigDescription("Game minutes a helmet taken off to air the suit stays off before it may be sealed again on fresh air (in a long emergency, without a bottle).", new AcceptableValueRange<float>(0f, 10f)));
             UniformSheet = Config.Bind("Outfits", "UniformSheet", true, "The PDA's duties screen has a uniform sheet under the duties grid: for each person, what they wear off duty, on duty, on watch, for work outside and in an emergency. AUTO leaves a situation to the outfit rules. Off: no sheet, and choices already made on it are ignored.");
             Shoes = Config.Bind("Outfits", "Shoes", true, "Shoes follow gravity: on and worn while the ship has weight underfoot (a surface station, or a long burn), off and stowed on the float. Never with a suit.");
@@ -1478,6 +1479,27 @@ namespace AbleSpacer
                 Plugin.Log.LogInfo("Watch: suit air low, " + co.strName + (w != null && w != co ? " (called out by " + w.strName + " on watch)" : "") + ": " + detail + "; no ship-wide emergency raised for one suit.");
             }
             catch (Exception e) { Plugin.Once("Calling out suit air failed", e); }
+        }
+
+        /// <summary>
+        /// "Bad air" for one person with no suit standing in air not fit to breathe (on a wreck whose room is losing
+        /// pressure, say): called out like suit air low, once in two real minutes per person, no ship-wide emergency.
+        /// </summary>
+        internal static void AirBad(CondOwner co, string detail)
+        {
+            try
+            {
+                if (co == null || co.bDestroyed || !co.bAlive || !Plugin.Enabled.Value) return;
+                float at;
+                if (LowSaid.TryGetValue(co, out at) && Time.unscaledTime - at < 120f && Time.unscaledTime >= at) return;
+                LowSaid[co] = Time.unscaledTime;
+                CondOwner w = co.ship != null ? Watcher(co.ship) : null;
+                CrewSim.ResetTimeScale();
+                if (w != null && w != co) w.LogMessage(w.strNameFriendly + " on watch: bad air around " + co.strNameFriendly + ", no suit.", "Bad", w.strID, null);
+                else co.LogMessage(co.strNameFriendly + ": bad air here, no suit.", "Bad", co.strID, null);
+                Plugin.Log.LogInfo("Watch: bad air around " + co.strName + ", who has no suit" + (w != null && w != co ? " (called out by " + w.strName + " on watch)" : "") + ": " + detail + "; making for good air.");
+            }
+            catch (Exception e) { Plugin.Once("Calling out bad air failed", e); }
         }
 
         /// <summary>Ad Aspera Per Ostra's finding for an hour of a skip: the call-out, then " | " and what it saw, for the log.</summary>
@@ -3869,6 +3891,18 @@ namespace AbleSpacer
             // To put it on, only a walk known to lead to bad air; to keep it on, one that might.
             bool crossing = false;
             string going = good ? HeadingOut(co, !on, out crossing) : null;
+            // No suit at all and the air here gone bad (a wreck's room losing pressure, a door opened to vacuum):
+            // all they can do is run for good air, ahead of everything but your direct orders, and it is called out.
+            // Not while already walking to good air (a brief crossing of a pumped-down vestibule, say).
+            if (!good && suit == null && Plugin.SuitSafety.Value)
+            {
+                if (!WalkingToGoodAir(co))
+                {
+                    Watchkeeping.AirBad(co, why);
+                    HeadForAir(co, "the air here is not breathable and they have no suit (" + why + ")");
+                }
+                return;
+            }
             SuitKit kit = SuitCheck(co);
             if (on) { if (!Sealed.ContainsKey(co)) Sealed[co] = now; }
             else Sealed.Remove(co);
@@ -3927,6 +3961,9 @@ namespace AbleSpacer
                 string no;
                 if (!MaySeal(co, kit, purpose, tiles, now, out no))
                 {
+                    // A brief crossing (a few tiles of a pumped-down airlock) needs no suit: they go on unsealed.
+                    if (purpose == "short" && tiles >= 0 && tiles <= Plugin.SuitBriefCrossingTiles.Value)
+                    { Why(co, "crosses a few tiles of bad air unsealed: " + no, " (" + tiles + " tiles)"); return; }
                     NotSealed(co, kit, purpose, going, job, tiles, no);
                     return;
                 }
@@ -4344,6 +4381,14 @@ namespace AbleSpacer
             catch (Exception e) { Plugin.Once("Stopping someone walking out failed", e); }
         }
 
+        /// <summary>On a walk that ends in a room with good air.</summary>
+        private static bool WalkingToGoodAir(CondOwner co)
+        {
+            Pathfinder pf = co.Pathfinder;
+            string bad;
+            return pf != null && pf.tilDest != null && pf.currentPath != null && pf.currentPath.Count > 0 && Current(pf.tilDest.room) && AirFit(pf.tilDest.room, out bad);
+        }
+
         /// <summary>
         /// Off to good air, ahead of everything but your direct orders: the nearest room aboard (or on a ship docked
         /// with it) that is fit to breathe. Once in 30 game seconds at most; not while already walking to one.
@@ -4594,39 +4639,55 @@ namespace AbleSpacer
         }
 
         /// <summary>
-        /// Work in airless space waiting for this person: a job they have claimed, or one on the list they could
-        /// claim (allowed to them, in a duty their roster has on), at something needing a suit (see SuitNeeded),
-        /// aboard the ship they are on or one docked to it. An unclaimed job counts only while nobody else aboard
-        /// with that duty is already in an EVA suit or changing into one: one person goes into work mode for a
-        /// trickle of jobs, not the whole crew. Nothing while they are backed off from work in airless space.
-        /// Worked out once a frame per person.
+        /// Work in airless space waiting for this person (work mode, an EVA suit): a job they have claimed, or one on
+        /// the list they could claim (allowed to them, in a duty their roster has on), whose place or way there
+        /// needs one (see JobNeed). An unclaimed job counts only while nobody else aboard with that duty is already
+        /// in an EVA suit or changing into one: one person goes into work mode for a trickle of jobs, not the whole
+        /// crew. Nothing while they are backed off from such work. Worked out once a frame per person.
         /// </summary>
         private static bool SuitWork(CondOwner co, out string where)
         {
-            where = null;
-            if (co == null || co.ship == null) return false;
-            KeyValuePair<int, string> memo;
-            int frame = Time.frameCount;
-            if (SuitWorkMemo.TryGetValue(co, out memo) && memo.Key == frame) { where = memo.Value == "" ? null : memo.Value; return memo.Value != null; }
-            bool yes = SuitWorkNow(co, out where);
-            if (SuitWorkMemo.Count > 200) SuitWorkMemo.Clear();
-            SuitWorkMemo[co] = new KeyValuePair<int, string>(frame, yes ? (where ?? "") : null);
-            if (yes) EvaWorked[co] = StarSystem.fEpoch;
-            return yes;
+            NeedMemo m = Needs(co);
+            where = m.EvaWhere;
+            return m.Eva;
         }
 
-        private static readonly Dictionary<CondOwner, KeyValuePair<int, string>> SuitWorkMemo = new Dictionary<CondOwner, KeyValuePair<int, string>>();
+        /// <summary>A job waiting for them in good air across a short stretch of airless air: they need a sealed suit to get there, not an EVA suit.</summary>
+        internal static bool CrossingWork(CondOwner co)
+        {
+            if (co == null || !Made || !Plugin.SuitSafety.Value) return false;
+            return Needs(co).Crossing;
+        }
+
+        private class NeedMemo { public int Frame; public bool Eva, Crossing; public string EvaWhere; }
+        private static readonly Dictionary<CondOwner, NeedMemo> NeedMemos = new Dictionary<CondOwner, NeedMemo>();
         private static readonly Dictionary<CondOwner, double> EvaWorked = new Dictionary<CondOwner, double>();     // suit work last seen waiting for them
 
-        private static bool SuitWorkNow(CondOwner co, out string where)
+        private static NeedMemo Needs(CondOwner co)
         {
-            where = null;
+            NeedMemo m;
+            int frame = Time.frameCount;
+            if (co != null && NeedMemos.TryGetValue(co, out m) && m.Frame == frame) return m;
+            m = new NeedMemo { Frame = frame };
+            if (co != null && co.ship != null)
+            {
+                try { NeedsNow(co, m); }
+                catch (Exception e) { Plugin.Once("Judging jobs in airless space failed", e); }
+                if (NeedMemos.Count > 200) NeedMemos.Clear();
+                NeedMemos[co] = m;
+                if (m.Eva) EvaWorked[co] = StarSystem.fEpoch;
+            }
+            return m;
+        }
+
+        private static void NeedsNow(CondOwner co, NeedMemo m)
+        {
             string backed;
-            if (EvaBackedOff(co, out backed)) return false;
+            if (EvaBackedOff(co, out backed)) return;
             CrewSim sim = CrewSim.objInstance;
-            if (sim == null || sim.workManager == null || co.ship == null) return false;
+            if (sim == null || sim.workManager == null || co.ship == null) return;
             List<Task2> tasks = sim.workManager.GetAllTasks();
-            if (tasks == null) return false;
+            if (tasks == null) return;
             bool thrust = Burns.UnderThrust(co.ship);
             bool manual = co.HasCond("IsAIManual");
             JsonCompanyRules jr = null;
@@ -4639,7 +4700,8 @@ namespace AbleSpacer
                 if (own == Task2.Allowed.Forbidden) continue;
                 Interaction ia = task.GetIA();
                 CondOwner target;
-                if (ia != null)
+                bool claimed = ia != null;
+                if (claimed)
                 {
                     if (ia.objUs != null && ia.objUs != co) continue;           // someone else's job
                     target = ia.objThem;
@@ -4649,41 +4711,150 @@ namespace AbleSpacer
                     // Not claimed yet (the game drops a job's action until someone claims it): judged by its target.
                     if (manual && own != Task2.Allowed.Owned) continue;
                     if (!DutyOn(jr, task.strDuty)) continue;
+                    target = null;
+                    if (task.strTargetCOID != null && DataHandler.mapCOs != null) DataHandler.mapCOs.TryGetValue(task.strTargetCOID, out target);
+                }
+                string where;
+                int need = JobNeed(co, target, thrust, out where);
+                if (need == 0) continue;
+                if (need == 1) { m.Crossing = true; continue; }
+                if (m.Eva) continue;
+                if (!claimed)
+                {
                     if (taken == null) taken = new Dictionary<string, bool>();
                     bool other;
                     string duty = task.strDuty ?? "";
                     if (!taken.TryGetValue(duty, out other)) taken[duty] = other = OtherInWorkMode(co, jr == null ? null : task.strDuty);
                     if (other) continue;
-                    target = null;
-                    if (task.strTargetCOID != null && DataHandler.mapCOs != null) DataHandler.mapCOs.TryGetValue(task.strTargetCOID, out target);
                 }
-                if (SuitNeeded(co, target, thrust, out where)) return true;
+                m.Eva = true;
+                m.EvaWhere = where;
             }
-            where = null;
-            return false;
+        }
+
+        /// <summary>The same test, true for work mode (an EVA suit): used by the claim gate.</summary>
+        private static bool SuitNeeded(CondOwner co, CondOwner target, bool thrust, out string where)
+        {
+            return JobNeed(co, target, thrust, out where) == 2;
         }
 
         /// <summary>
-        /// Work at this target needs a suit: aboard the ship they are on or one docked to it, and on a ship that
-        /// is not yours (the wreck alongside, whatever its air reads), outside the hull (no room found), or in an
-        /// airless room aboard. With thrust true, nothing outside the hull or on another ship counts.
+        /// What a job at this target asks of the suit, judged by the air, not by whose ship it is on. 0: nothing,
+        /// the work and the way there are in good air (a stretch of bad air on the way of at most BriefCrossingTiles
+        /// counts as good: a few seconds of rough air); 1: the work is in good air but the way there crosses up to
+        /// ShortTripTiles of bad air, so a sealed suit for the crossing (a pressure suit will do); 2: work mode, an EVA
+        /// suit: the work itself is outside a hull, in a room not fit to breathe or open to space, or where its room
+        /// cannot be found, or the way there is longer through bad air, or cannot be worked out. Only aboard the ship
+        /// they are on or one docked to it. With thrust true, nothing outside, in bad air or on another ship counts.
         /// </summary>
-        private static bool SuitNeeded(CondOwner co, CondOwner target, bool thrust, out string where)
+        private static int JobNeed(CondOwner co, CondOwner target, bool thrust, out string where)
         {
             where = null;
-            if (target == null || target.tf == null || target.ship == null || co.ship == null) return false;
-            CondOwner player = CrewSim.coPlayer;
+            if (target == null || target.tf == null || target.ship == null || co.ship == null || co.tf == null) return 0;
             Ship there = target.ship;
             bool reach = there == co.ship;
             if (!reach) { try { reach = co.ship.IsDockedWith(there); } catch (Exception) { reach = false; } }
-            if (!reach) return false;                                    // not docked: out of reach for now
-            bool ours = there == co.ship || co.OwnsShip(there.strRegID) || (player != null && player.OwnsShip(there.strRegID));
+            if (!reach) return 0;                                         // not docked: out of reach for now
+            string place;
+            int bad = JobPlace(co, target, out place);
+            if (thrust && (there != co.ship || bad != 0)) return 0;      // nobody goes outside or across under thrust
+            if (bad != 0) { where = place; return 2; }
+            string how;
+            int tiles = RouteBadTiles(co, target, out how);
+            if (tiles < 0) { where = target.strName + " in good air, but " + how; NoteRoute(co, target, where); return 2; }
+            if (tiles <= Plugin.SuitBriefCrossingTiles.Value) return 0;
+            where = target.strName + " in good air, across " + tiles + " tiles of bad air";
+            return tiles <= Plugin.SuitShortTripTiles.Value ? 1 : 2;
+        }
+
+        /// <summary>The air where the work is done: 0 breathable, 1 not (outside a hull, a room under the limits or open to space), -1 its room not found (counted as bad, logged once).</summary>
+        private static int JobPlace(CondOwner co, CondOwner target, out string where)
+        {
+            where = null;
+            string name = target.strName + (target.ship != co.ship ? " on " + target.ship.strRegID : "");
+            Tile tile = target.GetComponent<Tile>();
+            if (tile != null) { int t = TileAir(tile, out where); if (where != null && target.ship != co.ship) where += " on " + target.ship.strRegID; return t; }
             Room room = RoomOf(target);
-            if (thrust && (!ours || room == null || room.Void)) return false;   // outside, or on another ship, under thrust
-            if (!ours) { where = there.strRegID; return true; }
-            string bad;
-            if (room == null || !AirFit(room, out bad)) { where = "an airless room aboard (" + target.strName + ")"; return true; }
-            return false;
+            if (room == null)
+            {
+                NoteUnplaced(target, "for jobs: work there is done in an EVA suit");
+                where = name + ": compartment not found (outside the hull?)";
+                return -1;
+            }
+            return RoomAir(room, name, out where);
+        }
+
+        private static readonly Dictionary<string, KeyValuePair<double, KeyValuePair<int, string>>> Routes = new Dictionary<string, KeyValuePair<double, KeyValuePair<int, string>>>();
+        private static readonly Dictionary<CondOwner, Ostranauts.Pathing.JumpPointSearch> Searches = new Dictionary<CondOwner, Ostranauts.Pathing.JumpPointSearch>();
+        private static readonly Dictionary<string, double> RouteSaid = new Dictionary<string, double>();
+
+        /// <summary>
+        /// Tiles of air not fit to breathe on the way from where they stand to the job: the game's own path search
+        /// (a jump-point search of its own, so their walk is untouched), through the ships docked together, with
+        /// airlocks as the game allows them, to the nearest walkable tile within two of the target; doors are not
+        /// counted, a tile whose room cannot be found is. -1 if no way can be found, with why. Kept a game minute.
+        /// </summary>
+        private static int RouteBadTiles(CondOwner co, CondOwner target, out string how)
+        {
+            how = null;
+            double now = StarSystem.fEpoch;
+            string key = co.strID + "|" + target.strID;
+            KeyValuePair<double, KeyValuePair<int, string>> kept;
+            if (Routes.TryGetValue(key, out kept) && now >= kept.Key && now - kept.Key < 60.0) { how = kept.Value.Value; return kept.Value.Key; }
+            int bad = -1;
+            try { bad = RouteNow(co, target, out how); }
+            catch (Exception e) { Plugin.Once("Finding the way to a job failed", e); bad = -1; how = "finding the way there failed"; }
+            if (Routes.Count > 400) Routes.Clear();
+            Routes[key] = new KeyValuePair<double, KeyValuePair<int, string>>(now, new KeyValuePair<int, string>(bad, how));
+            return bad;
+        }
+
+        private static int RouteNow(CondOwner co, CondOwner target, out string how)
+        {
+            how = null;
+            Pathfinder pf = co.Pathfinder;
+            if (pf == null) { how = "they cannot walk"; return -1; }
+            Tile from = co.ship.GetTileAtWorldCoords1(co.tf.position.x, co.tf.position.y, true);
+            if (from == null) { how = "where they stand is not part of a ship"; return -1; }
+            PathResult probe = new PathResult(true);
+            Tile to = null;
+            float tx = target.tf.position.x, ty = target.tf.position.y;
+            for (int r = 0; r <= 2 && to == null; r++)
+                for (int dx = -r; dx <= r && to == null; dx++)
+                    for (int dy = -r; dy <= r && to == null; dy++)
+                    {
+                        if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != r) continue;
+                        Tile t = co.ship.GetTileAtWorldCoords1(tx + dx, ty + dy, true);
+                        if (t != null && t.IsWalkable(co, probe)) to = t;
+                    }
+            if (to == null) { how = "no tile to stand on near it was found"; return -1; }
+            Ostranauts.Pathing.JumpPointSearch s;
+            if (!Searches.TryGetValue(co, out s) || s == null)
+            {
+                if (Searches.Count > 100) Searches.Clear();
+                Searches[co] = s = new Ostranauts.Pathing.JumpPointSearch();
+            }
+            s.coUs = co; s.pf = pf; s.coDest = target;
+            PathResult path = s.GetPath(to, co.HasAirlockPermission(false), from);
+            if (path == null || !path.HasPath || path.Tiles == null) { how = "no way there was found"; return -1; }
+            int bad = 0;
+            foreach (Tile t in path.Tiles)
+            {
+                if (t == null || t.IsPortal) continue;
+                string w;
+                if (TileAir(t, out w) != 0) bad++;
+            }
+            return bad;
+        }
+
+        private static void NoteRoute(CondOwner co, CondOwner target, string what)
+        {
+            string key = co.strID + "|" + target.strID;
+            double at, now = StarSystem.fEpoch;
+            if (RouteSaid.TryGetValue(key, out at) && now >= at && now - at < 3600.0) return;
+            if (RouteSaid.Count > 300) RouteSaid.Clear();
+            RouteSaid[key] = now;
+            Plugin.Log.LogInfo("Outfits: " + co.strName + ": the job at " + what + ": counted as work in airless space (an EVA suit), to be safe");
         }
 
         /// <summary>The duty is one their roster has on (any priority the game works to); true if it cannot be read.</summary>
@@ -4733,6 +4904,13 @@ namespace AbleSpacer
         private static readonly double[] EvaBackSteps = { 600.0, 1800.0, 3600.0 };
         private static readonly Dictionary<CondOwner, double> GateSaid = new Dictionary<CondOwner, double>();
 
+        private static bool HasHelmet(CondOwner co)
+        {
+            List<CondOwner> carried = co.GetCOs(true, null);
+            if (carried != null) foreach (CondOwner item in carried) if (item != null && IsHelmet(item) && !item.HasCond("IsDamaged")) return true;
+            return false;
+        }
+
         /// <summary>Backed off from work in airless space now, and why.</summary>
         internal static bool EvaBackedOff(CondOwner co, out string why)
         {
@@ -4757,7 +4935,7 @@ namespace AbleSpacer
             if (mine.TryGetValue(kind, out b) && b != null && now < b.Until && now >= b.Until - EvaBackSteps[EvaBackSteps.Length - 1] - 1.0) return;   // already backed off
             int level = b != null && now >= b.Until && now - b.Until < 7200.0 ? Math.Min(b.Level + 1, EvaBackSteps.Length - 1) : 0;
             mine[kind] = new EvaBack { Until = now + EvaBackSteps[level], Level = level, Reason = reason };
-            SuitWorkMemo.Remove(co);
+            NeedMemos.Remove(co);
             Plugin.Log.LogInfo("Outfits: " + co.strName + " leaves work in airless space for " + (EvaBackSteps[level] / 60.0).ToString("0") + " game minutes: " + reason);
         }
 
@@ -4775,7 +4953,7 @@ namespace AbleSpacer
                 mine.Remove(k);
             }
             if (mine.Count == 0) EvaBacks.Remove(co);
-            SuitWorkMemo.Remove(co);
+            NeedMemos.Remove(co);
         }
 
         /// <summary>Each sweep: a back-off whose reason has gone is cleared.</summary>
@@ -4814,16 +4992,17 @@ namespace AbleSpacer
             CondOwner target = ia != null ? ia.objThem : null;
             if (target == null && task.strTargetCOID != null && DataHandler.mapCOs != null) DataHandler.mapCOs.TryGetValue(task.strTargetCOID, out target);
             string where;
-            if (!SuitNeeded(co, target, false, out where)) return false;
+            int need = JobNeed(co, target, false, out where);
+            if (need == 0) return false;
             string why;
             bool backed = EvaBackedOff(co, out why);
-            if (!backed && WornSuitMode(co) == "EVA") return false;
+            if (!backed && (WornSuitMode(co) == "EVA" || (need == 1 && SuitOn(co) != null && HasHelmet(co)))) return false;
             double now = StarSystem.fEpoch, said;
             if (!GateSaid.TryGetValue(co, out said) || now - said > 600.0 || now < said)
             {
                 GateSaid[co] = now;
                 Plugin.Log.LogInfo("Outfits: " + co.strName + " does not take the job " + (task.strName ?? task.strInteraction) + " on " + where + ": "
-                    + (backed ? why : "work in airless space is done in an EVA suit" + (FindSuit(co, "IsEVASuit") != null ? "; changing into one first" : "")));
+                    + (backed ? why : need == 1 ? "the way there crosses bad air and they have no suit and helmet on; changing first" : "work in airless space is done in an EVA suit" + (FindSuit(co, "IsEVASuit") != null ? "; changing into one first" : "")));
             }
             return true;
         }
@@ -5200,7 +5379,7 @@ namespace AbleSpacer
             if (TriedHold(co))
             {
                 if (order != null) { Ordered.Remove(co); co.LogMessage(co.strNameFriendly + " cannot finish changing: nowhere to put something, or nothing to put on.", "Badish", co.strID, null); }
-                else if (fetch) BackOffEva(co, "change", "a visit to a locker for the EVA suit achieved nothing (no room to stow what comes off, or the suit or helmet would not go on)");
+                else if (fetch || (SuitOn(co) == null && CrossingWork(co))) BackOffEva(co, "change", "a visit to a locker for the EVA suit achieved nothing (no room to stow what comes off, or the suit or helmet would not go on)");
                 else cannot("a locker visit a few minutes ago achieved nothing; tries again ten minutes after it", null);
                 return;
             }
@@ -5220,7 +5399,7 @@ namespace AbleSpacer
             if (at == null)
             {
                 // Nothing left that needs a locker.
-                if (fetch && WornSuitMode(co) != "EVA") { BackOffEva(co, "change", "no way to get into an EVA suit at a locker they may use" + (kit.Notes.Count > 0 ? " (" + kit.Notes[0] + ")" : "")); return; }
+                if ((fetch && WornSuitMode(co) != "EVA") || (SuitOn(co) == null && CrossingWork(co))) { BackOffEva(co, "change", "no way to get into an EVA suit at a locker they may use" + (kit.Notes.Count > 0 ? " (" + kit.Notes[0] + ")" : "")); return; }
                 if (alarm && SuitOn(co) != null && !HelmetOn(co) && !Plugin.SuitSafety.Value) HelmetUp(co);   // with suit safety on, Helmets() seals after its checks
                 if (order != null) { Ordered.Remove(co); Held[co] = new KeyValuePair<string, bool>(order, duty); }
                 Prompt.Remove(co);
@@ -6284,6 +6463,9 @@ namespace AbleSpacer
             else if (duty && suitWork) { mode = "EVA"; why = "AUTO, outside work waiting"; }
             else if (duty) { mode = "Duty"; why = "AUTO, on duty"; }
             else { mode = "Off"; why = "AUTO, off duty"; }
+            // A job in good air across a stretch of bad air: a sealed suit to get there, so not their own clothes.
+            if (duty && mode == "Off" && !burn && situation != "Emergency" && Outfits.CrossingWork(co))
+            { mode = "Duty"; why += "; but a job waiting across a stretch of bad air needs a suit and helmet to get there"; }
             if (burn && situation != "Burn")
             {
                 // Under a burn only the BURN cell changes a suit for another, or takes one off.
