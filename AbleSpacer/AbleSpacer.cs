@@ -28,7 +28,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.11.2";
+        public const string Version = "0.11.3";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, UniformSheet, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
@@ -116,7 +116,10 @@ namespace AbleSpacer
             BurnOnSkip = Config.Bind("Burn", "ShowOnSkipWindow", true, "The fast-forward window gets a BURN row under the crew, in the same six hour columns: the ship's peak acceleration in each hour from its plotted course, in g, empty while coasting. An hour in which the drive starts, stops or changes by 1 g or more is picked out, with the minute it happens. Hours past the chosen skip are shown faded. Display only: the skip is unchanged.");
             BurnSafePlaces = Config.Bind("Burn", "SafePlaces", true, "When the burn alarm sounds, or thrust comes on without warning, crew who are free to go take the safest place aboard: a strap chair, then any chair, then a bunk if they are tired enough to sleep. They stay seated until the thrust has been steady a little while, and for as long as the g is more than they could work in standing. The watchkeeper sits it out at the nav station. Your own character only moves with auto-task on. Off: nobody moves.");
             School.Bind(Config);
-            Routine.Sheet = Config.Bind("Routine", "Sheet", true, "The PDA's duties screen has a routine sheet beside the uniform sheet (switch between them with the selector at its top left): for each person, up to four things they give their idle time to, in order. AUTO leaves them to the mod's own choice. Off: no sheet, and lists made on it are ignored.");
+            Routine.Sheet = Config.Bind("Routine", "Sheet", true, "The PDA's duties screen has a routine sheet beside the uniform sheet (switch between them with the selector at its top left): for each person, the main thing they work at (FOCUS: getting Fit, getting Strong, or a subject) and one other priority (ALSO). FOCUS AUTO leaves them to the mod's own choice, as before. Off: no sheet, and choices made on it are ignored.");
+            Routine.TrainingHours = Config.Bind("Routine", "TrainingHours", 1f, new ConfigDescription(
+                "Extra exercise a day, in hours, for someone set to FIT or STRONG on the routine sheet, on top of ExerciseHours, spent on the treadmill (FIT) or the strength trainer (STRONG). It stops early when their body reserve runs low. Exercise against wasting is always done whatever the sheet says.",
+                new AcceptableValueRange<float>(0f, 4f)));
             School.CarryOver(Config);
             School.CheckOld();
             new Harmony(Guid).PatchAll();
@@ -314,7 +317,7 @@ namespace AbleSpacer
                 if (Plugin.Watch.Value && Watchers.TryGetValue(co.ship, out was) && was == co) TryWatch(co);
                 return;
             }
-            if (!Routine.Auto(co)) { ByRoutine(co, false); return; }
+            if (!Routine.Auto(co)) { ByRoutine(co); return; }
             string want = Ambition.Get(co), told = Ambition.Directive(co);
             string machine = Ambition.Machine(told) ?? Ambition.Machine(want);
             bool can = Plugin.Exercise.Value && Reserves.CanExercise(co) && Exercised.Allowed(co);
@@ -348,6 +351,33 @@ namespace AbleSpacer
         }
 
         /// <summary>
+        /// One of their routine sheet's choices (FOCUS or ALSO), if it can be done now: training on its machine for
+        /// FIT or STRONG within the day's allowance and the body reserve, or study of its subject within the mind
+        /// reserve. "which" names the column for the log.
+        /// </summary>
+        private static bool Choice(CondOwner co, string pick, string which)
+        {
+            string label = which + " " + Routine.Label(Routine.FocusCol, pick);
+            if (Routine.IsTrack(pick))
+            {
+                string machine = Routine.TrackMachine(co, pick);
+                if (machine == null) return false;
+                if (!Plugin.Exercise.Value || !Reserves.CanExercise(co) || !Exercised.Allowed(co) || !Exercised.Training(co, machine))
+                { Routine.Unable(co, "train|" + pick, label + ": not now (the day's training done, or the body reserve too low)"); return false; }
+                if (!TryExercise(co, machine, true)) { Routine.Unable(co, "busy|" + pick, label + ": no free " + (machine == "Treadmill" ? "treadmill" : "strength trainer") + " now, or exercise backed off"); return false; }
+                Routine.Note(co, "train|" + pick, label + ": given training on the " + (machine == "Treadmill" ? "treadmill" : "strength trainer"));
+                return true;
+            }
+            if (!Plugin.Study.Value) return false;
+            if (!Reserves.CanStudy(co)) { Routine.Unable(co, "mind|" + pick, label + ": not now (mind reserve too low)"); return false; }
+            queued = false;
+            TryStudy(co, pick, true, true);
+            if (queued) { Routine.Note(co, "study|" + pick, label + ": given study of it"); return true; }
+            Routine.Unable(co, "study|" + pick, label + ": not now (no free terminal or book for it aboard, or study backed off)");
+            return false;
+        }
+
+        /// <summary>
         /// Off shift and at a loose end. The time is theirs: their own ambition, or what the captain asked for,
         /// depending on what they make of the captain and the kind of person they are. Nothing else is asked of them.
         /// </summary>
@@ -356,7 +386,18 @@ namespace AbleSpacer
             string want = Ambition.Get(co), told = Ambition.Directive(co);
             if (Burns.Holds(co) || Burns.Moving(co.ship)) return;    // a burn: their place is a seat
             if (Outfits.ChangeFirst(co)) return;                 // the uniform sheet asks for a change first
-            if (!Routine.Auto(co)) { ByRoutine(co, true); return; }
+            if (!Routine.Auto(co))
+            {
+                // Their own time, by the routine sheet: FOCUS, else ALSO, else nothing from the mod. Never the watch.
+                ownTime = true;
+                try
+                {
+                    List<string> picks = Routine.Picks(co);
+                    for (int i = 0; i < picks.Count; i++) if (Choice(co, picks[i], i == 0 ? "FOCUS" : "ALSO")) return;
+                }
+                finally { ownTime = false; }
+                return;
+            }
             if (want == null && told == null) return;
             double heed = Ambition.Heed(co);
             bool orders = told != null && Dice.NextDouble() < heed;
@@ -370,46 +411,21 @@ namespace AbleSpacer
         }
 
         /// <summary>
-        /// Their own list from the routine sheet, worked down in order: the first thing possible now is handed
-        /// to them. Exercise against wasting still comes first if EXERCISE is on the list at all. REST, or
-        /// nothing possible, leaves them to the game. Off shift ("own") the watch is skipped: it is a work-hour duty.
+        /// On shift and idle, with a FOCUS on the routine sheet. As on AUTO, exercise against wasting comes first
+        /// (on their FIT or STRONG machine if they have one), then the watch if nobody keeps it, then a change of
+        /// dress. Then their FOCUS, else their ALSO; nothing else is handed to them (not your standing order, not
+        /// their ambition): if neither is possible now, they are left to the game.
         /// </summary>
-        private static void ByRoutine(CondOwner co, bool own)
+        private static void ByRoutine(CondOwner co)
         {
-            string[] slots = Routine.Slots(co);
-            string machine = Ambition.Machine(Ambition.Directive(co)) ?? Ambition.Machine(Ambition.Get(co));
-            bool exerciseOk = Plugin.Exercise.Value && Reserves.CanExercise(co) && Exercised.Allowed(co);
-            ownTime = own;
-            try
-            {
-                if (Array.IndexOf(slots, Routine.Exercise) >= 0 && exerciseOk && Exercised.Needed(co, false) && TryExercise(co, machine, false))
-                { Routine.Note(co, Routine.Exercise, "exercise against wasting"); return; }
-                if (!own && Outfits.ChangeFirst(co)) return;
-                for (int i = 0; i < slots.Length; i++)
-                {
-                    string id = slots[i];
-                    if (string.IsNullOrEmpty(id)) continue;
-                    if (id == Routine.Rest) { Routine.Note(co, id, "left to their own devices"); return; }
-                    if (id == Routine.WatchId)
-                    {
-                        if (!own && Plugin.Watch.Value && Reserves.CanWatch(co) && TryWatch(co)) { Routine.Note(co, id, "the watch"); return; }
-                        continue;
-                    }
-                    if (id == Routine.Exercise)
-                    {
-                        if (exerciseOk && TryExercise(co, machine, false)) { Routine.Note(co, id, "a workout"); return; }
-                        continue;
-                    }
-                    string subject = Routine.Subject(id);
-                    if (subject == null) continue;
-                    if (!Plugin.Study.Value || !Reserves.CanStudy(co) || Skilled(co, subject)) { Routine.Unable(co, id, Skilled(co, subject) ? "already skilled" : "not up to study now"); continue; }
-                    queued = false;
-                    TryStudy(co, subject, true, true);
-                    if (queued) { Routine.Note(co, id, "study"); return; }
-                    Routine.Unable(co, id, "no free terminal or book for it aboard, or study backed off");
-                }
-            }
-            finally { ownTime = false; }
+            List<string> machines = Routine.Machines(co);
+            string machine = machines.Count > 0 ? machines[0] : null;
+            bool can = Plugin.Exercise.Value && Reserves.CanExercise(co) && Exercised.Allowed(co);
+            if (can && Exercised.Needed(co, false) && TryExercise(co, machine, false)) return;
+            if (Plugin.Watch.Value && Reserves.CanWatch(co) && TryWatch(co)) return;
+            if (Outfits.ChangeFirst(co)) return;
+            List<string> picks = Routine.Picks(co);
+            for (int i = 0; i < picks.Count; i++) if (Choice(co, picks[i], i == 0 ? "FOCUS" : "ALSO")) return;
         }
 
         internal static readonly Dictionary<CondOwner, float> Loose = new Dictionary<CondOwner, float>();     // off shift, wandering -> since
@@ -470,6 +486,8 @@ namespace AbleSpacer
         //   6. what they are already doing, if this mod handed it to them: left alone until it ends by itself
         //   7. for anyone idle: exercise against wasting, the watch, a change of dress the sheet asks for, your standing
         //      order, their ambition, study; skipping any category backed off for them; if all are, the game's own idle.
+        //      With a FOCUS on the routine sheet: exercise against wasting, the watch, a change of
+        //      dress, then their FOCUS, else their ALSO, else nothing.
         internal const string Study = "Study", Exercise = "Exercise", Watch = "Watch";
         private const double QuickEnd = 90.0;                   // game seconds: ended sooner than this by itself, it failed
 
@@ -824,7 +842,6 @@ namespace AbleSpacer
             Ship ship = co.ship;
             CondOwner watcher;
             if (Watchers.TryGetValue(ship, out watcher) && watcher != co && OnWatch(watcher) && watcher.ship == ship) return false;
-            if (Routine.Defers(co)) return false;          // someone free ranks the watch higher on the routine sheet
             if (navs == null) navs = new CondTrigger("BwNavs", new[] { "IsNavStation", "IsInstalled" }, new[] { "IsOff" }, null, null);
             List<CondOwner> stations = ship.GetCOs(navs, true, false, false);
             if (stations == null || stations.Count == 0) return false;
@@ -902,16 +919,12 @@ namespace AbleSpacer
             if (ship == null) return null;
             if (!Routine.Auto(co))
             {
-                // The routine sheet decides: the first STUDY on their list they can do aboard, or none.
+                // The routine sheet: the subject in FOCUS, else in ALSO, with something aboard to study it from; else none.
                 if (materials == null) materials = new CondTrigger("BwStudy", new[] { "IsStudyMaterial" }, null, null, null);
                 List<CondOwner> have = ship.GetCOs(materials, true, false, false);
-                foreach (string id in Routine.Slots(co))
-                {
-                    string sub = Routine.Subject(id);
-                    if (sub == null || Skilled(co, sub)) continue;
+                foreach (string sub in Routine.Subjects(co))
                     foreach (CondOwner m in have)
                         if (m != null && m.HasCond("IsStudyMaterial" + sub) && !HeldByOther(m, co)) { material = m; return sub; }
-                }
                 return null;
             }
             List<string> lacking = new List<string>();
@@ -1260,23 +1273,29 @@ namespace AbleSpacer
 
         internal static double Atrophy(CondOwner co) { return co != null ? co.GetCondAmount("StatAtrophy") : 0.0; }
 
-        /// <summary>The day's allowance: the configured hours, doubled for someone whose atrophy already shows.</summary>
-        internal static double Cap(CondOwner co) { return Plugin.ExerciseHours.Value * (Atrophy(co) >= 10.0 ? 2.0 : 1.0); }
+        /// <summary>The day's allowance: the configured hours, doubled for someone whose atrophy already shows, plus TrainingHours for a FIT or STRONG choice on the routine sheet.</summary>
+        internal static double Cap(CondOwner co) { return Plugin.ExerciseHours.Value * (Atrophy(co) >= 10.0 ? 2.0 : 1.0) + Routine.Extra(co); }
 
         /// <summary>Has allowance left today, and is either rested from the last session or still inside it.</summary>
         internal static bool Allowed(CondOwner co)
         {
             if (co == null || Today(co) >= Cap(co)) return false;
-            return Fresh(co) || Read(co, "exRun") < Plugin.ExerciseHours.Value;
+            return Fresh(co) || Read(co, "exRun") < Plugin.ExerciseHours.Value + Routine.Extra(co);
         }
 
         /// <summary>Their muscles call for it: the game's own atrophy figure.</summary>
         internal static bool Needed(CondOwner co, bool going) { return Atrophy(co) >= (going ? NeedDone : NeedStart); }
 
-        /// <summary>Training is their ambition, or what they were told to work at, and this machine serves it. Never a need.</summary>
+        /// <summary>Training is their FITNESS choice, their ambition, or what they were told to work at, and this machine serves it. Never a need.</summary>
         internal static bool Training(CondOwner co, string kind)
         {
             if (co == null || !Reserves.CanTrain(co)) return false;
+            if (!Routine.Auto(co))
+            {
+                // A FOCUS on the routine sheet: training is FIT or STRONG there, nothing else (not their ambition or a standing order).
+                List<string> machines = Routine.Machines(co);
+                return kind == null ? machines.Count > 0 : machines.Contains(kind);
+            }
             string own = Ambition.Machine(Ambition.Get(co)), told = Ambition.Machine(Ambition.Directive(co));
             if (own == null && told == null) return false;
             return kind == null || kind == own || kind == told;
@@ -2031,6 +2050,11 @@ namespace AbleSpacer
                     if (plan.Gear == null) plan.Gear = g.strCODef.IndexOf("Treadmill", StringComparison.Ordinal) >= 0 ? "Treadmill" : "StrengthTrainer";
                 }
             }
+            // FIT or STRONG on the routine sheet: their machine, and TrainingHours more a day on it.
+            List<string> tracks = plan.Gear != null ? Routine.Machines(co) : new List<string>();
+            string track = tracks.Count > 0 ? tracks[0] : null;
+            if (track != null) plan.Gear = track;
+            int trainQuota = track != null ? Mathf.RoundToInt((float)Routine.Extra(co) * per) : 0;
             int exerciseQuota = Mathf.RoundToInt(Plugin.ExerciseHours.Value * per);
             // Repairs still to be covered once the others' planned maintenance is counted.
             double repairs = Damage(co.ship);
@@ -2080,7 +2104,11 @@ namespace AbleSpacer
             double offLoad = Weight.RecoverPerG * Weight.Over(plan.G);
             bool training = Exercised.Training(co, plan.Gear);
             string told = Ambition.Directive(co);
-            bool ordered = plan.Gear != null && Ambition.Machine(told) == plan.Gear;
+            // FIT or STRONG as their FOCUS trains in work hours too (as in play, where idle duty time goes to the focus);
+            // as ALSO, only in their own time, so a subject in FOCUS keeps the work hours.
+            List<string> picks = Routine.Picks(co);
+            bool trackFocus = track != null && picks.Count > 0 && Routine.MachineOf(picks[0]) == track;
+            bool ordered = plan.Gear != null && (Ambition.Machine(told) == plan.Gear || trackFocus);
             if (Plugin.Study.Value)
             {
                 // Orders come first on shift. Their own time goes to their ambition, or to the orders if they are the sort to.
@@ -2088,6 +2116,17 @@ namespace AbleSpacer
                 bool canTold = toldSkill != null && Duties.Material(co, toldSkill), canOwn = own != null && Duties.Material(co, own);
                 if (canTold) plan.Subject = toldSkill;
                 plan.OwnSubject = canTold && (Ambition.Heed(co) >= 0.5 || !canOwn) ? toldSkill : canOwn ? own : null;
+                // A FOCUS on the routine sheet: the subject in FOCUS, else ALSO, with material aboard (Duties.Choose),
+                // on shift and in their own time; none if neither is a subject. A subject they were already studying
+                // as the rest began carries on through work hours. Ambition and standing orders do not come into it.
+                if (!Routine.Auto(co))
+                {
+                    CondOwner material;
+                    string sub = Duties.Choose(co, out material);
+                    if (already == null || Duties.Skilled(co, already)) plan.Subject = sub;
+                    else plan.Subject = already;
+                    plan.OwnSubject = sub;
+                }
             }
             for (int h = 0; h < hours; h++)
             {
@@ -2142,7 +2181,7 @@ namespace AbleSpacer
                     double span = 1.0 / per;
                     bool wants = atro >= (going ? Exercised.NeedDone : Exercised.NeedStart) || (training && (kind == 0 || (ordered && kind == 2)) && body >= Reserves.TrainFloor);
                     going = false;
-                    if (plan.Gear != null && wants && exerciseToday < exerciseQuota * (atro >= 10.0 ? 2 : 1) && (!reserves || body >= Reserves.ExerciseFloor))
+                    if (plan.Gear != null && wants && exerciseToday < exerciseQuota * (atro >= 10.0 ? 2 : 1) + trainQuota && (!reserves || body >= Reserves.ExerciseFloor))
                     {
                         int taken = 0;
                         foreach (KeyValuePair<CondOwner, Plan> other in Plans)
@@ -4900,7 +4939,7 @@ namespace AbleSpacer
                 if (player == null || (__instance != player && (__instance.Company == null || __instance.Company != player.Company))) return;
                 string kind = n.IndexOf("Treadmill", StringComparison.Ordinal) >= 0 ? "Treadmill" : "StrengthTrainer";
                 if (Exercised.Allowed(__instance) && Reserves.CanExercise(__instance)
-                    && (Exercised.Needed(__instance, true) || Exercised.Training(__instance, kind) || Routine.Wants(__instance, Routine.Exercise))) return;
+                    && (Exercised.Needed(__instance, true) || Exercised.Training(__instance, kind))) return;
                 Duties.Noted(__instance, !Exercised.Allowed(__instance) ? "the day's exercise is done" : !Reserves.CanExercise(__instance) ? "too worn out to go on" : "no wasting left and not training on " + kind);
                 Interaction done = DataHandler.GetInteraction("ASExerciseDone" + kind, null, false);
                 if (done == null) return;
@@ -5226,7 +5265,10 @@ namespace AbleSpacer
                             if (cell.Label != null)
                             {
                                 cell.Label.enableAutoSizing = true; cell.Label.fontSizeMin = 5f; cell.Label.enableWordWrapping = false;
-                                cell.Label.lineSpacing = -10f;      // "STUDY" over the subject, kept within the cell
+                                // Two wide columns: the label spans its whole cell, so a subject's full name fits.
+                                RectTransform lr = cell.Label.rectTransform;
+                                lr.anchorMin = new Vector2(0f, 0f); lr.anchorMax = new Vector2(1f, 1f);
+                                lr.offsetMin = new Vector2(3f, 0f); lr.offsetMax = new Vector2(-3f, 0f);
                             }
                             RoutineCell.All.Add(cell);
                             cell.Show();
@@ -5235,7 +5277,16 @@ namespace AbleSpacer
                 }
                 if (uniform && routine)
                 {
-                    // The two sheets share the space: the name cell of each header becomes the selector.
+                    // The two sheets share the space: the name cell of each header becomes the selector. Nothing else in
+                    // the copied headers takes clicks (their pictures and headings are display only), so no layout
+                    // element drawn over the name can swallow the click, and no canvas group stops it.
+                    foreach (GameObject h in new[] { uh, rh })
+                    {
+                        if (h == null) continue;
+                        foreach (UnityEngine.UI.Graphic g in h.GetComponentsInChildren<UnityEngine.UI.Graphic>(true))
+                            if (g != null && !names.Contains(g as TMPro.TMP_Text)) g.raycastTarget = false;
+                        foreach (CanvasGroup cg in h.GetComponentsInChildren<CanvasGroup>(true)) if (cg != null) cg.blocksRaycasts = true;
+                    }
                     foreach (TMPro.TMP_Text t in names)
                     {
                         t.raycastTarget = true;
@@ -6341,7 +6392,7 @@ namespace AbleSpacer
             DerelictChance = Num(config, "DerelictChance", 0.2f, 0f, 1f, "Chance that a terminal on a derelict or another crew's ship still holds a lesson file when you first come across it. Combat Engineering and Hacking lessons turn up here, and Hacking also at K-Leg's fixer.");
             StudyRate = Num(config, "Rate", 2.5f, 0.5f, 10f, "Training gained per hour of study, in percent of a skill, at a terminal or from a textbook: each 20-second stage of study is topped up to this. 40 hours to a skill at 2.5. The stock game gives 1.8 an hour played out (about 56 hours to a skill) and 2.5 in a long rest.");
             MeaningPerMilestone = Num(config, "MeaningPerMilestone", 10f, 0f, 60f, "How much a person's lack of meaning eases, once each, when study takes a skill to 25, 50, 75 and 100%. The game's meaning bands are 60 wide. 0: none.");
-            WatchReadingRate = Num(config, "WatchReadingRate", 0.5f, 0f, 1f, "Reading on watch: a watchkeeper with the textbook for a subject they are learning to hand (carried, or within a tile and a half of the nav station) reads between checks, at this share of the study rate, and spends the mind at the same share of the study drain on top of the watch's own. Piloting on watch counts as before. Someone whose routine includes study fetches their book from a locker before the watch. 0: no reading on watch.");
+            WatchReadingRate = Num(config, "WatchReadingRate", 0.5f, 0f, 1f, "Reading on watch: a watchkeeper with the textbook for a subject they are learning to hand (carried, or within a tile and a half of the nav station) reads between checks, at this share of the study rate, and spends the mind at the same share of the study drain on top of the watch's own. Piloting on watch counts as before. Someone who studies (not STUDY NONE on the routine sheet) fetches their book from a locker before the watch, their STUDY focus first. 0: no reading on watch.");
             BothBonus = Num(config, "BothBonus", 1.5f, 1f, 3f, "Book and terminal together: studying at a terminal with the textbook for the same subject in hand or within a tile of the terminal, or reading the textbook within a tile of a free terminal that teaches the subject, learns this many times as fast (1.5 at the default Rate: 3.75 an hour, about 27 hours to a skill). The mind is spent at the same rate. 1: no bonus.");
             CarriedOver = config.Bind("Study", "NightSchoolSettingsCarriedOver", false, "Set by the mod once it has copied your settings from the old Night School file. Set to false to copy them again at the next start.");
         }
@@ -6967,22 +7018,32 @@ namespace AbleSpacer
 namespace AbleSpacer
 {
     /// <summary>
-    /// The routine sheet: for each person, up to four things they give their idle time to, in order (WATCH,
-    /// EXERCISE, STUDY of one subject, REST). The mod works down the list and hands them the first that is
-    /// possible now. A person who has chosen nothing is on AUTO: the mod's own choice, exactly as before.
-    /// Kept on the person in the save, in the "AbleSpacer" property map: "rtSet" = "1" once anything has been
-    /// chosen (absent = AUTO), and "rt1".."rt4" = the option in each slot: "Watch", "Exercise", "Rest",
-    /// "Study:<subject>" with the game's own subject name (EngSoftware, Hacking...), or "" for an empty slot.
+    /// The routine sheet, two columns per person:
+    ///   FOCUS - AUTO (default: the mod's own choice, as always), FIT, STRONG, or a subject: the main thing they
+    ///           work at in their own time and in idle duty time.
+    ///   ALSO  - one other priority from the same set, distinct from the focus; empty by default, and empty (not
+    ///           clickable) while FOCUS is AUTO.
+    /// With a focus, the mod hands them the focus, else ALSO, else nothing; exercise against wasting always comes
+    /// first. Kept on the person in the save, in the "AbleSpacer" property map, a key only when not the default:
+    /// "rtFocus" and "rtAlso" = "Fit", "Strong" or the game's subject name (EngSoftware...).
+    /// The 0.11.2 test build's "rtSet" and "rt1".."rt4" are ignored, and removed when the routine is next written.
     /// </summary>
     internal static class Routine
     {
-        internal const string WatchId = "Watch", Exercise = "Exercise", Rest = "Rest", StudyPrefix = "Study:", AutoId = "Auto";
-        internal const int Count = 4;
-        internal static readonly string[] Headings = { "1ST", "2ND", "3RD", "4TH" };
+        internal const int FocusCol = 0, AlsoCol = 1, Count = 2;
+        internal static readonly string[] Headings = { "FOCUS", "ALSO" };
+        internal const string Fit = "Fit", Strong = "Strong";
+        private static readonly string[] Keys = { "rtFocus", "rtAlso" };
+        private static readonly string[] Old = { "rtSet", "rt1", "rt2", "rt3", "rt4" };
         private const string Key = "AbleSpacer";
         internal static ConfigEntry<bool> Sheet;
+        internal static ConfigEntry<float> TrainingHours;
         private static readonly Dictionary<string, double> Said = new Dictionary<string, double>();
-        private static CondTrigger materials;
+        private static CondTrigger materials, gear;
+        private class Kit { public float At; public bool Treadmill, Trainer; }
+        private static readonly Dictionary<Ship, Kit> Kits = new Dictionary<Ship, Kit>();
+
+        private static bool On { get { return Sheet != null && Sheet.Value; } }
 
         private static Dictionary<string, string> Map(CondOwner co, bool make)
         {
@@ -6993,82 +7054,140 @@ namespace AbleSpacer
             return map;
         }
 
-        /// <summary>No list of their own (or the sheet is switched off): the mod decides, as it always has.</summary>
-        internal static bool Auto(CondOwner co)
+        /// <summary>The stored value of a column, null for its default (or with the sheet switched off).</summary>
+        private static string Raw(CondOwner co, int col)
         {
-            if (Sheet == null || !Sheet.Value) return true;
+            if (!On || col < 0 || col >= Count) return null;
             Dictionary<string, string> map = Map(co, false);
-            return map == null || !map.ContainsKey("rtSet");
+            string v;
+            return map != null && map.TryGetValue(Keys[col], out v) && !string.IsNullOrEmpty(v) ? v : null;
         }
 
-        internal static string[] Slots(CondOwner co)
+        private static void Write(CondOwner co, int col, string value)
         {
-            string[] slots = new string[Count];
-            Dictionary<string, string> map = Map(co, false);
-            for (int i = 0; i < Count; i++)
-            {
-                string v;
-                slots[i] = map != null && map.TryGetValue("rt" + (i + 1), out v) && v != null ? v : "";
-            }
-            return slots;
-        }
-
-        internal static void Set(CondOwner co, int slot, string id)
-        {
-            if (co == null || slot < 0 || slot >= Count) return;
-            if (id == AutoId) { ToAuto(co); return; }
-            Dictionary<string, string> map = Map(co, true);
-            map["rtSet"] = "1";
-            map["rt" + (slot + 1)] = id ?? "";
-        }
-
-        internal static void ToAuto(CondOwner co)
-        {
-            Dictionary<string, string> map = Map(co, false);
+            Dictionary<string, string> map = Map(co, value != null);
             if (map == null) return;
-            map.Remove("rtSet");
-            for (int i = 1; i <= Count; i++) map.Remove("rt" + i);
-        }
-
-        internal static string Subject(string id)
-        {
-            return id != null && id.StartsWith(StudyPrefix, StringComparison.Ordinal) ? id.Substring(StudyPrefix.Length) : null;
-        }
-
-        /// <summary>The option is on their own list (never true on AUTO).</summary>
-        internal static bool Wants(CondOwner co, string id)
-        {
-            return !Auto(co) && Array.IndexOf(Slots(co), id) >= 0;
-        }
-
-        /// <summary>How keen they are on the watch: 1 to 4 by its place on their list, 2 on AUTO (the mod's own order puts it second), 99 if not listed.</summary>
-        internal static int WatchRank(CondOwner co)
-        {
-            if (Auto(co)) return 2;
-            int i = Array.IndexOf(Slots(co), WatchId);
-            return i >= 0 ? i + 1 : 99;
+            foreach (string k in Old) map.Remove(k);
+            if (value == null) map.Remove(Keys[col]); else map[Keys[col]] = value;
         }
 
         /// <summary>
-        /// Someone else aboard is free and ranks the watch higher: they take it. Free means on a work hour, awake,
-        /// auto-task on, and doing nothing or only something this mod handed them other than the watch. Never
-        /// on AUTO-only crews (everyone ranks it 2), so a fresh sheet changes nothing.
+        /// Writes one column (null = its default). FOCUS back to AUTO clears ALSO; ALSO never equals FOCUS
+        /// (a FOCUS that now equals ALSO clears ALSO).
         /// </summary>
-        internal static bool Defers(CondOwner co)
+        internal static void Set(CondOwner co, int col, string value)
         {
-            if (Sheet == null || !Sheet.Value || co == null || co.ship == null) return false;
-            int mine = WatchRank(co);
-            foreach (CondOwner p in co.ship.GetPeople(false))
+            if (co == null || col < 0 || col >= Count) return;
+            if (col == AlsoCol && (value == null || Raw(co, FocusCol) == null || value == Raw(co, FocusCol))) { Write(co, AlsoCol, null); return; }
+            Write(co, col, value);
+            if (col == FocusCol && (value == null || value == Raw(co, AlsoCol))) Write(co, AlsoCol, null);
+        }
+
+        /// <summary>A choice the person cannot use (a subject or trait not in the game, FIT or STRONG with FitnessTraining off).</summary>
+        private static bool Valid(string v)
+        {
+            if (v == Fit || v == Strong) return Plugin.Fitness.Value;
+            return v != null && Array.IndexOf(Duties.Subjects, v) >= 0;
+        }
+
+        /// <summary>Already theirs: the subject learned, or the trait gained.</summary>
+        private static bool Achieved(CondOwner co, string v)
+        {
+            if (v == Fit) return co.HasCond("IsFit");
+            if (v == Strong) return co.HasCond("IsStrong");
+            return Duties.Skilled(co, v);
+        }
+
+        /// <summary>
+        /// FOCUS and ALSO as they stand, with anything already achieved dropped: a learned or gained FOCUS gives
+        /// way to ALSO (which becomes the focus), or to AUTO; a learned or gained ALSO clears. Logged once.
+        /// </summary>
+        private static void Settle(CondOwner co, out string focus, out string also)
+        {
+            focus = Raw(co, FocusCol); also = Raw(co, AlsoCol);
+            if (co == null || focus == null) { also = null; return; }
+            if (also != null && Valid(also) && Achieved(co, also))
             {
-                if (p == null || p == co || !Duties.Ours(p) || p.HasCond("IsAIManual") || !p.HasCond("IsShiftWork")) continue;
-                if (p.HasCond("Sleeping") || p.HasCond("SleepingComfortable") || p.HasCond("SleepingMedical") || p.HasCond("Unconscious")) continue;
-                if (WatchRank(p) >= mine || !Reserves.CanWatch(p)) continue;
-                bool free = p.aQueue == null || p.aQueue.Count == 0 || Duties.OnlyWandering(p) || (Duties.OnlyOurs(p, false) && !Duties.OnWatch(p));
-                if (!free) continue;
-                Note(co, "defer|" + p.strID, "leaves the watch to " + p.strName + ", who ranks it higher");
-                return true;
+                Plugin.Log.LogInfo("Routine: " + co.strName + " has " + Label(AlsoCol, also) + " now: ALSO cleared");
+                Write(co, AlsoCol, null); also = null;
             }
-            return false;
+            if (Valid(focus) && Achieved(co, focus))
+            {
+                Plugin.Log.LogInfo("Routine: " + co.strName + " has " + Label(FocusCol, focus) + " now: FOCUS " + (also != null ? "moves to " + Label(FocusCol, also) : "back to AUTO"));
+                Write(co, FocusCol, also); Write(co, AlsoCol, null);
+                focus = also; also = null;
+            }
+            if (also != null && !Valid(also)) also = null;
+            if (focus != null && !Valid(focus)) { focus = also; also = null; }
+        }
+
+        /// <summary>FOCUS is AUTO: the mod's own choice for study and exercise, exactly as before the sheet.</summary>
+        internal static bool Auto(CondOwner co)
+        {
+            string focus, also;
+            Settle(co, out focus, out also);
+            return focus == null;
+        }
+
+        /// <summary>FOCUS then ALSO, those set and usable; empty on AUTO.</summary>
+        internal static List<string> Picks(CondOwner co)
+        {
+            List<string> picks = new List<string>();
+            string focus, also;
+            Settle(co, out focus, out also);
+            if (focus != null) picks.Add(focus);
+            if (also != null) picks.Add(also);
+            return picks;
+        }
+
+        internal static bool IsTrack(string v) { return v == Fit || v == Strong; }
+
+        /// <summary>The subjects among FOCUS and ALSO, in that order; empty on AUTO or when neither is a subject.</summary>
+        internal static List<string> Subjects(CondOwner co)
+        {
+            List<string> found = new List<string>();
+            foreach (string p in Picks(co)) if (!IsTrack(p)) found.Add(p);
+            return found;
+        }
+
+        internal static string MachineOf(string track) { return track == Fit ? "Treadmill" : track == Strong ? "StrengthTrainer" : null; }
+
+        /// <summary>The machine for FIT or STRONG if one is installed and working aboard; otherwise null, logged once an hour.</summary>
+        internal static string TrackMachine(CondOwner co, string track)
+        {
+            if (!IsTrack(track) || co == null || co.ship == null) return null;
+            Kit kit;
+            float now = Time.unscaledTime;
+            if (!Kits.TryGetValue(co.ship, out kit) || kit == null || now - kit.At > 5f || now < kit.At)
+            {
+                if (Kits.Count > 50) Kits.Clear();
+                kit = new Kit { At = now };
+                if (gear == null) gear = new CondTrigger("RtGear", new[] { "IsExerciseGear", "IsInstalled" }, new[] { "IsDamaged" }, null, null);
+                foreach (CondOwner g in co.ship.GetCOs(gear, true, false, false))
+                {
+                    if (g == null || g.strCODef == null) continue;
+                    if (g.strCODef.IndexOf("Treadmill", StringComparison.Ordinal) >= 0) kit.Treadmill = true;
+                    else if (g.strCODef.IndexOf("StrengthTrainer", StringComparison.Ordinal) >= 0) kit.Trainer = true;
+                }
+                Kits[co.ship] = kit;
+            }
+            if (track == Fit ? kit.Treadmill : kit.Trainer) return MachineOf(track);
+            Unable(co, "machine|" + track, Label(FocusCol, track) + ": no working " + (track == Fit ? "treadmill" : "strength trainer") + " aboard, so no training for it (exercise against wasting goes on)");
+            return null;
+        }
+
+        /// <summary>The machines their FIT or STRONG choices train on, focus first, those aboard and working.</summary>
+        internal static List<string> Machines(CondOwner co)
+        {
+            List<string> found = new List<string>();
+            foreach (string p in Picks(co)) { string m = TrackMachine(co, p); if (m != null) found.Add(m); }
+            return found;
+        }
+
+        /// <summary>Extra exercise hours a day: TrainingHours while FIT or STRONG can be trained aboard, else 0.</summary>
+        internal static double Extra(CondOwner co)
+        {
+            return TrainingHours != null && Machines(co).Count > 0 ? Math.Max(0.0, (double)TrainingHours.Value) : 0.0;
         }
 
         /// <summary>Subjects they could study by some means aboard (or at the station they are docked to), most progress first.</summary>
@@ -7091,68 +7210,73 @@ namespace AbleSpacer
             return found;
         }
 
-        /// <summary>What clicking steps through in this slot: the options not already in their other slots, with this slot's own.</summary>
-        internal static List<string> Cycle(CondOwner co, int slot)
+        /// <summary>What clicking steps through in this column; null stands for the default. ALSO on AUTO: nothing (not clickable).</summary>
+        internal static List<string> Cycle(CondOwner co, int col)
         {
-            string[] slots = Slots(co);
-            string here = Auto(co) ? (slot == 0 ? AutoId : "") : slots[slot];
             List<string> all = new List<string>();
-            if (slot == 0) all.Add(AutoId);
-            all.Add("");
-            all.Add(WatchId);
-            all.Add(Exercise);
-            foreach (string s in Learnable(co)) all.Add(StudyPrefix + s);
-            all.Add(Rest);
-            if (!all.Contains(here)) all.Insert(Math.Min(all.Count - 1, 4), here);     // kept even if it cannot be done just now
-            List<string> open = new List<string>();
-            foreach (string id in all)
+            string focus, also;
+            Settle(co, out focus, out also);
+            if (col == AlsoCol && focus == null) return all;
+            all.Add(null);
+            if (Plugin.Fitness.Value)
             {
-                bool elsewhere = false;
-                if (!Auto(co) && id != "" && id != AutoId)
-                    for (int i = 0; i < Count; i++) if (i != slot && slots[i] == id) { elsewhere = true; break; }
-                if (!elsewhere) open.Add(id);
+                if (!co.HasCond("IsFit")) all.Add(Fit);
+                if (!co.HasCond("IsStrong")) all.Add(Strong);
             }
-            return open;
+            foreach (string s in Learnable(co)) all.Add(s);
+            string here = col == FocusCol ? focus : also;
+            if (here != null && !all.Contains(here)) all.Add(here);      // kept even if it cannot be studied aboard just now
+            if (col == AlsoCol) all.Remove(focus);
+            return all;
         }
 
-        private static readonly Dictionary<string, string> Short = new Dictionary<string, string>
+        private static readonly Dictionary<string, string> Names = new Dictionary<string, string>
         {
-            { "Admin", "BUS. ADMIN" }, { "EngConstruction", "CONSTRUCT." }, { "EngCivil", "CIVIL ENG." }, { "EngCombat", "COMBAT ENG." },
-            { "EngElectronic", "ELECTRICAL" }, { "EngExcavation", "EXCAVATION" }, { "EngMechanical", "MECHANICAL" }, { "EngRobotics", "ROBOTICS" },
-            { "EngSoftware", "SOFTWARE" }, { "EngSpaceship", "SPACESHIP" }, { "Hacking", "HACKING" },
+            { "Admin", "BUSINESS ADMIN" }, { "EngConstruction", "CONSTRUCTION ENG." }, { "EngCivil", "CIVIL ENG." }, { "EngCombat", "COMBAT ENG." },
+            { "EngElectronic", "ELECTRICAL ENG." }, { "EngExcavation", "EXCAVATION" }, { "EngMechanical", "MECHANICAL ENG." }, { "EngRobotics", "ROBOTICS ENG." },
+            { "EngSoftware", "SOFTWARE ENG." }, { "EngSpaceship", "SPACESHIP ENG." }, { "Hacking", "HACKING" },
         };
 
-        internal static string Label(string id)
+        internal static string Label(int col, string value)
         {
-            if (id == AutoId) return "AUTO";
-            if (string.IsNullOrEmpty(id)) return "";
-            if (id == WatchId) return "WATCH";
-            if (id == Exercise) return "EXERCISE";
-            if (id == Rest) return "REST";
-            string s = Subject(id), name;
-            if (s == null) return id.ToUpperInvariant();
-            return "STUDY\n" + (Short.TryGetValue(s, out name) ? name : s.ToUpperInvariant());
+            if (value == null) return col == FocusCol ? "AUTO" : "-";
+            if (value == Fit) return "FIT";
+            if (value == Strong) return "STRONG";
+            string name;
+            return Names.TryGetValue(value, out name) ? name : value.ToUpperInvariant();
         }
 
-        /// <summary>What on their list they are doing right now, or null if it is something else (work, a need, an order).</summary>
-        internal static string Doing(CondOwner co)
+        /// <summary>What the cell shows: the value in use (an achieved or unusable choice shows as it falls back).</summary>
+        internal static string Shown(CondOwner co, int col)
         {
-            if (co == null || co.bDestroyed) return null;
-            if (Duties.Keeping(co)) return WatchId;
+            string focus, also;
+            Settle(co, out focus, out also);
+            return col == FocusCol ? focus : also;
+        }
+
+        /// <summary>The column whose activity they are at right now (FOCUS or ALSO), or -1 for anything else.</summary>
+        internal static int Doing(CondOwner co)
+        {
+            if (co == null || co.bDestroyed) return -1;
             Interaction ia = co.GetInteractionCurrent();
             if (ia == null && co.aQueue != null && co.aQueue.Count > 0) ia = co.aQueue[0];
             string n = ia != null ? ia.strName : null;
-            if (n == null || n == "Wander") return Rest;
-            if (n.StartsWith("ACTExcercise", StringComparison.Ordinal)) return Exercise;
-            if (n.StartsWith("ACTStudySkill", StringComparison.Ordinal))
+            if (n == null) return -1;
+            string match = null;
+            if (n.StartsWith("ACTExcercise", StringComparison.Ordinal))
             {
-                foreach (string s in Duties.Subjects) if (co.GetCondAmount("IsSkillStudying" + s) > 0.0) return StudyPrefix + s;
-                return null;
+                string def = ia.objThem != null ? ia.objThem.strCODef : null;
+                if (def != null) match = def.IndexOf("Treadmill", StringComparison.Ordinal) >= 0 ? Fit : def.IndexOf("StrengthTrainer", StringComparison.Ordinal) >= 0 ? Strong : null;
             }
-            return null;
+            else if (n.StartsWith("ACTStudySkill", StringComparison.Ordinal))
+                foreach (string s in Duties.Subjects) if (co.GetCondAmount("IsSkillStudying" + s) > 0.0) { match = s; break; }
+            if (match == null) return -1;
+            string focus, also;
+            Settle(co, out focus, out also);
+            return match == focus ? FocusCol : match == also ? AlsoCol : -1;
         }
 
-        /// <summary>A routine choice decided what they were handed: logged, at most every ten minutes per person and choice.</summary>
+        /// <summary>A routine choice decided what they were handed: logged, at most every ten minutes per person and reason.</summary>
         internal static void Note(CondOwner co, string id, string what)
         {
             if (co == null) return;
@@ -7161,10 +7285,10 @@ namespace AbleSpacer
             if (Said.TryGetValue(key, out at) && StarSystem.fEpoch - at < 600.0 && StarSystem.fEpoch >= at) return;
             if (Said.Count > 400) Said.Clear();
             Said[key] = StarSystem.fEpoch;
-            int slot = Array.IndexOf(Slots(co), id);
-            Plugin.Log.LogInfo("Routine: " + co.strName + (slot >= 0 ? " (" + Headings[slot] + " " + Label(id).Replace("\n", " ") + ")" : "") + ": " + what);
+            Plugin.Log.LogInfo("Routine: " + co.strName + ": " + what);
         }
 
+        /// <summary>A routine choice could not be met: logged at most once an hour per person and reason.</summary>
         internal static void Unable(CondOwner co, string id, string why)
         {
             if (co == null) return;
@@ -7173,7 +7297,7 @@ namespace AbleSpacer
             if (Said.TryGetValue(key, out at) && StarSystem.fEpoch - at < 3600.0 && StarSystem.fEpoch >= at) return;
             if (Said.Count > 400) Said.Clear();
             Said[key] = StarSystem.fEpoch;
-            Plugin.Log.LogInfo("Routine: " + co.strName + ": " + Label(id).Replace("\n", " ") + " not possible now (" + why + "); next on the list");
+            Plugin.Log.LogInfo("Routine: " + co.strName + ": " + why);
         }
     }
 
@@ -7240,15 +7364,11 @@ namespace AbleSpacer
             return null;
         }
 
-        /// <summary>The subjects they would read, in order: their routine's STUDY choices, or on AUTO their ambition first, then anything they lack.</summary>
+        /// <summary>The subjects they would read, in order: none on STUDY NONE; their STUDY focus first; then their ambition, then anything they lack.</summary>
         private static List<string> Wanted(CondOwner co)
         {
             List<string> order = new List<string>();
-            if (!Routine.Auto(co))
-            {
-                foreach (string id in Routine.Slots(co)) { string s = Routine.Subject(id); if (s != null && !Duties.Skilled(co, s)) order.Add(s); }
-                return order;
-            }
+            if (!Routine.Auto(co)) return Routine.Subjects(co);      // FOCUS, then ALSO, those that are subjects
             string own = Ambition.Skill(Ambition.Get(co));
             if (own != null && !Duties.Skilled(co, own)) order.Add(own);
             foreach (string s in Duties.Subjects) if (!order.Contains(s) && !Duties.Skilled(co, s)) order.Add(s);
@@ -7349,7 +7469,7 @@ namespace AbleSpacer
 
         /// <summary>
         /// Before taking the watch: true if they have just been sent to fetch their book. Only from a locker or other
-        /// container aboard, only if their routine includes study (AUTO counts), not when frazzled, and once in thirty
+        /// container aboard, not on STUDY NONE, their STUDY focus's book first, not when frazzled, and once in thirty
         /// game minutes, so the watch is never held up by a fetch that fails.
         /// </summary>
         internal static bool FetchFirst(CondOwner co, List<CondOwner> navs)
@@ -7362,27 +7482,44 @@ namespace AbleSpacer
                 if (Tried.TryGetValue(co, out last) && StarSystem.fEpoch - last < 1800.0 && StarSystem.fEpoch >= last) return false;
                 List<string> wanted = Wanted(co);
                 if (wanted.Count == 0) return false;
-                foreach (string s in wanted)
-                    foreach (CondOwner nav in navs) if (ToHand(co, s, nav) != null) return false;      // already has something to read
-                foreach (string s in wanted)
-                    foreach (CondOwner b in co.ship.GetCOs(Books(), true, false, false))
-                    {
-                        if (!IsBook(b) || !b.HasCond("IsStudyMaterial" + s) || Duties.HeldByOther(b, co)) continue;
-                        CondOwner box = b.objCOParent;
-                        if (box == null || box.objContainer == null || box.tf == null || box.HasCond("IsHuman")) continue;    // only from a locker, bin or bag
-                        if (b.HasCond("IsInUse") || b.GetCondAmount("IsStudyUsedShort") > 0.0) continue;                         // someone is reading it
-                        Interaction ia = DataHandler.GetInteraction(FetchIa, null, false);
-                        if (ia == null) return false;
-                        ia.objUs = co; ia.objThem = box;
-                        Tried[co] = StarSystem.fEpoch;
-                        if (!co.QueueInteraction(box, ia, false, false)) return false;
-                        Pending[co] = b;
-                        Plugin.Log.LogInfo("Study: " + co.strName + " fetches " + b.strName + " from " + box.strName + " to read on watch");
-                        return true;
-                    }
+                // A subject in FOCUS on the routine sheet: its book first, if there is one to fetch; then as the list goes.
+                string focus = Routine.Auto(co) ? null : wanted[0];
+                List<List<string>> rounds = new List<List<string>>();
+                if (focus != null) rounds.Add(new List<string> { focus });
+                rounds.Add(wanted);
+                foreach (List<string> round in rounds)
+                {
+                    foreach (string s in round)
+                        foreach (CondOwner nav in navs) if (ToHand(co, s, nav) != null) return false;      // already has something to read
+                    if (Fetch(co, round)) return true;
+                    if (round.Count == 1 && round[0] == focus && round != wanted)
+                        Routine.Unable(co, "fetch|" + focus, Routine.Label(Routine.FocusCol, focus) + ": no book for it to fetch for the watch");
+                }
                 Tried[co] = StarSystem.fEpoch;
             }
             catch (Exception e) { Plugin.Once("Fetching a book for the watch failed", e); }
+            return false;
+        }
+
+        /// <summary>Sends them to fetch the first free book for one of these subjects from a locker aboard; true if they went.</summary>
+        private static bool Fetch(CondOwner co, List<string> wanted)
+        {
+            foreach (string s in wanted)
+                foreach (CondOwner b in co.ship.GetCOs(Books(), true, false, false))
+                {
+                    if (!IsBook(b) || !b.HasCond("IsStudyMaterial" + s) || Duties.HeldByOther(b, co)) continue;
+                    CondOwner box = b.objCOParent;
+                    if (box == null || box.objContainer == null || box.tf == null || box.HasCond("IsHuman")) continue;    // only from a locker, bin or bag
+                    if (b.HasCond("IsInUse") || b.GetCondAmount("IsStudyUsedShort") > 0.0) continue;                         // someone is reading it
+                    Interaction ia = DataHandler.GetInteraction(FetchIa, null, false);
+                    if (ia == null) return false;
+                    ia.objUs = co; ia.objThem = box;
+                    Tried[co] = StarSystem.fEpoch;
+                    if (!co.QueueInteraction(box, ia, false, false)) return false;
+                    Pending[co] = b;
+                    Plugin.Log.LogInfo("Study: " + co.strName + " fetches " + b.strName + " from " + box.strName + " to read on watch");
+                    return true;
+                }
             return false;
         }
 
@@ -7407,11 +7544,11 @@ namespace AbleSpacer
         }
     }
 
-    /// <summary>One cell of the routine sheet: click to step forward through the options, right-click back. Lit while it is what they are doing.</summary>
+    /// <summary>One cell of the routine sheet: click to step forward through its column's choices, right-click back. Lit while its activity is what they are doing.</summary>
     internal class RoutineCell : MonoBehaviour, UnityEngine.EventSystems.IPointerDownHandler
     {
         internal CondOwner Who;
-        internal int Slot;
+        internal int Slot;          // the column: Routine.FocusCol or AlsoCol
         internal TMPro.TMP_Text Label;
         internal UnityEngine.UI.Image Back;
         internal static readonly List<RoutineCell> All = new List<RoutineCell>();
@@ -7429,13 +7566,14 @@ namespace AbleSpacer
         internal void Show()
         {
             if (Who == null) return;
-            bool auto = Routine.Auto(Who);
-            string id = auto ? (Slot == 0 ? Routine.AutoId : "") : Routine.Slots(Who)[Slot];
-            if (Label != null) Label.text = Routine.Label(id);
+            string value = Routine.Shown(Who, Slot);
+            if (Label != null) Label.text = Routine.Label(Slot, value);
             if (Back == null) return;
-            bool live = !auto && !string.IsNullOrEmpty(id) && id == Routine.Doing(Who);
-            // As the stock grid shades its priorities: dim for nothing chosen, full for a choice, lit for the one in force now.
-            float f = string.IsNullOrEmpty(id) || id == Routine.AutoId ? 0.25f : live ? 1.6f : 0.75f;
+            bool live = Routine.Doing(Who) == Slot;
+            // As the uniform sheet: dim for the default, full for a choice; brighter still for the activity in force now.
+            // ALSO while FOCUS is AUTO is not used and cannot be clicked: dimmer still.
+            bool unused = Slot == Routine.AlsoCol && Routine.Auto(Who);
+            float f = live ? 1.6f : unused ? 0.12f : value == null ? 0.25f : 0.75f;
             Color c = JsonCompanyRules.clrDuty;
             Back.color = new Color(Mathf.Min(1f, c.r * f), Mathf.Min(1f, c.g * f), Mathf.Min(1f, c.b * f));
             if (Label != null) Label.fontStyle = live ? TMPro.FontStyles.Bold : TMPro.FontStyles.Normal;
@@ -7448,14 +7586,12 @@ namespace AbleSpacer
             {
                 List<string> options = Routine.Cycle(Who, Slot);
                 if (options.Count == 0) return;
-                bool auto = Routine.Auto(Who);
-                string here = auto ? (Slot == 0 ? Routine.AutoId : "") : Routine.Slots(Who)[Slot];
-                int at = options.IndexOf(here);
+                int at = options.IndexOf(Routine.Shown(Who, Slot));
                 bool back = e != null && e.button == UnityEngine.EventSystems.PointerEventData.InputButton.Right;
                 int to = at < 0 ? 0 : (at + (back ? options.Count - 1 : 1)) % options.Count;
                 Routine.Set(Who, Slot, options[to]);
                 foreach (RoutineCell cell in All) if (cell != null && cell.Who == Who) cell.Show();
-                Plugin.Log.LogInfo("Routine: " + Who.strName + " " + Routine.Headings[Slot] + " set to " + Routine.Label(options[to]).Replace("\n", " ") + (Routine.Auto(Who) ? " (AUTO: the mod decides)" : ""));
+                Plugin.Log.LogInfo("Routine: " + Who.strName + " " + Routine.Headings[Slot] + " set to " + Routine.Label(Slot, options[to]) + (options[to] == null ? " (the default)" : ""));
             }
             catch (Exception ex) { Plugin.Once("Acting on the routine sheet failed", ex); }
         }

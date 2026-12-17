@@ -2,11 +2,11 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
-## 0.11.2
+## 0.11.3
 
 Test build. Not released.
 
-- **Routine sheet.** The duties screen's lower sheet switches between UNIFORM and ROUTINE (click the name at its top left). Each person gets four slots, 1ST to 4TH, filled with WATCH, EXERCISE, STUDY of a subject, or REST; the mod hands them the first that is possible when they are idle. Nothing chosen shows AUTO and changes nothing. Whoever ranks WATCH highest takes the watch. The slot they are doing right now is lit. Setting: Routine, Sheet.
+- **Routine sheet.** The duties screen's lower sheet switches between UNIFORM and ROUTINE (click the name at its top left). Two columns per person. FOCUS: AUTO (the mod's own choice, as before), FIT, STRONG, or a subject to study toward. ALSO: one other priority from the same set. With a focus, their spare time (their own time, and duty time with no work and the watch already kept) goes to the focus, else ALSO, else nothing; the subject in FOCUS or ALSO is also what they read on watch, fetch a book for and study in long rests. Exercise against wasting is always done. FIT and STRONG train on the treadmill and the strength trainer, TrainingHours (1) more a day. What they are doing now is lit. The watch stays what someone on duty with no work does. Settings: Routine, Sheet and TrainingHours.
 - **Reading on watch.** A watchkeeper with the textbook for a subject they are learning to hand reads between checks, at half the study rate and half the study's mental drain, with piloting counting as before. Before the watch they fetch their book from a locker if they need it. Also in long rests. Setting: Study, WatchReadingRate.
 - **Exercise is counted.** The daily exercise allowance (ExerciseHours, 1 hour; 2 for anyone already wasting) now actually runs out: its counter had never been hooked up, so workouts went on until the person tired.
 
