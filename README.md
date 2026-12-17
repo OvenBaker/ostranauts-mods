@@ -41,6 +41,9 @@ Some of what these mods do is put right a fault in the game, or in another mod. 
 | Tracking Mode loses its target when the nav map looks ahead in time | Logbook 0.2.0, `TrackingLookAhead` | Game 1.1.0.4 | Turn the setting off, track a ship or station, run the map forward. If it stays centred, the game has fixed it |
 | Water Recycler draws its full 5.8 kW with nothing to treat | Ad Aspera 0.12.0 | Ship's Water 0.16.13 | Watch the recycler's draw with an empty waste tank and Ad Aspera's equipment heat off. If it falls by itself, retire the rule |
 | Crew cannot pay for, or be sponsored for, medical kiosk treatment: the price is checked against their own money | Able Spacer 0.10.3, `CaptainPaysMedical` | Game 1.1.0.4 | Turn the setting off, have a crew member with a chronic ailment use a medical kiosk while the captain has $250,000. If the removal option appears and the captain is charged, retire the rule |
+| Anything on an orbit (planets, stations, a coasting ship) reports a velocity measured over the last second and refreshed only every 1.5 s, several m/s out near a planet | Ad Aspera 0.12.5, `Orbits/FreshVelocity` | Game 1.1.0.4 | Run `tools/orbit-tests.sh` against the new game: its "stock max" column is the game's error. If it is near zero, retire the setting |
+| The orbit fitted to a coasting ship uses the true gravitational constant; ships are pulled by the game's own figure, 1.6% weaker (`StarSystem.fGravAccelConstant`, a float denormal) | Ad Aspera 0.12.5, `Orbits/ConsistentGravity` | Game 1.1.0.4 | Run `tools/orbit-tests.sh`: if the game's gravity figure is no longer 1.59% under the true constant, or the orbit fit no longer holds the constant, retire the setting |
+| A ship leaving an orbit (thrusting after coasting, undocking from a station) takes that stale velocity | Ad Aspera 0.12.5, `Orbits/CleanRelease` | Game 1.1.0.4 | Retire with `FreshVelocity` |
 
 When a new fix of this kind goes in, it gets a row here in the same change.
 

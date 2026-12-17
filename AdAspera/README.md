@@ -1,6 +1,6 @@
 # Ad Aspera Per Ostra
 
-**Realistic gas, heat and sunlight for Ostranauts.** Version 0.12.4, for game version 1.1.0.4.
+**Realistic gas, heat and sunlight for Ostranauts.** Version 0.12.5, for game version 1.1.0.4.
 
 "Per aspera ad astra" turned round: to hardship, through Ostra. Your ship's air, tanks, hull and batteries follow physics, and keeping them alive takes more care.
 
@@ -271,6 +271,16 @@ The game's fast-forward (one to six hours) leaves out heat and wear. Here the sk
 
 Setting: `Simulate` under TimeSkip. Off = temperatures are left as they were across a skip and nothing wears, as before.
 
+### Orbits
+
+The game moves planets, moons, stations and derelict fields along fixed orbits, and while you coast it puts your own ship on one too. Three faults where those orbits meet free flight are put right. Each has its own setting under Orbits, and none of them moves anything: every body, station and derelict stays exactly where the game puts it, in new games and in existing saves.
+
+- **True velocities** (`FreshVelocity`). The game gives anything on an orbit no velocity of its own: it measures how far it moved over the last second and keeps that figure for a second and a half. Near a planet that is several m/s out, and it changes in steps, so relative speed to a station flickers and leaving an orbit can kick the ship (in low orbit, up to about 17 m/s). Here the velocity is worked out from the orbit itself, for the same moment as the position, from the same formula the game uses for the position. It costs no more than the game's own way: slightly less, in fact.
+- **One gravity** (`ConsistentGravity`). When you stop thrusting the game fits an orbit to your ship using the true strength of gravity, but ships are actually pulled about 1.6% more weakly (the game stores its figure in a way that loses precision). So a coasting ship drifted off the path it had been flying, by about 1.6% of the local pull. Now the fitted orbit uses the same figure. Only your own ship's fitted orbit is affected.
+- **Clean release** (`CleanRelease`). When you fire thrusters after coasting, or undock from a station, the ship leaves with the orbit's true velocity at that moment, worked out fresh.
+
+What this does not do: stations near planets mostly do not move as gravity would carry them, so a ship cannot simply drift alongside one. That is how the game places them and is not changed here.
+
 ## Seeing what is going on
 
 Select an item to open the game's info panel, the one that already lists a tank's gas temperature. It gains rows for what this mod tracks, and pointing at a row explains it:
@@ -498,6 +508,14 @@ This table is generated from the source by `tools/settings_table.py`, so it matc
 |---|---|---|---|
 | `Simulate` | on | on / off | Hours skipped with fast-forward count as hours played for what this mod models: rooms, walls, tanks, equipment heat, heaters and coolers, air moving between rooms, and wear on equipment running in a hot room. Worked through in one-minute steps. Off = temperatures are left as they were across a skip and nothing wears, as before 0.12.1. |
 
+### [Orbits]
+
+| Setting | Standard | Range | What it does |
+|---|---|---|---|
+| `FreshVelocity` | on | on / off | Anything moving on a fixed orbit (planets, moons, stations, and your ship when the game holds it to an orbit while you coast) reports its true velocity at this moment, worked out from its orbit. The game measures it over the last second and refreshes it only every second and a half, so near a planet it can be several m/s out and jumps in steps: relative speed to a station flickers, and leaving the orbit can kick the ship. Off = the game's own. |
+| `ConsistentGravity` | on | on / off | When the game puts your coasting ship on a fixed orbit, it works the orbit out with gravity about 1.6% stronger than the gravity that actually pulls ships, so the ship drifts from the path it was flying. On = the orbit uses the same strength. Only your own ship's orbit is affected: the gravity that pulls ships, and how stations, planets and derelict fields move, are unchanged. Off = the game's own. |
+| `CleanRelease` | on | on / off | When your ship comes off a fixed orbit (you fire thrusters after coasting, or you undock from a station), it leaves with the orbit's true velocity at that moment, worked out fresh, never a value left over from earlier. Off = the game's own. |
+
 ### [Tuning]
 
 | Setting | Standard | What it does |
@@ -515,7 +533,7 @@ For anyone tuning or reporting a problem: tick `Debug.Log` in the tuning window 
 - **Adding to a save:** safe. Tanks and rooms start from the temperatures the save already has.
 - **Removing:** safe. Nothing the mod stores is needed by the game. Tanks keep whatever temperature and pressure they had, so check for any that are over their rating before removing it, because the stock game has no burst margin. Antennas lose their control panel; one left switched off stays off until it loses and regains power.
 - **Saves:** structure temperatures are kept. A battery's temperature is now read back from the item after loading (untested). Charge trapped in a damaged battery is not kept.
-- **Other mods:** it changes the game's gas exchange between rooms, the pressure-damage check for vessels, station refills, heaters, coolers, what every powered device is charged, crew body temperature, the item info panel and the sun light, and it adds a control panel to antennas. A mod that changes the same things may conflict.
+- **Other mods:** it changes how the game works out where bodies on orbits are and how fast they move (`BodyOrbit.UpdateTime`), the orbit fitted to a coasting ship, the game's gas exchange between rooms, the pressure-damage check for vessels, station refills, heaters, coolers, what every powered device is charged, crew body temperature, the item info panel and the sun light, and it adds a control panel to antennas. A mod that changes the same things may conflict.
 - **Game updates:** written against game version 1.1.0.4. See [what to check when the game updates](docs/GAME-UPDATES.md).
 
 ## Other mods

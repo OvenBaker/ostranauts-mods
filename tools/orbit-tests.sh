@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Builds and runs Ad Aspera's orbit checks against the game's own BodyOrbit (no Unity needed).
+# Usage: GAME="/path/to/Ostranauts" ./tools/orbit-tests.sh   (after ./build.sh, which makes out/AdAspera.dll)
+set -euo pipefail
+cd "$(dirname "$0")/.."
+: "${GAME:?Set GAME to your Ostranauts install folder}"
+M="$GAME/Ostranauts_Data/Managed"
+B="$GAME/BepInEx/core"
+CSC="${CSC:-$(ls -d "$(dirname "$(readlink -f "$(command -v dotnet)")")"/sdk/*/Roslyn/bincore/csc.dll | tail -1)}"
+L=/usr/lib/mono/4.5
+# One folder per game install, so a beta and a release are never mixed.
+T="out/orbit-tests/$(printf %s "$GAME" | md5sum | cut -c1-8)"
+rm -rf "$T"
+mkdir -p "$T"
+dotnet "$CSC" -nologo -nostdlib -noconfig -target:exe -optimize+ -langversion:7.3 -out:"$T/orbit-tests.exe" \
+  -r:$L/mscorlib.dll -r:$L/System.dll -r:$L/System.Core.dll -r:"$M/netstandard.dll" \
+  -r:"$M/Assembly-CSharp.dll" -r:"$M/UnityEngine.CoreModule.dll" AdAspera/Tests/OrbitTests.cs
+cp out/AdAspera.dll "$B"/*.dll "$T"/
+# The game's own libraries, but not its copy of the .NET core, which belongs to Unity's runtime.
+for f in "$M"/*.dll; do
+  case "$(basename "$f")" in mscorlib.dll|System.dll|System.*.dll|Mono.*.dll) ;; *) cp --update=none "$f" "$T"/ ;; esac
+done
+mono "$T/orbit-tests.exe" "$T/AdAspera.dll"

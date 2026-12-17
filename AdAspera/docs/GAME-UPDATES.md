@@ -31,6 +31,7 @@ Each part of Ad Aspera has its own on/off switch in the tuning window. If someth
 | Hull survey | `Ship.CreateRooms`, `Ship.RotateCW`, `Ship.Dock(Ship, bool, string, string)`, `Ship.Undock(Ship)` | Mark the hull survey stale | `Ship.aRooms`, `GetAllDockedShips`, `nGridRotation` |
 | Crew | `BodyTemp.Exposure(double fHoursPassed)` | Prefix records body temperature, postfix adjusts it | `coUs` |
 | Info panel rows | `NumberModule.SetData(CondOwner)`, `NumberModule.OnUpdateUI` (in `Ostranauts.UI.MegaToolTip.DataModules`) | Postfixes add and refresh rows | `_tfNumbContainer`, `_numberElement`; `ModuleBase._IsMarkedForDestroy`; `NumbElement.SetData` |
+| Orbits | `BodyOrbit.UpdateTime(double, bool, bool)`; `BodyOrbit.SolveBigE` (copied, not called); `BodyOrbit.CreateBOFromShip` (`CreateBOFromSitu` in the beta), `BodyOrbit.IsEscaping`; `Ship.UnlockFromOrbit(bool)`, `Ship.Undock(Ship)` | Prefix that replaces `UpdateTime` with the same position and a worked-out velocity; transpiler swapping the true gravitational constant (`6.6740800386266841E-11`, negated in `IsEscaping`) for the game's own; prefix and postfix setting the released ship's velocity | `StarSystem.fGravAccelConstant`; `BodyOrbit` fields `fPeriod`, `fPeriodShift`, `fEcc`, `fAxis1`, `fAxis2`, `fPerh`, `fAngle`, `nOrbitDirection`, `dTimeCalcLast`, `dVelCalcLast`. `tools/orbit-tests.sh` checks, against a new `Assembly-CSharp.dll`, that positions still match the game's to the bit and where the constant is used |
 
 Other game members used directly: `StarSystem.fEpoch`, `CrewSim.system.aBOs` (the body named "Sol"), `BodyOrbit.dXReal`, `dYReal`, `fRadius`, `IsPlaceholder`, `IsAsteroidField`; `ShipSitu.vPosx`, `vPosy`, `fRot`, `bIsBO`, `GetDistance`; `Ship.GetTileAtWorldCoords1`, `GetRoomAtWorldCoords1`, `strParallax`, `IsPlayerShip`, `strRegID`; `Tile.IsShipTileOrSub`, `IsWall`, `IsPortal`; `Room.Void`, `Room.CO`, `aTiles`; `GasContainer.fDGasTemp`, `mapGasMols1`; `AIShipManager.ShipATCLast`; `CrewSim.GetSelectedCrew`; `DataHandler.dictInteractions`, `GetGUIPropMap`; `JsonInteraction.Clone`; `CondOwner.aInteractions`, `mapGUIPropMaps`, `mapInfo`, `Clock.Epoch`.
 
@@ -87,6 +88,7 @@ If a patch note or the code shows any of these, the matching part should be swit
 | Device power becoming room heat | `Equipment` |
 | Antenna power that varies, primary and backup antennas, or antenna controls | `Antennas` and the antenna panel |
 | Thermostat-aware power draw for heaters and coolers | `Equipment.IdleDraw` |
+| Velocities for bodies on rails worked out from their orbits, or one gravity figure throughout | `Orbits` (each setting on its own) |
 | Battery heat | `Batteries` |
 | Suit cooling that matters, or solar heating of crew | `Crew` |
 | Adjustable alarm thresholds, hysteresis or thermostat settings | Signals |

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 using BepInEx;
 using BepInEx.Configuration;
@@ -43,6 +44,9 @@ namespace AdAspera
     ///
     /// 9. Muscles waste by gravity: full rate weightless, none from about Mars gravity up.
     ///
+    /// 10. Orbits: anything on a fixed orbit reports its true velocity, and a coasting ship's fitted orbit uses
+    ///     the gravity that actually pulls ships (see Rails).
+    ///
     /// Code only: no new items and nothing extra stored in the save.
     /// </summary>
     [BepInPlugin(Guid, Title, Version)]
@@ -50,7 +54,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.12.4";
+        public const string Version = "0.12.5";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -83,6 +87,7 @@ namespace AdAspera
         internal static ConfigEntry<float> LogInterval;
         internal static ConfigEntry<KeyCode> TuneKey;
         internal static ConfigEntry<bool> SkipSimulate;
+        internal static ConfigEntry<bool> OrbitFresh, OrbitGravity, OrbitRelease;
         internal static Plugin Instance;
 
         private ConfigEntry<float> Num(string section, string key, float value, float min, float max, string description)
@@ -309,6 +314,12 @@ namespace AdAspera
                 "Seconds for a burning battery to turn nearly all of the energy left in it into heat.");
             SkipSimulate = Flag("TimeSkip", "Simulate", true,
                 "Hours skipped with fast-forward count as hours played for what this mod models: rooms, walls, tanks, equipment heat, heaters and coolers, air moving between rooms, and wear on equipment running in a hot room. Worked through in one-minute steps. Off = temperatures are left as they were across a skip and nothing wears, as before 0.12.1.");
+            OrbitFresh = Flag("Orbits", "FreshVelocity", true,
+                "Anything moving on a fixed orbit (planets, moons, stations, and your ship when the game holds it to an orbit while you coast) reports its true velocity at this moment, worked out from its orbit. The game measures it over the last second and refreshes it only every second and a half, so near a planet it can be several m/s out and jumps in steps: relative speed to a station flickers, and leaving the orbit can kick the ship. Off = the game's own.");
+            OrbitGravity = Flag("Orbits", "ConsistentGravity", true,
+                "When the game puts your coasting ship on a fixed orbit, it works the orbit out with gravity about 1.6% stronger than the gravity that actually pulls ships, so the ship drifts from the path it was flying. On = the orbit uses the same strength. Only your own ship's orbit is affected: the gravity that pulls ships, and how stations, planets and derelict fields move, are unchanged. Off = the game's own.");
+            OrbitRelease = Flag("Orbits", "CleanRelease", true,
+                "When your ship comes off a fixed orbit (you fire thrusters after coasting, or you undock from a station), it leaves with the orbit's true velocity at that moment, worked out fresh, never a value left over from earlier. Off = the game's own.");
             GameObject host = new GameObject("AdAsperaTuner");
             host.hideFlags = HideFlags.HideAndDontSave;
             DontDestroyOnLoad(host);
@@ -5236,6 +5247,378 @@ namespace AdAspera
                 TimeSkip.Run(__instance.COSelf.ship, hours, null);
             }
             catch (Exception e) { Report.Once("Time skip hook failed", e); }
+        }
+    }
+
+    /// <summary>
+    /// Orbits. The game moves planets, moons, stations and (while you coast) your own ship along fixed
+    /// ellipses, and steers free ships by gravity. Three slips in where the two meet:
+    ///  - A body on an ellipse has no velocity of its own: the game takes the distance it moved in the last
+    ///    second and keeps that figure for a second and a half. Near a planet that is several m/s out, and it
+    ///    changes in steps. Rails works the velocity out from the same formula the game uses for the
+    ///    position, at the same moment (FreshVelocity).
+    ///  - The orbit fitted to a coasting ship uses the true gravitational constant, but ships are pulled by
+    ///    the game's own figure, which is about 1.6% weaker (it is stored as a float so small that only a
+    ///    handful of bits are left). OrbitGravityPatch makes the fit use the game's figure (ConsistentGravity).
+    ///    Only the player's ship is ever fitted; derelicts and stations keep the game's motion.
+    ///  - A ship leaving an orbit takes the orbit's velocity as it stands. OrbitReleasePatch and
+    ///    UndockReleasePatch give it the velocity worked out fresh (CleanRelease).
+    /// Positions are worked out exactly as the game does, to the last bit, so nothing in a save moves.
+    /// </summary>
+    internal static class Rails
+    {
+        /// <summary>Orbit solves made, for the tests.</summary>
+        internal static long Solves;
+
+        /// <summary>
+        /// The game's anomaly solver (BodyOrbit.SolveBigE) step for step, so the anomaly comes out the same to the
+        /// last bit, carrying along how fast its answer moves with the mean anomaly. The game stops Newton's method
+        /// once the residual is under 1e-6, so its answer is not quite the true anomaly, and the body moves at the
+        /// rate of that answer, not of the true one: up to about 1e-4 of its speed apart on eccentric orbits.
+        /// The velocity follows the game's answer, so it is the velocity of where the body really is.
+        /// </summary>
+        internal static double Solve(double meanAnomaly, double eccentricity, out double rate)
+        {
+            Solves++;
+            double num, d;
+            if (eccentricity < 0.8) { num = meanAnomaly; d = 1.0; }
+            else { num = Math.PI; d = 0.0; }
+            for (int i = 0; i < 10; i++)
+            {
+                double sin = Math.Sin(num), cos = Math.Cos(num);
+                double num2 = num - eccentricity * sin - meanAnomaly;
+                if (Math.Abs(num2) < 1E-06)
+                {
+                    rate = d;
+                    return Wrap(num, meanAnomaly);
+                }
+                double num5 = 1.0 - eccentricity * cos;
+                double d5 = eccentricity * sin * d;
+                if (Math.Abs(num5) < 1E-10)
+                {
+                    num5 = ((num5 >= 0.0) ? 1E-10 : (-1E-10));
+                    d5 = 0.0;
+                }
+                double d2 = d - eccentricity * cos * d - 1.0;
+                d = d - (d2 * num5 - num2 * d5) / (num5 * num5);
+                num -= num2 / num5;
+            }
+            // Not settled in ten steps. With a mean anomaly in the usual 0 to 2 pi this does not happen; from a
+            // negative one (a backwards period) and e >= 0.8 it can, and the game's position then jumps about from
+            // one moment to the next. Its rate means nothing there: NaN tells Own to use Kepler's own instead.
+            rate = double.NaN;
+            return Wrap(num, meanAnomaly);
+        }
+
+        private static double Wrap(double num, double meanAnomaly)
+        {
+            double num3 = Math.Floor(meanAnomaly / (Math.PI * 2.0));
+            double num4 = num % (Math.PI * 2.0);
+            if (num4 < 0.0)
+            {
+                num4 += Math.PI * 2.0;
+            }
+            return num4 + Math.PI * 2.0 * num3;
+        }
+
+        /// <summary>
+        /// Where a body is relative to its parent at time t, and how fast it is moving relative to it, in AU and
+        /// AU per second. The position is the game's formula step for step (BodyOrbit.UpdateTime and
+        /// ConvertTrackToReal); the velocity is its derivative: the mean anomaly moves at 2 pi / period, and the
+        /// anomaly the game solves for at that times the rate Solve carries along. Costs a few multiplications
+        /// per solver step on top of the position. False when the orbit has no period (the game cannot place it either).
+        /// </summary>
+        internal static bool Own(BodyOrbit bo, double t, bool corrected, out double x, out double y, out double vx, out double vy)
+        {
+            x = y = vx = vy = 0.0;
+            double period = bo.fPeriod;
+            if (period == 0.0 || double.IsNaN(period) || double.IsInfinity(period)) return false;
+            double mean = Math.PI * 2.0 * ((t + bo.fPeriodShift) % period) / period;
+            double slope = 1.0;
+            double anomaly = corrected ? Solve(mean, bo.fEcc, out slope) : mean;
+            double cosE = Math.Cos(anomaly), sinE = Math.Sin(anomaly);
+            double trackX = bo.fAxis1 / 2.0 * cosE;
+            double trackY = bo.fAxis2 / 2.0 * (double)bo.nOrbitDirection * sinE;
+            double dx = trackX - (bo.fAxis1 / 2.0 - bo.fPerh);
+            double c, s;
+            Turn(bo.fAngle, out c, out s);
+            x = dx * c - trackY * s;
+            y = dx * s + trackY * c;
+            if (corrected)
+            {
+                // Kepler's own rate for this anomaly. The game's answer moves within a few thousandths of it; where
+                // the solver wandered on its way (it can, from a negative mean anomaly with e >= 0.8) its rate can
+                // be anything, and Kepler's is used instead.
+                double k = 1.0 - bo.fEcc * cosE;
+                if (Math.Abs(k) < 1E-10) k = k >= 0.0 ? 1E-10 : -1E-10;
+                double kepler = 1.0 / k;
+                if (double.IsNaN(slope) || double.IsInfinity(slope) || Math.Abs(slope / kepler - 1.0) > 0.1) slope = kepler;
+            }
+            double rate = Math.PI * 2.0 / period * slope;
+            double trackVX = -(bo.fAxis1 / 2.0) * sinE * rate;
+            double trackVY = bo.fAxis2 / 2.0 * (double)bo.nOrbitDirection * cosE * rate;
+            vx = trackVX * c - trackVY * s;
+            vy = trackVX * s + trackVY * c;
+            return true;
+        }
+
+        private struct CosSin { public double Cos, Sin; }
+        [ThreadStatic] private static Dictionary<double, CosSin> turns;     // one per thread: the game also places orbits on a worker thread (BoPredictionGrid)
+
+        /// <summary>
+        /// The cosine and sine of an orbit's tilt (fAngle, degrees), as the game's ConvertTrackToReal works them out
+        /// on every call. An orbit's tilt never changes, so they are kept by angle: two fewer trigonometric calls
+        /// per position. A ship's orbit gets a new tilt each time one is fitted, so the store is emptied past 4096.
+        /// </summary>
+        private static void Turn(double degrees, out double c, out double s)
+        {
+            CosSin cs;
+            if (turns == null) turns = new Dictionary<double, CosSin>();
+            if (!turns.TryGetValue(degrees, out cs))
+            {
+                double angle = degrees * (Math.PI / 180.0);
+                cs.Cos = Math.Cos(angle);
+                cs.Sin = Math.Sin(angle);
+                if (turns.Count >= 4096) turns.Clear();
+                turns[degrees] = cs;
+            }
+            c = cs.Cos;
+            s = cs.Sin;
+        }
+
+        /// <summary>
+        /// A body's velocity at time t in the game's frame (the sun's), its own plus its parent's and so on up,
+        /// worked out from the orbits alone without touching any stored state. One orbit solve per level.
+        /// </summary>
+        internal static bool VelocityAt(BodyOrbit bo, double t, bool corrected, out double vx, out double vy)
+        {
+            vx = vy = 0.0;
+            for (int depth = 0; bo != null; depth++, bo = bo.boParent)
+            {
+                if (depth > 16) return false;
+                double x, y, ox, oy;
+                if (!Own(bo, t, corrected, out x, out y, out ox, out oy)) return false;
+                vx += ox;
+                vy += oy;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// BodyOrbit.UpdateTime in place of the game's. The position is placed exactly as the game places it, and
+        /// the velocity always describes the same moment as the position: it is written whenever the position is
+        /// worked out, and worked out on its own when asked for at a moment whose position is already in place.
+        /// The game's second-and-a-half refresh and its two extra positions (and its parents', twice over) are not
+        /// needed. False = leave this call to the game.
+        /// </summary>
+        internal static bool Update(BodyOrbit bo, double t, bool corrected, bool calcV)
+        {
+            if (bo.dTimeCalcLast != t)
+            {
+                double x, y, vx, vy;
+                if (!Own(bo, t, corrected, out x, out y, out vx, out vy)) return false;
+                BodyOrbit parent = bo.boParent;
+                if (parent != null)
+                {
+                    parent.UpdateTime(t, corrected, false);
+                    double px, py;
+                    if (parent.dVelCalcLast == t && parent.dTimeCalcLast == t) { px = parent.dVelX; py = parent.dVelY; }
+                    else if (!VelocityAt(parent, t, corrected, out px, out py)) return false;
+                    x += parent.dXReal;
+                    y += parent.dYReal;
+                    vx += px;
+                    vy += py;
+                }
+                bo.dXReal = x;
+                bo.dYReal = y;
+                bo.dTimeCalcLast = t;
+                bo.dVelX = vx;
+                bo.dVelY = vy;
+                bo.dVelCalcLast = t;
+                return true;
+            }
+            if (calcV && bo.dVelCalcLast != t)
+            {
+                double vx, vy;
+                if (!VelocityAt(bo, t, corrected, out vx, out vy)) return false;
+                bo.dVelX = vx;
+                bo.dVelY = vy;
+                bo.dVelCalcLast = t;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Gives a ship that has just come off an orbit the orbit's true velocity now: the body's velocity worked
+        /// out fresh, plus the turn of the ship's place around it if the hold was a turning one (w, radians per
+        /// second, and the ship's offset from the body). Only if the ship is free now, and only if the figure is
+        /// within 1.5 km/s of what it has (anything further means something else has set its velocity).
+        /// </summary>
+        internal static void Release(ShipSitu situ, BodyOrbit bo, double w)
+        {
+            if (situ == null || bo == null || situ.bOrbitLocked || situ.bBOLocked || situ.bIsBO) return;
+            double vx, vy;
+            if (!VelocityAt(bo, StarSystem.fEpoch, true, out vx, out vy)) return;
+            vx -= w * situ.vBOOffsety;
+            vy += w * situ.vBOOffsetx;
+            if (double.IsNaN(vx) || double.IsNaN(vy)) return;
+            double ex = vx - situ.vVelX, ey = vy - situ.vVelY;
+            if (ex * ex + ey * ey > 1E-16) return;
+            situ.vVelX = vx;
+            situ.vVelY = vy;
+        }
+    }
+
+    /// <summary>FreshVelocity: every BodyOrbit.UpdateTime goes through Rails.Update. Any fault hands it back to the game for good.</summary>
+    [HarmonyPatch(typeof(BodyOrbit), "UpdateTime")]
+    internal static class RailVelocityPatch
+    {
+        private static bool broken;
+
+        private static bool Prefix(BodyOrbit __instance, double dTime, bool bCorrectTimes, bool bCalcV)
+        {
+            if (broken || Plugin.OrbitFresh == null || !Plugin.OrbitFresh.Value || __instance == null) return true;
+            try { return !Rails.Update(__instance, dTime, bCorrectTimes, bCalcV); }
+            catch (Exception e)
+            {
+                broken = true;
+                Report.Once("Orbit velocity failed, the game's own is back in use", e);
+                return true;
+            }
+        }
+    }
+
+    /// <summary>
+    /// ConsistentGravity: the two places that fit an orbit to the player's ship use the strength that actually
+    /// pulls ships (StarSystem.fGravAccelConstant, in AU, turned into metres with the same AU these methods use)
+    /// in place of the true gravitational constant: BodyOrbit.CreateBOFromShip (CreateBOFromSitu in the beta),
+    /// the orbit put on a coasting ship, and IsEscaping, which picks the body for it to orbit. Both are reached
+    /// only from Ship.LockToOrbit, which only the nav station calls for its own ship.
+    /// The game uses the true constant in two more places, both left alone: GetOrbitW, the turn rate given to
+    /// derelicts held round a body (when a derelict field is spawned, and when a derelict is let go after
+    /// undocking) and used for micrometeoroid odds, so derelict fields keep exactly the game's motion; and
+    /// GravRadius, a map ring and sensor range.
+    /// </summary>
+    [HarmonyPatch]
+    internal static class OrbitGravityPatch
+    {
+        private const double TrueG = 6.6740800386266841E-11;
+        private const double MetresPerAU = 149597863936.0;
+        private static readonly AccessTools.FieldRef<StarSystem, float> Constant = Field();
+        private static double game;
+
+        private static AccessTools.FieldRef<StarSystem, float> Field()
+        {
+            try { return AccessTools.FieldRefAccess<StarSystem, float>("fGravAccelConstant"); }
+            catch (Exception) { return null; }
+        }
+
+        private static IEnumerable<MethodBase> TargetMethods()
+        {
+            // CreateBOFromShip in 1.1.0.4; the beta renames it CreateBOFromSitu and IsEscaping takes a ShipSitu.
+            foreach (string name in new[] { "CreateBOFromShip", "CreateBOFromSitu", "IsEscaping" })
+                foreach (MethodInfo m in typeof(BodyOrbit).GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
+                    if (m.Name == name) yield return m;
+        }
+
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> code, MethodBase original)
+        {
+            MethodInfo g = AccessTools.Method(typeof(OrbitGravityPatch), "G");
+            int found = 0;
+            foreach (CodeInstruction ci in code)
+            {
+                // IsEscaping holds it negated (-G M / r), the others as it is.
+                bool negated = ci.opcode == OpCodes.Ldc_R8 && ci.operand is double && (double)ci.operand == -TrueG;
+                if (negated || (ci.opcode == OpCodes.Ldc_R8 && ci.operand is double && (double)ci.operand == TrueG))
+                {
+                    ci.opcode = OpCodes.Call;
+                    ci.operand = g;
+                    found++;
+                    yield return ci;
+                    if (negated) yield return new CodeInstruction(OpCodes.Neg);
+                    continue;
+                }
+                yield return ci;
+            }
+            if (Plugin.Log != null && found != 1)
+                Plugin.Log.LogWarning("ConsistentGravity: expected one gravity constant in " + original.Name + ", found " + found + ".");
+        }
+
+        /// <summary>G in m^3 per kg per s^2 as the fitted orbits should see it: the game's own unless the setting is off.</summary>
+        internal static double G()
+        {
+            if (Plugin.OrbitGravity != null && !Plugin.OrbitGravity.Value) return TrueG;
+            return Game();
+        }
+
+        /// <summary>The strength that pulls ships, in m^3 per kg per s^2 (about 6.57e-11).</summary>
+        internal static double Game()
+        {
+            if (game > 0.0) return game;
+            double k = 1.961818E-44f;       // the game's value, should it not be readable
+            try
+            {
+                StarSystem sys = CrewSim.system;
+                if (sys != null && Constant != null)
+                {
+                    float f = Constant(sys);
+                    if (f > 0f) { k = f; game = k * MetresPerAU * MetresPerAU * MetresPerAU; }
+                }
+            }
+            catch (Exception) { }
+            return k * MetresPerAU * MetresPerAU * MetresPerAU;
+        }
+    }
+
+    /// <summary>CleanRelease, coming off a coasting orbit: Ship.UnlockFromOrbit, by any route (thrusting, the docking screen, a collision, docking).</summary>
+    [HarmonyPatch(typeof(Ship), "UnlockFromOrbit")]
+    internal static class OrbitReleasePatch
+    {
+        private static void Prefix(Ship __instance, out BodyOrbit __state)
+        {
+            __state = null;
+            try
+            {
+                if (Plugin.OrbitRelease == null || !Plugin.OrbitRelease.Value || __instance == null || CrewSim.system == null) return;
+                ShipSitu ss = __instance.objSS;
+                if (ss != null && ss.bOrbitLocked && !ss.bBOLocked && !ss.bIsBO) __state = CrewSim.system.GetBO(ss.strBOPORShip);
+            }
+            catch (Exception e) { Report.Once("Orbit release failed", e); }
+        }
+
+        private static void Postfix(Ship __instance, BodyOrbit __state)
+        {
+            if (__state == null) return;
+            try { Rails.Release(__instance.objSS, __state, __instance.objSS.fOrbitW); }
+            catch (Exception e) { Report.Once("Orbit release failed", e); }
+        }
+    }
+
+    /// <summary>CleanRelease, undocking from a station: the ship rode the station's orbit and is let go here (Ship.Undock).</summary>
+    [HarmonyPatch(typeof(Ship), "Undock")]
+    internal static class UndockReleasePatch
+    {
+        internal sealed class Held { public BodyOrbit Bo; public double W; }
+
+        private static void Prefix(Ship __instance, out Held __state)
+        {
+            __state = null;
+            try
+            {
+                if (Plugin.OrbitRelease == null || !Plugin.OrbitRelease.Value || __instance == null || CrewSim.system == null) return;
+                ShipSitu ss = __instance.objSS;
+                if (ss == null || !ss.bBOLocked || ss.bIsBO || ss.bOrbitLocked) return;
+                BodyOrbit bo = CrewSim.system.GetBO(ss.strBOPORShip);
+                if (bo != null) __state = new Held { Bo = bo, W = ss.fOrbitW };
+            }
+            catch (Exception e) { Report.Once("Undock release failed", e); }
+        }
+
+        private static void Postfix(Ship __instance, Held __state)
+        {
+            if (__state == null) return;
+            try { Rails.Release(__instance.objSS, __state.Bo, __state.W); }
+            catch (Exception e) { Report.Once("Undock release failed", e); }
         }
     }
 }

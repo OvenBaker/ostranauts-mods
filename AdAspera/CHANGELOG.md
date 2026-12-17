@@ -4,9 +4,13 @@ What changed for players in each version, newest first. For game version 1.1.0.4
 
 A note on settings: when a version changes a standard value, a config file you already have keeps your old value. Press "std" beside the setting in the tuning window (F8) to pick up the new one.
 
-## 0.12.4
+## 0.12.5
 
 Test build. Not released.
+
+- **Orbits: true velocities.** Planets, moons, stations and your coasting ship report the velocity they really have at that moment, worked out from their orbit. The game measured it over the last second and refreshed it only every second and a half, so near a planet it was several m/s out and changed in steps: relative speed to a station flickered, and coming off an orbit could kick the ship. Nothing moves: positions are exactly the game's. Setting: Orbits, `FreshVelocity`.
+- **Orbits: one gravity.** When you stop thrusting, the game fits an orbit to your ship with gravity about 1.6% stronger than the gravity that actually pulls it, so a coasting ship slowly left the path it had been flying. The fitted orbit now uses the same strength. Only your own ship's fitted orbit changes; stations, planets and derelict fields move exactly as before. Setting: Orbits, `ConsistentGravity`.
+- **Orbits: clean release.** Firing thrusters after coasting, or undocking from a station, the ship leaves with the orbit's true velocity at that moment. Setting: Orbits, `CleanRelease`.
 
 - **A hot room is not called out skip after skip.** Once the watch has called out a room as too hot or too cold, or a device as shut down in the heat, later skips measure from where it stood at that call-out instead of from their own start, so it is news again only after another 3 K the wrong way, or after it has come back inside the limits and gone out again. Kept for the session. With Able Spacer 0.11.6 these are call-outs for attention only: no emergency, no helmets.
 
