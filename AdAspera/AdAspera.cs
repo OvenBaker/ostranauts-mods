@@ -50,7 +50,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.12.2";
+        public const string Version = "0.12.3";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -4682,7 +4682,8 @@ namespace AdAspera
         /// and coolers' hold on their room, which is coarser the longer the step. 60 s keeps both as in play.</summary>
         public const double Step = 60.0;
         private const double ColdLimit = 273.15;     // K: a room with air below freezing is out of safe limits
-        private const double ThinAir = 10.0;         // kPa: below this a room's temperature is not watched
+        private const double ThinAir = 50.0;         // kPa: below this a room's temperature is not watched: Able Spacer's breathable floor, far above a pumped-down airlock
+        private const double Drift = 3.0;            // K: how far a room must have moved the wrong way since the skip began to be news
 
         private const int SunEvery = 5;              // steps: the sun's distance is brought up to date every five minutes of skipped time
 
@@ -4773,7 +4774,9 @@ namespace AdAspera
             }
         }
 
-        private class Watched { public Room Room; public bool Out; }
+        /// <summary>A room watched through the skip: its temperature when the skip began (NaN while it has too little air
+        /// to matter) and whether anyone lives or works in it (a bunk, a seat or a nav station in it, or someone in it).</summary>
+        private class Watched { public Room Room; public double T0; public bool Lived; }
 
         /// <summary>
         /// Works through up to hours of skipped time on this ship, an hour at a time. After each hour,
@@ -4797,13 +4800,17 @@ namespace AdAspera
             {
                 List<Room> rooms = new List<Room>();
                 List<Watched> watched = new List<Watched>();
+                bool anyLived = false;
                 if (ship.aRooms != null)
                     foreach (Room r in ship.aRooms)
                         if (r != null && !r.Void && r.CO != null && r.CO.GasContainer != null)
                         {
                             rooms.Add(r);
-                            watched.Add(new Watched { Room = r, Out = OutOfLimits(r) });
+                            Watched w = new Watched { Room = r, T0 = WithAir(r) ? r.CO.GetCondAmount("StatGasTemp") : double.NaN, Lived = IsLived(ship, r) };
+                            anyLived |= w.Lived;
+                            watched.Add(w);
                         }
+                if (!anyLived) foreach (Watched w in watched) w.Lived = true;        // cannot tell which rooms are lived in: watch them all
                 List<Device> devices = new List<Device>();
                 List<Hvac> hvacs = new List<Hvac>();
                 List<GasExchange> exchanges = new List<GasExchange>();
@@ -4994,11 +5001,59 @@ namespace AdAspera
             return max > 0.0 && co.GetCondAmount("StatDamage") >= max;
         }
 
-        private static bool OutOfLimits(Room r)
+        /// <summary>Enough air in the room for its temperature to matter to someone in it.</summary>
+        private static bool WithAir(Room r)
         {
-            if (r == null || r.CO == null || r.CO.GetCondAmount("StatGasPressure") < ThinAir) return false;
-            double t = r.CO.GetCondAmount("StatGasTemp");
-            return t > Plugin.HotWearTemp.Value || (t > 1.0 && t < ColdLimit);
+            return r != null && r.CO != null && r.CO.GetCondAmount("StatGasPressure") >= ThinAir;
+        }
+
+        private static readonly string[] LivedIn = { "IsBed01", "IsBed02", "IsBedMedical", "IsChair", "IsNavStation" };
+
+        /// <summary>Someone lives or works in the room: a bunk, a seat or a nav station is fitted in it, or someone is in it.</summary>
+        private static bool IsLived(Ship ship, Room r)
+        {
+            try
+            {
+                if (r.aCos != null)
+                    foreach (CondOwner c in r.aCos)
+                        if (c != null && !c.bDestroyed)
+                            foreach (string cond in LivedIn) if (c.HasCond(cond)) return true;
+                List<CondOwner> people = ship.GetPeopleInRoom(r);
+                return people != null && people.Count > 0;
+            }
+            catch (Exception) { return false; }
+        }
+
+        /// <summary>A room for the log: its kind, if the game has named it, and the start of its id.</summary>
+        internal static string RoomName(Room r)
+        {
+            if (r == null || r.CO == null) return "no compartment";
+            string id = r.CO.strID ?? "?";
+            if (id.Length > 8) id = id.Substring(0, 8);
+            string kind = null;
+            try { var spec = r.GetRoomSpec(); if (spec != null && !spec.IsBlank) kind = spec.strNameFriendly; } catch (Exception) { kind = null; }
+            return (string.IsNullOrEmpty(kind) ? "compartment" : kind) + " " + id;
+        }
+
+        /// <summary>The room a device stands in: the tile under it, or failing that the tile where it is used from.</summary>
+        private static Room RoomOfDevice(CondOwner co)
+        {
+            try
+            {
+                if (co == null || co.ship == null || co.tf == null) return null;
+                Room r = co.ship.GetRoomAtWorldCoords1(co.tf.position, false);
+                if (r == null) { Vector2 use = co.GetPos("use", false); r = co.ship.GetRoomAtWorldCoords1(use, false); }
+                return r;
+            }
+            catch (Exception) { return null; }
+        }
+
+        private static string DeviceDetail(CondOwner co, string what)
+        {
+            Room r = RoomOfDevice(co);
+            string where = RoomName(r);
+            if (r != null && r.CO != null) where += " at " + r.CO.GetCondAmount("StatGasTemp").ToString("0.0") + " K";
+            return (co.strName ?? "?") + " " + what + " in " + where + " (wear from " + Plugin.HotWearTemp.Value.ToString("0") + " K, shutdown from " + Plugin.HotTripTemp.Value.ToString("0") + " K)";
         }
 
         private static void Tick(List<Room> rooms, List<Device> devices, List<Hvac> hvacs, List<GasExchange> exchanges,
@@ -5058,6 +5113,15 @@ namespace AdAspera
         }
 
         /// <summary>What went wrong in the hour just worked through: a device broken or shut down by heat, or a room gone out of limits.</summary>
+        /// <summary>
+        /// What went wrong in the hour just worked through: a device broken or shut down by heat, or a room gone out
+        /// of limits. Only change counts, never how the ship stood when the skip began: a device already broken is
+        /// not news (and one already off is not watched at all), and a room counts only if it holds air enough to
+        /// matter (ThinAir) and is now out of limits having moved at least Drift kelvin the wrong way since the skip
+        /// began, whether it started inside the limits or already outside them. Cold counts only in a room someone
+        /// lives or works in. A room in vacuum, or one that starts the skip at 273 K and stays there, is not news.
+        /// The finding is the call-out, then " | " and what was seen, for the log (Able Spacer splits the two).
+        /// </summary>
         private static string Findings(List<Device> devices, List<Watched> watched)
         {
             string found = "";
@@ -5065,23 +5129,29 @@ namespace AdAspera
             {
                 if (d.Co == null) continue;
                 bool broken = Broken(d.Co);
-                if (broken && !d.Broken && found.Length == 0) found = (d.Co.strNameFriendly ?? "a device") + " has broken down";
+                if (broken && !d.Broken && found.Length == 0)
+                    found = (d.Co.strNameFriendly ?? "a device") + " has broken down | " + DeviceDetail(d.Co, "broke down (damage " + d.Co.GetCondAmount("StatDamage").ToString("0.##") + " of " + d.Co.GetCondAmount("StatDamageMax").ToString("0.##") + ")");
                 d.Broken = broken;
             }
             foreach (Device d in devices)
             {
-                if (found.Length == 0 && d.Tripped && !d.TrippedSeen && d.Co != null) found = (d.Co.strNameFriendly ?? "a device") + " has shut down in the heat";
+                if (found.Length == 0 && d.Tripped && !d.TrippedSeen && d.Co != null)
+                    found = (d.Co.strNameFriendly ?? "a device") + " has shut down in the heat | " + DeviceDetail(d.Co, "shut down in the heat");
                 d.TrippedSeen = d.Tripped;
             }
             foreach (Watched w in watched)
             {
-                bool now = OutOfLimits(w.Room);
-                if (now && !w.Out && found.Length == 0)
-                {
-                    double t = w.Room.CO.GetCondAmount("StatGasTemp");
-                    found = t > Plugin.HotWearTemp.Value ? "a compartment is getting dangerously hot" : "a compartment is getting dangerously cold";
-                }
-                w.Out = now;
+                Room r = w.Room;
+                if (found.Length > 0) break;
+                if (!WithAir(r)) continue;
+                double t = r.CO.GetCondAmount("StatGasTemp"), p = r.CO.GetCondAmount("StatGasPressure");
+                if (double.IsNaN(w.T0)) { w.T0 = t; continue; }          // air came back to it in the skip: watched from now
+                bool hot = t > Plugin.HotWearTemp.Value && t - w.T0 >= Drift;
+                bool cold = w.Lived && t > 1.0 && t < ColdLimit && w.T0 - t >= Drift;
+                if (!hot && !cold) continue;
+                found = (hot ? "a compartment is getting dangerously hot" : "a compartment is getting dangerously cold")
+                    + " | " + RoomName(r) + (w.Lived ? " (lived in)" : "") + " at " + p.ToString("0.0") + " kPa went from " + w.T0.ToString("0.0") + " K at the start of the skip to " + t.ToString("0.0") + " K"
+                    + (hot ? " (hot limit " + Plugin.HotWearTemp.Value.ToString("0.0") : " (cold limit " + ColdLimit.ToString("0.00")) + " K, counted after " + Drift.ToString("0") + " K the wrong way, rooms under " + ThinAir.ToString("0") + " kPa not watched)";
             }
             return found;
         }

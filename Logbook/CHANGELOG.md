@@ -2,6 +2,12 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
+## 0.2.2
+
+Test build. Not released.
+
+- The `Debug`, `TraceMade` item trace no longer fires for the kit given to people and AI ships' crews as the game makes them (a hauler being generated, say), nor for items made on a ship that is not yours or docked to yours. It still records items made on or beside your ship in play, and its call chain is shorter: repeated lines (the loot tables calling themselves) are shown once, without the IL offsets.
+
 ## 0.2.1
 
 Test build. Not released.

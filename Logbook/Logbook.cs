@@ -21,7 +21,7 @@ namespace Logbook
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.logbook";
-        public const string Version = "0.2.1";
+        public const string Version = "0.2.2";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, TrackAhead;
@@ -199,23 +199,70 @@ namespace Logbook
             {
                 string want = Plugin.TraceMade.Value;
                 if (string.IsNullOrEmpty(want) || strCO == null || jcos != null || CrewSim.coPlayer == null) return;
+                if (MadeElsewhere.Depth > 0) return;              // a person or an AI ship being made: their kit, not the fault
                 bool hit = false;
                 foreach (string part in want.Split(','))
                     if (part.Trim().Length > 0 && strCO.IndexOf(part.Trim(), StringComparison.OrdinalIgnoreCase) >= 0) { hit = true; break; }
                 if (!hit) return;
+                if (__result != null && __result.ship != null && !Ours(__result.ship)) return;
                 string[] lines = Environment.StackTrace.Split('\n');
                 System.Text.StringBuilder sb = new System.Text.StringBuilder();
                 int shown = 0;
+                string last = null;
                 foreach (string line in lines)
                 {
                     string t = line.Trim();
                     if (t.Length == 0 || t.Contains("MadeTrace") || t.Contains("System.Environment") || t.Contains("DMD<") && t.Contains("GetCondOwner")) continue;
+                    int cut = t.IndexOf(" [0x", StringComparison.Ordinal);            // the IL offset and module hash say nothing here
+                    if (cut > 0) t = t.Substring(0, cut);
+                    if (t == last) continue;                                          // Loot.GetCOLoot calls itself once per loot level
+                    last = t;
                     sb.Append("\n    ").Append(t.Length > 150 ? t.Substring(0, 150) : t);
-                    if (++shown >= 14) break;
+                    if (++shown >= 10) break;
                 }
                 Plugin.Log.LogInfo("MADE " + strCO + " id " + (__result != null ? __result.strID : "?") + (strIDOld != null ? " (old id " + strIDOld + ")" : "") + " at " + StarSystem.fEpoch.ToString("0") + sb);
             }
             catch (Exception e) { Plugin.Once("Tracing a new item failed", e); }
+        }
+
+        /// <summary>The player's own ship, or one docked with it (the player's ship is the one they are aboard, or one they own).</summary>
+        private static bool Ours(Ship ship)
+        {
+            CondOwner player = CrewSim.coPlayer;
+            if (player == null || ship == null) return true;
+            if (ship == player.ship || (ship.strRegID != null && player.OwnsShip(ship.strRegID))) return true;
+            try { return player.ship != null && player.ship.IsDockedWith(ship); }
+            catch (Exception) { return true; }
+        }
+    }
+
+    /// <summary>
+    /// Counts the game's calls that make people and AI ships (PersonSpec.MakeCondOwner, the AIShip constructors and
+    /// AIShip.AddCrew). While any is running, MadeTrace stays quiet: the kit a new NPC or an AI ship's crew is
+    /// given is not what the duplication question is about. A finalizer takes the count down even if the call fails.
+    /// </summary>
+    [HarmonyPatch]
+    internal static class MadeElsewhere
+    {
+        internal static int Depth;
+
+        private static System.Collections.Generic.IEnumerable<MethodBase> TargetMethods()
+        {
+            MethodInfo person = AccessTools.Method(typeof(PersonSpec), "MakeCondOwner");
+            if (person != null) yield return person;
+            Type ai = AccessTools.TypeByName("Ostranauts.Ships.AIPilots.AIShip");
+            if (ai == null) yield break;
+            foreach (ConstructorInfo c in ai.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)) yield return c;
+            foreach (MethodInfo m in ai.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+                if (m.Name == "AddCrew") yield return m;
+        }
+
+        private static void Prefix() { Depth++; }
+
+        private static Exception Finalizer(Exception __exception)
+        {
+            if (Depth > 0) Depth--;
+            return __exception;
         }
     }
 }

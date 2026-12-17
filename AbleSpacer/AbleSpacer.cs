@@ -27,7 +27,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.10.12";
+        public const string Version = "0.10.13";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, UniformSheet, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
@@ -1284,7 +1284,7 @@ namespace AbleSpacer
             try
             {
                 Ship ship = ShipField != null ? ShipField.GetValue(__instance) as Ship : null;
-                if (ship != null) Watchkeeping.Raise(ship, "the hull has been hit");
+                if (ship != null) Watchkeeping.Raise(ship, "the hull has been hit", "a hit on the hull (DamageSystem.DamageRayRandom)");
             }
             catch (Exception e) { Plugin.Once("Calling out a hit failed", e); }
         }
@@ -1306,21 +1306,39 @@ namespace AbleSpacer
             return Duties.OnWatch(w) && w.ship == ship ? w : null;
         }
 
-        internal static void Raise(Ship ship, string what)
+        internal static void Raise(Ship ship, string what, string detail = null)
         {
-            Raise(ship, what, Watcher(ship));
+            Raise(ship, what, Watcher(ship), detail);
         }
 
-        /// <summary>The call-out itself, by a named watchkeeper: the one on watch now, or the one on watch in the hour a fast-forward was stopped.</summary>
-        internal static void Raise(Ship ship, string what, CondOwner w)
+        /// <summary>
+        /// The call-out itself, by a named watchkeeper: the one on watch now, or the one on watch in the hour a
+        /// fast-forward was stopped. The in-game line is the call-out alone; the BepInEx log also gets what was
+        /// seen (detail: where, and the values against the limits), so a call-out can be traced afterwards.
+        /// </summary>
+        internal static void Raise(Ship ship, string what, CondOwner w, string detail = null)
         {
             if (w == null || w.bDestroyed || !w.bAlive || !Plugin.Enabled.Value || !Plugin.Watch.Value) return;
             float until;
             if (Quiet.TryGetValue(ship, out until) && Time.unscaledTime < until) return;     // one call-out at a time
             Quiet[ship] = Time.unscaledTime + 20f;
+            bool already = Uniform.Emergency(ship);
             CrewSim.ResetTimeScale();
             w.LogMessage(w.strNameFriendly + " on watch: " + what + ".", "Bad", w.strID, null);
             Uniform.Raise(ship);
+            Plugin.Log.LogInfo("Watch: emergency " + (already ? "re-armed" : "raised") + " on " + ship.strRegID + " by " + w.strName + " (on watch): " + what
+                + (string.IsNullOrEmpty(detail) ? "" : " (" + detail + ")") + "; it lasts 15 game minutes from now.");
+        }
+
+        /// <summary>Ad Aspera Per Ostra's finding for an hour of a skip: the call-out, then " | " and what it saw, for the log.</summary>
+        internal static void Split(string found, out string what, out string detail)
+        {
+            what = found; detail = null;
+            if (string.IsNullOrEmpty(found)) return;
+            int bar = found.IndexOf(" | ", StringComparison.Ordinal);
+            if (bar < 0) return;
+            what = found.Substring(0, bar);
+            detail = found.Substring(bar + 3);
         }
 
         internal static void Check()
@@ -1337,8 +1355,9 @@ namespace AbleSpacer
                 Seen seen;
                 if (Last.TryGetValue(ship, out seen))
                 {
-                    string what = Trouble(seen, now);
-                    if (what != null) Raise(ship, what);
+                    string detail;
+                    string what = Trouble(seen, now, out detail);
+                    if (what != null) Raise(ship, what, detail);
                 }
                 Last[ship] = now;
             }
@@ -1377,20 +1396,31 @@ namespace AbleSpacer
         }
 
         /// <summary>What the watch would call out between two looks, or null.</summary>
-        private static string Trouble(Seen before, Seen now)
+        /// <summary>
+        /// What the watch would call out between two looks, or null. Both tests are of change between the two
+        /// looks, never of how the ship stands: more fires burning than before, or air leaving the rooms faster
+        /// than the leak rate (less what went into the tanks). A room kept in vacuum, or cold, calls nothing out.
+        /// </summary>
+        private static string Trouble(Seen before, Seen now, out string detail)
         {
-            if (now.Fires > before.Fires) return "fire aboard";
+            detail = null;
+            if (now.Fires > before.Fires) { detail = "fires burning aboard: " + before.Fires + " at the last look, " + now.Fires + " now"; return "fire aboard"; }
             double minutes = (now.Epoch - before.Epoch) / 60.0;
             // Air gone from the rooms, less what went into the tanks. A room that stays in vacuum adds nothing
             // either time, so a steady vacuum never calls anything out.
             double lost = (before.Air - now.Air) - Math.Max(0.0, now.Stored - before.Stored);
-            if (before.Air > 1.0 && minutes > 0.0 && lost / before.Air / minutes > Plugin.LeakRate.Value) return "we are losing air";
+            if (before.Air > 1.0 && minutes > 0.0 && lost / before.Air / minutes > Plugin.LeakRate.Value)
+            {
+                detail = "air in the rooms " + before.Air.ToString("0") + " to " + now.Air.ToString("0") + " mol, tanks " + before.Stored.ToString("0") + " to " + now.Stored.ToString("0")
+                    + " mol, over " + minutes.ToString("0.0") + " min: " + (lost / before.Air / minutes * 100.0).ToString("0.00") + "% a minute against the limit of " + (Plugin.LeakRate.Value * 100.0).ToString("0.00") + "%";
+                return "we are losing air";
+            }
             return null;
         }
 
         // ---- the watch in a fast-forward ----
 
-        private class CallOut { public Ship Ship; public CondOwner Watcher; public string What; public double Epoch; }
+        private class CallOut { public Ship Ship; public CondOwner Watcher; public string What, Detail; public double Epoch; public int Hour; }
         private static CallOut pending;
         private static CondTrigger skipNavs;
 
@@ -1439,11 +1469,12 @@ namespace AbleSpacer
             {
                 CondOwner w = SkipWatcher(ship, h - 1);
                 if (w == null) return false;
-                string what = Trouble(start, Look(ship, start.Epoch + h * 3600.0));
-                if (what == null && !string.IsNullOrEmpty(found)) what = found;
+                string detail;
+                string what = Trouble(start, Look(ship, start.Epoch + h * 3600.0), out detail);
+                if (what == null && !string.IsNullOrEmpty(found)) Split(found, out what, out detail);
                 if (what == null) return false;
                 stop = h;
-                pending = new CallOut { Ship = ship, Watcher = w, What = what, Epoch = StarSystem.fEpoch + h * 3600.0 };
+                pending = new CallOut { Ship = ship, Watcher = w, What = what, Detail = detail, Epoch = StarSystem.fEpoch + h * 3600.0, Hour = h };
                 return true;
             };
             // Ad Aspera Per Ostra works through the hours itself and asks after each one. Found by name, so
@@ -1466,6 +1497,15 @@ namespace AbleSpacer
 
         internal static void Forget() { pending = null; }
 
+        /// <summary>What stopped the skip, for the log: the call-out, what was seen, the hour and who was on watch.</summary>
+        internal static string PendingCause()
+        {
+            CallOut c = pending;
+            if (c == null) return "no cause recorded";
+            return "in hour " + c.Hour + " " + (c.Watcher != null ? c.Watcher.strName : "nobody") + " on watch saw: " + c.What
+                + (string.IsNullOrEmpty(c.Detail) ? "" : " (" + c.Detail + ")");
+        }
+
         /// <summary>Once a stopped fast-forward is over, the watchkeeper calls out what they saw.</summary>
         internal static void CallOutAfterSkip()
         {
@@ -1473,7 +1513,7 @@ namespace AbleSpacer
             CallOut c = pending;
             pending = null;
             if (StarSystem.fEpoch < c.Epoch - 60.0) return;         // the skip did not run after all
-            Raise(c.Ship, c.What, c.Watcher);
+            Raise(c.Ship, c.What, c.Watcher, (string.IsNullOrEmpty(c.Detail) ? "" : c.Detail + "; ") + "seen in hour " + c.Hour + " of the skip");
         }
     }
 
@@ -1759,7 +1799,7 @@ namespace AbleSpacer
                     foreach (GUIFFWDRow row in list) { row.SetCrew(row.CO, stop); changed++; }
                     TimeDelta.SetValue(__instance, GUIFFWD.FFWDTIMEUNIT * stop);
                     LongRest.SkipStart(stop);
-                    Plugin.Log.LogInfo("The watch stopped the long rest after " + stop + " of " + hours + " hour(s).");
+                    Plugin.Log.LogInfo("The watch stopped the long rest after " + stop + " of " + hours + " hour(s): " + Watchkeeping.PendingCause() + ".");
                     return stop;
                 }
                 catch (Exception e)
@@ -3166,6 +3206,14 @@ namespace AbleSpacer
             if (ship == null) { why = "no ship"; return false; }
             Room room = ship.GetRoomAtWorldCoords1(at, true);
             if (room == null) { why = "no compartment found at " + at.x.ToString("0.0") + "," + at.y.ToString("0.0") + " from " + ship.strRegID; return false; }
+            return AirFit(room, out why);
+        }
+
+        /// <summary>The test behind Safe, for a room already found: not open to space, 50 kPa and 17 kPa of oxygen.</summary>
+        private static bool AirFit(Room room, out string why)
+        {
+            why = null;
+            if (room == null) { why = "no compartment"; return false; }
             if (room.Void) { why = "open to space"; return false; }
             if (room.CO == null) { why = "compartment has no air record"; return false; }
             double p = room.CO.GetCondAmount("StatGasPressure");
@@ -3174,6 +3222,91 @@ namespace AbleSpacer
             double o2 = room.CO.GetCondAmount("StatGasPpO2");
             if (o2 < 17.0) { why = "oxygen " + o2.ToString("0.0") + " kPa"; return false; }
             return true;
+        }
+
+        /// <summary>
+        /// The room a thing is in, found the way the game finds it. A person: the room the game keeps for them as
+        /// they walk (Pathfinder sets currentRoom from the tile underfoot). An installed fitting: the room whose list
+        /// it was entered in when the ship's rooms were built (Ship.CreateRooms and Ship.AddCO, through
+        /// Tile.AddToRoom). Failing those, the game's own fallback in Tile.AddToRoom: the tile under it, and if that
+        /// tile has no room (a fitting hung on a wall stands on the wall tile, and a 2x2 one's centre is on a tile
+        /// corner that rounds onto whichever tile is beside it), the tile at its "use" point, where people stand
+        /// to use it. The tile lookups go through the ship's own grid (Ship.GetTileAtWorldCoords1), which is the
+        /// one the game uses for everything aboard, under way or not. Null if none of these finds a room.
+        /// </summary>
+        internal static Room RoomOf(CondOwner thing)
+        {
+            if (thing == null || thing.bDestroyed) return null;
+            Room kept = Current(thing.currentRoom) ? thing.currentRoom : null;
+            if (kept != null && thing.IsHumanOrRobot) return kept;
+            Ship ship = thing.ship;
+            if (ship == null) return kept;
+            if (thing.HasCond("IsInstalled"))
+            {
+                Room listed = Listing(ship, thing);
+                if (listed != null) return listed;
+            }
+            if (thing.tf != null)
+            {
+                Tile t = ship.GetTileAtWorldCoords1(thing.tf.position.x, thing.tf.position.y, true);
+                if (t != null && Current(t.room)) return t.room;
+                Vector2 use = thing.GetPos("use", false);
+                t = ship.GetTileAtWorldCoords1(use.x, use.y, true);
+                if (t != null && Current(t.room)) return t.room;
+            }
+            return kept;
+        }
+
+        private static bool Current(Room r) { return r != null && r.CO != null && !r.CO.bDestroyed; }
+
+        /// <summary>The room, aboard this ship or one docked with it, whose list of fittings holds this one.</summary>
+        private static Room Listing(Ship ship, CondOwner thing)
+        {
+            Room r = Listed(ship, thing);
+            if (r != null) return r;
+            IReadOnlyList<Ship> docked = null;
+            try { docked = ship.GetAllDockedShips(); } catch (Exception) { docked = null; }
+            if (docked != null)
+                foreach (Ship s in docked)
+                    if (s != null && s != ship && (r = Listed(s, thing)) != null) return r;
+            return null;
+        }
+
+        private static Room Listed(Ship ship, CondOwner thing)
+        {
+            if (ship == null || ship.aRooms == null) return null;
+            foreach (Room r in ship.aRooms)
+                if (Current(r) && r.aCos != null && r.aCos.Contains(thing)) return r;
+            return null;
+        }
+
+        private static readonly HashSet<string> Unplaced = new HashSet<string>();
+
+        /// <summary>A room that cannot be found for a thing is noted in the log once per thing, not on every decision.</summary>
+        private static void NoteUnplaced(CondOwner thing, string use)
+        {
+            if (thing == null || thing.strID == null || !Unplaced.Add(thing.strID + "|" + use)) return;
+            string at = thing.tf != null ? thing.tf.position.x.ToString("0.0") + "," + thing.tf.position.y.ToString("0.0") : "?";
+            Plugin.Log.LogInfo("Outfits: cannot tell which compartment " + thing.strName + " (" + thing.strID.Substring(0, Math.Min(8, thing.strID.Length)) + ") at " + at + " on " + (thing.ship != null ? thing.ship.strRegID : "no ship") + " is in; " + use);
+        }
+
+        /// <summary>The air where a thing stands is fit to change in; known is false if its room cannot be found.</summary>
+        private static bool SafeAt(CondOwner thing, out string why, out bool known)
+        {
+            Room room = RoomOf(thing);
+            known = room != null;
+            if (room == null) { why = "no compartment found"; return false; }
+            return AirFit(room, out why);
+        }
+
+        private static bool SafeHere(CondOwner co) { string why; return SafeHere(co, out why); }
+
+        /// <summary>The air where a person stands is fit to change in: their own room as the game keeps it, else the spot underfoot.</summary>
+        private static bool SafeHere(CondOwner co, out string why)
+        {
+            bool known;
+            if (SafeAt(co, out why, out known)) return true;
+            return !known && co.ship != null && co.tf != null && Safe(co.ship, co.tf.position, out why);
         }
 
         // ---- helmets: on for airless space, off again in good air ----
@@ -3191,8 +3324,7 @@ namespace AbleSpacer
         private static bool Breathes(CondOwner co, out string why, out double p, out double o2)
         {
             why = null; p = 0.0; o2 = 0.0;
-            Room room = co.currentRoom;
-            if (room == null && co.ship != null && co.tf != null) room = co.ship.GetRoomAtWorldCoords1(co.tf.position, true);
+            Room room = RoomOf(co);
             if (room == null) { why = "no compartment here (outside?)"; return false; }
             if (room.Void) { why = "open to space"; return false; }
             if (room.CO == null) { why = "compartment has no air record"; return false; }
@@ -3221,7 +3353,7 @@ namespace AbleSpacer
             if (dest != null)
             {
                 if (dest.coProps != null && Elsewhere(co, dest.coProps)) return dest.coProps.strName;
-                Room room = dest.room;
+                Room room = Current(dest.room) ? dest.room : null;
                 if (room == null && dest.tf != null && co.ship != null) room = co.ship.GetRoomAtWorldCoords1(dest.tf.position, true);
                 if (dest.tf != null && Vector2.Distance(dest.tf.position, co.tf.position) > 0.5f)
                 {
@@ -3353,7 +3485,7 @@ namespace AbleSpacer
                 if (thrust)
                 {
                     if (there != co.ship) continue;
-                    Room room = there.GetRoomAtWorldCoords1(target.tf.position, true);
+                    Room room = RoomOf(target);
                     if (room == null || room.Void) continue;
                 }
                 return true;
@@ -3383,10 +3515,12 @@ namespace AbleSpacer
                 if (!reach) continue;                                    // not docked: out of reach for now
                 // Aboard a ship that is not ours (the wreck alongside), it is suit work whatever its air reads.
                 bool ours = there == co.ship || co.OwnsShip(there.strRegID) || (player != null && player.OwnsShip(there.strRegID));
-                Room room = there.GetRoomAtWorldCoords1(target.tf.position, true);
+                Room room = RoomOf(target);
                 if (thrust && (!ours || room == null || room.Void)) continue;   // outside, or on another ship, under thrust
                 if (!ours) { where = there.strRegID; return true; }
-                if (!Safe(there, target.tf.position)) { where = "an airless room aboard (" + target.strName + ")"; return true; }
+                // No room found for it at all: outside the hull, so suit work, as before.
+                string bad;
+                if (room == null || !AirFit(room, out bad)) { where = "an airless room aboard (" + target.strName + ")"; return true; }
             }
             return false;
         }
@@ -3410,8 +3544,14 @@ namespace AbleSpacer
                 if (own != null && own != co.strID) continue;
                 if (own == null && KeptStocked(c)) continue;          // Quartermaster keeps that one stocked: not a wardrobe
                 // Nobody changes in an airless room: a rack in a pumped-down airlock is no wardrobe until it has air again.
-                string bad;
-                if (!Safe(c.ship, c.tf.position, out bad)) { Why(co, "cannot change at " + c.strName + ": it stands where " + "the air is not fit to change in", " (" + bad + ")"); continue; }
+                // If its room cannot be found at all, it is used as before this test: the air where the person
+                // stands is still tested when they come to change (Change, and the test before walking there).
+                string bad; bool known;
+                if (!SafeAt(c, out bad, out known))
+                {
+                    if (!known) NoteUnplaced(c, "its air is not tested, only the air where the person changes");
+                    else { Why(co, "cannot change at " + c.strName + ": it stands where " + "the air is not fit to change in", " (" + bad + ")"); continue; }
+                }
                 found.Add(c);
             }
             Vector2 at = co.tf.position;
@@ -3679,7 +3819,7 @@ namespace AbleSpacer
             if (co.HasCond("IsInCombat")) { cannot("in a fight", null); return; }
             // Held in a seat for a burn: the seat comes first; only an order of yours moves them.
             if (order == null && Burns.Holds(co)) { cannot("in a safe place for a burn", null); return; }
-            if (!urgent && !Safe(co.ship, co.tf.position)) { cannot("the air where they stand is not fit to change in", null); return; }
+            if (!urgent && !SafeHere(co)) { cannot("the air where they stand is not fit to change in", null); return; }
 
             // What you told them to wear stands until their shift changes: nobody quietly changes back. A change
             // on the uniform sheet since then replaces it (the click clears it).
@@ -3807,7 +3947,12 @@ namespace AbleSpacer
         private static bool Elsewhere(CondOwner co, CondOwner target)
         {
             if (target == null || target == co || target.tf == null || target.ship == null) return false;
-            return target.ship != co.ship || !Safe(target.ship, target.tf.position);
+            if (target.ship != co.ship) return true;
+            // Its room by the game's own route; a room that cannot be found counts as airless (keep the helmet on).
+            string bad; bool known;
+            if (SafeAt(target, out bad, out known)) return false;
+            if (!known) NoteUnplaced(target, "counted as airless for helmets");
+            return true;
         }
 
         /// <summary>
@@ -4236,7 +4381,7 @@ namespace AbleSpacer
             if (!Pending.TryGetValue(co, out want)) { Plugin.Log.LogInfo("Outfits: " + co.strName + " finished a change with nothing pending"); return; }
             Pending.Remove(co);
             string why = null;
-            if (co.compSlots == null || !Safe(co.ship, co.tf.position, out why))
+            if (co.compSlots == null || !SafeHere(co, out why))
             {
                 Plugin.Log.LogInfo("Outfits: " + co.strName + " cannot change here: " + (why ?? "no slots"));
                 if (Ordered.Remove(co)) co.LogMessage(co.strNameFriendly + " will not change here: the air is not fit to breathe.", "Badish", co.strID, null);
