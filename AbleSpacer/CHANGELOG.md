@@ -2,9 +2,13 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
-## 0.11.1
+## 0.11.2
 
 Test build. Not released.
+
+- **Routine sheet.** The duties screen's lower sheet switches between UNIFORM and ROUTINE (click the name at its top left). Each person gets four slots, 1ST to 4TH, filled with WATCH, EXERCISE, STUDY of a subject, or REST; the mod hands them the first that is possible when they are idle. Nothing chosen shows AUTO and changes nothing. Whoever ranks WATCH highest takes the watch. The slot they are doing right now is lit. Setting: Routine, Sheet.
+- **Reading on watch.** A watchkeeper with the textbook for a subject they are learning to hand reads between checks, at half the study rate and half the study's mental drain, with piloting counting as before. Before the watch they fetch their book from a locker if they need it. Also in long rests. Setting: Study, WatchReadingRate.
+- **Exercise is counted.** The daily exercise allowance (ExerciseHours, 1 hour; 2 for anyone already wasting) now actually runs out: its counter had never been hooked up, so workouts went on until the person tired.
 
 - **Night School is now part of Able Spacer.** Terminals teach, lesson cards, the civilian syllabus on stations, sessions that keep to their subject and the study rate all carry on, with the same names, so lesson files already on terminals, cards and training progress in your saves are unchanged. Settings are in section Study; your Night School settings are copied over once (the log says which). Replace NightSchool.dll with the 0.2.0 stub, or delete it: while an older Night School is installed, Able Spacer's study features stand down.
 - **One mind reserve limits study.** Study no longer costs meaning or contact (Night School added both on every block at a terminal, so long sessions ended in "Wants Meaning" and a long lockout). The mind reserve is the only limit: below 35 "Mentally Tired" and no study is offered; below 15 "Frazzled".

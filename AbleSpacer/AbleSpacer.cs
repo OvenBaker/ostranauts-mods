@@ -28,7 +28,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.11.1";
+        public const string Version = "0.11.2";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, UniformSheet, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
@@ -116,6 +116,7 @@ namespace AbleSpacer
             BurnOnSkip = Config.Bind("Burn", "ShowOnSkipWindow", true, "The fast-forward window gets a BURN row under the crew, in the same six hour columns: the ship's peak acceleration in each hour from its plotted course, in g, empty while coasting. An hour in which the drive starts, stops or changes by 1 g or more is picked out, with the minute it happens. Hours past the chosen skip are shown faded. Display only: the skip is unchanged.");
             BurnSafePlaces = Config.Bind("Burn", "SafePlaces", true, "When the burn alarm sounds, or thrust comes on without warning, crew who are free to go take the safest place aboard: a strap chair, then any chair, then a bunk if they are tired enough to sleep. They stay seated until the thrust has been steady a little while, and for as long as the g is more than they could work in standing. The watchkeeper sits it out at the nav station. Your own character only moves with auto-task on. Off: nobody moves.");
             School.Bind(Config);
+            Routine.Sheet = Config.Bind("Routine", "Sheet", true, "The PDA's duties screen has a routine sheet beside the uniform sheet (switch between them with the selector at its top left): for each person, up to four things they give their idle time to, in order. AUTO leaves them to the mod's own choice. Off: no sheet, and lists made on it are ignored.");
             School.CarryOver(Config);
             School.CheckOld();
             new Harmony(Guid).PatchAll();
@@ -142,6 +143,8 @@ namespace AbleSpacer
             catch (Exception e) { Once("Counting weight underfoot failed", e); }
             try { Reserves.Sweep(); }
             catch (Exception e) { Once("Tracking reserves failed", e); }
+            try { Reading.Sweep(); }
+            catch (Exception e) { Once("Reading on watch failed", e); }
             try { LongRest.AfterRest(); }
             catch (Exception e) { Once("Placing crew after the long rest failed", e); }
             try { LongRest.CareLeftOver(); }
@@ -311,6 +314,7 @@ namespace AbleSpacer
                 if (Plugin.Watch.Value && Watchers.TryGetValue(co.ship, out was) && was == co) TryWatch(co);
                 return;
             }
+            if (!Routine.Auto(co)) { ByRoutine(co, false); return; }
             string want = Ambition.Get(co), told = Ambition.Directive(co);
             string machine = Ambition.Machine(told) ?? Ambition.Machine(want);
             bool can = Plugin.Exercise.Value && Reserves.CanExercise(co) && Exercised.Allowed(co);
@@ -352,6 +356,7 @@ namespace AbleSpacer
             string want = Ambition.Get(co), told = Ambition.Directive(co);
             if (Burns.Holds(co) || Burns.Moving(co.ship)) return;    // a burn: their place is a seat
             if (Outfits.ChangeFirst(co)) return;                 // the uniform sheet asks for a change first
+            if (!Routine.Auto(co)) { ByRoutine(co, true); return; }
             if (want == null && told == null) return;
             double heed = Ambition.Heed(co);
             bool orders = told != null && Dice.NextDouble() < heed;
@@ -360,6 +365,49 @@ namespace AbleSpacer
             {
                 if (Pursue(co, orders ? told : want)) return;
                 if (orders || heed > 0.0) Pursue(co, orders ? want : told);
+            }
+            finally { ownTime = false; }
+        }
+
+        /// <summary>
+        /// Their own list from the routine sheet, worked down in order: the first thing possible now is handed
+        /// to them. Exercise against wasting still comes first if EXERCISE is on the list at all. REST, or
+        /// nothing possible, leaves them to the game. Off shift ("own") the watch is skipped: it is a work-hour duty.
+        /// </summary>
+        private static void ByRoutine(CondOwner co, bool own)
+        {
+            string[] slots = Routine.Slots(co);
+            string machine = Ambition.Machine(Ambition.Directive(co)) ?? Ambition.Machine(Ambition.Get(co));
+            bool exerciseOk = Plugin.Exercise.Value && Reserves.CanExercise(co) && Exercised.Allowed(co);
+            ownTime = own;
+            try
+            {
+                if (Array.IndexOf(slots, Routine.Exercise) >= 0 && exerciseOk && Exercised.Needed(co, false) && TryExercise(co, machine, false))
+                { Routine.Note(co, Routine.Exercise, "exercise against wasting"); return; }
+                if (!own && Outfits.ChangeFirst(co)) return;
+                for (int i = 0; i < slots.Length; i++)
+                {
+                    string id = slots[i];
+                    if (string.IsNullOrEmpty(id)) continue;
+                    if (id == Routine.Rest) { Routine.Note(co, id, "left to their own devices"); return; }
+                    if (id == Routine.WatchId)
+                    {
+                        if (!own && Plugin.Watch.Value && Reserves.CanWatch(co) && TryWatch(co)) { Routine.Note(co, id, "the watch"); return; }
+                        continue;
+                    }
+                    if (id == Routine.Exercise)
+                    {
+                        if (exerciseOk && TryExercise(co, machine, false)) { Routine.Note(co, id, "a workout"); return; }
+                        continue;
+                    }
+                    string subject = Routine.Subject(id);
+                    if (subject == null) continue;
+                    if (!Plugin.Study.Value || !Reserves.CanStudy(co) || Skilled(co, subject)) { Routine.Unable(co, id, Skilled(co, subject) ? "already skilled" : "not up to study now"); continue; }
+                    queued = false;
+                    TryStudy(co, subject, true, true);
+                    if (queued) { Routine.Note(co, id, "study"); return; }
+                    Routine.Unable(co, id, "no free terminal or book for it aboard, or study backed off");
+                }
             }
             finally { ownTime = false; }
         }
@@ -776,12 +824,15 @@ namespace AbleSpacer
             Ship ship = co.ship;
             CondOwner watcher;
             if (Watchers.TryGetValue(ship, out watcher) && watcher != co && OnWatch(watcher) && watcher.ship == ship) return false;
+            if (Routine.Defers(co)) return false;          // someone free ranks the watch higher on the routine sheet
             if (navs == null) navs = new CondTrigger("BwNavs", new[] { "IsNavStation", "IsInstalled" }, new[] { "IsOff" }, null, null);
             List<CondOwner> stations = ship.GetCOs(navs, true, false, false);
             if (stations == null || stations.Count == 0) return false;
             // The uniform sheet may ask for something else on watch: they change first, then take the seat.
             // Nothing else is handed to them meanwhile, so the change is what they do next.
             if (Uniform.DressFor(co, Uniform.BurnDress(co) ? "Burn" : "Watch")) return true;
+            // Something to read on watch: their textbook, fetched once from a locker (see Reading).
+            if (Reading.FetchFirst(co, stations)) return true;
             foreach (CondOwner nav in stations)
             {
                 if (nav == null) continue;
@@ -849,6 +900,20 @@ namespace AbleSpacer
             material = null;
             Ship ship = co.ship;
             if (ship == null) return null;
+            if (!Routine.Auto(co))
+            {
+                // The routine sheet decides: the first STUDY on their list they can do aboard, or none.
+                if (materials == null) materials = new CondTrigger("BwStudy", new[] { "IsStudyMaterial" }, null, null, null);
+                List<CondOwner> have = ship.GetCOs(materials, true, false, false);
+                foreach (string id in Routine.Slots(co))
+                {
+                    string sub = Routine.Subject(id);
+                    if (sub == null || Skilled(co, sub)) continue;
+                    foreach (CondOwner m in have)
+                        if (m != null && m.HasCond("IsStudyMaterial" + sub) && !HeldByOther(m, co)) { material = m; return sub; }
+                }
+                return null;
+            }
             List<string> lacking = new List<string>();
             foreach (string s in Subjects) if (!Skilled(co, s)) lacking.Add(s);
             if (lacking.Count == 0) return null;
@@ -1079,8 +1144,6 @@ namespace AbleSpacer
         }
     }
 
-    /// <summary>How long each person has exercised today, counted from the game's own workout blocks.</summary>
-    [HarmonyPatch(typeof(Interaction), "ApplyEffects")]
     /// <summary>
     /// Weight underfoot. The game wastes muscle at one rate whatever the ship is doing; here a ship under
     /// thrust, or sat on a surface, counts. Below 1 g wasting is scaled by how much weight is missing. Above
@@ -1150,6 +1213,11 @@ namespace AbleSpacer
         }
     }
 
+    /// <summary>
+    /// How long each person has exercised today, counted from the game's own workout blocks. (Until 0.11.2 the
+    /// patch attribute sat on Weight by mistake, so nothing was counted in play and the daily allowance never ran out.)
+    /// </summary>
+    [HarmonyPatch(typeof(Interaction), "ApplyEffects")]
     internal static class Exercised
     {
         private const double BlockHours = 0.0027;
@@ -1239,7 +1307,7 @@ namespace AbleSpacer
     [HarmonyPatch(typeof(DataHandler), "PrepareInteractionInflections")]
     internal static class DataRead
     {
-        private static void Postfix() { Duties.Make(); Reserves.Make(); Reserves.Refusal.Make(); Outfits.Make(); Piloting.Make(); School.Make(); }
+        private static void Postfix() { Duties.Make(); Reserves.Make(); Reserves.Refusal.Make(); Outfits.Make(); Piloting.Make(); School.Make(); Reading.Make(); }
     }
 
     /// <summary>
@@ -1253,7 +1321,7 @@ namespace AbleSpacer
         private static readonly string[][] Verbs =
         {
             new[] { "changes", "change" }, new[] { "keeps", "keep" }, new[] { "claims", "claim" },
-            new[] { "gives", "give" }, new[] { "needs", "need" }, new[] { "finishes", "finish" }, new[] { "has", "have" }, new[] { "is", "are" },
+            new[] { "gives", "give" }, new[] { "needs", "need" }, new[] { "finishes", "finish" }, new[] { "has", "have" }, new[] { "is", "are" }, new[] { "fetches", "fetch" },
         };
 
         internal static void Parse(object owner, string text)
@@ -1783,6 +1851,9 @@ namespace AbleSpacer
                 // The hours actually skipped, each with its watchkeeper, count toward piloting.
                 try { Piloting.CreditSkip(ship, ran); }
                 catch (Exception e) { Plugin.Once("Counting watch hours toward piloting in the long rest failed", e); }
+                // And their reading on watch, if they had a book to hand.
+                try { Reading.CreditSkip(ship, ran); }
+                catch (Exception e) { Plugin.Once("Counting reading on watch in the long rest failed", e); }
             }
             catch (Exception e) { Plugin.Once("The watch in a long rest failed", e); }
         }
@@ -3200,7 +3271,7 @@ namespace AbleSpacer
         }
 
         /// <summary>Straight after moving something on or off a person: it and everything in it.</summary>
-        private static void Recarry(CondOwner item)
+        internal static void Recarry(CondOwner item)
         {
             Carried(item);
             List<CondOwner> inside = item.GetCOs(true, null);
@@ -4829,7 +4900,7 @@ namespace AbleSpacer
                 if (player == null || (__instance != player && (__instance.Company == null || __instance.Company != player.Company))) return;
                 string kind = n.IndexOf("Treadmill", StringComparison.Ordinal) >= 0 ? "Treadmill" : "StrengthTrainer";
                 if (Exercised.Allowed(__instance) && Reserves.CanExercise(__instance)
-                    && (Exercised.Needed(__instance, true) || Exercised.Training(__instance, kind))) return;
+                    && (Exercised.Needed(__instance, true) || Exercised.Training(__instance, kind) || Routine.Wants(__instance, Routine.Exercise))) return;
                 Duties.Noted(__instance, !Exercised.Allowed(__instance) ? "the day's exercise is done" : !Reserves.CanExercise(__instance) ? "too worn out to go on" : "no wasting left and not training on " + kind);
                 Interaction done = DataHandler.GetInteraction("ASExerciseDone" + kind, null, false);
                 if (done == null) return;
@@ -5097,13 +5168,18 @@ namespace AbleSpacer
     [HarmonyPatch(typeof(GUIDuties), "Init")]
     internal static class UniformSheet
     {
+        /// <summary>
+        /// The lower half of the duties screen holds the uniform sheet and the routine sheet, one at a time: both are
+        /// built in the same place, and the name cell at the left of their header switches between them.
+        /// </summary>
         private static void Postfix(GUIDuties __instance, CondOwner coSelf)
         {
             try
             {
-                if (!Plugin.Enabled.Value || !Plugin.OutfitsOn.Value || !Plugin.UniformSheet.Value || __instance == null || coSelf == null || coSelf.Company == null) return;
+                bool uniform = Plugin.OutfitsOn.Value && Plugin.UniformSheet.Value, routine = Routine.Sheet != null && Routine.Sheet.Value;
+                if (!Plugin.Enabled.Value || (!uniform && !routine) || __instance == null || coSelf == null || coSelf.Company == null) return;
                 Transform root = __instance.transform;
-                if (root.Find("asUniformHeader") != null) return;
+                if (root.Find("asUniformHeader") != null || root.Find("asRoutineHeader") != null) return;
                 RectTransform header = root.Find("pnlHeader") as RectTransform, list = root.Find("pnlList") as RectTransform;
                 GUIDutiesRow rowPrefab = Resources.Load<GUIDutiesRow>("GUIShip/GUIDuties/GUIDutiesRow");
                 GUIDutiesItem cellPrefab = Resources.Load<GUIDutiesItem>("GUIShip/GUIDuties/GUIDutiesItem");
@@ -5114,66 +5190,124 @@ namespace AbleSpacer
                 float top = list.anchorMax.y, bottom = list.anchorMin.y, split = bottom + (top - bottom) * 0.52f;
                 float headerHeight = header.anchorMax.y - header.anchorMin.y, gap = top < header.anchorMin.y ? header.anchorMin.y - top : 0.004f;
                 list.anchorMin = new Vector2(list.anchorMin.x, split);
+                List<CondOwner> crew = new List<CondOwner>();
+                foreach (CondOwner c in coSelf.Company.GetCrewMembers()) if (c != null && !c.bDestroyed) crew.Add(c);
 
-                // Our header: the same strip, lower down, with the situations for columns.
-                RectTransform myHeader = UnityEngine.Object.Instantiate(header.gameObject, root).GetComponent<RectTransform>();
-                myHeader.name = "asUniformHeader";
-                myHeader.anchorMin = new Vector2(header.anchorMin.x, split - gap - headerHeight);
-                myHeader.anchorMax = new Vector2(header.anchorMax.x, split - gap);
-                Transform name = myHeader.Find("txtName");
-                TMPro.TMP_Text nameText = name != null ? name.GetComponent<TMPro.TMP_Text>() : null;
-                if (nameText != null) nameText.text = "UNIFORM";
-                Transform columns = myHeader.Find("pnlItems");
-                if (columns == null) return;
-                for (int i = columns.childCount - 1; i >= 0; i--) UnityEngine.Object.DestroyImmediate(columns.GetChild(i).gameObject);
-                Even(columns);
-                foreach (string heading in Uniform.Headings)
+                SheetSelector pick = null;
+                List<TMPro.TMP_Text> names = new List<TMPro.TMP_Text>();
+                GameObject uh = null, ul = null, rh = null, rl = null;
+                if (uniform)
                 {
-                    TMPro.TMP_Text t = UnityEngine.Object.Instantiate(columnPrefab, columns);
-                    t.text = heading;
-                    t.enableAutoSizing = true;
-                    t.fontSizeMin = 6f;
+                    TMPro.TMP_Text name;
+                    Build(root, header, list, rowPrefab, cellPrefab, columnPrefab, split, gap, headerHeight, bottom, "asUniform", "UNIFORM", Uniform.Headings, crew,
+                        (go, who, i) =>
+                        {
+                            UniformCell cell = go.AddComponent<UniformCell>();
+                            cell.Who = who; cell.Situation = Uniform.Situations[i];
+                            Transform back = go.transform.Find("pnlColor"), text = go.transform.Find("Text");
+                            cell.Back = back != null ? back.GetComponent<UnityEngine.UI.Image>() : null;
+                            cell.Label = text != null ? text.GetComponent<TMPro.TMP_Text>() : null;
+                            if (cell.Label != null) { cell.Label.enableAutoSizing = true; cell.Label.fontSizeMin = 6f; cell.Label.enableWordWrapping = false; }
+                            cell.Show();
+                        }, out uh, out ul, out name);
+                    if (name != null) names.Add(name);
                 }
-
-                // Our list: the same scrolling panel, emptied, under that header.
-                RectTransform myList = UnityEngine.Object.Instantiate(list.gameObject, root).GetComponent<RectTransform>();
-                myList.name = "asUniformList";
-                myList.anchorMin = new Vector2(list.anchorMin.x, bottom);
-                myList.anchorMax = new Vector2(list.anchorMax.x, split - gap - headerHeight - gap);
-                Transform content = myList.Find("scrollMask/pnlContent");
-                if (content == null) return;
-                for (int i = content.childCount - 1; i >= 0; i--) UnityEngine.Object.DestroyImmediate(content.GetChild(i).gameObject);
-
-                foreach (CondOwner crew in coSelf.Company.GetCrewMembers())
+                if (routine)
                 {
-                    if (crew == null || crew.bDestroyed) continue;
-                    GUIDutiesRow row = UnityEngine.Object.Instantiate(rowPrefab, content);
-                    row.name = "asUniformRow";
-                    Transform rowName = row.transform.Find("txtName");
-                    TMPro.TMP_Text rowText = rowName != null ? rowName.GetComponent<TMPro.TMP_Text>() : null;
-                    if (rowText != null) rowText.text = crew.strNameFriendly ?? crew.strName;
-                    Transform cells = row.transform.Find("pnlItems");
-                    UnityEngine.Object.DestroyImmediate(row);            // the row's own script is for duty priorities
-                    if (cells == null) continue;
-                    Even(cells);
-                    foreach (string situation in Uniform.Situations)
+                    TMPro.TMP_Text name;
+                    Build(root, header, list, rowPrefab, cellPrefab, columnPrefab, split, gap, headerHeight, bottom, "asRoutine", "ROUTINE", Routine.Headings, crew,
+                        (go, who, i) =>
+                        {
+                            RoutineCell cell = go.AddComponent<RoutineCell>();
+                            cell.Who = who; cell.Slot = i;
+                            Transform back = go.transform.Find("pnlColor"), text = go.transform.Find("Text");
+                            cell.Back = back != null ? back.GetComponent<UnityEngine.UI.Image>() : null;
+                            cell.Label = text != null ? text.GetComponent<TMPro.TMP_Text>() : null;
+                            if (cell.Label != null)
+                            {
+                                cell.Label.enableAutoSizing = true; cell.Label.fontSizeMin = 5f; cell.Label.enableWordWrapping = false;
+                                cell.Label.lineSpacing = -10f;      // "STUDY" over the subject, kept within the cell
+                            }
+                            RoutineCell.All.Add(cell);
+                            cell.Show();
+                        }, out rh, out rl, out name);
+                    if (name != null) names.Add(name);
+                }
+                if (uniform && routine)
+                {
+                    // The two sheets share the space: the name cell of each header becomes the selector.
+                    foreach (TMPro.TMP_Text t in names)
                     {
-                        GUIDutiesItem made = UnityEngine.Object.Instantiate(cellPrefab, cells);
-                        GameObject go = made.gameObject;
-                        UnityEngine.Object.DestroyImmediate(made);       // likewise the cell's: ours steps through outfits
-                        UniformCell cell = go.AddComponent<UniformCell>();
-                        cell.Who = crew;
-                        cell.Situation = situation;
-                        Transform back = go.transform.Find("pnlColor"), text = go.transform.Find("Text");
-                        cell.Back = back != null ? back.GetComponent<UnityEngine.UI.Image>() : null;
-                        cell.Label = text != null ? text.GetComponent<TMPro.TMP_Text>() : null;
-                        if (cell.Label != null) { cell.Label.enableAutoSizing = true; cell.Label.fontSizeMin = 6f; cell.Label.enableWordWrapping = false; }
-                        cell.Show();
+                        t.raycastTarget = true;
+                        t.enableAutoSizing = true;
+                        t.fontSizeMin = 6f;
+                        t.richText = true;
+                        SheetSelector sel = t.gameObject.AddComponent<SheetSelector>();
+                        sel.UniformHeader = uh; sel.UniformList = ul; sel.RoutineHeader = rh; sel.RoutineList = rl;
+                        sel.Names = names.ToArray();
+                        pick = sel;
                     }
+                    if (pick != null) pick.Apply();
                 }
-                Plugin.Log.LogInfo("Uniform sheet fitted under the duties grid.");
+                Plugin.Log.LogInfo("Fitted under the duties grid: " + (uniform && routine ? "the uniform and routine sheets, switched at their top left" : uniform ? "the uniform sheet" : "the routine sheet") + ".");
             }
-            catch (Exception e) { Plugin.Once("Fitting the uniform sheet failed", e); }
+            catch (Exception e) { Plugin.Once("Fitting the uniform and routine sheets failed", e); }
+        }
+
+        /// <summary>One sheet: a copy of the grid's header with these headings, and a copy of its list with a row of cells per person.</summary>
+        private static void Build(Transform root, RectTransform header, RectTransform list, GUIDutiesRow rowPrefab, GUIDutiesItem cellPrefab, TMPro.TMP_Text columnPrefab,
+            float split, float gap, float headerHeight, float bottom, string prefix, string title, string[] headings, List<CondOwner> crew,
+            Action<GameObject, CondOwner, int> fill, out GameObject headerGo, out GameObject listGo, out TMPro.TMP_Text nameText)
+        {
+            headerGo = null; listGo = null; nameText = null;
+            RectTransform myHeader = UnityEngine.Object.Instantiate(header.gameObject, root).GetComponent<RectTransform>();
+            myHeader.name = prefix + "Header";
+            headerGo = myHeader.gameObject;
+            myHeader.anchorMin = new Vector2(header.anchorMin.x, split - gap - headerHeight);
+            myHeader.anchorMax = new Vector2(header.anchorMax.x, split - gap);
+            Transform name = myHeader.Find("txtName");
+            nameText = name != null ? name.GetComponent<TMPro.TMP_Text>() : null;
+            if (nameText != null) nameText.text = title;
+            Transform columns = myHeader.Find("pnlItems");
+            if (columns == null) return;
+            for (int i = columns.childCount - 1; i >= 0; i--) UnityEngine.Object.DestroyImmediate(columns.GetChild(i).gameObject);
+            Even(columns);
+            foreach (string heading in headings)
+            {
+                TMPro.TMP_Text t = UnityEngine.Object.Instantiate(columnPrefab, columns);
+                t.text = heading;
+                t.enableAutoSizing = true;
+                t.fontSizeMin = 6f;
+            }
+
+            RectTransform myList = UnityEngine.Object.Instantiate(list.gameObject, root).GetComponent<RectTransform>();
+            myList.name = prefix + "List";
+            listGo = myList.gameObject;
+            myList.anchorMin = new Vector2(list.anchorMin.x, bottom);
+            myList.anchorMax = new Vector2(list.anchorMax.x, split - gap - headerHeight - gap);
+            Transform content = myList.Find("scrollMask/pnlContent");
+            if (content == null) return;
+            for (int i = content.childCount - 1; i >= 0; i--) UnityEngine.Object.DestroyImmediate(content.GetChild(i).gameObject);
+
+            foreach (CondOwner who in crew)
+            {
+                GUIDutiesRow row = UnityEngine.Object.Instantiate(rowPrefab, content);
+                row.name = prefix + "Row";
+                Transform rowName = row.transform.Find("txtName");
+                TMPro.TMP_Text rowText = rowName != null ? rowName.GetComponent<TMPro.TMP_Text>() : null;
+                if (rowText != null) rowText.text = who.strNameFriendly ?? who.strName;
+                Transform cells = row.transform.Find("pnlItems");
+                UnityEngine.Object.DestroyImmediate(row);            // the row's own script is for duty priorities
+                if (cells == null) continue;
+                Even(cells);
+                for (int i = 0; i < headings.Length; i++)
+                {
+                    GUIDutiesItem made = UnityEngine.Object.Instantiate(cellPrefab, cells);
+                    GameObject go = made.gameObject;
+                    UnityEngine.Object.DestroyImmediate(made);       // likewise the cell's: ours steps through its own choices
+                    fill(go, who, i);
+                }
+            }
         }
 
         /// <summary>Header and rows share out their width the same way, so the columns line up whatever the labels.</summary>
@@ -6163,7 +6297,7 @@ namespace AbleSpacer
         internal static bool Made, StandDown;
 
         internal static ConfigEntry<bool> Enabled, CarriedOver;
-        internal static ConfigEntry<float> LessonPrice, HackingPrice, CombatPrice, KioskChance, FixerChance, DerelictChance, StudyRate, MeaningPerMilestone, BothBonus;
+        internal static ConfigEntry<float> LessonPrice, HackingPrice, CombatPrice, KioskChance, FixerChance, DerelictChance, StudyRate, MeaningPerMilestone, BothBonus, WatchReadingRate;
 
         /// <summary>The study features are on: switched on, and no old Night School running alongside.</summary>
         internal static bool Active { get { return !StandDown && Enabled != null && Enabled.Value; } }
@@ -6207,6 +6341,7 @@ namespace AbleSpacer
             DerelictChance = Num(config, "DerelictChance", 0.2f, 0f, 1f, "Chance that a terminal on a derelict or another crew's ship still holds a lesson file when you first come across it. Combat Engineering and Hacking lessons turn up here, and Hacking also at K-Leg's fixer.");
             StudyRate = Num(config, "Rate", 2.5f, 0.5f, 10f, "Training gained per hour of study, in percent of a skill, at a terminal or from a textbook: each 20-second stage of study is topped up to this. 40 hours to a skill at 2.5. The stock game gives 1.8 an hour played out (about 56 hours to a skill) and 2.5 in a long rest.");
             MeaningPerMilestone = Num(config, "MeaningPerMilestone", 10f, 0f, 60f, "How much a person's lack of meaning eases, once each, when study takes a skill to 25, 50, 75 and 100%. The game's meaning bands are 60 wide. 0: none.");
+            WatchReadingRate = Num(config, "WatchReadingRate", 0.5f, 0f, 1f, "Reading on watch: a watchkeeper with the textbook for a subject they are learning to hand (carried, or within a tile and a half of the nav station) reads between checks, at this share of the study rate, and spends the mind at the same share of the study drain on top of the watch's own. Piloting on watch counts as before. Someone whose routine includes study fetches their book from a locker before the watch. 0: no reading on watch.");
             BothBonus = Num(config, "BothBonus", 1.5f, 1f, 3f, "Book and terminal together: studying at a terminal with the textbook for the same subject in hand or within a tile of the terminal, or reading the textbook within a tile of a free terminal that teaches the subject, learns this many times as fast (1.5 at the default Rate: 3.75 an hour, about 27 hours to a skill). The mind is spent at the same rate. 1: no bonus.");
             CarriedOver = config.Bind("Study", "NightSchoolSettingsCarriedOver", false, "Set by the mod once it has copied your settings from the old Night School file. Set to false to copy them again at the next start.");
         }
@@ -6741,6 +6876,7 @@ namespace AbleSpacer
             {
                 if (isCancelIa || !School.Active || !School.Made || __instance == null) return;
                 string name = __instance.strName;
+                if (name == Reading.FetchIa) { Reading.Fetched(__instance.objUs); return; }
                 if (name == "ACTStudySkillDenyInUse" && __instance.objUs != null && __instance.objThem != null && __instance.objThem.HasCond("IsTerminal"))
                     Note(__instance.objUs, "|inuse|" + __instance.objThem.strID, null);
                 if (name == null || !name.StartsWith("ACTStudySkill", StringComparison.Ordinal) || !name.EndsWith("Allow", StringComparison.Ordinal)) return;
@@ -6824,6 +6960,528 @@ namespace AbleSpacer
             foreach (SchoolSubject s in School.All)
                 if (s.Key != key && student.GetCondAmount("IsSkillStudying" + s.Key) > 0.0) student.ZeroCondAmount("IsSkillStudying" + s.Key);
             student.SetCondAmount("IsSkillStudying" + key, 1.0);
+        }
+    }
+}
+
+namespace AbleSpacer
+{
+    /// <summary>
+    /// The routine sheet: for each person, up to four things they give their idle time to, in order (WATCH,
+    /// EXERCISE, STUDY of one subject, REST). The mod works down the list and hands them the first that is
+    /// possible now. A person who has chosen nothing is on AUTO: the mod's own choice, exactly as before.
+    /// Kept on the person in the save, in the "AbleSpacer" property map: "rtSet" = "1" once anything has been
+    /// chosen (absent = AUTO), and "rt1".."rt4" = the option in each slot: "Watch", "Exercise", "Rest",
+    /// "Study:<subject>" with the game's own subject name (EngSoftware, Hacking...), or "" for an empty slot.
+    /// </summary>
+    internal static class Routine
+    {
+        internal const string WatchId = "Watch", Exercise = "Exercise", Rest = "Rest", StudyPrefix = "Study:", AutoId = "Auto";
+        internal const int Count = 4;
+        internal static readonly string[] Headings = { "1ST", "2ND", "3RD", "4TH" };
+        private const string Key = "AbleSpacer";
+        internal static ConfigEntry<bool> Sheet;
+        private static readonly Dictionary<string, double> Said = new Dictionary<string, double>();
+        private static CondTrigger materials;
+
+        private static Dictionary<string, string> Map(CondOwner co, bool make)
+        {
+            Dictionary<string, string> map;
+            if (co == null) return null;
+            if (co.mapGUIPropMaps == null) { if (!make) return null; co.mapGUIPropMaps = new Dictionary<string, Dictionary<string, string>>(); }
+            if (!co.mapGUIPropMaps.TryGetValue(Key, out map) || map == null) { if (!make) return null; co.mapGUIPropMaps[Key] = map = new Dictionary<string, string>(); }
+            return map;
+        }
+
+        /// <summary>No list of their own (or the sheet is switched off): the mod decides, as it always has.</summary>
+        internal static bool Auto(CondOwner co)
+        {
+            if (Sheet == null || !Sheet.Value) return true;
+            Dictionary<string, string> map = Map(co, false);
+            return map == null || !map.ContainsKey("rtSet");
+        }
+
+        internal static string[] Slots(CondOwner co)
+        {
+            string[] slots = new string[Count];
+            Dictionary<string, string> map = Map(co, false);
+            for (int i = 0; i < Count; i++)
+            {
+                string v;
+                slots[i] = map != null && map.TryGetValue("rt" + (i + 1), out v) && v != null ? v : "";
+            }
+            return slots;
+        }
+
+        internal static void Set(CondOwner co, int slot, string id)
+        {
+            if (co == null || slot < 0 || slot >= Count) return;
+            if (id == AutoId) { ToAuto(co); return; }
+            Dictionary<string, string> map = Map(co, true);
+            map["rtSet"] = "1";
+            map["rt" + (slot + 1)] = id ?? "";
+        }
+
+        internal static void ToAuto(CondOwner co)
+        {
+            Dictionary<string, string> map = Map(co, false);
+            if (map == null) return;
+            map.Remove("rtSet");
+            for (int i = 1; i <= Count; i++) map.Remove("rt" + i);
+        }
+
+        internal static string Subject(string id)
+        {
+            return id != null && id.StartsWith(StudyPrefix, StringComparison.Ordinal) ? id.Substring(StudyPrefix.Length) : null;
+        }
+
+        /// <summary>The option is on their own list (never true on AUTO).</summary>
+        internal static bool Wants(CondOwner co, string id)
+        {
+            return !Auto(co) && Array.IndexOf(Slots(co), id) >= 0;
+        }
+
+        /// <summary>How keen they are on the watch: 1 to 4 by its place on their list, 2 on AUTO (the mod's own order puts it second), 99 if not listed.</summary>
+        internal static int WatchRank(CondOwner co)
+        {
+            if (Auto(co)) return 2;
+            int i = Array.IndexOf(Slots(co), WatchId);
+            return i >= 0 ? i + 1 : 99;
+        }
+
+        /// <summary>
+        /// Someone else aboard is free and ranks the watch higher: they take it. Free means on a work hour, awake,
+        /// auto-task on, and doing nothing or only something this mod handed them other than the watch. Never
+        /// on AUTO-only crews (everyone ranks it 2), so a fresh sheet changes nothing.
+        /// </summary>
+        internal static bool Defers(CondOwner co)
+        {
+            if (Sheet == null || !Sheet.Value || co == null || co.ship == null) return false;
+            int mine = WatchRank(co);
+            foreach (CondOwner p in co.ship.GetPeople(false))
+            {
+                if (p == null || p == co || !Duties.Ours(p) || p.HasCond("IsAIManual") || !p.HasCond("IsShiftWork")) continue;
+                if (p.HasCond("Sleeping") || p.HasCond("SleepingComfortable") || p.HasCond("SleepingMedical") || p.HasCond("Unconscious")) continue;
+                if (WatchRank(p) >= mine || !Reserves.CanWatch(p)) continue;
+                bool free = p.aQueue == null || p.aQueue.Count == 0 || Duties.OnlyWandering(p) || (Duties.OnlyOurs(p, false) && !Duties.OnWatch(p));
+                if (!free) continue;
+                Note(co, "defer|" + p.strID, "leaves the watch to " + p.strName + ", who ranks it higher");
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>Subjects they could study by some means aboard (or at the station they are docked to), most progress first.</summary>
+        internal static List<string> Learnable(CondOwner co)
+        {
+            List<string> found = new List<string>();
+            if (co == null || co.ship == null) return found;
+            if (materials == null) materials = new CondTrigger("RtStudy", new[] { "IsStudyMaterial" }, null, null, null);
+            List<CondOwner> have = co.ship.GetCOs(materials, true, true, false);
+            foreach (string s in Duties.Subjects)
+            {
+                if (Duties.Skilled(co, s)) continue;
+                foreach (CondOwner m in have) if (m != null && m.HasCond("IsStudyMaterial" + s) && !Duties.HeldByOther(m, co)) { found.Add(s); break; }
+            }
+            found.Sort((a, b) =>
+            {
+                int c = co.GetCondAmount("StatTraining" + b).CompareTo(co.GetCondAmount("StatTraining" + a));
+                return c != 0 ? c : Array.IndexOf(Duties.Subjects, a).CompareTo(Array.IndexOf(Duties.Subjects, b));
+            });
+            return found;
+        }
+
+        /// <summary>What clicking steps through in this slot: the options not already in their other slots, with this slot's own.</summary>
+        internal static List<string> Cycle(CondOwner co, int slot)
+        {
+            string[] slots = Slots(co);
+            string here = Auto(co) ? (slot == 0 ? AutoId : "") : slots[slot];
+            List<string> all = new List<string>();
+            if (slot == 0) all.Add(AutoId);
+            all.Add("");
+            all.Add(WatchId);
+            all.Add(Exercise);
+            foreach (string s in Learnable(co)) all.Add(StudyPrefix + s);
+            all.Add(Rest);
+            if (!all.Contains(here)) all.Insert(Math.Min(all.Count - 1, 4), here);     // kept even if it cannot be done just now
+            List<string> open = new List<string>();
+            foreach (string id in all)
+            {
+                bool elsewhere = false;
+                if (!Auto(co) && id != "" && id != AutoId)
+                    for (int i = 0; i < Count; i++) if (i != slot && slots[i] == id) { elsewhere = true; break; }
+                if (!elsewhere) open.Add(id);
+            }
+            return open;
+        }
+
+        private static readonly Dictionary<string, string> Short = new Dictionary<string, string>
+        {
+            { "Admin", "BUS. ADMIN" }, { "EngConstruction", "CONSTRUCT." }, { "EngCivil", "CIVIL ENG." }, { "EngCombat", "COMBAT ENG." },
+            { "EngElectronic", "ELECTRICAL" }, { "EngExcavation", "EXCAVATION" }, { "EngMechanical", "MECHANICAL" }, { "EngRobotics", "ROBOTICS" },
+            { "EngSoftware", "SOFTWARE" }, { "EngSpaceship", "SPACESHIP" }, { "Hacking", "HACKING" },
+        };
+
+        internal static string Label(string id)
+        {
+            if (id == AutoId) return "AUTO";
+            if (string.IsNullOrEmpty(id)) return "";
+            if (id == WatchId) return "WATCH";
+            if (id == Exercise) return "EXERCISE";
+            if (id == Rest) return "REST";
+            string s = Subject(id), name;
+            if (s == null) return id.ToUpperInvariant();
+            return "STUDY\n" + (Short.TryGetValue(s, out name) ? name : s.ToUpperInvariant());
+        }
+
+        /// <summary>What on their list they are doing right now, or null if it is something else (work, a need, an order).</summary>
+        internal static string Doing(CondOwner co)
+        {
+            if (co == null || co.bDestroyed) return null;
+            if (Duties.Keeping(co)) return WatchId;
+            Interaction ia = co.GetInteractionCurrent();
+            if (ia == null && co.aQueue != null && co.aQueue.Count > 0) ia = co.aQueue[0];
+            string n = ia != null ? ia.strName : null;
+            if (n == null || n == "Wander") return Rest;
+            if (n.StartsWith("ACTExcercise", StringComparison.Ordinal)) return Exercise;
+            if (n.StartsWith("ACTStudySkill", StringComparison.Ordinal))
+            {
+                foreach (string s in Duties.Subjects) if (co.GetCondAmount("IsSkillStudying" + s) > 0.0) return StudyPrefix + s;
+                return null;
+            }
+            return null;
+        }
+
+        /// <summary>A routine choice decided what they were handed: logged, at most every ten minutes per person and choice.</summary>
+        internal static void Note(CondOwner co, string id, string what)
+        {
+            if (co == null) return;
+            string key = co.strID + "|" + id;
+            double at;
+            if (Said.TryGetValue(key, out at) && StarSystem.fEpoch - at < 600.0 && StarSystem.fEpoch >= at) return;
+            if (Said.Count > 400) Said.Clear();
+            Said[key] = StarSystem.fEpoch;
+            int slot = Array.IndexOf(Slots(co), id);
+            Plugin.Log.LogInfo("Routine: " + co.strName + (slot >= 0 ? " (" + Headings[slot] + " " + Label(id).Replace("\n", " ") + ")" : "") + ": " + what);
+        }
+
+        internal static void Unable(CondOwner co, string id, string why)
+        {
+            if (co == null) return;
+            string key = co.strID + "|no|" + id;
+            double at;
+            if (Said.TryGetValue(key, out at) && StarSystem.fEpoch - at < 3600.0 && StarSystem.fEpoch >= at) return;
+            if (Said.Count > 400) Said.Clear();
+            Said[key] = StarSystem.fEpoch;
+            Plugin.Log.LogInfo("Routine: " + co.strName + ": " + Label(id).Replace("\n", " ") + " not possible now (" + why + "); next on the list");
+        }
+    }
+
+    /// <summary>
+    /// Reading on watch. A watchkeeper still learning a subject, with its textbook to hand (carried, or within a
+    /// tile and a half of the nav station), reads between checks. It is book study at WatchReadingRate of the
+    /// study rate, and spends the mind at the same share of the study drain, on top of the watch's own. Piloting
+    /// on watch counts exactly as before. Nobody frazzled reads. Before a watch, someone whose routine includes
+    /// study fetches their book from a locker aboard, once (not again for thirty minutes), so a failed fetch
+    /// never holds up the watch. The book stays with them afterwards.
+    /// </summary>
+    internal static class Reading
+    {
+        internal const string FetchIa = "ASFetchBook";
+        private static bool made;
+        private static CondTrigger books;
+        private static readonly Dictionary<CondOwner, double> Since = new Dictionary<CondOwner, double>();
+        private static readonly Dictionary<CondOwner, CondOwner> Pending = new Dictionary<CondOwner, CondOwner>();
+        private static readonly Dictionary<CondOwner, double> Tried = new Dictionary<CondOwner, double>();
+        private static readonly Dictionary<string, double> Said = new Dictionary<string, double>();
+
+        private static bool On { get { return School.Active && School.WatchReadingRate != null && School.WatchReadingRate.Value > 0f; } }
+
+        internal static void Make()
+        {
+            if (made || DataHandler.dictInteractions == null) return;
+            try
+            {
+                JsonInteraction equip;
+                if (!DataHandler.dictInteractions.TryGetValue("EquipItem", out equip) || equip == null) return;
+                JsonInteraction fetch = (JsonInteraction)AccessTools.Method(typeof(object), "MemberwiseClone").Invoke(equip, null);
+                fetch.strName = FetchIa; fetch.strTitle = "Fetch Book"; fetch.strDesc = "[us] [fetches] something to read from [them].";
+                fetch.aInverse = null; fetch.CTTestThem = null; fetch.bOpener = false; fetch.fDuration = 0.0014;      // five seconds
+                DataHandler.dictInteractions[FetchIa] = fetch;
+                Words.Parse(fetch, fetch.strDesc);
+                made = true;
+            }
+            catch (Exception e) { Plugin.Once("Defining the book fetch failed", e); }
+        }
+
+        private static CondTrigger Books()
+        {
+            if (books == null) books = new CondTrigger("RdBooks", new[] { "IsStudyMaterial" }, new[] { "IsTerminal" }, null, null);
+            return books;
+        }
+
+        private static bool IsBook(CondOwner b)
+        {
+            return b != null && !b.bDestroyed && !b.HasCond("IsTerminal") && (b.strCODef == null || !b.strCODef.StartsWith("ItmTerminal", StringComparison.Ordinal));
+        }
+
+        /// <summary>Their textbook for this subject, carried or lying within reach of the seat; null if none.</summary>
+        private static CondOwner ToHand(CondOwner co, string subject, CondOwner nav)
+        {
+            string cond = "IsStudyMaterial" + subject;
+            foreach (CondOwner b in co.GetCOs(true, Books())) if (IsBook(b) && b.HasCond(cond)) return b;
+            if (nav == null || nav.tf == null || co.ship == null) return null;
+            Vector2 seat = nav.GetPos("sit", false);
+            foreach (CondOwner b in co.ship.GetCOs(Books(), true, false, true))
+            {
+                if (!IsBook(b) || !b.HasCond(cond) || b.tf == null || Duties.HeldByOther(b, co)) continue;
+                if (Vector2.Distance(b.tf.position, seat) <= 1.5f || Vector2.Distance(b.tf.position, nav.tf.position) <= 1.5f) return b;
+            }
+            return null;
+        }
+
+        /// <summary>The subjects they would read, in order: their routine's STUDY choices, or on AUTO their ambition first, then anything they lack.</summary>
+        private static List<string> Wanted(CondOwner co)
+        {
+            List<string> order = new List<string>();
+            if (!Routine.Auto(co))
+            {
+                foreach (string id in Routine.Slots(co)) { string s = Routine.Subject(id); if (s != null && !Duties.Skilled(co, s)) order.Add(s); }
+                return order;
+            }
+            string own = Ambition.Skill(Ambition.Get(co));
+            if (own != null && !Duties.Skilled(co, own)) order.Add(own);
+            foreach (string s in Duties.Subjects) if (!order.Contains(s) && !Duties.Skilled(co, s)) order.Add(s);
+            return order;
+        }
+
+        private static bool Able(CondOwner co)
+        {
+            return On && co != null && co.bAlive && co.HasCond("IsHuman") && co.GetCondAmount("BwMindSpent") <= 0.0;
+        }
+
+        /// <summary>What they read on this watch: a subject with its book to hand, or null.</summary>
+        internal static string Subject(CondOwner co, CondOwner nav)
+        {
+            if (!Able(co)) return null;
+            foreach (string s in Wanted(co)) if (ToHand(co, s, nav) != null) return s;
+            return null;
+        }
+
+        /// <summary>Credits this much reading: training at the reduced rate, the mind spent likewise, milestones as for any study.</summary>
+        private static void Credit(CondOwner co, string subject, double hours, bool mind)
+        {
+            if (hours <= 0.0 || subject == null || Duties.Skilled(co, subject)) return;
+            double share = Math.Max(0.0, Math.Min(1.0, (double)School.WatchReadingRate.Value));
+            double[] before = School.Snapshot(co);
+            co.AddCondAmount("StatTraining" + subject, School.StudyRate.Value * share * hours);
+            School.Reward(co, before);
+            if (mind && Plugin.ReservesOn.Value)
+            {
+                double body, m;
+                Reserves.Get(co, out body, out m);
+                Reserves.Put(co, body, m - 100.0 / Math.Max(1f, Plugin.StudyHours.Value) * share * hours);
+            }
+        }
+
+        /// <summary>Live play, every second: the watchkeeper on a stint reads if they can.</summary>
+        internal static void Sweep()
+        {
+            if (!On || LongRest.Active()) { Since.Clear(); return; }
+            double epoch = StarSystem.fEpoch;
+            HashSet<CondOwner> seen = new HashSet<CondOwner>();
+            foreach (Ship ship in new List<Ship>(Duties.Watchers.Keys))
+            {
+                if (ship == null || ship.bDestroyed) continue;
+                CondOwner w = Watchkeeping.Watcher(ship);
+                if (w == null) continue;
+                Interaction now = w.GetInteractionCurrent();
+                if (now == null || now.strName != Duties.WatchIa) continue;
+                string subject = Subject(w, now.objThem);
+                if (subject == null) continue;
+                seen.Add(w);
+                double last;
+                if (!Since.TryGetValue(w, out last) || epoch < last || epoch - last > 1800.0) { Since[w] = epoch; Say(w, subject); continue; }
+                double hours = (epoch - last) / 3600.0;
+                Since[w] = epoch;
+                Credit(w, subject, hours, true);
+            }
+            foreach (CondOwner co in new List<CondOwner>(Since.Keys)) if (!seen.Contains(co)) Since.Remove(co);
+        }
+
+        /// <summary>A long rest: each hour's watchkeeper reads, at the same reduced rate, if they have their book to hand as it starts.</summary>
+        internal static void CreditSkip(Ship ship, int hours)
+        {
+            Since.Clear();
+            if (!On || ship == null || hours <= 0) return;
+            Dictionary<CondOwner, int> tally = new Dictionary<CondOwner, int>();
+            for (int h = 0; h < hours; h++)
+            {
+                CondOwner w = Watchkeeping.SkipWatcher(ship, h);
+                if (w == null) continue;
+                int n;
+                tally.TryGetValue(w, out n);
+                tally[w] = n + 1;
+            }
+            if (tally.Count == 0) return;
+            List<CondOwner> navs = ship.GetCOs(new CondTrigger("RdNavs", new[] { "IsNavStation", "IsInstalled" }, new[] { "IsOff" }, null, null), true, false, false);
+            foreach (KeyValuePair<CondOwner, int> kv in tally)
+            {
+                string subject = null;
+                foreach (CondOwner nav in navs) { subject = Subject(kv.Key, nav); if (subject != null) break; }
+                if (subject == null && navs.Count == 0) subject = Subject(kv.Key, null);
+                if (subject == null) continue;
+                // The mind is left to the long-rest plan, which works out the whole rest's reserves itself.
+                Credit(kv.Key, subject, kv.Value, false);
+                Plugin.Log.LogInfo("Study: " + kv.Key.strName + " read " + subject + " through " + kv.Value + " hour(s) on watch in the long rest");
+            }
+        }
+
+        private static void Say(CondOwner co, string subject)
+        {
+            string key = co.strID + "|" + subject;
+            double at;
+            if (Said.TryGetValue(key, out at) && StarSystem.fEpoch - at < 3600.0 && StarSystem.fEpoch >= at) return;
+            if (Said.Count > 200) Said.Clear();
+            Said[key] = StarSystem.fEpoch;
+            Plugin.Log.LogInfo("Study: " + co.strName + " reads " + subject + " on watch");
+        }
+
+        /// <summary>
+        /// Before taking the watch: true if they have just been sent to fetch their book. Only from a locker or other
+        /// container aboard, only if their routine includes study (AUTO counts), not when frazzled, and once in thirty
+        /// game minutes, so the watch is never held up by a fetch that fails.
+        /// </summary>
+        internal static bool FetchFirst(CondOwner co, List<CondOwner> navs)
+        {
+            try
+            {
+                if (!Able(co) || !made || co.ship == null) return false;
+                if (Pending.ContainsKey(co) && co.aQueue != null) foreach (Interaction q in co.aQueue) if (q != null && q.strName == FetchIa) return true;
+                double last;
+                if (Tried.TryGetValue(co, out last) && StarSystem.fEpoch - last < 1800.0 && StarSystem.fEpoch >= last) return false;
+                List<string> wanted = Wanted(co);
+                if (wanted.Count == 0) return false;
+                foreach (string s in wanted)
+                    foreach (CondOwner nav in navs) if (ToHand(co, s, nav) != null) return false;      // already has something to read
+                foreach (string s in wanted)
+                    foreach (CondOwner b in co.ship.GetCOs(Books(), true, false, false))
+                    {
+                        if (!IsBook(b) || !b.HasCond("IsStudyMaterial" + s) || Duties.HeldByOther(b, co)) continue;
+                        CondOwner box = b.objCOParent;
+                        if (box == null || box.objContainer == null || box.tf == null || box.HasCond("IsHuman")) continue;    // only from a locker, bin or bag
+                        if (b.HasCond("IsInUse") || b.GetCondAmount("IsStudyUsedShort") > 0.0) continue;                         // someone is reading it
+                        Interaction ia = DataHandler.GetInteraction(FetchIa, null, false);
+                        if (ia == null) return false;
+                        ia.objUs = co; ia.objThem = box;
+                        Tried[co] = StarSystem.fEpoch;
+                        if (!co.QueueInteraction(box, ia, false, false)) return false;
+                        Pending[co] = b;
+                        Plugin.Log.LogInfo("Study: " + co.strName + " fetches " + b.strName + " from " + box.strName + " to read on watch");
+                        return true;
+                    }
+                Tried[co] = StarSystem.fEpoch;
+            }
+            catch (Exception e) { Plugin.Once("Fetching a book for the watch failed", e); }
+            return false;
+        }
+
+        /// <summary>At the locker: the book into their hands or pockets; if it will not go, back where it was.</summary>
+        internal static void Fetched(CondOwner co)
+        {
+            CondOwner book;
+            if (co == null || !Pending.TryGetValue(co, out book)) return;
+            Pending.Remove(co);
+            try
+            {
+                if (book == null || book.bDestroyed || Duties.HeldByOther(book, co) || book.RootParent() == co) return;
+                CondOwner box = book.objCOParent;
+                if (book.tf != null && co.tf != null && Vector2.Distance(book.tf.position, co.tf.position) > 3f) return;
+                book.RemoveFromCurrentHome(true);
+                CondOwner left = co.AddCO(book, false, true, true);
+                if (left != null && box != null && box.objContainer != null) box.objContainer.AddCO(left);
+                Outfits.Recarry(book);
+                Plugin.Log.LogInfo("Study: " + co.strName + (left == null ? " has " : " had no room for ") + book.strName);
+            }
+            catch (Exception e) { Plugin.Once("Taking a book from a locker failed", e); }
+        }
+    }
+
+    /// <summary>One cell of the routine sheet: click to step forward through the options, right-click back. Lit while it is what they are doing.</summary>
+    internal class RoutineCell : MonoBehaviour, UnityEngine.EventSystems.IPointerDownHandler
+    {
+        internal CondOwner Who;
+        internal int Slot;
+        internal TMPro.TMP_Text Label;
+        internal UnityEngine.UI.Image Back;
+        internal static readonly List<RoutineCell> All = new List<RoutineCell>();
+        private float next;
+
+        private void OnDestroy() { All.Remove(this); }
+
+        private void Update()
+        {
+            if (Time.unscaledTime < next) return;
+            next = Time.unscaledTime + 1f;
+            try { Show(); } catch (Exception) { }
+        }
+
+        internal void Show()
+        {
+            if (Who == null) return;
+            bool auto = Routine.Auto(Who);
+            string id = auto ? (Slot == 0 ? Routine.AutoId : "") : Routine.Slots(Who)[Slot];
+            if (Label != null) Label.text = Routine.Label(id);
+            if (Back == null) return;
+            bool live = !auto && !string.IsNullOrEmpty(id) && id == Routine.Doing(Who);
+            // As the stock grid shades its priorities: dim for nothing chosen, full for a choice, lit for the one in force now.
+            float f = string.IsNullOrEmpty(id) || id == Routine.AutoId ? 0.25f : live ? 1.6f : 0.75f;
+            Color c = JsonCompanyRules.clrDuty;
+            Back.color = new Color(Mathf.Min(1f, c.r * f), Mathf.Min(1f, c.g * f), Mathf.Min(1f, c.b * f));
+            if (Label != null) Label.fontStyle = live ? TMPro.FontStyles.Bold : TMPro.FontStyles.Normal;
+        }
+
+        public void OnPointerDown(UnityEngine.EventSystems.PointerEventData e)
+        {
+            if (Who == null) return;
+            try
+            {
+                List<string> options = Routine.Cycle(Who, Slot);
+                if (options.Count == 0) return;
+                bool auto = Routine.Auto(Who);
+                string here = auto ? (Slot == 0 ? Routine.AutoId : "") : Routine.Slots(Who)[Slot];
+                int at = options.IndexOf(here);
+                bool back = e != null && e.button == UnityEngine.EventSystems.PointerEventData.InputButton.Right;
+                int to = at < 0 ? 0 : (at + (back ? options.Count - 1 : 1)) % options.Count;
+                Routine.Set(Who, Slot, options[to]);
+                foreach (RoutineCell cell in All) if (cell != null && cell.Who == Who) cell.Show();
+                Plugin.Log.LogInfo("Routine: " + Who.strName + " " + Routine.Headings[Slot] + " set to " + Routine.Label(options[to]).Replace("\n", " ") + (Routine.Auto(Who) ? " (AUTO: the mod decides)" : ""));
+            }
+            catch (Exception ex) { Plugin.Once("Acting on the routine sheet failed", ex); }
+        }
+    }
+
+    /// <summary>The lower sheet's name cell: UNIFORM and ROUTINE side by side, the shown one lit; a click shows the other.</summary>
+    internal class SheetSelector : MonoBehaviour, UnityEngine.EventSystems.IPointerDownHandler
+    {
+        internal static bool ShowRoutine;
+        internal GameObject UniformHeader, UniformList, RoutineHeader, RoutineList;
+        internal TMPro.TMP_Text[] Names;
+
+        internal void Apply()
+        {
+            if (UniformHeader != null) UniformHeader.SetActive(!ShowRoutine);
+            if (UniformList != null) UniformList.SetActive(!ShowRoutine);
+            if (RoutineHeader != null) RoutineHeader.SetActive(ShowRoutine);
+            if (RoutineList != null) RoutineList.SetActive(ShowRoutine);
+            string text = ShowRoutine ? "<alpha=#66>UNIFORM<alpha=#FF> <b>ROUTINE</b>" : "<b>UNIFORM</b> <alpha=#66>ROUTINE";
+            if (Names != null) foreach (TMPro.TMP_Text t in Names) if (t != null) t.text = text;
+        }
+
+        public void OnPointerDown(UnityEngine.EventSystems.PointerEventData e)
+        {
+            ShowRoutine = !ShowRoutine;
+            Apply();
         }
     }
 }
