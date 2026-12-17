@@ -4,6 +4,15 @@ What changed for players in each version, newest first. For game version 1.1.0.4
 
 Nothing has been released yet.
 
+## 0.1.8
+
+Test build. Not released.
+
+- A qualified pilot at the nav console now earns their place. On a torch ship, with someone with Spaceship Operations at the console:
+  - Every station inside a planet's air (the Venus aerostats, the Mars ground stations) has an entry point on the nav map: a small diamond straight above it, 50 km over the top of the planet's air, turning with the planet. It is named after the station, such as VNCA ENTRY. A course plotted to it ends there, at rest above the station, to drop in from under gravity. Where that is inside a station's no-wake zone, as on Mars, the course ends just above the zone.
+  - A torch course that would pass too close to a planet, moon or the Sun is plotted round it in one continuous course, never stopping on the way: clear of the body's solid radius or the top of its air, whichever is higher, by 10%, and 0.2 AU from the Sun. Starting or ending closer than that is allowed; the course then keeps no lower than its own start or end. The bend is flown with real burns within the course limit, and the fuel, time and peak acceleration shown are those of the longer course. If there is no way round, no course is plotted.
+  - Without a pilot, nothing changes. Settings: Pilot section (EntryPoints, EntryHeightKm, AvoidBodies, KeepOutMargin, SunKeepOutAU).
+
 ## 0.1.7
 
 Test build. Not released.

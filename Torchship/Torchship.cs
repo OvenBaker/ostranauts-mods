@@ -21,7 +21,7 @@ namespace Torchship
     {
         public const string Guid = "com.badmojo.ostranauts.torchship";
         public const string Title = "Torchship";
-        public const string Version = "0.1.7";
+        public const string Version = "0.1.8";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> TraceTorch, NewTorch, TorchPanelOn, TorchLiner, TorchRates, TorchNoWake;
@@ -29,6 +29,8 @@ namespace Torchship
         internal static ConfigEntry<string> LimiterList;
         internal static ConfigEntry<bool> FuelPrices, WreckHelium;
         internal static ConfigEntry<float> PriceHe3, PriceHeavyWater, SealedOdds, VentedMost, SealedLeast, FuelBuyback;
+        internal static ConfigEntry<bool> PilotEntry, PilotAvoid;
+        internal static ConfigEntry<float> PilotEntryKm, PilotMargin, PilotSunAU;
 
         private bool live;
 
@@ -89,12 +91,24 @@ namespace Torchship
             SealedLeast = Num("Economy", "SealedLeast", 0.5f, 0f, 1f,
                 "The least a sealed tank still holds, as a share of what it held. Each holds a random amount from this up to all of it.");
 
+            PilotEntry = Flag("Pilot", "EntryPoints", true,
+                "With a qualified pilot at the nav console (Spaceship Operations), a torch ship's nav map shows an entry point straight above every station that lies inside a planet's air: plot to it, arrive at rest above the station, and drop in from there. Without a pilot it is not shown.");
+            PilotEntryKm = Num("Pilot", "EntryHeightKm", 50f, 0f, 5000f,
+                "How far above the top of the planet's air data an entry point stands, in km.");
+            PilotAvoid = Flag("Pilot", "AvoidBodies", true,
+                "With a qualified pilot at the nav console, a torch course that would pass too close to a planet, moon or the Sun is plotted round it, in one continuous course that never stops on the way. If no way round can be found, no course is plotted. Without a pilot, courses are plotted straight as before.");
+            PilotMargin = Num("Pilot", "KeepOutMargin", 0.10f, 0f, 2f,
+                "How far clear of a planet or moon a pilot's course stays: its solid radius or the top of its air, whichever is higher, plus this share. 0.10 = 10%.");
+            PilotSunAU = Num("Pilot", "SunKeepOutAU", 0.2f, 0f, 1f,
+                "How far from the Sun's centre a pilot's course stays, in AU. A course that starts or ends closer than this keeps to just inside its own end's distance instead.");
+
             Harmony harmony = new Harmony(Guid);
             TorchDrive.Install(harmony);
             TorchTrace.Install(harmony);
             TorchPanel.Install(harmony);
             TorchControls.Install(harmony);
             TorchSwitch.Install(harmony);
+            Pilot.Install(harmony);
             foreach (Type type in AccessTools.GetTypesFromAssembly(typeof(Plugin).Assembly))
             {
                 if (type.GetCustomAttributes(typeof(HarmonyPatch), false).Length == 0) continue;

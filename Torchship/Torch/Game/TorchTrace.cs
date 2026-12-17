@@ -118,6 +118,13 @@ namespace Torchship
             }
         }
 
+        /// <summary>A line from another part of the mod, in the same form as the trace's own.</summary>
+        internal static void Note(string text, Ship ship)
+        {
+            if (!_on) return;
+            try { Line(text, ship); } catch (Exception) { }
+        }
+
         private static void Hook(Harmony h, Type type, string name, string pre, string post)
         {
             string label = (type == null ? "?" : type.Name) + "." + name;

@@ -56,6 +56,8 @@ namespace Torchship
         private static NavData Build(Ship ship, TorchDrive.Rec rec, NavDataPoint navOrigin, NavDataPoint navDestination, float fLimiter, double fDurationEst,
                                      bool bInAtmo, double speedLimitAU, ref double lastSpeedMax)
         {
+            NavDataPoint entry = Pilot.EntryEnd(ship, navDestination, navOrigin.ArrivalTime + fDurationEst);      // a pilot's entry point: the point itself, not the game's stopping point short of it
+            if (entry != null) navDestination = entry;
             navDestination.ObjSS.UpdateTime(navOrigin.ArrivalTime + fDurationEst);
             // On the fixed-rate drive the limit is the course limiter's position, in g; the game's slider figure is not used.
             double g = TorchDrive.FixedRates ? TorchLimiter.PlanG(ship) : TorchDrive.RequestG(fLimiter);
@@ -77,29 +79,15 @@ namespace Torchship
                 limits.OutputCap = 1.0;
             }
 
-            NavData route = new NavData(ship);
-            NavDataPoint first = navOrigin.Clone();
-            first.ObjSS.bIsBO = first.ObjSS.bBOLocked = false;
-            first.ObjSS.vBOOffsetx = first.ObjSS.vBOOffsety = 0.0;
-            route.InAtmo = bInAtmo;
-
-            TorchDrive.Count(ship, rec);
-            TorchState s = new TorchState();
-            s.He3 = rec.He; s.D2O = rec.D2O; s.Liner = 1.0;
-            s.DryMass = Math.Max(1.0, TorchDrive.DriveMass(ship) - rec.He - rec.D2O);      // with anything docked, where the game counts it
-            s.Epoch = first.ArrivalTime;
-            s.X = first.ObjSS.vPosx * AU; s.Y = first.ObjSS.vPosy * AU;
-            s.Vx = first.ObjSS.vVelX * AU; s.Vy = first.ObjSS.vVelY * AU;
-
-            Draft d = new Draft { Route = route, Ship = ship, Limiter = fLimiter, He0 = s.He3, HeRate = rec.HeRate, At = s, Rot = first.ObjSS.fRot, First = first.ObjSS, Plant = rec.Plant, OnPlant = TorchDrive.FixedRates };
-            d.Level0 = TorchLedger.RatedSeconds(rec.He, rec.D2O, rec.HeRate, cfg);
-            first.TorchFuelLevel = d.Level0;
-            route.AddNavDataPoint(first);
+            Draft d = Begin(ship, rec, navOrigin, fLimiter, bInAtmo, cfg);
+            NavData route = d.Route;
+            TorchState s = d.At;
+            TorchState s0 = s;
 
             // Leg 1: match the destination's velocity.
             double tvx = navDestination.ObjSS.vVelX * AU, tvy = navDestination.ObjSS.vVelY * AU;
             double destX = navDestination.ObjSS.vPosx * AU, destY = navDestination.ObjSS.vPosy * AU;
-            double t0 = first.ArrivalTime;
+            double t0 = s0.Epoch;      // the first waypoint's time
             // The destination is taken to move in a straight line, and to be where the game expects it when the estimate runs out.
             double startX = destX - tvx * fDurationEst, startY = destY - tvy * fDurationEst;
             double limit = Math.Max(1.0, speedLimitAU * AU);
@@ -160,9 +148,108 @@ namespace Torchship
             List<NavDataPoint> points = route.GetNavDataPoints();
             if (points.Count < 2) return null;
             route.Destination.TorchCycle = 0.0;
+            if (Pilot.AvoidOn && Pilot.Qualified(ship))
+            {
+                Draft around = Around(ship, rec, navOrigin, fLimiter, bInAtmo, cfg, hw, limits, g, s0, d, startX, startY, tvx, tvy,
+                                      destX, destY, t0 + fDurationEst, limit, ref lastSpeedMax);
+                if (around != null) { d = around; route = around.Route; }
+                Pilot.MarkChecked(route);
+            }
             navDestination.ObjSS.UpdateTime(route.Destination.ArrivalTime);
             TorchDrive.MarkPlanned(route, rec.HeRate, d.Peak);
             return route;
+        }
+
+        /// <summary>The start of a course: its first waypoint where the ship is, and the drive model's state there.</summary>
+        private static Draft Begin(Ship ship, TorchDrive.Rec rec, NavDataPoint navOrigin, float fLimiter, bool bInAtmo, TorchConfig cfg)
+        {
+            NavData route = new NavData(ship);
+            NavDataPoint first = navOrigin.Clone();
+            first.ObjSS.bIsBO = first.ObjSS.bBOLocked = false;
+            first.ObjSS.vBOOffsetx = first.ObjSS.vBOOffsety = 0.0;
+            route.InAtmo = bInAtmo;
+
+            TorchDrive.Count(ship, rec);
+            TorchState s = new TorchState();
+            s.He3 = rec.He; s.D2O = rec.D2O; s.Liner = 1.0;
+            s.DryMass = Math.Max(1.0, TorchDrive.DriveMass(ship) - rec.He - rec.D2O);      // with anything docked, where the game counts it
+            s.Epoch = first.ArrivalTime;
+            s.X = first.ObjSS.vPosx * AU; s.Y = first.ObjSS.vPosy * AU;
+            s.Vx = first.ObjSS.vVelX * AU; s.Vy = first.ObjSS.vVelY * AU;
+
+            Draft d = new Draft { Route = route, Ship = ship, Limiter = fLimiter, He0 = s.He3, HeRate = rec.HeRate, At = s, Rot = first.ObjSS.fRot, First = first.ObjSS, Plant = rec.Plant, OnPlant = TorchDrive.FixedRates };
+            d.Level0 = TorchLedger.RatedSeconds(rec.He, rec.D2O, rec.HeRate, cfg);
+            first.TorchFuelLevel = d.Level0;
+            route.AddNavDataPoint(first);
+            return d;
+        }
+
+        /// <summary>
+        /// A pilot's course: the straight one is checked against every body where it will be as the course passes. If one is in
+        /// the way, the course is plotted again round it (Detour), flown on the same model so its fuel, time and peak are what the
+        /// drive will really do. Null leaves the straight course: nothing was in the way, or no way round was found (the check
+        /// at the end of the plot then refuses it).
+        /// </summary>
+        private static Draft Around(Ship ship, TorchDrive.Rec rec, NavDataPoint navOrigin, float fLimiter, bool bInAtmo, TorchConfig cfg,
+                                    TorchHardware hw, TorchLimits limits, double g, TorchState s0, Draft straight,
+                                    double startX, double startY, double tvx, double tvy, double destX, double destY, double destT,
+                                    double limit, ref double lastSpeedMax)
+        {
+            try
+            {
+                Pilot.Plot plot = Pilot.Current();
+                List<RailPoint> rails = Pilot.RailsOf(straight.Route.GetNavDataPoints());
+                plot.SetLimits(s0.X, s0.Y, s0.Epoch, destX, destY, destT);
+                Approach hit = KeepOut.First(rails, plot.Bodies);
+                if (!hit.Found)
+                {
+                    if (hit.Incomplete) { plot.Summary = "AVOID unchecked: the course was too long to check; plotted straight"; plot.SummaryRoute = null; }
+                    return null;
+                }
+                DetourRequest q = new DetourRequest();
+                q.Start = s0; q.Hw = hw; q.Limits = limits; q.Cfg = cfg; q.G = g; q.SpeedLimit = limit;
+                q.DestX = startX; q.DestY = startY; q.DestVx = tvx; q.DestVy = tvy;
+                q.Bodies = plot.Bodies; q.Sides = plot.Sides;
+                DetourPlan p = Detour.Plan(q);
+                Obstacle first = plot.Bodies[hit.Body];
+                if (!p.Ok)
+                {
+                    plot.Summary = "AVOID no_way_round body=" + first.Name + " closest_km=" + Pilot.F(hit.Distance / 1000.0) + " limit_km=" + Pilot.F(first.Limit / 1000.0)
+                        + " keepout_km=" + Pilot.F(first.KeepOut / 1000.0) + " why=\"" + p.Why + "\" rounds=" + p.Rounds;
+                    plot.SummaryRoute = null;
+                    return null;
+                }
+                Draft d = Begin(ship, rec, navOrigin, fLimiter, bInAtmo, cfg);
+                foreach (CourseStep step in p.Steps)
+                {
+                    if (step.Burn) Burn(d, hw, limits, cfg, step.DirX, step.DirY, g, step.Seconds, step.Slices, step.EaseIn, step.EaseOut);
+                    else Coast(d, hw, limits, cfg, step.Seconds, step.Slices);
+                }
+                if (d.Route.GetNavDataPoints().Count < 2) return null;
+                d.Route.Destination.TorchCycle = 0.0;
+                double peak = p.Speed / AU;
+                if (peak > lastSpeedMax) lastSpeedMax = peak;
+
+                double ts = straight.At.Epoch - s0.Epoch, tb = d.At.Epoch - s0.Epoch;
+                double fs = straight.He0 - straight.At.He3 + straight.Short, fb = d.He0 - d.At.He3 + d.Short;
+                double ls = KeepOut.Length(rails, tvx, tvy), lb = KeepOut.Length(p.Rails, tvx, tvy);
+                System.Text.StringBuilder sb = new System.Text.StringBuilder("AVOID");
+                foreach (Passage a in p.Around)
+                    sb.Append(" body=").Append(a.Body).Append(" closest_km=").Append(Pilot.F(a.Closest / 1000.0)).Append(" limit_km=").Append(Pilot.F(a.Limit / 1000.0))
+                      .Append(" at_ep=").Append(Pilot.F(a.Time)).Append(";");
+                sb.Append(" first_in_way=").Append(first.Name).Append(" straight_closest_km=").Append(Pilot.F(hit.Distance / 1000.0)).Append(" keepout_km=").Append(Pilot.F(first.KeepOut / 1000.0));
+                sb.Append(" | added_km=").Append(Pilot.F((lb - ls) / 1000.0)).Append(" added_s=").Append(Pilot.F(tb - ts)).Append(" added_he3_kg=").Append(Pilot.F(fb - fs));
+                sb.Append(" peak_g=").Append(Pilot.F(d.Peak.Whole)).Append(" straight_peak_g=").Append(Pilot.F(straight.Peak.Whole)).Append(" top_kms=").Append(Pilot.F(p.Speed / 1000.0));
+                sb.Append(" miss_m=").Append(Pilot.F(p.Miss)).Append(" rounds=").Append(p.Rounds).Append(" steps=").Append(p.Steps.Count);
+                plot.Summary = sb.ToString();
+                plot.SummaryRoute = d.Route;
+                return d;
+            }
+            catch (Exception e)
+            {
+                Report.Once("Course round bodies failed; the straight course was kept", e);
+                return null;
+            }
         }
 
         /// <summary>How long a burn, coast and burn across this distance takes from here; a very long time if it cannot be flown.</summary>
@@ -211,13 +298,7 @@ namespace Torchship
 
         private static void Cut(List<double> spans, double seconds, int slices, int easeIn, int easeOut)
         {
-            double each = seconds / slices;
-            for (int i = 0; i < slices; i++)
-            {
-                if (i == 0 && easeIn > 0) Cut(spans, each, slices, easeIn - 1, 0);
-                else if (i == slices - 1 && easeOut > 0) Cut(spans, each, slices, 0, easeOut - 1);
-                else spans.Add(each);
-            }
+            Rails.Cut(spans, seconds, slices, easeIn, easeOut);      // the same cut the detour planner checks its waypoints with
         }
 
         private static void Add(Draft d, TorchState before, bool burning)
