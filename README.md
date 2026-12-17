@@ -44,6 +44,7 @@ Some of what these mods do is put right a fault in the game, or in another mod. 
 | Anything on an orbit (planets, stations, a coasting ship) reports a velocity measured over the last second and refreshed only every 1.5 s, several m/s out near a planet | Ad Aspera 0.12.5, `Orbits/FreshVelocity` | Game 1.1.0.4 | Run `tools/orbit-tests.sh` against the new game: its "stock max" column is the game's error. If it is near zero, retire the setting |
 | The orbit fitted to a coasting ship uses the true gravitational constant; ships are pulled by the game's own figure, 1.6% weaker (`StarSystem.fGravAccelConstant`, a float denormal) | Ad Aspera 0.12.5, `Orbits/ConsistentGravity` | Game 1.1.0.4 | Run `tools/orbit-tests.sh`: if the game's gravity figure is no longer 1.59% under the true constant, or the orbit fit no longer holds the constant, retire the setting |
 | A ship leaving an orbit (thrusting after coasting, undocking from a station) takes that stale velocity | Ad Aspera 0.12.5, `Orbits/CleanRelease` | Game 1.1.0.4 | Retire with `FreshVelocity` |
+| The nav station's hold-station autopilot sets the ship's velocity to the target's directly on one axis (no thrust, no gas), does nothing within about 1.5 m/s, and never holds position, so the ship wanders | Ad Aspera 0.12.6, `Orbits/HoldStation` | Game 1.1.0.4 | Read `HoldStationAutoPilot.RunCommand` in the new game: if it no longer writes `vVelX`/`vVelY` and holds position, retire the setting |
 
 When a new fix of this kind goes in, it gets a row here in the same change.
 

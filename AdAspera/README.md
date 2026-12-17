@@ -1,6 +1,6 @@
 # Ad Aspera Per Ostra
 
-**Realistic gas, heat and sunlight for Ostranauts.** Version 0.12.5, for game version 1.1.0.4.
+**Realistic gas, heat and sunlight for Ostranauts.** Version 0.12.6, for game version 1.1.0.4.
 
 "Per aspera ad astra" turned round: to hardship, through Ostra. Your ship's air, tanks, hull and batteries follow physics, and keeping them alive takes more care.
 
@@ -273,11 +273,12 @@ Setting: `Simulate` under TimeSkip. Off = temperatures are left as they were acr
 
 ### Orbits
 
-The game moves planets, moons, stations and derelict fields along fixed orbits, and while you coast it puts your own ship on one too. Three faults where those orbits meet free flight are put right. Each has its own setting under Orbits, and none of them moves anything: every body, station and derelict stays exactly where the game puts it, in new games and in existing saves.
+The game moves planets, moons, stations and derelict fields along fixed orbits, and while you coast it puts your own ship on one too. Three faults where those orbits meet free flight are put right, and the autopilot that holds station is made to fly. Each has its own setting under Orbits, and none of them moves anything: every body, station and derelict stays exactly where the game puts it, in new games and in existing saves.
 
 - **True velocities** (`FreshVelocity`). The game gives anything on an orbit no velocity of its own: it measures how far it moved over the last second and keeps that figure for a second and a half. Near a planet that is several m/s out, and it changes in steps, so relative speed to a station flickers and leaving an orbit can kick the ship (in low orbit, up to about 17 m/s). Here the velocity is worked out from the orbit itself, for the same moment as the position, from the same formula the game uses for the position. It costs no more than the game's own way: slightly less, in fact.
 - **One gravity** (`ConsistentGravity`). When you stop thrusting the game fits an orbit to your ship using the true strength of gravity, but ships are actually pulled about 1.6% more weakly (the game stores its figure in a way that loses precision). So a coasting ship drifted off the path it had been flying, by about 1.6% of the local pull. Now the fitted orbit uses the same figure. Only your own ship's fitted orbit is affected.
 - **Clean release** (`CleanRelease`). When you fire thrusters after coasting, or undock from a station, the ship leaves with the orbit's true velocity at that moment, worked out fresh.
+- **Hold station** (`HoldStation`). The nav station's hold-station autopilot set your ship's velocity to the target's outright on one axis (free, no thrust), thrust flat out on the other, and did nothing at all within about 1.5 m/s, so the ship wandered off by a kilometre or two an hour. Now it flies with the thrusters only: it matches the target's speed, then holds the ship where that leaves it, within about 2 m, coasting between short puffs. It measures what pushes the ship off station and thrusts against it. The throttle slider is its limit, as before, and it still turns the ship to face the target as the game does. Fire the thrusters yourself and it lets go; two seconds after you stop, it holds wherever you left it. Holding costs gas: about 40 kg an hour for an 85 t ship near a planet at normal speed, more at time acceleration (up to about 150 kg an hour at 16x in low orbit), because the game's own steps push a free ship off a station harder the longer each frame is. Only your own ship; AI ships keep the game's.
 
 What this does not do: stations near planets mostly do not move as gravity would carry them, so a ship cannot simply drift alongside one. That is how the game places them and is not changed here.
 
@@ -515,6 +516,7 @@ This table is generated from the source by `tools/settings_table.py`, so it matc
 | `FreshVelocity` | on | on / off | Anything moving on a fixed orbit (planets, moons, stations, and your ship when the game holds it to an orbit while you coast) reports its true velocity at this moment, worked out from its orbit. The game measures it over the last second and refreshes it only every second and a half, so near a planet it can be several m/s out and jumps in steps: relative speed to a station flickers, and leaving the orbit can kick the ship. Off = the game's own. |
 | `ConsistentGravity` | on | on / off | When the game puts your coasting ship on a fixed orbit, it works the orbit out with gravity about 1.6% stronger than the gravity that actually pulls ships, so the ship drifts from the path it was flying. On = the orbit uses the same strength. Only your own ship's orbit is affected: the gravity that pulls ships, and how stations, planets and derelict fields move, are unchanged. Off = the game's own. |
 | `CleanRelease` | on | on / off | When your ship comes off a fixed orbit (you fire thrusters after coasting, or you undock from a station), it leaves with the orbit's true velocity at that moment, worked out fresh, never a value left over from earlier. Off = the game's own. |
+| `HoldStation` | on | on / off | The nav station's hold-station autopilot flies with thrust: it matches the target's speed, then holds the ship where that left it, correcting with the RCS (and gas) as needed and coasting while it is within a couple of metres. The game's sets your velocity to the target's outright, does nothing within about 1.5 m/s, and lets the ship wander. Only your own ship: AI ships keep the game's. Off = the game's own. |
 
 ### [Tuning]
 

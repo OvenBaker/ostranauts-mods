@@ -14,7 +14,7 @@ rm -rf "$T"
 mkdir -p "$T"
 dotnet "$CSC" -nologo -nostdlib -noconfig -target:exe -optimize+ -langversion:7.3 -out:"$T/orbit-tests.exe" \
   -r:$L/mscorlib.dll -r:$L/System.dll -r:$L/System.Core.dll -r:"$M/netstandard.dll" \
-  -r:"$M/Assembly-CSharp.dll" -r:"$M/UnityEngine.CoreModule.dll" AdAspera/Tests/OrbitTests.cs
+  -r:"$M/Assembly-CSharp.dll" -r:"$M/UnityEngine.CoreModule.dll" AdAspera/Tests/OrbitTests.cs AdAspera/Tests/HoldTests.cs
 cp out/AdAspera.dll "$B"/*.dll "$T"/
 # The game's own libraries, but not its copy of the .NET core, which belongs to Unity's runtime.
 for f in "$M"/*.dll; do

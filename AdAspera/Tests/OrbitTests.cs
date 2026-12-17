@@ -12,6 +12,7 @@ using System.Reflection;
 //  3. The game's stock velocity, as it stands frame by frame, for comparison.
 //  4. Cost: orbit solves and time for a minute of frames, stock against Rails.
 //  5. The fitted-orbit gravity: every place the game uses the true constant, and the figure that pulls ships.
+//  6. Hold station, in HoldTests.cs.
 internal static class OrbitTests
 {
     private const double AU = 149597870700.0;
@@ -352,6 +353,10 @@ internal static class OrbitTests
         double exact = (double)1.961818E-44f * 149597863936.0 * 149597863936.0 * 149597863936.0;
         Console.WriteLine("Gravity that pulls ships: " + gGame.ToString("G6") + " m3/kg/s2, " + ((1 - gGame / 6.6740800386266841E-11) * 100).ToString("F2") + "% under the true constant.");
         Check(gGame == exact, "the game's gravity figure is not what ships feel");
+
+        // 6. Hold station: the mod's HoldLaw against the game's HoldStationAutoPilot, in the game's flight model.
+        Console.WriteLine();
+        HoldTests.Run(mod, Check);
 
         Console.WriteLine();
         Console.WriteLine(passes + " passed, " + failures + " failed.");

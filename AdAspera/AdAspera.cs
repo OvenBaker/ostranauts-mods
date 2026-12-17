@@ -45,7 +45,8 @@ namespace AdAspera
     /// 9. Muscles waste by gravity: full rate weightless, none from about Mars gravity up.
     ///
     /// 10. Orbits: anything on a fixed orbit reports its true velocity, and a coasting ship's fitted orbit uses
-    ///     the gravity that actually pulls ships (see Rails).
+    ///     the gravity that actually pulls ships (see Rails). The hold-station autopilot flies with thrust and
+    ///     holds position (see HoldLaw).
     ///
     /// Code only: no new items and nothing extra stored in the save.
     /// </summary>
@@ -54,7 +55,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.12.5";
+        public const string Version = "0.12.6";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -87,7 +88,7 @@ namespace AdAspera
         internal static ConfigEntry<float> LogInterval;
         internal static ConfigEntry<KeyCode> TuneKey;
         internal static ConfigEntry<bool> SkipSimulate;
-        internal static ConfigEntry<bool> OrbitFresh, OrbitGravity, OrbitRelease;
+        internal static ConfigEntry<bool> OrbitFresh, OrbitGravity, OrbitRelease, HoldStation;
         internal static Plugin Instance;
 
         private ConfigEntry<float> Num(string section, string key, float value, float min, float max, string description)
@@ -320,6 +321,8 @@ namespace AdAspera
                 "When the game puts your coasting ship on a fixed orbit, it works the orbit out with gravity about 1.6% stronger than the gravity that actually pulls ships, so the ship drifts from the path it was flying. On = the orbit uses the same strength. Only your own ship's orbit is affected: the gravity that pulls ships, and how stations, planets and derelict fields move, are unchanged. Off = the game's own.");
             OrbitRelease = Flag("Orbits", "CleanRelease", true,
                 "When your ship comes off a fixed orbit (you fire thrusters after coasting, or you undock from a station), it leaves with the orbit's true velocity at that moment, worked out fresh, never a value left over from earlier. Off = the game's own.");
+            HoldStation = Flag("Orbits", "HoldStation", true,
+                "The nav station's hold-station autopilot flies with thrust: it matches the target's speed, then holds the ship where that left it, correcting with the RCS (and gas) as needed and coasting while it is within a couple of metres. The game's sets your velocity to the target's outright, does nothing within about 1.5 m/s, and lets the ship wander. Only your own ship: AI ships keep the game's. Off = the game's own.");
             GameObject host = new GameObject("AdAsperaTuner");
             host.hideFlags = HideFlags.HideAndDontSave;
             DontDestroyOnLoad(host);
@@ -5619,6 +5622,356 @@ namespace AdAspera
             if (__state == null) return;
             try { Rails.Release(__instance.objSS, __state.Bo, __state.W); }
             catch (Exception e) { Report.Once("Undock release failed", e); }
+        }
+    }
+
+    /// <summary>
+    /// The hold-station law, on its own so the tests can fly it: everything in metres and seconds, in the
+    /// sun's frame, relative to the ship being held on. The game's autopilot works on velocity alone, bang-bang
+    /// on one axis, and sets the other axis's velocity to the target's outright, free; within about 1.5 m/s it
+    /// does nothing, so the ship wanders off. This one flies with thrust only:
+    ///  - Match: brake the relative velocity to nothing, then take the place reached as the place to hold.
+    ///  - Hold: a velocity loop inside a position loop round that place, with what pushes the ship off it
+    ///    (the sun's pull, which carries the planet and its stations but is not applied to a free ship, about
+    ///    6 mm/s2 near Earth; the tide over the gap; and the game's step error, which grows with the frame: it
+    ///    pulls the ship towards where the planet will be at the end of the step) measured each frame from the
+    ///    change in relative velocity less the ship's own thrust, and thrust against. Inside a small box it
+    ///    coasts, and fires again only once the ship is heading out of a larger one, as a real thruster with a
+    ///    minimum impulse would; it aims upwind of the place so the drift carries it across the whole box.
+    /// Gains shrink with the step so a long frame at 16x cannot make it overshoot (velocity gain times step at
+    /// most 0.35, position gain a quarter of the velocity gain), and every wanted acceleration is then cut to
+    /// what the thrusters can give, so too little thrust means drift, never a swing.
+    /// </summary>
+    internal sealed class HoldLaw
+    {
+        internal const double KvTop = 0.5, KvStep = 0.35, KpTop = 0.1, VMax = 5.0;
+        internal const double MatchV = 0.05;                            // m/s: matched, hold here
+        internal const double CoastE = 0.5, CoastV = 0.03;              // coast inside this (m, m/s) of the aim point
+        internal const double WakeE = 2.0, WakeV = 1.0, Look = 1.0;     // fire again once heading 2 m out (1 s ahead), or at 1 m/s
+        internal const double Upwind = 1.2, DBounce = 1E-03;            // against a push of 1 mm/s2 or more, aim 1.2 m upwind and bounce
+        internal const double CoastD = 0.05;                            // no coasting against more than this push (m/s2)
+        internal const double ObsTau = 5.0, ObsStep = 0.5, ObsMax = 2.0, Jump = 10.0, MaxDt = 10.0;
+
+        internal bool Anchored, Coasting, Primed;
+        internal double Matching;                                       // s spent matching
+        internal double AnchorX, AnchorY, LastPx, LastPy, LastVx, LastVy, Dx, Dy;
+
+        /// <summary>Forget everything: the next step starts by matching velocity again.</summary>
+        internal void Reset()
+        {
+            Anchored = Coasting = Primed = false;
+            Dx = Dy = Matching = 0.0;
+        }
+
+        /// <summary>
+        /// One frame. io in: [0,1] position (m) and [2,3] velocity (m/s) relative to the target, [4,5] the thrust
+        /// acceleration the ship had over the step just ended (m/s2), [6] the acceleration of full thrust on one
+        /// axis (m/s2), [7] the share of it allowed (0 to 1). Out: [8,9] acceleration wanted (m/s2, before the
+        /// cut to what is available), [10] 1 when coasting.
+        /// </summary>
+        internal void Step(double dt, double[] io)
+        {
+            io[8] = io[9] = 0.0;
+            io[10] = 0.0;
+            double px = io[0], py = io[1], vx = io[2], vy = io[3], ax = io[4], ay = io[5];
+            double room = io[6] * io[7];
+            if (!(dt > 0.0) || double.IsNaN(px + py + vx + vy + ax + ay + room) || double.IsInfinity(px + py + vx + vy + ax + ay + room))
+            {
+                Reset();
+                return;
+            }
+            if (dt > MaxDt) Reset();
+            if (Primed)
+            {
+                // A jump the step cannot explain (a time skip, a push off a dock, a velocity set from outside):
+                // start again from matching.
+                double reach = 0.5 * (Math.Max(room, 0.0) + ObsMax) * dt * dt;
+                double qx = px - LastPx - LastVx * dt, qy = py - LastPy - LastVy * dt;
+                double mx = (vx - LastVx) / dt - ax, my = (vy - LastVy) / dt - ay;
+                if (Math.Sqrt(qx * qx + qy * qy) > Jump + reach || Math.Sqrt(mx * mx + my * my) * dt > 5.0 + ObsMax * dt)
+                    Reset();
+                else
+                {
+                    // What pushed the ship relative to the target, besides its own thrust, filtered over ObsTau.
+                    double ix = mx - Dx, iy = my - Dy, im = Math.Sqrt(ix * ix + iy * iy);
+                    if (im > ObsStep) { ix *= ObsStep / im; iy *= ObsStep / im; }
+                    double k = dt / (ObsTau + dt);
+                    Dx += k * ix;
+                    Dy += k * iy;
+                    double dm = Math.Sqrt(Dx * Dx + Dy * Dy);
+                    if (dm > ObsMax) { Dx *= ObsMax / dm; Dy *= ObsMax / dm; }
+                }
+            }
+            Primed = true;
+            LastPx = px; LastPy = py; LastVx = vx; LastVy = vy;
+
+            double kv = Math.Min(KvTop, KvStep / dt), kp = Math.Min(KpTop, kv / 4.0);
+            double d = Math.Sqrt(Dx * Dx + Dy * Dy);
+            double v = Math.Sqrt(vx * vx + vy * vy);
+            if (!Anchored)
+            {
+                io[8] = -kv * vx - Dx;
+                io[9] = -kv * vy - Dy;
+                // Matched; or, against a push that swings faster than a long frame lets it follow, near enough.
+                Matching += dt;
+                if (v < MatchV || (Matching > 30.0 && v < 5.0 * MatchV))
+                {
+                    Anchored = true;
+                    Coasting = false;
+                    AnchorX = px;
+                    AnchorY = py;
+                }
+                return;
+            }
+            if (Coasting)
+            {
+                double ox = px - AnchorX + vx * Look, oy = py - AnchorY + vy * Look;
+                if (Math.Sqrt(ox * ox + oy * oy) > WakeE || v > WakeV || d > CoastD) Coasting = false;
+                else { io[10] = 1.0; return; }
+            }
+            // Along the push (u) and across it. Against a steady push the hold aims upwind of the place, and from
+            // downwind it asks only the speed that the push will take off by the time the ship gets there, so it
+            // can coast up to the aim point, stop there, and fall back across the box (a bounce: what it spends is
+            // what the push takes, and nothing for stopping and starting).
+            bool bounce = d >= DBounce;
+            double ux = 0.0, uy = 0.0;
+            if (d > 0.0) { ux = Dx / d; uy = Dy / d; }
+            double up = Upwind * Math.Min(1.0, d / DBounce);
+            double ex = px - (AnchorX - ux * up), ey = py - (AnchorY - uy * up);
+            double ea = ex * ux + ey * uy, va = vx * ux + vy * uy;
+            double epx = ex - ea * ux, epy = ey - ea * uy, vpx = vx - va * ux, vpy = vy - va * uy;
+            double ep = Math.Sqrt(epx * epx + epy * epy), vp = Math.Sqrt(vpx * vpx + vpy * vpy);
+            double brake = Math.Max(0.5 * room - d, 0.1 * room);
+            double ka = ea > 0.0 && bounce ? Math.Sqrt(2.0 * d * ea) : kp * Math.Abs(ea);
+            double sa = Math.Abs(ea) > 0.0 ? Math.Min(Math.Min(ka, Math.Sqrt(2.0 * Math.Max(brake, 0.0) * Math.Abs(ea))), VMax) / Math.Abs(ea) : 0.0;
+            double sp = ep > 0.0 ? Math.Min(Math.Min(kp * ep, Math.Sqrt(2.0 * Math.Max(brake, 0.0) * ep)), VMax) / ep : 0.0;
+            double wa = -ea * sa;                                   // along speed wanted
+            double wpx = -epx * sp, wpy = -epy * sp;                // across
+            double cx = wa * ux + wpx, cy = wa * uy + wpy;
+            double gx = vx - cx, gy = vy - cy;
+            if (d <= CoastD)
+            {
+                double ax0 = px - AnchorX, ay0 = py - AnchorY;
+                bool inside = Math.Sqrt(ax0 * ax0 + ay0 * ay0) <= WakeE - 0.25;
+                bool settled = bounce
+                    ? inside && ep < CoastE && vp < CoastV && ea > -CoastE && Math.Sqrt(gx * gx + gy * gy) < CoastV
+                    : Math.Sqrt(ex * ex + ey * ey) < CoastE && v < CoastV;
+                if (settled)
+                {
+                    Coasting = true;
+                    io[10] = 1.0;
+                    return;
+                }
+            }
+            io[8] = -kv * gx - Dx;
+            io[9] = -kv * gy - Dy;
+        }
+    }
+
+    /// <summary>
+    /// HoldStation: the nav station's station-keeping autopilot (HoldStationAutoPilot) on the player's own ship
+    /// flies HoldLaw through Ship.Maneuver, the same call, engine mode and throttle as the game's, so gas use,
+    /// thruster damage and sound are the game's. Its turn towards the target is the game's, unchanged. Only a
+    /// command whose pilot is the player's autopilot (AIType.Auto) is taken: police ships borrow the same
+    /// class for a shakedown (ShakeDown.ReApproachTarget, a fresh copy each frame) and keep the game's. The
+    /// game's checks that end it (target gone, docked, hidden, ship held by a station) are left to the game.
+    /// </summary>
+    internal static class HoldStation
+    {
+        private const double MetresPerAU = 149597872000.0;  // the game's AU, 149597872 km (Ship.Maneuver's rotor thrust)
+
+        private sealed class Held
+        {
+            public readonly HoldLaw Law = new HoldLaw();
+            public readonly double[] Io = new double[11];
+            public Ostranauts.Ships.Commands.CommandStatus Running;
+        }
+
+        private static readonly ConditionalWeakTable<Ostranauts.Ships.Commands.HoldStationAutoPilot, Held> held = new ConditionalWeakTable<Ostranauts.Ships.Commands.HoldStationAutoPilot, Held>();
+        private static readonly AccessTools.FieldRef<Ostranauts.Ships.Commands.HoldStationAutoPilot, Ostranauts.Ships.AIPilots.Interfaces.IAICharacter> Pilot =
+            AccessTools.FieldRefAccess<Ostranauts.Ships.Commands.HoldStationAutoPilot, Ostranauts.Ships.AIPilots.Interfaces.IAICharacter>("_ai");
+        private static readonly AccessTools.FieldRef<Ostranauts.Ships.Commands.HoldStationAutoPilot, double> LastThrust = AccessTools.FieldRefAccess<Ostranauts.Ships.Commands.HoldStationAutoPilot, double>("_timeStampLastThrust");
+        private static readonly AccessTools.FieldRef<Ostranauts.Ships.Commands.HoldStationAutoPilot, int> EngineMode = AccessTools.FieldRefAccess<Ostranauts.Ships.Commands.HoldStationAutoPilot, int>("_engineMode");
+        private static readonly AccessTools.FieldRef<Ostranauts.Ships.Commands.HoldStationAutoPilot, float> Throttle = AccessTools.FieldRefAccess<Ostranauts.Ships.Commands.HoldStationAutoPilot, float>("_throttleSld");
+        private static readonly AccessTools.FieldRef<Ship, double> FuelEff = FuelField();
+
+        private static AccessTools.FieldRef<Ship, double> FuelField()
+        {
+            try { return AccessTools.FieldRefAccess<Ship, double>("fFuelEfficiencyMod"); }
+            catch (Exception) { return null; }
+        }
+
+        /// <summary>The frame's command, or null to leave this one to the game.</summary>
+        internal static Ostranauts.Ships.Commands.CommandStatus Run(Ostranauts.Ships.Commands.HoldStationAutoPilot cmd)
+        {
+            var ai = Pilot(cmd);
+            if (ai == null || ai.AIType != AIType.Auto) return null;
+            Ship us = cmd.ShipUs;
+            if (us == null || us.objSS == null || us.LoadState <= Ship.Loaded.Shallow || CrewSim.system == null) return null;
+            Ship target = us.shipStationKeepingTarget;
+            if (target == null || target.objSS == null)
+            {
+                Quiet(us);
+                return null;
+            }
+            if (target.bDestroyed)
+            {
+                // As the game: take the ship of that registration now, without the docked checks.
+                Ship again = CrewSim.system.GetShipByRegID(target.strRegID);
+                if (again == null || again.objSS == null)
+                {
+                    Quiet(us);
+                    return null;
+                }
+                us.shipStationKeepingTarget = again;
+                target = again;
+            }
+            else if (us.objSS.bBOLocked || target.HideFromSystem || us.IsDockedWith(target))
+            {
+                Quiet(us);
+                return null;
+            }
+            Held h = held.GetValue(cmd, k => new Held());
+            if (h.Running == null) h.Running = new Ostranauts.Ships.Commands.CommandStatus(Ostranauts.Ships.Commands.CommandCode.Running, cmd);
+
+            GUIOrbitDraw od = null;
+            GUIDockSys ds = null;
+            if (CrewSim.goUI != null)
+            {
+                od = CrewSim.goUI.GetComponent<GUIOrbitDraw>();
+                ds = CrewSim.goUI.GetComponent<GUIDockSys>();
+            }
+            Dictionary<string, string> map = od != null ? od.GetPropMap() : null;
+            // The player flying by hand, and for two seconds after: theirs. The hold then starts afresh where they left it.
+            if ((od != null && od.PlayerThrusting) || (ds != null && ds.PlayerThrusting))
+            {
+                LastThrust(cmd) = StarSystem.fEpoch;
+                h.Law.Reset();
+                return h.Running;
+            }
+            if (StarSystem.fEpoch - LastThrust(cmd) < 2.0)
+            {
+                h.Law.Reset();
+                return h.Running;
+            }
+            if (map != null)
+            {
+                string value;
+                EngineMode(cmd) = !map.TryGetValue("nKnobEngineMode", out value) ? 1 : int.Parse(value);
+                Throttle(cmd) = map.TryGetValue("slidThrottle", out value) ? float.Parse(value) : 0.25f;
+            }
+            float cap = MathUtils.ExpMap(Throttle(cmd));
+            Ship.EngineMode mode = (Ship.EngineMode)EngineMode(cmd);
+            ShipSitu me = us.objSS, it = target.objSS;
+
+            // The game's turn towards the target, as it is.
+            float c = Mathf.Cos(me.fRot), s = Mathf.Sin(me.fRot);
+            float tx = (float)(it.vPosx - me.vPosx), ty = (float)(it.vPosy - me.vPosy);
+            float turn = Mathf.Atan2(tx * c + ty * s, -tx * s + ty * c) * (-0.2f + -0.3f / Time.timeScale) - me.fW * 0.3f;
+            float lim = 1f / Time.timeScale;
+            turn = MathUtils.Clamp(turn, -lim, lim);
+            bool still = Mathf.Abs(turn) <= 0.05f && me.fW == 0f;
+
+            float dt = CrewSim.TimeElapsedScaled();
+            if (dt <= 0f) return h.Running;
+            if (me.bOrbitLocked || me.HasNavData() || me.vAccIn.x != 0f || me.vAccIn.y != 0f)
+            {
+                // Held to an orbit or flying a plotted course, thrust does nothing (the game's too); under the main
+                // drive the hold does not fight it. Turn only, and start afresh once free.
+                h.Law.Reset();
+                if (still) us.Maneuver(0f, 0f, 0f, 0, 1E-10f);
+                else us.Maneuver(0f, 0f, turn * cap, 0, dt, mode);
+                return h.Running;
+            }
+
+            double full = Authority(us, mode);
+            double[] io = h.Io;
+            io[0] = (me.vPosx - it.vPosx) * MetresPerAU;
+            io[1] = (me.vPosy - it.vPosy) * MetresPerAU;
+            io[2] = (me.vVelX - it.vVelX) * MetresPerAU;
+            io[3] = (me.vVelY - it.vVelY) * MetresPerAU;
+            io[4] = me.vAccRCS.x * MetresPerAU;
+            io[5] = me.vAccRCS.y * MetresPerAU;
+            io[6] = full;
+            io[7] = cap;
+            h.Law.Step(dt, io);
+            bool coast = io[10] != 0.0;
+            if (coast && still)
+            {
+                us.Maneuver(0f, 0f, 0f, 0, 1E-10f);
+                return h.Running;
+            }
+            float fx = 0f, fy = 0f;
+            if (!coast && full > 0.0 && cap > 0f)
+            {
+                double wx = io[8] / full, wy = io[9] / full;
+                double sx = wx * c + wy * s, sy = -wx * s + wy * c;     // into the ship's frame, as the game's
+                double big = Math.Max(Math.Abs(sx), Math.Abs(sy));
+                if (big > cap) { sx *= cap / big; sy *= cap / big; }
+                if (!double.IsNaN(sx) && !double.IsNaN(sy)) { fx = (float)sx; fy = (float)sy; }
+            }
+            us.Maneuver(fx, fy, turn * cap, 0, dt, mode);
+            return h.Running;
+        }
+
+        /// <summary>
+        /// Metres per second squared that full thrust on one axis gives, as Ship.Maneuver works it out: RCS
+        /// (scaled by the pilot's fuel efficiency, which the game applies to the thrust as well as the gas) and,
+        /// in ROTOR or MIXED, lift rotors; AUTO picks as Maneuver does. Mass includes docked ships.
+        /// </summary>
+        private static double Authority(Ship us, Ship.EngineMode mode)
+        {
+            float lift = us.LiftRotorsThrustStrength;
+            float eff = us.CurrentRotorEfficiency;
+            if (mode == Ship.EngineMode.AUTO) mode = (lift > 0f && eff > 0f) ? Ship.EngineMode.MIXED : Ship.EngineMode.RCS;
+            double a = 0.0;
+            if (mode == Ship.EngineMode.ROTOR || mode == Ship.EngineMode.MIXED)
+            {
+                double mass = us.Mass;
+                IReadOnlyList<Ship> docked = us.GetAllDockedShips();
+                if (docked != null) foreach (Ship d in docked) if (d != null) mass += d.Mass;
+                if (mass <= 0.0) mass = 0.01;
+                a += lift * eff / 149597872.0 / mass;
+            }
+            if (mode == Ship.EngineMode.RCS || mode == Ship.EngineMode.MIXED)
+            {
+                double fuel = 1.0;
+                if (FuelEff != null) { try { fuel = FuelEff(us); } catch (Exception) { fuel = 1.0; } }
+                a += us.RCSAccelMax * fuel;
+            }
+            a *= MetresPerAU;
+            return double.IsNaN(a) || double.IsInfinity(a) || a < 0.0 ? 0.0 : a;
+        }
+
+        /// <summary>Ends any thrust the hold left set, as the game's own coast does, once, when it stops.</summary>
+        private static void Quiet(Ship us)
+        {
+            if (us.objSS.vAccRCS.x != 0f || us.objSS.vAccRCS.y != 0f) us.Maneuver(0f, 0f, 0f, 0, 1E-10f);
+        }
+    }
+
+    /// <summary>HoldStation: the station-keeping autopilot's frame, for the player's ship. Any fault hands it back to the game for good.</summary>
+    [HarmonyPatch(typeof(Ostranauts.Ships.Commands.HoldStationAutoPilot), "RunCommand")]
+    internal static class HoldStationPatch
+    {
+        private static bool broken;
+
+        private static bool Prefix(Ostranauts.Ships.Commands.HoldStationAutoPilot __instance, ref Ostranauts.Ships.Commands.CommandStatus __result)
+        {
+            if (broken || Plugin.HoldStation == null || !Plugin.HoldStation.Value || __instance == null) return true;
+            try
+            {
+                Ostranauts.Ships.Commands.CommandStatus r = HoldStation.Run(__instance);
+                if (r == null) return true;
+                __result = r;
+                return false;
+            }
+            catch (Exception e)
+            {
+                broken = true;
+                Report.Once("Hold station failed, the game's own is back in use", e);
+                return true;
+            }
         }
     }
 }
