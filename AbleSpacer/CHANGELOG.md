@@ -2,9 +2,15 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.4.
 
-## 0.11.5
+## 0.11.6
 
 Test build. Not released.
+
+- **Helmets only for air emergencies.** The watch's call-outs now come in two kinds. A hit on the hull, air being lost or a fire is an air emergency, as before: emergency dress, helmets up, burn seats given up. A compartment too hot or too cold, or a device broken down or shut down in the heat, is a call-out for attention: the same line in the message log and the skip still stops, but no emergency, so nobody changes or seals a helmet for it. Before, a hot airlock put everyone in helmets for 15 minutes after every skip.
+- **A hot room is not news twice.** Once the watch has called out a room (or a device shut down in the heat), it is called out again only after moving another 3 K the wrong way from where it was at that call-out, or after coming back inside the limits and going out again; before, each new skip measured from its own start, so a room warming a few degrees an hour stopped every skip in its first hour. Needs Ad Aspera Per Ostra 0.12.4.
+- **No helmet for a place that cannot be placed.** Walking somewhere (a floor tile, the game's "TIL", or anything else) puts a helmet on only if the place is known to be without air: its compartment found and under the limits, open to space, on another ship, or out in space. A place whose compartment cannot be found only keeps a helmet on that is already on. The log now names the place, its compartment and that compartment's air.
+- An EVA suit you ordered keeps the helmet up only while the change is under way, not for the rest of the shift.
+- **Auto-task off means hands off.** The helmet rules already skipped anyone with auto-task off; now nothing else of the mod's can seal one for them in an emergency either, and the log notes each time someone's auto-task is switched on or off.
 
 - **Study at half the pace.** Rate's default is now 1.25% of a skill an hour: 80 hours of study to a skill alone, about 53 with book and terminal together, 160 hours of reading on watch. At about 7 hours of study a day that is roughly 11 days to a skill, 8 with both. A config file still holding the old default of 2.5 (from an earlier test build, or carried over from Night School) is moved to 1.25 once, with a line in the log; any other value you set is kept. Below the stock game's own 1.8 an hour, the difference is taken back each stage, so the setting holds in play too.
 - **Skipped study counts only hours studied.** In a long rest, study is paid only for the hours the plan gives to it, at Rate an hour (times BothBonus only if book and terminal were both there as the rest began), never for sleep, maintenance, exercise or the watch. Before, a long rest paid the stock 2.5 an hour whatever Rate said, never gave the book-and-terminal bonus, and a watchkeeper was planned to study and repair in their watch hours while also reading on watch.

@@ -50,7 +50,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.12.3";
+        public const string Version = "0.12.4";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -4714,6 +4714,16 @@ namespace AdAspera
             if (RoomThermal.Ships.TryGetValue(ship, out g)) g.SunEpoch = -1.0;       // work the sunlight out again at the new distance
         }
 
+        /// <summary>
+        /// What the watch has already called out, kept for the session: per ship and room ("|hot" or "|cold"), the
+        /// room's temperature at the call-out; per ship and device ("|trip"), its room's temperature when it shut
+        /// down in the heat. A room still out of limits is news again only once it has moved Drift further the
+        /// wrong way from that value, or after it has come back inside the limits (which clears the entry).
+        /// </summary>
+        private static readonly Dictionary<string, double> Called = new Dictionary<string, double>();
+        private static string calledKey;
+        private static double calledAt;
+
         /// <summary>True while skipped time is being worked through.</summary>
         internal static bool Active;
         private static double doneEpoch = double.NaN;
@@ -4811,6 +4821,14 @@ namespace AdAspera
                             watched.Add(w);
                         }
                 if (!anyLived) foreach (Watched w in watched) w.Lived = true;        // cannot tell which rooms are lived in: watch them all
+                // A room called out in an earlier skip that has come back inside the limits since is forgotten.
+                foreach (Watched w in watched)
+                {
+                    if (double.IsNaN(w.T0) || w.Room.CO == null) continue;
+                    string id = (ship.strRegID ?? "?") + "|" + (w.Room.CO.strID ?? "?");
+                    if (w.T0 <= Plugin.HotWearTemp.Value) Called.Remove(id + "|hot");
+                    if (w.T0 >= ColdLimit) Called.Remove(id + "|cold");
+                }
                 List<Device> devices = new List<Device>();
                 List<Hvac> hvacs = new List<Hvac>();
                 List<GasExchange> exchanges = new List<GasExchange>();
@@ -4834,13 +4852,18 @@ namespace AdAspera
                         Tick(rooms, devices, hvacs, exchanges, vessels);
                     }
                     done = h;
-                    string found = Findings(devices, watched);
+                    string found = Findings(ship, devices, watched);
                     if (afterHour != null)
                     {
                         bool stop;
                         try { stop = afterHour(h, found); }
                         catch (Exception e) { Report.Once("A time skip's hourly check failed", e); stop = false; }
-                        if (stop) break;
+                        if (stop)
+                        {
+                            // Stopped: what was found is called out, so remembered (unless the stop was for something else of Able Spacer's own).
+                            if (calledKey != null && found.Length > 0) Called[calledKey] = calledAt;
+                            break;
+                        }
                     }
                 }
                 // Whatever a hot room shut down stays down: the game lets it back on once the room has cooled.
@@ -5122,9 +5145,11 @@ namespace AdAspera
         /// lives or works in. A room in vacuum, or one that starts the skip at 273 K and stays there, is not news.
         /// The finding is the call-out, then " | " and what was seen, for the log (Able Spacer splits the two).
         /// </summary>
-        private static string Findings(List<Device> devices, List<Watched> watched)
+        private static string Findings(Ship ship, List<Device> devices, List<Watched> watched)
         {
             string found = "";
+            calledKey = null;
+            string reg = ship != null ? ship.strRegID ?? "?" : "?";
             foreach (Device d in devices)
             {
                 if (d.Co == null) continue;
@@ -5135,23 +5160,51 @@ namespace AdAspera
             }
             foreach (Device d in devices)
             {
-                if (found.Length == 0 && d.Tripped && !d.TrippedSeen && d.Co != null)
-                    found = (d.Co.strNameFriendly ?? "a device") + " has shut down in the heat | " + DeviceDetail(d.Co, "shut down in the heat");
+                if (d.Co == null) continue;
+                // A device shut down by heat before, and called out then, is news again only once its room is
+                // Drift hotter than it was then, or after its room has come back under the wear limit.
+                Room dr = RoomOfDevice(d.Co);
+                double dt = dr != null && dr.CO != null ? dr.CO.GetCondAmount("StatGasTemp") : double.NaN;
+                string key = reg + "|" + (d.Co.strID ?? "?") + "|trip", note = "";
+                double last;
+                if (Called.TryGetValue(key, out last) && !double.IsNaN(dt) && dt <= Plugin.HotWearTemp.Value) { Called.Remove(key); }
+                bool repeat = Called.TryGetValue(key, out last) && (double.IsNaN(dt) || dt - last < Drift);
+                if (Called.TryGetValue(key, out last) && !repeat) note = "; called out before at " + last.ToString("0.0") + " K";
+                if (found.Length == 0 && d.Tripped && !d.TrippedSeen && !repeat)
+                {
+                    found = (d.Co.strNameFriendly ?? "a device") + " has shut down in the heat | " + DeviceDetail(d.Co, "shut down in the heat") + note;
+                    if (!double.IsNaN(dt)) { calledKey = key; calledAt = dt; }
+                }
                 d.TrippedSeen = d.Tripped;
             }
             foreach (Watched w in watched)
             {
                 Room r = w.Room;
-                if (found.Length > 0) break;
+                if (r == null || r.CO == null) continue;
+                string hotKey = reg + "|" + (r.CO.strID ?? "?") + "|hot", coldKey = reg + "|" + (r.CO.strID ?? "?") + "|cold";
                 if (!WithAir(r)) continue;
                 double t = r.CO.GetCondAmount("StatGasTemp"), p = r.CO.GetCondAmount("StatGasPressure");
+                // Back inside the limits: a call-out about it is forgotten.
+                if (t <= Plugin.HotWearTemp.Value) Called.Remove(hotKey);
+                if (t >= ColdLimit) Called.Remove(coldKey);
+                if (found.Length > 0) continue;
                 if (double.IsNaN(w.T0)) { w.T0 = t; continue; }          // air came back to it in the skip: watched from now
-                bool hot = t > Plugin.HotWearTemp.Value && t - w.T0 >= Drift;
-                bool cold = w.Lived && t > 1.0 && t < ColdLimit && w.T0 - t >= Drift;
+                // Measured from the start of the skip, or, once the watch has called this room out, from the
+                // value at that call-out, whichever skip it was in.
+                double hotFrom, coldFrom;
+                bool hotSeen = Called.TryGetValue(hotKey, out hotFrom), coldSeen = Called.TryGetValue(coldKey, out coldFrom);
+                if (!hotSeen) hotFrom = w.T0;
+                if (!coldSeen) coldFrom = w.T0;
+                bool hot = t > Plugin.HotWearTemp.Value && t - hotFrom >= Drift;
+                bool cold = w.Lived && t > 1.0 && t < ColdLimit && coldFrom - t >= Drift;
                 if (!hot && !cold) continue;
+                bool seen = hot ? hotSeen : coldSeen;
+                double from = hot ? hotFrom : coldFrom;
                 found = (hot ? "a compartment is getting dangerously hot" : "a compartment is getting dangerously cold")
-                    + " | " + RoomName(r) + (w.Lived ? " (lived in)" : "") + " at " + p.ToString("0.0") + " kPa went from " + w.T0.ToString("0.0") + " K at the start of the skip to " + t.ToString("0.0") + " K"
+                    + " | " + RoomName(r) + (w.Lived ? " (lived in)" : "") + " at " + p.ToString("0.0") + " kPa went from " + from.ToString("0.0") + " K " + (seen ? "when the watch last called it out" : "at the start of the skip") + " to " + t.ToString("0.0") + " K"
                     + (hot ? " (hot limit " + Plugin.HotWearTemp.Value.ToString("0.0") : " (cold limit " + ColdLimit.ToString("0.00")) + " K, counted after " + Drift.ToString("0") + " K the wrong way, rooms under " + ThinAir.ToString("0") + " kPa not watched)";
+                calledKey = hot ? hotKey : coldKey;
+                calledAt = t;
             }
             return found;
         }

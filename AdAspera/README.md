@@ -1,6 +1,6 @@
 # Ad Aspera Per Ostra
 
-**Realistic gas, heat and sunlight for Ostranauts.** Version 0.12.3, for game version 1.1.0.4.
+**Realistic gas, heat and sunlight for Ostranauts.** Version 0.12.4, for game version 1.1.0.4.
 
 "Per aspera ad astra" turned round: to hardship, through Ostra. Your ship's air, tanks, hull and batteries follow physics, and keeping them alive takes more care.
 
@@ -267,7 +267,7 @@ The game's fast-forward (one to six hours) leaves out heat and wear. Here the sk
 - The sun's distance is brought up to date every five minutes of skipped time, from the ship's plotted course (or its present speed and heading if it has none), so sunlight grows as you fall sunward. Which faces are lit, eclipses and outside air stay as they were when the skip began.
 - Not counted: batteries (their heat and runaway), breathing, scrubbers and pumps, fires and leaks. The game charges the electricity in one go afterwards, as before.
 - A six-hour skip takes 360 steps; the time it took is written to the BepInEx log.
-- With Able Spacer, someone on watch stops the skip in the hour a device breaks down or shuts down in the heat, or a compartment gets dangerously hot (above `WearTemp`) or cold (below freezing). Only change counts: a room is watched only with at least 50 kPa of air, and counts only once it is out of limits having moved at least 3 K the wrong way since the skip began; cold counts only in a room with a bunk, a seat or a nav station in it, or someone in it. A device already broken or off is not news.
+- With Able Spacer, someone on watch stops the skip in the hour a device breaks down or shuts down in the heat, or a compartment gets dangerously hot (above `WearTemp`) or cold (below freezing). Only change counts: a room is watched only with at least 50 kPa of air, and counts only once it is out of limits having moved at least 3 K the wrong way since the skip began; cold counts only in a room with a bunk, a seat or a nav station in it, or someone in it. A device already broken or off is not news. Once the watch has called a room out, later skips measure it from where it stood at that call-out, not from their own start, until it comes back inside the limits; likewise a device shut down in the heat. With Able Spacer 0.11.6 these are call-outs for attention, not emergencies: no helmets.
 
 Setting: `Simulate` under TimeSkip. Off = temperatures are left as they were across a skip and nothing wears, as before.
 

@@ -4,9 +4,11 @@ What changed for players in each version, newest first. For game version 1.1.0.4
 
 A note on settings: when a version changes a standard value, a config file you already have keeps your old value. Press "std" beside the setting in the tuning window (F8) to pick up the new one.
 
-## 0.12.3
+## 0.12.4
 
 Test build. Not released.
+
+- **A hot room is not called out skip after skip.** Once the watch has called out a room as too hot or too cold, or a device as shut down in the heat, later skips measure from where it stood at that call-out instead of from their own start, so it is news again only after another 3 K the wrong way, or after it has come back inside the limits and gone out again. Kept for the session. With Able Spacer 0.11.6 these are call-outs for attention only: no emergency, no helmets.
 
 - **A skip is stopped by change, not by the ship as it stands.** A room drifting a fraction of a degree past freezing (273.5 K to 273.1 K, say) stopped the skip. Now a room is watched only with at least 50 kPa of air in it (a pumped-down airlock or a room in vacuum never is), and counts only once it is out of limits having moved at least 3 K the wrong way since the skip began, whether it started inside the limits or already outside them. Cold counts only in a room with a bunk, a seat or a nav station in it, or someone in it. Each finding now carries the room or device, its room, and the values against the limits, which Able Spacer 0.10.13 writes to the log.
 - **Skipped hours count.** In a fast-forward, rooms, walls, tanks, equipment heat, heaters and coolers, and air moving between rooms carry on as they would in play, so rooms end the skip at the temperature they would have reached. Equipment running in a hot room wears and shuts down as in play, so a long burn can now end with something worn or broken. Batteries, breathing, scrubbers, fires and leaks are still left out. Setting: TimeSkip, `Simulate`.

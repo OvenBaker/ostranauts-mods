@@ -28,7 +28,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.11.5";
+        public const string Version = "0.11.6";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, UniformSheet, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
@@ -95,7 +95,7 @@ namespace AbleSpacer
             LeakRate = Config.Bind("Watch", "LeakRate", 0.02f, new ConfigDescription(
                 "Fraction of the ship's air lost per game minute that the watch calls out as a leak. 0.02 = 2% a minute. Cycling an airlock loses far less.",
                 new AcceptableValueRange<float>(0.002f, 0.5f)));
-            InterruptsSkip = Config.Bind("Watch", "InterruptsTimeSkip", true, "A fast-forward is worked through an hour at a time. In an hour when someone on your ship would be standing watch (on a work hour by the roster, awake, with a nav console to sit at), trouble the watch would notice stops the skip at the end of that hour and they call it out as in play. With Ad Aspera Per Ostra installed, that includes a device breaking down or shutting down in the heat and a compartment getting dangerously hot or cold. In an hour nobody is on watch, nothing stops it. Off: skips always run their full length.");
+            InterruptsSkip = Config.Bind("Watch", "InterruptsTimeSkip", true, "A fast-forward is worked through an hour at a time. In an hour when someone on your ship would be standing watch (on a work hour by the roster, awake, with a nav console to sit at), trouble the watch would notice stops the skip at the end of that hour and they call it out as in play. With Ad Aspera Per Ostra installed, that includes a device breaking down or shutting down in the heat and a compartment getting dangerously hot or cold; those are call-outs for attention only (no emergency, no emergency dress or helmets), and the same room or device is not called out again in later skips until it has moved 3 K further or come back inside the limits. In an hour nobody is on watch, nothing stops it. Off: skips always run their full length.");
             TeachesPiloting = Config.Bind("Watch", "TeachesPiloting", true, "Standing watch teaches spaceship piloting to anyone who lacks it, your own character included. Time actually spent on watch counts, in play and in a long rest. With a qualified pilot of your company aboard, on duty and awake at the same time, the trainee is under instruction and every hour on watch counts in full. Otherwise they practise on the nav console's simulator and an hour counts for less (see SimulatorRate). When the counted hours reach PilotingHours they gain the skill, as if they had studied it. Off: the watch teaches nothing, and progress so far is kept.");
             PilotingHours = Config.Bind("Watch", "PilotingHours", 120f, new ConfigDescription(
                 "Hours on watch under instruction that make a pilot. Without an instructor it takes this many hours divided by SimulatorRate: at the defaults, 120 hours instructed or 480 on the simulator alone, or any mix of the two.",
@@ -1364,7 +1364,7 @@ namespace AbleSpacer
             try
             {
                 Ship ship = ShipField != null ? ShipField.GetValue(__instance) as Ship : null;
-                if (ship != null) Watchkeeping.Raise(ship, "the hull has been hit", "a hit on the hull (DamageSystem.DamageRayRandom)");
+                if (ship != null) Watchkeeping.Raise(ship, "the hull has been hit", "a hit on the hull (DamageSystem.DamageRayRandom)", true);
             }
             catch (Exception e) { Plugin.Once("Calling out a hit failed", e); }
         }
@@ -1375,6 +1375,7 @@ namespace AbleSpacer
     {
         private class Seen { public int Fires; public double Air, Stored, Epoch; }
         private static readonly Dictionary<Ship, float> Quiet = new Dictionary<Ship, float>();
+        private static readonly Dictionary<Ship, float> QuietAir = new Dictionary<Ship, float>();
         private static readonly Dictionary<Ship, Seen> Last = new Dictionary<Ship, Seen>();
         private static CondTrigger fires, cans;
         private static float nextLook;
@@ -1386,28 +1387,43 @@ namespace AbleSpacer
             return Duties.OnWatch(w) && w.ship == ship ? w : null;
         }
 
-        internal static void Raise(Ship ship, string what, string detail = null)
+        internal static void Raise(Ship ship, string what, string detail, bool air)
         {
-            Raise(ship, what, Watcher(ship), detail);
+            Raise(ship, what, Watcher(ship), detail, air);
         }
 
         /// <summary>
         /// The call-out itself, by a named watchkeeper: the one on watch now, or the one on watch in the hour a
         /// fast-forward was stopped. The in-game line is the call-out alone; the BepInEx log also gets what was
         /// seen (detail: where, and the values against the limits), so a call-out can be traced afterwards.
+        ///
+        /// Two kinds. An air emergency (air): something that threatens the air people breathe or the hull (a hit
+        /// on the hull, air being lost, a fire) raises the emergency: emergency dress, helmets, burn seats given
+        /// up. An attention call-out (not air): a room too hot or too cold, a device broken down or shut down in
+        /// the heat, anything else someone should look at; the same call-out, and play drops to normal speed,
+        /// but no emergency is raised, so nobody changes, seals a helmet or leaves a burn seat for it.
         /// </summary>
-        internal static void Raise(Ship ship, string what, CondOwner w, string detail = null)
+        internal static void Raise(Ship ship, string what, CondOwner w, string detail, bool air)
         {
             if (w == null || w.bDestroyed || !w.bAlive || !Plugin.Enabled.Value || !Plugin.Watch.Value) return;
+            // One call-out at a time. An attention call-out never holds back an air emergency just after it.
             float until;
-            if (Quiet.TryGetValue(ship, out until) && Time.unscaledTime < until) return;     // one call-out at a time
+            if (QuietAir.TryGetValue(ship, out until) && Time.unscaledTime < until) return;
+            if (!air && Quiet.TryGetValue(ship, out until) && Time.unscaledTime < until) return;
             Quiet[ship] = Time.unscaledTime + 20f;
+            if (air) QuietAir[ship] = Time.unscaledTime + 20f;
             bool already = Uniform.Emergency(ship);
             CrewSim.ResetTimeScale();
             w.LogMessage(w.strNameFriendly + " on watch: " + what + ".", "Bad", w.strID, null);
-            Uniform.Raise(ship);
-            Plugin.Log.LogInfo("Watch: emergency " + (already ? "re-armed" : "raised") + " on " + ship.strRegID + " by " + w.strName + " (on watch): " + what
-                + (string.IsNullOrEmpty(detail) ? "" : " (" + detail + ")") + "; it lasts 15 game minutes from now.");
+            if (air)
+            {
+                Uniform.Raise(ship);
+                Plugin.Log.LogInfo("Watch: air emergency " + (already ? "re-armed" : "raised") + " on " + ship.strRegID + " by " + w.strName + " (on watch): " + what
+                    + (string.IsNullOrEmpty(detail) ? "" : " (" + detail + ")") + "; it lasts 15 game minutes from now.");
+            }
+            else
+                Plugin.Log.LogInfo("Watch: call-out on " + ship.strRegID + " by " + w.strName + " (on watch): " + what
+                    + (string.IsNullOrEmpty(detail) ? "" : " (" + detail + ")") + "; for attention only: no emergency raised, no emergency dress or helmets.");
         }
 
         /// <summary>Ad Aspera Per Ostra's finding for an hour of a skip: the call-out, then " | " and what it saw, for the log.</summary>
@@ -1437,7 +1453,7 @@ namespace AbleSpacer
                 {
                     string detail;
                     string what = Trouble(seen, now, out detail);
-                    if (what != null) Raise(ship, what, detail);
+                    if (what != null) Raise(ship, what, detail, true);       // fire or air being lost: always an air emergency
                 }
                 Last[ship] = now;
             }
@@ -1500,7 +1516,7 @@ namespace AbleSpacer
 
         // ---- the watch in a fast-forward ----
 
-        private class CallOut { public Ship Ship; public CondOwner Watcher; public string What, Detail; public double Epoch; public int Hour; }
+        private class CallOut { public Ship Ship; public CondOwner Watcher; public string What, Detail; public double Epoch; public int Hour; public bool Air; }
         private static CallOut pending;
         private static CondTrigger skipNavs;
 
@@ -1552,10 +1568,13 @@ namespace AbleSpacer
                 if (w == null) return false;
                 string detail;
                 string what = Trouble(start, Look(ship, start.Epoch + h * 3600.0), out detail);
+                bool air = what != null;                 // fire or air being lost: an air emergency
+                // What Ad Aspera Per Ostra saw (a room too hot or too cold, a device broken down or shut down in
+                // the heat) is for attention only.
                 if (what == null && !string.IsNullOrEmpty(found)) Split(found, out what, out detail);
                 if (what == null) return false;
                 stop = h;
-                pending = new CallOut { Ship = ship, Watcher = w, What = what, Detail = detail, Epoch = StarSystem.fEpoch + h * 3600.0, Hour = h };
+                pending = new CallOut { Ship = ship, Watcher = w, What = what, Detail = detail, Epoch = StarSystem.fEpoch + h * 3600.0, Hour = h, Air = air };
                 return true;
             };
             // Ad Aspera Per Ostra works through the hours itself and asks after each one. Found by name, so
@@ -1583,7 +1602,7 @@ namespace AbleSpacer
         {
             CallOut c = pending;
             if (c == null) return "no cause recorded";
-            return "in hour " + c.Hour + " " + (c.Watcher != null ? c.Watcher.strName : "nobody") + " on watch saw: " + c.What
+            return "in hour " + c.Hour + " " + (c.Watcher != null ? c.Watcher.strName : "nobody") + " on watch saw (" + (c.Air ? "air emergency" : "attention call-out") + "): " + c.What
                 + (string.IsNullOrEmpty(c.Detail) ? "" : " (" + c.Detail + ")");
         }
 
@@ -1594,7 +1613,7 @@ namespace AbleSpacer
             CallOut c = pending;
             pending = null;
             if (StarSystem.fEpoch < c.Epoch - 60.0) return;         // the skip did not run after all
-            Raise(c.Ship, c.What, c.Watcher, (string.IsNullOrEmpty(c.Detail) ? "" : c.Detail + "; ") + "seen in hour " + c.Hour + " of the skip");
+            Raise(c.Ship, c.What, c.Watcher, (string.IsNullOrEmpty(c.Detail) ? "" : c.Detail + "; ") + "seen in hour " + c.Hour + " of the skip", c.Air);
         }
     }
 
@@ -3662,62 +3681,115 @@ namespace AbleSpacer
         }
 
         /// <summary>
-        /// Where they are walking right now, if a helmet is needed there: the thing their current action is
-        /// aimed at, or the end of the walk they are on, is on another ship, in a room not fit to breathe, or
-        /// in no room at all. Only what they are doing now counts, not jobs further down their list, and not
-        /// the mere existence of work on a wreck.
+        /// Where they are walking right now, if a helmet is needed there, or null: the thing their current action
+        /// is aimed at, or the end of the walk they are on, is on another ship, in a room not fit to breathe or
+        /// open to space, or out in space; or a tile on the way there is. Only what they are doing now counts, not
+        /// jobs further down their list, and not the mere existence of work on a wreck.
+        ///
+        /// sure: only what is known counts (to put a helmet ON, the room must be found and be bad, or the spot be
+        /// off the ship or out in space). Otherwise a place whose room cannot be found counts too (to keep one on:
+        /// if unsure, it stays on). The text says what was found: the thing, its room and the room's air.
         /// </summary>
-        private static string HeadingOut(CondOwner co)
+        private static string HeadingOut(CondOwner co, bool sure)
         {
+            string where;
             Interaction now = co.GetInteractionCurrent();
-            if (now != null && now.strName != ChangeIa && Elsewhere(co, now.objThem)) return now.objThem.strName;
+            CondOwner aim = now != null && now.strName != ChangeIa ? now.objThem : null;
+            if (aim != null)
+            {
+                int b = Bound(co, aim, out where);
+                if (b > 0 || (b < 0 && !sure)) return "headed for " + where;
+            }
             Pathfinder pf = co.Pathfinder;
             Tile dest = pf != null ? pf.tilDest : null;
-            if (dest != null)
+            if (dest == null) return null;
+            if (dest.tf != null && co.tf != null && Vector2.Distance(dest.tf.position, co.tf.position) > 0.5f
+                && dest.coProps != null && dest.coProps != aim)
             {
-                if (dest.coProps != null && Elsewhere(co, dest.coProps)) return dest.coProps.strName;
-                Room room = Current(dest.room) ? dest.room : null;
-                if (room == null && dest.tf != null && co.ship != null) room = co.ship.GetRoomAtWorldCoords1(dest.tf.position, true);
-                if (dest.tf != null && Vector2.Distance(dest.tf.position, co.tf.position) > 0.5f)
-                {
-                    if (room == null) return "a spot outside";
-                    if (AirlessRoom(room)) return "an airless compartment";
-                }
-                // The way there: a walk to good air that crosses an airless room (a pumped-down vestibule).
-                List<Tile> path = pf.currentPath;
-                if (path != null)
-                    for (int i = 0; i < path.Count && i < 80; i++)
-                    {
-                        Tile t = path[i];
-                        if (t == null) continue;
-                        if (t.room == null ? !t.bShipTile : AirlessRoom(t.room)) return "the way there, through an airless compartment";
-                    }
+                int b = Bound(co, dest.coProps, out where);
+                if (b > 0 || (b < 0 && !sure)) return "the end of the walk, " + where;
             }
+            // The way there: a walk to good air that crosses an airless room (a pumped-down vestibule).
+            List<Tile> path = pf.currentPath;
+            if (path != null)
+                for (int i = 0; i < path.Count && i < 80; i++)
+                {
+                    Tile t = path[i];
+                    if (t == null) continue;
+                    int b = TileAir(t, out where);
+                    if (b > 0 || (b < 0 && !sure)) return "the way there, " + where;
+                }
             return null;
         }
 
-        private static bool AirlessRoom(Room room)
+        /// <summary>
+        /// Whether a helmet is needed at a thing they are going to: 1 yes, known (on another ship, or its room was
+        /// found and is not fit to breathe, or it is out in space); 0 no (its room was found, with good air);
+        /// -1 cannot tell (no room found). A floor tile (the game's "TIL") is judged by the tile itself.
+        /// </summary>
+        private static int Bound(CondOwner co, CondOwner target, out string where)
         {
-            return room == null || room.Void || room.CO == null || room.CO.GetCondAmount("StatGasPressure") < HelmetPressure || room.CO.GetCondAmount("StatGasPpO2") < 17.0;
+            where = null;
+            if (target == null || target == co || target.tf == null || target.ship == null) return 0;
+            Tile tile = target.GetComponent<Tile>();
+            if (tile != null && target.ship == co.ship) return TileAir(tile, out where);
+            string name = target.strName + " (" + Short(target.strID) + ")";
+            if (target.ship != co.ship) { where = name + " on " + target.ship.strRegID + ", another ship"; return 1; }
+            Room room = RoomOf(target);
+            if (room == null) { NoteUnplaced(target, "for helmets: kept on if already on, never put on for it"); where = name + ": compartment not found"; return -1; }
+            return RoomAir(room, name, out where);
         }
 
+        /// <summary>The same for a tile: its own room as the game keeps it, else the room at its spot; no room and not part of the ship is open space.</summary>
+        private static int TileAir(Tile t, out string where)
+        {
+            where = null;
+            string name = "tile at " + (t.tf != null ? t.tf.position.x.ToString("0.0") + "," + t.tf.position.y.ToString("0.0") : "?");
+            Room room = Current(t.room) ? t.room : null;
+            if (room == null && t.coProps != null && t.coProps.ship != null && t.tf != null) room = t.coProps.ship.GetRoomAtWorldCoords1(t.tf.position, true);
+            if (room == null)
+            {
+                if (!t.bShipTile) { where = name + ", out in space (not part of the ship)"; return 1; }
+                where = name + ": compartment not found";
+                return -1;
+            }
+            return RoomAir(room, name, out where);
+        }
+
+        private static int RoomAir(Room room, string name, out string where)
+        {
+            where = null;
+            if (room.CO == null) { where = name + ": the compartment has no air record"; return -1; }
+            string bad;
+            if (AirFit(room, out bad)) return 0;
+            where = name + " in compartment " + Short(room.CO.strID) + " at " + room.CO.GetCondAmount("StatGasPressure").ToString("0.0") + " kPa, O2 "
+                + room.CO.GetCondAmount("StatGasPpO2").ToString("0.0") + " kPa (" + bad + ")";
+            return 1;
+        }
+
+        private static string Short(string id) { return string.IsNullOrEmpty(id) ? "?" : id.Substring(0, Math.Min(8, id.Length)); }
+
         /// <summary>
-        /// Every decision tick, for each of your people in a suit: the helmet goes on before airless space and
-        /// comes off again in good air, whoever put it on, without stopping what they are doing. It stays on
-        /// in an emergency, when you ordered the EVA suit, when the sheet asks for EVA dress in the situation
-        /// in force (other than EVA work, where it means the suit, not the helmet), while they are walking out,
-        /// and for a short hold after coming in. Off means onto the suit's clip, or into a pocket or bag.
+        /// Every decision tick, for each of your people in a suit with auto-task on: the helmet goes on before
+        /// airless space and comes off again in good air, whoever put it on, without stopping what they are doing.
+        /// On only for air not fit to breathe where they stand, a walk known to lead somewhere without air (see
+        /// HeadingOut), or an air emergency called by the watch. It stays on for those, while a change to the EVA
+        /// suit you ordered is under way, when the sheet asks for EVA dress in the situation in force (other than
+        /// EVA work, where it means the suit, not the helmet), while they may be walking out (if unsure, it stays
+        /// on), and for a short hold after coming in. Off means onto the suit's clip, or into a pocket or bag.
+        /// With auto-task off the mod never touches it.
         /// </summary>
         private static void Helmets(CondOwner co)
         {
-            if (co.compSlots == null || co.HasCond("IsInCombat")) return;
+            if (co.compSlots == null || co.HasCond("IsInCombat") || co.HasCond("IsAIManual")) return;
             string why; double p, o2;
             bool good = Breathes(co, out why, out p, out o2);
             double now = StarSystem.fEpoch, since;
             if (!good) Airless[co] = now;
             bool on = HelmetOn(co);
             CondOwner suit = SuitOn(co);
-            string going = good ? HeadingOut(co) : null;
+            // To put it on, only a walk known to lead to bad air; to keep it on, one that might.
+            string going = good ? HeadingOut(co, !on) : null;
             if (!on)
             {
                 bool alarm = Uniform.Emergency(co.ship);
@@ -3726,15 +3798,14 @@ namespace AbleSpacer
                 List<CondOwner> carried = co.GetCOs(true, null);
                 if (carried != null) foreach (CondOwner item in carried) if (item != null && IsHelmet(item) && !item.HasCond("IsDamaged")) { have = true; break; }
                 if (!have) return;
-                if (HelmetUp(co)) Why(co, "puts the helmet on: " + (!good ? "the air here is not breathable" : going != null ? "walking out" : "an emergency is in force"), !good ? " (" + why + ")" : going != null ? " (to " + going + ")" : null);
+                if (HelmetUp(co)) Why(co, "puts the helmet on: " + (!good ? "the air here is not breathable" : going != null ? "walking out" : "an air emergency is in force"), !good ? " (" + why + ")" : going != null ? " (" + going + ")" : null);
                 return;
             }
             string keep = null, detail = null, order;
-            KeyValuePair<string, bool> held;
             if (!good) { keep = "the air here is not breathable"; detail = " (" + why + ")"; }
-            else if (Uniform.Emergency(co.ship)) keep = "an emergency is in force";
-            else if ((Ordered.TryGetValue(co, out order) && order == "EVA") || (Held.TryGetValue(co, out held) && held.Key == "EVA")) keep = "you ordered the EVA suit on";
-            else if (going != null) { keep = "walking out"; detail = " (to " + going + ")"; }
+            else if (Uniform.Emergency(co.ship)) keep = "an air emergency is in force";
+            else if (Ordered.TryGetValue(co, out order) && order == "EVA") keep = "changing into the EVA suit you ordered";
+            else if (going != null) { keep = "walking out"; detail = " (" + going + ")"; }
             else if (Airless.TryGetValue(co, out since) && now >= since && now - since < Plugin.HelmetHoldMinutes.Value * 60.0)
             { keep = "just came in from airless space (hold)"; detail = " (" + (now - since).ToString("0") + " s ago)"; }
             else
@@ -3947,9 +4018,16 @@ namespace AbleSpacer
                 {
                     if (co == null || !co.bAlive || co.tf == null) continue;
                     if (co != player && (co.Company == null || co.Company != player.Company)) continue;
+                    // Auto-task switched on or off: noted in the log, so what the mod did for them can be traced.
+                    bool manual = co.HasCond("IsAIManual"), was;
+                    if (!Manual.TryGetValue(co, out was) || was != manual)
+                    {
+                        Manual[co] = manual;
+                        Plugin.Log.LogInfo("Outfits: " + co.strName + " has auto-task " + (manual ? "off: their dress and helmet are left to you" : "on"));
+                    }
                     // The helmet: on for airless space, off again in good air, whatever they are doing. Not for
                     // anyone with auto-task off: you dress them.
-                    if (!co.HasCond("IsAIManual"))
+                    if (!manual)
                     {
                         try { Helmets(co); }
                         catch (Exception e) { Plugin.Once("Putting on or taking off a helmet failed", e); }
@@ -3972,6 +4050,7 @@ namespace AbleSpacer
         }
 
         internal static readonly Dictionary<CondOwner, string> Ordered = new Dictionary<CondOwner, string>();    // told to change: "Duty" / "EVA" / "Off"
+        private static readonly Dictionary<CondOwner, bool> Manual = new Dictionary<CondOwner, bool>();        // auto-task off when last seen
         private static readonly Dictionary<CondOwner, KeyValuePair<string, bool>> Held = new Dictionary<CondOwner, KeyValuePair<string, bool>>();   // what they were told to wear, and the shift it was for
 
         /// <summary>You told them to change. It goes ahead whatever the shift, whether or not they are on auto-task.</summary>
@@ -4716,7 +4795,7 @@ namespace AbleSpacer
             bool did = false;
             // A helmet goes on the head here only in an emergency or for someone already on their way out;
             // otherwise it rides on the suit, and goes on as they walk into airless space (see Helmets).
-            bool head = Uniform.Emergency(co.ship) || (want == "EVA" && HeadingOut(co) != null);
+            bool head = (Uniform.Emergency(co.ship) && !co.HasCond("IsAIManual")) || (want == "EVA" && HeadingOut(co, true) != null);
             CondOwner suitBefore = SuitOn(co);
             foreach (KeyValuePair<CondOwner, CondOwner> put in kit.Stow)
             {
