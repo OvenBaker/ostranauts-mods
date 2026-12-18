@@ -55,7 +55,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.12.6";
+        public const string Version = "0.12.7";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -318,9 +318,9 @@ namespace AdAspera
             OrbitFresh = Flag("Orbits", "FreshVelocity", true,
                 "Anything moving on a fixed orbit (planets, moons, stations, and your ship when the game holds it to an orbit while you coast) reports its true velocity at this moment, worked out from its orbit. The game measures it over the last second and refreshes it only every second and a half, so near a planet it can be several m/s out and jumps in steps: relative speed to a station flickers, and leaving the orbit can kick the ship. Off = the game's own.");
             OrbitGravity = Flag("Orbits", "ConsistentGravity", true,
-                "When the game puts your coasting ship on a fixed orbit, it works the orbit out with gravity about 1.6% stronger than the gravity that actually pulls ships, so the ship drifts from the path it was flying. On = the orbit uses the same strength. Only your own ship's orbit is affected: the gravity that pulls ships, and how stations, planets and derelict fields move, are unchanged. Off = the game's own.");
+                "When the game puts a coasting ship on a fixed orbit, it works the orbit out with gravity about 1.6% stronger than the gravity that actually pulls ships, so the ship drifts from the path it was flying. On = the orbit uses the same strength. The game does this for your coasting ship (or the docked group it is in) and, during super fast-forward on game 1.1.0.7, for every free coasting ship, AI ships and drifting derelicts included. The gravity that pulls ships, and how stations, planets and derelict fields move, are unchanged. Off = the game's own.");
             OrbitRelease = Flag("Orbits", "CleanRelease", true,
-                "When your ship comes off a fixed orbit (you fire thrusters after coasting, or you undock from a station), it leaves with the orbit's true velocity at that moment, worked out fresh, never a value left over from earlier. Off = the game's own.");
+                "When a ship comes off a fixed orbit (you fire thrusters after coasting, you undock from a station, or a super fast-forward ends), it leaves with the orbit's true velocity at that moment, worked out fresh, never a value left over from earlier. A docked group leaves as one: every ship in it gets the same velocity. Ships held in a derelict field are not affected. Off = the game's own.");
             HoldStation = Flag("Orbits", "HoldStation", true,
                 "The nav station's hold-station autopilot flies with thrust: it matches the target's speed, then holds the ship where that left it, correcting with the RCS (and gas) as needed and coasting while it is within a couple of metres. The game's sets your velocity to the target's outright, does nothing within about 1.5 m/s, and lets the ship wander. Only your own ship: AI ships keep the game's. Off = the game's own.");
             GameObject host = new GameObject("AdAsperaTuner");
@@ -5254,8 +5254,9 @@ namespace AdAspera
     }
 
     /// <summary>
-    /// Orbits. The game moves planets, moons, stations and (while you coast) your own ship along fixed
-    /// ellipses, and steers free ships by gravity. Three slips in where the two meet:
+    /// Orbits. The game moves planets, moons, stations, your own coasting ship (or docked group of ships), and
+    /// under super fast-forward every free coasting ship, along fixed ellipses, and steers free ships by gravity.
+    /// Three slips in where the two meet:
     ///  - A body on an ellipse has no velocity of its own: the game takes the distance it moved in the last
     ///    second and keeps that figure for a second and a half. Near a planet that is several m/s out, and it
     ///    changes in steps. Rails works the velocity out from the same formula the game uses for the
@@ -5263,9 +5264,13 @@ namespace AdAspera
     ///  - The orbit fitted to a coasting ship uses the true gravitational constant, but ships are pulled by
     ///    the game's own figure, which is about 1.6% weaker (it is stored as a float so small that only a
     ///    handful of bits are left). OrbitGravityPatch makes the fit use the game's figure (ConsistentGravity).
-    ///    Only the player's ship is ever fitted; derelicts and stations keep the game's motion.
-    ///  - A ship leaving an orbit takes the orbit's velocity as it stands. OrbitReleasePatch and
-    ///    UndockReleasePatch give it the velocity worked out fresh (CleanRelease).
+    ///    Fitted: the player's coasting ship, or the docked group it is in (1.1.0.7: through the group's anchor);
+    ///    and in 1.1.0.7, for the length of a super fast-forward, every free coasting ship and docked group, AI
+    ///    ships and drifting derelicts included (GUIFFWD.LockFreeShipsToTempOrbits, through CreateOrbitBO).
+    ///    Never fitted: stations, planets, and derelicts held in a derelict field (BO-locked, a fixed offset or
+    ///    a turn round a body), which keep exactly the game's motion.
+    ///  - A ship leaving an orbit takes the orbit's velocity as it stands. OrbitReleasePatch, GroupReleasePatch
+    ///    (a docked group, 1.1.0.7) and UndockReleasePatch give it the velocity worked out fresh (CleanRelease).
     /// Positions are worked out exactly as the game does, to the last bit, so nothing in a save moves.
     /// </summary>
     internal static class Rails
@@ -5470,6 +5475,30 @@ namespace AdAspera
             situ.vVelX = vx;
             situ.vVelY = vy;
         }
+
+        /// <summary>
+        /// A docked group just let off its orbit (1.1.0.7): the group moves as one body, its anchor, and the game
+        /// gives every member the anchor's velocity. The anchor gets the orbit's true velocity now (as Release), and
+        /// each member the game moves with it (members listed by the caller: not a mooring target, not held to a
+        /// body, not still on an orbit) gets that same figure, so no member moves against another. Positions are not
+        /// touched. False if the anchor's velocity was left as it was (then nothing is changed).
+        /// </summary>
+        internal static bool ReleaseGroup(ShipSitu anchor, IList<ShipSitu> members, BodyOrbit bo, double w)
+        {
+            if (anchor == null || bo == null) return false;
+            double ox = anchor.vVelX, oy = anchor.vVelY;
+            Release(anchor, bo, w);
+            double vx = anchor.vVelX, vy = anchor.vVelY;
+            if (vx == ox && vy == oy) return false;
+            if (members != null)
+                foreach (ShipSitu m in members)
+                {
+                    if (m == null || ReferenceEquals(m, anchor) || m.bBOLocked || m.bIsBO || m.bOrbitLocked) continue;
+                    m.vVelX = vx;
+                    m.vVelY = vy;
+                }
+            return true;
+        }
     }
 
     /// <summary>FreshVelocity: every BodyOrbit.UpdateTime goes through Rails.Update. Any fault hands it back to the game for good.</summary>
@@ -5492,11 +5521,16 @@ namespace AdAspera
     }
 
     /// <summary>
-    /// ConsistentGravity: the two places that fit an orbit to the player's ship use the strength that actually
+    /// ConsistentGravity: the two places that fit an orbit to a ship use the strength that actually
     /// pulls ships (StarSystem.fGravAccelConstant, in AU, turned into metres with the same AU these methods use)
-    /// in place of the true gravitational constant: BodyOrbit.CreateBOFromShip (CreateBOFromSitu in the beta),
-    /// the orbit put on a coasting ship, and IsEscaping, which picks the body for it to orbit. Both are reached
-    /// only from Ship.LockToOrbit, which only the nav station calls for its own ship.
+    /// in place of the true gravitational constant: BodyOrbit.CreateBOFromShip (CreateBOFromSitu in 1.1.0.7),
+    /// the orbit put on a coasting ship, and IsEscaping, which picks the body for it to orbit.
+    /// In 1.1.0.4 both are reached only from Ship.LockToOrbit, for the player's own ship. In 1.1.0.7 both are
+    /// reached through the new BodyOrbit.CreateOrbitBO, which holds no constant of its own and so needs no patch;
+    /// it is called by Ship.LockToOrbit (the player's ship, or its docked group's anchor; never an AI ship) and by
+    /// super fast-forward (GUIFFWD), which puts every free coasting ship and docked group, AI ships and drifting
+    /// derelicts included, on an orbit for the length of the skip and lets it go after. Either way the orbit
+    /// stands in for the path the ship was coasting on, which the game's own gravity sets, so it uses that gravity.
     /// The game uses the true constant in two more places, both left alone: GetOrbitW, the turn rate given to
     /// derelicts held round a body (when a derelict field is spawned, and when a derelict is let go after
     /// undocking) and used for micrometeoroid odds, so derelict fields keep exactly the game's motion; and
@@ -5518,7 +5552,7 @@ namespace AdAspera
 
         private static IEnumerable<MethodBase> TargetMethods()
         {
-            // CreateBOFromShip in 1.1.0.4; the beta renames it CreateBOFromSitu and IsEscaping takes a ShipSitu.
+            // CreateBOFromShip in 1.1.0.4; 1.1.0.7 renames it CreateBOFromSitu and IsEscaping takes a ShipSitu.
             foreach (string name in new[] { "CreateBOFromShip", "CreateBOFromSitu", "IsEscaping" })
                 foreach (MethodInfo m in typeof(BodyOrbit).GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
                     if (m.Name == name) yield return m;
@@ -5584,7 +5618,9 @@ namespace AdAspera
             {
                 if (Plugin.OrbitRelease == null || !Plugin.OrbitRelease.Value || __instance == null || CrewSim.system == null) return;
                 ShipSitu ss = __instance.objSS;
-                if (ss != null && ss.bOrbitLocked && !ss.bBOLocked && !ss.bIsBO) __state = CrewSim.system.GetBO(ss.strBOPORShip);
+                if (ss == null || !ss.bOrbitLocked || ss.bBOLocked || ss.bIsBO) return;
+                if (GroupReleasePatch.Rides(ss)) return;        // the docked group's release gives it its velocity
+                __state = CrewSim.system.GetBO(ss.strBOPORShip);
             }
             catch (Exception e) { Report.Once("Orbit release failed", e); }
         }
@@ -5594,6 +5630,92 @@ namespace AdAspera
             if (__state == null) return;
             try { Rails.Release(__instance.objSS, __state, __instance.objSS.fOrbitW); }
             catch (Exception e) { Report.Once("Orbit release failed", e); }
+        }
+    }
+
+    /// <summary>
+    /// CleanRelease, a docked group coming off an orbit (1.1.0.7, DockGroup.ReleaseOrbit). A docked group rides an
+    /// orbit through its anchor, a stand-in at the group's centre of mass (or the player's ship's place) that the
+    /// members are carried round at fixed offsets; each member is given the anchor's velocity. The group is let go
+    /// here by every route: a member's Ship.UnlockFromOrbit (thrust, docking screen, collision), thrust from any
+    /// member (DockGroup.SyncShipInput), and the end of a super fast-forward. The anchor gets the orbit's true
+    /// velocity and every member the game moves with it gets the same (Rails.ReleaseGroup). Only a release that
+    /// places the group at this moment (updatePositions, the game's default) is touched: one that leaves positions
+    /// where they were (the game's own tidy-up when an AI ship joins a group) is left as the game does it.
+    /// 1.1.0.4 has no ReleaseOrbit (docked groups are never put on an orbit there), and this part is skipped.
+    /// </summary>
+    [HarmonyPatch]
+    internal static class GroupReleasePatch
+    {
+        private static readonly Type Group = AccessTools.TypeByName("SolarSystem.DockGroup");
+        private static readonly Type Member = AccessTools.TypeByName("SolarSystem.DockGroupMember");
+        private static readonly MethodInfo Target = Group == null ? null : AccessTools.Method(Group, "ReleaseOrbit");
+        private static readonly FieldInfo AnchorField = Group == null ? null : AccessTools.Field(Group, "Anchor");
+        private static readonly FieldInfo ShipsField = Group == null ? null : AccessTools.Field(Group, "DockedShips");
+        private static readonly PropertyInfo MemberShip = Member == null ? null : AccessTools.Property(Member, "Ship");
+        private static readonly PropertyInfo MemberMoored = Member == null ? null : AccessTools.Property(Member, "IsMooringTarget");
+        private static readonly FieldInfo SituGroup = AccessTools.Field(typeof(ShipSitu), "_dockGroup");
+        private static bool live;
+
+        internal sealed class Held { public ShipSitu Anchor; public BodyOrbit Bo; public double W; public List<ShipSitu> Members; }
+
+        private static bool Prepare()
+        {
+            live = Target != null && AnchorField != null && ShipsField != null && MemberShip != null && MemberMoored != null && SituGroup != null;
+            return live;
+        }
+
+        private static MethodBase TargetMethod() { return Target; }
+
+        private static ShipSitu AnchorOf(object group)
+        {
+            return group == null ? null : AnchorField.GetValue(group) as ShipSitu;
+        }
+
+        /// <summary>
+        /// True if this ship's place is held by its docked group's anchor on the same orbit, so the group's release
+        /// sets its velocity (Ship.UnlockFromOrbit lets the group go first). False in 1.1.0.4, or if this part is off.
+        /// </summary>
+        internal static bool Rides(ShipSitu ss)
+        {
+            if (!live || ss == null) return false;
+            try
+            {
+                ShipSitu anchor = AnchorOf(SituGroup.GetValue(ss));
+                return anchor != null && !ReferenceEquals(anchor, ss) && anchor.bOrbitLocked && !anchor.bBOLocked && !anchor.bIsBO && anchor.strBOPORShip == ss.strBOPORShip;
+            }
+            catch (Exception) { return false; }
+        }
+
+        private static void Prefix(object __instance, string boName, bool updatePositions, out Held __state)
+        {
+            __state = null;
+            try
+            {
+                if (Plugin.OrbitRelease == null || !Plugin.OrbitRelease.Value || !updatePositions || string.IsNullOrEmpty(boName) || CrewSim.system == null) return;
+                ShipSitu anchor = AnchorOf(__instance);
+                if (anchor == null || !anchor.bOrbitLocked || anchor.bBOLocked || anchor.bIsBO || anchor.strBOPORShip != boName) return;
+                BodyOrbit bo = CrewSim.system.GetBO(boName);       // before the game may remove it
+                if (bo == null) return;
+                List<ShipSitu> members = new List<ShipSitu>();
+                System.Collections.IEnumerable ships = ShipsField.GetValue(__instance) as System.Collections.IEnumerable;
+                if (ships != null)
+                    foreach (object m in ships)
+                    {
+                        if (m == null || (bool)MemberMoored.GetValue(m, null)) continue;
+                        Ship ship = MemberShip.GetValue(m, null) as Ship;
+                        if (ship != null && ship.objSS != null) members.Add(ship.objSS);
+                    }
+                __state = new Held { Anchor = anchor, Bo = bo, W = anchor.fOrbitW, Members = members };
+            }
+            catch (Exception e) { Report.Once("Docked group release failed", e); }
+        }
+
+        private static void Postfix(Held __state)
+        {
+            if (__state == null) return;
+            try { Rails.ReleaseGroup(__state.Anchor, __state.Members, __state.Bo, __state.W); }
+            catch (Exception e) { Report.Once("Docked group release failed", e); }
         }
     }
 

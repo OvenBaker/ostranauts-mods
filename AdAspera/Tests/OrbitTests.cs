@@ -13,6 +13,7 @@ using System.Reflection;
 //  4. Cost: orbit solves and time for a minute of frames, stock against Rails.
 //  5. The fitted-orbit gravity: every place the game uses the true constant, and the figure that pulls ships.
 //  6. Hold station, in HoldTests.cs.
+//  7. Fit and release (super fast-forward, docked groups), in ReleaseTests.cs.
 internal static class OrbitTests
 {
     private const double AU = 149597870700.0;
@@ -77,7 +78,7 @@ internal static class OrbitTests
     // A small solar system: real periods and eccentricities from the game's star_system.json, sizes from
     // Kepler's third law as the game works them out for stations, plus orbits made up to cover the edges.
     // Parents come before their children, as in the game's list.
-    private static List<BodyOrbit> Build()
+    internal static List<BodyOrbit> Build()
     {
         var all = new List<BodyOrbit>();
         Func<string, double, double, double, double, double, BodyOrbit, BodyOrbit> add = (name, periodYr, e, aries, massKg, parentMass, parent) =>
@@ -357,6 +358,10 @@ internal static class OrbitTests
         // 6. Hold station: the mod's HoldLaw against the game's HoldStationAutoPilot, in the game's flight model.
         Console.WriteLine();
         HoldTests.Run(mod, Check);
+
+        // 7. Fit an orbit to a coasting ship and let it go: single ships and docked groups.
+        Console.WriteLine();
+        ReleaseTests.Run(mod, Check, Build);
 
         Console.WriteLine();
         Console.WriteLine(passes + " passed, " + failures + " failed.");
