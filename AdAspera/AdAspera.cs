@@ -56,7 +56,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.12.8";
+        public const string Version = "0.12.9";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -89,7 +89,7 @@ namespace AdAspera
         internal static ConfigEntry<float> LogInterval;
         internal static ConfigEntry<KeyCode> TuneKey;
         internal static ConfigEntry<bool> SkipSimulate;
-        internal static ConfigEntry<bool> OrbitFresh, OrbitGravity, OrbitRelease, HoldStation, CarriedGravity;
+        internal static ConfigEntry<bool> OrbitFresh, OrbitGravity, OrbitRelease, HoldStation, CarriedGravity, AccurateStep;
         internal static Plugin Instance;
 
         private ConfigEntry<float> Num(string section, string key, float value, float min, float max, string description)
@@ -326,6 +326,8 @@ namespace AdAspera
                 "The nav station's hold-station autopilot flies with thrust: it matches the target's speed, then holds the ship where that left it, correcting with the RCS (and gas) as needed and coasting while it is within a couple of metres. The game's sets your velocity to the target's outright, does nothing within about 1.5 m/s, and lets the ship wander. Only your own ship: AI ships keep the game's. Off = the game's own.");
             CarriedGravity = Flag("Orbits", "CarriedGravity", true,
                 "A ship flying free is pulled only by the body that pulls it hardest, but that body is itself falling round the sun (and a moon round its planet too), carrying its stations and everything else on a fixed orbit along with it. The game does not carry the ship, so near a body it is pushed steadily away from anything orbiting with it: about 6 mm/s2 near Earth, 11 near Venus, 25 near Titan, 110 near Ganymede. Ships slide away from stations and off their orbits, and hold-station spends much of its gas fighting it. On = a free ship is carried along with the body it flies round, exactly as the body moves, so near a planet or moon it behaves as if the body stood still. The pull itself, the gravity felt aboard, plotted courses, and everything on a fixed orbit (stations, derelict fields, docked ships) are unchanged. Off = the game's own.");
+            AccurateStep = Flag("Orbits", "AccurateStep", true,
+                "The game steps a free ship with one pull held fixed for the whole frame, taken from where the ship was at the start of the frame to where the planet will be at its end. The longer the frame, the worse that is: at 16x a ship alongside a station in low orbit slides a couple of hundred km off it in an hour, and hold-station burns gas against it. On = each frame is stepped with the pull worked out properly over it (the same gravity, the same thrust), so a ship stays with a station at any time speed. Only free ships near a planet or moon; anything on a fixed orbit, docked, or on a plotted course, and the gravity felt aboard, are unchanged. Off = the game's own.");
             GameObject host = new GameObject("AdAsperaTuner");
             host.hideFlags = HideFlags.HideAndDontSave;
             DontDestroyOnLoad(host);
@@ -5276,6 +5278,8 @@ namespace AdAspera
     ///    (a docked group, 1.1.0.7) and UndockReleasePatch give it the velocity worked out fresh (CleanRelease).
     ///  - Free flight is pulled by one body but not carried along with it, as everything on rails near it is:
     ///    Carry adds the body's own motion to a free ship's step (CarriedGravity).
+    ///  - Free flight is stepped with one pull held for the whole frame, from the ship's start place to the body's
+    ///    end place: Accurate makes the step velocity Verlet (AccurateStep).
     /// Positions are worked out exactly as the game does, to the last bit, so nothing in a save moves.
     /// </summary>
     internal static class Rails
@@ -5699,6 +5703,22 @@ namespace AdAspera
             return Game();
         }
 
+        /// <summary>The game's own figure as it pulls ships, in AU^3 per kg per s^2 (a float, about 1.96e-44).</summary>
+        internal static float Raw()
+        {
+            try
+            {
+                StarSystem sys = CrewSim.system;
+                if (sys != null && Constant != null)
+                {
+                    float f = Constant(sys);
+                    if (f > 0f) return f;
+                }
+            }
+            catch (Exception) { }
+            return 1.961818E-44f;
+        }
+
         /// <summary>The strength that pulls ships, in m^3 per kg per s^2 (about 6.57e-11).</summary>
         internal static double Game()
         {
@@ -5872,8 +5892,8 @@ namespace AdAspera
     /// body's places exactly as the game puts them (Rails.Own, the game's formula to the bit, summed up the
     /// parent chain as the game sums it) and its velocities the exact derivative of that (Rails.Own). That is
     /// the body's acceleration integrated over the step exactly, so a ship at rest relative to the body, with
-    /// nothing else on it, stays at rest relative to it at any step length, and the step error the game's
-    /// integrator makes with the pull itself is left as it is. Where the star is the strongest body nothing is
+    /// nothing else on it, stays at rest relative to it at any step length. The step error the game's
+    /// integrator makes with the pull itself is AccurateStep's business (Accurate), which shares these hooks. Where the star is the strongest body nothing is
     /// added (the star's own small circle is ignored: about 6e-7 m/s2).
     ///
     /// Which ships: exactly those the stock pull is applied to, at the same step, and no others.
@@ -5903,32 +5923,41 @@ namespace AdAspera
         /// <summary>The body a ship is pulled by, by name (the game's strBOPORShip). The tests put their own here.</summary>
         internal static Func<string, BodyOrbit> Lookup = name => CrewSim.system != null ? CrewSim.system.GetBO(name) : null;
 
-        private static bool framed, inGroups, broken;
+        private static bool framed, inGroups, broken, carryOn, accurateOn;
         private static double frameStart;
         private static ShipSitu armed, moving;
         private static double armedDt;
         private static BodyOrbit movingBo;
         private static bool navTook;
+        private static double startX, startY;
 
         /// <summary>Steps carried, for the tests.</summary>
         internal static long Carried;
 
+        /// <summary>Whether the frame hooks open at all: either CarriedGravity or AccurateStep (the steps share them).</summary>
         internal static bool Enabled()
         {
-            return !broken && Plugin.CarriedGravity != null && Plugin.CarriedGravity.Value;
+            return !broken && (On(Plugin.CarriedGravity) || On(Plugin.AccurateStep));
         }
+
+        private static bool On(ConfigEntry<bool> e) { return e != null && e.Value; }
 
         internal static void Fail(Exception e)
         {
             broken = true;
             EndFrame();
-            Report.Once("Carried gravity failed and is off until the game restarts", e);
+            Report.Once("Carried gravity and the accurate step failed and are off until the game restarts", e);
         }
 
-        /// <summary>StarSystem.Update begins: the clock reads the start of the step.</summary>
-        internal static void BeginFrame(double epochBefore)
+        /// <summary>StarSystem.Update begins: the clock reads the start of the step. The carry only (the tests' 0.12.8).</summary>
+        internal static void BeginFrame(double epochBefore) { BeginFrame(epochBefore, true, false); }
+
+        /// <summary>StarSystem.Update begins, with which of the two fixes to apply this frame.</summary>
+        internal static void BeginFrame(double epochBefore, bool carry, bool accurate)
         {
-            framed = true;
+            carryOn = carry;
+            accurateOn = accurate;
+            framed = carry || accurate;
             inGroups = false;
             frameStart = epochBefore;
             armed = moving = null;
@@ -5968,6 +5997,8 @@ namespace AdAspera
             moving = situ;
             movingBo = bo;
             navTook = false;
+            startX = situ.vPosx;
+            startY = situ.vPosy;
             return true;
         }
 
@@ -5988,13 +6019,20 @@ namespace AdAspera
             navTook = false;
             if (took || bo == null || !framed) return;
             if ((situ.bBOLocked || situ.bIsBO || situ.bOrbitLocked) && situ.strBOPORShip != null) return;
-            double dx, dy, dvx, dvy;
-            if (!Step(bo, frameStart, StarSystem.fEpoch, fTime, out dx, out dy, out dvx, out dvy)) return;
-            situ.vPosx += dx;
-            situ.vPosy += dy;
-            situ.vVelX += dvx;
-            situ.vVelY += dvy;
-            Carried++;
+            double t1 = StarSystem.fEpoch;
+            if (carryOn)
+            {
+                double dx, dy, dvx, dvy;
+                if (Step(bo, frameStart, t1, fTime, out dx, out dy, out dvx, out dvy))
+                {
+                    situ.vPosx += dx;
+                    situ.vPosy += dy;
+                    situ.vVelX += dvx;
+                    situ.vVelY += dvy;
+                    Carried++;
+                }
+            }
+            if (accurateOn) Accurate.Apply(situ, bo, startX, startY, frameStart, t1, fTime);
         }
 
         private sealed class Slot { public double T = double.NaN, X, Y, VX, VY; public bool Ok; }
@@ -6058,6 +6096,107 @@ namespace AdAspera
         }
     }
 
+    /// <summary>
+    /// AccurateStep. The game steps a free ship with one pull held constant over the whole step: the pull from where
+    /// the ship was at the start of the step to where the body will be at its end (StarSystem.Update moves every
+    /// body to the new time before any ship), then ShipSitu.TimeAdvance moves the ship by v dt + a dt^2/2 and its
+    /// velocity by a dt. The velocity half is only first order, and the body has moved its whole step (about 16 km
+    /// for Earth at 16x and 30 fps) between the two places the pull is taken from. At 1x and 60 fps that is a few
+    /// km an hour off a station alongside; at 16x and 30 fps about 200 km near Earth or Venus, and most of the gas
+    /// hold-station burns.
+    ///
+    /// This makes the step velocity Verlet (leapfrog) with the same pull law: the place moves with the pull at the
+    /// ship's start place from the body's start place, and the velocity with the mean of that and the pull at the
+    /// ship's end place from the body's end place. Second order, the same for any step length, no sub-steps. It is
+    /// done as a correction after the game's own step: the game's pull (worked out again from the same figures, to
+    /// the bit, and checked against what vAccEx holds) is taken out and the Verlet pull put in. Thrust, torch, lift,
+    /// drag and anything else in the step are the game's to rounding, so a burn gives the same delta-v. With
+    /// CarriedGravity the end place is the carried one (Verlet in the body's frame); without it, Verlet in the sun's.
+    ///
+    /// Which ships: exactly those CarriedGravity takes (the armed free-ship step, see Carry), and the body must be
+    /// placed at the step's end exactly as the game has it. Nothing on rails, held, docked, on a plotted course or
+    /// pulled by the star. The pull the game shows and the gravity felt aboard (Ship.Gravity, from thrust, lift and
+    /// drag only) are untouched.
+    ///
+    /// Cost: three pull evaluations per ship step (the game's, to check, and the two Verlet ones): a power and two
+    /// square roots, well under a microsecond. Nothing at all for a ship pulled by the star.
+    /// </summary>
+    internal static class Accurate
+    {
+        /// <summary>
+        /// Longest step it takes on, as a share of the orbit's turn rate (step times sqrt(GM/r^3)): 0.1 rad, a
+        /// sixtieth of an orbit, where Verlet is still good to a few parts in a thousand of the pull. A normal frame
+        /// never comes near it (low orbit round Earth turns 0.0011 rad/s, so 16x at a 3 fps hitch, 5.3 s, is
+        /// 0.006). Longer steps (a super fast-forward of hours, a jump in time) are left to the game, as they were:
+        /// no better formula rescues one step of hours, and no sub-steps are ever taken, so a hitch cannot spiral.
+        /// </summary>
+        internal const double MaxTurn = 0.1;
+
+        /// <summary>Steps corrected, and steps left to the game as too long, for the tests.</summary>
+        internal static long Stepped, TooLong;
+
+        /// <summary>The armed step of a free ship has run: put the Verlet pull in place of the game's.</summary>
+        internal static bool Apply(ShipSitu situ, BodyOrbit bo, double x0, double y0, double t0, double t1, double dt)
+        {
+            if (situ == null || bo == null || bo.boParent == null || !(dt > 0.0) || !(t1 >= t0) || bo.dTimeCalcLast != t1) return false;
+            double b0x, b0y, b1x, b1y, v;
+            if (!Carry.State(bo, t0, 0, out b0x, out b0y, out v, out v)) return false;
+            if (!Carry.State(bo, t1, 0, out b1x, out b1y, out v, out v)) return false;
+            if (b1x != bo.dXReal || b1y != bo.dYReal) return false;
+            float k = OrbitGravityPatch.Raw();
+            // StarSystem.GetGravAccel, the pull the game has just used.
+            float gx = Convert.ToSingle(bo.dXReal - x0);
+            float gy = Convert.ToSingle(bo.dYReal - y0);
+            float d2 = gx * gx + gy * gy;
+            if (d2 == 0f) return false;
+            float f = (float)((double)k * bo.fMass * Math.Pow(d2, -1.5));
+            float sx = gx * f, sy = gy * f;
+            // It must be what the step was given (vAccEx holds it, on top of anything already there, normally nothing).
+            float tol = 1e-4f * (Math.Abs(sx) + Math.Abs(sy));
+            if (!(Math.Abs(situ.vAccEx.x - sx) <= tol && Math.Abs(situ.vAccEx.y - sy) <= tol)) return false;
+            double px = situ.vPosx, py = situ.vPosy, vx = situ.vVelX, vy = situ.vVelY;
+            int r = Correct((double)k * bo.fMass, x0, y0, b0x, b0y, b1x, b1y, sx, sy, dt, ref px, ref py, ref vx, ref vy);
+            if (r == 1) TooLong++;
+            if (r != 0) return false;
+            situ.vPosx = px;
+            situ.vPosy = py;
+            situ.vVelX = vx;
+            situ.vVelY = vy;
+            Stepped++;
+            return true;
+        }
+
+        /// <summary>
+        /// The correction itself, on its own for the tests. gm: the game's G times the body's mass (AU^3/s^2). (x0, y0):
+        /// the ship's place at the start of the step; (b0x, b0y), (b1x, b1y): the body's at the start and end; (sx, sy):
+        /// the pull the game applied; (px, py, vx, vy): the ship after the game's step (and the carry), corrected in
+        /// place. 0 = corrected; 1 = step too long for the orbit (left as it is); 2 = nothing sensible (left).
+        /// </summary>
+        internal static int Correct(double gm, double x0, double y0, double b0x, double b0y, double b1x, double b1y,
+                                    double sx, double sy, double dt, ref double px, ref double py, ref double vx, ref double vy)
+        {
+            double rx = x0 - b0x, ry = y0 - b0y;
+            double r2 = rx * rx + ry * ry;
+            if (!(r2 > 0.0) || !(gm > 0.0)) return 2;
+            double r = Math.Sqrt(r2);
+            double w2 = gm / (r2 * r);                                  // the orbit's turn rate, squared
+            if (!(w2 * dt * dt <= MaxTurn * MaxTurn)) return 1;
+            double ax = -rx * w2, ay = -ry * w2;                         // the pull at the start
+            double h = 0.5 * dt * dt;
+            double nx = px + (ax - sx) * h, ny = py + (ay - sy) * h;
+            double ex = nx - b1x, ey = ny - b1y;
+            double e2 = ex * ex + ey * ey;
+            if (!(e2 > 0.0)) return 2;
+            double e = Math.Sqrt(e2);
+            double w2e = gm / (e2 * e);
+            double bx = -ex * w2e, by = -ey * w2e;                       // the pull at the end
+            double nvx = vx + (0.5 * (ax + bx) - sx) * dt, nvy = vy + (0.5 * (ay + by) - sy) * dt;
+            if (double.IsNaN(nx + ny + nvx + nvy) || double.IsInfinity(nx + ny + nvx + nvy)) return 2;
+            px = nx; py = ny; vx = nvx; vy = nvy;
+            return 0;
+        }
+    }
+
     /// <summary>CarriedGravity: the start and end of the game's step for ships and bodies (StarSystem.Update).</summary>
     [HarmonyPatch(typeof(StarSystem), "Update", new Type[] { typeof(double) })]
     internal static class CarryFramePatch
@@ -6066,7 +6205,9 @@ namespace AdAspera
         {
             try
             {
-                if (Carry.Enabled()) Carry.BeginFrame(StarSystem.fEpoch);
+                if (Carry.Enabled())
+                    Carry.BeginFrame(StarSystem.fEpoch, Plugin.CarriedGravity != null && Plugin.CarriedGravity.Value,
+                        Plugin.AccurateStep != null && Plugin.AccurateStep.Value);
                 else Carry.EndFrame();
             }
             catch (Exception e) { Carry.Fail(e); }
@@ -6176,7 +6317,7 @@ namespace AdAspera
     ///    (the sun's pull, which carries the planet and its stations but is not applied to a free ship, about
     ///    6 mm/s2 near Earth, gone with CarriedGravity; the tide over the gap; and the game's step error, which
     ///    grows with the frame: it pulls the ship towards where the planet will be at the end of the step, about
-    ///    20 mm/s2 at 16x and 30 fps in low orbit) measured each frame from the
+    ///    20 mm/s2 at 16x and 30 fps in low orbit, gone with AccurateStep) measured each frame from the
     ///    change in relative velocity less the ship's own thrust, and thrust against. Inside a small box it
     ///    coasts, and fires again only once the ship is heading out of a larger one, as a real thruster with a
     ///    minimum impulse would; it aims upwind of the place so the drift carries it across the whole box.

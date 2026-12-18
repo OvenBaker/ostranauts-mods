@@ -15,7 +15,7 @@ using Random = System.Random;
 //    The clock is the game's: a double from today's date (star_system.json's dfEpoch, 6.56e10 s) moved on by each
 //    frame's time, a float as Unity gives it, jittered by up to 1% as real frame times are.
 //    Bodies are built from star_system.json as StarSystem.AddStar and AddBody build them (floats and all).
-internal static class CarryTests
+internal static partial class CarryTests
 {
     private const double AU = 149597870700.0;
     private const double MG = 149597872000.0;                 // the game's metres per AU in flight (Ship.Maneuver)
@@ -125,9 +125,10 @@ internal static class CarryTests
         public double T = Epoch;
         public Random R;
         public double Base;
+        public double J = 0.02;
         public Clock(double ts, double fps, int seed) { Base = ts / fps; R = new Random(seed); }
-        // Time.deltaTime (a float) for one frame, jittered by up to 1%.
-        public double Next() { return (double)(float)(Base * (1.0 + 0.02 * (R.NextDouble() - 0.5))); }
+        // Time.deltaTime (a float) for one frame, jittered by up to 1% (J = 0: steady).
+        public double Next() { return (double)(float)(Base * (1.0 + J * (R.NextDouble() - 0.5))); }
     }
 
     // One frame of StarSystem.Update for these ships: the clock moves, every body is placed at the new time, then each
@@ -202,7 +203,7 @@ internal static class CarryTests
         accelAt = (AccFn)Delegate.CreateDelegate(typeof(AccFn), rails.GetMethod("AccelAt", any));
         velocityAt = (OOOVel)Delegate.CreateDelegate(typeof(OOOVel), rails.GetMethod("VelocityAt", any));
         step = (StepFn)Delegate.CreateDelegate(typeof(StepFn), carry.GetMethod("Step", any));
-        beginFrame = (Action<double>)Delegate.CreateDelegate(typeof(Action<double>), carry.GetMethod("BeginFrame", any));
+        beginFrame = (Action<double>)Delegate.CreateDelegate(typeof(Action<double>), carry.GetMethod("BeginFrame", any, null, new[] { typeof(double) }, null));
         endFrame = (Action)Delegate.CreateDelegate(typeof(Action), carry.GetMethod("EndFrame", any));
         arm = (Action<ShipSitu, double>)Delegate.CreateDelegate(typeof(Action<ShipSitu, double>), carry.GetMethod("Arm", any));
         before = (Func<ShipSitu, double, bool, bool>)Delegate.CreateDelegate(typeof(Func<ShipSitu, double, bool, bool>), carry.GetMethod("Before", any));
@@ -224,6 +225,7 @@ internal static class CarryTests
         Cost(sys);
         Invariants(mod, sys);
         FitRelease(mod, sys);
+        AccurateRun(mod, sys);
     }
 
     // The phantom push: the acceleration of each body's rails (its own plus its parents'), over a year at Earth and

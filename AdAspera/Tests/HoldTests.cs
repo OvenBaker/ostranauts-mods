@@ -15,6 +15,9 @@ using System.Reflection;
 //    after the ships have moved. The game's turn towards the target, unchanged, in both.
 internal static class HoldTests
 {
+    /// <summary>Ad Aspera's Accurate.Correct, set by the accurate-step tests: returns { result, x, y, vx, vy }.</summary>
+    internal static Func<double, double, double, double, double, double, double, double, double, double, double, double, double, double, double[]> Correct;
+
     private const double M = 149597872000.0;              // metres per AU, the game's
     private const double G = (double)1.961818E-44f;       // the game's StarSystem.fGravAccelConstant (AU3/kg/s2)
     private const double EarthMass = 5.97e24;
@@ -47,6 +50,7 @@ internal static class HoldTests
         public float CapShare;
         public double Afull = AFullAU;         // AU/s2 for full thrust on one axis
         public bool Carried;                   // CarriedGravity (0.12.8): the ship carried along with the planet's own motion
+        public bool Accurate;                  // AccurateStep (0.12.9): the mod's Verlet correction after the step
 
         public void Body(double t, out double ex, out double ey, out double evx, out double evy)
         {
@@ -72,6 +76,7 @@ internal static class HoldTests
             T += Dt;
             double ex, ey, evx, evy;
             Body(T, out ex, out ey, out evx, out evy);
+            double sx0 = Sx, sy0 = Sy;
             float gx = Convert.ToSingle(ex - Sx), gy = Convert.ToSingle(ey - Sy);
             float d2 = gx * gx + gy * gy;
             float k = (float)(G * EarthMass * Math.Pow(d2, -1.5));
@@ -89,6 +94,11 @@ internal static class HoldTests
                 Sy += (ey - by0) - bvy0 * Dt;
                 Vx += evx - bvx0;
                 Vy += evy - bvy0;
+            }
+            if (Accurate)
+            {
+                double[] r = Correct(G * EarthMass, sx0, sy0, bx0, by0, ex, ey, gx * k, gy * k, Dt, Sx, Sy, Vx, Vy);
+                if (r[0] == 0) { Sx = r[1]; Sy = r[2]; Vx = r[3]; Vy = r[4]; }
             }
             float w0 = W;
             W += (float)(A * Dt);
@@ -189,9 +199,10 @@ internal static class HoldTests
 
     // Ad Aspera's: HoldStation.Run's step with the mod's HoldLaw.
     internal static Result Mod(Type lawType, double rKm, double ts, double fps, double offset, double speed, double seconds,
-                               double dtOverride = 0, float capShare = -1, double tank = Tank, double thrustScale = 1, bool carried = false)
+                               double dtOverride = 0, float capShare = -1, double tank = Tank, double thrustScale = 1, bool carried = false, bool accurate = false)
     {
         Sim s = Start(rKm, ts, fps, offset, speed, dtOverride, carried);
+        s.Accurate = accurate;
         if (capShare >= 0) s.CapShare = capShare;
         s.GasLeft = tank;
         s.Afull = AFullAU * thrustScale;
@@ -364,4 +375,48 @@ internal static class HoldTests
             check(b.Settled && !b.Nan && b.MaxErr < 3.0, "hold station at full throttle");
         }
     }
+    // With AccurateStep (0.12.9) as well: the game's step error is gone, so the push left is the tide over the gap. The whole grid
+    // held to the same standard; the low-orbit 500 m rows shown, 0.12.8 against 0.12.9.
+    internal static void RunAccurate(Assembly mod, Action<bool, string> check)
+    {
+        Type law = mod.GetType("AdAspera.HoldLaw", true);
+        const double Hour = 3600.0;
+        Console.WriteLine();
+        Console.WriteLine("Hold station with AccurateStep (0.12.9), low orbit, 500 m off: gas kg, error m after settling, push mm/s2; 0.12.8 against 0.12.9.");
+        Console.WriteLine(string.Format("{0,3} {1,4} {2,5} | {3,8} {4,7} {5,6} | {6,8} {7,7} {8,6}", "x", "fps", "m/s", "0.12.8", "err", "push", "0.12.9", "err", "push"));
+        var orbits = new[] { new KeyValuePair<string, double>("low", 6771.0), new KeyValuePair<string, double>("high", 42164.0) };
+        int un = 0, wide = 0, resets = 0, nan = 0;
+        double worst = 0;
+        var before = new Dictionary<double, double>(); var after = new Dictionary<double, double>();
+        foreach (var o in orbits)
+            foreach (double ts in new[] { 1.0, 16.0 })
+                foreach (double fps in new[] { 30.0, 144.0 })
+                    foreach (double off in new[] { 50.0, 500.0, 5000.0 })
+                        foreach (double v in new[] { 0.0, 5.0, 50.0 })
+                        {
+                            Result b = Mod(law, o.Value, ts, fps, off, v, Hour, carried: true, accurate: true);
+                            if (!b.Settled) un++;
+                            if (b.MaxErr > 3.0) wide++;
+                            resets += (int)b.Resets;
+                            if (b.Nan || b.Diverged) nan++;
+                            worst = Math.Max(worst, b.MaxErr);
+                            if (o.Key == "low" && off == 500.0)
+                            {
+                                Result a = Mod(law, o.Value, ts, fps, off, v, Hour, carried: true);
+                                double key = ts;
+                                before[key] = (before.ContainsKey(key) ? before[key] : 0) + a.Gas;
+                                after[key] = (after.ContainsKey(key) ? after[key] : 0) + b.Gas;
+                                Console.WriteLine(string.Format("{0,3} {1,4} {2,5} | {3,8:F1} {4,7:F2} {5,6:F1} | {6,8:F1} {7,7:F2} {8,6:F1}",
+                                    ts, fps, v, a.Gas, a.MaxErr, a.MeanD * 1000, b.Gas, b.MaxErr, b.MeanD * 1000));
+                            }
+                        }
+        Console.WriteLine("Accurate, whole grid: worst error after settling " + worst.ToString("F2") + " m; low orbit 500 m rows, gas at 1x "
+            + before[1.0].ToString("F1") + " kg before, " + after[1.0].ToString("F1") + " after; at 16x " + before[16.0].ToString("F1") + " before, " + after[16.0].ToString("F1") + " after.");
+        check(un == 0, "accurate: hold station did not settle in " + un + " cases");
+        check(wide == 0, "accurate: hold station strayed more than 3 m after settling in " + wide + " cases");
+        check(resets == 0, "accurate: hold station started over " + resets + " times after settling");
+        check(nan == 0, "accurate: hold station went wild in " + nan + " cases");
+        check(after[16.0] < before[16.0] && after[1.0] <= before[1.0] * 1.02, "accurate: hold station used more gas");
+    }
+
 }
