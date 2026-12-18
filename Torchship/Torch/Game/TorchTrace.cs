@@ -295,7 +295,7 @@ namespace Torchship
             {
                 FusionIC fic = Core(ship);
                 if (fic == null || CrewSim.objInstance == null || ship.LoadState < Ship.Loaded.Edit) return false;
-                List<CondOwner> a = CrewSim.objInstance.coDicts.GetTriggeredCOListByType(fic.CTReactantA, "ItmCanisterLH02");
+                List<CondOwner> a = TorchDrive.D2OTanks(fic.CTReactantA);
                 List<CondOwner> b = CrewSim.objInstance.coDicts.GetTriggeredCOListByType(fic.CTReactantB, "ItmCanisterLHe02");
                 if (a != null) foreach (CondOwner co in a) if (co != null && co.ship == ship) d += co.GetCondAmount("StatLiqD2O");
                 if (b != null) foreach (CondOwner co in b) if (co != null && co.ship == ship) he += co.GetCondAmount("StatSolidHe3");

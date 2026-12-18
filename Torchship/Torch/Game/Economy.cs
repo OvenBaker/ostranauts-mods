@@ -156,7 +156,8 @@ namespace Torchship
                     float total = t.Method("GetTotal", port, buyer.strID, ___ship.strRegID).GetValue<float>();
                     if ((double)total > buyer.GetCondAmount("StatUSD")) return;
                     Drain(___ship, he, "TIsCanisterLHe02Installed", "StatSolidHe3");
-                    Drain(___ship, d, "TIsCanisterLH02Installed", "StatLiqD2O");
+                    // 1.1.0.7 fills both D2O tank sizes through TIsCanisterLHInstalled; before it there was only the one (TIsCanisterLH02Installed).
+                    Drain(___ship, d, DataHandler.dictCTs != null && DataHandler.dictCTs.ContainsKey("TIsCanisterLHInstalled") ? "TIsCanisterLHInstalled" : "TIsCanisterLH02Installed", "StatLiqD2O");
                 }
                 catch (Exception e) { Report.Once("Fuel buy-back sale failed", e); }
             }

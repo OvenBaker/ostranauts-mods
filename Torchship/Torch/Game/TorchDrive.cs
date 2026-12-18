@@ -349,7 +349,7 @@ namespace Torchship
                 FusionIC fic = Core(ship);
                 if (fic == null || CrewSim.objInstance == null) return;
                 double he = 0.0, d = 0.0;
-                List<CondOwner> a = CrewSim.objInstance.coDicts.GetTriggeredCOListByType(fic.CTReactantA, "ItmCanisterLH02");
+                List<CondOwner> a = D2OTanks(fic.CTReactantA);
                 List<CondOwner> b = CrewSim.objInstance.coDicts.GetTriggeredCOListByType(fic.CTReactantB, "ItmCanisterLHe02");
                 if (a != null) foreach (CondOwner co in a) if (co != null && co.ship == ship) d += co.GetCondAmount("StatLiqD2O");
                 if (b != null) foreach (CondOwner co in b) if (co != null && co.ship == ship) he += co.GetCondAmount("StatSolidHe3");
@@ -400,6 +400,16 @@ namespace Torchship
             catch (Exception e) { Report.Once("Torch fitting read failed", e); }
         }
 
+        /// <summary>The heavy-water tanks, in the game's own order: the long tank, then the short one 1.1.0.7 added (none before it).</summary>
+        internal static List<CondOwner> D2OTanks(CondTrigger ct)
+        {
+            List<CondOwner> a = CrewSim.objInstance.coDicts.GetTriggeredCOListByType(ct, "ItmCanisterLH02");
+            List<CondOwner> b = CrewSim.objInstance.coDicts.GetTriggeredCOListByType(ct, "ItmCanisterLH03");
+            if (a == null) return b;
+            if (b != null) a.AddRange(b);
+            return a;
+        }
+
         /// <summary>Takes fuel out of the tanks, first tank first. Returns what could not be found.</summary>
         private static double Draw(Ship ship, bool helium, double amount)
         {
@@ -409,7 +419,7 @@ namespace Torchship
             string cond = helium ? "StatSolidHe3" : "StatLiqD2O";
             List<CondOwner> tanks = helium
                 ? CrewSim.objInstance.coDicts.GetTriggeredCOListByType(fic.CTReactantB, "ItmCanisterLHe02")
-                : CrewSim.objInstance.coDicts.GetTriggeredCOListByType(fic.CTReactantA, "ItmCanisterLH02");
+                : D2OTanks(fic.CTReactantA);
             if (tanks == null) return amount;
             foreach (CondOwner co in tanks)
             {
@@ -654,7 +664,7 @@ namespace Torchship
                     // On a course the plan sets the acceleration, moment by moment, and eases it from leg to leg itself. The
                     // reactor's turn must not write anything else over it: the lever's own thrust, set here every turn against a
                     // plan that was coasting, was several g on and off again a few times a second.
-                    fAmount = __instance.objSS.vAccIn.magnitude / AccelToGame * __instance.Mass;
+                    fAmount = __instance.objSS.vAccIn.magnitude / AccelToGame * DriveMass(__instance);      // SetThrust divides by this mass (1.1.0.7: the docked group's)
                     rec.Thrust = rec.Eased = fAmount;
                     return;
                 }
@@ -664,7 +674,7 @@ namespace Torchship
                 double target = fAmount > 0.0 && rec.Selected != TorchRate.Standby ? rec.RunThrust : 0.0;
                 // Eased from where the thrust really stood last turn. (rec.Thrust is cleared at the start of every turn, and easing
                 // from that held every rate to a single step: 0.8 g, whatever the lever said.)
-                double step = EaseGees * Cfg.G0 * Math.Max(1.0, __instance.Mass);
+                double step = EaseGees * Cfg.G0 * Math.Max(1.0, DriveMass(__instance));
                 fAmount = target > rec.Eased ? Math.Min(target, rec.Eased + step) : Math.Max(target, rec.Eased - step);
                 rec.Thrust = rec.Eased = fAmount;
                 return;
@@ -693,7 +703,7 @@ namespace Torchship
             double dt = Math.Max(0.0, Math.Min(now - sweptAt, 0.4));
             sweptAt = now;
             if (!(dt > 0.0)) return;                      // paused
-            double next = Math.Max(0.0, rec.Thrust - 2.0 * dt * Cfg.G0 * Math.Max(1.0, ship.Mass));
+            double next = Math.Max(0.0, rec.Thrust - 2.0 * dt * Cfg.G0 * Math.Max(1.0, DriveMass(ship)));
             zeroing = true;
             try { rec.Thrust = rec.Eased = next; ship.SetThrust(next); }
             finally { zeroing = false; }
@@ -809,7 +819,7 @@ namespace Torchship
                 rec.TankCos.Clear();
                 rec.TankWas.Clear();
                 if (CrewSim.objInstance == null) return;
-                List<CondOwner> a = CrewSim.objInstance.coDicts.GetTriggeredCOListByType(__instance.CTReactantA, "ItmCanisterLH02");
+                List<CondOwner> a = D2OTanks(__instance.CTReactantA);
                 List<CondOwner> b = CrewSim.objInstance.coDicts.GetTriggeredCOListByType(__instance.CTReactantB, "ItmCanisterLHe02");
                 if (a != null) foreach (CondOwner tank in a) if (tank != null && tank.ship == ship) { rec.TankCos.Add(tank); rec.TankWas.Add(tank.GetCondAmount("StatLiqD2O")); }
                 int split = rec.TankCos.Count;
