@@ -384,20 +384,17 @@ namespace Torchship
             internal string Summary;             // what the last pass of the plot did round bodies, for the trace
             internal NavData SummaryRoute;
 
-            /// <summary>Each body's limit for a course from (ox, oy) at t0 to (dx, dy) at t1, in metres.</summary>
+            /// <summary>
+            /// Each body's limits for a course from (ox, oy) at t0 to (dx, dy) at t1, in metres: its keep-out, lowered only in a cone over
+            /// an origin or destination that lies inside it, and never into the air for a point above it (KeepOut.Exempt).
+            /// </summary>
             internal void SetLimits(double ox, double oy, double t0, double dx, double dy, double t1)
             {
-                double share = 0.98;
                 foreach (Obstacle o in Bodies)
                 {
-                    double ax, ay, bx, by;
-                    o.Where(t0, out ax, out ay);
-                    o.Where(t1, out bx, out by);
-                    double od = Math.Sqrt((ox - ax) * (ox - ax) + (oy - ay) * (oy - ay));
-                    double dd = Math.Sqrt((dx - bx) * (dx - bx) + (dy - by) * (dy - by));
-                    o.Limit = KeepOut.Lowered(o.KeepOut, o.Solid, od, dd, share);
+                    KeepOut.Exempt(o, ox, oy, t0, dx, dy, t1, 0.98);
                     double reach;
-                    if (ParentReach.TryGetValue(o, out reach)) o.Reach = reach + o.Limit;
+                    if (ParentReach.TryGetValue(o, out reach)) o.Reach = reach + o.Outer;
                 }
             }
         }
@@ -431,6 +428,14 @@ namespace Torchship
                 if (bo.boParent == null) keep = Math.Max(sunAU * AU, solid);
                 Obstacle o = new Obstacle { Name = bo.strName, Solid = solid, KeepOut = keep, Limit = keep };
                 o.Where = (double t, out double x, out double y) => { copy.UpdateTime(t, true, false); x = copy.dXReal * AU; y = copy.dYReal * AU; };
+                double air = AirTopKm(bo) * 1000.0;
+                if (air > 0.0)
+                {
+                    BodyOrbit real = bo;
+                    o.AirTop = air;
+                    // The game's own: the air at that distance (BodyOrbit.GetAtmosphereAtDistance takes AU of 149,597,872 km) and its density.
+                    o.Air = r => GasContainer.GetGasDensity(real.GetAtmosphereAtDistance(r / 1000.0 / 149597872.0));
+                }
                 if (bo.boParent != null && bo.fPeriod > 0.0) o.Step = Math.Abs(bo.fPeriod) / 16.0;
                 made[bo] = o;
                 p.Bodies.Add(o);
@@ -443,7 +448,7 @@ namespace Torchship
                 kv.Value.Parent = po;
                 double far = Math.Max(kv.Key.fAph, kv.Key.fPerh) * AU * 1.01;
                 p.ParentReach[kv.Value] = far;
-                kv.Value.Reach = far + kv.Value.Limit;
+                kv.Value.Reach = far + kv.Value.Outer;
             }
             return p;
         }
@@ -451,18 +456,21 @@ namespace Torchship
         private static void PlanPre() { _depth++; }
 
         /// <summary>
-        /// The whole plot is done: with a pilot at the console, a torch course this mod plotted that still goes inside a body's
-        /// limit (no way round was found) is not given. The game shows its own "no plot" warning, as for any course the drive
-        /// cannot plot.
+        /// The whole plot is done: with a pilot at the console, every torch course this mod plotted is checked as the game will fly it
+        /// (its own waypoints, straight from one to the next, each body where it is at that moment) against each body's limits and, in
+        /// any air, against the crew's safe figure for thrust and drag together. One that fails, or that cannot be checked, is not
+        /// given: the game shows its own "no plot" warning, as for any course the drive cannot plot. Every plan's waypoints, and the
+        /// bodies it comes near, go to the trace.
         /// </summary>
         private static void PlanPost(object __instance, ref NavData __result)
         {
             if (_depth != 1 || __result == null) return;
+            Ship ship = null;
             try
             {
                 object mark;
                 if (!Checked.TryGetValue(__result, out mark)) return;
-                Ship ship = TorchDrive.ShipOf(__instance);
+                ship = TorchDrive.ShipOf(__instance);
                 if (_plot != null && _plot.Summary != null && (_plot.SummaryRoute == null || ReferenceEquals(_plot.SummaryRoute, __result))) TorchTrace.Note(_plot.Summary, ship);
                 List<NavDataPoint> pts = __result.GetNavDataPoints();
                 if (pts == null || pts.Count < 2) return;
@@ -470,14 +478,93 @@ namespace Torchship
                 Plot plot = Current();
                 RailPoint a = rails[0], b = rails[rails.Count - 1];
                 plot.SetLimits(a.X, a.Y, a.T, b.X, b.Y, b.T);
-                Approach hit = KeepOut.First(rails, plot.Bodies);
-                if (!hit.Found) return;
-                Obstacle o = plot.Bodies[hit.Body];
-                TorchTrace.Note("AVOID no_course body=" + o.Name + " at_ep=" + F(hit.T) + " closest_km=" + F(hit.Distance / 1000.0) + " limit_km=" + F(o.Limit / 1000.0)
-                    + " keepout_km=" + F(o.KeepOut / 1000.0) + " -> the plot is refused", ship);
+                Craft craft = CraftOf(ship);
+                Approach hit = KeepOut.First(rails, plot.Bodies, craft);
+                string id = RuntimeHelpers.GetHashCode(__result).ToString("x");
+                TraceCourse(ship, id, rails, plot, craft);
+                if (!hit.Found && !hit.Incomplete) return;
+                if (hit.Incomplete) TorchTrace.Note("AVOID unchecked id=" + id + ": the course could not be checked as flown -> the plot is refused", ship);
+                else
+                {
+                    Obstacle o = plot.Bodies[hit.Body];
+                    TorchTrace.Note("AVOID no_course id=" + id + " body=" + o.Name + " at_ep=" + F(hit.T) + " distance_km=" + F(hit.Distance / 1000.0)
+                        + " limit_there_km=" + F(o.LimitAt(hit.X - hit.Bx, hit.Y - hit.By) / 1000.0) + " keepout_km=" + F(o.KeepOut / 1000.0)
+                        + (hit.InAir ? " in_air felt_g=" + F(hit.FeltG) + " speed_kms=" + F(hit.Speed / 1000.0) + " safe_g=" + F(craft.SafeAccel / 9.80665) : "")
+                        + " -> the plot is refused", ship);
+                }
                 __result = null;
             }
-            catch (Exception e) { Report.Once("Final course check failed; the course was left as plotted", e); }
+            catch (Exception e)
+            {
+                Report.Once("Final course check failed; the plot was refused", e);
+                __result = null;
+            }
+        }
+
+        /// <summary>
+        /// The ship as the air sees it, by the game's drag law (Ship.CalculateLiftDrag): its side-on coefficient (the larger), over its
+        /// mass; and the most the crew may feel: the torch safety's ceiling with safeties on, the course limiter's setting with them off.
+        /// </summary>
+        /// <summary>g allowed over the figure, so a burn held at exactly the limit is not refused for the wisp of drag at the very top of the air.</summary>
+        internal const double Allowance = 0.05;
+
+        internal static Craft CraftOf(Ship ship)
+        {
+            Craft c = new Craft();
+            double size = (ship.nCols + ship.nRows) * 0.32 / 2.0;
+            if (ship.LoadState <= Ship.Loaded.Shallow && ship.json != null) size = (ship.json.nCols + ship.json.nRows) * 0.32 / 2.0;
+            double k = Mathf.Lerp(3f, 15f, (float)(size - 3.0) / 50f);
+            double mass = Math.Max(1.0, ship.Mass);
+            c.DragPerMass = size * k / mass;
+            TorchDrive.Rec rec = TorchDrive.ForShip(ship);
+            double g = TorchDrive.Cfg.SafetyG;
+            if (rec != null && rec.SafetyOff)
+            {
+                double plan = TorchDrive.FixedRates ? TorchLimiter.PlanG(ship) : 0.0;
+                if (plan > 0.0) g = plan;
+            }
+            c.SafeAccel = (g + Allowance) * TorchDrive.Cfg.G0;
+            return c;
+        }
+
+        /// <summary>
+        /// The plan, for the trace: every waypoint (time, position and velocity, metres and m/s in the game's frame) and, for each body
+        /// the course comes within three keep-outs of, where it is at each waypoint and the clearance there against its limit.
+        /// </summary>
+        private static void TraceCourse(Ship ship, string id, List<RailPoint> rails, Plot plot, Craft craft)
+        {
+            if (!TorchTrace.On) return;
+            System.Text.StringBuilder sb = new System.Text.StringBuilder();
+            sb.Append("COURSEPTS id=").Append(id).Append(" n=").Append(rails.Count).Append(" drag_per_mass=").Append(F(craft.DragPerMass)).Append(" safe_g=").Append(F(craft.SafeAccel / 9.80665));
+            TorchTrace.Note(sb.ToString(), ship);
+            List<Obstacle> near = new List<Obstacle>();
+            foreach (Obstacle o in plot.Bodies)
+            {
+                Approach c = KeepOut.Closest(rails, o);
+                if (c.Found && c.Distance < 3.0 * Math.Max(o.Outer, o.AirTop))
+                {
+                    near.Add(o);
+                    TorchTrace.Note("COURSEBODY id=" + id + " body=" + o.Name + " closest_km=" + F(c.Distance / 1000.0) + " at_ep=" + F(c.T) + " keepout_km=" + F(o.KeepOut / 1000.0)
+                        + " air_top_km=" + F(o.AirTop / 1000.0) + (o.OriginIn ? " origin_limit_km=" + F(o.OriginLimit / 1000.0) : "") + (o.DestIn ? " dest_limit_km=" + F(o.DestLimit / 1000.0) : ""), ship);
+                }
+            }
+            for (int i = 0; i < rails.Count; i++)
+            {
+                RailPoint r = rails[i];
+                sb.Length = 0;
+                sb.Append("COURSEPT id=").Append(id).Append(" i=").Append(i).Append(" t=").Append(r.T.ToString("R", System.Globalization.CultureInfo.InvariantCulture))
+                  .Append(" x=").Append(r.X.ToString("R", System.Globalization.CultureInfo.InvariantCulture)).Append(" y=").Append(r.Y.ToString("R", System.Globalization.CultureInfo.InvariantCulture))
+                  .Append(" vx=").Append(F(r.Vx)).Append(" vy=").Append(F(r.Vy));
+                foreach (Obstacle o in near)
+                {
+                    double bx, by;
+                    o.Where(r.T, out bx, out by);
+                    double rx = r.X - bx, ry = r.Y - by, d = Math.Sqrt(rx * rx + ry * ry);
+                    sb.Append(" | ").Append(o.Name).Append(" bx=").Append(bx.ToString("R", System.Globalization.CultureInfo.InvariantCulture)).Append(" by=").Append(by.ToString("R", System.Globalization.CultureInfo.InvariantCulture))
+                      .Append(" d_km=").Append(F(d / 1000.0)).Append(" clear_km=").Append(F((d - o.LimitAt(rx, ry)) / 1000.0));
+                }
+                TorchTrace.Note(sb.ToString(), null);
+            }
         }
 
         private static void PlanFinal()

@@ -4,15 +4,18 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
-## 0.1.10
+## 0.1.11
 
 Test build. Not released.
+
+- **Fixed a pilot's course killing the crew in Venus's air.** A course to an entry point came down to it along the planet's limb, through the top of the air at 8 to 9 km/s, and the drag (felt by the crew, not slowing the ship) went past 15 g. A course may now come down to an entry point, or climb from a point below the keep-out, only from more or less overhead (within 60 degrees of it); everywhere else the full keep-out applies, and near the point it keeps out of the air: no lower than halfway between the top of the air and the point.
+- Every torch course plotted with a pilot at the console, including the plot made when you press Engage and the replots made while flying, is now checked as the game will fly it: its own waypoints, straight from one to the next, with every planet, moon and the Sun where it will be at each moment. Inside any air the drag the game will put on the crew is worked out with the game's own drag law and added to the thrust; it must stay within the torch safety's 2 g (with safeties off, the course limiter's setting). A course that fails, or that cannot be checked, is not plotted: you get the game's usual no-plot warning. Plot to the entry point and drop in under gravity.
 
 - **Works with game version 1.1.0.7.** The new Short D2O tank counts as fuel for the drive, the plot and the fuel buy-back. Thrust on a plotted course is right when you are docked to or towing another ship.
 - Plotting a course on a torch ship no longer flashes the game's "FLAME-OUT LIKELY" warning. It was worked out from the game's own limiter slider and FLOW setting, which the drive does not use, so it meant nothing. The cryo warning still shows, and ships not on the new drive still get the game's warning.
 - A qualified pilot at the nav console now earns their place. On a torch ship, with someone with Spaceship Operations at the console:
   - Every station inside a planet's air (the Venus aerostats, the Mars ground stations) has an entry point on the nav map: a small diamond straight above it, 50 km over the top of the planet's air, turning with the planet. It is named after the station, such as VNCA ENTRY. A course plotted to it ends there, at rest above the station, to drop in from under gravity. Where that is inside a station's no-wake zone, as on Mars, the course ends just above the zone.
-  - A torch course that would pass too close to a planet, moon or the Sun is plotted round it in one continuous course, never stopping on the way: clear of the body's solid radius or the top of its air, whichever is higher, by 10%, and 0.2 AU from the Sun. Starting or ending closer than that is allowed; the course then keeps no lower than its own start or end. The bend is flown with real burns within the course limit, and the fuel, time and peak acceleration shown are those of the longer course. If there is no way round, no course is plotted.
+  - A torch course that would pass too close to a planet, moon or the Sun is plotted round it in one continuous course, never stopping on the way: clear of the body's solid radius or the top of its air, whichever is higher, by 10%, and 0.2 AU from the Sun. Starting or ending closer than that is allowed, coming down to (or climbing from) the point from more or less overhead. The bend is flown with real burns within the course limit, and the fuel, time and peak acceleration shown are those of the longer course. If there is no way round, no course is plotted.
   - Without a pilot, nothing changes. Settings: Pilot section (EntryPoints, EntryHeightKm, AvoidBodies, KeepOutMargin, SunKeepOutAU).
 
 ## 0.1.7

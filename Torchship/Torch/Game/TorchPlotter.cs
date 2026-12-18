@@ -200,22 +200,23 @@ namespace Torchship
                 Pilot.Plot plot = Pilot.Current();
                 List<RailPoint> rails = Pilot.RailsOf(straight.Route.GetNavDataPoints());
                 plot.SetLimits(s0.X, s0.Y, s0.Epoch, destX, destY, destT);
-                Approach hit = KeepOut.First(rails, plot.Bodies);
+                Craft craft = Pilot.CraftOf(ship);
+                Approach hit = KeepOut.First(rails, plot.Bodies, craft);
                 if (!hit.Found)
                 {
-                    if (hit.Incomplete) { plot.Summary = "AVOID unchecked: the course was too long to check; plotted straight"; plot.SummaryRoute = null; }
+                    if (hit.Incomplete) { plot.Summary = "AVOID unchecked: the course was too long to check (the final check refuses it)"; plot.SummaryRoute = null; }
                     return null;
                 }
                 DetourRequest q = new DetourRequest();
                 q.Start = s0; q.Hw = hw; q.Limits = limits; q.Cfg = cfg; q.G = g; q.SpeedLimit = limit;
                 q.DestX = startX; q.DestY = startY; q.DestVx = tvx; q.DestVy = tvy;
-                q.Bodies = plot.Bodies; q.Sides = plot.Sides;
+                q.Bodies = plot.Bodies; q.Sides = plot.Sides; q.Craft = craft;
                 DetourPlan p = Detour.Plan(q);
                 Obstacle first = plot.Bodies[hit.Body];
                 if (!p.Ok)
                 {
-                    plot.Summary = "AVOID no_way_round body=" + first.Name + " closest_km=" + Pilot.F(hit.Distance / 1000.0) + " limit_km=" + Pilot.F(first.Limit / 1000.0)
-                        + " keepout_km=" + Pilot.F(first.KeepOut / 1000.0) + " why=\"" + p.Why + "\" rounds=" + p.Rounds;
+                    plot.Summary = "AVOID no_way_round body=" + first.Name + " distance_km=" + Pilot.F(hit.Distance / 1000.0) + " limit_there_km=" + Pilot.F(first.LimitAt(hit.X - hit.Bx, hit.Y - hit.By) / 1000.0)
+                        + " keepout_km=" + Pilot.F(first.KeepOut / 1000.0) + (hit.InAir ? " in_air felt_g=" + Pilot.F(hit.FeltG) : "") + " why=\"" + p.Why + "\" rounds=" + p.Rounds + " (the final check refuses the straight course)";
                     plot.SummaryRoute = null;
                     return null;
                 }
@@ -230,17 +231,35 @@ namespace Torchship
                 double peak = p.Speed / AU;
                 if (peak > lastSpeedMax) lastSpeedMax = peak;
 
+                // The figures describe the course as engaged (d, the waypoints the game gets), in the destination's frame (taken to move in
+                // a straight line at its velocity at arrival, as the plot takes it). The straight course is the drive's own shape (match the
+                // destination's velocity, then burn, coast, burn), which can be slower than the detour's single run: vs_straight can be negative.
+                List<RailPoint> flown = Pilot.RailsOf(d.Route.GetNavDataPoints());
                 double ts = straight.At.Epoch - s0.Epoch, tb = d.At.Epoch - s0.Epoch;
                 double fs = straight.He0 - straight.At.He3 + straight.Short, fb = d.He0 - d.At.He3 + d.Short;
-                double ls = KeepOut.Length(rails, tvx, tvy), lb = KeepOut.Length(p.Rails, tvx, tvy);
+                double ls = KeepOut.Length(rails, tvx, tvy), lb = KeepOut.Length(flown, tvx, tvy);
+                double top = 0.0;
+                foreach (RailPoint r in flown) top = Math.Max(top, Math.Sqrt((r.Vx - tvx) * (r.Vx - tvx) + (r.Vy - tvy) * (r.Vy - tvy)));
                 System.Text.StringBuilder sb = new System.Text.StringBuilder("AVOID");
                 foreach (Passage a in p.Around)
-                    sb.Append(" body=").Append(a.Body).Append(" closest_km=").Append(Pilot.F(a.Closest / 1000.0)).Append(" limit_km=").Append(Pilot.F(a.Limit / 1000.0))
-                      .Append(" at_ep=").Append(Pilot.F(a.Time)).Append(";");
-                sb.Append(" first_in_way=").Append(first.Name).Append(" straight_closest_km=").Append(Pilot.F(hit.Distance / 1000.0)).Append(" keepout_km=").Append(Pilot.F(first.KeepOut / 1000.0));
-                sb.Append(" | added_km=").Append(Pilot.F((lb - ls) / 1000.0)).Append(" added_s=").Append(Pilot.F(tb - ts)).Append(" added_he3_kg=").Append(Pilot.F(fb - fs));
-                sb.Append(" peak_g=").Append(Pilot.F(d.Peak.Whole)).Append(" straight_peak_g=").Append(Pilot.F(straight.Peak.Whole)).Append(" top_kms=").Append(Pilot.F(p.Speed / 1000.0));
-                sb.Append(" miss_m=").Append(Pilot.F(p.Miss)).Append(" rounds=").Append(p.Rounds).Append(" steps=").Append(p.Steps.Count);
+                {
+                    Obstacle o = null;
+                    foreach (Obstacle x in plot.Bodies) if (x.Name == a.Body) o = x;
+                    Approach c = o == null ? new Approach() : KeepOut.Closest(flown, o);
+                    sb.Append(" body=").Append(a.Body).Append(" closest_km=").Append(Pilot.F((c.Found ? c.Distance : a.Closest) / 1000.0)).Append(" at_ep=").Append(Pilot.F(c.Found ? c.T : a.Time))
+                      .Append(" keepout_km=").Append(Pilot.F((o == null ? a.Limit : o.KeepOut) / 1000.0));
+                    if (o != null && o.DestIn) sb.Append(" dest_limit_km=").Append(Pilot.F(o.DestLimit / 1000.0));
+                    if (o != null && o.OriginIn) sb.Append(" origin_limit_km=").Append(Pilot.F(o.OriginLimit / 1000.0));
+                    if (o != null && o.AirTop > 0.0) sb.Append(" air_top_km=").Append(Pilot.F(o.AirTop / 1000.0));
+                    sb.Append(";");
+                }
+                sb.Append(" first_in_way=").Append(first.Name).Append(" straight_distance_km=").Append(Pilot.F(hit.Distance / 1000.0)).Append(" straight_limit_there_km=").Append(Pilot.F(first.LimitAt(hit.X - hit.Bx, hit.Y - hit.By) / 1000.0));
+                if (hit.InAir) sb.Append(" straight_in_air_g=").Append(Pilot.F(hit.FeltG));
+                sb.Append(" | engaged: time_s=").Append(Pilot.F(tb)).Append(" he3_kg=").Append(Pilot.F(fb)).Append(" length_km=").Append(Pilot.F(lb / 1000.0))
+                  .Append(" top_kms_vs_dest=").Append(Pilot.F(top / 1000.0)).Append(" peak_g=").Append(Pilot.F(d.Peak.Whole)).Append(" points=").Append(flown.Count);
+                sb.Append(" | vs_straight: time_s=").Append(Pilot.F(tb - ts)).Append(" he3_kg=").Append(Pilot.F(fb - fs)).Append(" length_km=").Append(Pilot.F((lb - ls) / 1000.0))
+                  .Append(" straight_peak_g=").Append(Pilot.F(straight.Peak.Whole));
+                sb.Append(" | miss_m=").Append(Pilot.F(p.Miss)).Append(" rounds=").Append(p.Rounds).Append(" steps=").Append(p.Steps.Count);
                 plot.Summary = sb.ToString();
                 plot.SummaryRoute = d.Route;
                 return d;

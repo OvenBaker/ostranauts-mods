@@ -25,6 +25,7 @@ namespace Torchship
         private static StreamWriter _out;
         private static long _written;
         private static bool _on, _full;
+        internal static bool On { get { return _on; } }
 
         private sealed class Agg
         {

@@ -99,6 +99,7 @@ namespace Torchship
         public IList<Obstacle> Bodies;
         public Dictionary<string, double[]> Sides;    // which side each body was passed on before, kept from one pass of the plot to the next
         public int Rounds = 24;
+        public Craft Craft;                           // for the air rule; null leaves it out
     }
 
     /// <summary>A body the course goes round: how close it comes, and when.</summary>
@@ -176,7 +177,7 @@ namespace Torchship
                 double over = 0.0;
                 CoursePeak peak = new CoursePeak();
                 TorchState end = Rails.Fly(q.Start, q.Hw, q.Limits, q.Cfg, q.G, all, rails, ref over, peak);
-                Approach hit = KeepOut.First(rails, q.Bodies);
+                Approach hit = KeepOut.First(rails, q.Bodies, q.Craft);
                 if (hit.Incomplete) { plan.Why = "the course could not be checked"; return plan; }
                 for (int i = 0; i < groups.Count; i++)
                 {
@@ -252,7 +253,7 @@ namespace Torchship
                 {
                     Approach c = KeepOut.Closest(rails, body);
                     double near = c.Found ? c.Distance : hit.Distance;
-                    g.Pad *= Math.Max(1.05, Math.Min(2.0, 1.03 * body.Limit / Math.Max(near, 0.05 * body.Limit)));
+                    g.Pad *= Math.Max(1.05, Math.Min(2.0, 1.03 * body.Outer / Math.Max(near, 0.05 * body.Outer)));
                     g.Grown++;
                     if (g.Grown % 4 == 0) cap *= 0.7;      // widening alone is not settling it: everything a little slower
                 }
@@ -309,12 +310,16 @@ namespace Torchship
                     Obstacle p = q.Bodies[h.Body];
                     double hx, hy;
                     Seen(q, p, h.PassT, out hx, out hy);
-                    double r = p.Limit * h.Pad;
+                    double r = p.Outer * h.Pad;
                     b = new[] { hx + h.Nx * r, hy + h.Ny * r };
                 }
-                double radius = o.Limit * g.Pad;
+                double radius = o.Outer * g.Pad;
                 double da = Dist(a[0] - cx, a[1] - cy), db = Dist(b[0] - cx, b[1] - cy);
-                radius = Math.Min(radius, Math.Min(0.995 * da, 0.995 * db));
+                // A destination inside the circle is not a reason to go round low: the course goes round at the circle and comes
+                // down to it from straight above (Touch gives its own bearing), inside the cone where its lowered limit applies.
+                bool lastInside = i + 1 == groups.Count && db < radius;
+                radius = Math.Min(radius, 0.995 * da);
+                if (!lastInside) radius = Math.Min(radius, 0.995 * db);
                 if (SegmentDistance(a, b, cx, cy) >= radius) continue;
                 Wrap(a, b, cx, cy, radius, g.Nx, g.Ny, nodes);
             }

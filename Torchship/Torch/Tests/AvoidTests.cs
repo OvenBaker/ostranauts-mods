@@ -77,6 +77,7 @@ internal static partial class TorchTests
         TorchState e = Rails.Fly(q.Start, q.Hw, q.Limits, q.Cfg, q.G, p.Steps, rails, ref again, null);
         Near("  its fuel is what the steps burn", e.He3 - again, p.End.He3 - p.Short, 1e-12);
         True("  never stops on the way", NoStop(q, p));
+        True("  the as-flown check clears the course it gives", !KeepOut.First(p.Rails, q.Bodies, q.Craft).Found);
         double length = KeepOut.Length(p.Rails, q.DestVx, q.DestVy), time = p.End.Epoch - q.Start.Epoch;
         True("  no faster on average than its cruising speed", length / time <= p.Speed * (1.0 + 1e-9));
     }
@@ -201,8 +202,11 @@ internal static partial class TorchTests
         // Leaving from inside a planet's keep-out (Venus Orbital at its lowest, 6,500 km) for somewhere on the planet's far side, with the planet standing still.
         double vk = 6402 * Km * 1.1;
         Obstacle venus = Still("Venus", 0.0, 0.0, vk, 6052 * Km);
-        venus.Limit = KeepOut.Lowered(vk, 6052 * Km, 6500 * Km, 2e6 * Km, 0.98);
+        venus.AirTop = 6402 * Km; venus.Air = VenusAir;
+        KeepOut.Exempt(venus, 6500 * Km, 0.0, 1.0e9, -2e6 * Km, 0.0, 1.0e9 + 20000.0, 0.98);
+        Craft jsla = new Craft { DragPerMass = 91.0 / 82594.0, SafeAccel = 3.0 * Cfg.G0 };
         DetourRequest q5 = Request(At(6500 * Km, 0, 0, 7000.0), -2e6 * Km, 0, 0, 0, venus);
+        q5.Craft = jsla;
         DetourPlan s5 = Direct(q5);
         True("from inside the keep-out, straight through the planet", s5.Ok && KeepOut.First(s5.Rails, q5.Bodies).Found);
         DetourPlan p5 = Detour.Plan(q5);
@@ -216,8 +220,10 @@ internal static partial class TorchTests
         // destination points straight through the planet. The course opens with a burn out to the side.
         Obstacle runaway = Moving("Venus", -2e7 * Km, 0.0, -30000.0, 0.0, 1.0e9, vk);
         runaway.Solid = 6052 * Km;
-        runaway.Limit = KeepOut.Lowered(vk, 6052 * Km, 6500 * Km, 2e7 * Km, 0.98);
+        runaway.AirTop = 6402 * Km; runaway.Air = VenusAir;
+        KeepOut.Exempt(runaway, -2e7 * Km - 6500 * Km, 0.0, 1.0e9, 0.0, 0.0, 1.0e9 + 60000.0, 0.98);
         DetourRequest q8 = Request(At(-2e7 * Km - 6500 * Km, 0, -30000.0, 7000.0), 0.0, 0.0, 0.0, 0.0, runaway);
+        q8.Craft = jsla;
         DetourPlan s8 = Direct(q8);
         True("leaving orbit on the far side: the straight course goes through the planet", s8.Ok && KeepOut.First(s8.Rails, q8.Bodies).Found);
         DetourPlan p8 = Detour.Plan(q8);
@@ -227,8 +233,10 @@ internal static partial class TorchTests
 
         // Arriving at an entry point 50 km over Venus's air data on the planet's far side.
         Obstacle venus2 = Still("Venus", 0.0, 0.0, vk, 6052 * Km);
-        venus2.Limit = KeepOut.Lowered(vk, 6052 * Km, 5e6 * Km, 6452 * Km, 0.98);
+        venus2.AirTop = 6402 * Km; venus2.Air = VenusAir;
+        KeepOut.Exempt(venus2, 5e6 * Km, 0.0, 1.0e9, -6452 * Km, 0.0, 1.0e9 + 30000.0, 0.98);
         DetourRequest q6 = Request(At(5e6 * Km, 0, 0, 0), -6452 * Km, 0, 0, 0, venus2);
+        q6.Craft = jsla;
         DetourPlan s6 = Direct(q6);
         True("to an entry point on the far side: straight through the planet", s6.Ok && KeepOut.First(s6.Rails, q6.Bodies).Found);
         DetourPlan p6 = Detour.Plan(q6);
@@ -237,7 +245,7 @@ internal static partial class TorchTests
 
         // A destination inside the solid body: no course can reach it. The planner says so; the plot keeps the drive's own answer for a course it cannot plot.
         Obstacle venus3 = Still("Venus", 0.0, 0.0, vk, 6052 * Km);
-        venus3.Limit = KeepOut.Lowered(vk, 6052 * Km, 5e6 * Km, 3000 * Km, 0.98);
+        KeepOut.Exempt(venus3, 5e6 * Km, 0.0, 1.0e9, -3000 * Km, 0.0, 1.0e9 + 30000.0, 0.98);
         DetourRequest q7 = Request(At(5e6 * Km, 0, 0, 0), -3000 * Km, 0, 0, 0, venus3);
         DetourPlan p7 = Detour.Plan(q7);
         True("a destination inside the planet: no course (" + (p7.Why ?? "?") + ")", !p7.Ok);
@@ -246,6 +254,8 @@ internal static partial class TorchTests
         DetourPlan p1b = Detour.Plan(Request(At(-0.5 * AU, 0, 0, 0), 0.5 * AU, 0, 0, 0, mid));
         True("the same request gives the same course to the last bit", p1.Ok && p1b.Ok && p1.End.Epoch == p1b.End.Epoch && p1.End.X == p1b.End.X && p1.End.He3 == p1b.End.He3);
         Console.WriteLine("  (detour fixtures took " + watch.ElapsedMilliseconds + " ms)");
+        AvoidAsFlown();
+        VenusFlight();
     }
 
     /// <summary>Which side of the body the course passes, across the straight line: negative is the side away from where the body stands off it.</summary>
