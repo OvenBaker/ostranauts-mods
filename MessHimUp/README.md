@@ -1,6 +1,6 @@
 # Mess Him Up
 
-**Hand a fight to your crew member.** Version 0.1.0, for game version 1.1.0.4.
+**Hand a fight to your crew member.** Version 0.1.0, for game version 1.1.0.7 (also runs on 1.1.0.4).
 
 In the stock game a fight is a click per blow: choose an attack, the game pauses when it lands, choose the next. This mod adds one command. Give it on the person you want dealt with and whoever you have selected fights on their own, choosing each move with the game's own combat AI, until the target is down.
 

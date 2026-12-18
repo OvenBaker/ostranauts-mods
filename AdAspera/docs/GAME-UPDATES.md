@@ -1,6 +1,6 @@
 # What to check when the game updates
 
-Both mods are written against Ostranauts 1.1.0.4. They reach into the game by name: methods, private fields, conditions and data entries. A game update can rename or remove any of them, change what they mean, or add a native version of something a mod does. This page lists what each part depends on so the damage can be found quickly.
+Both mods are written against Ostranauts 1.1.0.7, and still run on 1.1.0.4 (where a part needs something only one version has, it looks it up by name and is skipped where it is missing). They reach into the game by name: methods, private fields, conditions and data entries. A game update can rename or remove any of them, change what they mean, or add a native version of something a mod does. This page lists what each part depends on so the damage can be found quickly.
 
 The aim is to give way gracefully. When the game gains a mechanism that covers one of ours, we switch ours off by default, then remove it.
 

@@ -1,6 +1,6 @@
 # Ad Aspera Per Ostra
 
-**Realistic gas, heat and sunlight for Ostranauts.** Version 0.12.7, for game version 1.1.0.4.
+**Realistic gas, heat and sunlight for Ostranauts.** Version 0.12.7, for game version 1.1.0.7 (also runs on 1.1.0.4).
 
 "Per aspera ad astra" turned round: to hardship, through Ostra. Your ship's air, tanks, hull and batteries follow physics, and keeping them alive takes more care.
 
@@ -536,7 +536,7 @@ For anyone tuning or reporting a problem: tick `Debug.Log` in the tuning window 
 - **Removing:** safe. Nothing the mod stores is needed by the game. Tanks keep whatever temperature and pressure they had, so check for any that are over their rating before removing it, because the stock game has no burst margin. Antennas lose their control panel; one left switched off stays off until it loses and regains power.
 - **Saves:** structure temperatures are kept. A battery's temperature is now read back from the item after loading (untested). Charge trapped in a damaged battery is not kept.
 - **Other mods:** it changes how the game works out where bodies on orbits are and how fast they move (`BodyOrbit.UpdateTime`), the orbit fitted to a coasting ship, the game's gas exchange between rooms, the pressure-damage check for vessels, station refills, heaters, coolers, what every powered device is charged, crew body temperature, the item info panel and the sun light, and it adds a control panel to antennas. A mod that changes the same things may conflict.
-- **Game updates:** written against game version 1.1.0.4. See [what to check when the game updates](docs/GAME-UPDATES.md).
+- **Game updates:** written against game version 1.1.0.7, and also runs on 1.1.0.4. See [what to check when the game updates](docs/GAME-UPDATES.md).
 
 ## Other mods
 

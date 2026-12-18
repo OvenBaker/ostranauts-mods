@@ -1,6 +1,6 @@
 # Ad Aspera Per Ostra: changelog
 
-What changed for players in each version, newest first. For game version 1.1.0.4.
+What changed for players in each version, newest first. For game version 1.1.0.7 (also runs on 1.1.0.4).
 
 A note on settings: when a version changes a standard value, a config file you already have keeps your old value. Press "std" beside the setting in the tuning window (F8) to pick up the new one.
 

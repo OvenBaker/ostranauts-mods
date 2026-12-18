@@ -2,7 +2,7 @@
 
 A BepInEx mod for Ostranauts. Tell a container what to hold, and your crew keep it stocked.
 
-Version 0.4.9, for game version 1.1.0.4.
+Version 0.4.9, for game version 1.1.0.7 (also runs on 1.1.0.4).
 
 > **Early version.** Keep Stocked and restocking have been played. Mark for Salvage being limited to derelicts is new in 0.4.6 and has not been played. Salvage Parts, the contents list and Put Away by crew you have not selected have had little play. Reports welcome.
 

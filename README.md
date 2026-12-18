@@ -1,6 +1,6 @@
 # Ostranauts mods by BadMojo
 
-Three BepInEx mods for [Ostranauts](https://store.steampowered.com/app/1022980/Ostranauts/), built against game version 1.1.0.4.
+Three BepInEx mods for [Ostranauts](https://store.steampowered.com/app/1022980/Ostranauts/), built against game version 1.1.0.7. They also run on 1.1.0.4.
 
 | Mod | Version | What it does |
 |---|---|---|
@@ -38,15 +38,20 @@ Some of what these mods do is put right a fault in the game, or in another mod. 
 
 | Fix | In | Fault seen in | How to recheck |
 |---|---|---|---|
-| Tracking Mode loses its target when the nav map looks ahead in time | Logbook 0.2.0, `TrackingLookAhead` | Game 1.1.0.4 | Turn the setting off, track a ship or station, run the map forward. If it stays centred, the game has fixed it |
-| Water Recycler draws its full 5.8 kW with nothing to treat | Ad Aspera 0.12.0 | Ship's Water 0.16.13 | Watch the recycler's draw with an empty waste tank and Ad Aspera's equipment heat off. If it falls by itself, retire the rule |
-| Crew cannot pay for, or be sponsored for, medical kiosk treatment: the price is checked against their own money | Able Spacer 0.10.3, `CaptainPaysMedical` | Game 1.1.0.4 | Turn the setting off, have a crew member with a chronic ailment use a medical kiosk while the captain has $250,000. If the removal option appears and the captain is charged, retire the rule |
-| Anything on an orbit (planets, stations, a coasting ship) reports a velocity measured over the last second and refreshed only every 1.5 s, several m/s out near a planet | Ad Aspera 0.12.5, `Orbits/FreshVelocity` | Game 1.1.0.4 | Run `tools/orbit-tests.sh` against the new game: its "stock max" column is the game's error. If it is near zero, retire the setting |
-| The orbit fitted to a coasting ship uses the true gravitational constant; ships are pulled by the game's own figure, 1.6% weaker (`StarSystem.fGravAccelConstant`, a float denormal) | Ad Aspera 0.12.5, `Orbits/ConsistentGravity` | Game 1.1.0.4 | Run `tools/orbit-tests.sh`: if the game's gravity figure is no longer 1.59% under the true constant, or the orbit fit no longer holds the constant, retire the setting |
-| A ship leaving an orbit (thrusting after coasting, undocking from a station) takes that stale velocity | Ad Aspera 0.12.5, `Orbits/CleanRelease` | Game 1.1.0.4 | Retire with `FreshVelocity` |
-| The nav station's hold-station autopilot sets the ship's velocity to the target's directly on one axis (no thrust, no gas), does nothing within about 1.5 m/s, and never holds position, so the ship wanders | Ad Aspera 0.12.6, `Orbits/HoldStation` | Game 1.1.0.4 | Read `HoldStationAutoPilot.RunCommand` in the new game: if it no longer writes `vVelX`/`vVelY` and holds position, retire the setting |
+| Tracking Mode loses its target when the nav map looks ahead in time | Logbook 0.2.0, `TrackingLookAhead` | Game 1.1.0.4; still there in 1.1.0.7 | Turn the setting off, track a ship or station, run the map forward. If it stays centred, the game has fixed it |
+| Water Recycler draws its full 5.8 kW with nothing to treat | Ad Aspera 0.12.0 | Ship's Water 0.16.13; still so with game 1.1.0.7 | Watch the recycler's draw with an empty waste tank and Ad Aspera's equipment heat off. If it falls by itself, retire the rule |
+| Crew cannot pay for, or be sponsored for, medical kiosk treatment: the price is checked against their own money | Able Spacer 0.10.3, `CaptainPaysMedical` | Game 1.1.0.4; still there in 1.1.0.7 | Turn the setting off, have a crew member with a chronic ailment use a medical kiosk while the captain has $250,000. If the removal option appears and the captain is charged, retire the rule |
+| Anything on an orbit (planets, stations, a coasting ship) reports a velocity measured over the last second and refreshed only every 1.5 s, several m/s out near a planet | Ad Aspera 0.12.5, `Orbits/FreshVelocity` | Game 1.1.0.4; still there in 1.1.0.7 | Run `tools/orbit-tests.sh` against the new game: its "stock max" column is the game's error. If it is near zero, retire the setting |
+| The orbit fitted to a coasting ship uses the true gravitational constant; ships are pulled by the game's own figure, 1.6% weaker (`StarSystem.fGravAccelConstant`, a float denormal) | Ad Aspera 0.12.5, `Orbits/ConsistentGravity` | Game 1.1.0.4; still there in 1.1.0.7, which also fits orbits to every free coasting ship for a super fast-forward | Run `tools/orbit-tests.sh`: if the game's gravity figure is no longer 1.59% under the true constant, or the orbit fit no longer holds the constant, retire the setting |
+| A ship leaving an orbit (thrusting after coasting, undocking from a station) takes that stale velocity | Ad Aspera 0.12.5, `Orbits/CleanRelease` | Game 1.1.0.4; still there in 1.1.0.7, also for every ship let go at the end of a super fast-forward | Retire with `FreshVelocity` |
+| A docked group coming off an orbit (1.1.0.7 holds a docked group on one orbit through an anchor point and gives every ship the anchor's velocity) takes the anchor's stale velocity | Ad Aspera 0.12.7, `Orbits/CleanRelease` | Game 1.1.0.7 | Retire with `FreshVelocity` |
+| The nav station's hold-station autopilot sets the ship's velocity to the target's directly on one axis (no thrust, no gas), does nothing within about 1.5 m/s, and never holds position, so the ship wanders | Ad Aspera 0.12.6, `Orbits/HoldStation` | Game 1.1.0.4; still there in 1.1.0.7 | Read `HoldStationAutoPilot.RunCommand` in the new game: if it no longer writes `vVelX`/`vVelY` and holds position, retire the setting |
 
 When a new fix of this kind goes in, it gets a row here in the same change.
+
+## Stock quirks we know about and are not fixing
+
+- **Gravity switches bodies with a step.** A free-flying ship is pulled only by whichever body pulls it hardest. Where the Sun's pull overtakes a planet's (about 260,000 km from Earth) the pull suddenly changes direction from one moment to the next. Both pulls are about 6 mm/s² there, so the jump is at most about 12 mm/s² (0.0012 g), less the more nearly the two point the same way. It is a jump in pull, not in speed or position, it happens far from anything you would dock with, and a ship flying a plotted course follows its plot and never feels it. Not worth the processing and patching to remove. Seen in 1.1.0.4 and 1.1.0.7.
 
 The game will change. Some of what these mods do will clash with new mechanisms or balance, and they will be adjusted to fit. The hope is that one day none of it is needed.
 

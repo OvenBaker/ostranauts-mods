@@ -1,6 +1,6 @@
 # Waterboy
 
-**Buy water at the station's resupply kiosk.** Version 0.3.0, for game version 1.1.0.4.
+**Buy water at the station's resupply kiosk.** Version 0.3.0, for game version 1.1.0.7 (also runs on 1.1.0.4).
 
 In the stock game a sink holds 6 L and cannot be refilled; its own description says to throw the unit away and buy another. This mod adds water to the station service screen, the same one you use for O2, N2, fuel and power.
 

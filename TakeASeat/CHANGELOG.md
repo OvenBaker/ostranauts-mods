@@ -1,6 +1,6 @@
 # Take a Seat: changelog
 
-What changed for players in each version, newest first. For game version 1.1.0.4.
+What changed for players in each version, newest first. For game version 1.1.0.7 (also runs on 1.1.0.4).
 
 ## 0.1.6
 
