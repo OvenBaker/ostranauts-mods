@@ -4,10 +4,11 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
-## 0.1.11
+## 0.1.12
 
 Test build. Not released.
 
+- **Fixed entry point diamonds stuck on the nav map.** Closing the nav console left the diamonds behind on the map's screen, which the game keeps between consoles, so the next time the console opened they sat where they had last been drawn and stayed there whatever you zoomed or panned to, one more set each time. They are now cleared when the console closes, and a diamond that cannot be drawn in a frame is hidden rather than left in place.
 - **Fixed a pilot's course killing the crew in Venus's air.** A course to an entry point came down to it along the planet's limb, through the top of the air at 8 to 9 km/s, and the drag (felt by the crew, not slowing the ship) went past 15 g. A course may now come down to an entry point, or climb from a point below the keep-out, only from more or less overhead (within 60 degrees of it); everywhere else the full keep-out applies, and near the point it keeps out of the air: no lower than halfway between the top of the air and the point.
 - Every torch course plotted with a pilot at the console, including the plot made when you press Engage and the replots made while flying, is now checked as the game will fly it: its own waypoints, straight from one to the next, with every planet, moon and the Sun where it will be at each moment. Inside any air the drag the game will put on the crew is worked out with the game's own drag law and added to the thrust; it must stay within the torch safety's 2 g (with safeties off, the course limiter's setting). A course that fails, or that cannot be checked, is not plotted: you get the game's usual no-plot warning. Plot to the entry point and drop in under gravity.
 

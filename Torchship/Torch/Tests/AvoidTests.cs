@@ -256,6 +256,7 @@ internal static partial class TorchTests
         Console.WriteLine("  (detour fixtures took " + watch.ElapsedMilliseconds + " ms)");
         AvoidAsFlown();
         VenusFlight();
+        EntryDiamonds();
     }
 
     /// <summary>Which side of the body the course passes, across the straight line: negative is the side away from where the body stands off it.</summary>

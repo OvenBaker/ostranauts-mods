@@ -103,7 +103,7 @@ namespace Torchship
             }
             List<string> gone = new List<string>();
             foreach (string key in Markers.Keys) if (!live.Contains(key)) gone.Add(key);
-            foreach (string key in gone) { Hide(Markers[key]); Markers.Remove(key); }
+            foreach (string key in gone) { Drop(Markers[key]); Markers.Remove(key); }
         }
 
         /// <summary>The top of a body's air data, as a distance from its centre in km; 0 for none.</summary>
@@ -125,6 +125,23 @@ namespace Torchship
             foreach (EntryMarker m in Markers.Values) Hide(m);
         }
 
+        /// <summary>
+        /// Takes a diamond's line off the map for good. The map is drawn on a panel the game keeps for as long as it runs,
+        /// not one that goes with the console: a line left on it stays, at the place it was last drawn, over every map shown
+        /// after (the game destroys each of its own lines when the console closes, for the same reason).
+        /// </summary>
+        private static void Drop(EntryMarker m)
+        {
+            try { if (m.Line != null) m.Line.active = false; } catch (Exception) { }
+            try { VectorLine.Destroy(ref m.Line); } catch (Exception) { }
+            m.Line = null;
+        }
+
+        private static void DropAll()
+        {
+            foreach (EntryMarker m in Markers.Values) Drop(m);
+        }
+
         private static bool Showing(Ship ship) { return EntryOn && Qualified(ship); }
 
         // ---------------------------------------------------------------- the map
@@ -133,13 +150,18 @@ namespace Torchship
         private static Func<GUIOrbitDraw, Ship> _navShip;
         private static Action<GUIOrbitDraw, NavPOI> _lock;
         private static GUIOrbitDraw _drawnOn;
+        private static GameObject _drawnOnPanel;
 
         private static Ship NavShip(GUIOrbitDraw map)
         {
             try { return map == null || _navShip == null ? null : _navShip(map); } catch (Exception) { return null; }
         }
 
-        /// <summary>After the map is drawn: each entry point as a diamond in the stations' colour, a fixed size on screen.</summary>
+        /// <summary>
+        /// After the map is drawn: each entry point as a diamond in the stations' colour, a fixed size on screen, drawn by the
+        /// game's own line drawer where the point is now, as the stations are. Every frame a diamond is either drawn afresh or
+        /// hidden: never left standing where an earlier frame put it.
+        /// </summary>
         private static void DrawPost(GUIOrbitDraw __instance)
         {
             try
@@ -152,31 +174,47 @@ namespace Torchship
                     return;
                 }
                 Refresh();
-                if (!ReferenceEquals(_drawnOn, __instance))
+                GameObject panel = _panel == null ? null : _panel(__instance);
+                if (!ReferenceEquals(_drawnOn, __instance) || !ReferenceEquals(_drawnOnPanel, panel))
                 {
-                    foreach (EntryMarker m in Markers.Values) m.Line = null;      // the old map's lines went with its panel
+                    DropAll();      // lines from an earlier console (or panel) would stay where they were last drawn
                     _drawnOn = __instance;
+                    _drawnOnPanel = panel;
                 }
                 double ox, oy, ux, uy;
+                float scale;
                 __instance.SolarToCanvas(0.0, 0.0, out ox, out oy);
                 __instance.SolarToCanvas(1.0, 0.0, out ux, out uy);
-                double perAU = Math.Sqrt((ux - ox) * (ux - ox) + (uy - oy) * (uy - oy));
-                if (!(perAU > 0.0)) return;
-                float scale = (float)(5.0 / perAU);
-                GameObject panel = _panel == null ? null : _panel(__instance);
+                if (panel == null || !MapMark.Scale(ox, oy, ux, uy, MapMark.Pixels, out scale))
+                {
+                    HideAll();
+                    return;
+                }
                 foreach (EntryMarker m in Markers.Values)
                 {
-                    m.Situ.UpdateTime(StarSystem.fEpoch, true);
-                    if (m.Line == null)
+                    try
                     {
-                        if (panel == null) continue;
-                        m.Line = NavIcon.SetupVectorLine(m.strID, GUIOrbitDraw.clrWhite01, panel, NavIcon.Diamond(1f));
+                        m.Situ.UpdateTime(StarSystem.fEpoch, true);
+                        if (!MapMark.Finite(m.Situ.vPosx, m.Situ.vPosy)) { Hide(m); continue; }
+                        if (m.Line == null) m.Line = NavIcon.SetupVectorLine(m.strID, GUIOrbitDraw.clrWhite01, panel, NavIcon.Diamond(1f));
+                        if (!m.Line.active) m.Line.active = true;
+                        __instance.DrawVectorLine(m.Line, m.Situ.vPosx, m.Situ.vPosy, 0f, scale);
                     }
-                    if (!m.Line.active) m.Line.active = true;
-                    __instance.DrawVectorLine(m.Line, m.Situ.vPosx, m.Situ.vPosy, 0f, scale);
+                    catch (Exception e) { Hide(m); Report.Once("An entry point could not be drawn", e); }
                 }
             }
-            catch (Exception e) { Report.Once("Entry points could not be drawn", e); }
+            catch (Exception e) { HideAll(); Report.Once("Entry points could not be drawn", e); }
+        }
+
+        /// <summary>
+        /// The console is closing: the game destroys every line it drew on the map's panel, which it keeps for the next
+        /// console. The diamonds go with them; the next map makes its own.
+        /// </summary>
+        private static void ClosePre()
+        {
+            try { DropAll(); } catch (Exception) { }
+            _drawnOn = null;
+            _drawnOnPanel = null;
         }
 
         /// <summary>With no pilot at the console an entry point held in the crosshair becomes a plain point where it stood, as a ship lost from the sensors does.</summary>
@@ -201,6 +239,7 @@ namespace Torchship
                 {
                     double cx, cy;
                     m.Situ.UpdateTime(StarSystem.fEpoch, true);
+                    if (!MapMark.Finite(m.Situ.vPosx, m.Situ.vPosy)) continue;
                     __instance.SolarToCanvas(m.Situ.vPosx, m.Situ.vPosy, out cx, out cy);
                     double d = Math.Sqrt((cx - canvasPos.x) * (cx - canvasPos.x) + (cy - canvasPos.y) * (cy - canvasPos.y));
                     if (d < bestD) { bestD = d; best = m; }
@@ -625,6 +664,9 @@ namespace Torchship
                     h.Patch(draw, postfix: Hm("DrawPost"));
                     h.Patch(pick, postfix: Hm("PickPost"));
                     if (reopen != null) h.Patch(reopen, postfix: Hm("ReopenPost"));
+                    MethodInfo close = AccessTools.Method(typeof(GUIOrbitDraw), "SaveAndClose");
+                    if (close != null) h.Patch(close, prefix: Hm("ClosePre"));
+                    else Plugin.Log.LogWarning("Entry points could not be fitted to the nav console's closing; their lines are cleared when the next map opens.");
                 }
                 else Plugin.Log.LogWarning("Entry points could not be fitted to the nav map.");
                 _addLine = AccessTools.Method(typeof(NavModTargetData), "AddLine", new[] { typeof(string), typeof(string) });
