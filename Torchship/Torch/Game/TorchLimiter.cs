@@ -150,8 +150,40 @@ namespace Torchship
                 if (plot != null) h.Patch(plot, prefix: new HarmonyMethod(typeof(TorchLimiter), nameof(PlotPre)), finalizer: new HarmonyMethod(typeof(TorchLimiter), nameof(PlotFinal)));
                 else Plugin.Log.LogWarning("The course limiter could not tell consoles apart; each ship plots at its first console's limit.");
                 _coSelf = AccessTools.FieldRefAccess<NavModBase, CondOwner>("COSelf");
+                MethodInfo warn = plot == null ? null : AccessTools.Method(typeof(GUIOrbitDraw), "CGClampWarning", new Type[] { typeof(string), typeof(bool) });
+                if (warn != null) h.Patch(warn, prefix: new HarmonyMethod(typeof(TorchLimiter), nameof(WarnPre)));
             }
             catch (Exception e) { Report.Once("Course limiter could not be fitted", e); }
+        }
+
+        // ---------------------------------------------------------------- the game's FLOW warning
+
+        private static bool quietFlow;      // while a plot is worked for a ship on our drive
+
+        /// <summary>
+        /// When a course is plotted the game warns "FLAME-OUT LIKELY" if the FLOW its own limiter slider would need is past
+        /// what the reactor's feeders supply (1.1.0.7: FLOW above 1; 1.1.0.4: above the slider's top). On our drive the
+        /// slider is not what the plot used and the FLOW lever is not read, so the warning means nothing there: it is taken
+        /// out of the message, and only it. It only ever warned (the course is plotted either way), so nothing else is
+        /// changed: any other warning in the same message (the cryo one) still shows, and ships not on our drive get the
+        /// game's warning as before.
+        /// </summary>
+        private static bool WarnPre(ref string strMessageName, bool bSkipDH)
+        {
+            try
+            {
+                if (!quietFlow || !bSkipDH || string.IsNullOrEmpty(strMessageName)) return true;
+                string flow = DataHandler.GetString("GUI_ORBIT_WARN_FLOW_MAX");
+                if (string.IsNullOrEmpty(flow)) return true;
+                int at = strMessageName.IndexOf(flow, StringComparison.Ordinal);
+                if (at < 0) return true;
+                string rest = strMessageName.Remove(at, flow.Length);
+                if (at >= 2 && string.CompareOrdinal(rest, at - 2, "\n\n", 0, 2) == 0) rest = rest.Remove(at - 2, 2);       // the game's gap before it
+                if (rest.Trim().Length == 0) return false;      // it was the only warning: none is shown, and no warning tone
+                strMessageName = rest;
+                return true;
+            }
+            catch (Exception e) { Report.Once("The FLOW warning could not be read", e); return true; }
         }
 
         private static AccessTools.FieldRef<NavModBase, CondOwner> _coSelf;
@@ -160,9 +192,11 @@ namespace Torchship
         {
             try { console = _coSelf != null && __instance != null ? _coSelf(__instance) : null; }
             catch (Exception) { console = null; }
+            try { quietFlow = console != null && console.ship != null && TorchDrive.ForShip(console.ship) != null; }
+            catch (Exception) { quietFlow = false; }
         }
 
-        private static void PlotFinal() { console = null; }
+        private static void PlotFinal() { console = null; quietFlow = false; }
 
         /// <summary>The game plans a course (and calls itself again for each part of it): the limit is fixed for the whole of it.</summary>
         private static void PlanPre(object __instance)
