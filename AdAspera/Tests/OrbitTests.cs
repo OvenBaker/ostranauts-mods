@@ -14,6 +14,7 @@ using System.Reflection;
 //  5. The fitted-orbit gravity: every place the game uses the true constant, and the figure that pulls ships.
 //  6. Hold station, in HoldTests.cs.
 //  7. Fit and release (super fast-forward, docked groups), in ReleaseTests.cs.
+//  8. Carried gravity (free ships carried along with their body), in CarryTests.cs.
 internal static class OrbitTests
 {
     private const double AU = 149597870700.0;
@@ -362,6 +363,10 @@ internal static class OrbitTests
         // 7. Fit an orbit to a coasting ship and let it go: single ships and docked groups.
         Console.WriteLine();
         ReleaseTests.Run(mod, Check, Build);
+
+        // 8. Carried gravity: free ships carried along with the body that pulls them.
+        Console.WriteLine();
+        CarryTests.Run(mod, Check);
 
         Console.WriteLine();
         Console.WriteLine(passes + " passed, " + failures + " failed.");

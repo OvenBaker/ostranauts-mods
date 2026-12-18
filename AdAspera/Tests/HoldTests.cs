@@ -46,6 +46,7 @@ internal static class HoldTests
         public double GasLeft = Tank;
         public float CapShare;
         public double Afull = AFullAU;         // AU/s2 for full thrust on one axis
+        public bool Carried;                   // CarriedGravity (0.12.8): the ship carried along with the planet's own motion
 
         public void Body(double t, out double ex, out double ey, out double evx, out double evy)
         {
@@ -66,6 +67,8 @@ internal static class HoldTests
         // StarSystem.Update for the ship: bodies to the new time, then the ship steps from its old place.
         public void Advance()
         {
+            double bx0, by0, bvx0, bvy0;
+            Body(T, out bx0, out by0, out bvx0, out bvy0);
             T += Dt;
             double ex, ey, evx, evy;
             Body(T, out ex, out ey, out evx, out evy);
@@ -79,6 +82,14 @@ internal static class HoldTests
             Rot += (float)(W * Dt + A * h);
             Vx += ax * Dt;
             Vy += ay * Dt;
+            if (Carried)
+            {
+                // Carry.Step: the planet's place change less its start velocity over the step, and its velocity change.
+                Sx += (ex - bx0) - bvx0 * Dt;
+                Sy += (ey - by0) - bvy0 * Dt;
+                Vx += evx - bvx0;
+                Vy += evy - bvy0;
+            }
             float w0 = W;
             W += (float)(A * Dt);
             if (W * w0 < 0f) { W = 0f; A = 0f; }
@@ -118,9 +129,9 @@ internal static class HoldTests
         }
     }
 
-    private static Sim Start(double rKm, double ts, double fps, double offset, double speed, double dtOverride)
+    private static Sim Start(double rKm, double ts, double fps, double offset, double speed, double dtOverride, bool carried = false)
     {
-        var sim = new Sim { R = rKm * 1000.0 / M, Ts = ts, Fps = fps, Dt = dtOverride > 0 ? dtOverride : ts / fps, CapShare = Cap(0.25f) };
+        var sim = new Sim { R = rKm * 1000.0 / M, Ts = ts, Fps = fps, Dt = dtOverride > 0 ? dtOverride : ts / fps, CapShare = Cap(0.25f), Carried = carried };
         double x, y, vx, vy;
         sim.Station(0, out x, out y, out vx, out vy);
         double a1 = 0.52, a2 = 2.1;   // the offset at 30 degrees, the drift at 120 degrees, in the sun's frame
@@ -132,9 +143,9 @@ internal static class HoldTests
     }
 
     // The game's HoldStationAutoPilot step, rotation included, with its velocity set on the minor axis.
-    internal static Result Stock(double rKm, double ts, double fps, double offset, double speed, double seconds)
+    internal static Result Stock(double rKm, double ts, double fps, double offset, double speed, double seconds, bool carried = false)
     {
-        Sim s = Start(rKm, ts, fps, offset, speed, 0);
+        Sim s = Start(rKm, ts, fps, offset, speed, 0, carried);
         var r = new Result();
         double setX = 0, setY = 0;
         while (s.T < seconds)
@@ -178,9 +189,9 @@ internal static class HoldTests
 
     // Ad Aspera's: HoldStation.Run's step with the mod's HoldLaw.
     internal static Result Mod(Type lawType, double rKm, double ts, double fps, double offset, double speed, double seconds,
-                               double dtOverride = 0, float capShare = -1, double tank = Tank, double thrustScale = 1)
+                               double dtOverride = 0, float capShare = -1, double tank = Tank, double thrustScale = 1, bool carried = false)
     {
-        Sim s = Start(rKm, ts, fps, offset, speed, dtOverride);
+        Sim s = Start(rKm, ts, fps, offset, speed, dtOverride, carried);
         if (capShare >= 0) s.CapShare = capShare;
         s.GasLeft = tank;
         s.Afull = AFullAU * thrustScale;
@@ -285,6 +296,41 @@ internal static class HoldTests
         check(wide == 0, "hold station strayed more than 3 m after settling in " + wide + " cases");
         check(resets == 0, "hold station started over " + resets + " times after settling");
         check(nan == 0, "hold station went wild in " + nan + " cases");
+
+        // With CarriedGravity (0.12.8) the sun's share of the push is gone: what is left is the tide over the gap and the
+        // game's own step error. The same grid, all of it held to the same standard; the low-orbit 500 m rows shown.
+        Console.WriteLine("With CarriedGravity (0.12.8), low orbit, 500 m off: the mod's hold, before and after (gas kg, error m after settling, push mm/s2).");
+        Console.WriteLine(string.Format("{0,3} {1,4} {2,5} | {3,8} {4,7} {5,6} | {6,8} {7,7} {8,6} | {9,8} {10,8}",
+            "x", "fps", "m/s", "gas", "err", "push", "gas", "err", "push", "stock gas", "carried"));
+        int cUnsettled = 0, cWide = 0, cResets = 0, cNan = 0;
+        double cWorst = 0, gasBefore = 0, gasAfter = 0;
+        foreach (var o in orbits)
+            foreach (double ts in new[] { 1.0, 16.0 })
+                foreach (double fps in new[] { 30.0, 144.0 })
+                    foreach (double off in new[] { 50.0, 500.0, 5000.0 })
+                        foreach (double v in new[] { 0.0, 5.0, 50.0 })
+                        {
+                            Result b = Mod(law, o.Value, ts, fps, off, v, Hour, carried: true);
+                            if (!b.Settled) cUnsettled++;
+                            if (b.MaxErr > 3.0) cWide++;
+                            cResets += (int)b.Resets;
+                            if (b.Nan || b.Diverged) cNan++;
+                            cWorst = Math.Max(cWorst, b.MaxErr);
+                            if (o.Key == "low" && off == 500.0)
+                            {
+                                Result a = Mod(law, o.Value, ts, fps, off, v, Hour);
+                                Result sa = Stock(o.Value, ts, fps, off, v, Hour), sb = Stock(o.Value, ts, fps, off, v, Hour, true);
+                                gasBefore += a.Gas; gasAfter += b.Gas;
+                                Console.WriteLine(string.Format("{0,3} {1,4} {2,5} | {3,8:F1} {4,7:F2} {5,6:F1} | {6,8:F1} {7,7:F2} {8,6:F1} | {9,8:F1} {10,8:F1}",
+                                    ts, fps, v, a.Gas, a.MaxErr, a.MeanD * 1000, b.Gas, b.MaxErr, b.MeanD * 1000, sa.Gas, sb.Gas));
+                            }
+                        }
+        Console.WriteLine("Carried, whole grid: worst error after settling " + cWorst.ToString("F2") + " m; low orbit 500 m rows, gas " + gasBefore.ToString("F1") + " kg before, " + gasAfter.ToString("F1") + " kg after.");
+        check(cUnsettled == 0, "carried: hold station did not settle in " + cUnsettled + " cases");
+        check(cWide == 0, "carried: hold station strayed more than 3 m after settling in " + cWide + " cases");
+        check(cResets == 0, "carried: hold station started over " + cResets + " times after settling");
+        check(cNan == 0, "carried: hold station went wild in " + cNan + " cases");
+        check(gasAfter < gasBefore, "carried: hold station used no less gas");
 
         // A long frame: 16x with the frame held at Unity's 1/3 s ceiling, 5.3 s steps.
         foreach (var o in orbits)

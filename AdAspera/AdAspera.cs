@@ -45,8 +45,9 @@ namespace AdAspera
     /// 9. Muscles waste by gravity: full rate weightless, none from about Mars gravity up.
     ///
     /// 10. Orbits: anything on a fixed orbit reports its true velocity, and a coasting ship's fitted orbit uses
-    ///     the gravity that actually pulls ships (see Rails). The hold-station autopilot flies with thrust and
-    ///     holds position (see HoldLaw).
+    ///     the gravity that actually pulls ships (see Rails). A free ship is carried along with the body that
+    ///     pulls it, as everything on rails near that body is (see Carry). The hold-station autopilot flies
+    ///     with thrust and holds position (see HoldLaw).
     ///
     /// Code only: no new items and nothing extra stored in the save.
     /// </summary>
@@ -55,7 +56,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.12.7";
+        public const string Version = "0.12.8";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -88,7 +89,7 @@ namespace AdAspera
         internal static ConfigEntry<float> LogInterval;
         internal static ConfigEntry<KeyCode> TuneKey;
         internal static ConfigEntry<bool> SkipSimulate;
-        internal static ConfigEntry<bool> OrbitFresh, OrbitGravity, OrbitRelease, HoldStation;
+        internal static ConfigEntry<bool> OrbitFresh, OrbitGravity, OrbitRelease, HoldStation, CarriedGravity;
         internal static Plugin Instance;
 
         private ConfigEntry<float> Num(string section, string key, float value, float min, float max, string description)
@@ -323,6 +324,8 @@ namespace AdAspera
                 "When a ship comes off a fixed orbit (you fire thrusters after coasting, you undock from a station, or a super fast-forward ends), it leaves with the orbit's true velocity at that moment, worked out fresh, never a value left over from earlier. A docked group leaves as one: every ship in it gets the same velocity. Ships held in a derelict field are not affected. Off = the game's own.");
             HoldStation = Flag("Orbits", "HoldStation", true,
                 "The nav station's hold-station autopilot flies with thrust: it matches the target's speed, then holds the ship where that left it, correcting with the RCS (and gas) as needed and coasting while it is within a couple of metres. The game's sets your velocity to the target's outright, does nothing within about 1.5 m/s, and lets the ship wander. Only your own ship: AI ships keep the game's. Off = the game's own.");
+            CarriedGravity = Flag("Orbits", "CarriedGravity", true,
+                "A ship flying free is pulled only by the body that pulls it hardest, but that body is itself falling round the sun (and a moon round its planet too), carrying its stations and everything else on a fixed orbit along with it. The game does not carry the ship, so near a body it is pushed steadily away from anything orbiting with it: about 6 mm/s2 near Earth, 11 near Venus, 25 near Titan, 110 near Ganymede. Ships slide away from stations and off their orbits, and hold-station spends much of its gas fighting it. On = a free ship is carried along with the body it flies round, exactly as the body moves, so near a planet or moon it behaves as if the body stood still. The pull itself, the gravity felt aboard, plotted courses, and everything on a fixed orbit (stations, derelict fields, docked ships) are unchanged. Off = the game's own.");
             GameObject host = new GameObject("AdAsperaTuner");
             host.hideFlags = HideFlags.HideAndDontSave;
             DontDestroyOnLoad(host);
@@ -5256,7 +5259,7 @@ namespace AdAspera
     /// <summary>
     /// Orbits. The game moves planets, moons, stations, your own coasting ship (or docked group of ships), and
     /// under super fast-forward every free coasting ship, along fixed ellipses, and steers free ships by gravity.
-    /// Three slips in where the two meet:
+    /// Four slips in where the two meet:
     ///  - A body on an ellipse has no velocity of its own: the game takes the distance it moved in the last
     ///    second and keeps that figure for a second and a half. Near a planet that is several m/s out, and it
     ///    changes in steps. Rails works the velocity out from the same formula the game uses for the
@@ -5271,6 +5274,8 @@ namespace AdAspera
     ///    a turn round a body), which keep exactly the game's motion.
     ///  - A ship leaving an orbit takes the orbit's velocity as it stands. OrbitReleasePatch, GroupReleasePatch
     ///    (a docked group, 1.1.0.7) and UndockReleasePatch give it the velocity worked out fresh (CleanRelease).
+    ///  - Free flight is pulled by one body but not carried along with it, as everything on rails near it is:
+    ///    Carry adds the body's own motion to a free ship's step (CarriedGravity).
     /// Positions are worked out exactly as the game does, to the last bit, so nothing in a save moves.
     /// </summary>
     internal static class Rails
@@ -5367,6 +5372,112 @@ namespace AdAspera
             double trackVY = bo.fAxis2 / 2.0 * (double)bo.nOrbitDirection * cosE * rate;
             vx = trackVX * c - trackVY * s;
             vy = trackVX * s + trackVY * c;
+            return true;
+        }
+
+        /// <summary>
+        /// Solve with the second derivative as well: the game's anomaly to the last bit (the same steps as Solve), how
+        /// fast it moves with the mean anomaly (rate) and how fast that changes (rate2), both of the game's answer
+        /// step for step. NaN rates where Solve gives NaN.
+        /// </summary>
+        internal static double Solve2(double meanAnomaly, double eccentricity, out double rate, out double rate2)
+        {
+            Solves++;
+            double num, d, d2;
+            if (eccentricity < 0.8) { num = meanAnomaly; d = 1.0; }
+            else { num = Math.PI; d = 0.0; }
+            d2 = 0.0;
+            for (int i = 0; i < 10; i++)
+            {
+                double sin = Math.Sin(num), cos = Math.Cos(num);
+                double num2 = num - eccentricity * sin - meanAnomaly;
+                if (Math.Abs(num2) < 1E-06)
+                {
+                    rate = d;
+                    rate2 = d2;
+                    return Wrap(num, meanAnomaly);
+                }
+                double k = 1.0 - eccentricity * cos;
+                double num5 = k;
+                double g1 = eccentricity * sin * d;                                     // d(num5)/dM
+                double g2 = eccentricity * cos * d * d + eccentricity * sin * d2;       // d2(num5)/dM2
+                if (Math.Abs(num5) < 1E-10)
+                {
+                    num5 = ((num5 >= 0.0) ? 1E-10 : (-1E-10));
+                    g1 = g2 = 0.0;
+                }
+                double f1 = d * k - 1.0;                                                // d(num2)/dM
+                double f2 = d2 * k + eccentricity * sin * d * d;                        // d2(num2)/dM2
+                double top = f1 * num5 - num2 * g1;
+                double q1 = top / (num5 * num5);
+                double q2 = (f2 * num5 - num2 * g2) / (num5 * num5) - 2.0 * g1 * top / (num5 * num5 * num5);
+                d -= q1;
+                d2 -= q2;
+                num -= num2 / num5;
+            }
+            rate = rate2 = double.NaN;
+            return Wrap(num, meanAnomaly);
+        }
+
+        /// <summary>
+        /// Own, one derivative further: where a body is relative to its parent at time t, its velocity and its
+        /// acceleration (AU, AU/s, AU/s2), all of the game's own position formula. The acceleration is the second
+        /// derivative of that formula, worked through the game's anomaly solver step for step (Solve2), with
+        /// Kepler's own where Own falls back to Kepler's rate. Not used by the game's own loop: the carried gravity
+        /// takes the body's exact positions and velocities (see Carry), and this says what they add up to.
+        /// </summary>
+        internal static bool Own2(BodyOrbit bo, double t, bool corrected, out double x, out double y, out double vx, out double vy, out double ax, out double ay)
+        {
+            x = y = vx = vy = ax = ay = 0.0;
+            double period = bo.fPeriod;
+            if (period == 0.0 || double.IsNaN(period) || double.IsInfinity(period)) return false;
+            double mean = Math.PI * 2.0 * ((t + bo.fPeriodShift) % period) / period;
+            double slope = 1.0, slope2 = 0.0;
+            double anomaly = corrected ? Solve2(mean, bo.fEcc, out slope, out slope2) : mean;
+            double cosE = Math.Cos(anomaly), sinE = Math.Sin(anomaly);
+            double trackX = bo.fAxis1 / 2.0 * cosE;
+            double trackY = bo.fAxis2 / 2.0 * (double)bo.nOrbitDirection * sinE;
+            double dx = trackX - (bo.fAxis1 / 2.0 - bo.fPerh);
+            double c, s;
+            Turn(bo.fAngle, out c, out s);
+            x = dx * c - trackY * s;
+            y = dx * s + trackY * c;
+            if (corrected)
+            {
+                double k = 1.0 - bo.fEcc * cosE;
+                if (Math.Abs(k) < 1E-10) k = k >= 0.0 ? 1E-10 : -1E-10;
+                double kepler = 1.0 / k;
+                if (double.IsNaN(slope) || double.IsInfinity(slope) || Math.Abs(slope / kepler - 1.0) > 0.1 || double.IsNaN(slope2) || double.IsInfinity(slope2))
+                {
+                    slope = kepler;
+                    slope2 = -bo.fEcc * sinE * kepler * kepler * kepler;
+                }
+            }
+            double n = Math.PI * 2.0 / period;
+            double rate = n * slope, rate2 = n * n * slope2;
+            double trackVX = -(bo.fAxis1 / 2.0) * sinE * rate;
+            double trackVY = bo.fAxis2 / 2.0 * (double)bo.nOrbitDirection * cosE * rate;
+            vx = trackVX * c - trackVY * s;
+            vy = trackVX * s + trackVY * c;
+            double trackAX = -(bo.fAxis1 / 2.0) * (cosE * rate * rate + sinE * rate2);
+            double trackAY = bo.fAxis2 / 2.0 * (double)bo.nOrbitDirection * (-sinE * rate * rate + cosE * rate2);
+            ax = trackAX * c - trackAY * s;
+            ay = trackAX * s + trackAY * c;
+            return true;
+        }
+
+        /// <summary>A body's acceleration at time t in the game's frame: its own plus its parent's and so on up to the star.</summary>
+        internal static bool AccelAt(BodyOrbit bo, double t, bool corrected, out double ax, out double ay)
+        {
+            ax = ay = 0.0;
+            for (int depth = 0; bo != null; depth++, bo = bo.boParent)
+            {
+                if (depth > 16) return false;
+                double x, y, vx, vy, ox, oy;
+                if (!Own2(bo, t, corrected, out x, out y, out vx, out vy, out ox, out oy)) return false;
+                ax += ox;
+                ay += oy;
+            }
             return true;
         }
 
@@ -5748,6 +5859,314 @@ namespace AdAspera
     }
 
     /// <summary>
+    /// CarriedGravity. A free-flying ship is pulled by one body, the one that pulls it hardest, and nothing else.
+    /// That body is not standing still: it rides its own orbit, and its parent's, up to the sun, and everything
+    /// on rails near it (stations, derelict fields, a ship held to an orbit) is carried along with it. The free
+    /// ship is not, so in the body's frame it feels a steady push equal and opposite to the body's own
+    /// acceleration: about 6 mm/s2 near Earth, 11 near Venus, 25 near Titan and 110 near Ganymede (the moon's
+    /// turn round its planet plus the planet's round the sun). Ships slide off stations and orbits, and a
+    /// hold-station spends most of its gas against it.
+    ///
+    /// Each step the game gives a free ship the stock pull, this adds the body's own motion over the same step:
+    /// its velocity change, v(t1) - v(t0), and the matching place change, x(t1) - x(t0) - v(t0) dt, with the
+    /// body's places exactly as the game puts them (Rails.Own, the game's formula to the bit, summed up the
+    /// parent chain as the game sums it) and its velocities the exact derivative of that (Rails.Own). That is
+    /// the body's acceleration integrated over the step exactly, so a ship at rest relative to the body, with
+    /// nothing else on it, stays at rest relative to it at any step length, and the step error the game's
+    /// integrator makes with the pull itself is left as it is. Where the star is the strongest body nothing is
+    /// added (the star's own small circle is ignored: about 6e-7 m/s2).
+    ///
+    /// Which ships: exactly those the stock pull is applied to, at the same step, and no others.
+    ///  - StarSystem.UpdateShip, the branch for a ship that is not a body, not held to a body and not on an
+    ///    orbit: it adds the pull to vAccEx and calls ShipSitu.TimeAdvance(fTimeDelta). Armed here.
+    ///  - StarSystem.UpdateDockingGroups: a docked group's anchor that is free gets the pull and its
+    ///    DockGroup.TimeAdvance(fTimeDelta) steps it (1.1.0.7 skips the step if a member follows a plotted
+    ///    course). Armed there. Members are placed from the anchor afterwards.
+    ///  - Inside ShipSitu.TimeAdvance the pull counts only if the step is not taken by a plotted course
+    ///    (NavData.TimeAdvance returning true), the ship is not on rails, accelerations are not ignored and
+    ///    bIgnoreGrav is off (AI ships holding, waiting or dodging set it; so does a ship paused by the AI).
+    ///    The same tests decide whether anything is carried, after the fact (NavStepPatch says whether the
+    ///    course took the step).
+    ///  - Never: stations and planets (bodies), ships docked to a station or held in a derelict field (held to
+    ///    a body), ships held to an orbit (the player's coasting ship, super fast-forward's temporary orbits),
+    ///    stellar objects (never pulled by the game), paused frames (no step), and any other caller of
+    ///    TimeAdvance (map projections, the docking screen, nav planning, the fast-forward collision look-ahead).
+    /// Loaded or shallow-loaded, player or AI: the game pulls them all alike, and so this.
+    /// Checks before anything is carried: the body's place at the end of the step must be exactly where the game
+    /// has it (dTimeCalcLast and dXReal, to the bit), so a body placed some other way is left to the game.
+    /// Cost: per body per frame one orbit solve per level of its chain (planet: 2, moon: 3), kept and shared by
+    /// every ship near it; per ship a name lookup and four additions. Nothing is added to the pull the game
+    /// shows or the gravity felt aboard (vAccEx is not touched).
+    /// </summary>
+    internal static class Carry
+    {
+        /// <summary>The body a ship is pulled by, by name (the game's strBOPORShip). The tests put their own here.</summary>
+        internal static Func<string, BodyOrbit> Lookup = name => CrewSim.system != null ? CrewSim.system.GetBO(name) : null;
+
+        private static bool framed, inGroups, broken;
+        private static double frameStart;
+        private static ShipSitu armed, moving;
+        private static double armedDt;
+        private static BodyOrbit movingBo;
+        private static bool navTook;
+
+        /// <summary>Steps carried, for the tests.</summary>
+        internal static long Carried;
+
+        internal static bool Enabled()
+        {
+            return !broken && Plugin.CarriedGravity != null && Plugin.CarriedGravity.Value;
+        }
+
+        internal static void Fail(Exception e)
+        {
+            broken = true;
+            EndFrame();
+            Report.Once("Carried gravity failed and is off until the game restarts", e);
+        }
+
+        /// <summary>StarSystem.Update begins: the clock reads the start of the step.</summary>
+        internal static void BeginFrame(double epochBefore)
+        {
+            framed = true;
+            inGroups = false;
+            frameStart = epochBefore;
+            armed = moving = null;
+            movingBo = null;
+        }
+
+        internal static void EndFrame()
+        {
+            framed = inGroups = false;
+            armed = moving = null;
+            movingBo = null;
+        }
+
+        internal static bool Framed { get { return framed; } }
+        internal static void Groups(bool on) { inGroups = on && framed; }
+        internal static bool InGroups { get { return inGroups; } }
+
+        /// <summary>The next TimeAdvance of this situ, over dt, is the one the game has just put the pull into.</summary>
+        internal static void Arm(ShipSitu situ, double dt)
+        {
+            armed = framed && situ != null && dt > 0.0 ? situ : null;
+            armedDt = dt;
+        }
+
+        internal static void Disarm() { armed = null; }
+
+        /// <summary>ShipSitu.TimeAdvance starts. True if this is the armed step and the pull is applied in it.</summary>
+        internal static bool Before(ShipSitu situ, double fTime, bool ignoreAccel)
+        {
+            if (armed == null || !ReferenceEquals(situ, armed)) return false;
+            armed = null;
+            if (fTime != armedDt || !(fTime > 0.0) || ignoreAccel || situ.bIgnoreGrav) return false;
+            if (situ.bIsBO || situ.bBOLocked || situ.bOrbitLocked) return false;
+            string name = situ.strBOPORShip;
+            BodyOrbit bo = string.IsNullOrEmpty(name) ? null : Lookup(name);
+            if (bo == null || bo.boParent == null) return false;       // the star, or nothing: as the game
+            moving = situ;
+            movingBo = bo;
+            navTook = false;
+            return true;
+        }
+
+        /// <summary>NavData.TimeAdvance has run for this situ: true means the plotted course took the step.</summary>
+        internal static void NavStep(ShipSitu situ, bool took)
+        {
+            if (took && moving != null && ReferenceEquals(situ, moving)) navTook = true;
+        }
+
+        /// <summary>ShipSitu.TimeAdvance has ended: carry the ship with its body if the pull was applied.</summary>
+        internal static void After(ShipSitu situ, double fTime, bool state)
+        {
+            if (!state) return;
+            BodyOrbit bo = movingBo;
+            bool took = navTook;
+            moving = null;
+            movingBo = null;
+            navTook = false;
+            if (took || bo == null || !framed) return;
+            if ((situ.bBOLocked || situ.bIsBO || situ.bOrbitLocked) && situ.strBOPORShip != null) return;
+            double dx, dy, dvx, dvy;
+            if (!Step(bo, frameStart, StarSystem.fEpoch, fTime, out dx, out dy, out dvx, out dvy)) return;
+            situ.vPosx += dx;
+            situ.vPosy += dy;
+            situ.vVelX += dvx;
+            situ.vVelY += dvy;
+            Carried++;
+        }
+
+        private sealed class Slot { public double T = double.NaN, X, Y, VX, VY; public bool Ok; }
+        private sealed class Slots { public readonly Slot A = new Slot(), B = new Slot(); public bool LastA; }
+        private static readonly ConditionalWeakTable<BodyOrbit, Slots> cache = new ConditionalWeakTable<BodyOrbit, Slots>();
+
+        /// <summary>
+        /// A body's place and velocity at time t in the game's frame. The place is the game's to the bit: its own
+        /// place plus its parent's, as BodyOrbit.UpdateTime (and Rails.Update) add them. The two latest times are
+        /// kept per body, so the end of one frame is the start of the next and every ship near it shares them.
+        /// </summary>
+        internal static bool State(BodyOrbit bo, double t, int depth, out double x, out double y, out double vx, out double vy)
+        {
+            x = y = vx = vy = 0.0;
+            if (bo == null || depth > 16) return false;
+            Slots s = cache.GetValue(bo, k => new Slots());
+            Slot hit = s.A.T == t ? s.A : (s.B.T == t ? s.B : null);
+            if (hit == null)
+            {
+                hit = s.LastA ? s.B : s.A;                                  // the one not used last goes
+                double ox, oy, ovx, ovy;
+                bool ok = Rails.Own(bo, t, true, out ox, out oy, out ovx, out ovy);
+                if (ok && bo.boParent != null)
+                {
+                    double px, py, pvx, pvy;
+                    ok = State(bo.boParent, t, depth + 1, out px, out py, out pvx, out pvy);
+                    ox += px;
+                    oy += py;
+                    ovx += pvx;
+                    ovy += pvy;
+                }
+                hit.T = t;
+                hit.X = ox; hit.Y = oy; hit.VX = ovx; hit.VY = ovy;
+                hit.Ok = ok && !double.IsNaN(ox + oy + ovx + ovy) && !double.IsInfinity(ox + oy + ovx + ovy);
+            }
+            s.LastA = ReferenceEquals(hit, s.A);
+            x = hit.X; y = hit.Y; vx = hit.VX; vy = hit.VY;
+            return hit.Ok;
+        }
+
+        /// <summary>
+        /// What the body's motion adds to a ship's step from t0 to t1 taken over dt (the game's fTimeDelta): place
+        /// x(t1) - x(t0) - v(t0) dt and velocity v(t1) - v(t0). False (nothing added) unless the body stands at t1
+        /// exactly where the game put it.
+        /// </summary>
+        internal static bool Step(BodyOrbit bo, double t0, double t1, double dt, out double dx, out double dy, out double dvx, out double dvy)
+        {
+            dx = dy = dvx = dvy = 0.0;
+            if (bo == null || bo.boParent == null || !(dt > 0.0) || !(t1 >= t0) || bo.dTimeCalcLast != t1) return false;
+            double x1, y1, vx1, vy1, x0, y0, vx0, vy0;
+            // The start first: it is the end of the last frame, already kept, and the end then takes the other slot.
+            if (!State(bo, t0, 0, out x0, out y0, out vx0, out vy0)) return false;
+            if (!State(bo, t1, 0, out x1, out y1, out vx1, out vy1)) return false;
+            if (x1 != bo.dXReal || y1 != bo.dYReal) return false;
+            dx = (x1 - x0) - vx0 * dt;
+            dy = (y1 - y0) - vy0 * dt;
+            dvx = vx1 - vx0;
+            dvy = vy1 - vy0;
+            if (double.IsNaN(dx + dy + dvx + dvy) || double.IsInfinity(dx + dy + dvx + dvy)) { dx = dy = dvx = dvy = 0.0; return false; }
+            return true;
+        }
+    }
+
+    /// <summary>CarriedGravity: the start and end of the game's step for ships and bodies (StarSystem.Update).</summary>
+    [HarmonyPatch(typeof(StarSystem), "Update", new Type[] { typeof(double) })]
+    internal static class CarryFramePatch
+    {
+        private static void Prefix()
+        {
+            try
+            {
+                if (Carry.Enabled()) Carry.BeginFrame(StarSystem.fEpoch);
+                else Carry.EndFrame();
+            }
+            catch (Exception e) { Carry.Fail(e); }
+        }
+
+        private static Exception Finalizer(Exception __exception)
+        {
+            Carry.EndFrame();
+            return __exception;
+        }
+    }
+
+    /// <summary>CarriedGravity: a ship's own step (StarSystem.UpdateShip). The free-ship branch is told apart inside the step.</summary>
+    [HarmonyPatch(typeof(StarSystem), "UpdateShip")]
+    internal static class CarryShipPatch
+    {
+        private static void Prefix(double fTimeDelta, Ship ship)
+        {
+            if (!Carry.Framed) return;
+            try { Carry.Arm(ship != null ? ship.objSS : null, fTimeDelta); }
+            catch (Exception e) { Carry.Fail(e); }
+        }
+
+        private static Exception Finalizer(Exception __exception)
+        {
+            Carry.Disarm();
+            return __exception;
+        }
+    }
+
+    /// <summary>CarriedGravity: docked groups (StarSystem.UpdateDockingGroups), whose anchor is stepped under the pull.</summary>
+    [HarmonyPatch(typeof(StarSystem), "UpdateDockingGroups")]
+    internal static class CarryGroupsPatch
+    {
+        private static void Prefix() { Carry.Groups(true); }
+
+        private static Exception Finalizer(Exception __exception)
+        {
+            Carry.Groups(false);
+            Carry.Disarm();
+            return __exception;
+        }
+    }
+
+    /// <summary>CarriedGravity: one docked group's step (DockGroup.TimeAdvance, SolarSystem.DockGroup in both 1.1.0.4 and 1.1.0.7).</summary>
+    [HarmonyPatch]
+    internal static class CarryGroupPatch
+    {
+        private static readonly Type Group = AccessTools.TypeByName("SolarSystem.DockGroup");
+        private static readonly MethodInfo Target = Group == null ? null : AccessTools.Method(Group, "TimeAdvance", new Type[] { typeof(double) });
+        private static readonly FieldInfo AnchorField = Group == null ? null : AccessTools.Field(Group, "Anchor");
+
+        private static bool Prepare() { return Target != null && AnchorField != null; }
+        private static MethodBase TargetMethod() { return Target; }
+
+        private static void Prefix(object __instance, double timeDelta)
+        {
+            if (!Carry.InGroups) return;
+            try { Carry.Arm(AnchorField.GetValue(__instance) as ShipSitu, timeDelta); }
+            catch (Exception e) { Carry.Fail(e); }
+        }
+
+        private static Exception Finalizer(Exception __exception)
+        {
+            if (Carry.InGroups) Carry.Disarm();
+            return __exception;
+        }
+    }
+
+    /// <summary>CarriedGravity: the step itself (ShipSitu.TimeAdvance). Does nothing unless armed for this very situ.</summary>
+    [HarmonyPatch(typeof(ShipSitu), "TimeAdvance")]
+    internal static class CarryStepPatch
+    {
+        private static void Prefix(ShipSitu __instance, double fTime, bool bIgnoreAccel, out bool __state)
+        {
+            __state = false;
+            if (!Carry.Framed) return;
+            try { __state = Carry.Before(__instance, fTime, bIgnoreAccel); }
+            catch (Exception e) { Carry.Fail(e); }
+        }
+
+        private static void Postfix(ShipSitu __instance, double fTime, bool __state)
+        {
+            if (!__state) return;
+            try { Carry.After(__instance, fTime, __state); }
+            catch (Exception e) { Carry.Fail(e); }
+        }
+    }
+
+    /// <summary>CarriedGravity: whether a plotted course took the step (NavData.TimeAdvance), in which case the pull was not applied.</summary>
+    [HarmonyPatch(typeof(Ostranauts.ShipGUIs.Utilities.NavData), "TimeAdvance")]
+    internal static class CarryNavPatch
+    {
+        private static void Postfix(ShipSitu situUs, bool __result)
+        {
+            if (__result) Carry.NavStep(situUs, true);
+        }
+    }
+
+    /// <summary>
     /// The hold-station law, on its own so the tests can fly it: everything in metres and seconds, in the
     /// sun's frame, relative to the ship being held on. The game's autopilot works on velocity alone, bang-bang
     /// on one axis, and sets the other axis's velocity to the target's outright, free; within about 1.5 m/s it
@@ -5755,8 +6174,9 @@ namespace AdAspera
     ///  - Match: brake the relative velocity to nothing, then take the place reached as the place to hold.
     ///  - Hold: a velocity loop inside a position loop round that place, with what pushes the ship off it
     ///    (the sun's pull, which carries the planet and its stations but is not applied to a free ship, about
-    ///    6 mm/s2 near Earth; the tide over the gap; and the game's step error, which grows with the frame: it
-    ///    pulls the ship towards where the planet will be at the end of the step) measured each frame from the
+    ///    6 mm/s2 near Earth, gone with CarriedGravity; the tide over the gap; and the game's step error, which
+    ///    grows with the frame: it pulls the ship towards where the planet will be at the end of the step, about
+    ///    20 mm/s2 at 16x and 30 fps in low orbit) measured each frame from the
     ///    change in relative velocity less the ship's own thrust, and thrust against. Inside a small box it
     ///    coasts, and fires again only once the ship is heading out of a larger one, as a real thruster with a
     ///    minimum impulse would; it aims upwind of the place so the drift carries it across the whole box.
