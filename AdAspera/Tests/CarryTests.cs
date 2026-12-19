@@ -193,6 +193,22 @@ internal static partial class CarryTests
 
     internal static void Run(Assembly mod, Action<bool, string> chk)
     {
+        Sys sys = Bind(mod, chk);
+        Console.WriteLine("Carried gravity (CarriedGravity): free ships carried along with the body that pulls them.");
+        Push(sys);
+        Derivative();
+        Cancellation(sys);
+        CoOrbit(sys);
+        Boundary(sys);
+        Cost(sys);
+        Invariants(mod, sys);
+        FitRelease(mod, sys);
+        AccurateRun(mod, sys);
+    }
+
+    // The mod's orbit code bound to the harness, and a solar system for it (Carry looks bodies up in it).
+    private static Sys Bind(Assembly mod, Action<bool, string> chk)
+    {
         check = chk;
         const BindingFlags any = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static;
         Type rails = mod.GetType("AdAspera.Rails", true);
@@ -215,17 +231,7 @@ internal static partial class CarryTests
 
         Sys sys = Build();
         lookupField.SetValue(null, (Func<string, BodyOrbit>)(name => { BodyOrbit b; return name != null && sys.All.TryGetValue(name, out b) ? b : null; }));
-
-        Console.WriteLine("Carried gravity (CarriedGravity): free ships carried along with the body that pulls them.");
-        Push(sys);
-        Derivative();
-        Cancellation(sys);
-        CoOrbit(sys);
-        Boundary(sys);
-        Cost(sys);
-        Invariants(mod, sys);
-        FitRelease(mod, sys);
-        AccurateRun(mod, sys);
+        return sys;
     }
 
     // The phantom push: the acceleration of each body's rails (its own plus its parents'), over a year at Earth and

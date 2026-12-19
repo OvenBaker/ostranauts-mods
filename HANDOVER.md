@@ -12,7 +12,7 @@ The Steam main branch is 1.1.0.7 (patch notes: gas mass counts towards ship mass
 
 | Mod | Installed | Published on the Workshop | Notes |
 |---|---|---|---|
-| Ad Aspera Per Ostra | 0.12.9 | 0.12.0 (3851671729) | Orbit work 0.12.5-0.12.9 unplayed |
+| Ad Aspera Per Ostra | 0.12.9 | 0.12.0 (3851671729) | Orbit work 0.12.5-0.12.9 unplayed. 0.12.10 (Traffic) built on `dev`, not installed |
 | Signals | 0.8.4 | 0.7.6 (3851670668) | Light panel and lamps unplayed |
 | Quartermaster | 0.4.9 | 0.4.7 (3852954080) | Find's "fitted equipment too" unplayed |
 | Tinker & Tailor | 0.11.16 | 0.11.15 (3854356404) | Markings fixes unplayed |
@@ -35,6 +35,8 @@ A stray `TinkerTailor.dll.new` sits in `BepInEx/plugins`; BepInEx ignores it.
 **Torchship 0.1.11/0.1.12, pilot aids.** With a Spaceship Operations pilot at the nav console: an "ENTRY" diamond 50 km above the air over each station inside an atmosphere (13 Venus aerostats, 4 Mars ground stations), and torch plots that go round bodies in one continuous course. 0.1.10 killed the author's crew: the destination exemption shrank Venus's keep-out to 98% of the marker's distance, below the top of the air, and the course skimmed the limb at about 8 km/s (proven by rebuilding the plot; regression test `VenusFlightTests`). 0.1.11 checks every plot as flown, keeps the shrink to a 60° cone near the ends and never below the air for a point above it, limits thrust plus drag in air to 2 g (or the limiter with safeties off), and refuses anything it cannot clear. 0.1.12 stops entry diamonds being left frozen on the map panel. Likely false alarms: refusals leaving VORB or Mars ground stations. Not built: an in-flight guard (aborting into a coast would not have saved that flight; needs a safe-coast check first).
 
 **Ad Aspera 0.12.5-0.12.9, orbits** (each behind its own `Orbits/...` setting): exact velocities for anything on rails, one gravity constant for orbit fits, clean release from rails (including docked groups in 1.1.0.7), a thrust-based hold-station autopilot, free ships carried along with the body they fly round, and a second-order gravity step so 16x no longer drifts. Simulated, not played. If a hook does not fire, the effect simply is not there: check `LogOutput.log`.
+
+**Ad Aspera 0.12.10, traffic** (built, not installed; the author's game still runs 0.12.9; untested in play). Three stock faults round AI ships, each behind its own `Traffic/...` setting: ships on lift rotors alone (Sundancer, about a third of the Venus cloud-station scavengers) launch beside their station when their spot is too high and refuse jobs where their rotors cannot hold them; they fly by hand on their rotors with the game's own law; AI ships that docked and left play stay beside their station instead of falling through the planet. Simulated outside the game (`tools/orbit-tests.sh traffic`). In play, look in `LogOutput.log` for "Traffic:" lines (a rotor ship launched beside its station; a parked ship put back from far away) and for fewer Sundancer "Could not find a valid target" lines.
 
 ## Waiting on the author
 

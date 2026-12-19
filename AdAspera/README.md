@@ -1,6 +1,6 @@
 # Ad Aspera Per Ostra
 
-**Realistic gas, heat and sunlight for Ostranauts.** Version 0.12.8, for game version 1.1.0.7 (also runs on 1.1.0.4).
+**Realistic gas, heat and sunlight for Ostranauts.** Version 0.12.10, for game version 1.1.0.7 (also runs on 1.1.0.4).
 
 "Per aspera ad astra" turned round: to hardship, through Ostra. Your ship's air, tanks, hull and batteries follow physics, and keeping them alive takes more care.
 
@@ -284,6 +284,16 @@ The game moves planets, moons, stations and derelict fields along fixed orbits, 
 
 What this does not do: stations near planets mostly do not move as gravity would carry them, so a ship cannot simply drift alongside one. That is how the game places them and is not changed here.
 
+### Traffic
+
+Three faults in how the game handles AI ships, each with its own setting under Traffic. Most of what they change is seen round the Venus cloud stations.
+
+- **Rotor ships stay in the air** (`RotorShipsStayInAir`). Some ships fly on lift rotors alone, with no thrusters: the Sundancer, and about a third of the scavengers the cloud stations send out. Rotors need air. The game launched some of these ships at a random spot up to 870 km from their station, which round a cloud station can be hundreds of km above the clouds, where they simply fell. It also sent them on jobs up to the orbital station or its derelicts, where they arrived with nothing to fly on: the pilot could find no further job, the ship was given up, and the pilot died with it. Now a rotor ship whose launch spot is too high for its rotors launches just above its home station instead, as the game places every other scavenger before it moves them, and it turns down jobs where its rotors could not hold it up, so the game picks another. A Sundancer's rotors can hold it up to about 195 km above Venus; the cloud stations are at 50 km. Ships with thrusters are unchanged.
+- **Rotor ships fly by hand** (`RotorHandFlying`). Most of the time an AI ship follows a plotted course, which the game flies without gravity. When it flies without one (pulling away from a station, dodging another ship, closing on something not on a fixed orbit) the game works its thrust out from its thrusters, and a ship with none got no thrust at all and fell, even in thick air. Now it flies on its rotors, with the game's own piloting: the same decisions, with the rotors' strength in the air where it is (the game's own planning limit of 28.4 m/s² still applies). Flown outside the game under Venus's pull, a Sundancer up to 12 km from a point 50 km up reaches it in about a minute; with the game's no thrust it hits the surface after about 110 s. Ships with thrusters are unchanged.
+- **Parked ships** (`ParkedShips`). When an AI ship docks at a station and leaves play (it is not shown, and its crew go aboard the station until it is next used), the game kept moving it under gravity. Beside a station in the air or on the ground it fell through the planet and was flung out into space, at up to 1,200 km/s in one save. Now it stays just beside the station it docked at until the game brings it back into play. Nothing is stored in the save: the spot is worked out afresh at every moment from the station, so ships already flung away in a save come back on the first moment you play it. Hidden ships that are not waiting at a station (shop stock and the like) are untouched.
+
+What this does not do: a rotor ship's plotted course, and how the AI picks which station or derelict to go to, are the game's.
+
 ## Seeing what is going on
 
 Select an item to open the game's info panel, the one that already lists a tank's gas temperature. It gains rows for what this mod tracks, and pointing at a row explains it:
@@ -522,6 +532,14 @@ This table is generated from the source by `tools/settings_table.py`, so it matc
 | `CarriedGravity` | on | on / off | A ship flying free is pulled only by the body that pulls it hardest, but that body is itself falling round the sun (and a moon round its planet too), carrying its stations and everything else on a fixed orbit along with it. The game does not carry the ship, so near a body it is pushed steadily away from anything orbiting with it: about 6 mm/s2 near Earth, 11 near Venus, 25 near Titan, 110 near Ganymede. Ships slide away from stations and off their orbits, and hold-station spends much of its gas fighting it. On = a free ship is carried along with the body it flies round, exactly as the body moves, so near a planet or moon it behaves as if the body stood still. The pull itself, the gravity felt aboard, plotted courses, and everything on a fixed orbit (stations, derelict fields, docked ships) are unchanged. Off = the game's own. |
 | `AccurateStep` | on | on / off | The game steps a free ship with one pull held fixed for the whole frame, taken from where the ship was at the start of the frame to where the planet will be at its end. The longer the frame, the worse that is: at 16x a ship alongside a station in low orbit slides a couple of hundred km off it in an hour, and hold-station burns gas against it. On = each frame is stepped with the pull worked out properly over it (the same gravity, the same thrust), so a ship stays with a station at any time speed. Only free ships near a planet or moon; anything on a fixed orbit, docked, or on a plotted course, and the gravity felt aboard, are unchanged. Off = the game's own. |
 
+### [Traffic]
+
+| Setting | Standard | Range | What it does |
+|---|---|---|---|
+| `RotorShipsStayInAir` | on | on / off | Ships that fly on lift rotors alone, with no thrusters (the Sundancer, and about a third of the scavengers at the Venus cloud stations), are kept where their rotors can hold them up. The game launched some of them hundreds of km above the clouds, where they simply fell, and sent others on jobs up to the orbital station or its derelicts, where they arrived with nothing to fly on and were lost with their pilots. On = such a ship launches beside its home station when its launch spot is too high for its rotors, and turns down jobs where the air is too thin for them. Ships with thrusters are unchanged. Off = the game's own. |
+| `RotorHandFlying` | on | on / off | When a ship with lift rotors and no thrusters flies without a plotted course (pulling away from a station, dodging another ship, closing on a target), the game flies it on the thrusters it does not have, so it gets no thrust at all and falls, even in thick air. On = it flies on its rotors, with the game's own piloting, wherever the air lets them work. Ships with thrusters are unchanged. Off = the game's own. |
+| `ParkedShips` | on | on / off | When an AI ship docks at a station and leaves play, the game hides it but keeps moving it under gravity, so at a station in the air or on the ground it falls through the planet and is flung out into space. On = it stays beside the station it docked at until the game brings it back into play. Nothing is stored in the save: its spot is worked out afresh each moment from the station, so ships already flung away in a save come back. Off = the game's own. |
+
 ### [Tuning]
 
 | Setting | Standard | What it does |
@@ -539,7 +557,7 @@ For anyone tuning or reporting a problem: tick `Debug.Log` in the tuning window 
 - **Adding to a save:** safe. Tanks and rooms start from the temperatures the save already has.
 - **Removing:** safe. Nothing the mod stores is needed by the game. Tanks keep whatever temperature and pressure they had, so check for any that are over their rating before removing it, because the stock game has no burst margin. Antennas lose their control panel; one left switched off stays off until it loses and regains power.
 - **Saves:** structure temperatures are kept. A battery's temperature is now read back from the item after loading (untested). Charge trapped in a damaged battery is not kept.
-- **Other mods:** it changes how the game works out where bodies on orbits are and how fast they move (`BodyOrbit.UpdateTime`), the orbit fitted to a coasting ship, a free ship's step under gravity (`ShipSitu.TimeAdvance`, from `StarSystem.UpdateShip` and docked groups), the game's gas exchange between rooms, the pressure-damage check for vessels, station refills, heaters, coolers, what every powered device is charged, crew body temperature, the item info panel and the sun light, and it adds a control panel to antennas. A mod that changes the same things may conflict.
+- **Other mods:** it changes how the game works out where bodies on orbits are and how fast they move (`BodyOrbit.UpdateTime`), the orbit fitted to a coasting ship, a free ship's step under gravity (`ShipSitu.TimeAdvance`, from `StarSystem.UpdateShip` and docked groups), the game's gas exchange between rooms, the pressure-damage check for vessels, station refills, heaters, coolers, what every powered device is charged, crew body temperature, the item info panel and the sun light, where AI scavengers launch, which jobs a ship on rotors alone takes and how it flies by hand (`AIShipManager.SpawnAI`, `TargetNewIfNone`, `AIShipManager.AIIntercept2`), and where an AI ship out of play is kept, and it adds a control panel to antennas. A mod that changes the same things may conflict.
 - **Game updates:** written against game version 1.1.0.7, and also runs on 1.1.0.4. See [what to check when the game updates](docs/GAME-UPDATES.md).
 
 ## Other mods

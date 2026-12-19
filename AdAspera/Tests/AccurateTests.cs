@@ -483,10 +483,10 @@ internal static partial class CarryTests
     private static void RotCW(ref double x, ref double y, double deg) { double a = deg * Math.PI / 180.0, c = Math.Cos(a), s = Math.Sin(a); x = x * c + y * s; y = -x * s + y * c; }
     private static Vector2 Norm(Vector2 v) { float m = (float)Math.Sqrt(v.x * v.x + v.y * v.y); return m > 1e-5f ? new Vector2(v.x / m, v.y / m) : Vector2.zero; }
 
-    // AIShipManager.AIIntercept2 (timeDiff 0), in the sun's frame: the game works out a thrust in the ship's frame from the
-    // same world vectors and Ship.Maneuver turns it back with the same angle, so the world thrust is this vector at this length
-    // times RCSAccelMax. Returns the thrust (AU/s2).
-    private static Vector2 Intercept(ShipSitu us, double chaseX, double chaseY, double chaseVX, double chaseVY, double fTrim, ShipSitu atc, double maxSpeed, double rcsMax)
+    // AIShipManager.AIIntercept2, in the sun's frame: the game works out a thrust in the ship's frame from the same world
+    // vectors and Ship.Maneuver turns it back with the same angle, so the world thrust is this vector at this length times
+    // RCSAccelMax. Returns the thrust (AU/s2). timeDiff as the game's (HaulShip passes one; FlyToManual and the rest 0).
+    private static Vector2 Intercept(ShipSitu us, double chaseX, double chaseY, double chaseVX, double chaseVY, double fTrim, ShipSitu atc, double maxSpeed, double rcsMax, double timeDiff = 0.0)
     {
         if (maxSpeed == 0.0) maxSpeed = 5.013440329548757E-09;
         double num3 = chaseVX - us.vVelX, num4 = chaseVY - us.vVelY;
@@ -505,7 +505,7 @@ internal static partial class CarryTests
         float magnitude2 = (float)Math.Sqrt(num5 * num5 + num6 * num6);
         double num10 = Math.Min(rcsMax, 1.9016982118751132E-10) * num9;
         double stopping = magnitude * magnitude / (2.0 * num10);
-        if (magnitude > 6.68458691177598E-11 && magnitude2 < stopping)
+        if (magnitude > 6.68458691177598E-11 && magnitude2 < stopping + magnitude * timeDiff * 1.25)
         {
             num5 = (float)num3; num6 = (float)num4; u2 = 0.0; v2 = 0.0;
         }

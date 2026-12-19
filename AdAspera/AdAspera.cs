@@ -49,6 +49,10 @@ namespace AdAspera
     ///     pulls it, as everything on rails near that body is (see Carry). The hold-station autopilot flies
     ///     with thrust and holds position (see HoldLaw).
     ///
+    /// 11. Traffic: ships that fly on lift rotors alone are launched and sent only where their rotors can hold them
+    ///     up, and fly on them when they fly by hand (see Rotors, HandLaw); AI ships the game has taken out of play at
+    ///     a station stay beside it (see Parked).
+    ///
     /// Code only: no new items and nothing extra stored in the save.
     /// </summary>
     [BepInPlugin(Guid, Title, Version)]
@@ -56,7 +60,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.12.9";
+        public const string Version = "0.12.10";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -90,6 +94,7 @@ namespace AdAspera
         internal static ConfigEntry<KeyCode> TuneKey;
         internal static ConfigEntry<bool> SkipSimulate;
         internal static ConfigEntry<bool> OrbitFresh, OrbitGravity, OrbitRelease, HoldStation, CarriedGravity, AccurateStep;
+        internal static ConfigEntry<bool> RotorShipsStayInAir, RotorHandFlying, ParkedShips;
         internal static Plugin Instance;
 
         private ConfigEntry<float> Num(string section, string key, float value, float min, float max, string description)
@@ -328,6 +333,12 @@ namespace AdAspera
                 "A ship flying free is pulled only by the body that pulls it hardest, but that body is itself falling round the sun (and a moon round its planet too), carrying its stations and everything else on a fixed orbit along with it. The game does not carry the ship, so near a body it is pushed steadily away from anything orbiting with it: about 6 mm/s2 near Earth, 11 near Venus, 25 near Titan, 110 near Ganymede. Ships slide away from stations and off their orbits, and hold-station spends much of its gas fighting it. On = a free ship is carried along with the body it flies round, exactly as the body moves, so near a planet or moon it behaves as if the body stood still. The pull itself, the gravity felt aboard, plotted courses, and everything on a fixed orbit (stations, derelict fields, docked ships) are unchanged. Off = the game's own.");
             AccurateStep = Flag("Orbits", "AccurateStep", true,
                 "The game steps a free ship with one pull held fixed for the whole frame, taken from where the ship was at the start of the frame to where the planet will be at its end. The longer the frame, the worse that is: at 16x a ship alongside a station in low orbit slides a couple of hundred km off it in an hour, and hold-station burns gas against it. On = each frame is stepped with the pull worked out properly over it (the same gravity, the same thrust), so a ship stays with a station at any time speed. Only free ships near a planet or moon; anything on a fixed orbit, docked, or on a plotted course, and the gravity felt aboard, are unchanged. Off = the game's own.");
+            RotorShipsStayInAir = Flag("Traffic", "RotorShipsStayInAir", true,
+                "Ships that fly on lift rotors alone, with no thrusters (the Sundancer, and about a third of the scavengers at the Venus cloud stations), are kept where their rotors can hold them up. The game launched some of them hundreds of km above the clouds, where they simply fell, and sent others on jobs up to the orbital station or its derelicts, where they arrived with nothing to fly on and were lost with their pilots. On = such a ship launches beside its home station when its launch spot is too high for its rotors, and turns down jobs where the air is too thin for them. Ships with thrusters are unchanged. Off = the game's own.");
+            RotorHandFlying = Flag("Traffic", "RotorHandFlying", true,
+                "When a ship with lift rotors and no thrusters flies without a plotted course (pulling away from a station, dodging another ship, closing on a target), the game flies it on the thrusters it does not have, so it gets no thrust at all and falls, even in thick air. On = it flies on its rotors, with the game's own piloting, wherever the air lets them work. Ships with thrusters are unchanged. Off = the game's own.");
+            ParkedShips = Flag("Traffic", "ParkedShips", true,
+                "When an AI ship docks at a station and leaves play, the game hides it but keeps moving it under gravity, so at a station in the air or on the ground it falls through the planet and is flung out into space. On = it stays beside the station it docked at until the game brings it back into play. Nothing is stored in the save: its spot is worked out afresh each moment from the station, so ships already flung away in a save come back. Off = the game's own.");
             GameObject host = new GameObject("AdAsperaTuner");
             host.hideFlags = HideFlags.HideAndDontSave;
             DontDestroyOnLoad(host);
@@ -6654,6 +6665,487 @@ namespace AdAspera
                 broken = true;
                 Report.Once("Hold station failed, the game's own is back in use", e);
                 return true;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Traffic: ships that fly on lift rotors alone (rotors and no RCS thrusters: the Sundancer, about a third of the
+    /// scavengers the Venus cloud stations send out) and where those rotors can hold them up. In Ship.Maneuver's ROTOR
+    /// mode full throttle gives strength x efficiency / 149597872 / mass AU/s2 (the mass with any docked ships), and
+    /// the efficiency is the outside pressure over 100 kPa, at most 1.5 (Ship.CurrentRotorEfficiency, read from the
+    /// ship's void room). Rotors can hold a ship at a place when that is at least the pull of the body there, with the
+    /// game's own gravity figure (OrbitGravityPatch.Raw). The outside pressure is the nearest body's air at the ship's
+    /// radius plus its distance from the body's centre, as StarSystem.IsInAtmo and the AI's own checks read it. For a
+    /// Sundancer (strength 450, 1,073 kg) that reaches up to about 195 km above Venus (2 kPa); the cloud stations sit at
+    /// 50 km in about 150 kPa, and the orbital station hundreds of km above any air.
+    /// </summary>
+    internal static class Rotors
+    {
+        private const double KmPerAU = 149597872.0;          // Ship.Maneuver divides by 149597870f, which is this
+
+        /// <summary>Lift rotor efficiency in outside air of this pressure, as Ship.CurrentRotorEfficiency works it out.</summary>
+        internal static float Efficiency(double kPa)
+        {
+            return Mathf.Clamp((float)kPa / 100f, 0f, 1.5f);
+        }
+
+        /// <summary>Acceleration at full throttle (AU/s2), as Ship.Maneuver gives it in ROTOR mode.</summary>
+        internal static double Accel(float strength, float efficiency, double mass)
+        {
+            if (!(mass > 0.0)) mass = 0.01;                      // Maneuver's floor
+            return (double)(strength * efficiency) / KmPerAU / mass;
+        }
+
+        /// <summary>A body's pull (AU/s2) at this distance (AU) from its centre, with gravity figure k (AU3/kg/s2).</summary>
+        internal static double Pull(double k, double bodyMass, double distance)
+        {
+            return distance > 0.0 ? k * bodyMass / (distance * distance) : double.PositiveInfinity;
+        }
+
+        /// <summary>The outside pressure (kPa) a ship of this radius (AU) reads at this distance (AU) from the body's centre.</summary>
+        internal static double OutsideKPa(BodyOrbit bo, double distance, double radius)
+        {
+            if (bo == null) return 0.0;
+            JsonAtmosphere air = bo.GetAtmosphereAtDistance(radius + distance);
+            return air != null ? air.GetTotalKPA() : 0.0;
+        }
+
+        /// <summary>Whether rotors of this strength can hold a ship of this mass and radius at (x, y) against the body's pull.</summary>
+        internal static bool CanHold(float strength, double mass, double radius, BodyOrbit bo, double x, double y, double k)
+        {
+            if (bo == null || !(strength > 0f)) return false;
+            double dx = x - bo.dXReal, dy = y - bo.dYReal;
+            double d = Math.Sqrt(dx * dx + dy * dy);
+            return Accel(strength, Efficiency(OutsideKPa(bo, d, radius)), mass) >= Pull(k, bo.fMass, d);
+        }
+
+        /// <summary>Rotors and no thrust from thrusters (none fitted gives 0, or 0/0 with no mass).</summary>
+        internal static bool Only(float strength, double rcsAccelMax)
+        {
+            return strength > 0f && !(rcsAccelMax > 0.0);
+        }
+
+        internal static bool Only(Ship ship)
+        {
+            return ship != null && Only(ship.LiftRotorsThrustStrength, ship.RCSAccelMax);
+        }
+
+        /// <summary>The mass Ship.Maneuver divides the thrust by: the ship's and every ship docked to it.</summary>
+        internal static double Mass(Ship ship)
+        {
+            double mass = ship.Mass;
+            IReadOnlyList<Ship> docked = ship.GetAllDockedShips();
+            if (docked != null) foreach (Ship d in docked) if (d != null) mass += d.Mass;
+            return mass;
+        }
+
+        /// <summary>Whether this ship's rotors could hold it where that situ is (a place, or a target's).</summary>
+        internal static bool CanHold(Ship ship, ShipSitu at)
+        {
+            BodyOrbit bo = CrewSim.system.GetNearestBO(at, StarSystem.fEpoch, false);
+            return CanHold(ship.LiftRotorsThrustStrength, Mass(ship), ship.objSS.GetRadiusAU(), bo, at.vPosx, at.vPosy, OrbitGravityPatch.Raw());
+        }
+
+        internal static bool On(ConfigEntry<bool> e) { return e != null && e.Value; }
+    }
+
+    /// <summary>
+    /// RotorShipsStayInAir, the launch. AIShipManager.SpawnScavs picks a spot 70 to 870 km from a random station and calls
+    /// SpawnAI(AIType, x, y, bool), which builds the pilot (ScavPilot.CreateAIShip puts the ship just above its home
+    /// station, moving with it) and then moves the ship to that spot, keeping the station's velocity. Round a cloud
+    /// station that spot can be hundreds of km above the air, nearly at rest: a ship with no thrusters just falls. If
+    /// its rotors could not hold it at the spot, it goes back exactly where its pilot had put it: the station brought to
+    /// this moment, its velocity, ShipSitu.PlaceOrbitPosition and AIShip.RandomizeSpawnPosition, as CreateAIShip does.
+    /// </summary>
+    [HarmonyPatch(typeof(AIShipManager), "SpawnAI", new Type[] { typeof(AIType), typeof(double), typeof(double), typeof(bool) })]
+    internal static class RotorLaunchPatch
+    {
+        private static bool broken;
+
+        private static void Postfix(Ostranauts.Ships.AIPilots.AIShip __result)
+        {
+            if (broken || !Rotors.On(Plugin.RotorShipsStayInAir) || __result == null) return;
+            try
+            {
+                Ship ship = __result.Ship;
+                if (ship == null || ship.objSS == null || CrewSim.system == null || !Rotors.Only(ship)) return;
+                if (Rotors.CanHold(ship, ship.objSS)) return;
+                Ship home = CrewSim.system.GetShipByRegID(__result.HomeStation);
+                if (home == null || home.objSS == null) return;
+                ShipSitu hs = home.objSS;
+                hs.TimeAdvance(0.0);
+                ship.objSS.vVelX = hs.vVelX;
+                ship.objSS.vVelY = hs.vVelY;
+                ship.objSS.PlaceOrbitPosition(hs);
+                Ostranauts.Ships.AIPilots.AIShip.RandomizeSpawnPosition(ship, hs.strBOPORShip);
+                Plugin.Log.LogInfo("Traffic: " + ship.strRegID + " flies on rotors alone and could not be held up at its launch spot; launched beside " + home.strRegID + " instead.");
+            }
+            catch (Exception e)
+            {
+                broken = true;
+                Report.Once("Rotor ship launch check failed, the game's own is back in use", e);
+            }
+        }
+    }
+
+    /// <summary>
+    /// RotorShipsStayInAir, the jobs. TargetNewIfNone picks a scavenger's next job: GenerateNavData plots a course to a
+    /// target on rails (a station, a derelict in a field), GetNeededFuel weighs one that is not. Both let a ship with
+    /// rotors that is in the air go anywhere (GetNeededFuel answers with its gas, GenerateNavData only refuses a plot in
+    /// the air when the ship has no rotors), and ScavPilot.GetTarget's fuel check never says no to a ship with no
+    /// thrusters (it compares NaN). So a Sundancer could plot up to the orbital station or its derelicts, arrive, and
+    /// have nothing to fly on. A job where its rotors could not hold it is refused here, as the game refuses one it
+    /// cannot reach (no plot, or -1); the game then picks another. Every other ship and job is the game's.
+    /// </summary>
+    internal static class RotorJobs
+    {
+        private static bool broken;
+
+        internal static bool Refuses(Ostranauts.Ships.Commands.TargetNewIfNone cmd, Ostranauts.Ships.TargetData target)
+        {
+            if (broken || !Rotors.On(Plugin.RotorShipsStayInAir) || cmd == null || target == null || target.Situ == null || CrewSim.system == null) return false;
+            try
+            {
+                Ship us = cmd.ShipUs;
+                if (us == null || us.objSS == null || !Rotors.Only(us)) return false;
+                return !Rotors.CanHold(us, target.Situ);
+            }
+            catch (Exception e)
+            {
+                broken = true;
+                Report.Once("Rotor ship job check failed, the game's own is back in use", e);
+                return false;
+            }
+        }
+    }
+
+    /// <summary>RotorShipsStayInAir: a course to a target on rails (TargetNewIfNone.GenerateNavData, private).</summary>
+    [HarmonyPatch(typeof(Ostranauts.Ships.Commands.TargetNewIfNone), "GenerateNavData")]
+    internal static class RotorPlotPatch
+    {
+        private static bool Prefix(Ostranauts.Ships.Commands.TargetNewIfNone __instance, Ostranauts.Ships.TargetData target, ref Ostranauts.ShipGUIs.Utilities.NavData __result)
+        {
+            if (!RotorJobs.Refuses(__instance, target)) return true;
+            __result = null;
+            return false;
+        }
+    }
+
+    /// <summary>RotorShipsStayInAir: the fuel for a target not on rails (TargetNewIfNone.GetNeededFuel, private; below 0 = unreachable).</summary>
+    [HarmonyPatch(typeof(Ostranauts.Ships.Commands.TargetNewIfNone), "GetNeededFuel")]
+    internal static class RotorFuelPatch
+    {
+        private static bool Prefix(Ostranauts.Ships.Commands.TargetNewIfNone __instance, Ostranauts.Ships.TargetData target, ref double __result)
+        {
+            if (!RotorJobs.Refuses(__instance, target)) return true;
+            __result = -1.0;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// RotorHandFlying: the game's hand-flying law, AIShipManager.AIIntercept2 (behind FlyToManual, Undock, HaulShip and
+    /// collision evasion), with the acceleration the ship has passed in. The game reads it from Ship.RCSAccelMax, which is
+    /// nothing for a ship with no thrusters, so its throttle comes out 0/0 and Maneuver, in RCS mode, stops at once.
+    /// Every decision here is the game's, in its own number types and order: aim short of the target by the trim; with
+    /// over 5 m/s of drift across the line of sight, add a push 45 degrees off it, to the side that cancels the drift
+    /// (turned as the game's MathUtils.RotateAngleCCW and CW turn, which use the new x for y); plan with half of the
+    /// acceleration, itself at most 28.4 m/s2; inside the stopping distance (plus 1.25 x speed x timeDiff) brake along the
+    /// relative velocity; against the ATC situ's speed limit, brake or coast; inside the stopping distance, double the
+    /// throttle (at most full). Out: the thrust in the sun's frame as a share of full (its length is the throttle), and the
+    /// aim the game steers by. Given an acceleration equal to a ship's RCSAccelMax, the thrust is the game's (the tests
+    /// check it against a line-for-line copy of AIIntercept2).
+    /// </summary>
+    internal static class HandLaw
+    {
+        private const double SpeedCap = 1.9016982118751132E-10;        // 28.4 m/s2
+        private const double DefaultMaxSpeed = 5.013440329548757E-09;  // 750 m/s
+        private const double Drift = 3.34229345588799E-11;             // 5 m/s across the line of sight
+        private const double Moving = 6.68458691177598E-11;            // 10 m/s
+        private const float Half = 0.5f;
+        private static readonly double Cos45 = Math.Cos(45.0 * Math.PI / 180.0), Sin45 = Math.Sin(45.0 * Math.PI / 180.0);
+
+        internal static void Decide(double px, double py, double vx, double vy, double cx, double cy, double cvx, double cvy, double trim,
+                                    bool atc, double atcVX, double atcVY, double maxSpeed, double timeDiff, double accel,
+                                    out float thrustX, out float thrustY, out float aimX, out float aimY)
+        {
+            if (maxSpeed == 0.0) maxSpeed = DefaultMaxSpeed;
+            double relVX = cvx - vx, relVY = cvy - vy;
+            float ox = (float)(cx - px), oy = (float)(cy - py);
+            float tx = ox, ty = oy;
+            Resize(ref tx, ref ty, (float)trim);
+            ox -= tx;
+            oy -= ty;
+            double sx = ox, sy = oy;
+            Resize(ref sx, ref sy, 1.0);
+            double across = sx * relVY - sy * relVX;
+            if (across > Drift)
+            {
+                sx = sx * Cos45 - sy * Sin45;
+                sy = sx * Sin45 + sy * Cos45;
+            }
+            else if (across < -Drift)
+            {
+                sx = sx * Cos45 + sy * Sin45;
+                sy = -sx * Sin45 + sy * Cos45;
+            }
+            else sx = sy = 0.0;
+            double speed = Math.Sqrt(relVX * relVX + relVY * relVY);
+            float range = (float)Math.Sqrt(ox * ox + oy * oy);
+            double plan = accel <= SpeedCap ? accel : SpeedCap;
+            plan = (double)Half * plan;
+            double stop = speed * speed / (2.0 * plan);
+            double lead = speed * timeDiff * 1.25;
+            if (speed > Moving && (double)range < stop + lead)
+            {
+                ox = (float)relVX;
+                oy = (float)relVY;
+                sx = sy = 0.0;
+            }
+            else if (atc)
+            {
+                double ux = atcVX - vx, uy = atcVY - vy;
+                double over = Math.Sqrt(ux * ux + uy * uy);
+                if (over > maxSpeed)
+                {
+                    float ax = (float)ux * 149597870f, ay = (float)uy * 149597870f;
+                    float bx = ox * 149597870f, by = oy * 149597870f;
+                    Unit(ref ax, ref ay);
+                    Unit(ref bx, ref by);
+                    float dot = ax * bx + ay * by;
+                    if (dot < 0f)
+                    {
+                        if (over > maxSpeed * 1.25)
+                        {
+                            ox = (float)relVX;
+                            oy = (float)relVY;
+                        }
+                        else if ((double)Math.Abs(dot + 1f) < 0.0001)
+                        {
+                            ox = oy = 0f;
+                            sx = sy = 0.0;
+                        }
+                        else ox = oy = 0f;
+                    }
+                }
+            }
+            float power = (float)(plan / accel);
+            if ((double)range < stop && power < 1f) power = Math.Min(1f, power / Half);
+            float wx = ox + (float)sx, wy = oy + (float)sy;
+            Resize(ref wx, ref wy, power);
+            thrustX = wx;
+            thrustY = wy;
+            aimX = ox;
+            aimY = oy;
+        }
+
+        /// <summary>MathUtils.SetLength, floats.</summary>
+        private static void Resize(ref float u, ref float v, float length)
+        {
+            float n = u * u + v * v;
+            if (n == 0f) return;
+            float k = length / (float)Math.Sqrt(n);
+            u *= k;
+            v *= k;
+        }
+
+        /// <summary>MathUtils.SetLength, doubles.</summary>
+        private static void Resize(ref double u, ref double v, double length)
+        {
+            double n = u * u + v * v;
+            if (n == 0.0) return;
+            double k = length / Math.Sqrt(n);
+            u *= k;
+            v *= k;
+        }
+
+        /// <summary>MathUtils.NormalizeVector: a short vector is first divided by its length, then Unity's normalized.</summary>
+        private static void Unit(ref float x, ref float y)
+        {
+            float m = (float)Math.Sqrt(x * x + y * y);
+            if (m < 1E-05f) { x /= m; y /= m; }
+            m = (float)Math.Sqrt(x * x + y * y);
+            if (m > 1E-05f) { x /= m; y /= m; }
+            else x = y = 0f;
+        }
+    }
+
+    /// <summary>
+    /// RotorHandFlying: flies a ship by hand on its rotors. Only a ship whose thrusters give nothing (RCSAccelMax not over
+    /// 0) and whose rotors work where it is; every other ship flies the game's own AIIntercept2. The acceleration is the
+    /// rotors' at the efficiency Maneuver will use: the ship's own (a loaded ship reads it from its void room), or, for a
+    /// ship with no rooms (every unloaded AI ship; Ship.CurrentRotorEfficiency then reads 0), the outside air where it is,
+    /// which RotorEfficiencyPatch hands Maneuver for that one call. The thrust goes into the ship's frame with the same
+    /// angle Maneuver turns it back with; the turn is the game's (CalculateAISteeringInput), the step its own
+    /// (TimeElapsedScaled, at most 0.125 s), and the call Maneuver in ROTOR mode, as the player's rotor flight uses.
+    /// </summary>
+    internal static class HandFlying
+    {
+        private static Ship armed;
+        private static float armedEfficiency;
+
+        /// <summary>The efficiency to hand Ship.CurrentRotorEfficiency, while Fly is inside Maneuver for this very ship.</summary>
+        internal static bool Supplies(Ship ship, out float efficiency)
+        {
+            efficiency = armedEfficiency;
+            return armed != null && ReferenceEquals(ship, armed);
+        }
+
+        /// <summary>True if it flew the ship; false leaves the step to the game.</summary>
+        internal static bool Fly(Ship ship, double chaseX, double chaseY, double chaseVX, double chaseVY, double trim, ShipSitu atc, double maxSpeed, double timeDiff)
+        {
+            ShipSitu me = ship.objSS;
+            if (me == null || me.bIsBO || CrewSim.system == null) return false;
+            if (ship.RCSAccelMax > 0.0) return false;
+            float lift = ship.LiftRotorsThrustStrength;
+            if (!(lift > 0f)) return false;
+            float eff = ship.CurrentRotorEfficiency;
+            bool supply = !(eff > 0f);
+            if (supply)
+            {
+                BodyOrbit bo = CrewSim.system.GetNearestBO(me, StarSystem.fEpoch, false);
+                if (bo == null) return false;
+                double dx = me.vPosx - bo.dXReal, dy = me.vPosy - bo.dYReal;
+                eff = Rotors.Efficiency(Rotors.OutsideKPa(bo, Math.Sqrt(dx * dx + dy * dy), me.GetRadiusAU()));
+                if (!(eff > 0f)) return false;
+            }
+            double accel = Rotors.Accel(lift, eff, Rotors.Mass(ship));
+            if (!(accel > 0.0) || double.IsInfinity(accel)) return false;
+            float tx, ty, ax, ay;
+            HandLaw.Decide(me.vPosx, me.vPosy, me.vVelX, me.vVelY, chaseX, chaseY, chaseVX, chaseVY, trim,
+                atc != null, atc != null ? atc.vVelX : 0.0, atc != null ? atc.vVelY : 0.0, maxSpeed, timeDiff, accel,
+                out tx, out ty, out ax, out ay);
+            float c = Mathf.Cos(me.fRot), s = Mathf.Sin(me.fRot);
+            float fx = tx * c + ty * s, fy = -tx * s + ty * c;
+            float steer = AIShipManager.CalculateAISteeringInput(ax, ay, s, c, me.fW);
+            float dt = Mathf.Min(CrewSim.TimeElapsedScaled(), 0.125f);
+            if (supply)
+            {
+                armed = ship;
+                armedEfficiency = eff;
+            }
+            try { ship.Maneuver(fx, fy, steer, 0, dt, Ship.EngineMode.ROTOR); }
+            finally { armed = null; }
+            return true;
+        }
+    }
+
+    /// <summary>RotorHandFlying: AIShipManager.AIIntercept2. A ship it does not take is the game's, untouched.</summary>
+    [HarmonyPatch(typeof(AIShipManager), "AIIntercept2")]
+    internal static class RotorFlyingPatch
+    {
+        private static bool broken;
+
+        private static bool Prefix(Ship shipInterceptor, double chaseX, double chaseY, double chaseVX, double chaseVY, double fTrim, ShipSitu shipATC, double maxSpeed, double timeDiff)
+        {
+            if (broken || !Rotors.On(Plugin.RotorHandFlying) || shipInterceptor == null) return true;
+            try { return !HandFlying.Fly(shipInterceptor, chaseX, chaseY, chaseVX, chaseVY, fTrim, shipATC, maxSpeed, timeDiff); }
+            catch (Exception e)
+            {
+                broken = true;
+                Report.Once("Rotor hand-flying failed, the game's own is back in use", e);
+                return true;
+            }
+        }
+    }
+
+    /// <summary>RotorHandFlying: Ship.CurrentRotorEfficiency, replaced only inside HandFlying's own Maneuver call for that ship.</summary>
+    [HarmonyPatch]
+    internal static class RotorEfficiencyPatch
+    {
+        private static MethodBase TargetMethod() { return AccessTools.PropertyGetter(typeof(Ship), "CurrentRotorEfficiency"); }
+
+        private static void Postfix(Ship __instance, ref float __result)
+        {
+            float eff;
+            if (HandFlying.Supplies(__instance, out eff)) __result = eff;
+        }
+    }
+
+    /// <summary>
+    /// ParkedShips. CrewSim.DockAndDespawn takes an AI ship that docks at a station out of play: it hides it (HideFromSystem,
+    /// which also turns its collisions off), names the station in strAIDespawnedAt and moves the crew across. It neither
+    /// docks it nor holds it, so StarSystem.UpdateShip goes on stepping it as a free ship under gravity: at a station in the
+    /// air or on the ground it falls through the planet and is flung out (saves show hidden ships inside Venus and leaving
+    /// at up to 1,216 km/s). When the game brings it back (AIShip.FindShipForFaction, ResetShipState, then the pilot's
+    /// CreateAIShip places it beside its station) that no longer matters, but until then it flies about the system.
+    /// After each such step the ship is put at a fixed spot beside the station: the station's place, brought to this moment
+    /// as CreateAIShip does, plus the two radii and 10 m (the gap ShipSitu.PlaceOrbitPosition leaves), straight out from
+    /// the body the station goes round, with the station's velocity. Nothing is remembered: the spot is worked out again at
+    /// every step from the station, so it cannot drift, it survives saving and loading, and a ship already flung away in a
+    /// save is back on its first step. None of the game's lock flags is used: they are saved, the AI will not fly a ship
+    /// held to a body, and PlaceOrbitPosition does nothing to one. Only hidden ships the game put away at a station that is
+    /// on rails; hidden ships with no station named (shop stock and the like), docked ones and any held to an orbit or a
+    /// body are the game's.
+    /// </summary>
+    internal static class Parked
+    {
+        internal const float Gap = 6.684587E-11f;            // 10 m, as PlaceOrbitPosition
+        private const double FarKm = 100.0;                   // worth a line in the log when put back from further than this
+        private const double KmPerAU = 149597872.0;
+
+        /// <summary>The spot: reach (AU) from the station's place, straight out from the body's centre (or along +x with no body).</summary>
+        internal static void Spot(double sx, double sy, bool body, double bx, double by, double reach, out double x, out double y)
+        {
+            double ux = 1.0, uy = 0.0;
+            if (body)
+            {
+                double dx = sx - bx, dy = sy - by, n = Math.Sqrt(dx * dx + dy * dy);
+                if (n > 0.0) { ux = dx / n; uy = dy / n; }
+            }
+            x = sx + ux * reach;
+            y = sy + uy * reach;
+        }
+
+        /// <summary>Brings the station's situ to this moment and puts the ship's beside it, moving with it.</summary>
+        internal static void Place(ShipSitu ship, ShipSitu station, BodyOrbit body)
+        {
+            station.TimeAdvance(0.0);
+            double reach = (double)(station.GetRadiusAU() + ship.GetRadiusAU() + Gap);
+            double x, y;
+            Spot(station.vPosx, station.vPosy, body != null, body != null ? body.dXReal : 0.0, body != null ? body.dYReal : 0.0, reach, out x, out y);
+            ship.vPosx = x;
+            ship.vPosy = y;
+            ship.vVelX = station.vVelX;
+            ship.vVelY = station.vVelY;
+        }
+
+        /// <summary>After the game's step of a ship: holds it if it is one the game has put away at a station.</summary>
+        internal static void Hold(Ship ship)
+        {
+            if (!ship.HideFromSystem || string.IsNullOrEmpty(ship.strAIDespawnedAt)) return;
+            ShipSitu me = ship.objSS;
+            if (me == null || me.bIsBO || me.bBOLocked || me.bOrbitLocked || ship.bDocked) return;
+            Ship station = CrewSim.system.GetShipByRegID(ship.strAIDespawnedAt);
+            if (station == null || station.bDestroyed || station.objSS == null) return;
+            ShipSitu st = station.objSS;
+            if (!st.bIsBO && !st.bBOLocked) return;
+            // A station on its own rails names that orbit; the body it goes round is the orbit's parent. One held to a body names the body.
+            BodyOrbit bo = string.IsNullOrEmpty(st.strBOPORShip) ? null : CrewSim.system.GetBO(st.strBOPORShip);
+            if (bo != null && st.bIsBO) bo = bo.boParent;
+            double x0 = me.vPosx, y0 = me.vPosy;
+            Place(me, st, bo);
+            double km = Math.Sqrt((me.vPosx - x0) * (me.vPosx - x0) + (me.vPosy - y0) * (me.vPosy - y0)) * KmPerAU;
+            if (km > FarKm)
+                Plugin.Log.LogInfo("Traffic: " + ship.strRegID + ", out of play since docking at " + station.strRegID + ", was " + km.ToString("F0") + " km away from it; put back beside it.");
+        }
+    }
+
+    /// <summary>ParkedShips: after StarSystem.UpdateShip (and the orbit work round its step), for every ship.</summary>
+    [HarmonyPatch(typeof(StarSystem), "UpdateShip")]
+    internal static class ParkedShipPatch
+    {
+        private static bool broken;
+
+        private static void Postfix(Ship ship)
+        {
+            if (broken || ship == null || !Rotors.On(Plugin.ParkedShips) || CrewSim.system == null) return;
+            try { Parked.Hold(ship); }
+            catch (Exception e)
+            {
+                broken = true;
+                Report.Once("Holding ships out of play beside their station failed, the game's own is back in use", e);
             }
         }
     }

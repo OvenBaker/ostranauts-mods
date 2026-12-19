@@ -15,6 +15,8 @@ using System.Reflection;
 //  6. Hold station, in HoldTests.cs.
 //  7. Fit and release (super fast-forward, docked groups), in ReleaseTests.cs.
 //  8. Carried gravity (free ships carried along with their body), in CarryTests.cs.
+//  9. Accurate step, in AccurateTests.cs.
+// 10. Traffic (ships on lift rotors alone; ships out of play at a station), in TrafficTests.cs. Alone: orbit-tests.sh traffic
 internal static class OrbitTests
 {
     private const double AU = 149597870700.0;
@@ -122,6 +124,14 @@ internal static class OrbitTests
     private static int Main(string[] args)
     {
         Assembly mod = Assembly.LoadFrom(args[0]);
+        // A section on its own, for quick work on it: orbit-tests.sh traffic
+        if (args.Length > 1 && args[1] == "traffic")
+        {
+            CarryTests.RunTraffic(mod, Check);
+            Console.WriteLine();
+            Console.WriteLine(passes + " passed, " + failures + " failed.");
+            return failures == 0 ? 0 : 1;
+        }
         Type rails = mod.GetType("AdAspera.Rails", true);
         const BindingFlags any = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static;
         railsUpdate = (Func<BodyOrbit, double, bool, bool, bool>)Delegate.CreateDelegate(typeof(Func<BodyOrbit, double, bool, bool, bool>), rails.GetMethod("Update", any));
@@ -367,6 +377,10 @@ internal static class OrbitTests
         // 8. Carried gravity: free ships carried along with the body that pulls them.
         Console.WriteLine();
         CarryTests.Run(mod, Check);
+
+        // 10. Traffic: ships on lift rotors alone, and ships out of play at a station.
+        Console.WriteLine();
+        CarryTests.RunTraffic(mod, Check);
 
         Console.WriteLine();
         Console.WriteLine(passes + " passed, " + failures + " failed.");
