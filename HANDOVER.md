@@ -12,7 +12,7 @@ The Steam main branch is 1.1.0.7 (patch notes: gas mass counts towards ship mass
 
 | Mod | Installed | Published on the Workshop | Notes |
 |---|---|---|---|
-| Ad Aspera Per Ostra | 0.12.9 | 0.12.0 (3851671729) | Orbit work 0.12.5-0.12.9 unplayed. 0.12.10 (Traffic) built on `dev`, not installed |
+| Ad Aspera Per Ostra | 0.12.10 | 0.12.0 (3851671729) | Orbit work 0.12.5-0.12.9 and Traffic fixes 0.12.10 unplayed |
 | Signals | 0.8.4 | 0.7.6 (3851670668) | Light panel and lamps unplayed |
 | Quartermaster | 0.4.9 | 0.4.7 (3852954080) | Find's "fitted equipment too" unplayed |
 | Tinker & Tailor | 0.11.16 | 0.11.15 (3854356404) | Markings fixes unplayed |
@@ -36,7 +36,7 @@ A stray `TinkerTailor.dll.new` sits in `BepInEx/plugins`; BepInEx ignores it.
 
 **Ad Aspera 0.12.5-0.12.9, orbits** (each behind its own `Orbits/...` setting): exact velocities for anything on rails, one gravity constant for orbit fits, clean release from rails (including docked groups in 1.1.0.7), a thrust-based hold-station autopilot, free ships carried along with the body they fly round, and a second-order gravity step so 16x no longer drifts. Simulated, not played. If a hook does not fire, the effect simply is not there: check `LogOutput.log`.
 
-**Ad Aspera 0.12.10, traffic** (built, not installed; the author's game still runs 0.12.9; untested in play). Three stock faults round AI ships, each behind its own `Traffic/...` setting: ships on lift rotors alone (Sundancer, about a third of the Venus cloud-station scavengers) launch beside their station when their spot is too high and refuse jobs where their rotors cannot hold them; they fly by hand on their rotors with the game's own law; AI ships that docked and left play stay beside their station instead of falling through the planet. Simulated outside the game (`tools/orbit-tests.sh traffic`). In play, look in `LogOutput.log` for "Traffic:" lines (a rotor ship launched beside its station; a parked ship put back from far away) and for fewer Sundancer "Could not find a valid target" lines.
+**Ad Aspera 0.12.10, traffic** (installed 19 Dec 2026; untested in play). Three stock faults round AI ships, each behind its own `Traffic/...` setting: ships on lift rotors alone (Sundancer, about a third of the Venus cloud-station scavengers) launch beside their station when their spot is too high and refuse jobs where their rotors cannot hold them; they fly by hand on their rotors with the game's own law; AI ships that docked and left play stay beside their station instead of falling through the planet. Simulated outside the game (`tools/orbit-tests.sh traffic`). In play, look in `LogOutput.log` for "Traffic:" lines (a rotor ship launched beside its station; a parked ship put back from far away) and for fewer Sundancer "Could not find a valid target" lines.
 
 ## Waiting on the author
 
