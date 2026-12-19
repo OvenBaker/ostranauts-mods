@@ -72,6 +72,17 @@ You need **BepInEx 5** (x64) installed in the Ostranauts game folder. Then eithe
 
 Each mod is a single C# file compiled against the game's own assemblies and BepInEx. `build.sh` shows the compiler call; point `GAME` at your Ostranauts folder (with BepInEx installed) and run it. It needs the .NET SDK for its C# compiler, and writes the DLLs to `out/`. `tools/package.sh` also lays out the Workshop folders and hand-install zips in `dist/`.
 
+To see a new part in place without starting the game, `tools/studio-render.py` (Python 3 with Pillow and numpy) draws ships, rooms and test scenes from the game's own data files and pictures, plus a contact sheet of one item in each rotation and state. Lighting is approximate. `--help` for the scene format.
+
+```
+GAME=<game folder> tools/studio-render.py list Myna                     # the ship's rooms and their tile bounds
+GAME=<game folder> tools/studio-render.py ship Myna --room Reactor --grid
+GAME=<game folder> tools/studio-render.py scene my-scene.json           # a room with parts added or replaced
+GAME=<game folder> tools/studio-render.py sheet ItmMyPart --extra MyMod # MyMod laid out as a mod: data/, images/
+```
+
+Pictures go to `out/studio/` unless `-o` says otherwise.
+
 No game code or assets are included in this repository.
 
 ## Branches

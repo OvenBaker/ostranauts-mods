@@ -24,6 +24,7 @@ BepInEx 5 / Harmony mods for Ostranauts, written by BadMojo. This file is the st
 - Every build that goes into the author's game gets a new version number (the `Version` constant, the README header, the top `CHANGELOG.md` entry). Builds are not byte-for-byte repeatable, so copy the DLL out once, install that copy into `BepInEx/plugins`, and check its md5 against the build.
 - Tests: `./tools/torch-tests.sh` (Torchship model), `GAME=... ./tools/orbit-tests.sh` (Ad Aspera orbit work, against the real game code; build first). Keep them passing and add to them: maths that can be tested outside the game must be.
 - `tools/compat-check.sh` compares every hook against another build of the game; run it on every game update.
+- `GAME=... tools/studio-render.py` draws a ship, one room, a test scene (a stock room with new parts placed in it, from a mod's own data files and pictures) or one item's contact sheet to PNG, without the game. Placement, layers and wall and conduit joins follow the game's code; lighting is approximate. `--help` gives the usage and the scene format.
 - Logs, all in the game folder unless noted: `BepInEx/LogOutput.log` (every mod reports what it fitted and what failed: search "unavailable", "failed", "Could not"), `BepInEx/Torchship-trace.log`, `BepInEx/AdAsperaLog.jsonl`, and the game's own `Player.log` in `%USERPROFILE%\AppData\LocalLow\Blue Bottle Games\Ostranauts\`. Settings: `BepInEx/config/com.badmojo.ostranauts.<mod>.cfg`.
 
 ## Writing for players
