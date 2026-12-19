@@ -1,4 +1,4 @@
-# Handover: state of `dev` on 18 December 2026
+# Handover: state of `dev` on 19 December 2026
 
 Where the work stands, what is waiting on the author, and the rulings behind it. Working rules are in [CLAUDE.md](CLAUDE.md). Update or trim this file as things move; delete sections once they are done.
 
@@ -14,7 +14,7 @@ The Steam main branch is 1.1.0.7 (patch notes: gas mass counts towards ship mass
 |---|---|---|---|
 | Ad Aspera Per Ostra | 0.12.10 | 0.12.0 (3851671729) | Orbit work 0.12.5-0.12.9 and Traffic fixes 0.12.10 unplayed |
 | Signals | 0.8.4 | 0.7.6 (3851670668) | Light panel and lamps unplayed |
-| Quartermaster | 0.4.9 | 0.4.7 (3852954080) | Find's "fitted equipment too" unplayed |
+| Quartermaster | 0.4.9 | 0.4.7 (3852954080) | Find's "fitted equipment too" unplayed. 0.4.10 (movable primary airlock) built, not installed |
 | Tinker & Tailor | 0.11.16 | 0.11.15 (3854356404) | Markings fixes unplayed |
 | Torchship | 0.1.12 | never | Pilot entry points and avoidance: see below |
 | Able Spacer | 0.11.10 | never | Much of 0.11.4-0.11.10 unplayed |
@@ -35,6 +35,8 @@ A stray `TinkerTailor.dll.new` sits in `BepInEx/plugins`; BepInEx ignores it.
 **Torchship 0.1.11/0.1.12, pilot aids.** With a Spaceship Operations pilot at the nav console: an "ENTRY" diamond 50 km above the air over each station inside an atmosphere (13 Venus aerostats, 4 Mars ground stations), and torch plots that go round bodies in one continuous course. 0.1.10 killed the author's crew: the destination exemption shrank Venus's keep-out to 98% of the marker's distance, below the top of the air, and the course skimmed the limb at about 8 km/s (proven by rebuilding the plot; regression test `VenusFlightTests`). 0.1.11 checks every plot as flown, keeps the shrink to a 60° cone near the ends and never below the air for a point above it, limits thrust plus drag in air to 2 g (or the limiter with safeties off), and refuses anything it cannot clear. 0.1.12 stops entry diamonds being left frozen on the map panel. Likely false alarms: refusals leaving VORB or Mars ground stations. Not built: an in-flight guard (aborting into a coast would not have saved that flight; needs a safe-coast check first).
 
 **Ad Aspera 0.12.5-0.12.9, orbits** (each behind its own `Orbits/...` setting): exact velocities for anything on rails, one gravity constant for orbit fits, clean release from rails (including docked groups in 1.1.0.7), a thrust-based hold-station autopilot, free ships carried along with the body they fly round, and a second-order gravity step so 16x no longer drifts. Simulated, not played. If a hook does not fire, the effect simply is not there: check `LogOutput.log`.
+
+**Quartermaster 0.4.10, movable primary airlock** (built 19 Dec 2026, not installed; untested in play). The Primary Exterior Airlock gets Uninstall and Install, made at load from the secondary's own jobs (same tools: structure cutter out, welder in; same times; the secondary's place rules) and a loose form, `ItmDockSys02Loose` (not `...ClosedLoose`: the game draws an airlock in ship outlines for any name containing `ItmDockSys02Closed`). The last exterior airlock on a ship cannot be uninstalled, dismantled or scrapped, the stock secondary's included; this changes stock behaviour only on a ship whose airlocks are all secondaries. An airlock with a ship docked at it is refused, as the secondary always was (`IsDockSysInUse`). A primary from an existing save gets its uninstall progress limit when it loads (without one the game would finish the uninstall at once). Setting `PrimaryRemovable` under Airlocks. Checked outside the game by `tools/quartermaster-tests.sh` (the game's own data, loader and job wiring). In play, check: Uninstall on the primary with a secondary fitted (refused with only the primary, or when docked there); the loose airlock drags; Install from the build menu at a new bow; docking at the moved primary, by you and by NPCs; the comms Active Port after the move. `LogOutput.log` says "The Primary Exterior Airlock can be uninstalled and installed, and fits where the secondary does."
 
 **Ad Aspera 0.12.10, traffic** (installed 19 Dec 2026; untested in play). Three stock faults round AI ships, each behind its own `Traffic/...` setting: ships on lift rotors alone (Sundancer, about a third of the Venus cloud-station scavengers) launch beside their station when their spot is too high and refuse jobs where their rotors cannot hold them; they fly by hand on their rotors with the game's own law; AI ships that docked and left play stay beside their station instead of falling through the planet. Simulated outside the game (`tools/orbit-tests.sh traffic`). In play, look in `LogOutput.log` for "Traffic:" lines (a rotor ship launched beside its station; a parked ship put back from far away) and for fewer Sundancer "Could not find a valid target" lines.
 
@@ -63,7 +65,7 @@ These are the author's decisions; follow them unless he changes them.
 
 **Signals.** Tunable alarms and thermostat on bolt-on plates; Signal Box takes alarms, nav and airlock signals and does the AND. Light control panel: EMGY input turns a colour light red from a Signal Box, colour and power from a strip of small switches on the panel edge (no knob), INPUT button uses the stock picker (click empty space to unwire), the picker shows existing wires.
 
-**Quartermaster.** Containers remember what they hold and crew keep them stocked; salvage-to-order ranks by condition and walking distance; Mark for Salvage on derelicts only. Find aboard (Ctrl+F): clicking an item in several places cycles through them; "docked ships too" and "fitted equipment too" are filters, both off by default.
+**Quartermaster.** Containers remember what they hold and crew keep them stocked; salvage-to-order ranks by condition and walking distance; Mark for Salvage on derelicts only. Find aboard (Ctrl+F): clicking an item in several places cycles through them; "docked ships too" and "fitted equipment too" are filters, both off by default. The primary airlock comes out and goes in like the secondary (19 Dec 2026); a ship must never be left without an installed exterior airlock ("the game kind of assumes you have an airlock"), so the last one cannot be removed.
 
 **Tinker & Tailor.** Markings printed by crew as ordinary jobs with a placeholder, layered per tile, Erase removes all; typed lettering in three sizes; luminous paint lasts 30 minutes in the dark; patches are for the ship you are aboard and do not update when the logo changes; sewn patches show on the paper doll as stitched thread.
 

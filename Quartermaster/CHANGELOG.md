@@ -1,9 +1,12 @@
 # Quartermaster changelog
 
-## 0.4.9
+## 0.4.10
 
 Test build. Not released.
 
+- **The primary airlock can be moved.** The Primary Exterior Airlock, which the game fits for good, can now be uninstalled and installed again, like the secondary. Take it out, build the hull further forward, and fit it at the new front. Uninstalling it needs a structure cutter and gives a loose Primary Exterior Airlock. Installing it needs a welder, and it fits wherever a secondary would. It is in the build menu with the hull parts.
+- A ship always keeps at least one exterior airlock. The primary comes out only while another one is installed on its ship, and the same rule now stops you uninstalling, dismantling or scrapping a secondary that is the ship's last airlock. As with the secondary, an airlock with a ship docked at it cannot be uninstalled.
+- Setting: `PrimaryRemovable` under Airlocks, read when the game starts. Off: the primary is fitted for good, as before. This adds one item to the game, the loose primary airlock. Install it before removing the mod.
 - **Find aboard can find installed equipment.** Ctrl+F has a second tick, "fitted equipment too", under "docked ships too". It is off each time the box opens, and with it off the search is as before. Ticked, it also finds things installed on the ship: signal boxes, alarms, thermostats, pumps, scrubbers, heaters, coolers, batteries, terminals, the nav station, reactor parts, mounted canisters, lights, doors and airlocks, lockers and racks, beds and chairs, exercise machines. Their names are tinted and the line says "installed". Six signal boxes are one line; click it to step through them one at a time.
 - They are found by the name the game shows, by their short name, and by the model, so `signal`, `box` and `SB-8011` all find a signal box. A renamed one is found by its new name and its stock one.
 - A thing that is on and one that is off are the same line: the state in brackets is left off ("Door", not "Door (Closed, Locked)"). Damaged ones get a line of their own.
