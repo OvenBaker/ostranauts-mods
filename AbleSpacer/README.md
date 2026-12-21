@@ -1,6 +1,6 @@
 # Able Spacer
 
-**Daily life aboard, for Ostranauts.** Version 0.11.16, for game version 1.1.0.7 (also runs on 1.1.0.4). Needs BepInEx 5. Was called Busywork, and since 0.11.0 includes Night School.
+**Daily life aboard, for Ostranauts.** Version 0.11.17, for game version 1.1.0.7 (also runs on 1.1.0.4). Needs BepInEx 5. Was called Busywork, and since 0.11.0 includes Night School.
 
 Crew find something sensible to do when the work runs out: exercise, a watch at the nav console, study. Long rests are planned hour by hour by the roster, with meals, naps, maintenance and study paid for the time spent. And people have a body and a mind to spend in a day: hard labour wears out one, study the other, and each comes back its own way. Works best with Take a Seat. When a crew member is treated at a station's medical kiosk, the captain pays, so crew can at last have a chronic ailment or scar removed.
 
@@ -59,7 +59,7 @@ With the outfit rules on (Outfits, Enabled), for crew of yours on auto-task:
 
 Auto-task off: nothing is done for them, as everywhere in the mod. Dressing anyone by hand is the game's own, at the game's speed. Settings: Outfits, EvaLockersSold (on; off: not sold, and lockers already aboard keep working) and EvaChangeMinutes (2; 0 to 10; 0 is 20 seconds everywhere, as before).
 
-Pictures: until its own are drawn, the locker shows the Rack 1x2's. A PNG named as in [art/EVA-LOCKER-BRIEF.md](art/EVA-LOCKER-BRIEF.md) and put in `BepInEx/plugins/AbleSpacer/` replaces its stand-in from the next start. Taking Able Spacer out of a game with lockers aboard loses them, and what is in them.
+Pictures: the locker has its own, built into the mod. A PNG of the same name (see [art/EVA-LOCKER-BRIEF.md](art/EVA-LOCKER-BRIEF.md)) put in `BepInEx/plugins/AbleSpacer/` replaces it from the next start. Taking Able Spacer out of a game with lockers aboard loses them, and what is in them.
 
 ## Routine sheet
 

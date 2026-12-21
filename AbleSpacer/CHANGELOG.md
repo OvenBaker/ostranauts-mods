@@ -2,12 +2,12 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.7 (also runs on 1.1.0.4).
 
-## 0.11.16
+## 0.11.17
 
 Test build. Not released.
 
 - **No false "cannot open airlock without space helmet".** When the game had someone on auto-task put their helmet on to go through an airlock to a job, it then wrote "Unable to comply. ... cannot open airlock without space helmet." in the action log and marked the job red, though the helmet was already on and they went and did the job a moment later. That line is gone: the helmet goes on and they go. The helmet also stays on until they set off, so it is not taken off at the door. A walk you order for someone on auto-task through an airlock is still refused by the game as before. Setting: Outfits, AirlockSuitUp.
-- **EVA suit locker.** A new fitting on the Rack 1x2's footprint, at about its price, sold wherever the rack is: three bays, each with a hook for one EVA suit, a small shelf and a clip for a spare O2 bottle. Installed, moved, repaired and kept up like the rack. Crew use it like any locker: it can be claimed, suits on its hooks go back to it, and it is searched for suits, helmets and spare bottles. For now it looks like the rack. Setting: Outfits, EvaLockersSold.
+- **EVA suit locker.** A new fitting on the Rack 1x2's footprint, at about its price, sold wherever the rack is: three bays, each with a hook for one EVA suit, a small shelf and a clip for a spare O2 bottle. Installed, moved, repaired and kept up like the rack. Crew use it like any locker: it can be claimed, suits on its hooks go back to it, and it is searched for suits, helmets and spare bottles. It has its own pictures: three bays with hooks, shelves and bottle clips, intact, damaged and loose. Setting: Outfits, EvaLockersSold.
 - **EVA suits take time off a shelf.** Getting into or out of an EVA suit kept on a shelf (a rack, a bin, anywhere but an EVA locker's hook) now takes 2 game minutes. Off a hook, 20 seconds, as before and as clothes and pressure suits take. Setting: Outfits, EvaChangeMinutes (0: 20 seconds everywhere, as before).
 - **Changing at the EVA locker.** The pressure suit coming off goes on that bay's shelf and waits there for its wearer; coming back in, the EVA suit goes back on its hook and the pressure suit comes off the shelf. A fresher O2 bottle for outside work comes off the locker's clips in the same change, with no extra walk.
 - Spare suits keep their bottles: swapping bottles never takes one out of a suit on a hook or in a locker.
