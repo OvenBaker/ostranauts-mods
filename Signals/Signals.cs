@@ -28,7 +28,7 @@ namespace Signals
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.signals";
-        public const string Version = "0.9.0";
+        public const string Version = "0.9.1";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<float> OutsideKpa, BoxScale;
@@ -3265,10 +3265,10 @@ namespace Signals
     /// The light's panel: the game's small on/off panel with its knob taken off, laid out as a control
     /// panel from the game's own parts (the nav station's warning lamps and push buttons, the game's
     /// toggle switch, the throttle's handle). Front, top to bottom: the EMERGENCY lamp; the emergency
-    /// source's name with a slide switch picking what it must say, a lamp per row; the POWER switch;
-    /// the COLOUR slide switch with a lamp per colour. Behind the screws, as on a pump's panel: the
-    /// game's own input button for the emergency source, and APPLY TO ROOM and APPLY TO SHIP, which
-    /// give this light's emergency input to the other colour lights, with a count of how many.
+    /// source's name with a slide switch picking what it must say, a lamp per row; APPLY INPUT TO ROOM
+    /// and SHIP, which give this light's emergency input to the other colour lights, with a count of
+    /// how many; the POWER switch; the COLOUR slide switch with a lamp per colour. Behind the screws,
+    /// as on a pump's panel (the wiring view): the game's own input button for the emergency source.
     /// </summary>
     public class LightPanel : MonoBehaviour
     {
@@ -3380,48 +3380,59 @@ namespace Signals
             _emgyOff = stockLamp ? PanelArt.RedOff : TuningPlate.LedSprite(Red, false);
             if (stockLamp)
             {
-                RectTransform lamp = TuningPlate.Fill(TuningPlate.NewRect("lampEmergency", f), 0.27f, 0.785f, 0.73f, 0.875f);
+                RectTransform lamp = TuningPlate.Fill(TuningPlate.NewRect("lampEmergency", f), 0.27f, 0.805f, 0.73f, 0.878f);
                 _emgy = TuningPlate.AddImage(lamp, _emgyOff, Color.white);
                 Legend(lamp, "lbl", "EMERGENCY", 0.06f, 0.15f, 0.94f, 0.85f, TextAlignmentOptions.Center, 9f, OnGlass);
             }
             else
             {
-                Legend(f, "lblEmergency", "EMERGENCY", 0.07f, 0.795f, 0.64f, 0.865f, TextAlignmentOptions.Left, 13f, _grey);
-                RectTransform lamp = TuningPlate.Fill(TuningPlate.NewRect("lampEmergency", f), 0.66f, 0.785f, 0.90f, 0.875f);
+                Legend(f, "lblEmergency", "EMERGENCY", 0.07f, 0.808f, 0.64f, 0.875f, TextAlignmentOptions.Left, 13f, _grey);
+                RectTransform lamp = TuningPlate.Fill(TuningPlate.NewRect("lampEmergency", f), 0.66f, 0.805f, 0.90f, 0.878f);
                 _emgy = TuningPlate.AddImage(lamp, _emgyOff, Color.white);
                 _emgy.preserveAspect = true;
             }
-            Legend(f, "lblEmergencyNote", "LIGHT SHOWS RED WHILE SIGNAL IS ON", 0.05f, 0.749f, 0.95f, 0.781f, TextAlignmentOptions.Center, 9f, _grey);
-            Plates.Groove(f, 0.740f, 0.06f, 0.94f, 1.5f);
+            Legend(f, "lblEmergencyNote", "LIGHT SHOWS RED WHILE SIGNAL IS ON", 0.05f, 0.772f, 0.95f, 0.803f, TextAlignmentOptions.Center, 9f, _grey);
+            Plates.Groove(f, 0.763f, 0.06f, 0.94f, 1.5f);
 
             // The source, and a slide switch for what it must say: the SOURCE plate's own control.
-            Legend(f, "lblSource", "SOURCE", 0.07f, 0.690f, 0.30f, 0.725f, TextAlignmentOptions.Left, 10f, _grey);
-            _name = Legend(f, "lblName", "", 0.30f, 0.690f, 0.93f, 0.725f, TextAlignmentOptions.Left, 11f, Bright);
+            Legend(f, "lblSource", "SOURCE", 0.07f, 0.716f, 0.30f, 0.753f, TextAlignmentOptions.Left, 10f, _grey);
+            _name = Legend(f, "lblName", "", 0.30f, 0.716f, 0.93f, 0.753f, TextAlignmentOptions.Left, 11f, Bright);
             _rows = PickRows.Build(f, _labelSrc, _grey, new PickRows.Layout
             {
-                WellLeft = 0.07f, WellRight = 0.17f, Top = 0.675f, Bottom = 0.49f, MaxRow = 0.0925f,
+                WellLeft = 0.07f, WellRight = 0.17f, Top = 0.705f, Bottom = 0.555f, MaxRow = 0.075f,
                 LabelLeft = 0.22f, LabelRight = 0.78f, LabelHalf = 0.022f, LabelSize = 11f,
-                LampLeft = 0.80f, LampRight = 0.92f, LampHalf = 0.03f, HitRight = 0.93f,
+                LampLeft = 0.80f, LampRight = 0.92f, LampHalf = 0.025f, HitRight = 0.93f,
             });
             _rows.OnPick = Say;
             _rows.Listener = delegate { return _gui != null ? _gui.COSelf : null; };
-            Plates.Groove(f, 0.470f, 0.06f, 0.94f, 1.5f);
+
+            // Copying this input to the other lights: two push buttons under APPLY INPUT TO, and the count
+            // beside them. Part of the emergency section, away from the power and colour switches.
+            Legend(f, "lblApplyTo", "APPLY INPUT TO", 0.07f, 0.511f, 0.62f, 0.541f, TextAlignmentOptions.Center, 9f, _grey);
+            MakeApply(f, "ROOM", 0.07f, 0.32f, false);
+            MakeApply(f, "SHIP", 0.37f, 0.62f, true);
+            Legend(f, "lblCount", "LIGHTS SET", 0.68f, 0.511f, 0.93f, 0.541f, TextAlignmentOptions.Center, 9f, _grey);
+            // The count, in a window sunk into the plate like the switch slots.
+            RectTransform box = TuningPlate.Fill(TuningPlate.NewRect("readCount", f), 0.70f, 0.437f, 0.91f, 0.493f);
+            TuningPlate.AddImage(box, TuningPlate.WellSprite(), Color.white).type = Image.Type.Sliced;
+            _count = Legend(box, "txt", "-", 0.08f, 0f, 0.92f, 1f, TextAlignmentOptions.Center, 12f, new Color(0.97f, 0.98f, 0.98f, 1f));
+            Plates.Groove(f, 0.410f, 0.06f, 0.94f, 1.5f);
 
             // POWER: the game's toggle switch, thrown up for on.
-            Legend(f, "lblPower", "POWER", 0.07f, 0.385f, 0.36f, 0.435f, TextAlignmentOptions.Left, 11f, _grey);
+            Legend(f, "lblPower", "POWER", 0.07f, 0.338f, 0.30f, 0.382f, TextAlignmentOptions.Left, 11f, _grey);
             bool stockSwitch = PanelArt.SwitchOn != null;
             _powerOn = stockSwitch ? PanelArt.SwitchOn : TuningPlate.LedSprite(Green, true);
             _powerOff = stockSwitch ? PanelArt.SwitchOff : TuningPlate.LedSprite(Green, false);
-            RectTransform sw = TuningPlate.Fill(TuningPlate.NewRect("swPower", f), 0.40f, 0.36f, 0.58f, 0.455f);
+            RectTransform sw = TuningPlate.Fill(TuningPlate.NewRect("swPower", f), 0.33f, 0.318f, 0.47f, 0.402f);
             _power = TuningPlate.AddImage(sw, _powerOff, Color.white);
             _power.preserveAspect = true;
-            Legend(f, "lblPowerOn", "ON", 0.60f, 0.415f, 0.80f, 0.447f, TextAlignmentOptions.Left, 9f, _grey);
-            Legend(f, "lblPowerOff", "OFF", 0.60f, 0.368f, 0.80f, 0.400f, TextAlignmentOptions.Left, 9f, _grey);
-            RectTransform hit = TuningPlate.Fill(TuningPlate.NewRect("hitPower", f), 0.38f, 0.36f, 0.80f, 0.455f);
+            Legend(f, "lblPowerOn", "ON", 0.49f, 0.366f, 0.65f, 0.396f, TextAlignmentOptions.Left, 9f, _grey);
+            Legend(f, "lblPowerOff", "OFF", 0.49f, 0.324f, 0.65f, 0.354f, TextAlignmentOptions.Left, 9f, _grey);
+            RectTransform hit = TuningPlate.Fill(TuningPlate.NewRect("hitPower", f), 0.31f, 0.318f, 0.65f, 0.402f);
             TuningPlate.AddImage(hit, null, new Color(0f, 0f, 0f, 0f)).raycastTarget = true;
             hit.gameObject.AddComponent<ClickTarget>().OnClick = delegate { TogglePower(); };
 
-            Legend(f, "lblColour", "COLOUR", 0.07f, 0.295f, 0.50f, 0.335f, TextAlignmentOptions.Left, 11f, _grey);
+            Legend(f, "lblColour", "COLOUR", 0.07f, 0.266f, 0.50f, 0.302f, TextAlignmentOptions.Left, 11f, _grey);
         }
 
         /// <summary>The colour switch is made once the light is known, since ceiling and wall lights may offer different colours.</summary>
@@ -3436,7 +3447,7 @@ namespace Signals
             RectTransform f = _front;
 
             // A slot across the plate with a stop per colour, and the throttle's handle in it.
-            RectTransform well = TuningPlate.Fill(TuningPlate.NewRect("wellColour", f), ColourLeft, 0.16f, ColourRight, 0.22f);
+            RectTransform well = TuningPlate.Fill(TuningPlate.NewRect("wellColour", f), ColourLeft, 0.145f, ColourRight, 0.203f);
             TuningPlate.AddImage(well, TuningPlate.WellSprite(), Color.white).type = Image.Type.Sliced;
             TuningPlate.AddImage(TuningPlate.Fill(TuningPlate.NewRect("track", well), 0.035f, 0.44f, 0.965f, 0.56f), null, new Color(0f, 0f, 0f, 1f));
             bool stockLamp = PanelArt.WhiteOn != null;
@@ -3453,18 +3464,18 @@ namespace Signals
                 Color tint = Tint(_colours[i].Word);
                 _colourOn.Add(stockLamp ? PanelArt.WhiteOn : TuningPlate.LedSprite(tint, true));
                 _colourOff.Add(stockLamp ? PanelArt.WhiteOff : TuningPlate.LedSprite(tint, false));
-                RectTransform lamp = TuningPlate.Fill(TuningPlate.NewRect("lampColour" + i, f), c - 0.058f, 0.233f, c + 0.058f, 0.283f);
+                RectTransform lamp = TuningPlate.Fill(TuningPlate.NewRect("lampColour" + i, f), c - 0.058f, 0.212f, c + 0.058f, 0.259f);
                 Image li = TuningPlate.AddImage(lamp, _colourOff[i], stockLamp ? tint : Color.white);
                 li.preserveAspect = !stockLamp;
                 _colourLamps.Add(li);
-                _colourNames.Add(Legend(f, "lblColour" + i, Stamp(_colours[i].Word), c - step * 0.5f, 0.115f, c + step * 0.5f, 0.152f, TextAlignmentOptions.Center, 9f, _grey));
+                _colourNames.Add(Legend(f, "lblColour" + i, Stamp(_colours[i].Word), c - step * 0.5f, 0.104f, c + step * 0.5f, 0.138f, TextAlignmentOptions.Center, 9f, _grey));
             }
             Sprite bar = TuningPlate.ThrottleHandleSprite();
             _colourHandle = TuningPlate.NewRect("handle", well);
             TuningPlate.AddImage(_colourHandle, bar, bar != null ? Color.white : new Color(0.02f, 0.02f, 0.02f, 1f));
 
             // The lamps, the slot and the names all work the switch: press or drag, let go to pick.
-            RectTransform hit = TuningPlate.Fill(TuningPlate.NewRect("hitColour", f), ColourLeft, 0.11f, ColourRight, 0.29f);
+            RectTransform hit = TuningPlate.Fill(TuningPlate.NewRect("hitColour", f), ColourLeft, 0.10f, ColourRight, 0.264f);
             TuningPlate.AddImage(hit, null, new Color(0f, 0f, 0f, 0f)).raycastTarget = true;
             _slider = hit.gameObject.AddComponent<DetentSlider>();
             _slider.Count = n;
@@ -3501,28 +3512,12 @@ namespace Signals
                 if (_portrait != null) _portrait.transform.Rotate(Vector3.forward, 90f);
             }
             else Plugin.Log.LogWarning("Light panel: the game's input button was not found; the emergency input cannot be wired.");
-
-            RectTransform grp = TuningPlate.Fill(TuningPlate.NewRect("grpApply", insideT), 0f, 0f, 1f, 1f);
-            Plates.Groove(grp, 0.83f, 0.06f, 0.94f, 1.5f);
-            Legend(grp, "lblApply", "SAME INPUT FOR OTHER LIGHTS", 0.07f, 0.755f, 0.93f, 0.79f, TextAlignmentOptions.Center, 10f, Color.white);
-            MakeApply(grp, "ROOM", 0.08f, false);
-            MakeApply(grp, "SHIP", 0.56f, true);
-            Legend(grp, "lblCount", "LIGHTS SET", 0.07f, 0.475f, 0.55f, 0.515f, TextAlignmentOptions.Left, 10f, Color.white);
-            // The count, in a window sunk into the plate like the switch slots.
-            RectTransform box = TuningPlate.Fill(TuningPlate.NewRect("readCount", grp), 0.56f, 0.465f, 0.86f, 0.525f);
-            TuningPlate.AddImage(box, TuningPlate.WellSprite(), Color.white).type = Image.Type.Sliced;
-            _count = Legend(box, "txt", "-", 0.08f, 0f, 0.92f, 1f, TextAlignmentOptions.Center, 12f, new Color(0.97f, 0.98f, 0.98f, 1f));
-            Legend(grp, "lblApplyNote", "COLOUR AND POWER NOT CHANGED", 0.07f, 0.405f, 0.93f, 0.44f, TextAlignmentOptions.Center, 9f, _grey);
         }
 
-        /// <summary>
-        /// One APPLY button: the nav station's push button with ROOM or SHIP on its cap, lettered and placed as
-        /// the game letters CLEAR on it, and APPLY TO engraved on the plate above it.
-        /// </summary>
-        private void MakeApply(RectTransform grp, string where, float x, bool ship)
+        /// <summary>One APPLY button: the nav station's push button with ROOM or SHIP on its cap, lettered and placed as the game letters CLEAR on it.</summary>
+        private void MakeApply(RectTransform f, string where, float x0, float x1, bool ship)
         {
-            Legend(grp, "lblApplyTo" + where, "APPLY TO", x, 0.700f, x + 0.36f, 0.732f, TextAlignmentOptions.Center, 9f, _grey);
-            RectTransform rt = TuningPlate.Fill(TuningPlate.NewRect("btnApply" + where, grp), x, 0.575f, x + 0.36f, 0.695f);
+            RectTransform rt = TuningPlate.Fill(TuningPlate.NewRect("btnApply" + where, f), x0, 0.425f, x1, 0.505f);
             bool stock = PanelArt.ButtonFace != null;
             Image face = TuningPlate.AddImage(rt, stock ? PanelArt.ButtonFace : TuningPlate.WellSprite(), stock ? PanelArt.ButtonColour : Color.white);
             face.type = stock ? PanelArt.ButtonType : Image.Type.Sliced;
