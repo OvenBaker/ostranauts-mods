@@ -5,7 +5,7 @@ using System.Linq;
 using System.Reflection;
 using Ostranauts.Trading;
 
-// Able Spacer 0.11.18: the tool rack.
+// Able Spacer 0.11.18 to 0.11.20: the tool rack.
 // The game's own data files are read with the game's own loader (DataHandler.JsonToData), the rack is made from them
 // by the mod's own code (ToolRack.Make, from the built DLL), and the game's own Installables.Create then turns every
 // job into actions, as it does at load. What is checked is what the game would get.
@@ -15,12 +15,17 @@ using Ostranauts.Trading;
 //   4 Its damage: the switch to its damaged form, as the bin's.
 //   5 The game's own wiring of the jobs into actions and the build menu; the bin untouched.
 //   6 Sold where the bin is sold; pictures; not a bin, not a locker; made once; beside the EVA locker.
+//   7 The top shelf (0.11.20): its slots, its compartments, the loot that gives them, what they take.
+//   8 The board as drawn on the picture (0.11.20): where each tool goes, worked out by the mod's own code.
+//   9 The pictures and the board: the board lies on the rack, and which pictures have tools painted on.
 internal static class ToolRackTests
 {
     private static int passed, failed;
     private static Type rack;
     private const string Name = "ItmAsToolRack01", Bin = "ItmStorageBin3x101", Fit = "TIsAsFitToolRack";
     private static readonly string[] Forms = { "", "Loose", "Dmg", "DmgLoose" };
+    private static readonly string[] Shelves = { "pocket_asToolShelf1", "pocket_asToolShelf2", "pocket_asToolShelf3" };
+    private const string ShelfCo = "PocketAsToolShelf01", ShelfLoot = "ItmPocketsAsToolRack01";
 
     /// <summary>The stock tools, by the game's own tool tests and categories (see the README): what the rack should take.</summary>
     private static readonly string[] Tools =
@@ -162,8 +167,14 @@ internal static class ToolRackTests
             var expect = new HashSet<string>(Conds(bin).Where(c => !c.StartsWith("IsStorageBin=") && !c.StartsWith("IsStorageBin3x1=") && !c.StartsWith("StatBasePrice=") && !c.StartsWith("StatMass=")));
             var got = new HashSet<string>(Conds(mine).Where(c => !c.StartsWith("IsAsToolRack=") && !c.StartsWith("StatBasePrice=") && !c.StartsWith("StatMass=")));
             Check(Name + f + ": the bin's conditions, less IsStorageBin and IsStorageBin3x1, plus IsAsToolRack", got.SetEquals(expect) && Has(mine, "IsAsToolRack") && !Has(mine, "IsStorageBin") && !Has(mine, "IsStorageBin3x1"), Join(Conds(mine)));
-            Check(Name + f + ": one grid, three by three (the bin's is " + bin.nContainerWidth + " by " + bin.nContainerHeight + "), for tools (" + Fit + ")", mine.strContainerCT == Fit && bin.nContainerWidth == 3 && bin.nContainerHeight == 2
-                && mine.nContainerWidth == 3 && mine.nContainerHeight == 3 && Has(mine, "IsContainer") && (mine.aSlotsWeHave == null || mine.aSlotsWeHave.Length == 0), mine.strContainerCT + " " + mine.nContainerWidth + "x" + mine.nContainerHeight);
+            Check(Name + f + ": its board is the bin's own grid, three by two, for tools (" + Fit + "), with a top shelf of three slots given by " + ShelfLoot, mine.strContainerCT == Fit && bin.nContainerWidth == 3 && bin.nContainerHeight == 2
+                && mine.nContainerWidth == 3 && mine.nContainerHeight == 2 && Has(mine, "IsContainer") && Join(mine.aSlotsWeHave) == Join(Shelves) && mine.strLoot == ShelfLoot,
+                mine.strContainerCT + " " + mine.nContainerWidth + "x" + mine.nContainerHeight + " " + Join(mine.aSlotsWeHave) + " " + mine.strLoot);
+            var lay = mine.dictSlotsLayout;
+            Check(Name + f + ": its window shows the shelf along the top, a compartment over each column, and the board under it",
+                lay != null && lay.Count == 4 && Enumerable.Range(0, 3).All(i => lay.ContainsKey(Shelves[i]) && lay[Shelves[i]].x == 16f * i && lay[Shelves[i]].y == 0f)
+                && lay.ContainsKey("self") && lay["self"].x == 0f && lay["self"].y == -20f,
+                lay == null ? "(none)" : string.Join(", ", lay.Select(kv => kv.Key + " " + kv.Value.x + "," + kv.Value.y).ToArray()));
             Check(Name + f + ": the bin's actions, points and drag", Join(mine.aInteractions) == binIas[f] && Join(mine.mapPoints) == Join(bin.mapPoints) && Join(mine.mapSlotEffects) == Join(bin.mapSlotEffects), Join(mine.aInteractions));
             Check(Name + f + ": hidden from the floor inventory exactly when the bin is; passive (no power) as the bin is", Has(mine, "IsHiddenInv") == Has(bin, "IsHiddenInv") && mine.jsonPI == bin.jsonPI && !Has(mine, "IsPowered"));
         }
@@ -294,7 +305,143 @@ internal static class ToolRackTests
         Load(roots);
         string off = Make(rack, false);
         Check("with ToolRacksSold off it is made but sold nowhere", off == null && DataHandler.dictCOs.ContainsKey(Name) && !DataHandler.dictLoot.Values.Any(l => (l.aLoots ?? new string[0]).Any(x => x.StartsWith(Name, StringComparison.Ordinal))) && Field<int>("Sold") == 0, off);
+        cos = DataHandler.dictCOs; loot = DataHandler.dictLoot;
+
+        Console.WriteLine("7. The top shelf");
+        Check("three shelf slots, one thing each, shown, not held in the hands", Shelves.All(x => DataHandler.dictSlots.ContainsKey(x) && DataHandler.dictSlots[x].nItems == 1 && !DataHandler.dictSlots[x].bHide && !DataHandler.dictSlots[x].bHoldSlot && DataHandler.dictSlots[x].strNameFriendly == "Top Shelf"));
+        JsonCondOwner shelf = cos.ContainsKey(ShelfCo) ? cos[ShelfCo] : null;
+        Check(ShelfCo + ": a locked system compartment, one square, taking what the board takes (" + Fit + ")", shelf != null && shelf.bSlotLocked && Has(shelf, "IsSystem") && Has(shelf, "IsContainer")
+            && shelf.strContainerCT == Fit && shelf.nContainerWidth == 1 && shelf.nContainerHeight == 1 && (shelf.aInteractions == null || shelf.aInteractions.Length == 0));
+        if (shelf != null)
+        {
+            Check(ShelfCo + ": fits any of the three shelf slots", shelf.mapSlotEffects != null && shelf.mapSlotEffects.Length == 6 && Enumerable.Range(0, 3).All(i => shelf.mapSlotEffects[2 * i] == Shelves[i] && shelf.mapSlotEffects[2 * i + 1] == "Blank"));
+            Check("a shelf compartment is not itself something the rack takes (no shelf on a shelf)", !Accepted(Fit).Contains(ShelfCo));
+        }
+        Check(ShelfLoot + " gives three shelf compartments, one for each slot", loot.ContainsKey(ShelfLoot) && Join(loot[ShelfLoot].aCOs) == Join(Enumerable.Repeat(ShelfCo + "=1.0x1", 3)));
+        Check("room for nine squares in all, a rack's: six on the board, three on the shelf", cos[Name].nContainerWidth * cos[Name].nContainerHeight + Shelves.Length == 9);
+        Check("the board and the shelf take the same tools: the stock tools found in this data and nothing else", Join(Accepted(shelf != null ? shelf.strContainerCT : "?")) == Join(Accepted(Fit)) && Accepted(Fit).Count == Tools.Count(cos.ContainsKey));
+        Check("the shelf's own test is the rack's own, so hauling and drops refuse anything but tools there too (Container.AllowedCO and CanFit read it)", shelf != null && shelf.strContainerCT == cos[Name].strContainerCT);
+
+        Console.WriteLine("8. The board as drawn");
+        Type board = dll.GetType("AbleSpacer.ToolBoard", true);
+        MethodInfo place = board.GetMethod("Place", BindingFlags.Static | BindingFlags.NonPublic);
+        Func<string, int> constant = n => (int)rack.GetField(n, BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+        int bx = constant("BoardX"), by = constant("BoardY"), cw = constant("CellW"), ch = constant("CellH"), cols = constant("BoardCols"), rows = constant("BoardRows"), pw = constant("PicW"), ph = constant("PicH");
+        Console.WriteLine("  (board x " + bx + " to " + (bx + cols * cw - 1) + ", y " + by + " to " + (by + rows * ch - 1) + " of a " + pw + " x " + ph + " picture; a square is " + cw + " x " + ch + ")");
+        Check("the board is three by two, the rack's grid", cols == cos[Name].nContainerWidth && rows == cos[Name].nContainerHeight);
+        Check("the board lies inside the cupboard's door edges and under its top shelf: x 3 to 44, y 15 to 26 of 48 x 32", bx == 3 && bx + cols * cw == 45 && by == 15 && by + rows * ch == 27 && pw == 48 && ph == 32);
+        Func<int, int, int, int, int, int, bool, int[]> at = (c, r, w, h, sw, sh, turned) =>
+        {
+            object[] a = { c, r, w, h, sw, sh, turned, 0, 0, 0, 0 };
+            return (bool)place.Invoke(null, a) ? new[] { (int)a[7], (int)a[8], (int)a[9], (int)a[10] } : null;
+        };
+        Func<int[], string> box = b => b == null ? "not drawn" : "x " + b[0] + ", y " + b[1] + ", " + b[2] + " x " + b[3];
+        int[] drawn;
+        drawn = at(0, 0, 1, 1, 16, 15, false);
+        Check("a square tool (the drill, 16 x 15 painted) in the top left square: 6 x 6, centred: " + box(drawn), drawn != null && drawn.SequenceEqual(new[] { 7, 15, 6, 6 }));
+        drawn = at(2, 1, 1, 1, 16, 16, false);
+        Check("a square tool in the bottom right square: 6 x 6 at x 35, y 21: " + box(drawn), drawn != null && drawn.SequenceEqual(new[] { 35, 21, 6, 6 }));
+        drawn = at(1, 0, 1, 1, 16, 5, false);
+        Check("the screwdriver (16 x 5 painted) fills its square's width: 14 x 4: " + box(drawn), drawn != null && drawn.SequenceEqual(new[] { 17, 16, 14, 4 }));
+        drawn = at(0, 0, 2, 1, 30, 16, false);
+        Check("the grinder (two squares, 30 x 16 painted) across two columns: 11 x 6: " + box(drawn), drawn != null && drawn.SequenceEqual(new[] { 11, 15, 11, 6 }));
+        drawn = at(1, 0, 1, 2, 16, 32, false);
+        Check("a tall tool (one square by two, 16 x 32) down both rows of a column: 6 x 12: " + box(drawn), drawn != null && drawn.SequenceEqual(new[] { 21, 15, 6, 12 }));
+        drawn = at(0, 1, 2, 1, 16, 32, true);
+        Check("the same turned on its side across two columns: 12 x 6: " + box(drawn), drawn != null && drawn.SequenceEqual(new[] { 11, 21, 12, 6 }));
+        Check("a tool not wholly on the board is not drawn (off the right, off the bottom, before the start)", at(2, 0, 2, 1, 16, 16, false) == null && at(0, 1, 1, 2, 16, 16, false) == null && at(-1, 0, 1, 1, 16, 16, false) == null && at(0, 2, 1, 1, 16, 16, false) == null);
+        int tried = 0, wrong = 0;
+        string firstBad = null;
+        int[][] sizes = { new[] { 1, 1 }, new[] { 2, 1 }, new[] { 1, 2 }, new[] { 2, 2 }, new[] { 3, 1 }, new[] { 3, 2 } };
+        foreach (int[] sz in sizes)
+            for (int c = 0; c + sz[0] <= cols; c++)
+                for (int r = 0; r + sz[1] <= rows; r++)
+                    for (int sw = 1; sw <= 48; sw += 1)
+                        for (int sh = 1; sh <= 48; sh += 1)
+                            foreach (bool turned in new[] { false, true })
+                            {
+                                tried++;
+                                int[] b = at(c, r, sz[0], sz[1], sw, sh, turned);
+                                int x0 = bx + c * cw, y0 = by + r * ch, bw = sz[0] * cw, bh = sz[1] * ch, fw = turned ? sh : sw, fh = turned ? sw : sh;
+                                bool ok = b != null && b[2] >= 1 && b[3] >= 1 && b[0] >= x0 && b[1] >= y0 && b[0] + b[2] <= x0 + bw && b[1] + b[3] <= y0 + bh     // in its own squares
+                                    && (b[2] == bw || b[3] == bh || (b[2] == fw && b[3] == fh))                                                          // as large as they allow, or as the game draws it
+                                    && Math.Abs(b[2] * fh - b[3] * fw) <= Math.Max(fw, fh)                                                                    // in proportion, to a pixel
+                                    && Math.Abs((b[0] - x0) * 2 + b[2] - bw) <= 1 && Math.Abs((b[1] - y0) * 2 + b[3] - bh) <= 1;                               // centred
+                                if (!ok) { wrong++; if (firstBad == null) firstBad = c + "," + r + " " + sz[0] + "x" + sz[1] + " sprite " + sw + "x" + sh + (turned ? " turned" : "") + ": " + box(b); }
+                            }
+        Check("every tool, any size of picture up to 48 x 48, any footprint and square, turned or not (" + tried + " cases): in its own squares, as large as they allow, in proportion, centred", wrong == 0, wrong + " wrong, first " + firstBad);
+
+        Console.WriteLine("9. The pictures and the board");
+        MethodInfo painted = board.GetMethod("IsPainted", BindingFlags.Static | BindingFlags.NonPublic);
+        foreach (string pic in new[] { Name, Name + "Dmg" })
+        {
+            byte[] png;
+            using (Stream st = dll.GetManifestResourceStream(pic + ".png")) { png = new byte[st.Length]; st.Read(png, 0, png.Length); }
+            int w, h;
+            int[] alpha = Alpha(png, out w, out h);
+            if (alpha == null) { Check(pic + ".png can be read here (8-bit, not interlaced)", false); continue; }
+            int holes = 0;
+            for (int y = by; y < by + rows * ch; y++) for (int x = bx; x < bx + cols * cw; x++) if (alpha[y * w + x] != 255) holes++;
+            Check(pic + ".png (built in): the board lies wholly on the rack (every pixel of it opaque), so a tool drawn there never hangs over the floor", w == pw && h == ph && holes == 0, holes + " clear pixels");
+            bool isPainted = (bool)painted.Invoke(null, new object[] { png });
+            Console.WriteLine("  (" + pic + ".png built in " + (isPainted ? "has tools painted on: the tools wait for a picture with an empty board" : "has an empty board: the tools are drawn on it") + ")");
+        }
+        foreach (string f in new[] { "ItmAsToolRack01.png", "ItmAsToolRack01Dmg.png" })
+        {
+            string file = Path.Combine("AbleSpacer/art/tool-rack/alt-tiedown", f);
+            if (File.Exists(file)) Check("the tie-down board's " + f + " (not chosen) is known to have tools painted on", (bool)painted.Invoke(null, new object[] { File.ReadAllBytes(file) }));
+        }
+        byte[] loosePng;
+        using (Stream st = dll.GetManifestResourceStream(Name + "Loose.png")) { loosePng = new byte[st.Length]; st.Read(loosePng, 0, loosePng.Length); }
+        Check("any other picture counts as an empty board (the loose picture, say)", !(bool)painted.Invoke(null, new object[] { loosePng }) && !(bool)painted.Invoke(null, new object[] { new byte[] { 1, 2, 3 } }));
         return Finish();
+    }
+
+    /// <summary>The alpha of each pixel of a PNG, top row first (8-bit grey, grey and alpha, RGB, palette or RGBA, not interlaced); null otherwise.</summary>
+    private static int[] Alpha(byte[] png, out int w, out int h)
+    {
+        w = h = 0;
+        int depth = 0, type = 0, laced = 0, pos = 8;
+        MemoryStream idat = new MemoryStream();
+        byte[] trns = null;
+        Func<int, int> be = i => (png[i] << 24) | (png[i + 1] << 16) | (png[i + 2] << 8) | png[i + 3];
+        while (pos + 8 <= png.Length)
+        {
+            int len = be(pos);
+            string kind = System.Text.Encoding.ASCII.GetString(png, pos + 4, 4);
+            if (kind == "IHDR") { w = be(pos + 8); h = be(pos + 12); depth = png[pos + 16]; type = png[pos + 17]; laced = png[pos + 20]; }
+            else if (kind == "IDAT") idat.Write(png, pos + 8, len);
+            else if (kind == "tRNS") { trns = new byte[len]; Array.Copy(png, pos + 8, trns, 0, len); }
+            else if (kind == "IEND") break;
+            pos += 12 + len;
+        }
+        int bpp = type == 6 ? 4 : type == 2 ? 3 : type == 4 ? 2 : type == 0 || type == 3 ? 1 : 0;
+        if (depth != 8 || laced != 0 || bpp == 0) return null;
+        byte[] z = idat.ToArray();
+        MemoryStream raw = new MemoryStream();
+        using (var ds = new System.IO.Compression.DeflateStream(new MemoryStream(z, 2, z.Length - 2), System.IO.Compression.CompressionMode.Decompress)) ds.CopyTo(raw);
+        byte[] d = raw.ToArray();
+        int stride = w * bpp;
+        byte[] prev = new byte[stride], cur = new byte[stride];
+        int[] alpha = new int[w * h];
+        for (int y = 0; y < h; y++)
+        {
+            int filter = d[y * (stride + 1)];
+            Array.Copy(d, y * (stride + 1) + 1, cur, 0, stride);
+            for (int i = 0; i < stride; i++)
+            {
+                int a = i >= bpp ? cur[i - bpp] : 0, b = prev[i], c = i >= bpp ? prev[i - bpp] : 0, v = cur[i];
+                if (filter == 1) v += a;
+                else if (filter == 2) v += b;
+                else if (filter == 3) v += (a + b) / 2;
+                else if (filter == 4) { int p = a + b - c, pa = Math.Abs(p - a), pb = Math.Abs(p - b), pc = Math.Abs(p - c); v += pa <= pb && pa <= pc ? a : pb <= pc ? b : c; }
+                cur[i] = (byte)v;
+            }
+            for (int x = 0; x < w; x++)
+                alpha[y * w + x] = type == 6 ? cur[x * 4 + 3] : type == 4 ? cur[x * 2 + 1] : type == 3 ? (trns != null && cur[x] < trns.Length ? trns[cur[x]] : 255) : 255;
+            byte[] t = prev; prev = cur; cur = t;
+        }
+        return alpha;
     }
 
     private static int Finish()
