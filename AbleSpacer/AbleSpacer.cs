@@ -28,13 +28,13 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.11.12";
+        public const string Version = "0.11.13";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, UniformSheet, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
         internal static ConfigEntry<float> ShowerReserve;
         internal static ConfigEntry<bool> SuitSafety;
-        internal static ConfigEntry<float> SuitCautionO2, SuitCautionCO2, SuitGoOutMinutes, SuitLowAirMinutes, SuitResealMinutes;
+        internal static ConfigEntry<float> SuitCautionO2, SuitCautionCO2, SuitEvaCautionCO2, SuitGoOutMinutes, SuitLowAirMinutes, SuitResealMinutes;
         internal static ConfigEntry<int> SuitShortTripTiles, SuitBriefCrossingTiles;
         internal static ConfigEntry<float> HelmetHoldMinutes, SlackChance, WatchHours, LeakRate, ExerciseHours, UpkeepRate, LabourHours, StudyHours;
         internal static ConfigEntry<int> RestBlock;
@@ -82,7 +82,8 @@ namespace AbleSpacer
                 new AcceptableValueRange<float>(0f, 10f)));
             SuitSafety = Config.Bind("Suits", "SafetyChecks", true, "Nobody is sealed in a suit that cannot keep them alive, and no O2 bottle is wasted. Before the mod puts a helmet on it checks the suit: air trapped from a breathable room is enough for an air emergency or a short trip into airless space (a crossing, a walk outside or onto a docked wreck, see ShortTripTiles); work in airless space needs an O2 bottle with GoOutMinutes of air in it for that suit (and, for an EVA suit, the battery for as long). While a helmet is on, the air inside it is watched: at the caution levels below it comes off in good air, or they turn back for good air. Off: helmets go on and off as before 0.11.7, unchecked.");
             SuitCautionO2 = Config.Bind("Suits", "CautionO2", 18.5f, new ConfigDescription("Oxygen inside a sealed helmet, in kPa, below which the suit's air counts as running low. The game's oxygen debt starts building under about 18.25 kPa and its first hypoxia comes at about 17; trapped room air falls about 0.4 kPa a minute, so 18.5 leaves some three minutes. Not used for a pressure suit while its bottle feeds it (its vent and feed swing the helmet's oxygen between about 17 and 30 kPa every few seconds).", new AcceptableValueRange<float>(15f, 21f)));
-            SuitCautionCO2 = Config.Bind("Suits", "CautionCO2", 0.8f, new ConfigDescription("Carbon dioxide inside a sealed helmet, in kPa, at or above which the suit's air counts as running low. Trapped air with nothing clearing it gains about 0.45 kPa a minute: 0.8 comes about 1.7 minutes after sealing on room air, and the game's first CO2 poisoning about 3.5 minutes after, so whoever turns back here has as long to get back as they took to get there. A bottle-fed suit keeps CO2 under 0.3.", new AcceptableValueRange<float>(0.3f, 3f)));
+            SuitCautionCO2 = Config.Bind("Suits", "CautionCO2", 0.8f, new ConfigDescription("Carbon dioxide inside a sealed helmet, in kPa, at or above which the suit's air counts as running low, for trapped air (no bottle feeding the suit, or an EVA suit switched off) and for a pressure suit. Trapped air with nothing clearing it gains about 0.45 kPa a minute: 0.8 comes about 1.7 minutes after sealing on room air, and the game's first CO2 poisoning about 3.5 minutes after, so whoever turns back here has as long to get back as they took to get there. A pressure suit fed by its bottle vents its helmet from 0.3. A working EVA suit is judged by EvaCautionCO2 instead.", new AcceptableValueRange<float>(0.3f, 3f)));
+            SuitEvaCautionCO2 = Config.Bind("Suits", "EvaCautionCO2", 1.1f, new ConfigDescription("Carbon dioxide inside the helmet of a working EVA suit (switched on, its bottle feeding), in kPa, at or above which it is called out, and only while it is still rising or the wearer's CO2 poisoning is building. While the suit's scrubber works it clears the helmet every second (it holds about 0.01 kPa), so a reading this high means it is not keeping up. At 1.1, with the suit holding oxygen at 20 kPa, the game's CO2 poisoning starts to build; with the scrubber stopped altogether CO2 rises about 0.45 kPa a minute (hard work does not change the game's breathing) and the first, mild poisoning follows about a minute after. A level that holds steady below this does no harm. The game's own poisoning, at any level, is called at once.", new AcceptableValueRange<float>(0.3f, 3f)));
             SuitGoOutMinutes = Config.Bind("Suits", "GoOutMinutes", 60f, new ConfigDescription("Minutes of air, for the suit worn, needed before work in airless space (a job outside, in an airless room or on a wreck, or a long walk out). An EVA suit only breathes from its bottle (about 0.022 mol a minute: a full small bottle is about 19 hours, 25% about 4.6 hours) and its battery runs about 8 hours; a pressure suit vents its helmet every few seconds and gets only about 11 minutes from a full small bottle, so at the default it is never sent to work in airless space. Below it they swap in the emptiest bottle that will do, or do not go.", new AcceptableValueRange<float>(0f, 600f)));
             SuitLowAirMinutes = Config.Bind("Suits", "LowAirMinutes", 10f, new ConfigDescription("Out of good air and not just passing through, a sealed wearer whose bottle (or EVA battery) has this many minutes left for their suit turns back for good air, and suit air low is called out.", new AcceptableValueRange<float>(0f, 120f)));
             SuitShortTripTiles = Config.Bind("Suits", "ShortTripTiles", 30, new ConfigDescription("A short trip, made on trapped air without a bottle: a walk through airless space (an airless room aboard, outside the hull, onto a docked wreck) that is not to start a job there and has at most this many tiles left in airless air. Starting work in airless space, or a longer walk, needs GoOutMinutes.", new AcceptableValueRange<int>(0, 200)));
@@ -1696,8 +1697,8 @@ namespace AbleSpacer
         private static readonly Dictionary<CondOwner, float> LowSaid = new Dictionary<CondOwner, float>();
 
         /// <summary>
-        /// "Suit air low" for one person sealed in a suit whose air is running out where there is no good air to
-        /// open it in: called out by whoever is on watch (or by the person, with nobody on watch), play drops to
+        /// "Suit air low" (or "helmet CO2 high", when it is the CO2) for one person sealed in a suit whose air is
+        /// running out: called out by whoever is on watch (or by the person, with nobody on watch), play drops to
         /// normal speed, and the log says what was read. Made for anyone, auto-task off included: it is
         /// information, not an action. It does not raise the ship's air emergency, which would seal everyone
         /// else's helmet for one person's suit. Once in two real minutes per person.
@@ -1710,11 +1711,12 @@ namespace AbleSpacer
                 float at;
                 if (LowSaid.TryGetValue(co, out at) && Time.unscaledTime - at < 120f && Time.unscaledTime >= at) return;
                 LowSaid[co] = Time.unscaledTime;
+                string what = detail != null && (detail.StartsWith("CO2", StringComparison.Ordinal) || detail.IndexOf("DcCO2Poisoning", StringComparison.Ordinal) >= 0) ? "helmet CO2 high" : "suit air low";
                 CondOwner w = co.ship != null ? Watcher(co.ship) : null;
                 CrewSim.ResetTimeScale();
-                if (w != null && w != co) w.LogMessage(w.strNameFriendly + " on watch: suit air low, " + co.strNameFriendly + ".", "Bad", w.strID, null);
-                else co.LogMessage(co.strNameFriendly + ": suit air low.", "Bad", co.strID, null);
-                Plugin.Log.LogInfo("Watch: suit air low, " + co.strName + (w != null && w != co ? " (called out by " + w.strName + " on watch)" : "") + ": " + detail + "; no ship-wide emergency raised for one suit.");
+                if (w != null && w != co) w.LogMessage(w.strNameFriendly + " on watch: " + what + ", " + co.strNameFriendly + ".", "Bad", w.strID, null);
+                else co.LogMessage(co.strNameFriendly + ": " + what + ".", "Bad", co.strID, null);
+                Plugin.Log.LogInfo("Watch: " + what + ", " + co.strName + (w != null && w != co ? " (called out by " + w.strName + " on watch)" : "") + ": " + detail + "; no ship-wide emergency raised for one suit.");
             }
             catch (Exception e) { Plugin.Once("Calling out suit air failed", e); }
         }
@@ -4143,7 +4145,7 @@ namespace AbleSpacer
             }
             SuitKit kit = SuitCheck(co);
             if (on) { if (!Sealed.ContainsKey(co)) Sealed[co] = now; }
-            else Sealed.Remove(co);
+            else { Sealed.Remove(co); Co2Seen.Remove(co); }
             // The suit's own air, watched whatever the helmet is on for: running low, it comes off in good air
             // (to be sealed again later on fresh air if still needed), or they turn back for good air.
             if (on && Plugin.SuitSafety.Value && suit != null)
@@ -4247,15 +4249,27 @@ namespace AbleSpacer
         // ContainerFromRoom); taking it off merges it back. They breathe that: 0.045 x ppO2 x 0.001 m3 a second of
         // oxygen turned into CO2 (gasrespires HumanO2), so trapped air loses about 0.42 kPa of O2 and gains as much
         // CO2 a minute. The game's oxygen debt starts under about 18.25 kPa (respiration against the 4-second Oxygen
-        // ticker) and CO2 poisoning under way from about 1.15 kPa, so on trapped room air with nothing clearing it
+        // ticker) and CO2 poisoning under way from about 1.15 kPa (where its CO2 term, 0.0121 x ppCO2^2 a second
+        // on StatCO2Poison, overtakes the oxygen's 0.0000365 x ppO2^2 taken off it; 1.10 with the EVA suit's feed
+        // holding O2 at 20 kPa; the first poisoning at 0.5), so on trapped room air with nothing clearing it
         // the first harm is CO2 poisoning at about 3.5 minutes (hypoxia about 9, deep hypoxia about 19).
         //
         // The suit feeds the helmet from the bottle in its pocket (pocket_EVAO2) whenever its oxygen is under the
-        // game's "Norm O2" of 20 kPa. An EVA suit (HelmetO2, only while switched on) has a CO2 scrubber that clears
-        // the helmet every second (HelmetCO2), so its bottle only replaces what is breathed: about 0.022 mol a
-        // minute, a full small bottle (25.47 mol) for about 19 hours; its battery (0.82, drawn at 0.0000278 a
-        // second) runs about 8 hours. A pressure suit (HelmetO2Unpowered, no power) has no scrubber: its HelmetVent
-        // pumps 0.02 m3 of the helmet's gas (16% of everything in it, nitrogen and oxygen too) out each second CO2
+        // game's "Norm O2" of 20 kPa. An EVA suit (HelmetO2, only while switched on) has a CO2 scrubber (HelmetCO2:
+        // fVol 0.125 m3, the helmet's own volume, fConvRate 1, every second while the suit is worn and not off; its
+        // IsReadyPumpAir is fixed, not switched by level) that takes all the helmet's CO2 each second it runs, so a
+        // working one holds it under 0.01 kPa. It runs only when it finds both ends (GasPump.Respire2: the wearer,
+        // and the room where they stand, else something airtight in the suit, which is the O2 bottle: where no
+        // room is found the CO2 goes into the bottle, and saves show bottles holding some). Breathing does not
+        // depend on effort in the game (HumanO2 has one rate; Ad Aspera's exercise breathing leaves suits alone).
+        // Yet in play (1.1.0.13, mining an asteroid) a switched-on EVA suit with its bottle at 70% read 1.02 kPa,
+        // so the scrubber can stop clearing for minutes, for reasons not known; hence a working EVA suit is called
+        // out by EvaCautionCO2 and a rising reading (Co2Trend), not by the trapped-air timing. Its bottle only
+        // replaces what is breathed: about 0.022 mol a minute, a full small bottle (25.47 mol) for about 19 hours;
+        // its battery (0.82, drawn at 0.0000278 a second) runs about 8 hours.
+        //
+        // A pressure suit (HelmetO2Unpowered, no power) has no scrubber: its HelmetVent pumps 0.02 m3 of the
+        // helmet's gas (16% of everything in it, nitrogen and oxygen too) out each second CO2
         // is between 0.3 and 3 kPa, and its feed then refills oxygen from the bottle with overshoot. That costs
         // about 2 mol a minute, and below about 3 mol the unpowered feed cannot keep up: a full small bottle gives
         // about 11 minutes. The vent's charge profile (chargeprofiles HelmetVent) needs an O2 bottle in the suit,
@@ -4419,10 +4433,37 @@ namespace AbleSpacer
             return pf != null && pf.currentPath != null && pf.currentPath.Count > 0 && LongJob(co) == null;
         }
 
+        private class Co2Reading { public double At, Co2, Poison; }
+        private static readonly Dictionary<CondOwner, List<Co2Reading>> Co2Seen = new Dictionary<CondOwner, List<Co2Reading>>();
+
+        /// <summary>
+        /// The helmet's CO2 noted (one reading in 5 seconds, kept a minute, from this sealing only) and how it has
+        /// moved since a reading at least 15 seconds old: "still rising (...)", "CO2 poisoning building (...)", or
+        /// null if neither (or too soon to tell). A scrubber that has stopped lets CO2 rise about 0.1 kPa in 15 s.
+        /// </summary>
+        private static string Co2Trend(CondOwner co, double co2, double now)
+        {
+            double since;
+            if (!Sealed.TryGetValue(co, out since)) since = now;
+            List<Co2Reading> seen;
+            if (!Co2Seen.TryGetValue(co, out seen)) { seen = new List<Co2Reading>(); Co2Seen[co] = seen; }
+            seen.RemoveAll(r => r.At > now || r.At < since || now - r.At > 60.0);
+            double poison = co.GetCondAmount("StatCO2Poison");
+            if (seen.Count == 0 || now - seen[seen.Count - 1].At >= 5.0) seen.Add(new Co2Reading { At = now, Co2 = co2, Poison = poison });
+            Co2Reading then = null;
+            foreach (Co2Reading r in seen) if (now - r.At >= 15.0) then = r;
+            if (then == null) return null;
+            string span = " in " + (now - then.At).ToString("0") + " s";
+            if (co2 - then.Co2 >= 0.05) return "still rising (+" + (co2 - then.Co2).ToString("0.00") + " kPa" + span + ")";
+            if (poison > then.Poison + 0.0001) return "CO2 poisoning building (" + then.Poison.ToString("0.000") + " to " + poison.ToString("0.000") + span + ")";
+            return null;
+        }
+
         /// <summary>
         /// Why the air in their sealed suit is running low, or null. The game's own harm (hypoxia, CO2 poisoning)
         /// at once; else the helmet's oxygen or CO2 past the caution levels (oxygen not for a pressure suit its
-        /// bottle feeds, whose vent swings it every few seconds; neither for 20 seconds after a bottle went in);
+        /// bottle feeds, whose vent swings it every few seconds; CO2 in a working EVA suit only at EvaCautionCO2
+        /// and while still rising or poisoning is building; neither for 20 seconds after a bottle went in);
         /// out of good air and not passing through on a short trip, also a bottle or EVA battery with LowAirMinutes
         /// or less left for this suit. If the helmet's air cannot be read, sealed with no bottle sustaining it
         /// counts as low after 100 seconds (when trapped air reaches the CO2 caution).
@@ -4434,7 +4475,15 @@ namespace AbleSpacer
             bool grace = Fitted.TryGetValue(co, out fitted) && now >= fitted && now - fitted < 20.0;
             if (InsideAir(co, out o2, out co2))
             {
-                if (!grace && co2 >= Plugin.SuitCautionCO2.Value) return "CO2 in the helmet " + co2.ToString("0.00") + " kPa, at or over " + Plugin.SuitCautionCO2.Value.ToString("0.00") + (k.Sustains ? "" : " (on trapped air)");
+                // A working EVA suit (on, bottle feeding) scrubs its helmet: called out only above EvaCautionCO2 while
+                // CO2 is still rising or poisoning building, so a level it holds steady is not. Trapped air and
+                // pressure suits keep the caution timed from sealing.
+                if (k.Eva && k.Sustains)
+                {
+                    string trend = Co2Trend(co, co2, now);
+                    if (!grace && trend != null && co2 >= Plugin.SuitEvaCautionCO2.Value) return "CO2 in the helmet " + co2.ToString("0.00") + " kPa, at or over " + Plugin.SuitEvaCautionCO2.Value.ToString("0.00") + " and " + trend + ": the EVA suit's scrubber is not clearing it";
+                }
+                else if (!grace && co2 >= Plugin.SuitCautionCO2.Value) return "CO2 in the helmet " + co2.ToString("0.00") + " kPa, at or over " + Plugin.SuitCautionCO2.Value.ToString("0.00") + (k.Sustains ? "" : " (on trapped air)");
                 bool swings = !k.Eva && k.Sustains;
                 if (!grace && !swings && o2 < Plugin.SuitCautionO2.Value) return "oxygen in the helmet " + o2.ToString("0.0") + " kPa, under " + Plugin.SuitCautionO2.Value.ToString("0.0") + (k.Sustains ? "" : k.Bottle != null && !k.Eva ? " (the pressure suit's spent bottle lets its vent dump the air)" : " (on trapped air)");
             }
@@ -4797,7 +4846,7 @@ namespace AbleSpacer
         /// <summary>Someone with auto-task off, sealed: their suit's air is read and, running low, called out. Nothing else.</summary>
         private static void WatchOnly(CondOwner co)
         {
-            if (!Plugin.SuitSafety.Value || co.compSlots == null || !HelmetOn(co)) { Sealed.Remove(co); return; }
+            if (!Plugin.SuitSafety.Value || co.compSlots == null || !HelmetOn(co)) { Sealed.Remove(co); Co2Seen.Remove(co); return; }
             double now = StarSystem.fEpoch;
             if (!Sealed.ContainsKey(co)) Sealed[co] = now;
             string why; double p, o2;
