@@ -251,6 +251,22 @@ The battery is treated as a closed lithium-air pack: lithium metal, an organic e
 
 **Retire when** suit cooling has an effect in the game.
 
+### Suit scrubbers (0.12.11)
+
+**Found in play.** Mining an asteroid, a powered EVA suit's helmet reached 1.19 kPa of CO2 and kept rising, 0.18 kPa in 41 s.
+
+**Stock** (read in code, 1.1.0.4 to 1.1.0.13). `HelmetCO2` takes all of the helmet's CO2 every second (its volume is the helmet's own 0.125 m³) and must give it to something where the wearer stands: something airtight lying there, else the compartment there on the suit's ship or a docked one. If it finds nothing it does nothing at all. Its last resort, the suit's own airtight contents, comes from `CondOwner.GetCOsEarlyOut`, whose visitor never hands on what it finds, so that is always nothing (shown outside the game on the game's own classes, `tools/orbit-tests.sh scrubber`). The amount taken never depends on where it goes: into a room, a vacuum compartment or a bottle on the floor it is all of it each second, with no pressure limit; with nowhere to go it is none. Since one working second empties the helmet, a reading that climbs for 41 s means the scrubber did not run once in that time. The oxygen feed (`HelmetO2`, a pump) moves the bottle's whole mix in proportion, so CO2 that reaches a bottle comes back with the oxygen; saves show O2 bottles holding a little CO2 and no nitrogen, which only a scrubber can have put there.
+
+**Now.** A suit on someone (worn or in hand, as the game's own test allows) keeps what its scrubber takes in its filter, as real suits do (lithium hydroxide, or regenerable metal oxide), at the game's sum, with the wearer as the only source. The game's run is skipped, so nothing is taken twice. Inside a ship, the few grams an hour a sealed wearer breathes out no longer reach the ship's air.
+
+**Decisions.** The filter never fills: the game has no suit cartridge, and adding one would be a new item. Pressure suits are left alone: their vent (`HelmetVent`, a pump) never stops, as a pump's search of the suit's contents works, though where it finds no compartment it vents the helmet's air into the suit's own O2 bottle.
+
+**Diagnostic.** `SuitCO2Log` writes a record every 10 s while a sealed wearer's CO2 is over 0.8 kPa: where they stand and what the suit's ship has there, each suit pump's source, destination and last effect, and what the game's own search finds. The exact spot on the asteroid that gave no compartment was not established.
+
+**Status.** Calculated, not played.
+
+**Retire when** the game's suit scrubber keeps what it takes, or finds somewhere to put it wherever the wearer stands.
+
 ## Seeing it
 
 **Principle.** A hazard the player cannot see is a bug. Each new quantity is shown somewhere the game already shows things.

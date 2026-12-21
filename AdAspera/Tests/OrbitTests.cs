@@ -17,6 +17,7 @@ using System.Reflection;
 //  8. Carried gravity (free ships carried along with their body), in CarryTests.cs.
 //  9. Accurate step, in AccurateTests.cs.
 // 10. Traffic (ships on lift rotors alone; ships out of play at a station), in TrafficTests.cs. Alone: orbit-tests.sh traffic
+// 11. Suit scrubbers (the game's search of a suit's contents; the scrubber's sum), in ScrubberTests.cs. Alone: orbit-tests.sh scrubber
 internal static class OrbitTests
 {
     private const double AU = 149597870700.0;
@@ -128,6 +129,13 @@ internal static class OrbitTests
         if (args.Length > 1 && args[1] == "traffic")
         {
             CarryTests.RunTraffic(mod, Check);
+            Console.WriteLine();
+            Console.WriteLine(passes + " passed, " + failures + " failed.");
+            return failures == 0 ? 0 : 1;
+        }
+        if (args.Length > 1 && args[1] == "scrubber")
+        {
+            ScrubberTests.Run(mod, Check);
             Console.WriteLine();
             Console.WriteLine(passes + " passed, " + failures + " failed.");
             return failures == 0 ? 0 : 1;
@@ -381,6 +389,10 @@ internal static class OrbitTests
         // 10. Traffic: ships on lift rotors alone, and ships out of play at a station.
         Console.WriteLine();
         CarryTests.RunTraffic(mod, Check);
+
+        // 11. Suit scrubbers.
+        Console.WriteLine();
+        ScrubberTests.Run(mod, Check);
 
         Console.WriteLine();
         Console.WriteLine(passes + " passed, " + failures + " failed.");

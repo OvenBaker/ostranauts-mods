@@ -4,9 +4,12 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 A note on settings: when a version changes a standard value, a config file you already have keeps your old value. Press "std" beside the setting in the tuning window (F8) to pick up the new one.
 
-## 0.12.10
+## 0.12.11
 
 Test build. Not released.
+
+- **EVA suits clear CO2 wherever you stand.** A suit's scrubber now keeps the CO2 it takes out of your helmet in its own filter, as real suits do. The game's scrubber had to hand it to the compartment you stood in, or to a bottle or canister lying at your feet, and where it found neither it stopped altogether: the suit showed nothing wrong while CO2 built up in the helmet (seen while mining an asteroid). It takes what the game's takes when it works, all of it every second, and suits that also filter CO, acid, ammonia and smoke do the same with those. Setting: Crew, `SuitScrubber`.
+- **Suit CO2 log.** If anyone sealed in a suit has more than 0.8 kPa of CO2 in their helmet, what the suit's air pumps are doing and where the wearer stands go to `AdAsperaLog.jsonl` every 10 seconds, with a line in the BepInEx log, so the cause can be found. Setting: Debug, `SuitCO2Log`.
 
 - **More traffic round the Venus cloud stations.** About a third of the scavengers the cloud stations send out (the Sundancer among them) fly on lift rotors alone, with no thrusters, and the game kept losing them: some were launched hundreds of km above the clouds and fell, and others were sent on jobs up to the orbital station or its derelicts, where they had nothing to fly on and were given up with their pilots. Now a rotor ship launches just above its home station when its launch spot is too high for its rotors, and turns down jobs where the air is too thin to hold it up. Setting: Traffic, `RotorShipsStayInAir`.
 - **Rotor ships fly when they leave their course.** Pulling away from a station, dodging another ship or closing on a target off its plotted course, a ship with rotors and no thrusters had no thrust at all and fell, even in thick air. It now flies on its rotors, with the game's own piloting. Setting: Traffic, `RotorHandFlying`.

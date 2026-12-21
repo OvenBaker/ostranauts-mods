@@ -1,6 +1,6 @@
 # Ad Aspera Per Ostra
 
-**Realistic gas, heat and sunlight for Ostranauts.** Version 0.12.10, for game version 1.1.0.7 (also runs on 1.1.0.4).
+**Realistic gas, heat and sunlight for Ostranauts.** Version 0.12.11, for game version 1.1.0.7 (also runs on 1.1.0.4).
 
 "Per aspera ad astra" turned round: to hardship, through Ostra. Your ship's air, tanks, hull and batteries follow physics, and keeping them alive takes more care.
 
@@ -238,6 +238,12 @@ Near Mercury a cooled suit cannot keep up in direct sun. From normal: overheatin
 - **Working out, people breathe about six times harder** (`ExerciseBreathing`): more oxygen used, more CO2 given off. The game has everyone breathe at one rate.
 - **Breathing rises with weight underfoot:** half again for each g above 1 while up and about (`WeightBreathing`). Nothing extra asleep or in a sealed suit.
 
+### EVA suit scrubbers
+
+The game's EVA suit scrubber takes all the CO2 out of your helmet every second, but it has to hand it to something where you stand: a bottle or canister lying there, otherwise the compartment there. Its last resort, something airtight in the suit itself, never works (the game's search for it always comes back empty), so wherever it finds no compartment the scrubber stops altogether. The suit still shows nothing wrong, and the helmet fills with your own breath: in play, mining an asteroid, CO2 climbed about a quarter of a kPa a minute.
+
+With this mod the suit keeps what it takes in its own filter, as real suits do (lithium hydroxide or metal oxide), at the game's rate, wherever you are. Nothing goes into the room, a bottle or anywhere else, so inside a ship the CO2 you breathe out while sealed no longer reaches the ship's air (a few grams an hour). Suits that also filter CO, acid, ammonia and smoke treat those the same way. It works for the person the suit is on, worn or in hand, as the game's does; the filter never fills, as the game has no cartridge for it. Pressure suits have no scrubber and are unchanged. Setting: `SuitScrubber` under Crew. Calculated from the game's code; not yet played.
+
 ### Suit cooling now matters
 
 In the stock game, body temperature recovers by itself whenever you are warmer than normal, even in vacuum where the heat has nowhere to go. A suit's cooling therefore does nothing: you can switch it off for a whole EVA and stay at 37 °C.
@@ -439,6 +445,7 @@ This table is generated from the source by `tools/settings_table.py`, so it matc
 |---|---|---|---|
 | `ExerciseBreathing` | 6 | 1 to 12 | How much harder someone breathes while working out on a treadmill or strength trainer: oxygen used and CO2 given off, as a multiple of rest. The game has everyone breathe at one rate whatever they are doing. 1 = the game's behaviour. |
 | `WeightBreathing` | 0.5 | 0 to 2 | Extra breathing for each g above 1 while someone is up and about, as a share of rest: 0.5 means half again per extra g, so 1.6 times at 2.2 g. Nothing extra while asleep, or inside a sealed suit. 0 = off. |
+| `SuitScrubber` | on | on / off | A worn EVA suit's CO2 scrubber soaks the CO2 from its wearer's helmet into its own filter, at the game's own rate, wherever the wearer stands (suits that also filter CO, acid, ammonia and smoke do the same with those). The game's scrubber passes what it takes to the compartment where the wearer stands, or to a bottle or canister lying there, and where it finds neither (between ships, or on a tile no compartment covers) it stops altogether while the wearer keeps breathing out. Off = the game's own. |
 
 ### [Equipment]
 
@@ -486,6 +493,7 @@ This table is generated from the source by `tools/settings_table.py`, so it matc
 |---|---|---|---|
 | `Log` | off | on / off | Measure only: every few seconds write what each device on your ship drew, room and battery temperatures, sun, heaters and coolers to BepInEx\\AdAsperaLog.jsonl. Changes nothing in the game. |
 | `LogInterval` | 5 | 1 to 60 | Game seconds between log samples. |
+| `SuitCO2Log` | on | on / off | Measure only: while anyone sealed in a suit has more than 0.8 kPa of CO2 in their helmet, every 10 game seconds write what their suit's air pumps found and moved, where they stand and their helmet air to BepInEx\\AdAsperaLog.jsonl, with one line in the BepInEx log. It only writes when something is wrong. Changes nothing in the game. |
 
 ### [Batteries]
 
@@ -551,6 +559,8 @@ This table is generated from the source by `tools/settings_table.py`, so it matc
 
 For anyone tuning or reporting a problem: tick `Debug.Log` in the tuning window and the mod writes a sample every few seconds to `BepInEx\AdAsperaLog.jsonl` (device power draw, room and battery temperatures, sun, heaters and coolers for your current ship). It changes nothing in the game. Untick it when done; the file rolls over at 20 MB.
 
+Separately, and on by default because it only writes when something is wrong (`Debug.SuitCO2Log`): while anyone sealed in a suit has more than 0.8 kPa of CO2 in their helmet, every 10 game seconds the mod writes a `"kind":"suitco2"` line to the same file, and one line to `BepInEx\LogOutput.log` starting "Suit CO2:". It records where they stand and what the suit's ship has there (a compartment, a tile in no compartment, or no tile at all), their helmet's CO2, O2, pressure and temperature, the suit's switches and what it holds (bottle, battery), and for each of the suit's air pumps what it found as source and destination, what its last run did to the helmet, and, for the scrubber, what the game's own search finds. That names the cause the next time a helmet fills.
+
 ## Saves and compatibility
 
 - **Code only.** No new items, conditions or data files.
@@ -575,6 +585,7 @@ So you know what is and is not physics:
 - **Partial shadow.** An eclipse is all or nothing.
 - **Windows** lose heat like any other wall and let no sunlight in.
 - **Fires** are unchanged.
+- **Suit scrubber filters** never fill or need changing; the game has no cartridge for a suit.
 - **RCS** is unchanged. The game multiplies its thrust a hundredfold, and this mod leaves that alone.
 
 ## Troubleshooting

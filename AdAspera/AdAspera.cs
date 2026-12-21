@@ -60,7 +60,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.12.10";
+        public const string Version = "0.12.11";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -88,7 +88,7 @@ namespace AdAspera
         internal static ConfigEntry<float> HotWearTemp, HotTripTemp, HotWearRate, HotSmallest, HotCritical;
         internal static ConfigEntry<float> EquipmentShare, EquipmentLargest, IdleDraw, AntennaStandby, AntennaMargin, AntennaIndoor, RadiatorArea;
         internal static ConfigEntry<float> VentDraw, TreadmillDraw, TrainerDraw, ExertionHeat, ScrubberCycle, ScrubberIdle, ExerciseBreathing, WeightBreathing;
-        internal static ConfigEntry<bool> LogEnabled, SunMarkers, BounceEnabled;
+        internal static ConfigEntry<bool> LogEnabled, SunMarkers, BounceEnabled, SuitScrubber, SuitCO2Log;
         internal static ConfigEntry<float> SunIconX, SunIconY, BounceStrength, BounceLamps, BounceReach;
         internal static ConfigEntry<float> LogInterval;
         internal static ConfigEntry<KeyCode> TuneKey;
@@ -223,6 +223,8 @@ namespace AdAspera
                 "How much harder someone breathes while working out on a treadmill or strength trainer: oxygen used and CO2 given off, as a multiple of rest. The game has everyone breathe at one rate whatever they are doing. 1 = the game's behaviour.");
             WeightBreathing = Num("Crew", "WeightBreathing", 0.5f, 0f, 2f,
                 "Extra breathing for each g above 1 while someone is up and about, as a share of rest: 0.5 means half again per extra g, so 1.6 times at 2.2 g. Nothing extra while asleep, or inside a sealed suit. 0 = off.");
+            SuitScrubber = Flag("Crew", "SuitScrubber", true,
+                "A worn EVA suit's CO2 scrubber soaks the CO2 from its wearer's helmet into its own filter, at the game's own rate, wherever the wearer stands (suits that also filter CO, acid, ammonia and smoke do the same with those). The game's scrubber passes what it takes to the compartment where the wearer stands, or to a bottle or canister lying there, and where it finds neither (between ships, or on a tile no compartment covers) it stops altogether while the wearer keeps breathing out. Off = the game's own.");
             ScrubberIdle = Num("Equipment", "ScrubberIdle", 0.1f, 0f, 1f,
                 "Share of its full rate a scrubber draws while waiting on its sensor: fans, sensors and a warm bed. 0.1 is about 400 W for the large scrubber. Air pumps idle at IdleDraw.");
             ScrubberCycle = Num("Equipment", "ScrubberCycle", 300f, 0f, 3600f,
@@ -273,6 +275,8 @@ namespace AdAspera
                 "Measure only: every few seconds write what each device on your ship drew, room and battery temperatures, sun, heaters and coolers to BepInEx\\AdAsperaLog.jsonl. Changes nothing in the game.");
             LogInterval = Num("Debug", "LogInterval", 5f, 1f, 60f,
                 "Game seconds between log samples.");
+            SuitCO2Log = Flag("Debug", "SuitCO2Log", true,
+                "Measure only: while anyone sealed in a suit has more than 0.8 kPa of CO2 in their helmet, every 10 game seconds write what their suit's air pumps found and moved, where they stand and their helmet air to BepInEx\\AdAsperaLog.jsonl, with one line in the BepInEx log. It only writes when something is wrong. Changes nothing in the game.");
             BatteriesEnabled = Flag("Batteries", "Enabled", true,
                 "Installed ship batteries warm up as they charge and discharge, and are damaged if they overheat.");
             BatteryLoss = Num("Batteries", "Loss", 0.05f, 0f, 0.3f,
@@ -952,6 +956,20 @@ namespace AdAspera
             catch (Exception e) { Report.Once("Tank weights failed", e); }
             try { ScrubberText.Definitions(); }
             catch (Exception e) { Report.Once("Scrubber descriptions failed", e); }
+            try { SuitScrubberList(); }
+            catch (Exception e) { Report.Once("Suit scrubber list failed", e); }
+        }
+
+        /// <summary>Names the suit scrubbers found in the game's data, so a game update that changes them shows in the log.</summary>
+        private static void SuitScrubberList()
+        {
+            if (!Plugin.SuitScrubber.Value || DataHandler.dictGasRespires == null) return;
+            List<string> names = new List<string>();
+            foreach (KeyValuePair<string, JsonGasRespire> kv in DataHandler.dictGasRespires)
+                if (SuitScrubberPatch.IsSuitScrubber(kv.Value)) names.Add(kv.Key);
+            names.Sort(StringComparer.Ordinal);
+            Plugin.Log.LogInfo(names.Count == 0 ? "Found no suit CO2 scrubbers in the game's data: SuitScrubber does nothing."
+                : "Suit CO2 scrubbers keep what they take in their filter, wherever the wearer stands: " + string.Join(", ", names.ToArray()) + ".");
         }
     }
 
@@ -1773,8 +1791,8 @@ namespace AdAspera
             d.KWh += kWh;
         }
 
-        private static string N(double v) { return double.IsNaN(v) || double.IsInfinity(v) ? "0" : v.ToString("0.###", Inv); }
-        private static string Q(string v)
+        internal static string N(double v) { return double.IsNaN(v) || double.IsInfinity(v) ? "0" : v.ToString("0.###", Inv); }
+        internal static string Q(string v)
         {
             if (v == null) return "\"\"";
             return "\"" + v.Replace("\\", "\\\\").Replace("\"", "'").Replace("\n", " ").Replace("\r", " ") + "\"";
@@ -1957,7 +1975,12 @@ namespace AdAspera
                 }
             }
             B.Append("]}\n");
+            Append(B.ToString());
+        }
 
+        /// <summary>Adds lines to the log file, starting a fresh file (the old one kept as .old) once it passes 20 MB.</summary>
+        internal static void Append(string text)
+        {
             string path = File;
             try
             {
@@ -1971,7 +1994,7 @@ namespace AdAspera
                 }
             }
             catch (Exception) { }
-            System.IO.File.AppendAllText(path, B.ToString());
+            System.IO.File.AppendAllText(path, text);
         }
     }
 
@@ -4326,6 +4349,356 @@ namespace AdAspera
                 }
             }
             catch (Exception e) { Report.Once("Exercise breathing failed", e); }
+        }
+    }
+
+    /// <summary>
+    /// EVA suit scrubbers: the game's HelmetCO2 and HelmetCO2Contam, which GasPump.Respire2 runs every second a suit is
+    /// on someone and switched on. Each second it takes every bit of the listed gases out of the wearer's helmet (its
+    /// fVol, 0.125 m3, is the helmet's own volume) and gives it to whatever it finds where the wearer stands: something
+    /// airtight lying there (a bottle or canister on the floor), else the compartment there on the suit's ship or one
+    /// docked to it. Its last resort, the suit's own airtight contents (CondOwner.GetCOsEarlyOut), never answers: that
+    /// call's visitor keeps the first item it meets and never hands it on, so the list it returns holds only a null
+    /// (1.1.0.4 to 1.1.0.13; tools/orbit-tests.sh section 11). Where no compartment is found the scrubber therefore
+    /// does nothing at all, and the helmet fills with the wearer's breath. Here a suit on someone takes the game's own
+    /// amount out of that person's helmet and keeps it, as a real suit's lithium hydroxide or metal-oxide bed does,
+    /// wherever they stand. It goes nowhere else, so the game's own run is skipped and nothing is scrubbed twice.
+    /// </summary>
+    [HarmonyPatch(typeof(GasPump), "Respire2")]
+    internal static class SuitScrubberPatch
+    {
+        internal const double R = 0.008314000442624092;      // the game's gas constant, kPa m3 per mol K
+        internal static readonly AccessTools.FieldRef<GasPump, JsonGasRespire> Gr = Ref<JsonGasRespire>("gr");
+        internal static readonly AccessTools.FieldRef<GasPump, CondTrigger> CtA = Ref<CondTrigger>("ctA"), CtB = Ref<CondTrigger>("ctB"),
+            CtSignalMain = Ref<CondTrigger>("ctSignalMain"), CtSignalA = Ref<CondTrigger>("ctSignalA");
+        internal static readonly AccessTools.FieldRef<GasPump, string> RemoteId = Ref<string>("strRemoteID");
+        internal static readonly AccessTools.FieldRef<GasPump, bool> IsRespire = Ref<bool>("bRespire");
+        private static readonly AccessTools.FieldRef<GasPump, double> LastPump = Ref<double>("_lastActivePump"), LastAir = Ref<double>("_lastActivePumpAir");
+
+        private static AccessTools.FieldRef<GasPump, T> Ref<T>(string name)
+        {
+            try { return AccessTools.Field(typeof(GasPump), name) != null ? AccessTools.FieldRefAccess<GasPump, T>(name) : null; }
+            catch (Exception) { return null; }
+        }
+
+        private static bool Ready
+        {
+            get { return ScrubberCyclePatch.Owner != null && Gr != null && CtA != null && CtSignalMain != null && CtSignalA != null && RemoteId != null && LastPump != null && LastAir != null; }
+        }
+
+        /// <summary>A suit scrubber: it takes gases from the person in the suit and gives each one back as it is (a filter, not
+        /// a converter), with no condition on where it puts them and no charge of its own. HelmetCO2 and HelmetCO2Contam.</summary>
+        internal static bool IsSuitScrubber(JsonGasRespire gr)
+        {
+            if (gr == null || gr.strCTA != "TIsAirtightHumanDeadOrAlive" || gr.aGases == null || gr.aGases.Length == 0) return false;
+            if (!string.IsNullOrEmpty(gr.strSignalCTB) || !string.IsNullOrEmpty(gr.strChargeProfileUse)) return false;
+            foreach (JsonGasRespireData g in gr.aGases)
+                if (g == null || string.IsNullOrEmpty(g.strGasIn) || g.strGasIn != g.strGasOut) return false;
+            return true;
+        }
+
+        /// <summary>The person a suit is on (worn, or in hand: the game runs its pumps whenever it is slotted), or null.</summary>
+        internal static CondOwner Wearer(CondOwner suit)
+        {
+            if (suit == null || suit.slotNow == null) return null;
+            CondOwner person = suit.objCOParent;
+            return person != null && person.HasCond("IsHuman") ? person : null;
+        }
+
+        /// <summary>
+        /// The game's own sum for one gas (GasPump.Respire2): conversion rate x partial pressure x the pump's volume x the
+        /// seconds since its last run (x turbo), over R T, and never more than is there. With the helmet's own volume that is
+        /// all of it each second.
+        /// </summary>
+        internal static double Moles(float convRate, double partialKPa, float vol, float coeff, float turbo, double tempK, double have)
+        {
+            double n = (double)convRate * partialKPa * (double)(vol * coeff * turbo) / (R * tempK);
+            if (n > have) n = have;
+            if (double.IsNaN(n)) n = 0.0;
+            return n;
+        }
+
+        private static bool Prefix(GasPump __instance, float fCoeff, out SuitWatch.Before __state)
+        {
+            __state = null;
+            try
+            {
+                if (!Ready) return true;
+                CondOwner suit = ScrubberCyclePatch.Owner(__instance);
+                JsonGasRespire gr = Gr(__instance);
+                if (suit == null || !IsSuitScrubber(gr)) return true;
+                CondOwner wearer = Wearer(suit);
+                if (wearer == null) return true;
+                __state = SuitWatch.Begin(__instance, suit, wearer);
+                if (!Plugin.SuitScrubber.Value) return true;
+                // Never set on a suit; left to the game if a mod ever does.
+                if (RemoteId(__instance) != null || suit.HasCond("IsReverseOn")) return true;
+                double moved = Scrub(__instance, suit, gr, wearer, fCoeff);
+                if (__state != null) __state.Absorbed = moved;
+                return false;
+            }
+            catch (Exception e)
+            {
+                Report.Once("Suit scrubber failed", e);
+                return true;
+            }
+        }
+
+        private static void Postfix(GasPump __instance, SuitWatch.Before __state)
+        {
+            if (__state == null) return;
+            try { SuitWatch.End(__instance, __state); }
+            catch (Exception e) { Report.Once("Suit CO2 log failed", e); }
+        }
+
+        /// <summary>GasPump.Respire2 for a suit on someone, with the wearer as the gas's source and the suit's filter as where it
+        /// goes. The game's switch, signals, sum and side effects; returns the moles taken.</summary>
+        private static double Scrub(GasPump pump, CondOwner suit, JsonGasRespire gr, CondOwner wearer, float fCoeff)
+        {
+            bool forced = suit.HasCond("IsOverrideOn");
+            bool on = forced || (!suit.HasCond("IsOverrideOff") && CtSignalMain(pump).Triggered(suit, null, false));
+            if (!on) return 0.0;
+            // The game's source test (TIsAirtightHumanDeadOrAlive): no helmet on, nothing to clear.
+            CondTrigger ctA = CtA(pump);
+            if (ctA == null || !ctA.Triggered(wearer, null, false)) return 0.0;
+            if (!CtSignalA(pump).Triggered(wearer, null, false) && !forced) return 0.0;
+            float turbo = suit.HasCond("IsTurboOn") ? (float)suit.GetCondAmount("IsTurbo") : 1f;
+            LastPump(pump) = suit.Clock.Epoch;
+            GasContainer gc = wearer.GasContainer;
+            if (gc == null) return 0.0;
+            double pressure = Math.Max(0.01, wearer.GetCondAmount("StatGasPressure"));
+            double temp = Math.Max(0.01, wearer.GetCondAmount("StatGasTemp"));
+            double total = 0.0;
+            foreach (JsonGasRespireData g in gr.aGases)
+            {
+                int i = FluidStrings.moleculeNames.IndexOf(g.strGasIn);
+                if (i < 0 || i >= FluidStrings.mol.Count) continue;
+                string key = FluidStrings.mol[i];
+                double partial = wearer.GetCondAmount(FluidStrings.pps[i]);
+                double n = Moles(g.fConvRate, partial, gr.fVol, fCoeff, turbo, temp, wearer.GetCondAmount(key));
+                if (!gc.IsVoid)
+                {
+                    double pending;
+                    gc.mapDGasMols.TryGetValue(key, out pending);
+                    gc.mapDGasMols[key] = pending - n;
+                    if (gc.mapDGasMols[key] != 0.0)
+                    {
+                        wearer.GasChanged = true;
+                        LastAir(pump) = suit.Clock.Epoch;
+                    }
+                    gc.Run();
+                }
+                // The game's stat effect on the suit, as it applies it (none for the stock suits).
+                Loot loot = g.GetLoot();
+                if (loot != null) loot.ApplyCondLoot(suit, (float)((double)g.fStatRate * n * (partial / pressure * (pressure / Math.Max(0.01, (double)g.fGasPressTotalRef)))));
+                total += n;
+            }
+            return total;
+        }
+    }
+
+    /// <summary>The suit's other pumps (its oxygen feed, a pressure suit's vent), watched for the CO2 log only. Changes nothing.</summary>
+    [HarmonyPatch(typeof(GasPump), "Pump")]
+    internal static class SuitPumpWatchPatch
+    {
+        private static void Prefix(GasPump __instance, out SuitWatch.Before __state)
+        {
+            __state = null;
+            try
+            {
+                if (!Plugin.SuitCO2Log.Value || ScrubberCyclePatch.Owner == null) return;
+                CondOwner suit = ScrubberCyclePatch.Owner(__instance);
+                CondOwner wearer = SuitScrubberPatch.Wearer(suit);
+                if (wearer != null) __state = SuitWatch.Begin(__instance, suit, wearer);
+            }
+            catch (Exception e) { Report.Once("Suit CO2 log failed", e); }
+        }
+
+        private static void Postfix(GasPump __instance, SuitWatch.Before __state)
+        {
+            if (__state == null) return;
+            try { SuitWatch.End(__instance, __state); }
+            catch (Exception e) { Report.Once("Suit CO2 log failed", e); }
+        }
+    }
+
+    /// <summary>
+    /// The suit CO2 log (Debug, SuitCO2Log). While someone sealed in a suit has more than 0.8 kPa of CO2 in their helmet,
+    /// every 10 game seconds: where they stand and what the suit's ship has there, their helmet air, the suit's switches
+    /// and contents, and for each of the suit's air pumps what it found as source and destination and what its last run
+    /// moved in that person's helmet. Measures only.
+    /// </summary>
+    internal static class SuitWatch
+    {
+        internal const double Threshold = 0.8, Every = 10.0;
+        internal class Before { public CondOwner Wearer; public double Co2, O2, Absorbed = -1.0; }
+        private class Run { public double At = -1.0, Co2, O2, Absorbed = -1.0; }
+        private class Stamp { public double At = -1e30; }
+        private static readonly ConditionalWeakTable<GasPump, Run> Runs = new ConditionalWeakTable<GasPump, Run>();
+        private static readonly ConditionalWeakTable<CondOwner, Stamp> Logged = new ConditionalWeakTable<CondOwner, Stamp>();
+        private static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
+        private static readonly AccessTools.FieldRef<GasPump, bool> IsPump = PumpFlag();
+
+        private static AccessTools.FieldRef<GasPump, bool> PumpFlag()
+        {
+            try { return AccessTools.Field(typeof(GasPump), "bPump") != null ? AccessTools.FieldRefAccess<GasPump, bool>("bPump") : null; }
+            catch (Exception) { return null; }
+        }
+
+        private static bool High(CondOwner wearer)
+        {
+            return wearer.HasCond("IsAirtight") && wearer.GetCondAmount("StatGasPpCO2") > Threshold;
+        }
+
+        /// <summary>Before one of the suit's pumps runs: writes the log if it is due, and notes the helmet's gas while it is high.</summary>
+        internal static Before Begin(GasPump pump, CondOwner suit, CondOwner wearer)
+        {
+            if (!Plugin.SuitCO2Log.Value || !High(wearer)) return null;
+            double now = StarSystem.fEpoch;
+            Stamp last = Logged.GetOrCreateValue(wearer);
+            if (now < last.At || now - last.At >= Every)
+            {
+                last.At = now;
+                // A fault in the log must never stop the scrubber it is watching.
+                try { Write(suit, wearer, now); }
+                catch (Exception e) { Report.Once("Suit CO2 log failed", e); }
+            }
+            return new Before { Wearer = wearer, Co2 = wearer.GetCondAmount("StatGasMolCO2"), O2 = wearer.GetCondAmount("StatGasMolO2") };
+        }
+
+        internal static void End(GasPump pump, Before b)
+        {
+            Run r = Runs.GetOrCreateValue(pump);
+            r.At = StarSystem.fEpoch;
+            r.Co2 = b.Wearer.GetCondAmount("StatGasMolCO2") - b.Co2;
+            r.O2 = b.Wearer.GetCondAmount("StatGasMolO2") - b.O2;
+            r.Absorbed = b.Absorbed;
+        }
+
+        private static string F(double v) { return double.IsNaN(v) || double.IsInfinity(v) ? "0" : v.ToString("0.######", Inv); }
+        private static string Short(string id) { return id == null ? "" : (id.Length > 8 ? id.Substring(0, 8) : id); }
+
+        /// <summary>What something is, in a few words: a person, a compartment, or an item and the gas in it.</summary>
+        internal static string Describe(CondOwner co)
+        {
+            if (co == null) return "nothing";
+            string ship = co.ship != null ? co.ship.strRegID : "no ship";
+            if (co.HasCond("IsHuman")) return "person " + co.strName + " on " + ship;
+            if (co.HasCond("IsRoom"))
+            {
+                GasContainer gc = co.GasContainer;
+                bool open = gc != null && gc.IsVoid;
+                return "compartment " + Short(co.strID) + " on " + ship + (open ? " (open to space)" : " (" + co.GetCondAmount("StatGasPressure").ToString("0.#", Inv) + " kPa)");
+            }
+            string where = co.objCOParent != null ? "in " + co.objCOParent.strName : "on " + ship;
+            string gas = co.GasContainer != null ? ", " + co.GetCondAmount("StatGasPressure").ToString("0", Inv) + " kPa, CO2 " + F(co.GetCondAmount("StatGasMolCO2")) + " mol" : "";
+            return co.strName + " (" + Short(co.strID) + ") " + where + gas;
+        }
+
+        /// <summary>What the game's GasPump.Respire2 finds as source and destination for this pump, by its own calls in its own
+        /// order (bAllowExtern lookup at the point, the pump's owner, then its contents through GetCOsEarlyOut).</summary>
+        internal static void GameEnds(CondOwner co, JsonGasRespire gr, CondTrigger ctA, CondTrigger ctB, out CondOwner a, out CondOwner b)
+        {
+            a = b = null;
+            if (co == null || co.ship == null || gr == null) return;
+            a = First(co, gr.bAllowExternA, gr.strPtA, ctA);
+            b = a;
+            if (gr.strPtA != gr.strPtB || gr.strCTA != gr.strCTB) b = First(co, gr.bAllowExternB, gr.strPtB, ctB);
+        }
+
+        private static CondOwner First(CondOwner co, bool outside, string point, CondTrigger ct)
+        {
+            List<CondOwner> found = new List<CondOwner>();
+            if (outside) co.ship.GetCOsAtWorldCoords1(co.GetPos(point), ct, true, false, found);
+            if (ct != null && ct.Triggered(co, null, false) && found.IndexOf(co) < 0) found.Add(co);
+            if (ct == null || ct.aReqs == null || Array.IndexOf(ct.aReqs, "IsHuman") < 0)
+            {
+                List<CondOwner> inside = co.GetCOsEarlyOut(false, ct);
+                if (inside != null) found.AddRange(inside);
+            }
+            return found.Count > 0 ? found[0] : null;
+        }
+
+        private static void Write(CondOwner suit, CondOwner wearer, double now)
+        {
+            bool fix = Plugin.SuitScrubber.Value;
+            Vector3 pos = wearer.tf != null ? wearer.tf.position : Vector3.zero;
+            System.Text.StringBuilder s = new System.Text.StringBuilder(1024);
+            s.Append("{\"t\":").Append(Recorder.N(now)).Append(",\"kind\":\"suitco2\",\"ver\":").Append(Recorder.Q(Plugin.Version))
+                .Append(",\"who\":").Append(Recorder.Q(wearer.strName)).Append(",\"ship\":").Append(Recorder.Q(wearer.ship != null ? wearer.ship.strRegID : "none"))
+                .Append(",\"x\":").Append(F(pos.x)).Append(",\"y\":").Append(F(pos.y));
+
+            // What the suit's ship has at that spot: the game's scrubber looks it up there.
+            string here = "suit has no ship";
+            if (suit.ship != null)
+            {
+                Tile tile = suit.ship.GetTileAtWorldCoords1(pos.x, pos.y, true);
+                Room room = suit.ship.GetRoomAtWorldCoords1(pos, true);
+                here = tile == null ? "no tile of " + suit.ship.strRegID + " or a ship docked to it" : (room == null || room.CO == null ? "a tile of " + suit.ship.strRegID + " in no compartment" : Describe(room.CO));
+            }
+            s.Append(",\"here\":").Append(Recorder.Q(here));
+            s.Append(",\"helmet\":{\"co2\":").Append(F(wearer.GetCondAmount("StatGasPpCO2"))).Append(",\"o2\":").Append(F(wearer.GetCondAmount("StatGasPpO2")))
+                .Append(",\"kpa\":").Append(F(wearer.GetCondAmount("StatGasPressure"))).Append(",\"temp\":").Append(F(wearer.GetCondAmount("StatGasTemp")))
+                .Append(",\"co2mol\":").Append(F(wearer.GetCondAmount("StatGasMolCO2"))).Append('}');
+
+            s.Append(",\"suit\":{\"n\":").Append(Recorder.Q(suit.strName)).Append(",\"ship\":").Append(Recorder.Q(suit.ship != null ? suit.ship.strRegID : "none"))
+                .Append(",\"slot\":").Append(Recorder.Q(suit.slotNow != null ? suit.slotNow.strName : "")).Append(",\"conds\":\"");
+            int c = 0;
+            foreach (string cond in new[] { "IsPowered", "IsReadyPumpAir", "IsSlotted", "IsOff", "IsOverrideOn", "IsOverrideOff", "IsDamaged", "IsTurboOn", "IsReverseOn" })
+                if (suit.HasCond(cond)) s.Append(c++ > 0 ? " " : "").Append(cond);
+            s.Append("\",\"holds\":[");
+            List<CondOwner> held = suit.GetCOs(true);
+            c = 0;
+            if (held != null)
+                foreach (CondOwner item in held)
+                {
+                    if (item == null) continue;
+                    s.Append(c++ > 0 ? "," : "").Append(Recorder.Q(Describe(item) + (item.HasCond("StatPowerMax") ? ", charge " + F(item.GetCondAmount("StatPower")) + " of " + F(item.GetCondAmount("StatPowerMax")) : "")));
+                }
+            s.Append("]},\"fix\":").Append(fix ? "true" : "false");
+
+            string scrubLine = "";
+            s.Append(",\"pumps\":[");
+            c = 0;
+            foreach (GasPump pump in suit.GetComponents<GasPump>())
+            {
+                JsonGasRespire gr = SuitScrubberPatch.Gr != null ? SuitScrubberPatch.Gr(pump) : null;
+                if (gr == null) continue;
+                bool respire = SuitScrubberPatch.IsRespire != null && SuitScrubberPatch.IsRespire(pump);
+                bool pumped = IsPump != null && IsPump(pump);
+                CondTrigger main = SuitScrubberPatch.CtSignalMain != null ? SuitScrubberPatch.CtSignalMain(pump) : null;
+                CondTrigger ctA = SuitScrubberPatch.CtA != null ? SuitScrubberPatch.CtA(pump) : null;
+                CondTrigger ctB = SuitScrubberPatch.CtB != null ? SuitScrubberPatch.CtB(pump) : null;
+                CondOwner a = null, b = null;
+                if (pumped)
+                {
+                    Ostranauts.Core.Models.Tuple<CondOwner, CondOwner> ends = pump.GetActors();
+                    if (ends != null) { a = ends.Item1; b = ends.Item2; }
+                }
+                else GameEnds(suit, gr, ctA, ctB, out a, out b);
+                bool scrubber = respire && SuitScrubberPatch.IsSuitScrubber(gr);
+                Run run;
+                Runs.TryGetValue(pump, out run);
+                s.Append(c++ > 0 ? "," : "").Append("{\"n\":").Append(Recorder.Q(gr.strName)).Append(",\"kind\":").Append(Recorder.Q(pumped ? "pump" : "respire"))
+                    .Append(",\"signal\":").Append(main != null && main.Triggered(suit, null, false) ? "true" : "false");
+                if (scrubber && fix) s.Append(",\"from\":").Append(Recorder.Q(Describe(wearer))).Append(",\"to\":\"the suit's filter\"");
+                else s.Append(",\"from\":").Append(Recorder.Q(Describe(a))).Append(",\"to\":").Append(Recorder.Q(Describe(b)));
+                if (scrubber) s.Append(",\"game_from\":").Append(Recorder.Q(Describe(a))).Append(",\"game_to\":").Append(Recorder.Q(Describe(b)));
+                if (run != null && run.At >= 0.0)
+                {
+                    s.Append(",\"ago\":").Append(F(now - run.At)).Append(",\"dco2\":").Append(F(run.Co2)).Append(",\"do2\":").Append(F(run.O2));
+                    if (run.Absorbed >= 0.0) s.Append(",\"absorbed\":").Append(F(run.Absorbed));
+                }
+                s.Append('}');
+                if (scrubber)
+                    scrubLine = "; " + gr.strName + (fix ? " (Ad Aspera's)" : " (the game's)") + " last took " + (run != null && run.At >= 0.0 ? F(-run.Co2) + " mol CO2" : "nothing yet")
+                        + "; the game's own lookup finds " + Describe(a) + " -> " + Describe(b);
+            }
+            s.Append("]}\n");
+            Recorder.Append(s.ToString());
+            Plugin.Log.LogInfo("Suit CO2: " + wearer.strName + " has " + wearer.GetCondAmount("StatGasPpCO2").ToString("0.00", Inv) + " kPa CO2 and "
+                + wearer.GetCondAmount("StatGasPpO2").ToString("0.0", Inv) + " kPa O2 in the helmet at " + F(Math.Round(pos.x, 1)) + "," + F(Math.Round(pos.y, 1))
+                + " on " + (wearer.ship != null ? wearer.ship.strRegID : "no ship") + " (" + here + ")" + scrubLine + ". Details in AdAsperaLog.jsonl.");
         }
     }
 
