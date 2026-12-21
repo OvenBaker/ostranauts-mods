@@ -3122,6 +3122,8 @@ namespace Signals
         private const string Warnings = "GUIShip/GUIOrbitDraw/NavModWarnings";
         public static Sprite RedOff, RedOn, WhiteOff, WhiteOn, SwitchOff, SwitchOn, ButtonFace;
         public static Color ButtonColour = Color.white, ButtonText = new Color(0.745f, 0.745f, 0.745f, 1f);
+        /// <summary>The lettering on the nav station's CLEAR button, cloned for the light panel's buttons; null if not found.</summary>
+        public static TMP_Text ButtonLabel;
         public static Image.Type ButtonType = Image.Type.Sliced;
         public static Selectable.Transition ButtonTransition = Selectable.Transition.ColorTint;
         public static SpriteState ButtonStates;
@@ -3158,7 +3160,7 @@ namespace Signals
                     }
                     Transform txt = b.Find("txt");
                     TMP_Text t = txt != null ? txt.GetComponent<TMP_Text>() : null;
-                    if (t != null) ButtonText = t.color;
+                    if (t != null) { ButtonText = t.color; ButtonLabel = t; }
                 }
             }
             catch (Exception e)
@@ -3389,7 +3391,7 @@ namespace Signals
                 _emgy = TuningPlate.AddImage(lamp, _emgyOff, Color.white);
                 _emgy.preserveAspect = true;
             }
-            Legend(f, "lblEmergencyNote", "LIGHT SHOWS RED WHILE SIGNAL IS ON", 0.06f, 0.752f, 0.94f, 0.780f, TextAlignmentOptions.Center, 8f, _grey);
+            Legend(f, "lblEmergencyNote", "LIGHT SHOWS RED WHILE SIGNAL IS ON", 0.05f, 0.749f, 0.95f, 0.781f, TextAlignmentOptions.Center, 9f, _grey);
             Plates.Groove(f, 0.740f, 0.06f, 0.94f, 1.5f);
 
             // The source, and a slide switch for what it must say: the SOURCE plate's own control.
@@ -3397,7 +3399,7 @@ namespace Signals
             _name = Legend(f, "lblName", "", 0.30f, 0.690f, 0.93f, 0.725f, TextAlignmentOptions.Left, 11f, Bright);
             _rows = PickRows.Build(f, _labelSrc, _grey, new PickRows.Layout
             {
-                WellLeft = 0.07f, WellRight = 0.17f, Top = 0.675f, Bottom = 0.49f, MaxRow = 0.062f,
+                WellLeft = 0.07f, WellRight = 0.17f, Top = 0.675f, Bottom = 0.49f, MaxRow = 0.0925f,
                 LabelLeft = 0.22f, LabelRight = 0.78f, LabelHalf = 0.022f, LabelSize = 11f,
                 LampLeft = 0.80f, LampRight = 0.92f, LampHalf = 0.03f, HitRight = 0.93f,
             });
@@ -3502,20 +3504,25 @@ namespace Signals
 
             RectTransform grp = TuningPlate.Fill(TuningPlate.NewRect("grpApply", insideT), 0f, 0f, 1f, 1f);
             Plates.Groove(grp, 0.83f, 0.06f, 0.94f, 1.5f);
-            Legend(grp, "lblApply", "SAME INPUT FOR OTHER LIGHTS", 0.07f, 0.765f, 0.93f, 0.80f, TextAlignmentOptions.Center, 10f, Color.white);
+            Legend(grp, "lblApply", "SAME INPUT FOR OTHER LIGHTS", 0.07f, 0.755f, 0.93f, 0.79f, TextAlignmentOptions.Center, 10f, Color.white);
             MakeApply(grp, "ROOM", 0.08f, false);
             MakeApply(grp, "SHIP", 0.56f, true);
-            Legend(grp, "lblCount", "LIGHTS SET", 0.07f, 0.53f, 0.55f, 0.57f, TextAlignmentOptions.Left, 10f, Color.white);
-            RectTransform box = TuningPlate.Fill(TuningPlate.NewRect("readCount", grp), 0.56f, 0.525f, 0.86f, 0.578f);
-            TuningPlate.AddImage(box, null, new Color(0.07f, 0.07f, 0.07f, 1f));
-            _count = Legend(box, "txt", "-", 0.04f, 0f, 0.96f, 1f, TextAlignmentOptions.Center, 12f, new Color(0.97f, 0.98f, 0.98f, 1f));
-            Legend(grp, "lblApplyNote", "COLOUR AND POWER NOT CHANGED", 0.07f, 0.465f, 0.93f, 0.50f, TextAlignmentOptions.Center, 8f, _grey);
+            Legend(grp, "lblCount", "LIGHTS SET", 0.07f, 0.475f, 0.55f, 0.515f, TextAlignmentOptions.Left, 10f, Color.white);
+            // The count, in a window sunk into the plate like the switch slots.
+            RectTransform box = TuningPlate.Fill(TuningPlate.NewRect("readCount", grp), 0.56f, 0.465f, 0.86f, 0.525f);
+            TuningPlate.AddImage(box, TuningPlate.WellSprite(), Color.white).type = Image.Type.Sliced;
+            _count = Legend(box, "txt", "-", 0.08f, 0f, 0.92f, 1f, TextAlignmentOptions.Center, 12f, new Color(0.97f, 0.98f, 0.98f, 1f));
+            Legend(grp, "lblApplyNote", "COLOUR AND POWER NOT CHANGED", 0.07f, 0.405f, 0.93f, 0.44f, TextAlignmentOptions.Center, 9f, _grey);
         }
 
-        /// <summary>One APPLY button: the nav station's push button, lettered on its cap as the game letters CLEAR.</summary>
+        /// <summary>
+        /// One APPLY button: the nav station's push button with ROOM or SHIP on its cap, lettered and placed as
+        /// the game letters CLEAR on it, and APPLY TO engraved on the plate above it.
+        /// </summary>
         private void MakeApply(RectTransform grp, string where, float x, bool ship)
         {
-            RectTransform rt = TuningPlate.Fill(TuningPlate.NewRect("btnApply" + where, grp), x, 0.615f, x + 0.36f, 0.735f);
+            Legend(grp, "lblApplyTo" + where, "APPLY TO", x, 0.700f, x + 0.36f, 0.732f, TextAlignmentOptions.Center, 9f, _grey);
+            RectTransform rt = TuningPlate.Fill(TuningPlate.NewRect("btnApply" + where, grp), x, 0.575f, x + 0.36f, 0.695f);
             bool stock = PanelArt.ButtonFace != null;
             Image face = TuningPlate.AddImage(rt, stock ? PanelArt.ButtonFace : TuningPlate.WellSprite(), stock ? PanelArt.ButtonColour : Color.white);
             face.type = stock ? PanelArt.ButtonType : Image.Type.Sliced;
@@ -3530,8 +3537,8 @@ namespace Signals
             }
             b.onClick.AddListener(delegate { Apply(ship); });
             Color ink = stock ? PanelArt.ButtonText : Color.white;
-            Legend(rt, "lblTo", "APPLY TO", 0.1f, 0.52f, 0.9f, 0.82f, TextAlignmentOptions.Center, 9f, ink);
-            Legend(rt, "lblWhere", where, 0.1f, 0.18f, 0.9f, 0.52f, TextAlignmentOptions.Center, 11f, ink);
+            Plates.Legend(stock && PanelArt.ButtonLabel != null ? PanelArt.ButtonLabel : _labelSrc, rt, "lblWhere", where,
+                0.147f, 0.181f, 0.822f, 0.808f, TextAlignmentOptions.Center, 11.7f, ink);
         }
 
         private void OpenInside()
