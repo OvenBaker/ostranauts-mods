@@ -28,7 +28,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.11.20";
+        public const string Version = "0.11.21";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, UniformSheet, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
@@ -97,8 +97,8 @@ namespace AbleSpacer
                 new AcceptableValueRange<float>(0f, 10f)));
             AirlockSuitUp = Config.Bind("Outfits", "AirlockSuitUp", true, "When the game itself has someone on auto-task put their helmet on to take them through an airlock to a job (\"getting a space suit and helmet before using airlock\"), the job follows with no \"Unable to comply ... cannot open airlock without space helmet\" in the action log: the game wrote that after the helmet was already on, left over from its check before, and gave them the job a moment later anyway. The helmet also stays on from then until they set off (at most 2 game minutes), so they are not found bareheaded at the door again. Off: as stock.");
             ToolRacks = Config.Bind("Furniture", "ToolRacksSold", true, "The tool rack (a steel tool cupboard that takes tools only) is sold wherever the Bulkhead Bin 3x is (the Rakow trader and the furnishings kiosks), two at a time. Off: not sold; racks already aboard keep working. Takes effect when the game starts.");
-            ShowToolsOnRack = Config.Bind("Furniture", "ShowToolsOnRack", true, "The tools hanging on a fitted tool rack's board are drawn on the rack, each with its own picture, in its place on the board and as it is turned in the rack's window; the top shelf is not drawn. Only over a rack picture with an empty board: the pictures built in so far have tools painted on, and the tools are drawn once pictures with an empty board are installed. Off: nothing drawn. A change takes effect as each rack's board next changes.");
-            ToolRackKeepsPlaces = Config.Bind("Furniture", "ToolRackKeepsPlaces", true, "When a tool rack is fitted, taken down, or damaged, the tools on its board keep their places and those on its top shelf stay on the shelf. Off: as for any container in the game, they are packed again from the top left, and shelf tools may land on the board.");
+            ShowToolsOnRack = Config.Bind("Furniture", "ShowToolsOnRack", true, "The tools on a fitted tool rack's shelf are drawn on the rack, each with its own picture, lying in its place on the shelf and turned as it is turned in the rack's window; the tools on the wall board, seen edge-on from above, are not drawn. Only over a rack picture with an empty shelf: the pictures built in so far have tools painted on, and the tools are drawn once pictures with an empty shelf are installed. Off: nothing drawn. A change takes effect as each rack's shelf next changes.");
+            ToolRackKeepsPlaces = Config.Bind("Furniture", "ToolRackKeepsPlaces", true, "When a tool rack is fitted, taken down, or damaged, the tools on its wall board and on its shelf keep their places. Off: as for any container in the game, they are packed again from the top left, and shelf tools may land on the board.");
             Shoes = Config.Bind("Outfits", "Shoes", true, "Shoes follow gravity: on and worn while the ship has weight underfoot (a surface station, or a long burn), off and stowed on the float. Never with a suit.");
             ExerciseAtGear = Config.Bind("Duties", "ExerciseAtMachine", true, "Anyone exercising walks to the machine first. The stock game lets a workout start from up to 2.5 tiles away, even through a wall.");
             ManualMark = Config.Bind("Crew bar", "ManualMark", true, "Writes MANUAL on the crew bar portrait of anyone whose auto-task is off.");
@@ -155,7 +155,7 @@ namespace AbleSpacer
             SchoolTerminals.Tick();
             if (Time.unscaledTime < next) return;
             next = Time.unscaledTime + 1f;
-            try { ToolBoard.Tidy(); }
+            try { ToolShelf.Tidy(); }
             catch (Exception e) { Once("Tidying a tool rack failed", e); }
             if (!Enabled.Value || !Duties.Made) return;
             try { Duties.Assign(); }
@@ -7448,14 +7448,15 @@ namespace AbleSpacer
     /// The tool rack: a heavy steel tool cupboard on the bulkhead. Made at load from the stock Bulkhead Bin 3x's own
     /// definitions, as the EVA suit locker is from the Rack 1x2, so it hangs where the bin hangs (three squares of
     /// wall, standing out over the floor), costs and weighs about what the bin does, and goes in, comes out, breaks and
-    /// is mended the same way. Passive. It holds nine squares, as a rack does: the board, its own grid of three
-    /// squares by two like the bin's, where the tools hang (drawn on its picture: see ToolBoard), and above it a top
-    /// shelf of three one-square compartments ("pockets", as the EVA locker's bays are). Both take tools and nothing
-    /// else (TIsAsFitToolRack): anything carrying a condition one of the game's tool tests asks for (Mortorq,
-    /// screwdriver heads, boring, soldering, welding, structure and wire cutting, buffing, mining, fire extinguishing),
-    /// the work lamp, and a prying tool sold as a tool (the crowbar, not a sword). Never a container in itself, so a
-    /// toolbox cannot turn it into general storage. Every form carries IsAsToolRack, so another mod can know it by its
-    /// data. It is not a bin (no IsStorageBin: it does not furnish quarters) and not a locker for the outfit rules.
+    /// is mended the same way. Passive. It holds nine squares, as a rack does: the wall board, its own grid of three
+    /// squares by two like the bin's, flat against the wall where tools hang (seen edge-on from above, so not drawn),
+    /// and below it, standing out over the floor, a shelf three squares by one: one compartment (a "pocket", as the EVA
+    /// locker's bays are) whose tools are drawn lying on it (see ToolShelf). Both take tools and nothing else
+    /// (TIsAsFitToolRack): anything carrying a condition one of the game's tool tests asks for (Mortorq, screwdriver
+    /// heads, boring, soldering, welding, structure and wire cutting, buffing, mining, fire extinguishing), the work
+    /// lamp, and a prying tool sold as a tool (the crowbar, not a sword). Never a container in itself, so a toolbox
+    /// cannot turn it into general storage. Every form carries IsAsToolRack, so another mod can know it by its data. It
+    /// is not a bin (no IsStorageBin: it does not furnish quarters) and not a locker for the outfit rules.
     /// </summary>
     internal static class ToolRack
     {
@@ -7463,9 +7464,15 @@ namespace AbleSpacer
         internal const string Mark = "IsAsToolRack";
         internal const string Fit = "TIsAsFitToolRack", Tool = "TIsAsTool", Prying = "TIsAsToolPrying";
         private const string Theirs = "StorageBin3x101", Ours = "AsToolRack01", TheirMark = "IsStorageBin3x1";
-        internal const string ShelfCo = "PocketAsToolShelf01", PocketsLoot = "ItmPocketsAsToolRack01";
-        /// <summary>The top shelf: three one-square compartments, one above each column of the board.</summary>
-        internal static readonly string[] Shelves = { "pocket_asToolShelf1", "pocket_asToolShelf2", "pocket_asToolShelf3" };
+        /// <summary>The shelf: one compartment three squares by one, in its own slot; the loot that gives it to a new rack.</summary>
+        internal const string ShelfSlot = "pocket_asToolShelf", ShelfCo = "PocketAsToolShelf02", PocketsLoot = "ItmPocketsAsToolRack01";
+        /// <summary>
+        /// 0.11.20's top shelf: three one-square compartments in these slots. Kept in the data, hidden, and taking nothing,
+        /// only so a rack saved by 0.11.20 loads with them and their tools (the game drops a saved compartment whose slot
+        /// is gone, and what is in it); the tools are then moved to the shelf and the old compartments taken away.
+        /// </summary>
+        internal static readonly string[] OldShelves = { "pocket_asToolShelf1", "pocket_asToolShelf2", "pocket_asToolShelf3" };
+        internal const string OldShelfCo = "PocketAsToolShelf01", OldFit = "TIsAsFitToolShelfOld";
         /// <summary>
         /// What makes something a tool: the conditions the game's tool tests ask for (TIsToolMortorq, TIsToolSoldering,
         /// TIsToolWelding, TIsToolStructureCutter, TIsToolBuffing, TIsToolBoring, TIsToolMining, TIsToolFireExtinguisher,
@@ -7477,86 +7484,127 @@ namespace AbleSpacer
             "IsToolWelding", "IsToolBuffing", "IsToolBoring", "IsToolMining", "IsToolDrillMining02", "IsToolFireExtinguisher", "IsWorkLamp01",
         };
         private const double Price = 1080.0, DamagedPrice = 290.0, Mass = 23.0;
-        private const string Desc = "Rakow's \"Vanilla\"-series bulkhead tool cupboard: heavy steel doors over a tool board with a hook for every tool, and a shelf along the top. It takes tools and nothing else, so the welder is where you left it.";
+        private const string Desc = "Rakow's \"Vanilla\"-series bulkhead tool rack: a steel board on the wall with a hook for every tool, and a deep shelf below it for the ones in use. It takes tools and nothing else, so the welder is where you left it.";
         private static readonly Refit Kit = new Refit(Name, Theirs, Ours, TheirMark, Mark, "IsStorageBin", "the Bulkhead Bin 3x", "bin");
         private static readonly Dictionary<string, string> StandIn = Kit.StandIn;   // our picture -> the bin's, until ours is drawn
         private static JsonCondOwner made;
         internal static int Sold, Jobs;
 
-        // ---- the board: everything about its shape is here ----
-        /// <summary>The board in squares: three columns of two rows.</summary>
+        // ---- its shape: everything about it is here ----
+        /// <summary>The wall board in squares: three columns of two rows (the bin's grid). Not drawn.</summary>
         internal const int BoardCols = 3, BoardRows = 2;
+        /// <summary>The shelf in squares: three across, one deep.</summary>
+        internal const int ShelfCols = 3, ShelfRows = 1;
         /// <summary>
-        /// Where the board lies on the fitted pictures, in their pixels counted from the top left: the pictures are 48 by
-        /// 32; the board is the 42 by 12 inside the cupboard's door edges (x 3 to 44) and under its top shelf (y 15 to
-        /// 26), each square of the board a cell 14 wide and 6 high. Art briefs: art/TOOL-RACK-BOARD-BRIEF.md.
+        /// Where the shelf lies on the fitted pictures, in their pixels counted from the top left: the pictures are 48 by
+        /// 32, the top 16 rows over the wall and the bottom 16 over the floor in front of it. The shelf is the part over
+        /// the floor inside the cupboard's edges: x 3 to 44 (inside the sides, x 1-2 and 45-46) and y 16 to 26 (above
+        /// the front lip, row 27), 42 by 11, each of its three places 14 wide and 11 deep. Art brief:
+        /// art/TOOL-RACK-BOARD-BRIEF.md.
         /// </summary>
-        internal const int PicW = 48, PicH = 32, BoardX = 3, BoardY = 15, CellW = 14, CellH = 6;
-        /// <summary>How the window lays it out, in the game's layout units (16 a square): the shelf along the top, one compartment over each column; the board under it.</summary>
+        internal const int PicW = 48, PicH = 32, ShelfX = 3, ShelfY = 16, PlaceW = 14, PlaceH = 11;
+        /// <summary>How the window lays it out, in the game's layout units (16 a square): the wall board at the top, the shelf under it.</summary>
         private const float ShelfGap = 4f;
 
-        /// <summary>
-        /// The containers that make up a rack's board, each with the board square its own top left square is on. Today
-        /// the board is the rack's own grid, at (0, 0); single-item hooks would be one compartment per column instead.
-        /// </summary>
-        internal static void BoardParts(CondOwner rack, List<KeyValuePair<Container, PairXY>> into)
-        {
-            into.Clear();
-            if (rack != null && rack.objContainer != null) into.Add(new KeyValuePair<Container, PairXY>(rack.objContainer, new PairXY(0, 0)));
-        }
+        /// <summary>Which part of a rack a container is.</summary>
+        internal enum Part { None, Board, Shelf, OldShelf }
 
-        /// <summary>The rack (any form) whose board this container is part of, or null.</summary>
-        internal static CondOwner RackOfBoardPart(Container c)
+        /// <summary>The rack (any form) this container is part of, and which part: its wall board (its own grid), its shelf, or one of 0.11.20's shelf compartments. Null for anything else.</summary>
+        internal static CondOwner RackOf(Container c, out Part part)
         {
+            part = Part.None;
             CondOwner co = c != null ? c.CO : null;
-            return co != null && IsAnyDef(co.strCODef) ? co : null;
+            if (co == null) return null;
+            if (IsAnyDef(co.strCODef)) { part = Part.Board; return co; }
+            CondOwner rack = co.objCOParent;
+            if (rack == null || co.slotNow == null || !IsAnyDef(rack.strCODef)) return null;
+            if (co.slotNow.strName == ShelfSlot) part = Part.Shelf;
+            else if (Array.IndexOf(OldShelves, co.slotNow.strName) >= 0) part = Part.OldShelf;
+            else return null;
+            return rack;
         }
 
         /// <summary>Any of its four forms, fitted or loose, working or damaged.</summary>
         internal static bool IsAnyDef(string name) { return name != null && name.StartsWith(Name, StringComparison.Ordinal); }
-        /// <summary>Fitted, working or damaged: the forms whose board is drawn.</summary>
+        /// <summary>Fitted, working or damaged: the forms whose shelf is drawn.</summary>
         internal static bool IsInstalledDef(string name) { return name == Name || name == Name + "Dmg"; }
 
-        // ---- the top shelf ----
-        internal static CondOwner Shelf(CondOwner rack, int i)
+        // ---- the shelf ----
+        private static CondOwner Pocket(CondOwner rack, string slot)
         {
-            if (rack == null || rack.compSlots == null || i < 0 || i >= Shelves.Length) return null;
-            Slot s = rack.compSlots.GetSlot(Shelves[i]);
+            if (rack == null || rack.compSlots == null) return null;
+            Slot s = rack.compSlots.GetSlot(slot);
             if (s == null || s.aCOs == null) return null;
             foreach (CondOwner p in s.aCOs) if (p != null && p.objContainer != null) return p;
             return null;
         }
 
+        /// <summary>The rack's shelf compartment, or null (a rack saved before 0.11.21 until it is given one).</summary>
+        internal static CondOwner Shelf(CondOwner rack) { return Pocket(rack, ShelfSlot); }
+
+        /// <summary>One of 0.11.20's shelf compartments still on the rack (0 to 2), or null.</summary>
+        internal static CondOwner OldShelf(CondOwner rack, int i) { return i >= 0 && i < OldShelves.Length ? Pocket(rack, OldShelves[i]) : null; }
+
         /// <summary>
-        /// A rack from a save made before 0.11.20 has no top shelf: the game makes a thing's compartments only when the
-        /// thing is new. Gives it one. Returns how many compartments were made.
+        /// A rack from a save made before 0.11.21 has no shelf (0.11.18 and 0.11.19 had none, 0.11.20 three small
+        /// compartments): the game makes a thing's compartments only when the thing is new. Gives it one. True if made.
         /// </summary>
-        internal static int EnsureShelf(CondOwner rack)
+        internal static bool EnsureShelf(CondOwner rack)
         {
-            if (rack == null || rack.bDestroyed || rack.compSlots == null || !IsAnyDef(rack.strCODef)) return 0;
-            int made = 0;
-            foreach (string name in Shelves)
+            if (rack == null || rack.bDestroyed || rack.compSlots == null || !IsAnyDef(rack.strCODef)) return false;
+            Slot s = rack.compSlots.GetSlot(ShelfSlot);
+            if (s == null || s.aCOs == null) return false;
+            foreach (CondOwner p in s.aCOs) if (p != null) return false;
+            CondOwner pocket = DataHandler.GetCondOwner(ShelfCo);
+            if (pocket == null) return false;
+            if (!rack.compSlots.SlotItem(ShelfSlot, pocket)) { pocket.Destroy(); return false; }
+            Plugin.Log.LogInfo("Tool rack " + rack.strID + ": made before 0.11.21, given its shelf.");
+            return true;
+        }
+
+        /// <summary>
+        /// A rack saved by 0.11.20 still has that version's three small shelf compartments: their tools go on the shelf
+        /// (its first free place), else are put down beside the rack, and the old compartments are taken away. Returns how
+        /// many tools were moved.
+        /// </summary>
+        internal static int MoveOldShelf(CondOwner rack)
+        {
+            if (rack == null || rack.bDestroyed || rack.compSlots == null) return 0;
+            CondOwner shelf = Shelf(rack);
+            int moved = 0;
+            for (int i = 0; i < OldShelves.Length; i++)
             {
-                Slot s = rack.compSlots.GetSlot(name);
-                if (s == null || s.aCOs == null) continue;
-                bool has = false;
-                foreach (CondOwner p in s.aCOs) if (p != null) { has = true; break; }
-                if (has) continue;
-                CondOwner pocket = DataHandler.GetCondOwner(ShelfCo);
-                if (pocket == null) return made;
-                if (rack.compSlots.SlotItem(name, pocket)) made++;
-                else pocket.Destroy();
+                CondOwner old = OldShelf(rack, i);
+                if (old == null) continue;
+                foreach (CondOwner t in Held(old))
+                {
+                    t.RemoveFromCurrentHome();
+                    PairXY at;
+                    if (shelf != null && shelf.objContainer.AllowedCO(t) && shelf.objContainer.CanAddSimple(t, out at))
+                    {
+                        shelf.objContainer.AddCOSimple(t, at);
+                        Plugin.Log.LogInfo("Tool rack " + rack.strID + ": " + t.strName + " moved from 0.11.20's top shelf to the shelf.");
+                    }
+                    else
+                    {
+                        Plugin.Log.LogWarning("Tool rack " + rack.strID + ": " + t.strName + " (" + t.strID + ") from 0.11.20's top shelf has no room on the shelf; put down beside it.");
+                        rack.DropCO(t, false, rack.ship);
+                    }
+                    moved++;
+                }
+                old.RemoveFromCurrentHome(true);
+                old.Destroy();
             }
-            if (made > 0) Plugin.Log.LogInfo("Tool rack " + rack.strID + ": made before 0.11.20, given its top shelf (" + made + " compartments).");
-            return made;
+            if (shelf != null && moved > 0) shelf.objContainer.Redraw();
+            return moved;
         }
 
         // ---- keeping places when it is fitted, taken down or damaged ----
-        /// <summary>Where each tool was: its square on the board, or which shelf compartment.</summary>
+        /// <summary>Where each tool was: its square on the wall board, or on the shelf.</summary>
         internal sealed class Places
         {
             internal readonly Dictionary<string, PairXY> Board = new Dictionary<string, PairXY>(StringComparer.Ordinal);
-            internal readonly Dictionary<string, int> Shelf = new Dictionary<string, int>(StringComparer.Ordinal);
+            internal readonly Dictionary<string, PairXY> Shelf = new Dictionary<string, PairXY>(StringComparer.Ordinal);
         }
 
         private static List<CondOwner> Held(CondOwner holder)
@@ -7572,7 +7620,7 @@ namespace AbleSpacer
         {
             Places p = new Places();
             foreach (CondOwner t in Held(rack)) p.Board[t.strID] = t.pairInventoryXY;
-            for (int i = 0; i < Shelves.Length; i++) foreach (CondOwner t in Held(Shelf(rack, i))) p.Shelf[t.strID] = i;
+            foreach (CondOwner t in Held(Shelf(rack))) p.Shelf[t.strID] = t.pairInventoryXY;
             return p.Board.Count + p.Shelf.Count > 0 ? p : null;
         }
 
@@ -7582,61 +7630,52 @@ namespace AbleSpacer
             return id != null && DataHandler.mapCOs != null && DataHandler.mapCOs.TryGetValue(id, out co) && co != null && !co.bDestroyed ? co : null;
         }
 
-        /// <summary>Which of this rack's shelf compartments that is (0 to 2), or -1.</summary>
-        private static int ShelfIndex(CondOwner rack, CondOwner pocket)
+        /// <summary>The tool is somewhere this rack could have put it: on it (board or any shelf) or on the deck.</summary>
+        private static bool OnRackOrDeck(CondOwner rack, CondOwner t)
         {
-            if (rack == null || pocket == null) return -1;
-            for (int i = 0; i < Shelves.Length; i++) if (Shelf(rack, i) == pocket) return i;
-            return -1;
+            CondOwner p = t.objCOParent;
+            if (p == null || p == rack) return true;
+            Part part;
+            return p.objContainer != null && RackOf(p.objContainer, out part) == rack;
         }
 
         /// <summary>
         /// After the game has moved a rack's tools into its new form (each packed again from the top left, shelf tools on
-        /// the board if there is room, and a tool that no longer fits put down beside it), puts each back: a shelf tool on
-        /// its shelf, a board tool in its square. Only tools of this rack that are on it or on the deck are moved.
+        /// the board if there is room, and a tool that no longer fits put down beside it), puts each back in its square:
+        /// on the board or on the shelf. Only tools of this rack that are on it or on the deck are moved.
         /// </summary>
         internal static int Restore(CondOwner rack, Places p)
         {
             Container board = rack != null ? rack.objContainer : null;
+            CondOwner shelfCo = Shelf(rack);
+            Container shelf = shelfCo != null ? shelfCo.objContainer : null;
             if (board == null || p == null) return 0;
-            List<CondOwner> toShelf = new List<CondOwner>(), toBoard = new List<CondOwner>();
-            foreach (KeyValuePair<string, int> kv in p.Shelf)
+            List<KeyValuePair<CondOwner, KeyValuePair<Container, PairXY>>> moves = new List<KeyValuePair<CondOwner, KeyValuePair<Container, PairXY>>>();
+            foreach (KeyValuePair<string, PairXY> kv in p.Shelf) Want(rack, kv.Key, shelf, shelfCo, kv.Value, moves);
+            foreach (KeyValuePair<string, PairXY> kv in p.Board) Want(rack, kv.Key, board, rack, kv.Value, moves);
+            if (moves.Count == 0) return 0;
+            foreach (var m in moves) m.Key.RemoveFromCurrentHome();       // all off first, so none is in another's place
+            foreach (var m in moves)
             {
-                CondOwner t = Find(kv.Key);
-                if (t == null || ShelfIndex(rack, t.objCOParent) == kv.Value) continue;
-                if (t.objCOParent == rack || t.objCOParent == null || ShelfIndex(rack, t.objCOParent) >= 0) toShelf.Add(t);
-            }
-            foreach (KeyValuePair<string, PairXY> kv in p.Board)
-            {
-                CondOwner t = Find(kv.Key);
-                if (t == null || (t.objCOParent == rack && t.pairInventoryXY.x == kv.Value.x && t.pairInventoryXY.y == kv.Value.y)) continue;
-                if (t.objCOParent == rack || t.objCOParent == null || ShelfIndex(rack, t.objCOParent) >= 0) toBoard.Add(t);
-            }
-            if (toShelf.Count + toBoard.Count == 0) return 0;
-            foreach (CondOwner t in toShelf) t.RemoveFromCurrentHome();       // all off first, so none is in another's place
-            foreach (CondOwner t in toBoard) t.RemoveFromCurrentHome();
-            foreach (CondOwner t in toShelf)
-            {
-                CondOwner s = Shelf(rack, p.Shelf[t.strID]);
-                PairXY at;
-                if (s != null && s.objContainer.AllowedCO(t) && s.objContainer.CanAddSimple(t, out at))
-                {
-                    CondOwner left = s.objContainer.AddCO(t);
-                    if (left != null) Home(rack, left);
-                }
-                else Home(rack, t);
-            }
-            foreach (CondOwner t in toBoard)
-            {
-                PairXY want = p.Board[t.strID];
+                CondOwner t = m.Key;
+                Container into = m.Value.Key;
+                PairXY want = m.Value.Value;
                 PairXY wh = Ostranauts.Inventory.GUIInventoryItem.GetWidthHeightForCO(t);
-                Ostranauts.Inventory.GridLayout g = board.gridLayout;
-                if (want.IsValid() && want.x + wh.x <= g.gridMaxX && want.y + wh.y <= g.gridMaxY && g.IsGridRectangleUnoccupied(want.x, want.y, want.x + wh.x, want.y + wh.y, t.strID))
-                    board.AddCOSimple(t, want);
+                Ostranauts.Inventory.GridLayout g = into != null ? into.gridLayout : null;
+                if (g != null && want.IsValid() && want.x + wh.x <= g.gridMaxX && want.y + wh.y <= g.gridMaxY && g.IsGridRectangleUnoccupied(want.x, want.y, want.x + wh.x, want.y + wh.y, t.strID))
+                    into.AddCOSimple(t, want);
                 else Home(rack, t);
             }
             board.Redraw();
-            return toShelf.Count + toBoard.Count;
+            if (shelf != null) shelf.Redraw();
+            return moves.Count;
+        }
+
+        private static void Want(CondOwner rack, string id, Container into, CondOwner holder, PairXY at, List<KeyValuePair<CondOwner, KeyValuePair<Container, PairXY>>> moves)
+        {
+            CondOwner t = Find(id);
+            if (t == null || (holder != null && t.objCOParent == holder && t.pairInventoryXY.x == at.x && t.pairInventoryXY.y == at.y)) return;
+            if (OnRackOrDeck(rack, t)) moves.Add(new KeyValuePair<CondOwner, KeyValuePair<Container, PairXY>>(t, new KeyValuePair<Container, PairXY>(into, at)));
         }
 
         /// <summary>A tool with nowhere it was: the board's first free place, then the shelf, else beside the rack.</summary>
@@ -7666,7 +7705,7 @@ namespace AbleSpacer
                 t.RemoveFromCurrentHome();
                 Home(rack, t);
                 moved++;
-                Plugin.Log.LogInfo("Tool rack " + rack.strID + ": " + t.strName + " lay outside its board (a rack from 0.11.19, three by three); moved to " + (t.objCOParent == rack ? "the board" : t.objCOParent != null ? "the top shelf" : "beside it") + ".");
+                Plugin.Log.LogInfo("Tool rack " + rack.strID + ": " + t.strName + " lay outside its board (a rack from 0.11.19, three by three); moved to " + (t.objCOParent == rack ? "the board" : t.objCOParent != null ? "the shelf" : "beside it") + ".");
             }
             if (moved > 0) board.Redraw();
             return moved;
@@ -7689,7 +7728,7 @@ namespace AbleSpacer
                 foreach (JsonInteraction ia in Kit.Switches) Words.Parse(ia, ia.strDesc);
                 CondTrigger tool;
                 DataHandler.dictCTs.TryGetValue(Tool, out tool);
-                Plugin.Log.LogInfo("Tool rack: " + Name + " made from the Bulkhead Bin 3x, with " + Jobs + " jobs, a board of " + BoardCols + " by " + BoardRows + " and a top shelf of " + Shelves.Length
+                Plugin.Log.LogInfo("Tool rack: " + Name + " made from the Bulkhead Bin 3x, with " + Jobs + " jobs, a wall board of " + BoardCols + " by " + BoardRows + " and a shelf of " + ShelfCols + " by " + ShelfRows
                     + ", taking tools only (" + (tool != null ? string.Join(", ", tool.aReqs) : "?") + ", or a crowbar); "
                     + (Plugin.ToolRacks.Value ? "sold by " + Sold + " traders that sell the bin." : "not sold (ToolRacksSold is off)."));
             }
@@ -7708,22 +7747,23 @@ namespace AbleSpacer
             if (cos.ContainsKey(Name)) return Name + " is already in the game's data (another mod?)";
 
             // What it is made from: the bin's four forms and their pictures, its mark, the tests the tool test builds on,
-            // and for the top shelf the EVA suit's bottle compartment and the clip point's slot (as the EVA locker's bays).
+            // and for the shelf the EVA suit's bottle compartment and the clip point's slot (as the EVA locker's bays).
             string why = Kit.ReadForms();
             if (why != null) return why;
             JsonCond markLike = Kit.MarkLike();
             if (markLike == null) return "the condition " + TheirMark + " is not in the game's data";
             foreach (string t in new[] { "TIsFitContainerSolid", "TIsPryingTool" })
                 if (!cts.ContainsKey(t)) return "the test " + t + " is not in the game's data";
-            foreach (string t in new[] { Fit, Tool, Prying })
+            foreach (string t in new[] { Fit, Tool, Prying, OldFit })
                 if (cts.ContainsKey(t)) return "the test " + t + " is already in the game's data";
             JsonCondOwner pocketLike;
             if (!cos.TryGetValue("PocketEVAO201", out pocketLike) || pocketLike == null) return "the EVA suit's bottle compartment (PocketEVAO201) is not in the game's data";
             JsonSlot slotLike;
             if (!DataHandler.dictSlots.TryGetValue("pocket_clip01", out slotLike) || slotLike == null) return "the slot pocket_clip01 is not in the game's data";
             if (!DataHandler.dictSlotEffects.ContainsKey("Blank")) return "the slot effect Blank is not in the game's data";
-            foreach (string s in Shelves) if (DataHandler.dictSlots.ContainsKey(s)) return "the slot " + s + " is already in the game's data";
-            if (cos.ContainsKey(ShelfCo)) return ShelfCo + " is already in the game's data";
+            foreach (string s in OldShelves) if (DataHandler.dictSlots.ContainsKey(s)) return "the slot " + s + " is already in the game's data";
+            if (DataHandler.dictSlots.ContainsKey(ShelfSlot)) return "the slot " + ShelfSlot + " is already in the game's data";
+            foreach (string c in new[] { ShelfCo, OldShelfCo }) if (cos.ContainsKey(c)) return c + " is already in the game's data";
             if (loot.ContainsKey(PocketsLoot)) return "the loot " + PocketsLoot + " is already in the game's data";
             // Only the tool conditions this game has: the game cannot describe a test asking for a condition it does not know.
             List<string> tools = new List<string>();
@@ -7736,35 +7776,47 @@ namespace AbleSpacer
             why = Kit.CopyJobs(newJobs, newCts);
             if (why != null) return why;
 
-            // The top shelf: its three slots, and the compartment that goes in each.
+            // The shelf: its slot, and the compartment that goes in it. And 0.11.20's three, hidden, taking nothing.
             Dictionary<string, JsonSlot> newSlots = new Dictionary<string, JsonSlot>(StringComparer.Ordinal);
-            foreach (string s in Shelves)
+            List<string> slotNames = new List<string> { ShelfSlot };
+            slotNames.AddRange(OldShelves);
+            foreach (string s in slotNames)
+            {
+                bool old = s != ShelfSlot;
                 newSlots[s] = new JsonSlot
                 {
-                    strName = s, strNameFriendly = "Top Shelf", strHitboxImage = slotLike.strHitboxImage, strIconImage = slotLike.strIconImage,
-                    nItems = 1, nDepth = slotLike.nDepth, fAlignX = 0f, fAlignY = 0f, bAlignSlot = false, bHoldSlot = false, bCarried = slotLike.bCarried, bAllowStacks = false, bHide = false,
+                    strName = s, strNameFriendly = old ? "Top Shelf (0.11.20)" : "Shelf", strHitboxImage = slotLike.strHitboxImage, strIconImage = slotLike.strIconImage,
+                    nItems = 1, nDepth = slotLike.nDepth, fAlignX = 0f, fAlignY = 0f, bAlignSlot = false, bHoldSlot = false, bCarried = slotLike.bCarried, bAllowStacks = false, bHide = old,
                 };
+            }
             Dictionary<string, JsonCondOwner> newCos = new Dictionary<string, JsonCondOwner>(StringComparer.Ordinal);
-            JsonCondOwner shelf = Refit.Copy(pocketLike);
-            if (Refit.JobActions != null) Refit.JobActions.SetValue(shelf, null);
-            shelf.strName = ShelfCo; shelf.strCODef = null;
-            shelf.strNameFriendly = "Top Shelf"; shelf.strNameShort = "Shelf";
-            shelf.strDesc = "A place on the top shelf of a tool rack, for one tool that does not need to hang on the board.";
-            shelf.strContainerCT = Fit;
-            shelf.nContainerWidth = 1; shelf.nContainerHeight = 1;
-            shelf.strLoot = null;
-            shelf.strAudioEmitter = null;
-            shelf.aInteractions = new string[0];
-            shelf.aStartingConds = new[] { "IsContainer=1.0x1", "IsSystem=1.0x1" };
-            List<string> fx = new List<string>();
-            foreach (string s in Shelves) { fx.Add(s); fx.Add("Blank"); }
-            shelf.mapSlotEffects = fx.ToArray();
-            newCos[ShelfCo] = shelf;
-            List<string> shelfLoot = new List<string>();
-            foreach (string s in Shelves) shelfLoot.Add(ShelfCo + "=1.0x1");
+            string[][] pockets =
+            {
+                new[] { ShelfCo, "Shelf", "A tool rack's shelf, standing out from the wall under its board: room for three tools laid side by side.", Fit, ShelfCols.ToString(), ShelfRows.ToString() },
+                new[] { OldShelfCo, "Top Shelf", "A place on the top shelf of a tool rack of an older pattern. Its tools are moved to the rack's shelf.", OldFit, "1", "1" },
+            };
+            foreach (string[] p in pockets)
+            {
+                JsonCondOwner pocket = Refit.Copy(pocketLike);
+                if (Refit.JobActions != null) Refit.JobActions.SetValue(pocket, null);
+                pocket.strName = p[0]; pocket.strCODef = null;
+                pocket.strNameFriendly = p[1]; pocket.strNameShort = "Shelf";
+                pocket.strDesc = p[2];
+                pocket.strContainerCT = p[3];
+                pocket.nContainerWidth = int.Parse(p[4]); pocket.nContainerHeight = int.Parse(p[5]);
+                pocket.strLoot = null;
+                pocket.strAudioEmitter = null;
+                pocket.aInteractions = new string[0];
+                pocket.aStartingConds = new[] { "IsContainer=1.0x1", "IsSystem=1.0x1" };
+                List<string> fx = new List<string>();
+                if (p[0] == ShelfCo) { fx.Add(ShelfSlot); fx.Add("Blank"); }
+                else foreach (string s in OldShelves) { fx.Add(s); fx.Add("Blank"); }
+                pocket.mapSlotEffects = fx.ToArray();
+                newCos[p[0]] = pocket;
+            }
             Dictionary<string, Vector3> layout = new Dictionary<string, Vector3>(StringComparer.Ordinal);
-            for (int i = 0; i < Shelves.Length; i++) layout[Shelves[i]] = new Vector3(i * 16f, 0f, 0f);     // the shelf along the top, over the columns
-            layout["self"] = new Vector3(0f, -(16f + ShelfGap), 0f);                                           // the board under it
+            layout["self"] = Vector3.zero;                                                       // the wall board at the top
+            layout[ShelfSlot] = new Vector3(0f, -(BoardRows * 16f + ShelfGap), 0f);              // the shelf under it, column under column
 
             // The rack in its four forms, and its pictures.
             Dictionary<string, JsonItemDef> newItems = new Dictionary<string, JsonItemDef>(StringComparer.Ordinal);
@@ -7794,8 +7846,8 @@ namespace AbleSpacer
                     else conds.Add(c);
                 }
                 mine.aStartingConds = conds.ToArray();
-                mine.strContainerCT = Fit;                              // the board: the bin's own grid, three by two, for tools only
-                mine.aSlotsWeHave = (string[])Shelves.Clone();          // and the top shelf over it
+                mine.strContainerCT = Fit;                              // the wall board: the bin's own grid, three by two, for tools only
+                mine.aSlotsWeHave = slotNames.ToArray();                // and the shelf under it (and 0.11.20's, hidden)
                 mine.dictSlotsLayout = new Dictionary<string, Vector3>(layout);
                 mine.strLoot = PocketsLoot;
                 mine.aInteractions = (string[])(stock.aInteractions ?? new string[0]).Clone();
@@ -7812,7 +7864,7 @@ namespace AbleSpacer
             Dictionary<string, JsonInteraction> newIas = new Dictionary<string, JsonInteraction>(StringComparer.Ordinal);
             why = Kit.CopyDamage(newCos.Values, newLoot, newIas);
             if (why != null) return why;
-            newLoot[PocketsLoot] = new Loot { strName = PocketsLoot, strType = "item", aCOs = shelfLoot.ToArray(), aLoots = new string[0] };
+            newLoot[PocketsLoot] = new Loot { strName = PocketsLoot, strType = "item", aCOs = new[] { ShelfCo + "=1.0x1" }, aLoots = new string[0] };
             foreach (Loot l in newLoot.Values)
                 foreach (string line in l.aCOs)
                 {
@@ -7836,6 +7888,7 @@ namespace AbleSpacer
             tool.bAND = false;                                                                                               // any one of them
             cts[Tool] = tool;
             cts[Fit] = new CondTrigger(Fit, null, new[] { "IsContainer" }, new[] { "TIsFitContainerSolid", Tool }, null);  // as a bin takes it, and a tool, and no toolbox
+            cts[OldFit] = new CondTrigger(OldFit, new[] { Mark }, new[] { Mark }, null, null);                             // asks for and forbids the same: nothing
             foreach (KeyValuePair<string, JsonItemDef> i in newItems) DataHandler.dictItemDefs[i.Key] = i.Value;
             foreach (KeyValuePair<string, JsonCondOwner> c in newCos) cos[c.Key] = c.Value;
             Kit.Switches.Clear();
@@ -7854,21 +7907,24 @@ namespace AbleSpacer
     }
 
     /// <summary>
-    /// The tools on a fitted rack's board, drawn on its picture where they hang. Each tool is shown with its own picture
-    /// (its sprite as it lies on the deck, the game's own material, so lit and shaded as the game draws it), trimmed to
-    /// what is painted, made as large as its squares on the board allow without stretching, turned as it is turned in
-    /// the rack's window, and centred in those squares. A square of the board is a cell 14 by 6 pixels of the rack's
-    /// picture, so a square tool hangs 6 by 6, a long one up to 14 by 6 in one square or 28 by 6 across two. The
-    /// pictures are children of the rack, a hair in front of it and one step after it in the drawing order, so they move
-    /// and turn with it, are hidden with it, and go when it goes (taken down, damaged into a new form, unloaded). Drawn
-    /// again only when the board's contents change (a tool put on or taken off, including as a game loads, or a tool's
-    /// own picture changing, such as a drill with a battery put in): no work each frame. Only over a picture of ours with
-    /// an empty board: the pictures of 0.11.18 have tools painted on, and drawing over them would put two tools in a cell.
+    /// The tools on a fitted rack's shelf, drawn on its picture lying where they are on the shelf. The shelf stands out
+    /// over the floor in front of the wall, so seen from above it is what shows; the wall board is flat against the
+    /// wall, seen edge-on, and its tools are not drawn. Each tool is shown with its own picture (its sprite as it lies
+    /// on the deck, the game's own material, so lit and shaded as the game draws it), trimmed to what is painted, made
+    /// as large as its places on the shelf allow without stretching, turned as it is turned in the rack's window, and
+    /// centred in those places. A place on the shelf is 14 by 11 pixels of the rack's picture (the shelf's depth), so a
+    /// square tool lies about 11 by 11, a long thin one up to 14 wide, and one two squares long across two places, up to
+    /// 28 by 11. The pictures are children of the rack, a hair in front of it and one step after it in the drawing order,
+    /// so they move and turn with it, are hidden with it, and go when it goes (taken down, damaged into a new form,
+    /// unloaded). Drawn again only when the shelf's contents change (a tool put on or taken off, including as a game
+    /// loads, or a tool's own picture changing, such as a drill with a battery put in): no work each frame. Only over a
+    /// picture of ours with an empty shelf: the pictures of 0.11.18 have tools painted on, and drawing over them would put
+    /// two tools in a place.
     /// </summary>
-    internal static class ToolBoard
+    internal static class ToolShelf
     {
-        internal const string Holder = "AsToolRackBoard";
-        private const string Gone = "AsToolRackBoardGone", QuadPrefix = "AsTool ";
+        internal const string Holder = "AsToolRackShelf";
+        private const string Gone = "AsToolRackShelfGone", QuadPrefix = "AsTool ";
         private const float Lift = 0.01f;       // in front of the rack, in its own units (its depth is not scaled)
         /// <summary>The fitted pictures with tools painted on (0.11.18's cupboard and the tie-down board not chosen), by MD5.</summary>
         internal static readonly string[] Painted =
@@ -7876,35 +7932,34 @@ namespace AbleSpacer
             "1edb9d614a336501d055132f232d91a4", "336677f706e1cfaf450ca43bde7b77ea",     // res/ItmAsToolRack01.png, ItmAsToolRack01Dmg.png
             "358fd20c2eb1a7bd9e10d6922cd28927", "5dde0fee8b45568880c3731f521db829",     // art/tool-rack/alt-tiedown/
         };
-        private static readonly Dictionary<string, bool> EmptyBoards = new Dictionary<string, bool>(StringComparer.Ordinal);
+        private static readonly Dictionary<string, bool> EmptyShelves = new Dictionary<string, bool>(StringComparer.Ordinal);
         private static readonly Dictionary<int, int[]> Crops = new Dictionary<int, int[]>();
         private static readonly Dictionary<string, Material> Mats = new Dictionary<string, Material>(StringComparer.Ordinal);
         private static readonly Dictionary<Material, Material> Source = new Dictionary<Material, Material>();    // our copy -> the tool's own material
         private static readonly HashSet<string> Told = new HashSet<string>(StringComparer.Ordinal);
         private static readonly Dictionary<CondOwner, float> Pending = new Dictionary<CondOwner, float>();     // racks to tidy, and since when
-        private static readonly List<KeyValuePair<Container, PairXY>> Parts = new List<KeyValuePair<Container, PairXY>>();
 
         /// <summary>
-        /// Where a tool's picture goes on the board, in the rack picture's pixels from its top left. col, row: the board
+        /// Where a tool's picture goes on the shelf, in the rack picture's pixels from its top left. col, row: the shelf
         /// square its top left square is on; w, h: the squares it takes as it lies (turned or not); spriteW, spriteH: its
         /// picture as painted (not turned); turned: lying across (a quarter turn either way). x, y, drawnW, drawnH: the
-        /// box it fills as it lies. False if it does not lie wholly on the board. Pure: tested outside the game.
+        /// box it fills as it lies. False if it does not lie wholly on the shelf. Pure: tested outside the game.
         /// </summary>
         internal static bool Place(int col, int row, int w, int h, int spriteW, int spriteH, bool turned, out int x, out int y, out int drawnW, out int drawnH)
         {
             x = y = drawnW = drawnH = 0;
-            if (col < 0 || row < 0 || w < 1 || h < 1 || col + w > ToolRack.BoardCols || row + h > ToolRack.BoardRows || spriteW < 1 || spriteH < 1) return false;
-            int boxW = w * ToolRack.CellW, boxH = h * ToolRack.CellH;
+            if (col < 0 || row < 0 || w < 1 || h < 1 || col + w > ToolRack.ShelfCols || row + h > ToolRack.ShelfRows || spriteW < 1 || spriteH < 1) return false;
+            int boxW = w * ToolRack.PlaceW, boxH = h * ToolRack.PlaceH;
             int fw = turned ? spriteH : spriteW, fh = turned ? spriteW : spriteH;
             double k = Math.Min(1.0, Math.Min((double)boxW / fw, (double)boxH / fh));       // never larger than the game draws it
             drawnW = Math.Max(1, Math.Min(boxW, (int)Math.Floor(fw * k + 1e-6)));
             drawnH = Math.Max(1, Math.Min(boxH, (int)Math.Floor(fh * k + 1e-6)));
-            x = ToolRack.BoardX + col * ToolRack.CellW + (boxW - drawnW) / 2;
-            y = ToolRack.BoardY + row * ToolRack.CellH + (boxH - drawnH) / 2;
+            x = ToolRack.ShelfX + col * ToolRack.PlaceW + (boxW - drawnW) / 2;
+            y = ToolRack.ShelfY + row * ToolRack.PlaceH + (boxH - drawnH) / 2;
             return true;
         }
 
-        /// <summary>A picture file with tools painted on: one of ours from before the empty board. Pure.</summary>
+        /// <summary>A picture file with tools painted on: one of ours from before the empty shelf. Pure.</summary>
         internal static bool IsPainted(byte[] png)
         {
             if (png == null) return false;
@@ -7917,29 +7972,29 @@ namespace AbleSpacer
             }
         }
 
-        /// <summary>That picture of ours (a fitted form's) is there and has an empty board to draw on.</summary>
-        private static bool EmptyBoard(string picture)
+        /// <summary>That picture of ours (a fitted form's) is there and has an empty shelf to draw on.</summary>
+        private static bool EmptyShelf(string picture)
         {
             bool empty;
-            if (EmptyBoards.TryGetValue(picture, out empty)) return empty;
+            if (EmptyShelves.TryGetValue(picture, out empty)) return empty;
             byte[] png = Refit.Art(picture + ".png");
             empty = png != null && !IsPainted(png);
-            EmptyBoards[picture] = empty;
+            EmptyShelves[picture] = empty;
             Plugin.Log.LogInfo("Tool rack: " + picture + ".png " + (png == null ? "is not there (the bin's picture stands in): no tools drawn on it."
-                : empty ? "has an empty board: the tools on a fitted rack are drawn on it." : "has tools painted on: the tools on a fitted rack are drawn once a picture with an empty board is installed (art/TOOL-RACK-BOARD-BRIEF.md)."));
+                : empty ? "has an empty shelf: the tools on a fitted rack's shelf are drawn on it." : "has tools painted on: the tools on a fitted rack's shelf are drawn once a picture with an empty shelf is installed (art/TOOL-RACK-BOARD-BRIEF.md)."));
             return empty;
         }
 
-        /// <summary>Why a rack's board is not drawn, or null if it is.</summary>
+        /// <summary>Why a rack's shelf is not drawn, or null if it is.</summary>
         private static string NotDrawn(CondOwner rack, Renderer rend)
         {
             if (!Plugin.ShowToolsOnRack.Value) return "off";
             if (!ToolRack.IsInstalledDef(rack.strCODef)) return "not fitted";
-            if (rack.Item == null || rend == null || rend.sharedMaterial == null || rack.objContainer == null) return "no picture yet";
+            if (rack.Item == null || rend == null || rend.sharedMaterial == null) return "no picture yet";
             MeshFilter mf = rack.GetComponent<MeshFilter>();
             if (mf == null || mf.sharedMesh == null) return "no mesh";
             string pic = rack.Item.ImgOverride;
-            if (string.IsNullOrEmpty(pic) || !EmptyBoard(pic)) return "painted";
+            if (string.IsNullOrEmpty(pic) || !EmptyShelf(pic)) return "painted";
             Texture tex = rend.sharedMaterial.HasProperty("_MainTex") ? rend.sharedMaterial.GetTexture("_MainTex") : null;
             if (tex == null || tex.width != ToolRack.PicW || tex.height != ToolRack.PicH)
             {
@@ -7949,37 +8004,43 @@ namespace AbleSpacer
             return null;
         }
 
-        /// <summary>A container's contents changed: if it is part of a rack's board, draw that board again.</summary>
+        /// <summary>A container's contents changed: if it is part of a rack, tidy the rack if it needs it, and if it is the shelf, draw it again.</summary>
         internal static void Changed(Container c)
         {
-            CondOwner rack = ToolRack.RackOfBoardPart(c);
+            ToolRack.Part part;
+            CondOwner rack = ToolRack.RackOf(c, out part);
             if (rack == null) return;
             if (NeedsTidy(rack)) Tidy(rack);
-            Redraw(rack);
+            if (part == ToolRack.Part.Shelf) Redraw(rack);
         }
 
-        /// <summary>A rack with no top shelf (made before 0.11.20), or a tool lying outside its board (a 0.11.19 rack's third row).</summary>
+        /// <summary>
+        /// A rack with no shelf (made before 0.11.21), one still with 0.11.20's three small shelf compartments, or a tool
+        /// lying outside its wall board (a 0.11.19 rack's third row).
+        /// </summary>
         private static bool NeedsTidy(CondOwner rack)
         {
-            if (rack.bDestroyed) return false;
-            if (rack.compSlots != null && ToolRack.Shelf(rack, 0) == null) return true;
-            ToolRack.BoardParts(rack, Parts);
-            foreach (KeyValuePair<Container, PairXY> part in Parts)
-                foreach (CondOwner t in part.Key.ContainedCOs)
-                {
-                    if (t == null || t.coStackHead != null || t.objCOParent != part.Key.CO) continue;
-                    PairXY at = t.pairInventoryXY, wh = Ostranauts.Inventory.GUIInventoryItem.GetWidthHeightForCO(t);
-                    if (!at.IsValid() || at.x + wh.x > part.Key.gridLayout.gridMaxX || at.y + wh.y > part.Key.gridLayout.gridMaxY) return true;
-                }
+            if (rack.bDestroyed || rack.compSlots == null) return false;
+            if (ToolRack.Shelf(rack) == null) return true;
+            for (int i = 0; i < ToolRack.OldShelves.Length; i++) if (ToolRack.OldShelf(rack, i) != null) return true;
+            Container board = rack.objContainer;
+            if (board == null) return false;
+            foreach (CondOwner t in board.ContainedCOs)
+            {
+                if (t == null || t.coStackHead != null || t.objCOParent != rack) continue;
+                PairXY at = t.pairInventoryXY, wh = Ostranauts.Inventory.GUIInventoryItem.GetWidthHeightForCO(t);
+                if (!at.IsValid() || at.x + wh.x > board.gridLayout.gridMaxX || at.y + wh.y > board.gridLayout.gridMaxY) return true;
+            }
             return false;
         }
 
-        /// <summary>A tool's own picture changed: if it hangs on a rack's board and is drawn with another, draw that board again.</summary>
+        /// <summary>A tool's own picture changed: if it lies on a rack's shelf and is drawn with another, draw the shelf again.</summary>
         internal static void PictureChanged(Item item)
         {
             CondOwner t = item != null ? item.CO : null;
-            CondOwner rack = t != null && t.objCOParent != null ? ToolRack.RackOfBoardPart(t.objCOParent.objContainer) : null;
-            if (rack == null || !ToolRack.IsInstalledDef(rack.strCODef) || rack.tf == null) return;
+            ToolRack.Part part = ToolRack.Part.None;
+            CondOwner rack = t != null && t.objCOParent != null ? ToolRack.RackOf(t.objCOParent.objContainer, out part) : null;
+            if (rack == null || part != ToolRack.Part.Shelf || !ToolRack.IsInstalledDef(rack.strCODef) || rack.tf == null) return;
             Transform holder = rack.tf.Find(Holder);
             if (holder == null) { Redraw(rack); return; }
             Transform q = holder.Find(QuadPrefix + t.strID);
@@ -8007,7 +8068,7 @@ namespace AbleSpacer
             UnityEngine.Object.Destroy(t.gameObject);
         }
 
-        /// <summary>Draws a rack's board as it is now: one picture for each tool on it, none for an empty board or a rack that is not drawn.</summary>
+        /// <summary>Draws a rack's shelf as it is now: one picture for each tool on it, none for an empty shelf or a rack that is not drawn.</summary>
         internal static void Redraw(CondOwner rack)
         {
             if (rack == null || rack.bDestroyed || rack.tf == null) return;
@@ -8020,18 +8081,16 @@ namespace AbleSpacer
                 return;
             }
             List<KeyValuePair<CondOwner, PairXY>> tools = new List<KeyValuePair<CondOwner, PairXY>>();
-            ToolRack.BoardParts(rack, Parts);
-            foreach (KeyValuePair<Container, PairXY> part in Parts)
-            {
-                CondOwner holderCo = part.Key.CO;
-                foreach (CondOwner t in new List<CondOwner>(part.Key.ContainedCOs))
+            CondOwner shelf = ToolRack.Shelf(rack);
+            Container sc = shelf != null ? shelf.objContainer : null;
+            if (sc != null)
+                foreach (CondOwner t in new List<CondOwner>(sc.ContainedCOs))
                 {
-                    if (t == null || t.bDestroyed || t.coStackHead != null || t.objCOParent != holderCo) continue;
+                    if (t == null || t.bDestroyed || t.coStackHead != null || t.objCOParent != shelf) continue;
                     PairXY at = t.pairInventoryXY, wh = Ostranauts.Inventory.GUIInventoryItem.GetWidthHeightForCO(t);
-                    if (!at.IsValid() || at.x + wh.x > part.Key.gridLayout.gridMaxX || at.y + wh.y > part.Key.gridLayout.gridMaxY) continue;     // off its grid: tidied later, not drawn
-                    tools.Add(new KeyValuePair<CondOwner, PairXY>(t, new PairXY(part.Value.x + at.x, part.Value.y + at.y)));
+                    if (!at.IsValid() || at.x + wh.x > sc.gridLayout.gridMaxX || at.y + wh.y > sc.gridLayout.gridMaxY) continue;     // off its grid: not drawn
+                    tools.Add(new KeyValuePair<CondOwner, PairXY>(t, at));
                 }
-            }
             if (tools.Count == 0 && holder == null) return;
             if (holder == null)
             {
@@ -8057,7 +8116,7 @@ namespace AbleSpacer
                 Texture tex = theirs != null && theirs.HasProperty("_MainTex") ? theirs.GetTexture("_MainTex") : null;
                 if (tex == null || it.bHasSpriteSheet || (it.jid != null && it.jid.objAnimation != null))
                 {
-                    if (Told.Add("pic " + t.strName)) Plugin.Log.LogInfo("Tool rack: " + t.strName + " has no single picture to draw on the board (a sprite sheet or animation); left out.");
+                    if (Told.Add("pic " + t.strName)) Plugin.Log.LogInfo("Tool rack: " + t.strName + " has no single picture to draw on the shelf (a sprite sheet or animation); left out.");
                     continue;
                 }
                 int[] crop = Crop(tex);
@@ -8136,7 +8195,7 @@ namespace AbleSpacer
             return m;
         }
 
-        /// <summary>Asks for a rack to be tidied (a top shelf given, tools outside the board moved) once its ship has loaded.</summary>
+        /// <summary>Asks for a rack to be tidied (a shelf given, 0.11.20's shelf emptied onto it, tools outside the board moved) once its ship has loaded.</summary>
         private static void Tidy(CondOwner rack) { if (!Pending.ContainsKey(rack)) Pending[rack] = Time.unscaledTime; }
 
         /// <summary>Once a second: tidies the racks asked for, two seconds on and once their ship has fully loaded.</summary>
@@ -8157,6 +8216,7 @@ namespace AbleSpacer
             {
                 Pending.Remove(r);
                 ToolRack.EnsureShelf(r);
+                ToolRack.MoveOldShelf(r);
                 ToolRack.Strays(r);
                 Redraw(r);
             }
@@ -8178,7 +8238,7 @@ namespace AbleSpacer
 
     /// <summary>
     /// Opening a fitted locker shows its nine compartments in three bays, laid out as an EVA suit's are; opening a fitted
-    /// tool rack shows its top shelf over its board. The game opens the compartments of anything with a layout, but only
+    /// tool rack shows its shelf under its board. The game opens the compartments of anything with a layout, but only
     /// when the thing holding them may itself be shown loose in an inventory, and a fitted fixture may not (it would
     /// show on the ground beside you, to be picked up), so for a fitted locker or rack the compartments are opened here,
     /// the way the game opens a suit's.
@@ -8193,7 +8253,7 @@ namespace AbleSpacer
                 if (__result == null || CO == null || __instance == null || CO.compSlots == null) return;
                 bool rack = ToolRack.IsInstalledDef(CO.strCODef);
                 if (!rack && !EvaLocker.IsInstalledDef(CO.strCODef)) return;
-                if (rack) ToolRack.EnsureShelf(CO);                                                 // a rack saved before it had one
+                if (rack) { ToolRack.EnsureShelf(CO); ToolRack.MoveOldShelf(CO); }                 // a rack saved before it had its shelf
                 if (Ostranauts.Inventory.GUIInventory.CTOpenInv.Triggered(CO)) return;           // the game opens them itself
                 bool added = false;
                 foreach (Slot slot in CO.GetSlots(false))
@@ -8221,53 +8281,53 @@ namespace AbleSpacer
         }
     }
 
-    /// <summary>A tool put on or taken off a rack's board (by hand, by a job, or as a game loads): the board is drawn again.</summary>
+    /// <summary>A tool put on or taken off a rack's shelf (by hand, by a job, or as a game loads): the shelf is drawn again. Any part of a rack: tidied if it needs it.</summary>
     [HarmonyPatch(typeof(Container), "AddCOSimple")]
-    internal static class ToolBoardAdded
+    internal static class ToolShelfAdded
     {
         private static void Postfix(Container __instance)
         {
-            try { ToolBoard.Changed(__instance); }
+            try { ToolShelf.Changed(__instance); }
             catch (Exception e) { Plugin.Once("Drawing the tools on a tool rack failed", e); }
         }
     }
 
     [HarmonyPatch(typeof(Container), "RemoveCOSimple")]
-    internal static class ToolBoardRemoved
+    internal static class ToolShelfRemoved
     {
         private static void Postfix(Container __instance)
         {
-            try { ToolBoard.Changed(__instance); }
+            try { ToolShelf.Changed(__instance); }
             catch (Exception e) { Plugin.Once("Drawing the tools on a tool rack failed", e); }
         }
     }
 
-    /// <summary>A tool's own picture changing on the board (a drill with its battery in or out): drawn again if it shows another.</summary>
+    /// <summary>A tool's own picture changing on the shelf (a drill with its battery in or out): drawn again if it shows another.</summary>
     [HarmonyPatch(typeof(Item), "SetAlt", new[] { typeof(string), typeof(string), typeof(string), typeof(string), typeof(JsonItemAnimation) })]
-    internal static class ToolBoardPicture
+    internal static class ToolShelfPicture
     {
         private static void Postfix(Item __instance)
         {
-            try { ToolBoard.PictureChanged(__instance); }
+            try { ToolShelf.PictureChanged(__instance); }
             catch (Exception e) { Plugin.Once("Drawing the tools on a tool rack failed", e); }
         }
     }
 
     /// <summary>A fitted rack shown or hidden: the tools drawn on it with it.</summary>
     [HarmonyPatch(typeof(CondOwner), "Visible", MethodType.Setter)]
-    internal static class ToolBoardShown
+    internal static class ToolShelfShown
     {
         private static void Postfix(CondOwner __instance, bool value)
         {
-            try { if (__instance != null && !__instance.bDestroyed && ToolRack.IsInstalledDef(__instance.strCODef)) ToolBoard.Shown(__instance, value); }
+            try { if (__instance != null && !__instance.bDestroyed && ToolRack.IsInstalledDef(__instance.strCODef)) ToolShelf.Shown(__instance, value); }
             catch (Exception e) { Plugin.Once("Showing the tools on a tool rack failed", e); }
         }
     }
 
     /// <summary>
     /// A tool rack fitted, taken down, or damaged is a new thing in the game (its other form), and the game moves its
-    /// contents across as it would any container's: packed again from the top left, the top shelf's on the board if
-    /// there is room. Its tools are put back where they were: board tools in their squares, shelf tools on their shelf.
+    /// contents across as it would any container's: packed again from the top left, the shelf's on the board if there
+    /// is room. Its tools are put back where they were: board tools in their squares, shelf tools in theirs.
     /// </summary>
     [HarmonyPatch(typeof(CondOwner), "ModeSwitch", new[] { typeof(CondOwner), typeof(Vector3) })]
     internal static class ToolRackModeSwitch
@@ -8285,12 +8345,13 @@ namespace AbleSpacer
 
         private static void Postfix(CondOwner coNew, ToolRack.Places __state)
         {
-            if (__state == null || coNew == null || coNew.bDestroyed) return;
+            if (coNew == null || coNew.bDestroyed || !ToolRack.IsAnyDef(coNew.strCODef)) return;
             try
             {
-                int moved = ToolRack.Restore(coNew, __state);
+                int moved = __state != null ? ToolRack.Restore(coNew, __state) : 0;
                 if (moved > 0) Plugin.Log.LogInfo("Tool rack " + coNew.strID + " (" + coNew.strCODef + "): " + moved + " tools put back where they were.");
-                ToolBoard.Redraw(coNew);
+                ToolRack.MoveOldShelf(coNew);       // a 0.11.20 rack's old shelf compartments come across into the new form's hidden slots
+                ToolShelf.Redraw(coNew);
             }
             catch (Exception e) { Plugin.Once("Putting a tool rack's tools back in their places failed", e); }
         }
