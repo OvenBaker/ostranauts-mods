@@ -460,6 +460,6 @@ Each is a version of its own, behind its own setting.
 
 ## 8. Open questions for the author
 
-1. **Tools in lockers.** The proposal: only tools on the deck and tools carried after a job are put back. Tools in other containers are left, since someone put them there. A tool you place by hand stays where you put it until a crew member next uses it. Is that right, or should crew also empty tools out of ordinary lockers (a `FromLockers` setting, off by default)?
+1. **Tools in lockers.** Answered (21 Dec): "If you've got a tool locker, I reckon tools end up there." So with a tool rack aboard that has room, tools in ordinary lockers, bins and racks are taken to it too, not only tools on the deck or carried after a job. Still to confirm: whether a tool the player places by hand stays put until a crew member next uses it (the proposal in 4.11).
 2. **Nowhere left to put something.** It should be rare once room is reserved. The brief's last resort is to carry it back to where it was picked up, which could be a long walk (asteroid to ship). Is that what you want, or should they set it down on the nearest free deck just outside the zone and leave the haul job on it?
 3. **Fire extinguishers.** Should they go to the tool rack like other tools, or be left where they are?
