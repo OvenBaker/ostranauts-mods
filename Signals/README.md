@@ -1,6 +1,6 @@
 # Signals
 
-**Tunable alarms and thermostat, and a choice of what each device listens for, for Ostranauts.** Version 0.9.3, for game version 1.1.0.7 (also runs on 1.1.0.4).
+**Tunable alarms and thermostat, and a choice of what each device listens for, for Ostranauts.** Version 0.9.4, for game version 1.1.0.7 (also runs on 1.1.0.4).
 
 The stock O2, N2 and CO2 alarms and the thermostat have fixed trip points. Signals bolts a small control plate beside each panel so you can set them.
 
@@ -55,12 +55,11 @@ A source without power says nothing, so everything listening to it stops. (An ex
 
 ## Emergency lights
 
-The lights you can set to a colour (the overhead and wall lights sold as "... Setting") get a **Control Panel** entry on their menu. The front of the panel has, from the top, an EMERGENCY lamp, APPLY INPUT TO buttons for copying the emergency input to other lights, a POWER switch and a COLOUR switch. The emergency input itself is behind the screws, as on a pump's panel. Once it is wired, the same SOURCE plate a pump has stands beside the panel.
+The lights you can set to a colour (the overhead and wall lights sold as "... Setting") get a **Control Panel** entry on their menu. The front of the panel has, from the top, an EMERGENCY lamp, a POWER switch and a COLOUR switch. The emergency input itself is behind the screws, as on a pump's panel. Once it is wired, the same SOURCE plate a pump has stands beside the panel, on a smaller plate with APPLY INPUT TO buttons for copying the input to other lights.
 
 On the front:
 
 - **EMERGENCY** is lit while the source is saying what you picked. While it is lit, the light shows red. When it goes out, the light goes back to its own colour.
-- **APPLY INPUT TO ROOM** gives this light's emergency source, and what it must say, to every other colour light in the same compartment. **SHIP** does the same for every colour light on the ship. LIGHTS SET shows how many lights were set. Their colours and power are not changed. With no source wired here, the buttons do nothing.
 - **POWER** switches the light on and off the way the game's own panel knobs do. The switch shows its own position, not the ship's power: a light switched on with no power to it still shows ON.
 - **COLOUR** is a slide switch with a stop for each colour the light can take (blue, orange, red, purple, green, white), and a lamp in that colour above each stop. The lit lamp is the light's colour. Click a stop, or drag the handle and let go. A light that is off takes the colour too, and shows it when it comes back on. The colour entries on the light's menu still work.
 
@@ -71,6 +70,7 @@ Behind the screws (click any screw; Done closes it), as on a pump's panel:
 Beside the panel, once a source is wired:
 
 - **SOURCE** is the plate pumps, heaters and coolers get. It names the source and lists each thing it can say, with a green lamp lit while it is saying it, and a slide switch beside the one that counts as the emergency. Click a row to move it. The plate is not part of the light: it stands for walking over to the source and reading it. It is gone while nothing is wired, or when the source has been removed.
+- **APPLY INPUT TO ROOM**, on the plate under it, gives this light's emergency source, and what it must say, to every other colour light in the same compartment. **SHIP** does the same for every colour light on the ship. The crew's message log says how many lights were set. Their colours and power are not changed. Like the SOURCE plate, these buttons are not part of the light: they stand for walking round wiring each light the same way.
 
 A newly wired source starts on the reading that sounds like trouble:
 

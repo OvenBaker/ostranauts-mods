@@ -185,6 +185,9 @@ internal static class LightTests
         Call(emgy, "GiveInput", untouched, null, "trip");
         Call(emgy, "GiveInput", untouched, "a1", null);
         Check("nothing to give leaves a light as it was", untouched[boxKey] == "old" && untouched.Count == 1);
+        Check("the log says how many lights were set", (string)Call(emgy, "Reported", 4, false) == "Emergency input set on 4 other lights in this room."
+            && (string)Call(emgy, "Reported", 1, true) == "Emergency input set on 1 other light on this ship.", (string)Call(emgy, "Reported", 1, true));
+        Check("and says so when there were none", (string)Call(emgy, "Reported", 0, false) == "No other colour lights in this room to set.");
 
         Console.WriteLine(passed + " passed, " + failed + " failed");
         return failed == 0 ? 0 : 1;
