@@ -296,15 +296,18 @@ Quartermaster reads the loadout; it never changes it.
 
 Crew put tools back as ordinary haul trips, under the same planner and log.
 
-**What a tool is**, by data, read at load: any kind matched by a trigger the game's jobs name as a tool. That is `aToolCTsUse` in the installables: `TIsToolMortorq`, `TIsToolSoldering`, `TIsToolWelding`, `TIsToolStructureCutter`, `TIsToolBuffing`, with scrap cloth left out [data]. Mining drills (`TIsToolMining`) are added. Fire extinguishers are left out (open question 3).
+**What a tool is**, by data, read at load: any kind matched by a trigger the game's jobs name as a tool. That is `aToolCTsUse` in the installables: `TIsToolMortorq`, `TIsToolSoldering`, `TIsToolWelding`, `TIsToolStructureCutter`, `TIsToolBuffing`, with scrap cloth left out [data]. Mining drills (`TIsToolMining`) are added. Fire extinguishers are not rack tools: one a crew member picked up goes back to where it was (the author's answer, 21 Dec; section 8).
 
 **What a tool rack is**, by data: an installed container that carries the tool-rack condition, or whose filter takes tools and nothing else. The filter test runs once at load over every item kind. Able Spacer's `ItmAsToolRack01` (wall-mounted, Bulkhead Bin 3x footprint, since Able Spacer 0.11.20 a board and a top shelf, both for tools only) carries the condition `IsAsToolRack` on every form. Its board is the rack's own grid, 3x2, where the tools hang (drawn on the rack's picture in their places); over it the top shelf is three 1x1 compartments (`PocketAsToolShelf01` in slots `pocket_asToolShelf1` to `3`, the way an EVA suit's pockets are slotted), tools only too, not drawn. Every one of them uses the container test `TIsAsFitToolRack`, so `Container.AllowedCO` and `CanFit` keep anything else out [code]. A returned tool goes on the board: its first free place that fits it (the game's own `Container.AddCO`), else a free shelf compartment; a tool too big for what is free on the board (a 2x1 grinder with only single squares left) goes to the next rack. Racks count the shelf as room only for 1x1 tools. A tool the player put on the shelf by hand stays there (it is put away). Quartermaster does not need Able Spacer. A toolbox is not a rack (its filter takes any solid thing [data]), but a tool in a toolbox counts as put away.
 
-**When a tool is left out:**
+**When a tool is put back** (the author's answers of 21 Dec; section 8):
 
-1. **Loose on the deck** of one of our ships, outside a stockpile zone whose categories include tools.
-2. **Carried by a crew member after the job that used it**: nothing in their queue or their claimed job uses it, and 2 game minutes have passed since it was last used, so a run of repairs does not bounce it back and forth.
-3. **Not in other containers.** A tool in a locker was put there by someone, almost always the player. It is left alone (open question 1; a `FromLockers` setting, off, could widen this).
+1. **Only tools a crew member picked up.** Crew put back what they took out. A tool counts once nothing in their queue or their claimed job uses it and 2 game minutes have passed since it was last used, so a run of repairs does not bounce it back and forth. It goes to a tool rack with room, else to where it was picked up.
+2. **A duty kit keeps its tools.** A tool in a crew member's own backpack or toolbox lives there. It is not taken out to be racked, and a tool taken from the kit for a job goes back into the kit.
+3. **Fire extinguishers go back to where they were picked up**, not to the tool rack.
+4. **Nothing else is tidied.** A tool nobody picked up (loose on the deck, or in a locker, bin or rack) is not fetched for its own sake; one loose on the deck is ordinary haulage if the player paints it. A tool taken out of a locker for a job ends up in the tool rack when the job is done, which is how "tools end up there". [The reading of the answers in this item is the planner's, to be confirmed.]
+
+So each tool a crew member takes needs its origin remembered (the container and place, or the tile), saved on the item.
 
 **Never taken:**
 
@@ -312,13 +315,12 @@ Crew put tools back as ordinary haul trips, under the same planner and log.
 - a tool named by any queued action (as its target, or as an item it will use or fetch);
 - a tool with any job on it, or handed to a job (`IsLotItem`);
 - a tool on a docked wreck (that is salvage);
-- a tool the player placed by hand (dragged in the inventory window, or put down by an order to someone with auto-task off). That tool is marked (saved on the item) and left until a crew member next uses it for a job (open question 1).
+- a tool nobody picked up, wherever it is (rule 4 above), so a tool the player placed by hand stays put until a crew member next takes it for a job.
 
 **How:**
 
-- A "Put Tool Away" job on the Haul duty, made by the look-round like restocking jobs (at most 4 waiting), aimed at the nearest tool rack with room by walking distance, reserved in the Ledger.
-- A loose tool's job is anyone's. A carried tool's job is owned by the person carrying it, and made only while they are on auto-task. An owned job would otherwise reach them with auto-task off, so the job is taken away if auto-task goes off.
-- A hauler passing a rack takes waiting tools along: the planner treats tool jobs as candidates like any other. A tool already in the hauler's hand is a load item with no pick-up step.
+- A "Put Tool Away" job on the Haul duty, owned by the person carrying the tool and made only while they are on auto-task, aimed at the nearest tool rack with room by walking distance (or the tool's origin), reserved in the Ledger. An owned job would otherwise reach them with auto-task off, so the job is taken away if auto-task goes off.
+- The tool is already in the hauler's hand: a load item with no pick-up step. The planner treats the job as a candidate like any other, so it rides along with a haul trip passing the rack.
 
 ### 4.12 Cost
 
@@ -418,7 +420,7 @@ b7e1  Bryan Owen  15:42  J-SLA
 6. Helmet off mid-trip (Able Spacer) with the backpack nearly full: the trace shows a skip, not a failure.
 7. A restocking trip to a kept-stocked rack.
 8. Save mid-trip and load (M2).
-9. Tools (M3): a screwdriver left on the floor goes to the tool rack; a welder in someone's hand after a repair goes back when they are idle; a tool the player put in a locker by hand stays there.
+9. Tools (M3): a welder in someone's hand after a repair goes to the tool rack when they are idle; a tool taken from their own backpack or toolbox goes back into it; a fire extinguisher goes back to where it was picked up; a screwdriver nobody picked up stays where it lies.
 
 ## 7. Milestones
 
@@ -460,6 +462,6 @@ Each is a version of its own, behind its own setting.
 
 ## 8. Open questions for the author
 
-1. **Tools in lockers.** Answered (21 Dec): "If you've got a tool locker, I reckon tools end up there." So with a tool rack aboard that has room, tools in ordinary lockers, bins and racks are taken to it too, not only tools on the deck or carried after a job. Still to confirm: whether a tool the player places by hand stays put until a crew member next uses it (the proposal in 4.11).
+1. **Which tools are put back.** Answered (21 Dec), in two parts. First: "If you've got a tool locker, I reckon tools end up there." Then: "Crew only need to put tools back they picked up. If their duty kit (backpack / toolbox) has a tool in it, it lives there." Read together in 4.11: crew rack the tools they took out, a kit's tools stay in the kit, and nothing is fetched from lockers or the deck for its own sake. Still to confirm: that reading for tools nobody picked up.
 2. **Nowhere left to put something.** It should be rare once room is reserved. The brief's last resort is to carry it back to where it was picked up, which could be a long walk (asteroid to ship). Is that what you want, or should they set it down on the nearest free deck just outside the zone and leave the haul job on it?
-3. **Fire extinguishers.** Should they go to the tool rack like other tools, or be left where they are?
+3. **Fire extinguishers.** Answered (21 Dec): "Fire extinguishers back to where they were." One that was picked up is returned to the place it was taken from, not to the tool rack.
