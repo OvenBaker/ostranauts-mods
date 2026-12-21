@@ -2,9 +2,11 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.7 (also runs on 1.1.0.4).
 
-## 0.11.10
+## 0.11.11
 
 Test build. Not released.
+
+- **The watchkeeper stays in the chair.** Standing watch, they sat on the edge of the nav console before being moved into its chair, and every stint (15 game minutes) the game walked them back behind the chair and sat them down again; the stint itself never ran out, so a watch only ended when something took them away. Now they walk to the console, sit in its chair as the watch starts and stay there, stint after stint, until the watch ends or work, a workout or their needs take them away. Each stint now runs its full length and the next follows on in the chair when they would be handed the watch anyway. The book for reading on watch is fetched before the watch, never in the middle of it. Setting: Watch, StaySeated.
 
 - **Suit safety.** Nobody is sealed in a suit that cannot keep them alive, and no O2 bottle is wasted. The air trapped in a sealed helmet is read: at the game's first harm, oxygen under 18.5 kPa or CO2 at 0.8 kPa (about 1.7 minutes on trapped room air, with as long again before the first CO2 poisoning), the helmet comes off in good air (to go back on with fresh air after a minute if an air emergency still needs it), or they turn back at once for good air and "suit air low" is called out. Before, the mod sealed helmets with no regard to the bottle, and an emergency kept them sealed 15 minutes on trapped air, long enough to harm.
 - **Air counted in minutes, for the suit worn.** An EVA suit only breathes its bottle: a full small bottle is about 19 hours, a quarter-full one about 4.6. A pressure suit with a bottle vents its helmet every few seconds and burns a full small bottle in about 11 minutes; with no bottle its vent never runs, and trapped air lasts about 3.5 minutes to the first harm.

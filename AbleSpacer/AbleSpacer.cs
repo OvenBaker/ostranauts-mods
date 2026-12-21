@@ -28,7 +28,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.11.10";
+        public const string Version = "0.11.11";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, UniformSheet, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
@@ -40,7 +40,7 @@ namespace AbleSpacer
         internal static ConfigEntry<int> RestBlock;
         internal static ConfigEntry<bool> GLoad, CaptainPaysMedical, InterruptsSkip, RestToilet, RestTiredness;
         internal static ConfigEntry<float> GLoadStrength, GLoadFood;
-        internal static ConfigEntry<bool> TeachesPiloting;
+        internal static ConfigEntry<bool> TeachesPiloting, WatchSeated;
         internal static ConfigEntry<float> PilotingHours, SimulatorRate;
         internal static ConfigEntry<bool> BurnAlarm, BurnSafePlaces, BurnOnSkip;
         internal static ConfigEntry<float> BurnAlarmLead, BurnDressLead;
@@ -114,6 +114,7 @@ namespace AbleSpacer
             SimulatorRate = Config.Bind("Watch", "SimulatorRate", 0.25f, new ConfigDescription(
                 "How much an hour on watch counts with no instructor on duty, as a fraction of an instructed hour. 0.25 means four hours on the simulator are worth one under instruction. 0 means nobody learns without an instructor.",
                 new AcceptableValueRange<float>(0f, 1f)));
+            WatchSeated = Config.Bind("Watch", "StaySeated", true, "The watchkeeper walks to the nav station, is seated in its chair as the watch starts, and stays in it from one stint to the next, getting up only when the watch ends or something else takes them away. Off: the game's own nav check, which walks them round behind the chair and seats them again at every stint (Hours) and stands them up after each.");
             RestToilet = Config.Bind("LongRest", "Toilet", true, "During a long rest (fast-forward), crew use a toilet aboard when they need to, with the game's own effects on them and on the toilet (so a mod that plumbs toilets, such as Ship's Water, sees the flush). With no working toilet aboard they finish the rest needing one.");
             RestTiredness = Config.Bind("LongRest", "Tiredness", true, "During a long rest the game counts each waking hour's tiredness twice: once in the hour's roster effect and again in the hourly tiredness that keeps running. This takes the second one back, so a waking hour in a rest tires as much as one in play (about 1 point) and a normal roster leaves people rested. Sleep hours are not changed: they already restore what real sleep does. Off: as stock.");
             CaptainPaysMedical = Config.Bind("Crew", "CaptainPaysMedical", true, "When one of your crew uses a medical kiosk's paid treatments (first aid, removing a scar or chronic ailment), the bill is yours: the price comes out of your own character's money, and they see the treatments you can afford. The stock game makes them pay from their own pocket, which they can never fill. Off: as stock.");
@@ -209,6 +210,23 @@ namespace AbleSpacer
                 watch.CTTestThem = "TIsNavStationNotOff";
                 watch.LootCTsThem = null;
                 watch.fDuration = Plugin.WatchHours.Value;
+                if (Plugin.WatchSeated.Value)
+                {
+                    // The stock nav check is a one-minute action: walk to the spot behind the chair, sit there (on the
+                    // console's edge) until its minute is up, be placed in the chair as it completes, and "DoneUsing"
+                    // puts them back behind it. Stretched to a stint, Seat moved them into the chair on arrival, and the
+                    // game, finding them away from that spot when the stint's time came, walked them back to it, every
+                    // stint, so the stint never ran out. Now: they stand at the console (as the game's own nav console
+                    // use does) until seated, the stint is then settled in the chair (see Settle), it ends with them
+                    // still in it and the next follows on (StintDone); the mod stands them up when the watch ends (EndPost).
+                    watch.strAnim = "Use";
+                    watch.aInverse = null;
+                    // Stints now run their course, so the stock check's end-of-check rewards (meaning, achievement,
+                    // a story to tell) would land every stint. They never did before (no stint ever finished), so
+                    // they are left out rather than changing how the watch feels.
+                    watch.LootCTsUs = null;
+                    watch.aLootItms = null;
+                }
                 DataHandler.dictInteractions[WatchIa] = watch;
                 Words.Parse(watch, watch.strDesc);
                 // The stock workout starts from anywhere within 2.5 tiles of the machine, walls or not, so
@@ -460,8 +478,10 @@ namespace AbleSpacer
             ia.objUs = co;
             ia.objThem = target;
             // Already in the seat from the stint before: the next one starts from there, with no walk round to the back of it.
-            if (name == WatchIa && Seated(co, target)) ia.fTargetPointRange = Math.Max(ia.fTargetPointRange, 2f);
+            bool settled = name == WatchIa && Plugin.WatchSeated.Value && SeatedAt(co, target);
+            if (name == WatchIa && !Plugin.WatchSeated.Value && Seated(co, target)) ia.fTargetPointRange = Math.Max(ia.fTargetPointRange, 2f);
             if (!ia.Triggered(co, target, false, false, true, false, null)) return false;
+            if (settled) Settle(ia);
             if (!co.QueueInteraction(target, ia, false, false)) return false;
             queued = true;
             if (!ownTime) Given[co] = Time.unscaledTime;       // off shift there is no work to be relieved for
@@ -727,6 +747,79 @@ namespace AbleSpacer
             return Sat.Contains(co) && Posts.TryGetValue(co, out post) && post == nav;
         }
 
+        private static float nextAdopt;
+
+        /// <summary>
+        /// Someone of ours on a stint the mod does not know of (a game just loaded: the list of posts is not saved)
+        /// keeps that post from now on, so they are seated and stay seated as if the mod had handed it out. Every
+        /// few seconds; nothing is handed to anyone here.
+        /// </summary>
+        private static void Adopt()
+        {
+            if (!Plugin.WatchSeated.Value || Time.unscaledTime < nextAdopt) return;
+            nextAdopt = Time.unscaledTime + 5f;
+            CondOwner player = CrewSim.coPlayer;
+            List<Ship> ships = CrewSim.GetAllLoadedShips();
+            if (player == null || ships == null) return;
+            foreach (Ship ship in ships)
+            {
+                if (ship == null || ship.bDestroyed) continue;
+                foreach (CondOwner co in ship.GetPeople(false))
+                {
+                    if (co == null || co.bDestroyed || Posts.ContainsKey(co) || (co != player && !Ours(co))) continue;
+                    Interaction now = co.GetInteractionCurrent();
+                    if (now == null || now.strName != WatchIa || now.objThem == null || now.objThem.ship != co.ship) continue;
+                    CondOwner other;
+                    if (Watchers.TryGetValue(ship, out other) && other != null && other != co && Keeping(other)) continue;
+                    Posts[co] = now.objThem;
+                    Watchers[ship] = co;
+                    Plugin.Log.LogInfo("Watch: " + co.strName + " is on watch at " + now.objThem.strName + " (taken up again after a load).");
+                }
+            }
+        }
+
+        /// <summary>In the chair of the nav station where they keep the watch, on a stint or between two.</summary>
+        internal static bool KeepsSeat(CondOwner co)
+        {
+            CondOwner nav;
+            return co != null && Posts.TryGetValue(co, out nav) && SeatedAt(co, nav);
+        }
+
+        /// <summary>In the chair of the nav station they keep the post at, right now.</summary>
+        private static bool SeatedAt(CondOwner co, CondOwner nav)
+        {
+            CondOwner post;
+            return co != null && co.tf != null && nav != null && nav.tf != null && Posts.TryGetValue(co, out post) && post == nav
+                && Vector2.Distance(co.tf.position, nav.GetPos("sit", false)) < 0.4f;
+        }
+
+        /// <summary>
+        /// A stint with them in the chair: nowhere to walk to and the sitting pose. Being placed in the chair (by
+        /// the game or by Seat) makes the game forget where they were walking to, so the next step of an action with
+        /// a spot to reach walks them back to it (behind the chair). Without the spot, each step starts where they
+        /// sit and the game's placing keeps them there; this is how the game's own nav console use works once seated.
+        /// </summary>
+        internal static void Settle(Interaction ia)
+        {
+            if (ia == null) return;
+            ia.strTargetPoint = null;
+            if (ia.strAnim == "Sitting") return;
+            ia.strAnim = "Sitting";
+            CondOwner co = ia.objUs;
+            if (co != null && !co.bDestroyed && co.GetInteractionCurrent() == ia) co.RefreshAnim();
+        }
+
+        /// <summary>Out of the watch seat for good: the standing pose back for when they are idle (a stint leaves the sitting one).</summary>
+        private static void StandPose(CondOwner co, CondOwner nav)
+        {
+            if (co == null || co.bDestroyed || !co.bAlive || co.strIdleAnim != "Sitting") return;
+            bool left = nav == null || nav.tf == null || co.tf == null || Vector2.Distance(co.tf.position, nav.GetPos("sit", false)) >= 0.4f;
+            bool busy = co.aQueue != null && co.aQueue.Count > 0;
+            if (!left && !busy) return;           // still in the chair with nothing to do (asleep there, say): left as they are
+            co.strIdleAnim = co.Pathfinder != null ? co.Pathfinder.GetAnimFor("Idle") : "Idle";
+            co.RefreshAnim();
+        }
+
         private static void Put(CondOwner co, Vector2 at)
         {
             Vector3 pos = co.tf.position;
@@ -736,14 +829,19 @@ namespace AbleSpacer
         }
 
         /// <summary>
-        /// The watch's own action seats them: it places them on the nav station's seat as each stint starts (the
+        /// The watch's own action seats them: it places them on the nav station's seat as a stint starts (the
         /// game's own placing, as its Sit does). This keeps the post: they stay in the seat between one stint and
         /// the next instead of being walked round to the back of it, and the post is given up (with the list of
-        /// who is keeping watch) when the watch really ends. Run every second from Assign.
+        /// who is keeping watch) when the watch really ends. With Watch, StaySeated (see Settle) the stint itself
+        /// no longer walks them back; this also settles a stint found in the chair, should the hook on the
+        /// game's placing (WatchSettles) be missing. Run every second from Assign.
         /// </summary>
         internal static void Seat()
         {
-            if (Posts.Count == 0 || LongRest.Active()) return;
+            if (LongRest.Active()) return;
+            try { Adopt(); }
+            catch (Exception e) { Plugin.Once("Finding watchkeepers after a load failed", e); }
+            if (Posts.Count == 0) return;
             foreach (CondOwner co in new List<CondOwner>(Posts.Keys))
             {
                 CondOwner nav = Posts[co];
@@ -755,15 +853,23 @@ namespace AbleSpacer
                 if (on)
                 {
                     Rose.Remove(co);
-                    if (Vector2.Distance(at, sit) <= 0.4f) Sat.Add(co);                   // placed there by the stint itself
+                    if (Vector2.Distance(at, sit) <= 0.4f)
+                    {
+                        Sat.Add(co);                   // in the chair already
+                        if (Plugin.WatchSeated.Value) Settle(now);
+                    }
                     else if (Vector2.Distance(at, use) < 0.6f)
                     {
-                        // Standing behind it with the stint running: into the seat, facing the console.
+                        // Arrived behind the chair with the stint running. The game would leave them there (sitting,
+                        // on the console's edge) for a whole stint and only then place them in the chair: into the
+                        // seat now, facing the console. With StaySeated the stint is settled there too, so the game
+                        // does not walk them back behind the chair when its time comes.
                         Put(co, sit);
                         Vector3 turn = co.tf.eulerAngles;
                         turn.z = nav.tf.rotation.eulerAngles.z;
                         co.tf.eulerAngles = turn;
                         Sat.Add(co);
+                        if (Plugin.WatchSeated.Value) Settle(now);
                     }
                     continue;
                 }
@@ -813,6 +919,7 @@ namespace AbleSpacer
                     && co.GetInteractionCurrent() == null && (co.aQueue == null || co.aQueue.Count == 0)
                     && Vector2.Distance(co.tf.position, nav.GetPos("sit", false)) < 0.4f)
                     Put(co, nav.GetPos("use", false));
+                if (Plugin.WatchSeated.Value) StandPose(co, nav);
             }
             catch (Exception e) { Plugin.Once("Standing up from the watch seat failed", e); }
             if (co != null) Plugin.Log.LogInfo("Watch: " + co.strName + " is off watch: " + why + ".");
@@ -837,6 +944,34 @@ namespace AbleSpacer
         /// <summary>On watch, about to be, or keeping the seat between stints.</summary>
         internal static bool Keeping(CondOwner co) { return co != null && (OnWatch(co) || Posts.ContainsKey(co)); }
 
+        /// <summary>
+        /// A stint has run its course with them in the chair. If they would be handed the next one anyway, it is
+        /// queued now, behind the one ending, so it starts where they sit. Left to the idle hand-out instead, the
+        /// game's own idle choice comes first and has them up for some random pastime every stint. The same tests
+        /// as the hand-out (Pick) in its order, less the slack roll: someone mid-watch is not starting anything.
+        /// </summary>
+        internal static void StintDone(Interaction ia)
+        {
+            CondOwner co = ia.objUs, nav = ia.objThem;
+            if (co == null || nav == null || co.bDestroyed || co.ship == null || !Plugin.Watch.Value || LongRest.Active() || !SeatedAt(co, nav)) return;
+            if (co.HasCond("IsAIManual") || co.HasCond("IsInCombat")) return;          // auto-task off: the watch ends with this stint
+            if (co == CrewSim.coPlayer ? !Plugin.Player.Value : (!Ours(co) || !co.HasCond("IsShiftWork"))) return;
+            if (WorkWaiting(co) || Burns.Holds(co)) return;
+            if (Burns.Moving(co.ship))
+            {
+                CondOwner was;
+                if (!Watchers.TryGetValue(co.ship, out was) || was != co) return;
+            }
+            else
+            {
+                if (Plugin.Exercise.Value && Reserves.CanExercise(co) && Exercised.Allowed(co) && Exercised.Needed(co, false)) return;    // the workout comes first
+                if (!Reserves.CanWatch(co)) return;
+            }
+            string key = co.strID + "|" + Watch;
+            Backs.Remove(key); Avoid.Remove(key);          // a stint run to its end is a success, as Track would count it
+            TryWatch(co);
+        }
+
         private static bool TryWatch(CondOwner co)
         {
             Ship ship = co.ship;
@@ -850,8 +985,17 @@ namespace AbleSpacer
             // The uniform sheet may ask for something else on watch: they change first, then take the seat.
             // Nothing else is handed to them meanwhile, so the change is what they do next.
             if (Uniform.DressFor(co, Uniform.BurnDress(co) ? "Burn" : "Watch")) return true;
-            // Something to read on watch: their textbook, fetched once from a locker (see Reading).
-            if (Reading.FetchFirst(co, stations)) return true;
+            // Something to read on watch: their textbook, fetched once from a locker (see Reading). Not by someone
+            // already in the chair between two stints: the book is fetched before the watch, not in the middle of it.
+            if (!(Plugin.WatchSeated.Value && KeepsSeat(co)) && Reading.FetchFirst(co, stations)) return true;
+            // Keeping the post already: that console first, so the next stint is not taken at another one.
+            CondOwner post;
+            if (Posts.TryGetValue(co, out post) && post != null && stations.Contains(post) && stations[0] != post)
+            {
+                stations = new List<CondOwner>(stations);
+                stations.Remove(post);
+                stations.Insert(0, post);
+            }
             foreach (CondOwner nav in stations)
             {
                 if (nav == null) continue;
@@ -1379,6 +1523,49 @@ namespace AbleSpacer
         private static void Postfix(CondOwner co)
         {
             if (co != null && Plugin.Enabled.Value && !Duties.Idle.ContainsKey(co)) Duties.Idle[co] = Time.unscaledTime;
+        }
+    }
+
+    /// <summary>
+    /// Whenever the game itself places a watchkeeper in the nav station's chair (the stint's placing, as a step of
+    /// it counts down), the stint is settled there: see Duties.Settle. Looked up by name; without it, Duties.Seat
+    /// settles them within a second.
+    /// </summary>
+    [HarmonyPatch]
+    internal static class WatchSettles
+    {
+        private static MethodBase TargetMethod() { return AccessTools.Method(typeof(Interaction), "Teleport"); }
+
+        private static bool Prepare()
+        {
+            bool found = TargetMethod() != null;
+            if (!found) Plugin.Log.LogWarning("Interaction.Teleport unavailable: the watch seat is settled by the once-a-second check instead.");
+            return found;
+        }
+
+        private static void Postfix(Interaction __instance)
+        {
+            try
+            {
+                if (__instance == null || __instance.strName != Duties.WatchIa || !Plugin.Enabled.Value || !Plugin.WatchSeated.Value) return;
+                Duties.Settle(__instance);
+            }
+            catch (Exception e) { Plugin.Once("Settling into the watch seat failed", e); }
+        }
+    }
+
+    /// <summary>A stint at the nav station run to its end with the watchkeeper in the chair: the next one follows on (Duties.StintDone).</summary>
+    [HarmonyPatch(typeof(Interaction), "ApplyEffects")]
+    internal static class WatchRenewed
+    {
+        private static void Postfix(Interaction __instance, bool isCancelIa)
+        {
+            try
+            {
+                if (isCancelIa || __instance == null || __instance.strName != Duties.WatchIa || !Plugin.Enabled.Value || !Plugin.WatchSeated.Value || !Duties.Made) return;
+                Duties.StintDone(__instance);
+            }
+            catch (Exception e) { Plugin.Once("Taking the next stint of the watch failed", e); }
         }
     }
 
