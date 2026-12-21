@@ -28,7 +28,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.11.22";
+        public const string Version = "0.11.23";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, UniformSheet, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
@@ -45,6 +45,7 @@ namespace AbleSpacer
         internal static ConfigEntry<bool> BurnAlarm, BurnSafePlaces, BurnOnSkip;
         internal static ConfigEntry<float> BurnAlarmLead, BurnDressLead;
         internal static ConfigEntry<bool> EvaLockers, AirlockSuitUp, ToolRacks, ShowToolsOnRack, ToolRackKeepsPlaces;
+        internal static ConfigEntry<bool> RepairInStorage, SkipDisposables;
         internal static ConfigEntry<float> EvaChangeMinutes;
         private static readonly HashSet<string> Reported = new HashSet<string>();
         private float next;
@@ -101,6 +102,8 @@ namespace AbleSpacer
             ToolRackKeepsPlaces = Config.Bind("Furniture", "ToolRackKeepsPlaces", true, "When a tool rack is fitted, taken down, or damaged, the tools on its wall board and on its shelf keep their places. Off: as for any container in the game, they are packed again from the top left, and shelf tools may land on the board.");
             Shoes = Config.Bind("Outfits", "Shoes", true, "Shoes follow gravity: on and worn while the ship has weight underfoot (a surface station, or a long burn), off and stowed on the float. Never with a suit.");
             ExerciseAtGear = Config.Bind("Duties", "ExerciseAtMachine", true, "Anyone exercising walks to the machine first. The stock game lets a workout start from up to 2.5 tiles away, even through a wall.");
+            RepairInStorage = Config.Bind("Upkeep", "RepairInStorage", true, "Crew repair and restore things kept in racks, lockers and bins, where they are. The stock game only works on things lying loose or fitted, so anything put away stays broken or worn until it is taken out. Never things someone is carrying or wearing (or in a bag they carry), and never stackable things in storage (loose conduit, floor grates, thin walls, cargo webs, disposable batteries), where one job would fix one of the stack. Takes effect when the game starts. Off: as stock.");
+            SkipDisposables = Config.Bind("Upkeep", "SkipDisposableBatteries", true, "Nobody restores wear on disposable batteries, wherever they are. Off: as stock. Takes effect when the game starts.");
             ManualMark = Config.Bind("Crew bar", "ManualMark", true, "Writes MANUAL on the crew bar portrait of anyone whose auto-task is off.");
             RestShowers = Config.Bind("LongRest", "Showers", true, "With the Ship's Water mod and a working shower aboard: during a long rest, crew shower when they get dirty, drawing on the ship's water tanks like any other shower.");
             ShowerReserve = Config.Bind("LongRest", "ShowerReserve", 10f,
@@ -1488,10 +1491,65 @@ namespace AbleSpacer
         }
     }
 
+    /// <summary>
+    /// Stock 1.1.0.7: every repair and restore job (installables_repair, installables_undamage) tests its item
+    /// with TIsRepairableNotContained or TIsUndamageableNotContained, both of which forbid IsInContainer, so
+    /// nothing kept in a rack, locker or bin is ever worked on. Auto-task lists those items all the same
+    /// (CondOwner.ProcessAutoTasks gathers sub-objects) and the job's test then turns them down.
+    /// Here the two tests let stored things through, except what is carried (IsCarried: on a person, or in a
+    /// bag they carry) and stackable things in storage (IsInContainer and IsStacking together), where one job
+    /// would work on one item of a stack. Data only: no per-check patch.
+    /// </summary>
+    internal static class StorageRepair
+    {
+        internal const string StackedInStorage = "TAsStackedInStorage";
+        private const string Repairable = "TIsRepairableNotContained", Restorable = "TIsUndamageableNotContained";
+        private static bool made;
+
+        internal static void Make()
+        {
+            if (made || DataHandler.dictCTs == null) return;
+            made = true;
+            try
+            {
+                bool store = Plugin.RepairInStorage.Value, disp = Plugin.SkipDisposables.Value;
+                if (!store && !disp) return;
+                if (store)
+                {
+                    CondTrigger stacked = new CondTrigger(StackedInStorage, new[] { "IsInContainer", "IsStacking" }, null, null, null);
+                    stacked.bNOT = true; // passes unless both are present
+                    DataHandler.dictCTs[StackedInStorage] = stacked;
+                }
+                foreach (string name in new[] { Repairable, Restorable })
+                {
+                    CondTrigger ct;
+                    if (!DataHandler.dictCTs.TryGetValue(name, out ct) || ct == null)
+                    {
+                        Plugin.Log.LogWarning("Repair in storage: " + name + " unavailable in this game version; left as it is.");
+                        continue;
+                    }
+                    List<string> forbids = new List<string>(ct.aForbids ?? new string[0]);
+                    List<string> triggers = new List<string>(ct.aTriggers ?? new string[0]);
+                    if (store && forbids.Remove("IsInContainer"))
+                    {
+                        if (!forbids.Contains("IsCarried")) forbids.Add("IsCarried");
+                        if (!triggers.Contains(StackedInStorage)) triggers.Add(StackedInStorage);
+                    }
+                    if (disp && name == Restorable && !forbids.Contains("IsBatteryDisp01")) forbids.Add("IsBatteryDisp01");
+                    ct.aForbids = forbids.ToArray();
+                    ct.aTriggers = triggers.ToArray();
+                    ct.PostInit();
+                }
+                Plugin.Log.LogInfo("Repair in storage: " + (store ? "on" : "off") + "; disposable batteries " + (disp ? "skipped" : "as stock") + ".");
+            }
+            catch (Exception e) { Plugin.Once("Repair in storage failed", e); }
+        }
+    }
+
     [HarmonyPatch(typeof(DataHandler), "PrepareInteractionInflections")]
     internal static class DataRead
     {
-        private static void Postfix() { Duties.Make(); Reserves.Make(); Reserves.Refusal.Make(); EvaLocker.Define(); ToolRack.Define(); Outfits.Make(); Piloting.Make(); School.Make(); Reading.Make(); }
+        private static void Postfix() { StorageRepair.Make(); Duties.Make(); Reserves.Make(); Reserves.Refusal.Make(); EvaLocker.Define(); ToolRack.Define(); Outfits.Make(); Piloting.Make(); School.Make(); Reading.Make(); }
     }
 
     /// <summary>

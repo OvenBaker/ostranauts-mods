@@ -1,6 +1,6 @@
 # Able Spacer
 
-**Daily life aboard, for Ostranauts.** Version 0.11.22, for game version 1.1.0.7 (also runs on 1.1.0.4). Needs BepInEx 5. Was called Busywork, and since 0.11.0 includes Night School.
+**Daily life aboard, for Ostranauts.** Version 0.11.23, for game version 1.1.0.7 (also runs on 1.1.0.4). Needs BepInEx 5. Was called Busywork, and since 0.11.0 includes Night School.
 
 Crew find something sensible to do when the work runs out: exercise, a watch at the nav console, study. Long rests are planned hour by hour by the roster, with meals, naps, maintenance and study paid for the time spent. And people have a body and a mind to spend in a day: hard labour wears out one, study the other, and each comes back its own way. Works best with Take a Seat. When a crew member is treated at a station's medical kiosk, the captain pays, so crew can at last have a chronic ailment or scar removed.
 
@@ -91,6 +91,14 @@ It is not a locker and not a bin: the outfit rules never claim it or put clothes
 
 Settings, section Furniture: ToolRacksSold (on; off: not sold, and racks already aboard keep working), ShowToolsOnRack (on) and ToolRackKeepsPlaces (on), above. Pictures: its own, built into the mod (the cupboard drawn for 0.11.18, its tools painted on; see [art/tool-rack](art/tool-rack/README.md)); a PNG of the same name put in `BepInEx/plugins/AbleSpacer/` replaces one from the next start. Taking Able Spacer out of a game with tool racks aboard loses them, and what is in them.
 
+## Repairs in storage
+
+The stock game (1.1.0.7) never repairs or restores anything kept in a rack, locker or bin: every repair and restore job forbids its item being in a container, so a damaged battery or a worn suit put away stays that way until someone takes it out. With Able Spacer, crew work on such things where they are, standing at the container, with the game's own jobs, parts, tools and skills.
+
+Left alone: anything someone carries or wears, or keeps in a bag they carry; and stackable things in storage (loose conduit, floor grates, thin walls, cargo webs, disposable batteries), since the game stacks those however worn each one is and a job would fix only one of the stack. Loose on the deck they are worked on as before. Nobody restores wear on disposable batteries at all.
+
+Settings, section Upkeep: RepairInStorage (on; off: as stock) and SkipDisposableBatteries (on; off: as stock). Both take effect when the game starts. Changed in data only: the game's tests `TIsRepairableNotContained` and `TIsUndamageableNotContained` drop `IsInContainer` and gain `IsCarried` and the test `TAsStackedInStorage` (an item both `IsInContainer` and `IsStacking` fails it); the restore test also forbids `IsBatteryDisp01`.
+
 ## Routine sheet
 
 The PDA's duties screen shows one sheet under the duties grid at a time: the uniform sheet or the routine sheet. Click the name at the top left of that sheet (UNIFORM ROUTINE, the one shown lit) to switch.
@@ -132,4 +140,4 @@ Terminals teach. Choose "Study ..." on a terminal for any subject it offers; NPC
 
 Settings, section Study: Enabled, Rate, BothBonus, WatchReadingRate, MeaningPerMilestone, Price (civilian lesson cards), CombatPrice, HackingPrice, KioskChance, FixerChance, DerelictChance. Section Reserves: Enabled, StudyHours. If you used Night School, its settings file is read once and your values carried over (the log says which); its TerminalWear setting is retired. Replace NightSchool.dll with the 0.2.0 stub or delete it: while an older Night School is installed, Able Spacer's study features stand down and the log says why.
 
-It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Able Spacer 0.11.22 loaded", and "EVA suit locker: ItmAsEvaLocker01 made from the Rack 1x2" and "Tool rack: ItmAsToolRack01 made from the Bulkhead Bin 3x" once the game's data is read.
+It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Able Spacer 0.11.23 loaded", and "EVA suit locker: ItmAsEvaLocker01 made from the Rack 1x2" and "Tool rack: ItmAsToolRack01 made from the Bulkhead Bin 3x" once the game's data is read.
