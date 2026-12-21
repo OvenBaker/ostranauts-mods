@@ -261,7 +261,7 @@ Which of `PickupItemStack` and its `...Allow` half finishes last, and so where t
 | A player order, an emergency, sleep, combat | Suspend. Items stay carried and jobs stay claimed ("Carried by X"). Resume when the hauler is idle with auto-task on: plan the drops from where they stand |
 | Auto-task switched off mid-trip | Nothing more is added. Items stay with them; one action-log line, once: "Bryan Owen still carries 3 things from a haul." Resume if auto-task comes back on |
 | Hauler dies, leaves the ship, or the trip makes no progress for 10 game minutes | Abort: release reservations; jobs for items not in hand go back; items in hand stay with the body or person |
-| **Last resort** | Carry it back to where it was picked up, put it down there, and put its job back with a 5-minute rest (open question 2) |
+| **Last resort** | Set it down on the nearest free deck just outside the zone and leave its haul job on it, with a 5-minute rest so it is not picked straight up again (the author's answer, 21 Dec; section 8) |
 | **Give up** | After 3 re-plans for the same item: the last resort, and a `giveup` event with every reason |
 
 **Never re-hauling its own drops.** An item the executor put down at its destination is remembered (item, tile, time). A haul job on an item still lying there, in a zone that takes it, is finished at once, without a walk. Items put down outside any zone by the game's own fallback get their haul job back once, with a note in the trace.
@@ -463,5 +463,5 @@ Each is a version of its own, behind its own setting.
 ## 8. Open questions for the author
 
 1. **Which tools are put back.** Answered (21 Dec), in two parts. First: "If you've got a tool locker, I reckon tools end up there." Then: "Crew only need to put tools back they picked up. If their duty kit (backpack / toolbox) has a tool in it, it lives there." Read together in 4.11: crew rack the tools they took out, a kit's tools stay in the kit, and nothing is fetched from lockers or the deck for its own sake. The author confirmed that reading the same day.
-2. **Nowhere left to put something.** It should be rare once room is reserved. The brief's last resort is to carry it back to where it was picked up, which could be a long walk (asteroid to ship). Is that what you want, or should they set it down on the nearest free deck just outside the zone and leave the haul job on it?
+2. **Nowhere left to put something.** It should be rare once room is reserved. Answered (21 Dec): "Set it down, leave the haul job." The hauler sets it down on the nearest free deck just outside the zone and its haul job stays on it; it is not carried back to where it was picked up.
 3. **Fire extinguishers.** Answered (21 Dec): "Fire extinguishers back to where they were." One that was picked up is returned to the place it was taken from, not to the tool rack.
