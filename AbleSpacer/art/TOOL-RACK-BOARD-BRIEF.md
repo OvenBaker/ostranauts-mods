@@ -1,7 +1,7 @@
 # Able Spacer: tool rack, empty shelf: art brief
 
 Two pictures (and their two normal maps) for a piece of ship furniture that already exists, the tool rack: the
-same outline as now, redrawn as a flat tool board on the wall with a shelf standing out under it, and no tools
+same outline as now, redrawn as a plain panel on the wall with a shelf standing out under it, and no tools
 painted on. The game now draws the tools that are actually on the rack's shelf onto the shelf itself, each where it
 lies, so the shelf in the picture must be empty for them. This brief is complete on its own: everything needed to
 make correct files is here.
@@ -12,10 +12,11 @@ Ostranauts is a top-down hard-science spaceship game drawn as pixel art, with a 
 industrial look: brushed and scratched metal, moulded plastic, stencilled markings, nothing showroom clean.
 Ships are built on a grid of square tiles, **16 x 16 pixels each**, seen from above.
 
-The **tool rack** is bolted to a bulkhead, three tiles wide, and holds tools and nothing else. It has two parts:
+The **tool rack** is bolted to a bulkhead, three tiles wide, and holds tools and nothing else. It stands like a
+storage rack: solid furniture that nobody walks over. It has two parts:
 
 - a **tool board**, a flat steel panel fixed to the wall where tools hang. Seen from above it is edge-on: only its
-  top edge shows, a narrow strip along the wall;
+  top edge shows, a narrow strip along the wall, a plain panel;
 - under it a **shelf**, standing out from the wall over the floor, where tools lie flat. Seen from above, this is
   what you look down on.
 
@@ -24,13 +25,15 @@ tools painted on its board: keep their outline, palette, materials and wear, and
 
 What the game does with the new pictures:
 
-- The **shelf** has **three places**, side by side. A tool on the shelf is drawn by the game, from the tool's own
-  sprite, inside its place: shrunk to fit, centred, never stretched. A square tool (a drill, a welder) comes out
-  about **11 x 11 pixels**, centred in its place; a long thin one (a screwdriver) up to **14 x 4**; a tool that takes
-  two places (an angle grinder, a crowbar) lying across both, up to **28 x 11** (a grinder about 20 x 11). So a little
-  of each place stays visible around a square tool, more around a thin one.
-- What hangs on the **tool board** is **not** drawn: seen from above, the board is edge-on. Draw it bare (or closed):
-  no tools on it.
+- The **shelf** has **four places**, side by side. A tool on the shelf is drawn by the game, from the tool's own
+  sprite, at **one scale for every tool: 8 pixels a tile**, half the game's 16. So a tool's whole sprite comes out
+  at half its size, centred in its place: a square tool (a drill, a welder, a screwdriver, 16 x 16 sprites) is
+  **8 x 8 pixels**; a tool that takes two places (an angle grinder or a crowbar, 32 x 16; a fire extinguisher or a
+  laser torch, 16 x 32, turned on its side) lies across both at **16 x 8**. Nothing is shrunk to fit or stretched.
+  So in each place about 1.5 pixels of shelf show either side of a square tool and above and below it, and a
+  little more where the sprite itself is narrower than its square (a screwdriver is a thin line 8 long).
+- What hangs on the **tool board** is **not** drawn: seen from above, the board is edge-on. Draw it as a plain
+  panel: no tools on it.
 
 ## View and footprint
 
@@ -46,7 +49,7 @@ and every transparent pixel stays transparent. Maps of each picture follow, rows
 - `W` the tool board on the wall, edge-on from above (rows 13 to 15, over the wall);
 - `F` the shelf's sides (where the current pictures have their open door edges);
 - `L` the shelf's front lip;
-- `a` to `c` the shelf, by place (below), over the floor.
+- `a` to `d` the shelf, by place (below), over the floor.
 
 Intact, `ItmAsToolRack01.png`:
 
@@ -58,17 +61,17 @@ Intact, `ItmAsToolRack01.png`:
     y 13  ....WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW....
     y 14  ...WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW...
     y 15  ...WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW...
-    y 16  ..FaaaaaaaaaaaaaabbbbbbbbbbbbbbccccccccccccccF..
-    y 17  .FFaaaaaaaaaaaaaabbbbbbbbbbbbbbccccccccccccccFF.
-    y 18  .FFaaaaaaaaaaaaaabbbbbbbbbbbbbbccccccccccccccFF.
-    y 19  .FFaaaaaaaaaaaaaabbbbbbbbbbbbbbccccccccccccccFF.
-    y 20  .FFaaaaaaaaaaaaaabbbbbbbbbbbbbbccccccccccccccFF.
-    y 21  .FFaaaaaaaaaaaaaabbbbbbbbbbbbbbccccccccccccccFF.
-    y 22  .FFaaaaaaaaaaaaaabbbbbbbbbbbbbbccccccccccccccFF.
-    y 23  .FFaaaaaaaaaaaaaabbbbbbbbbbbbbbccccccccccccccFF.
-    y 24  .FFaaaaaaaaaaaaaabbbbbbbbbbbbbbccccccccccccccFF.
-    y 25  .FFaaaaaaaaaaaaaabbbbbbbbbbbbbbccccccccccccccFF.
-    y 26  .FFaaaaaaaaaaaaaabbbbbbbbbbbbbbccccccccccccccFF.
+    y 16  ..FaaaaaaaaaaabbbbbbbbbbccccccccccdddddddddddF..
+    y 17  .FFaaaaaaaaaaabbbbbbbbbbccccccccccdddddddddddFF.
+    y 18  .FFaaaaaaaaaaabbbbbbbbbbccccccccccdddddddddddFF.
+    y 19  .FFaaaaaaaaaaabbbbbbbbbbccccccccccdddddddddddFF.
+    y 20  .FFaaaaaaaaaaabbbbbbbbbbccccccccccdddddddddddFF.
+    y 21  .FFaaaaaaaaaaabbbbbbbbbbccccccccccdddddddddddFF.
+    y 22  .FFaaaaaaaaaaabbbbbbbbbbccccccccccdddddddddddFF.
+    y 23  .FFaaaaaaaaaaabbbbbbbbbbccccccccccdddddddddddFF.
+    y 24  .FFaaaaaaaaaaabbbbbbbbbbccccccccccdddddddddddFF.
+    y 25  .FFaaaaaaaaaaabbbbbbbbbbccccccccccdddddddddddFF.
+    y 26  .FFaaaaaaaaaaabbbbbbbbbbccccccccccdddddddddddFF.
     y 27  ..L.LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL.L..
     y 28  ................................................
 ```
@@ -83,17 +86,17 @@ Damaged, `ItmAsToolRack01Dmg.png` (its own outline: the left side torn away):
     y 13  .....WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW....
     y 14  ....WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW...
     y 15  ...WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW...
-    y 16  ...aaaaaaaaaaaaaabbbbbbbbbbbbbbcccccccccccccc...
-    y 17  ...aaaaaaaaaaaaaabbbbbbbbbbbbbbcccccccccccccc...
-    y 18  ..Faaaaaaaaaaaaaabbbbbbbbbbbbbbcccccccccccccc...
-    y 19  ...aaaaaaaaaaaaaabbbbbbbbbbbbbbcccccccccccccc...
-    y 20  ...aaaaaaaaaaaaaabbbbbbbbbbbbbbcccccccccccccc...
-    y 21  ...aaaaaaaaaaaaaabbbbbbbbbbbbbbcccccccccccccc.F.
-    y 22  ...aaaaaaaaaaaaaabbbbbbbbbbbbbbcccccccccccccc.F.
-    y 23  ...aaaaaaaaaaaaaabbbbbbbbbbbbbbcccccccccccccc.F.
-    y 24  ...aaaaaaaaaaaaaabbbbbbbbbbbbbbccccccccccccccFF.
-    y 25  ..FaaaaaaaaaaaaaabbbbbbbbbbbbbbccccccccccccccFF.
-    y 26  ...aaaaaaaaaaaaaabbbbbbbbbbbbbbccccccccccccccFF.
+    y 16  ...aaaaaaaaaaabbbbbbbbbbccccccccccddddddddddd...
+    y 17  ...aaaaaaaaaaabbbbbbbbbbccccccccccddddddddddd...
+    y 18  ..Faaaaaaaaaaabbbbbbbbbbccccccccccddddddddddd...
+    y 19  ...aaaaaaaaaaabbbbbbbbbbccccccccccddddddddddd...
+    y 20  ...aaaaaaaaaaabbbbbbbbbbccccccccccddddddddddd...
+    y 21  ...aaaaaaaaaaabbbbbbbbbbccccccccccddddddddddd.F.
+    y 22  ...aaaaaaaaaaabbbbbbbbbbccccccccccddddddddddd.F.
+    y 23  ...aaaaaaaaaaabbbbbbbbbbccccccccccddddddddddd.F.
+    y 24  ...aaaaaaaaaaabbbbbbbbbbccccccccccdddddddddddFF.
+    y 25  ..FaaaaaaaaaaabbbbbbbbbbccccccccccdddddddddddFF.
+    y 26  ...aaaaaaaaaaabbbbbbbbbbccccccccccdddddddddddFF.
     y 27  ......LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL.L..
     y 28  ................................................
 ```
@@ -101,8 +104,8 @@ Damaged, `ItmAsToolRack01Dmg.png` (its own outline: the left side torn away):
 ## The wall board
 
 Rows 13 to 15 (`W` in the maps, x 3 to 44 on row 15), with the brackets (`B`) on row 12: the tool board, a flat
-steel panel fixed to the wall, seen from above, so only its top edge shows. Draw it as a flat panel, bare or with a
-closed steel cover over it, and **no tools**: the game never draws anything here.
+steel panel fixed to the wall, seen from above, so only its top edge shows. Draw it as a **plain panel**: the
+board's steel edge, no hooks, no tools, nothing hanging over it. The game never draws anything here.
 
 ## The shelf
 
@@ -111,16 +114,21 @@ picture), in both pictures: the part of the rack over the floor, inside its side
 (`L`, row 27). Every pixel of it must be **opaque** (a tool is drawn anywhere in it), and it must be **empty**: no
 tools, and no outlines shaped like particular tools (the place a drill lay may hold a welder).
 
-Its three places, each 14 x 11 pixels, inclusive:
+Its four places split the 42 pixels as evenly as whole pixels allow, the odd pixel going to the two outer ones;
+inclusive:
 
-| Place | Where | x | y |
-|---|---|---|---|
-| `a` | left | 3 to 16 | 16 to 26 |
-| `b` | middle | 17 to 30 | 16 to 26 |
-| `c` | right | 31 to 44 | 16 to 26 |
+| Place | Where | x | y | Size |
+|---|---|---|---|---|
+| `a` | left | 3 to 13 | 16 to 26 | 11 x 11 |
+| `b` | left of middle | 14 to 23 | 16 to 26 | 10 x 11 |
+| `c` | right of middle | 24 to 33 | 16 to 26 | 10 x 11 |
+| `d` | right | 34 to 44 | 16 to 26 | 11 x 11 |
 
-Mark each place with a **faint painted outline**, one pixel wide on its outermost pixels, so that the three places
-read as three bays on a shelf, with or without a tool on them. Keep the outline within two or three tones of the
+A square tool is drawn 8 x 8 in the middle of its place (in `a`, x 4.5 to 12.5 and y 17.5 to 25.5: the game draws
+tools on a half-pixel grid); a two-place tool 16 x 8 across two neighbouring places, centred on the pair.
+
+Mark each place with a **faint painted outline**, one pixel wide on its outermost pixels, so that the four places
+read as four bays on a shelf, with or without a tool on them. Keep the outline within two or three tones of the
 shelf: the tools drawn on top must stand out from it, not the marks. No hooks: tools lie on the shelf.
 
 The shelf itself: dark steel (the darkest greens and greys of the current picture's board), plain, ribbed or with a
@@ -167,7 +175,7 @@ flat, which is acceptable.
 
 - The current pictures, `ItmAsToolRack01.png` and `ItmAsToolRack01Dmg.png`, and their normal maps
   `ItmAsToolRack01n.png` and `ItmAsToolRack01Dmgn.png` (in `AbleSpacer/res/` in the mods repository; attached).
-- The game's own tools, to judge how the marks look with tools drawn over them at about 11 pixels, in the game's
+- The game's own tools, to judge how the marks look with tools drawn over them at half size (8 pixels a tile), in the game's
   `Ostranauts_Data\StreamingAssets\images\` folder (on the author's PC:
   `E:\Root\Games\SteamLibrary\steamapps\common\Ostranauts\Ostranauts_Data\StreamingAssets\images\`):
   `ItmToolDrill01Full.png`, `ItmToolGrinder02Full.png` (32 x 16), `ItmToolScrewDriver01.png`,
@@ -186,4 +194,4 @@ that the shelf is empty and starts drawing tools on it: no setting to change.
 - 48 x 32, outline identical to the maps above (same opaque pixels).
 - Every pixel of x 3 to 44, y 16 to 26 opaque, in both pictures (the mod's tests check this).
 - No tool and no tool-shaped outline on the wall board or the shelf.
-- The three shelf places' outlines faint.
+- The four shelf places' outlines faint, at x 3-13, 14-23, 24-33 and 34-44.

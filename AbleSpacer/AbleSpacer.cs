@@ -28,7 +28,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.11.21";
+        public const string Version = "0.11.22";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, UniformSheet, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
@@ -97,7 +97,7 @@ namespace AbleSpacer
                 new AcceptableValueRange<float>(0f, 10f)));
             AirlockSuitUp = Config.Bind("Outfits", "AirlockSuitUp", true, "When the game itself has someone on auto-task put their helmet on to take them through an airlock to a job (\"getting a space suit and helmet before using airlock\"), the job follows with no \"Unable to comply ... cannot open airlock without space helmet\" in the action log: the game wrote that after the helmet was already on, left over from its check before, and gave them the job a moment later anyway. The helmet also stays on from then until they set off (at most 2 game minutes), so they are not found bareheaded at the door again. Off: as stock.");
             ToolRacks = Config.Bind("Furniture", "ToolRacksSold", true, "The tool rack (a steel tool cupboard that takes tools only) is sold wherever the Bulkhead Bin 3x is (the Rakow trader and the furnishings kiosks), two at a time. Off: not sold; racks already aboard keep working. Takes effect when the game starts.");
-            ShowToolsOnRack = Config.Bind("Furniture", "ShowToolsOnRack", true, "The tools on a fitted tool rack's shelf are drawn on the rack, each with its own picture, lying in its place on the shelf and turned as it is turned in the rack's window; the tools on the wall board, seen edge-on from above, are not drawn. Only over a rack picture with an empty shelf: the pictures built in so far have tools painted on, and the tools are drawn once pictures with an empty shelf are installed. Off: nothing drawn. A change takes effect as each rack's shelf next changes.");
+            ShowToolsOnRack = Config.Bind("Furniture", "ShowToolsOnRack", true, "The tools on a fitted tool rack's shelf are drawn on the rack, each with its own picture at half the size it lies on the deck, in its place on the shelf and turned as it is turned in the rack's window; the tools on the wall board, seen edge-on from above, are not drawn. Only over a rack picture with an empty shelf: the pictures built in so far have tools painted on, and the tools are drawn once pictures with an empty shelf are installed. Off: nothing drawn. A change takes effect as each rack's shelf next changes.");
             ToolRackKeepsPlaces = Config.Bind("Furniture", "ToolRackKeepsPlaces", true, "When a tool rack is fitted, taken down, or damaged, the tools on its wall board and on its shelf keep their places. Off: as for any container in the game, they are packed again from the top left, and shelf tools may land on the board.");
             Shoes = Config.Bind("Outfits", "Shoes", true, "Shoes follow gravity: on and worn while the ship has weight underfoot (a surface station, or a long burn), off and stowed on the float. Never with a suit.");
             ExerciseAtGear = Config.Bind("Duties", "ExerciseAtMachine", true, "Anyone exercising walks to the machine first. The stock game lets a workout start from up to 2.5 tiles away, even through a wall.");
@@ -7447,11 +7447,14 @@ namespace AbleSpacer
     /// <summary>
     /// The tool rack: a heavy steel tool cupboard on the bulkhead. Made at load from the stock Bulkhead Bin 3x's own
     /// definitions, as the EVA suit locker is from the Rack 1x2, so it hangs where the bin hangs (three squares of
-    /// wall, standing out over the floor), costs and weighs about what the bin does, and goes in, comes out, breaks and
-    /// is mended the same way. Passive. It holds nine squares, as a rack does: the wall board, its own grid of three
-    /// squares by two like the bin's, flat against the wall where tools hang (seen edge-on from above, so not drawn),
-    /// and below it, standing out over the floor, a shelf three squares by one: one compartment (a "pocket", as the EVA
-    /// locker's bays are) whose tools are drawn lying on it (see ToolShelf). Both take tools and nothing else
+    /// wall, standing out over the floor) and goes in, comes out, breaks and is mended the same way. Since 0.11.22 it
+    /// stands like a rack: the row over the floor is a fixture nobody can stand on or walk through (the racks' own tile
+    /// marks), it cannot go over another fixture, a wall light or anything lying there, and the floor in front of it,
+    /// where crew stand to use it, must be clear floor. Passive. It holds twelve squares, a Rack 1x4's, and costs and
+    /// weighs what that rack does: the wall board, its own grid of four squares by two, flat against the wall where
+    /// tools hang (seen edge-on from above, so not drawn), and below it, standing out over the floor, a shelf four
+    /// squares by one: one compartment (a "pocket", as the EVA locker's bays are) whose tools are drawn lying on it, at
+    /// half the size they lie on the deck (see ToolShelf). Both take tools and nothing else
     /// (TIsAsFitToolRack): anything carrying a condition one of the game's tool tests asks for (Mortorq, screwdriver
     /// heads, boring, soldering, welding, structure and wire cutting, buffing, mining, fire extinguishing), the work
     /// lamp, and a prying tool sold as a tool (the crowbar, not a sword). Never a container in itself, so a toolbox
@@ -7483,7 +7486,8 @@ namespace AbleSpacer
             "IsToolMortorq", "IsToolFlathead", "IsToolPhilips", "IsToolPliers", "IsToolWireCutter", "IsToolStructureCutter", "IsToolSoldering",
             "IsToolWelding", "IsToolBuffing", "IsToolBoring", "IsToolMining", "IsToolDrillMining02", "IsToolFireExtinguisher", "IsWorkLamp01",
         };
-        private const double Price = 1080.0, DamagedPrice = 290.0, Mass = 23.0;
+        /// <summary>The Rack 1x4's price and mass, as it holds as much; damaged in the proportion it had before (290 to 1,080).</summary>
+        private const double Price = 1300.0, DamagedPrice = 349.0, Mass = 28.0;
         private const string Desc = "Rakow's \"Vanilla\"-series bulkhead tool rack: a steel board on the wall with a hook for every tool, and a deep shelf below it for the ones in use. It takes tools and nothing else, so the welder is where you left it.";
         private static readonly Refit Kit = new Refit(Name, Theirs, Ours, TheirMark, Mark, "IsStorageBin", "the Bulkhead Bin 3x", "bin");
         private static readonly Dictionary<string, string> StandIn = Kit.StandIn;   // our picture -> the bin's, until ours is drawn
@@ -7491,18 +7495,32 @@ namespace AbleSpacer
         internal static int Sold, Jobs;
 
         // ---- its shape: everything about it is here ----
-        /// <summary>The wall board in squares: three columns of two rows (the bin's grid). Not drawn.</summary>
-        internal const int BoardCols = 3, BoardRows = 2;
-        /// <summary>The shelf in squares: three across, one deep.</summary>
-        internal const int ShelfCols = 3, ShelfRows = 1;
+        /// <summary>The wall board in squares: four columns of two rows (a Rack 1x4's room with the shelf). Not drawn.</summary>
+        internal const int BoardCols = 4, BoardRows = 2;
+        /// <summary>The shelf in squares: four across, one deep.</summary>
+        internal const int ShelfCols = 4, ShelfRows = 1;
         /// <summary>
         /// Where the shelf lies on the fitted pictures, in their pixels counted from the top left: the pictures are 48 by
         /// 32, the top 16 rows over the wall and the bottom 16 over the floor in front of it. The shelf is the part over
         /// the floor inside the cupboard's edges: x 3 to 44 (inside the sides, x 1-2 and 45-46) and y 16 to 26 (above
-        /// the front lip, row 27), 42 by 11, each of its three places 14 wide and 11 deep. Art brief:
-        /// art/TOOL-RACK-BOARD-BRIEF.md.
+        /// the front lip, row 27), 42 by 11. Its four places split the 42 as evenly as whole pixels allow, the odd pixel
+        /// to the two outer ones: x 3-13, 14-23, 24-33, 34-44 (11, 10, 10, 11 wide), each 11 deep. PlaceX holds their
+        /// left edges and the shelf's right edge (exclusive). Art brief: art/TOOL-RACK-BOARD-BRIEF.md.
         /// </summary>
-        internal const int PicW = 48, PicH = 32, ShelfX = 3, ShelfY = 16, PlaceW = 14, PlaceH = 11;
+        internal const int PicW = 48, PicH = 32, ShelfX = 3, ShelfY = 16, ShelfW = 42, PlaceH = 11;
+        internal static readonly int[] PlaceX = { 3, 14, 24, 34, 45 };
+        /// <summary>A tool on the shelf is drawn at this many of the rack picture's pixels a square: half the game's 16.</summary>
+        internal const int DrawnPerSquare = 8, GamePerSquare = 16;
+
+        // ---- where it stands: the fitted forms' tiles, in the game's socket grids (the item's squares with a border of one) ----
+        /// <summary>
+        /// The marks the front row puts on its tiles, as a rack's do (IsFixture and IsObstruction: nobody stands or walks
+        /// there); what that row may not go over: what a rack may not (TILObstruction: a fixture, an obstruction, anything
+        /// lying there) and what the bin may not (TILWallObstruction: another bin's front, a wall light), together, in a
+        /// list of our own; and the floor in front, where crew stand to use it: clear floor, as along a rack's side.
+        /// </summary>
+        internal const string FrontAdds = "TILFixtureAdds", FrontForbids = "TILAsToolRackForbids", RackForbids = "TILObstruction", BinForbids = "TILWallObstruction";
+        internal const string AccessReqs = "TILFloor", AccessForbids = "TILObstruction";
         /// <summary>How the window lays it out, in the game's layout units (16 a square): the wall board at the top, the shelf under it.</summary>
         private const float ShelfGap = 4f;
 
@@ -7765,6 +7783,13 @@ namespace AbleSpacer
             if (DataHandler.dictSlots.ContainsKey(ShelfSlot)) return "the slot " + ShelfSlot + " is already in the game's data";
             foreach (string c in new[] { ShelfCo, OldShelfCo }) if (cos.ContainsKey(c)) return c + " is already in the game's data";
             if (loot.ContainsKey(PocketsLoot)) return "the loot " + PocketsLoot + " is already in the game's data";
+            // Where it stands: the racks' and the bin's own tile lists.
+            if (loot.ContainsKey(FrontForbids)) return "the tile list " + FrontForbids + " is already in the game's data";
+            foreach (string l in new[] { FrontAdds, RackForbids, BinForbids, AccessReqs, AccessForbids, "TILWall" })
+            {
+                Loot have;
+                if (!loot.TryGetValue(l, out have) || have == null || have.strType != "condition" || have.aCOs == null || have.aCOs.Length == 0) return "the tile list " + l + " is not in the game's data";
+            }
             // Only the tool conditions this game has: the game cannot describe a test asking for a condition it does not know.
             List<string> tools = new List<string>();
             foreach (string c in ToolConds) if (DataHandler.dictConds.ContainsKey(c)) tools.Add(c);
@@ -7792,7 +7817,7 @@ namespace AbleSpacer
             Dictionary<string, JsonCondOwner> newCos = new Dictionary<string, JsonCondOwner>(StringComparer.Ordinal);
             string[][] pockets =
             {
-                new[] { ShelfCo, "Shelf", "A tool rack's shelf, standing out from the wall under its board: room for three tools laid side by side.", Fit, ShelfCols.ToString(), ShelfRows.ToString() },
+                new[] { ShelfCo, "Shelf", "A tool rack's shelf, standing out from the wall under its board: room for four tools laid side by side.", Fit, ShelfCols.ToString(), ShelfRows.ToString() },
                 new[] { OldShelfCo, "Top Shelf", "A place on the top shelf of a tool rack of an older pattern. Its tools are moved to the rack's shelf.", OldFit, "1", "1" },
             };
             foreach (string[] p in pockets)
@@ -7824,8 +7849,6 @@ namespace AbleSpacer
             foreach (string f in Refit.Forms)
             {
                 JsonCondOwner stock = Kit.Like[f];
-                if (stock.nContainerWidth != BoardCols || stock.nContainerHeight != BoardRows)
-                    return "the Bulkhead Bin 3x's grid (" + stock.strName + ") is " + stock.nContainerWidth + " by " + stock.nContainerHeight + ", not " + BoardCols + " by " + BoardRows;
                 JsonCondOwner mine = Refit.Copy(stock);
                 if (Refit.JobActions != null) Refit.JobActions.SetValue(mine, null);
                 mine.strName = Kit.Mine(stock.strName);
@@ -7846,7 +7869,9 @@ namespace AbleSpacer
                     else conds.Add(c);
                 }
                 mine.aStartingConds = conds.ToArray();
-                mine.strContainerCT = Fit;                              // the wall board: the bin's own grid, three by two, for tools only
+                mine.strContainerCT = Fit;                              // the wall board: its own grid, four by two, for tools only
+                mine.nContainerWidth = BoardCols;
+                mine.nContainerHeight = BoardRows;
                 mine.aSlotsWeHave = slotNames.ToArray();                // and the shelf under it (and 0.11.20's, hidden)
                 mine.dictSlotsLayout = new Dictionary<string, Vector3>(layout);
                 mine.strLoot = PocketsLoot;
@@ -7855,8 +7880,15 @@ namespace AbleSpacer
                 mine.mapPoints = stock.mapPoints != null ? (string[])stock.mapPoints.Clone() : null;
                 mine.mapSlotEffects = stock.mapSlotEffects != null ? (string[])stock.mapSlotEffects.Clone() : null;
                 mine.strPortraitImg = Kit.Pic(stock.strPortraitImg);
+                JsonItemDef item = Kit.CopyItem(f, mine.strName);
+                if (f == "" || f == "Dmg")
+                {
+                    why = Stand(item);
+                    if (why != null) return why;
+                    mine.mapPoints = UsePoint(mine.mapPoints);
+                }
                 newCos[mine.strName] = mine;
-                newItems[mine.strName] = Kit.CopyItem(f, mine.strName);
+                newItems[mine.strName] = item;
             }
 
             // Its damage, as the bin's.
@@ -7865,6 +7897,7 @@ namespace AbleSpacer
             why = Kit.CopyDamage(newCos.Values, newLoot, newIas);
             if (why != null) return why;
             newLoot[PocketsLoot] = new Loot { strName = PocketsLoot, strType = "item", aCOs = new[] { ShelfCo + "=1.0x1" }, aLoots = new string[0] };
+            newLoot[FrontForbids] = new Loot { strName = FrontForbids, strType = "condition", aCOs = Either(loot[RackForbids], loot[BinForbids]), aLoots = new string[0] };
             foreach (Loot l in newLoot.Values)
                 foreach (string line in l.aCOs)
                 {
@@ -7902,6 +7935,53 @@ namespace AbleSpacer
             return null;
         }
 
+        /// <summary>
+        /// A fitted form's tiles, made to stand like a rack (its picture definition, a copy of the bin's: three squares
+        /// wide, the wall row over the wall and the front row over the floor). The front row's squares get a rack's
+        /// marks (nobody stands or walks there), may not go over what a rack or the bin may not, and the floor in front,
+        /// where crew stand to use it, must be clear floor. The wall row still needs a wall. Null when done; otherwise why
+        /// not (the bin is not laid out as expected).
+        /// </summary>
+        internal static string Stand(JsonItemDef item)
+        {
+            int cols = item.nCols, w = cols + 2;
+            string[] adds = item.aSocketAdds, reqs = item.aSocketReqs, forbids = item.aSocketForbids;
+            if (cols != 3 || adds == null || reqs == null || forbids == null || adds.Length != cols * 2 || reqs.Length != w * 4 || forbids.Length != w * 4)
+                return "the Bulkhead Bin 3x's tiles (" + item.strName + ") are not three squares by two";
+            for (int k = 1; k <= cols; k++)
+            {
+                if (reqs[w + k] != "TILWall" || reqs[2 * w + k] != AccessReqs)
+                    return "the Bulkhead Bin 3x (" + item.strName + ") no longer needs a wall behind it and a floor under its front";
+                adds[cols + k - 1] = FrontAdds;         // the front row: a fixture, as a rack's squares
+                forbids[2 * w + k] = FrontForbids;      // not over a fixture, anything lying there, another bin's front or a wall light
+                reqs[3 * w + k] = AccessReqs;           // the floor in front, where crew stand to use it: floor, and clear
+                forbids[3 * w + k] = AccessForbids;
+            }
+            return null;
+        }
+
+        /// <summary>The use point, where crew stand: on the floor square in front of the middle of the front row (the bin's own).</summary>
+        internal const string Use = "use,0,-24";
+
+        private static string[] UsePoint(string[] points)
+        {
+            List<string> list = new List<string>();
+            foreach (string p in points ?? new string[0]) if (p != null && !p.StartsWith("use,", StringComparison.Ordinal)) list.Add(p);
+            list.Insert(0, Use);
+            return list.ToArray();
+        }
+
+        /// <summary>The conditions of two tile lists together, each once, in order.</summary>
+        private static string[] Either(Loot a, Loot b)
+        {
+            List<string> all = new List<string>();
+            HashSet<string> seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (Loot l in new[] { a, b })
+                foreach (string c in l.aCOs)
+                    if (c != null && seen.Add(Refit.Head(c))) all.Add(c);
+            return all.ToArray();
+        }
+
         /// <summary>One of the rack's pictures, the first time the game asks for it (on the main thread): see Refit.Picture.</summary>
         internal static void Picture(string asked, bool norm) { Kit.Picture(asked, norm); }
     }
@@ -7910,16 +7990,19 @@ namespace AbleSpacer
     /// The tools on a fitted rack's shelf, drawn on its picture lying where they are on the shelf. The shelf stands out
     /// over the floor in front of the wall, so seen from above it is what shows; the wall board is flat against the
     /// wall, seen edge-on, and its tools are not drawn. Each tool is shown with its own picture (its sprite as it lies
-    /// on the deck, the game's own material, so lit and shaded as the game draws it), trimmed to what is painted, made
-    /// as large as its places on the shelf allow without stretching, turned as it is turned in the rack's window, and
-    /// centred in those places. A place on the shelf is 14 by 11 pixels of the rack's picture (the shelf's depth), so a
-    /// square tool lies about 11 by 11, a long thin one up to 14 wide, and one two squares long across two places, up to
-    /// 28 by 11. The pictures are children of the rack, a hair in front of it and one step after it in the drawing order,
-    /// so they move and turn with it, are hidden with it, and go when it goes (taken down, damaged into a new form,
-    /// unloaded). Drawn again only when the shelf's contents change (a tool put on or taken off, including as a game
-    /// loads, or a tool's own picture changing, such as a drill with a battery put in): no work each frame. Only over a
-    /// picture of ours with an empty shelf: the pictures of 0.11.18 have tools painted on, and drawing over them would put
-    /// two tools in a place.
+    /// on the deck, the game's own material, so lit and shaded as the game draws it), all of one scale: 8 pixels of the
+    /// rack's picture a square, half the game's 16, so a tool's whole sprite is drawn at half its size (16 by 16 as 8 by
+    /// 8, 32 by 16 as 16 by 8, a 16 by 32 tool turned flat as 16 by 8), turned as it is turned in the rack's window, and
+    /// centred in the place or places it takes. The four places on the shelf are 11, 10, 10 and 11 pixels wide and 11
+    /// deep (ToolRack.PlaceX); a tool's own pixels at that scale are half a pixel of the rack's, and it is centred to
+    /// that half pixel. No tool is fitted to its place: only one too large for it at that scale (none of the stock
+    /// tools; a tool from another mod with an outsize picture) is made smaller, in proportion, to stay within it. The
+    /// pictures are children of the rack, a hair in front of it and one step after it in the drawing order, so they move
+    /// and turn with it, are hidden with it, and go when it goes (taken down, damaged into a new form, unloaded). Drawn
+    /// again only when the shelf's contents change (a tool put on or taken off, including as a game loads, or a tool's
+    /// own picture changing, such as a drill with a battery put in): no work each frame. Only over a picture of ours
+    /// with an empty shelf: the pictures of 0.11.18 have tools painted on, and drawing over them would put two tools in
+    /// a place.
     /// </summary>
     internal static class ToolShelf
     {
@@ -7933,7 +8016,6 @@ namespace AbleSpacer
             "358fd20c2eb1a7bd9e10d6922cd28927", "5dde0fee8b45568880c3731f521db829",     // art/tool-rack/alt-tiedown/
         };
         private static readonly Dictionary<string, bool> EmptyShelves = new Dictionary<string, bool>(StringComparer.Ordinal);
-        private static readonly Dictionary<int, int[]> Crops = new Dictionary<int, int[]>();
         private static readonly Dictionary<string, Material> Mats = new Dictionary<string, Material>(StringComparer.Ordinal);
         private static readonly Dictionary<Material, Material> Source = new Dictionary<Material, Material>();    // our copy -> the tool's own material
         private static readonly HashSet<string> Told = new HashSet<string>(StringComparer.Ordinal);
@@ -7942,22 +8024,29 @@ namespace AbleSpacer
         /// <summary>
         /// Where a tool's picture goes on the shelf, in the rack picture's pixels from its top left. col, row: the shelf
         /// square its top left square is on; w, h: the squares it takes as it lies (turned or not); spriteW, spriteH: its
-        /// picture as painted (not turned); turned: lying across (a quarter turn either way). x, y, drawnW, drawnH: the
-        /// box it fills as it lies. False if it does not lie wholly on the shelf. Pure: tested outside the game.
+        /// whole picture (not turned); turned: lying across (a quarter turn either way). x, y, drawnW, drawnH: the box it
+        /// fills as it lies, at 8 pixels a square (half its picture's size), centred in its places to half a pixel (one
+        /// of its own pixels at that scale), made smaller only if it would not fit them. False if it does not lie wholly
+        /// on the shelf. Pure: tested outside the game.
         /// </summary>
-        internal static bool Place(int col, int row, int w, int h, int spriteW, int spriteH, bool turned, out int x, out int y, out int drawnW, out int drawnH)
+        internal static bool Place(int col, int row, int w, int h, int spriteW, int spriteH, bool turned, out float x, out float y, out float drawnW, out float drawnH)
         {
-            x = y = drawnW = drawnH = 0;
+            x = y = drawnW = drawnH = 0f;
             if (col < 0 || row < 0 || w < 1 || h < 1 || col + w > ToolRack.ShelfCols || row + h > ToolRack.ShelfRows || spriteW < 1 || spriteH < 1) return false;
-            int boxW = w * ToolRack.PlaceW, boxH = h * ToolRack.PlaceH;
+            int boxX = ToolRack.PlaceX[col], boxW = ToolRack.PlaceX[col + w] - boxX;
+            int boxY = ToolRack.ShelfY + row * ToolRack.PlaceH, boxH = h * ToolRack.PlaceH;
             int fw = turned ? spriteH : spriteW, fh = turned ? spriteW : spriteH;
-            double k = Math.Min(1.0, Math.Min((double)boxW / fw, (double)boxH / fh));       // never larger than the game draws it
-            drawnW = Math.Max(1, Math.Min(boxW, (int)Math.Floor(fw * k + 1e-6)));
-            drawnH = Math.Max(1, Math.Min(boxH, (int)Math.Floor(fh * k + 1e-6)));
-            x = ToolRack.ShelfX + col * ToolRack.PlaceW + (boxW - drawnW) / 2;
-            y = ToolRack.ShelfY + row * ToolRack.PlaceH + (boxH - drawnH) / 2;
+            double k = (double)ToolRack.DrawnPerSquare / ToolRack.GamePerSquare;
+            k = Math.Min(k, Math.Min((double)boxW / fw, (double)boxH / fh));        // an outsize picture, made to fit; never larger
+            drawnW = (float)(fw * k);
+            drawnH = (float)(fh * k);
+            x = boxX + Half((boxW - drawnW) / 2.0);
+            y = boxY + Half((boxH - drawnH) / 2.0);
             return true;
         }
+
+        /// <summary>Down to the half pixel (a tool's own pixel at 8 a square).</summary>
+        private static float Half(double v) { return (float)(Math.Floor(v * 2.0 + 1e-6) / 2.0); }
 
         /// <summary>A picture file with tools painted on: one of ours from before the empty shelf. Pure.</summary>
         internal static bool IsPainted(byte[] png)
@@ -8119,11 +8208,10 @@ namespace AbleSpacer
                     if (Told.Add("pic " + t.strName)) Plugin.Log.LogInfo("Tool rack: " + t.strName + " has no single picture to draw on the shelf (a sprite sheet or animation); left out.");
                     continue;
                 }
-                int[] crop = Crop(tex);
                 PairXY wh = Ostranauts.Inventory.GUIInventoryItem.GetWidthHeightForCO(t);
                 bool turned = MathUtils.IsRotationVertical(it.fLastRotation);
-                int x, y, dw, dh;
-                if (!Place(tp.Value.x, tp.Value.y, wh.x, wh.y, crop[2], crop[3], turned, out x, out y, out dw, out dh)) continue;
+                float x, y, dw, dh;
+                if (!Place(tp.Value.x, tp.Value.y, wh.x, wh.y, tex.width, tex.height, turned, out x, out y, out dw, out dh)) continue;
                 Transform q = n < holder.childCount ? holder.GetChild(n) : NewQuad(holder, rack, rend);
                 if (q == null) break;
                 n++;
@@ -8132,7 +8220,7 @@ namespace AbleSpacer
                 q.localRotation = Quaternion.Euler(0f, 0f, it.fLastRotation);
                 q.localScale = turned ? new Vector3(dh, dw, 1f) : new Vector3(dw, dh, 1f);
                 MeshRenderer mr = q.GetComponent<MeshRenderer>();
-                if (mr != null) mr.sharedMaterial = Mat(theirs, tex, crop, queue);
+                if (mr != null) mr.sharedMaterial = Mat(theirs, queue);
                 if (!q.gameObject.activeSelf) q.gameObject.SetActive(true);
             }
             for (int i = holder.childCount - 1; i >= n; i--) Drop(holder.GetChild(i));
@@ -8154,41 +8242,15 @@ namespace AbleSpacer
             return g.transform;
         }
 
-        /// <summary>What is painted in a picture: x, y, width, height in its pixels from the bottom left (as Unity counts). The whole picture if it cannot be read.</summary>
-        private static int[] Crop(Texture tex)
+        /// <summary>A copy of the tool's own material, showing its whole picture, drawn just after the rack.</summary>
+        private static Material Mat(Material theirs, int queue)
         {
-            int id = tex.GetInstanceID();
-            int[] c;
-            if (Crops.TryGetValue(id, out c)) return c;
-            c = new[] { 0, 0, tex.width, tex.height };
-            Texture2D t2 = tex as Texture2D;
-            if (t2 != null)
-            {
-                try
-                {
-                    Color32[] px = t2.GetPixels32();
-                    int w = t2.width, h = t2.height, x0 = w, y0 = h, x1 = -1, y1 = -1;
-                    for (int y = 0; y < h; y++)
-                        for (int x = 0; x < w; x++)
-                            if (px[y * w + x].a > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-                    if (x1 >= 0) c = new[] { x0, y0, x1 - x0 + 1, y1 - y0 + 1 };
-                }
-                catch (Exception) { }       // not readable: the whole picture
-            }
-            Crops[id] = c;
-            return c;
-        }
-
-        /// <summary>A copy of the tool's own material, showing only what is painted, drawn just after the rack.</summary>
-        private static Material Mat(Material theirs, Texture tex, int[] crop, int queue)
-        {
-            string key = theirs.GetInstanceID() + "|" + queue + "|" + crop[0] + "," + crop[1] + "," + crop[2] + "," + crop[3];
+            string key = theirs.GetInstanceID() + "|" + queue;
             Material m;
             if (Mats.TryGetValue(key, out m) && m != null) return m;
             m = new Material(theirs) { name = "AsToolOnRack " + theirs.name };
-            Vector2 scale = new Vector2((float)crop[2] / tex.width, (float)crop[3] / tex.height), offset = new Vector2((float)crop[0] / tex.width, (float)crop[1] / tex.height);
             foreach (string p in new[] { "_MainTex", "_BumpMap", "_DmgTex" })
-                if (m.HasProperty(p)) { m.SetTextureScale(p, scale); m.SetTextureOffset(p, offset); }
+                if (m.HasProperty(p)) { m.SetTextureScale(p, Vector2.one); m.SetTextureOffset(p, Vector2.zero); }
             m.renderQueue = queue;
             Mats[key] = m;
             Source[m] = theirs;
