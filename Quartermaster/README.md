@@ -2,9 +2,9 @@
 
 A BepInEx mod for Ostranauts. Tell a container what to hold, and your crew keep it stocked.
 
-Version 0.4.10, for game version 1.1.0.7 (also runs on 1.1.0.4).
+Version 0.5.0, for game version 1.1.0.7 (also runs on 1.1.0.4).
 
-> **Early version.** Keep Stocked and restocking have been played. Mark for Salvage being limited to derelicts is new in 0.4.6 and has not been played. Salvage Parts, the contents list and Put Away by crew you have not selected have had little play. Moving the primary airlock is new in 0.4.10 and has not been played. Reports welcome.
+> **Early version.** Keep Stocked and restocking have been played. Mark for Salvage being limited to derelicts is new in 0.4.6 and has not been played. Salvage Parts, the contents list and Put Away by crew you have not selected have had little play. Moving the primary airlock is new in 0.4.10 and has not been played. Planned haul trips are new in 0.5.0 and have not been played. Reports welcome.
 
 ## What it does
 
@@ -21,6 +21,7 @@ Version 0.4.10, for game version 1.1.0.7 (also runs on 1.1.0.4).
 - **Nothing else goes in.** The game uses containers standing in a haul zone as overflow for anything hauled there. A kept-stocked container is left out of that, so it only receives what is on its list.
 - **The list is shown.** Select a kept-stocked container and the item info panel has a "Keeps stocked" row with the number of kinds. Point at the row for the names. Your log also lists them when you set it.
 - **Stop Stocking.** Clears the list. The container goes back to stock behaviour.
+- **Haul trips that fit.** Hauls to stockpile zones are planned the way picking things up really fills hands, the drag slot and bags, and each thing is walked to a spot of its own in the zone and put down there. See [Planned haul trips](#planned-haul-trips).
 - **Move the primary airlock.** The Primary Exterior Airlock can be uninstalled and installed somewhere else, like the secondary. See [Moving the primary airlock](#moving-the-primary-airlock).
 
 The game's own haul zones and painted Haul jobs work as before. A container does not need to be in a zone.
@@ -78,13 +79,41 @@ The game's own hauling to stockpile zones adds more items to a trip only from th
 
 **The search scales with the carry.** How far he looks is 40% of the walk from the first item to its destination: a 100-tile carry is worth a thorough gather within 40 tiles, while a 12-tile carry searches 5 and is quicker done as more trips. Restocking trips to kept-stocked containers work the same way.
 
-Large parts such as hull plates still fill a pair of hands quickly. A dolly is what makes the difference there. Turn this off with `FullLoads` under Trips.
+Large parts such as hull plates still fill a pair of hands quickly. A dolly is what makes the difference there. Turn this off with `FullLoads` under Trips: haul trips then gather from the same room and eight tiles only, as the game does.
+
+With [planned haul trips](#planned-haul-trips) on, the gathering for hauls to stockpile zones is the planner's, by the same search, and what fits is counted the planner's way.
 
 Turn it off with `NearestFirst` under Jobs.
 
+## Planned haul trips
+
+The game plans a haul trip by asking whether the crew member could carry everything at once. Picking things up does not work that way. Each thing goes to a free hand first, then the drag slot, and only then into a bag. A crew member already dragging something drops it to take a second thing that can be dragged. A stack fills one hand only if the whole stack fits there. So a trip the game thought would fit can end with ore dropped on the floor halfway, and at the zone every item is put down where the crew member stands, on top of each other or over the edge.
+
+With Quartermaster, a haul to a stockpile zone is planned like this:
+
+- **What fits is worked out one pick-up at a time**, the way the game will really fill hands, the drag slot and bags. A crew member in a Bingham-12 suit (which takes the back) with a backpack in the left hand takes ore in the right hand, a second kind of ore in the drag slot and cargo webs in the backpack, and leaves a third kind of ore for the next trip, because picking it up would mean dropping the second.
+- **Hand things first, draggable things last.** Things that can only be held or bagged are picked up before things that can be dragged, so the hands are not full of ore when the cargo webs come.
+- **Their own things stay theirs.** Nothing is taken along that would join a stack the crew member already carries, such as their own ammunition, since putting the stack down would put theirs down too.
+- **A spot for each thing.** Before setting off, each thing is given a free spot in a stockpile zone that takes it, or a stack of the same kind there with room for all of it. No two things on one trip get the same spot. Things with nowhere to go wait.
+- **Walked to each spot.** The crew member picks everything up, then walks to each thing's spot in turn and puts it down there. If part of a stack went to a hand and part to the bag, both parts are put down.
+- **Nobody is handed a haul they cannot lift.** Someone who has no room for the thing, or could take it only by dropping what they drag, is passed over for the job. If it reaches them anyway, the job goes back on the list marked red with the reason ("would only go in the drag slot, and Ore x3 would be dropped for it", and what they carry), and they leave that thing alone for a minute.
+- **Things are not lost from the job list.** A job stays a haul until its thing is down in a zone that takes it. Something the game puts down outside the zone gets its haul job back once.
+- **Nothing is left in pockets.** Anything still carried when the trip ends (say a pick-up went somewhere other than planned) is walked to a spot of its own, rather than dropped where they stand.
+- **Interrupted trips are finished later.** An order, an emergency or sleep interrupts the trip, and things not yet picked up go back on the job list. What is already carried stays with the crew member and its jobs stay theirs ("Carried by"), so nobody else is sent for it. The next time they are idle on auto-task, before any new work, they walk it to spots of its own. If that has not happened within 10 game minutes (auto-task off, or off shift), the jobs go back on the list and the things stay with them. Trips are not saved: a game saved meanwhile loads with the things still carried and without their haul jobs, as with the game's own trips.
+- **Auto-task off** means the one thing they were given, as with fuller haul trips.
+- **Restocking trips** to kept-stocked containers count what fits the same way.
+
+Each trip writes one line to `BepInEx\LogOutput.log`, such as `Haul b7e1, Bryan Owen: 7 of 8 put away (Stockpile 1, J-SLA); 1 left where it was (would drop what is dragged); nothing still carried; no re-plans; 4 min.`, and one more if it is interrupted. With `Trace` at `Steps`, every pick-up, walk and drop goes to `BepInEx\QuartermasterHauls.jsonl` as well, with what was planned and what happened. `python3 tools/haul-trace.py QuartermasterHauls.jsonl` lists the trips; add a trip's four-letter id for its story.
+
+The planner stands down, and the game's own trips run, when another job mod batches work (see below). Settings under Hauling: `Planner`, `KeepHaulJobs`, `Trace`.
+
+## A stock fault with haul jobs
+
+The game turns each haul job of a trip into a plain pick-up while the trip runs. If the trip is cut short, the job goes back on the list as that pick-up, and the next crew member picks the thing up and keeps it, with no drop to follow. With `KeepHaulJobs` on, a job let go part-way through stays a haul job, and jobs saved in that state are mended when the game loads. This also works with the planner off.
+
 ## Alongside other job mods
 
-Some other mods also change how crew pick or batch their work: Smart Orders and Smarter Hauling are two. Two mods reordering the same job list fight, so when Quartermaster finds one it leaves **nearest job first** and **fuller haul trips** to that mod and says so in the BepInEx log. Keep Stocked, Put Away, Salvage Parts, Contents and Find Aboard carry on. It recognises those two mods by name, and any other by the game routines it has patched. `GiveWay` under Compatibility overrides it: `Auto` (the default), `Always`, or `Never`.
+Some other mods also change how crew pick or batch their work: Smart Orders and Smarter Hauling are two. Two mods reordering the same job list fight, so when Quartermaster finds one it leaves **nearest job first**, **fuller haul trips** and **planned haul trips** to that mod and says so in the BepInEx log (the fix that keeps haul jobs as hauls stays on). Keep Stocked, Put Away, Salvage Parts, Contents and Find Aboard carry on. It recognises those two mods by name, and any other by the game routines it has patched. `GiveWay` under Compatibility overrides it: `Auto` (the default), `Always`, or `Never`.
 
 ## Moving the primary airlock
 
@@ -109,10 +138,13 @@ The game fits the Primary Exterior Airlock for good. With Quartermaster it comes
 | `Docked` | on | Also collect from ships docked to yours. Stations are never collected from. |
 | `Interval` | 5 | Seconds between looks for loose items. |
 | `MostJobs` | 12 | The most restocking jobs waiting at once. |
-| `Load` | 8 | The most items or stacks collected in one trip. 1 = one trip per item. |
+| `Load` | 8 | The most items or stacks collected in one trip, haul trips included. 1 = one trip per item. |
 | `GatherShare` | 0.4 | How far round the first item to look for more, as a share of the walk from that item to where it is going. |
 | `GatherLeast` | 3 | The search never shrinks below this many tiles. |
 | `GatherMost` | 60 | The search never grows beyond this many tiles. |
+| `Planner` (Hauling) | on | Haul trips to stockpile zones are planned the way picking up really fills hands, the drag slot and bags, and each thing is put down at its own spot in the zone. Restocking trips count what fits the same way. Off: the game's own haul trips. |
+| `KeepHaulJobs` (Hauling) | on | A haul job let go part-way through a trip stays a haul job, instead of coming back as a plain pick-up. |
+| `Trace` (Hauling) | Steps | What is written about haul trips. `Off`: nothing. `Trips`: one line per trip in LogOutput.log, and each trip's plan and end in `QuartermasterHauls.jsonl`. `Steps`: every pick-up, walk and drop in that file as well. |
 | `PrimaryRemovable` (Airlocks) | on | The Primary Exterior Airlock can be uninstalled and installed, as long as its ship keeps another exterior airlock. Off: fitted for good, as in the game. Read when the game starts. |
 | `InstalledEquipment` (Find) | on | Find aboard shows the "fitted equipment too" tick (itself off each time the box opens). Off: no tick, only things you can pick up. |
 

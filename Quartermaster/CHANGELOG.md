@@ -1,9 +1,18 @@
 # Quartermaster changelog
 
-## 0.4.10
+## 0.5.0
 
 Test build. Not released.
 
+- **Haul trips that fit.** Hauls to stockpile zones are now planned the way picking things up really fills hands, the drag slot and bags. Nothing is taken along that would not fit, that would make the crew member drop what they are dragging, or that would join a stack they already carry. Things that can only be held or bagged are picked up before things that can be dragged.
+- **Each thing gets its own spot.** Every thing on a trip is given a free spot in a stockpile zone that takes it, or a stack of the same kind there with room for all of it, and the crew member walks to each spot and puts that thing down there. No more items dropped on top of each other or over the edge of the zone.
+- Nobody is handed a haul they cannot lift. If one reaches them anyway, the job goes back on the list in red with the reason.
+- A haul job stays on the list until its thing is put down in a zone. Anything still carried at the end of a trip is walked to a spot of its own, not dropped where the crew member stands. An order or an emergency interrupts the trip: what was picked up stays with the crew member, and its jobs stay theirs, until they are next idle on auto-task, before any new work. They then walk it to spots of its own. After 10 game minutes without that, the jobs go back on the list.
+- Restocking trips to kept-stocked containers count what fits the same way.
+- Each haul trip writes one line to the log, saying what was put away, what was left and why. Setting `Trace` under Hauling: with `Steps` (for now the default) every pick-up, walk and drop also goes to `BepInEx\QuartermasterHauls.jsonl`.
+- Setting: `Planner` under Hauling. Off: the game's own haul trips.
+- **Stock fault fixed: haul jobs no longer turn into pick-ups.** The game turns each haul job of a trip into a plain pick-up while the trip runs. If the trip was cut short, the next crew member picked the thing up and kept it. A job let go part-way through now stays a haul job, and jobs saved that way are mended on loading. Setting: `KeepHaulJobs` under Hauling.
+- `Load` under Trips now also caps haul trips to stockpile zones (8 things by default).
 - **The primary airlock can be moved.** The Primary Exterior Airlock, which the game fits for good, can now be uninstalled and installed again, like the secondary. Take it out, build the hull further forward, and fit it at the new front. Uninstalling it needs a structure cutter and gives a loose Primary Exterior Airlock. Installing it needs a welder, and it fits wherever a secondary would. It is in the build menu with the hull parts.
 - A ship always keeps at least one exterior airlock. The primary comes out only while another one is installed on its ship, and the same rule now stops you uninstalling, dismantling or scrapping a secondary that is the ship's last airlock. As with the secondary, an airlock with a ship docked at it cannot be uninstalled.
 - Setting: `PrimaryRemovable` under Airlocks, read when the game starts. Off: the primary is fitted for good, as before. This adds one item to the game, the loose primary airlock. Install it before removing the mod.

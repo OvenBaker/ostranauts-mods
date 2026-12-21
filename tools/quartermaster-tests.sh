@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
-# Builds and runs Quartermaster's primary airlock checks: the game's own data files, read with the game's own loader,
-# the mod's definitions made from them by the built DLL, and the game's own wiring of jobs into actions. No Unity needed.
+# Builds and runs Quartermaster's checks outside the game. No Unity needed.
+#   Primary airlock: the game's own data files, read with the game's own loader, the mod's definitions made from them by
+#   the built DLL, and the game's own wiring of jobs into actions.
+#   Hauling: the planner's fill-order model (Quartermaster/Torch/Loadout.cs) built from the game's own data, and compared
+#   with the game's own slot routines run on stand-in game objects.
 # Usage: GAME="/path/to/Ostranauts" ./tools/quartermaster-tests.sh   (after ./build.sh, which makes out/Quartermaster.dll)
 #        DATA=/other/StreamingAssets/data to check against another copy of the game's data.
 set -euo pipefail
@@ -19,9 +22,16 @@ dotnet "$CSC" -nologo -nostdlib -noconfig -target:exe -optimize+ -langversion:7.
   -r:$L/mscorlib.dll -r:$L/System.dll -r:$L/System.Core.dll -r:"$M/netstandard.dll" \
   -r:"$M/Assembly-CSharp.dll" -r:"$M/UnityEngine.CoreModule.dll" \
   Quartermaster/Tests/AirlockTests.cs
+dotnet "$CSC" -nologo -nostdlib -noconfig -target:exe -optimize+ -langversion:7.3 -out:"$T/haul-tests.exe" \
+  -r:$L/mscorlib.dll -r:$L/System.dll -r:$L/System.Core.dll -r:$L/System.Runtime.Serialization.dll -r:"$M/netstandard.dll" \
+  -r:"$M/Assembly-CSharp.dll" -r:"$M/UnityEngine.CoreModule.dll" \
+  Quartermaster/Tests/HaulTests.cs Quartermaster/Torch/Loadout.cs
 cp out/Quartermaster.dll "$B"/*.dll "$T"/
 # The game's own libraries, but not its copy of the .NET core, which belongs to Unity's runtime.
 for f in "$M"/*.dll; do
   case "$(basename "$f")" in mscorlib.dll|System.dll|System.*.dll|Mono.*.dll) ;; *) cp --update=none "$f" "$T"/ ;; esac
 done
-mono "$T/airlock-tests.exe" "$T/Quartermaster.dll" "$DATA"
+status=0
+mono "$T/airlock-tests.exe" "$T/Quartermaster.dll" "$DATA" || status=1
+mono "$T/haul-tests.exe" "$DATA" || status=1
+exit $status

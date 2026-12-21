@@ -25,7 +25,7 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.4.10";
+        public const string Version = "0.5.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
@@ -39,6 +39,8 @@ namespace Quartermaster
         internal static ConfigEntry<int> CheckReach;
         internal static ConfigEntry<bool> NearestFirst, FullLoads, SearchDocked, FindInstalled;
         internal static ConfigEntry<bool> PrimaryAirlock;
+        internal static ConfigEntry<bool> Planner, KeepHaulJobs;
+        internal static ConfigEntry<HaulTrace> Trace;
         internal enum Way { Auto, Always, Never }
         internal static ConfigEntry<Way> GiveWay;
         private static bool? givesWay;
@@ -89,7 +91,7 @@ namespace Quartermaster
             }
             catch (Exception e) { Log.LogWarning("Could not check for other mods that change crew work: " + e.Message); }
             if (found.Count == 0) return false;
-            Log.LogInfo("Giving way to " + string.Join(", ", found.ToArray()) + ": nearest job first and fuller haul trips are left to it. Everything else here carries on. "
+            Log.LogInfo("Giving way to " + string.Join(", ", found.ToArray()) + ": nearest job first, fuller haul trips and planned haul trips are left to it. Everything else here carries on. "
                 + "To keep them, set GiveWay to Never under Compatibility.");
             return true;
         }
@@ -149,6 +151,12 @@ namespace Quartermaster
                 "Picks up the Salvage tool without opening the PDA, then steps through what it marks: equipment, conduits, everything, and put down. The mode is written under the cursor.");
             PrimaryAirlock = Config.Bind("Airlocks", "PrimaryRemovable", true,
                 "The Primary Exterior Airlock can be uninstalled and installed again, like the secondary, as long as its ship keeps another exterior airlock; the last exterior airlock on a ship cannot be taken off. Off: the primary is fitted for good, as in the stock game (one already loose can still be installed). Read when the game starts.");
+            Planner = Config.Bind("Hauling", "Planner", true,
+                "Haul trips to stockpile zones are planned the way picking things up really fills hands, the drag slot and bags: nothing is taken along that would not fit, or that would make the crew member drop what they are dragging, and each thing is walked to a spot of its own in the zone and put down there. Restocking trips count what fits the same way. Off: the game's own haul trips.");
+            KeepHaulJobs = Config.Bind("Hauling", "KeepHaulJobs", true,
+                "Stock fault fix: a haul job let go part-way through a trip (an order, an emergency, sleep) stays a haul job. In the stock game it comes back as a plain pick-up, and the next crew member picks the thing up and keeps it. Also mends jobs saved in that state.");
+            Trace = Config.Bind("Hauling", "Trace", HaulTrace.Steps,
+                "What is written about haul trips. Off: nothing. Trips: one line per trip in LogOutput.log, and each trip's plan and end in BepInEx\\QuartermasterHauls.jsonl. Steps: every pick-up, walk and drop in that file as well.");
             SalvageNear = Config.Bind("Salvage", "Near", 0.3f,
                 new ConfigDescription("How much Salvage Parts favours parts close to your builds over sounder ones further off: the share of condition a part at the far end of the wreck has to make up to be picked ahead of one right beside the builds. 0 = soundest first, wherever it is. 1 = nearest first.", new AcceptableValueRange<float>(0f, 1f)));
 
@@ -197,6 +205,8 @@ namespace Quartermaster
             catch (Exception e) { Once("Following up a salvage order failed", e); }
             try { Scout.Tick(); }
             catch (Exception e) { Once("Looking into containers failed", e); }
+            try { Hauls.Pulse(); }
+            catch (Exception e) { Once("Following haul trips failed", e); }
         }
 
         private static readonly HashSet<string> Reported = new HashSet<string>();
@@ -618,9 +628,15 @@ namespace Quartermaster
             if (crew == null || item == null) return false;
             One.Clear();
             One.Add(item);
-            bool can = crew.CanTakeItemsSimulated(One);
+            bool can = Room(crew, One);
             One.Clear();
             return can;
+        }
+
+        /// <summary>Room for these items picked up in turn: by the fill-order model with the planner on, else by the game's own check.</summary>
+        private static bool Room(CondOwner crew, List<CondOwner> items)
+        {
+            return Plugin.Planner.Value ? Hauls.CanTake(crew, items) : crew.CanTakeItemsSimulated(items);
         }
 
         // ---- room in racks ----
@@ -961,7 +977,7 @@ namespace Quartermaster
         }
 
         /// <summary>Items in a trade zone or a forbidden zone are left where they are.</summary>
-        private static bool OffLimits(Ship ship, CondOwner item)
+        internal static bool OffLimits(Ship ship, CondOwner item)
         {
             Vector3 at = item.tf.position;
             Tile tile = ship.GetTileAtWorldCoords1(at.x, at.y, false);
@@ -998,7 +1014,7 @@ namespace Quartermaster
             Trip.Clear();
             Stops.Clear();
             Trip.Add(item);
-            if (!crew.CanTakeItemsSimulated(Trip))
+            if (!Room(crew, Trip))
             {
                 // No free hand or pocket for it: the game will hand it over and it will fall straight back.
                 // Do not walk to the rack for nothing, and leave the item alone for a while.
@@ -1061,7 +1077,7 @@ namespace Quartermaster
                 CondOwner rack = Dest(other);
                 if (rack == null) continue;
                 Trip.Add(other);
-                if (!crew.CanTakeItemsSimulated(Trip)) { Trip.RemoveAt(Trip.Count - 1); continue; }
+                if (!Room(crew, Trip)) { Trip.RemoveAt(Trip.Count - 1); continue; }
                 Interaction fetch = DataHandler.GetInteraction(Actions.Fetch);
                 if (fetch == null) { Trip.RemoveAt(Trip.Count - 1); break; }
                 work.ClaimBatchTask(task, fetch, other);
@@ -2214,6 +2230,7 @@ namespace Quartermaster
             try
             {
                 if (isCancelIa || __instance == null || __instance.strName == null) return;
+                if (Hauls.Walked(__instance)) return;                                   // a planned haul's walk: aim the drop after it
                 string name = __instance.strName;
                 if (name.Length < 6 || name[3] != 'Q' || name[4] != 'm') return;        // not one of ours: the common case, kept cheap
                 if (name == Actions.Keep) Racks.Keep(__instance.objUs, __instance.objThem);
@@ -2235,7 +2252,9 @@ namespace Quartermaster
     /// <summary>
     /// When the game weighs up which crew member could take a job, leave out anyone with no free
     /// hand or pocket for the item. Without this, someone holding a tool in each hand takes the
-    /// job, walks to the item, cannot lift it, and the job comes round again for ever.
+    /// job, walks to the item, cannot lift it, and the job comes round again for ever. With the
+    /// haul planner on, the same for the game's haul jobs, by the fill-order model: nobody is
+    /// handed a haul they cannot lift, or could lift only by dropping what they drag.
     /// </summary>
     [HarmonyPatch(typeof(WorkManager), "PrepareTaskCandidate")]
     internal static class WhoCanCarry
@@ -2244,9 +2263,16 @@ namespace Quartermaster
         {
             try
             {
-                if (__result == null || task == null || task.strInteraction != Actions.Fetch || co == null) return;
+                if (__result == null || task == null || co == null || task.strTargetCOID == null) return;
+                bool haul = task.strInteraction == "ACTHaulItem";
+                if (task.strInteraction != Actions.Fetch && !(haul && Hauls.On)) return;
                 CondOwner item;
                 if (!DataHandler.mapCOs.TryGetValue(task.strTargetCOID, out item) || item == null) return;
+                if (haul)
+                {
+                    if (Hauls.Resting(co, item) || Hauls.Fits(co, item) != null) __result = null;
+                    return;
+                }
                 if (!Jobs.CanCarry(co, item) || !Jobs.Worth(item)) __result = null;
             }
             catch (Exception e)
