@@ -34,7 +34,6 @@ namespace Torchship
         internal static ConfigEntry<bool> PilotEntry, PilotAvoid;
         internal static ConfigEntry<float> PilotEntryKm, PilotMargin, PilotSunAU;
         internal static ConfigEntry<string> PricesO2, PricesN2, PricesHe3, PricesHeavyWater;
-        internal static ConfigEntry<bool> DesignationPrinter;
 
         private bool live;
 
@@ -114,8 +113,6 @@ namespace Torchship
                 "Helium-3 price factor by region. Same form as PricesO2. Empty = one price everywhere (the game's, or PriceHe3 above).");
             PricesHeavyWater = Config.Bind("RegionalPrices", "PricesHeavyWater", RegionPrice.DefaultD2O,
                 "Heavy water price factor by region. Same form as PricesO2. Empty = one price everywhere.");
-            DesignationPrinter = Flag("Equipment", "DesignationNeedsPrinter", true,
-                "With Tinker & Tailor installed, changing a canister's or tank's designation repaints its markings, so the crew member needs a T-Inker surface printer in hand. Off = no printer needed. Without Tinker & Tailor no printer is ever needed.");
 
             Harmony harmony = new Harmony(Guid);
             TorchDrive.Install(harmony);

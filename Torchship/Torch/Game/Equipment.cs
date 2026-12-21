@@ -670,7 +670,7 @@ namespace Torchship
             if (name == UnmarkAction) { them.ZeroCondAmount(FillMark); return; }
             if (!name.StartsWith(Designate, StringComparison.Ordinal)) return;
             string desig = name.Substring(Designate.Length);
-            if ((Plugin.DesignationPrinter == null || Plugin.DesignationPrinter.Value) && PrinterNeeded() && !Holds(us, PrinterMark))
+            if (PrinterNeeded() && !Holds(us, PrinterMark))
             {
                 if (us != null) us.LogMessage(us.strName + " needs a T-Inker surface printer in hand to repaint the markings.", "Neutral", us.strID);
                 return;

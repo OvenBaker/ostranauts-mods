@@ -21,7 +21,6 @@ Test build. Not released.
 - To keep a breathing bottle from being used up by the jets, put it last on a priority coupler or on the other side of a switching connector. A mixing coupler with the bottle's tap open shares it with everything else.
 - All of these are fitted, removed, broken and mended like the stock parts, and sold where the stock canisters are sold (the L-pump where air pumps are). Their masses, prices and power use are placeholders for tuning.
 - The tanks now always show their own pictures; the stand-ins made from the stock canister are gone.
-- The setting DesignationNeedsPrinter, in the Equipment settings and on by default, is back: turn it off and changing a designation no longer needs the T-Inker surface printer when Tinker & Tailor is installed.
 
 ## 0.2.0
 
