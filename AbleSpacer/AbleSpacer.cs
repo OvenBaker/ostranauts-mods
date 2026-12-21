@@ -28,7 +28,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.11.17";
+        public const string Version = "0.11.18";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, UniformSheet, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
@@ -44,7 +44,7 @@ namespace AbleSpacer
         internal static ConfigEntry<float> PilotingHours, SimulatorRate;
         internal static ConfigEntry<bool> BurnAlarm, BurnSafePlaces, BurnOnSkip;
         internal static ConfigEntry<float> BurnAlarmLead, BurnDressLead;
-        internal static ConfigEntry<bool> EvaLockers, AirlockSuitUp;
+        internal static ConfigEntry<bool> EvaLockers, AirlockSuitUp, ToolRacks;
         internal static ConfigEntry<float> EvaChangeMinutes;
         private static readonly HashSet<string> Reported = new HashSet<string>();
         private float next;
@@ -96,6 +96,7 @@ namespace AbleSpacer
             EvaChangeMinutes = Config.Bind("Outfits", "EvaChangeMinutes", 2f, new ConfigDescription("Game minutes the outfit rules take to put on or take off an EVA suit that comes from, or goes to, anywhere but the hook of an EVA suit locker. At an EVA locker, as for clothes and pressure suits anywhere, a change takes 20 seconds. 0: 20 seconds everywhere, as before.",
                 new AcceptableValueRange<float>(0f, 10f)));
             AirlockSuitUp = Config.Bind("Outfits", "AirlockSuitUp", true, "When the game itself has someone on auto-task put their helmet on to take them through an airlock to a job (\"getting a space suit and helmet before using airlock\"), the job follows with no \"Unable to comply ... cannot open airlock without space helmet\" in the action log: the game wrote that after the helmet was already on, left over from its check before, and gave them the job a moment later anyway. The helmet also stays on from then until they set off (at most 2 game minutes), so they are not found bareheaded at the door again. Off: as stock.");
+            ToolRacks = Config.Bind("Furniture", "ToolRacksSold", true, "The tool rack (a steel tool cupboard that takes tools only) is sold wherever the Bulkhead Bin 3x is (the Rakow trader and the furnishings kiosks), two at a time. Off: not sold; racks already aboard keep working. Takes effect when the game starts.");
             Shoes = Config.Bind("Outfits", "Shoes", true, "Shoes follow gravity: on and worn while the ship has weight underfoot (a surface station, or a long burn), off and stowed on the float. Never with a suit.");
             ExerciseAtGear = Config.Bind("Duties", "ExerciseAtMachine", true, "Anyone exercising walks to the machine first. The stock game lets a workout start from up to 2.5 tiles away, even through a wall.");
             ManualMark = Config.Bind("Crew bar", "ManualMark", true, "Writes MANUAL on the crew bar portrait of anyone whose auto-task is off.");
@@ -1486,7 +1487,7 @@ namespace AbleSpacer
     [HarmonyPatch(typeof(DataHandler), "PrepareInteractionInflections")]
     internal static class DataRead
     {
-        private static void Postfix() { Duties.Make(); Reserves.Make(); Reserves.Refusal.Make(); EvaLocker.Define(); Outfits.Make(); Piloting.Make(); School.Make(); Reading.Make(); }
+        private static void Postfix() { Duties.Make(); Reserves.Make(); Reserves.Refusal.Make(); EvaLocker.Define(); ToolRack.Define(); Outfits.Make(); Piloting.Make(); School.Make(); Reading.Make(); }
     }
 
     /// <summary>
@@ -3616,6 +3617,22 @@ namespace AbleSpacer
 
 namespace AbleSpacer
 {
+    /// <summary>Which fittings the outfit rules use as lockers. Apart from Outfits, which needs Harmony to load, so the tests can ask.</summary>
+    internal static class Stowage
+    {
+        /// <summary>
+        /// A fitted bulkhead bin or rack (not the Titan munitions depot), or an EVA suit locker. Never the tool rack: it
+        /// takes tools only, and is not a locker for clothes, suits or bottles.
+        /// </summary>
+        internal static bool IsLockerDef(string name)
+        {
+            if (EvaLocker.IsInstalledDef(name)) return true;
+            if (ToolRack.IsAnyDef(name)) return false;
+            return name != null && (name.StartsWith("ItmStorageBin", StringComparison.Ordinal) || name.StartsWith("ItmRack", StringComparison.Ordinal))
+                && name.IndexOf("Loose", StringComparison.Ordinal) < 0 && name.IndexOf("Titan", StringComparison.Ordinal) < 0;
+        }
+    }
+
     /// <summary>
     /// Outfits. Three states of dress: off duty (no suit), on duty (pressure suit, helmet stowed but
     /// to hand) and EVA (the stock game suits people up for a job that needs it). Lockers (bulkhead
@@ -3646,12 +3663,7 @@ namespace AbleSpacer
 
         private static T Copy<T>(T of) where T : class { return (T)AccessTools.Method(typeof(object), "MemberwiseClone").Invoke(of, null); }
 
-        private static bool IsLockerDef(string name)
-        {
-            if (EvaLocker.IsInstalledDef(name)) return true;
-            return name != null && (name.StartsWith("ItmStorageBin", StringComparison.Ordinal) || name.StartsWith("ItmRack", StringComparison.Ordinal))
-                && name.IndexOf("Loose", StringComparison.Ordinal) < 0 && name.IndexOf("Titan", StringComparison.Ordinal) < 0;
-        }
+        private static bool IsLockerDef(string name) { return Stowage.IsLockerDef(name); }
 
         /// <summary>
         /// Everything in a locker, bags and suits and what is in them included: a rack's or bin's shelf, or an EVA
@@ -6818,18 +6830,17 @@ namespace AbleSpacer
         internal static readonly string[] Hooks = { "pocket_asEvaHook1", "pocket_asEvaHook2", "pocket_asEvaHook3" };
         internal static readonly string[] Shelves = { "pocket_asEvaShelf1", "pocket_asEvaShelf2", "pocket_asEvaShelf3" };
         internal static readonly string[] Clips = { "pocket_asEvaClip1", "pocket_asEvaClip2", "pocket_asEvaClip3" };
-        private static readonly string[] Forms = { "", "Loose", "Dmg", "DmgLoose" };
+        private static readonly string[] Forms = Refit.Forms;
         private const double Price = 945.0, DamagedPrice = 210.0, Mass = 15.0;
         private const string Desc = "Rakow's \"Replete\"-series suit locker: an upright alloy frame with three bays, each a padded hook that holds one EVA suit ready to step into, a small shelf, and a clip for a spare O2 bottle. A suit off its hook goes on in a fraction of the time it takes to unfold one off a shelf.";
         private const float BayX = 44f, Row = 20f;      // layout units: 16 a square, 4 between compartments, 12 between bays
-        private static readonly Dictionary<string, string> StandIn = new Dictionary<string, string>(StringComparer.Ordinal);   // our picture -> the rack's, until ours is drawn
+        private static readonly Refit Kit = new Refit(Name, Theirs, Ours, TheirMark, Mark, "IsRack", "the Rack 1x2", "rack");
+        private static readonly Dictionary<string, string> StandIn = Kit.StandIn;   // our picture -> the rack's, until ours is drawn
         private static JsonCondOwner made;
         internal static int Sold, Jobs;
 
-        // Plain reflection, not Harmony's, so the checks in tools/ablespacer-tests.sh run without BepInEx's loader.
-        private static readonly MethodInfo Clone = typeof(object).GetMethod("MemberwiseClone", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static T Copy<T>(T of) where T : class { return (T)Clone.Invoke(of, null); }
-        private static readonly FieldInfo JobActions = typeof(JsonCondOwner).GetField("mapJobActions", BindingFlags.Instance | BindingFlags.NonPublic);
+        private static T Copy<T>(T of) where T : class { return Refit.Copy(of); }
+        private static readonly FieldInfo JobActions = Refit.JobActions;
 
         /// <summary>Fitted, working or damaged: the forms that hold things where they stand.</summary>
         internal static bool IsInstalledDef(string name) { return name == Name || name == Name + "Dmg"; }
@@ -6837,31 +6848,10 @@ namespace AbleSpacer
         /// <summary>A working EVA locker, fitted: the one the outfit rules use.</summary>
         internal static bool Is(CondOwner co) { return co != null && co.strCODef == Name; }
 
-        private static string Mine(string name) { return name == null ? null : name.Replace(Theirs, Ours); }
-        private static string[] Mine(string[] names)
-        {
-            if (names == null) return null;
-            string[] mine = new string[names.Length];
-            for (int i = 0; i < names.Length; i++) mine[i] = Mine(names[i]);
-            return mine;
-        }
-        private static string[] Marked(string[] conds)
-        {
-            if (conds == null) return null;
-            string[] mine = new string[conds.Length];
-            for (int i = 0; i < conds.Length; i++) mine[i] = conds[i] == TheirMark ? Mark : conds[i];
-            return mine;
-        }
-        private static string Head(string line) { if (line == null) return null; int eq = line.IndexOf('='); return eq >= 0 ? line.Substring(0, eq) : line; }
-
-        /// <summary>The name a picture of ours goes by: "containers/ItmRack1x201Dmg02Loose" to "ItmAsEvaLocker01DmgLoose".</summary>
-        private static string Pic(string stock)
-        {
-            if (string.IsNullOrEmpty(stock) || stock.IndexOf("ItmRack1x201", StringComparison.Ordinal) < 0) return stock;
-            string mine = stock.Substring(stock.LastIndexOf('/') + 1).Replace("ItmRack1x201", Name).Replace("Dmg02", "Dmg");
-            StandIn[mine + ".png"] = stock + ".png";
-            return mine;
-        }
+        private static string Mine(string name) { return Kit.Mine(name); }
+        private static string[] Mine(string[] names) { return Kit.Mine(names); }
+        private static string Head(string line) { return Refit.Head(line); }
+        private static string Pic(string stock) { return Kit.Pic(stock); }
 
         // ---- the compartments ----
         private static CondOwner Pocket(CondOwner locker, string slot)
@@ -6964,14 +6954,12 @@ namespace AbleSpacer
                 string why = Make(Plugin.EvaLockers.Value);
                 if (why != null) { Plugin.Log.LogWarning("The EVA suit locker is unavailable: " + why); return; }
                 made = DataHandler.dictCOs[Name];
-                foreach (JsonInteraction ia in Switches) Words.Parse(ia, ia.strDesc);
+                foreach (JsonInteraction ia in Kit.Switches) Words.Parse(ia, ia.strDesc);
                 Plugin.Log.LogInfo("EVA suit locker: " + Name + " made from the Rack 1x2, with " + Jobs + " jobs; "
                     + (Plugin.EvaLockers.Value ? "sold by " + Sold + " traders that sell racks." : "not sold (EvaLockersSold is off)."));
             }
             catch (Exception e) { Plugin.Once("Making the EVA suit locker failed", e); }
         }
-
-        private static readonly List<JsonInteraction> Switches = new List<JsonInteraction>();   // the damage switches made, for their log lines
 
         /// <summary>
         /// Makes the locker in the game's data (DataHandler's dictionaries), from the Rack 1x2's; with sell, puts it on the
@@ -6988,73 +6976,23 @@ namespace AbleSpacer
             if (cos.ContainsKey(Name)) return Name + " is already in the game's data (another mod?)";
 
             // What it is made from: the rack's four forms and their pictures, the suit's bottle compartment, the clip point's slot.
-            Dictionary<string, JsonCondOwner> like = new Dictionary<string, JsonCondOwner>();
-            Dictionary<string, JsonItemDef> likeItem = new Dictionary<string, JsonItemDef>();
-            foreach (string f in Forms)
-            {
-                JsonCondOwner c; JsonItemDef i;
-                if (!cos.TryGetValue("Itm" + Theirs + f, out c) || c == null) return "the Rack 1x2's form Itm" + Theirs + f + " is not in the game's data";
-                if (c.strItemDef == null || !items.TryGetValue(c.strItemDef, out i) || i == null) return c.strName + " has no picture in the game's data";
-                like[f] = c; likeItem[f] = i;
-            }
+            string why = Kit.ReadForms();
+            if (why != null) return why;
             JsonCondOwner pocketLike;
             if (!cos.TryGetValue("PocketEVAO201", out pocketLike) || pocketLike == null) return "the EVA suit's bottle compartment (PocketEVAO201) is not in the game's data";
             JsonSlot slotLike;
             if (!DataHandler.dictSlots.TryGetValue("pocket_clip01", out slotLike) || slotLike == null) return "the slot pocket_clip01 is not in the game's data";
-            JsonCond markLike;
-            if ((!DataHandler.dictConds.TryGetValue(TheirMark, out markLike) || markLike == null) && (!DataHandler.dictConds.TryGetValue("IsRack", out markLike) || markLike == null))
-                return "the condition " + TheirMark + " is not in the game's data";
+            JsonCond markLike = Kit.MarkLike();
+            if (markLike == null) return "the condition " + TheirMark + " is not in the game's data";
             foreach (string t in new[] { "TIsFitContainerSolid", "TIsFitContainerEVABottle" })
                 if (!cts.ContainsKey(t)) return "the container test " + t + " is not in the game's data";
             if (!DataHandler.dictSlotEffects.ContainsKey("Blank")) return "the slot effect Blank is not in the game's data";
 
             // The jobs: the rack's, retargeted, and the tests they use.
-            HashSet<string> theirForms = new HashSet<string>(StringComparer.Ordinal);
-            foreach (JsonCondOwner c in like.Values) theirForms.Add(c.strName);
             List<JsonInstallable> newJobs = new List<JsonInstallable>();
             Dictionary<string, CondTrigger> newCts = new Dictionary<string, CondTrigger>(StringComparer.Ordinal);
-            foreach (JsonInstallable ji in jobs.Values)
-            {
-                if (ji == null || ji.strName == null || ji.strActionCO == null || !theirForms.Contains(ji.strActionCO)) continue;
-                JsonInstallable job = ji.Clone();
-                job.strName = Mine(ji.strName);
-                if (job.strName == ji.strName) job.strName = Ours + ji.strName;
-                if (jobs.ContainsKey(job.strName)) return "the job " + job.strName + " is already in the game's data";
-                job.strActionCO = Mine(ji.strActionCO);
-                job.strStartInstall = Mine(ji.strStartInstall);
-                job.CTUs = Mine(ji.CTUs);
-                job.CTAllowUs = Mine(ji.CTAllowUs);
-                job.CTThem = Mine(ji.CTThem);
-                job.aInputs = Mine(ji.aInputs);
-                job.aLootCOs = Mine(ji.aLootCOs);
-                job.strLootOut = Mine(ji.strLootOut);
-                job.strFinishInteraction = Mine(ji.strFinishInteraction);
-                job.strInteractionName = null;
-                List<string> tests = new List<string> { job.CTUs, job.CTAllowUs, job.CTThem };
-                if (job.aInputs != null) foreach (string input in job.aInputs) tests.Add(Head(input));
-                foreach (string t in tests)
-                {
-                    if (t == null) continue;
-                    if (t.IndexOf(Ours, StringComparison.Ordinal) < 0) { if (!cts.ContainsKey(t)) return job.strName + " tests " + t + ", which is not in the game's data"; continue; }
-                    if (newCts.ContainsKey(t)) continue;
-                    if (cts.ContainsKey(t)) return "the test " + t + " is already in the game's data";
-                    CondTrigger stock;
-                    string theirs = t.Replace(Ours, Theirs);
-                    if (!cts.TryGetValue(theirs, out stock) || stock == null) return job.strName + " would test " + theirs + ", which is not in the game's data";
-                    CondTrigger mine = stock.Clone();
-                    mine.strName = t;
-                    mine.aReqs = Marked(stock.aReqs);
-                    mine.aForbids = Marked(stock.aForbids);
-                    newCts[t] = mine;
-                }
-                if (job.aLootCOs != null)
-                    foreach (string n in job.aLootCOs)
-                        if (n != null && n.IndexOf(Ours, StringComparison.Ordinal) < 0 && !cos.ContainsKey(n)) return job.strName + " would give " + n + ", which is not in the game's data";
-                if (job.strLootOut != null && job.strLootOut.IndexOf(Ours, StringComparison.Ordinal) < 0 && !loot.ContainsKey(job.strLootOut))
-                    return job.strName + " would give " + job.strLootOut + ", which is not in the game's data";
-                newJobs.Add(job);
-            }
-            if (newJobs.Count == 0) return "the Rack 1x2 has no jobs in the game's data to copy";
+            why = Kit.CopyJobs(newJobs, newCts);
+            if (why != null) return why;
 
             // The compartments: the slots they sit in, the test for the hook, and the three kinds.
             Dictionary<string, JsonSlot> newSlots = new Dictionary<string, JsonSlot>(StringComparer.Ordinal);
@@ -7119,7 +7057,7 @@ namespace AbleSpacer
             StandIn.Clear();
             foreach (string f in Forms)
             {
-                JsonCondOwner stock = like[f];
+                JsonCondOwner stock = Kit.Like[f];
                 JsonCondOwner mine = Copy(stock);
                 if (JobActions != null) JobActions.SetValue(mine, null);
                 mine.strName = Mine(stock.strName);
@@ -7152,37 +7090,14 @@ namespace AbleSpacer
                 mine.mapSlotEffects = stock.mapSlotEffects != null ? (string[])stock.mapSlotEffects.Clone() : null;
                 mine.strPortraitImg = Pic(stock.strPortraitImg);
                 newCos[mine.strName] = mine;
-
-                JsonItemDef item = Copy(likeItem[f]);
-                item.strName = mine.strName;
-                item.strImg = Pic(likeItem[f].strImg);
-                item.strImgNorm = Pic(likeItem[f].strImgNorm);
-                item.strImgDamaged = Pic(likeItem[f].strImgDamaged);
-                item.aSocketAdds = (string[])(likeItem[f].aSocketAdds ?? new string[0]).Clone();
-                item.aSocketReqs = (string[])(likeItem[f].aSocketReqs ?? new string[0]).Clone();
-                item.aSocketForbids = (string[])(likeItem[f].aSocketForbids ?? new string[0]).Clone();
-                newItems[item.strName] = item;
+                newItems[mine.strName] = Kit.CopyItem(f, mine.strName);
             }
 
             // Its damage, as the rack's: the loot its "Destructable" names, the switch that loot runs, and what that leaves.
             Dictionary<string, Loot> newLoot = new Dictionary<string, Loot>(StringComparer.Ordinal);
             Dictionary<string, JsonInteraction> newIas = new Dictionary<string, JsonInteraction>(StringComparer.Ordinal);
-            foreach (JsonCondOwner mine in newCos.Values)
-            {
-                if (mine.aUpdateCommands == null) continue;
-                foreach (string cmd in mine.aUpdateCommands)
-                {
-                    string[] parts = cmd != null ? cmd.Split(',') : null;
-                    if (parts == null || parts.Length < 3 || parts[0] != "Destructable") continue;
-                    string why = CopyLoot(parts[2], loot, ias, newLoot, newIas, 0);
-                    if (why != null) return why;
-                }
-            }
-            foreach (string f in Forms)
-            {
-                string n = Name + f;
-                if (!loot.ContainsKey(n) && !newLoot.ContainsKey(n)) newLoot[n] = new Loot { strName = n, strType = "item", aCOs = new[] { n + "=1.0x1" }, aLoots = new string[0] };
-            }
+            why = Kit.CopyDamage(newCos.Values, newLoot, newIas);
+            if (why != null) return why;
             if (loot.ContainsKey(PocketsLoot)) return "the loot " + PocketsLoot + " is already in the game's data";
             newLoot[PocketsLoot] = new Loot { strName = PocketsLoot, strType = "item", aCOs = pocketLoot.ToArray(), aLoots = new string[0] };
             foreach (Loot l in newLoot.Values)
@@ -7205,47 +7120,208 @@ namespace AbleSpacer
             foreach (KeyValuePair<string, CondTrigger> t in newCts) cts[t.Key] = t.Value;
             foreach (KeyValuePair<string, JsonItemDef> i in newItems) items[i.Key] = i.Value;
             foreach (KeyValuePair<string, JsonCondOwner> c in newCos) cos[c.Key] = c.Value;
-            Switches.Clear();
-            foreach (KeyValuePair<string, JsonInteraction> i in newIas) { ias[i.Key] = i.Value; Switches.Add(i.Value); }
+            Kit.Switches.Clear();
+            foreach (KeyValuePair<string, JsonInteraction> i in newIas) { ias[i.Key] = i.Value; Kit.Switches.Add(i.Value); }
             foreach (KeyValuePair<string, Loot> l in newLoot) loot[l.Key] = l.Value;
             foreach (JsonInstallable job in newJobs) jobs[job.strName] = job;
             Jobs = newJobs.Count;
 
-            // Sold wherever the Rack 1x2 is: a trader's stock list that names it, or the random rack it is one of.
-            Sold = 0;
-            if (sell)
+            // Sold wherever the Rack 1x2 is: a trader's stock list that names it, or a random rack it can be.
+            Sold = sell ? Kit.Sell() : 0;
+            return null;
+        }
+
+        /// <summary>One of the locker's pictures, the first time the game asks for it (on the main thread): see Refit.Picture.</summary>
+        internal static void Picture(string asked, bool norm) { Kit.Picture(asked, norm); }
+    }
+
+    /// <summary>
+    /// A new fitting made at load from a stock one's own definitions, renamed: its four forms (fitted, loose, damaged,
+    /// loose and damaged) and their pictures, the install, uninstall, dismantle, repair and upkeep jobs, the tests those
+    /// jobs use, and the damage that turns it into its damaged form, with the stock pictures standing in for any of ours
+    /// not drawn. What makes it its own (its inside, its name, price and mass) is up to the fitting. The EVA suit locker
+    /// is made this way from the Rack 1x2, the tool rack from the Bulkhead Bin 3x.
+    /// </summary>
+    internal sealed class Refit
+    {
+        internal static readonly string[] Forms = { "", "Loose", "Dmg", "DmgLoose" };
+        /// <summary>Ours ("ItmAsEvaLocker01"); the part of every stock name swapped for ours ("Rack1x201" to "AsEvaLocker01").</summary>
+        internal readonly string Name, Theirs, Ours;
+        /// <summary>The stock form mark, ours in its place, and a stock condition to copy ours from if theirs is missing.</summary>
+        internal readonly string TheirMark, Mark, MarkFallback;
+        /// <summary>For messages: "the Rack 1x2", "rack".</summary>
+        private readonly string called, kind;
+        internal readonly Dictionary<string, string> StandIn = new Dictionary<string, string>(StringComparer.Ordinal);   // our picture -> the stock one, until ours is drawn
+        internal readonly Dictionary<string, JsonCondOwner> Like = new Dictionary<string, JsonCondOwner>();      // the stock forms, by form
+        internal readonly Dictionary<string, JsonItemDef> LikeItem = new Dictionary<string, JsonItemDef>();     // and their pictures
+        internal readonly List<JsonInteraction> Switches = new List<JsonInteraction>();   // the damage switches made, for their log lines
+
+        // Plain reflection, not Harmony's, so the checks in tools/ablespacer-tests.sh run without BepInEx's loader.
+        private static readonly MethodInfo Clone = typeof(object).GetMethod("MemberwiseClone", BindingFlags.Instance | BindingFlags.NonPublic);
+        internal static T Copy<T>(T of) where T : class { return (T)Clone.Invoke(of, null); }
+        internal static readonly FieldInfo JobActions = typeof(JsonCondOwner).GetField("mapJobActions", BindingFlags.Instance | BindingFlags.NonPublic);
+
+        internal Refit(string name, string theirs, string ours, string theirMark, string mark, string markFallback, string called, string kind)
+        {
+            Name = name; Theirs = theirs; Ours = ours; TheirMark = theirMark; Mark = mark; MarkFallback = markFallback; this.called = called; this.kind = kind;
+        }
+
+        internal string Mine(string name) { return name == null ? null : name.Replace(Theirs, Ours); }
+        internal string[] Mine(string[] names)
+        {
+            if (names == null) return null;
+            string[] mine = new string[names.Length];
+            for (int i = 0; i < names.Length; i++) mine[i] = Mine(names[i]);
+            return mine;
+        }
+        private string[] Marked(string[] conds)
+        {
+            if (conds == null) return null;
+            string[] mine = new string[conds.Length];
+            for (int i = 0; i < conds.Length; i++) mine[i] = conds[i] == TheirMark ? Mark : conds[i];
+            return mine;
+        }
+        internal static string Head(string line) { if (line == null) return null; int eq = line.IndexOf('='); return eq >= 0 ? line.Substring(0, eq) : line; }
+
+        /// <summary>The name a picture of ours goes by: "containers/ItmRack1x201Dmg02Loose" to "ItmAsEvaLocker01DmgLoose".</summary>
+        internal string Pic(string stock)
+        {
+            string theirs = "Itm" + Theirs;
+            if (string.IsNullOrEmpty(stock) || stock.IndexOf(theirs, StringComparison.Ordinal) < 0) return stock;
+            string mine = stock.Substring(stock.LastIndexOf('/') + 1).Replace(theirs, Name).Replace("Dmg02", "Dmg");
+            StandIn[mine + ".png"] = stock + ".png";
+            return mine;
+        }
+
+        /// <summary>The stock forms and their picture definitions, into Like and LikeItem. Null when all are there; otherwise why not.</summary>
+        internal string ReadForms()
+        {
+            Like.Clear(); LikeItem.Clear();
+            foreach (string f in Forms)
             {
-                string loose = Name + "Loose";
-                foreach (KeyValuePair<string, Loot> l in loot)
-                {
-                    if (l.Value == null || l.Key == null || !l.Key.EndsWith("Inv", StringComparison.Ordinal)) continue;
-                    bool racks = false, ours = false;
-                    foreach (string[] list in new[] { l.Value.aLoots, l.Value.aCOs })
-                        if (list != null)
-                            foreach (string line in list)
-                            {
-                                string head = Head(line);
-                                if (head == "ItmRack1x201Loose" || head == "ItmRandomRackLoose") racks = true;
-                                if (head == loose) ours = true;
-                            }
-                    if (!racks || ours) continue;
-                    List<string> stock = new List<string>(l.Value.aLoots ?? new string[0]) { loose + "=1.0x2" };
-                    l.Value.aLoots = stock.ToArray();
-                    Sold++;
-                }
+                JsonCondOwner c; JsonItemDef i;
+                if (!DataHandler.dictCOs.TryGetValue("Itm" + Theirs + f, out c) || c == null) return called + "'s form Itm" + Theirs + f + " is not in the game's data";
+                if (c.strItemDef == null || !DataHandler.dictItemDefs.TryGetValue(c.strItemDef, out i) || i == null) return c.strName + " has no picture in the game's data";
+                Like[f] = c; LikeItem[f] = i;
             }
             return null;
         }
 
-        /// <summary>A copy of the rack's loot of that name under ours, and of any switch it runs and the loot that leaves. Null when done.</summary>
-        private static string CopyLoot(string name, Dictionary<string, Loot> loot, Dictionary<string, JsonInteraction> ias, Dictionary<string, Loot> newLoot, Dictionary<string, JsonInteraction> newIas, int depth)
+        /// <summary>The condition ours is copied from: the stock mark, or the fallback. Null if neither is in the game's data.</summary>
+        internal JsonCond MarkLike()
+        {
+            JsonCond like;
+            if (DataHandler.dictConds.TryGetValue(TheirMark, out like) && like != null) return like;
+            if (DataHandler.dictConds.TryGetValue(MarkFallback, out like) && like != null) return like;
+            return null;
+        }
+
+        /// <summary>A copy of one stock form's picture definition under our name: the same footprint and place rules, our pictures.</summary>
+        internal JsonItemDef CopyItem(string form, string name)
+        {
+            JsonItemDef stock = LikeItem[form];
+            JsonItemDef item = Copy(stock);
+            item.strName = name;
+            item.strImg = Pic(stock.strImg);
+            item.strImgNorm = Pic(stock.strImgNorm);
+            item.strImgDamaged = Pic(stock.strImgDamaged);
+            item.aSocketAdds = (string[])(stock.aSocketAdds ?? new string[0]).Clone();
+            item.aSocketReqs = (string[])(stock.aSocketReqs ?? new string[0]).Clone();
+            item.aSocketForbids = (string[])(stock.aSocketForbids ?? new string[0]).Clone();
+            return item;
+        }
+
+        /// <summary>
+        /// Every stock job on the stock forms, retargeted to ours, and the tests they use: a test with the stock name in
+        /// it becomes a copy under ours that asks for our mark in place of theirs. Null when done; otherwise why not.
+        /// ReadForms first.
+        /// </summary>
+        internal string CopyJobs(List<JsonInstallable> newJobs, Dictionary<string, CondTrigger> newCts)
+        {
+            Dictionary<string, JsonInstallable> jobs = DataHandler.dictInstallables;
+            Dictionary<string, CondTrigger> cts = DataHandler.dictCTs;
+            HashSet<string> theirForms = new HashSet<string>(StringComparer.Ordinal);
+            foreach (JsonCondOwner c in Like.Values) theirForms.Add(c.strName);
+            foreach (JsonInstallable ji in jobs.Values)
+            {
+                if (ji == null || ji.strName == null || ji.strActionCO == null || !theirForms.Contains(ji.strActionCO)) continue;
+                JsonInstallable job = ji.Clone();
+                job.strName = Mine(ji.strName);
+                if (job.strName == ji.strName) job.strName = Ours + ji.strName;
+                if (jobs.ContainsKey(job.strName)) return "the job " + job.strName + " is already in the game's data";
+                job.strActionCO = Mine(ji.strActionCO);
+                job.strStartInstall = Mine(ji.strStartInstall);
+                job.CTUs = Mine(ji.CTUs);
+                job.CTAllowUs = Mine(ji.CTAllowUs);
+                job.CTThem = Mine(ji.CTThem);
+                job.aInputs = Mine(ji.aInputs);
+                job.aLootCOs = Mine(ji.aLootCOs);
+                job.strLootOut = Mine(ji.strLootOut);
+                job.strFinishInteraction = Mine(ji.strFinishInteraction);
+                job.strInteractionName = null;
+                List<string> tests = new List<string> { job.CTUs, job.CTAllowUs, job.CTThem };
+                if (job.aInputs != null) foreach (string input in job.aInputs) tests.Add(Head(input));
+                foreach (string t in tests)
+                {
+                    if (t == null) continue;
+                    if (t.IndexOf(Ours, StringComparison.Ordinal) < 0) { if (!cts.ContainsKey(t)) return job.strName + " tests " + t + ", which is not in the game's data"; continue; }
+                    if (newCts.ContainsKey(t)) continue;
+                    if (cts.ContainsKey(t)) return "the test " + t + " is already in the game's data";
+                    CondTrigger stock;
+                    string theirs = t.Replace(Ours, Theirs);
+                    if (!cts.TryGetValue(theirs, out stock) || stock == null) return job.strName + " would test " + theirs + ", which is not in the game's data";
+                    CondTrigger mine = stock.Clone();
+                    mine.strName = t;
+                    mine.aReqs = Marked(stock.aReqs);
+                    mine.aForbids = Marked(stock.aForbids);
+                    newCts[t] = mine;
+                }
+                if (job.aLootCOs != null)
+                    foreach (string n in job.aLootCOs)
+                        if (n != null && n.IndexOf(Ours, StringComparison.Ordinal) < 0 && !DataHandler.dictCOs.ContainsKey(n)) return job.strName + " would give " + n + ", which is not in the game's data";
+                if (job.strLootOut != null && job.strLootOut.IndexOf(Ours, StringComparison.Ordinal) < 0 && !DataHandler.dictLoot.ContainsKey(job.strLootOut))
+                    return job.strName + " would give " + job.strLootOut + ", which is not in the game's data";
+                newJobs.Add(job);
+            }
+            if (newJobs.Count == 0) return called + " has no jobs in the game's data to copy";
+            return null;
+        }
+
+        /// <summary>
+        /// Our forms' damage, as the stock one's: the loot each "Destructable" names, the switch that loot runs, and what
+        /// that leaves; and a self-reference loot list for each form (for trade and the console's spawn). Null when done.
+        /// </summary>
+        internal string CopyDamage(IEnumerable<JsonCondOwner> ours, Dictionary<string, Loot> newLoot, Dictionary<string, JsonInteraction> newIas)
+        {
+            Dictionary<string, Loot> loot = DataHandler.dictLoot;
+            foreach (JsonCondOwner mine in ours)
+            {
+                if (mine.aUpdateCommands == null) continue;
+                foreach (string cmd in mine.aUpdateCommands)
+                {
+                    string[] parts = cmd != null ? cmd.Split(',') : null;
+                    if (parts == null || parts.Length < 3 || parts[0] != "Destructable") continue;
+                    string why = CopyLoot(parts[2], loot, DataHandler.dictInteractions, newLoot, newIas, 0);
+                    if (why != null) return why;
+                }
+            }
+            foreach (string f in Forms)
+            {
+                string n = Name + f;
+                if (!loot.ContainsKey(n) && !newLoot.ContainsKey(n)) newLoot[n] = new Loot { strName = n, strType = "item", aCOs = new[] { n + "=1.0x1" }, aLoots = new string[0] };
+            }
+            return null;
+        }
+
+        /// <summary>A copy of the stock loot of that name under ours, and of any switch it runs and the loot that leaves. Null when done.</summary>
+        private string CopyLoot(string name, Dictionary<string, Loot> loot, Dictionary<string, JsonInteraction> ias, Dictionary<string, Loot> newLoot, Dictionary<string, JsonInteraction> newIas, int depth)
         {
             if (name == null || name.IndexOf(Ours, StringComparison.Ordinal) < 0 || newLoot.ContainsKey(name)) return null;      // the game's own (ACTMechDestroy) or done
-            if (depth > 4) return "the rack's damage loot goes deeper than expected at " + name;
+            if (depth > 4) return "the " + kind + "'s damage loot goes deeper than expected at " + name;
             if (loot.ContainsKey(name)) return "the loot " + name + " is already in the game's data";
             Loot stock;
             string theirs = name.Replace(Ours, Theirs);
-            if (!loot.TryGetValue(theirs, out stock) || stock == null) return "the rack's loot " + theirs + " is not in the game's data";
+            if (!loot.TryGetValue(theirs, out stock) || stock == null) return "the " + kind + "'s loot " + theirs + " is not in the game's data";
             Loot mine = new Loot { strName = name, strType = stock.strType, aCOs = Mine(stock.aCOs ?? new string[0]), aLoots = Mine(stock.aLoots ?? new string[0]) };
             newLoot[name] = mine;
             foreach (string[] list in new[] { mine.aCOs, mine.aLoots })
@@ -7258,7 +7334,7 @@ namespace AbleSpacer
                         if (newIas.ContainsKey(head)) continue;
                         if (ias.ContainsKey(head)) return "the interaction " + head + " is already in the game's data";
                         JsonInteraction ia;
-                        if (!ias.TryGetValue(head.Replace(Ours, Theirs), out ia) || ia == null) return "the rack's interaction " + head.Replace(Ours, Theirs) + " is not in the game's data";
+                        if (!ias.TryGetValue(head.Replace(Ours, Theirs), out ia) || ia == null) return "the " + kind + "'s interaction " + head.Replace(Ours, Theirs) + " is not in the game's data";
                         JsonInteraction copy = ia.Clone();
                         copy.strName = head;
                         copy.objLootModeSwitch = Mine(ia.objLootModeSwitch);
@@ -7278,13 +7354,48 @@ namespace AbleSpacer
             return null;
         }
 
-        // ---- pictures ----
         /// <summary>
-        /// One of the locker's pictures, the first time the game asks for it (on the main thread): a PNG of that name in
-        /// BepInEx/plugins/AbleSpacer, then one built into the mod, then the Rack 1x2's own. A normal map of ours with no
-        /// file of its own, under a picture that has one, is left flat.
+        /// Puts our loose form, two at a time, on every trader's stock list that can give the stock loose form: one that
+        /// names it, or names a random pick it can be (a random rack, a random bin). Returns how many lists.
         /// </summary>
-        internal static void Picture(string asked, bool norm)
+        internal int Sell()
+        {
+            string theirs = "Itm" + Theirs + "Loose", loose = Name + "Loose";
+            Dictionary<string, Loot> loot = DataHandler.dictLoot;
+            int sold = 0;
+            foreach (KeyValuePair<string, Loot> l in loot)
+            {
+                if (l.Value == null || l.Key == null || !l.Key.EndsWith("Inv", StringComparison.Ordinal)) continue;
+                if (!Gives(loot, l.Value, theirs, 0) || Gives(loot, l.Value, loose, 3)) continue;
+                List<string> stock = new List<string>(l.Value.aLoots ?? new string[0]) { loose + "=1.0x2" };
+                l.Value.aLoots = stock.ToArray();
+                sold++;
+            }
+            return sold;
+        }
+
+        /// <summary>The loot list can give that thing: it names it, or one of its picks is a list that can (three deep at most).</summary>
+        private static bool Gives(Dictionary<string, Loot> loot, Loot list, string thing, int depth)
+        {
+            foreach (string[] lines in new[] { list.aLoots, list.aCOs })
+                if (lines != null)
+                    foreach (string line in lines)
+                        foreach (string pick in (line ?? "").Split('|'))
+                        {
+                            string head = Head(pick);
+                            if (head == thing) return true;
+                            Loot sub;
+                            if (depth < 3 && head != null && loot.TryGetValue(head, out sub) && sub != null && sub != list && sub.strType == "item" && Gives(loot, sub, thing, depth + 1)) return true;
+                        }
+            return false;
+        }
+
+        /// <summary>
+        /// One of our pictures, the first time the game asks for it (on the main thread): a PNG of that name in
+        /// BepInEx/plugins/AbleSpacer, then one built into the mod, then the stock fitting's own. A normal map of ours
+        /// with no file of its own, under a picture that has one, is left flat.
+        /// </summary>
+        internal void Picture(string asked, bool norm)
         {
             if (asked == null || !asked.StartsWith(Name, StringComparison.Ordinal) || DataHandler.dictImages == null) return;
             Texture2D had;
@@ -7304,7 +7415,7 @@ namespace AbleSpacer
             {
                 string stock;
                 if (!StandIn.TryGetValue(asked, out stock)) return;
-                // The rack's normal map stands in only under the rack's picture: under new art it would show the rack's shapes.
+                // The stock normal map stands in only under the stock picture: under new art it would show the stock shapes.
                 if (norm && asked.EndsWith("n.png", StringComparison.Ordinal) && Art(asked.Substring(0, asked.Length - 5) + ".png") != null) stock = "blank.png";
                 tex = DataHandler.LoadPNG(stock, norm);
             }
@@ -7319,7 +7430,7 @@ namespace AbleSpacer
                 if (System.IO.File.Exists(file)) return System.IO.File.ReadAllBytes(file);
             }
             catch (Exception e) { Plugin.Once("Reading a picture from BepInEx/plugins/AbleSpacer failed", e); }
-            using (System.IO.Stream s = typeof(EvaLocker).Assembly.GetManifestResourceStream(asked))
+            using (System.IO.Stream s = typeof(Refit).Assembly.GetManifestResourceStream(asked))
             {
                 if (s == null) return null;
                 byte[] data = new byte[s.Length];
@@ -7329,7 +7440,177 @@ namespace AbleSpacer
         }
     }
 
-    /// <summary>The locker's pictures, as the game loads them.</summary>
+    /// <summary>
+    /// The tool rack: a heavy steel tool cupboard on the bulkhead. Made at load from the stock Bulkhead Bin 3x's own
+    /// definitions, as the EVA suit locker is from the Rack 1x2, so it hangs where the bin hangs (three squares of
+    /// wall, standing out over the floor), costs and weighs about what the bin does, and goes in, comes out, breaks and
+    /// is mended the same way. Passive. Its one grid, three squares by two like the bin's, takes tools and nothing
+    /// else (TIsAsFitToolRack): anything carrying a condition one of the game's tool tests asks for (Mortorq,
+    /// screwdriver heads, boring, soldering, welding, structure and wire cutting, buffing, mining, fire extinguishing),
+    /// the work lamp, and a prying tool sold as a tool (the crowbar, not a sword). Never a container, so a toolbox
+    /// cannot turn it into general storage. Every form carries IsAsToolRack, so another mod can know it by its data.
+    /// It is not a bin (no IsStorageBin: it does not furnish quarters) and not a locker for the outfit rules.
+    /// </summary>
+    internal static class ToolRack
+    {
+        internal const string Name = "ItmAsToolRack01";
+        internal const string Mark = "IsAsToolRack";
+        internal const string Fit = "TIsAsFitToolRack", Tool = "TIsAsTool", Prying = "TIsAsToolPrying";
+        private const string Theirs = "StorageBin3x101", Ours = "AsToolRack01", TheirMark = "IsStorageBin3x1";
+        /// <summary>
+        /// What makes something a tool: the conditions the game's tool tests ask for (TIsToolMortorq, TIsToolSoldering,
+        /// TIsToolWelding, TIsToolStructureCutter, TIsToolBuffing, TIsToolBoring, TIsToolMining, TIsToolFireExtinguisher,
+        /// and the screwdriver, wire cutter and pliers the game names), and the work lamp's. Any of them will do.
+        /// </summary>
+        internal static readonly string[] ToolConds =
+        {
+            "IsToolMortorq", "IsToolFlathead", "IsToolPhilips", "IsToolPliers", "IsToolWireCutter", "IsToolStructureCutter", "IsToolSoldering",
+            "IsToolWelding", "IsToolBuffing", "IsToolBoring", "IsToolMining", "IsToolDrillMining02", "IsToolFireExtinguisher", "IsWorkLamp01",
+        };
+        private const double Price = 1080.0, DamagedPrice = 290.0, Mass = 23.0;
+        private const string Desc = "Rakow's \"Vanilla\"-series bulkhead tool cupboard: heavy steel doors over a tool board with an outlined place for every tool. It takes tools and nothing else, so the welder is where you left it.";
+        private static readonly Refit Kit = new Refit(Name, Theirs, Ours, TheirMark, Mark, "IsStorageBin", "the Bulkhead Bin 3x", "bin");
+        private static readonly Dictionary<string, string> StandIn = Kit.StandIn;   // our picture -> the bin's, until ours is drawn
+        private static JsonCondOwner made;
+        internal static int Sold, Jobs;
+
+        /// <summary>Any of its four forms, fitted or loose, working or damaged.</summary>
+        internal static bool IsAnyDef(string name) { return name != null && name.StartsWith(Name, StringComparison.Ordinal); }
+
+        /// <summary>Makes it all once the game has read its data, as the EVA suit locker is made. Data only: the loading thread.</summary>
+        internal static void Define()
+        {
+            try
+            {
+                if (DataHandler.dictCOs == null || DataHandler.dictItemDefs == null || DataHandler.dictInstallables == null || DataHandler.dictCTs == null
+                    || DataHandler.dictLoot == null || DataHandler.dictInteractions == null || DataHandler.dictConds == null) return;
+                JsonCondOwner have;
+                if (made != null && DataHandler.dictCOs.TryGetValue(Name, out have) && ReferenceEquals(have, made)) return;
+                string why = Make(Plugin.ToolRacks.Value);
+                if (why != null) { Plugin.Log.LogWarning("The tool rack is unavailable: " + why); return; }
+                made = DataHandler.dictCOs[Name];
+                foreach (JsonInteraction ia in Kit.Switches) Words.Parse(ia, ia.strDesc);
+                CondTrigger tool;
+                DataHandler.dictCTs.TryGetValue(Tool, out tool);
+                Plugin.Log.LogInfo("Tool rack: " + Name + " made from the Bulkhead Bin 3x, with " + Jobs + " jobs, taking tools only (" + (tool != null ? string.Join(", ", tool.aReqs) : "?") + ", or a crowbar); "
+                    + (Plugin.ToolRacks.Value ? "sold by " + Sold + " traders that sell the bin." : "not sold (ToolRacksSold is off)."));
+            }
+            catch (Exception e) { Plugin.Once("Making the tool rack failed", e); }
+        }
+
+        /// <summary>
+        /// Makes the tool rack in the game's data (DataHandler's dictionaries), from the Bulkhead Bin 3x's; with sell, puts
+        /// it on the stock lists of the traders that sell the bin. Null when done; otherwise why nothing was changed.
+        /// </summary>
+        internal static string Make(bool sell)
+        {
+            Dictionary<string, JsonCondOwner> cos = DataHandler.dictCOs;
+            Dictionary<string, CondTrigger> cts = DataHandler.dictCTs;
+            Dictionary<string, Loot> loot = DataHandler.dictLoot;
+            if (cos.ContainsKey(Name)) return Name + " is already in the game's data (another mod?)";
+
+            // What it is made from: the bin's four forms and their pictures, its mark, and the tests the tool test builds on.
+            string why = Kit.ReadForms();
+            if (why != null) return why;
+            JsonCond markLike = Kit.MarkLike();
+            if (markLike == null) return "the condition " + TheirMark + " is not in the game's data";
+            foreach (string t in new[] { "TIsFitContainerSolid", "TIsPryingTool" })
+                if (!cts.ContainsKey(t)) return "the test " + t + " is not in the game's data";
+            foreach (string t in new[] { Fit, Tool, Prying })
+                if (cts.ContainsKey(t)) return "the test " + t + " is already in the game's data";
+            // Only the tool conditions this game has: the game cannot describe a test asking for a condition it does not know.
+            List<string> tools = new List<string>();
+            foreach (string c in ToolConds) if (DataHandler.dictConds.ContainsKey(c)) tools.Add(c);
+            if (tools.Count == 0) return "none of the tool conditions (" + string.Join(", ", ToolConds) + ") is in the game's data";
+
+            // The jobs: the bin's, retargeted, and the tests they use.
+            List<JsonInstallable> newJobs = new List<JsonInstallable>();
+            Dictionary<string, CondTrigger> newCts = new Dictionary<string, CondTrigger>(StringComparer.Ordinal);
+            why = Kit.CopyJobs(newJobs, newCts);
+            if (why != null) return why;
+
+            // The rack in its four forms, and its pictures.
+            Dictionary<string, JsonCondOwner> newCos = new Dictionary<string, JsonCondOwner>(StringComparer.Ordinal);
+            Dictionary<string, JsonItemDef> newItems = new Dictionary<string, JsonItemDef>(StringComparer.Ordinal);
+            StandIn.Clear();
+            foreach (string f in Refit.Forms)
+            {
+                JsonCondOwner stock = Kit.Like[f];
+                JsonCondOwner mine = Refit.Copy(stock);
+                if (Refit.JobActions != null) Refit.JobActions.SetValue(mine, null);
+                mine.strName = Kit.Mine(stock.strName);
+                mine.strCODef = null;
+                mine.strItemDef = mine.strName;
+                mine.strNameFriendly = (stock.strNameFriendly ?? "Bulkhead Bin 3x").Replace("Bulkhead Bin 3x", "Tool Rack");
+                mine.strNameShort = "Tool Rack";
+                mine.strDesc = Desc;
+                bool damaged = f.StartsWith("Dmg", StringComparison.Ordinal);
+                List<string> conds = new List<string>();
+                foreach (string c in stock.aStartingConds ?? new string[0])
+                {
+                    string head = Refit.Head(c);
+                    if (head == "IsStorageBin") continue;                 // not a bin: it does not count as a cabin's storage
+                    if (head == TheirMark) conds.Add(Mark + "=1.0x1");
+                    else if (head == "StatBasePrice") conds.Add("StatBasePrice=1.0x" + (damaged ? DamagedPrice : Price).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture));
+                    else if (head == "StatMass") conds.Add("StatMass=1.0x" + Mass.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture));
+                    else conds.Add(c);
+                }
+                mine.aStartingConds = conds.ToArray();
+                mine.strContainerCT = Fit;                              // the bin's grid, three by two, for tools only
+                mine.aInteractions = (string[])(stock.aInteractions ?? new string[0]).Clone();
+                mine.aUpdateCommands = Kit.Mine(stock.aUpdateCommands);
+                mine.mapPoints = stock.mapPoints != null ? (string[])stock.mapPoints.Clone() : null;
+                mine.mapSlotEffects = stock.mapSlotEffects != null ? (string[])stock.mapSlotEffects.Clone() : null;
+                mine.strPortraitImg = Kit.Pic(stock.strPortraitImg);
+                newCos[mine.strName] = mine;
+                newItems[mine.strName] = Kit.CopyItem(f, mine.strName);
+            }
+
+            // Its damage, as the bin's.
+            Dictionary<string, Loot> newLoot = new Dictionary<string, Loot>(StringComparer.Ordinal);
+            Dictionary<string, JsonInteraction> newIas = new Dictionary<string, JsonInteraction>(StringComparer.Ordinal);
+            why = Kit.CopyDamage(newCos.Values, newLoot, newIas);
+            if (why != null) return why;
+            foreach (Loot l in newLoot.Values)
+                foreach (string line in l.aCOs)
+                {
+                    string head = Refit.Head(line);
+                    if (l.strType == "item" && head != null && !cos.ContainsKey(head) && !newCos.ContainsKey(head)) return "the loot " + l.strName + " would give " + head + ", which does not exist";
+                }
+
+            // The mark it is known by.
+            JsonCond mark = Refit.Copy(markLike);
+            mark.strName = Mark;
+            mark.strNameFriendly = "Tool Rack";
+            mark.strDesc = "[us] [is] a tool rack.";
+
+            // All there: put it in.
+            DataHandler.dictConds[Mark] = mark;
+            foreach (KeyValuePair<string, CondTrigger> t in newCts) cts[t.Key] = t.Value;
+            // What it takes. Each test is read by the next as that one is made, so they go in in this order.
+            cts[Prying] = new CondTrigger(Prying, new[] { "IsCategoryTools" }, null, new[] { "TIsPryingTool" }, null);       // a crowbar, not a sword
+            CondTrigger tool = new CondTrigger(Tool, tools.ToArray(), null, new[] { Prying }, null);
+            tool.bAND = false;                                                                                               // any one of them
+            cts[Tool] = tool;
+            cts[Fit] = new CondTrigger(Fit, null, new[] { "IsContainer" }, new[] { "TIsFitContainerSolid", Tool }, null);  // as a bin takes it, and a tool, and no toolbox
+            foreach (KeyValuePair<string, JsonItemDef> i in newItems) DataHandler.dictItemDefs[i.Key] = i.Value;
+            foreach (KeyValuePair<string, JsonCondOwner> c in newCos) cos[c.Key] = c.Value;
+            Kit.Switches.Clear();
+            foreach (KeyValuePair<string, JsonInteraction> i in newIas) { DataHandler.dictInteractions[i.Key] = i.Value; Kit.Switches.Add(i.Value); }
+            foreach (KeyValuePair<string, Loot> l in newLoot) loot[l.Key] = l.Value;
+            foreach (JsonInstallable job in newJobs) DataHandler.dictInstallables[job.strName] = job;
+            Jobs = newJobs.Count;
+
+            // Sold wherever the Bulkhead Bin 3x is: a trader's stock list that names it, or a random bin it can be.
+            Sold = sell ? Kit.Sell() : 0;
+            return null;
+        }
+
+        /// <summary>One of the rack's pictures, the first time the game asks for it (on the main thread): see Refit.Picture.</summary>
+        internal static void Picture(string asked, bool norm) { Kit.Picture(asked, norm); }
+    }
+
+    /// <summary>The EVA locker's and the tool rack's pictures, as the game loads them.</summary>
     [HarmonyPatch(typeof(DataHandler), "LoadPNG", new[] { typeof(string), typeof(bool), typeof(bool) })]
     internal static class EvaLockerPictures
     {
@@ -7337,6 +7618,8 @@ namespace AbleSpacer
         {
             try { EvaLocker.Picture(strFileName, bNorm); }
             catch (Exception e) { Plugin.Once("Making one of the EVA locker's pictures failed", e); }
+            try { ToolRack.Picture(strFileName, bNorm); }
+            catch (Exception e) { Plugin.Once("Making one of the tool rack's pictures failed", e); }
         }
     }
 

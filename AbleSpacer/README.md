@@ -1,6 +1,6 @@
 # Able Spacer
 
-**Daily life aboard, for Ostranauts.** Version 0.11.17, for game version 1.1.0.7 (also runs on 1.1.0.4). Needs BepInEx 5. Was called Busywork, and since 0.11.0 includes Night School.
+**Daily life aboard, for Ostranauts.** Version 0.11.18, for game version 1.1.0.7 (also runs on 1.1.0.4). Needs BepInEx 5. Was called Busywork, and since 0.11.0 includes Night School.
 
 Crew find something sensible to do when the work runs out: exercise, a watch at the nav console, study. Long rests are planned hour by hour by the roster, with meals, naps, maintenance and study paid for the time spent. And people have a body and a mind to spend in a day: hard labour wears out one, study the other, and each comes back its own way. Works best with Take a Seat. When a crew member is treated at a station's medical kiosk, the captain pays, so crew can at last have a chronic ailment or scar removed.
 
@@ -61,6 +61,23 @@ Auto-task off: nothing is done for them, as everywhere in the mod. Dressing anyo
 
 Pictures: the locker has its own, built into the mod. A PNG of the same name (see [art/EVA-LOCKER-BRIEF.md](art/EVA-LOCKER-BRIEF.md)) put in `BepInEx/plugins/AbleSpacer/` replaces it from the next start. Taking Able Spacer out of a game with lockers aboard loses them, and what is in them.
 
+## Tool rack
+
+A new fitting: Rakow's steel tool cupboard, "Tool Rack" in the game. It hangs where a Bulkhead Bin 3x hangs (three squares of wall, standing out over the floor in front), goes in and comes out the same way (a Mortorq, the same times, the furniture page of the build menu, beside the bin), is dismantled, repaired and kept up as the bin is, and costs and weighs about the same (1,080, 23 kg; damaged 290). Passive: no power. Sold wherever the Bulkhead Bin 3x is sold: the Rakow trader in San Diego at VNCA and the furnishings kiosks (OKLG, BCER, BCRS, EJDR, JATL, JFTS, JPTN, MHNG, MLAB, MSUZ, MTRS, MVOL, SVIR, VENC, VNCA), two at a time. In a game, the console command `spawn ItmAsToolRack01Loose` puts a loose one beside you.
+
+Open it and it has the bin's one grid, three squares by two, that takes tools and nothing else. A tool is anything carrying a condition one of the game's own tool tests asks for (Mortorq, flathead and Philips heads, wire cutter, structure cutter, soldering, welding, buffing, boring, mining, fire extinguishing; pliers too, though nothing carries that yet), the work lamp, and a prying tool sold as a tool. From the stock game that is:
+
+- power drill, angle grinder, laser torch, soldering iron, friction stir welder (each working or damaged);
+- screwdriver, hacksaw, crowbar;
+- Gott mining tool and Halvorson mining laser (working or damaged);
+- fire extinguisher and work lamp (off or on).
+
+Not taken: a damaged fire extinguisher (it loses the extinguisher condition), toolboxes and crates (a container would make the rack general storage), swords and knives (a cutlass pries like a crowbar, but is not sold as a tool), spare tool batteries, and anything else. Dragging something else onto the grid is refused by the game's own container test, as a bottle rack refuses a crate.
+
+It is not a locker and not a bin: the outfit rules never claim it or put clothes, suits or bottles in it, and it does not count as a cabin's storage the way a bulkhead bin does (Basic and Luxury Quarters still want a bin). Crew do not yet put tools back in it on their own; that comes with Quartermaster's hauling work. The game's own hauling, which fills containers in stockpile zones, may put tools in it. Every form carries the condition `IsAsToolRack`, so another mod can recognise it by data (a fitted one also has `IsInstalled`, a damaged one `IsDamaged`); its container test is `TIsAsFitToolRack`.
+
+Setting: Furniture, ToolRacksSold (on; off: not sold, and racks already aboard keep working). Pictures: its own, built into the mod (the cupboard; see [art/tool-rack](art/tool-rack/README.md)); a PNG of the same name put in `BepInEx/plugins/AbleSpacer/` replaces one from the next start. Taking Able Spacer out of a game with tool racks aboard loses them, and what is in them.
+
 ## Routine sheet
 
 The PDA's duties screen shows one sheet under the duties grid at a time: the uniform sheet or the routine sheet. Click the name at the top left of that sheet (UNIFORM ROUTINE, the one shown lit) to switch.
@@ -102,4 +119,4 @@ Terminals teach. Choose "Study ..." on a terminal for any subject it offers; NPC
 
 Settings, section Study: Enabled, Rate, BothBonus, WatchReadingRate, MeaningPerMilestone, Price (civilian lesson cards), CombatPrice, HackingPrice, KioskChance, FixerChance, DerelictChance. Section Reserves: Enabled, StudyHours. If you used Night School, its settings file is read once and your values carried over (the log says which); its TerminalWear setting is retired. Replace NightSchool.dll with the 0.2.0 stub or delete it: while an older Night School is installed, Able Spacer's study features stand down and the log says why.
 
-It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Able Spacer 0.11.15 loaded", and "EVA suit locker: ItmAsEvaLocker01 made from the Rack 1x2" once the game's data is read.
+It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Able Spacer 0.11.18 loaded", and "EVA suit locker: ItmAsEvaLocker01 made from the Rack 1x2" and "Tool rack: ItmAsToolRack01 made from the Bulkhead Bin 3x" once the game's data is read.
