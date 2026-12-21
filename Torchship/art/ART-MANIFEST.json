@@ -1,0 +1,2750 @@
+{
+ "about": "Every picture the Torchship mod will load for stage A of the new equipment (milestones 1 to 3). Written by the milestone 1 build; the file names are what the mod's item definitions ask for and will not change. Drawn art goes into Torchship/res/ under exactly these names (PNG), or into BepInEx/plugins/Torchship/ to try it without a build. Until a picture exists the mod shows a stand-in (a stock picture of the nearest kind, or the placeholder named here).",
+ "conventions": {
+  "scale": "16 px a tile; pixels = footprint_tiles x 16",
+  "orientation": "drawn unrotated, top of the picture is north; the game turns items in quarter turns (sprite sheets never turn). Wall-mounted parts: the wall is on the north side.",
+  "alpha": "hard alpha (0 or 255), transparent outside the part, no fringe or background",
+  "normal_maps": "named with a trailing n, tangent-space, flat is (127,127,255), alpha as the picture; one normal per part and form group as listed (stock shares a canister's normal across its gases and with its damaged form)",
+  "forms": "installed, loose, damaged (installed), damaged-loose, as stock tanks and fittings have them; a part's damaged picture is also the damage texture the game blends over its installed picture, so it keeps the installed outline",
+  "art_priority": "1 needed for the milestone; 2 optional, only if that milestone's build uses it",
+  "placeholder": "a workshop sprite with no stock pixels, used until the art is drawn (null: none fits). The current studies/sprites versions of t02-1, t02-4, t02-5, t02-10, t02-11 and t02-12 reuse stock pixels and are not used; their earlier originals in sprites-v2-2026-12-21 are."
+ },
+ "entries": [
+  {
+   "file": "ItmTsTank1x2O2",
+   "part": "Canister, 1x2 (oxygen)",
+   "milestone": 1,
+   "footprint_tiles": [
+    1,
+    2
+   ],
+   "pixels": [
+    16,
+    32
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Canister, 1x2, designated oxygen (1.75 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: a short, stout cylinder lying on its side along the long axis: domed ends top and bottom, a valve boss and small gauge on the top dome, two narrow saddle straps bolted to the deck; the gas paint over the body, the formula read along the body. Clearly one vessel, chunkier than the 1x3. Paint: the stock O2 canister's green (about #2D633D to #306A41) with a light grey valve boss; 'O2' stencilled in white. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Installed: standing on the deck, bolted down (the stock canisters' look)."
+  },
+  {
+   "file": "ItmTsTank1x2O2Loose",
+   "part": "Canister, 1x2 (oxygen, loose)",
+   "milestone": 1,
+   "footprint_tiles": [
+    1,
+    2
+   ],
+   "pixels": [
+    16,
+    32
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Canister, 1x2, designated oxygen (1.75 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: a short, stout cylinder lying on its side along the long axis: domed ends top and bottom, a valve boss and small gauge on the top dome, two narrow saddle straps bolted to the deck; the gas paint over the body, the formula read along the body. Clearly one vessel, chunkier than the 1x3. Paint: the stock O2 canister's green (about #2D633D to #306A41) with a light grey valve boss; 'O2' stencilled in white. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Loose: the same tank unbolted, ready to drag, as stock draws ItmCanister02Loose against ItmCanister02 (no foot bolts; may sit a pixel off true)."
+  },
+  {
+   "file": "ItmTsTank1x2O2Dmg",
+   "part": "Canister, 1x2 (oxygen, damaged)",
+   "milestone": 1,
+   "footprint_tiles": [
+    1,
+    2
+   ],
+   "pixels": [
+    16,
+    32
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Canister, 1x2, designated oxygen (1.75 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: a short, stout cylinder lying on its side along the long axis: domed ends top and bottom, a valve boss and small gauge on the top dome, two narrow saddle straps bolted to the deck; the gas paint over the body, the formula read along the body. Clearly one vessel, chunkier than the 1x3. Paint: the stock O2 canister's green (about #2D633D to #306A41) with a light grey valve boss; 'O2' stencilled in white. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Damaged, installed: dented and scorched, paint chipped to bare metal in places, the stencil partly gone, as stock ItmCanister02Dmg. Also used as the damage texture the game blends over the installed picture as damage builds, so keep the same outline."
+  },
+  {
+   "file": "ItmTsTank1x2O2DmgLoose",
+   "part": "Canister, 1x2 (oxygen, damaged, loose)",
+   "milestone": 1,
+   "footprint_tiles": [
+    1,
+    2
+   ],
+   "pixels": [
+    16,
+    32
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Canister, 1x2, designated oxygen (1.75 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: a short, stout cylinder lying on its side along the long axis: domed ends top and bottom, a valve boss and small gauge on the top dome, two narrow saddle straps bolted to the deck; the gas paint over the body, the formula read along the body. Clearly one vessel, chunkier than the 1x3. Paint: the stock O2 canister's green (about #2D633D to #306A41) with a light grey valve boss; 'O2' stencilled in white. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Damaged and loose: the damaged picture unbolted, as stock ItmCanister02DmgLoose."
+  },
+  {
+   "file": "ItmTsTank1x2N2",
+   "part": "Canister, 1x2 (nitrogen)",
+   "milestone": 1,
+   "footprint_tiles": [
+    1,
+    2
+   ],
+   "pixels": [
+    16,
+    32
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Canister, 1x2, designated nitrogen (1.75 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: a short, stout cylinder lying on its side along the long axis: domed ends top and bottom, a valve boss and small gauge on the top dome, two narrow saddle straps bolted to the deck; the gas paint over the body, the formula read along the body. Clearly one vessel, chunkier than the 1x3. Paint: the stock N2 canister's speckled blues (about #105CB4 to #164E90); 'N2' stencilled in white. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Installed: standing on the deck, bolted down (the stock canisters' look)."
+  },
+  {
+   "file": "ItmTsTank1x2N2Loose",
+   "part": "Canister, 1x2 (nitrogen, loose)",
+   "milestone": 1,
+   "footprint_tiles": [
+    1,
+    2
+   ],
+   "pixels": [
+    16,
+    32
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Canister, 1x2, designated nitrogen (1.75 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: a short, stout cylinder lying on its side along the long axis: domed ends top and bottom, a valve boss and small gauge on the top dome, two narrow saddle straps bolted to the deck; the gas paint over the body, the formula read along the body. Clearly one vessel, chunkier than the 1x3. Paint: the stock N2 canister's speckled blues (about #105CB4 to #164E90); 'N2' stencilled in white. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Loose: the same tank unbolted, ready to drag, as stock draws ItmCanister02Loose against ItmCanister02 (no foot bolts; may sit a pixel off true)."
+  },
+  {
+   "file": "ItmTsTank1x2N2Dmg",
+   "part": "Canister, 1x2 (nitrogen, damaged)",
+   "milestone": 1,
+   "footprint_tiles": [
+    1,
+    2
+   ],
+   "pixels": [
+    16,
+    32
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Canister, 1x2, designated nitrogen (1.75 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: a short, stout cylinder lying on its side along the long axis: domed ends top and bottom, a valve boss and small gauge on the top dome, two narrow saddle straps bolted to the deck; the gas paint over the body, the formula read along the body. Clearly one vessel, chunkier than the 1x3. Paint: the stock N2 canister's speckled blues (about #105CB4 to #164E90); 'N2' stencilled in white. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Damaged, installed: dented and scorched, paint chipped to bare metal in places, the stencil partly gone, as stock ItmCanister02Dmg. Also used as the damage texture the game blends over the installed picture as damage builds, so keep the same outline."
+  },
+  {
+   "file": "ItmTsTank1x2N2DmgLoose",
+   "part": "Canister, 1x2 (nitrogen, damaged, loose)",
+   "milestone": 1,
+   "footprint_tiles": [
+    1,
+    2
+   ],
+   "pixels": [
+    16,
+    32
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Canister, 1x2, designated nitrogen (1.75 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: a short, stout cylinder lying on its side along the long axis: domed ends top and bottom, a valve boss and small gauge on the top dome, two narrow saddle straps bolted to the deck; the gas paint over the body, the formula read along the body. Clearly one vessel, chunkier than the 1x3. Paint: the stock N2 canister's speckled blues (about #105CB4 to #164E90); 'N2' stencilled in white. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Damaged and loose: the damaged picture unbolted, as stock ItmCanister02DmgLoose."
+  },
+  {
+   "file": "ItmTsTank1x2CO2",
+   "part": "Canister, 1x2 (carbon dioxide)",
+   "milestone": 1,
+   "footprint_tiles": [
+    1,
+    2
+   ],
+   "pixels": [
+    16,
+    32
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Canister, 1x2, designated carbon dioxide (1.75 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: a short, stout cylinder lying on its side along the long axis: domed ends top and bottom, a valve boss and small gauge on the top dome, two narrow saddle straps bolted to the deck; the gas paint over the body, the formula read along the body. Clearly one vessel, chunkier than the 1x3. Paint: the stock CO2 canister's pale greys (about #DBDBDB body, #91919A shading); 'CO2' stencilled in dark grey. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Installed: standing on the deck, bolted down (the stock canisters' look)."
+  },
+  {
+   "file": "ItmTsTank1x2CO2Loose",
+   "part": "Canister, 1x2 (carbon dioxide, loose)",
+   "milestone": 1,
+   "footprint_tiles": [
+    1,
+    2
+   ],
+   "pixels": [
+    16,
+    32
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Canister, 1x2, designated carbon dioxide (1.75 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: a short, stout cylinder lying on its side along the long axis: domed ends top and bottom, a valve boss and small gauge on the top dome, two narrow saddle straps bolted to the deck; the gas paint over the body, the formula read along the body. Clearly one vessel, chunkier than the 1x3. Paint: the stock CO2 canister's pale greys (about #DBDBDB body, #91919A shading); 'CO2' stencilled in dark grey. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Loose: the same tank unbolted, ready to drag, as stock draws ItmCanister02Loose against ItmCanister02 (no foot bolts; may sit a pixel off true)."
+  },
+  {
+   "file": "ItmTsTank1x2CO2Dmg",
+   "part": "Canister, 1x2 (carbon dioxide, damaged)",
+   "milestone": 1,
+   "footprint_tiles": [
+    1,
+    2
+   ],
+   "pixels": [
+    16,
+    32
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Canister, 1x2, designated carbon dioxide (1.75 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: a short, stout cylinder lying on its side along the long axis: domed ends top and bottom, a valve boss and small gauge on the top dome, two narrow saddle straps bolted to the deck; the gas paint over the body, the formula read along the body. Clearly one vessel, chunkier than the 1x3. Paint: the stock CO2 canister's pale greys (about #DBDBDB body, #91919A shading); 'CO2' stencilled in dark grey. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Damaged, installed: dented and scorched, paint chipped to bare metal in places, the stencil partly gone, as stock ItmCanister02Dmg. Also used as the damage texture the game blends over the installed picture as damage builds, so keep the same outline."
+  },
+  {
+   "file": "ItmTsTank1x2CO2DmgLoose",
+   "part": "Canister, 1x2 (carbon dioxide, damaged, loose)",
+   "milestone": 1,
+   "footprint_tiles": [
+    1,
+    2
+   ],
+   "pixels": [
+    16,
+    32
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Canister, 1x2, designated carbon dioxide (1.75 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: a short, stout cylinder lying on its side along the long axis: domed ends top and bottom, a valve boss and small gauge on the top dome, two narrow saddle straps bolted to the deck; the gas paint over the body, the formula read along the body. Clearly one vessel, chunkier than the 1x3. Paint: the stock CO2 canister's pale greys (about #DBDBDB body, #91919A shading); 'CO2' stencilled in dark grey. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Damaged and loose: the damaged picture unbolted, as stock ItmCanister02DmgLoose."
+  },
+  {
+   "file": "ItmTsTank1x2Gas",
+   "part": "Canister, 1x2 (plain (mixed gas))",
+   "milestone": 1,
+   "footprint_tiles": [
+    1,
+    2
+   ],
+   "pixels": [
+    16,
+    32
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Canister, 1x2, designated plain (mixed gas) (1.75 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: a short, stout cylinder lying on its side along the long axis: domed ends top and bottom, a valve boss and small gauge on the top dome, two narrow saddle straps bolted to the deck; the gas paint over the body, the formula read along the body. Clearly one vessel, chunkier than the 1x3. Paint: the stock plain Gas Canister's orange-red (about #B43F10 to #C3410E); no formula, only a small hazard band: it holds whatever is put in it. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Installed: standing on the deck, bolted down (the stock canisters' look)."
+  },
+  {
+   "file": "ItmTsTank1x2GasLoose",
+   "part": "Canister, 1x2 (plain (mixed gas), loose)",
+   "milestone": 1,
+   "footprint_tiles": [
+    1,
+    2
+   ],
+   "pixels": [
+    16,
+    32
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Canister, 1x2, designated plain (mixed gas) (1.75 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: a short, stout cylinder lying on its side along the long axis: domed ends top and bottom, a valve boss and small gauge on the top dome, two narrow saddle straps bolted to the deck; the gas paint over the body, the formula read along the body. Clearly one vessel, chunkier than the 1x3. Paint: the stock plain Gas Canister's orange-red (about #B43F10 to #C3410E); no formula, only a small hazard band: it holds whatever is put in it. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Loose: the same tank unbolted, ready to drag, as stock draws ItmCanister02Loose against ItmCanister02 (no foot bolts; may sit a pixel off true)."
+  },
+  {
+   "file": "ItmTsTank1x2GasDmg",
+   "part": "Canister, 1x2 (plain (mixed gas), damaged)",
+   "milestone": 1,
+   "footprint_tiles": [
+    1,
+    2
+   ],
+   "pixels": [
+    16,
+    32
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Canister, 1x2, designated plain (mixed gas) (1.75 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: a short, stout cylinder lying on its side along the long axis: domed ends top and bottom, a valve boss and small gauge on the top dome, two narrow saddle straps bolted to the deck; the gas paint over the body, the formula read along the body. Clearly one vessel, chunkier than the 1x3. Paint: the stock plain Gas Canister's orange-red (about #B43F10 to #C3410E); no formula, only a small hazard band: it holds whatever is put in it. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Damaged, installed: dented and scorched, paint chipped to bare metal in places, the stencil partly gone, as stock ItmCanister02Dmg. Also used as the damage texture the game blends over the installed picture as damage builds, so keep the same outline."
+  },
+  {
+   "file": "ItmTsTank1x2GasDmgLoose",
+   "part": "Canister, 1x2 (plain (mixed gas), damaged, loose)",
+   "milestone": 1,
+   "footprint_tiles": [
+    1,
+    2
+   ],
+   "pixels": [
+    16,
+    32
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Canister, 1x2, designated plain (mixed gas) (1.75 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: a short, stout cylinder lying on its side along the long axis: domed ends top and bottom, a valve boss and small gauge on the top dome, two narrow saddle straps bolted to the deck; the gas paint over the body, the formula read along the body. Clearly one vessel, chunkier than the 1x3. Paint: the stock plain Gas Canister's orange-red (about #B43F10 to #C3410E); no formula, only a small hazard band: it holds whatever is put in it. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Damaged and loose: the damaged picture unbolted, as stock ItmCanister02DmgLoose."
+  },
+  {
+   "file": "ItmTsTank1x2n",
+   "part": "Canister, 1x2 normal map (installed and damaged, every designation)",
+   "milestone": 1,
+   "footprint_tiles": [
+    1,
+    2
+   ],
+   "pixels": [
+    16,
+    32
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Normal map for ItmTsTank1x2<gas> and ItmTsTank1x2<gas>Dmg of every designation (stock shares one normal across its gas canisters). Tangent-space, flat is (127,127,255), alpha matching the installed outline. Shows the vessel's curvature (domes, cylinder), straps and valve boss; paint and stencils are flat."
+  },
+  {
+   "file": "ItmTsTank1x2Loosen",
+   "part": "Canister, 1x2 normal map (loose and damaged loose)",
+   "milestone": 1,
+   "footprint_tiles": [
+    1,
+    2
+   ],
+   "pixels": [
+    16,
+    32
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Normal map for the loose and damaged-loose forms of every designation, as stock's ItmCanister01Loosen. Same rules as ItmTsTank1x2n."
+  },
+  {
+   "file": "ItmTsTank2x2O2",
+   "part": "Standing tank, 2x2 (oxygen)",
+   "milestone": 1,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Standing tank, 2x2, designated oxygen (3.90 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: one standing vessel seen from directly above, as stock draws a canister: a disc filling the four tiles, its dome shaded to read round, the formula stencilled large in the middle, a valve boss and gauge off-centre near one edge, four small foot pads at the corners. Paint: the stock O2 canister's green (about #2D633D to #306A41) with a light grey valve boss; 'O2' stencilled in white. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Installed: standing on the deck, bolted down (the stock canisters' look)."
+  },
+  {
+   "file": "ItmTsTank2x2O2Loose",
+   "part": "Standing tank, 2x2 (oxygen, loose)",
+   "milestone": 1,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Standing tank, 2x2, designated oxygen (3.90 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: one standing vessel seen from directly above, as stock draws a canister: a disc filling the four tiles, its dome shaded to read round, the formula stencilled large in the middle, a valve boss and gauge off-centre near one edge, four small foot pads at the corners. Paint: the stock O2 canister's green (about #2D633D to #306A41) with a light grey valve boss; 'O2' stencilled in white. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Loose: the same tank unbolted, ready to drag, as stock draws ItmCanister02Loose against ItmCanister02 (no foot bolts; may sit a pixel off true)."
+  },
+  {
+   "file": "ItmTsTank2x2O2Dmg",
+   "part": "Standing tank, 2x2 (oxygen, damaged)",
+   "milestone": 1,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Standing tank, 2x2, designated oxygen (3.90 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: one standing vessel seen from directly above, as stock draws a canister: a disc filling the four tiles, its dome shaded to read round, the formula stencilled large in the middle, a valve boss and gauge off-centre near one edge, four small foot pads at the corners. Paint: the stock O2 canister's green (about #2D633D to #306A41) with a light grey valve boss; 'O2' stencilled in white. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Damaged, installed: dented and scorched, paint chipped to bare metal in places, the stencil partly gone, as stock ItmCanister02Dmg. Also used as the damage texture the game blends over the installed picture as damage builds, so keep the same outline."
+  },
+  {
+   "file": "ItmTsTank2x2O2DmgLoose",
+   "part": "Standing tank, 2x2 (oxygen, damaged, loose)",
+   "milestone": 1,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Standing tank, 2x2, designated oxygen (3.90 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: one standing vessel seen from directly above, as stock draws a canister: a disc filling the four tiles, its dome shaded to read round, the formula stencilled large in the middle, a valve boss and gauge off-centre near one edge, four small foot pads at the corners. Paint: the stock O2 canister's green (about #2D633D to #306A41) with a light grey valve boss; 'O2' stencilled in white. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Damaged and loose: the damaged picture unbolted, as stock ItmCanister02DmgLoose."
+  },
+  {
+   "file": "ItmTsTank2x2N2",
+   "part": "Standing tank, 2x2 (nitrogen)",
+   "milestone": 1,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": "/home/gareth/workspaces/modding/ostranauts/studies/sprites-v2-2026-12-21/t02-11.png",
+   "art_priority": 1,
+   "notes": "Standing tank, 2x2, designated nitrogen (3.90 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: one standing vessel seen from directly above, as stock draws a canister: a disc filling the four tiles, its dome shaded to read round, the formula stencilled large in the middle, a valve boss and gauge off-centre near one edge, four small foot pads at the corners. Paint: the stock N2 canister's speckled blues (about #105CB4 to #164E90); 'N2' stencilled in white. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Installed: standing on the deck, bolted down (the stock canisters' look)."
+  },
+  {
+   "file": "ItmTsTank2x2N2Loose",
+   "part": "Standing tank, 2x2 (nitrogen, loose)",
+   "milestone": 1,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Standing tank, 2x2, designated nitrogen (3.90 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: one standing vessel seen from directly above, as stock draws a canister: a disc filling the four tiles, its dome shaded to read round, the formula stencilled large in the middle, a valve boss and gauge off-centre near one edge, four small foot pads at the corners. Paint: the stock N2 canister's speckled blues (about #105CB4 to #164E90); 'N2' stencilled in white. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Loose: the same tank unbolted, ready to drag, as stock draws ItmCanister02Loose against ItmCanister02 (no foot bolts; may sit a pixel off true)."
+  },
+  {
+   "file": "ItmTsTank2x2N2Dmg",
+   "part": "Standing tank, 2x2 (nitrogen, damaged)",
+   "milestone": 1,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Standing tank, 2x2, designated nitrogen (3.90 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: one standing vessel seen from directly above, as stock draws a canister: a disc filling the four tiles, its dome shaded to read round, the formula stencilled large in the middle, a valve boss and gauge off-centre near one edge, four small foot pads at the corners. Paint: the stock N2 canister's speckled blues (about #105CB4 to #164E90); 'N2' stencilled in white. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Damaged, installed: dented and scorched, paint chipped to bare metal in places, the stencil partly gone, as stock ItmCanister02Dmg. Also used as the damage texture the game blends over the installed picture as damage builds, so keep the same outline."
+  },
+  {
+   "file": "ItmTsTank2x2N2DmgLoose",
+   "part": "Standing tank, 2x2 (nitrogen, damaged, loose)",
+   "milestone": 1,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Standing tank, 2x2, designated nitrogen (3.90 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: one standing vessel seen from directly above, as stock draws a canister: a disc filling the four tiles, its dome shaded to read round, the formula stencilled large in the middle, a valve boss and gauge off-centre near one edge, four small foot pads at the corners. Paint: the stock N2 canister's speckled blues (about #105CB4 to #164E90); 'N2' stencilled in white. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Damaged and loose: the damaged picture unbolted, as stock ItmCanister02DmgLoose."
+  },
+  {
+   "file": "ItmTsTank2x2CO2",
+   "part": "Standing tank, 2x2 (carbon dioxide)",
+   "milestone": 1,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Standing tank, 2x2, designated carbon dioxide (3.90 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: one standing vessel seen from directly above, as stock draws a canister: a disc filling the four tiles, its dome shaded to read round, the formula stencilled large in the middle, a valve boss and gauge off-centre near one edge, four small foot pads at the corners. Paint: the stock CO2 canister's pale greys (about #DBDBDB body, #91919A shading); 'CO2' stencilled in dark grey. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Installed: standing on the deck, bolted down (the stock canisters' look)."
+  },
+  {
+   "file": "ItmTsTank2x2CO2Loose",
+   "part": "Standing tank, 2x2 (carbon dioxide, loose)",
+   "milestone": 1,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Standing tank, 2x2, designated carbon dioxide (3.90 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: one standing vessel seen from directly above, as stock draws a canister: a disc filling the four tiles, its dome shaded to read round, the formula stencilled large in the middle, a valve boss and gauge off-centre near one edge, four small foot pads at the corners. Paint: the stock CO2 canister's pale greys (about #DBDBDB body, #91919A shading); 'CO2' stencilled in dark grey. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Loose: the same tank unbolted, ready to drag, as stock draws ItmCanister02Loose against ItmCanister02 (no foot bolts; may sit a pixel off true)."
+  },
+  {
+   "file": "ItmTsTank2x2CO2Dmg",
+   "part": "Standing tank, 2x2 (carbon dioxide, damaged)",
+   "milestone": 1,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Standing tank, 2x2, designated carbon dioxide (3.90 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: one standing vessel seen from directly above, as stock draws a canister: a disc filling the four tiles, its dome shaded to read round, the formula stencilled large in the middle, a valve boss and gauge off-centre near one edge, four small foot pads at the corners. Paint: the stock CO2 canister's pale greys (about #DBDBDB body, #91919A shading); 'CO2' stencilled in dark grey. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Damaged, installed: dented and scorched, paint chipped to bare metal in places, the stencil partly gone, as stock ItmCanister02Dmg. Also used as the damage texture the game blends over the installed picture as damage builds, so keep the same outline."
+  },
+  {
+   "file": "ItmTsTank2x2CO2DmgLoose",
+   "part": "Standing tank, 2x2 (carbon dioxide, damaged, loose)",
+   "milestone": 1,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Standing tank, 2x2, designated carbon dioxide (3.90 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: one standing vessel seen from directly above, as stock draws a canister: a disc filling the four tiles, its dome shaded to read round, the formula stencilled large in the middle, a valve boss and gauge off-centre near one edge, four small foot pads at the corners. Paint: the stock CO2 canister's pale greys (about #DBDBDB body, #91919A shading); 'CO2' stencilled in dark grey. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Damaged and loose: the damaged picture unbolted, as stock ItmCanister02DmgLoose."
+  },
+  {
+   "file": "ItmTsTank2x2Gas",
+   "part": "Standing tank, 2x2 (plain (mixed gas))",
+   "milestone": 1,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Standing tank, 2x2, designated plain (mixed gas) (3.90 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: one standing vessel seen from directly above, as stock draws a canister: a disc filling the four tiles, its dome shaded to read round, the formula stencilled large in the middle, a valve boss and gauge off-centre near one edge, four small foot pads at the corners. Paint: the stock plain Gas Canister's orange-red (about #B43F10 to #C3410E); no formula, only a small hazard band: it holds whatever is put in it. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Installed: standing on the deck, bolted down (the stock canisters' look)."
+  },
+  {
+   "file": "ItmTsTank2x2GasLoose",
+   "part": "Standing tank, 2x2 (plain (mixed gas), loose)",
+   "milestone": 1,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Standing tank, 2x2, designated plain (mixed gas) (3.90 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: one standing vessel seen from directly above, as stock draws a canister: a disc filling the four tiles, its dome shaded to read round, the formula stencilled large in the middle, a valve boss and gauge off-centre near one edge, four small foot pads at the corners. Paint: the stock plain Gas Canister's orange-red (about #B43F10 to #C3410E); no formula, only a small hazard band: it holds whatever is put in it. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Loose: the same tank unbolted, ready to drag, as stock draws ItmCanister02Loose against ItmCanister02 (no foot bolts; may sit a pixel off true)."
+  },
+  {
+   "file": "ItmTsTank2x2GasDmg",
+   "part": "Standing tank, 2x2 (plain (mixed gas), damaged)",
+   "milestone": 1,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Standing tank, 2x2, designated plain (mixed gas) (3.90 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: one standing vessel seen from directly above, as stock draws a canister: a disc filling the four tiles, its dome shaded to read round, the formula stencilled large in the middle, a valve boss and gauge off-centre near one edge, four small foot pads at the corners. Paint: the stock plain Gas Canister's orange-red (about #B43F10 to #C3410E); no formula, only a small hazard band: it holds whatever is put in it. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Damaged, installed: dented and scorched, paint chipped to bare metal in places, the stencil partly gone, as stock ItmCanister02Dmg. Also used as the damage texture the game blends over the installed picture as damage builds, so keep the same outline."
+  },
+  {
+   "file": "ItmTsTank2x2GasDmgLoose",
+   "part": "Standing tank, 2x2 (plain (mixed gas), damaged, loose)",
+   "milestone": 1,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Standing tank, 2x2, designated plain (mixed gas) (3.90 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: one standing vessel seen from directly above, as stock draws a canister: a disc filling the four tiles, its dome shaded to read round, the formula stencilled large in the middle, a valve boss and gauge off-centre near one edge, four small foot pads at the corners. Paint: the stock plain Gas Canister's orange-red (about #B43F10 to #C3410E); no formula, only a small hazard band: it holds whatever is put in it. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Damaged and loose: the damaged picture unbolted, as stock ItmCanister02DmgLoose."
+  },
+  {
+   "file": "ItmTsTank2x2n",
+   "part": "Standing tank, 2x2 normal map (installed and damaged, every designation)",
+   "milestone": 1,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Normal map for ItmTsTank2x2<gas> and ItmTsTank2x2<gas>Dmg of every designation (stock shares one normal across its gas canisters). Tangent-space, flat is (127,127,255), alpha matching the installed outline. Shows the vessel's curvature (domes, cylinder), straps and valve boss; paint and stencils are flat."
+  },
+  {
+   "file": "ItmTsTank2x2Loosen",
+   "part": "Standing tank, 2x2 normal map (loose and damaged loose)",
+   "milestone": 1,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Normal map for the loose and damaged-loose forms of every designation, as stock's ItmCanister01Loosen. Same rules as ItmTsTank2x2n."
+  },
+  {
+   "file": "ItmTsTank1x3O2",
+   "part": "Long tank, 1x3 (oxygen)",
+   "milestone": 1,
+   "footprint_tiles": [
+    1,
+    3
+   ],
+   "pixels": [
+    16,
+    48
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Long tank, 1x3, designated oxygen (2.50 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: a long, slim cylinder lying on its side along the long axis, meant to lie along a wall: domed ends, three saddle straps at the quarter points, valve boss on the top end; the formula read along the body. Slimmer and plainer than the 1x2. Paint: the stock O2 canister's green (about #2D633D to #306A41) with a light grey valve boss; 'O2' stencilled in white. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Installed: standing on the deck, bolted down (the stock canisters' look)."
+  },
+  {
+   "file": "ItmTsTank1x3O2Loose",
+   "part": "Long tank, 1x3 (oxygen, loose)",
+   "milestone": 1,
+   "footprint_tiles": [
+    1,
+    3
+   ],
+   "pixels": [
+    16,
+    48
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Long tank, 1x3, designated oxygen (2.50 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: a long, slim cylinder lying on its side along the long axis, meant to lie along a wall: domed ends, three saddle straps at the quarter points, valve boss on the top end; the formula read along the body. Slimmer and plainer than the 1x2. Paint: the stock O2 canister's green (about #2D633D to #306A41) with a light grey valve boss; 'O2' stencilled in white. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Loose: the same tank unbolted, ready to drag, as stock draws ItmCanister02Loose against ItmCanister02 (no foot bolts; may sit a pixel off true)."
+  },
+  {
+   "file": "ItmTsTank1x3O2Dmg",
+   "part": "Long tank, 1x3 (oxygen, damaged)",
+   "milestone": 1,
+   "footprint_tiles": [
+    1,
+    3
+   ],
+   "pixels": [
+    16,
+    48
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Long tank, 1x3, designated oxygen (2.50 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: a long, slim cylinder lying on its side along the long axis, meant to lie along a wall: domed ends, three saddle straps at the quarter points, valve boss on the top end; the formula read along the body. Slimmer and plainer than the 1x2. Paint: the stock O2 canister's green (about #2D633D to #306A41) with a light grey valve boss; 'O2' stencilled in white. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Damaged, installed: dented and scorched, paint chipped to bare metal in places, the stencil partly gone, as stock ItmCanister02Dmg. Also used as the damage texture the game blends over the installed picture as damage builds, so keep the same outline."
+  },
+  {
+   "file": "ItmTsTank1x3O2DmgLoose",
+   "part": "Long tank, 1x3 (oxygen, damaged, loose)",
+   "milestone": 1,
+   "footprint_tiles": [
+    1,
+    3
+   ],
+   "pixels": [
+    16,
+    48
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Long tank, 1x3, designated oxygen (2.50 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: a long, slim cylinder lying on its side along the long axis, meant to lie along a wall: domed ends, three saddle straps at the quarter points, valve boss on the top end; the formula read along the body. Slimmer and plainer than the 1x2. Paint: the stock O2 canister's green (about #2D633D to #306A41) with a light grey valve boss; 'O2' stencilled in white. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Damaged and loose: the damaged picture unbolted, as stock ItmCanister02DmgLoose."
+  },
+  {
+   "file": "ItmTsTank1x3N2",
+   "part": "Long tank, 1x3 (nitrogen)",
+   "milestone": 1,
+   "footprint_tiles": [
+    1,
+    3
+   ],
+   "pixels": [
+    16,
+    48
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Long tank, 1x3, designated nitrogen (2.50 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: a long, slim cylinder lying on its side along the long axis, meant to lie along a wall: domed ends, three saddle straps at the quarter points, valve boss on the top end; the formula read along the body. Slimmer and plainer than the 1x2. Paint: the stock N2 canister's speckled blues (about #105CB4 to #164E90); 'N2' stencilled in white. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Installed: standing on the deck, bolted down (the stock canisters' look)."
+  },
+  {
+   "file": "ItmTsTank1x3N2Loose",
+   "part": "Long tank, 1x3 (nitrogen, loose)",
+   "milestone": 1,
+   "footprint_tiles": [
+    1,
+    3
+   ],
+   "pixels": [
+    16,
+    48
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Long tank, 1x3, designated nitrogen (2.50 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: a long, slim cylinder lying on its side along the long axis, meant to lie along a wall: domed ends, three saddle straps at the quarter points, valve boss on the top end; the formula read along the body. Slimmer and plainer than the 1x2. Paint: the stock N2 canister's speckled blues (about #105CB4 to #164E90); 'N2' stencilled in white. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Loose: the same tank unbolted, ready to drag, as stock draws ItmCanister02Loose against ItmCanister02 (no foot bolts; may sit a pixel off true)."
+  },
+  {
+   "file": "ItmTsTank1x3N2Dmg",
+   "part": "Long tank, 1x3 (nitrogen, damaged)",
+   "milestone": 1,
+   "footprint_tiles": [
+    1,
+    3
+   ],
+   "pixels": [
+    16,
+    48
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Long tank, 1x3, designated nitrogen (2.50 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: a long, slim cylinder lying on its side along the long axis, meant to lie along a wall: domed ends, three saddle straps at the quarter points, valve boss on the top end; the formula read along the body. Slimmer and plainer than the 1x2. Paint: the stock N2 canister's speckled blues (about #105CB4 to #164E90); 'N2' stencilled in white. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Damaged, installed: dented and scorched, paint chipped to bare metal in places, the stencil partly gone, as stock ItmCanister02Dmg. Also used as the damage texture the game blends over the installed picture as damage builds, so keep the same outline."
+  },
+  {
+   "file": "ItmTsTank1x3N2DmgLoose",
+   "part": "Long tank, 1x3 (nitrogen, damaged, loose)",
+   "milestone": 1,
+   "footprint_tiles": [
+    1,
+    3
+   ],
+   "pixels": [
+    16,
+    48
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Long tank, 1x3, designated nitrogen (2.50 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: a long, slim cylinder lying on its side along the long axis, meant to lie along a wall: domed ends, three saddle straps at the quarter points, valve boss on the top end; the formula read along the body. Slimmer and plainer than the 1x2. Paint: the stock N2 canister's speckled blues (about #105CB4 to #164E90); 'N2' stencilled in white. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Damaged and loose: the damaged picture unbolted, as stock ItmCanister02DmgLoose."
+  },
+  {
+   "file": "ItmTsTank1x3CO2",
+   "part": "Long tank, 1x3 (carbon dioxide)",
+   "milestone": 1,
+   "footprint_tiles": [
+    1,
+    3
+   ],
+   "pixels": [
+    16,
+    48
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Long tank, 1x3, designated carbon dioxide (2.50 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: a long, slim cylinder lying on its side along the long axis, meant to lie along a wall: domed ends, three saddle straps at the quarter points, valve boss on the top end; the formula read along the body. Slimmer and plainer than the 1x2. Paint: the stock CO2 canister's pale greys (about #DBDBDB body, #91919A shading); 'CO2' stencilled in dark grey. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Installed: standing on the deck, bolted down (the stock canisters' look)."
+  },
+  {
+   "file": "ItmTsTank1x3CO2Loose",
+   "part": "Long tank, 1x3 (carbon dioxide, loose)",
+   "milestone": 1,
+   "footprint_tiles": [
+    1,
+    3
+   ],
+   "pixels": [
+    16,
+    48
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Long tank, 1x3, designated carbon dioxide (2.50 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: a long, slim cylinder lying on its side along the long axis, meant to lie along a wall: domed ends, three saddle straps at the quarter points, valve boss on the top end; the formula read along the body. Slimmer and plainer than the 1x2. Paint: the stock CO2 canister's pale greys (about #DBDBDB body, #91919A shading); 'CO2' stencilled in dark grey. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Loose: the same tank unbolted, ready to drag, as stock draws ItmCanister02Loose against ItmCanister02 (no foot bolts; may sit a pixel off true)."
+  },
+  {
+   "file": "ItmTsTank1x3CO2Dmg",
+   "part": "Long tank, 1x3 (carbon dioxide, damaged)",
+   "milestone": 1,
+   "footprint_tiles": [
+    1,
+    3
+   ],
+   "pixels": [
+    16,
+    48
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Long tank, 1x3, designated carbon dioxide (2.50 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: a long, slim cylinder lying on its side along the long axis, meant to lie along a wall: domed ends, three saddle straps at the quarter points, valve boss on the top end; the formula read along the body. Slimmer and plainer than the 1x2. Paint: the stock CO2 canister's pale greys (about #DBDBDB body, #91919A shading); 'CO2' stencilled in dark grey. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Damaged, installed: dented and scorched, paint chipped to bare metal in places, the stencil partly gone, as stock ItmCanister02Dmg. Also used as the damage texture the game blends over the installed picture as damage builds, so keep the same outline."
+  },
+  {
+   "file": "ItmTsTank1x3CO2DmgLoose",
+   "part": "Long tank, 1x3 (carbon dioxide, damaged, loose)",
+   "milestone": 1,
+   "footprint_tiles": [
+    1,
+    3
+   ],
+   "pixels": [
+    16,
+    48
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Long tank, 1x3, designated carbon dioxide (2.50 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: a long, slim cylinder lying on its side along the long axis, meant to lie along a wall: domed ends, three saddle straps at the quarter points, valve boss on the top end; the formula read along the body. Slimmer and plainer than the 1x2. Paint: the stock CO2 canister's pale greys (about #DBDBDB body, #91919A shading); 'CO2' stencilled in dark grey. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Damaged and loose: the damaged picture unbolted, as stock ItmCanister02DmgLoose."
+  },
+  {
+   "file": "ItmTsTank1x3Gas",
+   "part": "Long tank, 1x3 (plain (mixed gas))",
+   "milestone": 1,
+   "footprint_tiles": [
+    1,
+    3
+   ],
+   "pixels": [
+    16,
+    48
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Long tank, 1x3, designated plain (mixed gas) (2.50 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: a long, slim cylinder lying on its side along the long axis, meant to lie along a wall: domed ends, three saddle straps at the quarter points, valve boss on the top end; the formula read along the body. Slimmer and plainer than the 1x2. Paint: the stock plain Gas Canister's orange-red (about #B43F10 to #C3410E); no formula, only a small hazard band: it holds whatever is put in it. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Installed: standing on the deck, bolted down (the stock canisters' look)."
+  },
+  {
+   "file": "ItmTsTank1x3GasLoose",
+   "part": "Long tank, 1x3 (plain (mixed gas), loose)",
+   "milestone": 1,
+   "footprint_tiles": [
+    1,
+    3
+   ],
+   "pixels": [
+    16,
+    48
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Long tank, 1x3, designated plain (mixed gas) (2.50 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: a long, slim cylinder lying on its side along the long axis, meant to lie along a wall: domed ends, three saddle straps at the quarter points, valve boss on the top end; the formula read along the body. Slimmer and plainer than the 1x2. Paint: the stock plain Gas Canister's orange-red (about #B43F10 to #C3410E); no formula, only a small hazard band: it holds whatever is put in it. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Loose: the same tank unbolted, ready to drag, as stock draws ItmCanister02Loose against ItmCanister02 (no foot bolts; may sit a pixel off true)."
+  },
+  {
+   "file": "ItmTsTank1x3GasDmg",
+   "part": "Long tank, 1x3 (plain (mixed gas), damaged)",
+   "milestone": 1,
+   "footprint_tiles": [
+    1,
+    3
+   ],
+   "pixels": [
+    16,
+    48
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Long tank, 1x3, designated plain (mixed gas) (2.50 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: a long, slim cylinder lying on its side along the long axis, meant to lie along a wall: domed ends, three saddle straps at the quarter points, valve boss on the top end; the formula read along the body. Slimmer and plainer than the 1x2. Paint: the stock plain Gas Canister's orange-red (about #B43F10 to #C3410E); no formula, only a small hazard band: it holds whatever is put in it. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Damaged, installed: dented and scorched, paint chipped to bare metal in places, the stencil partly gone, as stock ItmCanister02Dmg. Also used as the damage texture the game blends over the installed picture as damage builds, so keep the same outline."
+  },
+  {
+   "file": "ItmTsTank1x3GasDmgLoose",
+   "part": "Long tank, 1x3 (plain (mixed gas), damaged, loose)",
+   "milestone": 1,
+   "footprint_tiles": [
+    1,
+    3
+   ],
+   "pixels": [
+    16,
+    48
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Long tank, 1x3, designated plain (mixed gas) (2.50 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: a long, slim cylinder lying on its side along the long axis, meant to lie along a wall: domed ends, three saddle straps at the quarter points, valve boss on the top end; the formula read along the body. Slimmer and plainer than the 1x2. Paint: the stock plain Gas Canister's orange-red (about #B43F10 to #C3410E); no formula, only a small hazard band: it holds whatever is put in it. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Damaged and loose: the damaged picture unbolted, as stock ItmCanister02DmgLoose."
+  },
+  {
+   "file": "ItmTsTank1x3n",
+   "part": "Long tank, 1x3 normal map (installed and damaged, every designation)",
+   "milestone": 1,
+   "footprint_tiles": [
+    1,
+    3
+   ],
+   "pixels": [
+    16,
+    48
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Normal map for ItmTsTank1x3<gas> and ItmTsTank1x3<gas>Dmg of every designation (stock shares one normal across its gas canisters). Tangent-space, flat is (127,127,255), alpha matching the installed outline. Shows the vessel's curvature (domes, cylinder), straps and valve boss; paint and stencils are flat."
+  },
+  {
+   "file": "ItmTsTank1x3Loosen",
+   "part": "Long tank, 1x3 normal map (loose and damaged loose)",
+   "milestone": 1,
+   "footprint_tiles": [
+    1,
+    3
+   ],
+   "pixels": [
+    16,
+    48
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Normal map for the loose and damaged-loose forms of every designation, as stock's ItmCanister01Loosen. Same rules as ItmTsTank1x3n."
+  },
+  {
+   "file": "ItmTsTank3x5O2",
+   "part": "Broad tank, 3x5 (oxygen)",
+   "milestone": 1,
+   "footprint_tiles": [
+    3,
+    5
+   ],
+   "pixels": [
+    48,
+    80
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Broad tank, 3x5, designated oxygen (12.40 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: three long cylinders lying side by side along the 5-tile length under one ribbed steel casing that braces them (not a flat-sided box: 41.4 MPa needs round vessels), the casing open enough at the ends to show the three domes; one manifold block with valve and gauge across the top end; a gas-coloured band and the formula painted across the casing. Lines the side of a hold. Paint: the stock O2 canister's green (about #2D633D to #306A41) with a light grey valve boss; 'O2' stencilled in white. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Installed: standing on the deck, bolted down (the stock canisters' look)."
+  },
+  {
+   "file": "ItmTsTank3x5O2Loose",
+   "part": "Broad tank, 3x5 (oxygen, loose)",
+   "milestone": 1,
+   "footprint_tiles": [
+    3,
+    5
+   ],
+   "pixels": [
+    48,
+    80
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Broad tank, 3x5, designated oxygen (12.40 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: three long cylinders lying side by side along the 5-tile length under one ribbed steel casing that braces them (not a flat-sided box: 41.4 MPa needs round vessels), the casing open enough at the ends to show the three domes; one manifold block with valve and gauge across the top end; a gas-coloured band and the formula painted across the casing. Lines the side of a hold. Paint: the stock O2 canister's green (about #2D633D to #306A41) with a light grey valve boss; 'O2' stencilled in white. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Loose: the same tank unbolted, ready to drag, as stock draws ItmCanister02Loose against ItmCanister02 (no foot bolts; may sit a pixel off true)."
+  },
+  {
+   "file": "ItmTsTank3x5O2Dmg",
+   "part": "Broad tank, 3x5 (oxygen, damaged)",
+   "milestone": 1,
+   "footprint_tiles": [
+    3,
+    5
+   ],
+   "pixels": [
+    48,
+    80
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Broad tank, 3x5, designated oxygen (12.40 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: three long cylinders lying side by side along the 5-tile length under one ribbed steel casing that braces them (not a flat-sided box: 41.4 MPa needs round vessels), the casing open enough at the ends to show the three domes; one manifold block with valve and gauge across the top end; a gas-coloured band and the formula painted across the casing. Lines the side of a hold. Paint: the stock O2 canister's green (about #2D633D to #306A41) with a light grey valve boss; 'O2' stencilled in white. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Damaged, installed: dented and scorched, paint chipped to bare metal in places, the stencil partly gone, as stock ItmCanister02Dmg. Also used as the damage texture the game blends over the installed picture as damage builds, so keep the same outline."
+  },
+  {
+   "file": "ItmTsTank3x5O2DmgLoose",
+   "part": "Broad tank, 3x5 (oxygen, damaged, loose)",
+   "milestone": 1,
+   "footprint_tiles": [
+    3,
+    5
+   ],
+   "pixels": [
+    48,
+    80
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Broad tank, 3x5, designated oxygen (12.40 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: three long cylinders lying side by side along the 5-tile length under one ribbed steel casing that braces them (not a flat-sided box: 41.4 MPa needs round vessels), the casing open enough at the ends to show the three domes; one manifold block with valve and gauge across the top end; a gas-coloured band and the formula painted across the casing. Lines the side of a hold. Paint: the stock O2 canister's green (about #2D633D to #306A41) with a light grey valve boss; 'O2' stencilled in white. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Damaged and loose: the damaged picture unbolted, as stock ItmCanister02DmgLoose."
+  },
+  {
+   "file": "ItmTsTank3x5N2",
+   "part": "Broad tank, 3x5 (nitrogen)",
+   "milestone": 1,
+   "footprint_tiles": [
+    3,
+    5
+   ],
+   "pixels": [
+    48,
+    80
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Broad tank, 3x5, designated nitrogen (12.40 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: three long cylinders lying side by side along the 5-tile length under one ribbed steel casing that braces them (not a flat-sided box: 41.4 MPa needs round vessels), the casing open enough at the ends to show the three domes; one manifold block with valve and gauge across the top end; a gas-coloured band and the formula painted across the casing. Lines the side of a hold. Paint: the stock N2 canister's speckled blues (about #105CB4 to #164E90); 'N2' stencilled in white. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Installed: standing on the deck, bolted down (the stock canisters' look)."
+  },
+  {
+   "file": "ItmTsTank3x5N2Loose",
+   "part": "Broad tank, 3x5 (nitrogen, loose)",
+   "milestone": 1,
+   "footprint_tiles": [
+    3,
+    5
+   ],
+   "pixels": [
+    48,
+    80
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Broad tank, 3x5, designated nitrogen (12.40 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: three long cylinders lying side by side along the 5-tile length under one ribbed steel casing that braces them (not a flat-sided box: 41.4 MPa needs round vessels), the casing open enough at the ends to show the three domes; one manifold block with valve and gauge across the top end; a gas-coloured band and the formula painted across the casing. Lines the side of a hold. Paint: the stock N2 canister's speckled blues (about #105CB4 to #164E90); 'N2' stencilled in white. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Loose: the same tank unbolted, ready to drag, as stock draws ItmCanister02Loose against ItmCanister02 (no foot bolts; may sit a pixel off true)."
+  },
+  {
+   "file": "ItmTsTank3x5N2Dmg",
+   "part": "Broad tank, 3x5 (nitrogen, damaged)",
+   "milestone": 1,
+   "footprint_tiles": [
+    3,
+    5
+   ],
+   "pixels": [
+    48,
+    80
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Broad tank, 3x5, designated nitrogen (12.40 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: three long cylinders lying side by side along the 5-tile length under one ribbed steel casing that braces them (not a flat-sided box: 41.4 MPa needs round vessels), the casing open enough at the ends to show the three domes; one manifold block with valve and gauge across the top end; a gas-coloured band and the formula painted across the casing. Lines the side of a hold. Paint: the stock N2 canister's speckled blues (about #105CB4 to #164E90); 'N2' stencilled in white. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Damaged, installed: dented and scorched, paint chipped to bare metal in places, the stencil partly gone, as stock ItmCanister02Dmg. Also used as the damage texture the game blends over the installed picture as damage builds, so keep the same outline."
+  },
+  {
+   "file": "ItmTsTank3x5N2DmgLoose",
+   "part": "Broad tank, 3x5 (nitrogen, damaged, loose)",
+   "milestone": 1,
+   "footprint_tiles": [
+    3,
+    5
+   ],
+   "pixels": [
+    48,
+    80
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Broad tank, 3x5, designated nitrogen (12.40 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: three long cylinders lying side by side along the 5-tile length under one ribbed steel casing that braces them (not a flat-sided box: 41.4 MPa needs round vessels), the casing open enough at the ends to show the three domes; one manifold block with valve and gauge across the top end; a gas-coloured band and the formula painted across the casing. Lines the side of a hold. Paint: the stock N2 canister's speckled blues (about #105CB4 to #164E90); 'N2' stencilled in white. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Damaged and loose: the damaged picture unbolted, as stock ItmCanister02DmgLoose."
+  },
+  {
+   "file": "ItmTsTank3x5CO2",
+   "part": "Broad tank, 3x5 (carbon dioxide)",
+   "milestone": 1,
+   "footprint_tiles": [
+    3,
+    5
+   ],
+   "pixels": [
+    48,
+    80
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Broad tank, 3x5, designated carbon dioxide (12.40 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: three long cylinders lying side by side along the 5-tile length under one ribbed steel casing that braces them (not a flat-sided box: 41.4 MPa needs round vessels), the casing open enough at the ends to show the three domes; one manifold block with valve and gauge across the top end; a gas-coloured band and the formula painted across the casing. Lines the side of a hold. Paint: the stock CO2 canister's pale greys (about #DBDBDB body, #91919A shading); 'CO2' stencilled in dark grey. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Installed: standing on the deck, bolted down (the stock canisters' look)."
+  },
+  {
+   "file": "ItmTsTank3x5CO2Loose",
+   "part": "Broad tank, 3x5 (carbon dioxide, loose)",
+   "milestone": 1,
+   "footprint_tiles": [
+    3,
+    5
+   ],
+   "pixels": [
+    48,
+    80
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Broad tank, 3x5, designated carbon dioxide (12.40 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: three long cylinders lying side by side along the 5-tile length under one ribbed steel casing that braces them (not a flat-sided box: 41.4 MPa needs round vessels), the casing open enough at the ends to show the three domes; one manifold block with valve and gauge across the top end; a gas-coloured band and the formula painted across the casing. Lines the side of a hold. Paint: the stock CO2 canister's pale greys (about #DBDBDB body, #91919A shading); 'CO2' stencilled in dark grey. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Loose: the same tank unbolted, ready to drag, as stock draws ItmCanister02Loose against ItmCanister02 (no foot bolts; may sit a pixel off true)."
+  },
+  {
+   "file": "ItmTsTank3x5CO2Dmg",
+   "part": "Broad tank, 3x5 (carbon dioxide, damaged)",
+   "milestone": 1,
+   "footprint_tiles": [
+    3,
+    5
+   ],
+   "pixels": [
+    48,
+    80
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Broad tank, 3x5, designated carbon dioxide (12.40 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: three long cylinders lying side by side along the 5-tile length under one ribbed steel casing that braces them (not a flat-sided box: 41.4 MPa needs round vessels), the casing open enough at the ends to show the three domes; one manifold block with valve and gauge across the top end; a gas-coloured band and the formula painted across the casing. Lines the side of a hold. Paint: the stock CO2 canister's pale greys (about #DBDBDB body, #91919A shading); 'CO2' stencilled in dark grey. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Damaged, installed: dented and scorched, paint chipped to bare metal in places, the stencil partly gone, as stock ItmCanister02Dmg. Also used as the damage texture the game blends over the installed picture as damage builds, so keep the same outline."
+  },
+  {
+   "file": "ItmTsTank3x5CO2DmgLoose",
+   "part": "Broad tank, 3x5 (carbon dioxide, damaged, loose)",
+   "milestone": 1,
+   "footprint_tiles": [
+    3,
+    5
+   ],
+   "pixels": [
+    48,
+    80
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Broad tank, 3x5, designated carbon dioxide (12.40 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: three long cylinders lying side by side along the 5-tile length under one ribbed steel casing that braces them (not a flat-sided box: 41.4 MPa needs round vessels), the casing open enough at the ends to show the three domes; one manifold block with valve and gauge across the top end; a gas-coloured band and the formula painted across the casing. Lines the side of a hold. Paint: the stock CO2 canister's pale greys (about #DBDBDB body, #91919A shading); 'CO2' stencilled in dark grey. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Damaged and loose: the damaged picture unbolted, as stock ItmCanister02DmgLoose."
+  },
+  {
+   "file": "ItmTsTank3x5Gas",
+   "part": "Broad tank, 3x5 (plain (mixed gas))",
+   "milestone": 1,
+   "footprint_tiles": [
+    3,
+    5
+   ],
+   "pixels": [
+    48,
+    80
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Broad tank, 3x5, designated plain (mixed gas) (12.40 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: three long cylinders lying side by side along the 5-tile length under one ribbed steel casing that braces them (not a flat-sided box: 41.4 MPa needs round vessels), the casing open enough at the ends to show the three domes; one manifold block with valve and gauge across the top end; a gas-coloured band and the formula painted across the casing. Lines the side of a hold. Paint: the stock plain Gas Canister's orange-red (about #B43F10 to #C3410E); no formula, only a small hazard band: it holds whatever is put in it. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Installed: standing on the deck, bolted down (the stock canisters' look)."
+  },
+  {
+   "file": "ItmTsTank3x5GasLoose",
+   "part": "Broad tank, 3x5 (plain (mixed gas), loose)",
+   "milestone": 1,
+   "footprint_tiles": [
+    3,
+    5
+   ],
+   "pixels": [
+    48,
+    80
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Broad tank, 3x5, designated plain (mixed gas) (12.40 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: three long cylinders lying side by side along the 5-tile length under one ribbed steel casing that braces them (not a flat-sided box: 41.4 MPa needs round vessels), the casing open enough at the ends to show the three domes; one manifold block with valve and gauge across the top end; a gas-coloured band and the formula painted across the casing. Lines the side of a hold. Paint: the stock plain Gas Canister's orange-red (about #B43F10 to #C3410E); no formula, only a small hazard band: it holds whatever is put in it. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Loose: the same tank unbolted, ready to drag, as stock draws ItmCanister02Loose against ItmCanister02 (no foot bolts; may sit a pixel off true)."
+  },
+  {
+   "file": "ItmTsTank3x5GasDmg",
+   "part": "Broad tank, 3x5 (plain (mixed gas), damaged)",
+   "milestone": 1,
+   "footprint_tiles": [
+    3,
+    5
+   ],
+   "pixels": [
+    48,
+    80
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Broad tank, 3x5, designated plain (mixed gas) (12.40 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: three long cylinders lying side by side along the 5-tile length under one ribbed steel casing that braces them (not a flat-sided box: 41.4 MPa needs round vessels), the casing open enough at the ends to show the three domes; one manifold block with valve and gauge across the top end; a gas-coloured band and the formula painted across the casing. Lines the side of a hold. Paint: the stock plain Gas Canister's orange-red (about #B43F10 to #C3410E); no formula, only a small hazard band: it holds whatever is put in it. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Damaged, installed: dented and scorched, paint chipped to bare metal in places, the stencil partly gone, as stock ItmCanister02Dmg. Also used as the damage texture the game blends over the installed picture as damage builds, so keep the same outline."
+  },
+  {
+   "file": "ItmTsTank3x5GasDmgLoose",
+   "part": "Broad tank, 3x5 (plain (mixed gas), damaged, loose)",
+   "milestone": 1,
+   "footprint_tiles": [
+    3,
+    5
+   ],
+   "pixels": [
+    48,
+    80
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Broad tank, 3x5, designated plain (mixed gas) (12.40 m3 at 41.4 MPa). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Shape: three long cylinders lying side by side along the 5-tile length under one ribbed steel casing that braces them (not a flat-sided box: 41.4 MPa needs round vessels), the casing open enough at the ends to show the three domes; one manifold block with valve and gauge across the top end; a gas-coloured band and the formula painted across the casing. Lines the side of a hold. Paint: the stock plain Gas Canister's orange-red (about #B43F10 to #C3410E); no formula, only a small hazard band: it holds whatever is put in it. The four designations of one size are the same drawing repainted: only the paint and stencil change, so draw one body and recolour. Hard alpha, transparent outside the vessel, pixel concept art at stock scale, lit from the upper left as stock canisters are. Damaged and loose: the damaged picture unbolted, as stock ItmCanister02DmgLoose."
+  },
+  {
+   "file": "ItmTsTank3x5n",
+   "part": "Broad tank, 3x5 normal map (installed and damaged, every designation)",
+   "milestone": 1,
+   "footprint_tiles": [
+    3,
+    5
+   ],
+   "pixels": [
+    48,
+    80
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Normal map for ItmTsTank3x5<gas> and ItmTsTank3x5<gas>Dmg of every designation (stock shares one normal across its gas canisters). Tangent-space, flat is (127,127,255), alpha matching the installed outline. Shows the vessel's curvature (domes, cylinder), straps and valve boss; paint and stencils are flat."
+  },
+  {
+   "file": "ItmTsTank3x5Loosen",
+   "part": "Broad tank, 3x5 normal map (loose and damaged loose)",
+   "milestone": 1,
+   "footprint_tiles": [
+    3,
+    5
+   ],
+   "pixels": [
+    48,
+    80
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Normal map for the loose and damaged-loose forms of every designation, as stock's ItmCanister01Loosen. Same rules as ItmTsTank3x5n."
+  },
+  {
+   "file": "ItmTsFillTag",
+   "part": "Station fill tag (overlay)",
+   "milestone": 1,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "installed",
+   "form": "overlay",
+   "placeholder": null,
+   "art_priority": 2,
+   "notes": "Optional. A small paper or plastic tag on a wire, about 5x7 px, drawn in the top-right corner of an otherwise transparent 16x16 tile: hung on a tank marked for station fill. Code may draw it over the tank's top-right tile. If it is never drawn, nothing is lost: the mark shows in the tank's right-click menu."
+  },
+  {
+   "file": "ItmTsCouplerCross",
+   "part": "Cross coupler (mixing)",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": "/home/gareth/workspaces/modding/ostranauts/studies/sprites/t02-2.png",
+   "art_priority": 1,
+   "notes": "A brass cross-shaped mixing manifold that sits on a consumer's input tile. Outlet collar on the south edge (towards the consumer); three bottle arms reaching the north, east and west edges, each with a red tap handle; a small pressure gauge on the hub. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. Installed."
+  },
+  {
+   "file": "ItmTsCouplerCrossLoose",
+   "part": "Cross coupler (mixing) (loose)",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "A brass cross-shaped mixing manifold that sits on a consumer's input tile. Outlet collar on the south edge (towards the consumer); three bottle arms reaching the north, east and west edges, each with a red tap handle; a small pressure gauge on the hub. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. Loose: the same part lying unfitted on the deck, as stock loose fittings are drawn."
+  },
+  {
+   "file": "ItmTsCouplerCrossDmg",
+   "part": "Cross coupler (mixing) (damaged)",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "A brass cross-shaped mixing manifold that sits on a consumer's input tile. Outlet collar on the south edge (towards the consumer); three bottle arms reaching the north, east and west edges, each with a red tap handle; a small pressure gauge on the hub. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. Damaged, installed: bent, scorched, a tap handle snapped. Also the damage texture blended over the installed picture, so keep the same outline."
+  },
+  {
+   "file": "ItmTsCouplerCrossDmgLoose",
+   "part": "Cross coupler (mixing) (damaged, loose)",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "A brass cross-shaped mixing manifold that sits on a consumer's input tile. Outlet collar on the south edge (towards the consumer); three bottle arms reaching the north, east and west edges, each with a red tap handle; a small pressure gauge on the hub. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. Damaged and loose."
+  },
+  {
+   "file": "ItmTsCouplerCrossn",
+   "part": "Cross coupler (mixing) normal map (installed and damaged)",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Normal map for ItmTsCouplerCross and ItmTsCouplerCrossDmg; flat is (127,127,255)."
+  },
+  {
+   "file": "ItmTsCouplerCrossLoosen",
+   "part": "Cross coupler (mixing) normal map (loose and damaged loose)",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Normal map for ItmTsCouplerCrossLoose and ItmTsCouplerCrossDmgLoose."
+  },
+  {
+   "file": "ItmTsCouplerBar",
+   "part": "Straight coupler (mixing)",
+   "milestone": 2,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": "/home/gareth/workspaces/modding/ostranauts/studies/sprites/t02-7.png",
+   "art_priority": 1,
+   "notes": "A brass bar 3 tiles long that stands flush against a wall: three bottle ports along its north (wall) side, one per tile, each with a red tap handle; one outlet from the middle tile's south edge onto the consumer's input in front of it; a gauge on the middle tile. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. Installed."
+  },
+  {
+   "file": "ItmTsCouplerBarLoose",
+   "part": "Straight coupler (mixing) (loose)",
+   "milestone": 2,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "A brass bar 3 tiles long that stands flush against a wall: three bottle ports along its north (wall) side, one per tile, each with a red tap handle; one outlet from the middle tile's south edge onto the consumer's input in front of it; a gauge on the middle tile. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. Loose: the same part lying unfitted on the deck, as stock loose fittings are drawn."
+  },
+  {
+   "file": "ItmTsCouplerBarDmg",
+   "part": "Straight coupler (mixing) (damaged)",
+   "milestone": 2,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "A brass bar 3 tiles long that stands flush against a wall: three bottle ports along its north (wall) side, one per tile, each with a red tap handle; one outlet from the middle tile's south edge onto the consumer's input in front of it; a gauge on the middle tile. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. Damaged, installed: bent, scorched, a tap handle snapped. Also the damage texture blended over the installed picture, so keep the same outline."
+  },
+  {
+   "file": "ItmTsCouplerBarDmgLoose",
+   "part": "Straight coupler (mixing) (damaged, loose)",
+   "milestone": 2,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "A brass bar 3 tiles long that stands flush against a wall: three bottle ports along its north (wall) side, one per tile, each with a red tap handle; one outlet from the middle tile's south edge onto the consumer's input in front of it; a gauge on the middle tile. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. Damaged and loose."
+  },
+  {
+   "file": "ItmTsCouplerBarn",
+   "part": "Straight coupler (mixing) normal map (installed and damaged)",
+   "milestone": 2,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Normal map for ItmTsCouplerBar and ItmTsCouplerBarDmg; flat is (127,127,255)."
+  },
+  {
+   "file": "ItmTsCouplerBarLoosen",
+   "part": "Straight coupler (mixing) normal map (loose and damaged loose)",
+   "milestone": 2,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Normal map for ItmTsCouplerBarLoose and ItmTsCouplerBarDmgLoose."
+  },
+  {
+   "file": "ItmTsPriorityCross",
+   "part": "Priority coupler (non-mixing)",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": "/home/gareth/workspaces/modding/ostranauts/studies/sprites/t02-8.png",
+   "art_priority": 1,
+   "notes": "The cross coupler's shape with three small regulator domes in place of the taps (painted green, numbered 1, 2, 3 clockwise from west), each with a non-return valve body; outlet collar on the south edge. Must read as a different product from the mixing coupler at a glance. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. Installed."
+  },
+  {
+   "file": "ItmTsPriorityCrossLoose",
+   "part": "Priority coupler (non-mixing) (loose)",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The cross coupler's shape with three small regulator domes in place of the taps (painted green, numbered 1, 2, 3 clockwise from west), each with a non-return valve body; outlet collar on the south edge. Must read as a different product from the mixing coupler at a glance. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. Loose: the same part lying unfitted on the deck, as stock loose fittings are drawn."
+  },
+  {
+   "file": "ItmTsPriorityCrossDmg",
+   "part": "Priority coupler (non-mixing) (damaged)",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The cross coupler's shape with three small regulator domes in place of the taps (painted green, numbered 1, 2, 3 clockwise from west), each with a non-return valve body; outlet collar on the south edge. Must read as a different product from the mixing coupler at a glance. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. Damaged, installed: bent, scorched, a tap handle snapped. Also the damage texture blended over the installed picture, so keep the same outline."
+  },
+  {
+   "file": "ItmTsPriorityCrossDmgLoose",
+   "part": "Priority coupler (non-mixing) (damaged, loose)",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The cross coupler's shape with three small regulator domes in place of the taps (painted green, numbered 1, 2, 3 clockwise from west), each with a non-return valve body; outlet collar on the south edge. Must read as a different product from the mixing coupler at a glance. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. Damaged and loose."
+  },
+  {
+   "file": "ItmTsPriorityCrossn",
+   "part": "Priority coupler (non-mixing) normal map (installed and damaged)",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Normal map for ItmTsPriorityCross and ItmTsPriorityCrossDmg; flat is (127,127,255)."
+  },
+  {
+   "file": "ItmTsPriorityCrossLoosen",
+   "part": "Priority coupler (non-mixing) normal map (loose and damaged loose)",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Normal map for ItmTsPriorityCrossLoose and ItmTsPriorityCrossDmgLoose."
+  },
+  {
+   "file": "ItmTsPriorityBar",
+   "part": "Priority coupler, straight (non-mixing)",
+   "milestone": 2,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 2,
+   "notes": "The straight coupler's bar with three green regulator domes numbered 1, 2, 3 from west in place of taps; outlet from the middle tile's south edge. Only if milestone 2 builds the straight priority coupler (the pages say it comes in both shapes; only the cross is drawn so far). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. Installed."
+  },
+  {
+   "file": "ItmTsPriorityBarLoose",
+   "part": "Priority coupler, straight (non-mixing) (loose)",
+   "milestone": 2,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 2,
+   "notes": "The straight coupler's bar with three green regulator domes numbered 1, 2, 3 from west in place of taps; outlet from the middle tile's south edge. Only if milestone 2 builds the straight priority coupler (the pages say it comes in both shapes; only the cross is drawn so far). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. Loose: the same part lying unfitted on the deck, as stock loose fittings are drawn."
+  },
+  {
+   "file": "ItmTsPriorityBarDmg",
+   "part": "Priority coupler, straight (non-mixing) (damaged)",
+   "milestone": 2,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 2,
+   "notes": "The straight coupler's bar with three green regulator domes numbered 1, 2, 3 from west in place of taps; outlet from the middle tile's south edge. Only if milestone 2 builds the straight priority coupler (the pages say it comes in both shapes; only the cross is drawn so far). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. Damaged, installed: bent, scorched, a tap handle snapped. Also the damage texture blended over the installed picture, so keep the same outline."
+  },
+  {
+   "file": "ItmTsPriorityBarDmgLoose",
+   "part": "Priority coupler, straight (non-mixing) (damaged, loose)",
+   "milestone": 2,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 2,
+   "notes": "The straight coupler's bar with three green regulator domes numbered 1, 2, 3 from west in place of taps; outlet from the middle tile's south edge. Only if milestone 2 builds the straight priority coupler (the pages say it comes in both shapes; only the cross is drawn so far). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. Damaged and loose."
+  },
+  {
+   "file": "ItmTsPriorityBarn",
+   "part": "Priority coupler, straight (non-mixing) normal map (installed and damaged)",
+   "milestone": 2,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 2,
+   "notes": "Normal map for ItmTsPriorityBar and ItmTsPriorityBarDmg; flat is (127,127,255)."
+  },
+  {
+   "file": "ItmTsPriorityBarLoosen",
+   "part": "Priority coupler, straight (non-mixing) normal map (loose and damaged loose)",
+   "milestone": 2,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 2,
+   "notes": "Normal map for ItmTsPriorityBarLoose and ItmTsPriorityBarDmgLoose."
+  },
+  {
+   "file": "ItmTsSplitter",
+   "part": "Splitter",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": "/home/gareth/workspaces/modding/ostranauts/studies/sprites-v2-2026-12-21/t02-4.png",
+   "art_priority": 1,
+   "notes": "A valve block that sits on top of a bottle (it is placed on the bottle's own tile and drawn over it, so most of the tile must stay transparent so the canister shows through): a compact block at the centre with two short tapped outlets, one to the east edge and one to the south edge, each with a red tap handle. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. Installed."
+  },
+  {
+   "file": "ItmTsSplitterLoose",
+   "part": "Splitter (loose)",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "A valve block that sits on top of a bottle (it is placed on the bottle's own tile and drawn over it, so most of the tile must stay transparent so the canister shows through): a compact block at the centre with two short tapped outlets, one to the east edge and one to the south edge, each with a red tap handle. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. Loose: the same part lying unfitted on the deck, as stock loose fittings are drawn."
+  },
+  {
+   "file": "ItmTsSplitterDmg",
+   "part": "Splitter (damaged)",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "A valve block that sits on top of a bottle (it is placed on the bottle's own tile and drawn over it, so most of the tile must stay transparent so the canister shows through): a compact block at the centre with two short tapped outlets, one to the east edge and one to the south edge, each with a red tap handle. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. Damaged, installed: bent, scorched, a tap handle snapped. Also the damage texture blended over the installed picture, so keep the same outline."
+  },
+  {
+   "file": "ItmTsSplitterDmgLoose",
+   "part": "Splitter (damaged, loose)",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "A valve block that sits on top of a bottle (it is placed on the bottle's own tile and drawn over it, so most of the tile must stay transparent so the canister shows through): a compact block at the centre with two short tapped outlets, one to the east edge and one to the south edge, each with a red tap handle. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. Damaged and loose."
+  },
+  {
+   "file": "ItmTsSplittern",
+   "part": "Splitter normal map (installed and damaged)",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Normal map for ItmTsSplitter and ItmTsSplitterDmg; flat is (127,127,255)."
+  },
+  {
+   "file": "ItmTsSplitterLoosen",
+   "part": "Splitter normal map (loose and damaged loose)",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Normal map for ItmTsSplitterLoose and ItmTsSplitterDmgLoose."
+  },
+  {
+   "file": "ItmTsSwitchConnA",
+   "part": "Switching connector (handle at A)",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "A 1x1 fitting on a consumer's input tile with two bottle faces (west, A; east, B) and the outlet on the south edge, one big lever handle on a rotary valve; engraved fixed legend A / SHUT / B round the valve. This picture: handle turned to the west port (A). The three pictures differ only in the handle. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky."
+  },
+  {
+   "file": "ItmTsSwitchConnShut",
+   "part": "Switching connector (handle at SHUT)",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "A 1x1 fitting on a consumer's input tile with two bottle faces (west, A; east, B) and the outlet on the south edge, one big lever handle on a rotary valve; engraved fixed legend A / SHUT / B round the valve. This picture: handle across, pointing north (SHUT), both ports closed. The three pictures differ only in the handle. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky."
+  },
+  {
+   "file": "ItmTsSwitchConnB",
+   "part": "Switching connector (handle at B)",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "A 1x1 fitting on a consumer's input tile with two bottle faces (west, A; east, B) and the outlet on the south edge, one big lever handle on a rotary valve; engraved fixed legend A / SHUT / B round the valve. This picture: handle turned to the east port (B). The three pictures differ only in the handle. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky."
+  },
+  {
+   "file": "ItmTsSwitchConnLoose",
+   "part": "Switching connector (loose)",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The switching connector lying unfitted, handle at SHUT. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky."
+  },
+  {
+   "file": "ItmTsSwitchConnDmg",
+   "part": "Switching connector (damaged)",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Damaged, installed, handle at SHUT, bent and scorched; also the damage texture over the installed pictures (same outline). Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky."
+  },
+  {
+   "file": "ItmTsSwitchConnDmgLoose",
+   "part": "Switching connector (damaged, loose)",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Damaged and loose. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky."
+  },
+  {
+   "file": "ItmTsSwitchConnn",
+   "part": "Switching connector normal map (installed and damaged)",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Normal map shared by the three handle pictures and the damaged one; the handle itself may be drawn flat so one map fits all three."
+  },
+  {
+   "file": "ItmTsSwitchConnLoosen",
+   "part": "Switching connector normal map (loose)",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Normal map for the loose forms."
+  },
+  {
+   "file": "ItmTsTapOpen",
+   "part": "Tap handle, open (overlay)",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "installed",
+   "form": "overlay",
+   "placeholder": null,
+   "art_priority": 2,
+   "notes": "Optional overlay for the couplers' taps: a 16x16 transparent tile with one red tap handle drawn at its north edge, turned in line with the pipe (open). Code would turn it to each port. Only if milestone 2 shows tap states on the picture."
+  },
+  {
+   "file": "ItmTsTapShut",
+   "part": "Tap handle, shut (overlay)",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "installed",
+   "form": "overlay",
+   "placeholder": null,
+   "art_priority": 2,
+   "notes": "As ItmTsTapOpen, the handle turned across the pipe (shut)."
+  },
+  {
+   "file": "ItmTsPressureValve",
+   "part": "Pressure valve",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": "/home/gareth/workspaces/modding/ostranauts/studies/sprites/t02-9.png",
+   "art_priority": 1,
+   "notes": "A small loose item (no floor tile when fitted): a grey valve dome with a slotted adjusting screw inside a yellow and black hazard ring, a short threaded stub. Drawn small in the middle of the 16x16 tile, as stock small items (the O2 bottle) are. Also its inventory picture. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky."
+  },
+  {
+   "file": "ItmTsPressureValveDmg",
+   "part": "Pressure valve (damaged)",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The valve bent, its ring scorched. Same outline. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky."
+  },
+  {
+   "file": "ItmTsPressureValven",
+   "part": "Pressure valve normal map",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Normal map for both valve pictures."
+  },
+  {
+   "file": "ItmTsVentTarget",
+   "part": "Vent-to-space target",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": "/home/gareth/workspaces/modding/ostranauts/studies/sprites/t02-6.png",
+   "art_priority": 1,
+   "notes": "A floor intake against an outer wall: a frosted grated intake on the deck, its short straight throat running off the north edge into the wall (the wall is north of the tile; nothing is drawn outside the ship). A small flap housing in the throat. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. Installed."
+  },
+  {
+   "file": "ItmTsVentTargetLoose",
+   "part": "Vent-to-space target (loose)",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "A floor intake against an outer wall: a frosted grated intake on the deck, its short straight throat running off the north edge into the wall (the wall is north of the tile; nothing is drawn outside the ship). A small flap housing in the throat. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. Loose: the same part lying unfitted on the deck, as stock loose fittings are drawn."
+  },
+  {
+   "file": "ItmTsVentTargetDmg",
+   "part": "Vent-to-space target (damaged)",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "A floor intake against an outer wall: a frosted grated intake on the deck, its short straight throat running off the north edge into the wall (the wall is north of the tile; nothing is drawn outside the ship). A small flap housing in the throat. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. Damaged, installed: bent, scorched, a tap handle snapped. Also the damage texture blended over the installed picture, so keep the same outline."
+  },
+  {
+   "file": "ItmTsVentTargetDmgLoose",
+   "part": "Vent-to-space target (damaged, loose)",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "A floor intake against an outer wall: a frosted grated intake on the deck, its short straight throat running off the north edge into the wall (the wall is north of the tile; nothing is drawn outside the ship). A small flap housing in the throat. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. Damaged and loose."
+  },
+  {
+   "file": "ItmTsVentTargetn",
+   "part": "Vent-to-space target normal map (installed and damaged)",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Normal map for ItmTsVentTarget and ItmTsVentTargetDmg; flat is (127,127,255)."
+  },
+  {
+   "file": "ItmTsVentTargetLoosen",
+   "part": "Vent-to-space target normal map (loose and damaged loose)",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Normal map for ItmTsVentTargetLoose and ItmTsVentTargetDmgLoose."
+  },
+  {
+   "file": "ItmTsRefiller",
+   "part": "Suit-bottle refiller",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": "/home/gareth/workspaces/modding/ostranauts/studies/sprites-v2-2026-12-21/t02-5.png",
+   "art_priority": 1,
+   "notes": "A refiller head that sits on top of an oxygen canister (placed on the canister's own tile and drawn over it: keep most of the tile transparent so the green canister shows): a steel socket ring with a clamp opening to the south (where the suit bottle goes in), a small booster pump body, and a small round lamp with a crossed-bottle legend, unlit. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. Installed."
+  },
+  {
+   "file": "ItmTsRefillerLoose",
+   "part": "Suit-bottle refiller (loose)",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "A refiller head that sits on top of an oxygen canister (placed on the canister's own tile and drawn over it: keep most of the tile transparent so the green canister shows): a steel socket ring with a clamp opening to the south (where the suit bottle goes in), a small booster pump body, and a small round lamp with a crossed-bottle legend, unlit. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. Loose: the same part lying unfitted on the deck, as stock loose fittings are drawn."
+  },
+  {
+   "file": "ItmTsRefillerDmg",
+   "part": "Suit-bottle refiller (damaged)",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "A refiller head that sits on top of an oxygen canister (placed on the canister's own tile and drawn over it: keep most of the tile transparent so the green canister shows): a steel socket ring with a clamp opening to the south (where the suit bottle goes in), a small booster pump body, and a small round lamp with a crossed-bottle legend, unlit. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. Damaged, installed: bent, scorched, a tap handle snapped. Also the damage texture blended over the installed picture, so keep the same outline."
+  },
+  {
+   "file": "ItmTsRefillerDmgLoose",
+   "part": "Suit-bottle refiller (damaged, loose)",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "A refiller head that sits on top of an oxygen canister (placed on the canister's own tile and drawn over it: keep most of the tile transparent so the green canister shows): a steel socket ring with a clamp opening to the south (where the suit bottle goes in), a small booster pump body, and a small round lamp with a crossed-bottle legend, unlit. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. Damaged and loose."
+  },
+  {
+   "file": "ItmTsRefillern",
+   "part": "Suit-bottle refiller normal map (installed and damaged)",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Normal map for ItmTsRefiller and ItmTsRefillerDmg; flat is (127,127,255)."
+  },
+  {
+   "file": "ItmTsRefillerLoosen",
+   "part": "Suit-bottle refiller normal map (loose and damaged loose)",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Normal map for ItmTsRefillerLoose and ItmTsRefillerDmgLoose."
+  },
+  {
+   "file": "ItmTsRefillerRefused",
+   "part": "Suit-bottle refiller (refusing: crossed-bottle lamp lit)",
+   "milestone": 2,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 2,
+   "notes": "As ItmTsRefiller with the crossed-bottle lamp lit amber: shown while the source under it is not oxygen."
+  },
+  {
+   "file": "ItmTsHoseSheet",
+   "part": "Hose, laid (one piece per tile)",
+   "milestone": 3,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    64,
+    64
+   ],
+   "kind": "sprite-sheet",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "A gas hose laid on the deck tile by tile like power conduit: a thick black rubber hose about 4 px wide with a yellow tracer stripe and a clamp band every tile, lying flat, clearly heavier than conduit. Sprite sheet laid out exactly as the stock power conduit's ItmConduit00Sheet: 4 columns x 4 rows of 16 px frames, frame 0 at the bottom left, numbered left to right then upwards. The game picks a frame from which of the four neighbouring tiles also hold hose (up 8, left 4, right 2, down 1): code->frame 0->1, 1->3, 2->11, 3->12, 4->7, 5->14, 6->0, 7->13, 8->15, 9->2, 10->4, 11->8, 12->6, 13->10, 14->5, 15->9 (Item.SpriteSheetIndices). So frame 1 is a lone piece, frame 0 runs left-right, frame 2 runs up-down, and so on; copy the stock conduit sheet's frame for frame. A hose piece joins at most two neighbours in play, but draw every frame. Sheets never turn."
+  },
+  {
+   "file": "ItmTsHoseSheetDmg",
+   "part": "Hose, laid (damaged)",
+   "milestone": 3,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    64,
+    64
+   ],
+   "kind": "sprite-sheet",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The damaged hose sheet, same frames: scuffed and split, a kink, as stock ItmConduit00SheetDmg. Sprite sheet laid out exactly as the stock power conduit's ItmConduit00Sheet: 4 columns x 4 rows of 16 px frames, frame 0 at the bottom left, numbered left to right then upwards. The game picks a frame from which of the four neighbouring tiles also hold hose (up 8, left 4, right 2, down 1): code->frame 0->1, 1->3, 2->11, 3->12, 4->7, 5->14, 6->0, 7->13, 8->15, 9->2, 10->4, 11->8, 12->6, 13->10, 14->5, 15->9 (Item.SpriteSheetIndices). So frame 1 is a lone piece, frame 0 runs left-right, frame 2 runs up-down, and so on; copy the stock conduit sheet's frame for frame. A hose piece joins at most two neighbours in play, but draw every frame. Sheets never turn."
+  },
+  {
+   "file": "ItmTsHoseSheetn",
+   "part": "Hose sheet normal map",
+   "milestone": 3,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    64,
+    64
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Normal map for both hose sheets, same frames: the hose's round section. Sprite sheet laid out exactly as the stock power conduit's ItmConduit00Sheet: 4 columns x 4 rows of 16 px frames, frame 0 at the bottom left, numbered left to right then upwards. The game picks a frame from which of the four neighbouring tiles also hold hose (up 8, left 4, right 2, down 1): code->frame 0->1, 1->3, 2->11, 3->12, 4->7, 5->14, 6->0, 7->13, 8->15, 9->2, 10->4, 11->8, 12->6, 13->10, 14->5, 15->9 (Item.SpriteSheetIndices). So frame 1 is a lone piece, frame 0 runs left-right, frame 2 runs up-down, and so on; copy the stock conduit sheet's frame for frame. A hose piece joins at most two neighbours in play, but draw every frame. Sheets never turn."
+  },
+  {
+   "file": "ItmTsHoseLoose",
+   "part": "Hose (loose coil)",
+   "milestone": 3,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "A coil of the same hose lying on the deck, tied with a strap; also the inventory picture, as stock ItmConduit00Loose is for conduit. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky."
+  },
+  {
+   "file": "ItmTsHoseLoosen",
+   "part": "Hose coil normal map",
+   "milestone": 3,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Normal map for the coil."
+  },
+  {
+   "file": "ItmTsHoseEnd",
+   "part": "Hose end fitting",
+   "milestone": 3,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The fitting at each end of a hose run, the part the player selects and connects: a brass coupling block with a quick-connect collar and a short hose tail leaving by the south edge (where the laid hose joins), a small tap. It sits on a bottle's tile or a consumer's input tile, so keep the middle of the tile mostly clear for the bottle underneath to show. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. Installed."
+  },
+  {
+   "file": "ItmTsHoseEndLoose",
+   "part": "Hose end fitting (loose)",
+   "milestone": 3,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The fitting at each end of a hose run, the part the player selects and connects: a brass coupling block with a quick-connect collar and a short hose tail leaving by the south edge (where the laid hose joins), a small tap. It sits on a bottle's tile or a consumer's input tile, so keep the middle of the tile mostly clear for the bottle underneath to show. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. Loose: the same part lying unfitted on the deck, as stock loose fittings are drawn."
+  },
+  {
+   "file": "ItmTsHoseEndDmg",
+   "part": "Hose end fitting (damaged)",
+   "milestone": 3,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The fitting at each end of a hose run, the part the player selects and connects: a brass coupling block with a quick-connect collar and a short hose tail leaving by the south edge (where the laid hose joins), a small tap. It sits on a bottle's tile or a consumer's input tile, so keep the middle of the tile mostly clear for the bottle underneath to show. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. Damaged, installed: bent, scorched, a tap handle snapped. Also the damage texture blended over the installed picture, so keep the same outline."
+  },
+  {
+   "file": "ItmTsHoseEndDmgLoose",
+   "part": "Hose end fitting (damaged, loose)",
+   "milestone": 3,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The fitting at each end of a hose run, the part the player selects and connects: a brass coupling block with a quick-connect collar and a short hose tail leaving by the south edge (where the laid hose joins), a small tap. It sits on a bottle's tile or a consumer's input tile, so keep the middle of the tile mostly clear for the bottle underneath to show. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. Damaged and loose."
+  },
+  {
+   "file": "ItmTsHoseEndn",
+   "part": "Hose end fitting normal map (installed and damaged)",
+   "milestone": 3,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Normal map for ItmTsHoseEnd and ItmTsHoseEndDmg; flat is (127,127,255)."
+  },
+  {
+   "file": "ItmTsHoseEndLoosen",
+   "part": "Hose end fitting normal map (loose and damaged loose)",
+   "milestone": 3,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Normal map for ItmTsHoseEndLoose and ItmTsHoseEndDmgLoose."
+  },
+  {
+   "file": "ItmTsLPumpR",
+   "part": "L-pump, second intake right",
+   "milestone": 3,
+   "footprint_tiles": [
+    2,
+    3
+   ],
+   "pixels": [
+    32,
+    48
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": "/home/gareth/workspaces/modding/ostranauts/studies/sprites-v2-2026-12-21/t02-1.png",
+   "art_priority": 1,
+   "notes": "The L-pump: twice a stock turbopump, set through an airlock wall. 2x3 envelope; the L uses 4 of the 6 tiles. Left column, top to bottom: the delivery box (beyond the wall, slatted outlet), the wall tile (the motor's neck through the wall, power conduit stub), the main intake on the suction side; bottom right: a second grilled intake beside the first, ducted into it. The top-right and middle-right tiles are fully transparent. Worn orange motor drum, dark teal intake grilles, a kPa dial marked red at 300. The suction side is the bottom; the wall row is the middle row. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. This hand: the second intake is to the right of the main one, as seen in the picture. The workshop sprite is this hand. Installed."
+  },
+  {
+   "file": "ItmTsLPumpRLoose",
+   "part": "L-pump, second intake right (loose)",
+   "milestone": 3,
+   "footprint_tiles": [
+    2,
+    3
+   ],
+   "pixels": [
+    32,
+    48
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The L-pump: twice a stock turbopump, set through an airlock wall. 2x3 envelope; the L uses 4 of the 6 tiles. Left column, top to bottom: the delivery box (beyond the wall, slatted outlet), the wall tile (the motor's neck through the wall, power conduit stub), the main intake on the suction side; bottom right: a second grilled intake beside the first, ducted into it. The top-right and middle-right tiles are fully transparent. Worn orange motor drum, dark teal intake grilles, a kPa dial marked red at 300. The suction side is the bottom; the wall row is the middle row. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. This hand: the second intake is to the right of the main one, as seen in the picture. The workshop sprite is this hand. Loose: the same part lying unfitted on the deck, as stock loose fittings are drawn."
+  },
+  {
+   "file": "ItmTsLPumpRDmg",
+   "part": "L-pump, second intake right (damaged)",
+   "milestone": 3,
+   "footprint_tiles": [
+    2,
+    3
+   ],
+   "pixels": [
+    32,
+    48
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The L-pump: twice a stock turbopump, set through an airlock wall. 2x3 envelope; the L uses 4 of the 6 tiles. Left column, top to bottom: the delivery box (beyond the wall, slatted outlet), the wall tile (the motor's neck through the wall, power conduit stub), the main intake on the suction side; bottom right: a second grilled intake beside the first, ducted into it. The top-right and middle-right tiles are fully transparent. Worn orange motor drum, dark teal intake grilles, a kPa dial marked red at 300. The suction side is the bottom; the wall row is the middle row. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. This hand: the second intake is to the right of the main one, as seen in the picture. The workshop sprite is this hand. Damaged, installed: bent, scorched, a tap handle snapped. Also the damage texture blended over the installed picture, so keep the same outline."
+  },
+  {
+   "file": "ItmTsLPumpRDmgLoose",
+   "part": "L-pump, second intake right (damaged, loose)",
+   "milestone": 3,
+   "footprint_tiles": [
+    2,
+    3
+   ],
+   "pixels": [
+    32,
+    48
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The L-pump: twice a stock turbopump, set through an airlock wall. 2x3 envelope; the L uses 4 of the 6 tiles. Left column, top to bottom: the delivery box (beyond the wall, slatted outlet), the wall tile (the motor's neck through the wall, power conduit stub), the main intake on the suction side; bottom right: a second grilled intake beside the first, ducted into it. The top-right and middle-right tiles are fully transparent. Worn orange motor drum, dark teal intake grilles, a kPa dial marked red at 300. The suction side is the bottom; the wall row is the middle row. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. This hand: the second intake is to the right of the main one, as seen in the picture. The workshop sprite is this hand. Damaged and loose."
+  },
+  {
+   "file": "ItmTsLPumpRn",
+   "part": "L-pump, second intake right normal map (installed and damaged)",
+   "milestone": 3,
+   "footprint_tiles": [
+    2,
+    3
+   ],
+   "pixels": [
+    32,
+    48
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Normal map for ItmTsLPumpR and ItmTsLPumpRDmg; flat is (127,127,255)."
+  },
+  {
+   "file": "ItmTsLPumpRLoosen",
+   "part": "L-pump, second intake right normal map (loose and damaged loose)",
+   "milestone": 3,
+   "footprint_tiles": [
+    2,
+    3
+   ],
+   "pixels": [
+    32,
+    48
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Normal map for ItmTsLPumpRLoose and ItmTsLPumpRDmgLoose."
+  },
+  {
+   "file": "ItmTsLPumpL",
+   "part": "L-pump, second intake left",
+   "milestone": 3,
+   "footprint_tiles": [
+    2,
+    3
+   ],
+   "pixels": [
+    32,
+    48
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The L-pump: twice a stock turbopump, set through an airlock wall. 2x3 envelope; the L uses 4 of the 6 tiles. Left column, top to bottom: the delivery box (beyond the wall, slatted outlet), the wall tile (the motor's neck through the wall, power conduit stub), the main intake on the suction side; bottom right: a second grilled intake beside the first, ducted into it. The top-right and middle-right tiles are fully transparent. Worn orange motor drum, dark teal intake grilles, a kPa dial marked red at 300. The suction side is the bottom; the wall row is the middle row. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. This hand: the second intake is to the left of the main one, as seen in the picture. Mirror image of ItmTsLPumpR (Change Layout swaps hands); its normal map must be mirrored with the red (x) channel inverted, not just flipped. Installed."
+  },
+  {
+   "file": "ItmTsLPumpLLoose",
+   "part": "L-pump, second intake left (loose)",
+   "milestone": 3,
+   "footprint_tiles": [
+    2,
+    3
+   ],
+   "pixels": [
+    32,
+    48
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The L-pump: twice a stock turbopump, set through an airlock wall. 2x3 envelope; the L uses 4 of the 6 tiles. Left column, top to bottom: the delivery box (beyond the wall, slatted outlet), the wall tile (the motor's neck through the wall, power conduit stub), the main intake on the suction side; bottom right: a second grilled intake beside the first, ducted into it. The top-right and middle-right tiles are fully transparent. Worn orange motor drum, dark teal intake grilles, a kPa dial marked red at 300. The suction side is the bottom; the wall row is the middle row. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. This hand: the second intake is to the left of the main one, as seen in the picture. Mirror image of ItmTsLPumpR (Change Layout swaps hands); its normal map must be mirrored with the red (x) channel inverted, not just flipped. Loose: the same part lying unfitted on the deck, as stock loose fittings are drawn."
+  },
+  {
+   "file": "ItmTsLPumpLDmg",
+   "part": "L-pump, second intake left (damaged)",
+   "milestone": 3,
+   "footprint_tiles": [
+    2,
+    3
+   ],
+   "pixels": [
+    32,
+    48
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The L-pump: twice a stock turbopump, set through an airlock wall. 2x3 envelope; the L uses 4 of the 6 tiles. Left column, top to bottom: the delivery box (beyond the wall, slatted outlet), the wall tile (the motor's neck through the wall, power conduit stub), the main intake on the suction side; bottom right: a second grilled intake beside the first, ducted into it. The top-right and middle-right tiles are fully transparent. Worn orange motor drum, dark teal intake grilles, a kPa dial marked red at 300. The suction side is the bottom; the wall row is the middle row. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. This hand: the second intake is to the left of the main one, as seen in the picture. Mirror image of ItmTsLPumpR (Change Layout swaps hands); its normal map must be mirrored with the red (x) channel inverted, not just flipped. Damaged, installed: bent, scorched, a tap handle snapped. Also the damage texture blended over the installed picture, so keep the same outline."
+  },
+  {
+   "file": "ItmTsLPumpLDmgLoose",
+   "part": "L-pump, second intake left (damaged, loose)",
+   "milestone": 3,
+   "footprint_tiles": [
+    2,
+    3
+   ],
+   "pixels": [
+    32,
+    48
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The L-pump: twice a stock turbopump, set through an airlock wall. 2x3 envelope; the L uses 4 of the 6 tiles. Left column, top to bottom: the delivery box (beyond the wall, slatted outlet), the wall tile (the motor's neck through the wall, power conduit stub), the main intake on the suction side; bottom right: a second grilled intake beside the first, ducted into it. The top-right and middle-right tiles are fully transparent. Worn orange motor drum, dark teal intake grilles, a kPa dial marked red at 300. The suction side is the bottom; the wall row is the middle row. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. This hand: the second intake is to the left of the main one, as seen in the picture. Mirror image of ItmTsLPumpR (Change Layout swaps hands); its normal map must be mirrored with the red (x) channel inverted, not just flipped. Damaged and loose."
+  },
+  {
+   "file": "ItmTsLPumpLn",
+   "part": "L-pump, second intake left normal map (installed and damaged)",
+   "milestone": 3,
+   "footprint_tiles": [
+    2,
+    3
+   ],
+   "pixels": [
+    32,
+    48
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Normal map for ItmTsLPumpL and ItmTsLPumpLDmg; flat is (127,127,255)."
+  },
+  {
+   "file": "ItmTsLPumpLLoosen",
+   "part": "L-pump, second intake left normal map (loose and damaged loose)",
+   "milestone": 3,
+   "footprint_tiles": [
+    2,
+    3
+   ],
+   "pixels": [
+    32,
+    48
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Normal map for ItmTsLPumpLLoose and ItmTsLPumpLDmgLoose."
+  }
+ ]
+}
