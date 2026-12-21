@@ -2,9 +2,14 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.7 (also runs on 1.1.0.4).
 
-## 0.11.14
+## 0.11.15
 
 Test build. Not released.
+
+- **EVA suit locker.** A new fitting on the Rack 1x2's footprint, at about its price, sold wherever the rack is: three bays, each with a hook for one EVA suit, a small shelf and a clip for a spare O2 bottle. Installed, moved, repaired and kept up like the rack. Crew use it like any locker: it can be claimed, suits on its hooks go back to it, and it is searched for suits, helmets and spare bottles. For now it looks like the rack. Setting: Outfits, EvaLockersSold.
+- **EVA suits take time off a shelf.** Getting into or out of an EVA suit kept on a shelf (a rack, a bin, anywhere but an EVA locker's hook) now takes 2 game minutes. Off a hook, 20 seconds, as before and as clothes and pressure suits take. Setting: Outfits, EvaChangeMinutes (0: 20 seconds everywhere, as before).
+- **Changing at the EVA locker.** The pressure suit coming off goes on that bay's shelf and waits there for its wearer; coming back in, the EVA suit goes back on its hook and the pressure suit comes off the shelf. A fresher O2 bottle for outside work comes off the locker's clips in the same change, with no extra walk.
+- Spare suits keep their bottles: swapping bottles never takes one out of a suit on a hook or in a locker.
 
 - **Out on a job, EVA work stays EVA work.** Someone mining an asteroid in an EVA suit counted as on outside work only while at a rock: between one rock and the next, the uniform sheet's cell in force flicked back to ON DUTY, every few seconds in the log. Now EVA WORK stays in force between jobs and for ten minutes after the last of it, as promised, and someone already in an EVA suit counts outside work waiting as theirs even when someone else aboard is suited too (before, two suited people could each leave it to the other). Auto-task off: as before, nothing.
 - **No false CO2 alarms in a working EVA suit, and CO2 called by its name.** Someone mining in an EVA suit that was switched on, with plenty of bottle and battery, was sent back with "suit air low" at 1 kPa of CO2 in the helmet, where the game does no harm yet. A working EVA suit's scrubber should keep its helmet almost free of CO2, so it is now called out only at EvaCautionCO2 (1.1 kPa, where the game's CO2 poisoning starts to build) and only while CO2 is still rising or the poisoning is building: about a minute before the first, mild poisoning if the scrubber has stopped altogether. A level that holds steady below that is left alone. Trapped air and pressure suits are as before (CautionCO2). A CO2 call-out now says "helmet CO2 high"; "suit air low" is kept for oxygen, the bottle and the battery. Setting: Suits, EvaCautionCO2.

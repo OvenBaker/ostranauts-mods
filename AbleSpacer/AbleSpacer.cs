@@ -28,7 +28,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.11.14";
+        public const string Version = "0.11.15";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, UniformSheet, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
@@ -44,6 +44,8 @@ namespace AbleSpacer
         internal static ConfigEntry<float> PilotingHours, SimulatorRate;
         internal static ConfigEntry<bool> BurnAlarm, BurnSafePlaces, BurnOnSkip;
         internal static ConfigEntry<float> BurnAlarmLead, BurnDressLead;
+        internal static ConfigEntry<bool> EvaLockers;
+        internal static ConfigEntry<float> EvaChangeMinutes;
         private static readonly HashSet<string> Reported = new HashSet<string>();
         private float next;
 
@@ -90,6 +92,9 @@ namespace AbleSpacer
             SuitBriefCrossingTiles = Config.Bind("Suits", "BriefCrossingTiles", 6, new ConfigDescription("A stretch of bad air this short on the way to a job (a pumped-down airlock or vestibule) needs no suit at all: a few seconds of rough air. In the game, hard vacuum gives gasping and ebullism at once (a little pain, gone soon after) and hypoxia from about 10 seconds; a person walks about 4 tiles a second, 2 in zero g, so 6 tiles and two doors stay well inside that. Someone with a helmet on their suit may still put it on. Longer stretches up to ShortTripTiles need a sealed suit; beyond that, an EVA suit.", new AcceptableValueRange<int>(0, 30)));
             SuitResealMinutes = Config.Bind("Suits", "ResealMinutes", 1f, new ConfigDescription("Game minutes a helmet taken off to air the suit stays off before it may be sealed again on fresh air (in a long emergency, without a bottle).", new AcceptableValueRange<float>(0f, 10f)));
             UniformSheet = Config.Bind("Outfits", "UniformSheet", true, "The PDA's duties screen has a uniform sheet under the duties grid: for each person, what they wear off duty, on duty, on watch, for work outside and in an emergency. AUTO leaves a situation to the outfit rules. Off: no sheet, and choices already made on it are ignored.");
+            EvaLockers = Config.Bind("Outfits", "EvaLockersSold", true, "The EVA suit locker is sold wherever the Rack 1x2 is (the Rakow trader and the furnishings kiosks), two at a time. Off: not sold; lockers already aboard keep working. Takes effect when the game starts.");
+            EvaChangeMinutes = Config.Bind("Outfits", "EvaChangeMinutes", 2f, new ConfigDescription("Game minutes the outfit rules take to put on or take off an EVA suit that comes from, or goes to, anywhere but the hook of an EVA suit locker. At an EVA locker, as for clothes and pressure suits anywhere, a change takes 20 seconds. 0: 20 seconds everywhere, as before.",
+                new AcceptableValueRange<float>(0f, 10f)));
             Shoes = Config.Bind("Outfits", "Shoes", true, "Shoes follow gravity: on and worn while the ship has weight underfoot (a surface station, or a long burn), off and stowed on the float. Never with a suit.");
             ExerciseAtGear = Config.Bind("Duties", "ExerciseAtMachine", true, "Anyone exercising walks to the machine first. The stock game lets a workout start from up to 2.5 tiles away, even through a wall.");
             ManualMark = Config.Bind("Crew bar", "ManualMark", true, "Writes MANUAL on the crew bar portrait of anyone whose auto-task is off.");
@@ -1480,7 +1485,7 @@ namespace AbleSpacer
     [HarmonyPatch(typeof(DataHandler), "PrepareInteractionInflections")]
     internal static class DataRead
     {
-        private static void Postfix() { Duties.Make(); Reserves.Make(); Reserves.Refusal.Make(); Outfits.Make(); Piloting.Make(); School.Make(); Reading.Make(); }
+        private static void Postfix() { Duties.Make(); Reserves.Make(); Reserves.Refusal.Make(); EvaLocker.Define(); Outfits.Make(); Piloting.Make(); School.Make(); Reading.Make(); }
     }
 
     /// <summary>
@@ -3608,8 +3613,20 @@ namespace AbleSpacer
 
         private static bool IsLockerDef(string name)
         {
+            if (EvaLocker.IsInstalledDef(name)) return true;
             return name != null && (name.StartsWith("ItmStorageBin", StringComparison.Ordinal) || name.StartsWith("ItmRack", StringComparison.Ordinal))
                 && name.IndexOf("Loose", StringComparison.Ordinal) < 0 && name.IndexOf("Titan", StringComparison.Ordinal) < 0;
+        }
+
+        /// <summary>
+        /// Everything in a locker, bags and suits and what is in them included: a rack's or bin's shelf, or an EVA
+        /// locker's compartments. Never null.
+        /// </summary>
+        private static List<CondOwner> Inside(CondOwner store)
+        {
+            if (store == null) return new List<CondOwner>();
+            if (store.objContainer != null) return store.objContainer.GetCOs(true, null) ?? new List<CondOwner>();
+            return EvaLocker.Inside(store);
         }
 
         private static bool IsWearSlot(string slot)
@@ -3700,7 +3717,7 @@ namespace AbleSpacer
                 {
                     JsonCondOwner def = kv.Value;
                     if (def == null) continue;
-                    bool locker = IsLockerDef(kv.Key) && def.strContainerCT != null;
+                    bool locker = IsLockerDef(kv.Key) && (def.strContainerCT != null || EvaLocker.IsInstalledDef(kv.Key));
                     bool garment = def.mapSlotEffects != null && def.mapSlotEffects.Length > 0
                         && (IsWearSlot(def.mapSlotEffects[0]) || def.mapSlotEffects[0] == "shoeL" || def.mapSlotEffects[0] == "shoeR");
                     if (!locker && !garment) continue;
@@ -3810,8 +3827,11 @@ namespace AbleSpacer
                 if (home != null || own != null)
                 {
                     CondOwner sits = Holder(thing);
-                    if (sits != null && sits.strID != home && (Owner(sits) != null || !KeptStocked(sits))) Note(thing, "home", sits.strID);
+                    // An EVA locker is home only to the suits on its hooks (and what rides on them): a pressure suit left
+                    // on its shelf while its wearer is out keeps its own home.
+                    if (sits != null && sits.strID != home && (Owner(sits) != null || !KeptStocked(sits)) && (!EvaLocker.IsInstalledDef(sits.strCODef) || EvaLocker.OnHook(thing))) Note(thing, "home", sits.strID);
                 }
+                if (Note(thing, "evaShelf") != null && EvaLocker.ShelfBay(thing) < 0) Note(thing, "evaShelf", null);
                 if (own == null || was == null) continue;
                 CondOwner who;
                 if (!DataHandler.mapCOs.TryGetValue(own, out who) || who == null) continue;
@@ -4770,10 +4790,12 @@ namespace AbleSpacer
                         CondOwner parent = b.objCOParent;
                         if (parent == null || parent.objContainer == null || parent.tf == null || parent.HasCond("IsHuman") || IsSuit(parent)) continue;
                         if (b.RootParent() != null && b.RootParent().HasCond("IsHuman")) continue;
+                        if (InSuit(b)) continue;                        // a spare suit's own bottle, on a hook or a shelf, stays with that suit
+                        CondOwner place = EvaLocker.LockerOf(parent) ?? parent;     // a bottle on an EVA locker's clip: fetched at the locker
                         string bad; bool known;
-                        if (!SafeAt(parent, out bad, out known) && known) continue;
-                        float d = Vector2.Distance(parent.tf.position, co.tf.position);
-                        if (mol < bestMol - 0.25 || (Math.Abs(mol - bestMol) <= 0.25 && d < bestD)) { best = b; box = parent; bestMol = mol; bestD = d; }
+                        if (!SafeAt(place, out bad, out known) && known) continue;
+                        float d = Vector2.Distance(place.tf.position, co.tf.position);
+                        if (mol < bestMol - 0.25 || (Math.Abs(mol - bestMol) <= 0.25 && d < bestD)) { best = b; box = place; bestMol = mol; bestD = d; }
                     }
                 if (best == null)
                 {
@@ -4793,6 +4815,60 @@ namespace AbleSpacer
             catch (Exception e) { Plugin.Once("Fetching an O2 bottle failed", e); return false; }
         }
 
+        /// <summary>Inside a suit, at any depth: its bottle compartment, or a pocket of it.</summary>
+        private static bool InSuit(CondOwner item)
+        {
+            for (CondOwner p = item.objCOParent; p != null; p = p.objCOParent) if (IsSuit(p)) return true;
+            return false;
+        }
+
+        /// <summary>Directly in this box, or, for an EVA locker, on one of its clips or shelves.</summary>
+        private static bool InBox(CondOwner item, CondOwner box)
+        {
+            if (item == null || box == null) return false;
+            if (item.objCOParent == box) return true;
+            return EvaLocker.Is(box) && EvaLocker.LockerOf(item.objCOParent) == box;
+        }
+
+        /// <summary>Into a box: its own inside, or, for an EVA locker, its clips. What would not go in is given back.</summary>
+        private static CondOwner BoxAdd(CondOwner box, CondOwner item)
+        {
+            if (box == null || item == null) return item;
+            if (box.objContainer != null) return box.objContainer.AddCO(item);
+            CondOwner rest = item;
+            foreach (CondOwner pocket in EvaLocker.Boxes(box, item, -1, -1))
+            {
+                rest = pocket.objContainer.AddCO(rest);
+                if (rest == null) break;
+            }
+            return rest;
+        }
+
+        /// <summary>
+        /// At an EVA locker, in the change itself: the emptiest bottle on its clips with need minutes of air for this suit
+        /// (and more than theirs) is swapped in there and then, and theirs goes on the clip it came from. No walk and no
+        /// second visit. False if the clips have none that will do.
+        /// </summary>
+        private static bool ClipSwap(CondOwner co, SuitKit k, CondOwner locker, double need, string why)
+        {
+            if (!Plugin.SuitSafety.Value || k == null || k.Suit == null || k.Damaged || co.HasCond("IsAIManual")) return false;
+            double have = k.Feeds ? k.Mol : 0.0;
+            CondOwner best = null, clip = null;
+            double bestMol = double.MaxValue;
+            foreach (KeyValuePair<CondOwner, CondOwner> bc in EvaLocker.ClipBottles(locker))
+            {
+                CondOwner b = bc.Key;
+                if (b.bDestroyed || b.HasCond("IsDamaged") || !Allowed(co, b) || Duties.HeldByOther(b, co)) continue;
+                double mol = b.GetCondAmount("StatGasMolO2");
+                if (mol <= have + 0.1 || MinutesOf(k.Eva, mol) < need) continue;
+                if (mol < bestMol) { best = b; clip = bc.Value; bestMol = mol; }
+            }
+            if (best == null) return false;
+            bool done = SwapInto(co, k, best, clip, why);
+            if (done) Fitted[co] = StarSystem.fEpoch;
+            return done;
+        }
+
         /// <summary>At the locker: the fetched bottle goes into their suit, theirs into the locker.</summary>
         internal static void Swapped(CondOwner co, CondOwner box)
         {
@@ -4802,7 +4878,7 @@ namespace AbleSpacer
             try
             {
                 CondOwner b = pend.Key;
-                if (b == null || b.bDestroyed || b.objCOParent != pend.Value || (box != null && box != pend.Value)) { Why(co, "found the O2 bottle gone from the locker"); return; }
+                if (b == null || b.bDestroyed || !InBox(b, pend.Value) || (box != null && box != pend.Value)) { Why(co, "found the O2 bottle gone from the locker"); return; }
                 SuitKit k = SuitCheck(co);
                 if (k.Suit == null) return;
                 if (SwapInto(co, k, b, pend.Value, "at " + pend.Value.strName)) Fitted[co] = StarSystem.fEpoch;
@@ -4825,8 +4901,8 @@ namespace AbleSpacer
             {
                 // It would not go in: everything back as it was.
                 if (old != null && k.Suit.AddCO(old, true, true, false) != null) co.AddCO(old, false, true, true);
-                if (box != null && box.objContainer != null) { if (box.objContainer.AddCO(fresh) != null) co.AddCO(fresh, false, true, true); }
-                else co.AddCO(fresh, false, true, true);
+                if (box != null && BoxAdd(box, fresh) != null) co.AddCO(fresh, false, true, true);
+                else if (box == null) co.AddCO(fresh, false, true, true);
                 Recarry(fresh);
                 Why(co, "could not fit the O2 bottle into " + k.Suit.strName);
                 return false;
@@ -4834,7 +4910,7 @@ namespace AbleSpacer
             ClearEva(co, "kit", "an O2 bottle was swapped into the suit");
             if (old != null)
             {
-                CondOwner rest = box != null && box.objContainer != null ? box.objContainer.AddCO(old) : old;
+                CondOwner rest = box != null ? BoxAdd(box, old) : old;
                 if (rest != null) { rest = co.AddCO(rest, false, true, true); Recarry(old); }
                 if (rest != null && co.ship != null) co.ship.AddCO(rest, false);
             }
@@ -5334,7 +5410,7 @@ namespace AbleSpacer
                     if (ship != null && ship.strRegID != null && captain.OwnsShip(ship.strRegID)) aboard.AddRange(ship.GetCOs(stores, true, false, false));
             foreach (CondOwner c in aboard)
             {
-                if (c == null || c.tf == null || c.objContainer == null || !IsLockerDef(c.strCODef)) continue;
+                if (c == null || c.tf == null || (c.objContainer == null && !EvaLocker.Is(c)) || !IsLockerDef(c.strCODef)) continue;
                 string own = Owner(c);
                 if (own != null && own != co.strID) continue;
                 if (own == null && KeptStocked(c)) continue;          // Quartermaster keeps that one stocked: not a wardrobe
@@ -5376,15 +5452,23 @@ namespace AbleSpacer
         {
             CondOwner best = null;
             float bestD = float.MaxValue;
-            bool bestMine = false, bestLiked = false;
+            bool bestMine = false, bestLiked = false, bestLeft = false;
             foreach (CondOwner store in Stores(co))
-                foreach (CondOwner item in store.objContainer.GetCOs(true))
+                foreach (CondOwner item in Inside(store))
                 {
                     if (item == null || !item.HasCond(kind) || item.HasCond("IsDamaged") || !Allowed(co, item)) continue;
+                    // A suit someone left on an EVA locker's shelf while they went out is theirs to change back into: first
+                    // for them, and not taken by anyone else.
+                    string left = EvaLocker.ShelfBay(item) >= 0 ? Note(item, "evaShelf") : null;
+                    CondOwner leaver;
+                    if (left != null && left != co.strID && (!DataHandler.mapCOs.TryGetValue(left, out leaver) || leaver == null || !leaver.bAlive)) left = null;     // nobody to wait for
+                    if (left != null && left != co.strID) continue;
+                    bool leftHere = left != null;
                     bool mine = OwnerOf(item) == co.strID;
                     bool liked = prefer == null || prefer(item);
                     float d = Vector2.Distance(co.tf.position, store.tf.position);
-                    if (best == null || (liked && !bestLiked) || (liked == bestLiked && ((mine && !bestMine) || (mine == bestMine && d < bestD)))) { best = item; bestD = d; bestMine = mine; bestLiked = liked; }
+                    if (best == null || (liked && !bestLiked) || (liked == bestLiked && ((leftHere && !bestLeft) || (leftHere == bestLeft && ((mine && !bestMine) || (mine == bestMine && d < bestD))))))
+                    { best = item; bestD = d; bestMine = mine; bestLiked = liked; bestLeft = leftHere; }
                 }
             return best;
         }
@@ -5707,7 +5791,10 @@ namespace AbleSpacer
             foreach (string note in kit.Notes)
                 if (sheet || note.StartsWith("has no helmet", StringComparison.Ordinal) || note.StartsWith("cannot carry", StringComparison.Ordinal)) Why(co, note);
             CondOwner at = null;
-            foreach (KeyValuePair<CondOwner, CondOwner> put in kit.Stow) { at = put.Value; break; }
+            // What goes back anywhere but an EVA locker first: clothes in the way of a suit hanging there come off at
+            // their own locker, before the walk to it.
+            foreach (KeyValuePair<CondOwner, CondOwner> put in kit.Stow) if (!EvaLocker.Is(put.Value)) { at = put.Value; break; }
+            if (at == null) foreach (KeyValuePair<CondOwner, CondOwner> put in kit.Stow) { at = put.Value; break; }
             if (at == null) foreach (CondOwner item in kit.Wear) { at = Holder(item); if (at != null) break; }
             if (at == null) foreach (CondOwner item in kit.Under) { at = Holder(item); if (at != null) break; }
             if (at == null)
@@ -5731,11 +5818,34 @@ namespace AbleSpacer
             Prompt.Remove(co);
             ia.objUs = co; ia.objThem = at;
             ia.bManual = order != null;
+            double seconds = ChangeSeconds(kit, at);
+            ia.fDuration = seconds / 3600.0;
+            ia.fDurationOrig = ia.fDuration;
             Pending[co] = mode;
             Tried[co] = StarSystem.fEpoch;
             bool queued = co.QueueInteraction(at, ia, false, false);
-            Plugin.Log.LogInfo("Outfits: " + co.strName + " (" + mode + (order != null ? ", ordered" : "") + ") goes to " + at.strName + ": " + Describe(kit) + (queued ? "" : " [could not be queued]"));
+            Plugin.Log.LogInfo("Outfits: " + co.strName + " (" + mode + (order != null ? ", ordered" : "") + ") goes to " + at.strName + ": " + Describe(kit)
+                + (seconds > ChangeSecondsQuick ? " (" + (seconds / 60.0).ToString("0.#") + " min: an EVA suit off or onto a shelf)" : "") + (queued ? "" : " [could not be queued]"));
             if (!queued) Pending.Remove(co);
+        }
+
+        private const double ChangeSecondsQuick = 20.0;
+
+        /// <summary>
+        /// How long the change at this locker takes: 20 seconds, as for clothes and pressure suits, unless an EVA suit
+        /// comes off a shelf here or goes onto one (anywhere but an EVA locker's hook): then EvaChangeMinutes. At 0, 20
+        /// seconds everywhere. This is the outfit rules' own change; dressing someone by hand is the game's.
+        /// </summary>
+        private static double ChangeSeconds(Kit kit, CondOwner at)
+        {
+            float minutes = Plugin.EvaChangeMinutes.Value;
+            if (minutes <= 0f || at == null) return ChangeSecondsQuick;
+            bool slow = false;
+            foreach (KeyValuePair<CondOwner, CondOwner> put in kit.Stow)
+                if (put.Value == at && put.Key.HasCond("IsEVASuit") && !EvaLocker.Is(at)) slow = true;
+            foreach (CondOwner item in kit.Wear)
+                if (item.HasCond("IsEVASuit") && Holder(item) == at && EvaLocker.HookBay(item) < 0) slow = true;
+            return slow ? Math.Max(ChangeSecondsQuick, minutes * 60.0) : ChangeSecondsQuick;
         }
 
         private static string Describe(Kit kit)
@@ -5862,6 +5972,8 @@ namespace AbleSpacer
             internal readonly List<CondOwner> Wear = new List<CondOwner>();
             internal readonly List<CondOwner> Under = new List<CondOwner>();    // clothes to go on under a suit, if its slots leave room
             internal readonly List<string> Notes = new List<string>();          // why something asked for is not in the plan, for the log
+            internal readonly Dictionary<CondOwner, int> Bay = new Dictionary<CondOwner, int>();    // which bay of an EVA locker a thing is stowed in
+            internal int BayOf(CondOwner item) { int b; return Bay.TryGetValue(item, out b) ? b : -1; }
         }
 
         private static readonly HashSet<string> Clash = new HashSet<string>();   // "suit kind|garment kind" that cannot be worn together
@@ -5875,10 +5987,20 @@ namespace AbleSpacer
         /// gap its size, come off, fail to go in, and go straight back on. A locker that would not take
         /// the item is not offered it again for ten minutes.
         /// </summary>
-        private static bool Fits(CondOwner item, CondOwner locker)
+        private static bool Fits(CondOwner item, CondOwner locker) { return Fits(item, locker, -1); }
+
+        private static bool Fits(CondOwner item, CondOwner locker, int bay)
         {
-            if (locker.objContainer == null || !locker.objContainer.CanFit(item, false, true, true)) return false;
             double when;
+            if (EvaLocker.Is(locker))
+            {
+                // An EVA locker: an EVA suit on a free hook, a helmet on a free shelf (a pressure suit only in a change at a
+                // bay, see ShelveFor). Clothes and shoes have no place in it.
+                if (Refused.TryGetValue(item.strID + "|" + locker.strID, out when) && StarSystem.fEpoch - when < 600.0 && StarSystem.fEpoch >= when) return false;
+                foreach (CondOwner box in EvaLocker.Boxes(locker, item, bay, LastBay(item))) if (Space(box.objContainer, item)) return true;
+                return false;
+            }
+            if (locker.objContainer == null || !locker.objContainer.CanFit(item, false, true, true)) return false;
             if (Refused.TryGetValue(item.strID + "|" + locker.strID, out when) && StarSystem.fEpoch - when < 600.0 && StarSystem.fEpoch >= when) return false;
             if (Space(locker.objContainer, item)) return true;
             foreach (CondOwner inside in locker.objContainer.GetCOs(true, null))
@@ -5976,10 +6098,14 @@ namespace AbleSpacer
                     if (want == null) kit.Notes.Add("has no " + sort + " aboard they may use; keeps " + suit.strName + " on");
                 }
                 // The other suit goes back first. With nowhere to put it, the change is not started: it stays on.
-                if (want != null && (suit == null || Put(kit, co, suit, lockers)))
+                // Into an EVA suit off a locker's hook, the pressure suit goes on that bay's shelf if it is free.
+                if (want != null && (suit == null || ShelveFor(kit, co, suit, want) || Put(kit, co, suit, lockers)))
                 {
                     kit.Wear.Add(want);
                     suitedAfter = true;
+                    if (suit != null) HookFor(kit, suit, want);
+                    CondOwner from = Holder(want);
+                    if (from != null && EvaLocker.Is(from)) ClearFor(kit, co, want, suit, lockers);
                 }
                 else if (want != null) kit.Notes.Add("cannot take off " + suit.strName + " for " + want.strName + ": no locker they may use has a gap it fits");
                 // Whatever suit they will be in, its helmet comes too: carried on the suit, or worn for outside.
@@ -6024,7 +6150,7 @@ namespace AbleSpacer
                 if (!top || !legs)
                     foreach (bool mineOnly in new[] { true, false })
                         foreach (CondOwner store in lockers)
-                            foreach (CondOwner item in store.objContainer.GetCOs(true, null))
+                            foreach (CondOwner item in Inside(store))
                             {
                                 string slot = SlotFor(item);
                                 if (item == null || slot == null || IsSuit(item) || IsHelmet(item) || !Allowed(co, item)) continue;
@@ -6048,7 +6174,7 @@ namespace AbleSpacer
                             foreach (CondOwner store in lockers)
                             {
                                 if (helped) break;
-                                foreach (CondOwner item in store.objContainer.GetCOs(true, null))
+                                foreach (CondOwner item in Inside(store))
                                 {
                                     string slot = SlotFor(item);
                                     if (item == null || slot == null || !slot.StartsWith("pants_", StringComparison.Ordinal) || IsSuit(item) || !Allowed(co, item)) continue;
@@ -6074,7 +6200,7 @@ namespace AbleSpacer
                     foreach (CondOwner shoe in on) { if (Left(shoe)) left = true; else right = true; }
                     foreach (bool mineOnly in new[] { true, false })
                         foreach (CondOwner store in lockers)
-                            foreach (CondOwner item in store.objContainer.GetCOs(true, null))
+                            foreach (CondOwner item in Inside(store))
                             {
                                 if (item == null || !item.HasCond("IsShoe") || !Allowed(co, item) || kit.Wear.Contains(item)) continue;
                                 if (mineOnly && OwnerOf(item) != co.strID) continue;
@@ -6168,7 +6294,7 @@ namespace AbleSpacer
             float bestD = float.MaxValue;
             foreach (CondOwner store in lockers)
             {
-                List<CondOwner> held = store.objContainer.GetCOs(true, null);
+                List<CondOwner> held = Inside(store);
                 if (held == null) continue;
                 float d = Vector2.Distance(co.tf.position, store.tf.position);
                 foreach (CondOwner item in held)
@@ -6192,9 +6318,63 @@ namespace AbleSpacer
         /// <summary>Plans putting it away; false when no locker has room for it.</summary>
         private static bool Put(Kit kit, CondOwner co, CondOwner item, List<CondOwner> lockers)
         {
+            foreach (KeyValuePair<CondOwner, CondOwner> put in kit.Stow) if (put.Key == item) return true;      // already planned
             CondOwner place = PlaceFor(co, item, lockers);
             if (place != null) kit.Stow.Add(new KeyValuePair<CondOwner, CondOwner>(item, place));
             return place != null;
+        }
+
+        /// <summary>The bay of an EVA locker this thing last hung in, noted when it came off the hook; -1 if none.</summary>
+        private static int LastBay(CondOwner item)
+        {
+            int b;
+            string noted = Note(item, "evaBay");
+            return noted != null && int.TryParse(noted, out b) ? b : -1;
+        }
+
+        /// <summary>
+        /// Changing into an EVA suit off an EVA locker's hook: the pressure suit coming off goes on the shelf of the same
+        /// bay, if it is free, and waits there for its wearer. False if it cannot (it then goes where it always would).
+        /// </summary>
+        private static bool ShelveFor(Kit kit, CondOwner co, CondOwner suit, CondOwner want)
+        {
+            if (suit == null || want == null || !suit.HasCond("IsPSSuit") || !want.HasCond("IsEVASuit")) return false;
+            int bay = EvaLocker.HookBay(want);
+            CondOwner locker = bay >= 0 ? want.objCOParent.objCOParent : null;
+            if (locker == null || !EvaLocker.ShelfFree(locker, bay, suit) || !Fits(suit, locker, bay)) return false;
+            kit.Stow.Add(new KeyValuePair<CondOwner, CondOwner>(suit, locker));
+            kit.Bay[suit] = bay;
+            return true;
+        }
+
+        /// <summary>Out of an EVA suit into the pressure suit waiting on a bay's shelf: the EVA suit goes on that bay's hook if it is free.</summary>
+        private static void HookFor(Kit kit, CondOwner suit, CondOwner want)
+        {
+            if (suit == null || want == null || !suit.HasCond("IsEVASuit")) return;
+            int bay = EvaLocker.ShelfBay(want);
+            if (bay < 0) return;
+            foreach (KeyValuePair<CondOwner, CondOwner> put in kit.Stow)
+                if (put.Key == suit && put.Value == want.objCOParent.objCOParent) { kit.Bay[suit] = bay; return; }
+        }
+
+        /// <summary>
+        /// An EVA locker has no room for clothes. Whatever the suit to be put on there would push off (a shirt, trousers,
+        /// a backpack) is put away first, at its own locker, so the suit is not left on its hook for want of somewhere to
+        /// put them.
+        /// </summary>
+        private static void ClearFor(Kit kit, CondOwner co, CondOwner want, CondOwner suit, List<CondOwner> lockers)
+        {
+            if (want.mapSlotEffects == null || co.compSlots == null) return;
+            foreach (string key in want.mapSlotEffects.Keys)
+            {
+                Slot slot = co.compSlots.GetSlot(key);
+                if (slot == null || slot.bHoldSlot || slot.aCOs == null || key == "drag") continue;
+                foreach (CondOwner blocker in slot.aCOs)
+                {
+                    if (blocker == null || blocker == suit || blocker == want || IsHelmet(blocker)) continue;
+                    if (!Put(kit, co, blocker, lockers)) kit.Notes.Add("cannot take off " + blocker.strName + " to make way for " + want.strName + ": no locker they may use has a gap it fits");
+                }
+            }
         }
 
         // ---- changing, at the locker ----
@@ -6229,7 +6409,7 @@ namespace AbleSpacer
             {
                 if (at != null && put.Value != at) continue;
                 if (IsSuit(put.Key)) ClipHelmet(co);                // the helmet goes away with its suit
-                if (!StowInto(co, put.Key, put.Value)) continue;
+                if (!StowInto(co, put.Key, put.Value, kit.BayOf(put.Key))) continue;
                 did = true;
                 // A helmet that would not go on the suit's clip goes in the same locker, if there is a gap for it.
                 if (IsSuit(put.Key) && SuitOn(co) == null)
@@ -6269,7 +6449,9 @@ namespace AbleSpacer
             if (did && want == "EVA" && Plugin.SuitSafety.Value && !co.HasCond("IsAIManual"))
             {
                 SuitKit sk = SuitCheck(co);
-                if (sk.Suit != null && sk.Eva && !sk.Damaged && (!sk.Sustains || sk.Minutes < Plugin.SuitGoOutMinutes.Value)) FetchBottle(co, sk, false, "dressed for outside work", Plugin.SuitGoOutMinutes.Value);
+                if (sk.Suit != null && sk.Eva && !sk.Damaged && (!sk.Sustains || sk.Minutes < Plugin.SuitGoOutMinutes.Value)
+                    && !(EvaLocker.Is(at) && ClipSwap(co, sk, at, Plugin.SuitGoOutMinutes.Value, "dressed for outside work at " + at.strName)))
+                    FetchBottle(co, sk, false, "dressed for outside work", Plugin.SuitGoOutMinutes.Value);
             }
             if (SuitOn(co) != suitBefore) Settled[co] = new KeyValuePair<string, double>(want, StarSystem.fEpoch);
         }
@@ -6292,19 +6474,27 @@ namespace AbleSpacer
         /// Into this locker. Suits and helmets go on the shelf; clothes and shoes go into a bag in the locker
         /// if there is one, since a bin has few slots. If it will not go, it goes back on.
         /// </summary>
-        private static bool StowInto(CondOwner co, CondOwner item, CondOwner place)
+        private static bool StowInto(CondOwner co, CondOwner item, CondOwner place, int bay = -1)
         {
-            if (place == null || place.objContainer == null) return false;
+            if (place == null) return false;
+            bool eva = EvaLocker.Is(place);
+            if (!eva && place.objContainer == null) return false;
             bool hard = IsSuit(item) || IsHelmet(item);
             List<CondOwner> into = new List<CondOwner>();
-            foreach (CondOwner inside in place.objContainer.GetCOs(true, null))
-                if (inside != null && inside != item && inside.objContainer != null && inside.objCOParent == place && !inside.HasCond("IsLiquid") && !IsSuit(inside) && Allowed(co, inside)) into.Add(inside);
-            if (hard) into.Insert(0, place); else into.Add(place);
+            if (eva) into.AddRange(EvaLocker.Boxes(place, item, bay, LastBay(item)));     // its hook, shelf or clip
+            else
+            {
+                foreach (CondOwner inside in place.objContainer.GetCOs(true, null))
+                    if (inside != null && inside != item && inside.objContainer != null && inside.objCOParent == place && !inside.HasCond("IsLiquid") && !IsSuit(inside) && Allowed(co, inside)) into.Add(inside);
+                if (hard) into.Insert(0, place); else into.Add(place);
+            }
             item.RemoveFromCurrentHome(true);
             foreach (CondOwner box in into)
                 if (box.objContainer.AddCO(item) == null)
                 {
-                    Note(item, "home", place.strID);
+                    // An EVA locker is home only to what hangs on its hooks. What waits on a shelf is marked as waiting for this person.
+                    if (!eva || EvaLocker.OnHook(item)) Note(item, "home", place.strID);
+                    if (eva && item.HasCond("IsPSSuit") && EvaLocker.ShelfBay(item) >= 0) Note(item, "evaShelf", co.strID);
                     Recarry(item);
                     Plugin.Log.LogInfo("Outfits: " + co.strName + " stows " + item.strName + " in " + place.strName + (box != place ? " (in " + box.strName + ")" : ""));
                     return true;
@@ -6324,6 +6514,8 @@ namespace AbleSpacer
         private static bool PutOn(CondOwner co, CondOwner item, CondOwner at, bool clear = true)
         {
             CondOwner from = Holder(item), inside = item.objCOParent;
+            int hookBay = EvaLocker.HookBay(item);
+            if (from != null && EvaLocker.IsInstalledDef(from.strCODef) && !EvaLocker.OnHook(item)) from = null;      // off an EVA locker's shelf: its home stays where it was
             List<string> keys = new List<string>();
             if (item.mapSlotEffects != null) foreach (string key in item.mapSlotEffects.Keys) keys.Add(key);
             item.RemoveFromCurrentHome(true);
@@ -6348,7 +6540,14 @@ namespace AbleSpacer
                 on = Slotted(co, item, keys);
             }
             Plugin.Log.LogInfo("Outfits: " + co.strName + " puts on " + item.strName + " (slots " + string.Join(",", keys.ToArray()) + "): " + (on ? "on" : "would not go on"));
-            if (on) { if (from != null) Note(item, "home", from.strID); Recarry(item); return true; }
+            if (on)
+            {
+                if (from != null) Note(item, "home", from.strID);
+                if (hookBay >= 0) Note(item, "evaBay", hookBay.ToString());
+                Note(item, "evaShelf", null);
+                Recarry(item);
+                return true;
+            }
             if (inside != null && inside.objContainer != null) inside.objContainer.AddCO(item);
             Recarry(item);
             return false;
@@ -6420,7 +6619,7 @@ namespace AbleSpacer
             foreach (CondOwner store in Stores(co))
             {
                 if (at != null && store != at) continue;
-                foreach (CondOwner item in store.objContainer.GetCOs(true, null))
+                foreach (CondOwner item in Inside(store))
                 {
                     string slot = SlotFor(item);
                     if (item == null || slot == null || !slot.StartsWith("shirt_", StringComparison.Ordinal) || IsSuit(item) || OwnerOf(item) != co.strID) continue;
@@ -6436,6 +6635,591 @@ namespace AbleSpacer
             if (there != null && there.aCOs != null)
                 foreach (CondOwner worn in new List<CondOwner>(there.aCOs)) if (worn != null && !StowInto(co, worn, from)) return false;
             return PutOn(co, pick, at);
+        }
+    }
+
+    /// <summary>
+    /// The EVA suit locker. Made at load from the stock Rack 1x2's own definitions, renamed: its four forms (fitted,
+    /// loose, damaged, loose and damaged), their pictures, the install, uninstall, dismantle, repair and upkeep jobs,
+    /// the tests those jobs use, and the damage that turns it into its damaged form. So it stands where the rack
+    /// stands, costs and weighs about what the rack does, and goes in, comes out, breaks and is mended the same way.
+    /// In place of the rack's open shelves it has three bays, each made of small compartments, the way an EVA suit has
+    /// its battery and bottle compartments (the game's "pockets"): a hook that takes one EVA suit (two squares by one,
+    /// so nothing else, and no suit turned on its side), a one-square shelf for anything solid, and a clip for one O2
+    /// bottle. Passive: no power. The game's hauling only fills containers, and the locker itself is not one, so stock
+    /// hauling never fills it; a dropped item with no floor free nearby can land on a shelf, as it would in a rack.
+    /// </summary>
+    internal static class EvaLocker
+    {
+        internal const string Name = "ItmAsEvaLocker01";
+        private const string Theirs = "Rack1x201", Ours = "AsEvaLocker01";
+        internal const string Mark = "IsAsEvaLocker";
+        private const string TheirMark = "IsRack1x2";
+        internal const string HookCo = "PocketAsEvaHook01", ShelfCo = "PocketAsEvaShelf01", ClipCo = "PocketAsEvaClip01";
+        private const string HookFit = "TIsAsFitEvaHook", PocketsLoot = "ItmPocketsAsEvaLocker01";
+        internal static readonly string[] Hooks = { "pocket_asEvaHook1", "pocket_asEvaHook2", "pocket_asEvaHook3" };
+        internal static readonly string[] Shelves = { "pocket_asEvaShelf1", "pocket_asEvaShelf2", "pocket_asEvaShelf3" };
+        internal static readonly string[] Clips = { "pocket_asEvaClip1", "pocket_asEvaClip2", "pocket_asEvaClip3" };
+        private static readonly string[] Forms = { "", "Loose", "Dmg", "DmgLoose" };
+        private const double Price = 945.0, DamagedPrice = 210.0, Mass = 15.0;
+        private const string Desc = "Rakow's \"Replete\"-series suit locker: an upright alloy frame with three bays, each a padded hook that holds one EVA suit ready to step into, a small shelf, and a clip for a spare O2 bottle. A suit off its hook goes on in a fraction of the time it takes to unfold one off a shelf.";
+        private const float BayX = 44f, Row = 20f;      // layout units: 16 a square, 4 between compartments, 12 between bays
+        private static readonly Dictionary<string, string> StandIn = new Dictionary<string, string>(StringComparer.Ordinal);   // our picture -> the rack's, until ours is drawn
+        private static JsonCondOwner made;
+        internal static int Sold, Jobs;
+
+        // Plain reflection, not Harmony's, so the checks in tools/ablespacer-tests.sh run without BepInEx's loader.
+        private static readonly MethodInfo Clone = typeof(object).GetMethod("MemberwiseClone", BindingFlags.Instance | BindingFlags.NonPublic);
+        private static T Copy<T>(T of) where T : class { return (T)Clone.Invoke(of, null); }
+        private static readonly FieldInfo JobActions = typeof(JsonCondOwner).GetField("mapJobActions", BindingFlags.Instance | BindingFlags.NonPublic);
+
+        /// <summary>Fitted, working or damaged: the forms that hold things where they stand.</summary>
+        internal static bool IsInstalledDef(string name) { return name == Name || name == Name + "Dmg"; }
+        internal static bool IsAnyDef(string name) { return name != null && name.StartsWith(Name, StringComparison.Ordinal); }
+        /// <summary>A working EVA locker, fitted: the one the outfit rules use.</summary>
+        internal static bool Is(CondOwner co) { return co != null && co.strCODef == Name; }
+
+        private static string Mine(string name) { return name == null ? null : name.Replace(Theirs, Ours); }
+        private static string[] Mine(string[] names)
+        {
+            if (names == null) return null;
+            string[] mine = new string[names.Length];
+            for (int i = 0; i < names.Length; i++) mine[i] = Mine(names[i]);
+            return mine;
+        }
+        private static string[] Marked(string[] conds)
+        {
+            if (conds == null) return null;
+            string[] mine = new string[conds.Length];
+            for (int i = 0; i < conds.Length; i++) mine[i] = conds[i] == TheirMark ? Mark : conds[i];
+            return mine;
+        }
+        private static string Head(string line) { if (line == null) return null; int eq = line.IndexOf('='); return eq >= 0 ? line.Substring(0, eq) : line; }
+
+        /// <summary>The name a picture of ours goes by: "containers/ItmRack1x201Dmg02Loose" to "ItmAsEvaLocker01DmgLoose".</summary>
+        private static string Pic(string stock)
+        {
+            if (string.IsNullOrEmpty(stock) || stock.IndexOf("ItmRack1x201", StringComparison.Ordinal) < 0) return stock;
+            string mine = stock.Substring(stock.LastIndexOf('/') + 1).Replace("ItmRack1x201", Name).Replace("Dmg02", "Dmg");
+            StandIn[mine + ".png"] = stock + ".png";
+            return mine;
+        }
+
+        // ---- the compartments ----
+        private static CondOwner Pocket(CondOwner locker, string slot)
+        {
+            if (locker == null || locker.compSlots == null) return null;
+            Slot s = locker.compSlots.GetSlot(slot);
+            if (s == null || s.aCOs == null) return null;
+            foreach (CondOwner p in s.aCOs) if (p != null && p.objContainer != null) return p;
+            return null;
+        }
+
+        /// <summary>Which bay (0 to 2) a compartment is, if it is one of this kind in a working locker; else -1.</summary>
+        private static int BayOf(CondOwner pocket, string[] kind)
+        {
+            if (pocket == null || pocket.slotNow == null || !Is(pocket.objCOParent)) return -1;
+            return Array.IndexOf(kind, pocket.slotNow.strName);
+        }
+        internal static int HookBay(CondOwner item) { return item == null ? -1 : BayOf(item.objCOParent, Hooks); }
+        internal static int ShelfBay(CondOwner item) { return item == null ? -1 : BayOf(item.objCOParent, Shelves); }
+
+        /// <summary>On a hook, or riding on something that is (a helmet clipped to a hanging suit).</summary>
+        internal static bool OnHook(CondOwner item)
+        {
+            for (CondOwner p = item != null ? item.objCOParent : null; p != null; p = p.objCOParent)
+                if (BayOf(p, Hooks) >= 0) return true;
+            return false;
+        }
+
+        /// <summary>The working locker a compartment belongs to, or null.</summary>
+        internal static CondOwner LockerOf(CondOwner pocket) { return pocket != null && pocket.slotNow != null && Is(pocket.objCOParent) ? pocket.objCOParent : null; }
+
+        /// <summary>Everything in a locker: its compartments, what is in them, and what rides on that. Never null.</summary>
+        internal static List<CondOwner> Inside(CondOwner locker)
+        {
+            List<CondOwner> all = locker != null ? locker.GetCOs(true, null) : null;
+            return all ?? new List<CondOwner>();
+        }
+
+        /// <summary>The shelf of this bay has room for the thing.</summary>
+        internal static bool ShelfFree(CondOwner locker, int bay, CondOwner item)
+        {
+            if (bay < 0 || bay >= Shelves.Length || item == null) return false;
+            CondOwner shelf = Pocket(locker, Shelves[bay]);
+            PairXY xy;
+            return shelf != null && shelf.objContainer.AllowedCO(item) && shelf.objContainer.CanAddSimple(item, out xy);
+        }
+
+        /// <summary>
+        /// The compartments the outfit rules would put a thing in, in order: an EVA suit on a hook (the bay asked for,
+        /// then the one it last hung on, then the rest); a pressure suit only on the shelf of the bay asked for, where
+        /// its wearer is changing into that bay's EVA suit; a helmet on a shelf; an O2 bottle on a clip. Nothing else is
+        /// put here by the rules: clothes and shoes go to racks and lockers as before.
+        /// </summary>
+        internal static List<CondOwner> Boxes(CondOwner locker, CondOwner item, int bay, int lastBay)
+        {
+            List<CondOwner> boxes = new List<CondOwner>();
+            if (!Is(locker) || item == null) return boxes;
+            string[] kind = null;
+            if (item.HasCond("IsEVASuit")) kind = Hooks;
+            else if (item.HasCond("IsPSSuit"))
+            {
+                if (bay >= 0 && bay < Shelves.Length) Add(boxes, Pocket(locker, Shelves[bay]));
+                return boxes;
+            }
+            else if (item.HasCond("IsEVAHelmet") || item.HasCond("IsPSHelmet")) kind = Shelves;
+            else if (item.HasCond("IsVesselO2") && item.HasCond("IsHandheld")) kind = Clips;
+            if (kind == null) return boxes;
+            if (bay >= 0 && bay < kind.Length) Add(boxes, Pocket(locker, kind[bay]));
+            if (lastBay >= 0 && lastBay < kind.Length) Add(boxes, Pocket(locker, kind[lastBay]));
+            foreach (string s in kind) Add(boxes, Pocket(locker, s));
+            return boxes;
+        }
+        private static void Add(List<CondOwner> list, CondOwner p) { if (p != null && !list.Contains(p)) list.Add(p); }
+
+        /// <summary>The O2 bottles on its clips, with the clip each is on.</summary>
+        internal static List<KeyValuePair<CondOwner, CondOwner>> ClipBottles(CondOwner locker)
+        {
+            List<KeyValuePair<CondOwner, CondOwner>> found = new List<KeyValuePair<CondOwner, CondOwner>>();
+            foreach (string s in Clips)
+            {
+                CondOwner clip = Pocket(locker, s);
+                if (clip == null) continue;
+                List<CondOwner> held = clip.objContainer.GetCOs(true, null);
+                if (held != null) foreach (CondOwner b in held) if (b != null && b.objCOParent == clip && b.HasCond("IsVesselO2")) found.Add(new KeyValuePair<CondOwner, CondOwner>(b, clip));
+            }
+            return found;
+        }
+
+        // ---- the definitions ----
+        /// <summary>Makes it all once the game has read its data: before it turns jobs into actions, and before any save is read. Data only: the loading thread.</summary>
+        internal static void Define()
+        {
+            try
+            {
+                if (DataHandler.dictCOs == null || DataHandler.dictItemDefs == null || DataHandler.dictInstallables == null || DataHandler.dictCTs == null
+                    || DataHandler.dictLoot == null || DataHandler.dictInteractions == null || DataHandler.dictSlots == null || DataHandler.dictConds == null
+                    || DataHandler.dictSlotEffects == null) return;
+                JsonCondOwner have;
+                if (made != null && DataHandler.dictCOs.TryGetValue(Name, out have) && ReferenceEquals(have, made)) return;
+                string why = Make(Plugin.EvaLockers.Value);
+                if (why != null) { Plugin.Log.LogWarning("The EVA suit locker is unavailable: " + why); return; }
+                made = DataHandler.dictCOs[Name];
+                foreach (JsonInteraction ia in Switches) Words.Parse(ia, ia.strDesc);
+                Plugin.Log.LogInfo("EVA suit locker: " + Name + " made from the Rack 1x2, with " + Jobs + " jobs; "
+                    + (Plugin.EvaLockers.Value ? "sold by " + Sold + " traders that sell racks." : "not sold (EvaLockersSold is off)."));
+            }
+            catch (Exception e) { Plugin.Once("Making the EVA suit locker failed", e); }
+        }
+
+        private static readonly List<JsonInteraction> Switches = new List<JsonInteraction>();   // the damage switches made, for their log lines
+
+        /// <summary>
+        /// Makes the locker in the game's data (DataHandler's dictionaries), from the Rack 1x2's; with sell, puts it on the
+        /// stock lists of the traders that sell racks. Null when done; otherwise why nothing was changed.
+        /// </summary>
+        internal static string Make(bool sell)
+        {
+            Dictionary<string, JsonCondOwner> cos = DataHandler.dictCOs;
+            Dictionary<string, JsonItemDef> items = DataHandler.dictItemDefs;
+            Dictionary<string, JsonInstallable> jobs = DataHandler.dictInstallables;
+            Dictionary<string, CondTrigger> cts = DataHandler.dictCTs;
+            Dictionary<string, Loot> loot = DataHandler.dictLoot;
+            Dictionary<string, JsonInteraction> ias = DataHandler.dictInteractions;
+            if (cos.ContainsKey(Name)) return Name + " is already in the game's data (another mod?)";
+
+            // What it is made from: the rack's four forms and their pictures, the suit's bottle compartment, the clip point's slot.
+            Dictionary<string, JsonCondOwner> like = new Dictionary<string, JsonCondOwner>();
+            Dictionary<string, JsonItemDef> likeItem = new Dictionary<string, JsonItemDef>();
+            foreach (string f in Forms)
+            {
+                JsonCondOwner c; JsonItemDef i;
+                if (!cos.TryGetValue("Itm" + Theirs + f, out c) || c == null) return "the Rack 1x2's form Itm" + Theirs + f + " is not in the game's data";
+                if (c.strItemDef == null || !items.TryGetValue(c.strItemDef, out i) || i == null) return c.strName + " has no picture in the game's data";
+                like[f] = c; likeItem[f] = i;
+            }
+            JsonCondOwner pocketLike;
+            if (!cos.TryGetValue("PocketEVAO201", out pocketLike) || pocketLike == null) return "the EVA suit's bottle compartment (PocketEVAO201) is not in the game's data";
+            JsonSlot slotLike;
+            if (!DataHandler.dictSlots.TryGetValue("pocket_clip01", out slotLike) || slotLike == null) return "the slot pocket_clip01 is not in the game's data";
+            JsonCond markLike;
+            if ((!DataHandler.dictConds.TryGetValue(TheirMark, out markLike) || markLike == null) && (!DataHandler.dictConds.TryGetValue("IsRack", out markLike) || markLike == null))
+                return "the condition " + TheirMark + " is not in the game's data";
+            foreach (string t in new[] { "TIsFitContainerSolid", "TIsFitContainerEVABottle" })
+                if (!cts.ContainsKey(t)) return "the container test " + t + " is not in the game's data";
+            if (!DataHandler.dictSlotEffects.ContainsKey("Blank")) return "the slot effect Blank is not in the game's data";
+
+            // The jobs: the rack's, retargeted, and the tests they use.
+            HashSet<string> theirForms = new HashSet<string>(StringComparer.Ordinal);
+            foreach (JsonCondOwner c in like.Values) theirForms.Add(c.strName);
+            List<JsonInstallable> newJobs = new List<JsonInstallable>();
+            Dictionary<string, CondTrigger> newCts = new Dictionary<string, CondTrigger>(StringComparer.Ordinal);
+            foreach (JsonInstallable ji in jobs.Values)
+            {
+                if (ji == null || ji.strName == null || ji.strActionCO == null || !theirForms.Contains(ji.strActionCO)) continue;
+                JsonInstallable job = ji.Clone();
+                job.strName = Mine(ji.strName);
+                if (job.strName == ji.strName) job.strName = Ours + ji.strName;
+                if (jobs.ContainsKey(job.strName)) return "the job " + job.strName + " is already in the game's data";
+                job.strActionCO = Mine(ji.strActionCO);
+                job.strStartInstall = Mine(ji.strStartInstall);
+                job.CTUs = Mine(ji.CTUs);
+                job.CTAllowUs = Mine(ji.CTAllowUs);
+                job.CTThem = Mine(ji.CTThem);
+                job.aInputs = Mine(ji.aInputs);
+                job.aLootCOs = Mine(ji.aLootCOs);
+                job.strLootOut = Mine(ji.strLootOut);
+                job.strFinishInteraction = Mine(ji.strFinishInteraction);
+                job.strInteractionName = null;
+                List<string> tests = new List<string> { job.CTUs, job.CTAllowUs, job.CTThem };
+                if (job.aInputs != null) foreach (string input in job.aInputs) tests.Add(Head(input));
+                foreach (string t in tests)
+                {
+                    if (t == null) continue;
+                    if (t.IndexOf(Ours, StringComparison.Ordinal) < 0) { if (!cts.ContainsKey(t)) return job.strName + " tests " + t + ", which is not in the game's data"; continue; }
+                    if (newCts.ContainsKey(t)) continue;
+                    if (cts.ContainsKey(t)) return "the test " + t + " is already in the game's data";
+                    CondTrigger stock;
+                    string theirs = t.Replace(Ours, Theirs);
+                    if (!cts.TryGetValue(theirs, out stock) || stock == null) return job.strName + " would test " + theirs + ", which is not in the game's data";
+                    CondTrigger mine = stock.Clone();
+                    mine.strName = t;
+                    mine.aReqs = Marked(stock.aReqs);
+                    mine.aForbids = Marked(stock.aForbids);
+                    newCts[t] = mine;
+                }
+                if (job.aLootCOs != null)
+                    foreach (string n in job.aLootCOs)
+                        if (n != null && n.IndexOf(Ours, StringComparison.Ordinal) < 0 && !cos.ContainsKey(n)) return job.strName + " would give " + n + ", which is not in the game's data";
+                if (job.strLootOut != null && job.strLootOut.IndexOf(Ours, StringComparison.Ordinal) < 0 && !loot.ContainsKey(job.strLootOut))
+                    return job.strName + " would give " + job.strLootOut + ", which is not in the game's data";
+                newJobs.Add(job);
+            }
+            if (newJobs.Count == 0) return "the Rack 1x2 has no jobs in the game's data to copy";
+
+            // The compartments: the slots they sit in, the test for the hook, and the three kinds.
+            Dictionary<string, JsonSlot> newSlots = new Dictionary<string, JsonSlot>(StringComparer.Ordinal);
+            string[][] kinds = { Hooks, Shelves, Clips };
+            string[] slotNames = { "EVA Suit Hook", "Locker Shelf", "O2 Bottle Clip" };
+            // Clips, then hooks, then shelves: anything the game adds to the locker without saying where (dropped beside
+            // it with no floor free, or moved across when it is installed or taken out) is offered to its compartments
+            // in the order of their depth, so a bottle finds a clip and a suit a hook before anything tries a shelf.
+            int[] depths = { slotLike.nDepth - 1, slotLike.nDepth, slotLike.nDepth - 2 };
+            for (int k = 0; k < kinds.Length; k++)
+                foreach (string s in kinds[k])
+                {
+                    if (DataHandler.dictSlots.ContainsKey(s)) return "the slot " + s + " is already in the game's data";
+                    newSlots[s] = new JsonSlot
+                    {
+                        strName = s, strNameFriendly = slotNames[k], strHitboxImage = slotLike.strHitboxImage, strIconImage = slotLike.strIconImage,
+                        nItems = 1, nDepth = depths[k], fAlignX = 0f, fAlignY = 0f, bAlignSlot = false, bHoldSlot = false, bCarried = slotLike.bCarried, bAllowStacks = false, bHide = false,
+                    };
+                }
+            CondTrigger hookFit = new CondTrigger(HookFit, new[] { "IsEVASuit" }, new[] { "IsInstalled" }, null, null);
+            string[][] pockets =
+            {
+                new[] { HookCo, "EVA Suit Hook", "Hook", "A padded yoke and strap in an EVA suit locker. It takes one EVA suit, hung the right way up and ready to step into.", HookFit, "2", "1" },
+                new[] { ShelfCo, "Locker Shelf", "Shelf", "A small shelf in an EVA suit locker: room for a helmet, a folded pressure suit, or anything else that fits.", "TIsFitContainerSolid", "1", "1" },
+                new[] { ClipCo, "O2 Bottle Clip", "Clip", "A sprung clip in an EVA suit locker that holds one spare O2 bottle.", "TIsFitContainerEVABottle", "1", "1" },
+            };
+            Dictionary<string, JsonCondOwner> newCos = new Dictionary<string, JsonCondOwner>(StringComparer.Ordinal);
+            for (int k = 0; k < pockets.Length; k++)
+            {
+                string[] p = pockets[k];
+                if (cos.ContainsKey(p[0])) return p[0] + " is already in the game's data";
+                JsonCondOwner pocket = Copy(pocketLike);
+                if (JobActions != null) JobActions.SetValue(pocket, null);
+                pocket.strName = p[0]; pocket.strCODef = null;
+                pocket.strNameFriendly = p[1]; pocket.strNameShort = p[2]; pocket.strDesc = p[3];
+                pocket.strContainerCT = p[4];
+                pocket.nContainerWidth = int.Parse(p[5]); pocket.nContainerHeight = int.Parse(p[6]);
+                pocket.strLoot = null;
+                pocket.strAudioEmitter = null;
+                pocket.aInteractions = new string[0];
+                pocket.aStartingConds = new[] { "IsContainer=1.0x1", "IsSystem=1.0x1" };
+                List<string> fx = new List<string>();
+                foreach (string s in kinds[k]) { fx.Add(s); fx.Add("Blank"); }
+                pocket.mapSlotEffects = fx.ToArray();
+                newCos[pocket.strName] = pocket;
+            }
+            List<string> pocketLoot = new List<string>();
+            foreach (string[] p in pockets) for (int i = 0; i < Hooks.Length; i++) pocketLoot.Add(p[0] + "=1.0x1");
+            List<string> slotsWeHave = new List<string>(Clips);
+            slotsWeHave.AddRange(Hooks);
+            slotsWeHave.AddRange(Shelves);
+            Dictionary<string, Vector3> layout = new Dictionary<string, Vector3>(StringComparer.Ordinal);
+            for (int b = 0; b < Hooks.Length; b++)
+            {
+                layout[Hooks[b]] = new Vector3(b * BayX, 0f, 0f);             // the hook across the top of the bay
+                layout[Shelves[b]] = new Vector3(b * BayX, -Row, 0f);          // under it, the shelf on the left
+                layout[Clips[b]] = new Vector3(b * BayX + Row, -Row, 0f);      // and the bottle clip on the right
+            }
+
+            // The locker in its four forms, and its pictures.
+            Dictionary<string, JsonItemDef> newItems = new Dictionary<string, JsonItemDef>(StringComparer.Ordinal);
+            StandIn.Clear();
+            foreach (string f in Forms)
+            {
+                JsonCondOwner stock = like[f];
+                JsonCondOwner mine = Copy(stock);
+                if (JobActions != null) JobActions.SetValue(mine, null);
+                mine.strName = Mine(stock.strName);
+                mine.strCODef = null;
+                mine.strItemDef = mine.strName;
+                mine.strNameFriendly = (stock.strNameFriendly ?? "Rack 1x2").Replace("Rack 1x2", "EVA Suit Locker");
+                mine.strNameShort = "EVA Locker";
+                mine.strDesc = Desc;
+                bool damaged = f.StartsWith("Dmg", StringComparison.Ordinal);
+                List<string> conds = new List<string>();
+                foreach (string c in stock.aStartingConds ?? new string[0])
+                {
+                    string head = Head(c);
+                    if (head == "IsContainer" || head == "IsRack") continue;         // no inside of its own, and not a rack (a room of racks is a cargo hold)
+                    if (head == TheirMark) conds.Add(Mark + "=1.0x1");
+                    else if (head == "StatBasePrice") conds.Add("StatBasePrice=1.0x" + (damaged ? DamagedPrice : Price).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture));
+                    else if (head == "StatMass") conds.Add("StatMass=1.0x" + Mass.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture));
+                    else conds.Add(c);
+                }
+                mine.aStartingConds = conds.ToArray();
+                mine.strContainerCT = null;
+                mine.nContainerHeight = 0;
+                mine.nContainerWidth = 0;
+                mine.aSlotsWeHave = slotsWeHave.ToArray();
+                mine.dictSlotsLayout = new Dictionary<string, Vector3>(layout);
+                mine.strLoot = PocketsLoot;
+                mine.aInteractions = (string[])(stock.aInteractions ?? new string[0]).Clone();
+                mine.aUpdateCommands = Mine(stock.aUpdateCommands);
+                mine.mapPoints = stock.mapPoints != null ? (string[])stock.mapPoints.Clone() : null;
+                mine.mapSlotEffects = stock.mapSlotEffects != null ? (string[])stock.mapSlotEffects.Clone() : null;
+                mine.strPortraitImg = Pic(stock.strPortraitImg);
+                newCos[mine.strName] = mine;
+
+                JsonItemDef item = Copy(likeItem[f]);
+                item.strName = mine.strName;
+                item.strImg = Pic(likeItem[f].strImg);
+                item.strImgNorm = Pic(likeItem[f].strImgNorm);
+                item.strImgDamaged = Pic(likeItem[f].strImgDamaged);
+                item.aSocketAdds = (string[])(likeItem[f].aSocketAdds ?? new string[0]).Clone();
+                item.aSocketReqs = (string[])(likeItem[f].aSocketReqs ?? new string[0]).Clone();
+                item.aSocketForbids = (string[])(likeItem[f].aSocketForbids ?? new string[0]).Clone();
+                newItems[item.strName] = item;
+            }
+
+            // Its damage, as the rack's: the loot its "Destructable" names, the switch that loot runs, and what that leaves.
+            Dictionary<string, Loot> newLoot = new Dictionary<string, Loot>(StringComparer.Ordinal);
+            Dictionary<string, JsonInteraction> newIas = new Dictionary<string, JsonInteraction>(StringComparer.Ordinal);
+            foreach (JsonCondOwner mine in newCos.Values)
+            {
+                if (mine.aUpdateCommands == null) continue;
+                foreach (string cmd in mine.aUpdateCommands)
+                {
+                    string[] parts = cmd != null ? cmd.Split(',') : null;
+                    if (parts == null || parts.Length < 3 || parts[0] != "Destructable") continue;
+                    string why = CopyLoot(parts[2], loot, ias, newLoot, newIas, 0);
+                    if (why != null) return why;
+                }
+            }
+            foreach (string f in Forms)
+            {
+                string n = Name + f;
+                if (!loot.ContainsKey(n) && !newLoot.ContainsKey(n)) newLoot[n] = new Loot { strName = n, strType = "item", aCOs = new[] { n + "=1.0x1" }, aLoots = new string[0] };
+            }
+            if (loot.ContainsKey(PocketsLoot)) return "the loot " + PocketsLoot + " is already in the game's data";
+            newLoot[PocketsLoot] = new Loot { strName = PocketsLoot, strType = "item", aCOs = pocketLoot.ToArray(), aLoots = new string[0] };
+            foreach (Loot l in newLoot.Values)
+                foreach (string line in l.aCOs)
+                {
+                    string head = Head(line);
+                    if (l.strType == "item" && head != null && !cos.ContainsKey(head) && !newCos.ContainsKey(head)) return "the loot " + l.strName + " would give " + head + ", which does not exist";
+                }
+
+            // The mark it is known by.
+            JsonCond mark = Copy(markLike);
+            mark.strName = Mark;
+            mark.strNameFriendly = "EVA Suit Locker";
+            mark.strDesc = "[us] [is] an EVA suit locker.";
+
+            // All there: put it in.
+            DataHandler.dictConds[Mark] = mark;
+            foreach (KeyValuePair<string, JsonSlot> s in newSlots) DataHandler.dictSlots[s.Key] = s.Value;
+            cts[HookFit] = hookFit;
+            foreach (KeyValuePair<string, CondTrigger> t in newCts) cts[t.Key] = t.Value;
+            foreach (KeyValuePair<string, JsonItemDef> i in newItems) items[i.Key] = i.Value;
+            foreach (KeyValuePair<string, JsonCondOwner> c in newCos) cos[c.Key] = c.Value;
+            Switches.Clear();
+            foreach (KeyValuePair<string, JsonInteraction> i in newIas) { ias[i.Key] = i.Value; Switches.Add(i.Value); }
+            foreach (KeyValuePair<string, Loot> l in newLoot) loot[l.Key] = l.Value;
+            foreach (JsonInstallable job in newJobs) jobs[job.strName] = job;
+            Jobs = newJobs.Count;
+
+            // Sold wherever the Rack 1x2 is: a trader's stock list that names it, or the random rack it is one of.
+            Sold = 0;
+            if (sell)
+            {
+                string loose = Name + "Loose";
+                foreach (KeyValuePair<string, Loot> l in loot)
+                {
+                    if (l.Value == null || l.Key == null || !l.Key.EndsWith("Inv", StringComparison.Ordinal)) continue;
+                    bool racks = false, ours = false;
+                    foreach (string[] list in new[] { l.Value.aLoots, l.Value.aCOs })
+                        if (list != null)
+                            foreach (string line in list)
+                            {
+                                string head = Head(line);
+                                if (head == "ItmRack1x201Loose" || head == "ItmRandomRackLoose") racks = true;
+                                if (head == loose) ours = true;
+                            }
+                    if (!racks || ours) continue;
+                    List<string> stock = new List<string>(l.Value.aLoots ?? new string[0]) { loose + "=1.0x2" };
+                    l.Value.aLoots = stock.ToArray();
+                    Sold++;
+                }
+            }
+            return null;
+        }
+
+        /// <summary>A copy of the rack's loot of that name under ours, and of any switch it runs and the loot that leaves. Null when done.</summary>
+        private static string CopyLoot(string name, Dictionary<string, Loot> loot, Dictionary<string, JsonInteraction> ias, Dictionary<string, Loot> newLoot, Dictionary<string, JsonInteraction> newIas, int depth)
+        {
+            if (name == null || name.IndexOf(Ours, StringComparison.Ordinal) < 0 || newLoot.ContainsKey(name)) return null;      // the game's own (ACTMechDestroy) or done
+            if (depth > 4) return "the rack's damage loot goes deeper than expected at " + name;
+            if (loot.ContainsKey(name)) return "the loot " + name + " is already in the game's data";
+            Loot stock;
+            string theirs = name.Replace(Ours, Theirs);
+            if (!loot.TryGetValue(theirs, out stock) || stock == null) return "the rack's loot " + theirs + " is not in the game's data";
+            Loot mine = new Loot { strName = name, strType = stock.strType, aCOs = Mine(stock.aCOs ?? new string[0]), aLoots = Mine(stock.aLoots ?? new string[0]) };
+            newLoot[name] = mine;
+            foreach (string[] list in new[] { mine.aCOs, mine.aLoots })
+                foreach (string line in list)
+                {
+                    string head = Head(line);
+                    if (head == null || head.IndexOf(Ours, StringComparison.Ordinal) < 0) continue;
+                    if (stock.strType == "interaction")
+                    {
+                        if (newIas.ContainsKey(head)) continue;
+                        if (ias.ContainsKey(head)) return "the interaction " + head + " is already in the game's data";
+                        JsonInteraction ia;
+                        if (!ias.TryGetValue(head.Replace(Ours, Theirs), out ia) || ia == null) return "the rack's interaction " + head.Replace(Ours, Theirs) + " is not in the game's data";
+                        JsonInteraction copy = ia.Clone();
+                        copy.strName = head;
+                        copy.objLootModeSwitch = Mine(ia.objLootModeSwitch);
+                        copy.objLootModeSwitchThem = Mine(ia.objLootModeSwitchThem);
+                        newIas[head] = copy;
+                        string why = CopyLoot(copy.objLootModeSwitch, loot, ias, newLoot, newIas, depth + 1);
+                        if (why == null) why = CopyLoot(copy.objLootModeSwitchThem, loot, ias, newLoot, newIas, depth + 1);
+                        if (why != null) return why;
+                    }
+                    else if (stock.strType != "item")
+                    {
+                        string why = CopyLoot(head, loot, ias, newLoot, newIas, depth + 1);
+                        if (why != null) return why;
+                    }
+                    // an item loot naming one of our forms: that form is made with the rest
+                }
+            return null;
+        }
+
+        // ---- pictures ----
+        /// <summary>
+        /// One of the locker's pictures, the first time the game asks for it (on the main thread): a PNG of that name in
+        /// BepInEx/plugins/AbleSpacer, then one built into the mod, then the Rack 1x2's own. A normal map of ours with no
+        /// file of its own, under a picture that has one, is left flat.
+        /// </summary>
+        internal static void Picture(string asked, bool norm)
+        {
+            if (asked == null || !asked.StartsWith(Name, StringComparison.Ordinal) || DataHandler.dictImages == null) return;
+            Texture2D had;
+            if (DataHandler.dictImages.TryGetValue(asked, out had) && had != null) return;
+            byte[] data = Art(asked);
+            Texture2D tex = null;
+            if (data != null)
+            {
+                tex = new Texture2D(2, 2, TextureFormat.ARGB32, false);
+                tex.LoadImage(data);
+                tex.filterMode = FilterMode.Point;
+                tex.wrapMode = TextureWrapMode.Clamp;
+                if (norm) tex = ShaderSetup.NormalPNGtoDXTnm(tex);
+                tex.name = asked;
+            }
+            else
+            {
+                string stock;
+                if (!StandIn.TryGetValue(asked, out stock)) return;
+                // The rack's normal map stands in only under the rack's picture: under new art it would show the rack's shapes.
+                if (norm && asked.EndsWith("n.png", StringComparison.Ordinal) && Art(asked.Substring(0, asked.Length - 5) + ".png") != null) stock = "blank.png";
+                tex = DataHandler.LoadPNG(stock, norm);
+            }
+            if (tex != null) DataHandler.dictImages[asked] = tex;
+        }
+
+        private static byte[] Art(string asked)
+        {
+            try
+            {
+                string file = System.IO.Path.Combine(System.IO.Path.Combine(Paths.PluginPath, "AbleSpacer"), asked);
+                if (System.IO.File.Exists(file)) return System.IO.File.ReadAllBytes(file);
+            }
+            catch (Exception e) { Plugin.Once("Reading a picture from BepInEx/plugins/AbleSpacer failed", e); }
+            using (System.IO.Stream s = typeof(EvaLocker).Assembly.GetManifestResourceStream(asked))
+            {
+                if (s == null) return null;
+                byte[] data = new byte[s.Length];
+                s.Read(data, 0, data.Length);
+                return data;
+            }
+        }
+    }
+
+    /// <summary>The locker's pictures, as the game loads them.</summary>
+    [HarmonyPatch(typeof(DataHandler), "LoadPNG", new[] { typeof(string), typeof(bool), typeof(bool) })]
+    internal static class EvaLockerPictures
+    {
+        private static void Prefix(string strFileName, bool bNorm)
+        {
+            try { EvaLocker.Picture(strFileName, bNorm); }
+            catch (Exception e) { Plugin.Once("Making one of the EVA locker's pictures failed", e); }
+        }
+    }
+
+    /// <summary>
+    /// Opening a fitted locker shows its nine compartments in three bays, laid out as an EVA suit's are. The game
+    /// opens the compartments of anything with a layout, but only when the thing holding them may itself be shown
+    /// loose in an inventory, and a fitted fixture may not (it would show on the ground beside you, to be picked up),
+    /// so for a fitted locker the compartments are opened here, the way the game opens a suit's.
+    /// </summary>
+    [HarmonyPatch(typeof(Ostranauts.Inventory.GUIInventory), "SpawnInventoryWindow")]
+    internal static class EvaLockerWindows
+    {
+        private static void Postfix(Ostranauts.Inventory.GUIInventory __instance, CondOwner CO, Ostranauts.Inventory.GUIInventoryWindow __result)
+        {
+            try
+            {
+                if (__result == null || CO == null || __instance == null || !EvaLocker.IsInstalledDef(CO.strCODef) || CO.compSlots == null) return;
+                if (Ostranauts.Inventory.GUIInventory.CTOpenInv.Triggered(CO)) return;           // the game opens them itself
+                bool added = false;
+                foreach (Slot slot in CO.GetSlots(false))
+                {
+                    if (slot == null || slot.aCOs == null || slot.bHide) continue;
+                    foreach (CondOwner pocket in slot.aCOs)
+                    {
+                        if (pocket == null || pocket.objContainer == null || !Ostranauts.Inventory.GUIInventory.CTOpenInv.Triggered(pocket)) continue;
+                        bool open = false;
+                        foreach (Ostranauts.Inventory.GUIInventoryWindow w in __instance.activeWindows) if (w != null && w.CO == pocket) { open = true; break; }
+                        if (open) continue;
+                        Vector3 at;
+                        if (CO.dictSlotsLayout != null && CO.dictSlotsLayout.TryGetValue(slot.strName, out at))
+                        {
+                            Ostranauts.Inventory.GUIInventoryWindow w = __instance.SpawnInventoryWindow(pocket, Ostranauts.Inventory.InventoryWindowType.Container, __result, at);
+                            if (w != null) w.ToggleTab(false);
+                        }
+                        else __instance.SpawnInventoryWindow(pocket, Ostranauts.Inventory.InventoryWindowType.Container, __result);
+                        added = true;
+                    }
+                }
+                if (added) __result.ResetBorder();
+            }
+            catch (Exception e) { Plugin.Once("Opening an EVA locker's compartments failed", e); }
         }
     }
 
