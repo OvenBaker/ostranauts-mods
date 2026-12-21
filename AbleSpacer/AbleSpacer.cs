@@ -28,7 +28,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.11.11";
+        public const string Version = "0.11.12";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, UniformSheet, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
@@ -40,7 +40,7 @@ namespace AbleSpacer
         internal static ConfigEntry<int> RestBlock;
         internal static ConfigEntry<bool> GLoad, CaptainPaysMedical, InterruptsSkip, RestToilet, RestTiredness;
         internal static ConfigEntry<float> GLoadStrength, GLoadFood;
-        internal static ConfigEntry<bool> TeachesPiloting, WatchSeated;
+        internal static ConfigEntry<bool> TeachesPiloting, WatchSeated, SkipRefusedStudy;
         internal static ConfigEntry<float> PilotingHours, SimulatorRate;
         internal static ConfigEntry<bool> BurnAlarm, BurnSafePlaces, BurnOnSkip;
         internal static ConfigEntry<float> BurnAlarmLead, BurnDressLead;
@@ -53,6 +53,7 @@ namespace AbleSpacer
             Enabled = Config.Bind("General", "Enabled", true, "Idle crew on a work shift pick up a standing duty.");
             Watch = Config.Bind("Duties", "Watch", true, "One idle crew member sits a watch at a powered nav console, and trouble is noticed while they do.");
             Study = Config.Bind("Duties", "Study", true, "Idle crew study at a terminal or from a textbook aboard.");
+            SkipRefusedStudy = Config.Bind("Duties", "SkipRefusedStudy", true, "The game's own idle choices often send someone low on meaning or contact to a terminal or textbook, only for the game to refuse them there (\"Wants Meaning\"), and then choose the same again a minute later. With this on, the game's own idle choices leave study out while it would refuse it, for crew of yours on auto-task, so they choose something else. Your own orders to study are untouched. Off: as stock.");
             Exercise = Config.Bind("Duties", "Exercise", true, "Crew take their daily exercise on a free treadmill or FLEX trainer without being told.");
             Ambitions = Config.Bind("Duties", "Ambitions", true, "Everyone has one private ambition: a skill to learn, or to get Fit or Strong. They pursue it in their own time, and on shift once the ship's needs are seen to. Off: nobody has one.");
             Fitness = Config.Bind("Duties", "FitnessTraining", true, "Getting Fit or Strong can be someone's ambition, worked at inside the same daily exercise hours. Off: ambitions are skills only, and exercise is only against atrophy.");
@@ -527,6 +528,16 @@ namespace AbleSpacer
             if (name.StartsWith("ACTExcercise", StringComparison.Ordinal)) return Exercise;
             if (name.StartsWith("ACTStudySkill", StringComparison.Ordinal)) return Study;
             return null;
+        }
+
+        /// <summary>Why the game would refuse them study right now, with its own refusals for meaning and contact; null if it would not.</summary>
+        internal static string StudyRefusal(CondOwner co)
+        {
+            if (WantsMeaning(co)) return "wants meaning";
+            JsonInteraction deny;
+            if (DataHandler.dictInteractions == null || !DataHandler.dictInteractions.TryGetValue("ACTStudySkillDenyContact", out deny) || deny == null || string.IsNullOrEmpty(deny.CTTestUs)) return null;
+            CondTrigger ct = DataHandler.GetCondTrigger(deny.CTTestUs);
+            return ct != null && ct.Triggered(co, null, false) ? "wants contact" : null;
         }
 
         private static bool WantsMeaning(CondOwner co)
@@ -1551,6 +1562,46 @@ namespace AbleSpacer
                 Duties.Settle(__instance);
             }
             catch (Exception e) { Plugin.Once("Settling into the watch seat failed", e); }
+        }
+    }
+
+    /// <summary>
+    /// The game's own idle choice of study, left out while the game would only refuse it at the terminal (its "Wants
+    /// Meaning" and contact refusals): it then chooses its next best, as if it had known. Only in the person's own
+    /// turn, which is where the game makes that choice (never a menu or an order of yours), and only for crew of
+    /// yours on auto-task. This mod's own study hand-outs check the same first.
+    /// </summary>
+    [HarmonyPatch(typeof(Interaction), "Triggered", new[] { typeof(CondOwner), typeof(CondOwner), typeof(bool), typeof(bool), typeof(bool), typeof(bool), typeof(List<string>) })]
+    internal static class StockStudyRefused
+    {
+        private static readonly FieldInfo InTurn = AccessTools.Field(typeof(CondOwner), "_assigningEndTurnWork");
+        private static readonly Dictionary<CondOwner, double> Said = new Dictionary<CondOwner, double>();
+
+        private static bool Prepare()
+        {
+            if (InTurn == null) Plugin.Log.LogWarning("CondOwner._assigningEndTurnWork unavailable: the game's own choice of study is left as stock.");
+            return InTurn != null;
+        }
+
+        private static void Postfix(Interaction __instance, CondOwner objUs, CondOwner objThem, ref bool __result)
+        {
+            if (!__result || __instance == null || !__instance.bOpener || __instance.bManual || objUs == null) return;
+            string n = __instance.strName;
+            if (n == null || !n.StartsWith("ACTStudySkill", StringComparison.Ordinal)) return;
+            try
+            {
+                if (!Plugin.Enabled.Value || !Plugin.SkipRefusedStudy.Value || objUs.HasCond("IsAIManual") || !Duties.Ours(objUs)) return;
+                if (!(bool)InTurn.GetValue(objUs)) return;
+                string why = Duties.StudyRefusal(objUs);
+                if (why == null) return;
+                __result = false;
+                double at;
+                if (Said.TryGetValue(objUs, out at) && StarSystem.fEpoch - at < 600.0 && StarSystem.fEpoch >= at) return;
+                if (Said.Count > 100) Said.Clear();
+                Said[objUs] = StarSystem.fEpoch;
+                Plugin.Log.LogInfo("Study: the game's own idle choices leave out study for " + objUs.strName + " while it would refuse them (" + why + ")" + (objThem != null ? ", at " + (objThem.strNameFriendly ?? objThem.strName) : "") + " (said once in 10 game minutes)");
+            }
+            catch (Exception e) { Plugin.Once("Leaving out study the game would refuse failed", e); }
         }
     }
 
@@ -9059,6 +9110,18 @@ namespace AbleSpacer
             return false;
         }
 
+        private static readonly List<CondOwner> One = new List<CondOwner>();
+
+        /// <summary>Somewhere about them to put it right now (hands, pockets, a bag), by the game's own check.</summary>
+        private static bool CanCarry(CondOwner co, CondOwner item)
+        {
+            One.Clear();
+            One.Add(item);
+            try { return co.CanTakeItemsSimulated(One); }
+            catch (Exception) { return true; }           // unsure: try, as before
+            finally { One.Clear(); }
+        }
+
         /// <summary>Sends them to fetch the first free book for one of these subjects from a locker aboard; true if they went.</summary>
         private static bool Fetch(CondOwner co, List<string> wanted)
         {
@@ -9069,6 +9132,8 @@ namespace AbleSpacer
                     CondOwner box = b.objCOParent;
                     if (box == null || box.objContainer == null || box.tf == null || box.HasCond("IsHuman")) continue;    // only from a locker, bin or bag
                     if (b.HasCond("IsInUse") || b.GetCondAmount("IsStudyUsedShort") > 0.0) continue;                         // someone is reading it
+                    // Hands and pockets full (a suit with no pockets, the bag left in a locker): no walk to fetch it.
+                    if (!CanCarry(co, b)) { Plugin.Log.LogInfo("Study: " + co.strName + " has no room to carry " + b.strName + ": no book fetched for the watch"); continue; }
                     Interaction ia = DataHandler.GetInteraction(FetchIa, null, false);
                     if (ia == null) return false;
                     ia.objUs = co; ia.objThem = box;

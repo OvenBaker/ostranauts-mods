@@ -2,10 +2,12 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.7 (also runs on 1.1.0.4).
 
-## 0.11.11
+## 0.11.12
 
 Test build. Not released.
 
+- **No walking off to be turned down.** The game's own idle choices kept sending someone low on meaning (or on contact) to a terminal or textbook to study, where the game refused them ("Wants Meaning"), then chose the same again a minute later: someone in Ennui with no work they could do went from terminal to TV to a walk and back, never settling. Now the game leaves study out of its idle choices while it would refuse it, for your crew on auto-task, and picks something else instead. Your own orders to study are as before. Setting: Duties, SkipRefusedStudy.
+- The book for reading on watch is only fetched if they have somewhere to carry it. Before, someone in a suit with no pockets, their bag left in a locker, walked to the locker and came back without it.
 - **The watchkeeper stays in the chair.** Standing watch, they sat on the edge of the nav console before being moved into its chair, and every stint (15 game minutes) the game walked them back behind the chair and sat them down again; the stint itself never ran out, so a watch only ended when something took them away. Now they walk to the console, sit in its chair as the watch starts and stay there, stint after stint, until the watch ends or work, a workout or their needs take them away. Each stint now runs its full length and the next follows on in the chair when they would be handed the watch anyway. The book for reading on watch is fetched before the watch, never in the middle of it. Setting: Watch, StaySeated.
 
 - **Suit safety.** Nobody is sealed in a suit that cannot keep them alive, and no O2 bottle is wasted. The air trapped in a sealed helmet is read: at the game's first harm, oxygen under 18.5 kPa or CO2 at 0.8 kPa (about 1.7 minutes on trapped room air, with as long again before the first CO2 poisoning), the helmet comes off in good air (to go back on with fresh air after a minute if an air emergency still needs it), or they turn back at once for good air and "suit air low" is called out. Before, the mod sealed helmets with no regard to the bottle, and an emergency kept them sealed 15 minutes on trapped air, long enough to harm.

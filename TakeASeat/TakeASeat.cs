@@ -17,7 +17,7 @@ namespace TakeASeat
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.takeaseat";
-        public const string Version = "0.1.7";
+        public const string Version = "0.1.8";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Terminals, TVs;
@@ -90,6 +90,15 @@ namespace TakeASeat
                 && device.strCODef != null && device.strCODef.StartsWith("ItmTV01", StringComparison.Ordinal))
                 return Plugin.TVs.Value ? Kind.TV : Kind.None;
             return Kind.None;
+        }
+
+        /// <summary>
+        /// A stage over in a moment: the game's refusal to study ("Wants Meaning", "In Use" and the like) or a change
+        /// of channel. Nobody walks to a chair for one; someone already seated stays seated through it.
+        /// </summary>
+        internal static bool Brief(string interaction)
+        {
+            return interaction != null && (interaction.StartsWith("ACTStudySkillDeny", StringComparison.Ordinal) || interaction.StartsWith("ACTTVChannel", StringComparison.Ordinal));
         }
 
         internal static bool InSession(Interaction ia)
@@ -243,6 +252,11 @@ namespace TakeASeat
                 {
                     if (!Seats.Heading.TryGetValue(__instance, out chair) || chair == null)
                     {
+                        if (Seats.Brief(objInteraction.strName))
+                        {
+                            Plugin.Say(__instance.strName + " " + objInteraction.strName + ": over in a moment, done standing");
+                            return;
+                        }
                         chair = Seats.Find(__instance, objTarget, kind);
                         if (chair == null) { Plugin.Say(__instance.strName + " " + objInteraction.strName + ": no free chair in reach of " + objTarget.strName); return; }   // stand, as the game does
                         Seats.Heading[__instance] = chair;
