@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Builds and runs Torchship's checks on its stage A equipment (milestone 1: the tanks, their designations, station fill
-# marks, shop stock and regional lookups): the game's own data files, read with the game's own loader, the tanks made
-# from them by the built DLL, and the game's own wiring of jobs into actions. No Unity needed; nothing runs the game.
+# marks, shop stock and regional lookups; milestone 2: the gas fittings and the pressure valve; the L-pump): the game's
+# own data files, read with the game's own loader, the parts made from them by the built DLL, and the game's own wiring
+# of jobs into actions. No Unity needed; nothing runs the game.
 # Usage: GAME="/path/to/Ostranauts" ./tools/torchship-tests.sh   (after ./build.sh, which makes out/Torchship.dll)
 #        DATA=/one/data:/another/data to read each kind of data from the first of those folders that has it.
-#        EXPECT=refuse for data the tanks cannot be made from (1.1.0.4): checks the mod refuses and changes nothing.
+#        EXPECT=refuse for data the parts cannot be made from (1.1.0.4): checks the mod refuses and changes nothing.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${GAME:?Set GAME to your Ostranauts install folder}"

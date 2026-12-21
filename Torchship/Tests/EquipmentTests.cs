@@ -7,8 +7,9 @@ using System.Reflection;
 using System.Text.RegularExpressions;
 using Ostranauts.Trading;
 
-// Torchship 0.2.0: the stage A equipment, milestone 1 (tanks, designations, station fill marks, shop stock).
-// The game's own data files are read with the game's own loader (DataHandler.JsonToData), the tanks are made from them
+// Torchship 0.3.0: the stage A equipment: milestone 1 (tanks, designations, station fill marks, shop stock), milestone 2
+// (the fittings and the pressure valve) and the L-pump of milestone 3.
+// The game's own data files are read with the game's own loader (DataHandler.JsonToData), the parts are made from them
 // by the mod's own code (Equipment.Make, from the built DLL), and the game's own Installables.Create then turns every job
 // into actions, as it does at load. What is checked is what the game would get. Nothing here runs the game.
 //   1 The forms: names, footprints, place rules, stats, marks, gas, every condition defined.
@@ -17,8 +18,12 @@ using Ostranauts.Trading;
 //   4 The game's own wiring of the jobs into actions.
 //   5 Designation and station fill actions; the designation table round trip.
 //   6 Shops: where sold, one line a size, the roll.
-//   7 Pictures: every name the game will ask for has an answer; the art manifest agrees; the built-in placeholder's size.
-//   8 Regions: every kiosk station's region; making twice changes nothing.
+//   7 Pictures: every name the game will ask for is built in; the art manifest agrees on every footprint and size.
+//   9 Fittings: forms, footprints and place rules, stats, marks, no gas, points, actions, conditions.
+//  10 Fittings: safety (no stock test takes one; no stock consumer takes one for a vessel), jobs, damage, wiring.
+//  11 The L-pump: two hands, two intakes, its power, its switches, Change Layout. The pressure valve.
+//  12 Fittings in shops; every part's figures, for review.
+//  13 Regions: every kiosk station's region; making twice changes nothing.
 internal static class EquipmentTests
 {
     private static int passed, failed;
@@ -55,6 +60,8 @@ internal static class EquipmentTests
         DataHandler.dictLoot = new Dictionary<string, Loot>();
         DataHandler.dictInteractions = new Dictionary<string, JsonInteraction>();
         DataHandler.dictConds = new Dictionary<string, JsonCond>();
+        DataHandler.dictGasRespires = new Dictionary<string, JsonGasRespire>();
+        DataHandler.dictPowerInfo = new Dictionary<string, JsonPowerInfo>();
         DataHandler.dictSlots = new Dictionary<string, JsonSlot>();
         DataHandler.dictSlotEffects = new Dictionary<string, JsonSlotEffects>();
         Read(roots, "condowners", DataHandler.dictCOs);
@@ -64,6 +71,8 @@ internal static class EquipmentTests
         Read(roots, "loot", DataHandler.dictLoot);
         Read(roots, "interactions", DataHandler.dictInteractions);
         Read(roots, "conditions", DataHandler.dictConds);
+        Read(roots, "gasrespires", DataHandler.dictGasRespires);
+        Read(roots, "powerinfos", DataHandler.dictPowerInfo);
         // The simple conditions (IsRTA, IsVesselO2 and the like), turned into conditions by the game's own step.
         Dictionary<string, JsonSimple> simple = new Dictionary<string, JsonSimple>();
         Read(roots, "conditions_simple", simple);
@@ -136,12 +145,15 @@ internal static class EquipmentTests
                 && shops == string.Join(";", loot.Where(l => l.Key.EndsWith("Inv")).Select(l => l.Key + Join(l.Value.aLoots)).ToArray())
                 && canisterActs.All(kv => kv.Value == Join(cos[kv.Key].aInteractions)));
             Check("station fill falls back to the game's own (no tanks made)", Field<int>(equipment, "Made") == 0);
+            Check("and no fitting or L-pump was made", Field<int>(dll.GetType("Torchship.FittingParts", true), "Made") == 0);
             return Finish();
         }
         Check("the mod makes the tanks from the stock data", why == null, why);
         if (why != null) return Finish();
-        List<string> ours = cos.Keys.Where(k => k.StartsWith("ItmTs", StringComparison.Ordinal)).OrderBy(k => k, StringComparer.Ordinal).ToList();
+        List<string> ours = cos.Keys.Where(k => k.StartsWith("ItmTsTank", StringComparison.Ordinal)).OrderBy(k => k, StringComparer.Ordinal).ToList();
         HashSet<string> ourSet = new HashSet<string>(ours);
+        List<string> allOurs = cos.Keys.Where(k => k.StartsWith("ItmTs", StringComparison.Ordinal)).OrderBy(k => k, StringComparer.Ordinal).ToList();
+        List<string> fitOurs = allOurs.Where(k => !ourSet.Contains(k)).ToList();
 
         Console.WriteLine("1. The forms");
         Check("64 forms: four sizes, four designations, four forms each", ours.Count == 64, ours.Count.ToString());
@@ -279,7 +291,7 @@ internal static class EquipmentTests
         Check("every undamaged canister and tank (" + designatable.Count + ") offers the other three designations, and Mark only for O2 and N2", offered, string.Join("; ", bad.Take(4).ToArray()));
         Check("each designation leads to the same size and form, designated as asked, never to a damaged form", round, string.Join("; ", bad.Take(4).ToArray()));
         Check("damaged forms offer no designation or mark (only Unmark)", ours.Where(n => n.Contains("Dmg")).All(n => !cos[n].aInteractions.Any(a => a.StartsWith("ACTTsDesignate") || a == "ACTTsFillMark") && cos[n].aInteractions.Contains("ACTTsFillUnmark"))
-            && canisterActs.Keys.Where(n => n.Contains("Dmg")).All(n => !cos[n].aInteractions.Any(a => a.StartsWith("ACTTs"))));
+            && canisterActs.Keys.Where(n => n.Contains("Dmg")).All(n => !cos[n].aInteractions.Any(a => a.StartsWith("ACTTs") && a != "ACTTsReliefRemove")));
         Check("the stock canisters keep their own actions too", new[] { "ItmRTAN2Loose", "ItmCanister01Loose" }.All(n => cos[n].aInteractions.Contains("DropItem") && cos[n].aInteractions.Contains("PickupItem")));
 
         Console.WriteLine("6. Shops");
@@ -307,47 +319,318 @@ internal static class EquipmentTests
         Check("the game parses the new lines (the list was re-assigned, so its setter ran)", selling.All(l => ((List<List<LootUnit>>)parsed.GetValue(l.Value)).Any(u => u.Any(x => x.strName.StartsWith("ItmTsTank")))));
 
         Console.WriteLine("7. Pictures");
-        var standIn = Field<Dictionary<string, string>>(equipment, "StandIn");
-        var asked = new HashSet<string>();
-        foreach (string n in ours)
+        // Every picture any of our definitions names (tanks, fittings, the valve, the L-pump), with the footprint of the
+        // definition that names it.
+        var asked = new Dictionary<string, int[]>();
+        foreach (string n in allOurs)
         {
-            JsonItemDef it = items[n];
-            foreach (string p in new[] { it.strImg, it.strImgNorm, it.strImgDamaged, cos[n].strPortraitImg }) if (!string.IsNullOrEmpty(p)) asked.Add(p);
+            JsonItemDef it = items[cos[n].strItemDef];
+            int w = it.nCols, h = it.aSocketAdds.Length / Math.Max(1, it.nCols);
+            foreach (string p in new[] { it.strImg, it.strImgNorm, it.strImgDamaged, cos[n].strPortraitImg }) if (!string.IsNullOrEmpty(p)) asked[p] = new[] { w, h };
         }
-        var stockPics = new HashSet<string>(items.Values.Where(i => !i.strName.StartsWith("ItmTs")).SelectMany(i => new[] { i.strImg, i.strImgNorm, i.strImgDamaged }).Where(p => !string.IsNullOrEmpty(p)));
-        var unanswered = asked.Where(p => !p.StartsWith("ItmTs") || !standIn.ContainsKey(p + ".png") || !stockPics.Contains(standIn[p + ".png"].Replace(".png", ""))).ToList();
-        Check("every picture the game will ask for (" + asked.Count + ") is ours and has a stock stand-in until it is drawn", unanswered.Count == 0, Join(unanswered.Take(5)));
+        string[] built = dll.GetManifestResourceNames().Where(r => r.StartsWith("ItmTs")).OrderBy(r => r, StringComparer.Ordinal).ToArray();
+        var builtSet = new HashSet<string>(built.Select(r => r.EndsWith(".png") ? r.Substring(0, r.Length - 4) : r));
+        var unanswered = asked.Keys.Where(p => !p.StartsWith("ItmTs") || !builtSet.Contains(p)).OrderBy(p => p, StringComparer.Ordinal).ToList();
+        Check("every picture the game will ask for (" + asked.Count + ") is ours and built into the DLL from res/: nothing is stretched from stock", unanswered.Count == 0, Join(unanswered.Take(5)));
+        Check("the mod has no stock stand-ins left", equipment.GetField("StandIn", BindingFlags.Static | BindingFlags.NonPublic) == null);
         var entries = Regex.Matches(manifest, "\"file\": \"(?<f>[^\"]+)\"[^}]*?\"footprint_tiles\": \\[ ?(?<w>\\d+), (?<h>\\d+) ?\\], \"pixels\": \\[ ?(?<pw>\\d+), (?<ph>\\d+) ?\\]")
             .Cast<Match>().ToDictionary(m => m.Groups["f"].Value, m => new[] { int.Parse(m.Groups["w"].Value), int.Parse(m.Groups["h"].Value), int.Parse(m.Groups["pw"].Value), int.Parse(m.Groups["ph"].Value) });
         var offManifest = new List<string>();
-        foreach (string p in asked)
+        foreach (var p in asked)
         {
             int[] e;
-            string size = Regex.Match(p, @"\d+x\d+").Value;
-            int si = Array.IndexOf(sizes, size);
-            if (si < 0 || !entries.TryGetValue(p, out e) || e[0] != feet[si][0] || e[1] != feet[si][1] || e[2] != 16 * feet[si][0] || e[3] != 16 * feet[si][1]) offManifest.Add(p);
+            if (!entries.TryGetValue(p.Key, out e) || e[0] != p.Value[0] || e[1] != p.Value[1] || e[2] != 16 * p.Value[0] || e[3] != 16 * p.Value[1]) offManifest.Add(p.Key + " " + p.Value[0] + "x" + p.Value[1]);
         }
-        Check("the art manifest lists every one, at its footprint and 16 pixels a tile", offManifest.Count == 0, Join(offManifest.Take(5)));
-        string[] built = dll.GetManifestResourceNames().Where(r => r.StartsWith("ItmTs")).OrderBy(r => r, StringComparer.Ordinal).ToArray();
+        Check("the art manifest lists every one, at the footprint of the part that shows it and 16 pixels a tile", offManifest.Count == 0, Join(offManifest.Take(5)));
         var misfit = new List<string>();
         int drawn = 0;
         foreach (string r in built)
         {
-            using (Stream s = dll.GetManifestResourceStream(r))
+            using (Stream st = dll.GetManifestResourceStream(r))
             {
-                byte[] head = new byte[24]; s.Read(head, 0, 24);
+                byte[] head = new byte[24]; st.Read(head, 0, 24);
                 int pw = (head[16] << 24) | (head[17] << 16) | (head[18] << 8) | head[19], ph = (head[20] << 24) | (head[21] << 16) | (head[22] << 8) | head[23];
                 string n = r.EndsWith(".png") ? r.Substring(0, r.Length - 4) : r;
                 int[] e;
                 if (!entries.TryGetValue(n, out e) || e[2] != pw || e[3] != ph) misfit.Add(r + " " + pw + "x" + ph);
-                if (asked.Contains(n)) drawn++;
+                if (asked.ContainsKey(n)) drawn++;
             }
         }
-        // Pictures for later milestones' parts may be built in before their parts exist: the manifest is the check for those.
+        // Pictures for later parts (hoses) and optional overlays may be built in before anything shows them: the manifest is the check for those.
         Check("pictures built into the DLL (" + built.Length + ") are all in the art manifest, at the size it gives", built.Length > 0 && misfit.Count == 0, Join(misfit.Take(5)));
-        Console.WriteLine("      drawn: " + drawn + " of the " + asked.Count + " pictures the tanks ask for are built in; the rest show their stand-ins");
+        Console.WriteLine("      drawn: " + drawn + " of the " + asked.Count + " pictures our parts ask for are built in; built in but shown by nothing yet: "
+            + Join(builtSet.Where(b => !asked.ContainsKey(b)).OrderBy(b => b, StringComparer.Ordinal)));
 
-        Console.WriteLine("8. Regions, and making twice");
+        // ------------------------------------------------------------ milestone 2: the fittings; milestone 3: the L-pump
+        Type fp = dll.GetType("Torchship.FittingParts", true), partsT = dll.GetType("Torchship.Parts", true);
+        Func<object, string, double> fig = (o, n) => Convert.ToDouble(o.GetType().GetField(n, BindingFlags.Instance | BindingFlags.NonPublic).GetValue(o), CultureInfo.InvariantCulture);
+        Func<string, object> part = n => partsT.GetField(n, BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+        Func<string, HashSet<string>> tileConds = l => new HashSet<string>(loot.ContainsKey(l) ? (loot[l].aCOs ?? new string[0]).Select(Head) : new string[0]);
+        Func<string, int, int, int[]> tileOf = (pt, w, h) =>
+        {
+            string[] f = pt.Split(',');
+            double x = double.Parse(f[1], CultureInfo.InvariantCulture) / 16.0, y = double.Parse(f[2], CultureInfo.InvariantCulture) / 16.0;
+            return new[] { (int)Math.Round(x + (w - 1) / 2.0), (int)Math.Round((h - 1) / 2.0 - y) };
+        };
+        Func<JsonCondOwner, string, string> point = (co, n) => (co.mapPoints ?? new string[0]).FirstOrDefault(p => p.StartsWith(n + ",", StringComparison.Ordinal));
+        // What each fitting is: size, taps, how it sits, and where its ends are (a tile is 16 units; +y is north).
+        var fkinds = new[]
+        {
+            new { Key = "CouplerCross", W = 1, H = 1, Taps = 3, Head = false, Vent = false, Pts = "[use,0,0, TsOutlet,0,0, TsPort1,-16,0, TsPort2,0,16, TsPort3,16,0]" },
+            new { Key = "CouplerBar", W = 3, H = 1, Taps = 3, Head = false, Vent = false, Pts = "[use,0,0, TsOutlet,0,0, TsPort1,-16,16, TsPort2,0,16, TsPort3,16,16]" },
+            new { Key = "PriorityCross", W = 1, H = 1, Taps = 0, Head = false, Vent = false, Pts = "[use,0,0, TsOutlet,0,0, TsPort1,-16,0, TsPort2,0,16, TsPort3,16,0]" },
+            new { Key = "PriorityBar", W = 3, H = 1, Taps = 0, Head = false, Vent = false, Pts = "[use,0,0, TsOutlet,0,0, TsPort1,-16,16, TsPort2,0,16, TsPort3,16,16]" },
+            new { Key = "Splitter", W = 1, H = 1, Taps = 2, Head = true, Vent = false, Pts = "[use,0,0, TsSource,0,0, TsOut1,16,0, TsOut2,0,-16]" },
+            new { Key = "SwitchConn", W = 1, H = 1, Taps = 0, Head = false, Vent = false, Pts = "[use,0,0, TsOutlet,0,0, TsPort1,-16,0, TsPort2,16,0]" },
+            new { Key = "VentTarget", W = 1, H = 1, Taps = 0, Head = false, Vent = true, Pts = "[use,0,0, TsOutlet,0,0, TsOutside,0,32]" },
+            new { Key = "Refiller", W = 1, H = 1, Taps = 0, Head = true, Vent = false, Pts = "[use,0,0, TsSource,0,0]" },
+        };
+        string[] lpForms = { "Off", "OnG", "OffLoose", "Dmg", "DmgLoose" };
+        var fittingNames = fkinds.SelectMany(k => forms.Select(f => "ItmTs" + k.Key + f)).Concat(new[] { "ItmTsSwitchConnShut", "ItmTsSwitchConnB", "ItmTsPressureValveOffLoose", "ItmTsPressureValveDmgLoose" })
+            .Concat(new[] { "R", "L" }.SelectMany(hd => lpForms.Select(f => "ItmTsLPump" + hd + f))).OrderBy(n => n, StringComparer.Ordinal).ToList();
+        HashSet<string> fitSet = new HashSet<string>(fitOurs);
+
+        Console.WriteLine("9. Fittings: the forms");
+        Check(fittingNames.Count + " fitting, valve and L-pump forms, and nothing else of ours besides the tanks", fitOurs.SequenceEqual(fittingNames), Join(fitOurs.Except(fittingNames).Concat(fittingNames.Except(fitOurs).Select(n => "missing " + n))));
+        Check("FittingParts.Made counts them", Field<int>(fp, "Made") == fittingNames.Count, Field<int>(fp, "Made").ToString());
+        HashSet<string> obstruction = tileConds("TILObstruction"), fixtureAdds = tileConds("TILFixtureAdds"), headAdds = tileConds("TILTsHeadAdds"), ventAdds = tileConds("TILTsVentAdds");
+        JsonItemDef can = items[cos[Stock].strItemDef];
+        HashSet<string> canForbids = tileConds(can.aSocketForbids[4]);
+        Check("the new tile lists: a splitter or refiller head marks its tile IsTsHeadTile, a vent target IsTsVentTile; neither is anything a canister's tile forbids, so a bottle stands on them",
+            headAdds.SetEquals(new[] { "IsTsHeadTile" }) && ventAdds.SetEquals(new[] { "IsTsVentTile" }) && !headAdds.Overlaps(canForbids) && !ventAdds.Overlaps(canForbids) && fixtureAdds.Overlaps(canForbids),
+            Join(headAdds) + Join(ventAdds) + Join(canForbids));
+        Check("a head refuses another head or a wall on its tile; a vent target refuses what a fixture refuses, and another vent target",
+            tileConds("TILTsHeadForbids").SetEquals(new[] { "IsTsHeadTile", "IsWall" }) && tileConds("TILTsVentForbids").SetEquals(obstruction.Concat(new[] { "IsTsVentTile" })));
+        Check("a fitting can go on an air pump's input or output tile (what the pump puts there, TILWallDecoAdds, is nothing a fixture forbids)", !tileConds("TILWallDecoAdds").Overlaps(obstruction));
+        foreach (var k in fkinds)
+        {
+            object figs = part(k.Key);
+            string stem = "ItmTs" + k.Key;
+            foreach (string f in forms.Concat(k.Key == "SwitchConn" ? new[] { "Shut", "B" } : new string[0]))
+            {
+                string n = stem + f;
+                JsonCondOwner co; JsonItemDef it;
+                if (!cos.TryGetValue(n, out co) || !items.TryGetValue(co.strItemDef ?? "", out it)) { Check(n + " exists with its picture definition", false); continue; }
+                bool loose = f.EndsWith("Loose"), dmg = f.StartsWith("Dmg"), live = !loose && !dmg;
+                int w = k.W, h = k.H, cells = (w + 2) * (h + 2);
+                string addWant = loose ? "TILItemAdds" : k.Head ? "TILTsHeadAdds" : k.Vent ? "TILTsVentAdds" : "TILFixtureAdds";
+                bool foot = it.nCols == w && it.aSocketAdds.Length == w * h && it.aSocketAdds.All(a => a == addWant) && it.aSocketReqs.Length == cells && it.aSocketForbids.Length == cells;
+                bool place;
+                if (loose) place = it.aSocketForbids.Count(x => x == "TILItemForbids") == w * h && it.aSocketReqs.All(x => x == "Blank");
+                else if (k.Vent) place = it.aSocketReqs[4] == "TILFloor" && it.aSocketReqs[1] == "TILWall" && it.aSocketReqs.Count(x => x != "Blank") == 2 && it.aSocketForbids[4] == "TILTsVentForbids" && it.aSocketForbids.Count(x => x != "Blank") == 1;
+                else if (k.Head) place = it.aSocketReqs[4] == "TILFloor" && it.aSocketReqs.Count(x => x != "Blank") == 1 && it.aSocketForbids[4] == "TILTsHeadForbids" && it.aSocketForbids.Count(x => x != "Blank") == 1;
+                else place = it.aSocketReqs.Count(x => x == "TILFloor") == w * h && it.aSocketForbids.Count(x => x == "TILObstruction") == w * h && it.aSocketReqs.Count(x => x != "Blank") == w * h;
+                Check(n + ": " + w + "x" + h + ", " + (loose ? "loose on the floor" : k.Head ? "a head under a bottle, on floor" : k.Vent ? "on floor against a wall to the north" : "a floor fixture") + ", as the canister sits", foot && place, Join(it.aSocketAdds) + " " + Join(it.aSocketReqs) + " " + Join(it.aSocketForbids));
+                bool marked = Has(co, "IsTs" + k.Key) && Has(co, "IsTsFitting") && Has(co, "IsInstalled") == !loose && Has(co, "IsDamaged") == dmg
+                    && !Has(co, "IsAirtight") && !Has(co, "StatVolume") && !Conds(co).Any(c => c.StartsWith("StatGas")) && !Has(co, "IsRTA") && !Has(co, "IsVesselN2") && !Has(co, "IsVesselO2") && !Has(co, "IsOversized")
+                    && Has(co, "IsSolid") == !(k.Head || k.Vent) && Has(co, "IsCumbersome") == (loose && k.W > 1);
+                Check(n + ": marked as a fitting of its kind, holds no gas and is no vessel", marked, Join(Conds(co)));
+                bool stats = Amount(co, "StatMass") == fig(figs, "Mass") && Amount(co, "StatBasePrice") == (dmg ? Math.Round(fig(figs, "Price") * 53.0 / 410.0) : fig(figs, "Price"))
+                    && Amount(co, "StatInstallProgressMax") == fig(figs, "Install") && Amount(co, "StatUninstallProgressMax") == fig(figs, "Install") && Amount(co, "StatRepairProgressMax") == fig(figs, "Repair") && Amount(co, "StatDamageMax") == fig(figs, "Damage");
+                Check(n + ": mass, price, work and toughness as its figures", stats, Amount(co, "StatMass") + " kg $" + Amount(co, "StatBasePrice") + " " + Amount(co, "StatInstallProgressMax") + " " + Amount(co, "StatRepairProgressMax") + " " + Amount(co, "StatDamageMax"));
+                var undefined = Conds(co).Select(Head).Where(c => !conds.ContainsKey(c)).ToList();
+                Check(n + ": every condition it starts with is defined", undefined.Count == 0, Join(undefined));
+                bool noLeak = !(co.aUpdateCommands ?? new string[0]).Any(c => c.StartsWith("GasExchange") || c.StartsWith("GasPump"));
+                Check(n + ": named, described, and no gas exchange of the canister's left", noLeak && !string.IsNullOrEmpty(co.strNameFriendly) && !string.IsNullOrEmpty(co.strDesc) && co.strNameFriendly.StartsWith((string)figs.GetType().GetField("Called", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(figs)), co.strNameFriendly + " " + Join(co.aUpdateCommands));
+                string wantPts = live || f == "Shut" || f == "B" ? k.Pts : "[use,0,0]";
+                Check(n + ": its ends " + wantPts, Join(co.mapPoints) == wantPts, Join(co.mapPoints));
+                var acts = co.aInteractions ?? new string[0];
+                var want = new List<string>();
+                if (live) for (int t = 1; t <= k.Taps; t++) { want.Add("ACTTsTapOpen" + t); want.Add("ACTTsTapShut" + t); }
+                if (k.Key == "SwitchConn" && !loose && !dmg) foreach (string pos in new[] { "A", "Shut", "B" }) if (pos != (f == "" ? "A" : f)) want.Add("ACTTsHandle" + pos);
+                if (k.Key == "Refiller" && live) want.Add("ACTTsRefill");
+                var ourActs = acts.Where(a => a.StartsWith("ACTTs") && !jobs.ContainsKey(a.Substring(3))).ToList();     // the jobs' own actions are checked below
+                Check(n + ": offers " + Join(want), ourActs.SequenceEqual(want), Join(acts));
+            }
+            if (!fkinds.Any(x => x.Key == k.Key)) continue;
+            JsonCondOwner fitted = cos.ContainsKey(stem) ? cos[stem] : null;
+            if (fitted == null) continue;
+            int[] own = { 0, 0 };
+            var ports = (fitted.mapPoints ?? new string[0]).Where(p => p.StartsWith("TsPort") || p.StartsWith("TsOut,") || p.StartsWith("TsOut1") || p.StartsWith("TsOut2")).ToList();
+            bool off = ports.All(p => { int[] t = tileOf(p, k.W, k.H); return t[0] < 0 || t[0] >= k.W || t[1] < 0 || t[1] >= k.H; });
+            Check(stem + ": every port is a tile beside the fitting, never under it (bottles stand there; fittings do not chain)", ports.Count == Math.Max(k.Taps, k.Key.StartsWith("Priority") ? 3 : k.Key == "SwitchConn" ? 2 : 0) && off, Join(ports));
+        }
+        Check("a tap's position, and a valve's setting and role, are saved with the part and carried through damage, repair and designation (bPersists); a handle's position is the form's own",
+            Enumerable.Range(1, 3).All(t => conds.ContainsKey("IsTsTapOpen" + t) && conds["IsTsTapOpen" + t].bPersists)
+            && new[] { "Valve", "Relief", "Regulator", "IntakeValve" }.All(r => new[] { "50kPa", "100kPa", "150kPa", "200kPa", "300kPa", "1MPa", "5MPa", "10MPa", "20MPa", "41MPa", "Rating" }.All(s => conds.ContainsKey("IsTs" + r + s) && conds["IsTs" + r + s].bPersists))
+            && new[] { "IsTsHandleA", "IsTsHandleShut", "IsTsHandleB" }.All(c => conds.ContainsKey(c) && !conds[c].bPersists));
+        Check("taps start shut: no fitting starts with a tap open", fitOurs.All(n => !Conds(cos[n]).Any(c => c.StartsWith("IsTsTapOpen"))));
+        Check("the switching connector is installed with its handle at A; its SHUT and B forms carry their own handle", Has(cos["ItmTsSwitchConn"], "IsTsHandleA") && Has(cos["ItmTsSwitchConnShut"], "IsTsHandleShut") && Has(cos["ItmTsSwitchConnB"], "IsTsHandleB")
+            && cos["ItmTsSwitchConnShut"].strPortraitImg == "ItmTsSwitchConnShut" && items["ItmTsSwitchConnB"].strImg == "ItmTsSwitchConnB" && items["ItmTsSwitchConn"].strImg == "ItmTsSwitchConnA");
+
+        Console.WriteLine("10. Fittings: safety, jobs, damage and the game's wiring");
+        var takenFit = stockInputs.Select(x => new { x.Job, x.Ct, Ours = Accepted(x.Ct).Where(fitSet.Contains).ToList() }).Where(x => x.Ours.Count > 0).ToList();
+        Check("no stock job's part test takes any fitting, valve or L-pump", takenFit.Count == 0, string.Join("; ", takenFit.Take(5).Select(x => x.Job + " " + x.Ct + " " + Join(x.Ours.Take(3))).ToArray()));
+        Check("no stock consumer takes a fitting, valve or L-pump for a vessel (TIsAirtightShipCan, TIsRCSValidInput, TIsAirtightNoHuman, TIsRTAO2Installed, TIsValidRCSTankInstalled)",
+            new[] { "TIsAirtightShipCan", "TIsRCSValidInput", "TIsAirtightNoHuman", "TIsRTAO2Installed", "TIsValidRCSTankInstalled" }.All(t => !Accepted(t).Any(fitSet.Contains)));
+        foreach (string t in cts.Keys.Where(k => k.StartsWith("TIsTs") && (fkinds.Any(x => k.StartsWith("TIsTs" + x.Key)) || k.StartsWith("TIsTsLPump"))).OrderBy(k => k, StringComparer.Ordinal).ToList())
+        {
+            string fam = Regex.Match(t, "^TIsTs(" + string.Join("|", fkinds.Select(x => x.Key).Concat(new[] { "LPumpR", "LPumpL" }).ToArray()) + ")").Groups[1].Value;
+            List<string> acc = Accepted(t);
+            Check(t + " accepts only " + fam + " forms " + Join(acc), acc.Count > 0 && acc.All(n => n.StartsWith("ItmTs" + fam, StringComparison.Ordinal)));
+        }
+        foreach (string stem in fkinds.Select(k => "ItmTs" + k.Key).Concat(new[] { "ItmTsLPumpR", "ItmTsLPumpL", "ItmTsPressureValve" }))
+        {
+            var mine = jobs.Values.Where(j => j.strActionCO != null && j.strActionCO.StartsWith(stem, StringComparison.Ordinal) && (j.strActionCO.Length == stem.Length || !char.IsUpper(j.strActionCO[stem.Length]) || new[] { "Loose", "Dmg", "Off", "OnG", "Shut", "B" }.Any(f => j.strActionCO.Substring(stem.Length).StartsWith(f)))).ToList();
+            var missing = new List<string>();
+            foreach (JsonInstallable job in mine)
+            {
+                foreach (string c in new[] { job.strActionCO, job.strStartInstall }.Concat(job.aLootCOs ?? new string[0])) if (!string.IsNullOrEmpty(c) && !cos.ContainsKey(c)) missing.Add(c);
+                foreach (string c in new[] { job.CTThem, job.CTUs, job.CTAllowUs }.Concat((job.aInputs ?? new string[0]).Select(Head)).Concat(job.aToolCTsUse ?? new string[0])) if (c != null && !cts.ContainsKey(c)) missing.Add(c);
+                foreach (string l in new[] { job.strAllowLootCTsUs, job.strAllowLootCTsThem }) if (l != null && !loot.ContainsKey(l)) missing.Add(l);
+                if (!ias.ContainsKey(job.strInteractionTemplate)) missing.Add(job.strInteractionTemplate);
+                if ((job.aLootCOs ?? new string[0]).Concat(new[] { job.strStartInstall }).Any(c => !string.IsNullOrEmpty(c) && !c.StartsWith("ItmTs", StringComparison.Ordinal))) missing.Add(job.strName + " gives a stock thing");
+                if ((job.aInputs ?? new string[0]).Any(i => Head(i).StartsWith("TIsTs") && !Head(i).StartsWith("TIs" + stem.Substring(3)))) missing.Add(job.strName + " takes another part");
+            }
+            bool isValve = stem.EndsWith("Valve");
+            string loose = stem + (stem.Contains("LPump") ? "OffLoose" : isValve ? "OffLoose" : "Loose"), fittedName = stem + (stem.Contains("LPump") ? "Off" : "");
+            bool install = isValve || mine.Any(j => j.strActionCO == loose && j.strStartInstall == fittedName && j.strJobType == "install" && Join(j.aInputs) == "[TIs" + stem.Substring(3) + "Uninstalled=1.0x1]");
+            bool uninstall = isValve || mine.Any(j => j.strActionCO == fittedName && j.strJobType == "uninstall" && Join(j.aLootCOs) == "[" + loose + "]");
+            bool repair = mine.Any(j => j.strJobType == "repair" && j.strActionCO.Contains("Dmg") && (j.aLootCOs ?? new string[0]).All(c => !c.Contains("Dmg")));
+            Check(stem + ": " + mine.Count + " jobs, every name they use existing, none giving or taking a stock thing; " + (isValve ? "repaired and taken apart as the N2 alarm (it is fitted by hand, not installed)" : "install takes the loose form and gives the fitted one, uninstall the reverse, the damaged forms repair"),
+                mine.Count > 0 && missing.Count == 0 && install && uninstall && repair, Join(missing));
+        }
+        var lpOnly = new[] { "R", "L" }.SelectMany(hd => new[] { "Off", "OnG", "OffLoose" }.Select(f => "ItmTsLPump" + hd + f));
+        foreach (string n in fkinds.SelectMany(k => new[] { "ItmTs" + k.Key, "ItmTs" + k.Key + "Loose" }).Concat(new[] { "ItmTsSwitchConnShut", "ItmTsSwitchConnB", "ItmTsPressureValveOffLoose" }).Concat(lpOnly))
+        {
+            string cmd = (cos[n].aUpdateCommands ?? new string[0]).FirstOrDefault(c => c.StartsWith("Destructable,"));
+            string dl = cmd == null ? null : cmd.Split(',')[2];
+            string ms = dl != null && loot.ContainsKey(dl) ? Head(loot[dl].aCOs[0]) : null;
+            string to = ms != null && ias.ContainsKey(ms) ? ias[ms].objLootModeSwitch : null;
+            string got = to != null && loot.ContainsKey(to) && loot[to].aCOs != null && loot[to].aCOs.Length > 0 ? Head(loot[to].aCOs[0]) : null;
+            string stem = Regex.Replace(n, "(Off|OnG|Loose|Shut|B|OffLoose)$", "");
+            stem = Regex.Replace(stem, "(Off)$", "");
+            string want = n.EndsWith("Loose") ? stem + "DmgLoose" : stem + "Dmg";
+            Check(n + ": worn out, it becomes " + want, got == want, dl + " " + ms + " " + to + " " + got);
+        }
+        foreach (string n in fitOurs.Where(x => x.Contains("Dmg")))
+        {
+            string cmd = (cos[n].aUpdateCommands ?? new string[0]).FirstOrDefault(c => c.StartsWith("Destructable,"));
+            string dl = cmd == null ? null : cmd.Split(',')[2];
+            if (!(dl != null && (loot.ContainsKey(dl) || ias.ContainsKey(dl)))) Check(n + ": worn out again, it is destroyed as the stock part is (" + dl + ")", false);
+        }
+        Check("every damaged form, worn out again, is destroyed as the stock part it is copied from", fitOurs.Where(x => x.Contains("Dmg")).All(n => { string c = (cos[n].aUpdateCommands ?? new string[0]).FirstOrDefault(x => x.StartsWith("Destructable,")); return c != null && loot.ContainsKey(c.Split(',')[2]); }));
+        Check("every form has a list of its own (for shops, mode switches and the spawn console)", fitOurs.All(n => loot.ContainsKey(n) && Head(loot[n].aCOs[0]) == n));
+        // Installables.Create already ran over every job, ours included, in section 4.
+        bool wired = true; var unwired = new List<string>();
+        foreach (var k in fkinds)
+        {
+            string s = "ItmTs" + k.Key;
+            bool ok = cos[s].GetJobActions("uninstall").Count > 0 && cos[s + "Loose"].aInteractions.Any(a => a.StartsWith("ACTTs" + k.Key) && a.EndsWith("Install")) && cos[s + "Dmg"].GetJobActions("repair").Count > 0 && cos[s + "DmgLoose"].GetJobActions("repair").Count > 0;
+            if (!ok) { wired = false; unwired.Add(s); }
+        }
+        foreach (string s in new[] { "ItmTsSwitchConnShut", "ItmTsSwitchConnB", "ItmTsLPumpROff", "ItmTsLPumpROnG", "ItmTsLPumpLOff", "ItmTsLPumpLOnG" }) if (cos[s].GetJobActions("uninstall").Count == 0) { wired = false; unwired.Add(s); }
+        foreach (string s in new[] { "ItmTsLPumpROffLoose", "ItmTsLPumpLOffLoose" }) if (!cos[s].aInteractions.Any(a => a.EndsWith("Install") && a.StartsWith("ACTTsLPump"))) { wired = false; unwired.Add(s); }
+        if (cos["ItmTsPressureValveDmgLoose"].GetJobActions("repair").Count == 0) { wired = false; unwired.Add("valve repair"); }
+        Check("the game's own wiring (Installables.Create): fitted forms offer Uninstall, loose forms Install, damaged forms Repair (the handle's SHUT and B forms too)", wired, Join(unwired));
+
+        Console.WriteLine("11. The L-pump and the pressure valve");
+        foreach (string hd in new[] { "R", "L" })
+        {
+            bool right = hd == "R";
+            string stem = "ItmTsLPump" + hd;
+            foreach (string f in lpForms)
+            {
+                string n = stem + f;
+                JsonCondOwner co = cos[n]; JsonItemDef it = items[co.strItemDef];
+                bool loose = f.EndsWith("Loose");
+                string[] adds = right ? new[] { "TILWallDecoAdds", "Blank", "TILFixtureAdds", "Blank", "TILWallDecoAdds", "TILWallDecoAdds" } : new[] { "Blank", "TILWallDecoAdds", "Blank", "TILFixtureAdds", "TILWallDecoAdds", "TILWallDecoAdds" };
+                int wall = right ? 9 : 10, foot = right ? 14 : 13;
+                bool shape = it.nCols == 2 && it.aSocketAdds.Length == 6 && it.aSocketReqs.Length == 20 && it.aSocketForbids.Length == 20;
+                bool sits = loose ? it.aSocketAdds.All(a => a == "TILItemAdds") && it.aSocketForbids.Count(x => x == "TILItemForbids") == 6
+                    : it.aSocketAdds.SequenceEqual(adds) && it.aSocketReqs[wall] == "TILWall" && it.aSocketReqs.Count(x => x != "Blank") == 1 && it.aSocketForbids[wall] == "TILFixture" && it.aSocketForbids[foot] == "TILWall" && it.aSocketForbids.Count(x => x != "Blank") == 2;
+                Check(n + ": 2x3, " + (loose ? "loose on the floor" : "set in a wall: one tile in the wall, the delivery tile beyond it, the two intake tiles side by side in front (" + (right ? "foot to the right" : "foot to the left") + ")"), shape && sits, Join(it.aSocketAdds) + " " + Join(it.aSocketReqs) + " " + Join(it.aSocketForbids));
+                bool fitted = !loose;
+                bool marked = Has(co, "IsTsLPump") && Has(co, "IsTsLPump" + hd) && Has(co, "IsAirPump") == fitted && Amount(co, "IsTurbo") == 20 && !Has(co, "IsKang") && Has(co, "IsInstalled") == fitted && Has(co, "IsDamaged") == f.StartsWith("Dmg");
+                Check(n + ": an L-pump of its hand; fitted forms are air pumps to the game's pump panel and station fill, loose forms to no stock job; turbo x20 as the stock pump", marked, Join(Conds(co)));
+                var undefined = Conds(co).Select(Head).Where(c => !conds.ContainsKey(c)).ToList();
+                Check(n + ": every condition defined; mass 22 kg, price $" + (f.StartsWith("Dmg") ? 1020 : 4100) + ", install 1000", undefined.Count == 0 && Amount(co, "StatMass") == 22 && Amount(co, "StatBasePrice") == (f.StartsWith("Dmg") ? 1020 : 4100) && Amount(co, "StatInstallProgressMax") == 1000, Join(undefined) + " " + Amount(co, "StatBasePrice"));
+            }
+            JsonCondOwner on = cos[stem + "OnG"];
+            var pumps = (on.aUpdateCommands ?? new string[0]).Where(c => c.StartsWith("GasPump,")).ToList();
+            Check(stem + "OnG: two pumps, one for each intake (GasPump,TsLPump1 and GasPump,TsLPump2), and no stock pump", Join(pumps) == "[GasPump,TsLPump1,Panel A, GasPump,TsLPump2,Panel A]", Join(on.aUpdateCommands));
+            Check(stem + "Off, Dmg and the loose forms pump nothing", new[] { "Off", "Dmg", "OffLoose", "DmgLoose" }.All(f => !(cos[stem + f].aUpdateCommands ?? new string[0]).Any(c => c.StartsWith("GasPump"))));
+            string inA = point(on, "GasInput"), inB = point(on, "GasInput2"), outP = point(on, "GasOutput");
+            bool pts = inA != null && inB != null && outP != null;
+            int[] ta = pts ? tileOf(inA, 2, 3) : null, tb = pts ? tileOf(inB, 2, 3) : null, to = pts ? tileOf(outP, 2, 3) : null;
+            int col = right ? 0 : 1;
+            Check(stem + "OnG: delivery on the tile beyond the wall, the first intake in front of it, the second beside the first (" + inA + " " + inB + " " + outP + ")",
+                pts && to[0] == col && to[1] == 0 && ta[0] == col && ta[1] == 2 && tb[0] == 1 - col && tb[1] == 2);
+            JsonPowerInfo pi; DataHandler.dictPowerInfo.TryGetValue("TsLPump" + hd, out pi);
+            Check(stem + ": its power: 1094.4 W, 2160 W in turbo, from its power point; on and off switch to its own forms",
+                on.jsonPI == "TsLPump" + hd && pi != null && Math.Abs(pi.fAmount - 1094.4 / 3600000.0) < 1e-9 && pi.strOverrideCond == "IsTurboOn" && Math.Abs(pi.fOverrideAmount - 2160.0 / 3600000.0) < 1e-9 && Join(pi.aInputPts) == "[PowerA]"
+                && ias.ContainsKey(pi.strIntPowerOn) && ias[pi.strIntPowerOn].objLootModeSwitch == stem + "OnG" && ias.ContainsKey(pi.strIntPowerOff) && ias[pi.strIntPowerOff].objLootModeSwitch == stem + "Off"
+                && cos[stem + "Off"].jsonPI == "TsLPump" + hd, pi == null ? "no power info" : pi.fAmount + " " + pi.fOverrideAmount + " " + pi.strIntPowerOn);
+            Check(stem + "OffLoose: Change Layout turns it into the other hand", cos[stem + "OffLoose"].aInteractions.Contains("ACTTsLPumpToggleLayout")
+                && ias["ACTTsLPumpMirror" + hd + "Allow"].objLootModeSwitch == "ItmTsLPump" + (right ? "L" : "R") + "OffLoose" && ias["ACTTsLPumpMirror" + hd + "Allow"].CTTestUs == "TIsTsLPump" + hd + "Uninstalled");
+        }
+        Check("the layout switch offers both mirrors, as the stock wall aero's does", Join(ias["ACTTsLPumpToggleLayout"].aInverse) == "[ACTTsLPumpMirrorRAllow, ACTTsLPumpMirrorLAllow]");
+        foreach (string r in new[] { "TsLPump1", "TsLPump2" })
+        {
+            JsonGasRespire g; DataHandler.dictGasRespires.TryGetValue(r, out g);
+            JsonGasRespire stockPump = DataHandler.dictGasRespires["AirPump02"];
+            Check(r + ": draws " + (r.EndsWith("1") ? "GasInput" : "GasInput2") + " into GasOutput at 3.86 L a step (two of them: four times the stock pump's 1.93), with the stock pump's tests",
+                g != null && g.strPtA == (r.EndsWith("1") ? "GasInput" : "GasInput2") && g.strPtB == "GasOutput" && Math.Abs(g.fVol - 0.00386) < 1e-9 && g.strCTA == stockPump.strCTA && g.strCTB == stockPump.strCTB && g.bAllowExternA && g.bAllowExternB,
+                g == null ? "missing" : g.strPtA + " " + g.fVol);
+        }
+        Check("the L-pump's flow: two intakes of 3.86 L, x20 in turbo = 154.4 L/s, four times the stock turbopump's 38.6", Math.Abs(2 * 0.00386 * 20 - 0.1544) < 1e-9 && Math.Abs(DataHandler.dictGasRespires["AirPump02"].fVol * 20 * 4 - 0.1544) < 1e-6);
+        Check("the stock air pump and the L-pump take a pressure valve as regulator or on the intake",
+            new[] { "ItmAirPump02Off", "ItmAirPump02OnG", "ItmTsLPumpROff", "ItmTsLPumpLOnG" }.All(n => new[] { "ACTTsRegulatorFit", "ACTTsRegulatorRemove", "ACTTsIntakeFit", "ACTTsIntakeRemove" }.All(a => cos[n].aInteractions.Contains(a))));
+        JsonCondOwner valve = cos["ItmTsPressureValveOffLoose"], valveDmg = cos["ItmTsPressureValveDmgLoose"];
+        Check("the pressure valve: pocketable, 0.5 kg, $120, starts at RATING, raise and lower its setting; the damaged one does neither",
+            Has(valve, "IsTsPressureValve") && Has(valve, "IsPocketable") && Amount(valve, "StatMass") == 0.5 && Amount(valve, "StatBasePrice") == 120 && Has(valve, "IsTsValveRating") && Conds(valve).Count(c => c.StartsWith("IsTsValve")) == 1
+            && valve.aInteractions.Contains("ACTTsValveRaise") && valve.aInteractions.Contains("ACTTsValveLower") && !valveDmg.aInteractions.Any(a => a.StartsWith("ACTTsValve")) && !Has(valveDmg, "IsTsValveRating")
+            && !Has(valve, "IsKang") && !Has(valve, "IsAlarmN2") && !Has(valve, "IsSignalable"), Join(Conds(valve)));
+        Check("raise stops at RATING, lower at 50 kPa", cts["TIsTsValveRaisable"].aForbids.Contains("IsTsValveRating") && cts["TIsTsValveLowerable"].aForbids.Contains("IsTsValve50kPa"));
+        var vessels = ours.Where(n => !n.Contains("Dmg")).Concat(new[] { "ItmCanister01", "ItmRTAO2", "ItmRTAN2", "ItmRTACO2" }.SelectMany(n => new[] { n, n + "Loose" })).Where(cos.ContainsKey).ToList();
+        Check("every undamaged canister and tank (" + vessels.Count + ") offers a relief valve (fit and remove); damaged ones only remove", vessels.All(n => cos[n].aInteractions.Contains("ACTTsReliefFit") && cos[n].aInteractions.Contains("ACTTsReliefRemove"))
+            && ours.Where(n => n.Contains("Dmg")).Concat(canisterActs.Keys.Where(n => n.Contains("Dmg"))).All(n => !cos[n].aInteractions.Contains("ACTTsReliefFit") && cos[n].aInteractions.Contains("ACTTsReliefRemove")),
+            Join(vessels.Where(n => !cos[n].aInteractions.Contains("ACTTsReliefFit"))));
+        Check("a relief valve goes on an airtight vessel without one, never a room or a person; fitted is any of the eleven settings",
+            cts["TIsTsReliefFree"].aReqs.Contains("IsAirtight") && new[] { "IsRoom", "IsHuman", "IsDamaged", "IsTsReliefRating" }.All(c => cts["TIsTsReliefFree"].aForbids.Contains(c)) && !cts["TIsTsReliefFitted"].bAND && cts["TIsTsReliefFitted"].aReqs.Length == 11);
+        string[] fitActs = { "ACTTsTapOpen1", "ACTTsTapShut3", "ACTTsHandleA", "ACTTsHandleB", "ACTTsHandleShut", "ACTTsValveRaise", "ACTTsValveLower", "ACTTsReliefFit", "ACTTsReliefRemove", "ACTTsRegulatorFit", "ACTTsRegulatorRemove", "ACTTsIntakeFit", "ACTTsIntakeRemove", "ACTTsRefill" };
+        Check("the fittings' actions exist, each by hand, walking up to the part and opening nothing, with its test defined", fitActs.All(a => ias.ContainsKey(a) && ias[a].aInverse.Length == 0 && ias[a].CTTestUs == "TIsHuman" && ias[a].CTTestThem != null && cts.ContainsKey(ias[a].CTTestThem) && ias[a].strTargetPoint == ias["GUISensor"].strTargetPoint && ias[a].strDuty == null),
+            Join(fitActs.Where(a => !ias.ContainsKey(a))));
+        Check("the handle is the game's own mode switch to the form for its position", ias["ACTTsHandleA"].objLootModeSwitchThem == "ItmTsSwitchConn" && ias["ACTTsHandleShut"].objLootModeSwitchThem == "ItmTsSwitchConnShut" && ias["ACTTsHandleB"].objLootModeSwitchThem == "ItmTsSwitchConnB");
+
+        Console.WriteLine("12. Fittings in shops, and every part's figures");
+        var fitShops = loot.Where(l => l.Key.EndsWith("Inv", StringComparison.Ordinal) && (l.Value.aLoots ?? new string[0]).Any(x => x.Contains("ItmTsCouplerCrossLoose"))).Select(l => l.Key).ToList();
+        var pumpShops = loot.Where(l => l.Key.EndsWith("Inv", StringComparison.Ordinal) && (l.Value.aLoots ?? new string[0]).Any(x => x.Contains("ItmTsLPumpROffLoose"))).Select(l => l.Key).ToList();
+        Console.WriteLine("      fittings sold by " + fitShops.Count + " lists: " + string.Join(", ", fitShops.ToArray()));
+        Console.WriteLine("      L-pump sold by " + pumpShops.Count + " lists: " + string.Join(", ", pumpShops.ToArray()));
+        Check("every list that sells a loose O2 or N2 canister sells every fitting and the valve (K-Leg's prospector is among them)", smallShops.Count > 0 && smallShops.All(fitShops.Contains) && fitShops.All(smallShops.Contains) && fitShops.Contains("ItmOKLGProspectorInv")
+            && fitShops.All(k => fkinds.All(x => loot[k].aLoots.Any(l => l.Contains("ItmTs" + x.Key + "Loose="))) && loot[k].aLoots.Any(l => l.Contains("ItmTsPressureValveOffLoose="))), Join(smallShops.Except(fitShops)));
+        Check("the L-pump is sold where the game means to sell air pumps (the lists naming a loose air pump: the supply kiosks and the Kang trader)", pumpShops.Count > 0 && pumpShops.Contains("ItmSupplyKioskInv") && pumpShops.Contains("ItmTraderSanDiegoKangInv"), Join(pumpShops));
+        bool fitLines = true;
+        foreach (string k in fitShops.Concat(pumpShops).Distinct())
+            foreach (string line in loot[k].aLoots.Where(x => x.Contains("ItmTs") && !x.Contains("ItmTsTank")))
+            {
+                double total = 0;
+                foreach (string pick in line.Split('|'))
+                {
+                    if (!loot.ContainsKey(Head(pick)) || !Head(pick).EndsWith("Loose") || Head(pick).Contains("Dmg")) fitLines = false;
+                    string c = pick.Substring(pick.IndexOf('=') + 1); total += double.Parse(c.Substring(0, c.IndexOf('x')), CultureInfo.InvariantCulture);
+                }
+                if (total > 1.0 + 1e-9) { fitLines = false; Console.WriteLine("      bad line in " + k + ": " + line); }
+            }
+        Check("each fitting line names working loose parts by their lists, chances adding to no more than 1", fitLines);
+        Check("the game parses the fitting lines", fitShops.Concat(pumpShops).Distinct().All(k => ((List<List<LootUnit>>)parsed.GetValue(loot[k])).Any(u => u.Any(x => x.strName.StartsWith("ItmTsCouplerCross") || x.strName.StartsWith("ItmTsLPump")))));
+        Console.WriteLine("      figures, as made (for review): part, kg, $, $ damaged, install/uninstall work, repair work, toughness; source");
+        foreach (var row in fkinds.Select(k => new { Name = "ItmTs" + k.Key, Fig = part(k.Key) }).Concat(new[] { new { Name = "ItmTsPressureValveOffLoose", Fig = part("PressureValve") } }))
+        {
+            JsonCondOwner f = cos[row.Name], d = cos[row.Name.Replace("OffLoose", "") + (row.Name.EndsWith("OffLoose") ? "DmgLoose" : "Dmg")];
+            Console.WriteLine("      " + row.Name + ": " + string.Join(" / ", new[] { Amount(f, "StatMass"), Amount(f, "StatBasePrice"), Amount(d, "StatBasePrice"), Amount(f, "StatInstallProgressMax"), Amount(d, "StatRepairProgressMax"), Amount(f, "StatDamageMax") }
+                .Select(v => v.ToString("0.###", CultureInfo.InvariantCulture)).ToArray()) + "; " + row.Fig.GetType().GetField("Source", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(row.Fig));
+        }
+        foreach (string n in new[] { "ItmAirPump02Off", "ItmTsLPumpROff" })
+        {
+            JsonCondOwner f = cos[n], d = cos[n.Replace("Off", "Dmg")];
+            string pi = f.jsonPI; JsonPowerInfo p = DataHandler.dictPowerInfo[pi];
+            Console.WriteLine("      " + n + ": " + string.Join(" / ", new[] { Amount(f, "StatMass"), Amount(f, "StatBasePrice"), Amount(d, "StatBasePrice"), Amount(f, "StatInstallProgressMax"), Amount(d, "StatRepairProgressMax"), Amount(f, "StatDamageMax") }
+                .Select(v => v.ToString("0.###", CultureInfo.InvariantCulture)).ToArray()) + "; " + (p.fAmount * 3600000).ToString("0.#", CultureInfo.InvariantCulture) + " W, turbo " + (p.fOverrideAmount * 3600000).ToString("0.#", CultureInfo.InvariantCulture) + " W");
+        }
+
+        Console.WriteLine("13. Regions, and making twice");
         MethodInfo regionOf = prices.GetMethod("RegionOfStation", BindingFlags.Static | BindingFlags.NonPublic);
         Func<string, string> region = st => (string)regionOf.Invoke(null, new object[] { st });
         string[] atc = { "OKLG", "EJDR", "HQCH", "VNCA", "MTRS", "MHNG", "MSUZ", "MVOL", "BCER", "JFTS", "JPTN", "SVIR" };

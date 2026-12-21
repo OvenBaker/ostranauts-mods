@@ -14,15 +14,16 @@ namespace Torchship
     /// isolation switches, and the reactor gains an engineering screen.
     ///
     /// It also sets the price of fusion fuel, what helium a wreck still holds, and what a kiosk pays for
-    /// fuel sold back. Its new equipment (stage A, milestone 1) adds four sizes of gas tank, designations,
-    /// marking for station fill and regional kiosk prices. It needs no other mod.
+    /// fuel sold back. Its new equipment (stage A) adds four sizes of gas tank, designations, marking for station
+    /// fill and regional kiosk prices, gas fittings (couplers, priority couplers, the splitter, the switching
+    /// connector, the pressure valve, the vent target, the suit-bottle refiller) and the L-pump. It needs no other mod.
     /// </summary>
     [BepInPlugin(Guid, Title, Version)]
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.torchship";
         public const string Title = "Torchship";
-        public const string Version = "0.2.0";
+        public const string Version = "0.3.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> TraceTorch, NewTorch, TorchPanelOn, TorchLiner, TorchRates, TorchNoWake;
@@ -33,6 +34,7 @@ namespace Torchship
         internal static ConfigEntry<bool> PilotEntry, PilotAvoid;
         internal static ConfigEntry<float> PilotEntryKm, PilotMargin, PilotSunAU;
         internal static ConfigEntry<string> PricesO2, PricesN2, PricesHe3, PricesHeavyWater;
+        internal static ConfigEntry<bool> DesignationPrinter;
 
         private bool live;
 
@@ -112,6 +114,8 @@ namespace Torchship
                 "Helium-3 price factor by region. Same form as PricesO2. Empty = one price everywhere (the game's, or PriceHe3 above).");
             PricesHeavyWater = Config.Bind("RegionalPrices", "PricesHeavyWater", RegionPrice.DefaultD2O,
                 "Heavy water price factor by region. Same form as PricesO2. Empty = one price everywhere.");
+            DesignationPrinter = Flag("Equipment", "DesignationNeedsPrinter", true,
+                "With Tinker & Tailor installed, changing a canister's or tank's designation repaints its markings, so the crew member needs a T-Inker surface printer in hand. Off = no printer needed. Without Tinker & Tailor no printer is ever needed.");
 
             Harmony harmony = new Harmony(Guid);
             TorchDrive.Install(harmony);
@@ -135,6 +139,7 @@ namespace Torchship
             if (!live) return;
             try { TorchDrive.Sweep(); } catch (Exception e) { Report.Once("Torch thrust hold failed", e); }
             try { TorchSwitch.Tick(); } catch (Exception e) { Report.Once("New game drive choice failed", e); }
+            try { Fittings.Tick(); } catch (Exception e) { Report.Once("Torchship's fittings failed", e); }
         }
     }
 

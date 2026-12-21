@@ -11,11 +11,13 @@ namespace Torchship
     /// loose), its picture definition, its jobs and the tests they use, and its damage switches. The copy carries our
     /// family mark where the stock family carries its own, so no stock job or test ever takes our part for the stock
     /// one. Nothing is added to the game's data here: what is made is collected, and Equipment adds it all at once.
-    /// Milestones 2 and 3 can make their fittings with it.
+    /// The tanks, the fittings (FittingParts) and the L-pump are all made with it.
     /// </summary>
     internal sealed class Family
     {
         internal static readonly string[] Forms = { "", "Loose", "Dmg", "DmgLoose" };
+        /// <summary>The stock forms this family copies: the canister's four unless told otherwise (the air pump has five).</summary>
+        internal readonly string[] FormsOf;
 
         /// <summary>The stock part of every name ("RTAN2" in ItmRTAN2Loose, RTAN2Install, TIsRTAN2Installed), and ours in its place.</summary>
         internal readonly string Theirs, Ours;
@@ -36,7 +38,7 @@ namespace Torchship
         internal static T Copy<T>(T of) where T : class { return (T)Clone.Invoke(of, null); }
         private static readonly FieldInfo JobActions = typeof(JsonCondOwner).GetField("mapJobActions", BindingFlags.Instance | BindingFlags.NonPublic);
 
-        internal Family(string theirs, string ours) { Theirs = theirs; Ours = ours; }
+        internal Family(string theirs, string ours, string[] forms = null) { Theirs = theirs; Ours = ours; FormsOf = forms ?? Forms; }
 
         internal string Mine(string name) { return name == null ? null : name.Replace(Theirs, Ours); }
         internal string[] Mine(string[] names)
@@ -71,7 +73,7 @@ namespace Torchship
         internal string Read()
         {
             Like.Clear(); LikeItem.Clear();
-            foreach (string f in Forms)
+            foreach (string f in FormsOf)
             {
                 JsonCondOwner c; JsonItemDef i;
                 string n = "Itm" + Theirs + f;
@@ -82,8 +84,13 @@ namespace Torchship
             return null;
         }
 
-        /// <summary>One form, copied under our name with our marks; its picture definition copied too, with our footprint.</summary>
-        internal JsonCondOwner Form(string form, int w, int h, string picture, string normal, string damagedPicture)
+        /// <summary>
+        /// One form, copied under our name with our marks; its picture definition copied too, with our footprint: every
+        /// tile alike as the stock part's own tile, unless the socket lists are given (row by row from the top; the
+        /// requirements and forbids with a one-tile border).
+        /// </summary>
+        internal JsonCondOwner Form(string form, int w, int h, string picture, string normal, string damagedPicture,
+            string[] adds = null, string[] reqs = null, string[] forbids = null)
         {
             JsonCondOwner stock = Like[form];
             JsonCondOwner co = Copy(stock);
@@ -103,9 +110,9 @@ namespace Torchship
             item.strImgNorm = normal;
             item.strImgDamaged = string.IsNullOrEmpty(si.strImgDamaged) ? si.strImgDamaged : damagedPicture;
             item.nCols = w;
-            item.aSocketAdds = TankModel.Footprint(w, h, Middle(si.aSocketAdds, 1, "TILItemAdds"));
-            item.aSocketReqs = TankModel.Bordered(w, h, Middle(si.aSocketReqs, 3, "Blank"));
-            item.aSocketForbids = TankModel.Bordered(w, h, Middle(si.aSocketForbids, 3, "Blank"));
+            item.aSocketAdds = adds ?? TankModel.Footprint(w, h, Middle(si.aSocketAdds, 1, "TILItemAdds"));
+            item.aSocketReqs = reqs ?? TankModel.Bordered(w, h, Middle(si.aSocketReqs, 3, "Blank"));
+            item.aSocketForbids = forbids ?? TankModel.Bordered(w, h, Middle(si.aSocketForbids, 3, "Blank"));
             Items.Add(item);
             return co;
         }
@@ -125,11 +132,13 @@ namespace Torchship
         {
             Dictionary<string, JsonInstallable> jobs = DataHandler.dictInstallables;
             Dictionary<string, CondTrigger> cts = DataHandler.dictCTs;
-            HashSet<string> theirForms = new HashSet<string>(StringComparer.Ordinal);
+            HashSet<string> theirForms = new HashSet<string>(StringComparer.Ordinal), made = new HashSet<string>(StringComparer.Ordinal);
             foreach (JsonCondOwner c in Like.Values) theirForms.Add(c.strName);
+            foreach (JsonCondOwner c in Cos) made.Add(c.strName);
             foreach (JsonInstallable ji in jobs.Values)
             {
                 if (ji == null || ji.strName == null || ji.strActionCO == null || !theirForms.Contains(ji.strActionCO)) continue;
+                if (!Gives(Mine(ji.strStartInstall), made) || !Gives(Mine(ji.aLootCOs), made)) continue;     // to a form this family does not copy
                 JsonInstallable job = ji.Clone();
                 job.strName = Mine(ji.strName);
                 if (job.strName == ji.strName) job.strName = Ours + ji.strName;
@@ -146,18 +155,8 @@ namespace Torchship
                 if (job.aInputs != null) foreach (string input in job.aInputs) tests.Add(TankModel.Head(input));
                 foreach (string t in tests)
                 {
-                    if (t == null) continue;
-                    if (t.IndexOf(Ours, StringComparison.Ordinal) < 0) { if (!cts.ContainsKey(t)) return job.strName + " tests " + t + ", which is not in the game's data"; continue; }
-                    if (Cts.ContainsKey(t)) continue;
-                    if (cts.ContainsKey(t)) return "the test " + t + " is already in the game's data";
-                    CondTrigger stock;
-                    string theirs = t.Replace(Ours, Theirs);
-                    if (!cts.TryGetValue(theirs, out stock) || stock == null) return job.strName + " would test " + theirs + ", which is not in the game's data";
-                    CondTrigger mine = stock.Clone();
-                    mine.strName = t;
-                    mine.aReqs = Marked(stock.aReqs);
-                    mine.aForbids = Marked(stock.aForbids);
-                    Cts[t] = mine;
+                    string why = CopyTest(t, job.strName);
+                    if (why != null) return why;
                 }
                 if (job.aLootCOs != null)
                     foreach (string n in job.aLootCOs)
@@ -165,6 +164,65 @@ namespace Torchship
                 Jobs.Add(job);
             }
             if (Jobs.Count == 0) return "Itm" + Theirs + " has no jobs in the game's data to copy";
+            return null;
+        }
+
+        /// <summary>Every name of ours among these is a form this family made (or there are none).</summary>
+        private bool Gives(string name, HashSet<string> made)
+        {
+            string head = TankModel.Head(name);
+            return head == null || head.IndexOf(Ours, StringComparison.Ordinal) < 0 || made.Contains(head);
+        }
+        private bool Gives(string[] names, HashSet<string> made)
+        {
+            if (names != null) foreach (string n in names) if (!Gives(n, made)) return false;
+            return true;
+        }
+
+        /// <summary>
+        /// A test a copied job or action uses: the game's own if it has none of our name in it, otherwise a copy of the
+        /// stock test under ours, asking for our marks in place of theirs. Null when done; otherwise why not.
+        /// </summary>
+        internal string CopyTest(string t, string user)
+        {
+            Dictionary<string, CondTrigger> cts = DataHandler.dictCTs;
+            if (t == null) return null;
+            if (t.IndexOf(Ours, StringComparison.Ordinal) < 0) return cts.ContainsKey(t) ? null : user + " tests " + t + ", which is not in the game's data";
+            if (Cts.ContainsKey(t)) return null;
+            if (cts.ContainsKey(t)) return "the test " + t + " is already in the game's data";
+            CondTrigger stock;
+            string theirs = t.Replace(Ours, Theirs);
+            if (!cts.TryGetValue(theirs, out stock) || stock == null) return user + " would test " + theirs + ", which is not in the game's data";
+            CondTrigger mine = stock.Clone();
+            mine.strName = t;
+            mine.aReqs = Marked(stock.aReqs);
+            mine.aForbids = Marked(stock.aForbids);
+            Cts[t] = mine;
+            return null;
+        }
+
+        /// <summary>
+        /// A stock action the family's forms name outside their jobs and damage (the air pump's power switches), copied
+        /// under our name: its tests and the form it switches to become ours. Null when done; otherwise why not.
+        /// </summary>
+        internal string CopyAction(string theirs)
+        {
+            Dictionary<string, JsonInteraction> ias = DataHandler.dictInteractions;
+            JsonInteraction ia;
+            string name = Mine(theirs);
+            if (Ias.ContainsKey(name)) return null;
+            if (ias.ContainsKey(name)) return "the interaction " + name + " is already in the game's data";
+            if (!ias.TryGetValue(theirs, out ia) || ia == null) return "the interaction " + theirs + " is not in the game's data";
+            JsonInteraction copy = ia.Clone();
+            copy.strName = name;
+            copy.objLootModeSwitch = Mine(ia.objLootModeSwitch);
+            copy.objLootModeSwitchThem = Mine(ia.objLootModeSwitchThem);
+            copy.CTTestUs = Mine(ia.CTTestUs);
+            copy.CTTestThem = Mine(ia.CTTestThem);
+            string why = CopyTest(copy.CTTestUs, name);
+            if (why == null) why = CopyTest(copy.CTTestThem, name);
+            if (why != null) return why;
+            Ias[name] = copy;
             return null;
         }
 
@@ -236,9 +294,9 @@ namespace Torchship
     }
 
     /// <summary>
-    /// Torchship's stage A equipment, milestone 1: four sizes of gas tank, designations, and marking for station fill.
-    /// Made at load, from the stock N2 canister's own definitions, so a tank goes in, comes out, breaks and is mended
-    /// the way a canister does. All of it waits on [Equipment] Enabled.
+    /// Torchship's stage A equipment: four sizes of gas tank, designations and marking for station fill (milestone 1),
+    /// with the fittings and the L-pump (FittingParts). Made at load, from stock definitions, so a tank goes in, comes
+    /// out, breaks and is mended the way a canister does. It is part of the mod in every save: there is no switch.
     /// </summary>
     internal static class Equipment
     {
@@ -251,10 +309,8 @@ namespace Torchship
         private const string StockMark = "IsRTA";
         private const string PrinterMark = "IsTtPrinter";       // Tinker & Tailor's T-Inker surface printer
 
-        /// <summary>Our picture names (with .png) to the stock picture each stands in for until it is drawn.</summary>
-        internal static readonly Dictionary<string, string> StandIn = new Dictionary<string, string>(StringComparer.Ordinal);
-        /// <summary>Our normal maps (with .png), to the pictures (with .png) they lie under.</summary>
-        internal static readonly Dictionary<string, List<string>> NormalOf = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        /// <summary>Every picture name (with .png) our definitions ask for: the tanks', the fittings' and the L-pump's.</summary>
+        internal static readonly HashSet<string> Pictures = new HashSet<string>(StringComparer.Ordinal);
 
         /// <summary>A designatable thing: which group it belongs to, which form it is, and what it is designated for.</summary>
         internal sealed class Kind
@@ -287,7 +343,9 @@ namespace Torchship
                 foreach (string c in NewConds) Words(DataHandler.dictConds[c]);
                 foreach (string ia in new[] { MarkAction, UnmarkAction }) Words(DataHandler.dictInteractions[ia]);
                 foreach (Designation d in TankModel.Designations) Words(DataHandler.dictInteractions[Designate + d.Key]);
-                Plugin.Log.LogInfo("Tanks: " + Made + " made from the stock N2 canister's definitions; sold by " + Sold + " traders.");
+                FittingParts.Words();
+                Plugin.Log.LogInfo("Tanks: " + Made + " made from the stock N2 canister's definitions; fittings and L-pumps: " + FittingParts.Made
+                    + " made from the stock N2 canister's, N2 alarm's and air pump's; sold by " + Sold + " traders.");
             }
             catch (Exception e) { Report.Once("Making Torchship's tanks failed", e); }
         }
@@ -382,8 +440,7 @@ namespace Torchship
 
             // The tanks.
             List<Family> families = new List<Family>();
-            Dictionary<string, string> standIn = new Dictionary<string, string>(StringComparer.Ordinal);
-            Dictionary<string, List<string>> normalOf = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+            HashSet<string> pictures = new HashSet<string>(StringComparer.Ordinal);
             Dictionary<string, Kind> kinds = new Dictionary<string, Kind>(StringComparer.Ordinal);
             Dictionary<string, string> defs = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (TankSize s in TankModel.Sizes)
@@ -413,13 +470,9 @@ namespace Torchship
                         }
                         acts.Add(UnmarkAction);
                         co.aInteractions = acts.ToArray();
-                        // The stock canister of the same gas and form stands in for each picture until ours is drawn.
-                        JsonItemDef stockPic = stockPics[d.Key][f];
-                        standIn[pic + ".png"] = stockPic.strImg + ".png";
-                        if (!standIn.ContainsKey(normal + ".png")) standIn[normal + ".png"] = fam.LikeItem[f].strImgNorm + ".png";
-                        List<string> under;
-                        if (!normalOf.TryGetValue(normal + ".png", out under)) normalOf[normal + ".png"] = under = new List<string>();
-                        under.Add(pic + ".png");
+                        pictures.Add(pic + ".png");
+                        pictures.Add(normal + ".png");
+                        if (!string.IsNullOrEmpty(fam.LikeItem[f].strImgDamaged)) pictures.Add(dmgPic + ".png");
                         if (!damaged)
                         {
                             kinds[co.strName] = new Kind { Group = "TsTank" + s.Key, Form = f, Desig = d.Key };
@@ -449,6 +502,12 @@ namespace Torchship
                     defs["Canister|" + f + "|" + d.Key] = n;
                 }
 
+            // The fittings and the L-pump, collected the same way; the relief valve's actions go on the tanks and canisters.
+            FittingParts.Batch fit = new FittingParts.Batch();
+            string notFit = FittingParts.Prepare(fit, families, stockActs);
+            if (notFit != null) return notFit;
+            foreach (string c in fit.Conds.Keys) if (newConds.ContainsKey(c)) return "the condition " + c + " is made twice";
+
             // All there: add it.
             foreach (KeyValuePair<string, JsonCond> c in newConds) conds[c.Key] = c.Value;
             foreach (KeyValuePair<string, CondTrigger> t in newCts) cts[t.Key] = t.Value;
@@ -464,12 +523,12 @@ namespace Torchship
                 foreach (KeyValuePair<string, JsonInteraction> ia in fam.Ias) ias[ia.Key] = ia.Value;
             }
             foreach (KeyValuePair<string, string[]> a in stockActs) cos[a.Key].aInteractions = a.Value;
+            FittingParts.Add(fit);
             NewConds.Clear(); NewConds.AddRange(newConds.Keys);
-            StandIn.Clear(); foreach (KeyValuePair<string, string> p in standIn) StandIn[p.Key] = p.Value;
-            NormalOf.Clear(); foreach (KeyValuePair<string, List<string>> p in normalOf) NormalOf[p.Key] = p.Value;
+            Pictures.Clear(); foreach (string p in pictures) Pictures.Add(p); foreach (string p in fit.Pictures) Pictures.Add(p);
             Kinds.Clear(); foreach (KeyValuePair<string, Kind> k in kinds) Kinds[k.Key] = k.Value;
             Defs.Clear(); foreach (KeyValuePair<string, string> k in defs) Defs[k.Key] = k.Value;
-            Sold = sell ? Sell() : 0;
+            Sold = sell ? Sell() + FittingParts.Sell() : 0;
             return null;
         }
 
@@ -584,7 +643,7 @@ namespace Torchship
         }
 
         /// <summary>The list can give that thing: it names it, or one of its picks is an item list that can (three deep at most).</summary>
-        private static bool Gives(Dictionary<string, Loot> loot, Loot list, string thing, int depth)
+        internal static bool Gives(Dictionary<string, Loot> loot, Loot list, string thing, int depth)
         {
             foreach (string[] lines in new[] { list.aLoots, list.aCOs })
                 if (lines != null)
@@ -611,7 +670,7 @@ namespace Torchship
             if (name == UnmarkAction) { them.ZeroCondAmount(FillMark); return; }
             if (!name.StartsWith(Designate, StringComparison.Ordinal)) return;
             string desig = name.Substring(Designate.Length);
-            if (PrinterNeeded() && !Holds(us, PrinterMark))
+            if ((Plugin.DesignationPrinter == null || Plugin.DesignationPrinter.Value) && PrinterNeeded() && !Holds(us, PrinterMark))
             {
                 if (us != null) us.LogMessage(us.strName + " needs a T-Inker surface printer in hand to repaint the markings.", "Neutral", us.strID);
                 return;
@@ -626,16 +685,22 @@ namespace Torchship
             return BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey("com.badmojo.ostranauts.tinkertailor") && DataHandler.dictConds != null && DataHandler.dictConds.ContainsKey(PrinterMark);
         }
 
-        private static bool Holds(CondOwner who, string cond)
+        private static bool Holds(CondOwner who, string cond) { return Held(who, cond) != null; }
+
+        /// <summary>The first thing with that condition the crew member carries (in hand, or one container down), or null.</summary>
+        internal static CondOwner Held(CondOwner who, string cond)
         {
-            if (who == null) return false;
-            foreach (CondOwner c in who.GetCOs(true, null))
+            if (who == null) return null;
+            List<CondOwner> carried = who.GetCOs(true, null);
+            if (carried == null) return null;
+            foreach (CondOwner c in carried)
             {
                 if (c == null) continue;
-                if (c.HasCond(cond)) return true;
-                foreach (CondOwner inside in c.GetCOs(true, null)) if (inside != null && inside.HasCond(cond)) return true;
+                if (c.HasCond(cond)) return c;
+                List<CondOwner> deeper = c.GetCOs(true, null);
+                if (deeper != null) foreach (CondOwner inside in deeper) if (inside != null && inside.HasCond(cond)) return inside;
             }
-            return false;
+            return null;
         }
 
         /// <summary>
@@ -686,9 +751,9 @@ namespace Torchship
         // ---------------------------------------------------------------- pictures
 
         /// <summary>
-        /// One of our pictures, the first time the game asks for it: a PNG of that name in BepInEx/plugins/Torchship, then
-        /// one built into the mod, then the stock canister of the same gas, stretched over the tank. A normal map with no
-        /// file of its own, under a picture of ours that has one, is left flat: the stock one would show the stock shapes.
+        /// One of our pictures, the first time the game asks for it: a PNG of that name in BepInEx/plugins/Torchship
+        /// (so new art can be tried without a build), else the one built into the mod from Torchship/res. Every picture
+        /// our definitions ask for is built in (tools/torchship-tests.sh checks), so nothing is stretched from stock.
         /// </summary>
         internal static void Picture(string asked, bool norm)
         {
@@ -696,26 +761,14 @@ namespace Torchship
             Texture2D had;
             if (DataHandler.dictImages.TryGetValue(asked, out had) && had != null) return;
             byte[] data = Art(asked);
-            Texture2D tex = null;
-            if (data != null)
-            {
-                tex = new Texture2D(2, 2, TextureFormat.ARGB32, false);
-                tex.LoadImage(data);
-                tex.filterMode = FilterMode.Point;
-                tex.wrapMode = TextureWrapMode.Clamp;
-                if (norm) tex = ShaderSetup.NormalPNGtoDXTnm(tex);
-                tex.name = asked;
-            }
-            else
-            {
-                string stock;
-                if (!StandIn.TryGetValue(asked, out stock)) return;
-                List<string> over;
-                if (norm && NormalOf.TryGetValue(asked, out over))
-                    foreach (string p in over) if (Art(p) != null) { stock = "blank.png"; break; }
-                tex = DataHandler.LoadPNG(stock, norm);
-            }
-            if (tex != null) DataHandler.dictImages[asked] = tex;
+            if (data == null) return;
+            Texture2D tex = new Texture2D(2, 2, TextureFormat.ARGB32, false);
+            tex.LoadImage(data);
+            tex.filterMode = FilterMode.Point;
+            tex.wrapMode = TextureWrapMode.Clamp;
+            if (norm) tex = ShaderSetup.NormalPNGtoDXTnm(tex);
+            tex.name = asked;
+            DataHandler.dictImages[asked] = tex;
         }
 
         private static readonly Dictionary<string, byte[]> art = new Dictionary<string, byte[]>(StringComparer.Ordinal);
@@ -769,6 +822,7 @@ namespace Torchship
                 if (name.Length < 6 || name[3] != 'T' || name[4] != 's' || !name.StartsWith("ACTTs", StringComparison.Ordinal)) return;   // not ours: kept cheap
                 if (name == Equipment.MarkAction || name == Equipment.UnmarkAction || name.StartsWith(Equipment.Designate, StringComparison.Ordinal))
                     Equipment.Done(__instance);
+                else Fittings.Done(__instance);
             }
             catch (Exception e) { Report.Once("One of Torchship's tank actions failed", e); }
         }

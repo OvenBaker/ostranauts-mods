@@ -6,7 +6,7 @@ Each statement is marked:
 
 - **[code]**: read in the game's code (decompiled 1.1.0.13, `~/modrefs/ostranauts-modrefs/decompile-1.1.0.13`). File and line numbers are for that build.
 - **[data]**: read in the game's data (1.1.0.13).
-- **[ours]**: what Torchship's own code does, built in milestone 1.
+- **[ours]**: what Torchship's own code does, built in milestone 1 (tanks) and milestone 2 with the L-pump of milestone 3 (fittings, the pressure valve, the L-pump).
 - **[assumed]**: not checked in code or data; treat as a guess until someone does.
 
 Nothing here was seen in a running game.
@@ -51,14 +51,19 @@ Nothing here was seen in a running game.
   - The damage chain is copied: the `Destructable` update command names a loot list (`ACTRTAN2Dmg`), which runs an interaction (`MSRTAN2Dmg`), whose `objLootModeSwitch` names a self-reference item list (`ItmRTAN2Dmg`) [data].
   - A self-reference item list is made for every form, for shops and the spawn console.
 - It refuses to make anything if a name it would add is already taken, and logs why [ours].
-- Milestones 2 and 3 should reuse the same builder (the `Family` type in `Equipment.cs`) for couplers, valves, the refiller and the pump: give it a stock family to copy, our name, our marks and a footprint.
+- Milestones 2 and 3 reuse the same builder (`Family` in `Equipment.cs`) from `Torch/Game/FittingParts.cs` [ours]:
+  - Every floor fitting is copied from the stock N2 canister family, with its gas, airtightness and leak taken out, so it holds no gas and is no vessel. Couplers, priority couplers, the switching connector and the vent target are fixtures; the splitter and refiller are heads that a bottle stands on (their tiles add only `IsTsHeadTile`, which no canister forbids).
+  - The pressure valve is copied from the stock N2 alarm family, loose and damaged forms only (it is never installed: it is fitted by an action, below).
+  - The L-pump is copied from the stock air pump family (`ItmAirPump02Off`, `OnG`, `OffLoose`, `Dmg`, `DmgLoose`), once per hand. `Family` now takes the list of forms to copy and explicit socket lists; jobs whose start or result form was not made are skipped.
+  - `Family.CopyAction` copies a stock interaction under our name (the L-pump's power switches, from `MSAirPump02OnAllow` and `OffAllow`).
+  - Everything is made or nothing is: `FittingParts.Prepare` checks every name before `Equipment.Make` adds anything, and the tanks, fittings and L-pump are refused together (as on 1.1.0.4 data).
 
 ### Pictures [ours]
 
 - A prefix on `DataHandler.LoadPNG(string, bool, bool)` answers for our picture names. In order it uses:
   1. A PNG of that name in `BepInEx/plugins/Torchship/` (so the author can drop in new art without a build).
   2. A PNG built into the DLL from `Torchship/res/`.
-  3. A stock stand-in: the stock canister picture of the same gas, stretched over the footprint.
+- There are no stock stand-ins any more: every picture every part names is in `res/`, and the offline check (section 6) fails if one is not built in. The pictures in `res/` that no part shows yet are the station-fill tag, the refiller's refused lamp and the tap overlays (`ItmTsFillTag`, `ItmTsRefillerRefused`, `ItmTsTapOpen`, `ItmTsTapShut`).
 - Our normal map with no file of its own, under a picture of ours that has one, is left flat, because the stock normal map would draw the stock shapes [ours, as Able Spacer].
 - The names and sizes every milestone needs are in `Torchship/art/ART-MANIFEST.json`.
 
@@ -93,13 +98,29 @@ Milestone 2's couplers, priority coupler, splitter, switching connector, pressur
 - **The ship's oxygen count**: a pump counts as an oxygen pump if an installed `TIsRTAO2Installed` canister is on its `GasInput` tile [code: `Ship.cs` 4661-4680, `ShipStatus.GetO2UnderPump`].
 - **The refuel kiosk**: the N2 row fills vessels on any installed air pump's `GasInput` point that pass `TIsValidRCSTankInstalled` (`IsVesselN2` and `IsInstalled`); the RCS row fills `GetRCSCans()`; the O2 row fills every installed `TIsRTAO2Installed` canister aboard, attached or not [code: `GUIStationRefuel.cs` 265-463 and 499-690].
 
-### Where milestone 2 and 3 parts hook in [assumed: design, not built]
+### How the fittings hook in [ours; read in code, not seen in a running game]
 
-- A coupler or other fitting placed on a consumer's input tile must be the thing the lookup returns there, and must answer for the tanks behind it. Two ways:
-  1. Make the fitting a vessel itself (airtight, a `GasContainer`, sitting on the input tile) and move gas between it and the tanks behind it each tick. The consumer then sees an ordinary vessel. This needs no patch on the lookup, but the fitting must stay the only airtight thing on that tile, since the order among several is undefined.
-  2. Patch the callers: postfix `GasPump.GetA`/`GetB` (private; a postfix on the private method works) and the RCS walks so that when the thing found is one of our fittings, the result is replaced by the tank or tanks the fitting chooses. `GetCOsAtWorldCoords1` itself is called from many places (portals, conduits, rooms) and should not be patched broadly.
-- Option 2 keeps the stock gas maths exact (no buffer volume) and is the recommendation, with the calls to patch listed above. The RCS walks take every vessel found, so a fitting there must remove itself from the list and add its tanks.
-- The kiosk rows find vessels by the same points. Torchship's station fill (section 4) builds its own lists, and has one place (`StationFill.Attached`) where milestone 2 can add "what is behind this fitting".
+The design kept from the earlier note: patch the callers, not the lookup broadly, and keep the stock gas maths (no buffer vessel). As built, in `Torch/Game/Fittings.cs`:
+
+- **One postfix on the lookup, live only inside a caller's frame.** `FittingLookup` is a postfix on `Ship.GetCOsAtWorldCoords1`. It does nothing unless one of these callers is on the stack (a "frame" on a thread-static stack, pushed by a prefix and popped by a finalizer in the same patch class, so a skipped original or an exception cannot unbalance it):
+  - `GasPump.GetA` (the pump's intake: side Draw) and `GasPump.GetB` (its delivery: side Fill), the two swapped while the pump has `IsReverseOn`. A pump on a person (`IsHuman`) gets an inactive frame.
+  - `GasPump.Respire2`, which looks up both points inline: the side is told by which point is asked (`strPtA` Draw, `strPtB` Fill, swapped in reverse). People breathing get an inactive frame.
+  - `Ship.RemoveGasMass`, `GetRCSRemain`, `GetRCSMax`, `GetRCSCans`, `ShipStatus.GetO2UnderPump`: side Draw.
+  - `StationFill.Attached` pushes `Fittings.Drawing` itself, so station fill counts what a consumer would draw from.
+  Portals, conduits, rooms and every other caller of the lookup see the game's answer.
+- **The answer: `Fittings.Answer(ship, vPos, ct, bAllowDocked, aOut, side)`.** It finds the tile of `vPos` (`GetTileIndexAtWorldCoords1`) on the ship and, when docked ships are allowed, on each docked ship, in a per-ship index of installed, undamaged fittings. The index is rebuilt once a second by `Fittings.Tick` (called from the plugin's `Update`) and built on first use. Then:
+  - On a fitting's **outlet tile** (point `TsOutlet`: couplers, priority couplers, switching connector), `aOut` loses its rooms and vessels (people standing there are kept at the end, so a suit's own lookups still find its wearer) and gets the vessels the fitting presents, in order, each only if it passes `ct`. The fitting seals the tile: no room air comes through it.
+  - On a **vent target's** tile: if a vessel stands there, nothing changes. Otherwise a Fill lookup gets the exterior room beyond the wall (point `TsOutside`, two tiles north of the target before rotation; off the edge of the ship's grid, the ship's first void room), and a Draw lookup gets nothing.
+  - On a **splitter's outlet tiles** (points `TsOut1`, `TsOut2`), when that outlet's tap is open, the vessel on the splitter's own tile (`TsSource`) is inserted before the first room in `aOut`, if it passes `ct` and is not there already. Nothing else in `aOut` changes. This is the "presenter" form, and the one a hose end should use (below).
+  Damaged fittings are not indexed, so their tiles answer as stock.
+- **What a fitting presents** (pure rules in `Torch/FittingModel.cs`, tested offline): a mixing coupler presents its open taps' bottles, fullest first when drawn from, emptiest first when filled; a priority coupler presents, when drawn from, every bottle in port order with the non-empty ones first (port 1 is drawn until empty, then port 2, then port 3), and nothing when filled; a switching connector presents the live side's bottle (`IsTsHandleA` or `IsTsHandleB`; SHUT presents nothing).
+- **Finding the bottles: `Fittings.VesselAt(ship, pos)`.** The same lookup at the port's point with `Fittings.Inner` set, so the postfix stays out of it: the first thing with a `GasContainer` that is airtight and not a person, a room or a fitting, on the fitting's own ship. A fitting therefore never sees through another fitting: fittings do not chain.
+- **Consumers then act as stock.** A pump takes element 0 (so it draws from the fullest open bottle of a mixing coupler, or the first non-empty bottle of a priority coupler); the RCS draw takes every vessel in order until satisfied; the RCS gauges dedupe; the O2 gauge postfix counts every presented vessel once per ship, and an input counts if any of its vessels holds oxygen.
+- **Gas moved by Torchship** (mixing couplers, relief valves, the refiller) goes through `Fittings.Move(from, to, mols)` and `Fittings.Mix(vessels, share)`: the change is put in each `GasContainer.mapDGasMols`, the receiver's temperature is blended by moles into `fDGasTemp`, `GasChanged` is set and `GasContainer.Run()` is called on both, exactly as `GasPump.Pump` does [code: `GasPump.cs` 330-400]. With Ad Aspera loaded, its prefix on `GasContainer.Run` (`VesselThermalPatch`) then adds compression heating and expansion cooling for vessels standing in the world [code: `AdAspera.cs`]. Torchship calls nothing in Ad Aspera; without it the game's plain blend stands. A receiver with no `GasContainer` takes nothing; a void room takes the gas out of the game.
+- **Once a second, by game time** (`Fittings.Step`): the bottles on a mixing coupler's open taps move `1 - exp(-dt / 1 s)` of the way to one pressure and one mixture; a port with no bottle has its tap shut (the page: "Taking a bottle off shuts its port"); a vessel with a relief valve (standing in the world, not carried) bleeds `1 - exp(-dt / 1 s)` of what is over its setting into its room, or overboard when it stands on a vent target against the hull, never into a higher outside pressure.
+- **Pumps** (`FittingPumpLimits`, a prefix on `GasPump.Pump`): only the L-pump and pumps with a pressure valve fitted are asked. The pump is skipped for that step (status Idle) when its delivery is at or above 300 kPa (L-pump) or the regulator's setting, or its intake is below the intake valve's setting.
+
+**For hoses** (the next milestone): a hose end that presents a bottle at a distance should be a presenter exactly like a splitter outlet. Add the hose kind to `FittingParts.Kinds`; in `Fittings.Build`, add an entry in `ShipIndex.Presenters` keyed by the far end's tile index; in `Answer`'s presenter loop, take the source vessel with `VesselAt` at the near end's point instead of the splitter's `TsSource`, and skip it when the hose is disconnected. A hose between two bottles that equalises them, as the coupler does, calls `Fittings.Mix` on the pair from `Step`. Keep the rule that a fitting finds bottles only with `VesselAt` (never through another fitting or hose), which is what stops hose-to-hose chains.
 
 ### Hoses: one piece of equipment along a chosen path [code, data, assumed]
 
@@ -147,6 +168,7 @@ The art manifest lists the hose as pieces for Torchship to lay along a path (end
 - Torchship's station fill [ours]:
   - Lays out the O2, N2 and RCS rows itself (after the game does), with the vessels it will fill.
   - On submit, before the game's fill, it fills those rows: attached vessels first, sharing the purchase in proportion to the room each has; then vessels marked for station fill. It then zeroes the rows' purchased amounts so the game's own loops add nothing; the rows' totals still bill.
+  - "Attached" is what a consumer would draw from, found through `StationFill.Attached` inside a Draw frame (section 2): behind a mixing coupler, the bottles on open taps; behind a priority coupler, all three; behind a switching connector, the live side only; through a splitter's open outlet, its bottle. The L-pump counts as an air pump (its fitted forms carry `IsAirPump`).
   - Runs after Torchship's fuel buy-back and after Ad Aspera's station refuel prefix, so Ad Aspera's temperature settling sees our fills.
 - Other mods' kiosk rows (Waterboy, Larder) add their own rows from an `Awake` postfix and bill them in `GetTotal` and `OnSubmit` [code in those mods]. New consumable rows in later milestones can follow that pattern.
 
@@ -157,9 +179,30 @@ The art manifest lists the hose as pieces for Torchship to lay along a path (end
 - A template part whose definition is missing is skipped, as with a save [code: `Ship.cs` `CreatePart`]. So a template that uses our tanks loads without them where the tanks could not be made (1.1.0.4 data).
 - Derelicts are chosen from ship lists in `loot`: `RandomDerelict`, `RandomDerelictSmall`, `RandomDerelictMedium`, `RandomDerelictBig`, and per region `RandomDerelictEJDR_GEO`, `RandomDerelictHQCH`, `RandomDerelictJFTS`, `RandomDerelictJPTN`, `RandomDerelictMSUZ`, `RandomDerelictMTRS_Phobos`, `RandomDerelictSVIR`, `RandomDerelictEarth`; K-Leg's ship broker sells from `RandomShipBrokerOKLG` [data]. Each is one line of many alternatives, so a new ship must take a share of the existing chances, or go in a new line, which would add a ship rather than replace one [code: section 3].
 - To give a template ship full tanks, set the gas condition in `aCondOverrides`, or leave our installed forms' starting gas as it is: installed forms start full of their designated gas, loose forms start empty [ours].
+- Placing milestone 2 and 3 parts in a template [ours; the template side assumed, as above]:
+  - Installed names: `ItmTsCouplerCross`, `ItmTsCouplerBar`, `ItmTsPriorityCross`, `ItmTsPriorityBar`, `ItmTsSplitter`, `ItmTsSwitchConn` (handle at A; `ItmTsSwitchConnShut` and `ItmTsSwitchConnB` for the other positions), `ItmTsVentTarget`, `ItmTsRefiller`; the L-pump `ItmTsLPumpROff`/`ItmTsLPumpROnG` and `ItmTsLPumpLOff`/`ItmTsLPumpLOnG`. Loose and damaged forms add `Loose`, `Dmg`, `DmgLoose` (the L-pump: `OffLoose`, `Dmg`, `DmgLoose`). The loose pressure valve is `ItmTsPressureValveOffLoose`.
+  - Where things go, before rotation (a tile is 16 units, +y north): the cross fittings take bottles on their west, north and east neighbours (ports 1, 2, 3) and feed a consumer whose input point is on their own tile; the switching connector takes A on the west and B on the east; the 3x1 bars take bottles on the three tiles north of them and feed the consumer's input on their middle tile; the splitter and refiller stand under a bottle, the splitter presenting it on the east (outlet 1) and south (outlet 2) tiles; the vent target stands on floor with the hull wall on its north side. The L-pump's wall tile is in the wall, the delivery tile beyond it, the two intakes in front (the right hand's foot to the east). Rotating a part rotates all of these.
+  - Taps start shut. To open one, set `IsTsTapOpen1`, `IsTsTapOpen2` or `IsTsTapOpen3` to 1 in `aCondOverrides`. A tap on a port with no bottle is shut again within a second.
+  - A pressure valve fitted to a canister or tank is a condition on that vessel, not a thing: `IsTsRelief<stop>` = 1, where the stop is one of `50kPa`, `100kPa`, `150kPa`, `200kPa`, `300kPa`, `1MPa`, `5MPa`, `10MPa`, `20MPa` (20.7 MPa), `41MPa` (41.4 MPa) or `Rating`. On an air pump or L-pump: `IsTsRegulator<stop>` (delivery) or `IsTsIntakeValve<stop>` (intake). One of each role at most. These conditions persist through damage, repair and designation.
 
 ## 6. Offline checks for the equipment [ours]
 
-- `tools/torch-tests.sh` runs the pure checks, including `Torch/Tests/EquipmentModelTests.cs`: sizes, designations, footprints, the fill order (`FillPlan.Share`) and the price tables.
-- `tools/torchship-tests.sh` reads the game's data with the game's own loader, makes the tanks with the built DLL (`Equipment.Make`, by reflection), runs the game's `Installables.Create` over every job, and checks what the game would get (`Tests/EquipmentTests.cs`, eight sections). Run it after `./build.sh`. `DATA=a:b` reads each kind of data from the first folder that has it; `EXPECT=refuse` checks that the tanks are refused cleanly on data they cannot be made from (1.1.0.4, with `conditions_simple` taken from 1.1.0.13 because the 1.1.0.4 copy lacks that folder).
-- New parts in later milestones: add their names to the checks in sections 1 to 3 (forms, the stock-job safety sweep, jobs) and their pictures to section 7, which compares every picture the game will ask for with `art/ART-MANIFEST.json`.
+- `tools/torch-tests.sh` runs the pure checks, including `Torch/Tests/EquipmentModelTests.cs` (sizes, designations, footprints, the fill order `FillPlan.Share`, the price tables) and `Torch/Tests/FittingModelTests.cs` (valve stops, relief, the L-pump ceiling, what a consumer sees through each fitting, mixing, a manoeuvre against the breathing reserve, the refiller, station fill through fittings, the fittings' layouts and figures).
+- `tools/torchship-tests.sh` reads the game's data with the game's own loader, makes the tanks with the built DLL (`Equipment.Make`, by reflection), runs the game's `Installables.Create` over every job, and checks what the game would get (`Tests/EquipmentTests.cs`, thirteen sections; 9 to 12 are the fittings, the L-pump and the valve). Run it after `./build.sh`. `DATA=a:b` reads each kind of data from the first folder that has it; `EXPECT=refuse` checks that the tanks are refused cleanly on data they cannot be made from (1.1.0.4, with `conditions_simple` taken from 1.1.0.13 because the 1.1.0.4 copy lacks that folder).
+- New parts in later milestones: add their names to the checks in sections 9 and 10 (forms, the stock-job safety sweep, jobs, damage) the way the fittings are listed there; section 7 already compares every picture any `ItmTs` definition names with the built-in pictures and `art/ART-MANIFEST.json`.
+- Not checked offline: anything that needs the running game (the lookup postfix, the frames, mixing and relief on real vessels, the pump limits, the actions' effects). Those rest on reading the code.
+
+## 7. Milestone 2 and the L-pump: defaults chosen where the pages are silent [ours]
+
+Each is a placeholder for the author to rule on; the figures are in `Torch/FittingModel.cs` (`Parts`) and printed by the offline check (section 12 of `Tests/EquipmentTests.cs`).
+
+- **Masses and prices** of every fitting, the valve and the L-pump: placeholders (the pages say "not yet specified"). Fittings are kept below a Kang intake's $1,692; the vent target takes the stock Air Vent's 8 kg and $335; the valve the stock N2 alarm's 0.5 kg. Damaged parts sell at the stock canister's damaged share ($53 of $410). The L-pump is twice the stock air pump in mass, price and work (22 kg, $4,100, install 1,000).
+- **Work and toughness**: the stock N2 canister's for every floor fitting (install and uninstall 150, repair 250, toughness 4); the stock N2 alarm's for the valve.
+- **L-pump power**: four times the stock air pump's, as its flow is: 1,094.4 W, 2,160 W in turbo. Its flow is the stock pump's turbo and normal modes times four: 154.4 L/s in turbo, 7.72 L/s otherwise, through two intakes of 3.86 L a step each.
+- **Taps start shut**, on every coupler and the splitter.
+- **Mixing and relief speed**: one second's time constant each.
+- **Empty**: a bottle under 0.01 mol is empty to the priority coupler.
+- **The refiller** has no booster (so no power): it fills only while the source is above the bottle's pressure, to the bottle's rating at most, and refuses a source under 99% oxygen with a log message (the refused-lamp picture is not shown).
+- **The pressure valve** starts at RATING, is fitted and removed by an action on the vessel or pump (not through an inventory slot) and is not drawn while fitted. The relief, regulator and intake roles are separate actions.
+- **Shops**: fittings and the valve wherever loose O2 or N2 canisters are sold (the supply kiosks and K-Leg's prospector); the L-pump wherever a stock list names a loose air pump (the supply kiosks and the Kang trader at San Diego name `ItmAirPump03OffLoose`, which 1.1.0.13 no longer defines). Chances per line are placeholders.
+- **Not built**: the refiller's booster, the vent target's mass counter, tap overlays on the fittings' pictures, the priority coupler's per-port regulator settings (it simply empties each bottle, as ruled).

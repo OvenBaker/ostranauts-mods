@@ -87,20 +87,25 @@ namespace Torchship
         }
 
         /// <summary>
-        /// What a consumer draws from: the vessels on its gas input points, as the game finds them. Milestone 2's
-        /// fittings answer here for the tanks behind them.
+        /// What a consumer draws from: the vessels on its gas input points, as the game finds them, and through a
+        /// fitting on an input the bottles the consumer draws from behind it (Fittings.Answer): those count as attached.
         /// </summary>
         internal static List<CondOwner> Attached(CondOwner consumer, CondTrigger ct)
         {
             List<CondOwner> found = new List<CondOwner>();
             if (consumer == null || consumer.mapPoints == null || consumer.ship == null) return found;
-            foreach (KeyValuePair<string, Vector2> point in consumer.mapPoints)
+            Fittings.Push(Fittings.Drawing);        // so a fitting on the input answers for the bottles behind it
+            try
             {
-                if (point.Key == null || point.Key.IndexOf("GasInput", StringComparison.Ordinal) < 0) continue;
-                List<CondOwner> here = new List<CondOwner>();
-                consumer.ship.GetCOsAtWorldCoords1(consumer.GetPos(point.Key), ct, true, false, here);
-                foreach (CondOwner co in here) if (co != null && !found.Contains(co)) found.Add(co);
+                foreach (KeyValuePair<string, Vector2> point in consumer.mapPoints)
+                {
+                    if (point.Key == null || point.Key.IndexOf("GasInput", StringComparison.Ordinal) < 0) continue;
+                    List<CondOwner> here = new List<CondOwner>();
+                    consumer.ship.GetCOsAtWorldCoords1(consumer.GetPos(point.Key), ct, true, false, here);
+                    foreach (CondOwner co in here) if (co != null && !found.Contains(co)) found.Add(co);
+                }
             }
+            finally { Fittings.Pop(); }
             return found;
         }
 

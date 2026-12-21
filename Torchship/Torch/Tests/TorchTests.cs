@@ -620,6 +620,7 @@ internal static partial class TorchTests
         }
         Avoid();
         EquipmentModel();
+        FittingModelChecks();
         Console.WriteLine(passed + " passed, " + failed + " failed");
         Environment.Exit(failed == 0 ? 0 : 1);
     }

@@ -4,6 +4,25 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
+## 0.3.0
+
+Test build. Not released.
+
+- **Gas fittings** to join several bottles to one thing that uses them, with no piping: each fitting joins only the bottles on its own neighbouring tiles, and fittings never join to each other.
+  - **Cross coupler and straight coupler**: up to three bottles on one intake, each with its own tap. Bottles on open taps share their gas, evening out and mixing. On a pump's delivery they fill the open bottles instead. Taps start shut, and taking a bottle off shuts its tap.
+  - **Priority coupler**, cross and straight: three bottles that never mix, used one after another until each is empty.
+  - **Switching connector**: two bottles and a handle, A, SHUT or B. Only the bottle on the live side is used.
+  - **Splitter**: a head under one bottle that offers it on two neighbouring tiles, each with a tap, so two things can draw from it.
+  - **Vent-to-space target**: against the hull, it sends a pump's delivery overboard.
+  - **Suit-bottle refiller**: a head on an oxygen canister that tops up the bottle in the suit you wear. It refuses anything that is not oxygen.
+- **Pressure valve**: a small valve with set stops from 50 kPa to 41.4 MPa, and RATING. Fitted to a canister or tank it lets out gas above its setting, into the room or overboard from a vent target. Fitted to an air pump it stops the pump delivering above its setting, or, on the intake, lets it draw only above the setting.
+- **L-pump**: a big 2x3 pump set in a wall, in right and left hands, moving four times a turbo pump's flow through two intakes. It stops at 300 kPa, so it cannot fill a canister.
+- Station fill counts the bottles behind a fitting as attached to the ship.
+- To keep a breathing bottle from being used up by the jets, put it last on a priority coupler or on the other side of a switching connector. A mixing coupler with the bottle's tap open shares it with everything else.
+- All of these are fitted, removed, broken and mended like the stock parts, and sold where the stock canisters are sold (the L-pump where air pumps are). Their masses, prices and power use are placeholders for tuning.
+- The tanks now always show their own pictures; the stand-ins made from the stock canister are gone.
+- The setting DesignationNeedsPrinter, in the Equipment settings and on by default, is back: turn it off and changing a designation no longer needs the T-Inker surface printer when Tinker & Tailor is installed.
+
 ## 0.2.0
 
 Test build. Not released.
