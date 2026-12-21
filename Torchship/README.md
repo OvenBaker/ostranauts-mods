@@ -2,7 +2,7 @@
 
 A fusion drive for Ostranauts that runs at four fixed firing rates and reads its performance from the parts fitted. Fuel has weight. Not yet released.
 
-Version 0.3.0, for game version 1.1.0.7 (also runs on 1.1.0.4). The new gas tanks, fittings and L-pump were built and checked against 1.1.0.13; on 1.1.0.4 the game's data lacks parts of the stock canister they are copied from, so they are all left out and the rest of the mod runs as before.
+Version 0.4.0, for game version 1.1.0.7 (also runs on 1.1.0.4). The new gas tanks, fittings, L-pump and refitted ships were built and checked against 1.1.0.13; on 1.1.0.4 the game's data lacks parts of the stock canister they are copied from, so they are all left out, the refitted ships with them, and the rest of the mod runs as before.
 
 The nav console's course limiter is a lever with a scale engraved in g (marks at 1, 1.5, 2, 3, 4, 5, 6 and 8 as standard, evenly spaced; the setting `LimiterPositions` takes 2 to 10 values from 0.1 to 20 g). It moves smoothly and stays wherever it is put; between two marks the limit runs straight from one to the next, so halfway from 6 to 8 is 7 g. A course is plotted to stay within the limit it stands at, and the torch safety holds it to 2 g whatever the lever says. With the reactor off, for an RCS course, the game's own slider is shown instead. `ThrottleTopG` now only sets the continuous drive's throttle (FixedRates off) and carries limiter settings from before 0.1.6 over to the lever.
 
@@ -42,6 +42,27 @@ Small parts that join bottles to the things that use them: air pumps, RCS intake
 - **The breathing reserve.** A mixing coupler with the breathing bottle's tap open shares that bottle with everything else on it, so a manoeuvre can empty it. Put the breathing bottle on port 3 of a priority coupler, or on the other side of a switching connector, and the jets cannot reach it while the others last. The pressure valve does not protect it.
 - **Station fill** counts the bottles behind a fitting as attached to the ship: a mixing coupler's open taps, all three on a priority coupler, the live side of a switching connector, a splitter's bottle.
 - **Sold** where loose O2 and N2 canisters are sold, the L-pump where the supply kiosks sell air pumps. All are fitted, removed, broken and mended like the stock parts they are made from. Masses, prices, power use and shop chances are placeholders for tuning.
+
+## Refitted ships and K-Leg's salvage counter
+
+Stock ships as particular operators run them, fitted with the new tanks and fittings. Each keeps its stock hull, rooms and drive, has its own name in the stock refit pattern (such as *LB-77a Prospector Refit*) and its own description, and turns up the game's own ways: for sale at the ship brokers, flown by pilots, and as wrecks. Like the equipment, they are part of the mod in every save, with no setting.
+
+| Refit | Stock ship | What is fitted | Why the operator pays |
+|---|---|---|---|
+| LB-77a Shift Refit | Ryokka LB-77a labour barge | An L-pump in the inner lock wall; an O2 tank with a suit-bottle refiller by the inner door | The lock cycles all shift: its air comes back four times as fast, and crews go back out on full suit bottles. |
+| LB-77a Prospector Refit | Ryokka LB-77a labour barge | A 2x2 N2 tank on the left jet intake; a cross coupler on the right one with two long N2 tanks and a free port | Nearly five times the stock jet gas for survey runs between rocks. |
+| Myna Long-haul Refit | Testudo Myna Mk. I courier | Long O2 and N2 tanks in place of the stock cans on the two cabin pumps | More than twice the breathing gas between stations. |
+| Myna Salvage Refit | Testudo Myna Mk. I courier | An L-pump in the inner lock wall; an O2 tank with a refiller inside the lock | Fast lock cycles and full suit bottles for every dive. |
+| Halberd Long-haul Refit | Testudo Halberd | A priority coupler with two long tanks on each cabin pump, O2 and N2 | Four times the stock breathing gas, used a tank at a time so an empty one shows when to restock. |
+| Halberd Salvage Refit | Testudo Halberd | An L-pump in the inner lock wall; an O2 tank with a refiller inside the inner door | Fast lock cycles and full suit bottles for every dive. |
+| CR-53b Long-haul Refit | Ryokka CR-53b freighter | Long O2 and N2 tanks in place of the stock cans on the engine room's cabin pumps | More than twice the breathing gas for long interregional legs. |
+| CR-53b Salvage Refit | Ryokka CR-53b freighter | An L-pump in the inner lock wall; an O2 tank with a refiller inside the door | Fast lock cycles and full suit bottles for every dive. |
+
+- **Where they turn up.** Each takes a share of its stock ship's own chance in a few of the lists that already name that ship, so the stock ship turns up a little less often and nothing else changes: K-Leg's ship broker list (which most stations' brokers draw on), the scavenger or civilian pilots' lists, and one wreck list each, at K-Leg's wreck band or a region's (Luna, Panmen, Phobos). The game breaks a wreck in its own way, so a wrecked refit has its new parts worn, damaged or missing like any other. None goes on the old-ship list K-Leg's tow tug draws on, and the starting ships and special offers are left alone. The shares are placeholders.
+- **Built from your own game.** Each refit is made when the game loads, from the stock ship in your game's data and a short recipe in the mod (the parts taken out and put in, with their places and settings). If the stock ship is missing or has changed shape (after a game update, or another mod), that refit is left out whole and the log says why; the stock ship is never changed.
+- **K-Leg's salvage counter** (the supply kiosk) now also stocks the new tanks, fittings, valves and L-pumps, mostly damaged, for crews to mend.
+- Saves: a save made before this version has none of the new ships in it and loads as before. Removing the mod from a save that holds one of them loses that ship's new parts, as with the tanks.
+- The fit map of each stock ship, and where it turns up, is in [ships/REGISTER.md](ships/REGISTER.md); `tools/ship-variations.py` builds, checks and draws the refits outside the game.
 
 - Working notes and rulings: [ROADMAP.md](ROADMAP.md)
 - The model: [docs/FUSION-PLANT-R19.md](docs/FUSION-PLANT-R19.md)

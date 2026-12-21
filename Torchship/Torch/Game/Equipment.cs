@@ -346,6 +346,7 @@ namespace Torchship
                 FittingParts.Words();
                 Plugin.Log.LogInfo("Tanks: " + Made + " made from the stock N2 canister's definitions; fittings and L-pumps: " + FittingParts.Made
                     + " made from the stock N2 canister's, N2 alarm's and air pump's; sold by " + Sold + " traders.");
+                ShipVariations.Define();
             }
             catch (Exception e) { Report.Once("Making Torchship's tanks failed", e); }
         }

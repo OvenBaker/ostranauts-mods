@@ -207,3 +207,55 @@ Each is a placeholder for the author to rule on; the figures are in `Torch/Fitti
 - **The pressure valve** starts at RATING, is fitted and removed by an action on the vessel or pump (not through an inventory slot) and is not drawn while fitted. The relief, regulator and intake roles are separate actions.
 - **Shops**: fittings and the valve wherever loose O2 or N2 canisters are sold (the supply kiosks and K-Leg's prospector); the L-pump wherever a stock list names a loose air pump (the supply kiosks and the Kang trader at San Diego name `ItmAirPump03OffLoose`, which 1.1.0.13 no longer defines). Chances per line are placeholders.
 - **Not built**: the refiller's booster, the vent target's mass counter, tap overlays on the fittings' pictures, the priority coupler's per-port regulator settings (it simply empties each bottle, as ruled).
+
+## 8. Milestone 4: ship variations, the register and K-Leg's counter [ours, with the game's side marked]
+
+What was built, and what the hose build and later ship passes need from it. Section 5 above was written before this milestone; where it says [assumed], this section says what was found.
+
+### What the game does with a ship template
+
+- `DataHandler.dictShips` holds every template by `strName`. `DataHandler.GetShip` returns the stored object and `StarSystem.SpawnShip` spawns a copy made by `JsonShip.Clone` [code]. `Clone` deep-copies `aItems` (each `JsonItem.Clone`) but copies the `aRooms` array shallowly, sharing each `JsonRoom` with the original [code: `JsonShip.Clone`]. So a variation built from a clone must replace, not edit, any room whose value it changes, or it would change the stock template's room too. Torchship does this.
+- Item positions are the part's centre: a 2-tile part sits on a half tile (`fX` 6.5 for a part across x 6 and 7) [data, and shown by the variation tool's placing, which uses the game's own footprint rules].
+- A ship's value at a broker is the sum of its rooms' `roomValue` (times 3 with an O2 pump) [code: `Ship`]. A room's value is the sum of each part's base price times the room kind's value factor (`data/rooms`: Reactor 1.6, BridgeRoom 1.5, Airlock 1.5, Engineering 1.4, GasCargoRoom and CargoRoom 1.2, CargoRoomExterior 1.05, Blank 1) [code: `Room.CalculateRoomValue`; data]. A part's base price is its `StatBasePrice` (its mass if that is zero), more if pristine, less if damaged, plus the market value of the gas in it for a vessel [code: `CondOwner.GetBasePrice`, `GasContainer.GetGasPrice`, `GetGasMass`]. Which room a part counts in is the room of the tile at its centre [code]. Templates carry `roomValue` already worked out, so a variation must work its rooms' values out again; Torchship adds and subtracts each changed part's price times its room's factor.
+- A shallow ship's mass is the template's `fShallowMass` [code: `Ship.Mass`]. Stock values match neither the parts' total mass nor parts plus gas, so a variation changes it by the parts' mass difference only [ours; a placeholder].
+- Wrecks: a template drawn from a derelict list is spawned and broken in by `Ship.BreakIn`, which removes and damages parts at random and strips salvage [code]. So a variation's wreck is its own template in a wreck list; the game supplies the wear. Pilots' ships are spawned shallow and used ones damaged by a third [code: `DamageAllCOs(0.33)`].
+- Ship lists keep ship names in `aCOs` lines (`"LB-77a=0.024x1|..."`); the setter parses them, so a changed list must be assigned again [code: `Loot.aCOs`]. One number is rolled per line and the picks are walked adding up chances; the first reached wins, so chances past 1 are never reached (K-Leg's broker list adds to 1.484) [code: `Loot.GetLootNames`; data].
+
+### How Torchship builds them [ours]
+
+- **The recipe** is `res/ship-variations.json`, built into the DLL. Each variation names its base template, its own name and model, a description, the parts to `remove` (name, `x`, `y`, `rot`, found exactly), `add` (name, place, turn and `conds`, which become `aCondOverrides`) and `set` (conditions on stock parts already there), and the lists it joins: `sold`, `flown` and `wrecks`, each `{list, share}` with the share a fraction of the base's own chance in that list. Its `shape` block (grid size and origin, a fingerprint of the rooms, and a fingerprint of the base's parts in the areas the recipe touches) is written by the tool.
+- **At load**, after the tanks and fittings are made (`Equipment.Define`, a postfix on `DataHandler.AllPostLoadAsync`'s inflections step), `ShipVariations.Define` stocks K-Leg's counter and then builds every variation from the player's own template. A variation is left out whole, with a log line, if its base is missing, its name is taken, the base's grid, rooms or parts where it is fitted differ from the `shape`, a part to remove is not exactly there or holds something, a part to add is not defined, a condition is unknown, or a list it joins is missing or does not name the base. If the tanks or fittings were not made (1.1.0.4), none is built. Nothing is added to a list until every variation has been built, and a list whose shares for one base would reach 1 is refused.
+- **Names.** Template and model follow the stock refit pattern: `"<base model> <Job> Refit"` (the stock game's own refits are named like `Salamander Indie Retrofit`); the maker is the base's. New parts get IDs made from the variation's name and a counter (an MD5-based GUID), the same on every load. A spawned ship's parts get fresh IDs anyway [code: `Ship.InitShip`], so these matter only inside the template: they are unique there and none is a stock ID (checked offline).
+- **Shares.** In each list a variation's pick goes right after its base's, and the base keeps `1 - sum of shares` of its chance, so the line's total and every other ship's chance are unchanged, including where the line adds past 1 (the base and its variations then sit where the base sat). The old-ship list (`RandomShipOld`), the special offers (`RandomShipBrokerSpecialOffer…`), the character-creation awards (`CGEnc…`) and the careers lists are never touched.
+- **K-Leg's counter**: six lines appended to `ItmOKLGSupplyKioskInv` (damaged tanks, fittings, valves and L-pumps, and a few working fittings). Chances are placeholders.
+
+### The tool [ours]
+
+- `tools/ship-variations.py` (needs `GAME`; reads the parts as the mod makes them from the folder `tools/torchship-tests.sh` writes):
+  - `survey SHIP [--room KIND | --crop x0,y0,x1,y1]`: tile map, rooms, gas parts and their points, clear outer wall.
+  - `fits SHIP PART... --near x,y [--radius N] [--remove NAME@x,y]`: every place a part fits by the game's rules (`Item.CheckFit` mirrored), with what a fitting there would feed. Use `--near=-1,-21` for negative numbers.
+  - `check [NAME...] [--shape] [--compare DIR]`: builds each variation the way the mod does and checks it: shape, removals, `CheckFit` in order, no overlap, walls, doors and floors unchanged (rooms as sealed as before), every added part within reach of a walkable tile the crew can reach from the helm (a stricter rule than the game's 2-tile reach), no stock part losing reach, each fitting having what it needs (a consumer on its outlet, a bottle on its ports and an open tap on a mixing coupler, no port that finds two vessels, oxygen under a refiller, an L-pump between two rooms), and mass and room values as the mod works them out. `--shape` writes the shape blocks after a recipe change. `--compare` checks the mod's own build matches. Pictures go to `out/ship-variations/`.
+  - `register`: writes `ships/REGISTER.md` from `ships/register.json`, reading every figure again and stopping if one the text rests on has changed.
+- `tools/torchship-tests.sh` runs `Tests/ShipTests.cs` after the equipment tests: the counter; every variation built from stock data, written out and read back through the game's own ship loader (`DataHandler.JsonToData`), found by `GetShip` and copied by `Clone`; every stock template byte for byte unchanged; every list's shares before and after from the game's own parsed picks; refusals (missing base, moved part, changed room, unknown part, missing list) leaving everything unchanged; and old saves (no stock file names a variation; no new ID is a stock ID). It then runs the tool's `check --compare` on the mod's own build.
+
+### For the hose build
+
+- A hose lets a tank stand away from what it feeds. In these variations every tank stands on or beside its intake because there is no hose; once hoses exist, a variation can put bulk tanks in a hold or on an open deck and run a hose to the intake. The LB-77a's jet intakes on its open deck and the CR-53b's reactor-room pump intakes (side by side, with free floor below) are the obvious first places.
+- If hoses are placed in templates, add their names to the tool's per-fitting checks (`build` in `tools/ship-variations.py`: the section after "every fitting has what it needs") and to `Tests/ShipTests.cs` section 2's placement checks, and give each hose's end tiles the same "no port finds two vessels" check the couplers get: big under-floor tanks (the Myna's 7x7 helium tank lies under both its jet intakes) make a port ambiguous.
+- A recipe can already carry any condition on an added part (`conds`) and on a stock part (`set`), so a hose's length or end positions can be conditions if that is how hoses store them.
+
+### For later ship passes
+
+- Add a variation: survey the hull, find places with `fits`, write the recipe entry, run `check --shape` until it passes, look at the picture, rebuild and run `tools/torchship-tests.sh`. Add the hull to `ships/register.json` if it is new, then run `register`.
+- Shares per list for one base must add to less than 1. The base list must name the base hull directly; a variation cannot join a list its base is not in.
+- Not built: hull variations (stretched or wider hulls; a working Salamander tanker); RF-72m and Salamander operating variations; the thrust axis in the register; variations at the other two general brokers (`RandomShipBrokerBCER`, Port Mojave, and `RandomShipBrokerBCRS`).
+
+### Defaults chosen where the pages are silent [ours; placeholders for the author]
+
+- Every share: 0.2 to 0.34 of the base's chance in a list (so the stock hull stays the commoner). Every counter chance.
+- No setting for the variations, following the ruling that equipment has no off switch.
+- Shallow mass changes by the parts' mass difference only; room values by the parts' prices times the room factor.
+- The wreck of a variation is the game's own break-in of its template; no extra wear or missing parts are scripted.
+- Sold only through K-Leg's broker list (which most stations' brokers draw on), not the other two general broker lists.
+- Halberd variations wreck at K-Leg's band (`RandomDerelictBig`) because that is the Halberd's only wreck list besides the old-ship list; that band is also drawn by the tow tug's draw (`RandomShip`), so they count as old K-Leg wrecks.
+- Tanks added in a template start full of their designated gas (their installed forms' starting gas); empty "any gas" tanks start empty.

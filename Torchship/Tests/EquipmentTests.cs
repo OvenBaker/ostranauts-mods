@@ -35,7 +35,7 @@ internal static class EquipmentTests
         else { failed++; Console.WriteLine("  FAIL  " + name + (detail == null ? "" : ": " + detail)); }
     }
 
-    private static void Read<T>(string[] roots, string kind, Dictionary<string, T> into)
+    internal static void Read<T>(string[] roots, string kind, Dictionary<string, T> into)
     {
         foreach (string root in roots)
         {
@@ -50,7 +50,7 @@ internal static class EquipmentTests
         }
     }
 
-    private static void Load(string[] roots)
+    internal static void Load(string[] roots)
     {
         DataHandler.dictCOs = new Dictionary<string, JsonCondOwner>();
         DataHandler.dictItemDefs = new Dictionary<string, JsonItemDef>();

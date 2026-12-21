@@ -1,0 +1,212 @@
+{
+  "about": "Torchship's operating variations of stock ships. Each is built at load from the player's own copy of its base template: the parts in remove are taken out, the parts in add put in (centre x, y and turn as in ship files; conds become the part's condition overrides: tank contents in moles, IsTsTapOpen1-3 for a coupler's taps, IsTsRelief/IsTsRegulator/IsTsIntakeValve<stop> for a fitted pressure valve), and the stock parts in set get those conditions. Each joins loot lists with a share of its own base hull's chance there (sold: ship brokers; flown: pilots' ship lists; wrecks: wreck lists, where the game breaks it in as a derelict). The shape block is written by tools/ship-variations.py check --shape; if the player's base no longer matches it, the variation is left out with a line in the log. Prices and shares are placeholders.",
+  "variations": [
+    {
+      "name": "LB-77a Shift Refit",
+      "base": "LB-77a",
+      "model": "LB-77a Shift Refit",
+      "job": "shift-crew fit",
+      "why": "A boneyard barge cycles its lock all shift: an L-pump in the inner lock wall pulls the lock's air back into the cabin four times as fast as the stock pump, and a refiller on an oxygen tank by the inner door puts the crew back out on full suit bottles without a trip to the station.",
+      "description": "A boneyard shift refit of the Ryokka LB-77a labour barge. An L-pump set into the inner lock wall pulls the lock's air back into the cabin four times as fast as the stock pump, and a suit-bottle refiller on an oxygen tank beside the inner door tops up the crew's suits between dives.",
+      "add": [
+        {"name": "ItmTsLPumpLOnG", "x": 2.5, "y": -7, "rot": 180},
+        {"name": "ItmTsTank1x2O2", "x": 4, "y": -9.5, "rot": 0},
+        {"name": "ItmTsRefiller", "x": 4, "y": -9, "rot": 0}
+      ],
+      "sold": [
+        {"list": "RandomShipBrokerOKLG", "share": 0.34}
+      ],
+      "flown": [
+        {"list": "RandomScavShip", "share": 0.25}
+      ],
+      "wrecks": [
+        {"list": "RandomDerelictBig", "share": 0.34}
+      ],
+      "shape": {"cols": 23, "rows": 31, "origin": [-7.0, -2.0], "rooms": "13f5819c", "region": "bbf8477f", "rects": [[1, -9, 4, -5], [3, -11, 5, -8], [3, -10, 5, -8]]}
+    },
+    {
+      "name": "LB-77a Prospector Refit",
+      "base": "LB-77a",
+      "model": "LB-77a Prospector Refit",
+      "job": "prospector's fit",
+      "why": "A prospector flies from rock to rock on its jets: a five-canister nitrogen tank on the left jet intake and a coupler on the right one with two long bottles behind it give the barge nearly five times the stock jet gas, and the coupler's third port is left free for a bottle of whatever gas the crew finds.",
+      "description": "A prospector's refit of the Ryokka LB-77a labour barge. Nitrogen tanks on both jet intakes, one set through a brass coupler with a port left free for a scavenged bottle, give it nearly five times the stock jet gas for long survey runs between rocks.",
+      "remove": [
+        {"name": "ItmRTAN2", "x": -1, "y": -21, "rot": 0},
+        {"name": "ItmRTAN2", "x": 8, "y": -21, "rot": 0}
+      ],
+      "add": [
+        {"name": "ItmTsTank2x2N2", "x": -0.5, "y": -21.5, "rot": 0},
+        {"name": "ItmTsCouplerCross", "x": 8, "y": -21, "rot": 180, "conds": {"IsTsTapOpen2": 1, "IsTsTapOpen3": 1}},
+        {"name": "ItmTsTank1x2N2", "x": 7, "y": -21.5, "rot": 0},
+        {"name": "ItmTsTank1x2N2", "x": 8, "y": -22.5, "rot": 0}
+      ],
+      "sold": [
+        {"list": "RandomShipBrokerOKLG", "share": 0.25}
+      ],
+      "flown": [
+        {"list": "RandomScavShip", "share": 0.25}
+      ],
+      "wrecks": [
+        {"list": "RandomDerelictEJDR_GEO", "share": 0.34}
+      ],
+      "shape": {"cols": 23, "rows": 31, "origin": [-7.0, -2.0], "rooms": "13f5819c", "region": "bf8fad84", "rects": [[-2, -22, 0, -20], [7, -22, 9, -20], [-2, -23, 1, -20], [7, -22, 9, -20], [6, -23, 8, -20], [7, -24, 9, -21]]}
+    },
+    {
+      "name": "Myna Long-haul Refit",
+      "base": "Myna",
+      "model": "Myna Mk. I Long-haul Refit",
+      "job": "long-haul fit",
+      "why": "A courier paid by the run cannot stop for air: a long oxygen tank on the cabin pump's intake and a long nitrogen tank on the engine room's pump more than double what the Myna carries between stations.",
+      "description": "A long-haul refit of the Testudo Myna Mk. I courier. Long tanks in place of the stock oxygen and nitrogen canisters more than double the breathing gas the ship carries, so a courier on a long run can skip a station.",
+      "remove": [
+        {"name": "ItmRTAO2", "x": 1, "y": 15, "rot": 90},
+        {"name": "ItmRTAN2", "x": 12, "y": 2, "rot": 180}
+      ],
+      "add": [
+        {"name": "ItmTsTank1x2O2", "x": 1.5, "y": 15, "rot": 90},
+        {"name": "ItmTsTank1x2N2", "x": 12, "y": 2.5, "rot": 0}
+      ],
+      "sold": [
+        {"list": "RandomShipBrokerOKLG", "share": 0.3}
+      ],
+      "flown": [
+        {"list": "RandomCivilianShipCCRE", "share": 0.25},
+        {"list": "RandomCivilianShipGalileanConfederacy", "share": 0.25}
+      ],
+      "wrecks": [
+        {"list": "RandomDerelictEJDR_GEO", "share": 0.3}
+      ],
+      "shape": {"cols": 27, "rows": 31, "origin": [-9.0, 19.0], "rooms": "92a3fb33", "region": "93283df2", "rects": [[0, 14, 2, 16], [11, 1, 13, 3], [0, 14, 3, 16], [11, 1, 13, 4]]}
+    },
+    {
+      "name": "Halberd Long-haul Refit",
+      "base": "Halberd",
+      "model": "Halberd Long-haul Refit",
+      "job": "long-haul fit",
+      "why": "An owner who takes a pleasure craft on long runs needs more air than a weekend hop: each cabin pump draws on two long tanks through a priority coupler, one tank dry before the next is touched, so the crew always knows how much is left.",
+      "description": "A long-haul refit of the Testudo Halberd. Each cabin air pump draws on two long tanks through a priority coupler instead of a single canister, four times the stock breathing gas, used one tank at a time so an empty one shows when to restock.",
+      "remove": [
+        {"name": "ItmRTAO2", "x": 11, "y": -16, "rot": 0},
+        {"name": "ItmRTAN2", "x": -11, "y": -16, "rot": 0}
+      ],
+      "add": [
+        {"name": "ItmTsPriorityCross", "x": 11, "y": -16, "rot": 90},
+        {"name": "ItmTsTank1x2O2", "x": 11, "y": -17.5, "rot": 0},
+        {"name": "ItmTsTank1x2O2", "x": 10, "y": -16.5, "rot": 0},
+        {"name": "ItmTsPriorityCross", "x": -11, "y": -16, "rot": 180},
+        {"name": "ItmTsTank1x2N2", "x": -10, "y": -16.5, "rot": 0},
+        {"name": "ItmTsTank1x2N2", "x": -11, "y": -17.5, "rot": 0}
+      ],
+      "sold": [
+        {"list": "RandomShipBrokerOKLG", "share": 0.3}
+      ],
+      "flown": [
+        {"list": "RandomCivilianShipCCRE", "share": 0.25},
+        {"list": "RandomCivilianShipGalileanConfederacy", "share": 0.25}
+      ],
+      "wrecks": [
+        {"list": "RandomDerelictBig", "share": 0.25}
+      ],
+      "shape": {"cols": 33, "rows": 56, "origin": [-16.0, 11.0], "rooms": "2bb5d08f", "region": "71e08054", "rects": [[10, -17, 12, -15], [-12, -17, -10, -15], [10, -17, 12, -15], [10, -19, 12, -16], [9, -18, 11, -15], [-12, -17, -10, -15], [-11, -18, -9, -15], [-12, -19, -10, -16]]}
+    },
+    {
+      "name": "CR-53b Long-haul Refit",
+      "base": "CR-53b",
+      "model": "CR-53b Long-haul Refit",
+      "job": "long-haul fit",
+      "why": "A freighter crew on a long interregional leg breathes through its stock canisters in days: long tanks on the engine-room cabin pumps carry more than twice the oxygen and nitrogen, so the hold, not the air, sets the length of the run.",
+      "description": "A long-haul refit of the Ryokka CR-53b freighter. Long tanks stand in place of the stock oxygen and nitrogen canisters on the engine-room cabin pumps, more than twice the breathing gas for long interregional legs.",
+      "remove": [
+        {"name": "ItmRTAO2", "x": -3, "y": -21, "rot": 0},
+        {"name": "ItmRTAN2", "x": -2, "y": -21, "rot": 0}
+      ],
+      "add": [
+        {"name": "ItmTsTank1x2O2", "x": -3, "y": -21.5, "rot": 0},
+        {"name": "ItmTsTank1x2N2", "x": -2, "y": -21.5, "rot": 0}
+      ],
+      "sold": [
+        {"list": "RandomShipBrokerOKLG", "share": 0.3}
+      ],
+      "flown": [
+        {"list": "RandomCivilianShipCCRE", "share": 0.25},
+        {"list": "RandomCivilianShipGalileanConfederacy", "share": 0.25}
+      ],
+      "wrecks": [
+        {"list": "RandomDerelictMSUZ", "share": 0.3}
+      ],
+      "shape": {"cols": 62, "rows": 58, "origin": [-28.0, 5.0], "rooms": "d3012c1c", "region": "2e558263", "rects": [[-4, -22, -2, -20], [-3, -22, -1, -20], [-4, -23, -2, -20], [-3, -23, -1, -20]]}
+    },
+    {
+      "name": "Myna Salvage Refit",
+      "base": "Myna",
+      "model": "Myna Mk. I Salvage Refit",
+      "job": "salvager's fit",
+      "why": "A salvage crew goes through the lock on every dive: an L-pump in the inner lock wall pulls the lock's air back into the cabin four times as fast as the stock pump, and a refiller on an oxygen tank inside the lock sends the next diver out on a full suit bottle.",
+      "description": "A salvage refit of the Testudo Myna Mk. I courier. An L-pump set into the inner lock wall pulls the lock's air back into the cabin four times as fast as the stock pump, and a suit-bottle refiller on an oxygen tank inside the lock tops up divers on their way out.",
+      "add": [
+        {"name": "ItmTsLPumpLOnG", "x": 5.5, "y": 14, "rot": 180},
+        {"name": "ItmTsTank1x2O2", "x": 3, "y": 16.5, "rot": 0},
+        {"name": "ItmTsRefiller", "x": 3, "y": 16, "rot": 0}
+      ],
+      "sold": [
+        {"list": "RandomShipBrokerOKLG", "share": 0.2}
+      ],
+      "flown": [
+        {"list": "RandomScavShip", "share": 0.3},
+        {"list": "RandomScavShipVORB", "share": 0.3}
+      ],
+      "wrecks": [
+        {"list": "RandomDerelictBig", "share": 0.25}
+      ],
+      "shape": {"cols": 27, "rows": 31, "origin": [-9.0, 19.0], "rooms": "92a3fb33", "region": "03723424", "rects": [[4, 12, 7, 16], [2, 15, 4, 18], [2, 15, 4, 17]]}
+    },
+    {
+      "name": "Halberd Salvage Refit",
+      "base": "Halberd",
+      "model": "Halberd Salvage Refit",
+      "job": "salvager's fit",
+      "why": "A salvager working wrecks from a pleasure craft goes through the lock on every dive: an L-pump in the inner lock wall pulls the lock's air back into the engine room four times as fast as the stock pump, and a refiller on an oxygen tank beside it sends divers out on full suit bottles.",
+      "description": "A salvage refit of the Testudo Halberd. An L-pump set into the inner lock wall pulls the lock's air back into the engine room four times as fast as the stock pump, and a suit-bottle refiller on an oxygen tank inside the inner door tops up divers between dives.",
+      "add": [
+        {"name": "ItmTsLPumpLOnG", "x": 5.5, "y": 4, "rot": 180},
+        {"name": "ItmTsTank1x2O2", "x": 8, "y": 1.5, "rot": 0},
+        {"name": "ItmTsRefiller", "x": 8, "y": 2, "rot": 0}
+      ],
+      "sold": [
+        {"list": "RandomShipBrokerOKLG", "share": 0.2}
+      ],
+      "flown": [
+        {"list": "RandomScavShip", "share": 0.3},
+        {"list": "RandomScavShipVORB", "share": 0.3}
+      ],
+      "wrecks": [
+        {"list": "RandomDerelictBig", "share": 0.25}
+      ],
+      "shape": {"cols": 33, "rows": 56, "origin": [-16.0, 11.0], "rooms": "2bb5d08f", "region": "b60eb64f", "rects": [[4, 2, 7, 6], [7, 0, 9, 3], [7, 1, 9, 3]]}
+    },
+    {
+      "name": "CR-53b Salvage Refit",
+      "base": "CR-53b",
+      "model": "CR-53b Salvage Refit",
+      "job": "salvager's fit",
+      "why": "A salvage crew working a freighter-sized hold of scrap cycles the lock all shift: an L-pump in the inner lock wall pulls the lock's air back into the engine room four times as fast as the stock pump, and a refiller on an oxygen tank inside the door sends divers out on full suit bottles.",
+      "description": "A salvage refit of the Ryokka CR-53b freighter. An L-pump set into the inner lock wall pulls the lock's air back into the engine room four times as fast as the stock pump, and a suit-bottle refiller on an oxygen tank inside the door tops up divers between dives.",
+      "add": [
+        {"name": "ItmTsLPumpLOnG", "x": 3.5, "y": 0, "rot": 180},
+        {"name": "ItmTsTank1x2O2", "x": 1, "y": -2.5, "rot": 0},
+        {"name": "ItmTsRefiller", "x": 1, "y": -2, "rot": 0}
+      ],
+      "sold": [
+        {"list": "RandomShipBrokerOKLG", "share": 0.2}
+      ],
+      "flown": [
+        {"list": "RandomScavShip", "share": 0.3}
+      ],
+      "wrecks": [
+        {"list": "RandomDerelictMTRS_Phobos", "share": 0.3}
+      ],
+      "shape": {"cols": 62, "rows": 58, "origin": [-28.0, 5.0], "rooms": "d3012c1c", "region": "95633f9c", "rects": [[2, -2, 5, 2], [0, -4, 2, -1], [0, -3, 2, -1]]}
+    }
+  ]
+}

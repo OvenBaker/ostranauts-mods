@@ -16,14 +16,15 @@ namespace Torchship
     /// It also sets the price of fusion fuel, what helium a wreck still holds, and what a kiosk pays for
     /// fuel sold back. Its new equipment (stage A) adds four sizes of gas tank, designations, marking for station
     /// fill and regional kiosk prices, gas fittings (couplers, priority couplers, the splitter, the switching
-    /// connector, the pressure valve, the vent target, the suit-bottle refiller) and the L-pump. It needs no other mod.
+    /// connector, the pressure valve, the vent target, the suit-bottle refiller) and the L-pump, and refits of stock
+    /// ships fitted with them, built at load from the player's own templates. It needs no other mod.
     /// </summary>
     [BepInPlugin(Guid, Title, Version)]
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.torchship";
         public const string Title = "Torchship";
-        public const string Version = "0.3.0";
+        public const string Version = "0.4.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> TraceTorch, NewTorch, TorchPanelOn, TorchLiner, TorchRates, TorchNoWake;
