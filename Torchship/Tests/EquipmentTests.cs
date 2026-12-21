@@ -181,6 +181,13 @@ internal static class EquipmentTests
                         Join(co.mapSlotEffects) == Join(like.mapSlotEffects) && Join(co.mapPoints) == Join(like.mapPoints)
                         && Join(co.aUpdateCommands) == Join((like.aUpdateCommands ?? new string[0]).Select(c => c.Replace("RTAN2", "TsTank" + sizes[si] + gases[gi]))));
                 }
+        Console.WriteLine("      figures, as made (for review): size, m3, MPa, kg, $, $ damaged, mol full (fitted O2/N2), install/uninstall/repair work, toughness");
+        foreach (string row in new[] { Stock }.Concat(sizes.Select(z => "ItmTsTank" + z + "N2")))
+        {
+            JsonCondOwner f = cos[row], d = cos[row + "Dmg"];
+            Console.WriteLine("      " + row + ": " + string.Join(" / ", new[] { Amount(f, "StatVolume"), Amount(f, "StatGasPressureMax") / 1000, Amount(f, "StatMass"), Amount(f, "StatBasePrice"), Amount(d, "StatBasePrice"),
+                Amount(f, "StatGasMolN2"), Amount(f, "StatInstallProgressMax"), Amount(f, "StatUninstallProgressMax"), Amount(f, "StatRepairProgressMax"), Amount(f, "StatDamageMax") }.Select(v => v.ToString("0.###", CultureInfo.InvariantCulture)).ToArray()));
+        }
         Check("the station-fill mark is saved with a vessel and carried through every switch (bPersists)", conds["IsTsFillMarked"].bPersists);
         Check("the gas itself is carried through every switch (StatGasMol*, StatGasTemp persist in the game's data)",
             new[] { "StatGasMolO2", "StatGasMolN2", "StatGasMolCO2", "StatGasTemp" }.All(c => conds.ContainsKey(c) && conds[c].bPersists));
@@ -321,21 +328,24 @@ internal static class EquipmentTests
             if (si < 0 || !entries.TryGetValue(p, out e) || e[0] != feet[si][0] || e[1] != feet[si][1] || e[2] != 16 * feet[si][0] || e[3] != 16 * feet[si][1]) offManifest.Add(p);
         }
         Check("the art manifest lists every one, at its footprint and 16 pixels a tile", offManifest.Count == 0, Join(offManifest.Take(5)));
-        string[] built = dll.GetManifestResourceNames().Where(r => r.StartsWith("ItmTs")).ToArray();
-        bool sized = true;
+        string[] built = dll.GetManifestResourceNames().Where(r => r.StartsWith("ItmTs")).OrderBy(r => r, StringComparer.Ordinal).ToArray();
+        var misfit = new List<string>();
+        int drawn = 0;
         foreach (string r in built)
         {
             using (Stream s = dll.GetManifestResourceStream(r))
             {
                 byte[] head = new byte[24]; s.Read(head, 0, 24);
                 int pw = (head[16] << 24) | (head[17] << 16) | (head[18] << 8) | head[19], ph = (head[20] << 24) | (head[21] << 16) | (head[22] << 8) | head[23];
-                int si = Array.IndexOf(sizes, Regex.Match(r, @"\d+x\d+").Value);
-                bool ok = si >= 0 && asked.Contains(r.Replace(".png", "")) && pw == 16 * feet[si][0] && ph == 16 * feet[si][1];
-                Console.WriteLine("      built in: " + r + " " + pw + "x" + ph);
-                sized &= ok;
+                string n = r.EndsWith(".png") ? r.Substring(0, r.Length - 4) : r;
+                int[] e;
+                if (!entries.TryGetValue(n, out e) || e[2] != pw || e[3] != ph) misfit.Add(r + " " + pw + "x" + ph);
+                if (asked.Contains(n)) drawn++;
             }
         }
-        Check("pictures built into the DLL (" + built.Length + ") are ones the game asks for, at 16 pixels a tile", built.Length > 0 && sized);
+        // Pictures for later milestones' parts may be built in before their parts exist: the manifest is the check for those.
+        Check("pictures built into the DLL (" + built.Length + ") are all in the art manifest, at the size it gives", built.Length > 0 && misfit.Count == 0, Join(misfit.Take(5)));
+        Console.WriteLine("      drawn: " + drawn + " of the " + asked.Count + " pictures the tanks ask for are built in; the rest show their stand-ins");
 
         Console.WriteLine("8. Regions, and making twice");
         MethodInfo regionOf = prices.GetMethod("RegionOfStation", BindingFlags.Static | BindingFlags.NonPublic);

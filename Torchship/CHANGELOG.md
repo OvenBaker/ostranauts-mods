@@ -8,11 +8,11 @@ Nothing has been released yet.
 
 Test build. Not released.
 
-- **New gas tanks in four sizes**, each designated for O2, N2, CO2 or any gas: a 1x2 canister (1.75 m3), a 2x2 standing tank (3.9 m3), a 1x3 long tank (2.5 m3) and a 3x5 broad tank (12.4 m3), all at 41.4 MPa. They are fitted, removed, broken and mended like the stock canister, and never merge. Traders sell them empty where they sell the stock canisters and the big N2 tank. Until their pictures are drawn they show the stock canister of their gas, stretched.
+- **New gas tanks in four sizes**, each designated for O2, N2, CO2 or any gas: a 1x2 canister (1.75 m3), a 2x2 standing tank (3.9 m3), a 1x3 long tank (2.5 m3) and a 3x5 broad tank (12.4 m3), all at 41.4 MPa. They are fitted, removed, broken and mended like the stock canister, and never merge. Traders sell them empty where they sell the stock canisters and the big N2 tank. Each has its own pictures, fitted, loose and damaged.
 - **Change a canister's or tank's designation** from its menu, between O2, N2, CO2 and any gas. The gas inside stays as it was. With Tinker & Tailor installed this needs a T-Inker surface printer in hand.
 - **Mark for Station Fill.** The refuel kiosk's O2, N2 and RCS rows now fill by designation: the tanks attached to the ship first, sharing what you buy in proportion to their room, then tanks you have marked, once the attached ones are full. CO2 tanks are never filled.
 - **Regional prices at the refuel kiosk.** Gas and fuel cost more at some stations than others, up to four times by default. The factors are placeholders for tuning.
-- All of it is under the new Equipment settings, and `[Equipment] Enabled` turns it off. On game version 1.1.0.4 the tanks are left out and the station fill is the game's own.
+- All of it is simply part of the mod, in every save; there is no setting to turn it off. The price factors are in the new RegionalPrices settings. On game version 1.1.0.4 the tanks are left out and the station fill is the game's own.
 
 ## 0.1.12
 

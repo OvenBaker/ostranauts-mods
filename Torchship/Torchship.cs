@@ -32,7 +32,6 @@ namespace Torchship
         internal static ConfigEntry<float> PriceHe3, PriceHeavyWater, SealedOdds, VentedMost, SealedLeast, FuelBuyback;
         internal static ConfigEntry<bool> PilotEntry, PilotAvoid;
         internal static ConfigEntry<float> PilotEntryKm, PilotMargin, PilotSunAU;
-        internal static ConfigEntry<bool> EquipmentOn, TanksSold, StationFillOn, RegionalPricesOn, DesignationPrinter;
         internal static ConfigEntry<string> PricesO2, PricesN2, PricesHe3, PricesHeavyWater;
 
         private bool live;
@@ -105,24 +104,14 @@ namespace Torchship
             PilotSunAU = Num("Pilot", "SunKeepOutAU", 0.2f, 0f, 1f,
                 "How far from the Sun's centre a pilot's course stays, in AU. A course that starts or ends closer than this keeps to just inside its own end's distance instead.");
 
-            EquipmentOn = Flag("Equipment", "Enabled", true,
-                "Torchship's new equipment: gas tanks in four sizes (a 1x2 canister, a 2x2 standing tank, a 1x3 long tank and a 3x5 broad tank), each designated for O2, N2, CO2 or any gas; changing a canister's or tank's designation; marking tanks for station fill; and regional prices at the refuel kiosk. Off = none of it, and the game's data is left as it is. A save made with it on and loaded with it off loses the new tanks and the gas in them. Takes effect at the next start.");
-            TanksSold = Flag("Equipment", "TanksSold", true,
-                "The new tanks are sold, empty, by traders: the 1x2 and 1x3 where loose O2 and N2 canisters are sold, the 2x2 and 3x5 where the big N2 tank is. Off = not sold (they can still be spawned). Takes effect at the next start.");
-            StationFillOn = Flag("Equipment", "StationFill", true,
-                "The refuel kiosk's O2, N2 and RCS rows fill by designation and in order. First the tanks attached to the ship: installed O2 canisters and tanks, and tanks on the air pumps' and RCS intakes' inputs, sharing what you buy in proportion to the room in each. Then, once those are full, tanks marked for station fill. An O2 tank is filled with oxygen wherever it stands; a CO2 tank is never filled. Off = the game's own rows, which fill one tank after another. If the tanks could not be made (older game data), the game's own rows run.");
-            RegionalPricesOn = Flag("Equipment", "RegionalPrices", true,
-                "The refuel kiosk's gas and fuel prices depend on the region the station is in: the game's own price times the factor set below for that region. Off = the game's price everywhere.");
-            PricesO2 = Config.Bind("Equipment", "PricesO2", RegionPrice.DefaultO2,
-                "Oxygen price factor by region, as REGION=factor separated by commas. Regions, with what each station orbits or stands on: OKLG (1036 Ganymed), EJDR (Luna), HQCH (Mercury), VNCA (Venus), MTRS (Mars), MHNG and MSUZ (the Sun), MVOL (Deimos), BCER (Ceres), JFTS (Ganymede), JPTN (Europa), SVIR (Titan). The region is the station's own if it is one, else the game's nearest traffic control. A region not named pays the game's price. Each factor 0.1 to 10. Placeholders for play tuning.");
-            PricesN2 = Config.Bind("Equipment", "PricesN2", RegionPrice.DefaultN2,
+            PricesO2 = Config.Bind("RegionalPrices", "PricesO2", RegionPrice.DefaultO2,
+                "The refuel kiosk's oxygen price at each region's stations: the game's price times this factor, given as REGION=factor separated by commas. Regions, with what each station orbits or stands on: OKLG (1036 Ganymed), EJDR (Luna), HQCH (Mercury), VNCA (Venus), MTRS (Mars), MHNG and MSUZ (the Sun), MVOL (Deimos), BCER (Ceres), JFTS (Ganymede), JPTN (Europa), SVIR (Titan). The region is the station's own if it is one, else the game's nearest traffic control. A region not named pays the game's price. Each factor 0.1 to 10. Placeholders for play tuning.");
+            PricesN2 = Config.Bind("RegionalPrices", "PricesN2", RegionPrice.DefaultN2,
                 "Nitrogen price factor by region, for both the N2 and the RCS rows. Same form as PricesO2. Placeholders for play tuning.");
-            PricesHe3 = Config.Bind("Equipment", "PricesHe3", RegionPrice.DefaultHe3,
+            PricesHe3 = Config.Bind("RegionalPrices", "PricesHe3", RegionPrice.DefaultHe3,
                 "Helium-3 price factor by region. Same form as PricesO2. Empty = one price everywhere (the game's, or PriceHe3 above).");
-            PricesHeavyWater = Config.Bind("Equipment", "PricesHeavyWater", RegionPrice.DefaultD2O,
+            PricesHeavyWater = Config.Bind("RegionalPrices", "PricesHeavyWater", RegionPrice.DefaultD2O,
                 "Heavy water price factor by region. Same form as PricesO2. Empty = one price everywhere.");
-            DesignationPrinter = Flag("Equipment", "DesignationNeedsPrinter", true,
-                "With Tinker & Tailor installed, changing a canister's or tank's designation repaints its markings, so the crew member needs a T-Inker surface printer in hand. Off = no printer needed. Without Tinker & Tailor no printer is ever needed.");
 
             Harmony harmony = new Harmony(Guid);
             TorchDrive.Install(harmony);

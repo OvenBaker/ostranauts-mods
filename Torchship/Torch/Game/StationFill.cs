@@ -34,8 +34,8 @@ namespace Torchship
             internal readonly List<Tank> O2 = new List<Tank>(), N2 = new List<Tank>(), Rcs = new List<Tank>();
         }
 
-        /// <summary>On when asked for and the tanks were made; if the game's data would not take them, the stock fill runs.</summary>
-        internal static bool On { get { return Plugin.EquipmentOn.Value && Plugin.StationFillOn.Value && Equipment.Made > 0; } }
+        /// <summary>On when the tanks were made; if the game's data would not take them (1.1.0.4), the stock fill runs.</summary>
+        internal static bool On { get { return Equipment.Made > 0; } }
 
         private static CondTrigger Ct(string name)
         {
@@ -221,14 +221,13 @@ namespace Torchship
 
     /// <summary>
     /// Regional prices: each time the kiosk lays out its rows, its gas prices are the game's own times the factor for the
-    /// region it stands in (its own station's, from the game's lists of stations in each region; else the nearest
-    /// traffic control's). O2 and N2 (the RCS row is nitrogen) have placeholder tables; helium-3 and heavy water are
+    /// region it stands in (its own station's if that is a region; else the game's nearest traffic control; else the
+    /// game's lists of stations in each region). O2 and N2 (the RCS row is nitrogen) have placeholder tables; helium-3 and heavy water are
     /// one price everywhere unless set.
     /// </summary>
     [HarmonyPatch(typeof(GUIStationRefuel), "SetupFields")]
     internal static class RegionalPrices
     {
-        private static bool changed;
         private static string readO2, readN2, readHe3, readD2O;
         private static Dictionary<string, double> o2, n2, he3, d2o;
         private static Dictionary<string, string> regionOf;
@@ -239,16 +238,13 @@ namespace Torchship
             {
                 Dictionary<string, float> prices = GUIStationRefuel.dictPrices;
                 if (prices == null) return;
-                bool on = Plugin.EquipmentOn.Value && Plugin.RegionalPricesOn.Value;
-                if (!on && !changed) return;
                 Tables();
-                string region = on ? Region(__instance) : null;
+                string region = Region(__instance);
                 Set(prices, "rowLifeO2", "O2", RegionPrice.Factor(o2, region));
                 Set(prices, "rowLifeN2", "N2", RegionPrice.Factor(n2, region));
                 Set(prices, "rowLifeRCS", "N2", RegionPrice.Factor(n2, region));
                 Set(prices, "rowFuelHe3", "He3", RegionPrice.Factor(he3, region));
                 Set(prices, "rowFuelH2", "H2", RegionPrice.Factor(d2o, region));
-                changed = on;
             }
             catch (Exception e) { Report.Once("Regional prices failed", e); }
         }

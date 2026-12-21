@@ -269,7 +269,6 @@ namespace Torchship
         internal static int Made, Sold;
         private static readonly List<string> NewConds = new List<string>();
         private static JsonCondOwner first;
-        private static bool tried;
 
         internal static string Name(TankSize s, Designation d, string form) { return Prefix + "Tank" + s.Key + d.Key + form; }
 
@@ -280,22 +279,15 @@ namespace Torchship
             {
                 if (DataHandler.dictCOs == null || DataHandler.dictItemDefs == null || DataHandler.dictInstallables == null || DataHandler.dictCTs == null
                     || DataHandler.dictLoot == null || DataHandler.dictInteractions == null || DataHandler.dictConds == null) return;
-                if (!Plugin.EquipmentOn.Value)
-                {
-                    if (!tried) Plugin.Log.LogInfo("Equipment is off ([Equipment] Enabled): no tanks, designations, station fill or regional prices.");
-                    tried = true;
-                    return;
-                }
                 JsonCondOwner have;
                 if (first != null && DataHandler.dictCOs.TryGetValue(first.strName, out have) && ReferenceEquals(have, first)) return;
-                tried = true;
-                string why = Make(Plugin.TanksSold.Value);
+                string why = Make(true);
                 if (why != null) { Made = 0; Sold = 0; Plugin.Log.LogWarning("Torchship's tanks are unavailable, and station fill is the game's own: " + why); return; }
                 first = DataHandler.dictCOs[Name(TankModel.Sizes[0], TankModel.Designations[0], "")];
                 foreach (string c in NewConds) Words(DataHandler.dictConds[c]);
                 foreach (string ia in new[] { MarkAction, UnmarkAction }) Words(DataHandler.dictInteractions[ia]);
                 foreach (Designation d in TankModel.Designations) Words(DataHandler.dictInteractions[Designate + d.Key]);
-                Plugin.Log.LogInfo("Tanks: " + Made + " made from the stock N2 canister's definitions; " + (Plugin.TanksSold.Value ? "sold by " + Sold + " traders." : "not sold (TanksSold is off)."));
+                Plugin.Log.LogInfo("Tanks: " + Made + " made from the stock N2 canister's definitions; sold by " + Sold + " traders.");
             }
             catch (Exception e) { Report.Once("Making Torchship's tanks failed", e); }
         }
@@ -619,7 +611,7 @@ namespace Torchship
             if (name == UnmarkAction) { them.ZeroCondAmount(FillMark); return; }
             if (!name.StartsWith(Designate, StringComparison.Ordinal)) return;
             string desig = name.Substring(Designate.Length);
-            if (Plugin.DesignationPrinter.Value && PrinterNeeded() && !Holds(us, PrinterMark))
+            if (PrinterNeeded() && !Holds(us, PrinterMark))
             {
                 if (us != null) us.LogMessage(us.strName + " needs a T-Inker surface printer in hand to repaint the markings.", "Neutral", us.strID);
                 return;
