@@ -305,7 +305,7 @@ Crew put tools back as ordinary haul trips, under the same planner and log.
 1. **Only tools a crew member picked up.** Crew put back what they took out. A tool counts once nothing in their queue or their claimed job uses it and 2 game minutes have passed since it was last used, so a run of repairs does not bounce it back and forth. It goes to a tool rack with room, else to where it was picked up.
 2. **A duty kit keeps its tools.** A tool in a crew member's own backpack or toolbox lives there. It is not taken out to be racked, and a tool taken from the kit for a job goes back into the kit.
 3. **Fire extinguishers go back to where they were picked up**, not to the tool rack.
-4. **Nothing else is tidied.** A tool nobody picked up (loose on the deck, or in a locker, bin or rack) is not fetched for its own sake; one loose on the deck is ordinary haulage if the player paints it. A tool taken out of a locker for a job ends up in the tool rack when the job is done, which is how "tools end up there". [The reading of the answers in this item is the planner's, to be confirmed.]
+4. **Nothing else is tidied.** A tool nobody picked up (loose on the deck, or in a locker, bin or rack) is not fetched for its own sake; one loose on the deck is ordinary haulage if the player paints it. A tool taken out of a locker for a job ends up in the tool rack when the job is done, which is how "tools end up there". The author confirmed this reading (21 Dec).
 
 So each tool a crew member takes needs its origin remembered (the container and place, or the tile), saved on the item.
 
@@ -462,6 +462,6 @@ Each is a version of its own, behind its own setting.
 
 ## 8. Open questions for the author
 
-1. **Which tools are put back.** Answered (21 Dec), in two parts. First: "If you've got a tool locker, I reckon tools end up there." Then: "Crew only need to put tools back they picked up. If their duty kit (backpack / toolbox) has a tool in it, it lives there." Read together in 4.11: crew rack the tools they took out, a kit's tools stay in the kit, and nothing is fetched from lockers or the deck for its own sake. Still to confirm: that reading for tools nobody picked up.
+1. **Which tools are put back.** Answered (21 Dec), in two parts. First: "If you've got a tool locker, I reckon tools end up there." Then: "Crew only need to put tools back they picked up. If their duty kit (backpack / toolbox) has a tool in it, it lives there." Read together in 4.11: crew rack the tools they took out, a kit's tools stay in the kit, and nothing is fetched from lockers or the deck for its own sake. The author confirmed that reading the same day.
 2. **Nowhere left to put something.** It should be rare once room is reserved. The brief's last resort is to carry it back to where it was picked up, which could be a long walk (asteroid to ship). Is that what you want, or should they set it down on the nearest free deck just outside the zone and leave the haul job on it?
 3. **Fire extinguishers.** Answered (21 Dec): "Fire extinguishers back to where they were." One that was picked up is returned to the place it was taken from, not to the tool rack.
