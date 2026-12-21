@@ -19,7 +19,7 @@ The Steam main branch is 1.1.0.7 (patch notes: gas mass counts towards ship mass
 | Quartermaster | 0.5.0 | 0.4.7 (3852954080) | Planned haul trips (0.5.0), Find's "fitted equipment too" and the movable primary airlock (0.4.10) unplayed |
 | Tinker & Tailor | 0.11.16 | 0.11.15 (3854356404) | Markings fixes unplayed |
 | Torchship | 0.1.12 | never | Pilot entry points and avoidance: see below |
-| Able Spacer | 0.11.21 | never | Much of 0.11.4-0.11.21 unplayed; 0.11.22 (tool rack: 4x2 wall board, 4x1 shelf drawn at 8 px a square, stands like a rack) built, not installed |
+| Able Spacer | 0.11.23 | never | Much of 0.11.4-0.11.23 unplayed; 0.11.22 (tool rack: 4x2 wall board, 4x1 shelf drawn at 8 px a square, stands like a rack) and 0.11.23 (crew repair and restore things in racks, lockers and bins; nobody restores disposable batteries) installed 21 Dec 2026, untested in play |
 | Fender 0.4.0, Larder 0.3.5, Logbook 0.2.2, Mess Him Up 0.1.0, Paperwork 0.1.1, Take a Seat 0.1.7, Waterboy 0.3.0 | as listed | never | |
 
 A stray `TinkerTailor.dll.new` sits in `BepInEx/plugins`; BepInEx ignores it.
