@@ -162,8 +162,8 @@ internal static class ToolRackTests
             var expect = new HashSet<string>(Conds(bin).Where(c => !c.StartsWith("IsStorageBin=") && !c.StartsWith("IsStorageBin3x1=") && !c.StartsWith("StatBasePrice=") && !c.StartsWith("StatMass=")));
             var got = new HashSet<string>(Conds(mine).Where(c => !c.StartsWith("IsAsToolRack=") && !c.StartsWith("StatBasePrice=") && !c.StartsWith("StatMass=")));
             Check(Name + f + ": the bin's conditions, less IsStorageBin and IsStorageBin3x1, plus IsAsToolRack", got.SetEquals(expect) && Has(mine, "IsAsToolRack") && !Has(mine, "IsStorageBin") && !Has(mine, "IsStorageBin3x1"), Join(Conds(mine)));
-            Check(Name + f + ": one grid, the bin's three by two, for tools (" + Fit + ")", mine.strContainerCT == Fit && mine.nContainerWidth == bin.nContainerWidth && mine.nContainerHeight == bin.nContainerHeight
-                && mine.nContainerWidth == 3 && mine.nContainerHeight == 2 && Has(mine, "IsContainer") && (mine.aSlotsWeHave == null || mine.aSlotsWeHave.Length == 0), mine.strContainerCT + " " + mine.nContainerWidth + "x" + mine.nContainerHeight);
+            Check(Name + f + ": one grid, three by three (the bin's is " + bin.nContainerWidth + " by " + bin.nContainerHeight + "), for tools (" + Fit + ")", mine.strContainerCT == Fit && bin.nContainerWidth == 3 && bin.nContainerHeight == 2
+                && mine.nContainerWidth == 3 && mine.nContainerHeight == 3 && Has(mine, "IsContainer") && (mine.aSlotsWeHave == null || mine.aSlotsWeHave.Length == 0), mine.strContainerCT + " " + mine.nContainerWidth + "x" + mine.nContainerHeight);
             Check(Name + f + ": the bin's actions, points and drag", Join(mine.aInteractions) == binIas[f] && Join(mine.mapPoints) == Join(bin.mapPoints) && Join(mine.mapSlotEffects) == Join(bin.mapSlotEffects), Join(mine.aInteractions));
             Check(Name + f + ": hidden from the floor inventory exactly when the bin is; passive (no power) as the bin is", Has(mine, "IsHiddenInv") == Has(bin, "IsHiddenInv") && mine.jsonPI == bin.jsonPI && !Has(mine, "IsPowered"));
         }

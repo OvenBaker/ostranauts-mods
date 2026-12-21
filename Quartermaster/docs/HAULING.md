@@ -298,7 +298,7 @@ Crew put tools back as ordinary haul trips, under the same planner and log.
 
 **What a tool is**, by data, read at load: any kind matched by a trigger the game's jobs name as a tool. That is `aToolCTsUse` in the installables: `TIsToolMortorq`, `TIsToolSoldering`, `TIsToolWelding`, `TIsToolStructureCutter`, `TIsToolBuffing`, with scrap cloth left out [data]. Mining drills (`TIsToolMining`) are added. Fire extinguishers are left out (open question 3).
 
-**What a tool rack is**, by data: an installed container that carries the tool-rack condition, or whose filter takes tools and nothing else. The filter test runs once at load over every item kind. Able Spacer's `ItmAsToolRack01` (wall-mounted, Bulkhead Bin 3x footprint, one 3x2 grid for tools only) will carry a condition such as `IsToolRack`; its builder confirms the name. Quartermaster does not need Able Spacer. A toolbox is not a rack (its filter takes any solid thing [data]), but a tool in a toolbox counts as put away.
+**What a tool rack is**, by data: an installed container that carries the tool-rack condition, or whose filter takes tools and nothing else. The filter test runs once at load over every item kind. Able Spacer's `ItmAsToolRack01` (wall-mounted, Bulkhead Bin 3x footprint, one 3x3 grid for tools only) carries the condition `IsAsToolRack` on every form. Quartermaster does not need Able Spacer. A toolbox is not a rack (its filter takes any solid thing [data]), but a tool in a toolbox counts as put away.
 
 **When a tool is left out:**
 

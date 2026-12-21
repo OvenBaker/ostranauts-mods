@@ -28,7 +28,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.11.18";
+        public const string Version = "0.11.19";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, UniformSheet, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
@@ -7556,7 +7556,8 @@ namespace AbleSpacer
                     else conds.Add(c);
                 }
                 mine.aStartingConds = conds.ToArray();
-                mine.strContainerCT = Fit;                              // the bin's grid, three by two, for tools only
+                mine.strContainerCT = Fit;                              // one grid for tools only: three by three, a rack's room in a bin's place
+                if (mine.nContainerWidth > 0 || mine.nContainerHeight > 0) { mine.nContainerWidth = 3; mine.nContainerHeight = 3; }
                 mine.aInteractions = (string[])(stock.aInteractions ?? new string[0]).Clone();
                 mine.aUpdateCommands = Kit.Mine(stock.aUpdateCommands);
                 mine.mapPoints = stock.mapPoints != null ? (string[])stock.mapPoints.Clone() : null;

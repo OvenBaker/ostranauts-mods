@@ -2,11 +2,11 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.7 (also runs on 1.1.0.4).
 
-## 0.11.18
+## 0.11.19
 
 Test build. Not released.
 
-- **Tool rack.** A new fitting: a steel tool cupboard that hangs where a Bulkhead Bin 3x hangs, at about its price, sold wherever the bin is. Its one grid, three by two like the bin's, takes tools and nothing else: drills, grinders, laser torches, welders, soldering irons, the screwdriver, hacksaw and crowbar, mining tools, the fire extinguisher and the work lamp. Installed, moved, repaired and kept up like the bin. It is not a locker for clothes or suits, and crew do not put tools back in it on their own yet. Setting: Furniture, ToolRacksSold.
+- **Tool rack.** A new fitting: a steel tool cupboard that hangs where a Bulkhead Bin 3x hangs, at about its price, sold wherever the bin is. Its one grid, three by three (half as big again as the bin's three by two), takes tools and nothing else: drills, grinders, laser torches, welders, soldering irons, the screwdriver, hacksaw and crowbar, mining tools, the fire extinguisher and the work lamp. Installed, moved, repaired and kept up like the bin. It is not a locker for clothes or suits, and crew do not put tools back in it on their own yet. Setting: Furniture, ToolRacksSold.
 - **No false "cannot open airlock without space helmet".** When the game had someone on auto-task put their helmet on to go through an airlock to a job, it then wrote "Unable to comply. ... cannot open airlock without space helmet." in the action log and marked the job red, though the helmet was already on and they went and did the job a moment later. That line is gone: the helmet goes on and they go. The helmet also stays on until they set off, so it is not taken off at the door. A walk you order for someone on auto-task through an airlock is still refused by the game as before. Setting: Outfits, AirlockSuitUp.
 - **EVA suit locker.** A new fitting on the Rack 1x2's footprint, at about its price, sold wherever the rack is: three bays, each with a hook for one EVA suit, a small shelf and a clip for a spare O2 bottle. Installed, moved, repaired and kept up like the rack. Crew use it like any locker: it can be claimed, suits on its hooks go back to it, and it is searched for suits, helmets and spare bottles. It has its own pictures: three bays with hooks, shelves and bottle clips, intact, damaged and loose. Setting: Outfits, EvaLockersSold.
 - **EVA suits take time off a shelf.** Getting into or out of an EVA suit kept on a shelf (a rack, a bin, anywhere but an EVA locker's hook) now takes 2 game minutes. Off a hook, 20 seconds, as before and as clothes and pressure suits take. Setting: Outfits, EvaChangeMinutes (0: 20 seconds everywhere, as before).
