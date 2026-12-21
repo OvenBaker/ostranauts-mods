@@ -21,7 +21,8 @@ namespace Logbook
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.logbook";
-        public const string Version = "0.2.2";
+        public const string Version = "0.2.3";
+        private const string OldTraceDefault = "Backpack,ItmTV,WristPDA";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, TrackAhead;
@@ -33,7 +34,13 @@ namespace Logbook
             Log = Logger;
             Enabled = Config.Bind("General", "Enabled", true, "Show when you were last aboard a target in the nav console's target readout.");
             TrackAhead = Config.Bind("Fixes", "TrackingLookAhead", true, "Tracking Mode keeps the tracked ship, station or target in view while the nav map looks ahead in time. The game (1.1.0.4) follows where it is now while drawing it where it will be, so it slides off the map. Off = the game's own behaviour.");
-            TraceMade = Config.Bind("Debug", "TraceMade", "Backpack,ItmTV,WristPDA", "For chasing duplicated items. Whenever the game makes a new item whose kind contains one of these comma-separated fragments (not when it loads one from a save), the log records what made it. Empty = off.");
+            TraceMade = Config.Bind("Debug", "TraceMade", "", "For chasing duplicated items. Whenever the game makes a new item whose kind contains one of these comma-separated fragments (not when it loads one from a save, and not when an item only changes form, such as a TV changing channel), the log records what made it, for example Backpack,ItmTV,WristPDA. Empty = off.");
+            // Up to 0.2.2 the trace was on by default with these kinds. A config still holding that old default is switched off.
+            if (TraceMade.Value == OldTraceDefault)
+            {
+                TraceMade.Value = "";
+                Config.Save();
+            }
             new Harmony(Guid).PatchAll();
             Log.LogInfo("Logbook " + Version + " loaded.");
         }
@@ -188,7 +195,8 @@ namespace Logbook
     /// <summary>
     /// Debug aid. Items were being duplicated (a tote, wrist PDAs, earlier TVs) with no error logged. This
     /// records every new item of the kinds named in TraceMade as it is made, with the chain of calls that
-    /// made it, so one repeat of the fault names the code responsible. Items read back from a save are skipped.
+    /// made it, so one repeat of the fault names the code responsible. Items read back from a save are skipped, and so
+    /// are mode switches, which keep the old item's id. Off unless TraceMade names some kinds.
     /// </summary>
     [HarmonyPatch(typeof(DataHandler), "GetCondOwner", new[] { typeof(string), typeof(string), typeof(string), typeof(bool), typeof(string), typeof(JsonCondOwnerSave), typeof(string), typeof(UnityEngine.Transform) })]
     internal static class MadeTrace
@@ -199,6 +207,9 @@ namespace Logbook
             {
                 string want = Plugin.TraceMade.Value;
                 if (string.IsNullOrEmpty(want) || strCO == null || jcos != null || CrewSim.coPlayer == null) return;
+                // A mode switch (Interaction's loot mode switch: a TV changing channel, for one) remakes the item under its
+                // old id. That is not a new item.
+                if (strIDOld != null && __result != null && __result.strID == strIDOld) return;
                 if (MadeElsewhere.Depth > 0) return;              // a person or an AI ship being made: their kit, not the fault
                 bool hit = false;
                 foreach (string part in want.Split(','))

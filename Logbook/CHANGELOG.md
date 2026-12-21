@@ -2,10 +2,11 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.7 (also runs on 1.1.0.4).
 
-## 0.2.2
+## 0.2.3
 
 Test build. Not released.
 
+- The item trace (`Debug`, `TraceMade`) is now off unless you set it. It had been left on, and wrote a block of call lines to the BepInEx log every time a TV changed channel. A config file still holding its old setting (`Backpack,ItmTV,WristPDA`) is switched off. When you do set it, it records only items newly made: a TV changing channel, or anything else that only changes form, is not a new item.
 - The `Debug`, `TraceMade` item trace no longer fires for the kit given to people and AI ships' crews as the game makes them (a hauler being generated, say), nor for items made on a ship that is not yours or docked to yours. It still records items made on or beside your ship in play, and its call chain is shorter: repeated lines (the loot tables calling themselves) are shown once, without the IL offsets.
 
 ## 0.2.1
