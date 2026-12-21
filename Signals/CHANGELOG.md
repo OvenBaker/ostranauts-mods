@@ -2,23 +2,19 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.7 (also runs on 1.1.0.4).
 
-## 0.8.4
+## 0.9.0
 
 Test build. Not released.
 
-- The lamps beside a Signal Box's inputs are brighter when lit and darker when not, so you can tell them apart at their small size.
-
-## 0.8.3
-
-Test build. Not released.
-
-- **A control panel for lights you can set to a colour.** A strip of colour switches along its bottom edge sets the light's colour, with a lamp showing which one is in use. A light that is off takes the new colour when it comes back on. The colour entries on the light's menu still work.
-- A PWR switch on the same strip switches the light on and off, with a lamp showing the switch.
-- **Emergency lights.** The panel has an EMGY input. Click INPUT, then a Signal Box on the same ship, and the light shows red while the box's signal is on, then goes back to its own colour. A green lamp beside INPUT shows a box is wired, and clicking INPUT then empty space unwires it, as for any input. A red lamp shows the box's signal.
-- During an emergency the colour switches set the colour the light goes back to, and their lamps show that colour.
-- The box does not power the light for this, and a light that is off stays off.
+- **A control panel for lights you can set to a colour**, built like the game's other panels: a POWER toggle switch, and a COLOUR slide switch with a stop and a lamp for each colour the light can take. A light that is off takes the new colour when it comes back on. The colour entries on the light's menu still work.
+- **Emergency lights.** Behind the panel's screws is an emergency input, the game's own input button. Wire it to any alarm, a thermostat, the nav station, an exterior airlock, a door or a Signal Box, and the light shows red while that source says what you picked, then goes back to its own colour. The EMERGENCY lamp on the front shows it. Unwire it as any input: click it, then empty space.
+- **Pick what counts as the emergency.** The front names the source and lists what it can say, each with a lamp, and a slide switch picks one, as on a pump's SOURCE plate. A new source starts on the alarming one: TRIPPED, TOO WARM, PROXIMITY, VACUUM OUT or SIGNAL ON.
+- **APPLY TO ROOM and APPLY TO SHIP**, behind the screws, give the same emergency input to every other colour light in the compartment or on the ship, and show how many were set. Colours and power are left alone.
+- During an emergency the colour switch sets the colour the light goes back to, and its lamp shows that colour.
+- The source does not power the light for this, and a light that is off stays off.
 - A config setting (`Lights > EmergencyPanel`) turns the panel off.
-- **See the existing wire while picking.** When you pick a source for a pump, scrubber, heater or cooler, an input for a Signal Box, or a box for a light, a green line runs from the device to what it is already wired to. `Picker > ShowWired` turns it off.
+- **See the existing wire while picking.** When you pick a source for a pump, scrubber, heater or cooler, an input for a Signal Box, or a light's emergency input, a green line runs from the device to what it is already wired to. `Picker > ShowWired` turns it off.
+- The lamps beside a Signal Box's inputs are brighter when lit and darker when not, so you can tell them apart at their small size.
 
 ## 0.7.6
 

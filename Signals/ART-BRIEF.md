@@ -1,5 +1,7 @@
 # Signals: light panel art brief
 
+*On hold since Signals 0.9.0: the light panel is now built from the game's own parts (its warning lamps, toggle switch, push buttons and input button), laid out differently from the strip described here.*
+
 Parts for a light's control panel: thirteen small PNGs. The aim is that the panel looks like it
 left the factory this way and nobody can tell it was added later.
 
