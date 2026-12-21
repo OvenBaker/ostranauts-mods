@@ -28,7 +28,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.11.15";
+        public const string Version = "0.11.16";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, UniformSheet, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
@@ -44,7 +44,7 @@ namespace AbleSpacer
         internal static ConfigEntry<float> PilotingHours, SimulatorRate;
         internal static ConfigEntry<bool> BurnAlarm, BurnSafePlaces, BurnOnSkip;
         internal static ConfigEntry<float> BurnAlarmLead, BurnDressLead;
-        internal static ConfigEntry<bool> EvaLockers;
+        internal static ConfigEntry<bool> EvaLockers, AirlockSuitUp;
         internal static ConfigEntry<float> EvaChangeMinutes;
         private static readonly HashSet<string> Reported = new HashSet<string>();
         private float next;
@@ -95,6 +95,7 @@ namespace AbleSpacer
             EvaLockers = Config.Bind("Outfits", "EvaLockersSold", true, "The EVA suit locker is sold wherever the Rack 1x2 is (the Rakow trader and the furnishings kiosks), two at a time. Off: not sold; lockers already aboard keep working. Takes effect when the game starts.");
             EvaChangeMinutes = Config.Bind("Outfits", "EvaChangeMinutes", 2f, new ConfigDescription("Game minutes the outfit rules take to put on or take off an EVA suit that comes from, or goes to, anywhere but the hook of an EVA suit locker. At an EVA locker, as for clothes and pressure suits anywhere, a change takes 20 seconds. 0: 20 seconds everywhere, as before.",
                 new AcceptableValueRange<float>(0f, 10f)));
+            AirlockSuitUp = Config.Bind("Outfits", "AirlockSuitUp", true, "When the game itself has someone on auto-task put their helmet on to take them through an airlock to a job (\"getting a space suit and helmet before using airlock\"), the job follows with no \"Unable to comply ... cannot open airlock without space helmet\" in the action log: the game wrote that after the helmet was already on, left over from its check before, and gave them the job a moment later anyway. The helmet also stays on from then until they set off (at most 2 game minutes), so they are not found bareheaded at the door again. Off: as stock.");
             Shoes = Config.Bind("Outfits", "Shoes", true, "Shoes follow gravity: on and worn while the ship has weight underfoot (a surface station, or a long burn), off and stowed on the float. Never with a suit.");
             ExerciseAtGear = Config.Bind("Duties", "ExerciseAtMachine", true, "Anyone exercising walks to the machine first. The stock game lets a workout start from up to 2.5 tiles away, even through a wall.");
             ManualMark = Config.Bind("Crew bar", "ManualMark", true, "Writes MANUAL on the crew bar portrait of anyone whose auto-task is off.");
@@ -1530,6 +1531,40 @@ namespace AbleSpacer
             }
             catch (Exception e) { Plugin.Once("Checking a job for an EVA suit failed", e); }
             return true;
+        }
+    }
+
+    /// <summary>
+    /// The game's own suit-up for an airlock (see Outfits, "the game's own suit-up"): noted when it is set, for the job
+    /// it is for. Looked up by name (a private routine); without it the game's refusal after the suit-up stands.
+    /// </summary>
+    [HarmonyPatch]
+    internal static class SuitUpNoted
+    {
+        private static MethodBase TargetMethod() { return AccessTools.Method(typeof(WorkManager), "HandleSuitRequirement"); }
+
+        private static bool Prepare()
+        {
+            bool found = TargetMethod() != null;
+            if (!found) Plugin.Log.LogWarning("WorkManager.HandleSuitRequirement unavailable: the game's stale refusal after its own suit-up for an airlock is left as it is.");
+            return found;
+        }
+
+        private static void Postfix(CondOwner co, Task2 task, Task2 __result)
+        {
+            try { if (__result != null) Outfits.SuitUpStarted(co, task); }
+            catch (Exception e) { Plugin.Once("Noting the game's own suit-up for an airlock failed", e); }
+        }
+    }
+
+    /// <summary>The job handed back after the game's own suit-up: skipped when the game could only refuse it with a stale reason.</summary>
+    [HarmonyPatch(typeof(WorkManager), "ClaimTaskDirect")]
+    internal static class SuitUpHandBack
+    {
+        private static bool Prefix(WorkManager __instance, Interaction iact)
+        {
+            try { return !Outfits.HandBack(__instance, iact); }
+            catch (Exception e) { Plugin.Once("Handing back a job after the game's own suit-up failed", e); return true; }
         }
     }
 
@@ -4240,6 +4275,7 @@ namespace AbleSpacer
             if (!good) { keep = "the air here is not breathable"; detail = " (" + why + ")"; }
             else if (Ordered.TryGetValue(co, out order) && order == "EVA") keep = "changing into the EVA suit you ordered";
             else if (going != null) { keep = "walking out"; detail = " (" + going + ")"; }
+            else if (SuitingUp(co, now, out string upFor)) { keep = "the game put it on to take them through an airlock to a job"; detail = " (" + upFor + ")"; }
             else if (Uniform.Emergency(co.ship)) { if (psBottle) spare = true; else keep = "an air emergency is in force"; }
             else if (Airless.TryGetValue(co, out since) && now >= since && now - since < Plugin.HelmetHoldMinutes.Value * 60.0)
             { if (psBottle) spare = true; else { keep = "just came in from airless space (hold)"; detail = " (" + (now - since).ToString("0") + " s ago)"; } }
@@ -4260,6 +4296,128 @@ namespace AbleSpacer
                     FetchBottle(co, kit, false, "back in from airless space", Plugin.SuitGoOutMinutes.Value);
             }
             else Why(co, "keeps the helmet on: could not clip it to the suit or carry it");
+        }
+
+        // ---- the game's own suit-up for an airlock ----
+        //
+        // How the game does it (WorkManager, the same in 1.1.0.4, 1.1.0.7 and 1.1.0.13): looking for work for someone on
+        // auto-task (ClaimNextTask), it tests a job once as if their helmet were on (IsAirtightFake) and once as they
+        // are. A door with a pressure difference across it (an airlock to vacuum, a pumped-down vestibule) opens only
+        // for someone airtight, so when only the first test passes, HandleSuitRequirement finds them a helmet (and a
+        // suit if need be), sets the pledge AIEquipSpaceSuitAndHelmet ("getting a space suit and helmet before using
+        // airlock") and leaves the job listed, its interaction holding the failed test's reasons. With the helmet on,
+        // the pledge (PledgeWearSuit.Do) hands that interaction to ClaimTaskDirect, which builds a second task for it:
+        // AddTask refuses it as a copy of the one still listed, so ClaimTaskDirect writes those reasons, from before the
+        // helmet went on, to the action log as a refusal ("Unable to comply. Cannot reach X. Y cannot open airlock
+        // without space helmet."), marks the task red, and nudges them (AINudge). The next search, helmet on, gives them
+        // the job. (Someone with no suit on gets one first, and the pledge hands back as soon as it is on, before the
+        // helmet: then the next search suits them up again, for the helmet, and the same refusal is written twice.)
+        // Here that hand-back is skipped when it could only be refused that way, with the same nudge, so the job
+        // follows as before without the stale refusal. From the helmet going on until the walk out is planned the
+        // helmet is kept on (Helmets), so the next search does not find them bareheaded again.
+        private class SuitUp { public Task2 Task; public double At; public bool HandedBack; }
+        private static readonly Dictionary<CondOwner, SuitUp> SuitUps = new Dictionary<CondOwner, SuitUp>();
+        private const double SuitUpHold = 120.0;      // game seconds at most that the helmet is kept on for it
+        private static readonly FieldInfo ListedTasks = AccessTools.Field(typeof(WorkManager), "dictTasks2");
+        private static readonly FieldInfo ActiveTasks = AccessTools.Field(typeof(WorkManager), "aTasksActive");
+
+        /// <summary>The game has set its own suit-up for an airlock, for this job.</summary>
+        internal static void SuitUpStarted(CondOwner co, Task2 task)
+        {
+            if (co == null || task == null || !Plugin.AirlockSuitUp.Value) return;
+            if (SuitUps.Count > 100) SuitUps.Clear();
+            SuitUps[co] = new SuitUp { Task = task, At = StarSystem.fEpoch };
+        }
+
+        /// <summary>
+        /// The pledge handing the job back after the game's own suit-up: true to skip the game's ClaimTaskDirect, which
+        /// could only refuse it as a copy of the task still listed. Only with auto-task on, and the helmet on (or the
+        /// suit on and a helmet there for the game to fetch next); they are nudged to look for work at once, as the game
+        /// does after its refusal.
+        /// </summary>
+        internal static bool HandBack(WorkManager wm, Interaction iact)
+        {
+            if (!Plugin.AirlockSuitUp.Value || wm == null || iact == null) return false;
+            CondOwner co = iact.objUs, them = iact.objThem;
+            SuitUp s;
+            if (co == null || them == null || !SuitUps.TryGetValue(co, out s) || s.HandedBack || s.Task == null || s.Task.GetIA() != iact) return false;
+            if (co.HasCond("IsAIManual")) { SuitUps.Remove(co); return false; }
+            double now = StarSystem.fEpoch, bare;
+            bool sealedUp = co.HasCond("IsAirtight");
+            if (!sealedUp)
+            {
+                // The pledge hands back as soon as a suit it fetched is on, before the helmet: the next search sets the
+                // suit-up again, for the helmet. Skipped that way only if a helmet is there for the game to find, and
+                // once in five game minutes (a helmet that never goes on is the game's to refuse).
+                SuitUps.Remove(co);
+                bool again = PledgeWearSuit.ctWearingSuit.Triggered(co) && PledgeWearSuit.FindItem(co, PledgeWearSuit.ctHelmet) != null
+                    && !(BareSkips.TryGetValue(co, out bare) && now >= bare && now - bare < 300.0);
+                if (!again || !Listed(wm, iact))
+                {
+                    Plugin.Log.LogInfo("Outfits: " + co.strName + ": the game's own suit-up for an airlock did not get their helmet on; its refusal stands");
+                    return false;
+                }
+                if (BareSkips.Count > 100) BareSkips.Clear();
+                BareSkips[co] = now;
+            }
+            else if (!Listed(wm, iact)) return false;
+            else { s.HandedBack = true; s.At = now; }
+            wm.taskUpstream = null;
+            JsonTicker nudge = new JsonTicker { strName = "AINudge", bQueue = true, fPeriod = 0.0, nClampMax = 1 };
+            co.SetTickerTimeLeft(nudge, nudge.fPeriod);
+            co.AddTicker(nudge);
+            Plugin.Log.LogInfo("Outfits: " + co.strName + (sealedUp ? " has the helmet on" : " has the suit on, the helmet to follow,") + " to go through an airlock (the game's own suit-up) for "
+                + (iact.strTitle ?? iact.strName) + " at " + them.strName + ": the job is taken up by their next look for work, without the game's stale refusal");
+            return true;
+        }
+
+        private static readonly Dictionary<CondOwner, double> BareSkips = new Dictionary<CondOwner, double>();   // hand-back skipped with the helmet still to go on: when
+
+        /// <summary>The game's AddTask would refuse a task for this interaction as a copy of one listed or under way.</summary>
+        private static bool Listed(WorkManager wm, Interaction iact)
+        {
+            string id = iact.objThem.strID, duty = iact.strDuty, name = iact.strName;
+            if (id == null || name == null || duty == null || Array.IndexOf(JsonCompanyRules.aDutiesNew, duty) < 0) return false;
+            Dictionary<string, List<Task2>> lists = ListedTasks != null ? ListedTasks.GetValue(wm) as Dictionary<string, List<Task2>> : null;
+            List<Task2> list;
+            if (lists != null && lists.TryGetValue(duty, out list) && list != null)
+                foreach (Task2 t in list) if (t != null && t.strTargetCOID == id && t.strInteraction == name) return true;
+            List<Task2> active = ActiveTasks != null ? ActiveTasks.GetValue(wm) as List<Task2> : null;
+            if (active != null) foreach (Task2 t in active) if (t != null && t.strTargetCOID == id && t.strInteraction == name) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// The game itself is putting their helmet on, or has just put it on, to take them through an airlock to a job:
+        /// it stays on until the walk there is planned or they are there (at most SuitUpHold); from then on the walk's
+        /// own air decides. Ends as soon as they are doing anything else.
+        /// </summary>
+        private static bool SuitingUp(CondOwner co, double now, out string what)
+        {
+            what = null;
+            SuitUp s;
+            if (!Plugin.AirlockSuitUp.Value || !SuitUps.TryGetValue(co, out s)) return false;
+            Task2 task = s.Task;
+            if (task == null || now < s.At || now - s.At > SuitUpHold) { SuitUps.Remove(co); return false; }
+            Interaction cur = co.GetInteractionCurrent();
+            if (cur != null && cur.strName == task.strInteraction && cur.objThem != null && cur.objThem.strID == task.strTargetCOID)
+            {
+                Pathfinder pf = co.Pathfinder;
+                if (pf == null || (pf.currentPath != null && pf.currentPath.Count > 0) || AtTarget(co, cur)) { SuitUps.Remove(co); return false; }
+            }
+            else if (cur != null && !(cur.strName != null && (cur.strName.StartsWith("QuickWait", StringComparison.Ordinal) || cur.strName == "EquipItem")))
+            { SuitUps.Remove(co); return false; }
+            CondOwner them = null;
+            if (task.strTargetCOID != null && DataHandler.mapCOs != null) DataHandler.mapCOs.TryGetValue(task.strTargetCOID, out them);
+            what = (task.strName ?? task.strInteraction) + (them != null ? " at " + them.strName : "") + (s.HandedBack ? "" : "; the helmet going on");
+            return true;
+        }
+
+        private static bool AtTarget(CondOwner co, Interaction ia)
+        {
+            if (ia.strTargetPoint == null || ia.strTargetPoint == Interaction.POINT_REMOTE || co.tf == null) return true;
+            Vector2 at = ia.objThem.GetPos(ia.strTargetPoint);
+            return Vector2.Distance(at, co.tf.position) <= Math.Max(ia.fTargetPointRange, 1f) + 1f;
         }
 
         // ---- suit safety: nobody sealed in a suit that cannot keep them alive, and no bottle wasted ----
