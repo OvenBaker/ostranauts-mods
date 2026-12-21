@@ -15,7 +15,7 @@ The Steam main branch is 1.1.0.7 (patch notes: gas mass counts towards ship mass
 | Mod | Installed | Published on the Workshop | Notes |
 |---|---|---|---|
 | Ad Aspera Per Ostra | 0.12.10 | 0.12.0 (3851671729) | Orbit work 0.12.5-0.12.9 and Traffic fixes 0.12.10 unplayed |
-| Signals | 0.9.2 | 0.7.6 (3851670668) | Light panel (reworked in 0.9.0; SOURCE moved to the pump's side plate in 0.9.2) and lamps unplayed |
+| Signals | 0.9.3 | 0.7.6 (3851670668) | Light panel (reworked in 0.9.0; SOURCE moved to the pump's side plate in 0.9.2; wider APPLY buttons in 0.9.3) and lamps unplayed |
 | Quartermaster | 0.5.0 | 0.4.7 (3852954080) | Planned haul trips (0.5.0), Find's "fitted equipment too" and the movable primary airlock (0.4.10) unplayed |
 | Tinker & Tailor | 0.11.16 | 0.11.15 (3854356404) | Markings fixes unplayed |
 | Torchship | 0.1.12 | never | Pilot entry points and avoidance: see below |
