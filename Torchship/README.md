@@ -2,7 +2,7 @@
 
 A fusion drive for Ostranauts that runs at four fixed firing rates and reads its performance from the parts fitted. Fuel has weight. Not yet released.
 
-Version 0.1.10, for game version 1.1.0.7 (also runs on 1.1.0.4).
+Version 0.2.0, for game version 1.1.0.7 (also runs on 1.1.0.4). The new gas tanks were built and checked against 1.1.0.13; on 1.1.0.4 the game's data lacks parts of the stock canister they are copied from, so they are left out and the rest of the mod runs as before.
 
 The nav console's course limiter is a lever with a scale engraved in g (marks at 1, 1.5, 2, 3, 4, 5, 6 and 8 as standard, evenly spaced; the setting `LimiterPositions` takes 2 to 10 values from 0.1 to 20 g). It moves smoothly and stays wherever it is put; between two marks the limit runs straight from one to the next, so halfway from 6 to 8 is 7 g. A course is plotted to stay within the limit it stands at, and the torch safety holds it to 2 g whatever the lever says. With the reactor off, for an RCS course, the game's own slider is shown instead. `ThrottleTopG` now only sets the continuous drive's throttle (FixedRates off) and carries limiter settings from before 0.1.6 over to the lever.
 
@@ -14,6 +14,18 @@ A ship with a qualified pilot at the nav console (someone with Spaceship Operati
 - **Courses that go round things.** A torch course that would pass too close to a planet, moon or the Sun is plotted round it, as one continuous flight: the ship never stops on the way. Too close means inside the body's solid radius or the top of its air, whichever is higher, plus 10%, or 0.2 AU from the Sun. The course bends by real burns across the ship's motion at the same limit as every other burn, slows before swinging round a planet if it must, and the fuel, time and peak acceleration shown are those of the longer course. A course may start or end closer than that (leaving orbit, arriving at an entry point), but only from more or less overhead: within 60 degrees of the start or end, seen from the body's centre, the course may come down to just under that point's own height, never into the air for a point above it; everywhere else the full keep-out applies, so it never skims round the planet low. Every course plotted with a pilot (on Engage and on every replot too) is checked as the game will fly it, waypoint to waypoint, with each body where it will be at that moment; in any air the game's drag on the crew is added to the thrust and must stay within the torch safety's 2 g (the course limiter's setting with safeties off). If no way round can be found, or the course fails that check, no course is plotted.
 
 The settings are in the `Pilot` section: `EntryPoints`, `EntryHeightKm`, `AvoidBodies`, `KeepOutMargin`, `SunKeepOutAU`.
+
+## Gas tanks, station fill and regional prices
+
+The first of the new equipment. The setting `[Equipment] Enabled` turns all of it off, leaving the game's data as it is.
+
+- **Four tank sizes.** A 1x2 canister (1.75 m3), a 2x2 standing tank (3.9 m3), a 1x3 long tank (2.5 m3) and a 3x5 broad tank (12.4 m3), all rated to 41.4 MPa like the stock canister. Each is fitted and removed like the stock canister, comes loose, breaks and is mended the same way. Mass, price and work are the stock canister's, scaled to the volume, for now. Tanks never merge: two side by side stay two tanks.
+- **Designations.** Each tank is designated for one gas: O2, N2, CO2 or any gas, and named for it. From a canister's or tank's menu a crew member can change its designation to another, and the stock canisters take the same change; the gas inside stays as it was. With Tinker & Tailor installed they need a T-Inker surface printer in hand to repaint the markings (setting `DesignationNeedsPrinter`).
+- **Station fill.** At a station's refuel kiosk the O2, N2 and RCS rows fill by designation. First the tanks attached to the ship (installed O2 canisters and tanks, and tanks on the air pumps' and RCS intakes' inputs), sharing what you buy in proportion to the room in each. Then, once those are full, the tanks you marked from their menu with *Mark for Station Fill*. An O2 tank gets oxygen wherever it stands; a CO2 tank is never filled. Setting `StationFill`.
+- **Regional prices.** The kiosk's O2, N2, RCS, helium-3 and heavy water prices depend on the station's region: the game's price times a factor for that region, from 1 to 4 times by default for O2 and N2, one price everywhere for the fuels. The factors are placeholders for tuning in play: settings `PricesO2`, `PricesN2`, `PricesHe3` and `PricesHeavyWater`, or `RegionalPrices` to turn it off.
+- **Sold by traders**, empty: the 1x2 and 1x3 where loose O2 and N2 canisters are sold, the 2x2 and 3x5 where the big N2 tank is (setting `TanksSold`).
+
+Until the pictures are drawn, each tank shows the stock canister of its gas stretched to its size; the 2x2 N2 tank has a placeholder of its own. The ship's O2 readout does not yet count the new O2 tanks. A save made with the tanks and loaded without them (the equipment turned off, or the mod removed) loses the tanks and the gas in them.
 
 - Working notes and rulings: [ROADMAP.md](ROADMAP.md)
 - The model: [docs/FUSION-PLANT-R19.md](docs/FUSION-PLANT-R19.md)

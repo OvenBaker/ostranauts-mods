@@ -619,6 +619,7 @@ internal static partial class TorchTests
             Near("  0.81% of a liner an hour, primary", 100.0 * TorchLedger.He3Rate(l322p, l_cfg) * 3600.0 * TorchModel.LinerWear(l322p, 1.0, l_cfg) / l_cfg.LinerHe3, 0.805, 1e-3);
         }
         Avoid();
+        EquipmentModel();
         Console.WriteLine(passed + " passed, " + failed + " failed");
         Environment.Exit(failed == 0 ? 0 : 1);
     }

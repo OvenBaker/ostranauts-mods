@@ -123,9 +123,10 @@ Milestone 2's couplers, priority coupler, splitter, switching connector, pressur
 
 ### Regions [code, data]
 
-- The ATC regions are stations with `objSS.bIsRegion`: OKLG (K-Leg), EJDR (Luna), HQCH (Mercury), VNCA (Venus), MTRS (Mars), MHNG and MSUZ (Mars orbit), MVOL (Deimos), BCER (Ceres), JFTS (Ganymede), JPTN (Europa), SVIR (Titan).
+- The ATC regions are the stations with `bIsRegion` in `star_systems/star_system.json` (`aSpawnStations`), shown with what each orbits or stands on (`strNameParent`): OKLG (1036 Ganymed), EJDR (Luna), HQCH (Mercury), VNCA (Venus), MTRS (Mars), MHNG and MSUZ (Sol), MVOL (Deimos), BCER (Ceres), JFTS (Ganymede), JPTN (Europa), SVIR (Titan) [data]. BCRS and JATL have main-station lists but are not regions [data].
+- `CollisionManager` picks the nearest region station within 0.0668 AU as `strATCClosest`, or the region station the ship is docked to [code: `CollisionManager.cs` 295-335].
 - `TXT<region>SpawnStations` lists the stations in each region; `AIShipManager` reads them into a private dictionary [code: `AIShipManager.cs` 1545-1560].
-- `AIShipManager.strATCLast` is the region the player is nearest (`CollisionManager.strATCClosest`) [code: `AIShipManager.cs` 799]. The refuel kiosk uses it to name its port [code: `GUIStationRefuel.cs` 267-273]. Torchship's regional prices read it too, falling back to the spawn lists for the kiosk's own station [ours].
+- `AIShipManager.strATCLast` is the region the player is nearest (`CollisionManager.strATCClosest`) [code: `AIShipManager.cs` 799]. The refuel kiosk uses it to name its port [code: `GUIStationRefuel.cs` 267-273]. Torchship's regional prices use the kiosk's own station if it is a region, else `strATCLast`, else the station lists: `TXT<region>SpawnStations` first, then `TXT<region>MainStations` (EJDR and HQCH have only the latter) [ours: `StationFill.cs`, `RegionalPrices.Region`]. In 1.1.0.4 the game's data has no CO2 canister (`ItmRTACO2`) and no self-reference canister lists (`ItmRTAN2Dmg`), so Torchship's tanks refuse to load there and change nothing [data; offline test].
 
 ## 4. The refuel kiosk and station fill
 
@@ -145,3 +146,9 @@ Milestone 2's couplers, priority coupler, splitter, switching connector, pressur
 - A template part whose definition is missing is skipped, as with a save [code: `Ship.cs` `CreatePart`]. So a template that uses our tanks loads without them when the equipment is off.
 - Derelicts are chosen from ship lists in `loot`: `RandomDerelict`, `RandomDerelictSmall`, `RandomDerelictMedium`, `RandomDerelictBig`, and per region `RandomDerelictEJDR_GEO`, `RandomDerelictHQCH`, `RandomDerelictJFTS`, `RandomDerelictJPTN`, `RandomDerelictMSUZ`, `RandomDerelictMTRS_Phobos`, `RandomDerelictSVIR`, `RandomDerelictEarth`; K-Leg's ship broker sells from `RandomShipBrokerOKLG` [data]. Each is one line of many alternatives, so a new ship must take a share of the existing chances, or go in a new line, which would add a ship rather than replace one [code: section 3].
 - To give a template ship full tanks, set the gas condition in `aCondOverrides`, or leave our installed forms' starting gas as it is: installed forms start full of their designated gas, loose forms start empty [ours].
+
+## 6. Offline checks for the equipment [ours]
+
+- `tools/torch-tests.sh` runs the pure checks, including `Torch/Tests/EquipmentModelTests.cs`: sizes, designations, footprints, the fill order (`FillPlan.Share`) and the price tables.
+- `tools/torchship-tests.sh` reads the game's data with the game's own loader, makes the tanks with the built DLL (`Equipment.Make`, by reflection), runs the game's `Installables.Create` over every job, and checks what the game would get (`Tests/EquipmentTests.cs`, eight sections). Run it after `./build.sh`. `DATA=a:b` reads each kind of data from the first folder that has it; `EXPECT=refuse` checks that the tanks are refused cleanly on data they cannot be made from (1.1.0.4, with `conditions_simple` taken from 1.1.0.13 because the 1.1.0.4 copy lacks that folder).
+- New parts in later milestones: add their names to the checks in sections 1 to 3 (forms, the stock-job safety sweep, jobs) and their pictures to section 7, which compares every picture the game will ask for with `art/ART-MANIFEST.json`.
