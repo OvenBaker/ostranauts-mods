@@ -28,7 +28,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.11.13";
+        public const string Version = "0.11.14";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, UniformSheet, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
@@ -4929,8 +4929,11 @@ namespace AbleSpacer
         /// Work in airless space waiting for this person (work mode, an EVA suit): a job they have claimed, or one on
         /// the list they could claim (allowed to them, in a duty their roster has on), whose place or way there
         /// needs one (see JobNeed). An unclaimed job counts only while nobody else aboard with that duty is already
-        /// in an EVA suit or changing into one: one person goes into work mode for a trickle of jobs, not the whole
-        /// crew. Nothing while they are backed off from such work. Worked out once a frame per person.
+        /// in an EVA suit or changing into one, unless they are in an EVA suit themselves: one person goes into work
+        /// mode for a trickle of jobs, not the whole crew, but nobody already in it is put out of it by another.
+        /// For someone in an EVA suit, such work last seen waiting less than ten game minutes ago still counts
+        /// (between one job and the next, and after the last of it), so EVA WORK stays in force. Nothing while
+        /// they are backed off from such work, or for anyone on auto-task off. Worked out once a frame per person.
         /// </summary>
         private static bool SuitWork(CondOwner co, out string where)
         {
@@ -4946,9 +4949,11 @@ namespace AbleSpacer
             return Needs(co).Crossing;
         }
 
-        private class NeedMemo { public int Frame; public bool Eva, Crossing; public string EvaWhere; }
+        private class NeedMemo { public int Frame; public bool Eva, Crossing, Tail; public string EvaWhere; }
         private static readonly Dictionary<CondOwner, NeedMemo> NeedMemos = new Dictionary<CondOwner, NeedMemo>();
         private static readonly Dictionary<CondOwner, double> EvaWorked = new Dictionary<CondOwner, double>();     // suit work last seen waiting for them
+        private static readonly Dictionary<CondOwner, string> EvaWorkedWhere = new Dictionary<CondOwner, string>();   // and where it was
+        private const double EvaTail = 600.0;      // seconds suit work still counts after it was last seen waiting, for someone in the EVA suit
 
         private static NeedMemo Needs(CondOwner co)
         {
@@ -4962,7 +4967,7 @@ namespace AbleSpacer
                 catch (Exception e) { Plugin.Once("Judging jobs in airless space failed", e); }
                 if (NeedMemos.Count > 200) NeedMemos.Clear();
                 NeedMemos[co] = m;
-                if (m.Eva) EvaWorked[co] = StarSystem.fEpoch;
+                if (m.Eva && !m.Tail) { EvaWorked[co] = StarSystem.fEpoch; EvaWorkedWhere[co] = m.EvaWhere; }
             }
             return m;
         }
@@ -4980,6 +4985,7 @@ namespace AbleSpacer
             JsonCompanyRules jr = null;
             try { if (co.Company != null && co.Company.mapRoster != null) co.Company.mapRoster.TryGetValue(co.strID, out jr); } catch (Exception) { jr = null; }
             Dictionary<string, bool> taken = null;      // per duty: someone else aboard already in work mode for it
+            int suited = -1;                            // in an EVA suit themselves (1) or not (0); -1 not looked at yet
             foreach (Task2 task in tasks)
             {
                 if (task == null) continue;
@@ -5008,14 +5014,34 @@ namespace AbleSpacer
                 if (m.Eva) continue;
                 if (!claimed)
                 {
-                    if (taken == null) taken = new Dictionary<string, bool>();
-                    bool other;
-                    string duty = task.strDuty ?? "";
-                    if (!taken.TryGetValue(duty, out other)) taken[duty] = other = OtherInWorkMode(co, jr == null ? null : task.strDuty);
-                    if (other) continue;
+                    // Already in an EVA suit: they are in work mode themselves, and someone else suited aboard does
+                    // not take the waiting work off them (two suited people would otherwise each leave it to the other).
+                    if (suited < 0) suited = WornSuitMode(co) == "EVA" ? 1 : 0;
+                    if (suited == 0)
+                    {
+                        if (taken == null) taken = new Dictionary<string, bool>();
+                        bool other;
+                        string duty = task.strDuty ?? "";
+                        if (!taken.TryGetValue(duty, out other)) taken[duty] = other = OtherInWorkMode(co, jr == null ? null : task.strDuty);
+                        if (other) continue;
+                    }
                 }
                 m.Eva = true;
                 m.EvaWhere = where;
+            }
+            // Between one job and the next (a rock mined, the next not claimed yet) and for ten minutes after the
+            // last of it, the work still counts for someone in the EVA suit, so EVA WORK stays in force rather than
+            // flicking back to ON DUTY. Not refreshed by itself: only work actually waiting starts the ten minutes.
+            if (!m.Eva && !manual && !thrust)
+            {
+                double at, now = StarSystem.fEpoch;
+                if (EvaWorked.TryGetValue(co, out at) && now >= at && now - at < EvaTail && (suited > 0 || (suited < 0 && WornSuitMode(co) == "EVA")))
+                {
+                    string was;
+                    EvaWorkedWhere.TryGetValue(co, out was);
+                    m.Eva = m.Tail = true;
+                    m.EvaWhere = (was ?? "work in airless space") + ", last waiting " + Min((now - at) / 60.0) + " ago";
+                }
             }
         }
 
@@ -5458,6 +5484,7 @@ namespace AbleSpacer
             if (co == null || !Made) return;
             ClearEva(co, null, "the uniform sheet was changed");
             EvaWorked.Remove(co);
+            EvaWorkedWhere.Remove(co);
             Held.Remove(co);
             Tried.Remove(co);
             Settled.Remove(co);
