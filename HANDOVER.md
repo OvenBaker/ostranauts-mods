@@ -15,7 +15,7 @@ The Steam main branch is 1.1.0.7 (patch notes: gas mass counts towards ship mass
 | Mod | Installed | Published on the Workshop | Notes |
 |---|---|---|---|
 | Ad Aspera Per Ostra | 0.12.10 | 0.12.0 (3851671729) | Orbit work 0.12.5-0.12.9 and Traffic fixes 0.12.10 unplayed |
-| Signals | 0.9.1 | 0.7.6 (3851670668) | Light panel (reworked in 0.9.0, APPLY moved to the front in 0.9.1) and lamps unplayed |
+| Signals | 0.9.2 | 0.7.6 (3851670668) | Light panel (reworked in 0.9.0; SOURCE moved to the pump's side plate in 0.9.2) and lamps unplayed |
 | Quartermaster | 0.4.10 | 0.4.7 (3852954080) | Find's "fitted equipment too" and the movable primary airlock (0.4.10) unplayed |
 | Tinker & Tailor | 0.11.16 | 0.11.15 (3854356404) | Markings fixes unplayed |
 | Torchship | 0.1.12 | never | Pilot entry points and avoidance: see below |
@@ -27,7 +27,7 @@ A stray `TinkerTailor.dll.new` sits in `BepInEx/plugins`; BepInEx ignores it.
 ## Release plan
 
 - Republish Signals, Quartermaster and Tinker & Tailor for 1.1.0.7, carrying the latest builds (the author has not confirmed holding anything back). `strGameVersion` in each `workshop/mod_info.json` already says 1.1.0.7.
-- Signals waits for the author to test in game: Signal Box input lamps (bright/dark, especially VACUUM OUT), the light control panel (EMERGENCY lamp, SOURCE rows and switch, POWER toggle, COLOUR slide switch, no knob), colour and power switching, the screws opening the inside with the emergency input (wiring to an alarm and to a Signal Box, unwiring), APPLY INPUT TO ROOM and SHIP on the front, a light wired to a box by 0.8.4 still going red, existing wires shown as green lines in the picker.
+- Signals waits for the author to test in game: Signal Box input lamps (bright/dark, especially VACUUM OUT), the light control panel (EMERGENCY lamp, POWER toggle, COLOUR slide switch, no knob; the pump's SOURCE plate beside it once wired), colour and power switching, the screws opening the inside with the emergency input (wiring to an alarm and to a Signal Box, unwiring), APPLY INPUT TO ROOM and SHIP on the front, a light wired to a box by 0.8.4 still going red, existing wires shown as green lines in the picker.
 - Ad Aspera waits until the orbit work is tested and settled in play.
 - For each: one combined changelog since the published version, plain-text change note, Workshop description changes pitched first. The root README's mod table still shows old versions; update it at release.
 - After publishing, merge `dev` to `main` (the author does this).

@@ -1,6 +1,6 @@
 # Signals
 
-**Tunable alarms and thermostat, and a choice of what each device listens for, for Ostranauts.** Version 0.9.1, for game version 1.1.0.7 (also runs on 1.1.0.4).
+**Tunable alarms and thermostat, and a choice of what each device listens for, for Ostranauts.** Version 0.9.2, for game version 1.1.0.7 (also runs on 1.1.0.4).
 
 The stock O2, N2 and CO2 alarms and the thermostat have fixed trip points. Signals bolts a small control plate beside each panel so you can set them.
 
@@ -55,12 +55,11 @@ A source without power says nothing, so everything listening to it stops. (An ex
 
 ## Emergency lights
 
-The lights you can set to a colour (the overhead and wall lights sold as "... Setting") get a **Control Panel** entry on their menu. The front of the panel has, from the top, an EMERGENCY lamp, the emergency source with a switch for what it must say, APPLY INPUT TO buttons for copying the source to other lights, a POWER switch and a COLOUR switch. The emergency input itself is behind the screws, as on a pump's panel.
+The lights you can set to a colour (the overhead and wall lights sold as "... Setting") get a **Control Panel** entry on their menu. The front of the panel has, from the top, an EMERGENCY lamp, APPLY INPUT TO buttons for copying the emergency input to other lights, a POWER switch and a COLOUR switch. The emergency input itself is behind the screws, as on a pump's panel. Once it is wired, the same SOURCE plate a pump has stands beside the panel.
 
 On the front:
 
 - **EMERGENCY** is lit while the source is saying what you picked. While it is lit, the light shows red. When it goes out, the light goes back to its own colour.
-- **SOURCE** names what the emergency input is wired to, or reads NOT WIRED. Below it is each thing that source can say, with a green lamp lit while it is saying it, and a slide switch beside the one that counts as the emergency. Click a row to move it.
 - **APPLY INPUT TO ROOM** gives this light's emergency source, and what it must say, to every other colour light in the same compartment. **SHIP** does the same for every colour light on the ship. LIGHTS SET shows how many lights were set. Their colours and power are not changed. With no source wired here, the buttons do nothing.
 - **POWER** switches the light on and off the way the game's own panel knobs do. The switch shows its own position, not the ship's power: a light switched on with no power to it still shows ON.
 - **COLOUR** is a slide switch with a stop for each colour the light can take (blue, orange, red, purple, green, white), and a lamp in that colour above each stop. The lit lamp is the light's colour. Click a stop, or drag the handle and let go. A light that is off takes the colour too, and shows it when it comes back on. The colour entries on the light's menu still work.
@@ -68,6 +67,10 @@ On the front:
 Behind the screws (click any screw; Done closes it), as on a pump's panel:
 
 - **Emergency input** is the game's own input button. Click it, then click the source on the same ship: any alarm, a thermostat, the nav station, an exterior airlock, a door, or a Signal Box. To unwire it, click it and then click empty space, as with any input in the game. Right-click backs out without changing anything.
+
+Beside the panel, once a source is wired:
+
+- **SOURCE** is the plate pumps, heaters and coolers get. It names the source and lists each thing it can say, with a green lamp lit while it is saying it, and a slide switch beside the one that counts as the emergency. Click a row to move it. The plate is not part of the light: it stands for walking over to the source and reading it. It is gone while nothing is wired, or when the source has been removed.
 
 A newly wired source starts on the reading that sounds like trouble:
 
@@ -84,7 +87,7 @@ So one O2 alarm can turn a compartment red, and one Signal Box, wired to whateve
 - The source does not power the light for this: the light does not need to be on a box's outputs, and nothing switches it off.
 - A source without power says nothing, so the light goes back to its colour. (An exterior airlock is mechanical and always reports.) For a door between two of your own compartments, the far side is the side the light is not in.
 - A light that is switched off or has no power stays dark. If it comes on during an emergency, it turns red within a second or so.
-- If the source is removed, SOURCE reads NOT FOUND and the light goes back to its colour.
+- If the source is removed, the SOURCE plate goes and the light goes back to its colour.
 - During an emergency the colour lamp shows the colour the light will go back to, not the red. Moving the colour switch changes that colour; the light stays red until the emergency clears. (Choosing a colour from the light's menu during an emergency does the same.)
 - A light wired to a Signal Box by an earlier version keeps working as it did: it listens for the box's signal.
 - `Lights > EmergencyPanel` in the config turns the panel and the switching off (takes effect on the next start).

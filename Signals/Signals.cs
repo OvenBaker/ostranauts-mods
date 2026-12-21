@@ -28,7 +28,7 @@ namespace Signals
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.signals";
-        public const string Version = "0.9.1";
+        public const string Version = "0.9.2";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<float> OutsideKpa, BoxScale;
@@ -1531,7 +1531,8 @@ namespace Signals
     /// <summary>
     /// The plate beside a pump, heater or cooler panel for its wired source: the source's name,
     /// one row per thing it can say with a lamp showing whether it is saying it now, and a slide
-    /// switch down the side to pick which one this device listens for.
+    /// switch down the side to pick which one this device listens for. A light's control panel
+    /// gets the same plate for its emergency input.
     /// </summary>
     public class SourcePlate : MonoBehaviour
     {
@@ -1570,23 +1571,66 @@ namespace Signals
                 return null;
             }
 
-            // Where that backing lies, in the panel's own space.
-            Vector3[] c = new Vector3[4];
-            bgSrc.rectTransform.GetWorldCorners(c);
-            Vector3 lo = root.InverseTransformPoint(c[0]), hi = root.InverseTransformPoint(c[2]);
-            float left = Mathf.Min(lo.x, hi.x), right = Mathf.Max(lo.x, hi.x), bottom = Mathf.Min(lo.y, hi.y), top = Mathf.Max(lo.y, hi.y);
-            float width = right - left, height = top - bottom;
-            // Beside the panel, on the side away from the gauges, level with its bottom edge.
+            // Beside the panel, on the side away from the gauges.
             bool gaugesRight = false;
             if (side != null)
             {
+                Rect at = Backing(root, bgSrc);
                 Vector3 sp = root.InverseTransformPoint(side.transform.position);
-                gaugesRight = sp.x > (left + right) * 0.5f;
+                gaugesRight = sp.x > at.center.x;
             }
+            Button[] screws = AccessTools.Field(typeof(GUIAirPump), "btnScrews").GetValue(gui) as Button[];
+            Image screwSrc = screws != null && screws.Length > 0 && screws[0] != null ? screws[0].GetComponent<Image>() : null;
+            SourcePlate plate = Make(root, lblSrc, bgSrc, screwSrc, gaugesRight);
+            plate._rows.OnPick = plate.Pick;
+            plate._rows.Listener = delegate { return plate._gui != null ? plate._gui.COSelf : null; };
+            return plate;
+        }
+
+        /// <summary>
+        /// The same plate beside a light's control panel (the game's on/off panel), for its emergency
+        /// input: made from that panel's own backing, screws and title lettering, as a pump's is from
+        /// the pump's. The light panel says which row is in force and what a click on a row does.
+        /// </summary>
+        public static SourcePlate Build(GUIOnOff gui, Func<CondOwner> listener, Action<int> pick)
+        {
+            RectTransform root = gui.transform as RectTransform;
+            Image bgSrc = gui.GetComponent<Image>();
+            Transform screwT = gui.transform.Find("btnScrew01");
+            Image screwSrc = screwT != null ? screwT.GetComponent<Image>() : null;
+            if (root == null || gui.lblTitle == null || bgSrc == null || bgSrc.sprite == null)
+            {
+                Plugin.Log.LogWarning("Light panel art not found for the source plate; the game's layout may have changed.");
+                return null;
+            }
+            SourcePlate plate = Make(root, gui.lblTitle, bgSrc, screwSrc, false);
+            plate._rows.OnPick = pick;
+            plate._rows.Listener = listener;
+            return plate;
+        }
+
+        /// <summary>Where a panel's backing lies, in the panel's own space.</summary>
+        private static Rect Backing(RectTransform root, Image bgSrc)
+        {
+            Vector3[] c = new Vector3[4];
+            bgSrc.rectTransform.GetWorldCorners(c);
+            Vector3 lo = root.InverseTransformPoint(c[0]), hi = root.InverseTransformPoint(c[2]);
+            return Rect.MinMaxRect(Mathf.Min(lo.x, hi.x), Mathf.Min(lo.y, hi.y), Mathf.Max(lo.x, hi.x), Mathf.Max(lo.y, hi.y));
+        }
+
+        /// <summary>
+        /// The plate itself, beside the panel's backing (to its left if <paramref name="onLeft"/>) and level with
+        /// its bottom edge: as wide as the backing, less a little, and half as tall.
+        /// </summary>
+        private static SourcePlate Make(RectTransform root, TMP_Text lblSrc, Image bgSrc, Image screwSrc, bool onLeft)
+        {
+            Rect at = Backing(root, bgSrc);
+            float left = at.xMin, right = at.xMax, bottom = at.yMin;
+            float width = at.width, height = at.height;
             float w = width * 0.95f, h = height * 0.5f, gap = width * 0.07f;
             RectTransform plateRt = TuningPlate.NewRect("pnlSource", root);
             plateRt.sizeDelta = new Vector2(w, h);
-            plateRt.localPosition = new Vector3(gaugesRight ? left - gap - w * 0.5f : right + gap + w * 0.5f, bottom + h * 0.5f, 0f);
+            plateRt.localPosition = new Vector3(onLeft ? left - gap - w * 0.5f : right + gap + w * 0.5f, bottom + h * 0.5f, 0f);
             SourcePlate plate = plateRt.gameObject.AddComponent<SourcePlate>();
             plate._labelSrc = lblSrc;
             plate._grey = lblSrc.color;
@@ -1597,8 +1641,6 @@ namespace Signals
             bg.raycastTarget = true;
 
             // Corner screws, from the panel's own.
-            Button[] screws = AccessTools.Field(typeof(GUIAirPump), "btnScrews").GetValue(gui) as Button[];
-            Image screwSrc = screws != null && screws.Length > 0 && screws[0] != null ? screws[0].GetComponent<Image>() : null;
             if (screwSrc != null && screwSrc.sprite != null)
             {
                 Vector2[] corners = { new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 0f), new Vector2(1f, 0f) };
@@ -1622,8 +1664,6 @@ namespace Signals
                 LabelLeft = 0.25f, LabelRight = 0.80f, LabelHalf = 0.06f, LabelSize = 12f,
                 LampLeft = 0.80f, LampRight = 0.94f, LampHalf = 0.075f, HitRight = 0.95f,
             });
-            plate._rows.OnPick = plate.Pick;
-            plate._rows.Listener = delegate { return plate._gui != null ? plate._gui.COSelf : null; };
             return plate;
         }
 
@@ -1636,15 +1676,30 @@ namespace Signals
         public void Show(GUIAirPump gui, CondOwner src)
         {
             _gui = gui;
-            string[] ids = Sig.Offered(src);
+            if (Show(src, Sig.Offered(src))) Place();
+        }
+
+        /// <summary>
+        /// Shows the plate for this source and the things it can say, or hides it when there is no source
+        /// or nothing it can say. Says whether it is shown.
+        /// </summary>
+        public bool Show(CondOwner src, string[] ids)
+        {
+            if (src == null) ids = null;
             gameObject.SetActive(ids != null);
             _ids = ids;
             _rows.Show(ids != null ? src : null, ids);
-            if (ids == null) return;
+            if (ids == null) return false;
             string name = src.strNameShort;
             if (string.IsNullOrEmpty(name)) name = src.strNameFriendly ?? src.strName;
             _name.text = name != null ? name.ToUpperInvariant() : "";
-            Place();
+            return true;
+        }
+
+        /// <summary>Puts the switch beside this row (none if -1).</summary>
+        public void Place(int at)
+        {
+            _rows.Place(at);
         }
 
         /// <summary>The row in force: the one picked, or failing that the one the game itself listens for.</summary>
@@ -1711,8 +1766,7 @@ namespace Signals
     /// <summary>
     /// A slide switch with one row per thing a source can say: the row's legend, a lamp lit while
     /// the source is saying it, and the switch's handle beside the row picked. Clicking a row picks
-    /// it. The SOURCE plate beside a pump, heater or cooler uses it, and so does a light's
-    /// emergency input.
+    /// it. The SOURCE plate beside a pump, heater or cooler, or a light's control panel, uses it.
     /// </summary>
     public class PickRows : MonoBehaviour
     {
@@ -2748,14 +2802,6 @@ namespace Signals
             if (light != null && !string.IsNullOrEmpty(light.strID)) Lights.Add(light.strID);
         }
 
-        /// <summary>True while the light has a source picked (even one since removed, until its input is cleared).</summary>
-        public static bool Wired(CondOwner light)
-        {
-            Dictionary<string, string> map = Map(light);
-            string id;
-            return map != null && map.TryGetValue(BoxKey, out id) && !string.IsNullOrEmpty(id);
-        }
-
         /// <summary>What a thing can say as a light's emergency source, or null if it cannot be one: any pump's source, or a Signal Box.</summary>
         public static string[] Offered(CondOwner src)
         {
@@ -3264,11 +3310,13 @@ namespace Signals
     /// <summary>
     /// The light's panel: the game's small on/off panel with its knob taken off, laid out as a control
     /// panel from the game's own parts (the nav station's warning lamps and push buttons, the game's
-    /// toggle switch, the throttle's handle). Front, top to bottom: the EMERGENCY lamp; the emergency
-    /// source's name with a slide switch picking what it must say, a lamp per row; APPLY INPUT TO ROOM
-    /// and SHIP, which give this light's emergency input to the other colour lights, with a count of
-    /// how many; the POWER switch; the COLOUR slide switch with a lamp per colour. Behind the screws,
+    /// toggle switch, the throttle's handle). Front, top to bottom: the EMERGENCY lamp; APPLY INPUT TO
+    /// ROOM and SHIP, which give this light's emergency input to the other colour lights, with a count
+    /// of how many; the POWER switch; the COLOUR slide switch with a lamp per colour. Behind the screws,
     /// as on a pump's panel (the wiring view): the game's own input button for the emergency source.
+    /// Once a source is wired, the pump's SOURCE plate stands beside the panel, naming the source and
+    /// picking what it must say: it stands for walking over to the source and reading it, so it is
+    /// not part of the panel.
     /// </summary>
     public class LightPanel : MonoBehaviour
     {
@@ -3284,13 +3332,14 @@ namespace Signals
         private const float ColourLeft = 0.07f, ColourRight = 0.93f;
 
         private GUIData _gui;
-        private TMP_Text _labelSrc, _name, _count;
+        private GUIOnOff _host;
+        private SourcePlate _plate;
+        private TMP_Text _labelSrc, _count;
         private Color _grey;
         private RectTransform _front;
         private GameObject _inside;
         private Image _emgy, _power, _portrait;
         private Sprite _emgyOn, _emgyOff, _powerOn, _powerOff;
-        private PickRows _rows;
         private string _portraitFor;
         private float _next;
         // The colour switch: a stop per colour, with a lamp above it and its name below.
@@ -3347,6 +3396,7 @@ namespace Signals
             // Beneath the panel's inside, so that opening the screws covers the front as on any panel.
             rt.SetSiblingIndex(insideT.GetSiblingIndex());
             LightPanel panel = rt.gameObject.AddComponent<LightPanel>();
+            panel._host = gui;
             panel._labelSrc = lblSrc;
             panel._grey = lblSrc.color;
             panel._inside = insideT.gameObject;
@@ -3380,59 +3430,48 @@ namespace Signals
             _emgyOff = stockLamp ? PanelArt.RedOff : TuningPlate.LedSprite(Red, false);
             if (stockLamp)
             {
-                RectTransform lamp = TuningPlate.Fill(TuningPlate.NewRect("lampEmergency", f), 0.27f, 0.805f, 0.73f, 0.878f);
+                RectTransform lamp = TuningPlate.Fill(TuningPlate.NewRect("lampEmergency", f), 0.24f, 0.765f, 0.76f, 0.855f);
                 _emgy = TuningPlate.AddImage(lamp, _emgyOff, Color.white);
-                Legend(lamp, "lbl", "EMERGENCY", 0.06f, 0.15f, 0.94f, 0.85f, TextAlignmentOptions.Center, 9f, OnGlass);
+                Legend(lamp, "lbl", "EMERGENCY", 0.06f, 0.15f, 0.94f, 0.85f, TextAlignmentOptions.Center, 10f, OnGlass);
             }
             else
             {
-                Legend(f, "lblEmergency", "EMERGENCY", 0.07f, 0.808f, 0.64f, 0.875f, TextAlignmentOptions.Left, 13f, _grey);
-                RectTransform lamp = TuningPlate.Fill(TuningPlate.NewRect("lampEmergency", f), 0.66f, 0.805f, 0.90f, 0.878f);
+                Legend(f, "lblEmergency", "EMERGENCY", 0.07f, 0.775f, 0.64f, 0.845f, TextAlignmentOptions.Left, 13f, _grey);
+                RectTransform lamp = TuningPlate.Fill(TuningPlate.NewRect("lampEmergency", f), 0.66f, 0.765f, 0.90f, 0.855f);
                 _emgy = TuningPlate.AddImage(lamp, _emgyOff, Color.white);
                 _emgy.preserveAspect = true;
             }
-            Legend(f, "lblEmergencyNote", "LIGHT SHOWS RED WHILE SIGNAL IS ON", 0.05f, 0.772f, 0.95f, 0.803f, TextAlignmentOptions.Center, 9f, _grey);
-            Plates.Groove(f, 0.763f, 0.06f, 0.94f, 1.5f);
-
-            // The source, and a slide switch for what it must say: the SOURCE plate's own control.
-            Legend(f, "lblSource", "SOURCE", 0.07f, 0.716f, 0.30f, 0.753f, TextAlignmentOptions.Left, 10f, _grey);
-            _name = Legend(f, "lblName", "", 0.30f, 0.716f, 0.93f, 0.753f, TextAlignmentOptions.Left, 11f, Bright);
-            _rows = PickRows.Build(f, _labelSrc, _grey, new PickRows.Layout
-            {
-                WellLeft = 0.07f, WellRight = 0.17f, Top = 0.705f, Bottom = 0.555f, MaxRow = 0.075f,
-                LabelLeft = 0.22f, LabelRight = 0.78f, LabelHalf = 0.022f, LabelSize = 11f,
-                LampLeft = 0.80f, LampRight = 0.92f, LampHalf = 0.025f, HitRight = 0.93f,
-            });
-            _rows.OnPick = Say;
-            _rows.Listener = delegate { return _gui != null ? _gui.COSelf : null; };
+            Legend(f, "lblEmergencyNote", "LIGHT SHOWS RED WHILE SIGNAL IS ON", 0.05f, 0.718f, 0.95f, 0.750f, TextAlignmentOptions.Center, 9f, _grey);
+            Plates.Groove(f, 0.695f, 0.06f, 0.94f, 1.5f);
 
             // Copying this input to the other lights: two push buttons under APPLY INPUT TO, and the count
-            // beside them. Part of the emergency section, away from the power and colour switches.
-            Legend(f, "lblApplyTo", "APPLY INPUT TO", 0.07f, 0.511f, 0.62f, 0.541f, TextAlignmentOptions.Center, 9f, _grey);
+            // beside them, between the EMERGENCY lamp and the power and colour switches.
+            Legend(f, "lblApplyTo", "APPLY INPUT TO", 0.07f, 0.630f, 0.62f, 0.662f, TextAlignmentOptions.Center, 9f, _grey);
             MakeApply(f, "ROOM", 0.07f, 0.32f, false);
             MakeApply(f, "SHIP", 0.37f, 0.62f, true);
-            Legend(f, "lblCount", "LIGHTS SET", 0.68f, 0.511f, 0.93f, 0.541f, TextAlignmentOptions.Center, 9f, _grey);
+            Legend(f, "lblCount", "LIGHTS SET", 0.68f, 0.630f, 0.93f, 0.662f, TextAlignmentOptions.Center, 9f, _grey);
             // The count, in a window sunk into the plate like the switch slots.
-            RectTransform box = TuningPlate.Fill(TuningPlate.NewRect("readCount", f), 0.70f, 0.437f, 0.91f, 0.493f);
+            RectTransform box = TuningPlate.Fill(TuningPlate.NewRect("readCount", f), 0.70f, 0.545f, 0.91f, 0.607f);
             TuningPlate.AddImage(box, TuningPlate.WellSprite(), Color.white).type = Image.Type.Sliced;
             _count = Legend(box, "txt", "-", 0.08f, 0f, 0.92f, 1f, TextAlignmentOptions.Center, 12f, new Color(0.97f, 0.98f, 0.98f, 1f));
-            Plates.Groove(f, 0.410f, 0.06f, 0.94f, 1.5f);
+            Plates.Groove(f, 0.500f, 0.06f, 0.94f, 1.5f);
 
             // POWER: the game's toggle switch, thrown up for on.
-            Legend(f, "lblPower", "POWER", 0.07f, 0.338f, 0.30f, 0.382f, TextAlignmentOptions.Left, 11f, _grey);
+            Legend(f, "lblPower", "POWER", 0.07f, 0.415f, 0.30f, 0.459f, TextAlignmentOptions.Left, 11f, _grey);
             bool stockSwitch = PanelArt.SwitchOn != null;
             _powerOn = stockSwitch ? PanelArt.SwitchOn : TuningPlate.LedSprite(Green, true);
             _powerOff = stockSwitch ? PanelArt.SwitchOff : TuningPlate.LedSprite(Green, false);
-            RectTransform sw = TuningPlate.Fill(TuningPlate.NewRect("swPower", f), 0.33f, 0.318f, 0.47f, 0.402f);
+            RectTransform sw = TuningPlate.Fill(TuningPlate.NewRect("swPower", f), 0.33f, 0.395f, 0.47f, 0.479f);
             _power = TuningPlate.AddImage(sw, _powerOff, Color.white);
             _power.preserveAspect = true;
-            Legend(f, "lblPowerOn", "ON", 0.49f, 0.366f, 0.65f, 0.396f, TextAlignmentOptions.Left, 9f, _grey);
-            Legend(f, "lblPowerOff", "OFF", 0.49f, 0.324f, 0.65f, 0.354f, TextAlignmentOptions.Left, 9f, _grey);
-            RectTransform hit = TuningPlate.Fill(TuningPlate.NewRect("hitPower", f), 0.31f, 0.318f, 0.65f, 0.402f);
+            Legend(f, "lblPowerOn", "ON", 0.49f, 0.443f, 0.65f, 0.473f, TextAlignmentOptions.Left, 9f, _grey);
+            Legend(f, "lblPowerOff", "OFF", 0.49f, 0.401f, 0.65f, 0.431f, TextAlignmentOptions.Left, 9f, _grey);
+            RectTransform hit = TuningPlate.Fill(TuningPlate.NewRect("hitPower", f), 0.31f, 0.395f, 0.65f, 0.479f);
             TuningPlate.AddImage(hit, null, new Color(0f, 0f, 0f, 0f)).raycastTarget = true;
             hit.gameObject.AddComponent<ClickTarget>().OnClick = delegate { TogglePower(); };
+            Plates.Groove(f, 0.370f, 0.06f, 0.94f, 1.5f);
 
-            Legend(f, "lblColour", "COLOUR", 0.07f, 0.266f, 0.50f, 0.302f, TextAlignmentOptions.Left, 11f, _grey);
+            Legend(f, "lblColour", "COLOUR", 0.07f, 0.305f, 0.50f, 0.341f, TextAlignmentOptions.Left, 11f, _grey);
         }
 
         /// <summary>The colour switch is made once the light is known, since ceiling and wall lights may offer different colours.</summary>
@@ -3447,7 +3486,7 @@ namespace Signals
             RectTransform f = _front;
 
             // A slot across the plate with a stop per colour, and the throttle's handle in it.
-            RectTransform well = TuningPlate.Fill(TuningPlate.NewRect("wellColour", f), ColourLeft, 0.145f, ColourRight, 0.203f);
+            RectTransform well = TuningPlate.Fill(TuningPlate.NewRect("wellColour", f), ColourLeft, 0.170f, ColourRight, 0.230f);
             TuningPlate.AddImage(well, TuningPlate.WellSprite(), Color.white).type = Image.Type.Sliced;
             TuningPlate.AddImage(TuningPlate.Fill(TuningPlate.NewRect("track", well), 0.035f, 0.44f, 0.965f, 0.56f), null, new Color(0f, 0f, 0f, 1f));
             bool stockLamp = PanelArt.WhiteOn != null;
@@ -3464,18 +3503,18 @@ namespace Signals
                 Color tint = Tint(_colours[i].Word);
                 _colourOn.Add(stockLamp ? PanelArt.WhiteOn : TuningPlate.LedSprite(tint, true));
                 _colourOff.Add(stockLamp ? PanelArt.WhiteOff : TuningPlate.LedSprite(tint, false));
-                RectTransform lamp = TuningPlate.Fill(TuningPlate.NewRect("lampColour" + i, f), c - 0.058f, 0.212f, c + 0.058f, 0.259f);
+                RectTransform lamp = TuningPlate.Fill(TuningPlate.NewRect("lampColour" + i, f), c - 0.058f, 0.242f, c + 0.058f, 0.290f);
                 Image li = TuningPlate.AddImage(lamp, _colourOff[i], stockLamp ? tint : Color.white);
                 li.preserveAspect = !stockLamp;
                 _colourLamps.Add(li);
-                _colourNames.Add(Legend(f, "lblColour" + i, Stamp(_colours[i].Word), c - step * 0.5f, 0.104f, c + step * 0.5f, 0.138f, TextAlignmentOptions.Center, 9f, _grey));
+                _colourNames.Add(Legend(f, "lblColour" + i, Stamp(_colours[i].Word), c - step * 0.5f, 0.125f, c + step * 0.5f, 0.160f, TextAlignmentOptions.Center, 9f, _grey));
             }
             Sprite bar = TuningPlate.ThrottleHandleSprite();
             _colourHandle = TuningPlate.NewRect("handle", well);
             TuningPlate.AddImage(_colourHandle, bar, bar != null ? Color.white : new Color(0.02f, 0.02f, 0.02f, 1f));
 
             // The lamps, the slot and the names all work the switch: press or drag, let go to pick.
-            RectTransform hit = TuningPlate.Fill(TuningPlate.NewRect("hitColour", f), ColourLeft, 0.10f, ColourRight, 0.264f);
+            RectTransform hit = TuningPlate.Fill(TuningPlate.NewRect("hitColour", f), ColourLeft, 0.12f, ColourRight, 0.295f);
             TuningPlate.AddImage(hit, null, new Color(0f, 0f, 0f, 0f)).raycastTarget = true;
             _slider = hit.gameObject.AddComponent<DetentSlider>();
             _slider.Count = n;
@@ -3517,7 +3556,7 @@ namespace Signals
         /// <summary>One APPLY button: the nav station's push button with ROOM or SHIP on its cap, lettered and placed as the game letters CLEAR on it.</summary>
         private void MakeApply(RectTransform f, string where, float x0, float x1, bool ship)
         {
-            RectTransform rt = TuningPlate.Fill(TuningPlate.NewRect("btnApply" + where, f), x0, 0.425f, x1, 0.505f);
+            RectTransform rt = TuningPlate.Fill(TuningPlate.NewRect("btnApply" + where, f), x0, 0.530f, x1, 0.622f);
             bool stock = PanelArt.ButtonFace != null;
             Image face = TuningPlate.AddImage(rt, stock ? PanelArt.ButtonFace : TuningPlate.WellSprite(), stock ? PanelArt.ButtonColour : Color.white);
             face.type = stock ? PanelArt.ButtonType : Image.Type.Sliced;
@@ -3601,7 +3640,7 @@ namespace Signals
             if (!Emgy.Source(light, out src, out offered, out saying) || row < 0 || row >= offered.Length) return;
             Emgy.Say(light, offered[row]);
             TuningPlate.Click();
-            _rows.Place(row);
+            if (_plate != null) _plate.Place(row);
             _next = 0f;
         }
 
@@ -3646,6 +3685,25 @@ namespace Signals
             Refresh();
         }
 
+        /// <summary>The SOURCE plate beside the panel, as a pump has it: made when a source is first wired, hidden while there is none.</summary>
+        private void ShowPlate(CondOwner src, string[] offered, string saying)
+        {
+            if (_plate == null)
+            {
+                if (src == null || _host == null) return;
+                try
+                {
+                    _plate = SourcePlate.Build(_host, delegate { return _gui != null ? _gui.COSelf : null; }, Say);
+                }
+                catch (Exception e)
+                {
+                    Plugin.Once("Could not build the light's source plate", e);
+                }
+                if (_plate == null) { _host = null; return; }   // not tried again for this panel
+            }
+            if (_plate.Show(src, src != null ? offered : null)) _plate.Place(Array.IndexOf(offered, saying));
+        }
+
         private void ShowPortrait(CondOwner src)
         {
             if (_portrait == null) return;
@@ -3666,15 +3724,7 @@ namespace Signals
             string[] offered;
             string saying;
             bool found = Emgy.Source(light, out src, out offered, out saying);
-            string name = null;
-            if (found)
-            {
-                name = src.strNameShort;
-                if (string.IsNullOrEmpty(name)) name = src.strNameFriendly ?? src.strName;
-            }
-            _name.text = found ? (name ?? "").ToUpperInvariant() : Emgy.Wired(light) ? "NOT FOUND" : "NOT WIRED";
-            _rows.Show(found ? src : null, found ? offered : null);
-            if (found) _rows.Place(Array.IndexOf(offered, saying));
+            ShowPlate(found ? src : null, offered, saying);
             bool alarm = false;
             if (found) try { alarm = Sig.Is(src, saying, light); } catch (Exception) { }
             _emgy.sprite = alarm ? _emgyOn : _emgyOff;
