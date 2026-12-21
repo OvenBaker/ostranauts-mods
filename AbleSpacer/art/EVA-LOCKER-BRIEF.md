@@ -106,8 +106,8 @@ them from the next start in place of the stock rack's pictures it shows now.
 
 ## Open points
 
-- The stock rack files were not to hand when this was written, so the 16 x 32 sizes come from the rack's
-  footprint (one tile by two, 16 px a tile, as every stock item is drawn) and the open face is taken from
-  where crew stand to use it. Check both against `containers\ItmRack1x201.png` before starting.
+- Sizes checked against the stock files: `ItmRack1x201.png`, `ItmRack1x201Loose.png` and both damaged
+  pictures are all 16 x 32. The open face is taken from where crew stand to use it; check it against
+  `containers\ItmRack1x201.png` before starting.
 - Whether the empty bays read as an EVA suit locker at 16 px wide is the main risk. If they do not, the
   fallback is to show the suits' back packs as pale rounded shapes on the three hooks.

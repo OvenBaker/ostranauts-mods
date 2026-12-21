@@ -109,10 +109,9 @@ repository when the tool rack is built.
 
 ## Open points
 
-- The stock bin files were not to hand when this was written, so the 48 x 32 and 48 x 16 sizes come from the
-  bin's footprint in the game's data (installed 3 tiles by 2, the top row on the wall and the bottom row on the
-  floor in front; loose 3 by 1; 16 px a tile, as every stock item is drawn). Check them against
-  `containers\ItmStorageBin3x101.png` before starting.
+- Sizes checked against the stock files: `ItmStorageBin3x101.png` and its damaged picture are 48 x 32, and
+  both loose pictures are 48 x 16 (installed 3 tiles by 2, the top row on the wall and the bottom row on the
+  floor in front; loose 3 by 1).
 - Tools painted into a fixed picture show whether or not any are stored. The silhouette board keeps that
   honest; the alternative is an empty board with only the hooks and outlines.
 - The look (cupboard or tie-down board) is the author's to choose.
