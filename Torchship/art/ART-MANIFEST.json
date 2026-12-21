@@ -1,5 +1,5 @@
 {
- "about": "Every picture the Torchship mod will load for stage A of the new equipment (milestones 1 to 3). Written by the milestone 1 build; the file names are what the mod's item definitions ask for and will not change. Drawn art goes into Torchship/res/ under exactly these names (PNG), or into BepInEx/plugins/Torchship/ to try it without a build. Until a picture exists the mod shows a stand-in (a stock picture of the nearest kind, or the placeholder named here).",
+ "about": "Every picture the Torchship mod will load for stage A of the new equipment (milestones 1 to 3). Written by the milestone 1 build; the file names are what the mod's item definitions ask for and will not change. The one exception so far: on 21 December the hose's conduit-style neighbour sheets (ItmTsHoseSheet, ItmTsHoseSheetDmg, ItmTsHoseSheetn) were replaced by path pieces, by the author's ruling that hoses are not built like conduit; every other name is as first written. Drawn art goes into Torchship/res/ under exactly these names (PNG), or into BepInEx/plugins/Torchship/ to try it without a build. Until a picture exists the mod shows a stand-in (a stock picture of the nearest kind, or the placeholder named here).",
  "conventions": {
   "scale": "16 px a tile; pixels = footprint_tiles x 16",
   "orientation": "drawn unrotated, top of the picture is north; the game turns items in quarter turns (sprite sheets never turn). Wall-mounted parts: the wall is on the north side.",
@@ -7,7 +7,9 @@
   "normal_maps": "named with a trailing n, tangent-space, flat is (127,127,255), alpha as the picture; one normal per part and form group as listed (stock shares a canister's normal across its gases and with its damaged form)",
   "forms": "installed, loose, damaged (installed), damaged-loose, as stock tanks and fittings have them; a part's damaged picture is also the damage texture the game blends over its installed picture, so it keeps the installed outline",
   "art_priority": "1 needed for the milestone; 2 optional, only if that milestone's build uses it",
-  "placeholder": "a workshop sprite with no stock pixels, used until the art is drawn (null: none fits). The current studies/sprites versions of t02-1, t02-4, t02-5, t02-10, t02-11 and t02-12 reuse stock pixels and are not used; their earlier originals in sprites-v2-2026-12-21 are."
+  "placeholder": "a workshop sprite with no stock pixels, used until the art is drawn (null: none fits). The current studies/sprites versions of t02-1, t02-4, t02-5, t02-10, t02-11 and t02-12 reuse stock pixels and are not used; their earlier originals in sprites-v2-2026-12-21 are.",
+  "tint": "Entries with \"tint\": true are drawn in neutral greys only, with no hue: the body about #B4B4B4, shading in darker greys, highlights near white, nothing darker than about #303030. Torchship multiplies them by a hose's own colour to make that colour's pictures, so the grey sets the lightness of the result and any hue drawn in would spoil it.",
+  "path_pieces": "A hose is one piece of equipment laid along a path the player chooses (the author's ruling: not like the stock power conduit). Torchship draws it from 16 px pieces laid tile by tile along that path, turned in quarter turns: ItmTsHoseStraight runs west edge to east edge, ItmTsHoseCorner bends from the west edge to the south edge, and ItmTsHoseStub runs from the west edge to the middle of an end tile, under the end fitting. The game does not choose them by neighbours, so there is no neighbour sheet. Hoses cross by overlapping: the later hose is drawn over the earlier, so no crossing piece is needed. Each piece's hose meets the tile edge at the same width and position, centred on the edge, so pieces join seamlessly. Each hose colour's pictures are made by Torchship at load from these grey pieces; they are not drawn separately."
  },
  "entries": [
   {
@@ -2333,58 +2335,134 @@
    "notes": "As ItmTsRefiller with the crossed-bottle lamp lit amber: shown while the source under it is not oxygen."
   },
   {
-   "file": "ItmTsHoseSheet",
-   "part": "Hose, laid (one piece per tile)",
+   "file": "ItmTsHoseStraight",
+   "part": "Hose, straight piece (one tile of a laid hose)",
    "milestone": 3,
    "footprint_tiles": [
     1,
     1
    ],
    "pixels": [
-    64,
-    64
+    16,
+    16
    ],
-   "kind": "sprite-sheet",
+   "kind": "path-piece",
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "A gas hose laid on the deck tile by tile like power conduit: a thick black rubber hose about 4 px wide with a yellow tracer stripe and a clamp band every tile, lying flat, clearly heavier than conduit. Sprite sheet laid out exactly as the stock power conduit's ItmConduit00Sheet: 4 columns x 4 rows of 16 px frames, frame 0 at the bottom left, numbered left to right then upwards. The game picks a frame from which of the four neighbouring tiles also hold hose (up 8, left 4, right 2, down 1): code->frame 0->1, 1->3, 2->11, 3->12, 4->7, 5->14, 6->0, 7->13, 8->15, 9->2, 10->4, 11->8, 12->6, 13->10, 14->5, 15->9 (Item.SpriteSheetIndices). So frame 1 is a lone piece, frame 0 runs left-right, frame 2 runs up-down, and so on; copy the stock conduit sheet's frame for frame. A hose piece joins at most two neighbours in play, but draw every frame. Sheets never turn."
+   "notes": "One tile of laid hose running straight from the west edge to the east edge. Torchship turns it a quarter turn for a north-south run. Seen from directly above, top of the picture is north. Hard alpha, transparent outside the hose. The hose is about 5 px wide, centred on the tile, meeting each tile edge it crosses at the same width and position as every other piece: a flexible gas hose lying on the deck, thicker and rounder than the stock power conduit, with a faint lengthwise highlight from the upper left. Neutral greys only, to be tinted (see conventions.tint and conventions.path_pieces). Must read at normal zoom: stock fittings are chunky.",
+   "tint": true
   },
   {
-   "file": "ItmTsHoseSheetDmg",
-   "part": "Hose, laid (damaged)",
+   "file": "ItmTsHoseCorner",
+   "part": "Hose, corner piece (one tile of a laid hose)",
    "milestone": 3,
    "footprint_tiles": [
     1,
     1
    ],
    "pixels": [
-    64,
-    64
+    16,
+    16
    ],
-   "kind": "sprite-sheet",
-   "form": "damaged",
+   "kind": "path-piece",
+   "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "The damaged hose sheet, same frames: scuffed and split, a kink, as stock ItmConduit00SheetDmg. Sprite sheet laid out exactly as the stock power conduit's ItmConduit00Sheet: 4 columns x 4 rows of 16 px frames, frame 0 at the bottom left, numbered left to right then upwards. The game picks a frame from which of the four neighbouring tiles also hold hose (up 8, left 4, right 2, down 1): code->frame 0->1, 1->3, 2->11, 3->12, 4->7, 5->14, 6->0, 7->13, 8->15, 9->2, 10->4, 11->8, 12->6, 13->10, 14->5, 15->9 (Item.SpriteSheetIndices). So frame 1 is a lone piece, frame 0 runs left-right, frame 2 runs up-down, and so on; copy the stock conduit sheet's frame for frame. A hose piece joins at most two neighbours in play, but draw every frame. Sheets never turn."
+   "notes": "One tile of laid hose bending through a quarter turn, entering at the middle of the west edge and leaving at the middle of the south edge, on a smooth curve (a hose bends, it does not mitre). Torchship turns it for the other three bends. Seen from directly above, top of the picture is north. Hard alpha, transparent outside the hose. The hose is about 5 px wide, centred on the tile, meeting each tile edge it crosses at the same width and position as every other piece: a flexible gas hose lying on the deck, thicker and rounder than the stock power conduit, with a faint lengthwise highlight from the upper left. Neutral greys only, to be tinted (see conventions.tint and conventions.path_pieces). Must read at normal zoom: stock fittings are chunky.",
+   "tint": true
   },
   {
-   "file": "ItmTsHoseSheetn",
-   "part": "Hose sheet normal map",
+   "file": "ItmTsHoseStub",
+   "part": "Hose, end stub (the end tile of a laid hose)",
    "milestone": 3,
    "footprint_tiles": [
     1,
     1
    ],
    "pixels": [
-    64,
-    64
+    16,
+    16
+   ],
+   "kind": "path-piece",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Half a tile of laid hose, from the middle of the west edge to the middle of the tile, ending in a short crimped metal ferrule where it goes into the end fitting drawn over it. Used on both end tiles of a hose. The ferrule may stay grey after tinting; keep it small. Seen from directly above, top of the picture is north. Hard alpha, transparent outside the hose. The hose is about 5 px wide, centred on the tile, meeting each tile edge it crosses at the same width and position as every other piece: a flexible gas hose lying on the deck, thicker and rounder than the stock power conduit, with a faint lengthwise highlight from the upper left. Neutral greys only, to be tinted (see conventions.tint and conventions.path_pieces). Must read at normal zoom: stock fittings are chunky.",
+   "tint": true
+  },
+  {
+   "file": "ItmTsHoseStraightn",
+   "part": "Hose straight piece normal map",
+   "milestone": 3,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
    ],
    "kind": "normal",
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Normal map for both hose sheets, same frames: the hose's round section. Sprite sheet laid out exactly as the stock power conduit's ItmConduit00Sheet: 4 columns x 4 rows of 16 px frames, frame 0 at the bottom left, numbered left to right then upwards. The game picks a frame from which of the four neighbouring tiles also hold hose (up 8, left 4, right 2, down 1): code->frame 0->1, 1->3, 2->11, 3->12, 4->7, 5->14, 6->0, 7->13, 8->15, 9->2, 10->4, 11->8, 12->6, 13->10, 14->5, 15->9 (Item.SpriteSheetIndices). So frame 1 is a lone piece, frame 0 runs left-right, frame 2 runs up-down, and so on; copy the stock conduit sheet's frame for frame. A hose piece joins at most two neighbours in play, but draw every frame. Sheets never turn."
+   "notes": "Normal map for ItmTsHoseStraight: the hose's round section, flat (127,127,255) and alpha as the picture outside it."
+  },
+  {
+   "file": "ItmTsHoseCornern",
+   "part": "Hose corner piece normal map",
+   "milestone": 3,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Normal map for ItmTsHoseCorner: the round section following the bend."
+  },
+  {
+   "file": "ItmTsHoseStubn",
+   "part": "Hose end stub normal map",
+   "milestone": 3,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Normal map for ItmTsHoseStub, ferrule included."
+  },
+  {
+   "file": "ItmTsHoseEndBand",
+   "part": "Hose end fitting, colour band (overlay)",
+   "milestone": 3,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "path-piece",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 2,
+   "notes": "Optional. A narrow collar ring drawn over the end fitting's hose side, tinted with the hose's colour, so the two ends of one hose can be matched by colour at a glance. Same placement as the end fitting's collar; transparent everywhere else. Neutral greys only, to be tinted.",
+   "tint": true
   },
   {
    "file": "ItmTsHoseLoose",
@@ -2402,7 +2480,8 @@
    "form": "loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "A coil of the same hose lying on the deck, tied with a strap; also the inventory picture, as stock ItmConduit00Loose is for conduit. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky."
+   "notes": "A coil of hose lying on the deck, tied with a strap; also the inventory picture. One coil for all three lengths (short, medium, long). The hose in neutral greys to be tinted with its colour (see conventions.tint); the strap may stay grey. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky.",
+   "tint": true
   },
   {
    "file": "ItmTsHoseLoosen",
@@ -2438,7 +2517,7 @@
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "The fitting at each end of a hose run, the part the player selects and connects: a brass coupling block with a quick-connect collar and a short hose tail leaving by the south edge (where the laid hose joins), a small tap. It sits on a bottle's tile or a consumer's input tile, so keep the middle of the tile mostly clear for the bottle underneath to show. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. Installed."
+   "notes": "The fitting at each end of a hose run, the part the player selects and connects: a brass coupling block with a quick-connect collar facing west (where the laid hose's stub, drawn under it, comes in from the west edge), a small tap. No hose is drawn on the fitting itself: the hose is tinted and the fitting is not. It sits on a bottle's tile or a consumer's input tile, so keep the middle of the tile mostly clear for the bottle underneath to show. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. Installed."
   },
   {
    "file": "ItmTsHoseEndLoose",
@@ -2456,7 +2535,7 @@
    "form": "loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "The fitting at each end of a hose run, the part the player selects and connects: a brass coupling block with a quick-connect collar and a short hose tail leaving by the south edge (where the laid hose joins), a small tap. It sits on a bottle's tile or a consumer's input tile, so keep the middle of the tile mostly clear for the bottle underneath to show. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. Loose: the same part lying unfitted on the deck, as stock loose fittings are drawn."
+   "notes": "The fitting at each end of a hose run, the part the player selects and connects: a brass coupling block with a quick-connect collar facing west (where the laid hose's stub, drawn under it, comes in from the west edge), a small tap. No hose is drawn on the fitting itself: the hose is tinted and the fitting is not. It sits on a bottle's tile or a consumer's input tile, so keep the middle of the tile mostly clear for the bottle underneath to show. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. Loose: the same part lying unfitted on the deck, as stock loose fittings are drawn."
   },
   {
    "file": "ItmTsHoseEndDmg",
@@ -2474,7 +2553,7 @@
    "form": "damaged",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "The fitting at each end of a hose run, the part the player selects and connects: a brass coupling block with a quick-connect collar and a short hose tail leaving by the south edge (where the laid hose joins), a small tap. It sits on a bottle's tile or a consumer's input tile, so keep the middle of the tile mostly clear for the bottle underneath to show. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. Damaged, installed: bent, scorched, a tap handle snapped. Also the damage texture blended over the installed picture, so keep the same outline."
+   "notes": "The fitting at each end of a hose run, the part the player selects and connects: a brass coupling block with a quick-connect collar facing west (where the laid hose's stub, drawn under it, comes in from the west edge), a small tap. No hose is drawn on the fitting itself: the hose is tinted and the fitting is not. It sits on a bottle's tile or a consumer's input tile, so keep the middle of the tile mostly clear for the bottle underneath to show. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. Damaged, installed: bent, scorched, a tap handle snapped. Also the damage texture blended over the installed picture, so keep the same outline."
   },
   {
    "file": "ItmTsHoseEndDmgLoose",
@@ -2492,7 +2571,7 @@
    "form": "damaged-loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "The fitting at each end of a hose run, the part the player selects and connects: a brass coupling block with a quick-connect collar and a short hose tail leaving by the south edge (where the laid hose joins), a small tap. It sits on a bottle's tile or a consumer's input tile, so keep the middle of the tile mostly clear for the bottle underneath to show. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. Damaged and loose."
+   "notes": "The fitting at each end of a hose run, the part the player selects and connects: a brass coupling block with a quick-connect collar facing west (where the laid hose's stub, drawn under it, comes in from the west edge), a small tap. No hose is drawn on the fitting itself: the hose is tinted and the fitting is not. It sits on a bottle's tile or a consumer's input tile, so keep the middle of the tile mostly clear for the bottle underneath to show. Seen from directly above, top of the picture is north; the game turns it in quarter turns. Hard alpha, pixel concept art at stock scale. Must read at normal zoom: heavier than a thin line drawing (the workshop sprites were judged likely to vanish), stock fittings are chunky. Damaged and loose."
   },
   {
    "file": "ItmTsHoseEndn",
