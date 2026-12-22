@@ -172,8 +172,8 @@ internal static partial class EquipmentTests
         var needs = dll.GetType("Torchship.Plugin", true).GetCustomAttributesData().Where(a => a.Constructor.DeclaringType.Name == "BepInDependency").ToList();
         string guid = (string)adAspera.GetType("AdAspera.Plugin", true).GetField("Guid").GetValue(null);
         string version = (string)adAspera.GetType("AdAspera.Plugin", true).GetField("Version").GetValue(null);
-        Check("Torchship requires Ad Aspera by its own id (" + guid + "), 0.13.0 or later, and this one is " + version + ": BepInEx loads it first, and Torchship not at all without it",
-            needs.Count == 1 && (string)needs[0].ConstructorArguments[0].Value == guid && needs[0].ConstructorArguments[1].Value as string == "0.13.0" && new Version(version) >= new Version("0.13.0"),
+        Check("Torchship requires Ad Aspera by its own id (" + guid + "), 0.14.0 or later, and this one is " + version + ": BepInEx loads it first, and Torchship not at all without it",
+            needs.Count == 1 && (string)needs[0].ConstructorArguments[0].Value == guid && needs[0].ConstructorArguments[1].Value as string == "0.14.0" && new Version(version) >= new Version("0.14.0"),
             string.Join("; ", needs.Select(a => a.ToString()).ToArray()));
         Check("its table names stock vessels only (" + weights.Count + "), every one weighed as it says, and none of ours",
             weights.Count > 0 && weights.All(w => !w.Key.StartsWith("ItmTs", StringComparison.Ordinal) && cos.ContainsKey(w.Key) && Amount(cos[w.Key], "StatMass") == w.Value),

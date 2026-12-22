@@ -1,6 +1,6 @@
 # Stage B: notes on the coolers, radiators and cooling sleeve
 
-Working notes for the wall coolers, hull radiators, coolant link, radiator pump and ammonia evaporator, and for the canisters' cooling sleeve (section 10) (Torchship 0.7.0, Ad Aspera 0.13.0). They carry on from [STAGE-A.md](STAGE-A.md), which explains how our parts are made at load and the game's rules we lean on. The spec is the vault's heat page (`Concepts/Equipment/10-heat.md`).
+Working notes for the wall coolers, hull radiators, coolant link, radiator pump and ammonia evaporator, and for the canisters' cooling sleeve (section 10) (Torchship 0.7.0, Ad Aspera 0.13.0), and for shared radiators, picking one, and the swap of stock coolers (section 12) (Torchship 0.8.0, Ad Aspera 0.14.0). They carry on from [STAGE-A.md](STAGE-A.md), which explains how our parts are made at load and the game's rules we lean on. The spec is the vault's heat page (`Concepts/Equipment/10-heat.md`).
 
 Each statement is marked:
 
@@ -15,10 +15,10 @@ Nothing here was seen in a running game.
 
 - Ad Aspera has the physics, Torchship the parts and the link [ours].
 - The way in is one public class, `AdAspera.Radiators` (`AdAspera/Torch/Game/Radiators.cs`). At load Torchship sets three hooks on it [ours]:
-  - `Detached`: for a cooler, where its heat goes. It answers with the plate rating, the radiator's outer tiles and facing, its area, its temperature limit, what to say if there is nothing, and something that boils. Null for any other thing, which then works as before.
+  - `Detached`: for a cooler, where its heat goes. It answers with the plate rating, the radiator's outer tiles and facing, its area, its temperature limit, what to say if there is nothing, something that boils, and the other coolers on the same radiator. Null for any other thing, which then works as before.
   - `Others`: the radiators on a ship that are not part of a cooler. They block views.
   - `Rows`: more lines for the info panel.
-- Torchship compiles against `out/AdAspera.dll`, so `build.sh` builds Ad Aspera first. It asks BepInEx for 0.13.0 or later [ours].
+- Torchship compiles against `out/AdAspera.dll`, so `build.sh` builds Ad Aspera first. It asks BepInEx for 0.14.0 or later [ours].
 - A wall cooler is a stock cooler to the game: its running form has the game's own `Heater` part, the `Cool` and `Heat` points, the stock Cooler panel and the thermostat wiring [data, ours]. Ad Aspera's patch on that part does the sums.
 
 ## 2. The parts
@@ -48,9 +48,18 @@ Rules in `CoolantModel.Solve`, tested in `Torch/Tests/CoolantModelTests.cs`. The
 - A door breaks it. Door tiles are usually marked both `IsWall` and `IsPortal`, so the test is a wall that is not a portal [code, data].
 - The length runs from the cooler's nearest tile to the nearest tile of the radiator's root, so side by side is 1. The limit is 8, or 16 through one pump [ours].
 - A pump may stand off to one side of the straight way; the length is then the way to it and on from it. One pump for a cooler, one cooler for a pump, no chains [ours].
-- A cooler can have one radiator and one evaporator. Both may use the same pump [ours].
-- **Who gets what.** Pairs that were linked before come first. Then the shortest links are made first. Ties go by the parts' ids, which never change [ours, tested].
-- **It is remembered on the cooler**, in a settings map of its own (`TsLink`) holding the two ids. The game saves every such map with the item, makes maps it does not know when it loads them, and carries them through a switch from off to on [code: `Ship.cs` 8854 and 4043, `CondOwner.cs` 7656]. Where it gives things new ids, when a template is loaded, it renames ids found in those maps too [code: `Ship.cs` 2414]. If the id is not there, the nearest free radiator is taken.
+- A cooler can have one radiator and one evaporator. Both may use the same pump. A radiator may have several coolers; an evaporator has one [ours].
+- **Who gets what.** Radiators are given out in three turns [ours, tested]:
+  1. Those picked by hand, used or not. They also have the first claim on a pump.
+  2. Every other cooler gets the one it had before, unless a nearer cooler remembers the same one. If it has none, it takes the nearest that nobody has and that coolant can reach now.
+  3. A cooler still without one shares the nearest.
+
+  Within a turn a pair that was linked before comes first, then links that run, then the shortest. Ties go by the parts' ids, which never change. Evaporators are given out as turn 2 alone.
+- A link made in turn 3 on a used radiator is not remembered, so the cooler takes a free one as soon as there is one, and the first cooler keeps its own [ours, tested].
+- **Picking by hand** is one more entry, `chosen`, in the cooler's map. While that radiator is gone, broken or out of reach the entry stays, turns 2 and 3 apply, and the panel says "out of reach: automatic" [ours, rules tested]. Going back to automatic clears both `chosen` and `radiator`.
+- **The menu** (`Torch/Game/CoolantPick.cs`). The game asks `CrewSim.GetAvailActionsForCO` for the actions on a thing; we add one for each radiator in reach, up to 12, nearest first. They are thirteen definitions (`ACTTsRadiatorAuto`, `ACTTsRadiator1` to `12`), because the menu tells its buttons apart by name [code]. Each carries its radiator as the action's third party, which the game saves with a queued action [code: `Interaction.obj3rd`]. They are offered only where the cooler's own panel is [ours, untested in play].
+- **Lighting up** uses the game's own `CondOwner.SetHighlight`, as for a selected thing [code]. Once a frame we compare which radiator should be lit: the one pointed at in the menu, or the selected cooler's [ours, untested in play].
+- **It is remembered on the cooler**, in a settings map of its own (`TsLink`) holding the ids. The game saves every such map with the item, makes maps it does not know when it loads them, and carries them through a switch from off to on [code: `Ship.cs` 8854 and 4043, `CondOwner.cs` 7656]. Where it gives things new ids, when a template is loaded, it renames ids found in those maps too [code: `Ship.cs` 2414]. If the id is not there, the nearest free radiator is taken.
 - A pump without power keeps its link and stops the coolant. If it lost the link, one flicker could shuffle the ship's radiators for good [ours, tested].
 - Broken coolers, radiators, pumps and evaporators are left out of the links. A broken radiator still blocks views [ours].
 - **Cost.** Nothing runs every frame. Ad Aspera asks once a second for each running cooler, and the panel asks for a part that is looked at. The links are worked out again only when Ad Aspera's layout number for the ship has changed: something fitted, removed, broken or switched, rooms rebuilt, the plan turned, docking [ours]. A door that opens, shuts or loses power is left out: its tiles are hull and no run for coolant either way [data; tested]. The parts are only searched for when a watched part is what changed, or the ship's rooms were rebuilt; until then the list is kept. Sleeves, fittings, vessels with a relief valve and laid hoses have lists kept the same way (`KeptList`), and any watched part has them all looked up again: coolers, radiators and the rest of a link, sleeves, fittings, hoses, and vessels with a valve, which count when loose too. Fitting or removing a valve, or changing a hose, also has its own list looked up again. A test makes 4,000 changes at random and compares each list with a whole search [tested]. One search of the biggest station in the data, `LA_MAINTENANCE_1` with 29,860 parts, takes about 4 ms outside the game [tested].
@@ -62,6 +71,12 @@ Rules in `CoolantModel.Solve`, tested in `Torch/Tests/CoolantModelTests.cs`. The
 - Area: 1.2, 2.0 and 2.8 as the stock cooler's `StatHeatArea` counts it, times Ad Aspera's `RadiatorArea` (3): 3.6, 6.0 and 8.4 m2. Multiplied by the radiator's health, `GetDamageState` [code, ours].
 - With none it stops, draws only Ad Aspera's idle draw, and its Cooling row and status say why: "No radiator in reach", "Radiator pump off" or "Evaporator has no ammonia" [ours, untested in play].
 - A radiator whose outer row is inside a room heats that room, as a stock cooler's does [ours].
+- **Sharing a radiator.** Ad Aspera asks each cooler in its own second. The radiator's temperature is found for that cooler's want together with what each other cooler wanted in its own last step, each with its own cold plate: `HeatPump.Solve` with other loads. It is where shed heat, less sunlight, equals the sum of heat and electricity of all of them. At the limit all get the same share of their want. Sunlight, and what the air carries off, are in the sum once [ours, tested: 2 and 3 coolers, every order of asking, at and below the limit].
+  - The coolest it may run goes by the coldest plate on it, so a cooler with a warmer plate can work at a small lift.
+  - A cooler that did nothing in its last step (off, idle, dumping into an evaporator, no air) counts for nothing. A broken or unpowered one is another form of the part, or has no reading [ours].
+  - **Its limit:** the others' wants are up to a second old. When one starts, stops or changes, the others are right from their next step. Until then the radiator can be given up to a second's worth of heat too much or too little. While the wants stay the same it balances exactly [tested].
+  - With nobody else on it the old sum is used, unchanged to the last bit [tested].
+  - A shared radiator inside a room is not worked out together: each cooler puts its own heat into that room, once [ours].
 - The clearance check and why it does not apply on the ground are in Ad Aspera's `docs/DESIGN.md`, "Clearance".
 
 ## 5. The ammonia evaporator
@@ -112,8 +127,9 @@ Cut from the stock cooler ($7,360, 130 kg, 700 of install work [data]), so that 
 ## 8. Checks
 
 - `tools/torch-tests.sh`: the link and the figures.
-- `tools/cooler-tests.sh`: Ad Aspera's sums, the page's tables, the clearance check, and the stock cooler unchanged on a clear flank.
+- `tools/cooler-tests.sh`: Ad Aspera's sums, the page's tables, the clearance check, shared radiators, and the stock cooler unchanged on a clear flank.
 - `tools/torchship-tests.sh`: section 14 of `Tests/EquipmentTests.cs` checks every form, place rule, mark, point, job, test, power entry, shop line and the ammonia canister.
+- The same script runs the swap of stock coolers (section 12) over every stock ship: `Tests/MigrationTests.cs` with the mod's own rules, then `tools/migration_check.py`, which applies each answer and looks for a swap where there was none, by its own copy of the game's rules.
 - The same script checks the refits below: `tools/ship-variations.py` with `tools/coolant_rules.py`, and the nine cooling mistakes in `Tests/refused-variations.json`.
 - Not checked: anything that needs the running game. That is placing the parts, the panel, the rows, the actions, the gas leaving the canister, and saving and loading the pair.
 
@@ -265,3 +281,16 @@ To look at in the game: that a sleeve can be placed over a standing canister and
 - **Heat.** What a sleeve takes out of its tank goes into the air of its room (`Equipment.Give`), its electricity too, and a wall cooler takes its heat from that same air [ours, read]. Worked through outside the game with both mods' sums, a 40-tile sealed room and a stock canister coming down to 180 K: with no cooler the air passes 400 K; a standard cooler holds 293 K, and what it removes equals the tank's heat plus the electricity; a small one (1 kW) falls well behind, since the sleeve gives off 1.6 to 3.0 kW all the way down, and the room reaches 615 K [tested]. A standard cooler has nothing to spare at the peak, so other heat in the room pushes it over for a while. The room's walls, which soak some of it up, are left out of that sum.
 - **The links are not worked out again for it.** Ad Aspera's layout number changes only when an installed thing is added or removed, rooms are rebuilt, the plan is turned or a ship docks. The sleeve's once-a-second look at its tank and its set point switch change none of these [ours, read]. Fitting one, or its going between running and off, is a change like any other part's: one new solution the next time a cooler asks.
 - **A sleeved ammonia canister on an evaporator's feed tile still feeds it.** The evaporator looks for a vessel on the tile, and a sleeve is not one [ours, tested as data]. The game knows only gases, so ammonia at 180 K stays a gas at lower pressure, and a kilogram boils for the same heat as a warm one; in reality it would be a liquid at room temperature under this pressure, and frozen at 180 K. The kiosk fills a stock canister with a running sleeve to 371 kg at 180 K, not 228 [tested as sums].
+
+## 12. Stock coolers swapped when a save is loaded
+
+The rules are in `Torch/MigrationModel.cs`, the ship's side in `Torch/Game/Migration.cs`. The author's rulings: no setting to turn it off, because opting in to Torchship is opting in to this.
+
+- **When.** A save load sets a flag (`CrewSim.DoLoadGame`). Once the game says it has finished loading, and it is still paused, every ship the player owns is gone over once. An owned ship that is not spawned then is gone over when it first is [code, ours; untested in play]. A new game and the ship editor do nothing. A ship bought later waits for the next load. A save with Torchship turned off (`torchship false`) is left alone [ours].
+- **What.** `ItmCooler01On` and `ItmCooler01Off`, fitted. Not broken or loose ones. The stock cooler's 130 kg and $7,360 are the new parts' 60 + 70 kg and $3,860 + $3,500 [tested].
+- **Where.** The radiator's wall row and outer row are the stock cooler's own, so its view is the same. The cooler goes where the game's fitting rule allows it, facing the same airtight room, with a tile to stand on at its panel, within 8 wall tiles. If the old one had power, both of the new one's power points must be on one of the same supplies. First comes power, then keeping clear of the wall that the next stock cooler's radiator will need, then the shortest run, then a fixed order [ours, tested].
+- **All or nothing.** The places are worked out before anything is touched. Then there are four steps: the old cooler off the ship, the radiator on, the id handed over, the new cooler on. If one fails, all are undone, latest first [tested on paper, with a failure forced before and after each step's work; the game's own `AddCO` and `RemoveCO` cannot be run outside it]. Both parts must also pass the game's own `Item.CheckFit`, which knows of docked ships. The old cooler is destroyed last.
+- **What is kept.** As when the game changes a part's form (`CondOwner.ModeSwitchInternal`): conditions marked to persist, all settings maps, the name. The new cooler has the old one's id, so thermostats, wires and panels that name it still do [code]. The radiator gets the same share of wear [tested].
+- **Left as it is**, with one log line saying which and why: a job marked on it or an action of someone aboard under way; its cold side in no airtight room; no place for the radiator; no free wall in reach; no power there. It is tried again at the next load.
+- **Told once** in the crew log, with how many were swapped and left. A save where some are always left is not told again (`Torchship=coolers told` in the save's list of patches).
+- **On the game's own ships** (`tools/migration_check.py`): 396 stock coolers on 166 templates. 344 are swapped, 230 of them with the cooler right beside its radiator. 26 have free wall only without power, 20 have no place for the radiator, 5 have no free wall in reach, 1 stands in a room open to space [tested].

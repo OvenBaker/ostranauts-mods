@@ -1,6 +1,6 @@
 # Ad Aspera Per Ostra
 
-**Realistic gas, heat and sunlight for Ostranauts.** Version 0.13.0, for game version 1.1.0.7 (also runs on 1.1.0.4).
+**Realistic gas, heat and sunlight for Ostranauts.** Version 0.14.0, for game version 1.1.0.7 (also runs on 1.1.0.4).
 
 "Per aspera ad astra" turned round: to hardship, through Ostra. Your ship's air, tanks, hull and batteries follow physics, and keeping them alive takes more care.
 
@@ -582,7 +582,7 @@ So you know what is and is not physics:
 
 - **Reactor parts, other very large loads and the RTG** still use the game's own fixed heat sources.
 - **Cloud.** Sunlight is not dimmed by an atmosphere, and crew and loose tanks outside do not feel the outside air.
-- **Radiators are part of the cooler.** They cannot be placed, sized or damaged separately, unless you add [Torchship](../Torchship/), whose coolers and radiators are separate parts.
+- **Radiators are part of the cooler.** They cannot be placed, sized or damaged separately, unless you add [Torchship](../Torchship/), whose coolers and radiators are separate parts. There, several coolers can share a radiator.
 - **Time skips** leave out batteries, breathing, scrubbers, fires and leaks, and the sun's direction and eclipses stay as they began; see [Time skips](#time-skips). Any other jump in time of more than a minute (outside fast-forward) leaves rooms, tanks and batteries as they were.
 - **Partial shadow.** An eclipse is all or nothing.
 - **Windows** lose heat like any other wall and let no sunlight in.

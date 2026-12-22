@@ -4,6 +4,16 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
+## 0.8.0
+
+Test build. Not released.
+
+- **Coolers can share a radiator.** When no free radiator is in reach, a wall cooler shares the nearest one instead of standing idle. A shared radiator runs hotter, and each cooler on it draws more power. At its limit every cooler gets the same share of what it wants. A cooler that is off, broken, idle or without power puts nothing on it.
+- **Pick the radiator yourself.** A wall cooler's menu lists every radiator in reach, by where it stands from the cooler, its size and whether it is used. Point at one and it lights up on the ship. Coolers you leave alone stay on automatic: they keep the radiator they have, or take the nearest free one. "Radiator: Automatic" goes back to that. If a radiator you picked goes out of reach, the cooler is on automatic until it is back, and its info panel says so.
+- **See which radiator is whose.** Select a wall cooler and its radiator lights up. The cooler's info panel says where the radiator stands, whether you picked it, and how many others share it. The radiator's says how many coolers run on it and the heat they put into it.
+- **Stock coolers are replaced when you load a save.** Each stock wall cooler on a ship you own becomes a Standard Wall Cooler and a five-wide 450 K hull radiator, which weigh and cost together what it did. The radiator goes where the old cooler was, and the new cooler in a wall of the same room within eight wall tiles, with power if the old one had it. Its settings, wiring, wear and name are kept. Where there is no room or power for that, or a job is waiting on the cooler, the stock cooler stays and works as before. The crew log tells you how many were replaced and how many were left. Other people's ships, stations and wrecks are not touched. **This cannot be undone, so keep a copy of your save.** In a save where you turned Torchship off, nothing is replaced.
+- Needs Ad Aspera Per Ostra 0.14.0 or later.
+
 ## 0.7.0
 
 Test build. Not released.

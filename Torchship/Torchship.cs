@@ -25,12 +25,12 @@ namespace Torchship
     /// Ad Aspera's cooler, through the way in that 0.13.0 added (AdAspera.Radiators).
     /// </summary>
     [BepInPlugin(Guid, Title, Version)]
-    [BepInDependency("com.badmojo.ostranauts.adaspera", "0.13.0")]
+    [BepInDependency("com.badmojo.ostranauts.adaspera", "0.14.0")]
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.torchship";
         public const string Title = "Torchship";
-        public const string Version = "0.7.0";
+        public const string Version = "0.8.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> TraceTorch, NewTorch, TorchPanelOn, TorchLiner, TorchRates, TorchNoWake;
