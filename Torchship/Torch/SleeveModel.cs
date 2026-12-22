@@ -12,7 +12,10 @@ namespace Torchship
         internal const double CanisterConductance = 0.7;
         /// <summary>Watts of cooling the head gives at most, while the tank is warm. Placeholder.</summary>
         internal const double HeadWatts = 2000.0;
-        internal const double Chill = 180.0, Deep = 130.0;      // the two set points, K; Chill unless told otherwise
+        internal const double Mild = 230.0, Chill = 180.0, Deep = 130.0;      // the set points, K; Chill unless told otherwise
+
+        /// <summary>The set point a sleeve's marks ask for. It never carries both; if a save says so, the milder one.</summary>
+        internal static double SetPoint(bool mild, bool deep) { return mild ? Mild : deep ? Deep : Chill; }
         /// <summary>
         /// The rated draw, the most the head's motor uses: the author's figure (22 December 2026, "1000w"). As the tank
         /// gets colder the same power moves less heat. What it is really charged is worked out each second.

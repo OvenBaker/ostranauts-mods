@@ -179,6 +179,15 @@ internal static partial class TorchTests
         Console.WriteLine("      holding 130 K: " + deep.Watts.ToString("0") + " W (the page says 340)");
         Near("holding 130 K draws about 340 W (page; 2% over)", deep.Watts, 340.0, 0.03);
 
+        True("a new sleeve is on 180 K; its marks say 230 or 130", SleeveModel.SetPoint(false, false) == 180 && SleeveModel.SetPoint(true, false) == 230 && SleeveModel.SetPoint(false, true) == 130);
+        Sleeved mild = new Sleeved { Gas = 293, Shell = 293 };
+        mild.Run(100 * Hour, 1.0, SleeveModel.HeadWatts, SleeveModel.Mild, s => s.Gas <= 230.5);
+        Console.WriteLine("      pull-down 293 to 230 K: " + (mild.Seconds / Hour).ToString("0.0") + " h, " + (mild.Used / 3.6e6).ToString("0.0") + " kWh");
+        Near("down to 230 K takes about 5 hours", mild.Seconds / Hour, 5.0, 0.03);
+        Near("  and 3.8 kWh", mild.Used / 3.6e6, 3.8, 0.02);
+        mild.Run(20 * Hour, 1.0, SleeveModel.HeadWatts, SleeveModel.Mild);
+        Near("holding 230 K draws about 33 W", mild.Watts, 33.3, 0.02);
+
         Sleeved off = new Sleeved { Gas = 180, Shell = 180, Mols = 41400.0 * 0.787 / (FittingModel.R * 180) };
         off.Run(400 * Hour, 60.0, 0.0, 180.0, s => s.Kpa > 41400.0 * 1.1 + 150.0);
         Console.WriteLine("      no power, filled at 180 K: past the burst margin after " + (off.Seconds / Hour).ToString("0.0") + " h, at " + off.Gas.ToString("0.0") + " K and " + (off.Kpa / 1000).ToString("0.0") + " MPa");
@@ -194,6 +203,7 @@ internal static partial class TorchTests
         SleeveModel.Quote(0.787, 41400, 0, 293, 293, KgN2, out cap, out aboard); Near("375 kg of nitrogen at 293 K", cap, 375.0, 0.002);
         double warm = cap;
         SleeveModel.Quote(0.787, 41400, 0, 180, 180, KgN2, out cap, out aboard); Near("610 kg at 180 K", cap, 610.0, 0.002);
+        SleeveModel.Quote(0.787, 41400, 0, 230, 230, KgN2, out cap, out aboard); Near("477 kg at 230 K", cap, 477.3, 0.001);
         SleeveModel.Quote(0.787, 41400, 0, 130, 130, KgN2, out cap, out aboard); Near("844 kg at 130 K", cap, 844.0, 0.002);
         SleeveModel.Quote(0.787, 41400, 41400 * 180.0 / 293.0, 180, 180, KgN2, out cap, out aboard);
         Near("a canister filled warm and chilled to 180 K has 375 kg aboard", aboard, warm, 1e-9);

@@ -129,13 +129,21 @@ namespace Torchship
         {
             switch (name)
             {
-                case SleeveParts.DeepAction: sleeve.SetCondAmount(SleeveParts.DeepMark, 1.0); break;
-                case SleeveParts.ChillAction: sleeve.ZeroCondAmount(SleeveParts.DeepMark); break;
+                case SleeveParts.MildAction: Mark(sleeve, SleeveParts.MildMark); break;
+                case SleeveParts.ChillAction: Mark(sleeve, null); break;
+                case SleeveParts.DeepAction: Mark(sleeve, SleeveParts.DeepMark); break;
                 case SleeveParts.OffAction: sleeve.SetCondAmount("IsOverrideOff", 1.0); break;
                 case SleeveParts.OnAction: sleeve.ZeroCondAmount("IsOverrideOff"); break;
                 default: return false;
             }
             return true;
+        }
+
+        /// <summary>One set point at a time: 180 K has no mark.</summary>
+        private static void Mark(CondOwner sleeve, string mark)
+        {
+            foreach (string m in new[] { SleeveParts.MildMark, SleeveParts.DeepMark })
+                if (m == mark) sleeve.SetCondAmount(m, 1.0); else sleeve.ZeroCondAmount(m);
         }
     }
 
@@ -181,7 +189,7 @@ namespace Torchship
 
         private static void DoFit(CondOwner tank, CondOwner sleeve)
         {
-            AdAspera.TankJackets.Fit(tank, sleeve, SleeveModel.Conductance(tank.GetCondAmount("StatVolume")), SleeveModel.HeadWatts, SleeveModel.RatedWatts, sleeve.HasCond(SleeveParts.DeepMark) ? SleeveModel.Deep : SleeveModel.Chill);
+            AdAspera.TankJackets.Fit(tank, sleeve, SleeveModel.Conductance(tank.GetCondAmount("StatVolume")), SleeveModel.HeadWatts, SleeveModel.RatedWatts, SleeveModel.SetPoint(sleeve.HasCond(SleeveParts.MildMark), sleeve.HasCond(SleeveParts.DeepMark)));
         }
         private static void DoIdle(CondOwner sleeve) { AdAspera.TankJackets.Idle(sleeve); }
         private static void DoClear(CondOwner tank) { AdAspera.TankJackets.Clear(tank); }

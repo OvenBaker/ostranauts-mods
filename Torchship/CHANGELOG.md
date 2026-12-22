@@ -19,7 +19,7 @@ Test build. Not released.
   - **Myna Sunward Refit**: a wall cooler and a 550 K radiator in place of the stock cooler, to keep the cabin cool as close in as Mercury.
   - **Halberd Full-crew Refit**: the large wall cooler and a seven-wide radiator for the aft engine room, which had none.
 - **The info panel** shows a cooler's radiator and link, and a radiator's size, temperature, link and view.
-- **Cooling Sleeve** for the stock gas canisters, ammonia included. It goes over a canister where it stands and chills it to 180 K or 130 K, so it holds more. It does not fit larger tanks. The heat goes into the room. A canister whose sleeve is running leaves the refuel kiosk cold and full, at the sleeve's setting; you pay for the gas, not for the cold. Fit a pressure valve too: one filled cold is far over its rating once warm.
+- **Cooling Sleeve** for the stock gas canisters, ammonia included. It goes over a canister where it stands and chills it to 230 K, 180 K or 130 K, so it holds more. It does not fit larger tanks. The heat goes into the room. A canister whose sleeve is running leaves the refuel kiosk cold and full, at the sleeve's setting; you pay for the gas, not for the cold. Fit a pressure valve too: one filled cold is far over its rating once warm.
 - **A pressure valve can be fitted to a vent-to-space target** to relieve the room.
 - The L-pump and pumps with a regulator no longer overshoot their ceiling.
 - All of these are sold at the supply kiosks and K-Leg's prospector; damaged ones at K-Leg's Scrap Kiosk.

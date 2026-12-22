@@ -14,12 +14,15 @@ namespace Torchship
     internal static class SleeveParts
     {
         internal const string AnySleeve = "IsTsSleeve", Tile = "IsTsSleeveTile";
-        internal const string DeepMark = "IsTsSleeveDeep";      // set to 130 K; without it, 180 K
-        internal const string DeepAction = "ACTTsSleeveDeep", ChillAction = "ACTTsSleeveChill", OnAction = "ACTTsSleeveOn", OffAction = "ACTTsSleeveOff";
+        internal const string MildMark = "IsTsSleeveMild", DeepMark = "IsTsSleeveDeep";      // set to 230 K, to 130 K; with neither, 180 K
+        internal const string MildAction = "ACTTsSleeveMild", DeepAction = "ACTTsSleeveDeep", ChillAction = "ACTTsSleeveChill", OnAction = "ACTTsSleeveOn", OffAction = "ACTTsSleeveOff";
         private const string Adds = "TILTsSleeveAdds", Forbids = "TILTsSleeveForbids";
 
         private const string Name = "TsSleeve1x1";              // in every name, the pictures' too; the player never sees the size
         internal static string Def(string form) { return "Itm" + Name + form; }
+
+        /// <summary>A canister filled at one set point bursts on its way to the next one up, unless something lets gas out.</summary>
+        private const string Colder = " A canister already colder warms up to it by itself: one filled cold goes over its rating as it does, so fit it with a pressure valve.";
 
         internal static string Prepare(FittingParts.Batch b)
         {
@@ -27,18 +30,21 @@ namespace Torchship
             JsonCond simple = conds["IsRTA"], shown = conds["IsVesselN2"];      // FittingParts.Prepare has checked both
             FittingParts.Hidden(b, simple, AnySleeve, "Cooling Sleeve", "[us] [is] a cooling sleeve for a gas canister.");
             FittingParts.Hidden(b, simple, Tile, "Cooling Sleeve", "A cooling sleeve is on this tile.");
+            FittingParts.Shown(b, shown, MildMark, "Set to 230 K", "The sleeve's switch is on 230 K instead of 180 K.", true);
             FittingParts.Shown(b, shown, DeepMark, "Set to 130 K", "The sleeve's switch is on 130 K instead of 180 K.", true);
             b.Loot[Adds] = FittingParts.Tiles(Adds, Tile);
             b.Loot[Forbids] = FittingParts.Tiles(Forbids, Tile, "IsWall");
 
             string[] fitted = { AnySleeve, "IsInstalled" };
-            FittingParts.Ct(b, "TIsTsSleeveChilling", fitted, new[] { "IsDamaged", DeepMark });
-            FittingParts.Ct(b, "TIsTsSleeveDeep", new[] { AnySleeve, "IsInstalled", DeepMark }, new[] { "IsDamaged" });
+            FittingParts.Ct(b, "TIsTsSleeveNotMild", fitted, new[] { "IsDamaged", MildMark });
+            FittingParts.Ct(b, "TIsTsSleeveNotChill", new[] { MildMark, DeepMark }, new[] { "IsDamaged" }, false);      // either; only a sleeve has them
+            FittingParts.Ct(b, "TIsTsSleeveNotDeep", fitted, new[] { "IsDamaged", DeepMark });
             FittingParts.Ct(b, "TIsTsSleeveSwitchedOn", fitted, new[] { "IsDamaged", "IsOverrideOff" });
             FittingParts.Ct(b, "TIsTsSleeveSwitchedOff", new[] { AnySleeve, "IsInstalled", "IsOverrideOff" }, new[] { "IsDamaged" });
             JsonInteraction panel = DataHandler.dictInteractions["GUISensor"];
-            FittingParts.Act(b, panel, DeepAction, "Set to 130 K", "[us] [is] turning the switch on [them].", "Cools the canister to 130 K. It holds more than at 180 K, and holding it there takes nearly three times the power.", "TIsTsSleeveChilling");
-            FittingParts.Act(b, panel, ChillAction, "Set to 180 K", "[us] [is] turning the switch on [them].", "Cools the canister to 180 K. One already colder warms up to that by itself.", "TIsTsSleeveDeep");
+            FittingParts.Act(b, panel, MildAction, "Set to 230 K", "[us] [is] turning the switch on [them].", "Cools the canister to 230 K. Quick to reach and cheap to hold, for about a quarter more gas." + Colder, "TIsTsSleeveNotMild");
+            FittingParts.Act(b, panel, DeepAction, "Set to 130 K", "[us] [is] turning the switch on [them].", "Cools the canister to 130 K. It holds more than at 180 K, and holding it there takes nearly three times the power.", "TIsTsSleeveNotDeep");
+            FittingParts.Act(b, panel, ChillAction, "Set to 180 K", "[us] [is] turning the switch on [them].", "Cools the canister to 180 K. It holds over half as much gas again." + Colder, "TIsTsSleeveNotChill");
             FittingParts.Act(b, panel, OffAction, "Switch Off", "[us] [is] switching off [them].", "Stops the cooling head. The jacket still insulates: a cold canister warms over days.", "TIsTsSleeveSwitchedOn");
             FittingParts.Act(b, panel, OnAction, "Switch On", "[us] [is] switching on [them].", "Starts the cooling head.", "TIsTsSleeveSwitchedOff");
 
@@ -59,12 +65,12 @@ namespace Torchship
                     TankModel.Bordered(1, 1, loose ? "TILItemForbids" : Forbids));
                 co.strNameFriendly = "Cooling Sleeve" + (damaged ? (loose ? " (Damaged, Loose)" : " (Damaged)") : loose ? " (Loose)" : on ? "" : " (Off)");
                 co.strNameShort = "Sleeve";
-                co.strDesc = "An insulated jacket with a small cooling head, which goes over a gas canister where it stands. It chills the gas to 180 K, or 130 K, so the canister holds more at the same pressure, and a refuel kiosk fills it cold, at the sleeve's setting, at no charge for the cold. "
+                co.strDesc = "An insulated jacket with a small cooling head, which goes over a gas canister where it stands. It chills the gas to 230 K, 180 K or 130 K, so the canister holds more at the same pressure, and a refuel kiosk fills it cold, at the sleeve's setting, at no charge for the cold. "
                     + "The heat it takes out goes into the room, with the electricity it uses. It does not fit larger tanks. Without power the jacket alone keeps a cold canister cold for a day or two; damaged, it does nothing. A canister filled cold is far over its rating once warm: fit it with a pressure valve.";
                 co.aStartingConds = Starting(co.aStartingConds, loose, damaged);
                 List<string> acts = new List<string>();
                 foreach (string a in co.aInteractions) if (a != "GUIAirPump") acts.Add(a);
-                if (!loose && !damaged) acts.AddRange(new[] { DeepAction, ChillAction, OnAction, OffAction });
+                if (!loose && !damaged) acts.AddRange(new[] { MildAction, ChillAction, DeepAction, OnAction, OffAction });
                 co.aInteractions = acts.ToArray();
                 List<string> cmds = new List<string>();
                 foreach (string c in co.aUpdateCommands ?? new string[0])

@@ -46,14 +46,14 @@ internal static partial class EquipmentTests
                 && it.aSocketForbids.Length == border && it.aSocketForbids.Count(x => x == forbid) == 1 && it.aSocketForbids.All(x => x == "Blank" || x == forbid));
             Check(n + ": marked as a sleeve, once; no pump, no vessel, no wiring, no obstacle once fitted; every condition defined",
                 Conds(co).Count(c => Head(c) == "IsTsSleeve") == 1 && Has(co, "IsInstalled") == !loose && Has(co, "IsDamaged") == dmg && Has(co, "IsPowered") == (f == "OnG") && Has(co, "IsOff") == (f != "OnG")
-                && !new[] { "IsAirPump", "IsReverse", "IsSlowMode", "IsSignalable", "IsAirtight", "StatVolume", "IsTsFitting", "IsTsTank", "IsTsSleeveDeep", "IsOverrideOff" }.Any(c => Has(co, c)) && Has(co, "IsSolid") == loose
+                && !new[] { "IsAirPump", "IsReverse", "IsSlowMode", "IsSignalable", "IsAirtight", "StatVolume", "IsTsFitting", "IsTsTank", "IsTsSleeveMild", "IsTsSleeveDeep", "IsOverrideOff" }.Any(c => Has(co, c)) && Has(co, "IsSolid") == loose
                 && Conds(co).Select(Head).All(conds.ContainsKey), Join(Conds(co)));
             Check(n + ": figures: kg, $, work", Amount(co, "StatMass") == figure("Mass") && Amount(co, "StatBasePrice") == figure(dmg ? "DamagedPrice" : "Price")
                 && new[] { "StatInstallProgressMax", "StatUninstallProgressMax", "StatDismantleProgressMax" }.All(c => Amount(co, c) == Amount(pump, c)) && (!dmg || Amount(co, "StatRepairProgressMax") == Amount(pump, "StatRepairProgressMax")));
             string pic = stem + (f == "Off" ? "" : f == "OnG" ? "On" : f == "OffLoose" ? "Loose" : f);
             Check(n + ": shows " + pic + ", lit by nothing", it.strImg == pic && it.strImgNorm == stem + (loose ? "Loosen" : "n") && (string.IsNullOrEmpty(it.strImgDamaged) || it.strImgDamaged == stem + (loose ? "DmgLoose" : "Dmg")) && it.aLights == null, it.strImg + " " + it.strImgNorm + " " + it.strImgDamaged);
             var acts = (co.aInteractions ?? new string[0]).Where(a => a.StartsWith("ACTTsSleeve") && !a.StartsWith("ACTTsSleeve1x1")).ToList();
-            Check(n + ": " + (live ? "offers both set points and the switch" : "offers none of the switches") + ", and never the pump's panel", acts.SequenceEqual(live ? new[] { "ACTTsSleeveDeep", "ACTTsSleeveChill", "ACTTsSleeveOn", "ACTTsSleeveOff" } : new string[0])
+            Check(n + ": " + (live ? "offers the three set points and the switch" : "offers none of the switches") + ", and never the pump's panel", acts.SequenceEqual(live ? new[] { "ACTTsSleeveMild", "ACTTsSleeveChill", "ACTTsSleeveDeep", "ACTTsSleeveOn", "ACTTsSleeveOff" } : new string[0])
                 && !co.aInteractions.Contains("GUIAirPump") && (co.mapGUIPropMaps ?? new string[0]).Length == 0, Join(co.aInteractions));
             Check(n + ": " + (live ? "its own power, in at the middle of its tile" : "no power") + ", no pump and no signals running",
                 !(co.aUpdateCommands ?? new string[0]).Any(c => !c.StartsWith("Destructable,")) && (live ? co.jsonPI == "TsSleeve1x1" && co.aTickers.Contains("Power") && co.mapPoints.Contains("PowerA,0,0") : string.IsNullOrEmpty(co.jsonPI)), Join(co.aUpdateCommands) + " " + Join(co.mapPoints));
@@ -79,11 +79,12 @@ internal static partial class EquipmentTests
         Check(stem + ": worn out, it becomes its damaged form; every form has a list of its own", worn && forms.All(f => loot.ContainsKey(stem + f) && Head(loot[stem + f].aCOs[0]) == stem + f));
         foreach (string t in cts.Keys.Where(k => k.StartsWith("TIsTsSleeve1x1", StringComparison.Ordinal)).ToList())
             Check(t + " accepts only the sleeve's forms", Accepted(t).Count > 0 && Accepted(t).All(x => x.StartsWith(stem, StringComparison.Ordinal)), Join(Accepted(t)));
-        Check("the 130 K setting and the switch are saved and carried through every change of form (bPersists)", conds["IsTsSleeveDeep"].bPersists && conds["IsOverrideOff"].bPersists);
+        Check("the 230 K and 130 K settings and the switch are saved and carried through every change of form (bPersists)", conds["IsTsSleeveMild"].bPersists && conds["IsTsSleeveDeep"].bPersists && conds["IsOverrideOff"].bPersists);
         Check("no stock job's part test takes a sleeve", !stockInputTests.Any(t => Accepted(t).Any(set.Contains)), Join(stockInputTests.Where(t => Accepted(t).Any(set.Contains))));
         Check("no stock consumer takes a sleeve for a vessel, a pump or a canister", new[] { "TIsAirtightShipCan", "TIsRCSValidInput", "TIsAirtightNoHuman", "TIsRTAO2Installed", "TIsValidRCSTankInstalled", "TIsAirPump02Installed", "TIsCanister" }.All(t => !Accepted(t).Any(set.Contains)));
-        Check("each switch is offered only when it would do something", Join(cts["TIsTsSleeveChilling"].aForbids) == "[IsDamaged, IsTsSleeveDeep]" && cts["TIsTsSleeveDeep"].aReqs.Contains("IsTsSleeveDeep") && cts["TIsTsSleeveSwitchedOn"].aForbids.Contains("IsOverrideOff") && cts["TIsTsSleeveSwitchedOff"].aReqs.Contains("IsOverrideOff")
-            && ias["ACTTsSleeveDeep"].CTTestThem == "TIsTsSleeveChilling" && ias["ACTTsSleeveChill"].CTTestThem == "TIsTsSleeveDeep" && ias["ACTTsSleeveOff"].CTTestThem == "TIsTsSleeveSwitchedOn" && ias["ACTTsSleeveOn"].CTTestThem == "TIsTsSleeveSwitchedOff");
+        Check("each switch is offered only when it would do something", Join(cts["TIsTsSleeveNotDeep"].aForbids) == "[IsDamaged, IsTsSleeveDeep]" && Join(cts["TIsTsSleeveNotMild"].aForbids) == "[IsDamaged, IsTsSleeveMild]" && cts["TIsTsSleeveNotDeep"].bAND && cts["TIsTsSleeveNotMild"].bAND
+            && !cts["TIsTsSleeveNotChill"].bAND && Join(cts["TIsTsSleeveNotChill"].aReqs) == "[IsTsSleeveMild, IsTsSleeveDeep]" && Join(cts["TIsTsSleeveNotChill"].aForbids) == "[IsDamaged]" && cts["TIsTsSleeveSwitchedOn"].aForbids.Contains("IsOverrideOff") && cts["TIsTsSleeveSwitchedOff"].aReqs.Contains("IsOverrideOff")
+            && ias["ACTTsSleeveDeep"].CTTestThem == "TIsTsSleeveNotDeep" && ias["ACTTsSleeveMild"].CTTestThem == "TIsTsSleeveNotMild" && ias["ACTTsSleeveChill"].CTTestThem == "TIsTsSleeveNotChill" && ias["ACTTsSleeveOff"].CTTestThem == "TIsTsSleeveSwitchedOn" && ias["ACTTsSleeveOn"].CTTestThem == "TIsTsSleeveSwitchedOff");
 
         // Which vessels it takes, and which keep it off, by the mod's own rule, over every kind of thing in the game and ours.
         Type sleeves = dll.GetType("Torchship.Sleeves", true);

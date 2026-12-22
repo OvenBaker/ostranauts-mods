@@ -159,7 +159,7 @@ How the sleeve is made, where its heat goes, what a station fill does with it, a
 - Its installed forms put one mark of their own on their tiles (`IsTsSleeveTile`) and are kept off only by that mark and by walls, so canister and sleeve can go down in either order, and either can be taken up first. A conduit can run under both [data; tested].
 - It is drawn above the tank and below a fitting's head: depth 0.55 between 0.5 and 0.6 [data; tested]. Which of tank and sleeve a click picks first was not checked [assumed: the game cycles through what is on the tile].
 - **Which tank it is on is where the two stand.** Once a second each sound sleeve looks for a canister on its tile, and for nothing larger [ours: `Sleeves.cs`]. Nothing about the pairing is saved. A loose canister under it counts. With none under it, a powered sleeve idles at Ad Aspera's trickle for a device with nothing to do.
-- Controls are four actions by hand: Set to 130 K, Set to 180 K, Switch Off, Switch On. The setting (`IsTsSleeveDeep`) and the switch (the game's `IsOverrideOff`) are saved and carried through every change of form [data: `bPersists`; tested]. A new sleeve is on 180 K.
+- Controls are five actions by hand: Set to 230 K, Set to 180 K, Set to 130 K, Switch Off, Switch On; the setting it is on is not offered. The author, 22 December 2026: "230K though is the practical choice. Quick to reach, doesn't overdraw power or heat the room too much. I'd add it, with 180K as the default." The setting (`IsTsSleeveMild`, `IsTsSleeveDeep`, or neither for 180 K) and the switch (the game's `IsOverrideOff`) are saved and carried through every change of form [data: `bPersists`; tested]. A new sleeve is on 180 K.
 - Its power comes in at the centre of its tile, so a conduit must reach that.
 
 ### The heat
@@ -189,7 +189,9 @@ Worked through outside the game, on a stock canister of nitrogen:
 
 The 130 K figure differs because the page rounds the leak and the head's efficiency; neither was bent.
 
-To 130 K takes 33 hours and 32 kWh, by the same sums.
+To 130 K takes 33 hours and 32 kWh, and to 230 K 5 hours and 3.8 kWh, by the same sums; holding 230 K takes 33 W, and a canister of nitrogen holds 477 kg there.
+
+**Turning a full one up.** A canister filled to its rating at 130 or 180 K and then set to a warmer point goes over its burst margin on the way, in a day or more: 610 kg at 230 K would press 53 MPa against a margin of 45.7. The two warmer settings' tooltips say so. A pressure valve lets the gas out.
 
 ### Station filling
 
@@ -248,7 +250,7 @@ Every figure here is a placeholder:
 | 32 kg | $2,460 | $612 | 500 | 1,500 | 0.70 W/K |
 
 - Mass and price: the stock air pump (11 kg, $2,050) for the head, and 5 kg and $100 a square metre for the jacket. Damaged: the pump's share, 510 of 2,050. Work: the pump's. Toughness 4, as the pump. Repair takes the pump's parts.
-- Head 2,000 W of cooling at most, set points 180 and 130 K, rated draw 1,000 W.
+- Head 2,000 W of cooling at most, set points 230, 180 (the default) and 130 K, rated draw 1,000 W.
 - Chances: 0.25, and 0.1 for a damaged one. Kept low on purpose: it is a niche part (the ruling above).
 
 ### Checks on the sleeve
