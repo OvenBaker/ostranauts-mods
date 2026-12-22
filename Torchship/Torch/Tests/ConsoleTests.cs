@@ -1,0 +1,194 @@
+// Fixtures for the nav console with several panels: which chip is on which panel. Run with tools/torch-tests.sh. Not part of the mod DLL.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Torchship;
+
+internal static partial class TorchTests
+{
+    /// <summary>A console as the game's side of it works: a rack of chips, a layout a panel, and the panel in view.</summary>
+    private sealed class Bench
+    {
+        internal readonly int Panels;
+        internal readonly List<ConsoleModel.Chip> Rack = new List<ConsoleModel.Chip>();
+        internal readonly Dictionary<string, string>[] Layouts;
+        internal int View = 1;
+        internal Bench(int panels) { Panels = panels; Layouts = Enumerable.Range(0, panels + 1).Select(i => new Dictionary<string, string>()).ToArray(); }
+
+        internal ConsoleModel.Chip Add(string kind, bool damaged = false) { var c = new ConsoleModel.Chip { Kind = kind, Damaged = damaged }; Rack.Add(c); return c; }
+        internal List<ConsoleModel.Chip> Open() { ConsoleModel.Settle(Rack, Panels, (p, k) => Layouts[p].ContainsKey(k)); return ConsoleModel.InView(Rack, View); }
+        /// <summary>To the next panel, and after the last to the first.</summary>
+        internal void Turn() { View = View % Panels + 1; Open(); }
+        /// <summary>The edit tray closing with these on the panel.</summary>
+        internal void Close(params ConsoleModel.Chip[] showing)
+        {
+            List<ConsoleModel.Chip> known = Open();
+            HashSet<ConsoleModel.Chip> kept = ConsoleModel.Keep(showing);
+            Layouts[View].Clear();
+            foreach (ConsoleModel.Chip c in known) c.Panel = 0;
+            foreach (ConsoleModel.Chip c in kept) { c.Panel = View; Layouts[View][c.Kind] = "0.00|0.00|0.25|0.40"; }
+        }
+        internal ConsoleModel.Chip[] Tray() { return Open().Where(c => c.Panel == 0).ToArray(); }
+        internal ConsoleModel.Chip[] On() { return Open().Where(c => c.Panel == View).ToArray(); }
+    }
+
+    private static void Consoles()
+    {
+        Console.WriteLine("Nav console with several panels");
+        foreach (int panels in new[] { 2, 3 })
+        {
+            string with = panels + " panels: ";
+            // The line, left to right: ... 3, 2, 1, Comms.
+            List<int> line = new List<int> { ConsoleModel.First }, back = new List<int>();
+            for (int i = 1; i < panels; i++) line.Add(ConsoleModel.Step(line.Last(), true, panels));
+            for (int p = panels; p != ConsoleModel.Comms; p = ConsoleModel.Step(p, false, panels)) back.Add(p);
+            True(with + "a console opens on panel 1, and left goes through the rest in order", line.SequenceEqual(Enumerable.Range(1, panels)));
+            True(with + "right goes back the same way, and from panel 1 to Comms", back.SequenceEqual(Enumerable.Range(1, panels).Reverse()) && ConsoleModel.Step(1, false, panels) == ConsoleModel.Comms);
+            True(with + "left on the last stays there: no way round", ConsoleModel.Step(panels, true, panels) == panels);
+            True(with + "from no other panel does either way lead to Comms", Enumerable.Range(1, panels).All(p => ConsoleModel.Step(p, true, panels) != ConsoleModel.Comms && (p == 1) == (ConsoleModel.Step(p, false, panels) == ConsoleModel.Comms)));
+
+            Dictionary<string, string> state = new Dictionary<string, string>();
+            True(with + "unnamed, they are Panel 1 on", Enumerable.Range(1, panels).All(p => ConsoleModel.Name(null, p) == "Panel " + p && ConsoleModel.Name(state, p) == "Panel " + p));
+            for (int p = 1; p <= panels; p++) ConsoleModel.Rename(state, p, "Post " + (char)('A' + p));
+            True(with + "each keeps a name of its own", state.Count == panels && Enumerable.Range(1, panels).All(p => ConsoleModel.Name(state, p) == "Post " + (char)('A' + p)));
+            ConsoleModel.Rename(state, panels, "  ");
+            ConsoleModel.Rename(state, 1, "Panel 1");
+            True(with + "blank, or its usual name, goes back to the usual name and keeps nothing", state.Count == panels - 2 && ConsoleModel.Name(state, panels) == "Panel " + panels && ConsoleModel.Name(state, 1) == "Panel 1");
+            True(with + "a panel number survives being written and read, and one the console has not got is not taken", Enumerable.Range(1, panels).All(p => ConsoleModel.Panel(ConsoleModel.Write(p), panels, 0) == p)
+                && new[] { null, "", "0", "-1", "x", "1.5", ConsoleModel.Write(panels + 1) }.All(t => ConsoleModel.Panel(t, panels, 1) == 1 && ConsoleModel.Panel(t, panels, 0) == 0));
+            True(with + "each has a layout map of its own, the first the game's", ConsoleModel.LayoutMap(1) == "NavModConfig" && Enumerable.Range(1, panels).Select(ConsoleModel.LayoutMap).Distinct().Count() == panels);
+
+            // One, then two, then enough for every panel, then one over.
+            Bench b = new Bench(panels);
+            ConsoleModel.Chip first = b.Add("Map");
+            True(with + "a new chip waits in the tray, on every panel", Enumerable.Range(1, panels).All(p => { b.View = p; return b.On().Length == 0 && b.Tray().Single() == first; }));
+            b.View = 1; b.Close(first);
+            b.Turn();
+            True(with + "mounted on 1, it is neither on 2 nor in 2's tray", b.On().Length == 0 && b.Tray().Length == 0 && first.Panel == 1);
+            for (int p = 2; p <= panels; p++) { ConsoleModel.Chip c = b.Add("Map"); True(with + "another chip of the kind waits to go on panel " + p, b.Tray().Single() == c); b.Close(c); b.Turn(); }
+            True(with + "a chip a panel: every panel has its own and no tray has any", b.View == 1 && Enumerable.Range(1, panels).All(p => { bool ok = b.On().Length == 1 && b.On()[0].Panel == p && b.Tray().Length == 0; b.Turn(); return ok; })
+                && b.Rack.Select(c => c.Panel).OrderBy(p => p).SequenceEqual(Enumerable.Range(1, panels)));
+            ConsoleModel.Chip over = b.Add("Map");
+            True(with + "one more than there are panels stays loose, and nothing else moves", b.On().Single() == first && over.Panel == 0 && b.Rack.Count == panels + 1);
+
+            // The mounted one taken out or sold.
+            b.Rack.Remove(first);
+            True(with + "take the mounted one out and the loose one does not take its place by itself", b.On().Length == 0 && b.Tray().Single() == over);
+
+            // Damage.
+            b = new Bench(panels);
+            ConsoleModel.Chip good = b.Add("Map"), bad = b.Add("Map", true);
+            b.Close(bad); b.Turn(); b.Close(good);
+            True(with + "a damaged and a whole one, each on its own panel, stay where they were put", bad.Panel == 1 && good.Panel == 2);
+            b.View = 1; good.Damaged = true; bad.Damaged = false;
+            True(with + "and still do when one breaks and the other is mended", b.On().Single() == bad && good.Panel == 2);
+            good.Damaged = false; bad.Damaged = true; good.Panel = 0;
+            True(with + "a loose whole one never pushes a mounted damaged one off", b.On().Single() == bad && b.Tray().Single() == good);
+            b.Close(bad, good);
+            True(with + "both dropped on one panel: the whole one stays, the damaged one goes to the tray", b.On().Single() == good && b.Tray().Single() == bad);
+            bad.Panel = 1;
+            foreach (bool turned in new[] { false, true })
+            {
+                if (turned) { b.Rack.Reverse(); bad.Panel = good.Panel = 1; }
+                b.Open();
+                True(with + "two that claim one place: the whole one has it" + (turned ? ", whichever is first in the rack" : ""), good.Panel == 1 && bad.Panel == 0 && b.Rack.Count == 2);
+            }
+
+            // A layout the chips do not bear out, and the reverse.
+            b = new Bench(panels);
+            ConsoleModel.Chip lost = b.Add("Map"); lost.Panel = panels;
+            b.Open();
+            True(with + "a chip on a panel with no place for it is loose", lost.Panel == 0);
+            lost.Panel = panels + 1; b.Layouts[1]["Map"] = "0.25|0.00|0.65|0.80";
+            b.Open();
+            True(with + "a chip on a panel the console has not got is loose, and a place no chip claims stays empty", lost.Panel == 0 && b.On().Length == 0);
+
+            // What goes on working on the panels out of view.
+            b = new Bench(panels);
+            Func<string> away = () => string.Join(",", ConsoleModel.Elsewhere(b.Rack, b.View).Select(c => c.Kind + c.Panel).OrderBy(n => n, StringComparer.Ordinal).ToArray());
+            ConsoleModel.Chip course = b.Add("NavModCoursePlot"), dock = b.Add("NavModMooringControl"), map = b.Add("NavModMap"), guns = b.Add("NavModWeaponsMFD");
+            b.Open();
+            True(with + "loose, a course plot, mooring or weapons module does nothing, as on a stock console without it", away() == "");
+            b.Close(course, map);
+            b.Turn();
+            True(with + "a course plot left on panel 1 goes on working from panel 2, and the map, which only draws, has nothing to do", away() == "NavModCoursePlot1");
+            b.Close(dock, guns);
+            True(with + "nor has one on the panel in view, which works by itself", away() == "NavModCoursePlot1");
+            for (int i = 1; i < panels; i++) b.Turn();
+            True(with + "back on panel 1 it is the mooring and the weapons", b.View == 1 && away() == "NavModMooringControl2,NavModWeaponsMFD2");
+            dock.Damaged = true;
+            True(with + "a damaged one does nothing from any panel", away() == "NavModWeaponsMFD2");
+            if (panels > 2)
+            {
+                b.View = 3; ConsoleModel.Chip second = b.Add("NavModWeaponsMFD"); b.Close(second); b.View = 1; b.Open();
+                True(with + "two of a kind on two panels out of view work as one", ConsoleModel.Elsewhere(b.Rack, 1).Count(c => c.Kind == "NavModWeaponsMFD") == 1);
+            }
+
+            // A full rack, dealt out and shuffled about: never one lost, doubled or on two panels.
+            Random rnd = new Random(panels);
+            b = new Bench(panels);
+            string[] kinds = Enumerable.Range(0, 20).Select(i => "Mod" + i).ToArray();
+            for (int i = 0; i < 32; i++) b.Add(kinds[i % kinds.Length], i % 7 == 6);
+            HashSet<ConsoleModel.Chip> all = new HashSet<ConsoleModel.Chip>(b.Rack);
+            bool sound = true;
+            for (int i = 0; i < 2000 && sound; i++)
+            {
+                int what = rnd.Next(4);
+                if (what == 0) b.Turn();
+                else if (what == 1) { ConsoleModel.Chip c = b.Rack[rnd.Next(32)]; c.Damaged = !c.Damaged; }
+                else if (what == 2) b.Rack[rnd.Next(32)].Panel = rnd.Next(panels + 2);
+                else b.Close(b.Open().Where(c => rnd.Next(3) > 0).ToArray());
+                b.Open();
+                sound &= b.Rack.Count == 32 && all.SetEquals(b.Rack) && b.Rack.All(c => c.Panel >= 0 && c.Panel <= panels)
+                    && b.Rack.Where(c => c.Panel > 0).GroupBy(c => c.Panel + c.Kind).All(g => g.Count() == 1)
+                    && b.Rack.Where(c => c.Panel > 0).All(c => b.Layouts[c.Panel].ContainsKey(c.Kind));
+            }
+            True(with + "32 chips through 2,000 changes of panel, breakages, bad marks and rearrangements: all there, each in one place, one of a kind a panel", sound);
+        }
+
+        // Course Plot out of view. The game writes the entry (thrust, or the torch lever); this looks once a frame.
+        HiddenCourse hidden = new HiddenCourse();
+        string entry = "False"; bool flying = false; int ended = 0;
+        Action look = () => { bool said; if (hidden.Taken(bool.TryParse(entry, out said) ? said : (bool?)null, flying)) { ended++; flying = false; entry = "False"; } else entry = flying.ToString(); };
+        flying = true; look(); look();
+        True("opening or stepping on a course with the entry left at off: it flies on, and the entry is put right", flying && ended == 0 && entry == "True");
+        entry = "False"; look();
+        True("thrusting by hand, or moving the torch lever, then ends it", !flying && ended == 1 && entry == "False");
+        for (int i = 0; i < 5; i++) { entry = "False"; look(); }
+        True("once, however long the thrust is held", ended == 1);
+        entry = "True"; look(); look();
+        True("an entry left at on with no course is put right, and ends nothing", ended == 1 && entry == "False");
+        flying = true; entry = "True"; look(); flying = false; look();
+        True("a course that ends by itself takes the entry with it, so the ship answers the keys as it should", ended == 1 && entry == "False");
+        flying = true; entry = "True"; look(); hidden.Forget(); entry = "False"; look();
+        True("after a step the first look says nothing", flying && ended == 1 && entry == "True");
+        entry = "False"; look();
+        True("and thrust held through the step ends the course on the next", !flying && ended == 2);
+        flying = true; entry = null; look(); entry = null; look();
+        True("no entry at all ends nothing", flying && ended == 2 && entry == "True");
+
+        // The torch drive out of view: why the torch was cut.
+        HiddenTorch torch = new HiddenTorch();
+        True("a torch found standing by, or found burning, warns of nothing", torch.See(0, false, true) == HiddenTorch.Cut.None && torch.See(0.5, true, false) == HiddenTorch.Cut.None);
+        True("cut in a no-wake zone: says so, once", torch.See(0, true, true) == HiddenTorch.Cut.NoWake && torch.See(0, true, true) == HiddenTorch.Cut.None);
+        torch.See(0.5, false, false);
+        True("cut with the cycle safety off: says so", torch.See(0, false, false) == HiddenTorch.Cut.Safety);
+        torch.See(0.5, true, false);
+        True("shut down in the open with the safety on: nothing to say", torch.See(0, true, false) == HiddenTorch.Cut.None);
+        True("the safety dropping out in a no-wake zone: says so", torch.See(0, false, true) == HiddenTorch.Cut.NoWake);
+        torch.See(0.5, true, false); torch.Forget();
+        True("after a step, a torch already out says nothing", torch.See(0, true, true) == HiddenTorch.Cut.None);
+
+        Func<string, string, bool> cleans = (typed, name) => ConsoleModel.Clean(typed) == name && ConsoleModel.Clean(name) == name;
+        True("a name is trimmed, and cut to 16 without a space left at the end", cleans("  Docking ", "Docking") && cleans("Navigation and the rest", "Navigation and t") && cleans("Fifteen letters and", "Fifteen letters") && cleans(null, "") && cleans(" \t ", ""));
+        True("nothing in one can be read as a tag, a code or a line break", cleans("<b>Nav</b>", "bNav/b") && cleans("a\\nb", "anb") && cleans("a\nb\r\0c", "abc") && cleans("\u200bA\u202e", "A") && cleans("<<>>", "") && cleans("\ud83d\ude80 Go", "Go"));
+        True("ordinary writing is left alone", new[] { "Ops, main", "Guns & torch", "A|B", "\"Nav\"", "Über 2" }.All(n => cleans(n, n)));
+        Dictionary<string, string> odd = new Dictionary<string, string> { { "name1", "<size=900>X" }, { "name2", null } };
+        True("one put in a save by hand is cleaned as it is read", ConsoleModel.Name(odd, 1) == "size=900X" && ConsoleModel.Name(odd, 2) == "Panel 2");
+
+        float[] r = new float[4];
+        True("a place is written as the game writes it, and read back", ConsoleModel.Rect(0.25, 0, 0.65, 0.8) == "0.25|0.00|0.65|0.80" && ConsoleModel.Rect("0.25|0|0.65|0.8", r) && Math.Abs(r[0] - 0.25f) < 1e-6 && r[1] == 0f && Math.Abs(r[2] - 0.65f) < 1e-6 && Math.Abs(r[3] - 0.8f) < 1e-6);
+        True("nothing else is taken for one", !ConsoleModel.Rect(null, r) && !ConsoleModel.Rect("", r) && !ConsoleModel.Rect("0|0|1", r) && !ConsoleModel.Rect("0|0|a|1", r));
+        True("one kind is made: two panels, 32 slots, 38,000, 650 kg, a quarter more power than stock", ConsoleModel.Kinds.Length == 1 && ConsoleModel.Kinds[0].Panels == 2 && ConsoleModel.Kinds[0].RackW * ConsoleModel.Kinds[0].RackH == 32 && ConsoleModel.Kinds[0].Price == 38000.0 && ConsoleModel.Kinds[0].Mass == 650.0 && ConsoleModel.Kinds[0].Power == 1.25);
+    }
+}

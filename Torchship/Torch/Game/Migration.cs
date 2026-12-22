@@ -6,95 +6,95 @@ using UnityEngine;
 namespace Torchship
 {
     /// <summary>
-    /// When a save is loaded, each stock wall cooler fitted on a ship the player owns is swapped for a Standard Wall Cooler
-    /// and a five-triangle 450 K hull radiator, which weigh and cost together what it did (the rules of place are
-    /// MigrationModel's). The new cooler has the old one's id, settings, wear and name, so whatever is wired to it stays
-    /// wired. One that cannot be swapped whole stays as it was and works as before. Every owned ship is gone over once a
-    /// load: those near at once, before the game is unpaused, the others when they are first spawned.
+    /// Each time a ship, station or wreck is spawned whole, whoever owns it, each stock wall cooler fitted on it is swapped
+    /// for a Standard Wall Cooler and a five-triangle 450 K hull radiator, back to back exactly where it stood. Together
+    /// they weigh, cost, cool and draw what it did. The new cooler has the old one's id, settings, wear and name, so
+    /// whatever is wired to it stays wired. A broken one, one with a job waiting on it, and one whose swap fails stay as
+    /// they were and work as before. No fit is asked of the game: whatever overlapped the stock cooler overlaps its
+    /// radiator, and the log says so.
+    ///
+    /// The game spawns every ship through Ship.InitShip: a save's, one that arrives or is travelled to, a bought one, a new
+    /// game's. When that returns, the random wear and looting are done and the rooms and power worked out.
     /// </summary>
     internal static class Migration
     {
         private const string Stock = "ItmCooler01", Cooler = "ItmTsCoolerStd", Radiator = "ItmTsRadiator5w450";
         private const string Told = TorchSwitch.Key + "=coolers told";
 
-        private static readonly CondTrigger Fitted = new CondTrigger { strName = "TIsTsStockCooler", aReqs = new[] { "IsCooler", "IsInstalled" }, aForbids = new[] { "IsDamaged" }, bAND = true };
-        private static bool loading;
-        private static List<string> waiting;            // registrations of the ships still to be gone over
+        private static readonly MigrationModel.Arrivals<Ship> arrivals = new MigrationModel.Arrivals<Ship>();
 
         private sealed class Refused : Exception { internal Refused(string why) : base(why) { } }
 
-        [HarmonyPatch(typeof(CrewSim), "DoLoadGame")]
-        internal static class SaveLoading
+        [HarmonyPatch(typeof(Ship), "InitShip")]
+        internal static class ShipSpawned
         {
-            private static void Prefix() { loading = true; waiting = null; }
+            private static void Prefix(Ship __instance, out Ship.Loaded __state) { __state = __instance.LoadState; }
+            private static void Postfix(Ship __instance, Ship.Loaded __state) { arrivals.Spawned(__instance, __state >= Ship.Loaded.Full, __instance.LoadState >= Ship.Loaded.Full); }
         }
 
-        [HarmonyPatch(typeof(CrewSim), "NewGame")]
-        internal static class NewGame
-        {
-            private static void Prefix() { loading = false; waiting = null; }
-        }
-
+        /// <summary>
+        /// Every frame, and nothing to do in nearly all of them. A ship is gone over whole in one: the most stock coolers on
+        /// any ship in the game's data is 12, on a station of 11,773 parts.
+        /// </summary>
         internal static void Tick()
         {
-            if (!loading && waiting == null) return;
-            if (CrewSim.bShipEdit) { loading = false; waiting = null; return; }
-            if (CrewSim.objInstance == null || !CrewSim.objInstance.FinishedLoading || CrewSim.system == null || CrewSim.coPlayer == null) return;
-            if (loading)
-            {
-                loading = false;
-                waiting = TorchSwitch.On && CoolantParts.Made > 0 ? CrewSim.system.GetShipsForOwner(CrewSim.coPlayer.strID) : null;
-            }
-            if (waiting == null) return;
+            if (!arrivals.Any) return;
+            if (CrewSim.bShipEdit) { arrivals.Forget(); return; }
+            bool playing = CrewSim.objInstance != null && CrewSim.objInstance.FinishedLoading && CrewSim.system != null && CrewSim.coPlayer != null;
+            List<Ship> ships = arrivals.Ready(playing, s => s.bDestroyed || s.LoadState < Ship.Loaded.Full, s => s.bCheckRooms);
+            if (ships == null || ships.Count == 0 || !TorchSwitch.On || CoolantParts.Made == 0) return;
+            List<string> own = CrewSim.system.GetShipsForOwner(CrewSim.coPlayer.strID);
             int swapped = 0, left = 0;
-            for (int i = waiting.Count - 1; i >= 0; i--)
+            foreach (Ship ship in ships)
             {
-                Ship ship = CrewSim.system.GetShipByRegID(waiting[i]);
-                if (ship != null && !ship.bDestroyed && (ship.LoadState < Ship.Loaded.Full || ship.bCheckRooms)) continue;      // not spawned, or its rooms are still to be worked out
-                waiting.RemoveAt(i);
-                if (ship == null || ship.bDestroyed) continue;
-                try { GoOver(ship, ref swapped, ref left); }
+                try
+                {
+                    int did = 0, didNot = 0;
+                    GoOver(ship, ref did, ref didNot);
+                    if (own == null || !own.Contains(ship.strRegID)) continue;
+                    swapped += did;
+                    left += didNot;
+                }
                 catch (Exception e) { Plugin.Log.LogError("Stock coolers on " + ship.strRegID + " could not be gone over: " + e); }
             }
-            if (waiting.Count == 0) waiting = null;
             Tell(swapped, left);
         }
 
         private static void GoOver(Ship ship, ref int swapped, ref int left)
         {
-            List<CondOwner> old = ship.GetICOs1(Fitted, false, false, false).FindAll(c => c != null && !c.bDestroyed && c.ship == ship && c.objCOParent == null && (c.strCODef == Stock + "On" || c.strCODef == Stock + "Off"));
+            List<CondOwner> old = new List<CondOwner>();
+            foreach (CondOwner c in ship.GetMappedCos().Values)
+                if (c != null && c.strCODef != null && c.strCODef.StartsWith(Stock, StringComparison.Ordinal) && !c.bDestroyed && c.ship == ship && c.objCOParent == null && c.HasCond("IsInstalled")) old.Add(c);
             if (old.Count == 0) return;
-            old.Sort((a, b) => a.tf.position.y != b.tf.position.y ? a.tf.position.y.CompareTo(b.tf.position.y) : a.tf.position.x.CompareTo(b.tf.position.x));
-            if (ship.bCheckPower) ship.UpdatePower();
-            for (int i = 0; i < old.Count; i++)
+            List<CondOwner> fresh = new List<CondOwner>();
+            foreach (CondOwner co in old)
             {
-                CondOwner co = old[i];
                 Vector3 at = co.tf.position;
-                string which = "The stock cooler " + co.strID + " on " + ship.strRegID + " at " + at.x.ToString("0.#") + ", " + at.y.ToString("0.#");
-                try
-                {
-                    int length = Swap(ship, co, old.GetRange(i + 1, old.Count - i - 1).ConvertAll<MigrationModel.Spot>(Where));
-                    swapped++;
-                    Plugin.Log.LogInfo(which + " is now a Standard Wall Cooler and a hull radiator, " + length + " wall tiles apart.");
-                }
-                catch (Refused e) { left++; Plugin.Log.LogInfo(which + " was left as it was: " + e.Message + "."); }
-                catch (Exception e) { left++; Plugin.Log.LogError(which + " was left as it was: the swap failed and was undone. " + e); }
+                string which = "The stock cooler " + co.strID + " on " + ship.strRegID + " at " + at.x.ToString("0.#") + ", " + at.y.ToString("0.#") + " was left as it was: ";
+                try { fresh.Add(Swap(ship, co)); }
+                catch (Refused e) { left++; Plugin.Log.LogInfo(which + e.Message + "."); }
+                catch (Exception e) { left++; Plugin.Log.LogError(which + "the swap failed and was undone. " + e); }
+            }
+            swapped += fresh.Count;
+            Plugin.Log.LogInfo(ship.strRegID + ": " + fresh.Count + " of " + old.Count + " stock wall coolers swapped for a Standard Wall Cooler and a hull radiator, back to back in the same place.");
+            foreach (CondOwner radiator in fresh)
+            {
+                string others = Overlapped(ship, radiator);
+                if (others != null) Plugin.Log.LogInfo(ship.strRegID + ": the new radiator at " + radiator.tf.position.x.ToString("0.#") + ", " + radiator.tf.position.y.ToString("0.#") + " overlaps " + others + ", as the stock cooler did. Both work and either can be taken out.");
             }
         }
 
-        /// <summary>Swaps one, whole, or throws and leaves it as it was. Answers with the wall tiles between the new parts.</summary>
-        private static int Swap(Ship ship, CondOwner old, List<MigrationModel.Spot> toCome)
+        /// <summary>Swaps one, whole, or throws and leaves it as it was. Answers with the new radiator.</summary>
+        private static CondOwner Swap(Ship ship, CondOwner old)
         {
+            if (old.strCODef != Stock + "On" && old.strCODef != Stock + "Off") throw new Refused(MigrationModel.Broken);
             if (Busy(old)) throw new Refused(MigrationModel.JobWaiting);
-            MigrationModel.Spot radiatorAt;
-            string form = old.strCODef.Substring(Stock.Length), whyNot;
-            List<MigrationModel.Spot> places = MigrationModel.Places(new Deck(ship, old), Shape(old.strCODef), Where(old), Shape(Radiator), CoolantParts.Fitted[Radiator].WallRow, Shape(Cooler + form), toCome, out radiatorAt, out whyNot);
-            if (places.Count == 0) throw new Refused(whyNot);
+            string form = old.strCODef.Substring(Stock.Length);
+            MigrationModel.Spot at = Where(old);
 
             string id = old.strID, fresh = null;
             CondOwner cooler = null, radiator = null;
             bool oldOff = false, radiatorOn = false, coolerOn = false;
-            int length = 0;
             try
             {
                 cooler = DataHandler.GetCondOwner(Cooler + form);
@@ -107,7 +107,7 @@ namespace Torchship
                     new MigrationModel.Step(() => { oldOff = true; ship.RemoveCO(old); }, () => { if (oldOff) ship.AddCO(old, true); }),
                     new MigrationModel.Step(() =>
                     {
-                        if (!Stand(ship, radiator, radiatorAt)) throw new Refused(MigrationModel.NoRadiator);
+                        Stand(radiator, MigrationModel.Outward(at));
                         radiatorOn = true;
                         ship.AddCO(radiator, true);
                     }, () => { if (radiatorOn) ship.RemoveCO(radiator); }),
@@ -115,10 +115,7 @@ namespace Torchship
                     new MigrationModel.Step(() => cooler.strID = id, () => { cooler.strID = fresh; DataHandler.mapCOs[id] = old; }),
                     new MigrationModel.Step(() =>
                     {
-                        // The game's own word is the last: it also knows of docked ships.
-                        int i = places.FindIndex(p => Stand(ship, cooler, p));
-                        if (i < 0) throw new Refused(MigrationModel.NoWall);
-                        length = places[i].Length;
+                        Stand(cooler, at);
                         coolerOn = true;
                         ship.AddCO(cooler, true);
                     }, () => { if (coolerOn) ship.RemoveCO(cooler); }),
@@ -131,7 +128,7 @@ namespace Torchship
                 throw;
             }
             Discard(old);
-            return length;
+            return radiator;
         }
 
         private static MigrationModel.Spot Where(CondOwner co)
@@ -140,7 +137,7 @@ namespace Torchship
             return new MigrationModel.Spot { X = at.x, Y = at.y, RightX = Mathf.RoundToInt(right.x), RightY = Mathf.RoundToInt(right.y) };
         }
 
-        /// <summary>Everything the old cooler carries that a change of form keeps (CondOwner.ModeSwitch), and its wear on the radiator too.</summary>
+        /// <summary>Everything the old cooler carries that a change of form keeps (CondOwner.ModeSwitch), and whose it is, on the radiator too.</summary>
         private static void CarryOver(CondOwner old, CondOwner cooler, CondOwner radiator)
         {
             foreach (Condition c in new List<Condition>(old.mapConds.Values))
@@ -150,9 +147,15 @@ namespace Torchship
                 cooler.AddCondAmount(zero, -cooler.GetCondAmount(zero));
                 if (!cooler.aCondZeroes.Contains(zero)) cooler.aCondZeroes.Add(zero);
             }
+            // The wear stays with the cooler. The stock one cooled as well worn as new; a worn radiator has lost area.
             double most = old.GetCondAmount("StatDamageMax"), worn = most > 0.0 ? old.GetCondAmount("StatDamage") / most : 0.0;
-            foreach (CondOwner part in new[] { cooler, radiator })
-                part.AddCondAmount("StatDamage", worn * part.GetCondAmount("StatDamageMax") - part.GetCondAmount("StatDamage"));
+            cooler.AddCondAmount("StatDamage", worn * cooler.GetCondAmount("StatDamageMax") - cooler.GetCondAmount("StatDamage"));
+            foreach (string name in old.GetAllFactions())       // whose property it is
+            {
+                JsonFaction faction = CrewSim.system.GetFaction(name);
+                cooler.AddFaction(faction);
+                radiator.AddFaction(faction);
+            }
             // Copies, so that the old one is untouched if it has to go back.
             foreach (KeyValuePair<string, Dictionary<string, string>> map in old.mapGUIPropMaps)
                 cooler.mapGUIPropMaps[map.Key] = map.Value == null ? null : new Dictionary<string, string>(map.Value);
@@ -160,12 +163,37 @@ namespace Torchship
             Coolant.Pair(cooler, radiator);
         }
 
-        /// <summary>Holds a part over its place, turned as it will stand, and asks the game whether it fits.</summary>
-        private static bool Stand(Ship ship, CondOwner co, MigrationModel.Spot at)
+        private static void Stand(CondOwner co, MigrationModel.Spot at)
         {
             co.Item.fLastRotation = (float)at.Turn;
             co.tf.position = new Vector3((float)at.X, (float)at.Y, co.Item.GetZPos());
-            return co.Item.CheckFit(co.tf.position, ship);
+        }
+
+        /// <summary>What else is fixed in the wall tiles of a new radiator, or null. The stock cooler claimed only the middle two of its four.</summary>
+        private static string Overlapped(Ship ship, CondOwner radiator)
+        {
+            List<string> names = new List<string>();
+            MigrationModel.Spot at = Where(radiator);
+            for (int i = 0; i < 4; i++)
+            {
+                double along = i - 1.5;
+                Vector2 p = new Vector2((float)(at.X + along * at.RightX + 0.5 * at.RightY), (float)(at.Y + along * at.RightY - 0.5 * at.RightX));
+                Tile t = ship.GetTileAtWorldCoords1(p.x, p.y, true);
+                if (t == null || t.coProps == null || MigrationModel.Others(t.coProps.GetCondAmount("IsFixture"), t.coProps.GetCondAmount(CoolantParts.CoolerTile), t.coProps.GetCondAmount(CoolantParts.RootTile)) <= 0.0) continue;
+                List<CondOwner> here = new List<CondOwner>();
+                ship.GetCOsAtWorldCoords1(p, null, true, false, here);
+                bool named = false;
+                foreach (CondOwner c in here)
+                {
+                    CoolantParts.Kind kind;
+                    if (c == null || c == radiator || c.Item == null || !c.Item.aSocketAdds.Exists(l => l.GetAllLootNames().Contains("IsFixture"))) continue;
+                    if (c.strCODef != null && CoolantParts.Fitted.TryGetValue(c.strCODef, out kind) && kind.Does == CoolantParts.Does.Cool) continue;
+                    named = true;
+                    if (!names.Contains(c.strNameFriendly)) names.Add(c.strNameFriendly);
+                }
+                if (!named && !names.Contains("another fitting")) names.Add("another fitting");
+            }
+            return names.Count == 0 ? null : string.Join(" and ", names.ToArray());
         }
 
         /// <summary>Destroys a part that is on no ship, without telling what is wired to its id that it has gone.</summary>
@@ -195,60 +223,10 @@ namespace Torchship
             bool told = save != null && save.Contains(Told);
             if (swapped == 0 && (left == 0 || told)) return;
             if (save != null && !told) save.Add(Told);
-            string said = swapped == 0 ? "" : swapped == 1 ? "One stock wall cooler on your ships is now a Standard Wall Cooler and a hull radiator. "
-                : swapped + " stock wall coolers on your ships are now Standard Wall Coolers, each with a hull radiator. ";
-            if (left > 0) said += (left == 1 ? "One stock wall cooler was" : left + " stock wall coolers were") + " left in place and will work as before: there was no room or power close by for the new parts, or a job was waiting. The BepInEx log says which and why.";
+            string said = swapped == 0 ? "" : swapped == 1 ? "A stock wall cooler on your ship is now a Standard Wall Cooler with a hull radiator behind it. It cools as before. "
+                : swapped + " stock wall coolers on your ships are now Standard Wall Coolers, each with a hull radiator behind it. They cool as before. ";
+            if (left > 0) said += (left == 1 ? "One stock wall cooler was" : left + " stock wall coolers were") + " left in place, broken or with a job waiting. Mended, or with the job done, it is swapped the next time the ship is loaded.";
             CrewSim.coPlayer.LogMessage("Torchship: " + said.Trim(), "Neutral", CrewSim.coPlayer.strID);
-        }
-
-        // ---------------------------------------------------------------- the ship as the rules ask about it
-
-        private static MigrationModel.Shape Shape(string name)
-        {
-            JsonCondOwner co = DataHandler.dictCOs[name];
-            JsonItemDef item = DataHandler.dictItemDefs[co.strItemDef];
-            MigrationModel.Shape s = new MigrationModel.Shape { W = item.nCols, H = item.aSocketAdds.Length / item.nCols, Adds = Names(item.aSocketAdds), Needs = Names(item.aSocketReqs), Forbids = Names(item.aSocketForbids) };
-            List<int> power = new List<int>();
-            foreach (string point in co.mapPoints)
-            {
-                string[] p = point.Split(',');
-                if (p[0] == "use") { s.UseX = int.Parse(p[1]); s.UseY = int.Parse(p[2]); }
-                else if (p[0] == "PowerA" || p[0] == "PowerB") { power.Add(int.Parse(p[1])); power.Add(int.Parse(p[2])); }
-            }
-            s.Power = power.ToArray();
-            return s;
-        }
-
-        private static string[][] Names(string[] loots) { return Array.ConvertAll(loots, l => l == "Blank" ? new string[0] : DataHandler.GetLoot(l).GetAllLootNames().ToArray()); }
-
-        private sealed class Deck : MigrationModel.Deck
-        {
-            private readonly Ship ship;
-            private readonly HashSet<Powered> supply = new HashSet<Powered>();
-            internal Deck(Ship ship, CondOwner old)
-            {
-                this.ship = ship;
-                foreach (string point in new[] { "PowerA", "PowerB" })
-                {
-                    Vector2 at = old.GetPos(point);
-                    Tile t = ship.GetTileAtWorldCoords1(at.x, at.y, true);
-                    if (t != null) supply.UnionWith(t.aConnectedPowerCOs);
-                }
-            }
-
-            private Tile At(int x, int y) { return ship.GetTileAtWorldCoords1(x, y, true); }
-            internal override bool Exists(int x, int y) { return At(x, y) != null; }
-            internal override double Amount(int x, int y, string cond) { Tile t = At(x, y); return t == null ? 0.0 : t.coProps.GetCondAmount(cond); }
-            internal override object Room(int x, int y)
-            {
-                Tile t = ship.GetTileAtWorldCoords1(x, y, false);
-                return t == null || t.room == null || t.room.Void ? null : t.room;
-            }
-            internal override bool Live(int x, int y)
-            {
-                Tile t = At(x, y);
-                return t != null && (supply.Count == 0 ? t.aConnectedPowerCOs.Count > 0 : t.aConnectedPowerCOs.Exists(p => supply.Contains(p)));
-            }
         }
     }
 }

@@ -18,7 +18,8 @@ namespace Torchship
     /// fill and regional kiosk prices, gas fittings (couplers, priority couplers, the splitter, the switching
     /// connector, the pressure valve, the vent target, the suit-bottle refiller) and the L-pump, and refits of stock
     /// ships fitted with them, built at load from the player's own templates. Stage B adds wall coolers, hull radiators
-    /// joined to them through the walls, the radiator pump and the ammonia evaporator.
+    /// joined to them through the walls, the radiator pump and the ammonia evaporator. The two-panel nav console (0.9.0)
+    /// is made the same way, from the stock console.
     ///
     /// It needs Ad Aspera Per Ostra (the author, 22 Dec 2026: "AdAspera is a dependency"): its tanks' weights are set
     /// beside those Ad Aspera gives the stock gas vessels, and its wall coolers and hull radiators (stage B) are run by
@@ -30,13 +31,13 @@ namespace Torchship
     {
         public const string Guid = "com.badmojo.ostranauts.torchship";
         public const string Title = "Torchship";
-        public const string Version = "0.8.0";
+        public const string Version = "0.9.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> TraceTorch, NewTorch, TorchPanelOn, TorchLiner, TorchRates, TorchNoWake;
         internal static ConfigEntry<float> TorchIdle, TorchThrust, TorchTopG, TubeGlow;
         internal static ConfigEntry<string> LimiterList;
-        internal static ConfigEntry<bool> FuelPrices, WreckHelium;
+        internal static ConfigEntry<bool> FuelPrices, WreckHelium, TwoPanel;
         internal static ConfigEntry<float> PriceHe3, PriceHeavyWater, SealedOdds, VentedMost, SealedLeast, FuelBuyback;
         internal static ConfigEntry<bool> PilotEntry, PilotAvoid;
         internal static ConfigEntry<float> PilotEntryKm, PilotMargin, PilotSunAU;
@@ -100,6 +101,9 @@ namespace Torchship
                 "The most a tank that did not stay sealed still holds, as a share of what it held. Each holds a random amount from none up to this.");
             SealedLeast = Num("Economy", "SealedLeast", 0.5f, 0f, 1f,
                 "The least a sealed tank still holds, as a share of what it held. Each holds a random amount from this up to all of it.");
+
+            TwoPanel = Flag("Console", "TwoPanelConsole", true,
+                "San Diego's Polaris trader sells the Two-Panel Nav Console. Off = it is not sold; one you already have keeps working. Takes effect at the next start.");
 
             PilotEntry = Flag("Pilot", "EntryPoints", true,
                 "With a qualified pilot at the nav console (Spaceship Operations), a torch ship's nav map shows an entry point straight above every station that lies inside a planet's air: plot to it, arrive at rest above the station, and drop in from there. Without a pilot it is not shown.");

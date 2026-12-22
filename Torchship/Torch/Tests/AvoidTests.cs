@@ -257,6 +257,7 @@ internal static partial class TorchTests
         AvoidAsFlown();
         VenusFlight();
         EntryDiamonds();
+        Consoles();
     }
 
     /// <summary>Which side of the body the course passes, across the straight line: negative is the side away from where the body stands off it.</summary>

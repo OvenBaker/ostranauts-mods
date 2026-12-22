@@ -2,7 +2,7 @@
 
 A fusion drive for Ostranauts that runs at four fixed firing rates and reads its performance from the parts fitted. Fuel has weight. Not yet released.
 
-Version 0.8.0, for game version 1.1.0.7 (also runs on 1.1.0.4). The new gas tanks, fittings, L-pump, hoses, coolers, radiators and refitted ships were built and checked against 1.1.0.13; on 1.1.0.4 the game's data lacks parts of the stock canister they are copied from, so they are all left out, the refitted ships with them, and the rest of the mod runs as before.
+Version 0.9.0, for game version 1.1.0.7 (also runs on 1.1.0.4). The new gas tanks, fittings, L-pump, hoses, coolers, radiators, two-panel nav console and refitted ships were built and checked against 1.1.0.13; on 1.1.0.4 the game's data lacks parts of the stock canister they are copied from, so they are all left out, the refitted ships with them, and the rest of the mod runs as before.
 
 The nav console's course limiter is a lever with a scale engraved in g (marks at 1, 1.5, 2, 3, 4, 5, 6 and 8 as standard, evenly spaced; the setting `LimiterPositions` takes 2 to 10 values from 0.1 to 20 g). It moves smoothly and stays wherever it is put; between two marks the limit runs straight from one to the next, so halfway from 6 to 8 is 7 g. A course is plotted to stay within the limit it stands at, and the torch safety holds it to 2 g whatever the lever says. With the reactor off, for an RCS course, the game's own slider is shown instead. `ThrottleTopG` now only sets the continuous drive's throttle (FixedRates off) and carries limiter settings from before 0.1.6 over to the lever.
 
@@ -56,18 +56,19 @@ A hose lets a bottle stand away from what it feeds, within one room. Each hose i
 
 ## Wall coolers and hull radiators
 
-The stock cooler is one big unit with its radiator on its back, so it has to stand against the hull. These come apart: the cooler goes in any wall, the radiator on the hull, and the coolant finds its own way between them inside the walls. The sums are Ad Aspera's. Like the tanks, they are part of the mod in every save. Untested in play.
+The stock cooler is one big unit with its radiator on its back, so it has to stand against the hull. These come apart: the cooler goes in any wall, the radiator on the hull, and the coolant finds its own way between them inside the walls. They can also stand back to back in the same wall, as the stock one does. The sums are Ad Aspera's. Like the tanks, they are part of the mod in every save. Untested in play.
 
 - **Wall coolers.** Small (1x1, 1 kW, draws 91.2 W), standard (2x1, 3 kW, 273.6 W as the stock one) and large (3x1, 6 kW, 547.2 W), at one atmosphere. Each is set in the wall and cools the room on its south side as first placed. The wall stays airtight. They have the stock cooler's panel and take a thermostat. Like the stock cooler under Ad Aspera, they draw more when the radiator has to run hot.
 - **Hull radiators.** 3, 5 or 7 triangles wide (3, 4 or 6 tiles), one row in the hull wall and one outside. The five-wide is the stock cooler's radiator: 6.0 m2 at Ad Aspera's default, 3.6 and 8.4 m2 for the others. Rated 450 K, or 550 K, which sheds more from the same width and costs the cooler more power. They need no power. A worn one has less area; a broken one none.
 - **The link.** A cooler takes the nearest free radiator within eight wall tiles, or shares the nearest one if none is free, counted from tile to tile along the walls. A door breaks the run, and so does any gap. The pair stays together through saving, loading and refits until one of them is taken away, broken or cut off. Nothing is drawn and nothing has to be laid. With no radiator the cooler stops and its panel says why.
+- **Back to back.** A wall cooler and a radiator can share wall tiles, cooler inside and fins outside, whichever is fitted first and in any size that fits the wall. One of each: nothing else shares a tile with either. Taking one out leaves the other.
 - **Radiator pump.** 1x1, in a wall, 120 W. With one running on the way, the link reaches 16 tiles. It works for one cooler, and a second one adds nothing.
 - **Clear view.** Hull, docked ships and other radiators in front of a radiator take away some of its view. See Ad Aspera's `RadiatorClearance`.
 - **Ammonia evaporator.** 1x3 through the hull: vent outside, chamber inside, with an ammonia canister against the chamber. A cooler finds it as it finds a radiator, and can have both. OFF shuts it. AUTO boils only what the radiator cannot shed. DUMP leaves the radiator idle and cools at twice the cooler's rate. A canister of 228 kg takes about 312 MJ: 26 hours of a standard cooler flat out. The vapour goes overboard, or into whatever sealed room the vent opens in, where it is poison. It draws only 20 W but shuts without it.
 - **Ammonia** is sold by the canister. Once installed, it is an ordinary gas canister. Every station's refuel kiosk refills it.
 - **Sharing.** Several coolers can run on one radiator. It has one temperature, so with more heat to shed it runs hotter and each cooler draws more. One standard cooler flat out runs a five-wide 450 K radiator at 344 K in shade and draws 1.3 kW. Two on the same one run it at its limit, and each cools 2.9 kW and draws 3.4 kW. At the limit every cooler gets the same share of what it wants. Coolers that are off or idle put nothing on it.
 - **Picking the radiator.** The cooler's menu lists the radiators in reach, up to twelve, nearest first: where each stands from the cooler, its size, and whether it is used. Point at one and it lights up. A crew member sets the cooler to it. The choice is saved with the cooler. While that radiator is broken, gone or out of reach the cooler is on automatic, and it goes back to it when it can. "Radiator: Automatic" in the same menu undoes the choice.
-- **Stock coolers on your ships are replaced when you load a save**, each by a standard wall cooler and a five-wide 450 K radiator: 130 kg and $7,360 together, as before. The radiator goes where the stock cooler was, so it sees the same sky. The new cooler goes in a wall of the same room, within eight wall tiles, with power if the old one had it. Settings, wiring, wear and name are kept. If that cannot be done, or a job is waiting on the cooler, the stock one stays as it is and is tried again at the next load. Of the 396 on the game's own ship plans, 344 can be replaced. Broken and loose ones, and ships that are not yours, are left alone. It cannot be undone, so keep a copy of your save.
+- **Stock coolers are replaced on every ship, station and wreck**, yours or not, each time one is loaded around you: when you load a save, start a game, or a ship arrives or is bought. Each becomes a standard wall cooler and a five-wide 450 K radiator, back to back exactly where it stood: 130 kg and $7,360 together, the same room, power points and view, the same cooling for the same power. Settings, wiring, wear, name and owner are kept. A broken one, or one with a job waiting, stays and is looked at again the next time its ship is loaded. All 396 working ones on the game's own ship plans can be replaced; how many of a wreck's are broken is up to the game's dice. The crew log tells you about your own ships, the BepInEx log about the rest. It cannot be undone, so keep a copy of your save.
 - **Info panel.** A selected cooler lights up its radiator, and shows its size, where it stands, whether you picked it, how many others share it and the length of the link; a radiator shows its size, how many coolers it serves and their heat, its temperature, links and view; an evaporator its setting, the ammonia left and the rate it boils.
 - **Sold** where the fittings are, damaged ones at K-Leg's Scrap Kiosk. Masses, prices, power, work and shop chances are placeholders for tuning.
 
@@ -82,6 +83,23 @@ A cold canister holds more gas at the same pressure. A cooling sleeve goes over 
 - **Without power** it still insulates, and a cold canister warms over a day or two. Damaged, it does nothing. One filled cold is far over its rating once warm, and the same goes for turning a full one up to a warmer setting: fit a pressure valve.
 - **The manoeuvring-gas gauge** counts a cold canister as full when it is full at its own temperature.
 - **Sold** where the fittings are, damaged ones at K-Leg's Scrap Kiosk. Figures are placeholders for tuning.
+
+## Two-Panel Nav Console
+
+A nav console with two full panels at one station, one in view at a time. Untested in play.
+
+- **Change panel** with the arrows at the left and right edges of the screen, the ones that lead to Comms, or their keys. From left to right the order is panel 2, panel 1, Comms, and each arrow says where it goes. The console always opens on panel 1. Only the view changes: a burn, a plotted course, station-keeping or held thrust carries on. While the edit tray is open you can go to Comms but not to another panel.
+- **Modules on a panel out of view still work for the ship.** Taking the controls by hand ends a plotted course, thrusting lets go of the moorings, the weapons module aims, fires and answers its keys, and you are told why the torch was cut. A module loose in the rack does nothing.
+- **Name each panel.** The plate at the top left of the frame shows which panel you are on. Open the edit tray, click the plate and type up to 16 characters. Leave it blank to go back to "Panel 1". The names show on the arrows too, and are saved with the console.
+- **Mount modules the usual way**: put them in the console's inventory, click a corner screw, and drag them from the tray. The console comes without any, and new ones wait in the tray.
+- **Each module is in one place**: panel 1, panel 2 or loose. The tray shows loose ones only. To move one across, take it off its panel, close the tray, go to the other panel, open the tray and mount it. To have a module on both panels you need two of it. A panel takes one of each kind.
+- **32 slots** for modules, where a stock console has 20.
+- **It draws 2.5 kW**, a quarter more than a stock console's 2.0.
+- **Footprint, damage and repairs** are the stock console's. It weighs 650 kg, and its base price is 38,000. San Diego's Polaris trader has one or two at a time. It has its own pictures: one seat under two display frames, lit while it is on.
+- **Setting**: `TwoPanelConsole` in the `Console` section. Off, it is not sold, and any you have keep working.
+- **Before you remove the mod**, take the modules out and sell the console. A save opened without the mod will not have the console, and may lose what was in it.
+
+Stock consoles are unchanged.
 
 ## Refitted ships and K-Leg's Scrap Kiosk
 

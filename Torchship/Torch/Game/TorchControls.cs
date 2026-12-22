@@ -54,7 +54,7 @@ namespace Torchship
             g.alpha = 0f; g.interactable = false; g.blocksRaycasts = false;
         }
 
-        private static RectTransform Span(Transform item, float x0, float y0, float x1, float y1)
+        internal static RectTransform Span(Transform item, float x0, float y0, float x1, float y1)
         {
             RectTransform rt = (RectTransform)item;
             rt.anchorMin = new Vector2(x0, y0); rt.anchorMax = new Vector2(x1, y1);
@@ -464,6 +464,18 @@ namespace Torchship
                 limiter.Begin();
             }
             catch (Exception e) { Report.Once("Course limiter lever could not be fitted; the game's slider stays", e); }
+        }
+
+        /// <summary>
+        /// Takes the limiter lever off a course plot that is moving to another console, and gives the game's slider back: the
+        /// lever is made for one console, and is made again for the new one.
+        /// </summary>
+        internal static void Unfit(Transform plot)
+        {
+            Transform holder = plot.Find("Container/aaLimiter");
+            Limiter limiter = holder == null ? null : holder.GetComponent<Limiter>();
+            if (limiter != null) foreach (CanvasGroup g in limiter.Stock) Show(g, true);
+            if (holder != null) UnityEngine.Object.DestroyImmediate(holder.gameObject);
         }
 
         /// <summary>The course limiter lever: the limit it stands at, kept on the console, and whether it or the game's slider is showing.</summary>

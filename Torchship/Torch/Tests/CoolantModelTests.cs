@@ -39,6 +39,9 @@ internal static partial class TorchTests
     {
         Console.WriteLine("Coolers and radiators: the link");
         Same("side by side is one tile", Links("AR"), "A-R 1");
+        Same("back to back, in the radiator's own tiles, is nearer than side by side", Text(Linked(new[] { "A..RRRRSSSS", "..........." }, p => p['A'].Tiles = new[] { new CoolantModel.Cell(8, 0), new CoolantModel.Cell(9, 0) })), "A-S 0");
+        Same("  whichever of them has the lower id", Text(Linked(new[] { "A..SSSSRRRR", "..........." }, p => p['A'].Tiles = new[] { new CoolantModel.Cell(4, 0), new CoolantModel.Cell(5, 0) })), "A-S 0");
+        Same("two pairs side by side: each cooler has the radiator behind it", Text(Linked(new[] { "A..SSSSRRRR", "B.........." }, p => { p['A'].Tiles = new[] { new CoolantModel.Cell(4, 0), new CoolantModel.Cell(5, 0) }; p['B'].Tiles = new[] { new CoolantModel.Cell(8, 0), new CoolantModel.Cell(9, 0) }; })), "A-S 0, B-R 0");
         Same("eight wall tiles are in reach", Links("A#######R"), "A-R 8");
         Same("nine are not", Links("A########R"), "");
         Same("the nearest tiles of a wide cooler and radiator count", Links("AAA#######RRRR"), "A-R 8");

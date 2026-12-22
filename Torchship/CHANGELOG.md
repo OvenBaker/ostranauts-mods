@@ -4,6 +4,19 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
+## 0.9.0
+
+Test build. Not released.
+
+- **Two-Panel Nav Console.** One station with two full panels, so you can lay one out for torch burns and the other for docking. The screen's left and right arrows, the ones that lead to Comms, change panel. You start on panel 1: left goes to panel 2, right to Comms. Only the view changes: a burn, a plotted course or station-keeping carries on.
+- **Modules on the other panel still work.** Thrust by hand or move the torch lever and a plotted course ends, whichever panel Course Plot is on. Thrust while moored and the moorings let go. Weapons keep aiming, firing on automatic and answering their keys.
+- **Name your panels.** A plate at the top left shows which panel you are on. While the edit tray is open, click it and type a name. The arrows show the names too.
+- **A module is in one place.** It is on panel 1, on panel 2, or loose in the rack. To have the map on both panels you need two map modules. The rack holds 32.
+- **It comes without modules.** New ones wait in the edit tray until you mount them on a panel.
+- **Sold by San Diego's Polaris trader**, for a base price of 38,000. It weighs 650 kg and stands on the same 3x3 tiles as a stock console, with one seat under two display frames. To stop it being sold, turn off `TwoPanelConsole` in the settings.
+- **It draws 2.5 kW**, a quarter more than a stock console.
+- Stock consoles work as they did.
+
 ## 0.8.0
 
 Test build. Not released.
@@ -11,7 +24,8 @@ Test build. Not released.
 - **Coolers can share a radiator.** When no free radiator is in reach, a wall cooler shares the nearest one instead of standing idle. A shared radiator runs hotter, and each cooler on it draws more power. At its limit every cooler gets the same share of what it wants. A cooler that is off, broken, idle or without power puts nothing on it.
 - **Pick the radiator yourself.** A wall cooler's menu lists every radiator in reach, by where it stands from the cooler, its size and whether it is used. Point at one and it lights up on the ship. Coolers you leave alone stay on automatic: they keep the radiator they have, or take the nearest free one. "Radiator: Automatic" goes back to that. If a radiator you picked goes out of reach, the cooler is on automatic until it is back, and its info panel says so.
 - **See which radiator is whose.** Select a wall cooler and its radiator lights up. The cooler's info panel says where the radiator stands, whether you picked it, and how many others share it. The radiator's says how many coolers run on it and the heat they put into it.
-- **Stock coolers are replaced when you load a save.** Each stock wall cooler on a ship you own becomes a Standard Wall Cooler and a five-wide 450 K hull radiator, which weigh and cost together what it did. The radiator goes where the old cooler was, and the new cooler in a wall of the same room within eight wall tiles, with power if the old one had it. Its settings, wiring, wear and name are kept. Where there is no room or power for that, or a job is waiting on the cooler, the stock cooler stays and works as before. The crew log tells you how many were replaced and how many were left. Other people's ships, stations and wrecks are not touched. **This cannot be undone, so keep a copy of your save.** In a save where you turned Torchship off, nothing is replaced.
+- **A wall cooler and a radiator fit back to back.** They can stand in the same wall tiles, the cooler on the room's side and the radiator behind it, fitted in either order.
+- **Stock coolers are replaced, on every ship.** Each stock wall cooler becomes a Standard Wall Cooler with a five-wide 450 K hull radiator behind it, exactly where it stood. The pair weighs, costs, cools and draws what the old one did, and keeps its settings, wiring, wear and name. It happens to your ships and everyone else's, stations and wrecks too, each time one is loaded: when you load a save, start a game, or a ship arrives or is bought. Broken coolers, and ones with a job waiting, stay as they are until the next time. The crew log tells you how many were replaced on your own ships. **This cannot be undone, so keep a copy of your save.** In a save where you turned Torchship off, nothing is replaced.
 - Needs Ad Aspera Per Ostra 0.14.0 or later.
 
 ## 0.7.0

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using HarmonyLib;
+using UnityEngine;
 
 namespace Torchship
 {
@@ -28,6 +29,13 @@ namespace Torchship
         /// switches are over the wall. The stock cooler's own depth is under the wall, which hides whatever stands in it.
         /// </summary>
         internal const float OverWall = 1.03f;
+        /// <summary>
+        /// A wall cooler and a radiator may stand back to back in the same wall, the cooler drawn over the radiator's root.
+        /// Each marks its wall tiles as its own besides the fixture every other part keeps clear of, and BackToBack lets
+        /// each onto a tile whose only fixture is one of the other.
+        /// </summary>
+        internal const string CoolerTile = "IsTsCoolerTile", RootTile = "IsTsRootTile";
+        internal const string CoolerAdds = "TILTsCoolerAdds", CoolerForbids = "TILTsCoolerForbids", RootAdds = "TILTsRootAdds", RootForbids = "TILTsRootForbids";
         private const string StockCanister = "ItmCanister01Loose";
 
         internal enum Does { Cool, Radiate, Pump, Boil }
@@ -63,6 +71,12 @@ namespace Torchship
             foreach (RadiatorSize r in CoolantModel.Radiators) hidden("IsTs" + r.Figures.Key, r.Figures.Called);
             hidden("IsTs" + CoolantModel.Pump.Key, CoolantModel.Pump.Called);
             hidden(EvaporatorMark, CoolantModel.Evaporator.Called);
+            hidden(CoolerTile, "Wall Cooler Tile");
+            hidden(RootTile, "Radiator Root Tile");
+            b.Loot[CoolerAdds] = FittingParts.Tiles(CoolerAdds, "IsFixture", "IsObstruction", CoolerTile);
+            b.Loot[CoolerForbids] = FittingParts.Tiles(CoolerForbids, "IsFloorFlex", CoolerTile);
+            b.Loot[RootAdds] = FittingParts.Tiles(RootAdds, "IsFixture", "IsObstruction", RootTile);
+            b.Loot[RootForbids] = FittingParts.Tiles(RootForbids, "IsFloorFlex", RootTile);
             FittingParts.Shown(b, shown, DumpMark, "Set to DUMP", "The evaporator boils ammonia for all of the cooler's heat, at twice its rate.", true);
             mine.Add(DumpMark);
             foreach (string c in mine) if (conds.ContainsKey(c)) return "the condition " + c + " is already in the game's data";
@@ -100,11 +114,11 @@ namespace Torchship
             foreach (string f in CoolerForms)
             {
                 bool loose = f.EndsWith("Loose", StringComparison.Ordinal), damaged = f.StartsWith("Dmg", StringComparison.Ordinal);
-                string[] forbids = Bordered(size.W, "TILFixture");
+                string[] forbids = Bordered(size.W, CoolerForbids);
                 forbids[(size.W + 2) * 2 + 1 + size.W / 2] = "TILWall";         // the tile its face is over is the room it cools, not more wall
-                JsonCondOwner co = Form(b, fam, f, size.W, 1, pic + Suffix(f), pic, loose ? null : Rows(size.W, "TILFixtureAdds"), loose ? null : Bordered(size.W, "TILWall"), loose ? null : forbids);
+                JsonCondOwner co = Form(b, fam, f, size.W, 1, pic + Suffix(f), pic, loose ? null : Rows(size.W, CoolerAdds), loose ? null : Bordered(size.W, "TILWall"), loose ? null : forbids);
                 Describe(co, fig, loose, damaged, "A cooler set flush into a wall, for the room on its south side as it is first placed. It moves up to " + PartFigures.Text(size.Plate / 1000.0)
-                    + " kW at one atmosphere. It has no radiator of its own: its coolant runs hidden through the walls to a hull radiator within eight wall tiles, or sixteen with a radiator pump on the way. Doors break the run. It takes the nearest free one, or shares one, and its menu lets you pick another. With no radiator it stops. Can be linked to a thermostat.");
+                    + " kW at one atmosphere. It has no radiator of its own: its coolant runs hidden through the walls to a hull radiator within eight wall tiles, or sixteen with a radiator pump on the way. The radiator can also go right behind it, in the same wall. Doors break the run. It takes the nearest free one, or shares one, and its menu lets you pick another. With no radiator it stops. Can be linked to a thermostat.");
                 if (!loose) fam.Items[fam.Items.Count - 1].fZScale = OverWall;
                 co.aStartingConds = Starting(co.aStartingConds, fig, 700.0, damaged, loose, loose ? null : "IsCooler");      // fitted, the stock panel knows it as a cooler
                 co.mapPoints = loose ? new[] { "use,0,0" } : damaged ? new[] { use, los }
@@ -133,10 +147,10 @@ namespace Torchship
             {
                 bool loose = f.EndsWith("Loose", StringComparison.Ordinal), damaged = f.StartsWith("Dmg", StringComparison.Ordinal);
                 // As the stock cooler's own radiator: the root is a fixture in the wall, the fins are hung on the outside.
-                JsonCondOwner co = Form(b, fam, f, size.W, 2, pic + Suffix(f), pic, loose ? null : Rows(size.W, "TILWallDecoAdds", "TILFixtureAdds"),
-                    loose ? null : Bordered(size.W, "Blank", "TILWall"), loose ? null : Bordered(size.W, "TILWallAndDeco", "TILFixture"));
+                JsonCondOwner co = Form(b, fam, f, size.W, 2, pic + Suffix(f), pic, loose ? null : Rows(size.W, "TILWallDecoAdds", RootAdds),
+                    loose ? null : Bordered(size.W, "Blank", "TILWall"), loose ? null : Bordered(size.W, "TILWallAndDeco", RootForbids));
                 if (!loose) fam.Items[fam.Items.Count - 1].fZScale = stockCooler.fZScale;
-                Describe(co, fig, loose, damaged, "A hull radiator of " + size.Triangles + " triangles, for a cooler set in a wall elsewhere: root in the hull wall, fins outside. It serves coolers within eight wall tiles, or sixteen with a radiator pump on the way, and needs no power. Several coolers can share it: it then runs hotter, and each draws more. It runs at up to "
+                Describe(co, fig, loose, damaged, "A hull radiator of " + size.Triangles + " triangles, for a wall cooler: root in the hull wall, fins outside. The cooler can stand elsewhere, or back to back with it in the same wall. It serves coolers within eight wall tiles, or sixteen with a radiator pump on the way, and needs no power. Several coolers can share it: it then runs hotter, and each draws more. It runs at up to "
                     + size.Limit.ToString("0") + " K" + (size.Limit > 450 ? ", hotter than the usual 450 K, so it sheds more from the same width and the cooler pays for it in power" : "") + ". It needs a clear view: hull, docked ships and other radiators facing it take some away. Damage costs it area.");
                 co.aStartingConds = Starting(co.aStartingConds, fig, 0.0, damaged, loose, null);
                 co.aStartingCondRules = null;       // the canister's gas gauges
@@ -299,6 +313,39 @@ namespace Torchship
                     if (Made > 0 && ji != null && ji.strPersistentCO != null && DataHandler.mapCOs.TryGetValue(ji.strPersistentCO, out co) && co != null) ji = JobFor(ji, co.strCODef);
                 }
                 catch (Exception e) { Report.Once("The ammonia canister's install job kept the stock canister's name", e); }
+            }
+        }
+
+        // ---------------------------------------------------------------- back to back
+
+        /// <summary>
+        /// After the game's Item.CheckFit: a wall cooler or a radiator's root is refused on a tile with any fixture that is
+        /// not one of the other. The part is known by its own forbids, which the game turns with it.
+        /// </summary>
+        internal static void Fit(Item item, Vector3 vCenter, Ship ship, List<Tile> grid, ref bool result)
+        {
+            if (!result || item == null || ship == null || Made == 0) return;
+            int w = item.nWidthInTiles, h = item.nHeightInTiles;
+            for (int j = 1; j <= h; j++)
+                for (int k = 1; k <= w; k++)
+                {
+                    int i = j * (w + 2) + k;
+                    string kept = i < item.aSocketForbids.Count ? item.aSocketForbids[i].strName : null, other = kept == CoolerForbids ? RootTile : kept == RootForbids ? CoolerTile : null;
+                    if (other == null) continue;
+                    Tile t = ship.GetTileAtWorldCoords1(vCenter.x - (w / 2f - 0.5f) + (k - 1), vCenter.y + (h / 2f - 0.5f) - (j - 1), true);
+                    if (t == null || t.coProps == null || CoolantModel.Clear(t.coProps.GetCondAmount("IsFixture"), t.coProps.GetCondAmount(other))) continue;
+                    result = false;
+                    Hoses.Unfit(grid, i);
+                }
+        }
+
+        [HarmonyPatch(typeof(Item), "CheckFit")]
+        internal static class BackToBack
+        {
+            private static void Postfix(Item __instance, Vector3 vCenter, Ship objShip, List<Tile> aGridSprites, ref bool __result)
+            {
+                try { Fit(__instance, vCenter, objShip, aGridSprites, ref __result); }
+                catch (Exception e) { Report.Once("The wall coolers' and radiators' fit check failed", e); }
             }
         }
 
