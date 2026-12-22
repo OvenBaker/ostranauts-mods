@@ -150,6 +150,7 @@ namespace Torchship
                 job.CTThem = Mine(ji.CTThem);
                 job.aInputs = Mine(ji.aInputs);
                 job.aLootCOs = Mine(ji.aLootCOs);
+                job.strLootOut = Mine(ji.strLootOut);       // some stock jobs name what they give in a list of its own
                 job.strInteractionName = null;
                 List<string> tests = new List<string> { job.CTUs, job.CTAllowUs, job.CTThem };
                 if (job.aInputs != null) foreach (string input in job.aInputs) tests.Add(TankModel.Head(input));
@@ -158,6 +159,8 @@ namespace Torchship
                     string why = CopyTest(t, job.strName);
                     if (why != null) return why;
                 }
+                string given = CopyLoot(job.strLootOut);
+                if (given != null) return given;
                 if (job.aLootCOs != null)
                     foreach (string n in job.aLootCOs)
                         if (n != null && n.IndexOf(Ours, StringComparison.Ordinal) < 0 && !DataHandler.dictCOs.ContainsKey(n)) return job.strName + " would give " + n + ", which is not in the game's data";
@@ -240,7 +243,7 @@ namespace Torchship
                 {
                     string[] parts = cmd != null ? cmd.Split(',') : null;
                     if (parts == null || parts.Length < 3 || parts[0] != "Destructable") continue;
-                    string why = CopyLoot(parts[2], 0);
+                    string why = CopyLoot(parts[2]);
                     if (why != null) return why;
                 }
             }
@@ -250,7 +253,8 @@ namespace Torchship
             return null;
         }
 
-        private string CopyLoot(string name, int depth)
+        /// <summary>The stock list behind a name of ours, copied under it with everything of ours it leads to. Null when done; otherwise why not.</summary>
+        internal string CopyLoot(string name, int depth = 0)
         {
             Dictionary<string, Loot> loot = DataHandler.dictLoot;
             Dictionary<string, JsonInteraction> ias = DataHandler.dictInteractions;
@@ -260,7 +264,7 @@ namespace Torchship
             Loot stock;
             string theirs = name.Replace(Ours, Theirs);
             if (!loot.TryGetValue(theirs, out stock) || stock == null) return "the loot " + theirs + " is not in the game's data";
-            Loot mine = new Loot { strName = name, strType = stock.strType, aCOs = Mine(stock.aCOs ?? new string[0]), aLoots = Mine(stock.aLoots ?? new string[0]) };
+            Loot mine = new Loot { strName = name, strType = stock.strType, aCOs = Mine(stock.aCOs ?? new string[0]), aLoots = Mine(stock.aLoots ?? new string[0]), bSuppress = stock.bSuppress };
             Loot[name] = mine;
             foreach (string[] list in new[] { mine.aCOs, mine.aLoots })
                 foreach (string line in list)
@@ -341,7 +345,7 @@ namespace Torchship
                 JsonCondOwner have;
                 if (first != null && DataHandler.dictCOs.TryGetValue(first.strName, out have) && ReferenceEquals(have, first)) return;
                 string why = Make(true);
-                if (why != null) { Made = 0; Sold = 0; HoseParts.Made = 0; CoolantParts.Made = 0; Plugin.Log.LogWarning("Torchship's tanks are unavailable, and station fill is the game's own: " + why); return; }
+                if (why != null) { Made = 0; Sold = 0; HoseParts.Made = 0; CoolantParts.Made = 0; ConsoleParts.Made = ConsoleParts.Sold = 0; Plugin.Log.LogWarning("Torchship's tanks are unavailable, and station fill is the game's own: " + why); return; }
                 first = DataHandler.dictCOs[Name(TankModel.Sizes[0], TankModel.Designations[0], "")];
                 foreach (string c in NewConds) Words(DataHandler.dictConds[c]);
                 foreach (string ia in new[] { MarkAction, UnmarkAction }) Words(DataHandler.dictInteractions[ia]);
@@ -349,6 +353,7 @@ namespace Torchship
                 FittingParts.Words();
                 Plugin.Log.LogInfo("Tanks: " + Made + " made from the stock N2 canister's definitions; fittings, L-pumps, hoses, coolers and radiators: " + FittingParts.Made
                     + " made from the stock N2 canister's, N2 alarm's, air pump's and cooler's (" + HoseParts.Made + " of them hoses, " + CoolantParts.Made + " coolers, radiators and their parts); sold by " + Sold + " traders.");
+                Plugin.Log.LogInfo("Nav consoles with more than one panel: " + ConsoleParts.Made + " forms made from the stock console's; sold by " + ConsoleParts.Sold + " trader" + (ConsoleParts.Sold == 1 ? "." : "s."));
                 ShipVariations.Define();
             }
             catch (Exception e) { Report.Once("Making Torchship's tanks failed", e); }
@@ -543,6 +548,7 @@ namespace Torchship
             Kinds.Clear(); foreach (KeyValuePair<string, Kind> k in kinds) Kinds[k.Key] = k.Value;
             Defs.Clear(); foreach (KeyValuePair<string, string> k in defs) Defs[k.Key] = k.Value;
             Sold = sell ? Sell() + FittingParts.Sell() : 0;
+            ConsoleParts.Sold = sell && ConsoleParts.Selling ? ConsoleParts.Sell() : 0;
             return null;
         }
 
@@ -813,8 +819,8 @@ namespace Torchship
             if (art.TryGetValue(asked, out data)) return data;
             try
             {
-                string file = System.IO.Path.Combine(System.IO.Path.Combine(BepInEx.Paths.PluginPath, "Torchship"), asked);
-                if (System.IO.File.Exists(file)) data = System.IO.File.ReadAllBytes(file);
+                string folder = BepInEx.Paths.PluginPath, file = folder == null ? null : System.IO.Path.Combine(System.IO.Path.Combine(folder, "Torchship"), asked);
+                if (file != null && System.IO.File.Exists(file)) data = System.IO.File.ReadAllBytes(file);
             }
             catch (Exception e) { Report.Once("Reading a picture from BepInEx/plugins/Torchship failed", e); }
             if (data == null)

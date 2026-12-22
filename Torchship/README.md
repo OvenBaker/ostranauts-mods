@@ -2,7 +2,7 @@
 
 A fusion drive for Ostranauts that runs at four fixed firing rates and reads its performance from the parts fitted. Fuel has weight. Not yet released.
 
-Version 0.8.0, for game version 1.1.0.7 (also runs on 1.1.0.4). The new gas tanks, fittings, L-pump, hoses, coolers, radiators and refitted ships were built and checked against 1.1.0.13; on 1.1.0.4 the game's data lacks parts of the stock canister they are copied from, so they are all left out, the refitted ships with them, and the rest of the mod runs as before.
+Version 0.9.0, for game version 1.1.0.7 (also runs on 1.1.0.4). The new gas tanks, fittings, L-pump, hoses, coolers, radiators, two-panel nav console and refitted ships were built and checked against 1.1.0.13; on 1.1.0.4 the game's data lacks parts of the stock canister they are copied from, so they are all left out, the refitted ships with them, and the rest of the mod runs as before.
 
 The nav console's course limiter is a lever with a scale engraved in g (marks at 1, 1.5, 2, 3, 4, 5, 6 and 8 as standard, evenly spaced; the setting `LimiterPositions` takes 2 to 10 values from 0.1 to 20 g). It moves smoothly and stays wherever it is put; between two marks the limit runs straight from one to the next, so halfway from 6 to 8 is 7 g. A course is plotted to stay within the limit it stands at, and the torch safety holds it to 2 g whatever the lever says. With the reactor off, for an RCS course, the game's own slider is shown instead. `ThrottleTopG` now only sets the continuous drive's throttle (FixedRates off) and carries limiter settings from before 0.1.6 over to the lever.
 
@@ -83,6 +83,20 @@ A cold canister holds more gas at the same pressure. A cooling sleeve goes over 
 - **Without power** it still insulates, and a cold canister warms over a day or two. Damaged, it does nothing. One filled cold is far over its rating once warm, and the same goes for turning a full one up to a warmer setting: fit a pressure valve.
 - **The manoeuvring-gas gauge** counts a cold canister as full when it is full at its own temperature.
 - **Sold** where the fittings are, damaged ones at K-Leg's Scrap Kiosk. Figures are placeholders for tuning.
+
+## Two-Panel Nav Console
+
+A nav console with two full panels at one station, one in view at a time. Untested in play.
+
+- **Flip** with the FLIP key at the top left of the frame. Lamps 1 and 2 beside it show the panel in view. Only the view changes: a burn, a plotted course, station-keeping or held thrust carries on. The key does nothing while the edit tray is open. The console opens on the panel you left it on.
+- **Mount modules the usual way**: put them in the console's inventory, click a corner screw, and drag them from the tray. The console comes without any, and new ones wait in the tray.
+- **Each module is in one place**: panel 1, panel 2 or loose. The tray shows loose ones only. To move one across, take it off its panel, close the tray, flip, open the tray and mount it. To have a module on both panels you need two of it. A panel takes one of each kind.
+- **32 slots** for modules, where a stock console has 20.
+- **Footprint, power, damage and repairs** are the stock console's. It weighs 650 kg, and its base price is 38,000. San Diego's Polaris trader has one or two at a time. It wears the stock console's pictures for now.
+- **Setting**: `TwoPanelConsole` in the `Console` section. Off, it is not sold, and any you have keep working.
+- **Before you remove the mod**, take the modules out and sell the console. A save opened without the mod will not have the console, and may lose what was in it.
+
+Stock consoles are unchanged.
 
 ## Refitted ships and K-Leg's Scrap Kiosk
 

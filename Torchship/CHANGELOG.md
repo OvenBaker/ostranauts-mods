@@ -4,6 +4,16 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
+## 0.9.0
+
+Test build. Not released.
+
+- **Two-Panel Nav Console.** One station with two full panels, so you can lay one out for torch burns and the other for docking. The FLIP key at the top left of the frame changes panel, and the lamps beside it, 1 and 2, show which you are on. Only the view changes: a burn, a plotted course or station-keeping carries on.
+- **A module is in one place.** It is on panel 1, on panel 2, or loose in the rack. To have the map on both panels you need two map modules. The rack holds 32.
+- **It comes without modules.** New ones wait in the edit tray until you mount them on a panel.
+- **Sold by San Diego's Polaris trader**, for a base price of 38,000. It weighs 650 kg and stands on the same 3x3 tiles as a stock console. For now it looks like one too. To stop it being sold, turn off `TwoPanelConsole` in the settings.
+- Stock consoles work as they did.
+
 ## 0.8.0
 
 Test build. Not released.

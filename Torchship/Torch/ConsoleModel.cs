@@ -1,0 +1,139 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+
+namespace Torchship
+{
+    /// <summary>
+    /// A kind of nav console with more than one panel: every figure that sets one kind apart from another. A console with
+    /// another number of panels is one more line in ConsoleModel.Kinds; nothing else counts panels.
+    /// </summary>
+    internal sealed class ConsoleKind
+    {
+        /// <summary>In every name, in place of the stock "StationNav": ItmTsStationNav2Loose. The pictures' names too.</summary>
+        internal readonly string Name;
+        internal readonly string Called, Short, Desc;
+        internal readonly int Panels, RackW, RackH;
+        internal readonly double Price, Mass;
+        /// <summary>How many a shop that sells them has: the chance, then the number ("1.0x1-2").</summary>
+        internal readonly string Stock;
+
+        internal ConsoleKind(string name, string called, string shortly, int panels, int rackW, int rackH, double price, double mass, string stock, string desc)
+        {
+            Name = name; Called = called; Short = shortly; Panels = panels; RackW = rackW; RackH = rackH; Price = price; Mass = mass; Stock = stock; Desc = desc;
+        }
+
+        /// <summary>The condition every form of it carries, by which stock jobs leave it alone and the game code knows it.</summary>
+        internal string Mark { get { return "Is" + Name; } }
+        internal string Def(string form) { return "Itm" + Name + form; }
+        /// <summary>A damaged one is worth the same share of a whole one as the stock console's is.</summary>
+        internal double DamagedPrice(double stock, double stockDamaged) { return stock > 0.0 ? Math.Round(Price * stockDamaged / stock) : Price; }
+    }
+
+    /// <summary>
+    /// Which chip is on which panel of a console with several: the rules alone, with nothing of the game in them. A chip is
+    /// on one panel or loose in the rack (panel 0). A panel holds one chip of a kind at most. Panels count from 1.
+    /// </summary>
+    internal static class ConsoleModel
+    {
+        /// <summary>The author's to change: panels, rack, price, mass and shop stock, all here.</summary>
+        internal static readonly ConsoleKind[] Kinds =
+        {
+            new ConsoleKind("TsStationNav2", "Two-Panel Nav Console", "2-Panel Nav", panels: 2, rackW: 8, rackH: 4, price: 38000.0, mass: 650.0, stock: "1.0x1-2",
+                desc: "A nav console with two full panels at one station, and one of them in view at a time. The key at the top left of the frame flips between them. "
+                    + "Its rack takes 32 modules. A module is on one panel or the other, or loose in the rack: to have the map on both takes two map modules. "
+                    + "It comes without modules. New ones wait in the edit tray until they are mounted."),
+        };
+
+        internal const string FirstLayout = "NavModConfig";     // the game's own layout map: panel 1
+        internal const string StateMap = "TsConsole", ViewKey = "view";
+        internal const string ChipMap = "TsPanel", ChipConsole = "console", ChipPanel = "panel";
+
+        /// <summary>The panel after this one, and the first after the last.</summary>
+        internal static int Next(int panel, int panels) { return panel >= 1 && panel < panels ? panel + 1 : 1; }
+
+        /// <summary>A panel number as written, or what to take it for when it is not one of this console's.</summary>
+        internal static int Panel(string text, int panels, int otherwise)
+        {
+            int n;
+            return int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out n) && n >= 1 && n <= panels ? n : otherwise;
+        }
+        internal static string Write(int panel) { return panel.ToString(CultureInfo.InvariantCulture); }
+
+        /// <summary>The console's property map that holds a panel's layout: module name to a rectangle.</summary>
+        internal static string LayoutMap(int panel) { return panel == 1 ? FirstLayout : "TsNavModConfig" + Write(panel); }
+
+        /// <summary>A place on a panel, as the game writes it: left, bottom, right and top as shares of the panel.</summary>
+        internal static bool Rect(string text, float[] into)
+        {
+            string[] parts = string.IsNullOrEmpty(text) ? null : text.Split('|');
+            if (parts == null || parts.Length != 4) return false;
+            for (int i = 0; i < 4; i++)
+                if (!float.TryParse(parts[i], NumberStyles.Float, CultureInfo.InvariantCulture, out into[i])) return false;
+            return true;
+        }
+        internal static string Rect(double left, double bottom, double right, double top)
+        {
+            CultureInfo c = CultureInfo.InvariantCulture;
+            return left.ToString("f2", c) + "|" + bottom.ToString("f2", c) + "|" + right.ToString("f2", c) + "|" + top.ToString("f2", c);
+        }
+
+        /// <summary>One chip in the rack.</summary>
+        internal sealed class Chip
+        {
+            /// <summary>Its module's name, undamaged ("NavModMap"): two chips of a kind have the same.</summary>
+            internal string Kind;
+            internal bool Damaged;
+            /// <summary>The panel it is on; 0 is loose.</summary>
+            internal int Panel;
+        }
+
+        /// <summary>
+        /// Puts right what the chips say of themselves. A chip stays where it says it is if that panel has a place for its
+        /// kind (placed); where two claim one place the undamaged one keeps it. Every other chip is loose. None is added or
+        /// dropped.
+        /// </summary>
+        internal static void Settle(IList<Chip> chips, int panels, Func<int, string, bool> placed)
+        {
+            Dictionary<string, Chip> holds = new Dictionary<string, Chip>(StringComparer.Ordinal);
+            foreach (Chip c in chips)
+            {
+                if (c.Panel < 1 || c.Panel > panels || !placed(c.Panel, c.Kind)) { c.Panel = 0; continue; }
+                string place = Write(c.Panel) + "|" + c.Kind;
+                Chip had;
+                if (!holds.TryGetValue(place, out had)) holds[place] = c;
+                else if (had.Damaged && !c.Damaged) { had.Panel = 0; holds[place] = c; }
+                else c.Panel = 0;
+            }
+        }
+
+        /// <summary>
+        /// The chips the game is to know of while a panel is in view, in order: those on it, then the loose ones, undamaged
+        /// first. Never one on another panel. The game keeps one chip a name, and a damaged chip's name is its own, so of
+        /// several loose alike the tray shows one; the rest follow as it is used.
+        /// </summary>
+        internal static List<Chip> InView(IList<Chip> chips, int panel)
+        {
+            List<Chip> seen = new List<Chip>();
+            HashSet<string> names = new HashSet<string>(StringComparer.Ordinal);
+            for (int pass = 0; pass < 3; pass++)
+                foreach (Chip c in chips)
+                    if ((pass == 0 ? c.Panel == panel : c.Panel == 0 && c.Damaged == (pass == 2)) && names.Add((c.Damaged ? "d|" : "|") + c.Kind)) seen.Add(c);
+            return seen;
+        }
+
+        /// <summary>
+        /// When the edit tray closes: of the chips now showing on the panel, the ones that stay. A whole and a damaged one of
+        /// a kind can both have been dropped on it; the whole one stays and the other goes back to the tray.
+        /// </summary>
+        internal static HashSet<Chip> Keep(IList<Chip> showing)
+        {
+            HashSet<Chip> kept = new HashSet<Chip>();
+            HashSet<string> kinds = new HashSet<string>(StringComparer.Ordinal);
+            for (int pass = 0; pass < 2; pass++)
+                foreach (Chip c in showing)
+                    if (c.Damaged == (pass == 1) && kinds.Add(c.Kind)) kept.Add(c);
+            return kept;
+        }
+    }
+}

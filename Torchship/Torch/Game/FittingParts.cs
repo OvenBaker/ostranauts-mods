@@ -101,6 +101,8 @@ namespace Torchship
             internal readonly Dictionary<string, JsonPowerInfo> Power = new Dictionary<string, JsonPowerInfo>(StringComparer.Ordinal);
             /// <summary>Stock definitions given more actions: name to the whole new list.</summary>
             internal readonly Dictionary<string, string[]> StockActs = new Dictionary<string, string[]>(StringComparer.Ordinal);
+            /// <summary>Stock tests changed to refuse something of ours: name to the new test.</summary>
+            internal readonly Dictionary<string, CondTrigger> StockCts = new Dictionary<string, CondTrigger>(StringComparer.Ordinal);
             internal readonly HashSet<string> Pictures = new HashSet<string>(StringComparer.Ordinal);
         }
 
@@ -237,6 +239,9 @@ namespace Torchship
             // The cooling sleeve, from the stock air pump.
             string notSleeves = SleeveParts.Prepare(b);
             if (notSleeves != null) return notSleeves;
+            // The nav console with several panels, from the stock nav console.
+            string notConsoles = ConsoleParts.Prepare(b);
+            if (notConsoles != null) return notConsoles;
 
             // The relief valve goes on our tanks and the stock canisters; the regulator and intake valve on air pumps.
             string[] relief = { ReliefFit, ReliefRemove };
@@ -281,6 +286,7 @@ namespace Torchship
             Made = 0;
             foreach (KeyValuePair<string, JsonCond> c in b.Conds) DataHandler.dictConds[c.Key] = c.Value;
             foreach (KeyValuePair<string, CondTrigger> t in b.Cts) DataHandler.dictCTs[t.Key] = t.Value;
+            foreach (KeyValuePair<string, CondTrigger> t in b.StockCts) DataHandler.dictCTs[t.Key] = t.Value;
             foreach (KeyValuePair<string, JsonInteraction> ia in b.Ias) DataHandler.dictInteractions[ia.Key] = ia.Value;
             foreach (KeyValuePair<string, Loot> l in b.Loot) DataHandler.dictLoot[l.Key] = l.Value;
             foreach (KeyValuePair<string, JsonGasRespire> r in b.Respires) DataHandler.dictGasRespires[r.Key] = r.Value;

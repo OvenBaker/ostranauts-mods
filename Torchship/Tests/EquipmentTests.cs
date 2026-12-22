@@ -25,7 +25,7 @@ using Ostranauts.Trading;
 //  12 Fittings in shops; every part's figures, for review.
 //  13 Hoses: forms, place rules, marks, the path's conditions, jobs, damage, wiring, safety, pictures, shops, figures.
 //  14 Coolers and radiators (stage B): forms, place rules, marks, points, power, jobs, safety, shops, figures; the ammonia.
-//     The cooling sleeves (stage B) are in SleeveTests.cs, run between 13 and 14.
+//     The cooling sleeves (stage B) are in SleeveTests.cs and the nav console with two panels in ConsoleTests.cs, run between 13 and 14.
 //  15 Regions: every kiosk station's region; making twice changes nothing.
 internal static partial class EquipmentTests
 {
@@ -193,8 +193,10 @@ internal static partial class EquipmentTests
 
         string[] counts = { cos.Count + " " + items.Count + " " + jobs.Count + " " + cts.Count + " " + loot.Count + " " + ias.Count + " " + conds.Count };
         string shops = string.Join(";", loot.Where(l => l.Key.EndsWith("Inv")).Select(l => l.Key + Join(l.Value.aLoots)).ToArray());
+        bool refuse = args.Length > 3 && args[3] == "refuse";
+        if (!refuse) ConsoleBefore();
         string why = Make(true);
-        if (args.Length > 3 && args[3] == "refuse")
+        if (refuse)
         {
             // Older data (1.1.0.4) lacks parts of the stock canister the tanks are copied from: the mod must refuse
             // and leave the game's data exactly as it was, so the rest of Torchship runs.
@@ -208,14 +210,16 @@ internal static partial class EquipmentTests
             Check("and no fitting or L-pump was made", Field<int>(dll.GetType("Torchship.FittingParts", true), "Made") == 0);
             Check("and no hose was made", Field<int>(dll.GetType("Torchship.HoseParts", true), "Made") == 0);
             Check("and no cooler or radiator was made", Field<int>(dll.GetType("Torchship.CoolantParts", true), "Made") == 0);
+            Check("and no nav console was made", Field<int>(dll.GetType("Torchship.ConsoleParts", true), "Made") == 0 && !cos.Keys.Any(k => k.StartsWith("ItmTsStationNav", StringComparison.Ordinal)));
             return Finish();
         }
+        ConsoleAfter();
         Check("the mod makes the tanks from the stock data", why == null, why);
         if (why != null) return Finish();
         List<string> ours = cos.Keys.Where(k => k.StartsWith("ItmTsTank", StringComparison.Ordinal)).OrderBy(k => k, StringComparer.Ordinal).ToList();
         HashSet<string> ourSet = new HashSet<string>(ours);
         List<string> allOurs = cos.Keys.Where(k => k.StartsWith("ItmTs", StringComparison.Ordinal)).OrderBy(k => k, StringComparer.Ordinal).ToList();
-        List<string> fitOurs = allOurs.Where(k => !ourSet.Contains(k) && !k.StartsWith("ItmTsHose", StringComparison.Ordinal) && !k.StartsWith("ItmTsSleeve", StringComparison.Ordinal) && !Coolant.IsMatch(k)).ToList();
+        List<string> fitOurs = allOurs.Where(k => !ourSet.Contains(k) && !k.StartsWith("ItmTsHose", StringComparison.Ordinal) && !k.StartsWith("ItmTsSleeve", StringComparison.Ordinal) && !k.StartsWith("ItmTsStationNav", StringComparison.Ordinal) && !Coolant.IsMatch(k)).ToList();
         List<string> coolOurs = allOurs.Where(k => Coolant.IsMatch(k)).ToList();
         List<string> hoseOurs = allOurs.Where(k => k.StartsWith("ItmTsHose", StringComparison.Ordinal)).ToList();
 
@@ -403,11 +407,11 @@ internal static partial class EquipmentTests
         // Every picture any of our definitions names (tanks, fittings, the valve, the L-pump), with the footprint of the
         // definition that names it.
         var asked = new Dictionary<string, int[]>();
-        foreach (string n in allOurs.Where(n => n != "ItmTsCanisterNH3Loose"))      // that one is the stock canister, in the stock canister's picture
+        foreach (string n in allOurs.Where(n => n != "ItmTsCanisterNH3Loose"))      // that one is the stock canister, in the stock canister's picture; and the nav console has the stock one's until it has its own (ConsoleTests.cs)
         {
             JsonItemDef it = items[cos[n].strItemDef];
             int w = it.nCols, h = it.aSocketAdds.Length / Math.Max(1, it.nCols);
-            foreach (string p in new[] { it.strImg, it.strImgNorm, it.strImgDamaged, cos[n].strPortraitImg }) if (!string.IsNullOrEmpty(p)) asked[p] = new[] { w, h };
+            foreach (string p in new[] { it.strImg, it.strImgNorm, it.strImgDamaged, cos[n].strPortraitImg }) if (!string.IsNullOrEmpty(p) && !p.StartsWith("ItmStationNav01", StringComparison.Ordinal)) asked[p] = new[] { w, h };
         }
         string[] built = dll.GetManifestResourceNames().Where(r => r.StartsWith("ItmTs")).OrderBy(r => r, StringComparer.Ordinal).ToArray();
         var builtSet = new HashSet<string>(built.Select(r => r.EndsWith(".png") ? r.Substring(0, r.Length - 4) : r));
@@ -478,7 +482,7 @@ internal static partial class EquipmentTests
 
         Console.WriteLine("9. Fittings: the forms");
         Check(fittingNames.Count + " fitting, valve and L-pump forms, and nothing else of ours besides the tanks, hoses, sleeves and coolant parts", fitOurs.SequenceEqual(fittingNames), Join(fitOurs.Except(fittingNames).Concat(fittingNames.Except(fitOurs).Select(n => "missing " + n))));
-        Check("FittingParts.Made counts them, with the hoses, sleeves, coolers and radiators made in the same batch", Field<int>(fp, "Made") == fittingNames.Count + hoseOurs.Count + coolOurs.Count + allOurs.Count(k => k.StartsWith("ItmTsSleeve", StringComparison.Ordinal)), Field<int>(fp, "Made").ToString());
+        Check("FittingParts.Made counts them, with the hoses, sleeves, coolers, radiators and nav consoles made in the same batch", Field<int>(fp, "Made") == fittingNames.Count + hoseOurs.Count + coolOurs.Count + allOurs.Count(k => k.StartsWith("ItmTsSleeve", StringComparison.Ordinal) || k.StartsWith("ItmTsStationNav", StringComparison.Ordinal)), Field<int>(fp, "Made").ToString());
         HashSet<string> obstruction = tileConds("TILObstruction"), fixtureAdds = tileConds("TILFixtureAdds"), headAdds = tileConds("TILTsHeadAdds"), ventAdds = tileConds("TILTsVentAdds");
         JsonItemDef can = items[cos[Stock].strItemDef];
         HashSet<string> canForbids = tileConds(can.aSocketForbids[4]);
@@ -838,6 +842,7 @@ internal static partial class EquipmentTests
         Console.WriteLine("      colours: " + string.Join(", ", hCols.Select(c => c.Key + " (" + c.Called + ")").ToArray()));
 
         SleeveChecks(dll, stockInputs.Select(x => x.Ct).Distinct().ToList(), fitShops, parsed);
+        ConsoleChecks(dll, parsed);
         ScanChecks(dll, roots);
 
         // ------------------------------------------------------------ stage B: coolers and radiators
@@ -989,6 +994,7 @@ internal static partial class EquipmentTests
         int before = cos.Count, beforeSold = selling.Count;
         why = Make(true);
         Check("making them twice is refused and changes nothing", why != null && cos.Count == before && loot.Count(l => l.Key.EndsWith("Inv") && l.Value.aLoots.Count(x => x.StartsWith("ItmTsTank1x2N2Loose=")) > 1) == 0, why);
+        ConsoleNotSold(dll, roots, args[0]);      // last: it reads the data afresh
         return Finish();
     }
 
