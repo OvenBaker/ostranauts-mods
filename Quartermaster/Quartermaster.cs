@@ -2333,6 +2333,25 @@ namespace Quartermaster
     [HarmonyPatch(typeof(WorkManager), "PrepareTaskCandidate")]
     internal static class WhoCanCarry
     {
+        /// <summary>
+        /// A thing being left alone (Hauls.SetDown) is not weighed up at all. The game would look for a spot for it for every
+        /// crew member, and write over what its job says.
+        /// </summary>
+        private static bool Prefix(Task2 task)
+        {
+            try
+            {
+                CondOwner item;
+                return task == null || task.strInteraction != "ACTHaulItem" || task.strTargetCOID == null || !Hauls.Reserving
+                    || !DataHandler.mapCOs.TryGetValue(task.strTargetCOID, out item) || item == null || !Hauls.SetDown(item);
+            }
+            catch (Exception e)
+            {
+                Plugin.Once("Checking who can carry an item failed", e);
+                return true;
+            }
+        }
+
         private static void Postfix(CondOwner co, Task2 task, ref object __result)
         {
             try

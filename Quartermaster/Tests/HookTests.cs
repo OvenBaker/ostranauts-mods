@@ -344,7 +344,7 @@ internal static partial class HaulTests
 
         internal static bool Candidate(CondOwner __0, Task2 __1, ref Ostranauts.WorkManager.Models.TaskCandidate __result, bool __runOriginal)
         {
-            if (!__runOriginal) return false;
+            if (world || !__runOriginal) return __runOriginal;
             Order.Add("offered " + __1.strName);
             __result = new Ostranauts.WorkManager.Models.TaskCandidate();
             return false;
@@ -664,7 +664,7 @@ internal static partial class HaulTests
     private static bool Offered(WorkManager work, CondOwner crew, Task2 job)
     {
         MethodInfo m = AccessTools.Method(typeof(WorkManager), "PrepareTaskCandidate");
-        return m.Invoke(work, new object[] { crew, job, new List<string>(), new Dictionary<string, List<CondOwner>>() }) != null;
+        return m.Invoke(work, new object[] { crew, job, new List<string> { "T" }, new Dictionary<string, List<CondOwner>>() }) != null;
     }
 
     private static void Loops()

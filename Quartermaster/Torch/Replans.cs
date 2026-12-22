@@ -19,6 +19,8 @@ namespace Quartermaster.Model
         public const int Most = 3;
         /// <summary>Times it is walked to a free piece of deck before it stays with them.</summary>
         public const int MostDowns = 2;
+        /// <summary>Times a broken-off trip is picked up again with nothing picked up or put down in between, before it is left alone for as long as Wait.</summary>
+        public const int Goes = 3;
         /// <summary>Game seconds without anything picked up or put down before a trip lets go of its room and jobs.</summary>
         public const double Wait = 600.0;
         /// <summary>Game seconds a thing set down for want of room is left alone.</summary>

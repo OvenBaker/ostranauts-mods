@@ -37,6 +37,7 @@ REASONS = {
     "superseded": "a new trip began",
     "gone": "the hauler is gone",
     "timeout": "nothing done for 10 game minutes",
+    "broken-off": "broken off each of the 3 times it was picked up again",
     "dead": "the hauler died",
     "knocked-out": "the hauler was knocked out",
     "load": "the game was loaded",
