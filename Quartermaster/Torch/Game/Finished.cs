@@ -54,7 +54,14 @@ namespace Quartermaster
         {
             if (crew == null || crew.ship == null || co == null || co.bDestroyed) return false;
             CondOwner head = co.coStackHead ?? co;
-            if (head.objCOParent != null || head.ship == null || head.tf == null) return false;     // in a container or someone's hands
+            if (head.objCOParent != null)
+            {
+                // In a container or on somebody. Hauls go into containers standing in a zone too (Hauling/Reserve), so what is in one is home.
+                if (!Hauls.Reserving) return false;
+                head = Hauls.Root(head);
+                if (head == null || head.objCOParent != null || head.objContainer == null || head.IsHumanOrRobot) return false;
+            }
+            if (head.ship == null || head.tf == null) return false;
             Tile tile = head.ship.GetTileAtWorldCoords1(head.tf.position.x, head.tf.position.y, false);
             if (tile == null) return false;
             // The zones the game itself would haul to for this crew member: not a station's or anyone else's.

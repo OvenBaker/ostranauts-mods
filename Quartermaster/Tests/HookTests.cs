@@ -14,7 +14,7 @@ using Quartermaster;
 using Quartermaster.Model;
 using UnityEngine;
 
-// Quartermaster 0.5.6: the hooks that hand things over, fitted by the real Harmony to the game's real routines and run
+// Quartermaster: the hooks that hand things over, fitted by the real Harmony to the game's real routines and run
 // outside the game. This file is compiled together with the mod's own sources, so what is patched in is what ships.
 //
 // Real: Harmony's patching; Interaction.ApplyChain (main action, then its reply); CondOwner.AddCO; Slot.AddCO, OpenSpaces and
@@ -24,6 +24,7 @@ using UnityEngine;
 // drag swap included, without the pictures), CondOwner.StackCO and Container.AddCOSimple (without moving game objects), the
 // job list's removals, and the ship's zone and tile look-ups. Why it exists: in 0.5.5 a hook on ApplyEffects ended the
 // hand-over before the reply made it, and nothing ever reached a bag; checks on the model alone could not see that.
+// Whole trips, on a small paper ship, are in ReserveTests.cs.
 internal static class HookMain
 {
     private static int Main(string[] args) { return HaulTests.Hooks(args); }
@@ -343,7 +344,7 @@ internal static partial class HaulTests
 
         internal static bool Candidate(CondOwner __0, Task2 __1, ref Ostranauts.WorkManager.Models.TaskCandidate __result, bool __runOriginal)
         {
-            if (!__runOriginal) return false;
+            if (world || !__runOriginal) return __runOriginal;
             Order.Add("offered " + __1.strName);
             __result = new Ostranauts.WorkManager.Models.TaskCandidate();
             return false;
@@ -360,9 +361,10 @@ internal static partial class HaulTests
 
     private static void Settings()
     {
-        // BepInEx's own folders, which its loader sets: a folder of the test's own.
-        string home = Path.Combine(Path.GetTempPath(), "qm-hook-tests");
+        // BepInEx's own folders, which its loader sets: a folder of this run's own, beside the test, so that runs side by side do not share one.
+        string home = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "hooks-" + System.Diagnostics.Process.GetCurrentProcess().Id);
         Directory.CreateDirectory(home);
+        AppDomain.CurrentDomain.ProcessExit += (o, e) => { try { Directory.Delete(home, true); } catch (IOException) { } };
         foreach (string f in new[] { "BepInExConfigPath", "BepInExRootPath" }) AccessTools.Property(typeof(BepInEx.Paths), f).GetSetMethod(true).Invoke(null, new object[] { f == "BepInExRootPath" ? home : Path.Combine(home, "BepInEx.cfg") });
         ConfigFile file = new ConfigFile(Path.Combine(home, "quartermaster.cfg"), false) { SaveOnConfigSet = false };
         ManualLogSource log = new ManualLogSource("Quartermaster");
@@ -370,6 +372,10 @@ internal static partial class HaulTests
         typeof(Plugin).GetField("Log", Any).SetValue(null, log);
         Plugin.UseBags = file.Bind("Hauling", "UseBags", true);
         Plugin.Planner = file.Bind("Hauling", "Planner", true);
+        Plugin.Reserve = file.Bind("Hauling", "Reserve", true);
+        Plugin.GatherShare = file.Bind("Trips", "GatherShare", 0.5f);
+        Plugin.GatherLeast = file.Bind("Trips", "GatherLeast", 8f);
+        Plugin.GatherMost = file.Bind("Trips", "GatherMost", 40f);
         Plugin.Enabled = file.Bind("General", "Enabled", true);
         Plugin.DropFinished = file.Bind("Hauling", "DropFinished", true);
         Plugin.CancelStacks = file.Bind("Hauling", "CancelStacks", true);
@@ -491,6 +497,8 @@ internal static partial class HaulTests
         HandOvers();
         Bryans4542();
         Loops();
+        Fit(mod, stubs);
+        Reserving();
         Console.WriteLine(failed == 0 ? "All " + passed + " hook checks passed." : failed + " of " + (passed + failed) + " hook checks FAILED.");
         return failed == 0 ? 0 : 1;
     }
@@ -656,7 +664,7 @@ internal static partial class HaulTests
     private static bool Offered(WorkManager work, CondOwner crew, Task2 job)
     {
         MethodInfo m = AccessTools.Method(typeof(WorkManager), "PrepareTaskCandidate");
-        return m.Invoke(work, new object[] { crew, job, new List<string>(), new Dictionary<string, List<CondOwner>>() }) != null;
+        return m.Invoke(work, new object[] { crew, job, new List<string> { "T" }, new Dictionary<string, List<CondOwner>>() }) != null;
     }
 
     private static void Loops()

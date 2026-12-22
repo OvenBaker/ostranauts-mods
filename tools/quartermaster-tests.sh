@@ -4,6 +4,8 @@
 #   the built DLL, and the game's own wiring of jobs into actions.
 #   Hauling: the planner's fill-order model (Quartermaster/Torch/Loadout.cs) built from the game's own data, and compared
 #   with the game's own slot routines run on stand-in game objects.
+#   Reservations: room kept for things on their way, re-plans, rests and the note in a save (Quartermaster/Torch/Ledger.cs,
+#   Berths.cs, Replans.cs), as rules by themselves; no game files needed.
 #   Mined ore: when a miner is full, when they take their ore to the haul zone and which pieces
 #   (Quartermaster/Torch/Unloading.cs), with the game's own drills, suits, packs and mining actions (in the haul checks).
 #   Mining: the choice of a side to work a rock face from (Quartermaster/Torch/Sides.cs) on drawn grids, beside a copy of
@@ -11,7 +13,8 @@
 #   Order of jobs: failed jobs last, and which haul jobs are over (Quartermaster/Torch/JobOrder.cs), on the author's save of 22 Dec 2026.
 #   Haul Valuables: which kinds in the game's own data the order takes and leaves (Quartermaster/Torch/Valuables.cs).
 #   Hooks: the mod's own hand-over hooks fitted by the real Harmony to the game's own routines and run, with what needs the
-#   engine stood in for (Quartermaster/Tests/HookTests.cs says what). Compiled together with the mod's sources.
+#   engine stood in for (Quartermaster/Tests/HookTests.cs says what). Compiled together with the mod's sources. Then whole
+#   haul and restocking trips with Hauling/Reserve on a small paper ship (Quartermaster/Tests/ReserveTests.cs).
 # Usage: GAME="/path/to/Ostranauts" ./tools/quartermaster-tests.sh   (after ./build.sh, which makes out/Quartermaster.dll)
 #        CORE=/other/BepInEx/core if the one in GAME lacks MonoMod.Utils.dll (the airlock and hook checks need it).
 #        DATA=/other/StreamingAssets/data to check against another copy of the game's data.
@@ -29,40 +32,48 @@ L=/usr/lib/mono/4.5
 T="out/quartermaster-tests/$(printf %s "$GAME" | md5sum | cut -c1-8)"
 rm -rf "$T"
 mkdir -p "$T"
-dotnet "$CSC" -nologo -nostdlib -noconfig -target:exe -optimize+ -langversion:7.3 -out:"$T/airlock-tests.exe" \
-  -r:$L/mscorlib.dll -r:$L/System.dll -r:$L/System.Core.dll -r:"$M/netstandard.dll" \
-  -r:"$M/Assembly-CSharp.dll" -r:"$M/UnityEngine.CoreModule.dll" \
-  Quartermaster/Tests/AirlockTests.cs
-dotnet "$CSC" -nologo -nostdlib -noconfig -target:exe -optimize+ -langversion:7.3 -out:"$T/haul-tests.exe" \
-  -r:$L/mscorlib.dll -r:$L/System.dll -r:$L/System.Core.dll -r:$L/System.Runtime.Serialization.dll -r:"$M/netstandard.dll" \
-  -r:"$M/Assembly-CSharp.dll" -r:"$M/UnityEngine.CoreModule.dll" \
-  Quartermaster/Tests/HaulTests.cs Quartermaster/Torch/Loadout.cs Quartermaster/Torch/Berths.cs Quartermaster/Torch/Unloading.cs
-dotnet "$CSC" -nologo -nostdlib -noconfig -target:exe -optimize+ -langversion:7.3 -out:"$T/sides-tests.exe" \
-  -r:$L/mscorlib.dll -r:$L/System.dll -r:$L/System.Core.dll \
-  Quartermaster/Tests/SidesTests.cs Quartermaster/Torch/Sides.cs
-dotnet "$CSC" -nologo -nostdlib -noconfig -target:exe -optimize+ -langversion:7.3 -out:"$T/valuables-tests.exe" \
-  -r:$L/mscorlib.dll -r:$L/System.dll -r:$L/System.Core.dll -r:"$M/netstandard.dll" \
-  -r:"$M/Assembly-CSharp.dll" -r:"$M/UnityEngine.CoreModule.dll" \
-  Quartermaster/Tests/ValuablesTests.cs Quartermaster/Torch/Valuables.cs
-dotnet "$CSC" -nologo -nostdlib -noconfig -target:exe -optimize+ -langversion:7.3 -out:"$T/joborder-tests.exe" \
-  -r:$L/mscorlib.dll -r:$L/System.dll -r:$L/System.Core.dll \
-  Quartermaster/Tests/JobOrderTests.cs Quartermaster/Torch/JobOrder.cs
+# Each suite is a program of its own and only reads, so they are built side by side and then run side by side.
+jobs=()
+build() {
+  local name=$1; shift
+  dotnet "$CSC" -nologo -nostdlib -noconfig -target:exe -optimize+ -langversion:7.3 -out:"$T/$name-tests.exe" "$@" &
+  jobs+=($!)
+}
+net=(-r:$L/mscorlib.dll -r:$L/System.dll -r:$L/System.Core.dll)
+game=(-r:"$M/netstandard.dll" -r:"$M/Assembly-CSharp.dll" -r:"$M/UnityEngine.CoreModule.dll")
+Q=Quartermaster/Torch
+build airlock "${net[@]}" "${game[@]}" Quartermaster/Tests/AirlockTests.cs
+build haul "${net[@]}" -r:$L/System.Runtime.Serialization.dll "${game[@]}" \
+  Quartermaster/Tests/HaulTests.cs $Q/Loadout.cs $Q/Berths.cs $Q/Ledger.cs $Q/Unloading.cs
+build ledger "${net[@]}" Quartermaster/Tests/LedgerTests.cs $Q/Ledger.cs $Q/Berths.cs $Q/Loadout.cs $Q/Replans.cs
+build sides "${net[@]}" Quartermaster/Tests/SidesTests.cs $Q/Sides.cs
+build valuables "${net[@]}" "${game[@]}" Quartermaster/Tests/ValuablesTests.cs $Q/Valuables.cs
+build joborder "${net[@]}" Quartermaster/Tests/JobOrderTests.cs $Q/JobOrder.cs
 refs=()
 for f in "$M"/*.dll; do case "$(basename "$f")" in Mono.*.dll) ;; *) refs+=("-r:$f") ;; esac; done
-dotnet "$CSC" -nologo -nostdlib -noconfig -target:exe -main:HookMain -optimize+ -langversion:7.3 -out:"$T/hook-tests.exe" \
-  "${refs[@]}" -r:"$CORE/BepInEx.dll" -r:"$CORE/0Harmony.dll" \
-  Quartermaster/Tests/HaulTests.cs Quartermaster/Tests/HookTests.cs Quartermaster/Quartermaster.cs Quartermaster/Torch/*.cs Quartermaster/Torch/Game/*.cs
+build hook -main:HookMain "${refs[@]}" -r:"$CORE/BepInEx.dll" -r:"$CORE/0Harmony.dll" \
+  Quartermaster/Tests/HaulTests.cs Quartermaster/Tests/HookTests.cs Quartermaster/Tests/ReserveTests.cs Quartermaster/Quartermaster.cs $Q/*.cs $Q/Game/*.cs
+for j in "${jobs[@]}"; do wait "$j"; done
 cp out/Quartermaster.dll "$CORE"/*.dll "$T"/
 # The game's own libraries, but not its copy of the .NET core, which belongs to Unity's runtime.
 for f in "$M"/*.dll; do
   case "$(basename "$f")" in mscorlib.dll|System.dll|System.*.dll|Mono.*.dll) ;; *) cp --update=none "$f" "$T"/ ;; esac
 done
-status=0
-mono "$T/airlock-tests.exe" "$T/Quartermaster.dll" "$DATA" || status=1
-mono "$T/haul-tests.exe" "$DATA" || status=1
-mono "$T/sides-tests.exe" || status=1
-mono "$T/valuables-tests.exe" "$DATA" || status=1
-mono "$T/joborder-tests.exe" || status=1
+# What each prints is kept, and shown whole and in the same order every time.
+suites=(airlock haul ledger sides valuables joborder hook)
+jobs=()
+run() { local name=$1; shift; mono "$T/$name-tests.exe" "$@" > "$T/$name.txt" 2>&1 & jobs+=($!); }
+run airlock "$T/Quartermaster.dll" "$DATA"
+run haul "$DATA"
+run ledger
+run sides
+run valuables "$DATA"
+run joborder
 # mono grumbles about engine calls it cannot find while Harmony reads the routines; nothing here calls them.
-mono "$T/hook-tests.exe" "$DATA" 2>/dev/null || status=1
+mono "$T/hook-tests.exe" "$DATA" > "$T/hook.txt" 2>/dev/null & jobs+=($!)
+status=0
+for i in "${!suites[@]}"; do
+  wait "${jobs[$i]}" || status=1
+  cat "$T/${suites[$i]}.txt"
+done
 exit $status
