@@ -14,7 +14,7 @@ internal static partial class TorchTests
     private sealed class Sleeved
     {
         internal double Gas, Shell, Volume = 0.787, Mass = 230.0, Mols = 13373.0, Around = 293.0;
-        internal double Taken, Used, Leaked, Watts, Seconds;
+        internal double Taken, Used, Leaked, Watts, Seconds, MostRoom, MostWatts;
         internal void Run(double seconds, double dt, double head, double set, Func<Sleeved, bool> until = null)
         {
             double area = 4.836 * Math.Pow(Volume, 2.0 / 3.0), cg = Mols * GasCv, cs = Mass * ShellCp;
@@ -22,8 +22,9 @@ internal static partial class TorchTests
             {
                 double inverse = 1.0 / cs + 1.0 / cg, q = (Shell - Gas) * (1.0 - Math.Exp(-ShellGas * area * inverse * dt)) / inverse;
                 Gas += q / cg; Shell -= q / cs;
-                JacketModel.Result r = JacketModel.Step(Shell, cs, Around, double.PositiveInfinity, SleeveModel.Conductance(Volume), head, set, 0.5, dt);
+                JacketModel.Result r = JacketModel.Step(Shell, cs, Around, double.PositiveInfinity, SleeveModel.Conductance(Volume), head, SleeveModel.RatedWatts, set, 0.5, dt);
                 Shell = r.Outer; Taken += r.Cooled; Used += r.Electric; Leaked += r.Leak; Watts = r.Electric / dt; Seconds += dt;
+                MostWatts = Math.Max(MostWatts, Watts); MostRoom = Math.Max(MostRoom, (r.Cooled + r.Electric) / dt);
                 if (until != null && until(this)) return;
             }
         }
@@ -149,25 +150,32 @@ internal static partial class TorchTests
         double skin = 4.836 * Math.Pow(TankModel.CanisterVolume, 2.0 / 3.0);
         True("its mass and price: the air pump's, and 5 kg and $100 a square metre of a canister's surface; damaged, the pump's share",
             SleeveModel.Mass == Math.Round(11 + 5 * skin) && SleeveModel.Price == 10 * Math.Round((2050 + 100 * skin) / 10) && SleeveModel.DamagedPrice == Math.Round(SleeveModel.Price * 510 / 2050));
-        Near("the rated draw is 500 W of cooling at 180 K from a 293 K room", 500.0 / JacketModel.HeadCop(0.5, 180.0, 293.0), SleeveModel.RatedWatts, 0.002);
 
         Sleeved pull = new Sleeved { Gas = 293, Shell = 293 };
-        pull.Run(100 * Hour, 1.0, 500.0, 180.0, s => s.Gas <= 180.5);
+        pull.Run(4 * Hour, 1.0, SleeveModel.HeadWatts, 180.0);
+        Near("four hours in, the tank is down to about 239 K", pull.Gas, 239.0, 0.01);
+        pull.Run(100 * Hour, 1.0, SleeveModel.HeadWatts, 180.0, s => s.Gas <= 180.5);
         Console.WriteLine("      pull-down 293 to 180 K: " + (pull.Seconds / Hour).ToString("0.0") + " h, " + (pull.Taken / 1e6).ToString("0.0") + " MJ taken out (" + (pull.Leaked / 1e6).ToString("0.0") + " of it leaked in), " + (pull.Used / 1e6).ToString("0.0") + " MJ of electricity");
         Near("pulling a full canister of nitrogen from 293 K to 180 K takes 56 MJ out of gas and shell (page)", (pull.Taken - pull.Leaked) / 1e6, 56.0, 0.01);
-        Near("  in about 34 hours (page)", pull.Seconds / Hour, 34.0, 0.03);
+        Near("  in about 13 hours (page)", pull.Seconds / Hour, 13.3, 0.03);
+        True("  never drawing more than its rating", pull.MostWatts <= SleeveModel.RatedWatts + 1e-6 && pull.MostWatts > SleeveModel.RatedWatts - 1);
+        Near("  its room gets 3.0 kW at the most (page)", pull.MostRoom, 3000.0, 0.01);
         Sleeved skip = new Sleeved { Gas = 293, Shell = 293 };
-        skip.Run(100 * Hour, 60.0, 500.0, 180.0, s => s.Gas <= 180.5);
+        skip.Run(100 * Hour, 60.0, SleeveModel.HeadWatts, 180.0, s => s.Gas <= 180.5);
         Near("  the same in the minute steps of a time skip", skip.Seconds, pull.Seconds, 0.002);
-        Near("  its room gets, at the start, the 500 W and the electricity for it: 0.6 kW (page: 0.6 to 1.3)", 500.0 + 500.0 / JacketModel.HeadCop(0.5, 293.0, 293.0), 570.0, 0.02);
-        Near("  and at the end 1.3 kW", 500.0 + 500.0 / JacketModel.HeadCop(0.5, 180.0, 293.0), 1282.0, 0.01);
+        Near("  2.3 kW at the start", SleeveModel.HeadWatts * (1 + 1 / JacketModel.HeadCop(0.5, 293.0, 293.0)), 2283.0, 0.01);
+        Near("  and 1.6 kW at the end", SleeveModel.RatedWatts * (1 + JacketModel.HeadCop(0.5, 180.0, 293.0)), 1639.0, 0.01);
+        Sleeved deeper = new Sleeved { Gas = 293, Shell = 293 };
+        deeper.Run(200 * Hour, 1.0, SleeveModel.HeadWatts, 130.0, s => s.Gas <= 130.5);
+        Console.WriteLine("      pull-down 293 to 130 K: " + (deeper.Seconds / Hour).ToString("0.0") + " h, " + (deeper.Used / 3.6e6).ToString("0.0") + " kWh");
+        Near("down to 130 K takes about 33 hours", deeper.Seconds / Hour, 33.3, 0.03);
 
         Sleeved hold = new Sleeved { Gas = 180, Shell = 180 };
-        hold.Run(20 * Hour, 1.0, 500.0, 180.0);
+        hold.Run(20 * Hour, 1.0, SleeveModel.HeadWatts, 180.0);
         Near("holding 180 K draws about 125 W (page)", hold.Watts, 125.0, 0.02);
         Near("  and the gas stays there", hold.Gas, 180.0, 0.002);
         Sleeved deep = new Sleeved { Gas = 130, Shell = 130, Mols = 41400.0 * 0.787 / (FittingModel.R * 130) };
-        deep.Run(20 * Hour, 1.0, 500.0, 130.0);
+        deep.Run(20 * Hour, 1.0, SleeveModel.HeadWatts, 130.0);
         Console.WriteLine("      holding 130 K: " + deep.Watts.ToString("0") + " W (the page says 340)");
         Near("holding 130 K draws about 340 W (page; 2% over)", deep.Watts, 340.0, 0.03);
 
@@ -176,10 +184,10 @@ internal static partial class TorchTests
         Console.WriteLine("      no power, filled at 180 K: past the burst margin after " + (off.Seconds / Hour).ToString("0.0") + " h, at " + off.Gas.ToString("0.0") + " K and " + (off.Kpa / 1000).ToString("0.0") + " MPa");
         True("without power a tank filled at 180 K takes days, not minutes, to reach its burst margin", off.Seconds > 36 * Hour && off.Seconds < 96 * Hour);
         Near("  and shut in, it would reach 67 MPa at room temperature (page)", 21768.0 * FittingModel.R * 293.0 / 0.787 / 1000.0, 67.4, 0.01);
-        JacketModel.Result air = JacketModel.Step(180, 218500, 293, 40000, 0.7, 0, 180, 0.5, 60);
-        Near("the heat that leaks in is what the room loses: two bodies, and never past the meeting point", JacketModel.Step(180, 1000, 293, 1000, 1e6, 0, 180, 0.5, 60).Outer, 236.5, 1e-9);
+        JacketModel.Result air = JacketModel.Step(180, 218500, 293, 40000, 0.7, 0, 0, 180, 0.5, 60);
+        Near("the heat that leaks in is what the room loses: two bodies, and never past the meeting point", JacketModel.Step(180, 1000, 293, 1000, 1e6, 0, 0, 180, 0.5, 60).Outer, 236.5, 1e-9);
         True("  a leak warms the vessel", air.Leak > 0 && air.Outer > 180);
-        Near("a vessel colder than its set point is not cooled", JacketModel.Step(150, 218500, 293, 1e9, 0.7, 500, 180, 0.5, 1).Cooled, 0.0, 0);
+        Near("a vessel colder than its set point is not cooled", JacketModel.Step(150, 218500, 293, 1e9, 0.7, 500, 1000, 180, 0.5, 1).Cooled, 0.0, 0);
 
         Console.WriteLine("Cooling sleeve: what it holds, and the station's bill");
         double cap, aboard;
@@ -229,7 +237,7 @@ internal static partial class TorchTests
             double roomAir = 293, n = 101.3 * 100 / (FittingModel.R * 293), hottest = 293, took = 0, used = 0, taken = 0, leaked = 0, dt = 5, cg = 13373.0 * GasCv, cs = 230.0 * ShellCp, tank = 293;
             for (double sec = 0; sec < 40 * 3600; sec += dt)
             {
-                JacketModel.Result r = JacketModel.Step(tank, cg + cs, roomAir, n * GasCv, 0.7, SleeveModel.HeadWatts, 180, 0.5, dt);
+                JacketModel.Result r = JacketModel.Step(tank, cg + cs, roomAir, n * GasCv, 0.7, SleeveModel.HeadWatts, SleeveModel.RatedWatts, 180, 0.5, dt);
                 tank = r.Outer; used += r.Electric; taken += r.Cooled; leaked += r.Leak;
                 roomAir += (r.Cooled + r.Electric - r.Leak) / (n * GasCv);
                 if (plate > 0 && roomAir > 293)
@@ -246,7 +254,7 @@ internal static partial class TorchTests
         True("with no cooler the sleeve's heat cooks the air", none[0] > 400);
         True("a standard wall cooler holds the room within 1 K while the tank comes down (" + std[0].ToString("0.0") + " K)", std[0] < 294 && std[5] < 180.5);
         Near("  and takes out exactly what came out of the tank and the electricity", std[1] + std[4], std[2] + std[3], 1e-6);
-        True("a small one falls behind near the end, when sleeve and electricity pass 1 kW (" + small[0].ToString("0") + " K)", small[0] > 294);
+        True("a small one falls well behind, since sleeve and electricity give off more than 1 kW all the way down (" + small[0].ToString("0") + " K)", small[0] > 294);
 
         Console.WriteLine("Cooling sleeve: warming, with and without a pressure valve");
         FittingModel.Vessel full = new FittingModel.Vessel(0.787, 180.0, 41400.0).With("N2", 41400.0 * 0.787 / (FittingModel.R * 180));

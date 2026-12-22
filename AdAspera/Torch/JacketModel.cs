@@ -45,9 +45,10 @@ namespace AdAspera
         /// <summary>
         /// One step of dt seconds. outer and capacity: the vessel's outer body. around and aroundCapacity: the air, the
         /// structure or the hull it stands in (infinity for something too big to notice). head: watts of cooling the
-        /// head can give, 0 when it is not running.
+        /// head can give, 0 when it is not running. power: watts of electricity its motor can use, so it cools fast
+        /// while the vessel is warm and slower as it gets colder.
         /// </summary>
-        public static Result Step(double outer, double capacity, double around, double aroundCapacity, double conductance, double head, double setPoint, double share, double dt)
+        public static Result Step(double outer, double capacity, double around, double aroundCapacity, double conductance, double head, double power, double setPoint, double share, double dt)
         {
             Result r = new Result { Outer = outer };
             if (!(capacity > 0.0) || !(around > 0.0) || !(dt > 0.0)) return r;
@@ -56,8 +57,9 @@ namespace AdAspera
             r.Outer += r.Leak / capacity;
             if (head > 0.0 && r.Outer > setPoint)
             {
-                r.Cooled = Math.Min(head * dt, (r.Outer - setPoint) * capacity);
-                r.Electric = r.Cooled / HeadCop(share, r.Outer, around);
+                double cop = HeadCop(share, r.Outer, around);
+                r.Cooled = Math.Min(Math.Min(head, power * cop) * dt, (r.Outer - setPoint) * capacity);
+                r.Electric = r.Cooled / cop;
                 r.Outer -= r.Cooled / capacity;
             }
             return r;

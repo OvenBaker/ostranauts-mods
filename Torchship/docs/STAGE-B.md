@@ -166,11 +166,11 @@ How the sleeve is made, where its heat goes, what a station fill does with it, a
 
 The physics is Ad Aspera's; Torchship only says which vessel wears a sleeve and what is on it.
 
-- **The way in** is `AdAspera.TankJackets` (public): `Fit(vessel, head, W/K, W, set point)`, `Idle(head)`, `Clear(vessel)`, `On(vessel)`, `FillTemperature(vessel)`. Ad Aspera fits none itself, and nothing is saved there. A vessel with no jacket goes through the same statements as before: every new line is behind a check that finds nothing [ours: `VesselThermalPatch.HeatExchange`, `Equipment.Adjust`, `StationRefuelPatch.Settle`].
+- **The way in** is `AdAspera.TankJackets` (public): `Fit(vessel, head, W/K, W of cooling, W of electricity, set point)`, `Idle(head)`, `Clear(vessel)`, `On(vessel)`, `FillTemperature(vessel)`. Ad Aspera fits none itself, and nothing is saved there. A vessel with no jacket goes through the same statements as before: every new line is behind a check that finds nothing [ours: `VesselThermalPatch.HeatExchange`, `Equipment.Adjust`, `StationRefuelPatch.Settle`].
 - **The jacket** replaces the vessel's bare surface (convection and radiation) by one figure: 0.7 W/K on a stock canister, and by surface on one of another volume.
-- **The head** takes at most 500 W out of the tank's shell, down to the set point. Electricity follows the coolers' rule: half the ideal, plates 10 K beyond each side. The two are the same to the last digit [tested against `HeatPump.Cop`].
+- **The head** has a 1,000 W motor (the author, 22 December 2026: "1000w") and takes at most 2,000 W out of the tank's shell, down to the set point. So it cools fast while the tank is warm and slows as it gets colder; at 180 K it moves 639 W. Before that ruling it moved a flat 500 W and took 34 hours. Electricity follows the coolers' rule: half the ideal, plates 10 K beyond each side. The two are the same to the last digit [tested against `HeatPump.Cop`].
 - **Everything goes into the room**: the heat it moves at once, the electricity when it is drawn, as any equipment's.
-- What the device is charged is worked out each second. Its rated draw is 782 W (500 W of cooling at 180 K from a 293 K room); pulling down towards 130 K it draws up to 1.5 kW.
+- What the device is charged is worked out each second. Its rated draw is 1,000 W, and it never draws more. At the set point it falls to what the leak needs.
 - **Without power** (or switched off) the jacket still insulates. **Damaged**, it does nothing: the tank warms at Ad Aspera's bare rate, which is what the page asks for.
 - **Without air.** In a sealed room with no air the heat goes into the room's walls and deck, as Ad Aspera already does for all equipment, because a head bolted to the deck still has the deck to warm. In the open there is no room to keep a temperature, so the head is taken to sink its heat into the hull at the temperature Ad Aspera gives the ship's surroundings, and the heat is gone. It does not stop working in vacuum: it is a heat pump on the structure, not a fan.
 - It works in a time skip the same way, in Ad Aspera's one-minute steps [ours; the arithmetic tested at both step lengths].
@@ -181,15 +181,15 @@ Worked through outside the game, on a stock canister of nitrogen:
 | | Page | Code |
 |---|---|---|
 | Heat to take out, 293 K to 180 K | 56 MJ | 56.0 MJ |
-| Time at 500 W | 34 hours | 33.9 hours |
-| Into the room as it goes | 0.6 to 1.3 kW | 0.57 to 1.28 kW |
+| Time to 180 K | about 13 hours | 13.3 hours |
+| Into the room as it goes | 2.3 kW, 3.0 at most, 1.6 at the end | 2.28, 3.00, 1.64 kW |
 | Holding 180 K | 125 W | 124 W |
 | Holding 130 K | 340 W | 348 W |
 | No power, filled at 180 K: to the burst margin | days | 48 hours, at 199 K |
 
 The 130 K figure differs because the page rounds the leak and the head's efficiency; neither was bent.
 
-To 130 K takes 2.1 days, by the same sums.
+To 130 K takes 33 hours and 32 kWh, by the same sums.
 
 ### Station filling
 
@@ -248,7 +248,7 @@ Every figure here is a placeholder:
 | 32 kg | $2,460 | $612 | 500 | 1,500 | 0.70 W/K |
 
 - Mass and price: the stock air pump (11 kg, $2,050) for the head, and 5 kg and $100 a square metre for the jacket. Damaged: the pump's share, 510 of 2,050. Work: the pump's. Toughness 4, as the pump. Repair takes the pump's parts.
-- Head 500 W, set points 180 and 130 K, rated draw 782 W.
+- Head 2,000 W of cooling at most, set points 180 and 130 K, rated draw 1,000 W.
 - Chances: 0.25, and 0.1 for a damaged one. Kept low on purpose: it is a niche part (the ruling above).
 
 ### Checks on the sleeve
@@ -260,6 +260,6 @@ To look at in the game: that a sleeve can be placed over a standing canister and
 
 ## 11. Sleeves and wall coolers together
 
-- **Heat.** What a sleeve takes out of its tank goes into the air of its room (`Equipment.Give`), its electricity too, and a wall cooler takes its heat from that same air [ours, read]. Worked through outside the game with both mods' sums, a 40-tile sealed room and a stock canister coming down to 180 K: with no cooler the air passes 400 K; a standard cooler holds 293 K, and what it removes equals the tank's heat plus the electricity; a small one (1 kW) falls behind near the end, when the sleeve gives off up to 1.28 kW, and the room reaches 353 K [tested]. The room's walls, which soak some of it up, are left out of that sum.
+- **Heat.** What a sleeve takes out of its tank goes into the air of its room (`Equipment.Give`), its electricity too, and a wall cooler takes its heat from that same air [ours, read]. Worked through outside the game with both mods' sums, a 40-tile sealed room and a stock canister coming down to 180 K: with no cooler the air passes 400 K; a standard cooler holds 293 K, and what it removes equals the tank's heat plus the electricity; a small one (1 kW) falls well behind, since the sleeve gives off 1.6 to 3.0 kW all the way down, and the room reaches 615 K [tested]. A standard cooler has nothing to spare at the peak, so other heat in the room pushes it over for a while. The room's walls, which soak some of it up, are left out of that sum.
 - **The links are not worked out again for it.** Ad Aspera's layout number changes only when an installed thing is added or removed, rooms are rebuilt, the plan is turned or a ship docks. The sleeve's once-a-second look at its tank and its set point switch change none of these [ours, read]. Fitting one, or its going between running and off, is a change like any other part's: one new solution the next time a cooler asks.
 - **A sleeved ammonia canister on an evaporator's feed tile still feeds it.** The evaporator looks for a vessel on the tile, and a sleeve is not one [ours, tested as data]. The game knows only gases, so ammonia at 180 K stays a gas at lower pressure, and a kilogram boils for the same heat as a warm one; in reality it would be a liquid at room temperature under this pressure, and frozen at 180 K. The kiosk fills a stock canister with a running sleeve to 371 kg at 180 K, not 228 [tested as sums].

@@ -59,7 +59,7 @@ internal static partial class EquipmentTests
                 !(co.aUpdateCommands ?? new string[0]).Any(c => !c.StartsWith("Destructable,")) && (live ? co.jsonPI == "TsSleeve1x1" && co.aTickers.Contains("Power") && co.mapPoints.Contains("PowerA,0,0") : string.IsNullOrEmpty(co.jsonPI)), Join(co.aUpdateCommands) + " " + Join(co.mapPoints));
         }
         JsonPowerInfo p = DataHandler.dictPowerInfo["TsSleeve1x1"];
-        Check(stem + ": rated 782 W; power turns it on and lack of it off, to its own forms", Math.Abs(p.fAmount * 3.6e6 - 782.0) < 1e-6 && p.fOverrideAmount == 0.0 && p.aInputPts.SequenceEqual(new[] { "PowerA" })
+        Check(stem + ": rated 1,000 W; power turns it on and lack of it off, to its own forms", Math.Abs(p.fAmount * 3.6e6 - 1000.0) < 1e-6 && p.fOverrideAmount == 0.0 && p.aInputPts.SequenceEqual(new[] { "PowerA" })
             && ias[p.strIntPowerOn].objLootModeSwitch == stem + "OnG" && ias[p.strIntPowerOff].objLootModeSwitch == stem + "Off" && cts.ContainsKey(ias[p.strIntPowerOn].CTTestUs) && cts.ContainsKey(ias[p.strIntPowerOff].CTTestUs));
         var mine = jobs.Values.Where(j => j.strActionCO != null && j.strActionCO.StartsWith(stem, StringComparison.Ordinal)).ToList();
         Check(stem + ": " + mine.Count + " jobs, every name existing and none giving a pump; the loose form installs, both fitted ones uninstall to it, the damaged ones too, and are repaired",

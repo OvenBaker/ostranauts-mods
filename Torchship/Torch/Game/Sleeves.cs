@@ -181,7 +181,7 @@ namespace Torchship
 
         private static void DoFit(CondOwner tank, CondOwner sleeve)
         {
-            AdAspera.TankJackets.Fit(tank, sleeve, SleeveModel.Conductance(tank.GetCondAmount("StatVolume")), SleeveModel.HeadWatts, sleeve.HasCond(SleeveParts.DeepMark) ? SleeveModel.Deep : SleeveModel.Chill);
+            AdAspera.TankJackets.Fit(tank, sleeve, SleeveModel.Conductance(tank.GetCondAmount("StatVolume")), SleeveModel.HeadWatts, SleeveModel.RatedWatts, sleeve.HasCond(SleeveParts.DeepMark) ? SleeveModel.Deep : SleeveModel.Chill);
         }
         private static void DoIdle(CondOwner sleeve) { AdAspera.TankJackets.Idle(sleeve); }
         private static void DoClear(CondOwner tank) { AdAspera.TankJackets.Clear(tank); }

@@ -75,7 +75,7 @@ A cold canister holds more gas at the same pressure. A cooling sleeve goes over 
 - **For canisters that stand on one tile**: the stock ones for oxygen, nitrogen, CO2 or any gas, ammonia included. It cannot be placed on a larger tank, stock or Torchship's. It is installed on the canister's own tile, before or after the canister, and either can be taken up without the other. A conduit has to reach that tile.
 - **Set by hand** from its menu: 180 K, 130 K, on or off. A stock canister full of nitrogen holds 375 kg warm, 610 kg at 180 K and 844 kg at 130 K.
 - **At the refuel kiosk**, a canister whose sleeve is running is filled cold, to its rating at the sleeve's setting, in one visit. You pay for the gas, not for the cold.
-- **Chilling gas already aboard takes days**, about 34 hours for a stock canister to 180 K, and all the heat goes into the room, up to 1.3 kW. A standard wall cooler keeps up with one; a small one does not quite.
+- **Chilling gas already aboard takes time**, about 13 hours for a stock canister to 180 K or 33 to 130 K: fast at first, slower as it gets colder. It draws up to 1,000 W, and all the heat goes into the room, up to 3.0 kW. A standard wall cooler just keeps up with one; a small one does not. Once cold it draws about 125 W to hold 180 K, or 350 W to hold 130 K.
 - **Without power** it still insulates, and a cold canister warms over a day or two. Damaged, it does nothing. One filled cold is far over its rating once warm: fit a pressure valve.
 - **The manoeuvring-gas gauge** counts a cold canister as full when it is full at its own temperature.
 - **Sold** where the fittings are, damaged ones at K-Leg's Scrap Kiosk. Figures are placeholders for tuning.

@@ -10,14 +10,14 @@ namespace Torchship
     {
         /// <summary>W/K through a sound jacket on the stock canister: 79 W at 180 K in a 293 K room.</summary>
         internal const double CanisterConductance = 0.7;
-        /// <summary>Watts of cooling the head gives at most. Placeholder.</summary>
-        internal const double HeadWatts = 500.0;
+        /// <summary>Watts of cooling the head gives at most, while the tank is warm. Placeholder.</summary>
+        internal const double HeadWatts = 2000.0;
         internal const double Chill = 180.0, Deep = 130.0;      // the two set points, K; Chill unless told otherwise
         /// <summary>
-        /// The rated draw: 500 W of cooling at 180 K from a 293 K room, by Ad Aspera's heat-pump rule. What it is really
-        /// charged is worked out each second, and is more than this when it is pulling down towards 130 K.
+        /// The rated draw, the most the head's motor uses: the author's figure (22 December 2026, "1000w"). As the tank
+        /// gets colder the same power moves less heat. What it is really charged is worked out each second.
         /// </summary>
-        internal const double RatedWatts = 782.0;
+        internal const double RatedWatts = 1000.0;
         // Placeholders: the head is the stock air pump (11 kg, $2,050, damaged $510); the jacket 5 kg and $100 a square metre
         // over the canister's 4.1 m2. Damaged, the pump's share. Its work is the stock air pump's.
         internal const double Mass = 32.0, Price = 2460.0, DamagedPrice = 612.0;

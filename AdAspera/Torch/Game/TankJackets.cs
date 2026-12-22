@@ -23,9 +23,10 @@ namespace AdAspera
         {
             /// <summary>The installed thing with the cooling head: the head runs while this is powered.</summary>
             public CondOwner Head { get; internal set; }
-            /// <summary>W/K through the jacket; W of cooling at most; the temperature it cools to, K.</summary>
+            /// <summary>W/K through the jacket; W of cooling at most; W of electricity at most; the temperature it cools to, K.</summary>
             public double Conductance { get; internal set; }
             public double HeadWatts { get; internal set; }
+            public double HeadPower { get; internal set; }
             public double SetPoint { get; internal set; }
 
             /// <summary>Readings from the vessel's last step, in watts: heat taken out, electricity for it, heat leaking in.</summary>
@@ -53,7 +54,7 @@ namespace AdAspera
                     else if (Plugin.WallsEnabled.Value) { structure = true; around = RoomThermal.StructureTemp(room.CO); aroundCapacity = RoomThermal.StructureCapacity(room, ship); }
                 }
                 if (!air && !structure) around = RoomThermal.Ambient(ship);
-                JacketModel.Result r = JacketModel.Step(outer, capacity, around, aroundCapacity, Conductance, Running ? HeadWatts : 0.0, SetPoint, Plugin.CoolerEfficiency.Value, dt);
+                JacketModel.Result r = JacketModel.Step(outer, capacity, around, aroundCapacity, Conductance, Running ? HeadWatts : 0.0, HeadPower, SetPoint, Plugin.CoolerEfficiency.Value, dt);
                 if (double.IsNaN(r.Outer) || double.IsInfinity(r.Outer)) return 0.0;
                 if (air) room.CO.GasContainer.fDGasTemp -= r.Leak / aroundCapacity;
                 else if (structure) room.CO.SetCondAmount(RoomThermal.StructureStat, around - r.Leak / aroundCapacity);
@@ -70,7 +71,7 @@ namespace AdAspera
         /// <summary>
         /// Puts a jacket on a vessel, or changes the one it wears. head is the installed device whose power runs it.
         /// </summary>
-        public static Jacket Fit(CondOwner vessel, CondOwner head, double conductance, double headWatts, double setPoint)
+        public static Jacket Fit(CondOwner vessel, CondOwner head, double conductance, double headWatts, double headPower, double setPoint)
         {
             if (vessel == null || head == null) return null;
             Jacket j;
@@ -83,7 +84,7 @@ namespace AdAspera
                 ByHead.Add(head, j);
                 j.Head = head;
             }
-            j.Conductance = conductance; j.HeadWatts = headWatts; j.SetPoint = setPoint;
+            j.Conductance = conductance; j.HeadWatts = headWatts; j.HeadPower = headPower; j.SetPoint = setPoint;
             return j;
         }
 
