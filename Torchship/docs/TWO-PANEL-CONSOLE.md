@@ -11,9 +11,9 @@
 | `Torch/Game/Consoles.cs` | Loading and saving a panel, the screen switch, waking modules, the name plate, and the patches. |
 | `Torch/Game/OutOfView.cs` | What some modules go on doing on a panel out of view. |
 | `Torch/Game/NavPanels.cs` | What other mods may ask. |
-| `Torch/Tests/ConsoleTests.cs`, `Tests/ConsoleTests.cs` | The rules, with two panels and with three; the definitions against the game's data. |
+| `Torch/Tests/ConsoleTests.cs`, `Tests/ConsoleTests.cs` | The rules, with two, three and four panels; the definitions against the game's data. |
 
-**Another number of panels** is one more line in `ConsoleModel.Kinds`. Nothing else counts panels. A console on another footprint would need its own item definition as well: the footprint is the stock console's.
+**Another number of panels** is one more line in `ConsoleModel.Kinds`. Nothing else counts panels. A wider console, or one with a second seat, is on the same line: see [the tandem console](TANDEM-CONSOLE.md).
 
 **Pictures.** Nine files in `Torchship/res`, each 48 x 48: `ItmTsStationNav2`, `...Loose`, `...Dmg` and `...DmgLoose`, the lighting map of each (the same name with an `n` on the end), and the glow, `ItmLitTsStationNav2`. To change one, swap the file; nothing else needs to know. To try one without a build, put it in `BepInEx/plugins/Torchship`. The scripts that draw them are in `art/tools/console` (`build.py` writes to `art/out/console`, `check.py` checks what is there). A form without its picture has the stock console's.
 
@@ -95,3 +95,37 @@ The plate (`NamePlate`) is a `TMP_InputField`, the text field the game uses, and
 ## Known limits
 
 What a module out of view would have drawn is not drawn: no lamp or gauge of its own. What is lost for the ship is in the table above, and it is nothing a stock player relies on. A module of another mod's own that acts for the ship while hidden has to see to it itself; `NavPanels.InView` tells it.
+
+## To check in play
+
+Nothing here has been seen in the game.
+
+*The console*
+
+1. Buy one from San Diego's Polaris trader and fit it. Compare its picture and glow with a stock console's: on, off and damaged.
+2. Open it bare, add chips, and mount some on each panel. All 32 slots fit the rack window.
+3. The map and flight controls update as soon as they are mounted, and after closing and reopening.
+4. Go left, right, to Comms and back, with the arrows and with the keys. The arrows carry the names, and the switch sounds.
+5. Name both panels, typing W, A, S and D. Finish with Enter, with Escape, with a click elsewhere, with a corner screw and by closing the console. The keys fly the ship again each time.
+6. A 16-character name is readable and covers no module's title.
+7. With the edit tray open, only the arrow to Comms shows.
+8. Change panel during a torch burn, a plotted course, station-keeping and held thrust. Only the view changes.
+9. Change panel twenty times, then press each control once. Each acts once.
+10. Put a map chip on each panel. Damage, repair, switch off and on, uninstall and refit the console. Every chip, layout and name survives.
+11. Save while on panel 2, and load. It opens on panel 1 with its layouts and names.
+12. Change crew member between this console and a stock one, both ways. The arrows and the plate follow.
+13. A stock console, the PDA's nav screen and the ship editor are as before.
+14. Turn `TwoPanelConsole` off and restart. It is not sold, and one you own still works.
+
+*Modules out of view* (torch and Course Plot on panel 1, mooring and weapons on panel 2, unless it says otherwise)
+
+15. Engage a course, go to panel 2 and thrust by hand. The course ends with the usual log line, and the ship answers the keys.
+16. With Course Plot on panel 2 and the torch on panel 1, engage, go to panel 1 and move the torch lever. The course ends.
+17. Engage, then only change panels, go to Comms and back, and close and reopen. The course carries on. Repeat on a console that did not engage it.
+18. After 15 and 17, go back to Course Plot's panel. Its switch shows the truth, and showing it presses nothing.
+19. While on panel 2, let one course finish by itself and get another aborted. The abort warning shows, and hand flying works afterwards.
+20. With Course Plot loose, thrust by hand. It is like a stock console without that module.
+21. Moor, go to panel 1 and thrust. The moorings let go. With the mooring chip loose they do not.
+22. From panel 1 with a combat target, weapons aim, fire on automatic and answer the fire group keys once a press, before and after panel 2 has first been shown.
+23. From panel 2, burn into a no-wake zone. The torch is cut, and the warning shows once.
+24. With Course Plot on both panels, thrust by hand from each. The course ends once, with one log line.

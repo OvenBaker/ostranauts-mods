@@ -4,6 +4,17 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
+## 0.10.0
+
+Test build. Not released.
+
+- **Tandem Nav Console.** A nav console for two, side by side at one desk. The left seat is for the crew member on watch. When you order someone to use the console, they take the right seat, so you can have the controls without moving the watchkeeper.
+- **One person to a seat.** If someone is already in the right seat, Use says "Seat Taken". If two people are sent at once, the first there sits.
+- **Four panels**, changed with the left and right arrows and named like the two-panel console's. The rack holds 64 modules. It comes without any.
+- **Sold by San Diego's Polaris trader**, for a base price of 72,000. It weighs 1,150 kg and stands on 5x3 tiles, with the power coming in behind the middle. To stop it being sold, turn off `TandemConsole` in the settings.
+- **It draws 4 kW**, twice what a stock console does.
+- Stock consoles and the two-panel console work as they did.
+
 ## 0.9.0
 
 Test build. Not released.

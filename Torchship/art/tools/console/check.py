@@ -8,7 +8,7 @@ from numpy.lib.stride_tricks import sliding_window_view
 
 OUT = Path(__file__).resolve().parents[2] / "out" / "console"
 REF = Path(os.environ["GAME"]) / "Ostranauts_Data/StreamingAssets/images"
-NAMES = {"ItmTsStationNav2": 48}
+NAMES = {"ItmTsStationNav2": 48, "ItmTsStationNavTandem": 80}
 FORMS = ("", "Loose", "Dmg", "DmgLoose")
 STOCK = "ItmStationNav01"
 FLAT = (127, 127, 255)

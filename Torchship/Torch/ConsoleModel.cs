@@ -15,20 +15,25 @@ namespace Torchship
         internal readonly string Name;
         internal readonly string Called, Short, Desc;
         internal readonly int Panels, RackW, RackH;
+        /// <summary>Tiles across, seats side by side in them. It is as deep as the stock console, which is 3 across with one seat.</summary>
+        internal readonly int Wide, Seats;
         internal readonly double Price, Mass;
         /// <summary>What it draws, as a multiple of the stock console's power.</summary>
         internal readonly double Power;
         /// <summary>How many a shop that sells them has: the chance, then the number ("1.0x1-2").</summary>
         internal readonly string Stock;
 
-        internal ConsoleKind(string name, string called, string shortly, int panels, int rackW, int rackH, double price, double mass, double power, string stock, string desc)
+        internal ConsoleKind(string name, string called, string shortly, int panels, int wide, int seats, int rackW, int rackH, double price, double mass, double power, string stock, string desc)
         {
-            Name = name; Called = called; Short = shortly; Panels = panels; RackW = rackW; RackH = rackH; Price = price; Mass = mass; Power = power; Stock = stock; Desc = desc;
+            Name = name; Called = called; Short = shortly; Panels = panels; Wide = wide; Seats = seats; RackW = rackW; RackH = rackH; Price = price; Mass = mass; Power = power; Stock = stock; Desc = desc;
         }
 
         /// <summary>The condition every form of it carries, by which stock jobs leave it alone and the game code knows it.</summary>
         internal string Mark { get { return "Is" + Name; } }
         internal string Def(string form) { return "Itm" + Name + form; }
+        /// <summary>With two seats, the actions that take the second: walking up to use it, and sitting down.</summary>
+        internal string UseAction { get { return "GUI" + Name; } }
+        internal string SitAction { get { return "GUI" + Name + "Sit"; } }
         /// <summary>A damaged one is worth the same share of a whole one as the stock console's is.</summary>
         internal double DamagedPrice(double stock, double stockDamaged) { return stock > 0.0 ? Math.Round(Price * stockDamaged / stock) : Price; }
     }
@@ -39,14 +44,22 @@ namespace Torchship
     /// </summary>
     internal static class ConsoleModel
     {
-        /// <summary>The author's to change: panels, rack, price, mass, power and shop stock, all here.</summary>
+        /// <summary>
+        /// The author's to change: panels, tiles, seats, rack, price, mass, power and shop stock, all here. The tandem's
+        /// figures are placeholders, but for its power, which is the author's.
+        /// </summary>
         internal static readonly ConsoleKind[] Kinds =
         {
-            new ConsoleKind("TsStationNav2", "Two-Panel Nav Console", "2-Panel Nav", panels: 2, rackW: 8, rackH: 4, price: 38000.0, mass: 650.0, power: 1.25, stock: "1.0x1-2",
+            new ConsoleKind("TsStationNav2", "Two-Panel Nav Console", "2-Panel Nav", panels: 2, wide: 3, seats: 1, rackW: 8, rackH: 4, price: 38000.0, mass: 650.0, power: 1.25, stock: "1.0x1-2",
                 desc: "A nav console with two full panels at one station, and one of them in view at a time. The screen's left and right arrows, the ones that lead to comms, go from one to the other. "
                     + "Its rack takes 32 modules. A module is on one panel or the other, or loose in the rack: to have the map on both takes two map modules. "
                     + "It comes without modules. New ones wait in the edit tray until they are mounted. "
                     + "Each panel can be given a name, on the plate at the top left, while the tray is open. It draws 2.5 kW, a quarter more than a standard nav console."),
+            new ConsoleKind("TsStationNavTandem", "Tandem Nav Console", "Tandem Nav", panels: 4, wide: 5, seats: 2, rackW: 8, rackH: 8, price: 72000.0, mass: 1150.0, power: 2.0, stock: "1.0x1",
+                desc: "A nav console for two, side by side at one desk with one screen between them. Crew stand watch in the left seat. Whoever is sent to use the console takes the right one, so you can have the controls without moving the watchkeeper. "
+                    + "It has four full panels, one of them in view at a time. The screen's left and right arrows, the ones that lead to comms, go along them. "
+                    + "Its rack takes 64 modules. A module is on one panel, or loose in the rack. It comes without modules. New ones wait in the edit tray until they are mounted. "
+                    + "Each panel can be given a name, on the plate at the top left, while the tray is open. It draws 4 kW, twice what a standard nav console does."),
         };
 
         internal const string FirstLayout = "NavModConfig";     // the game's own layout map: panel 1
@@ -63,6 +76,57 @@ namespace Torchship
         /// nothing further left, and it stays.
         /// </summary>
         internal static int Step(int panel, bool left, int panels) { return left ? Math.Min(panel + 1, panels) : panel - 1; }
+
+        // ---------------------------------------------------------------- the seats
+
+        /// <summary>The left seat, which the game's own actions use: the watch, and the check for course corrections. The points are the game's names.</summary>
+        internal const int WatchSeat = 1;
+        /// <summary>The seat of a console with two that is used by order. The name of its point: "use2" to stand behind it, "sit2" in it.</summary>
+        internal const int UseSeat = 2;
+        internal const string Stand = "use", Sit = "sit";
+        internal static string Point(string point, int seat) { return seat == WatchSeat ? point : point + Write(seat); }
+
+        private const int SeatApart = 32;       // pixels, as they are drawn
+
+        /// <summary>
+        /// The stock form's map points ("sit,0,-10"), with a pair for each seat, evenly spaced about the middle, and the
+        /// rest left in the middle. A form nobody sits at keeps its own.
+        /// </summary>
+        internal static string[] Points(string[] stock, int seats)
+        {
+            if (stock == null || seats < 2 || !Array.Exists(stock, p => p.StartsWith(Sit + ",", StringComparison.Ordinal))) return stock;
+            List<string> points = new List<string>();
+            foreach (string line in stock)
+            {
+                string[] p = line.Split(',');
+                if (p.Length != 3 || p[0] != Sit && p[0] != Stand) { points.Add(line); continue; }
+                double x = double.Parse(p[1], CultureInfo.InvariantCulture);
+                for (int s = 1; s <= seats; s++) points.Add(Point(p[0], s) + "," + (x + (s - (seats + 1) / 2.0) * SeatApart).ToString("0.##", CultureInfo.InvariantCulture) + "," + p[2]);
+            }
+            return points.ToArray();
+        }
+
+        /// <summary>A list of tiles, row by row, made wider by repeating its middle column.</summary>
+        internal static string[] Widen(string[] tiles, int cols, int by)
+        {
+            List<string> wide = new List<string>();
+            for (int i = 0; i < tiles.Length; i++)
+                for (int n = i % cols == cols / 2 ? by : 0; n >= 0; n--) wide.Add(tiles[i]);
+            return wide.ToArray();
+        }
+
+        /// <summary>Which seat someone is at, in it or behind it: the nearest. Given the distance to a seat's points.</summary>
+        internal static int SeatOf(int seats, Func<string, double> away)
+        {
+            int best = WatchSeat;
+            double least = double.MaxValue;
+            for (int s = 1; s <= seats; s++)
+            {
+                double d = Math.Min(away(Point(Sit, s)), away(Point(Stand, s)));
+                if (d < least) { least = d; best = s; }
+            }
+            return best;
+        }
 
         internal const int NameLength = 16;
 

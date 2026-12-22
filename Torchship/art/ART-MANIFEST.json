@@ -4390,6 +4390,168 @@
    "placeholder": null,
    "art_priority": 1,
    "notes": "Laid over the installed picture while the console is on, in place of the stock console's. Soft alpha: light only, lined up with its screens and keys. Used only together with the installed picture."
+  },
+  {
+   "file": "ItmTsStationNavTandem",
+   "part": "Tandem nav console",
+   "milestone": 6,
+   "footprint_tiles": [
+    5,
+    3
+   ],
+   "pixels": [
+    80,
+    48
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Two seats side by side under one desk, a keyboard each, with a display between them that they share. For on and off."
+  },
+  {
+   "file": "ItmTsStationNavTandemn",
+   "part": "Tandem nav console, normal map",
+   "milestone": 6,
+   "footprint_tiles": [
+    5,
+    3
+   ],
+   "pixels": [
+    80,
+    48
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For on and off."
+  },
+  {
+   "file": "ItmTsStationNavTandemLoose",
+   "part": "Tandem nav console, loose",
+   "milestone": 6,
+   "footprint_tiles": [
+    5,
+    3
+   ],
+   "pixels": [
+    80,
+    48
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Packed on the tan board with dark corner straps, as stock."
+  },
+  {
+   "file": "ItmTsStationNavTandemLoosen",
+   "part": "Tandem nav console, loose normal map",
+   "milestone": 6,
+   "footprint_tiles": [
+    5,
+    3
+   ],
+   "pixels": [
+    80,
+    48
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For loose."
+  },
+  {
+   "file": "ItmTsStationNavTandemDmg",
+   "part": "Tandem nav console, damaged",
+   "milestone": 6,
+   "footprint_tiles": [
+    5,
+    3
+   ],
+   "pixels": [
+    80,
+    48
+   ],
+   "kind": "installed",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Keeps the installed outline; also blended over it as it wears."
+  },
+  {
+   "file": "ItmTsStationNavTandemDmgn",
+   "part": "Tandem nav console, damaged normal map",
+   "milestone": 6,
+   "footprint_tiles": [
+    5,
+    3
+   ],
+   "pixels": [
+    80,
+    48
+   ],
+   "kind": "normal",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For damaged."
+  },
+  {
+   "file": "ItmTsStationNavTandemDmgLoose",
+   "part": "Tandem nav console, loose and damaged",
+   "milestone": 6,
+   "footprint_tiles": [
+    5,
+    3
+   ],
+   "pixels": [
+    80,
+    48
+   ],
+   "kind": "loose",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The loose picture, damaged."
+  },
+  {
+   "file": "ItmTsStationNavTandemDmgLoosen",
+   "part": "Tandem nav console, loose and damaged normal map",
+   "milestone": 6,
+   "footprint_tiles": [
+    5,
+    3
+   ],
+   "pixels": [
+    80,
+    48
+   ],
+   "kind": "normal",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For damaged-loose."
+  },
+  {
+   "file": "ItmLitTsStationNavTandem",
+   "part": "Tandem nav console, glow",
+   "milestone": 6,
+   "footprint_tiles": [
+    5,
+    3
+   ],
+   "pixels": [
+    80,
+    48
+   ],
+   "kind": "installed",
+   "form": "overlay",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Laid over the installed picture while the console is on, in place of the stock console's. Soft alpha: light only, lined up with its screens and keys. Used only together with the installed picture."
   }
  ]
 }

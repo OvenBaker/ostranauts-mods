@@ -4,7 +4,7 @@ import numpy as np
 from PIL import Image
 from pixel import Tile, OUT, TAN, rgba
 
-NAMES = {48: "ItmTsStationNav2"}      # width in pixels: file name
+NAMES = {48: "ItmTsStationNav2", 80: "ItmTsStationNavTandem"}      # width in pixels: file name
 WELL, BASE, CASE, RAIL = "0a0c0e", "13181a", "1c242a", "293136"
 RIM, LIP, NICKEL = "363e42", "4b565b", "606b70"
 GLASS, TINT = "101b23", "182832"
