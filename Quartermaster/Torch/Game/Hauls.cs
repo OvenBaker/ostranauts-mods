@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Text;
 using BepInEx;
 using HarmonyLib;
@@ -106,7 +107,7 @@ namespace Quartermaster
             Container c = co.objContainer;
             if (c != null && c.gridLayout != null && c.gridLayout.gridID != null)
             {
-                GridLayout g = c.gridLayout;
+                Ostranauts.Inventory.GridLayout g = c.gridLayout;        // Unity has one of its own
                 Pack p = new Pack
                 {
                     W = g.gridMaxX, H = g.gridMaxY, Locked = co.HasCond("IsLocked"), Infinite = co.HasCond("IsInfiniteContainer"),
@@ -138,9 +139,10 @@ namespace Quartermaster
     /// without a swap; each item gets its own spot in a stockpile zone; the crew member walks to each spot and puts that
     /// item down there. Jobs stay haul jobs until their item is down.
     /// </summary>
-    internal static class Hauls
+    internal static partial class Hauls
     {
-        internal enum Kind { Pick, Walk, Drop }
+        /// <summary>Put: into a container or rack, by the restocking job's own last step.</summary>
+        internal enum Kind { Pick, Walk, Drop, Put }
         internal enum State { Waiting, Carried, Down, Skipped }
 
         internal sealed class Dest
@@ -151,6 +153,11 @@ namespace Quartermaster
             internal int Index;
             internal Vector3 At;
             internal CondOwner Stack;
+            /// <summary>The container or rack it goes into, if not onto the deck.</summary>
+            internal CondOwner Box;
+            internal List<int> Cells;
+            /// <summary>As the ledger knows the spot.</summary>
+            internal string Key { get { return Box != null ? RoomLedger.In(Box.strID) : RoomLedger.At(Ship != null ? Ship.strRegID : null, Index); } }
         }
 
         internal sealed class Step
@@ -184,6 +191,17 @@ namespace Quartermaster
             internal Interaction Hold;
             /// <summary>Mined pieces on top of a stack that is not all mined: put down one at a time (DropItem), not as a stack.</summary>
             internal bool Single;
+
+            // With Reserve (Reserves.cs): how often a drop of it came to nothing, why each time, and the spots that were no good.
+            internal int Tries, Downs;
+            internal readonly List<string> Faults = new List<string>();
+            internal readonly HashSet<string> Shut = new HashSet<string>();
+            /// <summary>Picked up again after an interruption: having no drop queued is not a failure.</summary>
+            internal bool Fresh;
+            /// <summary>On its way to be set down on the deck outside the zones; Here: where the hauler stands.</summary>
+            internal bool Set, Here;
+            /// <summary>Everything was tried: it stays with the hauler.</summary>
+            internal bool Kept, GaveUp;
         }
 
         internal sealed class Trip
@@ -203,6 +221,20 @@ namespace Quartermaster
             internal string Stop;
             /// <summary>Game time it began waiting to be picked up again (0: not waiting), and that of its first wait.</summary>
             internal double Suspended, Since;
+
+            /// <summary>Hauling/Reserve as it was when the trip began, and what the trip is for.</summary>
+            internal bool Reserve;
+            internal Purpose For = Purpose.Haul;
+            /// <summary>Begun with auto-task off: only what they were told to do, and never resumed.</summary>
+            internal bool ByHand;
+            /// <summary>Its room and its jobs are given up; what is still carried is put away when the hauler is next idle on auto-task.</summary>
+            internal bool Dormant;
+            /// <summary>Loaded from a save with its steps under way, for someone with auto-task off: goes on once by itself.</summary>
+            internal bool Again;
+            /// <summary>The player has been told what is still carried.</summary>
+            internal bool Said;
+            /// <summary>Game time something was last picked up or put down, it was last looked at, and last picked up again.</summary>
+            internal double Moved, Seen, Resumed;
         }
 
         private static readonly Dictionary<string, Trip> Trips = new Dictionary<string, Trip>();
@@ -292,6 +324,7 @@ namespace Quartermaster
         internal static bool Resting(CondOwner crew, CondOwner item)
         {
             if (crew == null || item == null) return false;
+            if (SetDown(item)) return true;
             return Resting(RestKey(crew, item)) || Resting("|" + item.strID);
         }
 
@@ -366,30 +399,38 @@ namespace Quartermaster
             {
                 // Still open (one waiting after an interruption, for someone not on auto-task who is given a haul by hand): closed
                 // as it stands, with no walks for leftovers. What it carried stays with them and its jobs go back.
-                Settle(old);
-                Finish(old, old.Stop ?? (Pending(old) ? "superseded" : null), false);
+                Close(old);
             }
 
             System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
-            Trip trip = new Trip { Id = Ids.Next(0x10000).ToString("x4"), Crew = crew, CrewId = crew.strID, ShipId = crew.ship.strRegID, Started = StarSystem.fEpoch };
+            Trip trip = New(crew, Purpose.Haul);
             Loadout start = Live.Of(crew, null);
             Thing first = Live.Item(item);
             Fill f0 = start.Clone().Take(Loadout.Fresh(first).Tag(0));
             if (f0.Why != null)
             {
-                Refuse(work, trip, task, item, start, f0, clock);
+                Refuse(work, trip, task, item, f0.Why, f0.Want, Spoken(f0, item, start), clock);
                 result = true;
                 return true;
             }
 
             Places places = new Places(crew);
             string none;
-            Dest d0 = places.Find(item, 0, out none) ?? Places.FromTile(claimShip, claimTile);
+            Dest d0 = places.Find(item, 0, out none);
+            if (d0 == null && !trip.Reserve) d0 = Places.FromTile(claimShip, claimTile);
             JsonZone lies = ZoneOf(item);
-            if (lies != null && Places.Stockpile(lies) && Places.Takes(lies, item) && d0.Zone == lies)
+            if (lies != null && Places.Stockpile(lies) && Places.Takes(lies, item) && (d0 == null || d0.Zone == lies))
             {
                 // Its own kind's zone is full, so it would only be moved about in the zone it is in.
                 Nothing(crew, task, item);
+                result = true;
+                return true;
+            }
+            if (d0 == null)
+            {
+                // Nowhere it can all go down that is not promised to somebody: it stays where it is, for everyone, for a minute.
+                Refuse(work, trip, task, item, none, null, none == "no-zone" ? "No haul zone takes " + Name(item) + "." : "No haul zone has room for " + Name(item) + ", counting what is on its way there.", clock);
+                Rest["|" + item.strID] = Time.unscaledTime + 60f;
                 result = true;
                 return true;
             }
@@ -400,44 +441,8 @@ namespace Quartermaster
             // Someone with auto-task off does the one thing they were given and stops: no extra items on the trip.
             if (!crew.HasCond("IsAIManual") && most > 1) Gather(work, crew, task, item, d0, near, jobs, out reach, out carry);
             Dictionary<int, Dest> dests = new Dictionary<int, Dest>();
-            Choice choice = Planning.Choose(start, first, near, most, stacks =>
-            {
-                // A spot for each stack they would be carrying, not for each thing: single pieces gathered into one stack go down
-                // together. Worked out afresh for the whole trip each time, and kept only if every stack has one.
-                places.Clear();
-                Dictionary<int, Dest> to = new Dictionary<int, Dest>();
-                Dictionary<int, int> most0 = new Dictionary<int, int>();
-                foreach (Carried c in stacks)
-                {
-                    string no;
-                    Dest d = places.Find((CondOwner)c.Stack.Source, c.Count, out no);
-                    if (d == null)
-                    {
-                        if (c.Loads.Count > 1 || !c.Loads.ContainsKey(0)) return no;
-                        d = d0;                     // the job's own thing: the tile the game's claim found for it, if only part of a stack fits
-                    }
-                    foreach (KeyValuePair<int, int> kv in c.Loads)
-                    {
-                        int had;
-                        if (most0.TryGetValue(kv.Key, out had) && had >= kv.Value) continue;    // split over two stacks: where most of it goes
-                        most0[kv.Key] = kv.Value;
-                        to[kv.Key] = d;
-                    }
-                }
-                dests = to;
-                return null;
-            }, start.UseBags ? Kilos(crew) : double.MaxValue);
-
-            for (int i = 0; i < choice.Picks.Count; i++)
-            {
-                Thing t = choice.Picks[i];
-                CondOwner co = (CondOwner)t.Source;
-                trip.Loads.Add(new Load
-                {
-                    Index = i, Item = co, ItemId = co.strID, Name = Name(co), Count = Math.Max(1, co.StackCount), Units = UnitIds(co),
-                    Job = i == 0 ? task : jobs[t], To = dests.ContainsKey(i) ? dests[i] : d0, Want = choice.Fills[i]
-                });
-            }
+            Choice choice = Planning.Choose(start, first, near, most, stacks => places.For(stacks, d0, ref dests), start.UseBags ? Kilos(crew) : double.MaxValue);
+            Fill(trip, choice, task, jobs, dests, d0);
             Trips[crew.strID] = trip;
 
             foreach (Load l in trip.Loads)
@@ -452,8 +457,41 @@ namespace Quartermaster
             Nearest(trip, trip.Loads[trip.Loads.Count - 1].Item.tf.position);
             clock.Stop();
             HaulLog.Plan(trip, choice, reach, carry, clock.Elapsed.TotalMilliseconds);
+            Tally(trip);
             result = false;                                 // as the game's routine: the crew member is busy now
             return true;
+        }
+
+        private static Trip New(CondOwner crew, Purpose what)
+        {
+            return new Trip
+            {
+                Id = Ids.Next(0x10000).ToString("x4"), Crew = crew, CrewId = crew.strID, ShipId = crew.ship.strRegID, Started = StarSystem.fEpoch, Moved = StarSystem.fEpoch,
+                Seen = StarSystem.fEpoch, Reserve = Reserving, For = what, ByHand = crew.HasCond("IsAIManual")
+            };
+        }
+
+        /// <summary>The trip's loads from what was chosen, with room kept for each.</summary>
+        private static void Fill(Trip trip, Choice choice, Task2 task, Dictionary<Thing, Task2> jobs, Dictionary<int, Dest> dests, Dest d0)
+        {
+            for (int i = 0; i < choice.Picks.Count; i++)
+            {
+                Thing t = choice.Picks[i];
+                CondOwner co = (CondOwner)t.Source;
+                Load l = new Load
+                {
+                    Index = i, Item = co, ItemId = co.strID, Name = Name(co), Count = Math.Max(1, co.StackCount), Units = UnitIds(co),
+                    Job = i == 0 ? task : jobs[t], To = dests.ContainsKey(i) ? dests[i] : d0, Want = choice.Fills[i]
+                };
+                trip.Loads.Add(l);
+                Claim(trip, l, l.Count);
+            }
+        }
+
+        private static void Close(Trip old)
+        {
+            Settle(old);
+            Finish(old, old.Stop ?? (Pending(old) ? "superseded" : null), false);
         }
 
         /// <summary>
@@ -468,7 +506,8 @@ namespace Quartermaster
             System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
             bool air = crew.HasAirlockPermission(false);
             Func<Tile, bool> way = t => t != null && t.coProps != null && crew.Pathfinder.CheckGoal(t, 0f, t.coProps, air).HasPath;
-            Trip trip = new Trip { Id = Ids.Next(0x10000).ToString("x4"), Crew = crew, CrewId = crew.strID, ShipId = crew.ship.strRegID, Started = StarSystem.fEpoch, Unload = why };
+            Trip trip = New(crew, Purpose.Mined);
+            trip.Unload = why;
             Places places = new Places(crew, true);
             string bad = "no-zone";
             foreach (Mined.Pile p in piles)
@@ -485,10 +524,12 @@ namespace Quartermaster
             if (trip.Loads.Count == 0) return bad;
             setOut();
             Trips[crew.strID] = trip;
+            foreach (Load l in trip.Loads) Claim(trip, l, l.Count);
             Nearest(trip, crew.tf.position);
             if (!Pending(trip))
             {
                 Trips.Remove(crew.strID);
+                Book.Release(trip.Id);
                 foreach (Load l in trip.Loads) foreach (Step s in StepsOf(l)) Steps.Remove(s.IA);
                 return "no-route";
             }
@@ -519,9 +560,11 @@ namespace Quartermaster
         }
 
         /// <summary>Queues the drops nearest first from here, each with its own walk.</summary>
-        private static void Nearest(Trip trip, Vector3 at)
+        private static void Nearest(Trip trip, Vector3 at) { Nearest(trip, at, trip.Loads); }
+
+        private static void Nearest(Trip trip, Vector3 at, List<Load> which)
         {
-            List<Load> todo = new List<Load>(trip.Loads);
+            List<Load> todo = new List<Load>(which);
             while (todo.Count > 0)
             {
                 Load next = todo[0];
@@ -537,11 +580,10 @@ namespace Quartermaster
             }
         }
 
-        /// <summary>The first item does not fit as things stand: the job goes back, red, with the reason, and rests for this crew member.</summary>
-        private static void Refuse(WorkManager work, Trip trip, Task2 task, CondOwner item, Loadout start, Fill f, System.Diagnostics.Stopwatch clock)
+        /// <summary>The first item cannot be hauled as things stand: the job goes back, red, with the reason, and rests for this crew member.</summary>
+        private static void Refuse(WorkManager work, Trip trip, Task2 task, CondOwner item, string code, string carry, string reason, System.Diagnostics.Stopwatch clock)
         {
             CondOwner crew = trip.Crew;
-            string reason = Spoken(f, item, start);
             work.UnclaimTask(task);
             bool failed = false;
             if (Failed != null)
@@ -562,7 +604,7 @@ namespace Quartermaster
             Rested(crew, item);
             work.IdleAdd(crew);
             clock.Stop();
-            HaulLog.Refused(trip, item, f, reason, start, clock.Elapsed.TotalMilliseconds);
+            HaulLog.Refused(trip, item, code, carry, reason, clock.Elapsed.TotalMilliseconds);
         }
 
         /// <summary>A refusal in words, for the job's status line.</summary>
@@ -642,13 +684,14 @@ namespace Quartermaster
         }
 
         /// <summary>Spots in stockpile zones for one trip, counted as they are given out (Berths).</summary>
-        private sealed class Places
+        private sealed partial class Places
         {
             private readonly List<JsonZone> zones = new List<JsonZone>();
             private readonly Berths berths;
 
             /// <param name="ours">Only zones on the player's own ships.</param>
-            internal Places(CondOwner crew, bool ours = false)
+            /// <param name="start">The zone to try before the others.</param>
+            internal Places(CondOwner crew, bool ours = false, JsonZone start = null)
             {
                 // The game's own choice of zones: every stockpile on this ship and ships docked to it, zones with categories
                 // first. One that is a trade zone as well counts, as in the game (Task2.AssignHaulZone asks only for a stockpile).
@@ -657,6 +700,7 @@ namespace Quartermaster
                 if (z != null)
                 {
                     z.Sort();
+                    if (start != null && z.Remove(start)) z.Insert(0, start);
                     foreach (JsonZone j in z)
                     {
                         Ship zs;
@@ -664,22 +708,24 @@ namespace Quartermaster
                             || (ours && (CrewSim.coPlayer == null || !CrewSim.coPlayer.OwnsShip(j.strRegID)))
                             || j.strRegID == null || !CrewSim.system.dictShips.TryGetValue(j.strRegID, out zs) || zs == null || zs.aTiles == null) continue;
                         zones.Add(j);
-                        grounds.Add(Ground(j, zs));
+                        grounds.Add(Ground(j, zs, crew));
                     }
                 }
-                berths = new Berths(grounds);
+                berths = new Berths(grounds, Reserving ? Book : null);
             }
 
             internal void Clear() { berths.Clear(); }
 
             /// <summary>The zone as the planner sees it. What lies there and what fits where is looked up once.</summary>
-            private static Ground Ground(JsonZone z, Ship zs)
+            /// <param name="crew">Who is asking: a container they cannot walk to is left out. Null: nobody in particular.</param>
+            private static Ground Ground(JsonZone z, Ship zs, CondOwner crew)
             {
                 List<KeyValuePair<CondOwner, Pile>> here = null;
                 Dictionary<string, Dictionary<int, List<int>>> fits = new Dictionary<string, Dictionary<int, List<int>>>();
                 return new Ground
                 {
-                    Name = z.strName, Source = z, Ship = zs, Tiles = z.aTiles,
+                    Name = z.strName, Source = z, Ship = zs, Reg = zs.strRegID, Tiles = z.aTiles,
+                    Boxes = Reserving ? Standing(z, zs, crew) : null,
                     Takes = x => Takes(z, (CondOwner)x.Source),
                     Piles = x =>
                     {
@@ -699,7 +745,9 @@ namespace Quartermaster
                             CondOwner o = kv.Key;
                             if (o == co || o.strCODef != co.strCODef || o.CanStackOnItem(co) <= 0) continue;    // the game's own test, other mods' vetoes included
                             Tile tl = zs.GetTileAtWorldCoords1(o.tf.position.x, o.tf.position.y, true);
-                            if (tl != null && tl.Index >= 0) same.Add(kv.Value);
+                            if (tl == null || tl.Index < 0) continue;
+                            kv.Value.Tile = tl.Index;
+                            same.Add(kv.Value);
                         }
                         return same;
                     },
@@ -714,15 +762,19 @@ namespace Quartermaster
                         if (!known.TryGetValue(idx, out cells))
                         {
                             Vector3 v = Spot(zs, it, idx);
-                            known[idx] = cells = it.CheckFit(v, zs, null, z) ? Cells(zs, it, v) : null;     // the game's own fit test
+                            known[idx] = cells = Fits(it, v, zs, z) ? Cells(zs, it, v) : null;
                         }
                         return cells;
                     }
                 };
             }
 
+            /// <summary>The game's own fit test, inside a zone if one is given.</summary>
+            [MethodImpl(MethodImplOptions.NoInlining)]      // the tests put their own in its place
+            internal static bool Fits(Item it, Vector3 at, Ship ship, JsonZone zone) { return it.CheckFit(at, ship, null, zone); }
+
             // Where TileUtils.TryFitItem puts an item given this tile.
-            private static Vector3 Spot(Ship ship, Item it, int idx)
+            internal static Vector3 Spot(Ship ship, Item it, int idx)
             {
                 return (Vector3)ship.GetWorldCoordsAtTileIndex1(idx) + new Vector3(it.nWidthInTiles % 2 == 0 ? 0.5f : 0f, it.nHeightInTiles % 2 == 0 ? 0.5f : 0f, 0f);
             }
@@ -742,7 +794,7 @@ namespace Quartermaster
                     while ((b = Berth(co, count, out why)) != null)
                     {
                         Dest d = At(b, co);
-                        if (way(d.Tile)) return d;
+                        if (d.Box != null || way(d.Tile)) return d;
                         shut = true;
                         b.Shut = true;
                         int n;
@@ -754,6 +806,7 @@ namespace Quartermaster
                     if (shut) why = "no-route";
                 }
                 finally { berths.Open(); }
+                if (Reserving) return null;             // the containers have been looked at with the rest
                 int looks = 0;
                 foreach (JsonZone z in zones)
                 {
@@ -782,7 +835,7 @@ namespace Quartermaster
             }
 
             /// <summary>A stack inside with room for all of it, or a real free patch (the game's own check counts squares).</summary>
-            private static bool Room(Container box, CondOwner co)
+            internal static bool Room(Container box, CondOwner co)
             {
                 if (box == null || box.gridLayout == null || !box.CanFit(co, false, false, false)) return false;
                 foreach (CondOwner o in box.ContainedCOs) if (o != null && o.coStackHead == null && o.CanStackOnItem(co) >= co.StackCount) return true;
@@ -826,18 +879,23 @@ namespace Quartermaster
             {
                 Ship zs = (Ship)b.Ground.Ship;
                 JsonZone z = (JsonZone)b.Ground.Source;
+                if (b.Box != null)
+                {
+                    CondOwner box = (CondOwner)b.Box.Source;
+                    return new Dest { Ship = box.ship, Zone = z, Index = -1, At = box.tf.position, Box = box };
+                }
                 CondOwner o = b.Pile != null ? (CondOwner)b.Pile.Source : null;
                 if (o != null)
                 {
                     Tile under = zs.GetTileAtWorldCoords1(o.tf.position.x, o.tf.position.y, true);
-                    return new Dest { Ship = zs, Zone = z, Tile = under, Index = under.Index, At = o.tf.position, Stack = o };
+                    return new Dest { Ship = zs, Zone = z, Tile = under, Index = under.Index, At = o.tf.position, Stack = o, Cells = b.Cells };
                 }
                 Vector3 v = Spot(zs, co.Item, b.Tile);
-                return new Dest { Ship = zs, Zone = z, Tile = zs.GetTileAtWorldCoords1(v.x, v.y, true) ?? zs.aTiles[b.Tile], Index = b.Tile, At = v };
+                return new Dest { Ship = zs, Zone = z, Tile = zs.GetTileAtWorldCoords1(v.x, v.y, true) ?? zs.aTiles[b.Tile], Index = b.Tile, At = v, Cells = b.Cells };
             }
 
             // The tiles an item's footprint covers, as Ship.MarkTileIndicesOccupied counts them.
-            private static List<int> Cells(Ship ship, Item it, Vector3 v)
+            internal static List<int> Cells(Ship ship, Item it, Vector3 v)
             {
                 List<int> cells = new List<int>(it.nWidthInTiles * it.nHeightInTiles);
                 float x0 = v.x - (it.nWidthInTiles / 2f - 0.5f), y0 = v.y + (it.nHeightInTiles / 2f - 0.5f);
@@ -864,6 +922,15 @@ namespace Quartermaster
         private static void QueueDrop(Trip trip, Load l, CondOwner target)
         {
             CondOwner crew = trip.Crew;
+            if (trip.Reserve) l.Walk = l.Drop = null;       // those of an earlier try
+            if (l.To != null && l.To.Box != null)
+            {
+                Interaction put = DataHandler.GetInteraction(Actions.StoreJob);
+                if (put == null) return;
+                l.Drop = Add(trip, l, Kind.Put, put);       // the game walks them to it, as for any action at a thing
+                Queue(crew, l.To.Box, l.Drop);
+                return;
+            }
             Tile tile = l.To != null ? l.To.Tile : null;
             if (tile != null && tile.coProps != null)
             {
@@ -882,7 +949,8 @@ namespace Quartermaster
                     Queue(crew, tile.coProps, l.Walk);
                 }
             }
-            if (trip.Unload != null && (l.Walk == null || l.Walk.Cut)) return;      // mined ore is put down in the zone or not at all
+            // Mined ore is put down in the zone or not at all, and with Reserve everything is put down at its spot.
+            if ((trip.Unload != null || (trip.Reserve && !l.Here)) && (l.Walk == null || l.Walk.Cut)) return;
             Interaction drop = DataHandler.GetInteraction(l.Single ? "DropItem" : "DropItemStack");
             drop.bNoWalk = true;
             drop.bRetestItems = true;
@@ -979,17 +1047,28 @@ namespace Quartermaster
         internal static Step Before(Interaction ia)
         {
             Step s;
-            if (ia == null || Steps.Count == 0 || !Steps.TryGetValue(ia, out s) || s.Done || s.Cut) return null;
+            if (ia == null) return null;
+            if (ia.strName == Actions.Fetch && Reserving && !Steps.ContainsKey(ia)) Fetch(ia);     // a restocking trip begins
+            if (Steps.Count == 0 || !Steps.TryGetValue(ia, out s) || s.Done) return null;
+            if (s.Cut)
+            {
+                // Taken off the trip, but it had come to the front of the queue: passed over, not done as an ordinary action.
+                if (!s.Ours || !s.Trip.Reserve) return null;
+                s.Held = true;
+                return s;
+            }
             if (s.Kind == Kind.Pick)
             {
                 Load l = s.Load;
                 CondOwner item = ia.objThem;
                 if (item != null) item = item.coStackHead ?? item;
-                if (item != null && (OnSomeone(item) || FinishedHauls.Home(s.Trip.Crew, item)))
+                bool haul = s.Trip.For == Purpose.Haul;     // a thing for a rack may well lie in a haul zone
+                if (item != null && ((!haul && l.To == null) || OnSomeone(item) || (haul && FinishedHauls.Home(s.Trip.Crew, item))))
                 {
                     // Gone into someone's hands since the plan (this crew member's own too: it had joined a stack they took), or
                     // already where it was to go. Nothing to pick up, and picking it out of a hand or the zone starts it all again.
-                    l.Why = OnSomeone(item) ? (Root(item) == s.Trip.Crew ? "came-along" : "item-taken") : "home";
+                    // Or there is no rack left with room for it that they can walk to.
+                    l.Why = !haul && l.To == null ? "dest-full" : OnSomeone(item) ? (Root(item) == s.Trip.Crew ? "came-along" : "item-taken") : "home";
                     s.Held = true;
                     return s;
                 }
@@ -1007,7 +1086,8 @@ namespace Quartermaster
                 s.Dragged = Dragging(s.Trip.Crew);
                 // Things may have moved since the plan (another mod stowed a helmet, say): a pick-up that would now swap,
                 // find no room or join their own stack is not made. The game then lets its job go as it clears the action.
-                if (s.Want != null && s.Want.Why != null) s.Held = true;
+                // At a rack only what was fetched is taken off a stack, so there a fetched thing may join their own.
+                if (s.Want != null && (haul ? s.Want.Why != null : !s.Want.Ok)) s.Held = true;
                 else if (s.Want != null && s.Want.Bag != null)
                 {
                     s.Bag = s.Want.Bag.Name;
@@ -1017,7 +1097,8 @@ namespace Quartermaster
             else if (s.Kind == Kind.Drop)
             {
                 // Mined ore whose walk to the zone did not end there is not put down where the miner happens to be.
-                if (s.Trip.Unload != null && (s.Load.Walk == null || !s.Load.Walk.Done)) s.Held = true;
+                if (s.Trip.Reserve) s.Why = NoGood(s);
+                if (s.Why != null || (s.Trip.Unload != null && (s.Load.Walk == null || !s.Load.Walk.Done))) s.Held = true;
                 else Steer = s;
             }
             return s;
@@ -1027,10 +1108,11 @@ namespace Quartermaster
         internal static void After(Step s)
         {
             if (s.Kind == Kind.Drop && Steer == s) Steer = null;
-            if (s.Done) return;
+            if (s.Done || s.Cut) return;
             s.Done = true;
             if (s.Kind == Kind.Pick) Picked(s);
             else if (s.Kind == Kind.Drop) Dropped(s);
+            Tally(s.Trip);
         }
 
         private static void Picked(Step s)
@@ -1041,6 +1123,7 @@ namespace Quartermaster
             if (s.Held && s.Want == null)
             {
                 l.State = State.Skipped;
+                if (t.For == Purpose.Restock) Rested(crew, l.Item);
                 Cancel(l.Walk, l.Why);
                 Cancel(l.Drop, l.Why);
                 HaulLog.Skip(t, l);
@@ -1070,6 +1153,7 @@ namespace Quartermaster
             {
                 l.State = State.Skipped;
                 l.Why = s.Want.Why;
+                if (t.For == Purpose.Restock) Racks.Say(crew, crew.strNameFriendly + " has no free hand to fetch " + l.Name + ".", "Badish");
                 Rested(crew, l.Item);
                 Cancel(l.Walk, l.Why);
                 Cancel(l.Drop, l.Why);
@@ -1096,13 +1180,19 @@ namespace Quartermaster
                 l.State = State.Skipped;
                 l.Why = s.Want != null && s.Want.Why != null ? s.Want.Why : "model";
                 Rested(crew, l.Item);
+                if (t.For == Purpose.Restock) Jobs.Leave(l.ItemId);     // its job went with the pick-up: no new one for a minute
                 Cancel(l.Walk, l.Why);
                 Cancel(l.Drop, l.Why);
                 return;
             }
             l.State = State.Carried;
-            if (l.Drop != null) l.Job.SetIA(l.Drop.IA);         // from now on a drop the game clears lets the job go
-            l.Job.strStatus = "Carried by " + crew.strNameFriendly;
+            t.Moved = StarSystem.fEpoch;
+            if (t.For == Purpose.Restock) l.Job = null;         // the game takes a job off the list as its own action is done
+            else
+            {
+                if (l.Drop != null) l.Job.SetIA(l.Drop.IA);     // from now on a drop the game clears lets the job go
+                l.Job.strStatus = "Carried by " + crew.strNameFriendly;
+            }
             if (!asPlanned) Replan(t, "model");
         }
 
@@ -1144,6 +1234,13 @@ namespace Quartermaster
         {
             Step s;
             if (Steps.Count == 0 || !Steps.TryGetValue(ia, out s)) return false;
+            if (s.Kind == Kind.Put && !s.Done && !s.Cut)
+            {
+                s.Done = true;
+                try { Stow(s); }
+                catch (Exception e) { Plugin.Once("Putting hauled things in a container failed", e); }
+                return true;
+            }
             if (s.Kind != Kind.Walk || s.Done || s.Cut) return true;
             s.Done = true;
             try
@@ -1182,6 +1279,12 @@ namespace Quartermaster
             Load l = s.Load;
             Trip t = s.Trip;
             CondOwner crew = t.Crew;
+            if (s.Held && t.Reserve)
+            {
+                Keep(l);
+                dirty = true;               // another place for it is found on the next frame (Mend)
+                return;
+            }
             if (s.Held)
             {
                 l.Why = l.Walk != null && l.Walk.Why != null ? l.Walk.Why : "no-route";
@@ -1194,8 +1297,7 @@ namespace Quartermaster
             {
                 // What is left of it is in a stack with another load that has a drop, and a spot, of its own to come: it goes down
                 // with that one. Until then its job is held by an action in no queue, so that the game does not let it go.
-                if (l.Hold == null) l.Hold = DataHandler.GetInteraction("DropItemStack");
-                if (l.Hold != null && l.Job != null) l.Job.SetIA(l.Hold);
+                Keep(l);
             }
             else if (rest != null && (l.Single ? l.Splits < 30 && l.Units.Contains(rest.strID) : l.Splits < 3 && !Mixed(rest, t)))
             {
@@ -1223,7 +1325,16 @@ namespace Quartermaster
                 }
             }
             Settle(t);
-            if (!Pending(t)) Finish(t, null);
+            if (t.Reserve) { if (l.State == State.Carried) Keep(l); dirty = true; }
+            else if (!Pending(t)) Finish(t, null);
+        }
+
+        /// <summary>A carried load's job is bound to an action in no queue, so that the game does not let the job go.</summary>
+        private static void Keep(Load l)
+        {
+            if (l.Job == null || l.Job.GetIA() == null) return;
+            if (l.Hold == null) l.Hold = DataHandler.GetInteraction("DropItemStack");
+            if (l.Hold != null) l.Job.SetIA(l.Hold);
         }
 
         /// <summary>Another load in this carried stack is still to be put down.</summary>
@@ -1244,12 +1355,22 @@ namespace Quartermaster
             {
                 if (l.State != State.Carried || OnThem(l, crew) > 0) continue;
                 l.State = State.Down;
+                t.Moved = StarSystem.fEpoch;
                 Cancel(l.Walk, "down");
                 Cancel(l.Drop, "down");
                 CondOwner down = null;
-                foreach (string id in l.Units) { down = Unit(id); if (down != null) break; }
+                foreach (string id in l.Units)
+                {
+                    CondOwner u = Unit(id);
+                    if (down == null) down = u;
+                    if (down != null && !t.Reserve) break;
+                    if (u == null || !Loose(t, u)) continue;
+                    down = u;                       // split between a stack in the zone and the deck beside it: what is not home decides
+                    break;
+                }
                 JsonZone zone = null;
                 int index = -1;
+                bool stowed = false;
                 if (down != null) down = down.coStackHead ?? down;
                 if (down != null && down.objCOParent == null && down.ship != null && down.tf != null)
                 {
@@ -1261,18 +1382,25 @@ namespace Quartermaster
                 else
                 {
                     l.Landed = down == null ? "gone" : "inside " + Name(down.objCOParent);
-                    CondOwner box = down != null && t.Unload != null ? down.objCOParent : null;
-                    if (box != null && box.objCOParent == null && box.ship != null && box.tf != null)
+                    CondOwner box = down != null && (t.Unload != null || t.Reserve) ? down.objCOParent : null;
+                    if (box != null && l.To != null && l.To.Box != null && Within(down, l.To.Box)) stowed = true;
+                    else if (box != null && box.objCOParent == null && box.ship != null && box.tf != null)
                     {
-                        // Mined ore may go into a container standing in the zone.
+                        // It may go into a container standing in the zone.
                         Tile tile = box.ship.GetTileAtWorldCoords1(box.tf.position.x, box.tf.position.y, true);
                         if (tile != null) { zone = tile.jZone; index = l.To != null ? l.To.Index : tile.Index; }
                     }
                 }
-                bool home = zone != null && down != null && Places.Stockpile(zone) && Places.Takes(zone, down);
+                bool home = stowed || (zone != null && down != null && t.For != Purpose.Restock && Places.Stockpile(zone) && Places.Takes(zone, down));
                 string why = null;
-                if (!home) why = down == null ? "item-gone" : "game-widened";
-                else if (l.To != null && index != l.To.Index && (l.To.Stack == null)) why = "other-tile";
+                if (!home) why = down == null ? "item-gone" : l.Set ? "set-down" : "game-widened";
+                else if (!stowed && l.To != null && index != l.To.Index && (l.To.Stack == null)) why = "other-tile";
+                if (t.Reserve && !home && down != null && Lying(t, l, down, work))
+                {
+                    HaulLog.Drop(t, l, false, why);
+                    continue;
+                }
+                if (home) foreach (string id in l.Units) Downs.Done(id);
                 if (work != null && l.Job != null)
                 {
                     if (home)
@@ -1321,6 +1449,7 @@ namespace Quartermaster
         private static void Cancel(Step s, string why)
         {
             if (s == null || s.Done || s.Cut) return;
+            if (s.Trip.Reserve && s.Kind != Kind.Walk && s.Trip.Crew != null && s.Trip.Crew.aQueue != null && s.Trip.Crew.aQueue.IndexOf(s.IA) == 0 && s.Load.State == State.Carried) return;    // being put down now
             s.Cut = true;
             s.Ours = true;
             s.Why = why;
@@ -1343,17 +1472,13 @@ namespace Quartermaster
             // Called off (an order, an emergency, sleep, the player: CondOwner.AICancelAll marks the whole queue, and the game
             // then clears it from the front), or taken off from behind: the trip was interrupted. Otherwise the game gave up on it.
             if (ia.bCancel || at > 0) { s.Why = "order"; s.Trip.Stop = "order"; }
-            else if (s.Kind == Kind.Walk) s.Why = "no-route";
+            else if (s.Kind == Kind.Walk || s.Kind == Kind.Put) s.Why = "no-route";
             else if (s.Kind == Kind.Pick) s.Why = ItemState(s.Load.Item, crew) ?? "retest";
             else s.Why = "retest";
             // The game lets a job go by the action it is bound to. A carried load's job is moved to an action of its own that is
             // in no queue, so it stays claimed, "Carried by", until the trip puts the load down or gives the job back.
             Load l = s.Load;
-            if (s.Kind == Kind.Drop && l.State == State.Carried && l.Job != null && l.Job.GetIA() == ia)
-            {
-                if (l.Hold == null) l.Hold = DataHandler.GetInteraction("DropItemStack");
-                if (l.Hold != null) l.Job.SetIA(l.Hold);
-            }
+            if ((s.Kind == Kind.Drop || s.Kind == Kind.Put) && l.State == State.Carried && l.Job != null && l.Job.GetIA() == ia) Keep(l);
             dirty = true;                       // followed up on the next frame, not inside the game's own queue handling
         }
 
@@ -1379,7 +1504,7 @@ namespace Quartermaster
                     catch (Exception e)
                     {
                         Plugin.Once("Following a haul trip failed", e);
-                        try { Finish(t, "error"); } catch (Exception) { Trips.Remove(t.CrewId); }
+                        try { Finish(t, "error", false); } catch (Exception) { Trips.Remove(t.CrewId); Book.Release(t.Id); }
                     }
                 }
             }
@@ -1391,6 +1516,11 @@ namespace Quartermaster
             if (t.Ended) return;
             CondOwner crew = t.Crew;
             if (crew == null || crew.bDestroyed || crew.aQueue == null) { Finish(t, "gone"); return; }
+            if (t.Reserve)
+            {
+                if (Lost(t)) return;
+                AutoOff(t);
+            }
             foreach (Load l in t.Loads)
                 foreach (Step s in StepsOf(l))
                     if (!s.Done && !s.Cut && !crew.aQueue.Contains(s.IA)) { s.Cut = true; s.Why = "order"; t.Stop = "order"; }
@@ -1408,7 +1538,14 @@ namespace Quartermaster
             // A miner's trip with their ore is only made on auto-task, and is not waited for or resumed: the ore stays noted as
             // theirs, and the next look at their work starts a new trip if one is due.
             if (t.Unload != null && t.Stop == null && crew.HasCond("IsAIManual")) { Finish(t, "auto-off", false); return; }
-            if (Pending(t)) return;
+            Tally(t);
+            if (Pending(t)) { if (t.Reserve) Stuck(t); return; }
+            if (t.Reserve && t.Stop == null && crew.HasCond("Unconscious")) t.Stop = "knocked-out";
+            if (t.Reserve && t.Stop == null)
+            {
+                Mend(t);
+                if (Pending(t)) { Tally(t); return; }
+            }
             if (t.Unload == null && t.Stop != null && Still(t).Count > 0)
             {
                 // Interrupted with things still carried: they stay with the crew member, their jobs held, until the crew member
@@ -1419,7 +1556,8 @@ namespace Quartermaster
                     if (t.Since <= 0) t.Since = t.Suspended;
                     HaulLog.Suspend(t, t.Stop, Still(t).Count);
                 }
-                if (StarSystem.fEpoch - t.Since >= Wait) Finish(t, "timeout");
+                if (t.Reserve) Waiting(t);
+                else if (StarSystem.fEpoch - t.Since >= Wait) Finish(t, "timeout");
                 return;
             }
             Finish(t, t.Stop);
@@ -1429,7 +1567,7 @@ namespace Quartermaster
         private static List<Load> Still(Trip t)
         {
             List<Load> still = new List<Load>();
-            foreach (Load l in t.Loads) if (l.State == State.Carried && l.Why != "own-stack" && Head(l, t.Crew) != null) still.Add(l);
+            foreach (Load l in t.Loads) if (l.State == State.Carried && !l.Kept && l.Why != "own-stack" && Head(l, t.Crew) != null) still.Add(l);
             return still;
         }
 
@@ -1438,13 +1576,28 @@ namespace Quartermaster
         /// needs and emergencies have had their turn). Their trip is followed up first; one waiting after an interruption is
         /// picked up again if they are on auto-task. True if they are busy with their trip now, and are not to be given work.
         /// </summary>
-        internal static bool Busy(CondOwner crew)
+        /// <param name="work">They would be given work next; if not, they are off shift and would see to their needs.</param>
+        internal static bool Busy(CondOwner crew, bool work = true)
         {
             Trip t;
             if (Trips.Count == 0 || crew == null || crew.strID == null || !Trips.TryGetValue(crew.strID, out t)) return false;
             Check(t);                           // the interruption, or the trip's last step, may have come this same frame
             if (t.Ended) return false;
-            if (t.Suspended > 0 && crew.aQueue.Count == 0 && !crew.HasCond("IsAIManual"))
+            if (t.Reserve)
+            {
+                if (t.Suspended > 0 && crew.aQueue.Count == 0 && (!crew.HasCond("IsAIManual") || t.Again))
+                {
+                    double since = StarSystem.fEpoch - t.Resumed;
+                    if (since >= 0 && since < Pause && t.Resumed > 0)
+                    {
+                        // Broken off again as soon as it was picked up. New work would have them carry this about; needs may go first.
+                        if (work && CrewSim.objInstance != null) CrewSim.objInstance.workManager.IdleAdd(crew);
+                        return work;
+                    }
+                    Resume(t);
+                }
+            }
+            else if (t.Suspended > 0 && crew.aQueue.Count == 0 && !crew.HasCond("IsAIManual"))
             {
                 double waited = StarSystem.fEpoch - t.Suspended;
                 t.Suspended = 0;
@@ -1494,10 +1647,12 @@ namespace Quartermaster
             if (t.Ended) return;
             CondOwner crew = t.Crew;
             bool alive = crew != null && !crew.bDestroyed;
-            if (why == null && leftovers && alive && t.Unload == null && !t.Leftovers && !crew.HasCond("IsAIManual") && Leftovers(t, "leftovers")) return;
+            if (why == null && leftovers && alive && t.Unload == null && !t.Reserve && !t.Leftovers && !crew.HasCond("IsAIManual") && Leftovers(t, "leftovers")) return;
             t.Ended = true;
             Trip mine;
             if (t.CrewId != null && Trips.TryGetValue(t.CrewId, out mine) && mine == t) Trips.Remove(t.CrewId);
+            Book.Release(t.Id);
+            if (t.Reserve) Forget(crew);
             WorkManager work = CrewSim.objInstance != null ? CrewSim.objInstance.workManager : null;
             int put = 0, back = 0, carried = 0;
             foreach (Load l in t.Loads)
@@ -1514,6 +1669,7 @@ namespace Quartermaster
                         break;
                     case State.Carried:
                         if (alive && OnThem(l, crew) > 0) carried++;
+                        if (alive) Rejob(work, t, l);
                         if (work != null && l.Job != null) GiveBack(work, crew, l.Job);     // a haul job again, for when it is put down
                         break;
                     default:
@@ -1525,8 +1681,13 @@ namespace Quartermaster
             // Steps of trips long gone (a crew member removed mid-trip) are not kept.
             if (Trips.Count == 0) Steps.Clear();
             HaulLog.End(t, put, back, carried, why);
+            if (t.For == Purpose.Restock) Jobs.Soon();
             if (alive && t.Unload == null && FinishedHaul.CameToNothing(put, why)) BackOff(t, carried > 0);
-            if (t.Unload != null && alive) Mined.Ended(crew, put, carried, why);
+            if (t.Unload != null && alive)
+            {
+                Load kept = t.Loads.Find(l => l.Kept);
+                Mined.Ended(crew, put, carried, why, kept != null ? kept.Why : "no-route");
+            }
         }
     }
 
@@ -1566,9 +1727,10 @@ namespace Quartermaster
             return at;
         }
 
-        private static string To(Hauls.Dest d)
+        internal static string To(Hauls.Dest d)
         {
             if (d == null) return "nowhere";
+            if (d.Box != null) return "in " + Item(d.Box) + " " + At(d.At, d.Zone, d.Ship);
             string at = At(d.At, d.Zone, d.Ship);
             return d.Stack != null ? "onto " + Item(d.Stack) + " " + at : at;
         }
@@ -1691,7 +1853,9 @@ namespace Quartermaster
                 left.Append('}');
             }
             left.Append(']');
-            Write(new Line(t, "plan").Str("ship", t.ShipId).Str("first", Item(t.Loads[0])).Raw("load", loads.ToString())
+            Line line = new Line(t, "plan").Str("ship", t.ShipId);
+            if (t.For == Purpose.Restock) line.Bool("restock", true);
+            Write(line.Str("first", Item(t.Loads[0])).Raw("load", loads.ToString())
                 .Raw("walk", "{\"reach\":" + Mathf.RoundToInt(reach) + ",\"carry\":" + (carry >= 0f && carry < float.MaxValue ? Mathf.RoundToInt(carry).ToString(CultureInfo.InvariantCulture) : "null") + "}")
                 .Raw("left", left.ToString()).Int("stacks", c.Stacks.Count).Num("ms", ms));
         }
@@ -1710,12 +1874,12 @@ namespace Quartermaster
             Write(new Line(t, "plan").Str("ship", t.ShipId).Str("unload", t.Unload).Raw("load", loads.Append(']').ToString()).Int("kept", kept).Num("ms", ms));
         }
 
-        internal static void Refused(Hauls.Trip t, CondOwner item, Fill f, string reason, Loadout start, double ms)
+        internal static void Refused(Hauls.Trip t, CondOwner item, string code, string carry, string reason, double ms)
         {
             if (!Trips) return;
-            Write(new Line(t, "plan").Str("ship", t.ShipId).Str("first", Item(item)).Raw("load", "[]").Str("refused", f.Why).Str("carry", f.Want)
+            Write(new Line(t, "plan").Str("ship", t.ShipId).Str("first", Item(item)).Raw("load", "[]").Str("refused", code).Str("carry", carry)
                 .Str("status", reason).Num("ms", ms));
-            Write(new Line(t, "end").Int("put", 0).Int("back", 1).Int("carried", 0).Int("replans", 0).Num("mins", 0).Str("why", f.Why));
+            Write(new Line(t, "end").Int("put", 0).Int("back", 1).Int("carried", 0).Int("replans", 0).Num("mins", 0).Str("why", code));
             Plugin.Log.LogInfo("Haul " + t.Id + ", " + Hauls.Name(t.Crew) + ": did not start. " + reason);
             Flush();
         }
@@ -1766,7 +1930,7 @@ namespace Quartermaster
         internal static void Drop(Hauls.Trip t, Hauls.Load l, bool ok, string why)
         {
             if (!Steps) return;
-            Write(new Line(t, "drop").Str("item", Item(l)).Str("at", l.Landed).Str("want", To(l.To)).Bool("ok", ok).Str("why", why));
+            Write(new Line(t, l.To != null && l.To.Box != null ? "put" : "drop").Str("item", Item(l)).Str("at", l.Landed).Str("want", To(l.To)).Bool("ok", ok).Str("why", why));
         }
 
         internal static void Suspend(Hauls.Trip t, string why, int carried)
@@ -1774,7 +1938,25 @@ namespace Quartermaster
             if (!Trips) return;
             Write(new Line(t, "suspend").Str("why", why).Int("carried", carried));
             Plugin.Log.LogInfo("Haul " + t.Id + ", " + Hauls.Name(t.Crew) + ": " + Reason(why) + " with " + carried + " still carried; put away when the hauler"
-                + " is next idle on auto-task, else " + (carried == 1 ? "its job goes" : "their jobs go") + " back after 10 game minutes.");
+                + " is next idle on auto-task" + (t.Reserve ? "." : ", else " + (carried == 1 ? "its job goes" : "their jobs go") + " back after 10 game minutes."));
+        }
+
+        /// <summary>A trip gives up its room and its jobs; what is still carried is remembered.</summary>
+        internal static void LetGo(Hauls.Trip t, string why, int carried)
+        {
+            if (!Trips) return;
+            Write(new Line(t, "letgo").Str("why", why).Int("carried", carried));
+            Plugin.Log.LogInfo("Haul " + t.Id + ", " + Hauls.Name(t.Crew) + ": gives up its room and its jobs (" + Reason(why) + ")" + (carried > 0 ? "; " + carried + " still carried, put away when the hauler is next idle on auto-task." : "."));
+        }
+
+        /// <summary>One thing has used up its re-plans: every reason so far.</summary>
+        internal static void GiveUp(Hauls.Trip t, Hauls.Load l)
+        {
+            if (!Trips) return;
+            Write(new Line(t, "giveup").Str("item", Item(l)).Str("why", string.Join(", ", l.Faults.ToArray())));
+            List<string> said = new List<string>();
+            foreach (string f in l.Faults) said.Add(Reason(f));
+            Plugin.Log.LogInfo("Haul " + t.Id + ", " + Hauls.Name(t.Crew) + ": gives up on a place for " + l.Name + " (" + string.Join(", ", said.ToArray()) + ").");
         }
 
         internal static void Resume(Hauls.Trip t, double waited)
@@ -1801,19 +1983,19 @@ namespace Quartermaster
             int outside = 0;
             foreach (Hauls.Load l in t.Loads)
             {
-                if (l.State == Hauls.State.Down && !l.Back && l.To != null && l.To.Zone != null)
+                if (l.State == Hauls.State.Down && !l.Back && l.To != null && (l.To.Zone != null || l.To.Box != null))
                 {
-                    string z = l.To.Zone.strName + (l.To.Ship != null ? ", " + l.To.Ship.strRegID : "");
+                    string z = (l.To.Zone != null ? l.To.Zone.strName : Hauls.Name(l.To.Box)) + (l.To.Ship != null ? ", " + l.To.Ship.strRegID : "");
                     if (!zones.Contains(z)) zones.Add(z);
                 }
                 if (l.State == Hauls.State.Down && l.Back) outside++;
                 if (l.State == Hauls.State.Skipped || l.State == Hauls.State.Waiting) lefts.Add(Reason(l.Why));
             }
             StringBuilder sb = new StringBuilder();
-            sb.Append("Haul ").Append(t.Id).Append(", ").Append(Hauls.Name(t.Crew)).Append(t.Unload == null ? ": " : t.Unload == "full" ? " (mined ore, no room for more): " : " (mined ore, no more to mine): ").Append(put).Append(" of ").Append(t.Loads.Count).Append(" put away");
+            sb.Append("Haul ").Append(t.Id).Append(", ").Append(Hauls.Name(t.Crew)).Append(t.For == Purpose.Restock ? " (restocking): " : t.Unload == null ? ": " : t.Unload == "full" ? " (mined ore, no room for more): " : " (mined ore, no more to mine): ").Append(put).Append(" of ").Append(t.Loads.Count).Append(" put away");
             if (zones.Count > 0) sb.Append(" (").Append(string.Join("; ", zones.ToArray())).Append(')');
             if (lefts.Count > 0) sb.Append("; ").Append(lefts.Count).Append(" left where ").Append(lefts.Count == 1 ? "it was" : "they were").Append(" (").Append(string.Join(", ", Distinct(lefts))).Append(')');
-            if (outside > 0) sb.Append("; ").Append(outside).Append(" put down outside a zone, ").Append(outside == 1 ? "its job" : "their jobs").Append(" back");
+            if (outside > 0) sb.Append("; ").Append(outside).Append(t.For == Purpose.Restock ? " set down on the deck" : " put down outside a zone, " + (outside == 1 ? "its job" : "their jobs") + " back");
             sb.Append("; ").Append(carried == 0 ? "nothing still carried" : carried + " still carried");
             sb.Append("; ").Append(t.Replans == 0 ? "no re-plans" : t.Replans == 1 ? "1 re-plan" : t.Replans + " re-plans");
             sb.Append("; ").Append(Math.Max(0, (int)Math.Round(mins))).Append(" min");
@@ -1848,7 +2030,15 @@ namespace Quartermaster
                 case "model": return "did not fit as predicted";
                 case "superseded": return "a new trip began";
                 case "gone": return "the hauler is gone";
-                case "timeout": return "not idle on auto-task within 10 game minutes";
+                case "timeout": return "nothing done for 10 game minutes";
+                case "dest-full": return "no room there";
+                case "dest-gone": return "the place is gone";
+                case "no-zone": return "nowhere takes it";
+                case "leftover": return "some of it stayed with them";
+                case "dead": return "the hauler died";
+                case "knocked-out": return "the hauler was knocked out";
+                case "load": return "the game was loaded";
+                case "resume": return "picked up again";
                 case null: return "?";
                 default: return code;
             }
@@ -1901,10 +2091,19 @@ namespace Quartermaster
     [HarmonyPatch(typeof(CondOwner), "DropCO", new[] { typeof(CondOwner), typeof(bool), typeof(Ship), typeof(float), typeof(float), typeof(bool), typeof(Func<int[], int[]>), typeof(int), typeof(bool) })]
     internal static class HaulSteer
     {
-        private static void Prefix(CondOwner objCO, int maxDropRange, bool ignoreZones, ref Func<int[], int[]> sortingProvider)
+        private static void Prefix(CondOwner objCO, int maxDropRange, ref bool ignoreZones, ref Func<int[], int[]> sortingProvider)
         {
             Hauls.Step s = Hauls.Steer;
             if (s == null || objCO == null || !Hauls.Holds(s.Load, objCO)) return;     // not the stack this drop is for
+            if (s.Trip.Reserve)
+            {
+                // Every try of this put-down keeps to the zone, and to spots nobody else is on the way to. One set down for
+                // want of room goes anywhere near, outside the zones first: kept to the full zone they stand in, it would
+                // only be handed back to them.
+                ignoreZones = s.Load.Set;
+                if (sortingProvider == null) sortingProvider = tiles => Hauls.Free(s, tiles);
+                return;
+            }
             Hauls.Steer = null;                 // the first put-down only: the game's own widening is left as it is
             if (ignoreZones || maxDropRange != 2 || sortingProvider != null || s.Load.To == null) return;
             int want = s.Load.To.Index;
@@ -1943,7 +2142,7 @@ namespace Quartermaster
             }
         }
 
-        private static IEnumerator Nothing() { yield break; }
+        internal static IEnumerator Nothing() { yield break; }
     }
 
     /// <summary>One of a planned trip's steps is taken off the queue unfinished.</summary>

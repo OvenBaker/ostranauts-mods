@@ -221,13 +221,14 @@ namespace Quartermaster
         }
 
         /// <summary>A trip with mined ore is over. Some of it still on them, with nobody having called it off: not again for a minute.</summary>
-        internal static void Ended(CondOwner crew, int put, int carried, string why)
+        /// <param name="kept">Why what is still on them could not be put away.</param>
+        internal static void Ended(CondOwner crew, int put, int carried, string why, string kept)
         {
             if (crew == null || crew.strID == null) return;
             if (put > 0) Patience.PutAway(crew.strID);
             if (carried == 0 || why == "order" || why == "auto-off" || why == "superseded") return;
             if (put > 0) Patience.Wait(crew.strID, Time.unscaledTime);
-            else Kept(crew, "no-route");
+            else Kept(crew, kept);
         }
     }
 

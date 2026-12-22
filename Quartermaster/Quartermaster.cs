@@ -7,6 +7,7 @@ using HarmonyLib;
 using Ostranauts.UI.MegaToolTip;
 using Ostranauts.UI.MegaToolTip.DataModules;
 using Ostranauts.UI.MegaToolTip.DataModules.SubElements;
+using Quartermaster.Model;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -25,7 +26,7 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.5.6";
+        public const string Version = "0.6.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
@@ -40,7 +41,7 @@ namespace Quartermaster
         internal static ConfigEntry<int> CheckReach;
         internal static ConfigEntry<bool> NearestFirst, FullLoads, SearchDocked, FindInstalled;
         internal static ConfigEntry<bool> PrimaryAirlock;
-        internal static ConfigEntry<bool> Planner, KeepHaulJobs, UseBags;
+        internal static ConfigEntry<bool> Planner, KeepHaulJobs, UseBags, Reserve;
         internal static ConfigEntry<bool> MiningSides, HaulValuables, UnloadOre;
         internal static ConfigEntry<float> ValuablesMinPrice;
         internal static ConfigEntry<HaulTrace> Trace;
@@ -158,6 +159,8 @@ namespace Quartermaster
                 "Haul trips to stockpile zones are planned the way picking things up really fills hands, the drag slot and bags: nothing is taken along that would not fit, or that would make the crew member drop what they are dragging, and each thing is walked to a spot of its own in the zone and put down there. Restocking trips count what fits the same way. Off: the game's own haul trips.");
             UseBags = Config.Bind("Hauling", "UseBags", true,
                 "Things picked up on haul and restocking trips, and ore as it is mined, go into a bag in a hand or on the back first, while it takes them and has room; the hands and the drag slot come after. Trips are planned to fill the bag, up to the weight that would slow the crew member to half speed. In the stock game anything that can be dragged never goes in a bag. Off: hands and the drag slot first, as in the stock game.");
+            Reserve = Config.Bind("Hauling", "Reserve", true,
+                "Planned haul and restocking trips keep room for what is on its way: two haulers are never sent to one spot, and a rack or container is never sent more than fits. The spot is looked at again on arrival. If it is taken, the hauler goes on to the next free spot, zone or container; if there is none, the thing is set down on the nearest free deck outside the zone with its haul job left on it. A trip broken off by an order, sleep or a saved game is finished when the hauler is next idle on auto-task. Needs Planner.");
             KeepHaulJobs = Config.Bind("Hauling", "KeepHaulJobs", true,
                 "Stock fault fix: a haul job let go part-way through a trip (an order, an emergency, sleep) stays a haul job. In the stock game it comes back as a plain pick-up, and the next crew member picks the thing up and keeps it. Also mends jobs saved in that state.");
             DropFinished = Config.Bind("Hauling", "DropFinished", true,
@@ -612,9 +615,8 @@ namespace Quartermaster
         private static readonly Dictionary<string, HashSet<string>> Heading = new Dictionary<string, HashSet<string>>();
         // Per kind of item: the racks that list it.
         private static readonly Dictionary<string, List<CondOwner>> Wanted = new Dictionary<string, List<CondOwner>>();
-        // Per item sent for: the rack it is meant for. Per rack: everything on its way there.
-        private static readonly Dictionary<string, string> Meant = new Dictionary<string, string>();
-        private static readonly Dictionary<CondOwner, List<CondOwner>> Coming = new Dictionary<CondOwner, List<CondOwner>>();
+        // Each item sent for has its room in the rack it is meant for kept in the ledger (Hauls.Book), under no trip's name
+        // until a planned trip takes it.
         // Items whose pick-up was planned as part of someone's trip (item -> who), so reaching them does not plan another.
         private static readonly Dictionary<string, string> Planned = new Dictionary<string, string>();
         // Items a crew member could not carry, and when to try them again.
@@ -673,22 +675,19 @@ namespace Quartermaster
 
         // ---- room in racks ----
 
-        private static List<CondOwner> ComingTo(CondOwner rack)
-        {
-            List<CondOwner> list;
-            if (!Coming.TryGetValue(rack, out list)) { list = new List<CondOwner>(); Coming[rack] = list; }
-            return list;
-        }
-
         /// <summary>Room in the rack's own space for this item, counting what is already on its way there.</summary>
         private static bool Fits(CondOwner rack, CondOwner item)
         {
             if (rack == null || rack.objContainer == null || item == null) return false;
-            List<CondOwner> coming = ComingTo(rack);
-            bool counted = coming.Remove(item);         // it does not compete with itself
-            bool fits = rack.objContainer.CanFit(item, false, false, false, coming) && Spot(rack, item);
-            if (counted) coming.Add(item);
-            return fits;
+            List<Thing> coming = Hauls.Book.Inside(rack.strID, new[] { item.strID });       // it does not compete with itself
+            if (Hauls.Reserving) return rack.objContainer.CanFit(item, false, false, false) && Loadout.Stows(Hauls.Boxed(rack), coming, Live.Item(item));
+            List<CondOwner> things = new List<CondOwner>(coming.Count);
+            foreach (Thing t in coming)
+            {
+                CondOwner co = t.Source as CondOwner;
+                if (co != null && !co.bDestroyed) things.Add(co);
+            }
+            return rack.objContainer.CanFit(item, false, false, false, things) && Spot(rack, item);
         }
 
         /// <summary>
@@ -709,31 +708,28 @@ namespace Quartermaster
 
         private static void Send(CondOwner item, CondOwner rack)
         {
-            string was;
-            CondOwner old;
-            if (Meant.TryGetValue(item.strID, out was) && was != rack.strID && DataHandler.mapCOs.TryGetValue(was, out old) && old != null)
-                ComingTo(old).Remove(item);
-            Meant[item.strID] = rack.strID;
-            List<CondOwner> coming = ComingTo(rack);
-            if (!coming.Contains(item)) coming.Add(item);
+            Hauls.Book.Take(new Claim { Item = item.strID, Box = rack.strID, Thing = Live.Item(item) });
         }
 
         private static void Arrived(CondOwner item)
         {
-            string was;
-            CondOwner old;
-            if (item == null || !Meant.TryGetValue(item.strID, out was)) return;
-            Meant.Remove(item.strID);
-            if (DataHandler.mapCOs.TryGetValue(was, out old) && old != null) ComingTo(old).Remove(item);
+            if (item != null) Hauls.Book.Release("", item.strID);
+        }
+
+        /// <summary>The rack it is meant for, by id, or null.</summary>
+        private static string Meant(string item)
+        {
+            Claim c = Hauls.Book.Of("", item);
+            return c != null ? c.Box : null;
         }
 
         /// <summary>The rack this item is meant for if that still stands, otherwise the nearest listed rack with room. Null if there is none.</summary>
         private static CondOwner Dest(CondOwner item, CondOwner except = null)
         {
             if (item == null || string.IsNullOrEmpty(item.strCODef)) return null;
-            string id;
+            string id = Meant(item.strID);
             CondOwner rack;
-            if (Meant.TryGetValue(item.strID, out id) && DataHandler.mapCOs.TryGetValue(id, out rack) && rack != null && rack != except)
+            if (id != null && DataHandler.mapCOs.TryGetValue(id, out rack) && rack != null && rack != except)
             {
                 HashSet<string> types = Racks.Types(rack);
                 if (types != null && types.Contains(item.strCODef) && Fits(rack, item)) return rack;
@@ -751,6 +747,36 @@ namespace Quartermaster
             }
             return best;
         }
+
+        /// <summary>Every rack that lists this, the one it is meant for first, then the nearest. Room is not looked at.</summary>
+        internal static List<CondOwner> RacksFor(CondOwner item)
+        {
+            List<CondOwner> racks, all = new List<CondOwner>();
+            if (item.strCODef == null || !Wanted.TryGetValue(item.strCODef, out racks)) return all;
+            string meant = Meant(item.strID);
+            Vector3 at = At(item);
+            Dictionary<CondOwner, float> far = new Dictionary<CondOwner, float>();
+            foreach (CondOwner r in racks)
+            {
+                if (r == null || r.bDestroyed || r.tf == null || far.ContainsKey(r)) continue;
+                HashSet<string> types = Racks.Types(r);
+                if (types == null || !types.Contains(item.strCODef)) continue;      // its list has changed since the last look
+                far[r] = r.strID == meant ? -1f : (r.tf.position - at).sqrMagnitude;
+                all.Add(r);
+            }
+            all.Sort((a, b) => far[a].CompareTo(far[b]));
+            return all;
+        }
+
+        /// <summary>Its pick-up is part of a trip laid out the old way (Reserve was off when it began).</summary>
+        internal static bool Legacy(CondOwner crew, CondOwner item)
+        {
+            string who;
+            return Planned.TryGetValue(item.strID, out who) && who == crew.strID;
+        }
+
+        /// <summary>No new job is made for this for a minute.</summary>
+        internal static void Leave(string id) { Rest[id] = Time.unscaledTime + 60f; }
 
         // ---- the regular look round ----
 
@@ -828,7 +854,7 @@ namespace Quartermaster
                     if (!Wanted.ContainsKey(item.strCODef)) continue;
                     if (Racks.Marked(item)) continue;                               // a rack is not put away in a rack
                     if (work.COIDHasTasks(item.strID)) continue;                    // already someone's job, ours or the game's
-                    if (Resting(item.strID)) continue;                              // just failed: give it a minute
+                    if (Resting(item.strID) || Hauls.SetDown(item)) continue;       // just failed, or set down for want of room: give it a while
                     if (OffLimits(ship, item)) continue;
                     CondOwner rack = Dest(item);
                     if (rack == null) continue;                                     // nowhere with room, counting what is on its way
@@ -903,26 +929,21 @@ namespace Quartermaster
             foreach (List<string> list in Carrying.Values)
                 foreach (string id in list) Held.Add(id);
 
-            Scratch.Clear();
-            foreach (KeyValuePair<string, string> pair in Meant)
+            foreach (Claim c in Hauls.Book.All(""))
             {
                 CondOwner item, rack;
-                bool live = DataHandler.mapCOs.TryGetValue(pair.Key, out item) && item != null && !item.bDestroyed
-                    && DataHandler.mapCOs.TryGetValue(pair.Value, out rack) && rack != null && Racks.Marked(rack)
-                    && (Held.Contains(pair.Key) || work.GetTask(pair.Key, Actions.Fetch) != null);
-                if (!live) Scratch.Add(pair.Key);
+                bool live = DataHandler.mapCOs.TryGetValue(c.Item, out item) && item != null && !item.bDestroyed
+                    && DataHandler.mapCOs.TryGetValue(c.Box, out rack) && rack != null && Racks.Marked(rack)
+                    && (Held.Contains(c.Item) || work.GetTask(c.Item, Actions.Fetch) != null);
+                if (!live) Hauls.Book.Release("", c.Item);
             }
-            foreach (string id in Scratch) Meant.Remove(id);
-            foreach (List<CondOwner> list in Coming.Values) list.Clear();
-            foreach (KeyValuePair<string, string> pair in Meant)
-                ComingTo(DataHandler.mapCOs[pair.Value]).Add(DataHandler.mapCOs[pair.Key]);
 
             // Jobs left from before (a loaded save) or orphaned by a change: find them a rack or drop the job.
             List<Task2> tasks = work.GetAllTasks();
             if (tasks == null) return;
             foreach (Task2 task in tasks)
             {
-                if (task == null || task.strInteraction != Actions.Fetch || Meant.ContainsKey(task.strTargetCOID)) continue;
+                if (task == null || task.strInteraction != Actions.Fetch || Hauls.Book.For(task.strTargetCOID) != null || Hauls.Bound(task)) continue;
                 CondOwner item;
                 if (!DataHandler.mapCOs.TryGetValue(task.strTargetCOID, out item) || item == null) continue;
                 if (OnSomeone(item)) continue;                                      // being carried: leave it to the trip
@@ -1067,25 +1088,27 @@ namespace Quartermaster
             if (Stops.Count == 0) Soon();
         }
 
-        /// <summary>Adds waiting restocking jobs near the first item to this trip, nearest first, while the crew member can carry them.</summary>
-        private static void More(CondOwner crew, CondOwner item)
+        /// <summary>Waiting restocking jobs near the first item, nearest first.</summary>
+        /// <param name="bound">The rack the first item goes to: a longer carry is worth a wider look round.</param>
+        internal static List<Task2> Around(CondOwner crew, CondOwner item, CondOwner bound, out float reach, out float carry)
         {
-            int most = Plugin.Load.Value;
-            if (most <= 1 || item.tf == null || Pending == null) return;
+            reach = 0f;
+            carry = -1f;
+            Near.Clear();
+            if (item.tf == null || Pending == null) return Near;
             WorkManager work = CrewSim.objInstance.workManager;
             Dictionary<string, List<Task2>> pending = Pending.GetValue(work) as Dictionary<string, List<Task2>>;
             List<Task2> haul;
-            if (pending == null || !pending.TryGetValue("Haul", out haul) || haul == null) return;
+            if (pending == null || !pending.TryGetValue("Haul", out haul) || haul == null) return Near;
 
             // Walking distance from the first item: a flood over tiles that can be crossed.
             Vector3 from = At(item);
             Ship home = item.ship ?? crew.ship;
-            if (home == null) return;
+            if (home == null) return Near;
             Dictionary<long, int> steps = Salvage.Walk(home, new List<Vector2> { new Vector2(from.x, from.y) });
             Dictionary<Task2, float> walk = new Dictionary<Task2, float>();
-            CondOwner bound = Dest(item);
-            float reach = Salvage.Gather(steps, from, bound != null && bound.tf != null ? (Vector3?)bound.tf.position : null);
-            Near.Clear();
+            reach = Salvage.Gather(steps, from, bound != null && bound.tf != null ? (Vector3?)bound.tf.position : null);
+            if (bound != null && bound.tf != null) carry = Salvage.Steps(steps, bound.tf.position);
             foreach (Task2 task in haul)
             {
                 if (task == null || task.strInteraction != Actions.Fetch || task.strTargetCOID == item.strID) continue;
@@ -1099,7 +1122,17 @@ namespace Quartermaster
                 Near.Add(task);
             }
             Near.Sort((a, b) => walk[a].CompareTo(walk[b]));
+            return Near;
+        }
 
+        /// <summary>Adds waiting restocking jobs near the first item to this trip, nearest first, while the crew member can carry them.</summary>
+        private static void More(CondOwner crew, CondOwner item)
+        {
+            int most = Plugin.Load.Value;
+            if (most <= 1) return;
+            WorkManager work = CrewSim.objInstance.workManager;
+            float reach, carry;
+            Around(crew, item, Dest(item), out reach, out carry);
             foreach (Task2 task in Near)
             {
                 if (Trip.Count >= most) break;
@@ -1140,8 +1173,8 @@ namespace Quartermaster
                 CondOwner item = OnThem(crew, carried[i]);
                 if (item == null) { carried.RemoveAt(i); continue; }
                 if (types == null || !types.Contains(item.strCODef)) continue;      // for another rack
-                string meant;
-                if (Meant.TryGetValue(item.strID, out meant) && meant != rack.strID && heading.Contains(meant)) continue;  // they are going there next
+                string meant = Meant(item.strID);
+                if (meant != null && meant != rack.strID && heading.Contains(meant)) continue;  // they are going there next
                 if (Put(crew, rack, item)) { carried.RemoveAt(i); moved++; continue; }
                 // No room after all. Another rack if there is one; otherwise it is put down by the next look round.
                 Arrived(item);
@@ -2308,6 +2341,7 @@ namespace Quartermaster
                     if (Hauls.Resting(co, item) || Hauls.Resting(co, stack) || Hauls.Fits(co, stack) != null) __result = null;
                     return;
                 }
+                if (Hauls.Reserving && Hauls.Resting(co, item)) { __result = null; return; }
                 if (!Jobs.CanCarry(co, item) || !Jobs.Worth(item)) __result = null;
             }
             catch (Exception e)

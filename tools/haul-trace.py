@@ -23,7 +23,10 @@ REASONS = {
     "own-stack": "would join the hauler's own things",
     "item-gone": "item gone",
     "item-taken": "taken by someone else",
-    "dest-full": "nowhere free in a stockpile",
+    "dest-full": "no room there",
+    "dest-gone": "the place is gone",
+    "leftover": "some of it stayed with the hauler",
+    "set-down": "set down outside the zone for want of room",
     "no-route": "no way there",
     "order": "interrupted",
     "auto-off": "auto-task switched off",
@@ -33,7 +36,11 @@ REASONS = {
     "other-tile": "put down on another tile",
     "superseded": "a new trip began",
     "gone": "the hauler is gone",
-    "timeout": "not idle on auto-task within 10 game minutes",
+    "timeout": "nothing done for 10 game minutes",
+    "dead": "the hauler died",
+    "knocked-out": "the hauler was knocked out",
+    "load": "the game was loaded",
+    "resume": "picked up again",
     "down": "already put down",
     "end": "trip over",
     "error": "an error (see LogOutput.log)",
@@ -95,7 +102,7 @@ def story(t):
             walk = e.get("walk") or {}
             reach = f', {walk["reach"]} tiles to gather' if walk.get("reach") else ""
             carry = f', {walk["carry"]} to carry' if walk.get("carry") is not None else ""
-            print(f'  plan   {len(e.get("load") or [])} things{reach}{carry} ({e.get("ms", 0)} ms)')
+            print(f'  plan   {len(e.get("load") or [])} things{" for kept-stocked containers" if e.get("restock") else ""}{reach}{carry} ({e.get("ms", 0)} ms)')
             if e.get("unload"):
                 kept = f', {e["kept"]} kept for want of a place' if e.get("kept") else ""
                 print(f'         ore they mined themselves: {"no room for another piece" if e["unload"] == "full" else "nothing left to mine"}{kept}')
@@ -124,6 +131,13 @@ def story(t):
             how = "as planned" if e.get("ok") and not e.get("why") else reason(e.get("why")) or "not in a zone"
             print(f'  drop   {e.get("item", ""):<34} {e.get("at", ""):<22} {how}' + (
                 f' (wanted {e.get("want")})' if e.get("why") else ""))
+        elif ev == "put":
+            how = "as planned" if e.get("ok") and not e.get("why") else reason(e.get("why")) or "not put in"
+            print(f'  put    {e.get("item", ""):<34} {e.get("at") or e.get("want", ""):<22} {how}')
+        elif ev == "giveup":
+            print(f'  giveup {e.get("item", ""):<34} no more tries: {", ".join(reason(w) for w in (e.get("why") or "").split(", "))}')
+        elif ev == "letgo":
+            print(f'  letgo  {reason(e.get("why"))}: its room and its jobs are free for others, {e.get("carried", 0)} still carried')
         elif ev == "suspend":
             print(f'  wait   {reason(e.get("why"))}, {e.get("carried", 0)} still carried: put away when the hauler is next idle on auto-task')
         elif ev == "resume":
