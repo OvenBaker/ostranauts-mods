@@ -32,6 +32,10 @@ namespace Quartermaster.Model
         public int W = 1, H = 1;
         /// <summary>What the game's own room count charges for it (its world footprint, not its grid size).</summary>
         public int Space = 1;
+        /// <summary>Kilograms, the whole stack.</summary>
+        public double Mass;
+        /// <summary>A bag to carry things in, not a tool, a gun or a suit's compartment: 3 a backpack, 2 a crate, 1 a toolbox, 0 neither.</summary>
+        public int Bag;
         /// <summary>Its slot keys in the game's order: each data key, then that key's secondaries.</summary>
         public readonly List<string> Keys = new List<string>();
         public readonly Dictionary<string, Effect> Effects = new Dictionary<string, Effect>();
@@ -140,6 +144,12 @@ namespace Quartermaster.Model
         public bool Own;
         /// <summary>Joined a stack holding other loads of the same trip.</summary>
         public readonly List<int> Joins = new List<int>();
+        /// <summary>The bag it is put straight into (Loadout.Take), or null if the game's own order decides.</summary>
+        public Thing Bag;
+        /// <summary>Why each bag they have was no use for it, in words. Null if they have none, or it was not looked at.</summary>
+        public string Bags;
+        /// <summary>A bag takes this kind but has no room for it.</summary>
+        public bool BagFull;
 
         public bool Ok { get { return !Swap && Left == 0; } }
 
@@ -148,10 +158,22 @@ namespace Quartermaster.Model
         {
             get
             {
-                if (Swap) return "would-swap";
+                if (Swap) return BagFull ? "bag-full" : "would-swap";
                 if (Left > 0) return TriedPack ? "no-room-pack" : "no-room-hands";
                 if (Own) return "own-stack";
                 return null;
+            }
+        }
+
+        /// <summary>What stood in the way, in words: each bag, then the game's own rule. Null if nothing did.</summary>
+        public string Limit
+        {
+            get
+            {
+                if (Why == null) return null;
+                string own = Swap ? (Swapped != null ? Swapped.Label : "something") + " is being dragged and would be dropped for it"
+                    : Left > 0 ? (TriedPack ? "no free hand and no room" : "no free hand") : "it would join the same kind they already had";
+                return Bags == null ? own : Bags + "; " + own;
             }
         }
 
@@ -187,6 +209,15 @@ namespace Quartermaster.Model
         }
     }
 
+    /// <summary>A stack on the carrier that was picked up on the trip: what one drop puts down.</summary>
+    public sealed class Carried
+    {
+        public Thing Stack;
+        public int Count;
+        /// <summary>The loads in it, by load number, with how many of each.</summary>
+        public Dictionary<int, int> Loads;
+    }
+
     /// <summary>
     /// What a crew member carries and where each new thing would go, following the game's own fill order
     /// (CondOwner.AddCO with the pick-up's arguments: no equipping, overflow on, locks ignored at the top).
@@ -200,6 +231,9 @@ namespace Quartermaster.Model
         private const int Deepest = 24;
 
         public Loadout(Thing crew) { Crew = crew; }
+
+        /// <summary>Pick-ups go into a bag first where one has room (Hauling/UseBags); off, the game's own order alone.</summary>
+        public bool UseBags;
 
         /// <summary>
         /// A veto on stacking two things of the same kind, from the live game: another mod can refuse a stack the game
@@ -225,7 +259,7 @@ namespace Quartermaster.Model
 
         public Loadout Clone()
         {
-            return new Loadout(Copy(Crew, new Dictionary<Thing, Thing>(), null));
+            return new Loadout(Copy(Crew, new Dictionary<Thing, Thing>(), null)) { UseBags = UseBags };
         }
 
         /// <summary>A copy of a thing and everything in it, for a simulation that must leave the original alone.</summary>
@@ -239,7 +273,7 @@ namespace Quartermaster.Model
             c = new Thing
             {
                 Id = t.Id, Def = t.Def, Name = t.Name, Count = t.Count, Limit = t.Limit, Freeze = t.Freeze, SlotLocked = t.SlotLocked,
-                Person = t.Person, W = t.W, H = t.H, Space = t.Space, Source = t.Source, Parent = parent
+                Person = t.Person, W = t.W, H = t.H, Space = t.Space, Mass = t.Mass, Bag = t.Bag, Source = t.Source, Parent = parent
             };
             c.Keys.AddRange(t.Keys);
             foreach (KeyValuePair<string, Effect> kv in t.Effects) c.Effects[kv.Key] = kv.Value;
@@ -293,13 +327,125 @@ namespace Quartermaster.Model
             return f;
         }
 
+        /// <summary>
+        /// Simulates a pick-up the way the mod hands it over: straight into a bag in a hand or on the back that takes all of it
+        /// (Container.AddCO, as when a player puts it in by hand), and only if none does by the game's own order (Add). The
+        /// game's order never reaches a bag for anything that can be dragged. Without UseBags it is Add alone.
+        /// </summary>
+        /// <param name="own">It may join a stack in the bag that is not the trip's (ore being mined does).</param>
+        public Fill Take(Thing x, bool own = false)
+        {
+            if (!UseBags) return Add(x);
+            StringBuilder no = null;
+            bool full = false;
+            foreach (Thing bag in Bags())
+            {
+                bool room;
+                string why = NotIn(bag, x, own, out room);
+                if (why == null)
+                {
+                    fill = new Fill { Bag = bag };
+                    load = -1;
+                    if (x.Loads != null) foreach (int k in x.Loads.Keys) { load = k; break; }
+                    Thing r = PackAdd(bag.Pack, x, 0);
+                    if (r != null) fill.Left = r.Count;
+                    Fill done = fill;
+                    fill = null;
+                    return done;
+                }
+                if (!room) full = true;
+                if (no == null) no = new StringBuilder(); else no.Append("; ");
+                no.Append(why);
+            }
+            Fill f = Add(x);
+            f.Bags = no != null ? no.ToString() : null;
+            f.BagFull = full;
+            return f;
+        }
+
+        /// <summary>The bags in their hands and on their back, backpacks first. Not what they drag: the game reaches that by itself.</summary>
+        public List<Thing> Bags()
+        {
+            List<Thing> bags = new List<Thing>();
+            foreach (string key in new[] { "back", "heldL", "heldR" })
+            {
+                Bay b = GetSlot(Crew, key, 0);
+                if (b == null) continue;
+                foreach (Thing t in b.Items)
+                    if (t != null && t.In == b && t.Bag > 0 && t.Pack != null && !t.Pack.Locked && !bags.Contains(t)) bags.Add(t);
+            }
+            for (int i = 1; i < bags.Count; i++)        // in place, so that two of a sort keep their order
+                for (int j = i; j > 0 && bags[j].Bag > bags[j - 1].Bag; j--) { Thing t = bags[j]; bags[j] = bags[j - 1]; bags[j - 1] = t; }
+            return bags;
+        }
+
+        /// <summary>Why the whole stack would not go into the bag's own squares by Container.AddCO, or null if it would.</summary>
+        private static string NotIn(Thing bag, Thing x, bool own, out bool room)
+        {
+            room = true;
+            Pack p = bag.Pack;
+            if (!Allowed(p, x)) return bag.Name + " does not take it";
+            int left = x.Count;
+            if (p.Stacking)
+                foreach (Thing c in p.Contents)
+                {
+                    int n = CanStackOnItem(c, x);
+                    if (n <= 0) continue;
+                    if (!own && c.Own > 0) return "it would join " + c.Label + " of their own in " + bag.Name;
+                    left -= n;
+                    break;                              // the game stops at the first stack that takes any
+                }
+            int px, py;
+            if (left <= 0 || FirstFree(p, x.W, x.H, out px, out py)) return null;
+            room = false;
+            return bag.Name + " has no room for it (" + p.Free + " of " + p.W * p.H + " squares free"
+                + (x.W * x.H > 1 ? ", it takes " + x.W + " by " + x.H : "") + ")";
+        }
+
         /// <summary>Each thing picked up in turn from a copy of this loadout; the fills in the same order.</summary>
         public List<Fill> Run(IList<Thing> items)
         {
-            Loadout sim = Clone();
+            Loadout after;
+            return Run(items, out after);
+        }
+
+        public List<Fill> Run(IList<Thing> items, out Loadout after)
+        {
+            after = Clone();
             List<Fill> fills = new List<Fill>(items.Count);
-            for (int i = 0; i < items.Count; i++) fills.Add(sim.Add(Fresh(items[i]).Tag(i)));
+            for (int i = 0; i < items.Count; i++) fills.Add(after.Take(Fresh(items[i]).Tag(i)));
             return fills;
+        }
+
+        /// <summary>The stacks on them that hold things picked up on the trip.</summary>
+        public List<Carried> Trip()
+        {
+            List<Carried> all = new List<Carried>();
+            HashSet<Thing> seen = new HashSet<Thing>();
+            Stack<Thing> todo = new Stack<Thing>();
+            todo.Push(Crew);
+            while (todo.Count > 0)
+            {
+                Thing t = todo.Pop();
+                if (t == null || !seen.Add(t)) continue;
+                if (t.Loads != null)
+                {
+                    Carried c = new Carried { Stack = t, Loads = new Dictionary<int, int>() };
+                    foreach (KeyValuePair<int, int> kv in t.Loads) if (kv.Value > 0) { c.Loads[kv.Key] = kv.Value; c.Count += kv.Value; }
+                    if (c.Count > 0) all.Add(c);
+                }
+                if (t.Bays != null) foreach (Bay b in t.Bays) foreach (Thing o in b.Items) todo.Push(o);
+                if (t.Pack != null) foreach (Thing o in t.Pack.Contents) todo.Push(o);
+            }
+            all.Sort((a, b) => First(a).CompareTo(First(b)));
+            return all;
+        }
+
+        private static int First(Carried c)
+        {
+            int n = int.MaxValue;
+            foreach (int l in c.Loads.Keys) if (l < n) n = l;
+            return n;
         }
 
         // CondOwner.AddCO
@@ -678,37 +824,74 @@ namespace Quartermaster.Model
         public List<Fill> Fills = new List<Fill>();
         /// <summary>Candidates turned down, with the reason code.</summary>
         public readonly List<KeyValuePair<Thing, string>> Left = new List<KeyValuePair<Thing, string>>();
+        /// <summary>For some of them, the same in words.</summary>
+        public readonly Dictionary<Thing, string> Limits = new Dictionary<Thing, string>();
+        /// <summary>The stacks they will be carrying with all of it picked up.</summary>
+        public List<Carried> Stacks = new List<Carried>();
     }
 
     public static class Planning
     {
+        /// <summary>The game's own ceiling on the things picked up on one trip.</summary>
+        public const int Ceiling = 30;
+
         /// <summary>
         /// Builds a trip. The first item is already known to fit. Candidates come nearest first; each is kept only if the
         /// whole trip, simulated in pick-up order, has no swap, no "no room" and no merge with the carrier's own things,
-        /// and then only if it has somewhere to go (<paramref name="place"/> returns null, having reserved the spot, or a
-        /// reason code). Things that can be dragged are picked up after those that cannot, so hands fill first.
+        /// and then only if every stack they would be carrying has somewhere to go (<paramref name="place"/> is given all of
+        /// them each time and returns null, or a reason code). Things that can be dragged are picked up after those that
+        /// cannot, so hands fill first.
         /// </summary>
-        public static Choice Choose(Loadout start, Thing first, IEnumerable<Thing> nearest, int most, Func<Thing, string> place)
+        /// <param name="most">The most stacks carried. Without bags, the most things picked up.</param>
+        /// <param name="kilos">The most the whole trip may weigh. A first item heavier than that goes alone.</param>
+        public static Choice Choose(Loadout start, Thing first, IEnumerable<Thing> nearest, int most, Func<IList<Carried>, string> place, double kilos = double.MaxValue)
         {
             Choice c = new Choice();
             List<Thing> hands = new List<Thing>(), drags = new List<Thing>();
+            Loadout after;
+            c.Fills = start.Run(Order(first, hands, drags, null, false), out after);
+            c.Stacks = after.Trip();
+            place(c.Stacks);
+            double mass = first.Mass;
             foreach (Thing cand in nearest)
             {
-                if (1 + hands.Count + drags.Count >= most) break;
+                int picks = 1 + hands.Count + drags.Count;
+                if (!start.UseBags && picks >= most) break;
+                string why = null, limit = null;
+                if (picks >= Ceiling) { why = "trip-full"; limit = "the game's " + Ceiling + " pick-ups a trip"; }
+                else if (mass + cand.Mass > kilos) { why = "too-heavy"; limit = Math.Round(mass) + " kg on the trip already"; }
                 bool d = Loadout.Dragged(cand);
-                List<Thing> order = Order(first, hands, drags, cand, d);
-                string why = null;
-                foreach (Fill f in start.Run(order))
+                List<Fill> fills = null;
+                List<Carried> stacks = null;
+                if (why == null)
                 {
-                    why = f.Why;
-                    if (why != null) break;
+                    fills = start.Run(Order(first, hands, drags, cand, d), out after);
+                    foreach (Fill f in fills)
+                    {
+                        why = f.Why;
+                        if (why == null) continue;
+                        limit = f.Limit;
+                        break;
+                    }
                 }
-                if (why == null) why = place(cand);
-                if (why != null) { c.Left.Add(new KeyValuePair<Thing, string>(cand, why)); continue; }
+                if (why == null)
+                {
+                    stacks = after.Trip();
+                    if (start.UseBags && stacks.Count > most && stacks.Count > c.Stacks.Count) { why = "trip-full"; limit = "Load under Trips: " + most + " stacks"; }
+                    else why = place(stacks);
+                }
+                if (why != null)
+                {
+                    c.Left.Add(new KeyValuePair<Thing, string>(cand, why));
+                    if (limit != null) c.Limits[cand] = limit;
+                    continue;
+                }
                 (d ? drags : hands).Add(cand);
+                mass += cand.Mass;
+                c.Fills = fills;
+                c.Stacks = stacks;
             }
             c.Picks.AddRange(Order(first, hands, drags, null, false));
-            c.Fills = start.Run(c.Picks);
             return c;
         }
 

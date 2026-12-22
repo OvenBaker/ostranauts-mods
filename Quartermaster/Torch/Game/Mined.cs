@@ -102,7 +102,7 @@ namespace Quartermaster
             foreach (string id in had)
             {
                 CondOwner u;
-                if (!DataHandler.mapCOs.TryGetValue(id, out u) || u == null || u.bDestroyed || u.RootParent() != crew) continue;
+                if (!DataHandler.mapCOs.TryGetValue(id, out u) || u == null || u.bDestroyed || Hauls.Root(u) != crew) continue;
                 now.Add(id);
                 CondOwner head = u.coStackHead ?? u;
                 if (!heads.Contains(head)) heads.Add(head);

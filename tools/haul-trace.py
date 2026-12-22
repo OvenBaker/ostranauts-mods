@@ -14,6 +14,10 @@ REASONS = {
     "no-room-hands": "no free hand",
     "no-room-pack": "no room in hands or bags",
     "would-swap": "would drop what is dragged",
+    "bag-full": "no room in the bag, and would drop what is dragged",
+    "too-heavy": "too heavy on top of the rest",
+    "trip-full": "the trip is at its limit",
+    "no-zone": "no stockpile takes it",
     "own-stack": "would join the hauler's own things",
     "item-gone": "item gone",
     "item-taken": "taken by someone else",
@@ -96,14 +100,15 @@ def story(t):
             for l in e.get("load") or []:
                 print(f'         {l.get("item", ""):<34} {l.get("carry", ""):<22} to {l.get("to", "")}')
             for l in e.get("left") or []:
-                print(f'  left   {l.get("item", ""):<34} {reason(l.get("why"))}')
+                print(f'  left   {l.get("item", ""):<34} {reason(l.get("why"))}' + (f' ({l["limit"]})' if l.get("limit") else ""))
         elif ev == "pick":
             how = "as planned" if e.get("planned") else f'planned {e.get("want")}'
             if not e.get("ok"):
                 how = "not picked up"
             extra = f', {e["left"]} left behind' if e.get("left") else ""
             fell = f', dropped {e["fell"]}' if e.get("fell") else ""
-            print(f'  pick   {e.get("item", ""):<34} {e.get("got", ""):<22} {how}{extra}{fell}')
+            bag = f', put in {e["bag"]}' if e.get("bag") else ""
+            print(f'  pick   {e.get("item", ""):<34} {e.get("got", ""):<22} {how}{bag}{extra}{fell}')
         elif ev == "model":
             print(f'  model  {e.get("item", "")}: predicted {e.get("want")}, got {e.get("got")}')
             print(f'         before: {e.get("before", "")}')
@@ -112,7 +117,7 @@ def story(t):
         elif ev == "walk":
             print(f'  walk   {e.get("to", ""):<57} {"ok" if e.get("ok") else reason(e.get("why"))}')
         elif ev == "skip":
-            print(f'  skip   {e.get("item", ""):<34} {reason(e.get("why"))} (left for another trip)')
+            print(f'  skip   {e.get("item", ""):<34} {reason(e.get("why"))} (left for another trip)' + (f': {e["limit"]}' if e.get("limit") else ""))
         elif ev == "drop":
             how = "as planned" if e.get("ok") and not e.get("why") else reason(e.get("why")) or "not in a zone"
             print(f'  drop   {e.get("item", ""):<34} {e.get("at", ""):<22} {how}' + (

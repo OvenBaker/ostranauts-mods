@@ -1,6 +1,6 @@
 # Quartermaster: a proper hauling AI
 
-A design, written 21 December 2026. Nothing here is built yet. It replaces the run of one-off haul fixes with one planner, one executor and one log.
+A design, written 21 December 2026. Milestone 1 is built (0.5.0) and was first played on 22 December (0.5.4); 0.5.5 mends what that showed. Milestones 2 and 3 are not built. Sections 2 and 3 describe the game and Quartermaster 0.4.10 as they were before it. It replaces the run of one-off haul fixes with one planner, one executor and one log.
 
 Why, in the author's words: "He's failing at planning or stalling too often. I feel like we're playing whack-a-mole and we need to slow down and write a proper AI for this behavior." He also wants a better log, and crew who put their tools back.
 
@@ -10,7 +10,7 @@ How sure each statement is:
 - **[data]**: read in the game's data files.
 - **[log]**: seen in the author's `Player.log` and `LogOutput.log` of 21 December 2026 (one session).
 - **[QM]**: read in `Quartermaster/Quartermaster.cs` on `dev` at 3c90d8a (version 0.4.10).
-- **[guess]**: inferred, not yet checked. **[test]**: shown by a test outside the game. Nothing is tested yet.
+- **[guess]**: inferred, not yet checked. **[test]**: shown by a test outside the game. **[trace]**: seen in the author's haul trace of 22 December 2026.
 
 Nothing here has been seen in play by anyone but the author.
 
@@ -77,6 +77,8 @@ So, for Bryan Owen in a Bingham-12 with the backpack in his left hand [code + da
 - **A third kind swaps**: the ore being dragged is dropped where he stands, and the new one is dragged.
 - A cargo web finds no free hand and goes into the backpack if there is room, or back on the floor with "No room in inventory." if there is not.
 
+Since 0.5.5 (`Hauling/UseBags`) this order is what happens to a thing only when no bag takes it: see 4.3.1.
+
 ### 2.5 The capacity check (`CondOwner.CanTakeItemsSimulated`, `CondOwner.cs:10135`)
 
 Used by the game's batching, by Quartermaster's fuller trips, by restocking and by Who Can Carry [code, QM]. It differs from the real fill order in three ways [code]:
@@ -135,7 +137,7 @@ Yellow when claimed (alone or batch), red with "Last attempt by X" and the reaso
 
 ### 2.11 Ore handed over by mining
 
-- Drilling a deposit (`ACTMine...DepositReward*`, `aLootItms` `addus,CTACTMineDeposit*`) makes the ore and gives it to the miner with the pick-up's `AddCO` arguments (`Interaction.cs:3065-3100`), piece by piece, by the fill order of 2.4, the drag swap included. What does not fit is dropped there (`OverflowAddCO`). Rock that is not a deposit breaks onto the ground [code, data]. Nothing in the game puts the ore down again [code].
+- Drilling a deposit (`ACTMine...DepositReward*`, `aLootItms` `addus,CTACTMineDeposit*`) makes the ore and gives it to the miner with the pick-up's `AddCO` arguments (`Interaction.cs:3065-3100`), piece by piece, by the fill order of 2.4, the drag swap included (with `UseBags`, 0.5.5, into the pack first). What does not fit is dropped there (`OverflowAddCO`). Rock that is not a deposit breaks onto the ground [code, data]. Nothing in the game puts the ore down again [code].
 - Since 0.5.4 (`Mining/UnloadOre`, `Torch/Unloading.cs`, `Torch/Game/Mined.cs`) the miner's trip is the drop half of a planned trip, with no jobs: `Hauls.Unload` [QM].
 
 ## 3. Failure catalogue
@@ -200,6 +202,17 @@ Two more rules:
 - **Merging with the hauler's own things.** If an item would join a stack of something the hauler owned before the trip (their own ammo, say), the plan says so. A whole-stack drop would take their own things down with it (2.7).
 - **The model is checked in play.** After every real pick-up, the executor compares where the item went with the prediction. A difference is a `model` event in the trace, with both, and the rest of the trip is planned again from what is really carried.
 
+### 4.3.1 Bags first (0.5.5, `UseBags`)
+
+The first play of the planner (22 Dec 2026, `QuartermasterHauls.jsonl`) had 19 trips of one thing each. The model was right: with a drill in one hand and the backpack in the other, the game drags the first ore and would swap for the second [code, trace]. So a pick-up no longer follows the game's order when a bag will do:
+
+1. **The bags** are what is on the back or in a hand, unlocked, with the game's own `IsBackpack`, `IsCrate` or `IsToolBox`, in that order. Suit compartments, tools, guns and the drag slot are not (a dragged truck is reached by the game's own overflow).
+2. A bag is used if the **whole** stack goes into its own squares by `Container.AddCO`'s rules: its filter, the first stack inside that takes any, then the first free patch of the thing's shape. Not if it would join a stack of the hauler's own (ore being mined may).
+3. Otherwise the game's order (4.3), with its swap still refused.
+4. **At the pick-up** the same rule is run on the live hauler, and a prefix on `CondOwner.AddCO`, live only inside that action, calls the bag's `Container.AddCO` [code; untested in play]. A refusal puts the thing back where it lay.
+5. **Weight.** `StatEncumbrance` is mass by the ship's gravity; from the "Struggling" threshold a person moves at half speed, and not far beyond it not at all [code, data]. Things after the first stop short of it.
+6. The trip's cap (`Load`) counts carried stacks; the game's ceiling of 30 pick-ups stays.
+
 ### 4.4 Choosing what goes on a trip
 
 When the game hands a hauler a haul job (`HandleHaulTask`, after its own claim and route check):
@@ -222,9 +235,9 @@ For each item, in order:
 3. A container standing in the zone that takes it, with a real free patch or stack room (as `Jobs.Spot` does today), not kept-stocked (`NoOverflow`).
 4. For restocking: the kept-stocked container, as `Jobs.Dest` does now.
 
-The zone rules are the game's: stockpile zones, category conditions, zones with categories before general ones (`JsonZone.CompareTo`), on the hauler's ship or a docked one, never trade or forbidden zones. Distances are walking distances from the flood fill Quartermaster already uses (`Salvage.Walk`).
+The zone rules are the game's: stockpile zones, category conditions, zones with categories before general ones (`JsonZone.CompareTo`), on the hauler's ship or a docked one, never forbidden zones. A stockpile that is also a trade zone counts, as in the game (until 0.5.5 it was left out, and the author's only zone is one: every thing but the first was "dest-full"). Distances are walking distances from the flood fill Quartermaster already uses (`Salvage.Walk`).
 
-**M1** chooses tiles per trip, so no two items on one trip share a spot. **M2** adds the Ledger:
+**M1** chooses tiles per trip, so no two items on one trip share a spot. Since 0.5.5 (`Torch/Berths.cs`) a spot is for a carried stack: several of one kind share a pile or a tile up to a full stack, counted as they are planned; then the next one. **M2** adds the Ledger:
 
 - A reservation is a footprint on a tile, a count on a stack, or cells in a container, owned by a trip and an item.
 - It is released when the item is put down, when the trip ends or is aborted, when the hauler dies or leaves, or after 10 game minutes without progress.
@@ -342,6 +355,7 @@ The game saves only unclaimed jobs [code]. So each active trip writes a short no
 | Setting | Default | Milestone | What it does |
 |---|---|---|---|
 | `Planner` | on | M1 | Quartermaster plans haul trips by the real fill order, with each item put down at its own spot. Off: the game's own trips |
+| `UseBags` | on | M1 (0.5.5) | A bag in a hand or on the back is filled before hands and the drag slot, on haul and restocking trips and while mining |
 | `KeepHaulJobs` | on | M1 | Stock fault: a haul job let go during a trip stays a haul job |
 | `Trace` | `Steps` | M1 | `Off`, `Trips` (one line per trip in LogOutput.log, plan and end in the file), `Steps` (every step). `Steps` while untested; `Trips` at release |
 | `Reserve` | on | M2 | Reservations, checks on arrival, re-planning, finishing interrupted trips |
@@ -355,8 +369,8 @@ The existing `FullLoads`, `Load`, `GatherShare`, `GatherLeast` and `GatherMost` 
 
 | `ev` | Extra fields |
 |---|---|
-| `plan` | `ship`, `first`, `load` (each: item, `carry` predicted, `to` destination with zone and tile), `walk` (tiles to gather, tiles to carry), `left` (candidates not taken, each with its reason), `ms` |
-| `pick` | `item`, `want` (predicted place), `got` (actual place), `ok`, `fell` (anything that dropped off) |
+| `plan` | `ship`, `first`, `load` (each: item, `carry` predicted, `to` destination with zone and tile), `walk` (tiles to gather, tiles to carry), `left` (candidates not taken, each with its reason, and `limit`: what stood in the way, in words), `stacks` (carried in all), `ms` |
+| `pick` | `item`, `want` (predicted place), `got` (actual place), `ok`, `fell` (anything that dropped off), `bag` (the bag it was put straight into) |
 | `walk` | `to`, `ok`, `why` |
 | `drop` / `put` | `item`, `at` (tile and zone, or container), `want`, `ok`, `why` |
 | `model` | `item`, `want`, `got`, the loadout before (slots and pack cells, short) |
@@ -365,7 +379,7 @@ The existing `FullLoads`, `Load`, `GatherShare`, `GatherLeast` and `GatherMost` 
 | `giveup` | `item`, `why` (every reason so far) |
 | `end` | `put` (put away), `back` (jobs returned), `carried` (still on the hauler: should be 0), `replans`, `mins` |
 
-**Reason codes:** `no-room-hands`, `no-room-pack`, `would-swap`, `own-stack`, `item-gone`, `item-taken`, `dest-full`, `dest-gone`, `no-route`, `airlock`, `order`, `emergency`, `sleep`, `auto-off`, `model`, `game-widened`, `retest`, `timeout`.
+**Reason codes:** `no-room-hands`, `no-room-pack`, `would-swap` (no bag takes it), `bag-full` (a bag takes it but is full, and it would swap), `too-heavy`, `trip-full` (`Load`, or 30 pick-ups), `no-zone`, `own-stack`, `item-gone`, `item-taken`, `dest-full`, `dest-gone`, `no-route`, `airlock`, `order`, `emergency`, `sleep`, `auto-off`, `model`, `game-widened`, `retest`, `timeout`.
 
 **One plain line per trip in `LogOutput.log`:**
 

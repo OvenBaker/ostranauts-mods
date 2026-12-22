@@ -24,6 +24,9 @@ using Quartermaster.Model;
 //   7 Miners taking their ore to the haul zone (Torch/Unloading.cs): when they are full, with the game's own drills,
 //     suits and packs; when they set out; which pieces of a stack are put down; the game's mining data.
 //     Not run here: the noting of mined pieces and the trip itself (Torch/Game/Mined.cs, Hauls.cs), which need the live game.
+//   8 Bags first (Loadout.Take): the pack before the drag slot, its shapes, stacks and filter; what counts as a bag.
+//   9 Spots for several of a kind on one trip (Torch/Berths.cs).
+//  10 The author's trip of 22 December 2026, one thing at a time in 0.5.4, planned again.
 internal static class HaulTests
 {
     private static int passed, failed;
@@ -59,6 +62,12 @@ internal static class HaulTests
         return j.aStartingConds != null && j.aStartingConds.Any(c => c.StartsWith(cond + "=", StringComparison.Ordinal));
     }
 
+    private static double Amount(JsonCondOwner j, string cond)
+    {
+        string c = j.aStartingConds == null ? null : j.aStartingConds.FirstOrDefault(x => x.StartsWith(cond + "=", StringComparison.Ordinal));
+        return c == null ? 0.0 : double.Parse(c.Substring(c.LastIndexOf('x') + 1), System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     // ---- the model from data, as the game builds a thing (CondOwner.SetData) ----
 
     private static Thing Make(string def, int count = 1)
@@ -78,6 +87,8 @@ internal static class HaulTests
             h = (it.aSocketAdds != null ? it.aSocketAdds.Length : 0) / it.nCols;
         }
         t.Space = Math.Max(1, w * h);
+        t.Mass = Amount(j, "StatMass") * count;
+        t.Bag = Has(j, "IsBackpack") ? 3 : Has(j, "IsCrate") ? 2 : Has(j, "IsToolBox") ? 1 : 0;
         t.W = Math.Max(1, j.inventoryWidth != 0 ? j.inventoryWidth : w);
         t.H = Math.Max(1, j.inventoryHeight != 0 ? j.inventoryHeight : h);
         if (j.mapSlotEffects != null)
@@ -527,7 +538,7 @@ internal static class HaulTests
         Check("Bryan's trip: first ore, the webs, then the draggables", ch.Picks.Select(t => t.Def).SequenceEqual(new[] { Ore, Web, Ore2, Ore }));
         Check("... the third kind of ore is left out: it would swap", ch.Left.Count == 1 && ch.Left[0].Key.Def == Ore3 && ch.Left[0].Value == "would-swap");
         Check("... and the whole trip fits as planned", ch.Fills.All(x => x.Ok && x.Why == null), string.Join(" / ", ch.Fills.Select(Show).ToArray()));
-        Choice noRoom = Planning.Choose(new Loadout(bryan), first, near, 8, t => t.Def == Web ? "dest-full" : null);
+        Choice noRoom = Planning.Choose(new Loadout(bryan), first, near, 8, all => all.Any(c => c.Stack.Def == Web) ? "dest-full" : null);
         Check("nowhere to put the webs: they stay, with the reason", !noRoom.Picks.Any(t => t.Def == Web) && noRoom.Left.Any(kv => kv.Key.Def == Web && kv.Value == "dest-full"));
         Choice capped = Planning.Choose(new Loadout(bryan), first, near, 2, t => null);
         Check("a trip of at most 2: one extra", capped.Picks.Count == 2);
@@ -629,6 +640,9 @@ internal static class HaulTests
         Check("every kind with a hand key or a drag key fits a bare crew member", notBare.Count == 0, notBare.Count == 0 ? null : notBare.Count + ": " + string.Join("; ", notBare.Take(8).ToArray()));
         Check("every kind that can only be dragged would swap with ore already dragged", noSwap.Count == 0, noSwap.Count == 0 ? dragOnly + " kinds" : string.Join("; ", noSwap.Take(8).ToArray()));
         Miners(data);
+        BagsFirst();
+        Destinations();
+        BryansOre();
         return Finish();
     }
 
@@ -750,6 +764,193 @@ internal static class HaulTests
             kinds.Count > 0 && kinds.All(k => Cos.ContainsKey(k) && (Has(Cos[k], "IsMineral") || Has(Cos[k], "IsIce")) && Make(k).Keys.SequenceEqual(some.Keys)),
             string.Join(" ", kinds.OrderBy(k => k, StringComparer.Ordinal).ToArray()));
         Check("no mining drill is either", new[] { Drill, Drill2 }.All(k => !Has(Cos[k], "IsMineral") && !Has(Cos[k], "IsIce")));
+    }
+
+    // ---- 8 ----
+
+    private static Loadout Bagged(Thing crew) { return new Loadout(crew) { UseBags = true }; }
+
+    private static void BagsFirst()
+    {
+        Console.WriteLine("8. Bags first (Hauling/UseBags)");
+        Thing bag;
+        Thing b = Bryan(out bag);
+        Put(b, Make(Drill2), "heldR");
+        string into = "in:" + bag.Id;
+        Loadout l = Bagged(b).Clone();
+        Fill f = l.Take(Make(Ore, 2).Tag(0));
+        Check("a drill in one hand, the pack in the other: ore goes in the pack, not the drag slot", Is(f, into, 2) && f.Bag != null && f.Places[0].Name.EndsWith(" 0,0"), Show(f));
+        f = l.Take(Make(Ore, 3).Tag(1));
+        Check("... more of the same joins it", Is(f, into, 3) && f.Places[0].Joined && f.Joins.Contains(0), Show(f));
+        f = l.Take(Make(Ore, 3).Tag(2));
+        Check("... past a full stack of 6 the rest takes the next square", f.Ok && f.Places.Count == 2 && f.Places[0].Joined && f.Places[0].Count == 1 && f.Places[1].Count == 2 && f.Places.All(p => p.Key == into), Show(f));
+        Thing big = Make(Dolly);
+        f = l.Take(big.Tag(3));
+        Check("a thing no bag takes still has the drag slot", Is(f, "slot:drag", 1) && f.Bags != null, Show(f) + " " + f.Bags);
+        f = l.Clone().Take(Make(Dolly).Tag(4));
+        Check("... and a second one would swap: refused, and the reason names the bag and the thing dragged",
+            f.Why == "would-swap" && f.Limit.Contains("does not take it") && f.Limit.Contains("is being dragged"), f.Why + ": " + f.Limit);
+
+        Thing stuffed = Bryan(out bag);
+        Put(stuffed, Make(Drill2), "heldR");
+        Put(stuffed, Make(Ore, 3), "drag");
+        for (int i = 0; i < 16; i++) Stow(bag, Make(Driver));
+        f = Bagged(stuffed).Take(Make(Ore2, 1).Tag(5));
+        Check("pack full, something dragged: bag-full, with the squares counted", f.Swap && f.Why == "bag-full" && f.Limit.Contains("0 of 16 squares free"), f.Why + ": " + f.Limit);
+
+        Thing shape = Bryan(out bag);
+        Put(shape, Make(Drill2), "heldR");
+        for (int i = 0; i < 16; i++) Stow(bag, Make(Driver));
+        foreach (int[] free in new[] { new[] { 0, 0 }, new[] { 1, 1 }, new[] { 3, 2 } })
+        {
+            Thing out1 = bag.Pack.At.First(kv => kv.Value[0] == free[0] && kv.Value[1] == free[1]).Key;
+            bag.Pack.Contents.Remove(out1);
+            bag.Pack.At.Remove(out1);
+            bag.Pack.Used[free[0], free[1]] = false;
+        }
+        f = Bagged(shape).Take(Make(Crowbar).Tag(0));
+        Check("three single squares are no place for a two-square crowbar", f.Bag == null && !f.Ok && f.BagFull && f.Bags.Contains("3 of 16"), Show(f) + " " + f.Bags);
+        f = Bagged(shape).Clone().Take(Make(Ore, 1).Tag(0));
+        Check("... but ore takes one", Is(f, "in:" + bag.Id, 1), Show(f));
+
+        Thing own = Bryan(out bag);
+        Put(own, Make(Drill2), "heldR");
+        Stow(bag, Make(Ore, 2));
+        f = Bagged(own).Clone().Take(Make(Ore, 1).Tag(0));
+        Check("ore of their own in the pack: a haul does not join it, it is dragged", Is(f, "slot:drag", 1) && f.Bags.Contains("of their own"), Show(f) + " " + f.Bags);
+        f = Bagged(own).Clone().Take(Make(Ore, 1), true);
+        Check("... ore being mined does", f.Bag != null && f.Ok && f.Places[0].Joined, Show(f));
+
+        Thing guns = Crew();
+        Put(guns, Make("ItmWeaponPistolEnergy01"), "heldL");
+        Put(guns, Make(Drill2), "heldR");
+        Check("a gun and a drill in hand are no bags, though both hold things", Bagged(guns).Bags().Count == 0);
+        Thing suited = Crew();
+        Put(suited, Make(Bingham), "shirt_out");
+        Check("nor is a suit", Bagged(suited).Bags().Count == 0);
+        Thing pair = Crew();
+        Put(pair, Make("ItmToolBox01"), "heldL");
+        Thing worn = Put(pair, Make(Pack), "back");
+        Check("a worn backpack comes before a toolbox in hand", Bagged(pair).Bags().Count == 2 && Bagged(pair).Bags()[0] == worn);
+        Check("with the setting off, the game's order alone", Is(new Loadout(b).Clone().Take(Make(Ore, 2).Tag(0)), "slot:drag", 2));
+
+        // Miners: full only when the pack is.
+        Thing miner = Bryan(out bag);
+        Put(miner, Make(Drill2), "heldR");
+        Put(miner, Make(Ore, 1), "drag");
+        Check("a miner dragging ore with an empty pack has room for the next kind", Unloading.NoRoom(Bagged(miner), Make(Ore)) == null);
+        for (int i = 0; i < 16; i++) Stow(bag, Make(Driver));
+        Check("... and is full when the pack is", Unloading.NoRoom(Bagged(miner), Make(Ore)) == "bag-full");
+    }
+
+    // ---- 9 ----
+
+    private static Ground Zone(string name, int tiles, Func<Thing, bool> takes, params KeyValuePair<string, int>[] piles)
+    {
+        Dictionary<string, List<Pile>> by = new Dictionary<string, List<Pile>>();
+        foreach (KeyValuePair<string, int> p in piles)
+        {
+            if (!by.ContainsKey(p.Key)) by[p.Key] = new List<Pile>();
+            by[p.Key].Add(new Pile { Id = name + p.Key + by[p.Key].Count, Room = Make(p.Key).Limit - p.Value });
+        }
+        return new Ground
+        {
+            Name = name, Tiles = Enumerable.Range(0, tiles).ToArray(), Takes = takes,
+            Piles = x => by.ContainsKey(x.Def) ? by[x.Def].Where(p => p.Room > 0) : new Pile[0],
+            Cells = (x, t) => x.W == 1 ? new List<int> { t } : t + 1 < tiles ? new List<int> { t, t + 1 } : null
+        };
+    }
+
+    private static KeyValuePair<string, int> P(string def, int count) { return new KeyValuePair<string, int>(def, count); }
+
+    private static void Destinations()
+    {
+        Console.WriteLine("9. Spots for several of a kind (Torch/Berths.cs)");
+        string why;
+        Ground g = Zone("z", 2, x => true, P(Ore, 4));
+        Berths s = new Berths(new[] { g });
+        Berth b1 = s.Find(Make(Ore), 1, out why), b2 = s.Find(Make(Ore), 1, out why), b3 = s.Find(Make(Ore), 1, out why);
+        Check("a pile of 4: two more go onto it, the third to a tile", b1.Pile != null && b2.Pile == b1.Pile && b3.Pile == null && b3.Tile == 0);
+        Berth b4 = s.Find(Make(Ore), 5, out why), b5 = s.Find(Make(Ore), 1, out why);
+        Check("the tile takes up to a full stack, then the next tile", b4 == b3 && b3.Count == 6 && b5.Tile == 1);
+        Berth b6 = s.Find(Make(Ore2), 1, out why);
+        Check("another kind does not share a tile: full, and says so", b6 == null && why == "dest-full", why);
+        s.Clear();
+        Check("worked out afresh: all of it is free again", s.Find(Make(Ore), 2, out why).Pile != null && s.Find(Make(Ore2), 6, out why).Tile == 0);
+        Berths none = new Berths(new[] { Zone("webs only", 3, x => x.Def == Web) });
+        Check("no zone takes the kind: a reason of its own", none.Find(Make(Ore), 1, out why) == null && why == "no-zone", why);
+        s.Clear();
+        s.Find(Make(Ore), 1, out why).Shut = true;
+        Berth other = s.Find(Make(Ore), 1, out why);
+        Check("a pile nobody can walk to is not offered again", other != null && other.Pile == null);
+        Berth wide = new Berths(new[] { Zone("w", 3, x => true) }).Find(new Thing { Def = "wide", W = 2 }, 1, out why);
+        Check("a wide thing covers its tiles", wide != null && wide.Tile == 0);
+    }
+
+    // ---- 10 ----
+
+    /// <summary>
+    /// The ore on the rock on 22 December 2026, when every trip carried one thing: the haul jobs in the order the trace of trip
+    /// 289c lists them, Bryan's pack as his save has it, and the ore stacks in the author's zone (a stockpile that is also a trade zone).
+    /// </summary>
+    private static void BryansOre()
+    {
+        Console.WriteLine("10. Bryan's trip of 22 December 2026");
+        Dictionary<char, string> kind = new Dictionary<char, string> { { 'S', "ItmMineral04" }, { 'H', "ItmMineral11" }, { 'C', "ItmMineral03" }, { 'O', "ItmMineral02" }, { 'V', "ItmMineral79" }, { 'I', "ItmIce01" } };
+        if (!kind.Values.All(Cos.ContainsKey) || !Cos.ContainsKey("ItmBackpack02")) { Console.WriteLine("  skip  this copy of the data has no such ore"); return; }
+        const string lying = "H1 H1 C1 H1 C1 C1 H1 S1 S1 H1 H1 S1 H1 H1 H1 V1 H1 I1 V1 C3 S1 H2 C1 S1 S1 H1 H1 C1 C1 O1 O1 V1 C1 C1 C3";
+        Thing first = Make(kind['S'], 1);
+        List<Thing> near = lying.Split(' ').Select(x => Make(kind[x[0]], x[1] - '0')).ToList();
+        Thing bryan = Crew();
+        Put(bryan, Make(Bingham), "shirt_out");
+        Thing drill = Put(bryan, Make(Drill2), "heldR"), pack = Put(bryan, Make("ItmBackpack02"), "heldL");
+        // A textbook and a toothbrush, one square each, are stood in for by screwdrivers.
+        foreach (string x in new[] { Driver + " 0 0", "ItmCanisterO2Small 1 0", Driver + " 2 0", "ItmToolLaserTorch01 3 0", "ItmToolGrinder02 0 1", "ItmDataCard01 3 2", "ItmWeaponPistolEnergy01 0 3", "ItmScrapClothClean 1 3" })
+        {
+            string[] p = x.Split(' ');
+            Thing t = Make(p[0], p[0] == "ItmScrapClothClean" ? 10 : 1);
+            int px = int.Parse(p[1]), py = int.Parse(p[2]);
+            for (int i = px; i < px + t.W; i++) for (int j = py; j < py + t.H; j++) { if (pack.Pack.Used[i, j]) throw new Exception("overlap at " + x); pack.Pack.Used[i, j] = true; }
+            pack.Pack.Contents.Add(t);
+            pack.Pack.At[t] = new[] { px, py };
+            t.Parent = pack;
+        }
+        string was = new Loadout(bryan).Describe();
+        Check("Bryan as the trace has him: drill, pack with 6 of 16 squares free, nothing dragged",
+            was.Contains(pack.Name + ": 6 of 16 free") && was.Contains("right hand: " + drill.Name) && was.Contains("drag: empty"), was);
+
+        Func<bool, Berths> zone = trade => new Berths(trade ? new[] { Zone("ship trade", 40, x => true, P(kind['S'], 1), P(kind['S'], 2), P(kind['S'], 3), P(kind['O'], 4), P(kind['H'], 2), P(kind['I'], 5), P(kind['C'], 2), P(kind['V'], 1)) } : new Ground[0]);
+        Func<Berths, Func<IList<Carried>, string>> place = b => stacks =>
+        {
+            b.Clear();
+            string why;
+            foreach (Carried c in stacks) if (b.Find(c.Stack, c.Count, out why) == null && (c.Loads.Count > 1 || !c.Loads.ContainsKey(0))) return why;
+            return null;
+        };
+        Choice old = Planning.Choose(new Loadout(bryan), first, near, 8, place(zone(false)));
+        Check("0.5.4 (no bags, a trade zone not counted): one thing, as in the trace", old.Picks.Count == 1, old.Picks.Count + " thing, " + old.Picks.Sum(t => t.Count) + " piece; "
+            + string.Join(", ", old.Left.GroupBy(kv => kv.Value).Select(x => x.Key + " " + x.Count()).ToArray()));
+        Choice half = Planning.Choose(new Loadout(bryan), first, near, 8, place(zone(true)));
+        Console.WriteLine("        the zone put right, without bags: " + half.Picks.Count + " things, " + half.Picks.Sum(t => t.Count) + " pieces");
+        Choice c1 = Planning.Choose(Bagged(bryan), first, near, 8, place(zone(true)));
+        int pieces = c1.Picks.Sum(t => t.Count);
+        Console.WriteLine("        now: " + string.Join(", ", c1.Stacks.Select(x => x.Stack.Name + " x" + x.Count + " (" + (x.Stack.In != null ? Loadout.Where(x.Stack.In) : "pack") + ")").ToArray()));
+        Console.WriteLine("        left: " + string.Join(", ", c1.Left.Select(kv => kv.Key.Label + " " + kv.Value + (c1.Limits.ContainsKey(kv.Key) ? " [" + c1.Limits[kv.Key] + "]" : "")).ToArray()));
+        Check("now: the same scene, one trip", c1.Picks.Count > 25, c1.Picks.Count + " of " + (near.Count + 1) + " things, " + pieces + " of " + (near.Sum(t => t.Count) + 1) + " pieces, " + Math.Round(c1.Picks.Sum(t => t.Mass)) + " kg");
+        Check("... nothing swapped out, nothing left over, nothing in with his own things", c1.Fills.All(f => f.Ok && !f.Swap && !f.Own));
+        Loadout after;
+        Bagged(bryan).Run(c1.Picks, out after);
+        string now = after.Describe();
+        Check("... the drill and the pack stay in his hands, and his own things in the pack", now.Contains("right hand: " + drill.Name) && now.Contains("left hand: " + pack.Name)
+            && pack.Pack.Contents.All(t => after.Bags()[0].Pack.Contents.Any(o => o.Id == t.Id && o.Count == t.Count)), now);
+        Check("... no stack over its limit, and every piece accounted for", c1.Stacks.All(x => x.Count <= x.Stack.Limit) && c1.Stacks.Sum(x => x.Count) == pieces);
+        Check("... every piece in the pack is on a real square of its own stack", after.Bags()[0].Pack.Contents.GroupBy(t => after.Bags()[0].Pack.At[t][0] + "," + after.Bags()[0].Pack.At[t][1]).All(x => x.Count() == 1));
+        Choice weight = Planning.Choose(Bagged(bryan), first, near, 8, place(zone(true)), 55);
+        Check("under gravity, with 55 kg to spare: stops at the weight", weight.Picks.Sum(t => t.Mass) <= 55 && weight.Picks.Count > 1 && weight.Left.Any(kv => kv.Value == "too-heavy"), weight.Picks.Sum(t => t.Mass) + " kg");
+        Choice none = Planning.Choose(Bagged(bryan), first, near, 8, place(zone(true)), 0);
+        Check("... and with none to spare the job they were given goes alone", none.Picks.Count == 1);
+        Choice two = Planning.Choose(Bagged(bryan), first, near, 2, place(zone(true)));
+        Check("Load at 2: two stacks, however many pieces", two.Stacks.Count == 2 && two.Picks.Count > 2 && two.Left.Any(kv => kv.Value == "trip-full"), two.Picks.Count + " things");
     }
 
     /// <summary>The kinds of thing a loot table can give.</summary>

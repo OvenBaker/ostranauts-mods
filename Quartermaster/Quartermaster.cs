@@ -25,13 +25,14 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.5.4";
+        public const string Version = "0.5.5";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
         internal static ConfigEntry<float> Interval;
         internal static ConfigEntry<int> MostJobs, Load;
         internal static ConfigEntry<float> GatherShare, GatherLeast, GatherMost;
+        internal static ConfigEntry<bool> DropFinished, CancelStacks;
         internal static ConfigEntry<bool> PeekEnabled, PeekNested;
         internal static ConfigEntry<int> PeekReach, PeekLines;
         internal static ConfigEntry<float> SalvageNear;
@@ -39,7 +40,7 @@ namespace Quartermaster
         internal static ConfigEntry<int> CheckReach;
         internal static ConfigEntry<bool> NearestFirst, FullLoads, SearchDocked, FindInstalled;
         internal static ConfigEntry<bool> PrimaryAirlock;
-        internal static ConfigEntry<bool> Planner, KeepHaulJobs;
+        internal static ConfigEntry<bool> Planner, KeepHaulJobs, UseBags;
         internal static ConfigEntry<bool> MiningSides, HaulValuables, UnloadOre;
         internal static ConfigEntry<float> ValuablesMinPrice;
         internal static ConfigEntry<HaulTrace> Trace;
@@ -116,7 +117,7 @@ namespace Quartermaster
                 new ConfigDescription("The most restocking jobs waiting at once. More are added as these are done.", new AcceptableValueRange<int>(1, 100)));
 
             Load = Config.Bind("Trips", "Load", 8,
-                new ConfigDescription("The most items or stacks a crew member collects in one trip, if they can carry them. 1 = one trip per item.", new AcceptableValueRange<int>(1, 30)));
+                new ConfigDescription("The most items or stacks a crew member collects in one trip, if they can carry them. On haul trips with UseBags (under Hauling) on, single pieces gathered into one stack count once. 1 = one trip per item.", new AcceptableValueRange<int>(1, 30)));
             GatherShare = Config.Bind("Trips", "GatherShare", 0.4f,
                 new ConfigDescription("How far from the first item a crew member looks for more to collect, as a share of the walk from that item to where it is going. A 100-tile carry searches 40 tiles round; a 12-tile carry, 5.", new AcceptableValueRange<float>(0f, 2f)));
             GatherLeast = Config.Bind("Trips", "GatherLeast", 3f,
@@ -144,7 +145,7 @@ namespace Quartermaster
             GiveWay = Config.Bind("Compatibility", "GiveWay", Way.Auto,
                 "Auto: if another mod changes how crew pick or batch their work (Smart Orders, Smarter Hauling, or anything that patches the same routines), nearest job first and fuller haul trips are left to it; the log says so. Always: leave them to others regardless. Never: keep them on.");
             NearestFirst = Config.Bind("Jobs", "NearestFirst", true,
-                "Within each duty, crew take the job that is the shortest walk away. Off: the game's own order, which is the order the jobs were created in.");
+                "Within each duty, crew take the job that is the shortest walk away; jobs that were tried and could not be done come after the rest. Off: the game's own order, which is the order the jobs were created in.");
             SalvageTool = Config.Bind("Salvage", "Tool", true,
                 "Adds a Salvage tool (SALV) to the PDA's job tools: paint it like Uninstall, and each thing is uninstalled and then hauled.");
             SalvagePristine = Config.Bind("Salvage", "PristineChoice", false,
@@ -155,8 +156,14 @@ namespace Quartermaster
                 "The Primary Exterior Airlock can be uninstalled and installed again, like the secondary, as long as its ship keeps another exterior airlock; the last exterior airlock on a ship cannot be taken off. Off: the primary is fitted for good, as in the stock game (one already loose can still be installed). Read when the game starts.");
             Planner = Config.Bind("Hauling", "Planner", true,
                 "Haul trips to stockpile zones are planned the way picking things up really fills hands, the drag slot and bags: nothing is taken along that would not fit, or that would make the crew member drop what they are dragging, and each thing is walked to a spot of its own in the zone and put down there. Restocking trips count what fits the same way. Off: the game's own haul trips.");
+            UseBags = Config.Bind("Hauling", "UseBags", true,
+                "Things picked up on haul and restocking trips, and ore as it is mined, go into a bag in a hand or on the back first, while it takes them and has room; the hands and the drag slot come after. Trips are planned to fill the bag, up to the weight that would slow the crew member to half speed. In the stock game anything that can be dragged never goes in a bag. Off: hands and the drag slot first, as in the stock game.");
             KeepHaulJobs = Config.Bind("Hauling", "KeepHaulJobs", true,
                 "Stock fault fix: a haul job let go part-way through a trip (an order, an emergency, sleep) stays a haul job. In the stock game it comes back as a plain pick-up, and the next crew member picks the thing up and keeps it. Also mends jobs saved in that state.");
+            DropFinished = Config.Bind("Hauling", "DropFinished", true,
+                "Stock fault fix: a haul job for something already lying in a haul zone that takes it is taken off the list when crew look for work. In the stock game it stays, red, and is tried for ever. A job stays if a more particular zone (one with categories) takes the thing too. Off: such jobs stay.");
+            CancelStacks = Config.Bind("Hauling", "CancelStacks", true,
+                "Stock fault fix: cancelling the jobs of a stack (the Cancel tool, or Cancel Task(s) on its menu) cancels those of every piece in it. In the stock game only the top piece's go. Off: the top piece only.");
             Trace = Config.Bind("Hauling", "Trace", HaulTrace.Steps,
                 "What is written about haul trips. Off: nothing. Trips: one line per trip in LogOutput.log, and each trip's plan and end in BepInEx\\QuartermasterHauls.jsonl. Steps: every pick-up, walk and drop in that file as well.");
             MiningSides = Config.Bind("Mining", "OtherSides", true,
@@ -635,6 +642,15 @@ namespace Quartermaster
             if (!Rest.TryGetValue(id, out until)) return false;
             if (Time.unscaledTime < until && until - Time.unscaledTime < 120f) return true;
             Rest.Remove(id);
+            return false;
+        }
+
+        /// <summary>Whether they have fetched things on them that are not yet put away.</summary>
+        internal static bool Fetching(CondOwner crew)
+        {
+            List<string> carried;
+            if (crew == null || crew.strID == null || !Carrying.TryGetValue(crew.strID, out carried)) return false;
+            foreach (string id in carried) if (OnThem(crew, id) != null) return true;
             return false;
         }
 
@@ -2034,7 +2050,8 @@ namespace Quartermaster
     /// The game hands a crew member the first job on a duty's list that they can do, and the list
     /// is in the order the jobs were made. With jobs spread over a ship, that is a walk from one
     /// end to the other and back for each. Put the list in walking order from where they stand:
-    /// jobs given to them by name first, as the game has it, then nearest first.
+    /// jobs given to them by name first, as the game has it, then nearest first, then those that have
+    /// failed (Model.JobOrder).
     /// </summary>
     [HarmonyPatch(typeof(WorkManager), "CollectTasks")]
     internal static class NearestFirst
@@ -2058,20 +2075,21 @@ namespace Quartermaster
                 }
                 int n = __result.Count;
                 float[] far = new float[n];
-                int[] order = new int[n];
+                bool[] named = new bool[n];
+                double[] failed = new double[n];
                 Task2[] tasks = __result.ToArray();
                 for (int i = 0; i < n; i++)
                 {
-                    order[i] = i;
                     Task2 t = tasks[i];
                     if (t == null) { far[i] = float.MaxValue; continue; }
-                    if (t.GetOwnership(co.strID) == Task2.Allowed.Owned) { far[i] = -1f; continue; }
+                    failed[i] = t.fLastCheck;               // set only when a try fails, and saved with the job
+                    if (t.GetOwnership(co.strID) == Task2.Allowed.Owned) { named[i] = true; continue; }
                     CondOwner target;
                     if (t.strTargetCOID == null || !DataHandler.mapCOs.TryGetValue(t.strTargetCOID, out target) || target == null || target.tf == null) { far[i] = float.MaxValue; continue; }
                     float steps = Salvage.Steps(flood.Steps, target.tf.position);
                     far[i] = steps < float.MaxValue ? steps : Unreached + (target.tf.position - here).magnitude;   // outside, or behind a wall: after everything walkable
                 }
-                Array.Sort(order, (a, b) => { int c = far[a].CompareTo(far[b]); return c != 0 ? c : a.CompareTo(b); });
+                int[] order = Model.JobOrder.Order(named, far, failed);
                 for (int i = 0; i < n; i++) __result[i] = tasks[order[i]];
             }
             catch (Exception e) { Plugin.Once("Putting jobs in walking order failed", e); }

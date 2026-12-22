@@ -54,7 +54,7 @@ namespace Quartermaster.Model
             piece.Id = piece.Def = "ore of another kind";
             piece.Count = 1;
             piece.Loads = null;
-            return now.Clone().Add(piece).Why;
+            return now.Clone().Take(piece, true).Why;
         }
 
         /// <summary>

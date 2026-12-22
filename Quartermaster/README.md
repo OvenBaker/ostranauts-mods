@@ -2,9 +2,9 @@
 
 A BepInEx mod for Ostranauts. Tell a container what to hold, and your crew keep it stocked.
 
-Version 0.5.4, for game version 1.1.0.7 (also runs on 1.1.0.4).
+Version 0.5.5, for game version 1.1.0.7 (also runs on 1.1.0.4).
 
-> **Early version.** Keep Stocked and restocking have been played. Mark for Salvage being limited to derelicts is new in 0.4.6 and has not been played. Salvage Parts, the contents list and Put Away by crew you have not selected have had little play. Moving the primary airlock is new in 0.4.10 and has not been played. Planned haul trips are new in 0.5.0 and have not been played. Mining jobs from inside the ship are new in 0.5.1 and have not been played. Haul Valuables is new in 0.5.2 and has not been played. Miners bringing in their ore is new in 0.5.4 and has not been played. Reports welcome.
+> **Early version.** Keep Stocked and restocking have been played. Mark for Salvage being limited to derelicts is new in 0.4.6 and has not been played. Salvage Parts, the contents list and Put Away by crew you have not selected have had little play. Moving the primary airlock is new in 0.4.10 and has not been played. Planned haul trips are new in 0.5.0 and have not been played. Mining jobs from inside the ship are new in 0.5.1 and have not been played. Haul Valuables is new in 0.5.2 and has not been played. Miners bringing in their ore is new in 0.5.4 and has not been played. Planned trips were first played in 0.5.4 and carried one thing at a time; filling the bag, putting failed jobs last and clearing finished haul jobs are new in 0.5.5 and have not been played. Reports welcome.
 
 ## What it does
 
@@ -23,7 +23,7 @@ Version 0.5.4, for game version 1.1.0.7 (also runs on 1.1.0.4).
 - **Nothing else goes in.** The game uses containers standing in a haul zone as overflow for anything hauled there. A kept-stocked container is left out of that, so it only receives what is on its list.
 - **The list is shown.** Select a kept-stocked container and the item info panel has a "Keeps stocked" row with the number of kinds. Point at the row for the names. Your log also lists them when you set it.
 - **Stop Stocking.** Clears the list. The container goes back to stock behaviour.
-- **Haul trips that fit.** Hauls to stockpile zones are planned the way picking things up really fills hands, the drag slot and bags, and each thing is walked to a spot of its own in the zone and put down there. See [Planned haul trips](#planned-haul-trips).
+- **Haul trips that fit.** Hauls to stockpile zones are planned to fill the bag first, then hands and the drag slot, and each thing is walked to a spot of its own in the zone and put down there. See [Planned haul trips](#planned-haul-trips).
 - **Move the primary airlock.** The Primary Exterior Airlock can be uninstalled and installed somewhere else, like the secondary. See [Moving the primary airlock](#moving-the-primary-airlock).
 
 The game's own haul zones and painted Haul jobs work as before. A container does not need to be in a zone.
@@ -74,6 +74,7 @@ With Quartermaster, each duty's jobs are offered in walking order from where the
 - **Duty priorities** still decide which kind of work comes first.
 - **Jobs you give someone by name** still come before everything else.
 - **Jobs they cannot walk to** (outside the hull, say) come after everything they can.
+- **Jobs that were tried and could not be done** come last, the one tried longest ago first. One look for work gives up after about ten of those, so near ones would otherwise hide everything further off.
 
 ## Fuller haul trips
 
@@ -93,10 +94,12 @@ The game plans a haul trip by asking whether the crew member could carry everyth
 
 With Quartermaster, a haul to a stockpile zone is planned like this:
 
-- **What fits is worked out one pick-up at a time**, the way the game will really fill hands, the drag slot and bags. A crew member in a Bingham-12 suit (which takes the back) with a backpack in the left hand takes ore in the right hand, a second kind of ore in the drag slot and cargo webs in the backpack, and leaves a third kind of ore for the next trip, because picking it up would mean dropping the second.
+- **Bags first** (`UseBags`). A thing goes into the backpack, crate or toolbox the crew member wears on the back or holds, if it takes the thing and has a real place for it: the bag's own filter and its squares count, and pieces of one kind are gathered into one stack. What no bag takes, or has room for, goes to a free hand or the drag slot as in the game. A miner with a drill in one hand and a backpack with six free squares in the other can bring thirty pieces of ore in one trip. Suit compartments, tools, guns and what is being dragged are never used as a bag, and nothing already held is dropped or swapped out.
+- **What fits is worked out one pick-up at a time.** Nothing is taken along that would have to be dropped again. With `UseBags` off, the game's own order is followed: hands, then the drag slot, then bags, so ore never reaches the backpack and a third kind of ore is left for the next trip.
+- **Not more than they can walk with.** In gravity or under thrust, things after the first are added only up to the weight at which the game would call the crew member "Struggling" (half speed). In free fall weight does not count.
 - **Hand things first, draggable things last.** Things that can only be held or bagged are picked up before things that can be dragged, so the hands are not full of ore when the cargo webs come.
 - **Their own things stay theirs.** Nothing is taken along that would join a stack the crew member already carries, such as their own ammunition, since putting the stack down would put theirs down too.
-- **A spot for each thing.** Before setting off, each thing is given a free spot in a stockpile zone that takes it, or a stack of the same kind there with room for all of it. No two things on one trip get the same spot. Things with nowhere to go wait.
+- **A spot for each thing.** Before setting off, each thing is given a free spot in a stockpile zone that takes it, or a stack of the same kind there with room for all of it. Several of one kind on a trip share a spot up to a full stack, then get the next one. Different kinds never share. A stockpile zone that is also a trade zone counts, as in the game. Things with nowhere to go wait.
 - **Walked to each spot.** The crew member picks everything up, then walks to each thing's spot in turn and puts it down there. If part of a stack went to a hand and part to the bag, both parts are put down.
 - **Nobody is handed a haul they cannot lift.** Someone who has no room for the thing, or could take it only by dropping what they drag, is passed over for the job. If it reaches them anyway, the job goes back on the list marked red with the reason ("would only go in the drag slot, and Ore x3 would be dropped for it", and what they carry), and they leave that thing alone for a minute.
 - **Things are not lost from the job list.** A job stays a haul until its thing is down in a zone that takes it. Something the game puts down outside the zone gets its haul job back once.
@@ -105,13 +108,17 @@ With Quartermaster, a haul to a stockpile zone is planned like this:
 - **Auto-task off** means the one thing they were given, as with fuller haul trips.
 - **Restocking trips** to kept-stocked containers count what fits the same way.
 
-Each trip writes one line to `BepInEx\LogOutput.log`, such as `Haul b7e1, Bryan Owen: 7 of 8 put away (Stockpile 1, J-SLA); 1 left where it was (would drop what is dragged); nothing still carried; no re-plans; 4 min.`, and one more if it is interrupted. With `Trace` at `Steps`, every pick-up, walk and drop goes to `BepInEx\QuartermasterHauls.jsonl` as well, with what was planned and what happened. `python3 tools/haul-trace.py QuartermasterHauls.jsonl` lists the trips; add a trip's four-letter id for its story.
+Each trip writes one line to `BepInEx\LogOutput.log`, such as `Haul b7e1, Bryan Owen: 7 of 8 put away (Stockpile 1, J-SLA); 1 left where it was (would drop what is dragged); nothing still carried; no re-plans; 4 min.`, and one more if it is interrupted. With `Trace` at `Steps`, every pick-up, walk and drop goes to `BepInEx\QuartermasterHauls.jsonl` as well, with what was planned and what happened, which bag each thing was put in, and for each thing left behind what stood in the way. `python3 tools/haul-trace.py QuartermasterHauls.jsonl` lists the trips; add a trip's four-letter id for its story.
 
-The planner stands down, and the game's own trips run, when another job mod batches work (see below). Settings under Hauling: `Planner`, `KeepHaulJobs`, `Trace`.
+The planner stands down, and the game's own trips run, when another job mod batches work (see below). Settings under Hauling: `Planner`, `UseBags`, `KeepHaulJobs`, `Trace`.
 
-## A stock fault with haul jobs
+## Stock faults with haul jobs
 
 The game turns each haul job of a trip into a plain pick-up while the trip runs. If the trip is cut short, the job goes back on the list as that pick-up, and the next crew member picks the thing up and keeps it, with no drop to follow. With `KeepHaulJobs` on, a job let go part-way through stays a haul job, and jobs saved in that state are mended when the game loads. This also works with the planner off.
+
+Every piece of a stack can have a haul job of its own, and the stack is carried whole on one of them. The game leaves the others on the list, for things that now lie in the haul zone, and crew try them for ever. With `DropFinished` on, a haul job for something already lying in a haul zone that takes it is taken off the list when someone looks for work. If the thing lies in a zone for everything and there is also a zone for its kind, the job stays and it is moved there.
+
+Cancelling a stack's jobs, with the Cancel tool or Cancel Task(s), reaches only the top piece in the stock game. With `CancelStacks` on it cancels those of every piece in the stack.
 
 ## Haul Valuables
 
@@ -133,7 +140,7 @@ Breaking up ordinary rock leaves its pieces on the ground. Drilling a deposit is
 
 With `UnloadOre` on, crew on auto-task take the ore they mined to your haul zone:
 
-- **When they are full.** Before starting the next mining job, if they have no room for another piece. Room is counted the way the game really fills hands and bags, as for [planned haul trips](#planned-haul-trips), and the next piece is taken to be a kind they are not carrying yet, since what a deposit gives is chance. The game puts ore in a free hand, then the drag slot, and drags the next kind in place of the last rather than using a bag, so a miner with a drill and an EVA suit is full after one or two kinds.
+- **When they are full.** Before starting the next mining job, if they have no room for another piece. Room is counted the way the game really fills hands and bags, as for [planned haul trips](#planned-haul-trips), and the next piece is taken to be a kind they are not carrying yet, since what a deposit gives is chance. With `UseBags` on (under Hauling), mined ore goes into the pack first, so they are full when the pack is and something is being dragged. By the game's own order ore goes in a free hand, then the drag slot, and the next kind is dragged in place of the last, which falls on the rock; the pack is never used. With `UseBags` off a miner with a drill and an EVA suit is therefore full after one or two kinds.
 - **When the mining runs out.** When there is no mining job left that they can do, before they go to other work or stand idle.
 
 They are never called off a deposit half-way. A job you gave them by name, a fire and weapons to reload come first.
@@ -145,7 +152,7 @@ They are never called off a deposit half-way. A job you gave them by name, a fir
 - **Interruptions.** An order or an emergency ends the trip, and the ore stays with them until the next time it is due.
 - **Saved.** Which pieces were mined is saved with the crew member. Ore mined before 0.5.4, or with the setting off, is not known to be mined and stays with them.
 
-**Most of a deposit still ends up on the rock.** One deposit gives many pieces, of several kinds, and a miner can hold only a few. Use [Haul Valuables](#haul-valuables) for the rest. A miner dragging an equipment truck keeps far more of it, because the ore goes in the truck.
+**Most of a deposit still ends up on the rock.** One deposit gives many pieces, of several kinds, and a miner can hold only a pack full. Use [Haul Valuables](#haul-valuables) for the rest. A miner dragging an equipment truck keeps far more of it, because the ore goes in the truck.
 
 Each trip is one line in `BepInEx\LogOutput.log`, such as `Haul 3f0a, Bryan Owen (mined ore, no room for more): 2 of 2 put away (Stockpile 1, J-SLA); ...`. It also works with `Planner` off, or when another job mod batches the hauling.
 
@@ -182,12 +189,15 @@ The game fits the Primary Exterior Airlock for good. With Quartermaster it comes
 | `Docked` | on | Also collect from ships docked to yours. Stations are never collected from. |
 | `Interval` | 5 | Seconds between looks for loose items. |
 | `MostJobs` | 12 | The most restocking jobs waiting at once. |
-| `Load` | 8 | The most items or stacks collected in one trip, haul trips included. 1 = one trip per item. |
+| `Load` | 8 | The most items or stacks collected in one trip, haul trips included. On haul trips with `UseBags` on, single pieces gathered into one stack count once (the game's limit of 30 pick-ups a trip still holds). 1 = one trip per item. |
 | `GatherShare` | 0.4 | How far round the first item to look for more, as a share of the walk from that item to where it is going. |
 | `GatherLeast` | 3 | The search never shrinks below this many tiles. |
 | `GatherMost` | 60 | The search never grows beyond this many tiles. |
 | `Planner` (Hauling) | on | Haul trips to stockpile zones are planned the way picking up really fills hands, the drag slot and bags, and each thing is put down at its own spot in the zone. Restocking trips count what fits the same way. Off: the game's own haul trips. |
+| `UseBags` (Hauling) | on | Things picked up on haul and restocking trips, and ore as it is mined, go into a bag in a hand or on the back first, while it takes them and has room; hands and the drag slot come after. Off: hands and the drag slot first, as in the game, which never puts anything that can be dragged in a bag. |
 | `KeepHaulJobs` (Hauling) | on | A haul job let go part-way through a trip stays a haul job, instead of coming back as a plain pick-up. |
+| `DropFinished` (Hauling) | on | A haul job for something already lying in a haul zone that takes it is taken off the list. Off: it stays, red. |
+| `CancelStacks` (Hauling) | on | Cancelling a stack's jobs cancels those of every piece in it. Off: the top piece's only. |
 | `Trace` (Hauling) | Steps | What is written about haul trips. `Off`: nothing. `Trips`: one line per trip in LogOutput.log, and each trip's plan and end in `QuartermasterHauls.jsonl`. `Steps`: every pick-up, walk and drop in that file as well. |
 | `OtherSides` (Mining) | on | When the place the game picks to stand by a rock face cannot be walked to, or there is none (crew inside the ship, by an asteroid), the rock is worked from another side the crew member can walk to, the shortest walk first. Off: the game's pick only. |
 | `HaulValuables` (Mining) | on | Haul Valuables is offered on loose ore, ice, regolith and gangue on asteroids and derelicts. Off: not offered. |
