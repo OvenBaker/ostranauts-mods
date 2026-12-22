@@ -38,6 +38,16 @@ namespace Torchship
         internal const double BoilHeat = 1.37e6;    // J to boil a kilogram of ammonia (NIST, as the heat page has it)
         internal const double AmmoniaMolar = 0.017031;      // kg/mol
         internal const double AmmoniaShare = 0.95;  // the evaporator takes nothing from a canister with less ammonia than this
+        /// <summary>
+        /// Whether the refuel kiosk's ammonia row fills a canister, and in which turn: 0 for one an evaporator feeds from
+        /// that holds ammonia or nothing, 1 for any other that holds ammonia, -1 for none of these. Total and ammonia in mol.
+        /// </summary>
+        internal static int AmmoniaTurn(double total, double ammonia, bool feeds)
+        {
+            if (!(total > 1.0)) return feeds ? 0 : -1;         // empty, as the evaporator reads it
+            return ammonia / total >= AmmoniaShare ? (feeds ? 0 : 1) : -1;
+        }
+
         internal const double AmmoniaFill = 13373.0;        // mol in a stock 0.787 m3 canister at 41.4 MPa and 293 K: 228 kg
 
         // Every figure below but the plates, the limits and the widths is a placeholder for the author. They are cut from the stock

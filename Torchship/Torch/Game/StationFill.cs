@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using HarmonyLib;
 using UnityEngine;
 
@@ -15,6 +16,9 @@ namespace Torchship
     /// input by the N2 row (as the game does); anything else the game's RCS row fills (a vessel on an RCS intake) by the
     /// RCS row, unless it is designated for CO2, which no row sells. A marked N2 vessel that is attached to nothing is
     /// filled by the RCS row, after the intakes' own.
+    ///
+    /// Ammonia has a row of ours (AmmoniaRow), for the stock any-gas canister: those an evaporator feeds from first,
+    /// holding ammonia or nothing, then any other already holding ammonia.
     /// </summary>
     internal static class StationFill
     {
@@ -31,7 +35,7 @@ namespace Torchship
 
         internal sealed class Plan
         {
-            internal readonly List<Tank> O2 = new List<Tank>(), N2 = new List<Tank>(), Rcs = new List<Tank>();
+            internal readonly List<Tank> O2 = new List<Tank>(), N2 = new List<Tank>(), Rcs = new List<Tank>(), NH3 = new List<Tank>();
         }
 
         /// <summary>On when the tanks were made; if the game's data would not take them (1.1.0.4), the stock fill runs.</summary>
@@ -83,7 +87,28 @@ namespace Torchship
                     if (co.HasCond("IsVesselO2")) Add(plan.O2, seen, co, 1, MO2);
                     else if (co.HasCond("IsVesselN2")) Add(plan.Rcs, seen, co, 1, MN2);
                 }
+            if (AmmoniaRow.On) Ammonia(ship, plan.NH3, seen);
             return plan;
+        }
+
+        private static readonly CondTrigger evaporators = new CondTrigger { strName = "TIsTsEvaporatorFitted", aReqs = new[] { CoolantParts.EvaporatorMark, "IsInstalled" }, aForbids = new[] { "IsDamaged" }, bAND = true },
+            canisters = new CondTrigger { strName = "TIsTsCanisterFitted", aReqs = new[] { "IsVessel01", "IsInstalled" }, aForbids = new[] { "IsDamaged" }, bAND = true };
+
+        private static void Ammonia(Ship ship, List<Tank> row, HashSet<CondOwner> seen)
+        {
+            HashSet<CondOwner> feeds = new HashSet<CondOwner>();
+            foreach (CondOwner evaporator in ship.GetICOs1(evaporators, false, false, true))
+            {
+                CondOwner c = Fittings.VesselAt(ship, evaporator.GetPos(CoolantParts.Feed));
+                if (c != null) feeds.Add(c);
+            }
+            foreach (CondOwner co in ship.GetICOs1(canisters, false, false, true))
+            {
+                if (co == null || co.GasContainer == null) continue;
+                FittingModel.Vessel v = Fittings.Model(co);
+                int turn = CoolantModel.AmmoniaTurn(v.Total, v.Of("NH3"), feeds.Contains(co));
+                if (turn >= 0) Add(row, seen, co, turn, CoolantModel.AmmoniaMolar);
+            }
         }
 
         /// <summary>
@@ -163,6 +188,7 @@ namespace Torchship
                 Show(StationFill.Row(__instance, "rowLifeO2"), plan.O2);
                 Show(StationFill.Row(__instance, "rowLifeN2"), plan.N2);
                 Show(StationFill.Row(__instance, "rowFuelRCS"), plan.Rcs);
+                AmmoniaRow.Show(__instance, plan.NH3);
             }
             catch (Exception e) { Report.Once("Station fill rows failed", e); }
         }
@@ -194,7 +220,8 @@ namespace Torchship
             {
                 if (!StationFill.On || ___ship == null) return;
                 GUIStationRow o2 = StationFill.Row(__instance, "rowLifeO2"), n2 = StationFill.Row(__instance, "rowLifeN2"), rcs = StationFill.Row(__instance, "rowFuelRCS");
-                bool any = (o2 != null && o2.fPurchased > 0f) || (n2 != null && n2.fPurchased > 0f) || (rcs != null && rcs.fPurchased > 0f);
+                GUIStationRow nh3 = AmmoniaRow.Of(__instance);
+                bool any = (nh3 != null && nh3.fPurchased > 0f) || (o2 != null && o2.fPurchased > 0f) || (n2 != null && n2.fPurchased > 0f) || (rcs != null && rcs.fPurchased > 0f);
                 if (!any) return;
                 // If the bill cannot be paid the game refuses the whole order; then nothing is filled here either.
                 CondOwner self = __instance.COSelf;
@@ -210,6 +237,13 @@ namespace Torchship
                 Fill(o2, plan.O2, "O2", StationFill.MO2);
                 Fill(n2, plan.N2, "N2", StationFill.MN2);
                 Fill(rcs, plan.Rcs, "N2", StationFill.MN2);
+                if (nh3 != null && nh3.fPurchased > 0f)
+                {
+                    // The game bills only its own rows: ours goes on the bill as its own entry, which the game then pays with the rest.
+                    Ledger.AddLI(new LedgerLI(port, buyer.strID, nh3.fTotal, AmmoniaRow.Label, ___ship.strRegID));
+                    nh3.fTotal = 0f;
+                    Fill(nh3, plan.NH3, "NH3", CoolantModel.AmmoniaMolar);
+                }
                 // The game's tutorial step for a first refuel looks at the RCS row's purchase after its fill, which is now nothing.
                 if (rcsBought && buyer.HasCond("TutorialRefuelStart")) buyer.AddCondAmount("TutorialRefuelComplete", 1.0);
             }
@@ -225,16 +259,109 @@ namespace Torchship
     }
 
     /// <summary>
+    /// The kiosk's ammonia row, under nitrogen. The game has no such row, so this is one more of its own kind, counted in
+    /// its life support subtotal, its total and what it checks the buyer's money against; StationFillSubmit bills and fills it.
+    /// </summary>
+    internal static class AmmoniaRow
+    {
+        internal const string Label = "Ammonia (kg)";
+        private static readonly ConditionalWeakTable<GUIStationRefuel, GUIStationRow> rows = new ConditionalWeakTable<GUIStationRefuel, GUIStationRow>();
+        private static readonly string[] Subtotals = { "rowFuelTotal", "rowLifeTotal", "rowPowerTotal", "rowDockTotal", "rowFinesTotal" };
+        internal static float Price;            // set with the regional prices, each time the kiosk lays out its rows
+
+        /// <summary>On when the evaporator and its canister were made.</summary>
+        internal static bool On { get { return StationFill.On && CoolantParts.Made > 0; } }
+
+        internal static GUIStationRow Of(GUIStationRefuel kiosk)
+        {
+            GUIStationRow row;
+            return kiosk != null && rows.TryGetValue(kiosk, out row) && row != null ? row : null;
+        }
+
+        internal static void Show(GUIStationRefuel kiosk, List<StationFill.Tank> tanks)
+        {
+            GUIStationRow row = Of(kiosk), n2 = StationFill.Row(kiosk, "rowLifeN2");
+            if (row == null || n2 == null) return;
+            double aboard, cap;
+            StationFill.Totals(tanks, out aboard, out cap);
+            Traverse update = Traverse.Create(kiosk).Method("UpdateFields");
+            // The station has as much as it has nitrogen: none in the empty universe's ending, where the game sells nothing.
+            row.Init(Label, Price, n2.fInv, 0f, (float)aboard, n2.fInv > 0f ? (float)cap : 0f, 0f, () => update.GetValue());
+            update.GetValue();
+        }
+
+        [HarmonyPatch(typeof(GUIStationRefuel), "Awake")]
+        internal static class Built
+        {
+            private static void Postfix(GUIStationRefuel __instance, Transform ___tfList)
+            {
+                try
+                {
+                    if (!On || Of(__instance) != null) return;
+                    GUIStationRow after = StationFill.Row(__instance, "rowLifeN2");
+                    GameObject original = Resources.Load("GUIShip/GUIStationRow") as GameObject;
+                    if (after == null || original == null || ___tfList == null) return;
+                    GameObject made = UnityEngine.Object.Instantiate(original, ___tfList);
+                    made.name = "rowTsAmmonia";
+                    made.transform.SetSiblingIndex(after.transform.GetSiblingIndex() + 1);
+                    GUIStationRow row = made.GetComponent<GUIStationRow>();
+                    if (row != null) rows.Add(__instance, row);
+                }
+                catch (Exception e) { Report.Once("The kiosk's ammonia row could not be added", e); }
+            }
+        }
+
+        /// <summary>Cleared before the kiosk lays out its rows: it takes what is owed beyond its own rows for a fine.</summary>
+        [HarmonyPatch(typeof(GUIStationRefuel), "SetupFields")]
+        internal static class Clear
+        {
+            private static void Prefix(GUIStationRefuel __instance)
+            {
+                GUIStationRow row = Of(__instance);
+                if (row != null) { row.fTotal = 0f; row.fPurchased = 0f; }
+            }
+        }
+
+        [HarmonyPatch(typeof(GUIStationRefuel), "UpdateFields")]
+        internal static class Totals
+        {
+            private static void Postfix(GUIStationRefuel __instance)
+            {
+                try
+                {
+                    GUIStationRow row = Of(__instance), life = StationFill.Row(__instance, "rowLifeTotal");
+                    if (row == null || life == null || row.fTotal == 0f) return;
+                    life.Init(1, life.strService, life.fTotal + row.fTotal);
+                    float sum = 0f;                 // from the subtotals, so that other mods' rows in them count too
+                    foreach (string name in Subtotals) { GUIStationRow r = StationFill.Row(__instance, name); if (r != null) sum += r.fTotal; }
+                    Traverse.Create(__instance).Field("txtTotal").Property("text").SetValue(sum.ToString("#.00"));
+                }
+                catch (Exception e) { Report.Once("Totalling the kiosk's ammonia row failed", e); }
+            }
+        }
+
+        [HarmonyPatch(typeof(GUIStationRefuel), "GetTotal")]
+        internal static class Owed
+        {
+            private static void Postfix(GUIStationRefuel __instance, ref float __result)
+            {
+                GUIStationRow row = Of(__instance);
+                if (row != null) __result += row.fTotal;
+            }
+        }
+    }
+
+    /// <summary>
     /// Regional prices: each time the kiosk lays out its rows, its gas prices are the game's own times the factor for the
     /// region it stands in (its own station's if that is a region; else the game's nearest traffic control; else the
-    /// game's lists of stations in each region). O2 and N2 (the RCS row is nitrogen) have placeholder tables; helium-3 and heavy water are
+    /// game's lists of stations in each region). O2, N2 (the RCS row is nitrogen) and ammonia have placeholder tables; helium-3 and heavy water are
     /// one price everywhere unless set.
     /// </summary>
     [HarmonyPatch(typeof(GUIStationRefuel), "SetupFields")]
     internal static class RegionalPrices
     {
-        private static string readO2, readN2, readHe3, readD2O;
-        private static Dictionary<string, double> o2, n2, he3, d2o;
+        private static string readO2, readN2, readNH3, readHe3, readD2O;
+        private static Dictionary<string, double> o2, n2, nh3, he3, d2o;
         private static Dictionary<string, string> regionOf;
 
         private static void Prefix(GUIStationRefuel __instance)
@@ -248,6 +375,7 @@ namespace Torchship
                 Set(prices, "rowLifeO2", "O2", RegionPrice.Factor(o2, region));
                 Set(prices, "rowLifeN2", "N2", RegionPrice.Factor(n2, region));
                 Set(prices, "rowLifeRCS", "N2", RegionPrice.Factor(n2, region));
+                AmmoniaRow.Price = (float)(GasContainer.GetGasPrice("NH3") * RegionPrice.Factor(nh3, region));
                 Set(prices, "rowFuelHe3", "He3", RegionPrice.Factor(he3, region));
                 Set(prices, "rowFuelH2", "H2", RegionPrice.Factor(d2o, region));
             }
@@ -263,6 +391,7 @@ namespace Torchship
         {
             o2 = Read(Plugin.PricesO2.Value, ref readO2, o2, "PricesO2");
             n2 = Read(Plugin.PricesN2.Value, ref readN2, n2, "PricesN2");
+            nh3 = Read(Plugin.PricesNH3.Value, ref readNH3, nh3, "PricesNH3");
             he3 = Read(Plugin.PricesHe3.Value, ref readHe3, he3, "PricesHe3");
             d2o = Read(Plugin.PricesHeavyWater.Value, ref readD2O, d2o, "PricesHeavyWater");
         }

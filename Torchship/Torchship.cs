@@ -40,7 +40,7 @@ namespace Torchship
         internal static ConfigEntry<float> PriceHe3, PriceHeavyWater, SealedOdds, VentedMost, SealedLeast, FuelBuyback;
         internal static ConfigEntry<bool> PilotEntry, PilotAvoid;
         internal static ConfigEntry<float> PilotEntryKm, PilotMargin, PilotSunAU;
-        internal static ConfigEntry<string> PricesO2, PricesN2, PricesHe3, PricesHeavyWater;
+        internal static ConfigEntry<string> PricesO2, PricesN2, PricesNH3, PricesHe3, PricesHeavyWater;
 
         private bool live;
 
@@ -116,6 +116,8 @@ namespace Torchship
                 "The refuel kiosk's oxygen price at each region's stations: the game's price times this factor, given as REGION=factor separated by commas. Regions, with what each station orbits or stands on: OKLG (1036 Ganymed), EJDR (Luna), HQCH (Mercury), VNCA (Venus), MTRS (Mars), MHNG and MSUZ (the Sun), MVOL (Deimos), BCER (Ceres), JFTS (Ganymede), JPTN (Europa), SVIR (Titan). The region is the station's own if it is one, else the game's nearest traffic control. A region not named pays the game's price. Each factor 0.1 to 10. Placeholders for play tuning.");
             PricesN2 = Config.Bind("RegionalPrices", "PricesN2", RegionPrice.DefaultN2,
                 "Nitrogen price factor by region, for both the N2 and the RCS rows. Same form as PricesO2. Placeholders for play tuning.");
+            PricesNH3 = Config.Bind("RegionalPrices", "PricesNH3", RegionPrice.DefaultNH3,
+                "Ammonia price factor by region, for the kiosk's ammonia row. Same form as PricesO2. Placeholders for play tuning.");
             PricesHe3 = Config.Bind("RegionalPrices", "PricesHe3", RegionPrice.DefaultHe3,
                 "Helium-3 price factor by region. Same form as PricesO2. Empty = one price everywhere (the game's, or PriceHe3 above).");
             PricesHeavyWater = Config.Bind("RegionalPrices", "PricesHeavyWater", RegionPrice.DefaultD2O,

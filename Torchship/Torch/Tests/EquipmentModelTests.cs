@@ -91,19 +91,32 @@ internal static partial class TorchTests
             True("order given is kept; tier 0 first wherever it sits", a[1] == 8 && Math.Abs(a[0] - 2) < 1e-12 && Math.Abs(a[2] - 2) < 1e-12);
         }
 
+        Console.WriteLine("Equipment: which canisters the kiosk's ammonia row fills");
+        {
+            True("an evaporator's, part used or run dry: first", CoolantModel.AmmoniaTurn(5000, 5000, true) == 0 && CoolantModel.AmmoniaTurn(0, 0, true) == 0 && CoolantModel.AmmoniaTurn(0.5, 0, true) == 0);
+            True("another holding ammonia: after those", CoolantModel.AmmoniaTurn(5000, 5000, false) == 1);
+            True("an empty canister elsewhere: not filled, it could be meant for anything", CoolantModel.AmmoniaTurn(0, 0, false) == -1);
+            True("one holding another gas: never, wherever it stands", CoolantModel.AmmoniaTurn(5000, 0, true) == -1 && CoolantModel.AmmoniaTurn(5000, 0, false) == -1);
+            True("a mix is ammonia from the share the evaporator takes", CoolantModel.AmmoniaTurn(1000, 950, false) == 1 && CoolantModel.AmmoniaTurn(1000, 949, true) == -1);
+            // The kiosk's own sum for what a canister holds at its rating, for the stock 0.787 m3 at 41.4 MPa and 293 K.
+            Near("a stock canister takes 228 kg", 0.787 * 41400 / 0.008314000442624092 / 293 * CoolantModel.AmmoniaMolar, 228, 1);
+        }
+
         Console.WriteLine("Equipment: regional prices");
         {
             List<string> problems = new List<string>();
             Dictionary<string, double> o2 = RegionPrice.Parse(RegionPrice.DefaultO2, problems);
             Dictionary<string, double> n2 = RegionPrice.Parse(RegionPrice.DefaultN2, problems);
+            Dictionary<string, double> nh3 = RegionPrice.Parse(RegionPrice.DefaultNH3, problems);
             True("the placeholder tables read cleanly", problems.Count == 0);
             string[] regions = { "OKLG", "EJDR", "HQCH", "VNCA", "MTRS", "MHNG", "MSUZ", "MVOL", "BCER", "JFTS", "JPTN", "SVIR" };
             bool all = true;
-            foreach (string r in regions) all &= o2.ContainsKey(r) && n2.ContainsKey(r);
+            foreach (string r in regions) all &= o2.ContainsKey(r) && n2.ContainsKey(r) && nh3.ContainsKey(r);
             True("every ATC region is priced", all);
             Near("K-Leg pays the game's price for O2", RegionPrice.Factor(o2, "OKLG"), 1, 0);
             Near("  and for N2", RegionPrice.Factor(n2, "OKLG"), 1, 0);
-            foreach (Dictionary<string, double> t in new[] { o2, n2 })
+            Near("  and for ammonia", RegionPrice.Factor(nh3, "OKLG"), 1, 0);
+            foreach (Dictionary<string, double> t in new[] { o2, n2, nh3 })
             {
                 double lo = double.MaxValue, hi = 0;
                 foreach (double f in t.Values) { lo = Math.Min(lo, f); hi = Math.Max(hi, f); }

@@ -226,6 +226,9 @@ namespace Torchship
         // whose clouds hold acid, not water). Nitrogen is cheapest at Titan, whose air is nitrogen.
         internal const string DefaultO2 = "OKLG=1, EJDR=1.25, HQCH=4, VNCA=3, MTRS=1.5, MHNG=1.5, MSUZ=1.5, MVOL=1.25, BCER=1, JFTS=1, JPTN=1, SVIR=1.25";
         internal const string DefaultN2 = "OKLG=1, EJDR=2, HQCH=4, VNCA=1.25, MTRS=2, MHNG=2, MSUZ=2, MVOL=2, BCER=1.5, JFTS=1.5, JPTN=1.5, SVIR=1";
+        // Ammonia is nitrogen and hydrogen: cheapest where both are at hand in the ice (Ceres, Titan), dearest at Mercury,
+        // where neither is and where an evaporator is wanted most.
+        internal const string DefaultNH3 = "OKLG=1, EJDR=2, HQCH=4, VNCA=2, MTRS=2, MHNG=2, MSUZ=2, MVOL=2, BCER=1, JFTS=1.25, JPTN=1.25, SVIR=1";
         // Helium-3 and heavy water keep one price everywhere until the author rules on the open question.
         internal const string DefaultHe3 = "", DefaultD2O = "";
 
