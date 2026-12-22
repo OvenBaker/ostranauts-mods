@@ -593,6 +593,8 @@ summary: Floor plans of Torchship's {count} proposed ship variations beside thei
 
 **Reading the pictures.** Each pair shows the same tiles at the same scale. Open either picture and step with the arrows (or the arrow keys) to flip between stock and refit; the picture gallery's Compare sets any two side by side. Coordinates are game tiles, x to the right and y up, as in the ship files; close-ups have every tile numbered round the edge. On the marked pictures, green outlines with numbers are parts put in (the numbers match the lists), red outlines with letters are parts taken out, walls too (dashed on the refit, where they are gone), violet outlines with m1, m2 and so on are stock parts moved (on the refit, dashed where they were and solid where they are now), and blue boxes on the whole ship show where the close-ups are. Unmarked copies are linked under each refit.
 
+**Masses are those of a game with Ad Aspera Per Ostra**, which Torchship requires. It gives every stock gas canister 230 kg empty (the game says 70 or 115). A stock ship's mass here is the game's own figure for the ship plus what those weights add to the canisters and bottles aboard; a refit's is that, less the parts taken out, plus the parts put in.
+
 **Regenerate** after a recipe change (on the branch, with the test parts written by `tools/torchship-tests.sh`): `GAME=<game folder> tools/variation-gallery.py {out} --page {page}{notes}`
 
 """
@@ -656,6 +658,13 @@ def share_line(var, label, q, labels):
     return text + "."
 
 
+def masses(world, var):
+    """The stock ship's mass and the refit's. The game's figure for the stock ship leaves out what Ad Aspera's weights add
+    to its gas vessels; it is put back into both."""
+    more = world.reweighed(var.base)
+    return var.res.base_mass + more, var.built["fShallowMass"] + more
+
+
 def words_for(n):
     return ("no one two three four five six seven eight nine ten eleven twelve".split() + [str(n)])[min(n, 13)]
 
@@ -682,7 +691,7 @@ def page(world, doc, vars_, pics, path, out_dir, game, failed, notes, notes_path
         L.append("## The stock %s\n" % b)
         job = coded(hulls[b]["job"]) if b in hulls else ""
         L.append("**%s %s %s**, built %s; %s kg, %d by %d tiles. %s\n" % (
-            ship.get("make"), ship.get("model"), ship.get("designation", "").lower(), ship.get("year"), num(ship["fShallowMass"]),
+            ship.get("make"), ship.get("model"), ship.get("designation", "").lower(), ship.get("year"), num(ship["fShallowMass"] + world.reweighed(ship)),
             ship["nCols"], ship["nRows"], job[:1].upper() + job[1:]))
         L.append("Refits drawn here: " + ", ".join("[%s](%s)" % (v.v["name"], anchor(v.v["name"])) for v in mine) + ".\n")
         for var in mine:
@@ -734,7 +743,7 @@ def page(world, doc, vars_, pics, path, out_dir, game, failed, notes, notes_path
             for q, e in var.sets:
                 L.append("- **s.** The stock %s at %s is set: %s." % (part_name(world, q.kind.name), at(q), ", ".join("%s %g" % kv for kv in (e.get("conds") or {}).items())))
             L.append("**Figures** (worked out by the tool, as the mod would; placeholders until tuned):\n")
-            b0, b1 = res.base_mass, var.built["fShallowMass"]
+            b0, b1 = masses(world, var)
             L.append("- **Mass:** %s kg stock, %s kg refitted (%s kg, %s)." % (num(b0), num(b1), num(b1 - b0, True), pct(b1, b0)))
             L.append("- **Room value:** %s stock, %s refitted (%s, %s). A broker's asking price is ten times the rooms' value times its own markup, so it moves by the same share (read in the game's code)." % (
                 num(res.value0), num(res.value1), num(res.value1 - res.value0, True), pct(res.value1, res.value0)))
@@ -760,12 +769,13 @@ def page(world, doc, vars_, pics, path, out_dir, game, failed, notes, notes_path
     L.append("|---|---|---|---|---|---|---|---|---|---|---|")
     for var in vars_:
         v, res = var.v, var.res
+        b0, b1 = masses(world, var)
         short = lambda key: ", ".join("%.0f%% %s" % (q["share"] * 100, LISTS.get(q["list"], coded(q["list"]))) for q in v.get(key, [])) or "none"
         names = lambda ps: ", ".join(counted([part_name(world, p.kind.name.strip()) for p in ps]))
         L.append("| [%s](%s) | %s | %s | %s | %s | %s | %s kg (%s) | %s | %s | %s | %s |" % (
             v["name"], anchor(v["name"]), v["base"], v.get("job", ""), names(var.added),
             names(var.gone) or "none", names(var.shown) or "none",
-            num(var.built["fShallowMass"] - res.base_mass, True), pct(var.built["fShallowMass"], res.base_mass),
+            num(b1 - b0, True), pct(b1, b0),
             pct(res.value1, res.value0), short("sold"), short("flown"), short("wrecks")))
     L.append("")
     with open(path, "w", encoding="utf-8") as fh:
