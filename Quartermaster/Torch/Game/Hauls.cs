@@ -225,6 +225,8 @@ namespace Quartermaster
             /// <summary>Hauling/Reserve as it was when the trip began, and what the trip is for.</summary>
             internal bool Reserve;
             internal Purpose For = Purpose.Haul;
+            /// <summary>A restocking trip with a garbage furnace for a rack. For the trace; not kept through a save.</summary>
+            internal bool Trash;
             /// <summary>Begun with auto-task off: only what they were told to do, and never resumed.</summary>
             internal bool ByHand;
             /// <summary>Its room and its jobs are given up; what is still carried is put away when the hauler is next idle on auto-task.</summary>
@@ -1065,7 +1067,7 @@ namespace Quartermaster
         {
             Step s;
             if (ia == null) return null;
-            if (ia.strName == Actions.Fetch && Reserving && !Steps.ContainsKey(ia)) Fetch(ia);     // a restocking trip begins
+            if (Actions.Fetches(ia.strName) && Reserving && !Steps.ContainsKey(ia)) Fetch(ia);     // a restocking trip begins
             if (Steps.Count == 0 || !Steps.TryGetValue(ia, out s) || s.Done) return null;
             if (s.Cut)
             {
@@ -1913,7 +1915,7 @@ namespace Quartermaster
             }
             left.Append(']');
             Line line = new Line(t, "plan").Str("ship", t.ShipId);
-            if (t.For == Purpose.Restock) line.Bool("restock", true);
+            if (t.For == Purpose.Restock) line.Bool(t.Trash ? "rubbish" : "restock", true);
             Write(line.Str("first", Item(t.Loads[0])).Raw("load", loads.ToString())
                 .Raw("walk", "{\"reach\":" + Mathf.RoundToInt(reach) + ",\"carry\":" + (carry >= 0f && carry < float.MaxValue ? Mathf.RoundToInt(carry).ToString(CultureInfo.InvariantCulture) : "null") + "}")
                 .Raw("left", left.ToString()).Int("stacks", c.Stacks.Count).Num("ms", ms));
@@ -2053,7 +2055,7 @@ namespace Quartermaster
                 if (l.State == Hauls.State.Skipped || l.State == Hauls.State.Waiting) lefts.Add(Reason(l.Why));
             }
             StringBuilder sb = new StringBuilder();
-            sb.Append("Haul ").Append(t.Id).Append(", ").Append(Hauls.Name(t.Crew)).Append(t.For == Purpose.Restock ? " (restocking): " : t.Unload == null ? ": " : t.Unload == "full" ? " (mined ore, no room for more): " : " (mined ore, no more to mine): ").Append(put).Append(" of ").Append(t.Loads.Count).Append(" put away");
+            sb.Append("Haul ").Append(t.Id).Append(", ").Append(Hauls.Name(t.Crew)).Append(t.Trash ? " (rubbish): " : t.For == Purpose.Restock ? " (restocking): " : t.Unload == null ? ": " : t.Unload == "full" ? " (mined ore, no room for more): " : " (mined ore, no more to mine): ").Append(put).Append(" of ").Append(t.Loads.Count).Append(" put away");
             if (zones.Count > 0) sb.Append(" (").Append(string.Join("; ", zones.ToArray())).Append(')');
             if (lefts.Count > 0) sb.Append("; ").Append(lefts.Count).Append(" left where ").Append(lefts.Count == 1 ? "it was" : "they were").Append(" (").Append(string.Join(", ", Distinct(lefts))).Append(')');
             if (outside > 0) sb.Append("; ").Append(outside).Append(t.For == Purpose.Restock ? " set down on the deck" : " put down outside a zone, " + (outside == 1 ? "its job" : "their jobs") + " back");

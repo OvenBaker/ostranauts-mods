@@ -76,14 +76,14 @@ namespace Quartermaster
             internal ICollection<string> Shut { set { berths.Shut = value; } }
             internal ICollection<string> Items { set { berths.Items = value; } }
 
-            /// <summary>The kept-stocked containers, as places for what they list: the one its job was made for, then the nearest.</summary>
+            /// <summary>The kept-stocked containers, as places for what they list, and the garbage furnaces for rubbish: the one its job was made for, then the nearest.</summary>
             internal static Places ForRacks(CondOwner crew)
             {
                 return new Places(new Berths(new[]
                 {
                     new Ground
                     {
-                        Name = "racks", Reg = "", Tiles = new int[0], Takes = x => Jobs.Wants(x.Def), Piles = x => new List<Pile>(), Cells = (x, i) => null,
+                        Name = "racks", Reg = "", Tiles = new int[0], Takes = x => Jobs.Wants((CondOwner)x.Source), Piles = x => new List<Pile>(), Cells = (x, i) => null,
                         Boxes = x => Usable(Jobs.RacksFor((CondOwner)x.Source), (CondOwner)x.Source, crew)
                     }
                 }, Book));
@@ -238,7 +238,7 @@ namespace Quartermaster
             CondOwner crew = t.Crew, box = s.IA.objThem;
             HashSet<string> types = box != null ? Racks.Types(box) : null;
             if (box == null || box.bDestroyed || box.objContainer == null || box.objCOParent != null || box.HasCond("IsLocked")
-                || (t.For == Purpose.Restock ? types == null || !types.Contains(l.Item.strCODef) : types != null)) s.Why = "dest-gone";
+                || (t.For == Purpose.Restock ? !Racks.Takes(box, l.Item) : types != null || Rubbish.Furnace(box))) s.Why = "dest-gone";
             else
             {
                 HashSet<string> ours = new HashSet<string>();
@@ -645,7 +645,7 @@ namespace Quartermaster
         // ---- restocking ----
 
         /// <summary>
-        /// The hauler has gone to a loose thing that belongs in a kept-stocked container, and is about to pick it up. The rest
+        /// The hauler has gone to a loose thing that belongs in a kept-stocked container, or to rubbish for a furnace, and is about to pick it up. The rest
         /// of the trip is planned here: more waiting restocking jobs nearby, as many as they can carry, and the racks they go in.
         /// The pick-up itself becomes the trip's first step.
         /// </summary>
@@ -654,13 +654,14 @@ namespace Quartermaster
             CondOwner crew = ia.objUs, item = ia.objThem;
             if (crew == null || item == null || crew.ship == null || string.IsNullOrEmpty(crew.strID) || CrewSim.objInstance == null || Jobs.Legacy(crew, item)) return;
             WorkManager work = CrewSim.objInstance.workManager;
-            Task2 task = work.GetTask(item.strID, Actions.Fetch);
+            Task2 task = work.GetTask(item.strID, ia.strName);
             if (task == null) return;
             Taken(task);            // after a load they may be on the way still while the job, made again, was given to somebody else
             if (item.coStackHead != null) item = item.coStackHead;
 
             System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
             Trip trip = New(crew, Purpose.Restock);
+            trip.Trash = ia.strName == Actions.Trash;
             Start(trip);
             Loadout start = Live.Of(crew, null);
             Thing first = Live.Item(item);
@@ -674,11 +675,11 @@ namespace Quartermaster
             float reach = 0f, carry = -1f;
             List<Thing> near = new List<Thing>();
             if (d0 != null && !trip.ByHand && Plugin.Load.Value > 1 && !OnSomeone(item))
-                foreach (Task2 t in Jobs.Around(crew, item, d0.Box, out reach, out carry))
+                foreach (Task2 t in Jobs.Around(crew, item, ia.strName, d0.Box, out reach, out carry))
                 {
                     CondOwner co = DataHandler.mapCOs[t.strTargetCOID];
                     if (co.coStackHead != null) co = co.coStackHead;
-                    if (co == item || Resting(crew, co) || !Jobs.Wants(co.strCODef)) continue;
+                    if (co == item || Resting(crew, co) || !Jobs.Wants(co)) continue;
                     Thing x = Live.Item(co);
                     if (jobs.ContainsKey(x)) continue;
                     jobs[x] = t;
@@ -690,7 +691,7 @@ namespace Quartermaster
             foreach (Load l in trip.Loads)
             {
                 if (l.Index == 0) { l.Pick = Add(trip, l, Kind.Pick, ia); continue; }
-                Interaction fetch = DataHandler.GetInteraction(Actions.Fetch);
+                Interaction fetch = DataHandler.GetInteraction(ia.strName);
                 work.ClaimBatchTask(l.Job, fetch, l.Item);
                 l.Pick = Add(trip, l, Kind.Pick, fetch);
                 Queue(crew, l.Item, l.Pick);
@@ -820,14 +821,14 @@ namespace Quartermaster
             {
                 Interaction ia = crew.aQueue[i];
                 if (ia.strName != Actions.StoreJob && (ia.objThem == null || !units.Contains(ia.objThem.strID)
-                    || Array.IndexOf(new[] { "PickupItemStack", Actions.Fetch, "DropItemStack", "DropItem" }, ia.strName) < 0)) continue;
+                    || Array.IndexOf(new[] { "PickupItemStack", Actions.Fetch, Actions.Trash, "DropItemStack", "DropItem" }, ia.strName) < 0)) continue;
                 if (i > 0 && ia.strName.StartsWith("Drop", StringComparison.Ordinal) && crew.aQueue[i - 1].strName == "Walk") ours.Add(crew.aQueue[i - 1]);
                 ours.Add(ia);
             }
             TakeOff(crew, ours);
         }
 
-        private static bool Tasked(WorkManager work, CondOwner head)
+        internal static bool Tasked(WorkManager work, CondOwner head)
         {
             foreach (CondOwner u in head.StackAsList) if (u != null && work.COIDHasTasks(u.strID)) return true;
             return false;

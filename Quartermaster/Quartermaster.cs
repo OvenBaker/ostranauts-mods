@@ -26,14 +26,14 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.6.0";
+        public const string Version = "0.6.1";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
         internal static ConfigEntry<float> Interval;
         internal static ConfigEntry<int> MostJobs, Load;
         internal static ConfigEntry<float> GatherShare, GatherLeast, GatherMost;
-        internal static ConfigEntry<bool> DropFinished, CancelStacks;
+        internal static ConfigEntry<bool> DropFinished, CancelStacks, TrashToFurnace;
         internal static ConfigEntry<bool> PeekEnabled, PeekNested;
         internal static ConfigEntry<int> PeekReach, PeekLines;
         internal static ConfigEntry<float> SalvageNear;
@@ -167,6 +167,8 @@ namespace Quartermaster
                 "Stock fault fix: a haul job for something already lying in a haul zone that takes it is taken off the list when crew look for work. In the stock game it stays, red, and is tried for ever. A job stays if a more particular zone (one with categories) takes the thing too. Off: such jobs stay.");
             CancelStacks = Config.Bind("Hauling", "CancelStacks", true,
                 "Stock fault fix: cancelling the jobs of a stack (the Cancel tool, or Cancel Task(s) on its menu) cancels those of every piece in it. In the stock game only the top piece's go. Off: the top piece only.");
+            TrashToFurnace = Config.Bind("Hauling", "TrashToFurnace", true,
+                "With a garbage furnace aboard (Able Spacer has one), crew on the Haul duty take loose rubbish on your own ships to the nearest furnace with room, after their other hauling: scrap trash, gangue, ice gangue, empty meat packaging and cigarette ends, in a haul zone or anywhere else. Nobody starts the burn; you do. Gangue sells for 2 each: turn this off to keep it, or put it on a container's Keep Stocked list. Off, or with no furnace: nothing happens.");
             Trace = Config.Bind("Hauling", "Trace", HaulTrace.Steps,
                 "What is written about haul trips. Off: nothing. Trips: one line per trip in LogOutput.log, and each trip's plan and end in BepInEx\\QuartermasterHauls.jsonl. Steps: every pick-up, walk and drop in that file as well.");
             MiningSides = Config.Bind("Mining", "OtherSides", true,
@@ -255,6 +257,7 @@ namespace Quartermaster
         internal const string Keep = "ACTQmKeepStocked";    // on a container: remember what is inside
         internal const string Stop = "ACTQmStopStocking";   // on a container: forget the list
         internal const string Fetch = "ACTQmFetch";         // the job: pick a loose item up
+        internal const string Trash = "ACTQmTrash";         // the job: pick loose rubbish up for a garbage furnace
         internal const string Store = "ACTQmStore";         // by hand: put what you carry in the rack
         internal const string StoreJob = "ACTQmStoreJob";   // the job's last step: the same, for whoever fetched it
         internal const string SalvageAny = "ACTQmSalvageAny";   // on an ordered build: cut parts for the builds out of a docked wreck
@@ -267,10 +270,13 @@ namespace Quartermaster
 
         private static bool made, failed;
 
+        /// <summary>One of the jobs that pick a loose thing up for a container.</summary>
+        internal static bool Fetches(string name) { return name == Fetch || name == Trash; }
+
         /// <summary>True once the actions exist. They are made the first time they are wanted, when the game's data is loaded.</summary>
         internal static bool Ready()
         {
-            if (made && DataHandler.dictInteractions != null && DataHandler.dictInteractions.ContainsKey(Fetch) && DataHandler.dictInteractions.ContainsKey(StoreJob)) return true;
+            if (made && DataHandler.dictInteractions != null && DataHandler.dictInteractions.ContainsKey(Fetch) && DataHandler.dictInteractions.ContainsKey(Trash) && DataHandler.dictInteractions.ContainsKey(StoreJob)) return true;
             made = false;
             if (failed) return false;
             try
@@ -324,6 +330,14 @@ namespace Quartermaster
                 fetch.strDuty = "Haul";
                 fetch.strMapIcon = "IcoHaul";
                 Add(fetch);
+
+                // And for rubbish.
+                JsonInteraction trash = fetch.Clone();
+                trash.strName = Trash;
+                trash.strTitle = "Throw Away";
+                trash.strDesc = "[us] [is] taking [them] to the garbage furnace.";
+                trash.strTooltip = "Takes loose rubbish to a garbage furnace.";
+                Add(trash);
                 made = true;
                 return true;
             }
@@ -464,6 +478,7 @@ namespace Quartermaster
         internal static bool Can(CondOwner co)
         {
             if (co == null || co.objContainer == null || co.objCOParent != null || co.IsHumanOrRobot) return false;
+            if (Rubbish.Furnace(co)) return false;                                                        // what goes in there is thrown away
             if (co.aInteractions == null || !co.aInteractions.Contains("Inventory")) return false;      // nothing the player can open
             if (co.HasCond("IsStorageFurniture")) return true;
             CondTrigger takes = co.objContainer.ctAllowed;
@@ -475,7 +490,7 @@ namespace Quartermaster
             Dictionary<string, string> map;
             string text;
             if (rack == null || rack.mapGUIPropMaps == null) return null;
-            if (!rack.mapGUIPropMaps.TryGetValue(MapKey, out map) || map == null) return null;
+            if (!rack.mapGUIPropMaps.TryGetValue(MapKey, out map) || map == null || Rubbish.Furnace(rack)) return null;
             if (!map.TryGetValue(TypesKey, out text) || string.IsNullOrEmpty(text)) return null;
             HashSet<string> set;
             if (!Parsed.TryGetValue(text, out set))
@@ -490,6 +505,15 @@ namespace Quartermaster
         internal static bool Marked(CondOwner rack)
         {
             return Types(rack) != null;
+        }
+
+        /// <summary>Whether crew bring this here: it is on the container's list, or this is a garbage furnace and it is rubbish.</summary>
+        internal static bool Takes(CondOwner rack, CondOwner item)
+        {
+            if (rack == null || item == null || item.strCODef == null) return false;
+            if (Rubbish.Furnace(rack)) return Rubbish.Open(rack) && Rubbish.Is(item);
+            HashSet<string> types = Types(rack);
+            return types != null && types.Contains(item.strCODef);
         }
 
         /// <summary>What is directly inside, one entry per kind: a toolbox counts, the tools in it do not.</summary>
@@ -739,11 +763,14 @@ namespace Quartermaster
             CondOwner rack;
             if (id != null && DataHandler.mapCOs.TryGetValue(id, out rack) && rack != null && rack != except)
             {
-                HashSet<string> types = Racks.Types(rack);
-                if (types != null && types.Contains(item.strCODef) && Fits(rack, item)) return rack;
+                if (Racks.Takes(rack, item) && !(Rubbish.Furnace(rack) && Listed(item.strCODef)) && Fits(rack, item)) return rack;
             }
-            List<CondOwner> racks;
-            if (!Wanted.TryGetValue(item.strCODef, out racks)) return null;
+            if (!Listed(item.strCODef))
+            {
+                if (Rubbish.Is(item)) foreach (CondOwner furnace in Rubbish.From(At(item))) if (furnace != except && Fits(furnace, item)) return furnace;
+                return null;
+            }
+            List<CondOwner> racks = Wanted[item.strCODef];
             CondOwner best = null;
             float bestDistance = float.MaxValue;
             Vector3 at = item.tf != null ? item.tf.position : Vector3.zero;
@@ -756,13 +783,21 @@ namespace Quartermaster
             return best;
         }
 
-        /// <summary>Every rack that lists this, the one it is meant for first, then the nearest. Room is not looked at.</summary>
+        /// <summary>Every rack that lists this, or for rubbish that none lists every furnace: the one it is meant for first, then the nearest. Room is not looked at.</summary>
         internal static List<CondOwner> RacksFor(CondOwner item)
         {
             List<CondOwner> racks, all = new List<CondOwner>();
-            if (item.strCODef == null || !Wanted.TryGetValue(item.strCODef, out racks)) return all;
             string meant = Meant(item.strID);
             Vector3 at = At(item);
+            if (!Listed(item.strCODef))
+            {
+                if (!Rubbish.Is(item)) return all;
+                all = Rubbish.From(at);
+                int first = all.FindIndex(c => c.strID == meant);
+                if (first > 0) { CondOwner c = all[first]; all.RemoveAt(first); all.Insert(0, c); }
+                return all;
+            }
+            racks = Wanted[item.strCODef];
             Dictionary<CondOwner, float> far = new Dictionary<CondOwner, float>();
             foreach (CondOwner r in racks)
             {
@@ -810,6 +845,7 @@ namespace Quartermaster
             // Every container gets the actions; the ones with a list are the racks to fill.
             CondTrigger anything = DataHandler.GetCondTrigger("TIsLootSpawnOK");
             foreach (List<CondOwner> list in Wanted.Values) list.Clear();
+            Rubbish.Forget();
             bool any = false;
             foreach (Ship ship in Ships)
             {
@@ -820,7 +856,7 @@ namespace Quartermaster
                 {
                     if (co != null && ship == home && co.HasCond("IsPlaceholder")) { Actions.OfferSalvage(co); continue; }
                     Actions.OfferStrip(co);
-                    if (!Racks.Can(co)) { Actions.Withdraw(co); continue; }
+                    if (!Racks.Can(co)) { Actions.Withdraw(co); if (Rubbish.On) Rubbish.Found(co); continue; }
                     HashSet<string> types = Racks.Types(co);
                     Actions.Offer(co, types != null);
                     if (ship.objSS == null || !ship.objSS.bIsBO) Racks.Unflag(co);     // any container of ours, listed or not
@@ -837,8 +873,44 @@ namespace Quartermaster
 
             Tidy(work);
             Sweep();
-            if (!any || !Plugin.Enabled.Value) return;
+            if (any && Plugin.Enabled.Value) Restock(work);
+            if (Rubbish.Any) Clear(work);
+        }
 
+        /// <summary>
+        /// Jobs for loose rubbish on the player's own ships, as long as a furnace they can be walked to has room for it. A job of
+        /// any other kind on a thing, or on any piece of its stack, comes first.
+        /// </summary>
+        private static void Clear(WorkManager work)
+        {
+            int room = Plugin.MostJobs.Value;
+            List<Task2> tasks = work.GetAllTasks();
+            if (tasks != null) foreach (Task2 t in tasks) if (t != null && t.strInteraction == Actions.Trash) room--;
+            foreach (Ship ship in Ships)
+            {
+                if (room <= 0) return;
+                if (ship.LoadState < Ship.Loaded.Edit || (ship.objSS != null && ship.objSS.bIsBO) || !Scout.Ours(ship)) continue;
+                List<CondOwner> loose = ship.GetCOs(WorkManager.CTHaul, false, false, false);
+                if (loose == null) continue;
+                foreach (CondOwner item in loose)
+                {
+                    if (room <= 0) return;
+                    if (item == null || item.objCOParent != null || item.coStackHead != null || item.tf == null) continue;
+                    if (string.IsNullOrEmpty(item.strCODef) || string.IsNullOrEmpty(item.strID)) continue;
+                    if (!Rubbish.Is(item) || Listed(item.strCODef)) continue;
+                    if (Hauls.Tasked(work, item) || Resting(item.strID) || Hauls.SetDown(item) || Rubbish.Kept(ship, item)) continue;
+                    CondOwner furnace = Dest(item);
+                    if (furnace == null) continue;
+                    if (!work.AddTask(new Task2 { strDuty = "Haul", strInteraction = Actions.Trash, strTargetCOID = item.strID, strName = "QmTrash" + item.strID, bManual = false })) continue;
+                    Send(item, furnace);
+                    room--;
+                }
+            }
+        }
+
+        /// <summary>Jobs for what the kept-stocked containers want.</summary>
+        private static void Restock(WorkManager work)
+        {
             int waiting = 0;
             List<Task2> tasks = work.GetAllTasks();
             if (tasks != null)
@@ -911,7 +983,14 @@ namespace Quartermaster
             }
         }
 
-        internal static bool Wants(string def) { return def != null && Wanted.ContainsKey(def); }
+        /// <summary>A kept-stocked container lists this kind.</summary>
+        private static bool Listed(string def)
+        {
+            List<CondOwner> racks;
+            return def != null && Wanted.TryGetValue(def, out racks) && racks.Count > 0;
+        }
+
+        internal static bool Wants(CondOwner item) { return item != null && (Listed(item.strCODef) || Rubbish.Is(item)); }
 
         /// <summary>Where an item is: its own spot, or the container it is in.</summary>
         private static Vector3 At(CondOwner item)
@@ -941,8 +1020,8 @@ namespace Quartermaster
             {
                 CondOwner item, rack;
                 bool live = DataHandler.mapCOs.TryGetValue(c.Item, out item) && item != null && !item.bDestroyed
-                    && DataHandler.mapCOs.TryGetValue(c.Box, out rack) && rack != null && Racks.Marked(rack)
-                    && (Held.Contains(c.Item) || work.GetTask(c.Item, Actions.Fetch) != null);
+                    && DataHandler.mapCOs.TryGetValue(c.Box, out rack) && rack != null && (Racks.Marked(rack) || Rubbish.Open(rack))
+                    && (Held.Contains(c.Item) || work.GetTask(c.Item, Actions.Fetch) != null || work.GetTask(c.Item, Actions.Trash) != null);
                 if (!live) Hauls.Book.Release("", c.Item);
             }
 
@@ -951,7 +1030,7 @@ namespace Quartermaster
             if (tasks == null) return;
             foreach (Task2 task in tasks)
             {
-                if (task == null || task.strInteraction != Actions.Fetch || Hauls.Book.For(task.strTargetCOID) != null || Hauls.Bound(task)) continue;
+                if (task == null || !Actions.Fetches(task.strInteraction) || Hauls.Book.For(task.strTargetCOID) != null || Hauls.Bound(task)) continue;
                 CondOwner item;
                 if (!DataHandler.mapCOs.TryGetValue(task.strTargetCOID, out item) || item == null) continue;
                 if (OnSomeone(item)) continue;                                      // being carried: leave it to the trip
@@ -1005,7 +1084,7 @@ namespace Quartermaster
             for (int i = 0; i < crew.aQueue.Count; i++)
             {
                 Interaction ia = crew.aQueue[i];
-                if (ia != null && (ia.strName == Actions.Fetch || ia.strName == Actions.Store || ia.strName == Actions.StoreJob)) return true;
+                if (ia != null && (Actions.Fetches(ia.strName) || ia.strName == Actions.Store || ia.strName == Actions.StoreJob)) return true;
             }
             return false;
         }
@@ -1057,7 +1136,7 @@ namespace Quartermaster
         /// The crew member has gone to a loose item to pick it up. Plan the rest of the trip: more
         /// loose items nearby, as many as they can carry, then each rack those items belong in.
         /// </summary>
-        internal static void Fetched(CondOwner crew, CondOwner item)
+        internal static void Fetched(CondOwner crew, CondOwner item, string action = Actions.Fetch)
         {
             if (crew == null || item == null || string.IsNullOrEmpty(crew.strID)) return;
             List<string> carried;
@@ -1087,7 +1166,7 @@ namespace Quartermaster
             if (first != null) { Send(item, first); Stops.Add(first); }
             // With no rack left for it, it stays on the carried list and the next look round has them put it down.
             // Someone with auto-task off does the one thing they were told and stops: no extra items on the trip.
-            try { if (!crew.HasCond("IsAIManual")) More(crew, item); }
+            try { if (!crew.HasCond("IsAIManual")) More(crew, item, action); }
             catch (Exception e) { Plugin.Once("Planning a restocking trip failed", e); }
 
             HashSet<string> heading;
@@ -1097,8 +1176,9 @@ namespace Quartermaster
         }
 
         /// <summary>Waiting restocking jobs near the first item, nearest first.</summary>
+        /// <param name="action">Which jobs: restocking, or rubbish for a furnace.</param>
         /// <param name="bound">The rack the first item goes to: a longer carry is worth a wider look round.</param>
-        internal static List<Task2> Around(CondOwner crew, CondOwner item, CondOwner bound, out float reach, out float carry)
+        internal static List<Task2> Around(CondOwner crew, CondOwner item, string action, CondOwner bound, out float reach, out float carry)
         {
             reach = 0f;
             carry = -1f;
@@ -1119,7 +1199,7 @@ namespace Quartermaster
             if (bound != null && bound.tf != null) carry = Salvage.Steps(steps, bound.tf.position);
             foreach (Task2 task in haul)
             {
-                if (task == null || task.strInteraction != Actions.Fetch || task.strTargetCOID == item.strID) continue;
+                if (task == null || task.strInteraction != action || task.strTargetCOID == item.strID) continue;
                 CondOwner other;
                 if (!DataHandler.mapCOs.TryGetValue(task.strTargetCOID, out other) || other == null || other.tf == null) continue;
                 if (OnSomeone(other)) continue;
@@ -1134,13 +1214,13 @@ namespace Quartermaster
         }
 
         /// <summary>Adds waiting restocking jobs near the first item to this trip, nearest first, while the crew member can carry them.</summary>
-        private static void More(CondOwner crew, CondOwner item)
+        private static void More(CondOwner crew, CondOwner item, string action)
         {
             int most = Plugin.Load.Value;
             if (most <= 1) return;
             WorkManager work = CrewSim.objInstance.workManager;
             float reach, carry;
-            Around(crew, item, Dest(item), out reach, out carry);
+            Around(crew, item, action, Dest(item), out reach, out carry);
             foreach (Task2 task in Near)
             {
                 if (Trip.Count >= most) break;
@@ -1149,7 +1229,7 @@ namespace Quartermaster
                 if (rack == null) continue;
                 Trip.Add(other);
                 if (!Room(crew, Trip)) { Trip.RemoveAt(Trip.Count - 1); continue; }
-                Interaction fetch = DataHandler.GetInteraction(Actions.Fetch);
+                Interaction fetch = DataHandler.GetInteraction(action);
                 if (fetch == null) { Trip.RemoveAt(Trip.Count - 1); break; }
                 work.ClaimBatchTask(task, fetch, other);
                 Planned[other.strID] = crew.strID;
@@ -1180,7 +1260,7 @@ namespace Quartermaster
             {
                 CondOwner item = OnThem(crew, carried[i]);
                 if (item == null) { carried.RemoveAt(i); continue; }
-                if (types == null || !types.Contains(item.strCODef)) continue;      // for another rack
+                if (!Racks.Takes(rack, item)) continue;                             // for another rack
                 string meant = Meant(item.strID);
                 if (meant != null && meant != rack.strID && heading.Contains(meant)) continue;  // they are going there next
                 if (Put(crew, rack, item)) { carried.RemoveAt(i); moved++; continue; }
@@ -2103,7 +2183,8 @@ namespace Quartermaster
         {
             try
             {
-                if (!Plugin.NearestFirst.Value || __result == null || __result.Count < 2 || co == null || co.ship == null || co.tf == null || Plugin.GivingWay) return;
+                if (__result == null || __result.Count < 2) return;
+                if (!Plugin.NearestFirst.Value || co == null || co.ship == null || co.tf == null || Plugin.GivingWay) { Rubbish.Last(co, __result); return; }
                 Vector3 here = co.tf.position;
                 Flood flood;
                 if (!Floods.TryGetValue(co.strID, out flood) || Time.unscaledTime - flood.At > 2f || (flood.From - here).sqrMagnitude > 4f)
@@ -2114,13 +2195,14 @@ namespace Quartermaster
                 }
                 int n = __result.Count;
                 float[] far = new float[n];
-                bool[] named = new bool[n];
+                bool[] named = new bool[n], last = new bool[n];
                 double[] failed = new double[n];
                 Task2[] tasks = __result.ToArray();
                 for (int i = 0; i < n; i++)
                 {
                     Task2 t = tasks[i];
                     if (t == null) { far[i] = float.MaxValue; continue; }
+                    last[i] = t.strInteraction == Actions.Trash;
                     failed[i] = t.fLastCheck;               // set only when a try fails, and saved with the job
                     if (t.GetOwnership(co.strID) == Task2.Allowed.Owned) { named[i] = true; continue; }
                     CondOwner target;
@@ -2128,7 +2210,7 @@ namespace Quartermaster
                     float steps = Salvage.Steps(flood.Steps, target.tf.position);
                     far[i] = steps < float.MaxValue ? steps : Unreached + (target.tf.position - here).magnitude;   // outside, or behind a wall: after everything walkable
                 }
-                int[] order = Model.JobOrder.Order(named, far, failed);
+                int[] order = Model.JobOrder.Order(named, far, failed, last);
                 for (int i = 0; i < n; i++) __result[i] = tasks[order[i]];
             }
             catch (Exception e) { Plugin.Once("Putting jobs in walking order failed", e); }
@@ -2309,7 +2391,7 @@ namespace Quartermaster
                 if (name.Length < 6 || name[3] != 'Q' || name[4] != 'm') return;        // not one of ours: the common case, kept cheap
                 if (name == Actions.Keep) Racks.Keep(__instance.objUs, __instance.objThem);
                 else if (name == Actions.Stop) Racks.Stop(__instance.objUs, __instance.objThem);
-                else if (name == Actions.Fetch) Jobs.Fetched(__instance.objUs, __instance.objThem);
+                else if (Actions.Fetches(name)) Jobs.Fetched(__instance.objUs, __instance.objThem, name);
                 else if (name == Actions.Store || name == Actions.StoreJob) Jobs.Stored(__instance.objUs, __instance.objThem);
                 else if (name == Actions.SalvageAny) Salvage.Order(__instance.objUs, __instance.objThem, 0f);
                 else if (name == Actions.Salvage75) Salvage.Order(__instance.objUs, __instance.objThem, 0.75f);
@@ -2358,7 +2440,7 @@ namespace Quartermaster
             {
                 if (__result == null || task == null || co == null || task.strTargetCOID == null) return;
                 bool haul = task.strInteraction == "ACTHaulItem";
-                if (task.strInteraction != Actions.Fetch && !(haul && Hauls.On)) return;
+                if (!Actions.Fetches(task.strInteraction) && !(haul && Hauls.On)) return;
                 CondOwner item;
                 if (!DataHandler.mapCOs.TryGetValue(task.strTargetCOID, out item) || item == null) return;
                 if (Hauls.OnSomeone(item)) { __result = null; return; }         // under the top of a stack somebody carries
@@ -2415,7 +2497,8 @@ namespace Quartermaster
 
     /// <summary>
     /// The game uses containers standing in a haul zone as overflow for anything hauled there.
-    /// A kept-stocked container is left out of that, so it only ever receives what is on its list.
+    /// A kept-stocked container is left out of that, so it only ever receives what is on its list,
+    /// and so is a garbage furnace.
     /// </summary>
     [HarmonyPatch(typeof(Ship), "GetHaulDestContainers")]
     internal static class NoOverflow
@@ -2426,7 +2509,7 @@ namespace Quartermaster
             {
                 if (__result == null) return;
                 for (int i = __result.Count - 1; i >= 0; i--)
-                    if (Racks.Marked(__result[i])) __result.RemoveAt(i);
+                    if (Racks.Marked(__result[i]) || Rubbish.Furnace(__result[i])) __result.RemoveAt(i);
             }
             catch (Exception e)
             {
@@ -2831,7 +2914,7 @@ namespace Quartermaster
             {
                 Want w;
                 if (co == null || string.IsNullOrEmpty(co.strCODef) || !byLoose.TryGetValue(co.strCODef, out w)) continue;
-                if (co.coStackHead != null || co.HasCond("IsInstalled") || co.HasCond("IsLotItem")) continue;
+                if (co.coStackHead != null || co.HasCond("IsInstalled") || co.HasCond("IsLotItem") || Rubbish.Binned(co)) continue;
                 w.OnHand += Math.Max(1, co.StackCount);
             }
         }
@@ -3278,7 +3361,7 @@ namespace Quartermaster
             Found.Clear();
             if (anything == null) anything = DataHandler.GetCondTrigger("TIsLootSpawnOK");
             List<CondOwner> things = ship.GetCOs(anything, false, false, true);
-            if (things != null) foreach (CondOwner co in things) if (Bin(co) && Seen(co)) Found.Add(co);
+            if (things != null) foreach (CondOwner co in things) if (Bin(co) && Seen(co) && !Rubbish.Furnace(co)) Found.Add(co);
             return Found;
         }
 

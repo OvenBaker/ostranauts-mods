@@ -85,7 +85,7 @@ internal static partial class HaulTests
         internal static bool Reply(Interaction __instance, ref Interaction __result, bool __runOriginal)
         {
             if (!world || !__runOriginal) return __runOriginal;
-            if (__instance.strName == "PickupItemStack" || __instance.strName == Actions.Fetch) __result = Act("PickupItemStackAllow", __instance.objThem, __instance.objUs);
+            if (__instance.strName == "PickupItemStack" || Actions.Fetches(__instance.strName)) __result = Act("PickupItemStackAllow", __instance.objThem, __instance.objUs);
             return false;
         }
 
@@ -101,7 +101,7 @@ internal static partial class HaulTests
                 Deck.Remove(us.coStackHead ?? us);
                 foreach (CondOwner u in us.StackAsList) { int n; Picked.TryGetValue(u.strID, out n); Picked[u.strID] = n + 1; }
             }
-            if (__instance.strName == Actions.Fetch) CrewSim.objInstance.workManager.CompleteTask(Actions.Fetch, us.strID, __instance.objThem.strID);
+            if (Actions.Fetches(__instance.strName)) CrewSim.objInstance.workManager.CompleteTask(__instance.strName, us.strID, __instance.objThem.strID);
             if (__instance.strName == "DropItemStack" || __instance.strName == "DropItem")
             {
                 CondOwner x = __instance.objThem.coStackHead ?? __instance.objThem;
@@ -338,6 +338,8 @@ internal static partial class HaulTests
         internal static bool Logged(object message) { Plugin.Once("The game complained: " + message, new Exception(Environment.StackTrace)); return false; }
         internal static bool Load() { return false; }
         internal static bool Nothing() { return false; }
+        /// <summary>What lies on the ship, as Jobs.Clear asks for it.</summary>
+        internal static bool Lying(ref List<CondOwner> __result, bool __runOriginal) { if (!__runOriginal) return false; __result = Deck.Where(d => d.coStackHead == null).ToList(); return false; }
     }
 
     private static bool Reachable(CondOwner crew, CondOwner co) { int i = On(Held(co)); return i == On(crew) || (!NoWay.Contains(i) && !Barred.Contains(i)); }
@@ -426,6 +428,7 @@ internal static partial class HaulTests
         foreach (string name in new[] { "ResumeTask", "PrepareTaskCandidate" })
             sim.Patch(AccessTools.Method(typeof(WorkManager), name), null, null, new HarmonyMethod(typeof(Sim).GetMethod("NoOutlines", Any)));
         stub(AccessTools.Method(typeof(WorkManager), "IdleRemove"), "Nothing");
+        stub(AccessTools.Method(typeof(Ship), "GetCOs", new[] { typeof(CondTrigger), typeof(bool), typeof(bool), typeof(bool) }), "Lying");
         stub(AccessTools.Method(typeof(Ship), "GetAllDockedShips"), "Docked");
         stub(AccessTools.Method(typeof(Interaction), "Triggered", new[] { typeof(CondOwner), typeof(CondOwner), typeof(bool), typeof(bool), typeof(bool), typeof(bool), typeof(List<string>) }), "Yes");
         stub(AccessTools.Method(typeof(CondOwner), "AddCondAmount"), "Nothing");
@@ -461,7 +464,7 @@ internal static partial class HaulTests
         Plugin.Reserve.Value = true;
         WorkManager work = Alive<WorkManager>();
         Set(work, "aNonIdleCrewIDs", new List<CondOwner>());
-        DataHandler.dictInteractions = new Dictionary<string, JsonInteraction> { { Actions.StoreJob, new JsonInteraction { strName = Actions.StoreJob, fTargetPointRange = 1f } }, { Actions.Fetch, new JsonInteraction { strName = Actions.Fetch } } };
+        DataHandler.dictInteractions = new Dictionary<string, JsonInteraction> { { Actions.StoreJob, new JsonInteraction { strName = Actions.StoreJob, fTargetPointRange = 1f } }, { Actions.Fetch, new JsonInteraction { strName = Actions.Fetch } }, { Actions.Trash, new JsonInteraction { strName = Actions.Trash } } };
         typeof(Actions).GetField("made", Any).SetValue(null, true);
         Set(work, "dictTasks2", new Dictionary<string, List<Task2>> { { "Haul", Waiting } });
         Set(work, "aTasksActive", Claimed);
@@ -573,7 +576,7 @@ internal static partial class HaulTests
             if (!Offered(work, crew, t) || !Waiting.Contains(t)) continue;
             Interaction ia = DataHandler.GetInteraction(t.strInteraction);
             work.ClaimBatchTask(t, ia, co);
-            if (t.strInteraction == Actions.Fetch) { crew.QueueInteraction(co, ia); return true; }
+            if (Actions.Fetches(t.strInteraction)) { crew.QueueInteraction(co, ia); return true; }
             // The mod's own hook on the game's routine, as Harmony would call it; the game's own trip is not stood in for.
             AccessTools.Method(typeof(HaulPlanned), "Prefix").Invoke(null, new object[] { crew, t, false });
             return crew.aQueue.Count > 0;
@@ -651,6 +654,7 @@ internal static partial class HaulTests
         Interrupted();
         Told();
         Restocking();
+        Throwing();
         MinersOre();
         Saves();
         Off2();
@@ -1504,6 +1508,233 @@ internal static partial class HaulTests
         n = Shift(200, a);
         Check("no way to the rack: nothing is picked up, and it is not tried over and over", pickUps == 0 && n <= 2 && Hauls.Book.All("").Count <= 1 && Claimed.Count == 0, n + " actions; " + Scene());
         wanted.Clear();
+    }
+
+    // ---- rubbish ----
+
+    private const string Gangue = "ItmMiningTrash", Scrap = "ItmScrapTrash";
+
+    /// <summary>A garbage furnace, as Able Spacer's data marks it.</summary>
+    private static CondOwner Burner(int w, int h, int tile, params string[] conds)
+    {
+        CondOwner f = Box("ItmBackpack01", w, h, tile);
+        foreach (string c in new[] { Rubbish.Mark, "IsInstalled" }.Concat(conds)) f.mapConds[c] = f.mapConds.Values.First();
+        return f;
+    }
+
+    /// <summary>The part of the regular look round that is about rubbish; how many jobs for it there are then.</summary>
+    private static int LookRound()
+    {
+        Rubbish.Forget();
+        foreach (CondOwner b in Boxes) if (Rubbish.On) Rubbish.Found(b);
+        List<Ship> ships = (List<Ship>)Field(null, typeof(Jobs), "Ships");
+        ships.Clear(); ships.Add(theShip);
+        if (Rubbish.Any) typeof(Jobs).GetMethod("Clear", Any).Invoke(null, new object[] { CrewSim.objInstance.workManager });
+        return Waiting.Concat(Claimed).Count(t => t.strInteraction == Actions.Trash);
+    }
+
+    private static void Empty(CondOwner box)
+    {
+        ((TrackingCollection<CondOwner>)box.objContainer.GetType().GetField("aCOs", Any).GetValue(box.objContainer)).Clear();
+        string[,] g = box.objContainer.gridLayout.gridID;
+        for (int i = 0; i < g.GetLength(0); i++) for (int j = 0; j < g.GetLength(1); j++) g[i, j] = null;
+    }
+
+    private static void Throwing()
+    {
+        Console.WriteLine("8c. Rubbish to the garbage furnace");
+        IDictionary wanted = (IDictionary)Field(null, typeof(Jobs), "Wanted");
+        Action begin = () => { Aboard(); wanted.Clear(); };
+
+        // What is rubbish, in the game's own data.
+        List<string> rubbish = new List<string>(), stays = new List<string>();
+        foreach (JsonCondOwner j in Cos.Values.Where(c => c.strType == "Item" && (c.aStartingConds ?? new string[0]).Any(m => new[] { "IsTrash", "IsCategoryTrash", "IsIceTrash" }.Contains(m.Split('=')[0]))))
+            (Rubbish.Quest(j.strName, j.strName, j.aStartingConds.Select(m => m.Split('=')[0])) ? stays : rubbish).Add(j.strName);
+        Check("kinds of rubbish in the game's data; quest items among them are not", new[] { Gangue, Scrap, "ItmIceTrash01", "ItmDocumentMeatPackaging" }.All(rubbish.Contains) && stays.All(q => q.StartsWith("Plot_")) && stays.Count > 0, string.Join(", ", rubbish.ToArray()) + "; stays: " + string.Join(", ", stays.ToArray()));
+
+        begin();
+        CondOwner a = Hand(), fire = Burner(3, 3, 40);
+        CondOwner x = LyingAt(Gangue, 4, 3, false), y = LyingAt(Scrap, 2, 4, false), tool = LyingAt(Driver, 1, 5, false);
+        int jobs = LookRound(), again = LookRound();
+        Check("two lots of rubbish and a tool lying about: a job for each lot, once, and none for the tool", jobs == 2 && again == 2 && Waiting.All(t => t.strTargetCOID != tool.strID), jobs + ", then " + again);
+        int n = Shift(200, a);
+        Check("... both go to the furnace in one trip, every piece", Hauls.Root(x) == fire && Hauls.Root(y) == fire && Inside(fire) == 6 && pickUps == 2 && Clean(a) && Waiting.Count == 0 && On(tool) == 5, n + " actions; in it " + Inside(fire) + "; " + Scene());
+        Check("... and that is the end of it: no job, no work", LookRound() == 0 && Shift(20, a) == 0 && Inside(fire) == 6);
+        Waiting.Add(Job(x));
+        Check("... a haul job left over on what is in there is dropped, not done", !Work(a) && Waiting.Count == 0 && Hauls.Root(x) == fire, Scene());
+
+        // Mining rubbish hauled to the zone first.
+        begin();
+        a = Hand();
+        Zone("yard", new[] { 50, 51 });
+        fire = Burner(3, 3, 40);
+        x = LyingAt(Gangue, 5, 3);
+        Check("with a haul job on it already it is left to that job", LookRound() == 0);
+        Shift(200, a);
+        Check("... which takes it to the zone", new[] { 50, 51 }.Contains(On(x)) && x.objCOParent == null, Scene());
+        jobs = LookRound();
+        Shift(200, a);
+        Check("... and from the zone it goes to the furnace, once", jobs == 1 && Hauls.Root(x) == fire && pickUps == 2 && LookRound() == 0 && Clean(a), Scene());
+
+        // Which furnace.
+        begin();
+        a = Hand();
+        CondOwner near = Burner(1, 1, 27), far = Burner(2, 2, 11);
+        x = LyingAt(Gangue, 1, 3, false);
+        LookRound();
+        Shift(100, a);
+        Check("two furnaces: the nearer", Hauls.Root(x) == near, Scene());
+        y = LyingAt(Scrap, 1, 3, false);
+        LookRound();
+        Shift(100, a);
+        Check("... that one full: the other", Hauls.Root(y) == far && Inside(near) == 1, Scene());
+        begin();
+        a = Hand();
+        near = Burner(1, 1, 27); far = Burner(1, 1, 6);
+        foreach (int wall in new[] { 14, 15, 16, 26, 28, 38, 39, 40 }) theShip.aTiles[wall].bPassable = false;       // a bulkhead round the first, with no door
+        x = LyingAt(Gangue, 1, 3, false);
+        LookRound();
+        Shift(100, a);
+        Check("nearest by walking: one behind a bulkhead does not count as near", Hauls.Root(x) == far, Scene());
+
+        // No furnace that will do.
+        Action<string, Action, Func<CondOwner>> none = (name, set, of) =>
+        {
+            begin();
+            CondOwner c = Hand();
+            CondOwner f = of();
+            CondOwner g = LyingAt(Gangue, 3, 3, false);
+            set();
+            int said = Said.Count, made = LookRound();
+            int did = Shift(50, c);
+            Check(name + ": no job, nothing said, nothing moved", made == 0 && did == 0 && Waiting.Count == 0 && Said.Count == said && On(g) == 3 && Hauls.Book.Count == 0, made + " jobs, " + did + " actions; " + Scene());
+        };
+        none("no furnace aboard", () => { }, () => null);
+        none("a damaged furnace", () => { }, () => Burner(3, 3, 40, "IsDamaged"));
+        none("one lying loose", () => { }, () => { CondOwner f = Burner(3, 3, 40); f.mapConds.Remove("IsInstalled"); return f; });
+        none("somebody else's ship", () => Set(CrewSim.coPlayer, "aMyShips", new HashSet<string>()), () => Burner(3, 3, 40));
+        none("TrashToFurnace off", () => Plugin.TrashToFurnace.Value = false, () => Burner(3, 3, 40));
+        Plugin.TrashToFurnace.Value = true;
+        none("a full furnace", () => { }, () => { CondOwner f = Burner(1, 1, 40); f.AddCO(Loose(Driver), false, true, false); return f; });
+        none("no way to the furnace on foot", () => { foreach (int wall in new[] { 28, 39, 41, 52 }) theShip.aTiles[wall].bPassable = false; theShip.aTiles[40].bPassable = false; }, () => Burner(3, 3, 40));
+        none("rubbish in a zone that is off limits", () => theShip.aTiles[3].jZone = new JsonZone { strName = "keep out", strRegID = "T", aTiles = new[] { 3 }, aTileConds = new[] { "IsZoneForbid" }, categoryConds = new string[0] }, () => Burner(3, 3, 40));
+
+        // The burn makes room.
+        begin();
+        a = Hand();
+        fire = Burner(1, 1, 40);
+        x = LyingAt(Gangue, 15, 3, false); y = LyingAt(Scrap, 3, 4, false);
+        LookRound();
+        Shift(200, a);
+        Check("room for one stack: one goes, the other stays lying", Inside(fire) == (Hauls.Root(x) == fire ? 15 : 3) && Deck.Count == 1 && Waiting.Count == 0 && Clean(a), Scene());
+        bool gangueFirst = Hauls.Root(x) == fire;
+        Check("... nobody goes round in circles meanwhile", LookRound() == 0 && Shift(50, a) == 0 && pickUps == 1);
+        Empty(fire);
+        LookRound();
+        Shift(200, a);
+        Check("... burned: the other goes too", Hauls.Root(gangueFirst ? y : x) == fire && pickUps == 2 && Clean(a), Scene());
+
+        // It fills up on the way.
+        begin();
+        a = Hand();
+        fire = Burner(1, 1, 40);
+        x = LyingAt(Gangue, 2, 3, false);
+        LookRound();
+        Work(a);
+        Turn(a);
+        fire.AddCO(Loose(Driver), false, true, false);
+        n = Shift(200, a);
+        Check("the furnace is full on arrival: it is set down, once, and left alone a while", x.objCOParent == null && Deck.Contains(x) && pickUps == 1 && Clean(a) && n < 10 && LookRound() == 0, n + " actions; " + Scene());
+        begin();
+        a = Hand();
+        fire = Burner(3, 3, 40);
+        x = LyingAt(Gangue, 2, 3, false);
+        LookRound();
+        Work(a);
+        Turn(a);
+        fire.mapConds["IsDamaged"] = fire.mapConds.Values.First();
+        Shift(200, a);
+        Check("it is damaged on the way: nothing is put in", Inside(fire) == 0 && Deck.Contains(x) && Clean(a), Scene());
+
+        // What must not go in.
+        begin();
+        a = Hand();
+        fire = Burner(3, 3, 40);
+        CondOwner clue = LyingAt("Plot_Whodunnit_VictimDNA", 1, 3, false), mixed = LyingAt(Gangue, 3, 4, false);
+        mixed.StackAsList.First(u => u != mixed).mapConds["IsPlotSomething"] = mixed.mapConds.Values.First();
+        CondOwner carried = Loose(Gangue, 2);
+        a.compSlots.GetSlot("heldR").aCOs[0] = null;
+        a.AddCO(carried, false, true, true);
+        Check("a quest item, a stack with one in it, and what somebody is carrying: no jobs", LookRound() == 0, Scene());
+
+        // Kept Stocked: a list comes before rubbish.
+        begin();
+        a = Hand();
+        fire = Burner(3, 3, 27);
+        CondOwner rack = Box("ItmBackpack01", 2, 2, 40, Gangue);
+        x = LyingAt(Gangue, 2, 3, false);
+        Check("gangue a container is kept stocked with is not rubbish", LookRound() == 0 && Wanted2(x) != null);
+        Shift(200, a);
+        Check("... and goes to that container", Hauls.Root(x) == rack && Inside(fire) == 0, Scene());
+
+        // The furnace is nobody's store.
+        begin();
+        fire = Burner(3, 3, 40);
+        fire.aInteractions = new List<string> { "Inventory" };
+        fire.mapConds["IsStorageFurniture"] = fire.mapConds.Values.First();
+        fire.mapGUIPropMaps["Quartermaster"] = new Dictionary<string, string> { { "strTypes", Driver }, { "strNames", Driver } };
+        Check("a furnace cannot be kept stocked, even with a list on it from an older version", !Racks.Can(fire) && Racks.Types(fire) == null && !Racks.Marked(fire) && !Racks.Takes(fire, Loose(Driver)) && Racks.Takes(fire, Loose(Gangue)));
+
+        // By hand, and saves.
+        begin();
+        a = Hand();
+        a.mapConds["IsAIManual"] = a.mapConds["IsHuman"];
+        fire = Burner(3, 3, 40);
+        for (int i = 3; i < 6; i++) LyingAt(Gangue, 15, i, false);
+        LookRound();
+        Check("auto-task off: nobody takes the jobs", Shift(50, a) == 0 && pickUps == 0 && Waiting.Count == 3);
+        Work(a, true, true);
+        for (int i = 0; i < 3; i++) Turn(a);
+        Check("... told to: the one thing, and no extras", Inside(fire) == 15 && pickUps == 1 && Of(a) == null && Claimed.Count == 0, Scene());
+
+        begin();
+        a = Hand();
+        Firm(a);
+        fire = Burner(3, 3, 40);
+        x = LyingAt(Gangue, 2, 3, false); y = LyingAt(Scrap, 1, 60, false);
+        LookRound();
+        Work(a);
+        Turn(a);
+        Check("(half way, one lot in hand)", Hauls.Root(x) == a || Hauls.Root(y) == a, Scene());
+        SaveAndLoad(a);
+        LookRound();
+        Shift(200, a);
+        LookRound();
+        Shift(200, a);
+        Check("saved and loaded half way: both still end in the furnace, picked up once each", Hauls.Root(x) == fire && Hauls.Root(y) == fire && pickUps == 2 && Waiting.Count == 0 && Clean(a), Scene());
+
+        // Two of them at it, more than one trip each.
+        begin();
+        a = Hand();
+        CondOwner b = Hand(0, 1);
+        fire = Burner(3, 3, 40);
+        List<CondOwner> lots = new[] { 3, 5, 7, 9, 28, 30, 50, 55 }.Select(i => LyingAt(i % 2 == 0 ? Scrap : Gangue, i % 2 == 0 ? 3 : 15, i, false)).ToList();
+        int round = 0;
+        while (round++ < 6) { LookRound(); Shift(300, a, b); }
+        Check("eight lots, two haulers: everything goes in, each picked up once", lots.All(l => Hauls.Root(l) == fire) && pickUps == 8 && Clean(a, b) && Waiting.Count == 0, Scene());
+
+        Plugin.Reserve.Value = false;
+        begin();
+        Plugin.Reserve.Value = false;
+        a = Hand();
+        fire = Burner(3, 3, 40);
+        x = LyingAt(Gangue, 4, 3, false);
+        LookRound();
+        Shift(200, a);
+        Check("with Reserve off it still goes, once", Hauls.Root(x) == fire && pickUps == 1 && LookRound() == 0, Scene());
+        Plugin.Reserve.Value = true;
+        wanted.Clear();
+        CrewSim.coPlayer = null;
     }
 
     // ---- mined ore ----

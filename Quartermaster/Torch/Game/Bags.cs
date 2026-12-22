@@ -93,7 +93,7 @@ namespace Quartermaster
         /// <summary>A restocking pick-up is about to be carried out: the same rule its trip was counted by (Hauls.CanTake).</summary>
         internal static void Fetching(Interaction ia)
         {
-            if (ia == null || ia.strName != Actions.Fetch || !On || !Plugin.Planner.Value || ia.objUs == null || ia.objThem == null) return;
+            if (ia == null || !Actions.Fetches(ia.strName) || !On || !Plugin.Planner.Value || ia.objUs == null || ia.objThem == null) return;
             Picking(ia, ia.objUs);
             CondOwner item = ia.objThem.coStackHead ?? ia.objThem;
             string who = ia.objUs.strID ?? "";

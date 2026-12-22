@@ -2,9 +2,9 @@
 
 A BepInEx mod for Ostranauts. Tell a container what to hold, and your crew keep it stocked.
 
-Version 0.6.0, for game version 1.1.0.7 (also runs on 1.1.0.4).
+Version 0.6.1, for game version 1.1.0.7 (also runs on 1.1.0.4).
 
-> **Early version.** Keep Stocked and restocking have been played. Mark for Salvage being limited to derelicts is new in 0.4.6 and has not been played. Salvage Parts, the contents list and Put Away by crew you have not selected have had little play. Moving the primary airlock is new in 0.4.10 and has not been played. Planned haul trips are new in 0.5.0 and have not been played. Mining jobs from inside the ship are new in 0.5.1 and have not been played. Haul Valuables is new in 0.5.2 and has not been played. Miners bringing in their ore is new in 0.5.4 and has not been played. Planned trips were first played in 0.5.4 and carried one thing at a time; filling the bag did not work in 0.5.5 and is mended in 0.5.6, whose first trips in play were clean. Keeping room for what is on its way, finishing broken-off trips and restocking on the haul planner (`Reserve`) are new in 0.6.0 and have not been played. Reports welcome.
+> **Early version.** Keep Stocked and restocking have been played. Mark for Salvage being limited to derelicts is new in 0.4.6 and has not been played. Salvage Parts, the contents list and Put Away by crew you have not selected have had little play. Moving the primary airlock is new in 0.4.10 and has not been played. Planned haul trips are new in 0.5.0 and have not been played. Mining jobs from inside the ship are new in 0.5.1 and have not been played. Haul Valuables is new in 0.5.2 and has not been played. Miners bringing in their ore is new in 0.5.4 and has not been played. Planned trips were first played in 0.5.4 and carried one thing at a time; filling the bag did not work in 0.5.5 and is mended in 0.5.6, whose first trips in play were clean. Keeping room for what is on its way, finishing broken-off trips and restocking on the haul planner (`Reserve`) are new in 0.6.0 and have not been played. Rubbish going to the garbage furnace is new in 0.6.1 and has not been played. Reports welcome.
 
 ## What it does
 
@@ -129,6 +129,17 @@ Every piece of a stack can have a haul job of its own, and the stack is carried 
 
 Cancelling a stack's jobs, with the Cancel tool or Cancel Task(s), reaches only the top piece in the stock game. With `CancelStacks` on it cancels those of every piece in the stack.
 
+## Rubbish to the garbage furnace
+
+With a garbage furnace aboard, crew on auto-task with the Haul duty clear away loose rubbish. Able Spacer adds the furnace; without one, none of this does anything.
+
+- **What:** scrap trash, gangue, ice gangue, empty meat packaging and cigarette ends lying loose on your own ships, in a haul zone or anywhere else. Not quest items, not anything in a container, carried or already with a job, and not what lies in a forbidden zone or in a trade zone that is not a haul zone as well.
+- **Where:** the nearest furnace on foot that is fitted, undamaged and has room. Trips fill the bag like any other haul.
+- **When:** after their other haul jobs. With no furnace, or none with room, there is no job and no message; after a burn they bring more.
+- **What goes in stays in.** Nobody takes it out again, a furnace cannot be kept stocked, and nobody starts the burn but you.
+
+Gangue sells for 2 each. To keep it, turn `TrashToFurnace` off, or put gangue on a container's Keep Stocked list: what a container is kept stocked with is not rubbish.
+
 ## Haul Valuables
 
 Mining leaves ore lying among gangue and broken regolith. Right-click any loose piece of it, waste included, and choose **Haul Valuables**. Everything worth hauling that lies loose on that same rock gets the haul job that painting Haul gives it, and crew bring it in by their normal roster and haul trips. The crew member you gave the order with does not go anywhere or take on any work by it.
@@ -208,6 +219,7 @@ The game fits the Primary Exterior Airlock for good. With Quartermaster it comes
 | `KeepHaulJobs` (Hauling) | on | A haul job let go part-way through a trip stays a haul job, instead of coming back as a plain pick-up. |
 | `DropFinished` (Hauling) | on | A haul job for something already lying in a haul zone that takes it is taken off the list. Off: it stays, red. |
 | `CancelStacks` (Hauling) | on | Cancelling a stack's jobs cancels those of every piece in it. Off: the top piece's only. |
+| `TrashToFurnace` (Hauling) | on | With a garbage furnace aboard, crew take loose rubbish on your own ships to it after their other hauling. Off: rubbish stays where it is. |
 | `Trace` (Hauling) | Steps | What is written about haul trips. `Off`: nothing. `Trips`: one line per trip in LogOutput.log, and each trip's plan and end in `QuartermasterHauls.jsonl`. `Steps`: every pick-up, walk and drop in that file as well. |
 | `OtherSides` (Mining) | on | When the place the game picks to stand by a rock face cannot be walked to, or there is none (crew inside the ship, by an asteroid), the rock is worked from another side the crew member can walk to, the shortest walk first. Off: the game's pick only. |
 | `HaulValuables` (Mining) | on | Haul Valuables is offered on loose ore, ice, regolith and gangue on asteroids and derelicts. Off: not offered. |

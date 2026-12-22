@@ -1,9 +1,10 @@
 # Quartermaster changelog
 
-## 0.6.0
+## 0.6.1
 
 Test build. Not released.
 
+- **Rubbish goes to the garbage furnace.** With a garbage furnace aboard (Able Spacer has one), crew on Haul take loose rubbish on your own ships to the nearest one with room, once their other hauling is done: scrap trash, gangue, ice gangue, empty meat packaging and cigarette ends, in a haul zone or anywhere else. Quest items are left alone. You still decide when it burns. Gangue sells for 2 each: to keep it, turn the setting off or put it on a container's Keep Stocked list. Setting: `TrashToFurnace` under Hauling.
 - **Room is kept for what is on its way.** Every thing on a haul trip has its spot in the haul zone kept for it until it is put down. Two crew are no longer sent to the same spot, and a nearly full zone is not sent more than it can hold: what has no spot stays where it is, with its job, until there is room. Kept-stocked containers count the same way, square by square and stack by stack.
 - **Crew look before they put things down.** The spot is looked at again on arrival. If something is lying there by then, or there is no way to it, they go on to the next free spot in the zone, then to another zone that takes the thing. Nothing is put down outside the zone while there is room in one. After three more tries, or with nowhere left, they set the thing down on the nearest free deck outside the zone and leave its haul job on it. It is then left alone for five game minutes, and for longer each time the same thing has to be set down again, up to an hour. Its job says "No room in a haul zone, waiting." Paint Haul over it, or choose Resume Task(s) from its menu, to have it hauled sooner.
 - **Containers in a haul zone are used.** When the zone's deck has no spot left for a thing, planned trips put it in an open container standing in the zone that takes it. Kept-stocked containers are still left out.

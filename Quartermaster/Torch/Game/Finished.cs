@@ -56,6 +56,8 @@ namespace Quartermaster
             CondOwner head = co.coStackHead ?? co;
             if (head.objCOParent != null)
             {
+                // Thrown away already: nobody is to fetch it out again.
+                if (Rubbish.Binned(co)) return true;
                 // In a container or on somebody. Hauls go into containers standing in a zone too (Hauling/Reserve), so what is in one is home.
                 if (!Hauls.Reserving) return false;
                 head = Hauls.Root(head);
