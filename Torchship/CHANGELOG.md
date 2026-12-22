@@ -17,6 +17,7 @@ Test build. Not released.
   - **Halberd Salvage Refit**: a second bulkhead and door make a vestibule behind the airlock. The L-pump empties the lock, the old airlock pump empties the vestibule. Two of the smart crates now stand in the main hallway. It no longer has a refiller.
   - **CR-53b Salvage Refit**: the refiller sits on a small oxygen canister where the airlock pump's canister was.
 - The L-pumps on these ships start switched off. Switch one on at its panel to empty the lock.
+- **Tank weights and prices, in two families.** The 1x2 and 1x3 are scaled from the stock gas canister, the 2x2 and 3x5 from the stock tanks built into the deck. Weights are set beside Ad Aspera's: 511 kg (1x2), 731 kg (1x3), 647 kg (2x2) and 2,056 kg (3x5) empty, where they were 256, 365, 570 and 1,812 kg. The 3x5 costs $3,618, not $6,460. The 2x2 and 3x5 take longer to fit and stand more damage.
 - **Torchship now needs Ad Aspera Per Ostra**, and does not load without it. A refitted ship's mass counts the gas canisters taken out at Ad Aspera's 230 kg each.
 
 ## 0.5.0

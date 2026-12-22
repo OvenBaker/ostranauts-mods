@@ -5,35 +5,58 @@ using System.Globalization;
 namespace Torchship
 {
     /// <summary>
+    /// The stock vessel a tank grew from, which sets its weight, price, work and toughness. The author, 22 Dec 2026: "Fit
+    /// the mass curves for the tanks to something sensible so that there is a discontinuity based on legacy origin." It is
+    /// said for each size, not worked out from its volume: a later 4x4 or 5x5 is a bulk tank too.
+    /// </summary>
+    internal enum TankOrigin
+    {
+        /// <summary>The 787-litre canister.</summary>
+        Canister,
+        /// <summary>The bulk tanks built into the deck: the 7x7 N2 tank and the 5x5 D2O Short Tank.</summary>
+        Bulk,
+    }
+
+    /// <summary>
     /// One of Torchship's tank sizes. Volumes are the workshop's (the 1x3 and 3x5 ruled by the author, the 1x2 and 2x2
-    /// proposals); rating, mass, price, work and toughness are not given there, so they are the stock canister's, scaled
-    /// by volume (placeholders for play tuning).
+    /// proposals). Two families is the author's ruling; the figures fitted to it (TankModel) wait for their check.
     /// </summary>
     internal sealed class TankSize
     {
         internal readonly string Key;       // "1x2": part of every name ("ItmTsTank1x2N2Loose")
         internal readonly int W, H;         // footprint in tiles, across and up
         internal readonly double Volume;    // m3
+        internal readonly TankOrigin Origin;    // the stock vessel its figures come from
         internal readonly string Kind;      // "Canister", "Standing Tank": the name after the gas
         internal readonly bool Big;         // sold where the big N2 tank is sold, not where canisters are
         internal readonly bool Ruled;       // the volume is the author's ruling, not a proposal
 
-        internal TankSize(string key, int w, int h, double volume, string kind, bool big, bool ruled)
+        internal TankSize(string key, int w, int h, double volume, TankOrigin origin, string kind, bool big, bool ruled)
         {
-            Key = key; W = w; H = h; Volume = volume; Kind = kind; Big = big; Ruled = ruled;
+            Key = key; W = w; H = h; Volume = volume; Origin = origin; Kind = kind; Big = big; Ruled = ruled;
         }
 
         /// <summary>How many stock canisters of gas it holds.</summary>
         internal double Scale { get { return Volume / TankModel.CanisterVolume; } }
-        internal double Mass { get { return Math.Round(TankModel.CanisterMass * Scale); } }
-        internal double Price { get { return Math.Round(TankModel.CanisterPrice * Scale); } }
-        internal double DamagedPrice { get { return Math.Round(TankModel.CanisterDamagedPrice * Scale); } }
+        private bool Bulk { get { return Origin == TankOrigin.Bulk; } }
+        /// <summary>Empty, by volume within its family: a pressure vessel's wall grows with pressure times volume.</summary>
+        internal double Mass { get { return Math.Round(Bulk ? TankModel.BulkMass * Volume / TankModel.BulkVolume : TankModel.CanisterMass * Scale); } }
+        private double ExactPrice { get { return Bulk ? TankModel.BulkCurve(Volume, TankModel.ShortPrice, TankModel.BulkPrice) : TankModel.CanisterPrice * Scale; } }
+        internal double Price { get { return Math.Round(ExactPrice); } }
+        /// <summary>The canister's share of the price ($53 of $410) for both families: the stock bulk tanks have no damaged form.</summary>
+        internal double DamagedPrice { get { return Math.Round(ExactPrice * TankModel.CanisterDamagedPrice / TankModel.CanisterPrice); } }
         /// <summary>Moles of gas when full at its rating and 293 K: the stock canister's 13,373, by volume.</summary>
         internal double FullMols { get { return Math.Round(TankModel.CanisterFullMols * Scale, 1); } }
-        /// <summary>A job on it takes longer than on a canister, by the square root of its size (placeholder).</summary>
-        internal double Work(double canister) { return Math.Round(canister * Math.Sqrt(Scale)); }
-        /// <summary>Damage it takes before it breaks, likewise (the canister takes 4).</summary>
-        internal double Toughness { get { return Math.Max(TankModel.CanisterToughness, Math.Round(TankModel.CanisterToughness * Math.Sqrt(Scale))); } }
+        /// <summary>
+        /// The work of a job on it, given the stock canister's for the same job. The canister family by the square root of
+        /// its size; the bulk family as its installing compares with the canister's (the stock bulk tanks have no repair).
+        /// </summary>
+        internal double Work(double canister)
+        {
+            return Math.Round(canister * (Bulk ? TankModel.BulkCurve(Volume, TankModel.ShortInstall, TankModel.BulkInstall) / TankModel.CanisterInstall : Math.Sqrt(Scale)));
+        }
+        /// <summary>Damage it takes before it breaks.</summary>
+        internal double Toughness { get { return Math.Round(Bulk ? TankModel.BulkCurve(Volume, TankModel.ShortToughness, TankModel.BulkToughness) : TankModel.CanisterToughness * Math.Sqrt(Scale)); } }
         internal string Called { get { return Kind + " " + Key; } }
     }
 
@@ -57,17 +80,35 @@ namespace Torchship
 
     internal static class TankModel
     {
-        // The stock O2, N2 and CO2 canisters (ItmRTAO2 and family), read in the game's data.
-        internal const double CanisterVolume = 0.787, CanisterMass = 115.0, CanisterPrice = 410.0, CanisterDamagedPrice = 53.0;
-        internal const double CanisterFullMols = 13373.0, Rating = 41400.0, CanisterToughness = 4.0;
+        // The stock O2, N2 and CO2 canisters (ItmRTAO2 and family), read in the game's data; the weight is Ad Aspera's
+        // (its TankWeights table; the game says 115 kg).
+        internal const double CanisterVolume = 0.787, CanisterMass = 230.0, CanisterPrice = 410.0, CanisterDamagedPrice = 53.0;
+        internal const double CanisterFullMols = 13373.0, Rating = 41400.0, CanisterInstall = 150.0, CanisterToughness = 4.0;
+
+        // The stock 7x7 N2 tank (ItmCanisterN2Big), read in the game's data; the weight is Ad Aspera's for the vessel alone.
+        // Built into the deck, the stock tank is given 2.7 t less there, 4.0 t, for the deck framing it stands in for. Ours
+        // stand on the deck and displace none, so they are set beside the whole 6.7 t.
+        internal const double BulkVolume = 40.4, BulkMass = 6700.0, BulkPrice = 6542.0, BulkInstall = 1400.0, BulkToughness = 40.0;
+        // The stock D2O Short Tank (ItmCanisterLH03), a tenth of its size. Its weight is no guide to ours: it is rated 500 kPa.
+        internal const double ShortVolume = 4.04, ShortPrice = 2062.0, ShortInstall = 800.0, ShortToughness = 14.0;
+
+        /// <summary>
+        /// What a bulk tank of this volume has of something the two stock bulk tanks have: the power law through both. (Price,
+        /// work and toughness are the same in stock at 500 kPa and at 41.4 MPa, so rating does not enter.)
+        /// </summary>
+        internal static double BulkCurve(double volume, double atShort, double atBulk)
+        {
+            return atShort * Math.Pow(volume / ShortVolume, Math.Log(atBulk / atShort) / Math.Log(BulkVolume / ShortVolume));
+        }
+
         internal const double EmptyLoose = 0.001, EmptyDamaged = 0.01, EmptyPlain = 0.0001;
 
         internal static readonly TankSize[] Sizes =
         {
-            new TankSize("1x2", 1, 2, 1.75, "Canister", false, false),
-            new TankSize("2x2", 2, 2, 3.9, "Standing Tank", true, false),
-            new TankSize("1x3", 1, 3, 2.5, "Long Tank", false, true),
-            new TankSize("3x5", 3, 5, 12.4, "Broad Tank", true, true),
+            new TankSize("1x2", 1, 2, 1.75, TankOrigin.Canister, "Canister", false, false),
+            new TankSize("2x2", 2, 2, 3.9, TankOrigin.Bulk, "Standing Tank", true, false),
+            new TankSize("1x3", 1, 3, 2.5, TankOrigin.Canister, "Long Tank", false, true),
+            new TankSize("3x5", 3, 5, 12.4, TankOrigin.Bulk, "Broad Tank", true, true),
         };
 
         /// <summary>

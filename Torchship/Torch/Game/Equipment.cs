@@ -573,7 +573,7 @@ namespace Torchship
         }
 
         /// <summary>
-        /// A form's starting conditions: the stock canister's with our size's volume, mass, price, work and toughness,
+        /// A form's starting conditions: the stock canister's with our size's own volume, mass, price, work and toughness,
         /// and our gas: an installed tank starts full of its gas (O2 or N2), a loose one empty, as the stock big tank does.
         /// </summary>
         private static string[] Starting(string[] stock, TankSize s, Designation d, bool loose, bool damaged)

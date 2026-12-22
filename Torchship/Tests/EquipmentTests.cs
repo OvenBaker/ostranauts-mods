@@ -111,6 +111,13 @@ internal static class EquipmentTests
         double v;
         return line != null && double.TryParse(line.Substring(line.LastIndexOf('x') + 1), NumberStyles.Float, CultureInfo.InvariantCulture, out v) ? v : double.NaN;
     }
+    /// <summary>The power law through the stock D2O Short Tank and 7x7 N2 tank, read from the data.</summary>
+    private static double BulkCurve(double volume, string stat)
+    {
+        JsonCondOwner small = DataHandler.dictCOs["ItmCanisterLH03"], big = DataHandler.dictCOs["ItmCanisterN2Big"];
+        double a = Amount(small, stat), v = Amount(small, "StatVolume");
+        return a * Math.Pow(volume / v, Math.Log(Amount(big, stat) / a) / Math.Log(Amount(big, "StatVolume") / v));
+    }
     private static string Head(string line) { int eq = line == null ? -1 : line.IndexOf('='); return eq >= 0 ? line.Substring(0, eq) : line; }
     private static string Join(IEnumerable<string> s) { return s == null ? "(none)" : "[" + string.Join(", ", s.ToArray()) + "]"; }
 
@@ -163,6 +170,14 @@ internal static class EquipmentTests
             weights.Count > 0 && weights.All(w => !w.Key.StartsWith("ItmTs", StringComparison.Ordinal) && cos.ContainsKey(w.Key) && Amount(cos[w.Key], "StatMass") == w.Value),
             string.Join(", ", weights.Where(w => !cos.ContainsKey(w.Key) || Amount(cos[w.Key], "StatMass") != w.Value).Select(w => w.Key).ToArray()));
 
+        // The weights ours are scaled from, held to Ad Aspera's own. Its 7x7 tank is built into the deck and is given 2.7 t
+        // less than the vessel alone, for the deck framing; ours stand on the deck and are scaled from the vessel.
+        Type model = dll.GetType("Torchship.TankModel", true);
+        double vessel = (double)model.GetField("BulkMass", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+        const double deckCredit = 2700;
+        Check("our canister weight is its " + weights[Stock] + " kg", (double)model.GetField("CanisterMass", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null) == weights[Stock]);
+        Check("our bulk vessel, " + vessel + " kg, less the deck framing's " + deckCredit + " is its " + weights["ItmCanisterN2Big"] + " kg for the 7x7 tank", vessel - deckCredit == weights["ItmCanisterN2Big"]);
+
         string[] counts = { cos.Count + " " + items.Count + " " + jobs.Count + " " + cts.Count + " " + loot.Count + " " + ias.Count + " " + conds.Count };
         string shops = string.Join(";", loot.Where(l => l.Key.EndsWith("Inv")).Select(l => l.Key + Join(l.Value.aLoots)).ToArray());
         string why = Make(true);
@@ -211,11 +226,16 @@ internal static class EquipmentTests
                         && marks.Where((m, i) => i != gi).All(m => !Has(co, m)) && Has(co, "IsDamaged") == dmg && Has(co, "IsInstalled") == !loose && Has(co, "IsCumbersome") == loose && Has(co, "IsAirtight");
                     Check(n + ": marked as ours, its size and its designation, not as the stock canister", marked, Join(Conds(co)));
                     double scale = volumes[si] / 0.787;
-                    bool stats = Amount(co, "StatVolume") == volumes[si] && Amount(co, "StatGasPressureMax") == 41400 && Amount(co, "StatMass") == Math.Round(115 * scale)
-                        && Amount(co, "StatBasePrice") == Math.Round((dmg ? 53 : 410) * scale) && Amount(co, "StatInstallProgressMax") > Amount(like, "StatInstallProgressMax")
-                        && Amount(co, "StatDamageMax") >= Amount(like, "StatDamageMax");
-                    Check(n + ": " + volumes[si] + " m3 at 41.4 MPa; mass, price and work scaled from the canister", stats,
-                        Amount(co, "StatVolume") + " " + Amount(co, "StatMass") + " " + Amount(co, "StatBasePrice"));
+                    // Its figures are its family's: the canister's scaled, or on the stock bulk tanks' curve.
+                    bool bulk = sizes[si] == "2x2" || sizes[si] == "3x5";
+                    double price = bulk ? BulkCurve(volumes[si], "StatBasePrice") : 410 * scale, work = bulk ? BulkCurve(volumes[si], "StatInstallProgressMax") / 150 : Math.Sqrt(scale);
+                    bool stats = Amount(co, "StatVolume") == volumes[si] && Amount(co, "StatGasPressureMax") == 41400
+                        && Amount(co, "StatMass") == Math.Round(bulk ? vessel * volumes[si] / 40.4 : weights[Stock] * scale)
+                        && Amount(co, "StatBasePrice") == Math.Round(dmg ? price * 53 / 410 : price)
+                        && new[] { "StatInstallProgressMax", "StatUninstallProgressMax", "StatRepairProgressMax" }.All(j => Amount(co, j) == Math.Round(Amount(like, j) * work))
+                        && Amount(co, "StatDamageMax") == Math.Round(bulk ? BulkCurve(volumes[si], "StatDamageMax") : 4 * Math.Sqrt(scale));
+                    Check(n + ": " + volumes[si] + " m3 at 41.4 MPa; mass, price, work and toughness from the stock " + (bulk ? "bulk tanks" : "canister"), stats,
+                        string.Join(" ", new[] { "StatVolume", "StatMass", "StatBasePrice", "StatInstallProgressMax", "StatRepairProgressMax", "StatDamageMax" }.Select(s => Amount(co, s).ToString(CultureInfo.InvariantCulture)).ToArray()));
                     var gasLines = Conds(co).Where(c => c.StartsWith("StatGasMol")).ToList();
                     string g = gases[gi] == "Gas" ? "O2" : gases[gi];
                     double want = gases[gi] == "Gas" ? 0.0001 : dmg ? 0.01 : loose ? 0.001 : gases[gi] == "CO2" ? 0.01 : Math.Round(13373 * scale, 1);

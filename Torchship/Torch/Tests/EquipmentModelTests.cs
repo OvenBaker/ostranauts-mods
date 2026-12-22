@@ -19,11 +19,28 @@ internal static partial class TorchTests
         True("the ruled sizes say so", s13.Ruled && s35.Ruled && !s12.Ruled && !s22.Ruled);
         Near("1x3 is 3.18 canisters", s13.Scale, 2.5 / 0.787, 1e-12);
         Near("3x5 full: 13,373 mol a canister, by volume", s35.FullMols, Math.Round(13373.0 * 12.4 / 0.787, 1), 0);
-        Near("3x5 weighs the canister's 115 kg by volume", s35.Mass, Math.Round(115.0 * 12.4 / 0.787), 0);
-        Near("1x2 costs the canister's $410 by volume", s12.Price, Math.Round(410.0 * 1.75 / 0.787), 0);
-        Near("a damaged 1x2 costs the damaged canister's $53 by volume", s12.DamagedPrice, Math.Round(53.0 * 1.75 / 0.787), 0);
-        True("bigger tanks take longer to fit", s35.Work(150) > s22.Work(150) && s22.Work(150) > s13.Work(150) && s13.Work(150) > s12.Work(150) && s12.Work(150) > 150);
-        True("and take more damage before they break, never less than a canister", s35.Toughness > s12.Toughness && s12.Toughness >= 4);
+
+        Console.WriteLine("Equipment: two families of tank, by the stock vessel each grew from (the author, 22 Dec)");
+        True("1x2 and 1x3 grew from the canister, 2x2 and 3x5 from the bulk tanks", s12.Origin == TankOrigin.Canister && s13.Origin == TankOrigin.Canister && s22.Origin == TankOrigin.Bulk && s35.Origin == TankOrigin.Bulk);
+        // The stock vessels themselves, as sizes of each family: every figure lands on the stock one (weights: Ad Aspera's).
+        TankSize canister = new TankSize("1x1", 1, 1, 0.787, TankOrigin.Canister, "", false, false);
+        TankSize shortTank = new TankSize("5x5", 5, 5, 4.04, TankOrigin.Bulk, "", true, false), big = new TankSize("7x7", 7, 7, 40.4, TankOrigin.Bulk, "", true, false);
+        True("the canister is on its family's lines: 230 kg, $410, $53 damaged, install 150, repair 250, toughness 4",
+            canister.Mass == 230 && canister.Price == 410 && canister.DamagedPrice == 53 && canister.Work(150) == 150 && canister.Work(250) == 250 && canister.Toughness == 4);
+        True("the D2O Short Tank is on the bulk curve: $2,062, install 800, toughness 14", shortTank.Price == 2062 && shortTank.Work(150) == 800 && shortTank.Toughness == 14);
+        True("and the 7x7 N2 tank: $6,542, install 1,400, toughness 40", big.Price == 6542 && big.Work(150) == 1400 && big.Toughness == 40);
+        Near("the 7x7 weighs 6.7 t as a vessel alone", big.Mass, 6700, 0);
+        Near("  the curve meets both exactly, before rounding", TankModel.BulkCurve(4.04, 2062, 6542) + TankModel.BulkCurve(40.4, 2062, 6542), 2062 + 6542, 1e-9);
+        True("weights: 1x2 511 kg, 1x3 731, 2x2 647, 3x5 2,056", s12.Mass == 511 && s13.Mass == 731 && s22.Mass == 647 && s35.Mass == 2056);
+        True("prices: 1x2 $912, 1x3 $1,302, 2x2 $2,026, 3x5 $3,618", s12.Price == 912 && s13.Price == 1302 && s22.Price == 2026 && s35.Price == 3618);
+        True("damaged, the canister's share: $118, $168, $262, $468", s12.DamagedPrice == 118 && s13.DamagedPrice == 168 && s22.DamagedPrice == 262 && s35.DamagedPrice == 468);
+        True("installing: 224, 267, 793, 1,051", s12.Work(150) == 224 && s13.Work(150) == 267 && s22.Work(150) == 793 && s35.Work(150) == 1051);
+        True("toughness: 6, 7, 14, 23", s12.Toughness == 6 && s13.Toughness == 7 && s22.Toughness == 14 && s35.Toughness == 23);
+        True("a bigger tank weighs more within its family", s13.Mass > s12.Mass && s35.Mass > s22.Mass);
+        True("the step between families: the 2x2 holds more than the 1x3 and weighs less", s22.Volume > s13.Volume && s22.Mass < s13.Mass);
+        True("bigger tanks cost more, take longer to fit and take more damage", s35.Price > s22.Price && s22.Price > s13.Price && s13.Price > s12.Price
+            && s35.Work(150) > s22.Work(150) && s22.Work(150) > s13.Work(150) && s13.Work(150) > s12.Work(150)
+            && s35.Toughness > s22.Toughness && s22.Toughness > s13.Toughness && s13.Toughness >= s12.Toughness);
         // Better per tile in the small sizes (the author: "you're just plain winning"); the long and broad ones at the stock big tank's 0.82.
         True("1x2 and 2x2 a little better per tile than the canister", s12.Volume / 2 > 0.787 && s22.Volume / 4 > 0.787);
         Near("1x3 per tile about the stock big tank's 0.82", s13.Volume / 3, 0.833, 0.02);
@@ -44,7 +61,7 @@ internal static partial class TorchTests
         int inner = 0;
         foreach (string s in b35) if (s == "TILFloor") inner++;
         True("3x5 bordered is 5 by 7 with 15 inside", b35.Length == 35 && inner == 15 && b35[0] == "Blank" && b35[5] == "Blank" && b35[6] == "TILFloor" && b35[8] == "TILFloor" && b35[9] == "Blank" && b35[34] == "Blank");
-        True("a starting line reads back", TankModel.Head(TankModel.Line("StatMass", 1812)) == "StatMass" && TankModel.Amount(TankModel.Line("StatMass", 1812)) == 1812);
+        True("a starting line reads back", TankModel.Head(TankModel.Line("StatMass", 2056)) == "StatMass" && TankModel.Amount(TankModel.Line("StatMass", 2056)) == 2056);
         True("small amounts keep their digits", TankModel.Amount(TankModel.Line("StatGasMolO2", 0.0001)) == 0.0001);
 
         Console.WriteLine("Equipment: station fill order");
