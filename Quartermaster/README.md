@@ -2,9 +2,9 @@
 
 A BepInEx mod for Ostranauts. Tell a container what to hold, and your crew keep it stocked.
 
-Version 0.5.0, for game version 1.1.0.7 (also runs on 1.1.0.4).
+Version 0.5.1, for game version 1.1.0.7 (also runs on 1.1.0.4).
 
-> **Early version.** Keep Stocked and restocking have been played. Mark for Salvage being limited to derelicts is new in 0.4.6 and has not been played. Salvage Parts, the contents list and Put Away by crew you have not selected have had little play. Moving the primary airlock is new in 0.4.10 and has not been played. Planned haul trips are new in 0.5.0 and have not been played. Reports welcome.
+> **Early version.** Keep Stocked and restocking have been played. Mark for Salvage being limited to derelicts is new in 0.4.6 and has not been played. Salvage Parts, the contents list and Put Away by crew you have not selected have had little play. Moving the primary airlock is new in 0.4.10 and has not been played. Planned haul trips are new in 0.5.0 and have not been played. Mining jobs from inside the ship are new in 0.5.1 and have not been played. Reports welcome.
 
 ## What it does
 
@@ -111,6 +111,12 @@ The planner stands down, and the game's own trips run, when another job mod batc
 
 The game turns each haul job of a trip into a plain pick-up while the trip runs. If the trip is cut short, the job goes back on the list as that pick-up, and the next crew member picks the thing up and keeps it, with no drop to follow. With `KeepHaulJobs` on, a job let go part-way through stays a haul job, and jobs saved in that state are mended when the game loads. This also works with the planner off.
 
+## A stock fault with mining
+
+Before walking to any job, the game picks one place to stand: the one nearest the crew member in a straight line, and it tries only that one. While it looks, it passes over every compartment that is not the crew member's own and has no door, unless both are open to space. An asteroid has no doors. So for anyone inside the ship the game finds nowhere to stand by a rock face, and the mining job goes red: "Unable to comply. Cannot reach Dark Regolith." Crew already out on the rock were not affected, unless the place picked was one they could not walk to, such as a sealed pocket in the rock.
+
+With `OtherSides` on, when the game's pick cannot be walked to, the crew member works the rock from another side they can walk to, the shortest walk first. Only places the game itself would let them work from count: in the job's reach, not on a wall or a fixture, not where someone else stands or is going, with the rock in view. The game's pick is kept whenever it can be walked to. A rock with no open side still waits until its neighbour is mined. `BepInEx\LogOutput.log` says "Mining: ... can work Dark Regolith at -5,1 from -5,0, a walk of 24 tiles; ..." for the first 40 rocks worked this way.
+
 ## Alongside other job mods
 
 Some other mods also change how crew pick or batch their work: Smart Orders and Smarter Hauling are two. Two mods reordering the same job list fight, so when Quartermaster finds one it leaves **nearest job first**, **fuller haul trips** and **planned haul trips** to that mod and says so in the BepInEx log (the fix that keeps haul jobs as hauls stays on). Keep Stocked, Put Away, Salvage Parts, Contents and Find Aboard carry on. It recognises those two mods by name, and any other by the game routines it has patched. `GiveWay` under Compatibility overrides it: `Auto` (the default), `Always`, or `Never`.
@@ -145,6 +151,7 @@ The game fits the Primary Exterior Airlock for good. With Quartermaster it comes
 | `Planner` (Hauling) | on | Haul trips to stockpile zones are planned the way picking up really fills hands, the drag slot and bags, and each thing is put down at its own spot in the zone. Restocking trips count what fits the same way. Off: the game's own haul trips. |
 | `KeepHaulJobs` (Hauling) | on | A haul job let go part-way through a trip stays a haul job, instead of coming back as a plain pick-up. |
 | `Trace` (Hauling) | Steps | What is written about haul trips. `Off`: nothing. `Trips`: one line per trip in LogOutput.log, and each trip's plan and end in `QuartermasterHauls.jsonl`. `Steps`: every pick-up, walk and drop in that file as well. |
+| `OtherSides` (Mining) | on | When the place the game picks to stand by a rock face cannot be walked to, or there is none (crew inside the ship, by an asteroid), the rock is worked from another side the crew member can walk to, the shortest walk first. Off: the game's pick only. |
 | `PrimaryRemovable` (Airlocks) | on | The Primary Exterior Airlock can be uninstalled and installed, as long as its ship keeps another exterior airlock. Off: fitted for good, as in the game. Read when the game starts. |
 | `InstalledEquipment` (Find) | on | Find aboard shows the "fitted equipment too" tick (itself off each time the box opens). Off: no tick, only things you can pick up. |
 

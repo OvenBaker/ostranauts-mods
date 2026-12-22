@@ -25,7 +25,7 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.5.0";
+        public const string Version = "0.5.1";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
@@ -40,6 +40,7 @@ namespace Quartermaster
         internal static ConfigEntry<bool> NearestFirst, FullLoads, SearchDocked, FindInstalled;
         internal static ConfigEntry<bool> PrimaryAirlock;
         internal static ConfigEntry<bool> Planner, KeepHaulJobs;
+        internal static ConfigEntry<bool> MiningSides;
         internal static ConfigEntry<HaulTrace> Trace;
         internal enum Way { Auto, Always, Never }
         internal static ConfigEntry<Way> GiveWay;
@@ -157,6 +158,8 @@ namespace Quartermaster
                 "Stock fault fix: a haul job let go part-way through a trip (an order, an emergency, sleep) stays a haul job. In the stock game it comes back as a plain pick-up, and the next crew member picks the thing up and keeps it. Also mends jobs saved in that state.");
             Trace = Config.Bind("Hauling", "Trace", HaulTrace.Steps,
                 "What is written about haul trips. Off: nothing. Trips: one line per trip in LogOutput.log, and each trip's plan and end in BepInEx\\QuartermasterHauls.jsonl. Steps: every pick-up, walk and drop in that file as well.");
+            MiningSides = Config.Bind("Mining", "OtherSides", true,
+                "Stock fault fix: when the place the game picks to stand by a rock face (anything mineable) cannot be walked to, or the game finds none, as it does for anyone inside a ship by an asteroid, the crew member works it from another side they can walk to, the shortest walk first. Off: the game's own pick only, and crew inside the ship cannot take mining jobs on an asteroid.");
             SalvageNear = Config.Bind("Salvage", "Near", 0.3f,
                 new ConfigDescription("How much Salvage Parts favours parts close to your builds over sounder ones further off: the share of condition a part at the far end of the wreck has to make up to be picked ahead of one right beside the builds. 0 = soundest first, wherever it is. 1 = nearest first.", new AcceptableValueRange<float>(0f, 1f)));
 

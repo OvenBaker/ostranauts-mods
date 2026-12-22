@@ -1,8 +1,11 @@
 # Quartermaster changelog
 
-## 0.5.0
+## 0.5.1
 
 Test build. Not released.
+
+- **Stock fault fixed: crew in the ship can take mining jobs.** Before walking to a job the game picks one place to stand, the one nearest in a straight line, and tries only that. Looking for it, it skips any compartment without a door unless the crew member is already outside, and an asteroid has no doors. So for anyone inside the ship it found nowhere to stand by a rock face, and every mining job went red: "Cannot reach Dark Regolith". A place it did find could also be one they could not walk to, such as a sealed pocket in the rock. Now, when the game's pick cannot be walked to, the crew member works the rock from another side they can walk to, the shortest walk first. The game's pick is kept whenever it can be walked to.
+- The log lists the first 40 rock faces worked this way, with where from and why. Setting: `OtherSides` under Mining. Off: the game's own pick only.
 
 - **Haul trips that fit.** Hauls to stockpile zones are now planned the way picking things up really fills hands, the drag slot and bags. Nothing is taken along that would not fit, that would make the crew member drop what they are dragging, or that would join a stack they already carry. Things that can only be held or bagged are picked up before things that can be dragged.
 - **Each thing gets its own spot.** Every thing on a trip is given a free spot in a stockpile zone that takes it, or a stack of the same kind there with room for all of it, and the crew member walks to each spot and puts that thing down there. No more items dropped on top of each other or over the edge of the zone.

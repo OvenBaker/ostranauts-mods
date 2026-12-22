@@ -4,6 +4,8 @@
 #   the built DLL, and the game's own wiring of jobs into actions.
 #   Hauling: the planner's fill-order model (Quartermaster/Torch/Loadout.cs) built from the game's own data, and compared
 #   with the game's own slot routines run on stand-in game objects.
+#   Mining: the choice of a side to work a rock face from (Quartermaster/Torch/Sides.cs) on drawn grids, beside a copy of
+#   the game's own pick of a place to stand.
 # Usage: GAME="/path/to/Ostranauts" ./tools/quartermaster-tests.sh   (after ./build.sh, which makes out/Quartermaster.dll)
 #        DATA=/other/StreamingAssets/data to check against another copy of the game's data.
 set -euo pipefail
@@ -26,6 +28,9 @@ dotnet "$CSC" -nologo -nostdlib -noconfig -target:exe -optimize+ -langversion:7.
   -r:$L/mscorlib.dll -r:$L/System.dll -r:$L/System.Core.dll -r:$L/System.Runtime.Serialization.dll -r:"$M/netstandard.dll" \
   -r:"$M/Assembly-CSharp.dll" -r:"$M/UnityEngine.CoreModule.dll" \
   Quartermaster/Tests/HaulTests.cs Quartermaster/Torch/Loadout.cs
+dotnet "$CSC" -nologo -nostdlib -noconfig -target:exe -optimize+ -langversion:7.3 -out:"$T/sides-tests.exe" \
+  -r:$L/mscorlib.dll -r:$L/System.dll -r:$L/System.Core.dll \
+  Quartermaster/Tests/SidesTests.cs Quartermaster/Torch/Sides.cs
 cp out/Quartermaster.dll "$B"/*.dll "$T"/
 # The game's own libraries, but not its copy of the .NET core, which belongs to Unity's runtime.
 for f in "$M"/*.dll; do
@@ -34,4 +39,5 @@ done
 status=0
 mono "$T/airlock-tests.exe" "$T/Quartermaster.dll" "$DATA" || status=1
 mono "$T/haul-tests.exe" "$DATA" || status=1
+mono "$T/sides-tests.exe" || status=1
 exit $status
