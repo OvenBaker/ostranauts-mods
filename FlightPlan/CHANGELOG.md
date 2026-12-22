@@ -8,6 +8,7 @@ Nothing has been released yet.
 
 First test build.
 
-- The Polaris Navigation Flight Plan Module: up to ten steps of turns, thruster burns, waits and torch burns, flown by the clock.
+- The Polaris Navigation Flight Plan Module: up to ten steps of turns, thruster burns, waits and torch burns, flown by the clock. Written with keys, no typing.
+- The map shows where the plan would take you, and the time slider's ghost of your ship follows it.
 - RUN stops the ship's spin before the first step.
 - Plans run through a super fast-forward.

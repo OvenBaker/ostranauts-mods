@@ -47,7 +47,7 @@ namespace FlightPlan
         /// <summary>Torchship's firing rates and where its lever rests for each: read from Torchship when the game starts, so a rate added there is offered here. These stand in outside the game.</summary>
         internal static TorchRate[] TorchRates = { new TorchRate("QUARTER", 0.25), new TorchRate("HALF", 0.5), new TorchRate("FULL", 1.0) };
         internal static readonly double[] BurnRates = { 1.0, 0.75, 0.5, 0.25, 0.1 };
-        private static readonly string[] DirNames = { "FWD", "BACK", "LEFT", "RIGHT" };
+        internal static readonly string[] DirNames = { "FWD", "BACK", "LEFT", "RIGHT" };
 
         // ------------------------------------------------------------- kept on the console, and so in the save
 
@@ -116,71 +116,35 @@ namespace FlightPlan
             return s.Kind == StepKind.Turn ? Math.Abs(s.Value).ToString("0.#", Inv) + "°" : Clock(s.Value);
         }
 
-        private static string RateName(double lever)
+        /// <summary>For the plan page: what the step is, and beside it how much.</summary>
+        internal static string Label(Step s) { return s.Kind == StepKind.Turn ? "TURN" : Name(s); }
+        internal static string Sized(Step s) { return s.Kind == StepKind.Turn ? (s.Value < 0.0 ? "RIGHT " : "LEFT ") + Amount(s) : Amount(s); }
+
+        internal static string RateName(double lever)
         {
             foreach (TorchRate r in TorchRates) if (Math.Abs(r.Lever - lever) < 1e-6) return r.Name;
             return Math.Round(lever * 100.0).ToString(Inv) + "%";
         }
 
         /// <summary>
-        /// What was typed: seconds (90, 90s), minutes and hours (2m, 1h30m), a clock (1:30, 1:00:00), or for a turn degrees,
-        /// a minus or an R for right. False if it is none of these.
+        /// One press of a - or + key: a second or a degree. Of a double key: on to the next whole minute, or the next 15 degrees.
+        /// Held a while (fast), times go ten times as far. A turn keeps its direction; nothing goes below one.
         /// </summary>
-        internal static bool Typed(StepKind kind, string text, out double value)
+        internal static double Press(StepKind kind, double v, bool big, int way, bool fast)
         {
-            value = 0.0;
-            string t = (text ?? "").Trim().ToLowerInvariant().Replace(" ", "").Replace("°", "").Replace(',', '.');
-            if (t.Length == 0) return false;
-            if (kind == StepKind.Turn)
-            {
-                char end = t[t.Length - 1];
-                bool right = end == 'r';
-                if (right || end == 'l') t = t.Substring(0, t.Length - 1);
-                if (!Num(t, out value)) return false;
-                if (right) value = -Math.Abs(value);
-                value = Limit(kind, value);
-                return true;
-            }
-            if (t.IndexOf(':') >= 0)
-            {
-                string[] p = t.Split(':');
-                if (p.Length > 3) return false;
-                foreach (string part in p)
-                {
-                    double v;
-                    if (!Num(part, out v) || v < 0.0) return false;
-                    value = value * 60.0 + v;
-                }
-            }
-            else
-            {
-                int from = 0;
-                for (int i = 0; i < t.Length; i++)
-                {
-                    double unit = t[i] == 'h' ? 3600.0 : (t[i] == 'm' ? 60.0 : (t[i] == 's' ? 1.0 : 0.0));
-                    if (unit == 0.0) continue;
-                    double v;
-                    if (!Num(t.Substring(from, i - from), out v) || v < 0.0) return false;
-                    value += v * unit;
-                    from = i + 1;
-                }
-                if (from < t.Length)
-                {
-                    double v;
-                    if (from > 0 || !Num(t, out v) || v < 0.0) return false;
-                    value = v;
-                }
-            }
-            value = Limit(kind, value);
-            return true;
+            bool turn = kind == StepKind.Turn;
+            double unit = (turn ? (big ? 15.0 : 1.0) : (big ? 60.0 : 1.0) * (fast ? 10.0 : 1.0)), size = Math.Abs(v);
+            double to = way > 0 ? (Math.Floor(size / unit + 1e-9) + 1.0) * unit : (Math.Ceiling(size / unit - 1e-9) - 1.0) * unit;
+            to = Math.Max(1.0, to);
+            return Limit(kind, turn && v < 0.0 ? -to : to);
         }
 
-        /// <summary>One press of + or -: a step that suits the size of what is there.</summary>
-        internal static double Nudge(StepKind kind, double v, int way)
+        /// <summary>The next kind of step. Seconds carry over from one timed step to another.</summary>
+        internal static Step Other(Step s)
         {
-            if (kind == StepKind.Turn) return Limit(kind, Math.Round(v) + way);
-            double by = v < 60.0 || (v == 60.0 && way < 0) ? 1.0 : (v < 600.0 || (v == 600.0 && way < 0) ? 10.0 : (v < 3600.0 || (v == 3600.0 && way < 0) ? 60.0 : 600.0));
-            return Limit(kind, v + way * by);
+            Step n = Step.New((StepKind)(((int)s.Kind + 1) % 4));
+            if (s.Kind != StepKind.Turn && n.Kind != StepKind.Turn) n.Value = s.Value;
+            return n;
         }
 
         internal static double NextRate(Step s)
@@ -361,6 +325,17 @@ namespace FlightPlan
             sentDt = 0.0;
         }
 
+        /// <summary>About how long until the whole plan is over.</summary>
+        internal double Left
+        {
+            get
+            {
+                double t = Remaining;
+                for (int i = Math.Max(0, At + 1); i < Steps.Count; i++) t += Plan.Length(new[] { Steps[i] });
+                return t;
+            }
+        }
+
         // ------------------------------------------------------------- where it has got to, for the save
 
         internal string Write()
@@ -409,36 +384,177 @@ namespace FlightPlan
         /// <summary>Seconds until the ship is inside something, or -1 if it gets through the whole stretch.</summary>
         internal static double Fly(Runner run, ref Craft c, double seconds, Func<double, double> torch, Field field)
         {
-            double t = 0.0, ax, ay, om, thrust = c.TorchNow, want = c.TorchNow;
-            if (field(0.0, c.X, c.Y, out ax, out ay, out om)) return 0.0;
-            while (t < seconds - 1e-6)
+            Flyer f = new Flyer(run, c, torch, field, 0.01, 0.0);
+            while (f.Struck < 0.0 && f.T < seconds - 1e-6) f.Step(seconds);
+            c = f.C;
+            return f.Struck;
+        }
+
+        /// <summary>A forecast that can be flown a little at a time.</summary>
+        internal sealed class Flyer
+        {
+            internal readonly Runner Run;
+            internal Craft C;
+            internal double T, Struck = -1.0;       // seconds flown; when it met something, or -1
+            private readonly Func<double, double> torch;
+            private readonly Field field;
+            private readonly double share;          // radians of an orbit to coast in one go
+            private readonly double hold;           // seconds a pull may be used again for: fine steps need not each ask for it
+            private double ax, ay, om, thrust, want, asked;
+
+            internal Flyer(Runner run, Craft c, Func<double, double> torch, Field field, double share, double hold)
             {
-                double dt = Math.Min(seconds - t, run.Stretch(Coast(om, 0.02)));
+                Run = run; C = c; this.torch = torch; this.field = field; this.share = share; this.hold = hold;
+                thrust = want = c.TorchNow;
+                if (field(0.0, c.X, c.Y, out ax, out ay, out om)) Struck = 0.0;
+            }
+
+            /// <summary>One stretch, not past the time given.</summary>
+            internal void Step(double until)
+            {
+                double dt = Math.Min(until - T, Run.Stretch(Coast(om, share)));
                 if (thrust != want) dt = Math.Min(dt, 0.27);
-                Order o = run.Tick(dt, c.Theta, c.W);
-                if (o.SetSpin) c.W = o.Spin;
+                Order o = Run.Tick(dt, C.Theta, C.W);
+                if (o.SetSpin) C.W = o.Spin;
                 if (!double.IsNaN(o.Lever)) want = o.Lever > 0.0 ? torch(o.Lever) : 0.0;
                 double most = TorchRise * dt;
                 double mean = thrust;
                 thrust += Math.Max(-most, Math.Min(most, want - thrust));
                 mean = 0.5 * (mean + thrust);
-                double turn = c.W * dt + 1.5 * o.R * dt * dt;
-                double cos = Math.Cos(c.Theta), sin = Math.Sin(c.Theta);
-                double fx = o.X * c.Rcs, fy = o.Y * c.Rcs + mean;
+                double turn = C.W * dt + 1.5 * o.R * dt * dt;
+                double cos = Math.Cos(C.Theta), sin = Math.Sin(C.Theta);
+                double fx = o.X * C.Rcs, fy = o.Y * C.Rcs + mean;
                 double tx = fx * cos - fy * sin, ty = fx * sin + fy * cos;
-                c.X += c.VX * dt + 0.5 * (ax + tx) * dt * dt;
-                c.Y += c.VY * dt + 0.5 * (ay + ty) * dt * dt;
-                double bx, by;
-                t += dt;
-                bool hit = field(t, c.X, c.Y, out bx, out by, out om);
-                c.VX += (0.5 * (ax + bx) + tx) * dt;
-                c.VY += (0.5 * (ay + by) + ty) * dt;
+                C.X += C.VX * dt + 0.5 * (ax + tx) * dt * dt;
+                C.Y += C.VY * dt + 0.5 * (ay + ty) * dt * dt;
+                double bx = ax, by = ay;
+                T += dt;
+                bool hit = false;
+                if (T - asked >= hold || T >= until - 1e-6) { hit = field(T, C.X, C.Y, out bx, out by, out om); asked = T; }
+                C.VX += (0.5 * (ax + bx) + tx) * dt;
+                C.VY += (0.5 * (ay + by) + ty) * dt;
                 ax = bx; ay = by;
-                c.Theta += turn;
-                c.W += 2.0 * o.R * dt;
-                if (hit) return t;
+                C.Theta += turn;
+                C.W += 2.0 * o.R * dt;
+                if (hit) Struck = T;
             }
-            return -1.0;
+        }
+    }
+
+    /// <summary>
+    /// Where a ship will be, from now on: points along the way, closer together early on, at every step's end and as it turns.
+    /// Worked out a slice at a time, so that a long plan does not hold up the screen.
+    /// </summary>
+    internal sealed class Track
+    {
+        internal struct Point { internal double T, X, Y, VX, VY, Theta; }
+
+        internal readonly List<Point> Points = new List<Point>();
+        internal readonly double[] Ends;            // when each step ends; NaN if not flown yet, or over before this began
+        private readonly Forecast.Flyer flyer;
+
+        internal Track(Forecast.Flyer f)
+        {
+            flyer = f;
+            Ends = new double[f.Run.Steps.Count];
+            for (int i = 0; i < Ends.Length; i++) Ends[i] = double.NaN;
+            Mark();
+        }
+
+        internal double Reach { get { return flyer.T; } }
+        internal bool Struck { get { return flyer.Struck >= 0.0; } }
+        internal bool Finished { get { return flyer.Run.Done || Struck; } }
+
+        /// <summary>One stretch further, not past the time given.</summary>
+        internal void Step(double until)
+        {
+            if (Struck || flyer.T >= until - 1e-6) return;
+            int at = flyer.Run.At;
+            flyer.Step(until);
+            Point last = Points[Points.Count - 1];
+            bool ended = flyer.Run.At != at;
+            for (int i = Math.Max(0, at); i < flyer.Run.At && i < Ends.Length; i++) Ends[i] = flyer.T;
+            if (ended || Struck || Math.Abs(flyer.C.Theta - last.Theta) > 0.2 || flyer.T - last.T >= Math.Max(1.0, 0.01 * flyer.T)) Mark();
+        }
+
+        private Point Here { get { return new Point { T = flyer.T, X = flyer.C.X, Y = flyer.C.Y, VX = flyer.C.VX, VY = flyer.C.VY, Theta = flyer.C.Theta }; } }
+        private void Mark() { Points.Add(Here); }
+
+        /// <summary>The place in Points of the last one at or before t.</summary>
+        internal int Before(double t)
+        {
+            int lo = 0, hi = Points.Count - 1;
+            while (lo < hi) { int mid = (lo + hi + 1) / 2; if (Points[mid].T <= t) lo = mid; else hi = mid - 1; }
+            return lo;
+        }
+
+        /// <summary>Where the ship is at t; past the end of what is known, false.</summary>
+        internal bool At(double t, out Point p)
+        {
+            int i = Before(t);
+            p = Points[i];
+            if (t <= p.T) return true;
+            Point q = i + 1 < Points.Count ? Points[i + 1] : Here;
+            if (t > q.T + 1e-6 || q.T <= p.T) return false;
+            // The curve that leaves one point and meets the next at the speeds the ship has there.
+            double d = q.T - p.T, k = (t - p.T) / d, h = k * k * (3.0 - 2.0 * k), m0 = k * (1.0 - k) * (1.0 - k) * d, m1 = -k * k * (1.0 - k) * d;
+            p = new Point
+            {
+                T = t, Theta = p.Theta + k * (q.Theta - p.Theta), VX = p.VX + k * (q.VX - p.VX), VY = p.VY + k * (q.VY - p.VY),
+                X = p.X + h * (q.X - p.X) + m0 * p.VX + m1 * q.VX, Y = p.Y + h * (q.Y - p.Y) + m0 * p.VY + m1 * q.VY
+            };
+            return true;
+        }
+    }
+
+    internal static class Clip
+    {
+        /// <summary>Cuts a line to a box from 0, 0 to w, h with an edge around it. False if none of it is inside.</summary>
+        internal static bool Line(ref double x0, ref double y0, ref double x1, ref double y1, double w, double h, double edge)
+        {
+            double a = 0.0, b = 1.0, dx = x1 - x0, dy = y1 - y0;
+            if (!Cut(-dx, x0 + edge, ref a, ref b) || !Cut(dx, w + edge - x0, ref a, ref b) || !Cut(-dy, y0 + edge, ref a, ref b) || !Cut(dy, h + edge - y0, ref a, ref b)) return false;
+            x1 = x0 + b * dx; y1 = y0 + b * dy;
+            x0 += a * dx; y0 += a * dy;
+            return true;
+        }
+
+        private static bool Cut(double p, double q, ref double a, ref double b)
+        {
+            if (p == 0.0) return q >= 0.0;
+            double r = q / p;
+            if (p < 0.0) { if (r > b) return false; if (r > a) a = r; }
+            else { if (r < a) return false; if (r < b) b = r; }
+            return true;
+        }
+    }
+
+    /// <summary>Where everything on the panel goes: shares of its width and height, from the bottom left.</summary>
+    internal static class Layout
+    {
+        internal struct Box { internal readonly float X0, Y0, X1, Y1; internal Box(float a, float b, float c, float d) { X0 = a; Y0 = b; X1 = c; Y1 = d; } }
+
+        internal const int Rows = 5;
+        internal static readonly Box Title = new Box(0.2f, 0.92f, 0.8f, 0.98f), Screen = new Box(0.135f, 0.205f, 0.865f, 0.91f);
+        internal static readonly Box Hazard = new Box(0.835f, 0.02f, 0.972f, 0.19f), RunKey = new Box(0.852f, 0.034f, 0.957f, 0.176f);
+        internal static readonly string[] Presses = { "--", "-", "+", "++" };
+
+        /// <summary>The key beside a line of the screen; side 0 is the left.</summary>
+        internal static Box Key(int side, int row)
+        {
+            float mid = 0.773f - row * 0.112f, x = side == 0 ? 0.02f : 0.875f;
+            return new Box(x, mid - 0.05f, x + 0.105f, mid + 0.05f);
+        }
+
+        internal static Box Press(int i) { return new Box(0.03f + i * 0.15f, 0.035f, 0.165f + i * 0.15f, 0.175f); }
+
+        // On the screen, in shares of the screen.
+        internal static readonly Box Head = new Box(0.03f, 0.905f, 0.97f, 0.985f), Foot = new Box(0.03f, 0.015f, 0.97f, 0.09f);
+
+        internal static Box Cell(int side, int row, bool label)
+        {
+            float mid = (0.773f - row * 0.112f - Screen.Y0) / (Screen.Y1 - Screen.Y0), x = side == 0 ? 0.025f : 0.51f;
+            return label ? new Box(x, mid + 0.01f, x + 0.465f, mid + 0.07f) : new Box(x, mid - 0.075f, x + 0.465f, mid + 0.01f);
         }
     }
 }

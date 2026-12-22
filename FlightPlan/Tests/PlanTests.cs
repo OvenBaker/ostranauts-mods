@@ -140,23 +140,30 @@ internal static class PlanTests
         }
         Check("a run that cannot be read is refused", Runner.Read(new List<Step>(), "1 2 3") == null && Runner.Read(new List<Step>(), null) == null);
 
-        Console.WriteLine("Plans, written and typed");
+        Console.WriteLine("Plans, written and changed");
         {
             List<Step> p = new List<Step> { S(StepKind.Turn, -12.5), S(StepKind.Burn, 3.3, 2, 0.25), S(StepKind.Wait, 86400), S(StepKind.Torch, 600, 0, 0.5) };
             Check("a plan reads back as it was written", Plan.Write(Plan.Read(Plan.Write(p))) == Plan.Write(p));
             Check("nonsense lines are dropped", Plan.Read("0 90 0 1;junk;9 1 0 1;1 NaN 0 1;1 5 7 1;2 60 0 1").Count == 2 && Plan.Read(null).Count == 0);
             string many = ""; for (int i = 0; i < 14; i++) many += "2 60 0 1;";
             Check("never more than ten steps", Plan.Read(many).Count == 10);
-            object[][] typed = {
-                new object[] { StepKind.Wait, "90", 90.0 }, new object[] { StepKind.Wait, "1:30", 90.0 }, new object[] { StepKind.Wait, "1h30m", 5400.0 }, new object[] { StepKind.Burn, "2m", 120.0 },
-                new object[] { StepKind.Burn, "4.5s", 4.5 }, new object[] { StepKind.Wait, "1:00:00", 3600.0 }, new object[] { StepKind.Turn, "-45", -45.0 }, new object[] { StepKind.Turn, "45r", -45.0 },
-                new object[] { StepKind.Turn, "720", 360.0 }, new object[] { StepKind.Burn, "0", 0.1 } };
-            foreach (object[] t in typed) { double v; bool ok = Plan.Typed((StepKind)t[0], (string)t[1], out v); Check(t[0] + " \"" + t[1] + "\" is " + t[2], ok && Math.Abs(v - (double)t[2]) < 1e-9, v.ToString()); }
-            foreach (string t in new[] { "", "abc", "1:x", "-5", "5m3", "h" }) { double v; Check("\"" + t + "\" is refused", !Plan.Typed(StepKind.Wait, t, out v), v.ToString()); }
-            double n = 58; for (int i = 0; i < 4; i++) n = Plan.Nudge(StepKind.Wait, n, 1);
-            Check("+ goes 58, 59, 60, 70, 80", n == 80, n.ToString());
-            for (int i = 0; i < 4; i++) n = Plan.Nudge(StepKind.Wait, n, -1);
-            Check("and - comes back the same way", n == 58, n.ToString());
+            Func<StepKind, double, string, bool, double> press = (k, v, keys, fast) =>
+            {
+                foreach (string one in keys.Split(' ')) v = Plan.Press(k, v, one.Length == 2, one[0] == '-' ? -1 : 1, fast);
+                return v;
+            };
+            object[][] pressed = {
+                new object[] { StepKind.Wait, 58.0, "+ + +", 61.0 }, new object[] { StepKind.Wait, 61.0, "- - -", 58.0 }, new object[] { StepKind.Burn, 1.0, "-", 1.0 }, new object[] { StepKind.Burn, 10.0, "++ ++", 120.0 },
+                new object[] { StepKind.Wait, 90.0, "--", 60.0 }, new object[] { StepKind.Wait, 60.0, "--", 1.0 }, new object[] { StepKind.Turn, 90.0, "+", 91.0 }, new object[] { StepKind.Turn, 91.0, "++", 105.0 },
+                new object[] { StepKind.Turn, -91.0, "--", -90.0 }, new object[] { StepKind.Turn, -90.0, "+ +", -92.0 }, new object[] { StepKind.Turn, 355.0, "++ ++", 360.0 }, new object[] { StepKind.Turn, -1.0, "- --", -1.0 },
+                new object[] { StepKind.Burn, 4.5, "+", 5.0 }, new object[] { StepKind.Burn, 4.5, "-", 4.0 }, new object[] { StepKind.Wait, 356400.0, "++", 356400.0 } };
+            foreach (object[] t in pressed) { double v = press((StepKind)t[0], (double)t[1], (string)t[2], false); Check(t[0] + " " + t[1] + " and " + t[2] + " is " + t[3], v == (double)t[3], v.ToString()); }
+            double six = 60; int n = 0; for (; n < 100 && six < 21600; n++) six = Plan.Press(StepKind.Wait, six, true, 1, n >= 16);
+            Check("six hours is a few seconds' hold", six == 21600 && n < 60, n + " changes, " + six);
+            Step kind = S(StepKind.Burn, 45, 1, 0.5); string kinds = "";
+            for (int i = 0; i < 4; i++) { kind = Plan.Other(kind); kinds += kind.Kind + " " + kind.Value + " "; }
+            Check("TYPE goes round the four, and seconds carry over", kinds == "Wait 45 Torch 45 Turn 90 Burn 10 ", kinds);
+            Check("on the plan page", Plan.Label(p[0]) == "TURN" && Plan.Sized(p[0]) == "RIGHT 12.5°" && Plan.Label(p[1]) == "RCS LEFT 25%" && Plan.Sized(p[2]) == "24:00:00");
             Check("in words", Plan.Name(p[0]) == "TURN RIGHT" && Plan.Amount(p[0]) == "12.5°" && Plan.Name(p[1]) == "RCS LEFT 25%" && Plan.Amount(p[2]) == "24:00:00" && Plan.Name(p[3]) == "TORCH HALF");
         }
 
@@ -179,6 +186,62 @@ internal static class PlanTests
             c = new Forecast.Craft { X = r0, VY = v0, Rcs = 0.5 * G };
             hit = Forecast.Fly(R(S(StepKind.Burn, 1200, 1)), ref c, 86400, l => 0, earth);
             Check("braking out of orbit is seen to hit the planet", hit > 0, hit.ToString());
+
+            Console.WriteLine("The path for the map");
+            Step[] steps = { S(StepKind.Turn, 90), S(StepKind.Burn, 100), S(StepKind.Wait, 1800), S(StepKind.Turn, -180), S(StepKind.Burn, 50, 1, 0.5) };
+            Forecast.Craft from = new Forecast.Craft { X = r0, VY = v0, Rcs = 0.02 * G };
+            Func<double, Track> track = hold => { Track t = new Track(new Forecast.Flyer(R(steps), from, l => 0, earth, 0.004, hold)); while (!t.Finished) t.Step(double.MaxValue); while (t.Reach < 7200) t.Step(7200); return t; };
+            Track fine = track(0), quick = track(0.25);
+            double apart = 0; Track.Point a, b;
+            for (double t = 0; t <= 7200; t += 7) { if (!fine.At(t, out a) || !quick.At(t, out b)) { apart = 1; break; } apart = Math.Max(apart, Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y))); }
+            Check("asking for the pull four times a second is near enough", apart * 149597870.7 < 0.5, (apart * 149597870.7).ToString("0.000") + " km apart at most, " + quick.Points.Count + " points");
+            c = from; Forecast.Fly(R(steps), ref c, 7200, l => 0, earth); fine.At(7200, out a);
+            Check("the path ends where the look ahead does", (Math.Abs(c.X - a.X) + Math.Abs(c.Y - a.Y)) * 149597870.7 < 5, ((Math.Abs(c.X - a.X) + Math.Abs(c.Y - a.Y)) * 149597870.7).ToString("0.000") + " km");
+            double[] e = quick.Ends;
+            Check("each step has its end, in order", e[0] > 15 && e[0] < 16 && Math.Abs(e[1] - e[0] - 100) < 0.1 && Math.Abs(e[2] - e[1] - 1800) < 0.1 && Math.Abs(e[3] - e[2] - 30.5) < 1 && Math.Abs(e[4] - e[3] - 50) < 0.1, string.Join(" ", Array.ConvertAll(e, v => v.ToString("0.0"))));
+            quick.At(e[0] + 50, out a); quick.At(e[3] + 1, out b);
+            Check("and it points where the plan turned it", Math.Abs(a.Theta - Math.PI / 2) < 0.01 && Math.Abs(b.Theta + Math.PI / 2) < 0.01, a.Theta + " " + b.Theta);
+            Check("nothing past the end of what is known", !quick.At(7300, out a) && quick.At(-5, out a) && a.T == 0);
+            Track dive = new Track(new Forecast.Flyer(R(S(StepKind.Burn, 1200, 1)), new Forecast.Craft { X = r0, VY = v0, Rcs = 0.5 * G }, l => 0, earth, 0.004, 0.25)); for (int i = 0; i < 100000 && !dive.Struck; i++) dive.Step(double.MaxValue);
+            Check("a path into a planet stops there", dive.Struck && Math.Abs(dive.Reach - hit) < 60, dive.Reach + " " + hit);
+            Track over = new Track(new Forecast.Flyer(R(S(StepKind.Wait, 100)), from, l => 0, earth, 0.004, 0.25)); while (!over.Finished) over.Step(double.MaxValue);
+            Check("a plan that is over goes no further unless asked", Math.Abs(over.Reach - 100) < 0.1);
+        }
+
+        Console.WriteLine("The map's edge");
+        {
+            double x0 = -100, y0 = 50, x1 = 300, y1 = 50;
+            Check("a line across is cut at both sides", Clip.Line(ref x0, ref y0, ref x1, ref y1, 200, 100, 10) && x0 == -10 && x1 == 210 && y0 == 50 && y1 == 50, x0 + " " + x1);
+            x0 = 20; y0 = 20; x1 = 80; y1 = 60;
+            Check("a line inside is left alone", Clip.Line(ref x0, ref y0, ref x1, ref y1, 200, 100, 10) && x0 == 20 && y1 == 60);
+            x0 = -500; y0 = 0; x1 = 0; y1 = 1e9;
+            Check("a line past the corner is dropped", !Clip.Line(ref x0, ref y0, ref x1, ref y1, 200, 100, 10));
+            x0 = 500; y0 = 0; x1 = 500; y1 = 90;
+            Check("a line beside is dropped", !Clip.Line(ref x0, ref y0, ref x1, ref y1, 200, 100, 10));
+        }
+
+        Console.WriteLine("The panel's layout");
+        {
+            List<KeyValuePair<string, Layout.Box>> all = new List<KeyValuePair<string, Layout.Box>>(), text = new List<KeyValuePair<string, Layout.Box>>();
+            all.Add(new KeyValuePair<string, Layout.Box>("title", Layout.Title)); all.Add(new KeyValuePair<string, Layout.Box>("screen", Layout.Screen)); all.Add(new KeyValuePair<string, Layout.Box>("run", Layout.Hazard));
+            for (int i = 0; i < 4; i++) all.Add(new KeyValuePair<string, Layout.Box>("press" + i, Layout.Press(i)));
+            text.Add(new KeyValuePair<string, Layout.Box>("head", Layout.Head)); text.Add(new KeyValuePair<string, Layout.Box>("foot", Layout.Foot));
+            for (int side = 0; side < 2; side++) for (int i = 0; i < Layout.Rows; i++)
+            {
+                all.Add(new KeyValuePair<string, Layout.Box>("key" + side + i, Layout.Key(side, i)));
+                text.Add(new KeyValuePair<string, Layout.Box>("label" + side + i, Layout.Cell(side, i, true))); text.Add(new KeyValuePair<string, Layout.Box>("value" + side + i, Layout.Cell(side, i, false)));
+            }
+            foreach (List<KeyValuePair<string, Layout.Box>> set in new[] { all, text })
+            {
+                string wrong = "";
+                for (int i = 0; i < set.Count; i++)
+                {
+                    Layout.Box p = set[i].Value;
+                    if (p.X0 < 0.005f || p.Y0 < 0.005f || p.X1 > 0.995f || p.Y1 > 0.995f || p.X1 <= p.X0 || p.Y1 <= p.Y0) wrong += set[i].Key + " is off the edge ";
+                    for (int j = i + 1; j < set.Count; j++) { Layout.Box q = set[j].Value; if (p.X0 < q.X1 - 1e-5f && q.X0 < p.X1 - 1e-5f && p.Y0 < q.Y1 - 1e-5f && q.Y0 < p.Y1 - 1e-5f) wrong += set[i].Key + " over " + set[j].Key + " "; }
+                }
+                Check(set == all ? "nothing on the plate overlaps" : "nothing on the screen overlaps", wrong == "", wrong);
+            }
         }
 
         Console.WriteLine(bad == 0 ? ran + " checks, all good" : bad + " of " + ran + " FAILED");

@@ -190,7 +190,7 @@ internal static class SkipTests
         int hooks = 0;
         foreach (Type t in typeof(Flights).Assembly.GetTypes().Where(t => t.GetCustomAttributes(typeof(HarmonyPatch), false).Length > 0)) { h.CreateClassProcessor(t).Patch(); hooks++; }
         Console.WriteLine("Hooks");
-        Check(hooks + " hooks fit the game's routines", hooks == 11, hooks.ToString());
+        Check(hooks + " hooks fit the game's routines", hooks == 13, hooks.ToString());
         Hook(h, typeof(Ship), "Maneuver", "Maneuver");
         foreach (string s in new[] { "DamageOverTime", "Sparks", "UpdateCrewSkills", "UpdateGravAndAtmo", "GravApplyCrew", "PostUpdate", "LogAdd", "AccrueTowGroupLoad", "set_Gravity" }) Hook(h, typeof(Ship), s, "Skip");
         Hook(h, typeof(Ship), "get_Mass", "Mass");
@@ -241,6 +241,32 @@ internal static class SkipTests
             double t = Skips.Look(w.Sys, w.Flight, 21600, out hit);
             Check("a plan that stays clear is clear", t < 0 && hit == null, t.ToString());
             Check("  and looking moved nothing", before.SequenceEqual(w.State()) && StarSystem.fEpoch == e && w.Flight.Run.At == -1);
+
+            Console.WriteLine("The path on the map");
+            w = new World(far, 2000, false, 0.0);
+            before = w.State();
+            List<BodyOrbit> all = Skips.Bodies(w.Sys);
+            Check("round Earth it is seen from Earth", Skips.Main(w.Sys, all, w.Ship.objSS) == w.Earth);
+            System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+            Track path = new Track(new Forecast.Flyer(w.Flight.Run.Copy(), Skips.CraftOf(w.Ship), Skips.Torch(w.Ship), Skips.FieldOf(w.Sys, all, w.Ship, e, null), 0.004, 0.25));
+            int stretches = 0;
+            while (!path.Finished) { path.Step(double.MaxValue); stretches++; }
+            while (path.Reach < 3600) { path.Step(3600); stretches++; }
+            double took = clock.Elapsed.TotalMilliseconds;
+            foreach (BodyOrbit b in all) b.UpdateTime(e);
+            Check("working it out moved nothing", before.SequenceEqual(w.State()) && StarSystem.fEpoch == e && w.Flight.Run.At == -1);
+            double worst = 0, bend = 0;
+            for (int i = 1; i <= 3600 * 16; i++)
+            {
+                w.Tick(Frame);
+                if (i % (16 * 60) != 0) continue;
+                Track.Point p;
+                if (!path.At(i * Frame, out p)) { worst = 1e9; break; }
+                worst = Math.Max(worst, Math.Sqrt(Math.Pow(p.X - w.Ship.objSS.vPosx, 2) + Math.Pow(p.Y - w.Ship.objSS.vPosy, 2)) / Metre);
+                bend = Math.Max(bend, Math.Abs(Math.IEEERemainder(p.Theta - w.Ship.objSS.fRot, 2 * Math.PI)));
+            }
+            Check("flown in play, the ship keeps to the path", worst < 500 && bend < 0.05, worst.ToString("0") + " m off at most in an hour, " + path.Points.Count + " points, " + stretches + " stretches, " + took.ToString("0") + " ms");
+
             w = new World("0 180 0 1;1 2000 0 1", 2000, false, 0.0);
             t = Skips.Look(w.Sys, w.Flight, 21600, out hit);
             Check("a braking burn is seen to end in Earth", t > 0 && hit == w.Earth, t.ToString("0") + " s");

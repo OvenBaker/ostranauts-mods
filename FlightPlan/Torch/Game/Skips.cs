@@ -63,7 +63,7 @@ namespace FlightPlan
 
         private const double Settle = 5.0;          // seconds the torch is watched closely after its lever moves
 
-        private static List<BodyOrbit> Bodies(StarSystem sys)
+        internal static List<BodyOrbit> Bodies(StarSystem sys)
         {
             List<BodyOrbit> all = new List<BodyOrbit>();
             foreach (BodyOrbit b in sys.aBOs.Values) if (b != null && !b.IsPlaceholder()) all.Add(b);
@@ -204,13 +204,36 @@ namespace FlightPlan
         /// <summary>Seconds until this ship's plan flies it into a body or its air within the time given, or -1. Changes nothing.</summary>
         internal static double Look(StarSystem sys, Flight f, double seconds, out BodyOrbit struck)
         {
-            Ship ship = f.Ship;
-            ShipSitu at = ship.objSS;
             List<BodyOrbit> bodies = Bodies(sys);
             double start = StarSystem.fEpoch;
-            ShipSitu there = new ShipSitu();
             BodyOrbit found = null;
-            Forecast.Field field = (double t, double x, double y, out double ax, out double ay, out double omega) =>
+            Forecast.Craft c = CraftOf(f.Ship);
+            try { return Forecast.Fly(f.Run.Copy(), ref c, seconds, Torch(f.Ship), FieldOf(sys, bodies, f.Ship, start, b => found = b)); }
+            finally
+            {
+                struck = found;
+                foreach (BodyOrbit b in bodies) b.UpdateTime(start);
+            }
+        }
+
+        /// <summary>A ship as it stands, for a forecast.</summary>
+        internal static Forecast.Craft CraftOf(Ship ship)
+        {
+            ShipSitu at = ship.objSS;
+            return new Forecast.Craft
+            {
+                X = at.vPosx, Y = at.vPosy, VX = at.vVelX, VY = at.vVelY, Theta = at.fRot, W = at.fW,
+                Rcs = ship.RCSCount > 0f ? ship.RCSAccelMax : 0.0, TorchNow = at.vAccIn.magnitude
+            };
+        }
+
+        internal static Func<double, double> Torch(Ship ship) { return lever => ship.Reactor == null ? 0.0 : ship.GetMaxTorchAccel((float)lever); }
+
+        /// <summary>The pull of every body at so many seconds from start. It moves the bodies: put them back to the present afterwards.</summary>
+        internal static Forecast.Field FieldOf(StarSystem sys, List<BodyOrbit> bodies, Ship ship, double start, Action<BodyOrbit> struck)
+        {
+            ShipSitu there = new ShipSitu();
+            return (double t, double x, double y, out double ax, out double ay, out double omega) =>
             {
                 ax = ay = omega = 0.0;
                 there.vPosx = x;
@@ -228,20 +251,24 @@ namespace FlightPlan
                     if (pull > most) { most = pull; main = b; }
                 }
                 if (main != null) omega = Turning(sys, main, there);
-                found = Inside(bodies, ship, x, y, true);
+                BodyOrbit found = Inside(bodies, ship, x, y, true);
+                if (found != null && struck != null) struck(found);
                 return found != null;
             };
-            Forecast.Craft c = new Forecast.Craft
+        }
+
+        /// <summary>The body that pulls hardest on a ship where it is now.</summary>
+        internal static BodyOrbit Main(StarSystem sys, List<BodyOrbit> bodies, ShipSitu at)
+        {
+            BodyOrbit main = null;
+            double most = 0.0;
+            foreach (BodyOrbit b in bodies)
             {
-                X = at.vPosx, Y = at.vPosy, VX = at.vVelX, VY = at.vVelY, Theta = at.fRot, W = at.fW,
-                Rcs = ship.RCSCount > 0f ? ship.RCSAccelMax : 0.0, TorchNow = at.vAccIn.magnitude
-            };
-            try { return Forecast.Fly(f.Run.Copy(), ref c, seconds, lever => ship.Reactor == null ? 0.0 : ship.GetMaxTorchAccel((float)lever), field); }
-            finally
-            {
-                struck = found;
-                foreach (BodyOrbit b in bodies) b.UpdateTime(start);
+                if (b.IsAsteroidField) continue;
+                double pull = sys.GetGravAccel(b, at).magnitude;
+                if (pull > most) { most = pull; main = b; }
             }
+            return main;
         }
     }
 

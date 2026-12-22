@@ -21,7 +21,7 @@ using HarmonyLib;
 namespace FlightPlan
 {
     [BepInPlugin(Guid, "Flight Plan", Version)]
-    [BepInDependency("com.badmojo.ostranauts.torchship", "0.8.0")]
+    [BepInDependency("com.badmojo.ostranauts.torchship", "0.9.0")]
     [BepInDependency("com.badmojo.ostranauts.adaspera", "0.14.0")]
     public class Plugin : BaseUnityPlugin
     {
@@ -35,7 +35,7 @@ namespace FlightPlan
         {
             Log = Logger;
             Shops = Config.Bind("General", "Shops", true, "Kiosks that sell the Course Plot module may also have the Flight Plan module. Off = nobody sells it; modules already bought keep working. Read when the game starts.");
-            // Test builds of 0.8.0 and 0.14.0 from before these two ways in have the right version and not the classes.
+            // Test builds from before these two ways in may have the right version and not the classes.
             try { Ways(); }
             catch (Exception e) { Log.LogError("Flight Plan is off: it needs a newer build of Torchship and Ad Aspera Per Ostra. " + e.Message); return; }
             new Harmony(Guid).PatchAll();
