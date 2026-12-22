@@ -50,7 +50,7 @@ internal static partial class EquipmentTests
         return co;
     }
 
-    /// <summary>What a cooler swapped on load hands on to the new cooler and its radiator (Migration.CarryOver).</summary>
+    /// <summary>What a swapped stock cooler hands on to the new cooler and its radiator (Migration.CarryOver).</summary>
     internal static void CarriedOver(Assembly dll, Action<string, bool, string> check)
     {
         CondOwner old = Live("ItmCooler01On", "old"), cooler = Live("ItmTsCoolerStdOn", "new"), radiator = Live("ItmTsRadiator5w450", "rad");
@@ -59,16 +59,52 @@ internal static partial class EquipmentTests
         old.mapGUIPropMaps["Panel A"] = new Dictionary<string, string> { { "strInput01", "thermostat" }, { "dfltThreshold", "291" } };
         old.mapGUIPropMaps["Electrical"] = new Dictionary<string, string> { { "inputConnections", "alarm" }, { "outputConnections", "fan" } };
         old.mapGUIPropMaps["Rename"] = new Dictionary<string, string> { { "strName", "Galley cooler" } };
+        // Whose it is: a station's own things carry its factions.
+        StarSystem was = CrewSim.system;
+        CrewSim.system = Bare<StarSystem>();
+        FieldInfo factions = typeof(StarSystem).GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public).First(f => f.FieldType == typeof(Dictionary<string, JsonFaction>));
+        factions.SetValue(CrewSim.system, new Dictionary<string, JsonFaction> { { "K-Leg", new JsonFaction { strName = "K-Leg" } }, { "Police", new JsonFaction { strName = "Police" } } });
+        foreach (string f in new[] { "K-Leg", "Police" }) old.AddFaction(CrewSim.system.GetFaction(f));
         string before = string.Join(";", old.mapConds.Values.Select(c => c.strName + "=" + c.fCount).ToArray());
         dll.GetType("Torchship.Migration", true).GetMethod("CarryOver", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, new object[] { old, cooler, radiator });
+        CrewSim.system = was;
+        check("both new parts are the property of whoever the old one was", new[] { old, cooler, radiator }.All(co => string.Join(",", co.GetAllFactions().ToArray()) == "K-Leg,Police"), string.Join(",", radiator.GetAllFactions().ToArray()));
         Func<CondOwner, double> worn = co => co.GetCondAmount("StatDamage") / co.GetCondAmount("StatDamageMax");
-        check("the same share of wear on the cooler and the radiator", Math.Abs(worn(old) - 0.4) < 1e-9 && Math.Abs(worn(cooler) - 0.4) < 1e-9 && Math.Abs(worn(radiator) - 0.4) < 1e-9, worn(cooler) + ", " + worn(radiator));
+        check("the same share of wear on the cooler, and none on the radiator, which would shed less for it", Math.Abs(worn(old) - 0.4) < 1e-9 && Math.Abs(worn(cooler) - 0.4) < 1e-9 && worn(radiator) == 0.0, worn(cooler) + ", " + worn(radiator));
         check("its switch stays as it was set", cooler.GetCondAmount("IsOverrideOn") == 1.0 && radiator.GetCondAmount("IsOverrideOn") == 0.0, null);
         check("mass and price are the new parts' own", cooler.GetCondAmount("StatMass") == 60.0 && radiator.GetCondAmount("StatMass") == 70.0 && cooler.GetCondAmount("StatBasePrice") + radiator.GetCondAmount("StatBasePrice") == 7360.0, null);
         check("panel settings and wiring are carried over, as copies", new[] { "Panel A", "Electrical" }.All(m => cooler.mapGUIPropMaps[m] != old.mapGUIPropMaps[m] && cooler.mapGUIPropMaps[m].SequenceEqual(old.mapGUIPropMaps[m])), null);
         check("the player's name for it is carried over", cooler.strNameFriendly == "Galley cooler", cooler.strNameFriendly);
         check("it starts on automatic, with the radiator that came with it", cooler.mapGUIPropMaps["TsLink"].Count == 1 && cooler.mapGUIPropMaps["TsLink"]["radiator"] == "rad", null);
         check("the old one is untouched", old.strID == "old" && !old.mapGUIPropMaps.ContainsKey("TsLink") && before == string.Join(";", old.mapConds.Values.Select(c => c.strName + "=" + c.fCount).ToArray()), null);
+    }
+
+    /// <summary>
+    /// Who may share a wall tile with whom, by the parts' own lists as the mod makes them and the rule its patch on
+    /// Item.CheckFit adds (CoolantParts.Fit): a wall cooler and a radiator, one of each, in either order. Everything else is
+    /// kept off as it was.
+    /// </summary>
+    private static void BackToBackChecks(Assembly dll)
+    {
+        MethodInfo clear = dll.GetType("Torchship.CoolantModel", true).GetMethod("Clear", BindingFlags.Static | BindingFlags.NonPublic);
+        Func<string, List<string>> marks = l => DataHandler.dictLoot[l].GetAllLootNames();
+        const string cooler = "TILTsCooler", root = "TILTsRoot";
+        // Whether this part goes onto a tile of plain wall that holds those already.
+        Func<string, string[], bool> goes = (part, there) =>
+        {
+            List<string> tile = there.SelectMany(t => marks(t + "Adds")).ToList();
+            if (marks(part == cooler || part == root ? part + "Forbids" : "TILFixture").Any(tile.Contains)) return false;
+            string other = part == cooler ? "IsTsRootTile" : part == root ? "IsTsCoolerTile" : null;
+            return other == null || (bool)clear.Invoke(null, new object[] { (double)tile.Count(c => c == "IsFixture"), (double)tile.Count(c => c == other) });
+        };
+        Check("a wall cooler goes onto a radiator's root, and a radiator onto a wall cooler", goes(cooler, new[] { root }) && goes(root, new[] { cooler }) && goes(cooler, new string[0]) && goes(root, new string[0]));
+        Check("one of each: a second cooler or a second radiator is refused", !goes(cooler, new[] { cooler }) && !goes(root, new[] { root }) && !goes(cooler, new[] { root, cooler }) && !goes(root, new[] { cooler, root }));
+        Check("neither goes onto any other fixture, nor joins the other where one overlaps it", new[] { cooler, root }.All(p => !goes(p, new[] { "TILFixture" }) && !goes(p, new[] { "TILFixture", p == cooler ? root : cooler })));
+        Check("anything else kept off a fixture is kept off both", !goes("any", new[] { cooler }) && !goes("any", new[] { root }));
+        Check("both are fixtures and obstructions to the rest of the game, as before", new[] { cooler, root }.All(p => marks("TILFixtureAdds").All(marks(p + "Adds").Contains)));
+        MethodInfo fit = typeof(Item).GetMethod("CheckFit");
+        ParameterInfo[] mine = dll.GetType("Torchship.CoolantParts", true).GetNestedType("BackToBack", BindingFlags.NonPublic).GetMethod("Postfix", BindingFlags.Static | BindingFlags.NonPublic).GetParameters();
+        Check("the patch asks Item.CheckFit for things it has", mine.Where(p => !p.Name.StartsWith("__")).All(p => fit.GetParameters().Any(q => q.Name == p.Name && q.ParameterType == p.ParameterType)));
     }
 
     private static Ship Station(IEnumerable<string> kinds)

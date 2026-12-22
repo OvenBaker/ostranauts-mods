@@ -46,9 +46,9 @@ echo
 mono "$T/ship-tests.exe" "$T/Torchship.dll" "$DATA" "$T/ships" ${EXPECT:-}
 if [ -z "${EXPECT:-}" ]; then
   echo
-  # The swap of stock coolers when a save is loaded, over every stock ship that has one.
+  # The swap of stock coolers when a ship is spawned, over every stock ship that has one.
   python3 tools/migration_check.py lay-out --game "$GAME" --parts "$T/ships/parts" --to "$T/ships/migration-ships.json"
-  mono "$T/migration-tests.exe" "$T/ships/parts/migration-shapes.json" "$T/ships/migration-ships.json" "$T/ships/migration-answers.json"
+  mono "$T/migration-tests.exe" "$T/ships/migration-ships.json" "$T/ships/migration-answers.json"
   python3 tools/migration_check.py check --game "$GAME" --parts "$T/ships/parts" --answers "$T/ships/migration-answers.json"
   echo
   python3 tools/ship-variations.py check --game "$GAME" --parts "$T/ships/parts" --compare "$T/ships/variations"

@@ -150,16 +150,12 @@ internal static class ShipTests
         string cases = CoolantCases.Write(Path.Combine(outDir, "parts", "coolant-cases.json"));
         Check("coolant links, views and heat pump loads worked out for the tool to agree with", cases == null, cases);
 
-        // The parts of a cooler swap as the mod reads them from the data, for MigrationTests.
-        MethodInfo shape = dll.GetType("Torchship.Migration", true).GetMethod("Shape", BindingFlags.Static | BindingFlags.NonPublic);
-        File.WriteAllText(Path.Combine(outDir, "parts", "migration-shapes.json"), Json(new[] { "ItmCooler01On", "ItmCooler01Off", "ItmTsCoolerStdOn", "ItmTsCoolerStdOff", "ItmTsRadiator5w450" }.ToDictionary(n => n, n =>
-        {
-            object s = shape.Invoke(null, new object[] { n });
-            return s.GetType().GetFields(BindingFlags.Instance | BindingFlags.NonPublic).ToDictionary(f => f.Name, f => f.GetValue(s));
-        })));
-
-        Console.WriteLine("What a stock cooler swapped on load hands on");
+        Console.WriteLine("What a swapped stock cooler hands on, and when a ship is gone over");
         EquipmentTests.CarriedOver(dll, Check);
+        MethodInfo spawn = typeof(Ship).GetMethods(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic).Single(m => m.Name == "InitShip");
+        Type hook = dll.GetType("Torchship.Migration", true).GetNestedType("ShipSpawned", BindingFlags.NonPublic);
+        Check("the swap is hung on Ship.InitShip, the one there is, before and after it", hook != null && hook.GetCustomAttributes(false).Length > 0 && spawn.GetParameters().Any(p => p.ParameterType == typeof(Ship.Loaded))
+            && new[] { "Prefix", "Postfix" }.All(m => hook.GetMethod(m, BindingFlags.Static | BindingFlags.NonPublic).GetParameters().Any(p => p.Name == "__state" && (p.ParameterType == typeof(Ship.Loaded) || p.ParameterType == typeof(Ship.Loaded).MakeByRefType()))), null);
 
         // ---------------------------------------------------------------- 1. the counter
         Console.WriteLine("1. K-Leg's salvage counter");

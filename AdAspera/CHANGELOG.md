@@ -9,7 +9,7 @@ A note on settings: when a version changes a standard value, a config file you a
 Test build. Not released.
 
 - **Ready for coolers that share a radiator**, which Torchship 0.8.0 adds. The radiator settles at one temperature, where it sheds the heat and the electricity of every cooler on it and any sunlight. So it runs hotter than with one cooler, and each cooler draws more power. At its limit every cooler gets the same share of what it wants. A cooler with a radiator of its own, and the stock cooler, work exactly as before.
-- **The "View" line's help says what a blocked view does.** An obscured radiator draws no power for that itself. It radiates less well, so it settles warmer, and the cooler has to work harder.
+- **The "View" line's help says what a blocked view does.** A blocked radiator sheds less, so it runs hotter, and the cooler draws more power because of that.
 
 ## 0.13.0
 

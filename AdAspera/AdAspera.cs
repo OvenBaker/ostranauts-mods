@@ -4133,7 +4133,7 @@ namespace AdAspera
                         Value = () => !hv.Outside || !(hv.Cooling > 0.0) ? "-" : MathUtils.GetTemperatureString(hv.HotTemp)
                             + (hv.Note != null && hv.Note.IndexOf("limit", StringComparison.Ordinal) >= 0 ? " (limit)" : (hv.SunLoad >= 0.5 ? " (sun adds " + Watts(hv.SunLoad) + ")" : "")) });
                     if (Plugin.RadiatorClearance.Value)
-                        rows.Add(new Row { Label = "View", Help = "How much of its view of space the radiator has lost to your own hull, docked ships and other radiators within 10 tiles in front of it. An obscured radiator draws no power for that itself: it radiates less well, so it settles warmer, and the cooler has to work harder to push heat into it.",
+                        rows.Add(new Row { Label = "View", Help = "How much of its view of space the radiator has lost to your own hull, docked ships and other radiators within 10 tiles in front of it. A blocked radiator sheds less, so it runs hotter, and the cooler draws more power because of that.",
                             Value = () => !hv.Outside ? "-" : hv.View < 0.995 ? ((1.0 - hv.View) * 100.0).ToString("0") + "% lost" : "clear" });
                 }
                 rows.Add(new Row { Label = "Duty", Help = "Share of roughly the last ten minutes spent working. Near 100% means this unit cannot keep up alone.",

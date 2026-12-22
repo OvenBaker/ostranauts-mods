@@ -865,9 +865,9 @@ internal static partial class EquipmentTests
                 bool loose = f.EndsWith("Loose"), dmg = f.StartsWith("Dmg"), on = f.StartsWith("On");
                 int wide = k.W + 2;
                 // Row by row from the top: what the tiles become, what must be there, what must not.
-                string[] adds = loose ? Enumerable.Repeat("TILItemAdds", k.H).ToArray() : radiator ? new[] { "TILWallDecoAdds", "TILFixtureAdds" } : boils ? new[] { "TILWallDecoAdds", "TILFixtureAdds", "TILFixtureAdds" } : new[] { "TILFixtureAdds" };
+                string[] adds = loose ? Enumerable.Repeat("TILItemAdds", k.H).ToArray() : radiator ? new[] { "TILWallDecoAdds", "TILTsRootAdds" } : boils ? new[] { "TILWallDecoAdds", "TILFixtureAdds", "TILFixtureAdds" } : new[] { cooler ? "TILTsCoolerAdds" : "TILFixtureAdds" };
                 string[] reqs = loose ? Enumerable.Repeat("Blank", k.H).ToArray() : radiator ? new[] { "Blank", "TILWall" } : boils ? new[] { "Blank", "TILWall", "TILFloor" } : new[] { "TILWall" };
-                string[] nots = loose ? Enumerable.Repeat("TILItemForbids", k.H).ToArray() : radiator ? new[] { "TILWallAndDeco", "TILFixture" } : boils ? new[] { "TILWallAndDeco", "TILFixture", "TILObstruction" } : new[] { "TILFixture" };
+                string[] nots = loose ? Enumerable.Repeat("TILItemForbids", k.H).ToArray() : radiator ? new[] { "TILWallAndDeco", "TILTsRootForbids" } : boils ? new[] { "TILWallAndDeco", "TILFixture", "TILObstruction" } : new[] { cooler ? "TILTsCoolerForbids" : "TILFixture" };
                 Func<string[], string[], bool> bordered = (have, want) => have.Length == wide * (k.H + 2) && have.Select((x, i) => new { x, c = i % wide, r = i / wide }).All(x =>
                     x.r == 0 || x.r == k.H + 1 || x.c == 0 || x.c == wide - 1 ? x.x == "Blank" || cooler && !loose && have == it.aSocketForbids && x.r == k.H + 1 && x.c == 1 + k.W / 2 && x.x == "TILWall" : x.x == want[x.r - 1]);
                 Check(n + ": " + k.W + "x" + k.H + ", " + (loose ? "loose on the floor" : radiator ? "its root in the wall, its fins outside" : boils ? "vent outside, stem in the wall, chamber on the floor" : "all in the wall" + (cooler ? ", with no wall over its face" : "")),
@@ -925,8 +925,10 @@ internal static partial class EquipmentTests
             Check(stem + ": wired as the stock part is, to a thermostat or a switch", new[] { working, onForm }.All(n => Has(cos[n], "IsSignalable") && cos[n].mapGUIPropMaps.Contains("Electrical") && cos[n].aUpdateCommands.Contains("Electrical,Electrical"))
                 && (cooler ? cos[onForm].mapGUIPropMaps.Contains("Cooler") && cos[onForm].aInteractions.Contains("GUICooler") : !cos[onForm].aInteractions.Contains("GUIAirPump")), Join(cos[onForm].mapGUIPropMaps) + Join(cos[onForm].aInteractions));
         }
+        BackToBackChecks(dll);
         // Item sets a part's place in the drawing order from its depth: a part all in the wall under the wall's depth is never seen.
         Func<string, double> depth = n => { JsonItemDef d; return items.TryGetValue(cos[n].strItemDef, out d) ? d.fZScale : double.NaN; };
+        Check("a cooler back to back with a radiator is drawn over its root", ckinds.Where(k => k.From == "Cooler01").All(c => ckinds.Where(k => k.From == "RTAN2").All(o => c.Forms.Where(f => !f.EndsWith("Loose")).All(f => o.Forms.Where(g => !g.EndsWith("Loose")).All(g => depth("ItmTs" + c.Key + f) > depth("ItmTs" + o.Key + g))))));
         foreach (var k in ckinds.Where(x => x.H == 1))
             Check(k.Key + ": all in the wall, it is drawn over the wall and the conduit in it", k.Forms.Where(f => !f.EndsWith("Loose")).All(f => depth("ItmTs" + k.Key + f) > Math.Max(items["ItmConduit00"].fZScale, items["ItmWall1x1"].fZScale)),
                 depth("ItmTs" + k.Key + "Off") + " against " + items["ItmWall1x1"].fZScale + " and " + items["ItmConduit00"].fZScale);

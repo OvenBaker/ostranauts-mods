@@ -106,7 +106,7 @@ namespace Torchship
         internal sealed class Link
         {
             internal Part Cooler, To, Pump;
-            internal int Length;
+            internal int Length;                            // 0: back to back, in the same tiles
             /// <summary>Made on a radiator another cooler has, because no free one was in reach. Not a pair to keep: the cooler takes a free one when there is one.</summary>
             internal bool Spare;
             /// <summary>Coolant gets through: no pump is needed, or the one there is runs.</summary>
@@ -216,6 +216,9 @@ namespace Torchship
             foreach (Cell t in to.Tiles) if (from.TryGetValue(t, out d) && d < best) best = d;
             return best;
         }
+
+        /// <summary>Whether a wall tile is clear for a cooler or a radiator's root: every fixture on it is the other of the two.</summary>
+        internal static bool Clear(double fixtures, double theOther) { return fixtures - theOther <= 0.0; }
 
         /// <summary>How many wall tiles on from these each wall tile in reach is. A step is to one of the four tiles beside it, never across a corner.</summary>
         internal static Dictionary<Cell, int> Spread(Cell[] from, Func<Cell, bool> wall, int reach)

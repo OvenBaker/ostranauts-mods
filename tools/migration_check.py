@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Checks the swap of stock wall coolers that Torchship makes when a save is loaded, over the game's own ship templates.
+"""Checks the swap of stock wall coolers that Torchship makes when a ship is spawned, over the game's own ship templates.
 
-    migration_check.py lay-out --game DIR --parts DIR --to ships.json       every template with a stock cooler, tile by tile
+    migration_check.py lay-out --game DIR --parts DIR --to ships.json       every template with a stock cooler, and where they stand
     migration_check.py check --game DIR --parts DIR --answers answers.json  each answer of the mod's own code, gone over again
 
-The mod's rules (Torchship/Torch/MigrationModel.cs) are run on the first by tools/torchship-tests.sh. The second takes each
-swap and applies it with ship-variations.py's own copy of the game's rules, which knows nothing of the mod's: that both
-parts fit, stand in the same room with power, are linked, see the same sky, weigh and cost what the stock cooler did, and
-that no room changes. For each cooler left it looks for a swap itself, and there must be none. Reads the game's files only.
+The mod's rules (Torchship/Torch/MigrationModel.cs) are run on the first by tools/torchship-tests.sh. The second makes each
+swap on ship-variations.py's own copy of the game's ship, which knows nothing of the mod's, and checks that both parts stand
+where the stock cooler did, with the same rooms on both sides, the same sockets and the same sky; that they are linked, and
+cool and draw just what the stock cooler did, in shade and in sun; that they weigh and cost the same; that no room changes;
+and that whatever overlaps them can be taken out, as they can, without harm to the marks of the rest. Broken ones are left.
+Reads the game's files only: the wear and looting the game does as it spawns a wreck is not in them.
 """
 import argparse
 import collections
@@ -25,7 +27,8 @@ _spec = importlib.util.spec_from_file_location("ship_variations", os.path.join(H
 sv = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(sv)
 
-STOCK, COOLER, RADIATOR, REACH = "ItmCooler01", "ItmTsCoolerStd", "ItmTsRadiator5w450", 8
+STOCK, COOLER, RADIATOR = "ItmCooler01", "ItmTsCoolerStd", "ItmTsRadiator5w450"
+SUNS = (None, 1.0, 0.3)          # shade, and square to the sun at these distances in AU
 W = None
 
 
@@ -34,9 +37,8 @@ def start(game, parts):
     W = sv.World(game, parts)
 
 
-def stock(g):
-    """The fitted stock coolers in the order the mod takes them: from the bottom up, then left to right."""
-    return sorted((p for p in g.placed if p.kind.name.strip() in (STOCK + "On", STOCK + "Off")), key=lambda p: (p.y, p.x))
+def stock(g, forms=("On", "Off")):
+    return sorted((p for p in g.placed if p.kind.name.strip() in [STOCK + f for f in forms]), key=lambda p: (p.y, p.x))
 
 
 def names(game):
@@ -50,31 +52,9 @@ def names(game):
             except ValueError:
                 continue
             for s in doc if isinstance(doc, list) else [doc]:
-                if any(str(i.get("strName", "")).strip() in (STOCK + "On", STOCK + "Off") for i in s.get("aItems") or []):
+                if any(str(i.get("strName", "")).strip() in (STOCK + "On", STOCK + "Off", STOCK + "Dmg") for i in s.get("aItems") or []):
                     out.append(s["strName"])
     return sorted(set(out))
-
-
-def sealed(g):
-    """Which airtight room each tile is in, as the game works them out."""
-    return {t: n for n, r in enumerate(g.rooms()) if not r["void"] for t in r["tiles"]}
-
-
-def nets(g):
-    """Each live conduit tile's net."""
-    live, of, n = g.powered(), {}, 0
-    for t in sorted(live):
-        if t in of:
-            continue
-        todo, of[t] = [t], n
-        while todo:
-            x, y = todo.pop()
-            for q in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
-                if q in live and q not in of:
-                    of[q] = n
-                    todo.append(q)
-        n += 1
-    return of
 
 
 def grid(name):
@@ -83,11 +63,7 @@ def grid(name):
 
 
 def lay_out(name):
-    g = grid(name)
-    rooms, net = sealed(g), nets(g)
-    return {"name": name,
-            "tiles": [[x, y, {k: v for k, v in c.items() if v > 0}, rooms.get(g.index(x, y), -1), net.get((x, y), -1)] for (x, y), c in sorted(g.conds.items())],
-            "coolers": [{"n": p.index, "x": p.x, "y": p.y, "turn": sv.turn(p.src.get("fRotation", 0)), "form": p.kind.name.strip()[len(STOCK):]} for p in stock(g)]}
+    return {"name": name, "coolers": [{"n": p.index, "x": p.x, "y": p.y, "turn": sv.turn(p.src.get("fRotation", 0))} for p in stock(grid(name))]}
 
 
 def part(name, x, y, rot):
@@ -97,102 +73,105 @@ def part(name, x, y, rot):
     return q
 
 
-def out_of(p):
-    x, y = sv.sr.turn(0, 1, p.angle)
-    return round(x), round(y)
+def adds(p):
+    """Each tile of a part and the marks it puts there."""
+    return [((x, y), {k for k, v in W.data.loot_conds(loot, {}).items() if v > 0}) for x, y, loot in p.tiles]
 
 
-def search(g, p, rooms, net, to_come):
-    """Every place a whole swap could put the new cooler, found without the mod's code; p is off the ship."""
-    use, form = g.point(p, "use"), p.kind.name.strip()[len(STOCK):]
-    room = rooms.get(g.index(*use), -1)
-    ux, uy = out_of(p)
-    rad = part(RADIATOR, p.x + ux * .5, p.y + uy * .5, p.src.get("fRotation", 0))
-    wanted = set()
-    for q in to_come:
-        ux, uy = out_of(q)
-        wanted |= set(sv.Coolant.row(part(RADIATOR, q.x + ux * .5, q.y + uy * .5, q.src.get("fRotation", 0)), 1))
-    if room < 0 or g.fit(rad):
-        return []
-    supply = {net[t] for t in g.power_points(p) if t in net}
-    g.put(rad)
-    c, found = sv.Coolant(W, g), []
-    wall = lambda t: g.in_grid(*t) and g.has(t, "IsWall") and not g.has(t, "IsPortal")
-    run = sv.cool._spread(c.row(rad, 1), wall, REACH)
-    for t in run:
-        for rot, (dx, dy) in ((a, d) for a in (0, 90, 180, 270) for d in ((.5, 0), (-.5, 0), (0, .5), (0, -.5))):
-            if (rot % 180 == 0) != (dy == 0):
-                continue
-            q = part(COOLER + form, t[0] + dx, t[1] + dy, rot)
-            at = g.point(q, "use")
-            if rooms.get(g.index(*at), -1) != room or not g.walkable(at) or g.fit(q):
-                continue
-            power = [net.get(u) for u in g.power_points(q)]
-            live = all(n is not None and (not supply or n in supply) for n in power)
-            if live or not supply:
-                found.append((not live, bool(wanted & set(c.row(q, 0))), min(run[u] for u in c.row(q, 0) if u in run), q.y, q.x, rot))
-    g.take(rad)
-    return sorted(set(found))
+def fixed(p):
+    return {t for t, marks in adds(p) if "IsFixture" in marks}
+
+
+def side(g, rooms, p, name):
+    """The room a cooler's cold or hot point is in: the nearest tile, as the game rounds."""
+    if not name:
+        t = sorted(sv.Coolant.row(p, 0))[1]
+    else:
+        t = g.point(p, name)
+    return rooms.get(g.index(*t), -1)
 
 
 def check(job):
     name, answers = job
-    g, bad, done = grid(name), [], collections.Counter()
-    rooms, net = sealed(g), nets(g)
-    pairs = []
-    was = [(sorted(r["tiles"]), r["void"], r["kind"]) for r in g.rooms()]
-    old = stock(g)
+    g, bad, done, notes = grid(name), [], collections.Counter(), []
+    done["broken: left"] = len(stock(g, ("Dmg",)))
+    of = lambda: {t: n for n, r in enumerate(g.rooms()) for t in r["tiles"]}
+    listed = lambda: [(sorted(r["tiles"]), r["void"], r["kind"]) for r in g.rooms()]
+    was, rooms, old, pairs = listed(), of(), stock(g), []
     if [p.index for p in old] != [a["n"] for a in answers]:
-        return name, done, ["not the coolers the ship has"]
+        return name, done, ["%s: not the coolers the ship has" % name], notes
+    before = sv.Coolant(W, g)
+    did = [[before.works(p, au) for au in SUNS] for p in old]
+    rest = [q for q in g.placed if q not in old]
     for p, a in zip(old, answers):
         say = lambda what, p=p: bad.append("%s, cooler at %g,%g: %s" % (name, p.x, p.y, what))
         form = p.kind.name.strip()[len(STOCK):]
-        rows = lambda: sv.Coolant(W, g).rows
-        sky, others = rows(), [q for q in g.placed if q is not p]
+        rows = lambda: sorted(sv.Coolant(W, g).rows)
+        sky = rows()
         g.take(p)
-        could = search(g, p, rooms, net, old[old.index(p) + 1:])
-        if a["why"]:
-            done["left: " + a["why"]] += 1
-            if could:
-                say("left because %s, but %r would do" % (a["why"], could[0]))
-            g.put(p)
-            continue
-        done["swapped"] += 1
-        done["with power" if a["live"] else "without power, as before"] += 1
-        done["%d tiles" % a["length"]] += 1
         rad, new = part(RADIATOR, *a["radiator"]), part(COOLER + form, *a["cooler"])
-        for q, what in ((rad, "radiator"), (new, "cooler")):
-            misfit = g.fit(q)
-            if misfit:
-                say("the %s does not fit: %s" % (what, misfit[:2]))
-            g.put(q)
-        if not could or could[0][:1] + could[0][2:] != (not a["live"], a["length"], new.y, new.x, sv.turn(new.src["fRotation"])) or len(could) != a["places"]:
-            say("the best place is %r of %d, not %r of %d" % (could[:1], len(could), a["cooler"], a["places"]))
-        if rooms.get(g.index(*g.point(new, "use")), -1) != rooms.get(g.index(*g.point(p, "use")), -2):
-            say("it cools another room")
-        if any(t in net for t in g.power_points(p)) and not all(t in net for t in g.power_points(new)):
-            say("it has lost its power")
+        ux, uy = [round(v) for v in sv.sr.turn(0, 1, p.angle)]
+        if (new.x, new.y, new.angle) != (p.x, p.y, p.angle) or (rad.x, rad.y, rad.angle) != (p.x + ux * .5, p.y + uy * .5, p.angle):
+            say("the new parts do not stand where it stood")
+        # Would the game let a player fit the two here by hand, in either order?
+        orders = []
+        for first, second in ((rad, new), (new, rad)):
+            fits = not g.fit(first)
+            g.put(first)
+            orders.append(fits and not g.fit(second))
+            g.take(first)
+        if orders[0] != orders[1]:
+            say("they can be fitted by hand in one order and not in the other")
+        done["could be fitted there by hand, in either order"] += orders[0]
+        g.put(rad)
+        g.put(new)
+        done["swapped"] += 1
+        if side(g, rooms, new, "use") != side(g, rooms, p, "use") or side(g, rooms, rad, None) != side(g, rooms, p, "Heat" if form == "On" else None):
+            say("the room on one side is not the one it had")
+        done["cooling a room open to space"] += side(g, rooms, new, "use") < 0 or g.rooms()[side(g, rooms, new, "use")]["void"]
+        if sorted(g.power_points(new)) != sorted(g.power_points(p)):
+            say("its sockets are not where they were")
         if rows() != sky:
             say("the radiator does not stand where the old one did")
-        rad.src["strID"], new.src["strID"] = "radiator %d" % p.index, "cooler %d" % p.index
-        pairs.append((new, rad, a["length"], say))
         if abs(W.mass(COOLER + form) + W.mass(RADIATOR) - W.mass(STOCK + form)) > 1e-6 or abs(W.price(COOLER + form) + W.price(RADIATOR) - W.price(STOCK + form)) > 1e-6:
             say("the mass or price is not the stock cooler's")
-        if [q for q in g.placed if q is not rad and q is not new] != others:
-            say("something else has changed")
+        rad.src["strID"], new.src["strID"] = "radiator %d" % p.index, "cooler %d" % p.index
+        pairs.append((new, rad, say))
+    if [q for q in g.placed if q not in [x for new, rad, _ in pairs for x in (new, rad)]] != rest:
+        bad.append(name + ": something else has changed")
     # The links once every cooler is swapped, each new one remembering the radiator that came with it (Coolant.Pair).
     c = sv.Coolant(W, g)
     for q in c.coolers:
-        q.radiator = next((rad.src["strID"] for new, rad, _, _ in pairs if c.part_of[q] is new), None)
+        q.working = True            # as the stock cooler's figures are given: what it does while it has power, which is checked by its sockets
+        q.radiator = next((rad.src["strID"] for new, rad, _ in pairs if c.part_of[q] is new), None)
     wall = lambda t: g.in_grid(*t) and g.has(t, "IsWall") and not g.has(t, "IsPortal")
-    links = {id(c.part_of[l.cooler]): l for l in sv.cool.solve(c.coolers, c.radiators, c.evaporators, c.pumps, wall)}
-    for new, rad, length, say in pairs:
+    c.links = sv.cool.solve(c.coolers, c.radiators, c.evaporators, c.pumps, wall)
+    links = {id(c.part_of[l.cooler]): l for l in c.links}
+    for (new, rad, say), had in zip(pairs, did):
         l = links.get(id(new))
-        if l is None or c.part_of[l.to] is not rad or l.length > REACH or not l.flows or l.length != length or l.spare:
+        if l is None or c.part_of[l.to] is not rad or l.length != 0 or not l.flows or l.spare:
             say("it is not linked to its radiator")
-    if [(sorted(r["tiles"]), r["void"], r["kind"]) for r in g.rooms()] != was:
+        now = [c.works(new, au) for au in SUNS]
+        if any(abs(x - y) > 1e-6 for a, b in zip(now, had) for x, y in zip(a, b)):
+            say("it took and drew %r, and now %r" % (had, now))
+    # What overlaps the new radiators, and each of them taken out in turn.
+    for new, rad, say in pairs:
+        others = [q for q in g.placed if q is not rad and q is not new and fixed(q) & fixed(rad)]
+        if not others:
+            continue
+        done["overlapping another fitting"] += 1
+        notes.append("%s at %g,%g: %s" % (name, new.x, new.y, " and ".join(sorted(q.kind.name.strip() for q in others))))
+        for out in others + [rad, new]:
+            whole = {t: dict(v) for t, v in g.conds.items()}
+            g.take(out)
+            if any(not g.has(t, m) for q in others + [rad, new] if q is not out for t, marks in adds(q) for m in marks):
+                say("taking %s out takes marks from the rest" % out.kind.name)
+            g.put(out)
+            if any(g.conds[t].get(k, 0) != v for t, conds in whole.items() for k, v in conds.items()):
+                say("putting %s back does not leave the tiles as they were" % out.kind.name)
+    if listed() != was:
         bad.append(name + ": a room has changed")
-    return name, done, bad
+    return name, done, bad, notes
 
 
 def main():
@@ -207,19 +186,24 @@ def main():
         if o.mode == "lay-out":
             json.dump(pool.map(lay_out, names(o.game), 1), open(o.to, "w"))
             return
-        by_ship = collections.OrderedDict()
+        by_ship = collections.OrderedDict((n, []) for n in names(o.game))
         for a in json.load(open(o.answers)):
-            by_ship.setdefault(a["ship"], []).append(a)
-        total, bad = collections.Counter(), []
-        for _, done, wrong in pool.imap_unordered(check, by_ship.items(), 1):
+            by_ship[a["ship"]].append(a)
+        total, bad, notes, most = collections.Counter(), [], [], (0, "")
+        for name, done, wrong, more in pool.imap_unordered(check, by_ship.items(), 1):
             total.update(done)
             bad += wrong
+            notes += more
+            most = max(most, (done["swapped"], name))
     print("  %d templates: %s" % (len(by_ship), "; ".join("%d %s" % (n, what) for what, n in sorted(total.items(), key=lambda kv: (-kv[1], kv[0])))))
+    print("  most on one: %d, on %s" % most)
+    for n in sorted(notes):
+        print("  overlap  " + n)
     for b in bad:
         print("  FAIL  " + b)
     if not bad:
-        print("  pass  every swap fits by the game's rules, in the same room, powered if the old one was, linked, with the same view, mass and price, and nothing else changed")
-        print("  pass  every cooler left has no whole swap to be found")
+        print("  pass  every swap stands where the stock cooler stood: the same rooms, sockets, view, mass and price, linked, and cooling and drawing just what it did")
+        print("  pass  whatever overlaps a new radiator, and the new parts, can each be taken out and put back without harm to the others' marks")
     sys.exit(1 if bad else 0)
 
 

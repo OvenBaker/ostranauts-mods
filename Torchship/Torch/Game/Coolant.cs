@@ -367,7 +367,7 @@ namespace Torchship
 
         private static string Length(CoolantModel.Link l)
         {
-            return l == null ? "none" : l.Length + " of " + l.Limit + " tiles" + (l.Pump == null ? "" : l.Flows ? ", pumped" : ", pump off");
+            return l == null ? "none" : Math.Max(1, l.Length) + " of " + l.Limit + " tiles" + (l.Pump == null ? "" : l.Flows ? ", pumped" : ", pump off");
         }
 
         /// <summary>What the coolers on a radiator or an evaporator put into it, together, and how many of them do.</summary>
@@ -387,7 +387,7 @@ namespace Torchship
         }
         private static Radiators.Work Work(CondOwner radiatorOrEvaporator) { int busy; return Work(radiatorOrEvaporator, out busy); }
 
-        private const string ViewHelp = "How much of its view of space is lost to hull, docked ships and other radiators within ten tiles. An obscured radiator draws no power for that itself: it radiates less well, so it settles warmer, and its coolers have to work harder to push heat into it.";
+        private const string ViewHelp = "How much of its view of space is lost to hull, docked ships and other radiators within ten tiles. A blocked radiator sheds less, so it runs hotter, and its coolers draw more power because of that.";
 
         private static IEnumerable<Radiators.Row> Rows(CondOwner co)
         {

@@ -69,6 +69,9 @@ REGISTER = os.path.join(REPO, "Torchship", "ships", "register.json")
 REGISTER_MD = os.path.join(REPO, "Torchship", "ships", "REGISTER.md")
 ART = os.path.join(REPO, "Torchship", "res")
 
+# A wall cooler and a radiator may share wall tiles, one of each: the forbids of one, and the tile mark of the other.
+BACK_TO_BACK = {"TILTsCoolerForbids": "IsTsRootTile", "TILTsRootForbids": "IsTsCoolerTile"}
+
 # GasContainer.GetGasMass: kg a mole.
 MOLAR = {"H2": 0.0020158999999999997, "He2": 0.008005204, "CH4": 0.016042999999999998, "NH3": 0.017030999999999998,
          "H2O": 0.0180153, "N2": 0.0280134, "O2": 0.0319988, "CO2": 0.04401, "H2SO4": 0.0980785, "CO": 0.02801,
@@ -410,6 +413,9 @@ class Grid:
                     continue
                 miss = [c for c in need if not self.has(t, c)]
                 hit = [c for c in nope if self.has(t, c)]
+                other = BACK_TO_BACK.get(forbids[i]) if i < len(forbids) else None      # CoolantParts.BackToBack
+                if other and self.conds[t].get("IsFixture", 0) > self.conds[t].get(other, 0):
+                    hit.append("IsFixture")
                 if miss or hit:
                     bad.append("%d,%d %s" % (t[0], t[1], "; ".join((["lacks " + "+".join(miss)] if miss else []) + (["has " + "+".join(hit)] if hit else []))))
         return bad
