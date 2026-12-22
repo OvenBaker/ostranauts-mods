@@ -229,6 +229,10 @@ namespace Torchship
             string notHoses = HoseParts.Prepare(b);
             if (notHoses != null) return notHoses;
 
+            // The coolers, radiators, radiator pump and evaporator, from the stock cooler, canister and air pump.
+            string notCoolant = CoolantParts.Prepare(b);
+            if (notCoolant != null) return notCoolant;
+
             // The relief valve goes on our tanks and the stock canisters; the regulator and intake valve on air pumps.
             string[] relief = { ReliefFit, ReliefRemove };
             foreach (Family fam in tanks)
@@ -300,11 +304,11 @@ namespace Torchship
             foreach (string ia in NewIas) { JsonInteraction ji; if (DataHandler.dictInteractions.TryGetValue(ia, out ji)) Equipment.Words(ji); }
         }
 
-        private static void Hidden(Batch b, JsonCond like, string name, string friendly, string desc)
+        internal static void Hidden(Batch b, JsonCond like, string name, string friendly, string desc)
         {
             b.Conds[name] = Cond(like, name, friendly, desc, false, false);
         }
-        private static void Shown(Batch b, JsonCond like, string name, string friendly, string desc, bool persists)
+        internal static void Shown(Batch b, JsonCond like, string name, string friendly, string desc, bool persists)
         {
             b.Conds[name] = Cond(like, name, friendly, desc, persists, true);
         }
@@ -326,7 +330,7 @@ namespace Torchship
             for (int i = 0; i < conds.Length; i++) lines[i] = conds[i] + "=1.0x1";
             return new Loot { strName = name, strType = "condition", aCOs = lines, aLoots = new string[0] };
         }
-        private static void Ct(Batch b, string name, string[] reqs, string[] forbids, bool all = true)
+        internal static void Ct(Batch b, string name, string[] reqs, string[] forbids, bool all = true)
         {
             b.Cts[name] = new CondTrigger { strName = name, aReqs = reqs, aForbids = forbids, bAND = all };
         }
@@ -336,7 +340,7 @@ namespace Torchship
             all.AddRange(more);
             return all.ToArray();
         }
-        private static void Act(Batch b, JsonInteraction panel, string name, string title, string desc, string tip, string them)
+        internal static void Act(Batch b, JsonInteraction panel, string name, string title, string desc, string tip, string them)
         {
             JsonInteraction mine = panel.Clone();
             mine.strName = name;
@@ -356,7 +360,7 @@ namespace Torchship
         }
 
         /// <summary>A form's friendly name: "Cross Coupler (Loose)".</summary>
-        private static string Called(string called, bool loose, bool damaged)
+        internal static string Called(string called, bool loose, bool damaged)
         {
             return called + (!loose && !damaged ? "" : loose && !damaged ? " (Loose)" : !loose ? " (Damaged)" : " (Damaged, Loose)");
         }
@@ -717,7 +721,7 @@ namespace Torchship
                 if (!cans && !pumps) continue;
                 if (Equipment.Gives(loot, l.Value, CouplerCross.Def("Loose"), 3) || Equipment.Gives(loot, l.Value, LPump(true, "OffLoose"), 3)) continue;
                 List<string> stock = new List<string>(l.Value.aLoots ?? new string[0]);
-                if (cans) { stock.AddRange(canisterLines); stock.AddRange(HoseParts.ShopLines()); }
+                if (cans) { stock.AddRange(canisterLines); stock.AddRange(HoseParts.ShopLines()); stock.AddRange(CoolantParts.ShopLines()); }
                 if (pumps) stock.Add(pumpLine);
                 l.Value.aLoots = stock.ToArray();
                 sold++;

@@ -341,14 +341,14 @@ namespace Torchship
                 JsonCondOwner have;
                 if (first != null && DataHandler.dictCOs.TryGetValue(first.strName, out have) && ReferenceEquals(have, first)) return;
                 string why = Make(true);
-                if (why != null) { Made = 0; Sold = 0; HoseParts.Made = 0; Plugin.Log.LogWarning("Torchship's tanks are unavailable, and station fill is the game's own: " + why); return; }
+                if (why != null) { Made = 0; Sold = 0; HoseParts.Made = 0; CoolantParts.Made = 0; Plugin.Log.LogWarning("Torchship's tanks are unavailable, and station fill is the game's own: " + why); return; }
                 first = DataHandler.dictCOs[Name(TankModel.Sizes[0], TankModel.Designations[0], "")];
                 foreach (string c in NewConds) Words(DataHandler.dictConds[c]);
                 foreach (string ia in new[] { MarkAction, UnmarkAction }) Words(DataHandler.dictInteractions[ia]);
                 foreach (Designation d in TankModel.Designations) Words(DataHandler.dictInteractions[Designate + d.Key]);
                 FittingParts.Words();
-                Plugin.Log.LogInfo("Tanks: " + Made + " made from the stock N2 canister's definitions; fittings, L-pumps and hoses: " + FittingParts.Made
-                    + " made from the stock N2 canister's, N2 alarm's and air pump's (" + HoseParts.Made + " of them hoses); sold by " + Sold + " traders.");
+                Plugin.Log.LogInfo("Tanks: " + Made + " made from the stock N2 canister's definitions; fittings, L-pumps, hoses, coolers and radiators: " + FittingParts.Made
+                    + " made from the stock N2 canister's, N2 alarm's, air pump's and cooler's (" + HoseParts.Made + " of them hoses, " + CoolantParts.Made + " coolers, radiators and their parts); sold by " + Sold + " traders.");
                 ShipVariations.Define();
             }
             catch (Exception e) { Report.Once("Making Torchship's tanks failed", e); }
@@ -860,6 +860,7 @@ namespace Torchship
                 if (name.Length < 6 || name[3] != 'T' || name[4] != 's' || !name.StartsWith("ACTTs", StringComparison.Ordinal)) return;   // not ours: kept cheap
                 if (name == Equipment.MarkAction || name == Equipment.UnmarkAction || name.StartsWith(Equipment.Designate, StringComparison.Ordinal))
                     Equipment.Done(__instance);
+                else if (name.StartsWith(CoolantParts.EvapAction, StringComparison.Ordinal)) Coolant.Done(__instance);
                 else Fittings.Done(__instance);
             }
             catch (Exception e) { Report.Once("One of Torchship's tank actions failed", e); }

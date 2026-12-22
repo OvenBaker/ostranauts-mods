@@ -611,7 +611,7 @@ namespace Torchship
             CounterLines = 0;
             Loot l;
             if (DataHandler.dictLoot == null || !DataHandler.dictLoot.TryGetValue(Counter, out l) || l == null) return "K-Leg's salvage counter (" + Counter + ") is not in the game's data";
-            string[] lines = CounterStock();
+            string[] lines = CounterStock().Concat(CoolantParts.ScrapLines()).ToArray();
             foreach (string line in lines)
                 foreach (string pick in line.Split('|'))
                 {

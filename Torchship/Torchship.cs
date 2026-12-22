@@ -17,18 +17,20 @@ namespace Torchship
     /// fuel sold back. Its new equipment (stage A) adds four sizes of gas tank, designations, marking for station
     /// fill and regional kiosk prices, gas fittings (couplers, priority couplers, the splitter, the switching
     /// connector, the pressure valve, the vent target, the suit-bottle refiller) and the L-pump, and refits of stock
-    /// ships fitted with them, built at load from the player's own templates.
+    /// ships fitted with them, built at load from the player's own templates. Stage B adds wall coolers, hull radiators
+    /// joined to them through the walls, the radiator pump and the ammonia evaporator.
     ///
     /// It needs Ad Aspera Per Ostra (the author, 22 Dec 2026: "AdAspera is a dependency"): its tanks' weights are set
-    /// beside those Ad Aspera gives the stock gas vessels. Any version that is out has them, so none is asked for.
+    /// beside those Ad Aspera gives the stock gas vessels, and its wall coolers and hull radiators (stage B) are run by
+    /// Ad Aspera's cooler, through the way in that 0.13.0 added (AdAspera.Radiators).
     /// </summary>
     [BepInPlugin(Guid, Title, Version)]
-    [BepInDependency("com.badmojo.ostranauts.adaspera", BepInDependency.DependencyFlags.HardDependency)]
+    [BepInDependency("com.badmojo.ostranauts.adaspera", "0.13.0")]
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.torchship";
         public const string Title = "Torchship";
-        public const string Version = "0.6.0";
+        public const string Version = "0.7.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> TraceTorch, NewTorch, TorchPanelOn, TorchLiner, TorchRates, TorchNoWake;
@@ -132,6 +134,7 @@ namespace Torchship
                 try { harmony.CreateClassProcessor(type).Patch(); }
                 catch (Exception e) { Log.LogError("Part unavailable (" + type.Name + "): the game has changed under it. " + e.Message); }
             }
+            try { Coolant.Install(); } catch (Exception e) { Log.LogError("Wall coolers have no radiators: " + e.Message); }
             live = true;
             Log.LogInfo(Title + " " + Version + " loaded.");
         }

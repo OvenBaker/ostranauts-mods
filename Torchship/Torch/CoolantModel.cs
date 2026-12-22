@@ -1,0 +1,207 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+
+namespace Torchship
+{
+    /// <summary>A wall cooler: its size, its cold plate and its standing draw.</summary>
+    internal sealed class CoolerSize
+    {
+        internal readonly PartFigures Figures;
+        internal readonly int W;
+        internal readonly double Plate, Watts;      // W out of the room at one atmosphere; W drawn while it runs
+        internal CoolerSize(PartFigures figures, int w, double plate, double watts) { Figures = figures; W = w; Plate = plate; Watts = watts; }
+    }
+
+    /// <summary>A hull radiator: how many triangles, over how many tiles, and the hottest it runs.</summary>
+    internal sealed class RadiatorSize
+    {
+        internal readonly PartFigures Figures;
+        internal readonly int Triangles, W;
+        internal readonly double Limit;             // K
+        internal RadiatorSize(PartFigures figures, int triangles, int w, double limit) { Figures = figures; Triangles = triangles; W = w; Limit = limit; }
+
+        /// <summary>Its area as the stock cooler's StatHeatArea counts it: 2 for the stock five triangles.</summary>
+        internal double Area { get { return CoolantModel.StockArea * Triangles / 5.0; } }
+        internal string Label { get { return Triangles + " wide, " + Limit.ToString("0", CultureInfo.InvariantCulture) + " K"; } }
+    }
+
+    /// <summary>
+    /// The pure rules of stage B's coolers and radiators: their figures, and the coolant link. The link is never drawn or
+    /// laid: it runs through wall tiles, side to side, from a cooler to the nearest free radiator in reach. Doors break it.
+    /// </summary>
+    internal static class CoolantModel
+    {
+        internal const int Reach = 8;               // wall tiles from cooler to radiator (Gareth, 21 December)
+        internal const int PumpedReach = 16;        // with one radiator pump on the way
+        internal const double StockArea = 2.0;      // the stock cooler's StatHeatArea
+        internal const double BoilHeat = 1.37e6;    // J to boil a kilogram of ammonia (NIST, as the heat page has it)
+        internal const double AmmoniaMolar = 0.017031;      // kg/mol
+        internal const double AmmoniaShare = 0.95;  // the evaporator takes nothing from a canister with less ammonia than this
+        internal const double AmmoniaFill = 13373.0;        // mol in a stock 0.787 m3 canister at 41.4 MPa and 293 K: 228 kg
+
+        // Every figure below but the plates, the limits and the widths is a placeholder for the author. They are cut from the stock
+        // cooler ($7,360, 130 kg, 700 of work, cooler and radiator in one) so that the standard cooler and the five-wide
+        // 450 K radiator together come to it. Repair work is three times install and dismantling 250/700 of it, as stock.
+        internal static readonly CoolerSize[] Coolers =
+        {
+            new CoolerSize(new PartFigures("CoolerSmall", "Small Wall Cooler", 30, 1900, 180, 540, 3, "placeholder, about half the standard cooler"), 1, 1000.0, 91.2),
+            new CoolerSize(new PartFigures("CoolerStd", "Standard Wall Cooler", 60, 3860, 350, 1050, 3, "placeholder: the stock cooler less its radiator"), 2, 3000.0, 273.6),
+            new CoolerSize(new PartFigures("CoolerLarge", "Large Wall Cooler", 110, 7000, 525, 1575, 3, "placeholder, a little under twice the standard cooler"), 3, 6000.0, 547.2),
+        };
+        internal static readonly RadiatorSize[] Radiators =
+        {
+            new RadiatorSize(new PartFigures("Radiator3w450", "Hull Radiator, 3 Wide, 450 K", 42, 2100, 210, 630, 3, "placeholder: 14 kg and $700 a triangle"), 3, 3, 450.0),
+            new RadiatorSize(new PartFigures("Radiator5w450", "Hull Radiator, 5 Wide, 450 K", 70, 3500, 350, 1050, 3, "placeholder: 14 kg and $700 a triangle"), 5, 4, 450.0),
+            new RadiatorSize(new PartFigures("Radiator7w450", "Hull Radiator, 7 Wide, 450 K", 98, 4900, 490, 1470, 3, "placeholder: 14 kg and $700 a triangle"), 7, 6, 450.0),
+            new RadiatorSize(new PartFigures("Radiator3w550", "Hull Radiator, 3 Wide, 550 K", 48, 3360, 210, 630, 3, "placeholder: 16 kg and $1,120 a triangle"), 3, 3, 550.0),
+            new RadiatorSize(new PartFigures("Radiator5w550", "Hull Radiator, 5 Wide, 550 K", 80, 5600, 350, 1050, 3, "placeholder: 16 kg and $1,120 a triangle"), 5, 4, 550.0),
+            new RadiatorSize(new PartFigures("Radiator7w550", "Hull Radiator, 7 Wide, 550 K", 113, 7840, 490, 1470, 3, "placeholder: 16 kg and $1,120 a triangle"), 7, 6, 550.0),
+        };
+        internal static readonly PartFigures Pump = new PartFigures("RadPump", "Radiator Pump", 11, 1000, 250, 750, 4, "placeholder; mass and toughness from the stock air pump, half its price and work");
+        internal static readonly PartFigures Evaporator = new PartFigures("Evaporator", "Ammonia Evaporator", 25, 1800, 500, 1500, 4, "placeholder; work and toughness from the stock air pump");
+        internal const double PumpWatts = 120.0, EvaporatorWatts = 20.0;
+        /// <summary>The ammonia canister's price: the stock empty canister's $410 and the gas at the game's own $3.40 a kilogram.</summary>
+        internal const double CanisterPrice = 1185.0, CanisterMass = 230.0;
+
+        /// <summary>A damaged part's price: the stock cooler's damaged share ($1,340 of $7,360).</summary>
+        internal static double Damaged(double price) { return Math.Round(price * 1340.0 / 7360.0); }
+
+        internal static double BoilMols(double joules) { return joules / (BoilHeat * AmmoniaMolar); }
+        internal static double BoilJoules(double mols) { return mols * AmmoniaMolar * BoilHeat; }
+
+        // ---------------------------------------------------------------- the link
+
+        /// <summary>A tile of the ship's grid.</summary>
+        internal struct Cell : IEquatable<Cell>
+        {
+            internal readonly int X, Y;
+            internal Cell(int x, int y) { X = x; Y = y; }
+            public bool Equals(Cell o) { return X == o.X && Y == o.Y; }
+            public override bool Equals(object o) { return o is Cell && Equals((Cell)o); }
+            public override int GetHashCode() { return unchecked(X * 7919 + Y); }
+        }
+
+        /// <summary>One part on the ship: its id, and the wall tiles it is set in.</summary>
+        internal sealed class Part
+        {
+            internal string Id;
+            internal Cell[] Tiles;
+            internal bool Working = true;                   // a pump: it has power
+            internal string Radiator, Evaporator;           // a cooler: what it was linked to last
+        }
+
+        /// <summary>A link from a cooler to a radiator or an evaporator, by way of a pump or not.</summary>
+        internal sealed class Link
+        {
+            internal Part Cooler, To, Pump;
+            internal int Length;
+            /// <summary>Coolant gets through: no pump is needed, or the one there is runs.</summary>
+            internal bool Flows { get { return Pump == null || Pump.Working; } }
+            internal int Limit { get { return Pump == null ? Reach : PumpedReach; } }
+        }
+
+        /// <summary>
+        /// Every link on a ship, radiators first. A pair that was linked before stays linked while it can be; then the
+        /// shortest links are made first, ties going by id. A pump works for one cooler. A pump without power keeps its
+        /// link, so a flicker does not shuffle the ship's radiators, but no coolant gets through.
+        /// </summary>
+        internal static List<Link> Solve(IList<Part> coolers, IList<Part> radiators, IList<Part> evaporators, IList<Part> pumps, Func<Cell, bool> wall)
+        {
+            List<Dictionary<Cell, int>> fromCooler = new List<Dictionary<Cell, int>>(), fromPump = new List<Dictionary<Cell, int>>();
+            foreach (Part c in coolers) fromCooler.Add(Spread(c.Tiles, wall, PumpedReach));
+            foreach (Part p in pumps) fromPump.Add(Spread(p.Tiles, wall, PumpedReach));
+            Dictionary<Part, Part> pumpOf = new Dictionary<Part, Part>(), workingFor = new Dictionary<Part, Part>();
+            List<Link> made = new List<Link>();
+            foreach (IList<Part> kind in new[] { radiators, evaporators })
+            {
+                List<Link> could = new List<Link>();
+                for (int c = 0; c < coolers.Count; c++)
+                    foreach (Part to in kind)
+                    {
+                        int d = Distance(fromCooler[c], to);
+                        if (d <= Reach) { could.Add(new Link { Cooler = coolers[c], To = to, Length = d }); continue; }
+                        for (int p = 0; p < pumps.Count; p++)
+                        {
+                            int a = Distance(fromCooler[c], pumps[p]), b = Distance(fromPump[p], to);
+                            if (a <= PumpedReach && b <= PumpedReach && a + b <= PumpedReach) could.Add(new Link { Cooler = coolers[c], To = to, Pump = pumps[p], Length = a + b });
+                        }
+                    }
+                bool rad = kind == radiators;
+                could.Sort((x, y) =>
+                {
+                    int by = Before(y, rad).CompareTo(Before(x, rad));
+                    if (by == 0) by = y.Flows.CompareTo(x.Flows);
+                    if (by == 0) by = x.Length.CompareTo(y.Length);
+                    if (by == 0) by = string.CompareOrdinal(x.Cooler.Id, y.Cooler.Id);
+                    if (by == 0) by = string.CompareOrdinal(x.To.Id, y.To.Id);
+                    if (by == 0 && x.Pump != null && y.Pump != null) by = string.CompareOrdinal(x.Pump.Id, y.Pump.Id);
+                    return by;
+                });
+                HashSet<Part> taken = new HashSet<Part>();
+                foreach (Link l in could)
+                {
+                    if (taken.Contains(l.Cooler) || taken.Contains(l.To)) continue;
+                    if (l.Pump != null)
+                    {
+                        Part other;
+                        if (workingFor.TryGetValue(l.Pump, out other) && other != l.Cooler) continue;
+                        if (pumpOf.TryGetValue(l.Cooler, out other) && other != l.Pump) continue;
+                        workingFor[l.Pump] = l.Cooler;
+                        pumpOf[l.Cooler] = l.Pump;
+                    }
+                    taken.Add(l.Cooler);
+                    taken.Add(l.To);
+                    made.Add(l);
+                }
+            }
+            return made;
+        }
+
+        private static bool Before(Link l, bool radiator) { return l.To.Id == (radiator ? l.Cooler.Radiator : l.Cooler.Evaporator); }
+
+        private static int Distance(Dictionary<Cell, int> from, Part to)
+        {
+            int best = int.MaxValue, d;
+            foreach (Cell t in to.Tiles) if (from.TryGetValue(t, out d) && d < best) best = d;
+            return best;
+        }
+
+        /// <summary>How many wall tiles on from these each wall tile in reach is. A step is to one of the four tiles beside it, never across a corner.</summary>
+        private static Dictionary<Cell, int> Spread(Cell[] from, Func<Cell, bool> wall, int reach)
+        {
+            Dictionary<Cell, int> found = new Dictionary<Cell, int>();
+            Queue<Cell> next = new Queue<Cell>();
+            foreach (Cell c in from) if (!found.ContainsKey(c)) { found[c] = 0; next.Enqueue(c); }
+            while (next.Count > 0)
+            {
+                Cell at = next.Dequeue();
+                int d = found[at] + 1;
+                if (d > reach) continue;
+                foreach (Cell c in new[] { new Cell(at.X + 1, at.Y), new Cell(at.X - 1, at.Y), new Cell(at.X, at.Y + 1), new Cell(at.X, at.Y - 1) })
+                {
+                    if (found.ContainsKey(c) || !wall(c)) continue;
+                    found[c] = d;
+                    next.Enqueue(c);
+                }
+            }
+            return found;
+        }
+
+        /// <summary>
+        /// Where a part's tiles are in the world, row by row from the top of its picture: its middle, which ways its right
+        /// and top point (one of the four deck directions), and its size.
+        /// </summary>
+        internal static void Tiles(double x, double y, int rightX, int rightY, int w, int h, int row, double[] outX, double[] outY)
+        {
+            int upX = -rightY, upY = rightX;
+            double up = (h - 1) / 2.0 - row;
+            for (int i = 0; i < w; i++)
+            {
+                double along = i - (w - 1) / 2.0;
+                outX[i] = x + rightX * along + upX * up;
+                outY[i] = y + rightY * along + upY * up;
+            }
+        }
+    }
+}
