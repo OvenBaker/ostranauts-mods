@@ -28,7 +28,7 @@ namespace Torchship
 
     /// <summary>
     /// The pure rules of stage B's coolers and radiators: their figures, and the coolant link. The link is never drawn or
-    /// laid: it runs through wall tiles, side to side, from a cooler to the nearest free radiator in reach. Doors break it.
+    /// laid: it runs through wall tiles, side to side, from a cooler to a radiator in reach. Doors break it.
     /// </summary>
     internal static class CoolantModel
     {
@@ -99,6 +99,7 @@ namespace Torchship
             internal Cell[] Tiles;
             internal bool Working = true;                   // a pump: it has power
             internal string Radiator, Evaporator;           // a cooler: what it was linked to last
+            internal string Chosen;                         // a cooler: the radiator picked for it by hand, or null for automatic
         }
 
         /// <summary>A link from a cooler to a radiator or an evaporator, by way of a pump or not.</summary>
@@ -106,15 +107,19 @@ namespace Torchship
         {
             internal Part Cooler, To, Pump;
             internal int Length;
+            /// <summary>Made on a radiator another cooler has, because no free one was in reach. Not a pair to keep: the cooler takes a free one when there is one.</summary>
+            internal bool Spare;
             /// <summary>Coolant gets through: no pump is needed, or the one there is runs.</summary>
             internal bool Flows { get { return Pump == null || Pump.Working; } }
             internal int Limit { get { return Pump == null ? Reach : PumpedReach; } }
         }
 
         /// <summary>
-        /// Every link on a ship, radiators first. A pair that was linked before stays linked while it can be; then the
-        /// shortest links are made first, ties going by id. A pump works for one cooler. A pump without power keeps its
-        /// link, so a flicker does not shuffle the ship's radiators, but no coolant gets through.
+        /// Every link on a ship, radiators first. A cooler has one radiator; a radiator may have several coolers. In turn:
+        /// the radiators picked by hand, used already or not; then each other cooler's own from before, while it can be;
+        /// then the nearest free ones, the shortest links first and ties going by id; and a cooler that has found none
+        /// shares the nearest. An evaporator serves one cooler. A pump works for one cooler. A pump without power keeps the
+        /// link it had, so a flicker does not shuffle the ship's radiators, but no coolant gets through.
         /// </summary>
         internal static List<Link> Solve(IList<Part> coolers, IList<Part> radiators, IList<Part> evaporators, IList<Part> pumps, Func<Cell, bool> wall)
         {
@@ -126,17 +131,7 @@ namespace Torchship
             foreach (IList<Part> kind in new[] { radiators, evaporators })
             {
                 List<Link> could = new List<Link>();
-                for (int c = 0; c < coolers.Count; c++)
-                    foreach (Part to in kind)
-                    {
-                        int d = Distance(fromCooler[c], to);
-                        if (d <= Reach) { could.Add(new Link { Cooler = coolers[c], To = to, Length = d }); continue; }
-                        for (int p = 0; p < pumps.Count; p++)
-                        {
-                            int a = Distance(fromCooler[c], pumps[p]), b = Distance(fromPump[p], to);
-                            if (a <= PumpedReach && b <= PumpedReach && a + b <= PumpedReach) could.Add(new Link { Cooler = coolers[c], To = to, Pump = pumps[p], Length = a + b });
-                        }
-                    }
+                for (int c = 0; c < coolers.Count; c++) Could(could, coolers[c], fromCooler[c], kind, pumps, fromPump);
                 bool rad = kind == radiators;
                 could.Sort((x, y) =>
                 {
@@ -148,25 +143,70 @@ namespace Torchship
                     if (by == 0 && x.Pump != null && y.Pump != null) by = string.CompareOrdinal(x.Pump.Id, y.Pump.Id);
                     return by;
                 });
-                HashSet<Part> taken = new HashSet<Part>();
-                foreach (Link l in could)
-                {
-                    if (taken.Contains(l.Cooler) || taken.Contains(l.To)) continue;
-                    if (l.Pump != null)
+                HashSet<Part> served = new HashSet<Part>(), used = new HashSet<Part>(), kept = new HashSet<Part>();
+                for (int turn = rad ? Chosen : Own; turn <= (rad ? Sharing : Own); turn++)
+                    foreach (Link l in could)
                     {
-                        Part other;
-                        if (workingFor.TryGetValue(l.Pump, out other) && other != l.Cooler) continue;
-                        if (pumpOf.TryGetValue(l.Cooler, out other) && other != l.Pump) continue;
-                        workingFor[l.Pump] = l.Cooler;
-                        pumpOf[l.Cooler] = l.Pump;
+                        if (served.Contains(l.Cooler)) continue;
+                        bool before = Before(l, rad);
+                        if (turn == Chosen && l.To.Id != l.Cooler.Chosen) continue;
+                        // Its own from before, though someone has picked that one by hand for another cooler; else a free one, and not
+                        // one behind a stopped pump while there may be another to share.
+                        if (turn == Own && (before ? kept.Contains(l.To) : used.Contains(l.To) || rad && !l.Flows)) continue;
+                        if (l.Pump != null)
+                        {
+                            Part other;
+                            if (workingFor.TryGetValue(l.Pump, out other) && other != l.Cooler) continue;
+                            if (pumpOf.TryGetValue(l.Cooler, out other) && other != l.Pump) continue;
+                            workingFor[l.Pump] = l.Cooler;
+                            pumpOf[l.Cooler] = l.Pump;
+                        }
+                        l.Spare = turn == Sharing && used.Contains(l.To);
+                        served.Add(l.Cooler);
+                        used.Add(l.To);
+                        if (turn == Own) kept.Add(l.To);
+                        made.Add(l);
                     }
-                    taken.Add(l.Cooler);
-                    taken.Add(l.To);
-                    made.Add(l);
-                }
             }
             return made;
         }
+
+        /// <summary>Every link a cooler could have: straight, or by way of each pump that would do.</summary>
+        private static void Could(List<Link> could, Part cooler, Dictionary<Cell, int> from, IList<Part> kind, IList<Part> pumps, List<Dictionary<Cell, int>> fromPump)
+        {
+            foreach (Part to in kind)
+            {
+                int d = Distance(from, to);
+                if (d <= Reach) { could.Add(new Link { Cooler = cooler, To = to, Length = d }); continue; }
+                for (int p = 0; p < pumps.Count; p++)
+                {
+                    int a = Distance(from, pumps[p]), b = Distance(fromPump[p], to);
+                    if (a <= PumpedReach && b <= PumpedReach && a + b <= PumpedReach) could.Add(new Link { Cooler = cooler, To = to, Pump = pumps[p], Length = a + b });
+                }
+            }
+        }
+
+        /// <summary>The radiators one cooler can be given by hand, nearest first, used or not. pumps: those not working for another cooler.</summary>
+        internal static List<Link> InReach(Part cooler, IList<Part> radiators, IList<Part> pumps, Func<Cell, bool> wall)
+        {
+            List<Dictionary<Cell, int>> fromPump = new List<Dictionary<Cell, int>>();
+            foreach (Part p in pumps) fromPump.Add(Spread(p.Tiles, wall, PumpedReach));
+            List<Link> could = new List<Link>(), one = new List<Link>();
+            Could(could, cooler, Spread(cooler.Tiles, wall, PumpedReach), radiators, pumps, fromPump);
+            could.Sort((x, y) => x.Length != y.Length ? x.Length.CompareTo(y.Length) : string.CompareOrdinal(x.To.Id, y.To.Id));
+            foreach (Link l in could) if (!one.Exists(o => o.To == l.To)) one.Add(l);
+            return one;
+        }
+
+        /// <summary>Where something stands from here, in tiles: "6 east, 2 north". North is up on the deck plan.</summary>
+        internal static string Where(double dx, double dy)
+        {
+            int x = (int)Math.Round(dx, MidpointRounding.AwayFromZero), y = (int)Math.Round(dy, MidpointRounding.AwayFromZero);
+            string across = x == 0 ? null : Math.Abs(x) + (x > 0 ? " east" : " west"), up = y == 0 ? null : Math.Abs(y) + (y > 0 ? " north" : " south");
+            return across == null ? up ?? "here" : up == null ? across : across + ", " + up;
+        }
+
+        private const int Chosen = 0, Own = 1, Sharing = 2;     // the turns links are made in
 
         private static bool Before(Link l, bool radiator) { return l.To.Id == (radiator ? l.Cooler.Radiator : l.Cooler.Evaporator); }
 
@@ -178,7 +218,7 @@ namespace Torchship
         }
 
         /// <summary>How many wall tiles on from these each wall tile in reach is. A step is to one of the four tiles beside it, never across a corner.</summary>
-        private static Dictionary<Cell, int> Spread(Cell[] from, Func<Cell, bool> wall, int reach)
+        internal static Dictionary<Cell, int> Spread(Cell[] from, Func<Cell, bool> wall, int reach)
         {
             Dictionary<Cell, int> found = new Dictionary<Cell, int>();
             Queue<Cell> next = new Queue<Cell>();

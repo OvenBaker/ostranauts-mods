@@ -18,6 +18,8 @@ namespace Torchship
         internal const string DumpMark = "IsTsEvapDump";        // the evaporator is set to DUMP
         internal const string OffMark = "IsOverrideOff";        // the game's own "switched off", which cuts a part's power
         internal const string EvapAction = "ACTTsEvap";         // + Off, Auto, Dump
+        internal const string PickAction = "ACTTsRadiator";     // + 1 to Picks for the radiators in reach, nearest first, or Auto
+        internal const int Picks = 12;
         internal const string Feed = "TsFeed";                  // the evaporator's canister
         internal const string Vent = "TsVent";                  // where its vapour goes
         internal const string AmmoniaCanister = "ItmTsCanisterNH3Loose";
@@ -102,7 +104,7 @@ namespace Torchship
                 forbids[(size.W + 2) * 2 + 1 + size.W / 2] = "TILWall";         // the tile its face is over is the room it cools, not more wall
                 JsonCondOwner co = Form(b, fam, f, size.W, 1, pic + Suffix(f), pic, loose ? null : Rows(size.W, "TILFixtureAdds"), loose ? null : Bordered(size.W, "TILWall"), loose ? null : forbids);
                 Describe(co, fig, loose, damaged, "A cooler set flush into a wall, for the room on its south side as it is first placed. It moves up to " + PartFigures.Text(size.Plate / 1000.0)
-                    + " kW at one atmosphere. It has no radiator of its own: its coolant runs hidden through the walls to the nearest free hull radiator within eight wall tiles, or sixteen with a radiator pump on the way. Doors break the run. With no radiator it stops. Can be linked to a thermostat.");
+                    + " kW at one atmosphere. It has no radiator of its own: its coolant runs hidden through the walls to a hull radiator within eight wall tiles, or sixteen with a radiator pump on the way. Doors break the run. It takes the nearest free one, or shares one, and its menu lets you pick another. With no radiator it stops. Can be linked to a thermostat.");
                 if (!loose) fam.Items[fam.Items.Count - 1].fZScale = OverWall;
                 co.aStartingConds = Starting(co.aStartingConds, fig, 700.0, damaged, loose, loose ? null : "IsCooler");      // fitted, the stock panel knows it as a cooler
                 co.mapPoints = loose ? new[] { "use,0,0" } : damaged ? new[] { use, los }
@@ -134,7 +136,7 @@ namespace Torchship
                 JsonCondOwner co = Form(b, fam, f, size.W, 2, pic + Suffix(f), pic, loose ? null : Rows(size.W, "TILWallDecoAdds", "TILFixtureAdds"),
                     loose ? null : Bordered(size.W, "Blank", "TILWall"), loose ? null : Bordered(size.W, "TILWallAndDeco", "TILFixture"));
                 if (!loose) fam.Items[fam.Items.Count - 1].fZScale = stockCooler.fZScale;
-                Describe(co, fig, loose, damaged, "A hull radiator of " + size.Triangles + " triangles, for a cooler set in a wall elsewhere: root in the hull wall, fins outside. It serves one cooler within eight wall tiles, or sixteen with a radiator pump on the way, and needs no power. It runs at up to "
+                Describe(co, fig, loose, damaged, "A hull radiator of " + size.Triangles + " triangles, for a cooler set in a wall elsewhere: root in the hull wall, fins outside. It serves coolers within eight wall tiles, or sixteen with a radiator pump on the way, and needs no power. Several coolers can share it: it then runs hotter, and each draws more. It runs at up to "
                     + size.Limit.ToString("0") + " K" + (size.Limit > 450 ? ", hotter than the usual 450 K, so it sheds more from the same width and the cooler pays for it in power" : "") + ". It needs a clear view: hull, docked ships and other radiators facing it take some away. Damage costs it area.");
                 co.aStartingConds = Starting(co.aStartingConds, fig, 0.0, damaged, loose, null);
                 co.aStartingCondRules = null;       // the canister's gas gauges
@@ -202,6 +204,17 @@ namespace Torchship
             FittingParts.Act(b, panel, EvapAction + "Off", "Set to OFF", "[us] [is] turning the selector on [them].", "Shuts the ammonia feed.", "TIsTsEvapNotOff");
             FittingParts.Act(b, panel, EvapAction + "Auto", "Set to AUTO", "[us] [is] turning the selector on [them].", "Boils only what the cooler's radiator cannot shed.", "TIsTsEvapNotAuto");
             FittingParts.Act(b, panel, EvapAction + "Dump", "Set to DUMP", "[us] [is] turning the selector on [them].", "Boils off everything the cooler takes from the room, at twice its rate, and spends ammonia to match.", "TIsTsEvapNotDump");
+            // The cooler's radiator, picked by hand. Not on any part's own list: CoolantPick puts them on the cooler's menu, one
+            // for each radiator in reach, with that radiator's name.
+            FittingParts.Ct(b, "TIsTsCoolerPick", new[] { "IsCooler", AnyPart, "IsInstalled" }, new[] { "IsDamaged" });
+            if (DataHandler.dictCTs.ContainsKey("TIsTsCoolerPick")) return "the test TIsTsCoolerPick is already in the game's data";
+            for (int i = 0; i <= Picks; i++)
+            {
+                string name = PickAction + (i == 0 ? "Auto" : i.ToString());
+                if (DataHandler.dictInteractions.ContainsKey(name)) return "the action " + name + " is already in the game's data";
+                FittingParts.Act(b, panel, name, i == 0 ? "Radiator: Automatic" : "Change Radiator", "[us] [is] setting the coolant valves on [them].",
+                    i == 0 ? "Puts the cooler back on automatic: the nearest free radiator in reach, or the nearest shared." : "Runs this cooler on that radiator, sharing it if it is used. It lights up while you point here.", "TIsTsCoolerPick");
+            }
             foreach (string s in new[] { "Off", "Auto", "Dump" })
             {
                 if (DataHandler.dictInteractions.ContainsKey(EvapAction + s)) return "the action " + EvapAction + s + " is already in the game's data";

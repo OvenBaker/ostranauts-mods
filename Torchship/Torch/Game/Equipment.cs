@@ -861,6 +861,7 @@ namespace Torchship
                 if (name == Equipment.MarkAction || name == Equipment.UnmarkAction || name.StartsWith(Equipment.Designate, StringComparison.Ordinal))
                     Equipment.Done(__instance);
                 else if (name.StartsWith(CoolantParts.EvapAction, StringComparison.Ordinal)) Coolant.Done(__instance);
+                else if (name.StartsWith(CoolantParts.PickAction, StringComparison.Ordinal)) CoolantPick.Done(__instance);
                 else Fittings.Done(__instance);
             }
             catch (Exception e) { Report.Once("One of Torchship's tank actions failed", e); }

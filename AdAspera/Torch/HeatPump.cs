@@ -18,6 +18,12 @@ namespace AdAspera
             internal double Hot, Cop, Net, Cooling;
         }
 
+        /// <summary>What another cooler on the same radiator would take from its room (W), and how cold its plate is (K).</summary>
+        internal struct Load
+        {
+            internal double Want, Plate;
+        }
+
         /// <summary>The cold plate runs a little below the room's air.</summary>
         internal static double Plate(double air) { return Math.Max(CoolestPlate, air - PlateDrop); }
 
@@ -77,6 +83,51 @@ namespace AdAspera
             b.Net = Math.Max(0.0, Sheds(k, th, back, film, outT) - sunLoad);
             b.Cooling = Math.Min(want, b.Net / (1.0 + 1.0 / b.Cop));
             return b;
+        }
+
+        /// <summary>
+        /// The same for a cooler that shares its radiator. There is one radiator temperature: where what it sheds beyond the
+        /// sunlight equals the heat and the electricity of every cooler on it. At the limit every cooler moves the same share
+        /// of what it wants. Net is the whole radiator's, Cop and Cooling this cooler's own. With nobody else on it, it is
+        /// the sum above to the last bit.
+        ///
+        /// The coolest it runs is set by the coldest plate: a cooler with a warmer one then works at the least lift there is.
+        /// </summary>
+        internal static Balance Solve(double want, double share, double plate, double limit, double area, double view,
+            double sunLoad, double sink, double film, double outT, Load[] others)
+        {
+            if (others == null || others.Length == 0) return Solve(want, share, plate, limit, area, view, sunLoad, sink, film, outT);
+            double k = Emissivity * Sigma * area;
+            if (view < 1.0) k *= view;
+            double back = k * sink * sink * sink * sink, coldest = plate;
+            foreach (Load o in others) coldest = Math.Min(coldest, o.Plate);
+            double lo = coldest + MinLift, hi = Math.Max(lo, limit), th;
+            if (Sheds(k, lo, back, film, outT) - sunLoad >= Together(want, share, plate, others, lo)) th = lo;
+            else if (Sheds(k, hi, back, film, outT) - sunLoad < Together(want, share, plate, others, hi)) th = hi;
+            else
+            {
+                for (int i = 0; i < 40; i++)
+                {
+                    double mid = 0.5 * (lo + hi);
+                    if (Sheds(k, mid, back, film, outT) - sunLoad >= Together(want, share, plate, others, mid)) hi = mid; else lo = mid;
+                }
+                th = hi;
+            }
+            double load = Together(want, share, plate, others, th);
+            Balance b;
+            b.Hot = th;
+            b.Cop = Cop(share, plate, th);
+            b.Net = Math.Max(0.0, Sheds(k, th, back, film, outT) - sunLoad);
+            b.Cooling = load > b.Net ? want * b.Net / load : want;
+            return b;
+        }
+
+        /// <summary>What all the coolers on a radiator at this temperature put on it: the heat they take and the electricity that takes.</summary>
+        private static double Together(double want, double share, double plate, Load[] others, double th)
+        {
+            double all = want * (1.0 + 1.0 / Cop(share, plate, th));
+            foreach (Load o in others) all += o.Want * (1.0 + 1.0 / Cop(share, o.Plate, th));
+            return all;
         }
     }
 

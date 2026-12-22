@@ -27,13 +27,13 @@ REACH, PUMPED_REACH = 8, 16
 
 
 class Part:
-    def __init__(self, pid, tiles, working=True, radiator=None, evaporator=None):
-        self.id, self.tiles, self.working, self.radiator, self.evaporator = pid, [tuple(t) for t in tiles], working, radiator, evaporator
+    def __init__(self, pid, tiles, working=True, radiator=None, evaporator=None, chosen=None):
+        self.id, self.tiles, self.working, self.radiator, self.evaporator, self.chosen = pid, [tuple(t) for t in tiles], working, radiator, evaporator, chosen
 
 
 class Link:
     def __init__(self, cooler, to, length, pump=None):
-        self.cooler, self.to, self.length, self.pump = cooler, to, length, pump
+        self.cooler, self.to, self.length, self.pump, self.spare = cooler, to, length, pump, False
 
     @property
     def flows(self):
@@ -68,7 +68,8 @@ def _distance(found, part):
 
 
 def solve(coolers, radiators, evaporators, pumps, wall):
-    """Every link on a ship, radiators first: remembered pairs, then running ones, then the shortest, ties by id."""
+    """Every link on a ship, radiators first: those picked by hand, a cooler's own from before, the nearest free, and for a
+    cooler with none the nearest shared (spare); running links before stopped ones, then the shortest, ties by id."""
     from_cooler = [_spread(c.tiles, wall, PUMPED_REACH) for c in coolers]
     from_pump = [_spread(p.tiles, wall, PUMPED_REACH) for p in pumps]
     pump_of, working_for, made = {}, {}, []
@@ -86,16 +87,24 @@ def solve(coolers, radiators, evaporators, pumps, wall):
                         could.append(Link(cooler, to, a + b, pump))
         before = lambda l: l.to.id == (l.cooler.radiator if kind is radiators else l.cooler.evaporator)
         could.sort(key=lambda l: (not before(l), not l.flows, l.length, l.cooler.id, l.to.id, l.pump.id if l.pump else ""))
-        taken = set()
-        for l in could:
-            if l.cooler in taken or l.to in taken:
-                continue
-            if l.pump:
-                if working_for.get(l.pump, l.cooler) is not l.cooler or pump_of.get(l.cooler, l.pump) is not l.pump:
+        served, used, kept = set(), set(), set()
+        rad = kind is radiators
+        for turn in ("chosen", "own", "sharing") if rad else ("own",):
+            for l in could:
+                if l.cooler in served or (turn == "chosen" and l.to.id != l.cooler.chosen):
                     continue
-                working_for[l.pump], pump_of[l.cooler] = l.cooler, l.pump
-            taken.update((l.cooler, l.to))
-            made.append(l)
+                if turn == "own" and (l.to in kept if before(l) else l.to in used or (rad and not l.flows)):
+                    continue
+                if l.pump:
+                    if working_for.get(l.pump, l.cooler) is not l.cooler or pump_of.get(l.cooler, l.pump) is not l.pump:
+                        continue
+                    working_for[l.pump], pump_of[l.cooler] = l.cooler, l.pump
+                l.spare = turn == "sharing" and l.to in used
+                served.add(l.cooler)
+                used.add(l.to)
+                if turn == "own":
+                    kept.add(l.to)
+                made.append(l)
     return made
 
 
@@ -143,15 +152,18 @@ def cop(share, cold, hot):
     return min(12.0, share * cold / max(20.0, hot - cold))
 
 
-def pump_heat(want, share, plate, limit, area, seen, sun_load, sink=0.0, film=0.0, out_t=0.0):
-    """HeatPump.Solve: (radiator K, heat moved per watt, what it can shed beyond the sun W, heat taken from the room W)."""
+def pump_heat(want, share, plate, limit, area, seen, sun_load, sink=0.0, film=0.0, out_t=0.0, others=()):
+    """HeatPump.Solve: (radiator K, heat moved per watt, what it can shed beyond the sun W, heat taken from the room W).
+    others: (W wanted, plate K) of each other cooler on the radiator."""
     k = EMISSIVITY * SIGMA * area
     if seen < 1.0:
         k *= seen
     back = k * sink ** 4
     sheds = lambda th: k * th * th * th * th - back + film * (th - out_t)
-    spare = lambda th: sheds(th) - sun_load - want * (1.0 + 1.0 / cop(share, plate, th))
-    lo, hi = plate + 20.0, max(plate + 20.0, limit)
+    together = lambda th: sum(w * (1.0 + 1.0 / cop(share, p, th)) for w, p in [(want, plate)] + list(others))
+    spare = lambda th: sheds(th) - sun_load - together(th)
+    lo = min([plate] + [p for _, p in others]) + 20.0
+    hi = max(lo, limit)
     if spare(lo) >= 0.0:
         th = lo
     elif spare(hi) < 0.0:
@@ -166,18 +178,19 @@ def pump_heat(want, share, plate, limit, area, seen, sun_load, sink=0.0, film=0.
         th = hi
     c = cop(share, plate, th)
     net = max(0.0, sheds(th) - sun_load)
-    return th, c, net, min(want, net / (1.0 + 1.0 / c))
+    load = together(th)
+    return th, c, net, want * net / load if load > net else want
 
 
 def agree(path):
     """Replays the cases the mods' own code worked out (ShipTests.cs). A line per kind of case; stops at a difference."""
     with open(path, encoding="utf-8") as fh:
         cases = json.load(fh)
-    part = lambda p: Part(p["id"], p["tiles"], p.get("working", True), p.get("radiator"), p.get("evaporator"))
+    part = lambda p: Part(p["id"], p["tiles"], p.get("working", True), p.get("radiator"), p.get("evaporator"), p.get("chosen"))
     for n, c in enumerate(cases["links"]):
         wall = {(x, y) for y, row in enumerate(c["plan"]) for x, ch in enumerate(row) if ch == "#"}
         got = solve(*[[part(p) for p in c[k]] for k in ("coolers", "radiators", "evaporators", "pumps")], wall=wall.__contains__)
-        text = " ".join("%s-%s:%d%s%s" % (l.cooler.id, l.to.id, l.length, "/" + l.pump.id if l.pump else "", "" if l.flows else "off") for l in got)
+        text = " ".join("%s-%s:%d%s%s" % (l.cooler.id, l.to.id, l.length, "/" + l.pump.id if l.pump else "", ("" if l.flows else "off") + ("+" if l.spare else "")) for l in got)
         if text != c["made"]:
             raise SystemExit("coolant_rules: link case %d: the mod makes \"%s\", this file \"%s\"\n%s" % (n, c["made"], text, "\n".join(c["plan"])))
     for n, c in enumerate(cases["views"]):
@@ -186,12 +199,13 @@ def agree(path):
         if abs(got - c["view"]) > 1e-12:
             raise SystemExit("coolant_rules: view case %d: Ad Aspera says %r, this file %r" % (n, c["view"], got))
     for n, c in enumerate(cases["pumps"]):
-        got = pump_heat(*c["in"])
+        got = pump_heat(*c["in"], others=[tuple(o) for o in c["others"]])
         if any(abs(a - b) > 1e-6 * max(1.0, abs(b)) for a, b in zip(got, c["out"])):
             raise SystemExit("coolant_rules: heat pump case %d: Ad Aspera says %r, this file %r" % (n, c["out"], got))
-    made = sum(1 for c in cases["links"] if c["made"])
-    return ["the link: %d wall plans, %d of them with a link" % (len(cases["links"]), made),
-            "a radiator's view: %d layouts" % len(cases["views"]), "the heat pump: %d loads" % len(cases["pumps"])]
+    made, shared = sum(1 for c in cases["links"] if c["made"]), sum(1 for c in cases["links"] if "+" in c["made"])
+    return ["the link: %d wall plans, %d of them with a link, %d with a radiator shared for want of a free one" % (len(cases["links"]), made, shared),
+            "a radiator's view: %d layouts" % len(cases["views"]),
+            "the heat pump: %d loads, %d of them on a shared radiator" % (len(cases["pumps"]), sum(1 for c in cases["pumps"] if c["others"]))]
 
 
 # ---------------------------------------------------------------- a room's heat (AdAspera.cs)

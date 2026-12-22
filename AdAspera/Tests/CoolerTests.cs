@@ -79,6 +79,11 @@ internal static class CoolerTests
                                     HeatPump.Balance now = HeatPump.Solve(want, share, HeatPump.Plate(air), limit, area, 1.0, sun, sink, film * area, driving);
                                     cases++;
                                     if (was[0] != now.Hot || was[1] != now.Cop || was[2] != now.Net || was[3] != now.Cooling) off++;
+                                    foreach (HeatPump.Load[] nobody in new[] { null, new HeatPump.Load[0] })       // asked with a list of sharers that has nobody in it
+                                    {
+                                        HeatPump.Balance alone = HeatPump.Solve(want, share, HeatPump.Plate(air), limit, area, 1.0, sun, sink, film * area, driving, nobody);
+                                        if (was[0] != alone.Hot || was[1] != alone.Cop || was[2] != alone.Net || was[3] != alone.Cooling) off++;
+                                    }
                                 }
         True(cases + " cases, " + off + " differ", off == 0 && cases == 6075);
     }
@@ -143,6 +148,115 @@ internal static class CoolerTests
         Near("1 kW on three wide: draw (W)", small[2], 141, 1.0);
     }
 
+    // ---- one radiator, several coolers
+
+    /// <summary>A radiator with coolers on it, each asked in its own turn with what the others wanted when they were last asked, as CoolerPatch.Step does.</summary>
+    private sealed class Shared
+    {
+        internal double Limit = 450.0, Area = 6.0, View = 1.0, Sun, Sink, Film, Air;
+        internal double[] Want, Room;          // W, K
+        internal double[] Last;                // what each wanted when last asked; 0 while it is off
+        internal HeatPump.Balance[] Got;
+
+        internal Shared(double[] want, double[] room) { Want = want; Room = room; Last = new double[want.Length]; Got = new HeatPump.Balance[want.Length]; }
+
+        internal void Ask(int i)
+        {
+            List<HeatPump.Load> others = new List<HeatPump.Load>();
+            for (int j = 0; j < Want.Length; j++) if (j != i && Last[j] > 0.0) others.Add(new HeatPump.Load { Want = Last[j], Plate = HeatPump.Plate(Room[j]) });
+            Got[i] = HeatPump.Solve(Want[i], 0.5, HeatPump.Plate(Room[i]), Limit, Area, View, Sun, Sink, Film * Area, Air, others.ToArray());
+            Last[i] = Want[i];
+        }
+
+        internal double Sheds(double th)
+        {
+            double k = 0.9 * 5.67e-8 * Area * View;
+            return k * (Math.Pow(th, 4) - Math.Pow(Sink, 4)) + Film * Area * (th - Air);
+        }
+        internal double OnIt { get { double all = 0.0; foreach (HeatPump.Balance b in Got) all += b.Cooling * (1.0 + 1.0 / b.Cop); return all; } }
+    }
+
+    private static IEnumerable<int[]> Orders(int n)
+    {
+        if (n == 1) { yield return new[] { 0 }; yield break; }
+        foreach (int[] rest in Orders(n - 1))
+            for (int at = 0; at < n; at++)
+            {
+                List<int> o = new List<int>(rest);
+                o.Insert(at, n - 1);
+                yield return o.ToArray();
+            }
+    }
+
+    private static void Sharing()
+    {
+        Console.WriteLine("One radiator, several coolers");
+        double[] warm = { 293.0, 293.0, 293.0 };
+        HeatPump.Balance one = HeatPump.Solve(3000, 0.5, HeatPump.Plate(Room), 450, 6, 1, 0, 0, 0, 0);
+        Shared pair = new Shared(new[] { 3000.0, 3000.0 }, warm);
+        pair.Ask(0); pair.Ask(1); pair.Ask(0);
+        Console.WriteLine("  5 wide, 450 K, shade: one 3 kW cooler runs it at " + one.Hot.ToString("0") + " K and draws " + (one.Cooling / one.Cop / 1000).ToString("0.00") + " kW; two run it at "
+            + pair.Got[0].Hot.ToString("0") + " K, each moving " + (pair.Got[0].Cooling / 1000).ToString("0.00") + " kW and drawing " + (pair.Got[0].Cooling / pair.Got[0].Cop / 1000).ToString("0.00") + " kW");
+        True("two coolers run it hotter than one, and each pays more", pair.Got[0].Hot > one.Hot + 20 && pair.Got[0].Cop < one.Cop);
+
+        int cases = 0, limited = 0, wrong = 0;
+        string first = null;
+        double[][] wants = { new[] { 1000.0, 1000.0 }, new[] { 3000.0, 1000.0 }, new[] { 3000.0, 3000.0 }, new[] { 1000.0, 1000.0, 1000.0 }, new[] { 6000.0, 3000.0, 1000.0 }, new[] { 6000.0, 6000.0, 6000.0 }, new[] { 500.0, 0.0, 3000.0 } };
+        double[][] rooms = { warm, new[] { 293.0, 330.0, 300.0 }, new[] { 180.0, 293.0, 420.0 } };
+        foreach (double[] want in wants)
+            foreach (double[] room in rooms)
+                foreach (double limit in new[] { 450.0, 550.0 })
+                    foreach (double area in new[] { 3.6, 8.4 })
+                        foreach (double view in new[] { 1.0, 0.6 })
+                            foreach (double sun in new[] { 0.0, 1633.0 })
+                                foreach (bool air in new[] { false, true })
+                                {
+                                    double hot = -1.0;
+                                    foreach (int[] order in Orders(want.Length))
+                                    {
+                                        Shared s = new Shared(want, room) { Limit = limit, Area = area, View = view, Sun = sun, Sink = air ? 210.0 : 0.0, Film = air ? 1.3 : 0.0, Air = air ? 210.0 : 0.0 };
+                                        foreach (int i in order) s.Ask(i);
+                                        foreach (int i in order) s.Ask(i);       // by now each has the others' wants
+                                        cases++;
+                                        string bad = null;
+                                        double net = s.Sheds(s.Got[0].Hot) - sun, share = -1.0, floor = double.MaxValue;
+                                        for (int i = 0; i < want.Length; i++)
+                                        {
+                                            HeatPump.Balance b = s.Got[i];
+                                            if (Math.Abs(b.Hot - s.Got[0].Hot) > 1e-6) bad = "two temperatures";
+                                            if (want[i] <= 0.0) { if (b.Cooling != 0.0) bad = "cooling nobody asked for"; continue; }
+                                            floor = Math.Min(floor, HeatPump.Plate(room[i]) + 20.0);
+                                            if (share < 0.0) share = b.Cooling / want[i];
+                                            if (Math.Abs(b.Cooling / want[i] - share) > 1e-9) bad = "an unfair share";
+                                            HeatPump.Balance own = HeatPump.Solve(want[i], 0.5, HeatPump.Plate(room[i]), limit, area, view, sun, air ? 210.0 : 0.0, air ? 1.3 * area : 0.0, air ? 210.0 : 0.0);
+                                            if (b.Cooling > own.Cooling + 1e-6 || b.Cop > own.Cop + 1e-9) bad = "better off than alone";
+                                        }
+                                        if (share < 1.0 - 1e-9) limited++;
+                                        // What is on it is what it sheds beyond the sunlight. At its coolest it could shed more, as with one cooler.
+                                        bool coolest = Math.Abs(s.Got[0].Hot - floor) < 1e-6;
+                                        if (coolest ? s.OnIt > Math.Max(0.0, net) + 0.01 : Math.Abs(s.OnIt - Math.Max(0.0, net)) > 0.01) bad = "energy out of balance: " + s.OnIt + " on it, sheds " + net;
+                                        if (share < 1.0 - 1e-9 && s.Got[0].Hot < limit - 1e-6) bad = "short of cooling below its limit";
+                                        if (hot < 0.0) hot = s.Got[0].Hot;
+                                        else if (Math.Abs(hot - s.Got[0].Hot) > 1e-6) bad = "the order of asking matters";
+                                        if (bad != null) { wrong++; if (first == null) first = bad; }
+                                    }
+                                }
+        True(cases + " loads and orders of asking, " + limited + " of them at the limit: one temperature, energy in balance with sun and air counted once, the same share for each, never better off than alone (" + wrong + " wrong: " + first + ")",
+            wrong == 0 && limited > 500 && cases - limited > 500);
+
+        // What the lag comes to: a cooler that starts is not known to the other until that one is next asked, a second later at most.
+        Shared late = new Shared(new[] { 3000.0, 3000.0 }, warm);
+        late.Ask(0); late.Ask(0);
+        True("before the second starts, the first has the radiator to itself, to the last bit", late.Got[0].Hot == one.Hot && late.Got[0].Cop == one.Cop && late.Got[0].Cooling == one.Cooling);
+        late.Ask(1);
+        double over = late.OnIt - late.Sheds(late.Got[1].Hot);
+        late.Ask(0);
+        True("the second it starts is right for it at once, and for the first a turn later", late.Got[0].Hot == late.Got[1].Hot && over <= 3000.0 && Math.Abs(late.OnIt - late.Sheds(late.Got[0].Hot)) < 0.01);
+        late.Last[1] = 0.0;             // it switches off, or its thermostat does
+        late.Ask(0);
+        True("and when it stops the first is as it was, to the last bit", late.Got[0].Hot == one.Hot && late.Got[0].Cop == one.Cop && late.Got[0].Cooling == one.Cooling);
+    }
+
     // ---- clearance
 
     /// <summary>The share of view left for a radiator on a plan: 'R' its outer tiles, '#' anything that blocks, north up. The radiator faces north.</summary>
@@ -202,6 +316,7 @@ internal static class CoolerTests
     {
         SameAsBefore();
         Tables();
+        Sharing();
         Clear();
         Console.WriteLine();
         Console.WriteLine(_passed + " passed, " + _failed + " failed");

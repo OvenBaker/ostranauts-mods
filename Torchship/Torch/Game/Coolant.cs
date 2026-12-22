@@ -15,7 +15,8 @@ namespace Torchship
     internal static class Coolant
     {
         private const string Memory = "TsLink";         // a settings map of the cooler's own: the game saves it with the item, and carries it through switches and refits
-        private const string MemoryRadiator = "radiator", MemoryEvaporator = "evaporator";
+        // The last radiator and evaporator it had to itself, and the radiator picked by hand (absent: automatic).
+        private const string MemoryRadiator = "radiator", MemoryEvaporator = "evaporator", MemoryChosen = "chosen";
 
         /// <summary>One fitted part.</summary>
         private sealed class Fit
@@ -25,7 +26,7 @@ namespace Torchship
             internal CoolantModel.Part Part;
             internal Radiators.Place Place;                                     // a radiator's outer row
             internal CoolantModel.Link Radiator, Evaporator;                    // a cooler's links
-            internal CoolantModel.Link Serves;                                  // a radiator's or evaporator's link
+            internal readonly List<CoolantModel.Link> Serves = new List<CoolantModel.Link>();       // the links to a radiator (several), an evaporator or by way of a pump
             internal bool Alive { get { return Co != null && !Co.bDestroyed && Co.ship != null; } }
         }
 
@@ -35,6 +36,7 @@ namespace Torchship
             internal Vector2 At;
             internal readonly Dictionary<string, Fit> Fits = new Dictionary<string, Fit>(StringComparer.Ordinal);
             internal readonly List<Radiators.Place> Places = new List<Radiators.Place>();
+            internal List<CoolantModel.Part> Radiators, Pumps;
         }
 
         private static readonly ConditionalWeakTable<Ship, Plan> Plans = new ConditionalWeakTable<Ship, Plan>();
@@ -97,6 +99,7 @@ namespace Torchship
                     case CoolantParts.Does.Cool:
                         fit.Part.Radiator = Recall(co, MemoryRadiator);
                         fit.Part.Evaporator = Recall(co, MemoryEvaporator);
+                        fit.Part.Chosen = Recall(co, MemoryChosen);
                         coolers.Add(fit.Part);
                         break;
                     case CoolantParts.Does.Radiate: radiators.Add(fit.Part); break;
@@ -105,14 +108,16 @@ namespace Torchship
                 }
                 plan.Fits[co.strID] = fit;
             }
+            plan.Radiators = radiators;
+            plan.Pumps = pumps;
             if (coolers.Count == 0) return plan;
             foreach (CoolantModel.Link l in CoolantModel.Solve(coolers, radiators, evaporators, pumps, c => Wall(ship, c)))
             {
                 Fit cooler = plan.Fits[l.Cooler.Id], to = plan.Fits[l.To.Id];
-                to.Serves = l;
-                if (to.Kind.Does == CoolantParts.Does.Radiate) { cooler.Radiator = l; Remember(cooler.Co, MemoryRadiator, l.To.Id); }
+                to.Serves.Add(l);
+                if (to.Kind.Does == CoolantParts.Does.Radiate) { cooler.Radiator = l; if (!l.Spare) Remember(cooler.Co, MemoryRadiator, l.To.Id); }
                 else { cooler.Evaporator = l; Remember(cooler.Co, MemoryEvaporator, l.To.Id); }
-                if (l.Pump != null) plan.Fits[l.Pump.Id].Serves = l;
+                if (l.Pump != null) plan.Fits[l.Pump.Id].Serves.Add(l);
             }
             return plan;
         }
@@ -133,10 +138,16 @@ namespace Torchship
             return co.mapGUIPropMaps != null && co.mapGUIPropMaps.TryGetValue(Memory, out map) && map != null && map.TryGetValue(what, out id) ? id : null;
         }
 
+        /// <summary>Writes it down with the cooler, or with no id strikes it out.</summary>
         private static void Remember(CondOwner co, string what, string id)
         {
             if (co.mapGUIPropMaps == null) return;
             Dictionary<string, string> map;
+            if (id == null)
+            {
+                if (co.mapGUIPropMaps.TryGetValue(Memory, out map) && map != null) map.Remove(what);
+                return;
+            }
             if (!co.mapGUIPropMaps.TryGetValue(Memory, out map) || map == null) co.mapGUIPropMaps[Memory] = map = new Dictionary<string, string>();
             map[what] = id;
         }
@@ -195,6 +206,7 @@ namespace Torchship
                     side.Radiator = radiator.Place;
                     side.Area = radiator.Kind.Radiator.Area * Health(radiator.Co);
                     side.Limit = radiator.Kind.Radiator.Limit;
+                    side.Sharing = Others(co, radiator);
                 }
                 else side.Missing = "Radiator pump off";
             }
@@ -210,6 +222,25 @@ namespace Torchship
                 else if (radiator == null) side.Missing = "Evaporator has no ammonia";
             }
             return side;
+        }
+
+        /// <summary>The other coolers whose coolant gets through to this radiator, or null.</summary>
+        private static List<CondOwner> Others(CondOwner co, Fit radiator)
+        {
+            if (radiator.Serves.Count < 2) return null;
+            List<CondOwner> others = new List<CondOwner>();
+            foreach (Fit cooler in Coolers(radiator)) if (cooler.Co != co && cooler.Radiator.Flows) others.Add(cooler.Co);
+            return others;
+        }
+
+        /// <summary>The coolers a radiator, an evaporator or a pump works for.</summary>
+        private static List<Fit> Coolers(Fit part)
+        {
+            List<Fit> all = new List<Fit>();
+            Plan plan = part == null || part.Serves.Count == 0 || part.Co == null ? null : Of(part.Co.ship);
+            Fit cooler;
+            if (plan != null) foreach (CoolantModel.Link l in part.Serves) if (plan.Fits.TryGetValue(l.Cooler.Id, out cooler) && cooler.Alive) all.Add(cooler);
+            return all;
         }
 
         private static double Health(CondOwner co) { return Math.Max(0.0, Math.Min(1.0, co.GetDamageState())); }
@@ -268,6 +299,63 @@ namespace Torchship
             else if (!co.HasCond(cond)) co.AddCondAmount(cond, 1.0);
         }
 
+        // ---------------------------------------------------------------- picking the radiator
+
+        /// <summary>A radiator the cooler's menu offers.</summary>
+        internal sealed class Offer
+        {
+            internal CondOwner Radiator;
+            internal string Title;
+        }
+
+        /// <summary>
+        /// The radiators this cooler can be given by hand, nearest first, but for the one it was given already; null if it is
+        /// not a working cooler of ours. automatic: it was given one, so the way back is offered too.
+        /// </summary>
+        internal static List<Offer> Offers(CondOwner co, out bool automatic)
+        {
+            automatic = false;
+            Fit me = Find(co);
+            if (me == null || me.Kind.Does != CoolantParts.Does.Cool) return null;
+            automatic = me.Part.Chosen != null;
+            Plan plan = Of(co.ship);
+            List<CoolantModel.Part> pumps = plan.Pumps.FindAll(p => plan.Fits[p.Id].Serves.TrueForAll(l => l.Cooler == me.Part));
+            List<Offer> offers = new List<Offer>();
+            foreach (CoolantModel.Link l in CoolantModel.InReach(me.Part, plan.Radiators, pumps, c => Wall(co.ship, c)))
+            {
+                Fit r = plan.Fits[l.To.Id];
+                if (!r.Alive || l.To.Id == me.Part.Chosen) continue;
+                bool used = r.Serves.Exists(s => s.Cooler != me.Part);
+                offers.Add(new Offer { Radiator = r.Co, Title = "Radiator " + Where(co, r) + " (" + r.Kind.Radiator.Triangles + "w, " + r.Kind.Radiator.Limit.ToString("0") + " K" + (used ? ", used" : "") + ")" });
+            }
+            return offers;
+        }
+
+        /// <summary>Given a radiator by hand, or with null put back on automatic, which starts afresh from the nearest.</summary>
+        internal static void Pick(CondOwner co, CondOwner radiator)
+        {
+            Fit me = Find(co);
+            if (me == null || me.Kind.Does != CoolantParts.Does.Cool) return;
+            if (radiator == null) Remember(co, MemoryRadiator, null);
+            Remember(co, MemoryChosen, radiator == null ? null : radiator.strID);
+            Plans.Remove(co.ship);
+        }
+
+        /// <summary>The radiator a cooler runs on, or null.</summary>
+        internal static CondOwner Linked(CondOwner co)
+        {
+            CoolantParts.Kind kind;
+            if (co == null || co.strCODef == null || !CoolantParts.Fitted.TryGetValue(co.strCODef, out kind) || kind.Does != CoolantParts.Does.Cool) return null;
+            Fit r = To(co, Link(co, false));
+            return r == null ? null : r.Co;
+        }
+
+        private static string Where(CondOwner cooler, Fit radiator)
+        {
+            Vector3 d = radiator.Co.tf.position - cooler.tf.position;
+            return CoolantModel.Where(d.x, d.y);
+        }
+
         // ---------------------------------------------------------------- the info panel
 
         private static Radiators.Row Row(string label, string help, Func<string> value) { return new Radiators.Row { Label = label, Help = help, Value = value }; }
@@ -279,14 +367,24 @@ namespace Torchship
             return l == null ? "none" : l.Length + " of " + l.Limit + " tiles" + (l.Pump == null ? "" : l.Flows ? ", pumped" : ", pump off");
         }
 
-        private static Radiators.Work Work(CondOwner radiatorOrEvaporator)
+        /// <summary>What the coolers on a radiator or an evaporator put into it, together, and how many of them do.</summary>
+        private static Radiators.Work Work(CondOwner radiatorOrEvaporator, out int busy)
         {
-            Radiators.Work work = new Radiators.Work();
-            Fit me = Find(radiatorOrEvaporator), cooler;
-            Plan plan = me == null || me.Serves == null ? null : Of(radiatorOrEvaporator.ship);
-            if (plan != null && plan.Fits.TryGetValue(me.Serves.Cooler.Id, out cooler) && cooler.Alive) Radiators.Read(cooler.Co, out work);
-            return work;
+            Radiators.Work all = new Radiators.Work(), work;
+            busy = 0;
+            foreach (Fit cooler in Coolers(Find(radiatorOrEvaporator)))
+            {
+                if (!Radiators.Read(cooler.Co, out work)) continue;
+                all.Boiling += work.Boiling;
+                all.Shed += work.Shed;
+                all.HotTemp = Math.Max(all.HotTemp, work.HotTemp);      // one radiator, one temperature; asked at different moments
+                if (work.Shed > 0.0) busy++;
+            }
+            return all;
         }
+        private static Radiators.Work Work(CondOwner radiatorOrEvaporator) { int busy; return Work(radiatorOrEvaporator, out busy); }
+
+        private const string ViewHelp = "How much of its view of space is lost to hull, docked ships and other radiators within ten tiles. An obscured radiator draws no power for that itself: it radiates less well, so it settles warmer, and its coolers have to work harder to push heat into it.";
 
         private static IEnumerable<Radiators.Row> Rows(CondOwner co)
         {
@@ -297,16 +395,21 @@ namespace Torchship
                 case CoolantParts.Does.Cool:
                     return new[]
                     {
-                        Row("Hull radiator", "The radiator this cooler is linked to: how many triangles wide, and the hottest it runs.", () => { Fit r = To(co, Link(co, false)); return r == null ? "none" : r.Kind.Radiator.Label; }),
+                        Row("Hull radiator", "The radiator this cooler runs on: how many triangles wide, and the hottest it runs. It lights up while the cooler is selected.", () => { Fit r = To(co, Link(co, false)); return r == null ? "none" : r.Kind.Radiator.Label; }),
+                        Row("Stands", "Where that radiator is from here, in tiles. North is up.", () => { Fit r = To(co, Link(co, false)); return r == null ? "-" : Where(co, r); }),
+                        Row("Picked", "Automatic keeps the radiator it has, or takes the nearest free one in reach, or shares the nearest if none is free. The cooler's menu lists every radiator in reach to pick from by hand. While a picked one is out of reach or broken the cooler is on automatic, and it goes back to it when it can.", () => Picked(co)),
+                        Row("Shared with", "Other coolers on the same radiator. It has one temperature, so with more heat to shed it runs hotter and each cooler draws more; at its limit they all move the same share of what they want.", () => Shared(co)),
                         Row("Link", LinkHelp, () => Length(Link(co, false))),
                     };
                 case CoolantParts.Does.Radiate:
                     return new[]
                     {
                         Row("Size", "How many triangles wide, and the hottest it runs.", () => kind.Radiator.Label),
-                        Row("Radiator temperature", "What its cooler is running it at. Hotter sheds more and costs the cooler more power.", () => { Radiators.Work w = Work(co); return w.HotTemp > 0.0 ? MathUtils.GetTemperatureString(w.HotTemp) : "-"; }),
+                        Row("Coolers", "How many coolers run on it, and how many of them are putting heat into it now.", () => { Fit f = Find(co); int busy; Work(co, out busy); return f == null || f.Serves.Count == 0 ? "none" : f.Serves.Count + " (" + busy + " running)"; }),
+                        Row("Heat", "What they put into it now, together: the heat they take from their rooms and the electricity that takes. It sheds that and any sunlight on it.", () => Work(co).Shed.ToString("#,0") + " W"),
+                        Row("Radiator temperature", "What its coolers are running it at. Hotter sheds more and costs them more power.", () => { Radiators.Work w = Work(co); return w.HotTemp > 0.0 ? MathUtils.GetTemperatureString(w.HotTemp) : "-"; }),
                         Row("Link", LinkHelp, () => Served(co)),
-                        Row("View", "How much of its view of space is lost to hull, docked ships and other radiators within ten tiles.", () => { Fit f = Find(co); return f == null ? "-" : Lost(Radiators.View(co.ship, f.Place)); }),
+                        Row("View", ViewHelp, () => { Fit f = Find(co); return f == null ? "-" : Lost(Radiators.View(co.ship, f.Place)); }),
                     };
                 case CoolantParts.Does.Pump:
                     return new[] { Row("Link", LinkHelp, () => Served(co)) };
@@ -322,7 +425,21 @@ namespace Torchship
         }
 
         private static CoolantModel.Link Link(CondOwner co, bool evaporator) { Fit f = Find(co); return f == null ? null : evaporator ? f.Evaporator : f.Radiator; }
-        private static string Served(CondOwner co) { Fit f = Find(co); return f == null || f.Serves == null ? "no cooler" : Length(f.Serves); }
+        private static string Served(CondOwner co) { Fit f = Find(co); return f == null || f.Serves.Count == 0 ? "no cooler" : string.Join("; ", f.Serves.ConvertAll<string>(Length).ToArray()); }
+
+        private static string Picked(CondOwner co)
+        {
+            Fit f = Find(co);
+            return f == null || f.Part.Chosen == null ? "automatic" : f.Radiator != null && f.Radiator.To.Id == f.Part.Chosen ? "by hand" : "out of reach: automatic";
+        }
+
+        private static string Shared(CondOwner co)
+        {
+            Fit r = To(co, Link(co, false));
+            int others = r == null ? 0 : r.Serves.Count - 1;
+            return others <= 0 ? "none" : others + (others == 1 ? " other" : " others");
+        }
+
         private static string Lost(double view) { return view >= 0.995 ? "clear" : ((1.0 - view) * 100.0).ToString("0") + "% lost"; }
     }
 }

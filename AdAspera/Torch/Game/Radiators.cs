@@ -51,6 +51,11 @@ namespace AdAspera
             public Func<double, double> Boil;
             /// <summary>True to boil away all the heat, leave the radiator alone and run the plate at twice its rating.</summary>
             public bool Dump;
+            /// <summary>
+            /// The other coolers on the same radiator, or null. Each cooler is asked in its own second, so what the others put on
+            /// the radiator is what each wanted in its own last step; one that did nothing then puts nothing on it.
+            /// </summary>
+            public IList<CondOwner> Sharing;
         }
 
         /// <summary>One line on the item info panel.</summary>
@@ -60,10 +65,10 @@ namespace AdAspera
             public Func<string> Value;
         }
 
-        /// <summary>What a cooler is doing: watts out of the room, electricity, watts boiled away, and its radiator's temperature (0 when it is not in use).</summary>
+        /// <summary>What a cooler is doing: watts out of the room, electricity, watts boiled away, watts it puts on its radiator, and its radiator's temperature (0 when it is not in use).</summary>
         public struct Work
         {
-            public double Cooling, Electric, Boiling, HotTemp;
+            public double Cooling, Electric, Boiling, Shed, HotTemp;
             public bool AtLimit;
         }
 
@@ -134,7 +139,7 @@ namespace AdAspera
             work = new Work();
             CoolerPatch.Reading r;
             if (cooler == null || !CoolerPatch.Readings.TryGetValue(cooler, out r) || r.IsHeater) return false;
-            work.Cooling = r.Cooling; work.Electric = r.Electric; work.Boiling = r.Boiled; work.HotTemp = r.HotTemp; work.AtLimit = r.AtLimit;
+            work.Cooling = r.Cooling; work.Electric = r.Electric; work.Boiling = r.Boiled; work.Shed = r.Shed; work.HotTemp = r.HotTemp; work.AtLimit = r.AtLimit;
             return true;
         }
 

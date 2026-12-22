@@ -4133,7 +4133,7 @@ namespace AdAspera
                         Value = () => !hv.Outside || !(hv.Cooling > 0.0) ? "-" : MathUtils.GetTemperatureString(hv.HotTemp)
                             + (hv.Note != null && hv.Note.IndexOf("limit", StringComparison.Ordinal) >= 0 ? " (limit)" : (hv.SunLoad >= 0.5 ? " (sun adds " + Watts(hv.SunLoad) + ")" : "")) });
                     if (Plugin.RadiatorClearance.Value)
-                        rows.Add(new Row { Label = "View", Help = "How much of its view of space the radiator has lost to your own hull, docked ships and other radiators within 10 tiles in front of it. The more it loses, the hotter it runs and the more power the cooler draws.",
+                        rows.Add(new Row { Label = "View", Help = "How much of its view of space the radiator has lost to your own hull, docked ships and other radiators within 10 tiles in front of it. An obscured radiator draws no power for that itself: it radiates less well, so it settles warmer, and the cooler has to work harder to push heat into it.",
                             Value = () => !hv.Outside ? "-" : hv.View < 0.995 ? ((1.0 - hv.View) * 100.0).ToString("0") + "% lost" : "clear" });
                 }
                 rows.Add(new Row { Label = "Duty", Help = "Share of roughly the last ten minutes spent working. Near 100% means this unit cannot keep up alone.",
@@ -4803,6 +4803,7 @@ namespace AdAspera
         {
             public string Note = "";
             public double Cooling, Electric, Shed, SunLoad, HotTemp, Duty, Boiled;
+            public double Want, Plate;      // what it asked of an outside radiator in its last step (W), and its cold plate (K)
             public double View = 1.0;       // share of space its radiator can see
             public bool Outside, IsHeater, AtLimit;
         }
@@ -4911,6 +4912,24 @@ namespace AdAspera
             r.Shed = heat;
         }
 
+        /// <summary>A time skip leaves this cooler off for now: it puts nothing on a radiator it shares.</summary>
+        internal static void Rest(CondOwner co)
+        {
+            Reading r;
+            if (Readings.TryGetValue(co, out r)) r.Want = 0.0;
+        }
+
+        /// <summary>What the other coolers on this one's radiator asked of it in their last steps, or null for a radiator of its own.</summary>
+        private static HeatPump.Load[] Sharing(Radiators.HotSide apart)
+        {
+            if (apart == null || apart.Sharing == null) return null;
+            List<HeatPump.Load> loads = new List<HeatPump.Load>();
+            Reading r;
+            foreach (CondOwner other in apart.Sharing)
+                if (other != null && Readings.TryGetValue(other, out r) && r.Want > 0.0) loads.Add(new HeatPump.Load { Want = r.Want, Plate = r.Plate });
+            return loads.ToArray();
+        }
+
         /// <summary>
         /// One cooler step. In a time skip (skip true) the cooler is taken to be running whatever its signal says,
         /// moves no more than most joules out of the cold room, and draws nothing beyond its standard rate.
@@ -4925,7 +4944,7 @@ namespace AdAspera
                 Known.RemoveAll(c => c == null);
                 Known.Add(co);
             }
-            r.Cooling = r.Electric = r.Shed = r.SunLoad = r.HotTemp = r.Boiled = 0.0;
+            r.Cooling = r.Electric = r.Shed = r.SunLoad = r.HotTemp = r.Boiled = r.Want = 0.0;
             r.View = 1.0;
             r.Outside = r.AtLimit = false;
 
@@ -5061,7 +5080,9 @@ namespace AdAspera
                     outT = sky.Driving;
                     note += ", in " + sky.Temp.ToString("0") + " K air";
                 }
-                HeatPump.Balance b = HeatPump.Solve(want, share, plate, apart != null ? apart.Limit : Plugin.RadiatorTemp.Value, area, r.View, sunLoad, sink, film, outT);
+                HeatPump.Balance b = HeatPump.Solve(want, share, plate, apart != null ? apart.Limit : Plugin.RadiatorTemp.Value, area, r.View, sunLoad, sink, film, outT, Sharing(apart));
+                r.Want = want;
+                r.Plate = plate;
                 cop = b.Cop;
                 cooling = b.Cooling;
                 double net = b.Net, th = b.Hot;
@@ -5593,7 +5614,7 @@ namespace AdAspera
             {
                 if (v.Co == null || v.Co.bDestroyed || v.Room == null || v.Room.CO == null) continue;
                 bool on = v.Source != null ? !v.Source.Silent && v.Source.State == v.Wants : v.On;
-                if (!on) continue;
+                if (!on) { if (v.Cooler) CoolerPatch.Rest(v.Co); continue; }
                 if (v.Cooler) { CoolerPatch.Step(v.Co, dt, v.Cold, v.Hot, v.Signal, v.Remote, true); continue; }
                 double watts = v.Co.Pwr != null && v.Co.Pwr.jsonPI != null ? v.Co.Pwr.jsonPI.fAmount * 3.6e6 * Plugin.HeaterOutput.Value : 0.0;
                 if (watts > 0.0) Equipment.Give(v.Room, v.Co.ship, watts * dt);

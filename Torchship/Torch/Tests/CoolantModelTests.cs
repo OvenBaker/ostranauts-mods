@@ -30,7 +30,7 @@ internal static partial class TorchTests
     private static string Links(params string[] rows) { return Text(Linked(rows)); }
     private static string Text(List<CoolantModel.Link> links)
     {
-        return string.Join(", ", links.OrderBy(l => l.Cooler.Id + l.To.Id, StringComparer.Ordinal).Select(l => l.Cooler.Id + "-" + l.To.Id + " " + l.Length + (l.Pump == null ? "" : " " + l.Pump.Id) + (l.Flows ? "" : " off")).ToArray());
+        return string.Join(", ", links.OrderBy(l => l.Cooler.Id + l.To.Id, StringComparer.Ordinal).Select(l => l.Cooler.Id + "-" + l.To.Id + " " + l.Length + (l.Pump == null ? "" : " " + l.Pump.Id) + (l.Flows ? "" : " off") + (l.Spare ? " shared" : "")).ToArray());
     }
 
     private static void Same(string what, string got, string want) { True(what + " (" + got + ")", got == want); }
@@ -54,25 +54,69 @@ internal static partial class TorchTests
         Same("a pump off to one side counts the way there and back", Links("A########R", "....#.....", "....P....."), "A-R 13 P");
         Same("a pump is not used where none is needed", Links("A##P###R"), "A-R 7");
         Same("a pump without power keeps the link and stops the coolant", Links("A#######p#######R"), "A-R 16 p off");
-        Same("one radiator serves one cooler, the nearest", Links("A###R##B"), "B-R 3");
+        Same("two coolers, one radiator: they share it, and it is the nearer one's own", Links("A###R##B"), "A-R 4 shared, B-R 3");
+        Same("a free one further off is taken before a used one", Links("R#B##A######S"), "A-S 7, B-R 2");
+        Same("  if it is in reach", Links("R#B##A########S"), "A-R 5 shared, B-R 2");
         Same("each its own", Links("A#R#S#B"), "A-R 2, B-S 2");
         Same("a tie goes by id, not by the order the ship lists them", Links("R##A##S"), "A-R 3");
-        Same("and between coolers", Links("A##R##B"), "A-R 3");
-        Same("one pump serves one cooler", Links("A########P####R", ".........#.....", "B########P####S"), "A-R 14 P");
+        Same("and between coolers", Links("A##R##B"), "A-R 3, B-R 3 shared");
+        Same("one pump serves one cooler, shared radiator or not", Links("A########P####R", ".........#.....", "B########P####S"), "A-R 14 P");
         Same("one pump, two coolers wanting it", Links("BA#########P##R#S"), "A-R 13 P");
         Same("a cooler takes a radiator and an evaporator", Links("E#A##R"), "A-E 2, A-R 3");
         Same("or an evaporator alone", Links("E#A"), "A-E 2");
         Same("both by way of the same pump", Links("A########P##R#E"), "A-E 14 P, A-R 12 P");
-        Same("an evaporator does not take the radiator's place", Links("A#R#E#B"), "A-R 2, B-E 2");
+        Same("an evaporator does not take the radiator's place", Links("A#R#E#B"), "A-R 2, B-E 2, B-R 4 shared");
+        Same("an evaporator is never shared", Links("A##E##B"), "A-E 3");
+        Same("three on one radiator", Links("A#R#B#C"), "A-R 2, B-R 2 shared, C-R 4 shared");
+        Same("the nearest used one, where there are two", Links("A#R###B###S#C"), "A-R 2, B-R 4 shared, C-S 2");
+        Same("one in use that runs, before a free one behind a stopped pump", Links("R#B##A######p#####S"), "A-R 5 shared, B-R 2");
 
         string[] middle = { "R##A##S" };
         Same("a pair stays together though another radiator is as near", Text(Linked(middle, p => p['A'].Radiator = "S")), "A-S 3");
         Same("or nearer", Text(Linked(new[] { "R#A###S" }, p => p['A'].Radiator = "S")), "A-S 4");
-        Same("a nearer cooler does not take it", Text(Linked(new[] { "A####R#B" }, p => p['A'].Radiator = "R")), "A-R 5");
+        Same("a nearer cooler does not take it", Text(Linked(new[] { "A####R#B" }, p => p['A'].Radiator = "R")), "A-R 5, B-R 2 shared");
         Same("a radiator that is gone is forgotten for the nearest", Text(Linked(middle, p => p['A'].Radiator = "X")), "A-R 3");
         Same("one moved out of reach too", Text(Linked(new[] { "R##A#########S" }, p => p['A'].Radiator = "S")), "A-R 3");
         Same("a pair over an unpowered pump is kept", Text(Linked(new[] { "S##A#######p#######R" }, p => p['A'].Radiator = "R")), "A-R 16 p off");
-        Same("two that remember the same one: the nearer keeps it", Text(Linked(new[] { "A###R##B##S" }, p => { p['A'].Radiator = "R"; p['B'].Radiator = "R"; })), "B-R 3");
+        Same("two that remember the same one: the nearer keeps it", Text(Linked(new[] { "A###R##B##S" }, p => { p['A'].Radiator = "R"; p['B'].Radiator = "R"; })), "A-R 4 shared, B-R 3");
+        Same("  and the other takes a free one that is in reach", Text(Linked(new[] { "S##A###R##B" }, p => { p['A'].Radiator = "R"; p['B'].Radiator = "R"; })), "A-S 3, B-R 3");
+
+        Console.WriteLine("Coolers and radiators: picked by hand");
+        Same("the radiator picked, though another is nearer and free", Text(Linked(new[] { "R#A###S" }, p => p['A'].Chosen = "S")), "A-S 4");
+        Same("and over the one it had", Text(Linked(new[] { "R#A###S" }, p => { p['A'].Radiator = "R"; p['A'].Chosen = "S"; })), "A-S 4");
+        Same("a used one: both have it, and the other keeps its own", Text(Linked(new[] { "A##R#B###S" }, p => { p['B'].Radiator = "R"; p['A'].Chosen = "R"; })), "A-R 3, B-R 2");
+        Same("a cooler with none of its own goes to a free one, not the one picked", Text(Linked(new[] { "A##R#B###S" }, p => p['A'].Chosen = "R")), "A-R 3, B-S 4");
+        Same("two may pick the same", Text(Linked(new[] { "A##R#B###S" }, p => { p['A'].Chosen = "R"; p['B'].Chosen = "R"; })), "A-R 3, B-R 2");
+        Same("out of reach: automatic", Text(Linked(new[] { "R##A#########S" }, p => p['A'].Chosen = "S")), "A-R 3");
+        Same("gone: automatic", Text(Linked(middle, p => { p['A'].Chosen = "X"; p['A'].Radiator = "S"; })), "A-S 3");
+        Same("over a pump, and before any other cooler's claim on the pump", Text(Linked(new[] { "BA#########P##R#S" }, p => p['B'].Chosen = "S")), "B-S 16 P");
+        Same("a stopped pump keeps the pick and stops the coolant", Text(Linked(new[] { "S##A#######p#######R" }, p => p['A'].Chosen = "R")), "A-R 16 p off");
+
+        // The same ship through changes, each cooler's memory written after each as Coolant.Build does.
+        string[] all = { "R#A###S##B#T" }, noS = { "R#A######B#T" }, noR = { "##A###S##B#T" }, onlyT = { "##A######B#T" };
+        Dictionary<char, string> own = new Dictionary<char, string>(), hand = new Dictionary<char, string>();
+        Func<string[], string> next = plan =>
+        {
+            List<CoolantModel.Link> links = Linked(plan, p => { foreach (char c in "AB") { string id; if (own.TryGetValue(c, out id)) p[c].Radiator = id; if (hand.TryGetValue(c, out id)) p[c].Chosen = id; } });
+            foreach (CoolantModel.Link l in links) if (!l.Spare) own[l.Cooler.Id[0]] = l.To.Id;
+            return Text(links);
+        };
+        Same("automatic: each the nearest", next(all), "A-R 2, B-T 2");
+        hand['A'] = "S";
+        Same("A is given S by hand", next(all), "A-S 4, B-T 2");
+        Same("S goes: A takes the nearest free", next(noS), "A-R 2, B-T 2");
+        Same("S is back: so is the pick", next(all), "A-S 4, B-T 2");
+        Same("R goes too: nothing changes for A", next(noR), "A-S 4, B-T 2");
+        Same("only T is left, nine tiles from A: out of reach", next(onlyT), "B-T 2");
+        Same("all back: as picked", next(all), "A-S 4, B-T 2");
+        hand.Clear(); own.Remove('A');
+        Same("back to automatic: the nearest again", next(all), "A-R 2, B-T 2");
+        string[] one = { "A##R##B" }, two = { "A##R##B##S" };
+        own.Clear();
+        Same("two share the only one", next(one), "A-R 3, B-R 3 shared");
+        Same("again: the same way", next(one), "A-R 3, B-R 3 shared");
+        Same("a second is fitted: the one that shared takes it, and nobody else moves", next(two), "A-R 3, B-S 3");
+        Same("and gives it up when it goes", next(one), "A-R 3, B-R 3 shared");
 
         Console.WriteLine("Coolers and radiators: the figures");
         CoolerSize std = CoolantModel.Coolers[1];
