@@ -4,7 +4,8 @@
 # the ship variations and K-Leg's counter): the game's own data files, read with the game's own loader, the parts and
 # the variations made from them by the built DLL, and the game's own wiring of jobs into actions. Then
 # tools/ship-variations.py builds every variation again on its own and checks what the mod cannot check at load
-# (placing, rooms, reach, what each fitting feeds), compares it with the mod's build and draws it. No Unity needed;
+# (placing, rooms, doors, power, reach, what each fitting feeds), compares it with the mod's build and draws it, and
+# refuses a set of deliberate mistakes (Torchship/Tests/refused-variations.json). No Unity needed;
 # nothing runs the game.
 # Usage: GAME="/path/to/Ostranauts" ./tools/torchship-tests.sh   (after ./build.sh, which makes out/Torchship.dll)
 #        DATA=/one/data:/another/data to read each kind of data from the first of those folders that has it.
@@ -38,4 +39,6 @@ mono "$T/ship-tests.exe" "$T/Torchship.dll" "$DATA" "$T/ships" ${EXPECT:-}
 if [ -z "${EXPECT:-}" ]; then
   echo
   python3 tools/ship-variations.py check --game "$GAME" --parts "$T/ships/parts" --compare "$T/ships/variations"
+  # Layouts with deliberate mistakes, among them refits as first drawn: the tool must refuse each for the right reason.
+  python3 tools/ship-variations.py check --game "$GAME" --parts "$T/ships/parts" --recipe Torchship/Tests/refused-variations.json --expect-refused --no-pictures
 fi

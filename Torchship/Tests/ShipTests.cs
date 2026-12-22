@@ -12,8 +12,9 @@ using Ostranauts.Trading;
 // from the game's own stock ship templates, read with the game's own loader (DataHandler.JsonToData), as at load.
 // Nothing here runs the game. What it cannot reach offline is the spawn itself (Ship.InitShip needs Unity's scene).
 //   1 The counter: K-Leg's salvage counter stocks our parts, lines added and nothing else changed.
-//   2 The variations: every recipe builds; each is its base, less what it takes out, plus what it puts in; each is
-//     written to a ship file and read back with the game's loader (DataHandler.JsonToData), unchanged.
+//   2 The variations: every recipe builds; each is its base, less what it takes out, plus what it puts in, with what it
+//     moves in its new place under its own id; its rooms are the base's but where the recipe says the changes make
+//     others; each is written to a ship file and read back with the game's loader (DataHandler.JsonToData), unchanged.
 //   3 The stock templates: every one byte for byte as before (the game's own JSON writer, before and after).
 //   4 The lists: every list changed parses; before and after shares; every other entry keeps its share.
 //   5 All or nothing: a missing base, a changed base, a missing part, a list without the base: left out alone.
@@ -179,18 +180,20 @@ internal static class ShipTests
             string name = (string)F(r, "Name"), bas = (string)F(r, "Base");
             JsonShip v, b;
             if (!DataHandler.dictShips.TryGetValue(name, out v) || !DataHandler.dictShips.TryGetValue(bas, out b)) { Check(name + " is in the game's templates", false); continue; }
-            System.Collections.IList rem = (System.Collections.IList)F(r, "Remove"), add = (System.Collections.IList)F(r, "Add"), set = (System.Collections.IList)F(r, "Set");
+            System.Collections.IList rem = (System.Collections.IList)F(r, "Remove"), mov = (System.Collections.IList)F(r, "Move"), add = (System.Collections.IList)F(r, "Add"), set = (System.Collections.IList)F(r, "Set");
             Func<object, string> pn = p => (string)F(p, "Name");
             Func<object, double> px = p => (double)F(p, "X"), py = p => (double)F(p, "Y"), pr = p => (double)F(p, "Rot");
             Func<object, List<KeyValuePair<string, double>>> pc = p => (List<KeyValuePair<string, double>>)F(p, "Conds");
-            Console.WriteLine("    " + name + " (from " + bas + "): " + rem.Count + " out, " + add.Count + " in, " + set.Count + " set");
+            Console.WriteLine("    " + name + " (from " + bas + "): " + rem.Count + " out, " + mov.Count + " moved, " + add.Count + " in, " + set.Count + " set");
             Check(name + ": its own template name and model, the base's maker, year and drive", v.strName == name && v.model == (string)F(r, "Model") && v.make == b.make && v.year == b.year && v.nCols == b.nCols && v.nRows == b.nRows && v.vShipPos == b.vShipPos);
             Check(name + ": parts = base - taken out + put in", v.aItems.Length == b.aItems.Length - rem.Count + add.Count, v.aItems.Length + " vs " + b.aItems.Length + " - " + rem.Count + " + " + add.Count);
             bool putIn = true;
             foreach (object p in add)
             {
                 JsonItem it = v.aItems.FirstOrDefault(i => i.strName == pn(p) && Math.Abs(i.fX - px(p)) < 0.01 && Math.Abs(i.fY - py(p)) < 0.01 && Math.Abs(i.fRotation - pr(p)) < 0.01);
-                if (it == null || pc(p).Any(c => it.GetCondAmountOverride(c.Key) != c.Value)) { putIn = false; Console.WriteLine("      missing or wrong: " + pn(p) + " at " + px(p) + "," + py(p)); }
+                List<KeyValuePair<string, string>> panel = (List<KeyValuePair<string, string>>)F(p, "Panel");
+                Dictionary<string, string> got = it == null || it.aGPMSettings == null ? new Dictionary<string, string>() : DataHandler.ConvertStringArrayToDict(it.aGPMSettings.Single(m => m.strName == "Panel A").dictGUIPropMap);
+                if (it == null || pc(p).Any(c => it.GetCondAmountOverride(c.Key) != c.Value) || got.Count != panel.Count || panel.Any(k => got[k.Key] != (k.Value == "@self" ? it.strID : k.Value))) { putIn = false; Console.WriteLine("      missing or wrong: " + pn(p) + " at " + px(p) + "," + py(p)); }
             }
             Check(name + ": every part put in is there, at its place and turn, with its settings", putIn);
             bool takenOut = true;
@@ -201,10 +204,33 @@ internal static class ShipTests
                 if (inBase != 1 || inVar != 0) takenOut = false;
             }
             Check(name + ": every part taken out was in the base, and is gone", takenOut);
+            bool movedOk = true;
+            foreach (object p in mov)
+            {
+                double tx = (double)F(p, "ToX"), ty = (double)F(p, "ToY"), tr = (double)F(p, "ToRot");
+                JsonItem was = b.aItems.Single(i => i.strName == pn(p) && Math.Abs(i.fX - px(p)) < 0.01 && Math.Abs(i.fY - py(p)) < 0.01 && Math.Abs(i.fRotation - pr(p)) < 0.01);
+                JsonItem now = v.aItems.Single(i => i.strID == was.strID);
+                JsonItem home = now.Clone(), orig = was.Clone();
+                home.fX = orig.fX; home.fY = orig.fY; home.fRotation = orig.fRotation;
+                if (Math.Abs(now.fX - tx) > 0.01 || Math.Abs(now.fY - ty) > 0.01 || Math.Abs(now.fRotation - tr) > 0.01 || Json(home) != Json(orig)) { movedOk = false; Console.WriteLine("      not moved as asked: " + pn(p) + " at " + px(p) + "," + py(p)); }
+            }
+            if (mov.Count > 0) Check(name + ": every part moved is in its new place, the same part otherwise (id, settings, contents)", movedOk);
             HashSet<string> baseIds = new HashSet<string>(b.aItems.Select(i => i.strID));
             Check(name + ": every part's id is unique; the new ones are not the base's", v.aItems.Select(i => i.strID).Distinct().Count() == v.aItems.Length && v.aItems.Skip(b.aItems.Length - rem.Count).All(i => !baseIds.Contains(i.strID)));
-            bool roomsSame = v.aRooms.Length == b.aRooms.Length && Enumerable.Range(0, b.aRooms.Length).All(i => v.aRooms[i].strID == b.aRooms[i].strID && v.aRooms[i].bVoid == b.aRooms[i].bVoid && v.aRooms[i].roomSpec == b.aRooms[i].roomSpec && v.aRooms[i].aTiles.SequenceEqual(b.aRooms[i].aTiles));
-            Check(name + ": the same rooms, of the same kinds, on the same tiles", roomsSame);
+            List<object> after = ((System.Collections.IEnumerable)F(r, "After")).Cast<object>().ToList();
+            bool rooms = v.aRooms.Length == b.aRooms.Length + after.Count(a => (int)F(a, "From") < 0);
+            int fresh0 = b.aRooms.Length;
+            for (int i = 0; rooms && i < b.aRooms.Length; i++)
+                if (!after.Any(a => (int)F(a, "From") == i))
+                    rooms = v.aRooms[i].strID == b.aRooms[i].strID && v.aRooms[i].bVoid == b.aRooms[i].bVoid && v.aRooms[i].roomSpec == b.aRooms[i].roomSpec && v.aRooms[i].aTiles.SequenceEqual(b.aRooms[i].aTiles);
+            foreach (object a in after)
+            {
+                int from = (int)F(a, "From");
+                JsonRoom to = v.aRooms[from < 0 ? fresh0++ : from];
+                rooms &= to.roomSpec == (string)F(a, "Kind") && to.aTiles.SequenceEqual((int[])F(a, "Tiles")) && (from < 0 ? !to.bVoid && !baseIds.Contains(to.strID) && b.aRooms.All(x => x.strID != to.strID) : to.strID == b.aRooms[from].strID && to.bVoid == b.aRooms[from].bVoid);
+            }
+            Check(name + ": " + (after.Count == 0 ? "the same rooms, of the same kinds, on the same tiles" : "the rooms the recipe expects (" + after.Count + " changed or new), the others as they were"), rooms);
+            Check(name + ": no tile is in two rooms, and no two rooms share an id", v.aRooms.SelectMany(x => x.aTiles).GroupBy(t => t).All(g => g.Count() == 1) && v.aRooms.Select(x => x.strID).Distinct().Count() == v.aRooms.Length);
             double dm = v.fShallowMass - b.fShallowMass, dv = v.aRooms.Sum(x => x.roomValue) - b.aRooms.Sum(x => x.roomValue);
             double want = add.Cast<object>().Sum(p => (double)Call("Mass", pn(p))) - rem.Cast<object>().Sum(p => (double)Call("Mass", pn(p)));
             Check(name + ": mass changes by what is put in less what is taken out (" + dm.ToString("+0.#;-0.#", Inv) + " kg)", Math.Abs(dm - want) < 0.01);
@@ -319,6 +345,22 @@ internal static class ShipTests
         string r4 = build(fresh.Replace("\"name\":\"" + firstAdd + "\"", "\"name\":\"ItmTsNoSuchPart\""));
         Check("a part not in the game's data: refused (" + r4 + ")", r4 != null && r4.Contains("ItmTsNoSuchPart"));
         Check("after those, the stock template is as it was", Json(stock) == shipsBefore[firstBase]);
+        // A variation that moves parts and makes rooms: the same refusals for a part to move and for rooms that do not fit.
+        int hullAt = recipes.FindIndex(r => ((System.Collections.IList)F(r, "Move")).Count > 0 && ((System.Collections.ICollection)F(r, "After")).Count > 0);
+        Func<Action<JsonData>, string> altered = change =>
+        {
+            JsonData root = JsonMapper.ToObject(recipe), only = new JsonData(), v0 = root["variations"][hullAt];
+            only.SetJsonType(JsonType.Array); only.Add(v0);
+            root["variations"] = only;
+            v0["name"] = (string)v0["name"] + " Test";
+            change(v0);
+            return root.ToJson();
+        };
+        Check("a fresh copy of " + names[hullAt] + " (it moves parts and changes rooms) builds", build(altered(v0 => { })) == null, build(altered(v0 => { })));
+        string r5 = build(altered(v0 => v0["move"][0]["x"] = 99));
+        Check("a part to move that is not there: refused (" + r5 + ")", r5 != null && r5.Contains("99"));
+        string r6 = build(altered(v0 => v0["shape"]["after"][0]["tiles"][0] = 999999));
+        Check("a room with a tile outside the grid: refused (" + r6 + ")", r6 != null && r6.Contains("rooms"));
         int madeBefore = DataHandler.dictShips.Count;
         string lostList = fresh.Replace("\"list\":\"", "\"list\":\"NoSuchList");
         mw = (string)Call("Make", lostList);

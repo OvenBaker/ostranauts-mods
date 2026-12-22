@@ -4,6 +4,20 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
+## 0.6.0
+
+Test build. Not released.
+
+- **The refitted ships, laid out again.** Six of the eight have changed. The LB-77a Prospector Refit and the CR-53b Long-haul Refit are fitted as before.
+  - **The L-pump now takes the place of the stock airlock pump** on every refit that has one, and the canister that pump filled is gone. The lock's air goes straight back into the ship. It no longer stands on the door's frame, where it was in the way and, on three of the four ships, had no power.
+  - **LB-77a Shift Refit**: the oxygen canister and its suit-bottle refiller stand against the bridge wall by the transponder, no longer loose in the deck.
+  - **Myna Long-haul Refit**: the airlock pump and its canister are taken out. The ship goes from dock to dock and can spare the air.
+  - **Myna Salvage Refit**: the cabin's oxygen pump and canister move to the right of the lock, and the refiller sits on that canister. The storage bin under the floor there makes way for them.
+  - **Halberd Long-haul Refit**: the second canister on each side is set into the corner of the hull, out of the way.
+  - **Halberd Salvage Refit**: a second bulkhead and door make a vestibule behind the airlock. The L-pump empties the lock, the old airlock pump empties the vestibule. Two of the smart crates now stand in the main hallway. It no longer has a refiller.
+  - **CR-53b Salvage Refit**: the refiller sits on a small oxygen canister where the airlock pump's canister was.
+- The L-pumps on these ships start switched off. Switch one on at its panel to empty the lock.
+
 ## 0.5.0
 
 Test build. Not released.

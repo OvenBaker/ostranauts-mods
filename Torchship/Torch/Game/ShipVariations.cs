@@ -15,7 +15,8 @@ namespace Torchship
     /// <summary>
     /// Operating variations of stock ships (stage A, milestone 4). Each is a stock hull as one kind of operator runs it,
     /// stored as a recipe (res/ship-variations.json, built into the DLL): the stock template it starts from, the parts
-    /// taken out and the parts put in, with their tile positions, turns, tank contents and tap and valve settings. At
+    /// taken out, moved and put in, with their tile positions, turns, tank contents and settings, and, where walls or
+    /// doors change, the rooms that makes (worked out from the parts by tools/ship-variations.py, which checks them). At
     /// load each is built from the player's own copy of that stock template under its own template name, so the stock
     /// design is never changed. A variation is all or nothing: if its base is missing, has changed shape since the recipe
     /// was drawn, or a list it joins has lost its base hull, it is left out with a line in the log and nothing of it is
@@ -42,7 +43,19 @@ namespace Torchship
         {
             internal string Name;
             internal double X, Y, Rot;
+            /// <summary>Where a moved part goes. It stays the same part: its id, settings and contents go with it.</summary>
+            internal double ToX, ToY, ToRot;
             internal readonly List<KeyValuePair<string, double>> Conds = new List<KeyValuePair<string, double>>();
+            /// <summary>Keys laid over the part's own "Panel A" settings, as a stock template's are; "@self" is the part's own id.</summary>
+            internal readonly List<KeyValuePair<string, string>> Panel = new List<KeyValuePair<string, string>>();
+        }
+
+        /// <summary>A room the changes make or alter: which of the base's rooms it was (-1 for a new one), its kind and its tiles.</summary>
+        internal sealed class Room
+        {
+            internal int From;
+            internal string Kind;
+            internal int[] Tiles;
         }
 
         internal sealed class Join
@@ -58,7 +71,8 @@ namespace Torchship
             internal double OriginX, OriginY;
             internal string Rooms, Region;
             internal readonly List<double[]> Rects = new List<double[]>();
-            internal readonly List<Part> Remove = new List<Part>(), Add = new List<Part>(), Set = new List<Part>();
+            internal readonly List<Part> Remove = new List<Part>(), Move = new List<Part>(), Add = new List<Part>(), Set = new List<Part>();
+            internal readonly List<Room> After = new List<Room>();
             internal readonly List<Join> Joins = new List<Join>();
         }
 
@@ -80,6 +94,13 @@ namespace Torchship
             if (part.Name == null || double.IsNaN(part.X) || double.IsNaN(part.Y)) throw new FormatException("a part needs a name, x and y");
             if (Has(p, "conds") && p["conds"] != null)
                 foreach (string k in p["conds"].Keys) part.Conds.Add(new KeyValuePair<string, double>(k, Num(p["conds"][k])));
+            if (Has(p, "panel") && p["panel"] != null)
+                foreach (string k in p["panel"].Keys) part.Panel.Add(new KeyValuePair<string, string>(k, (string)p["panel"][k]));
+            if (Has(p, "to"))
+            {
+                if (p["to"].Count != 3) throw new FormatException(part.Name + ": a moved part's \"to\" is [x, y, turn]");
+                part.ToX = Num(p["to"][0]); part.ToY = Num(p["to"][1]); part.ToRot = Num(p["to"][2]);
+            }
             return part;
         }
 
@@ -108,11 +129,23 @@ namespace Torchship
                         if (q.Count != 4) throw new FormatException(r.Name + ": each of shape.rects is [x0, y0, x1, y1]");
                         r.Rects.Add(new[] { Num(q[0]), Num(q[1]), Num(q[2]), Num(q[3]) });
                     }
-                foreach (string op in new[] { "remove", "add", "set" })
+                if (Has(s, "after"))
+                    for (int j = 0; j < s["after"].Count; j++)
+                    {
+                        JsonData q = s["after"][j];
+                        Room room = new Room { From = (int)Num(q, "from", -1), Kind = Str(q, "kind"), Tiles = new int[q["tiles"].Count] };
+                        for (int k = 0; k < room.Tiles.Length; k++) room.Tiles[k] = (int)Num(q["tiles"][k]);
+                        r.After.Add(room);
+                    }
+                foreach (string op in new[] { "remove", "move", "add", "set" })
                 {
                     if (!Has(v, op)) continue;
-                    List<Part> into = op == "remove" ? r.Remove : op == "add" ? r.Add : r.Set;
-                    for (int j = 0; j < v[op].Count; j++) into.Add(ReadPart(v[op][j]));
+                    List<Part> into = op == "remove" ? r.Remove : op == "move" ? r.Move : op == "add" ? r.Add : r.Set;
+                    for (int j = 0; j < v[op].Count; j++)
+                    {
+                        if (op == "move" && !Has(v[op][j], "to")) throw new FormatException(r.Name + ": each moved part needs a \"to\"");
+                        into.Add(ReadPart(v[op][j]));
+                    }
                 }
                 foreach (string kind in new[] { "sold", "flown", "wrecks" })
                 {
@@ -216,6 +249,9 @@ namespace Torchship
 
         internal static double Mass(string name) { bool f; return Starting(Co(name), "StatMass", out f); }
 
+        /// <summary>Whether the game counts a part in its room's value (Ship.CreateRooms: TIsInstalled). A loose crate is not.</summary>
+        private static bool Installed(string name) { bool f; Starting(Co(name), "IsInstalled", out f); return f; }
+
         /// <summary>
         /// CondOwner.GetBasePrice for a part as the template holds it, new: its base price (its mass where it has none),
         /// a quarter more if pristine, plus, for a vessel, the gas it holds at the game's own gas prices. Overrides in
@@ -272,15 +308,22 @@ namespace Torchship
 
         private static int RoundAway(double v) { return v >= 0.0 ? (int)(v + 0.5) : (int)(v - 0.5); }
 
+        /// <summary>Which of a template's rooms each tile is in, -1 for none.</summary>
+        private static int[] RoomsByTile(JsonShip s)
+        {
+            int[] of = new int[s.nCols * s.nRows];
+            for (int t = 0; t < of.Length; t++) of[t] = -1;
+            for (int i = 0; i < s.aRooms.Length; i++)
+                if (s.aRooms[i] != null && s.aRooms[i].aTiles != null)
+                    foreach (int t in s.aRooms[i].aTiles) if (t >= 0 && t < of.Length) of[t] = i;
+            return of;
+        }
+
         /// <summary>The room a part counts in: the one holding the tile under its centre (Ship.GetRoomAtWorldCoords1).</summary>
-        internal static int RoomOf(JsonShip s, double x, double y)
+        private static int RoomOf(JsonShip s, int[] roomsByTile, double x, double y)
         {
             int col = RoundAway(x - s.vShipPos.x), row = -RoundAway(y - s.vShipPos.y);
-            if (col < 0 || col >= s.nCols || row < 0 || row >= s.nRows || s.aRooms == null) return -1;
-            int t = col + row * s.nCols;
-            for (int i = 0; i < s.aRooms.Length; i++)
-                if (s.aRooms[i] != null && s.aRooms[i].aTiles != null && Array.IndexOf(s.aRooms[i].aTiles, t) >= 0) return i;
-            return -1;
+            return col < 0 || col >= s.nCols || row < 0 || row >= s.nRows ? -1 : roomsByTile[col + row * s.nCols];
         }
 
         /// <summary>Room.CalculateRoomValue's factor for a kind of room; before the game has parsed its room kinds, from their data.</summary>
@@ -295,6 +338,9 @@ namespace Torchship
         }
 
         // ---------------------------------------------------------------- building one
+
+        /// <summary>New rooms' ids are numbered from here, clear of the parts put in.</summary>
+        private const int NewRoom = 100000;
 
         private static bool Near(double a, double b) { return Math.Abs(a - b) < 0.01; }
 
@@ -328,14 +374,18 @@ namespace Torchship
             if (RegionKey(b, r.Rects) != r.Region) { why = "the parts of " + r.Base + " where this variation is fitted have changed since it was drawn"; return null; }
 
             HashSet<int> gone = new HashSet<int>();
-            foreach (Part p in r.Remove)
+            Dictionary<int, Part> moved = new Dictionary<int, Part>();
+            foreach (Part p in r.Remove.Concat(r.Move))
             {
+                bool takeOut = r.Remove.Contains(p);
                 int i = Find(b, p, gone);
                 if (i < 0) { why = r.Base + " has " + (i == -2 ? "more than one " : "no ") + p.Name + " at " + p.X + "," + p.Y + " turned " + Turn(p.Rot); return null; }
                 string id = b.aItems[i].strID;
-                if (!string.IsNullOrEmpty(id) && b.aItems.Any(it => it != null && (it.strParentID == id || it.strSlotParentID == id))) { why = "the " + p.Name + " to take out of " + r.Base + " holds other parts"; return null; }
-                gone.Add(i);
+                if (!string.IsNullOrEmpty(id) && b.aItems.Any(it => it != null && (it.strParentID == id || it.strSlotParentID == id))) { why = "the " + p.Name + " to " + (takeOut ? "take out of " : "move in ") + r.Base + " holds other parts"; return null; }
+                if (takeOut) gone.Add(i); else moved[i] = p;
             }
+            foreach (Room room in r.After)
+                if (room.From >= b.aRooms.Length || room.Tiles.Any(t => t < 0 || t >= b.nCols * b.nRows)) { why = "its rooms do not fit " + r.Base; return null; }
             Dictionary<int, int> set = new Dictionary<int, int>();
             foreach (Part p in r.Set)
             {
@@ -356,43 +406,69 @@ namespace Torchship
             v.strName = r.Name;
             v.model = r.Model;
             if (r.Description != null) v.description = r.Description;
-            List<JsonItem> items = new List<JsonItem>();
-            for (int i = 0; i < v.aItems.Length; i++) if (!gone.Contains(i)) items.Add(v.aItems[i]);
-            double[] value = new double[v.aRooms.Length];
-            double mass = 0.0;
-            foreach (int i in gone)
+
+            // The rooms the changes make. The game works a new ship's rooms out from its parts when it spawns one
+            // (Ship.CreateRooms); the template's list is what it reads for a ship's value before that.
+            List<JsonRoom> rooms = new List<JsonRoom>(v.aRooms);
+            foreach (Room room in r.After)
             {
-                JsonItem it = b.aItems[i];
-                mass -= Mass(it.strName);
-                int room = RoomOf(b, it.fX, it.fY);
-                if (room >= 0) value[room] -= Price(it.strName, it.aCondOverrides) * ValueFactor(b.aRooms[room].roomSpec);
+                JsonRoom o = room.From >= 0 ? rooms[room.From] : new JsonRoom { strID = Id(r.Name, NewRoom + rooms.Count) };
+                JsonRoom to = new JsonRoom { strID = o.strID, bVoid = o.bVoid, aTiles = room.Tiles, roomSpec = room.Kind, roomValue = o.roomValue };
+                if (room.From >= 0) rooms[room.From] = to; else rooms.Add(to);
+            }
+            v.aRooms = rooms.ToArray();
+            int[] was = RoomsByTile(b), now = RoomsByTile(v);
+
+            List<JsonItem> items = new List<JsonItem>();
+            double[] worth = new double[rooms.Count];   // what each room's parts are worth more or less than the base's, before its kind's factor
+            double mass = 0.0;
+            for (int i = 0; i < v.aItems.Length; i++)
+            {
+                JsonItem it = v.aItems[i];
+                bool counts = it != null && TopLevel(it) && Installed(it.strName);
+                int from = counts ? RoomOf(b, was, it.fX, it.fY) : -1, to = -1;
+                if (gone.Contains(i)) mass -= Mass(it.strName);
+                else
+                {
+                    items.Add(it);
+                    Part m;
+                    if (moved.TryGetValue(i, out m)) { it.fX = (float)m.ToX; it.fY = (float)m.ToY; it.fRotation = (float)m.ToRot; }
+                    if (counts) to = RoomOf(v, now, it.fX, it.fY);
+                }
+                if (from == to) continue;
+                double price = Price(it.strName, it.aCondOverrides);
+                if (from >= 0) worth[from] -= price;
+                if (to >= 0) worth[to] += price;
             }
             foreach (KeyValuePair<int, int> s in set)
             {
                 JsonItem it = v.aItems[s.Value];
                 double before = Price(it.strName, it.aCondOverrides);
                 foreach (KeyValuePair<string, double> c in r.Set[s.Key].Conds) it.SetCondAmount(c.Key, c.Value);
-                int room = RoomOf(b, it.fX, it.fY);
-                if (room >= 0) value[room] += (Price(it.strName, it.aCondOverrides) - before) * ValueFactor(b.aRooms[room].roomSpec);
+                int room = RoomOf(v, now, it.fX, it.fY);
+                if (room >= 0) worth[room] += Price(it.strName, it.aCondOverrides) - before;
             }
             int n = 0;
             foreach (Part p in r.Add)
             {
                 JsonItem it = new JsonItem { strName = p.Name, fX = (float)p.X, fY = (float)p.Y, fRotation = (float)p.Rot, strID = Id(r.Name, n++) };
                 foreach (KeyValuePair<string, double> c in p.Conds) it.SetCondAmount(c.Key, c.Value);
+                if (p.Panel.Count > 0)
+                    it.aGPMSettings = new[] { new JsonGUIPropMap { strName = "Panel A", dictGUIPropMap = p.Panel.SelectMany(k => new[] { k.Key, k.Value == "@self" ? it.strID : k.Value }).ToArray() } };
                 items.Add(it);
                 mass += Mass(p.Name);
-                int room = RoomOf(b, p.X, p.Y);
-                if (room >= 0) value[room] += Price(p.Name, it.aCondOverrides) * ValueFactor(b.aRooms[room].roomSpec);
+                int room = Installed(p.Name) ? RoomOf(v, now, p.X, p.Y) : -1;
+                if (room >= 0) worth[room] += Price(p.Name, it.aCondOverrides);
             }
             v.aItems = items.ToArray();
-            JsonRoom[] rooms = new JsonRoom[v.aRooms.Length];
-            for (int i = 0; i < rooms.Length; i++)
+            for (int i = 0; i < rooms.Count; i++)
             {
                 JsonRoom o = v.aRooms[i];
-                rooms[i] = value[i] == 0.0 || o == null ? o : new JsonRoom { strID = o.strID, bVoid = o.bVoid, aTiles = o.aTiles, roomSpec = o.roomSpec, roomValue = o.roomValue + value[i] };
+                if (o == null) continue;
+                double is1 = ValueFactor(o.roomSpec), was1 = i < b.aRooms.Length ? ValueFactor(b.aRooms[i].roomSpec) : is1;
+                double value = (is1 == was1 ? o.roomValue : o.roomValue / was1 * is1) + worth[i] * is1;
+                if (value != o.roomValue) v.aRooms[i] = new JsonRoom { strID = o.strID, bVoid = o.bVoid, aTiles = o.aTiles, roomSpec = o.roomSpec, roomValue = value };
             }
-            v.aRooms = rooms;
             v.fShallowMass = b.fShallowMass + mass;
             return v;
         }
