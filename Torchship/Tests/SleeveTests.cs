@@ -125,7 +125,7 @@ internal static partial class EquipmentTests
         for (int i = 0; i < 200; i++)
         {
             double a = 100 + i, cap = 1000 + 997 * i, b = 300, capB = 5e4;
-            object r = step.Invoke(null, new object[] { a, cap, b, capB, 0.7, 0.0, 180.0, 0.5, 60.0 });
+            object r = step.Invoke(null, new object[] { a, cap, b, capB, 0.7, 0.0, 0.0, 180.0, 0.5, 60.0 });
             double leak = (double)r.GetType().GetField("Leak").GetValue(r), q = (double)exchange.Invoke(null, new object[] { b, capB, a, cap, 0.7, 60.0 });
             worst = Math.Max(worst, Math.Abs(leak - q));
         }
