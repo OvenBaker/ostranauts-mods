@@ -150,6 +150,17 @@ internal static class ShipTests
         string cases = CoolantCases.Write(Path.Combine(outDir, "parts", "coolant-cases.json"));
         Check("coolant links, views and heat pump loads worked out for the tool to agree with", cases == null, cases);
 
+        // The parts of a cooler swap as the mod reads them from the data, for MigrationTests.
+        MethodInfo shape = dll.GetType("Torchship.Migration", true).GetMethod("Shape", BindingFlags.Static | BindingFlags.NonPublic);
+        File.WriteAllText(Path.Combine(outDir, "parts", "migration-shapes.json"), Json(new[] { "ItmCooler01On", "ItmCooler01Off", "ItmTsCoolerStdOn", "ItmTsCoolerStdOff", "ItmTsRadiator5w450" }.ToDictionary(n => n, n =>
+        {
+            object s = shape.Invoke(null, new object[] { n });
+            return s.GetType().GetFields(BindingFlags.Instance | BindingFlags.NonPublic).ToDictionary(f => f.Name, f => f.GetValue(s));
+        })));
+
+        Console.WriteLine("What a stock cooler swapped on load hands on");
+        EquipmentTests.CarriedOver(dll, Check);
+
         // ---------------------------------------------------------------- 1. the counter
         Console.WriteLine("1. K-Leg's salvage counter");
         Loot counter = DataHandler.dictLoot[Get<string>(sv, "Counter") ?? "ItmOKLGSupplyKioskInv"];

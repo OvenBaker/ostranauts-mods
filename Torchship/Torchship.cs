@@ -148,6 +148,7 @@ namespace Torchship
             try { TorchDrive.Sweep(); } catch (Exception e) { Report.Once("Torch thrust hold failed", e); }
             try { TorchSwitch.Tick(); } catch (Exception e) { Report.Once("New game drive choice failed", e); }
             try { Fittings.Tick(); } catch (Exception e) { Report.Once("Torchship's fittings failed", e); }
+            try { Migration.Tick(); } catch (Exception e) { Report.Once("Swapping stock coolers failed", e); }
             try { CoolantPick.Tick(); } catch (Exception e) { Report.Once("Lighting a cooler's radiator failed", e); }
             try { Hoses.Update(); } catch (Exception e) { Report.Once("Torchship's hoses failed", e); }
         }

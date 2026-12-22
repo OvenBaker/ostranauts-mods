@@ -192,7 +192,8 @@ class World:
         out = {}
         for line in (self.co(name) or {}).get("aStartingConds") or []:
             if "=" in line:
-                out[line.split("=")[0]] = float(line[line.rfind("x") + 1:]) if "x" in line else 0.0
+                much = line[line.rfind("x") + 1:] if "x" in line else "0"
+                out[line.split("=")[0]] = float(re.sub(r"(?<=\d)-[\d.]+$", "", much))      # "1-30" is rolled at spawn: its least
         return out
 
     def mass(self, name):

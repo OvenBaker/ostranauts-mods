@@ -28,6 +28,49 @@ internal static partial class EquipmentTests
         return co;
     }
 
+    /// <summary>A bare thing that can also be given conditions: with the lists and maps a real one starts with.</summary>
+    private static CondOwner Live(string kind, string id)
+    {
+        const BindingFlags all = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+        CondOwner co = Thing(kind);
+        foreach (FieldInfo f in typeof(CondOwner).GetFields(all))
+            if (f.GetValue(co) == null && f.FieldType.IsGenericType && !f.FieldType.IsInterface && f.FieldType.GetConstructor(Type.EmptyTypes) != null) f.SetValue(co, Activator.CreateInstance(f.FieldType));
+        foreach (string line in DataHandler.dictCOs[kind].aStartingConds) co.mapConds[Head(line)].fCount = double.Parse(line.Substring(line.LastIndexOf('x') + 1), System.Globalization.CultureInfo.InvariantCulture);
+        // Worn and switched by hand are there from the start, at nothing: the game draws a face for a condition that is new.
+        foreach (string c in new[] { "StatDamage", "IsOverrideOn" }) if (!co.mapConds.ContainsKey(c)) { co.mapConds[c] = Bare<Condition>(); co.mapConds[c].strName = c; }
+        foreach (Condition c in co.mapConds.Values)
+        {
+            c.bPersists = DataHandler.dictConds[c.strName].bPersists;
+            c.fClampMax = float.MaxValue;
+            foreach (FieldInfo f in typeof(Condition).GetFields(all)) if (f.GetValue(c) == null && f.FieldType == typeof(List<string>)) f.SetValue(c, new List<string>());
+        }
+        co.Clock = new Condowner.Utils.Clock();
+        co.strCODef = kind;
+        typeof(CondOwner).GetField("_strID", all).SetValue(co, id);
+        return co;
+    }
+
+    /// <summary>What a cooler swapped on load hands on to the new cooler and its radiator (Migration.CarryOver).</summary>
+    internal static void CarriedOver(Assembly dll, Action<string, bool, string> check)
+    {
+        CondOwner old = Live("ItmCooler01On", "old"), cooler = Live("ItmTsCoolerStdOn", "new"), radiator = Live("ItmTsRadiator5w450", "rad");
+        old.AddCondAmount("StatDamage", 1.2);
+        old.AddCondAmount("IsOverrideOn", 1.0);
+        old.mapGUIPropMaps["Panel A"] = new Dictionary<string, string> { { "strInput01", "thermostat" }, { "dfltThreshold", "291" } };
+        old.mapGUIPropMaps["Electrical"] = new Dictionary<string, string> { { "inputConnections", "alarm" }, { "outputConnections", "fan" } };
+        old.mapGUIPropMaps["Rename"] = new Dictionary<string, string> { { "strName", "Galley cooler" } };
+        string before = string.Join(";", old.mapConds.Values.Select(c => c.strName + "=" + c.fCount).ToArray());
+        dll.GetType("Torchship.Migration", true).GetMethod("CarryOver", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, new object[] { old, cooler, radiator });
+        Func<CondOwner, double> worn = co => co.GetCondAmount("StatDamage") / co.GetCondAmount("StatDamageMax");
+        check("the same share of wear on the cooler and the radiator", Math.Abs(worn(old) - 0.4) < 1e-9 && Math.Abs(worn(cooler) - 0.4) < 1e-9 && Math.Abs(worn(radiator) - 0.4) < 1e-9, worn(cooler) + ", " + worn(radiator));
+        check("its switch stays as it was set", cooler.GetCondAmount("IsOverrideOn") == 1.0 && radiator.GetCondAmount("IsOverrideOn") == 0.0, null);
+        check("mass and price are the new parts' own", cooler.GetCondAmount("StatMass") == 60.0 && radiator.GetCondAmount("StatMass") == 70.0 && cooler.GetCondAmount("StatBasePrice") + radiator.GetCondAmount("StatBasePrice") == 7360.0, null);
+        check("panel settings and wiring are carried over, as copies", new[] { "Panel A", "Electrical" }.All(m => cooler.mapGUIPropMaps[m] != old.mapGUIPropMaps[m] && cooler.mapGUIPropMaps[m].SequenceEqual(old.mapGUIPropMaps[m])), null);
+        check("the player's name for it is carried over", cooler.strNameFriendly == "Galley cooler", cooler.strNameFriendly);
+        check("it starts on automatic, with the radiator that came with it", cooler.mapGUIPropMaps["TsLink"].Count == 1 && cooler.mapGUIPropMaps["TsLink"]["radiator"] == "rad", null);
+        check("the old one is untouched", old.strID == "old" && !old.mapGUIPropMaps.ContainsKey("TsLink") && before == string.Join(";", old.mapConds.Values.Select(c => c.strName + "=" + c.fCount).ToArray()), null);
+    }
+
     private static Ship Station(IEnumerable<string> kinds)
     {
         const BindingFlags inside = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;

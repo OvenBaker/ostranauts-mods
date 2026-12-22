@@ -152,6 +152,9 @@ namespace Torchship
             map[what] = id;
         }
 
+        /// <summary>Two new parts that belong together: the cooler starts as if it had run on that radiator before.</summary>
+        internal static void Pair(CondOwner cooler, CondOwner radiator) { Remember(cooler, MemoryRadiator, radiator.strID); }
+
         /// <summary>A row of the part's tiles in the world, from the top of its picture, however it is turned.</summary>
         private static Vector2[] Row(CondOwner co, CoolantParts.Kind kind, int row)
         {
