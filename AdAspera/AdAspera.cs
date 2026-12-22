@@ -666,7 +666,11 @@ namespace AdAspera
                 {
                     // A station fill: the station delivers conditioned gas, so no compression heating,
                     // and the result is settled once the fill is finished.
-                    if (co.GasChanged && !StationRefuelPatch.Touched.Contains(__instance)) StationRefuelPatch.Touched.Add(__instance);
+                    if (co.GasChanged && !StationRefuelPatch.Touched.Contains(__instance))
+                    {
+                        StationRefuelPatch.Touched.Add(__instance);
+                        TankJackets.ChillAtStation(__instance, co);      // only one with a cooling head running
+                    }
                     return;
                 }
                 if (co.GasChanged) Adiabatic(__instance, co);
@@ -813,8 +817,12 @@ namespace AdAspera
             double capacity = shell ? shellCapacity : gasCapacity;
             double gained = 0.0;            // kelvin the outer body gains from the room
 
+            // A jacket another mod has put on it takes the place of the bare surface (TankJackets).
+            TankJackets.Jacket jacket = TankJackets.On(co);
+            if (jacket != null) gained = jacket.Step(room, inRoom, outer, capacity, dt);
+
             // Convection with the room's air.
-            if (inRoom)
+            if (inRoom && jacket == null)
             {
                 CondOwner roomCo = room.CO;
                 GasContainer roomGc = roomCo.GasContainer;
@@ -843,7 +851,7 @@ namespace AdAspera
 
             // Radiation: to the room's structure if it has one, otherwise to the nominal hull temperature.
             double emissivity = Mathf.Clamp01(Plugin.Emissivity.Value);
-            if (emissivity > 0.0)
+            if (emissivity > 0.0 && jacket == null)
             {
                 if (walls)
                 {
@@ -1528,6 +1536,9 @@ namespace AdAspera
             if (rated > Plugin.IdleDraw.Value && co.HasCond("IsWaterRecycler") && !co.HasCond("IsWaterRecyclerRunning"))
                 kWh *= Plugin.IdleDraw.Value / rated;
 
+            // A cooling head another mod has put on a vessel draws what it is using (TankJackets).
+            kWh = TankJackets.Draw(co, rated, kWh);
+
             if (!skip) Wear(pwr, co, info, kWh);
 
 
@@ -2093,6 +2104,17 @@ namespace AdAspera
             }
         }
 
+        /// <summary>Room temperature where the vessel stands, never less than the game's standard 293 K.</summary>
+        internal static double Reference(CondOwner co)
+        {
+            double reference = 293.0;
+            if (co.ship == null || co.tf == null) return reference;
+            Room room = co.ship.GetRoomAtWorldCoords1(co.tf.position, false);
+            if (room != null && !room.Void && room.CO != null && room.CO.GetCondAmount("StatGasPressure") > 1.0)
+                reference = Math.Max(reference, room.CO.GetCondAmount("StatGasTemp"));
+            return reference;
+        }
+
         private static void Settle(GasContainer gc)
         {
             if (gc == null) return;
@@ -2103,12 +2125,8 @@ namespace AdAspera
             double temp = co.GetCondAmount("StatGasTemp") + gc.fDGasTemp;
             if (!(volume > 0.0) || !(rated > 0.0) || !(temp > 1.0)) return;
 
-            // Room temperature where the vessel stands, never less than the game's standard 293 K.
-            double reference = 293.0;
-            Room room = co.ship.GetRoomAtWorldCoords1(co.tf.position, false);
-            if (room != null && !room.Void && room.CO != null && room.CO.GetCondAmount("StatGasPressure") > 1.0)
-                reference = Math.Max(reference, room.CO.GetCondAmount("StatGasTemp"));
-            if (temp < reference)
+            double reference = Reference(co);
+            if (temp < reference && !TankJackets.FilledCold(co))       // one with a cooling head running is filled at its set point
             {
                 gc.fDGasTemp += reference - temp;
                 temp = reference;
@@ -4032,6 +4050,16 @@ namespace AdAspera
         private static List<Row> Stock(CondOwner co)
         {
             List<Row> rows = new List<Row>();
+            TankJackets.Jacket jacket = TankJackets.On(co) ?? TankJackets.Of(co);
+            if (jacket != null)
+            {
+                foreach (string[] line in TankJackets.Lines(jacket))
+                {
+                    string label = line[0];
+                    rows.Add(new Row { Label = label, Help = line[1], Value = () => TankJackets.Read(jacket, label, MathUtils.GetTemperatureString, Watts) });
+                }
+                return rows;
+            }
             double temp;
             if (Plugin.BatteriesEnabled.Value && BatteryThermal.TryGetTemp(co, out temp))
             {

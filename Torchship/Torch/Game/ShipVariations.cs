@@ -615,6 +615,7 @@ namespace Torchship
                 FittingParts.SwitchConn.Def("DmgLoose") + "=0.15x1|" + FittingParts.PriorityCross.Def("DmgLoose") + "=0.1x1|" + FittingParts.Refiller.Def("DmgLoose") + "=0.15x1|" + FittingParts.VentTarget.Def("DmgLoose") + "=0.1x1",
                 FittingParts.ValveDef(true) + "=0.35x1-2",
                 FittingParts.LPump(true, "DmgLoose") + "=0.08x1|" + FittingParts.LPump(false, "DmgLoose") + "=0.08x1",
+                SleeveParts.CounterLine(),
                 FittingParts.CouplerCross.Def("Loose") + "=0.25x1|" + FittingParts.Splitter.Def("Loose") + "=0.15x1|" + FittingParts.ValveDef(false) + "=0.15x1",
             };
         }

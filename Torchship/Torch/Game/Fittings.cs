@@ -354,10 +354,13 @@ namespace Torchship
                 catch (Exception e) { Report.Once("Torchship's fittings failed on a ship", e); }
                 try { Hoses.Step(ship); }
                 catch (Exception e) { Report.Once("Torchship's hoses failed on a ship", e); }
+                try { Sleeves.Step(ship); }
+                catch (Exception e) { Report.Once("Torchship's cooling sleeves failed on a ship", e); }
             }
             List<Ship> gone = new List<Ship>();
             foreach (Ship s in Index.Keys) if (!live.Contains(s)) gone.Add(s);
             foreach (Ship s in gone) Index.Remove(s);
+            Sleeves.Forget(live);
             List<CondOwner> old = new List<CondOwner>();
             foreach (CondOwner c in Last.Keys) if (c == null || c.bDestroyed) old.Add(c);
             foreach (CondOwner c in old) Last.Remove(c);
@@ -381,7 +384,7 @@ namespace Torchship
                 if (f.Kind == FittingParts.VentTarget)
                 {
                     CondOwner v = VesselAt(ship, f.Co.GetPos(FittingLayout.Outlet));
-                    if (v != null) overboard[v] = f;
+                    if (v != null) overboard[v] = f; else RoomRelief(ship, f);
                     continue;
                 }
                 if (f.Kind != FittingParts.CouplerCross && f.Kind != FittingParts.CouplerBar) continue;
@@ -420,6 +423,27 @@ namespace Torchship
                 foreach (KeyValuePair<string, double> g in m.Mols) if (g.Value > 0.0) out1[g.Key] = g.Value / total * mols;
                 Move(v, into, out1);
             }
+        }
+
+        /// <summary>
+        /// A pressure valve fitted to a vent target with nothing standing on it: the room's air above the setting goes
+        /// overboard, as a vessel's would. A room has no rating, so on RATING the valve stays shut.
+        /// </summary>
+        private static void RoomRelief(Ship ship, Fit f)
+        {
+            int stop = StopOn(f.Co, FittingParts.Relief);
+            if (stop < 0 || FittingModel.Stops[stop].IsRating) return;
+            double dt = Elapsed(f.Co);
+            Room r = ship.GetRoomAtWorldCoords1(f.Co.tf.position, false);
+            CondOwner outside = Outside(f);
+            if (!(dt > 0.0) || r == null || r.Void || r.CO == null || r.CO.GasContainer == null || outside == null) return;
+            FittingModel.Vessel m = Model(r.CO);
+            double mols = FittingModel.Relief(m, FittingModel.Stops[stop].Setting(0.0), outside.GetCondAmount("StatGasPressure"), FittingModel.Share(dt, FittingModel.ReliefTau));
+            double total = m.Total;
+            if (!(mols > 0.0) || !(total > 0.0)) return;
+            Dictionary<string, double> gone = new Dictionary<string, double>(StringComparer.Ordinal);
+            foreach (KeyValuePair<string, double> g in m.Mols) if (g.Value > 0.0) gone[g.Key] = g.Value / total * mols;
+            Move(r.CO, outside, gone);
         }
 
         /// <summary>
@@ -515,9 +539,10 @@ namespace Torchship
 
         /// <summary>
         /// May this pump deliver this step? Only the L-pump and pumps with a pressure valve fitted are asked; the rest
-        /// run as the game runs them.
+        /// run as the game runs them. A step that would carry the delivery past its ceiling is cut to the share that just
+        /// reaches it: off a full canister the L-pump adds over 100 kPa a second to a 20-tile room, and more to an airlock.
         /// </summary>
-        internal static bool PumpMay(GasPump pump, CondOwner co)
+        internal static bool PumpMay(GasPump pump, CondOwner co, JsonGasRespire gr, ref float seconds)
         {
             if (co == null || FittingParts.Made == 0) return true;
             bool lp = co.HasCond(FittingParts.LPumpMark);
@@ -531,7 +556,17 @@ namespace Torchship
             double ip = from != null ? from.GetCondAmount("StatGasPressure") : 0.0;
             double regulator = reg < 0 ? double.NaN : FittingModel.Stops[reg].Setting(delivery != null ? delivery.GetCondAmount("StatGasPressureMax") : 0.0);
             double inlet = intake < 0 ? double.NaN : FittingModel.Stops[intake].Setting(from != null ? from.GetCondAmount("StatGasPressureMax") : 0.0);
-            if (FittingModel.PumpMay(lp, regulator, inlet, dp, ip)) return true;
+            if (FittingModel.PumpMay(lp, regulator, inlet, dp, ip))
+            {
+                double ceiling = Math.Min(lp ? FittingModel.LPumpCeiling : double.PositiveInfinity, double.IsNaN(regulator) ? double.PositiveInfinity : regulator);
+                if (gr != null && delivery != null && from != null && delivery.GasContainer != null && !delivery.GasContainer.IsVoid && !double.IsInfinity(ceiling))
+                {
+                    double speed = co.HasCond("IsSlowModeOn") ? 0.1 : co.HasCond("IsTurboOn") ? co.GetCondAmount("IsTurbo") : 1.0;       // as GasPump.Pump works it out
+                    double temp = Math.Max(1.0, from.GetCondAmount("StatGasTemp")), step = ip * gr.fVol * seconds * speed / (FittingModel.R * temp);
+                    seconds *= (float)SleeveModel.StepShare(ceiling, dp, delivery.GetCondAmount("StatVolume"), step, temp, delivery.HasCond("IsRoom") ? 1.0 : 1.4);
+                }
+                return true;
+            }
             co.mapInfo["Status"] = "Idle";
             return false;
         }
@@ -544,6 +579,7 @@ namespace Torchship
             CondOwner them = ia.objThem, us = ia.objUs;
             string name = ia.strName;
             if (them == null || name == null) return;
+            if (Sleeves.Done(name, them)) return;
             if (name.StartsWith(FittingParts.TapOpenAction, StringComparison.Ordinal) || name.StartsWith(FittingParts.TapShutAction, StringComparison.Ordinal))
             {
                 int t = name[name.Length - 1] - '0';
@@ -561,7 +597,7 @@ namespace Torchship
                 SetStop(them, FittingParts.ValveStop, now);
                 return;
             }
-            if (name == FittingParts.ReliefFit) { FitValve(us, them, FittingParts.Relief); return; }
+            if (name == FittingParts.ReliefFit || name == FittingParts.VentReliefFit) { FitValve(us, them, FittingParts.Relief); return; }
             if (name == FittingParts.RegulatorFit) { FitValve(us, them, FittingParts.Regulator); return; }
             if (name == FittingParts.IntakeFit) { FitValve(us, them, FittingParts.Intake); return; }
             if (name == FittingParts.ReliefRemove) { RemoveValve(us, them, FittingParts.Relief); return; }
@@ -745,6 +781,12 @@ namespace Torchship
     internal static class FittingThrusterMax
     {
         private static void Prefix(out bool __state) { Fittings.Push(Fittings.Drawing); __state = true; }
+        // A sleeved tank is full with more in it than the 293 K the game counts by; without this it reads over 100%.
+        private static void Postfix(Ship __instance, ref double __result)
+        {
+            try { if (__instance.LoadState > Ship.Loaded.Shallow) __result += Sleeves.GaugeExtra(__instance); }
+            catch (Exception e) { Report.Once("The manoeuvring-gas gauge could not allow for cooling sleeves", e); }
+        }
         private static Exception Finalizer(bool __state, Exception __exception) { if (__state) Fittings.Pop(); return __exception; }
     }
 
@@ -804,9 +846,9 @@ namespace Torchship
     [HarmonyPatch(typeof(GasPump), "Pump")]
     internal static class FittingPumpLimits
     {
-        private static bool Prefix(GasPump __instance, CondOwner ___co)
+        private static bool Prefix(GasPump __instance, CondOwner ___co, JsonGasRespire ___gr, ref float fCoeff)
         {
-            try { return Fittings.PumpMay(__instance, ___co); }
+            try { return Fittings.PumpMay(__instance, ___co, ___gr, ref fCoeff); }
             catch (Exception e) { Report.Once("Torchship's pump limits failed", e); return true; }
         }
     }

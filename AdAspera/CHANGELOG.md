@@ -10,6 +10,7 @@ Test build. Not released.
 
 - **Radiators need a clear view of space.** A cooler's radiator that faces your own hull, a docked ship or another radiator within 10 tiles now sheds less heat, so it runs hotter and the cooler draws more power. The check is generous. Up to a quarter of the view blocked costs nothing, so an ordinary flank, a mast or a neighbour in the same row changes nothing. In a yard walled in all round the radiator keeps half its view: a full-size cooler there moves 2.9 of its 3 kW, for 3.4 kW of power instead of 1.3. It does not apply on the ground, where radiators are on the upper hull. In an atmosphere it takes away only the heat the radiator sheds by glowing, not what the air carries off. The item info panel has a new "View" line on a cooler with an outside radiator. Setting: Coolers, `RadiatorClearance`.
 - **Ready for coolers and radiators that come apart.** Torchship 0.7.0 adds coolers that stand in one wall with their radiator in another. Ad Aspera works them out as it does the stock cooler. On its own Ad Aspera adds no parts.
+- **For other mods: insulating jackets with a cooling head on gas vessels** (`TankJackets`), which Torchship's cooling sleeves use. Nothing changes without a mod that uses it.
 
 ## 0.12.12
 

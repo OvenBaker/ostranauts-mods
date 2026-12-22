@@ -8,7 +8,7 @@ namespace AdAspera
 {
     /// <summary>
     /// What a cooler's outside radiator sees, and the way in for a mod whose radiators stand apart from their coolers
-    /// (Torchship). This class is Ad Aspera's one public entry point: the members marked public keep their meaning, and
+    /// (Torchship). This class and TankJackets are Ad Aspera's public entry points: the members marked public keep their meaning, and
     /// everything else in the mod may change.
     ///
     /// Such a mod sets Detached, and Others and Rows if it has anything to give them, once, at load. A cooler is a thing

@@ -35,7 +35,7 @@ Small parts that join bottles to the things that use them: air pumps, RCS intake
 - **Priority coupler**, cross and straight. Three bottles that never mix: port 1 is used until it is empty, then port 2, then port 3. It cannot fill bottles.
 - **Switching connector.** Two bottles and a handle, A, SHUT or B. Only the live side's bottle is used; SHUT starves whatever draws from it.
 - **Splitter.** A head under one bottle that offers it on two neighbouring tiles, each with its own tap, so two things can draw from one bottle. There is no reserve: the jets can empty a bottle the cabin pump also draws on.
-- **Vent-to-space target.** Stands on the floor against the hull. A pump delivering onto it sends the gas overboard; nothing can be drawn back through it. A bottle standing on it with a pressure valve lets its excess out overboard.
+- **Vent-to-space target.** Stands on the floor against the hull. A pump delivering onto it sends the gas overboard; nothing can be drawn back through it. A bottle standing on it with a pressure valve lets its excess out overboard. With no bottle on it, a pressure valve fitted to the target itself relieves the room: air above the setting goes overboard.
 - **Suit-bottle refiller.** A head on an oxygen canister: *Fill O2 Bottle* tops up the bottle in the suit the crew member wears, up to the bottle's 20.7 MPa or until the pressures are even. It refuses anything that is not oxygen.
 - **Pressure valve.** A small loose valve with set stops: 50, 100, 150, 200 and 300 kPa, 1, 5, 10, 20.7 and 41.4 MPa, and RATING (the rating of what it is fitted to). Raise or lower the setting from its menu, then fit it from the menu of a canister or tank (a relief valve: above the setting it lets gas out into the room, or overboard from a vent target) or of an air pump (as a regulator, the pump stops delivering at the setting; on the intake, the pump draws only above it). It senses total pressure, not oxygen.
 - **L-pump.** A 2x3 pump set in a wall, in right and left hands (*Change Layout* swaps them while it is loose). Two intakes side by side on one side of the wall, the delivery on the other. It moves four times a turbo pump's flow, 154.4 L/s with turbo on, and stops at 300 kPa on its delivery side, so it cannot fill a canister. It draws 1,094.4 W, 2,160 W with turbo.
@@ -67,6 +67,18 @@ The stock cooler is one big unit with its radiator on its back, so it has to sta
 - **Ammonia** is sold by the canister. Once installed, it is an ordinary gas canister. Every station's refuel kiosk refills it.
 - **Info panel.** A cooler shows its radiator and the length of its link; a radiator its size, temperature, link and view; an evaporator its setting, the ammonia left and the rate it boils.
 - **Sold** where the fittings are, damaged ones at K-Leg's Scrap Kiosk. Masses, prices, power, work and shop chances are placeholders for tuning.
+
+## Cooling sleeves
+
+A cold tank holds more gas at the same pressure. A cooling sleeve goes over a tank, insulates it and chills it to 180 K or 130 K. Untested in play.
+
+- **Four sizes**: 1x1 for the stock canisters, and 1x2, 1x3 and 2x2 for the tanks here. There is none for the 3x5. A sleeve is installed on the tank's own tiles, before or after the tank, and either can be taken up without the other. A conduit has to reach one of its tiles.
+- **Set by hand** from its menu: 180 K, 130 K, on or off. A stock canister full of nitrogen holds 375 kg warm, 610 kg at 180 K and 844 kg at 130 K.
+- **At the refuel kiosk**, a tank whose sleeve is running is filled cold, to its rating at the sleeve's setting, in one visit. You pay for the gas, not for the cold.
+- **Chilling gas already aboard takes days**, about 34 hours for a stock canister to 180 K, and all the heat goes into the room, up to 1.3 kW. A standard wall cooler keeps up with one; a small one does not quite.
+- **Without power** it still insulates, and a cold tank warms over a day or two. Damaged, it does nothing. A tank filled cold is far over its rating once warm: fit a pressure valve.
+- **The manoeuvring-gas gauge** counts a cold tank as full when it is full at its own temperature.
+- **Sold** where the fittings are, damaged ones at K-Leg's Scrap Kiosk. Figures are placeholders for tuning.
 
 ## Refitted ships and K-Leg's Scrap Kiosk
 
@@ -115,7 +127,7 @@ Mass of each, in kg, without and with its reactor fuel (the LB-77a carries none)
 - Working notes and rulings: [ROADMAP.md](ROADMAP.md)
 - The model: [docs/FUSION-PLANT-R19.md](docs/FUSION-PLANT-R19.md)
 - Brief for designing new equipment: [docs/EQUIPMENT-BRIEF.md](docs/EQUIPMENT-BRIEF.md)
-- Building the coolers and radiators: [docs/STAGE-B.md](docs/STAGE-B.md)
+- Building the coolers, radiators and cooling sleeves: [docs/STAGE-B.md](docs/STAGE-B.md)
 - Compared with the stock game and its beta: [docs/FUSION-STOCK-VS-R19.md](docs/FUSION-STOCK-VS-R19.md)
 
 Needs the BepInEx Mod Loader and [Ad Aspera Per Ostra](../AdAspera/) (0.13.0 or later). Without it, BepInEx leaves Torchship out and says so in its log. The weights of the new tanks and of the refitted ships are worked out beside the ones Ad Aspera gives the game's own gas vessels, and the wall coolers are run by its cooler.

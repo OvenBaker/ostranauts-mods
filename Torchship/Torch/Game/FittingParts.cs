@@ -47,7 +47,7 @@ namespace Torchship
         internal static readonly Kind SwitchConn = new Kind("SwitchConn", 1, 1, 0, false, false, false, FittingLayout.Switch, Parts.SwitchConn,
             "A connector for a consumer's input tile with a bottle face on each side, A to the left of the picture and B to the right, and a handle A / SHUT / B. The handle cannot open both, so it never mixes. SHUT starves the consumer.");
         internal static readonly Kind VentTarget = new Kind("VentTarget", 1, 1, 0, false, true, false, FittingLayout.Vent, Parts.VentTarget,
-            "An intake on the floor against an outer wall, with a short throat through the hull. Anything that delivers onto it dumps overboard; a canister standing on it takes the gas instead. A flap in the throat stops anything coming back. Relief from a pressure valve on a vessel standing on it goes overboard.");
+            "An intake on the floor against an outer wall, with a short throat through the hull. Anything that delivers onto it dumps overboard; a canister standing on it takes the gas instead. A flap in the throat stops anything coming back. Relief from a pressure valve on a vessel standing on it goes overboard. With nothing standing on it, a pressure valve fitted to the target itself relieves the room.");
         internal static readonly Kind Refiller = new Kind("Refiller", 1, 1, 0, true, false, false, FittingLayout.Refiller, Parts.Refiller,
             "A refiller head that sits on an oxygen canister. Fill O2 Bottle tops up the worn suit's bottle from the canister under it, to the bottle's 20.7 MPa rating while the canister is at a higher pressure. It refuses a canister that is not oxygen.");
 
@@ -72,7 +72,7 @@ namespace Torchship
         internal const string TapOpenAction = "ACTTsTapOpen", TapShutAction = "ACTTsTapShut";
         internal const string HandleAction = "ACTTsHandle";                       // + A, Shut, B
         internal const string RaiseAction = "ACTTsValveRaise", LowerAction = "ACTTsValveLower";
-        internal const string ReliefFit = "ACTTsReliefFit", ReliefRemove = "ACTTsReliefRemove";
+        internal const string ReliefFit = "ACTTsReliefFit", ReliefRemove = "ACTTsReliefRemove", VentReliefFit = "ACTTsVentReliefFit";
         internal const string RegulatorFit = "ACTTsRegulatorFit", RegulatorRemove = "ACTTsRegulatorRemove";
         internal const string IntakeFit = "ACTTsIntakeFit", IntakeRemove = "ACTTsIntakeRemove";
         internal const string RefillAction = "ACTTsRefill";
@@ -172,6 +172,7 @@ namespace Torchship
             Ct(b, "TIsTsValveRaisable", new[] { ValveMark }, new[] { "IsDamaged", ValveStop(FittingModel.Stops.Length - 1) });
             Ct(b, "TIsTsValveLowerable", new[] { ValveMark }, new[] { "IsDamaged", ValveStop(0) });
             Ct(b, "TIsTsReliefFree", new[] { "IsAirtight" }, Plus(reliefs, "IsDamaged", "IsRoom", "IsHuman"));
+            Ct(b, "TIsTsVentReliefFree", new[] { VentTarget.Mark, "IsInstalled" }, Plus(reliefs, "IsDamaged"));
             Ct(b, "TIsTsReliefFitted", reliefs.ToArray(), new string[0], false);
             Ct(b, "TIsTsRegulatorFree", new[] { "IsInstalled" }, Plus(regulators, "IsDamaged"));
             Ct(b, "TIsTsRegulatorFitted", regulators.ToArray(), new string[0], false);
@@ -198,6 +199,7 @@ namespace Torchship
             Act(b, panel, LowerAction, "Lower Setting", "[us] [is] turning the screw on [them] down a stop.", "Clicks the screw down one stop.", "TIsTsValveLowerable");
             Act(b, panel, ReliefFit, "Fit Pressure Valve", "[us] [is] fitting a pressure valve to [them].", "Fits the pressure valve in hand as a relief valve: above its setting this bleeds into the room, or overboard from a vent target.", "TIsTsReliefFree");
             Act(b, panel, ReliefRemove, "Remove Pressure Valve", "[us] [is] taking the pressure valve off [them].", "Takes the relief valve off, at the setting it has.", "TIsTsReliefFitted");
+            Act(b, panel, VentReliefFit, "Fit Pressure Valve", "[us] [is] fitting a pressure valve to [them].", "Fits the pressure valve in hand as the room's relief valve: while no vessel stands on the vent target, air above the setting goes overboard. On RATING it stays shut, as a room has none.", "TIsTsVentReliefFree");
             Act(b, panel, RegulatorFit, "Fit Pressure Valve as Regulator", "[us] [is] fitting a pressure valve to [them].", "Fits the pressure valve in hand to the delivery: the pump stops delivering when its outlet reaches the setting. There is no alarm.", "TIsTsRegulatorFree");
             Act(b, panel, RegulatorRemove, "Remove Regulator Valve", "[us] [is] taking the pressure valve off [them].", "Takes the regulator valve off, at the setting it has.", "TIsTsRegulatorFitted");
             Act(b, panel, IntakeFit, "Fit Pressure Valve to Intake", "[us] [is] fitting a pressure valve to [them].", "Fits the pressure valve in hand to the intake: the pump draws only while its intake is at the setting or more. It senses total pressure, not oxygen.", "TIsTsIntakeFree");
@@ -232,6 +234,9 @@ namespace Torchship
             // The coolers, radiators, radiator pump and evaporator, from the stock cooler, canister and air pump.
             string notCoolant = CoolantParts.Prepare(b);
             if (notCoolant != null) return notCoolant;
+            // The cooling sleeves, from the stock air pump, in four sizes.
+            string notSleeves = SleeveParts.Prepare(b);
+            if (notSleeves != null) return notSleeves;
 
             // The relief valve goes on our tanks and the stock canisters; the regulator and intake valve on air pumps.
             string[] relief = { ReliefFit, ReliefRemove };
@@ -324,7 +329,7 @@ namespace Torchship
             c.nDisplayOther = shown ? like.nDisplayOther : 0;
             return c;
         }
-        private static Loot Tiles(string name, params string[] conds)
+        internal static Loot Tiles(string name, params string[] conds)
         {
             string[] lines = new string[conds.Length];
             for (int i = 0; i < conds.Length; i++) lines[i] = conds[i] + "=1.0x1";
@@ -408,6 +413,7 @@ namespace Torchship
                     if (k == Refiller) acts.Add(RefillAction);
                     if (k == SwitchConn) { acts.Add(HandleAction + "Shut"); acts.Add(HandleAction + "B"); }
                 }
+                if (k == VentTarget) { if (!loose && !damaged) acts.Add(VentReliefFit); acts.Add(ReliefRemove); }     // a valve stays on through damage and uninstalling
                 co.aInteractions = acts.ToArray();
                 if (!loose && (k.Head || k.Vent)) fam.Items[fam.Items.Count - 1].fZScale = k.Head ? 0.6f : 0.4f;
                 b.Pictures.Add(pic + ".png"); b.Pictures.Add(normal + ".png");
@@ -721,7 +727,7 @@ namespace Torchship
                 if (!cans && !pumps) continue;
                 if (Equipment.Gives(loot, l.Value, CouplerCross.Def("Loose"), 3) || Equipment.Gives(loot, l.Value, LPump(true, "OffLoose"), 3)) continue;
                 List<string> stock = new List<string>(l.Value.aLoots ?? new string[0]);
-                if (cans) { stock.AddRange(canisterLines); stock.AddRange(HoseParts.ShopLines()); stock.AddRange(CoolantParts.ShopLines()); }
+                if (cans) { stock.AddRange(canisterLines); stock.AddRange(HoseParts.ShopLines()); stock.AddRange(CoolantParts.ShopLines()); stock.AddRange(SleeveParts.ShopLines()); }
                 if (pumps) stock.Add(pumpLine);
                 l.Value.aLoots = stock.ToArray();
                 sold++;

@@ -621,6 +621,7 @@ internal static partial class TorchTests
         Avoid();
         EquipmentModel();
         FittingModelChecks();
+        SleeveChecks();
         HoseModelChecks();
         CoolantModelChecks();
         Console.WriteLine(passed + " passed, " + failed + " failed");

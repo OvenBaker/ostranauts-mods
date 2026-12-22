@@ -26,7 +26,7 @@ for mod in Signals AdAspera Quartermaster MessHimUp Waterboy TinkerTailor Fender
   # A mod's Torch/ folder holds pure model code compiled into the same DLL, and Torch/Game/ the parts that touch the game. Its Tests/ subfolder is not.
   extra=()
   if [ -d "$mod/Torch" ]; then extra=("$mod"/Torch/*.cs); if [ -d "$mod/Torch/Game" ]; then extra+=("$mod"/Torch/Game/*.cs); fi; fi
-  # Torchship requires Ad Aspera and hands it the coolers' radiators: built first, above.
+  # Torchship requires Ad Aspera and calls it for its wall coolers' radiators and its cooling sleeves: built first, above.
   with=(); if [ "$mod" = Torchship ]; then with=(-r:out/AdAspera.dll); fi
   dotnet "$CSC" -nologo -nostdlib -noconfig -target:library -optimize+ -langversion:7.3 \
     -out:"out/$mod.dll" "${refs[@]}" "${res[@]}" "${with[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" "$mod/$mod.cs" "${extra[@]}"

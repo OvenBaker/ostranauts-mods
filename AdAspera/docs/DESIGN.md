@@ -160,7 +160,9 @@ Crew outside on the ground are in sun unless walls or doors close them in on thr
 - A radiator's sunlight is worked out as before, by one line to the sun; being blocked does not shade it twice.
 - Worked out once per layout: again only when something is fitted to or taken off the ship or one docked to it, its rooms are rebuilt, its plan is turned, or it docks or undocks.
 
-**Coolers and radiators apart (0.13.0).** The physics stays here and the parts live in Torchship. `AdAspera.Radiators` is the one public class: a mod sets `Detached` to say where a cooler's heat goes (radiator tiles and facing, area, temperature limit, plate rating, and something that boils on the same link), and everything else is this mod's ordinary cooler. A detached cooler has no stock behaviour to fall back on, so it runs with `Coolers/Enabled` off as well. What boils takes only what the radiator cannot shed, and needs no lift, so it costs the standing draw and no more.
+**Coolers and radiators apart (0.13.0).** The physics stays here and the parts live in Torchship. `AdAspera.Radiators` is the way in: a mod sets `Detached` to say where a cooler's heat goes (radiator tiles and facing, area, temperature limit, plate rating, and something that boils on the same link), and everything else is this mod's ordinary cooler. A detached cooler has no stock behaviour to fall back on, so it runs with `Coolers/Enabled` off as well. What boils takes only what the radiator cannot shed, and needs no lift, so it costs the standing draw and no more.
+
+**Jackets on gas vessels (0.13.0).** `AdAspera.TankJackets` is the other public class, for Torchship's cooling sleeves. A mod says which vessel wears a jacket, its conductance, the cooling head's watts and its set point. The jacket takes the place of the vessel's bare surface, the head follows the coolers' rule for its electricity, everything it moves goes into the room, and a station fills a vessel whose head is running at its set point. The arithmetic is in `Torch/JacketModel.cs`. A vessel without a jacket goes through the same steps as before.
 
 **Status.** Calculated.
 

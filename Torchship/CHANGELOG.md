@@ -19,7 +19,10 @@ Test build. Not released.
   - **Myna Sunward Refit**: a wall cooler and a 550 K radiator in place of the stock cooler, to keep the cabin cool as close in as Mercury.
   - **Halberd Full-crew Refit**: the large wall cooler and a seven-wide radiator for the aft engine room, which had none.
 - **The info panel** shows a cooler's radiator and link, and a radiator's size, temperature, link and view.
-- Sold at the supply kiosks and K-Leg's prospector; damaged ones at K-Leg's Scrap Kiosk.
+- **Cooling sleeves** for the stock canisters and the 1x2, 1x3 and 2x2 tanks. A sleeve chills a tank to 180 K or 130 K, and it holds more. The heat goes into the room. A tank whose sleeve is running leaves the refuel kiosk cold and full, at the sleeve's setting; you pay for the gas, not for the cold. Fit a pressure valve too: a tank filled cold is far over its rating once warm.
+- **A pressure valve can be fitted to a vent-to-space target** to relieve the room.
+- The L-pump and pumps with a regulator no longer overshoot their ceiling.
+- All of these are sold at the supply kiosks and K-Leg's prospector; damaged ones at K-Leg's Scrap Kiosk.
 - Needs Ad Aspera Per Ostra 0.13.0 or later.
 
 ## 0.6.0

@@ -25,8 +25,9 @@ using Ostranauts.Trading;
 //  12 Fittings in shops; every part's figures, for review.
 //  13 Hoses: forms, place rules, marks, the path's conditions, jobs, damage, wiring, safety, pictures, shops, figures.
 //  14 Coolers and radiators (stage B): forms, place rules, marks, points, power, jobs, safety, shops, figures; the ammonia.
+//     The cooling sleeves (stage B) are in SleeveTests.cs, run between 13 and 14.
 //  15 Regions: every kiosk station's region; making twice changes nothing.
-internal static class EquipmentTests
+internal static partial class EquipmentTests
 {
     private static int passed, failed;
     private static Type equipment, prices;
@@ -214,7 +215,7 @@ internal static class EquipmentTests
         List<string> ours = cos.Keys.Where(k => k.StartsWith("ItmTsTank", StringComparison.Ordinal)).OrderBy(k => k, StringComparer.Ordinal).ToList();
         HashSet<string> ourSet = new HashSet<string>(ours);
         List<string> allOurs = cos.Keys.Where(k => k.StartsWith("ItmTs", StringComparison.Ordinal)).OrderBy(k => k, StringComparer.Ordinal).ToList();
-        List<string> fitOurs = allOurs.Where(k => !ourSet.Contains(k) && !k.StartsWith("ItmTsHose", StringComparison.Ordinal) && !Coolant.IsMatch(k)).ToList();
+        List<string> fitOurs = allOurs.Where(k => !ourSet.Contains(k) && !k.StartsWith("ItmTsHose", StringComparison.Ordinal) && !k.StartsWith("ItmTsSleeve", StringComparison.Ordinal) && !Coolant.IsMatch(k)).ToList();
         List<string> coolOurs = allOurs.Where(k => Coolant.IsMatch(k)).ToList();
         List<string> hoseOurs = allOurs.Where(k => k.StartsWith("ItmTsHose", StringComparison.Ordinal)).ToList();
 
@@ -476,8 +477,8 @@ internal static class EquipmentTests
         HashSet<string> fitSet = new HashSet<string>(fitOurs);
 
         Console.WriteLine("9. Fittings: the forms");
-        Check(fittingNames.Count + " fitting, valve and L-pump forms, and nothing else of ours besides the tanks", fitOurs.SequenceEqual(fittingNames), Join(fitOurs.Except(fittingNames).Concat(fittingNames.Except(fitOurs).Select(n => "missing " + n))));
-        Check("FittingParts.Made counts them, with the hoses, coolers and radiators made in the same batch", Field<int>(fp, "Made") == fittingNames.Count + hoseOurs.Count + coolOurs.Count, Field<int>(fp, "Made").ToString());
+        Check(fittingNames.Count + " fitting, valve and L-pump forms, and nothing else of ours besides the tanks, hoses, sleeves and coolant parts", fitOurs.SequenceEqual(fittingNames), Join(fitOurs.Except(fittingNames).Concat(fittingNames.Except(fitOurs).Select(n => "missing " + n))));
+        Check("FittingParts.Made counts them, with the hoses, sleeves, coolers and radiators made in the same batch", Field<int>(fp, "Made") == fittingNames.Count + hoseOurs.Count + coolOurs.Count + allOurs.Count(k => k.StartsWith("ItmTsSleeve", StringComparison.Ordinal)), Field<int>(fp, "Made").ToString());
         HashSet<string> obstruction = tileConds("TILObstruction"), fixtureAdds = tileConds("TILFixtureAdds"), headAdds = tileConds("TILTsHeadAdds"), ventAdds = tileConds("TILTsVentAdds");
         JsonItemDef can = items[cos[Stock].strItemDef];
         HashSet<string> canForbids = tileConds(can.aSocketForbids[4]);
@@ -524,6 +525,7 @@ internal static class EquipmentTests
                 if (live) for (int t = 1; t <= k.Taps; t++) { want.Add("ACTTsTapOpen" + t); want.Add("ACTTsTapShut" + t); }
                 if (k.Key == "SwitchConn" && !loose && !dmg) foreach (string pos in new[] { "A", "Shut", "B" }) if (pos != (f == "" ? "A" : f)) want.Add("ACTTsHandle" + pos);
                 if (k.Key == "Refiller" && live) want.Add("ACTTsRefill");
+                if (k.Key == "VentTarget") { if (live) want.Add("ACTTsVentReliefFit"); want.Add("ACTTsReliefRemove"); }     // a room's relief valve (stage B)
                 var ourActs = acts.Where(a => a.StartsWith("ACTTs") && !jobs.ContainsKey(a.Substring(3))).ToList();     // the jobs' own actions are checked below
                 Check(n + ": offers " + Join(want), ourActs.SequenceEqual(want), Join(acts));
             }
@@ -834,6 +836,8 @@ internal static class EquipmentTests
                 .Select(v => v.ToString("0.###", CultureInfo.InvariantCulture)).ToArray()) + "; " + member(l.Fig.GetType(), l.Fig, "Source"));
         }
         Console.WriteLine("      colours: " + string.Join(", ", hCols.Select(c => c.Key + " (" + c.Called + ")").ToArray()));
+
+        SleeveChecks(dll, stockInputs.Select(x => x.Ct).Distinct().ToList(), fitShops, parsed);
 
         // ------------------------------------------------------------ stage B: coolers and radiators
         Console.WriteLine("14. Coolers and radiators");
