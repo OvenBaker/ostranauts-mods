@@ -28,7 +28,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.11.23";
+        public const string Version = "0.11.24";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, UniformSheet, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
@@ -46,7 +46,8 @@ namespace AbleSpacer
         internal static ConfigEntry<float> BurnAlarmLead, BurnDressLead;
         internal static ConfigEntry<bool> EvaLockers, AirlockSuitUp, ToolRacks, ShowToolsOnRack, ToolRackKeepsPlaces;
         internal static ConfigEntry<bool> RepairInStorage, SkipDisposables;
-        internal static ConfigEntry<float> EvaChangeMinutes;
+        internal static ConfigEntry<float> EvaChangeMinutes, RestoreBatteriesBelow, ShoulderLampReach;
+        internal static ConfigEntry<bool> ShoulderLampsSold, ShoulderLampAuto, GottWorkLampsSold;
         private static readonly HashSet<string> Reported = new HashSet<string>();
         private float next;
 
@@ -104,6 +105,13 @@ namespace AbleSpacer
             ExerciseAtGear = Config.Bind("Duties", "ExerciseAtMachine", true, "Anyone exercising walks to the machine first. The stock game lets a workout start from up to 2.5 tiles away, even through a wall.");
             RepairInStorage = Config.Bind("Upkeep", "RepairInStorage", true, "Crew repair and restore things kept in racks, lockers and bins, where they are. The stock game only works on things lying loose or fitted, so anything put away stays broken or worn until it is taken out. Never things someone is carrying or wearing (or in a bag they carry), and never stackable things in storage (loose conduit, floor grates, thin walls, cargo webs, disposable batteries), where one job would fix one of the stack. Takes effect when the game starts. Off: as stock.");
             SkipDisposables = Config.Bind("Upkeep", "SkipDisposableBatteries", true, "Nobody restores wear on disposable batteries, wherever they are. Off: as stock. Takes effect when the game starts.");
+            RestoreBatteriesBelow = Config.Bind("Upkeep", "RestoreBatteriesBelow", 0f, new ConfigDescription(
+                "Crew on auto-task restore a worn hand-held battery (disposable, Gott, Halvorson, Weber or EVA suit) only when its condition is under this many percent. 0: never. Wear matters: a battery at 40% condition holds 40% of its charge. A broken battery is still repaired, you can still order a restore yourself, and ship batteries are not affected. The stock game restores them from 95%.",
+                new AcceptableValueRange<float>(0f, 95f)));
+            ShoulderLampsSold = Config.Bind("Lamps", "ShoulderLampsSold", true, "The shoulder lamp, which clips to any space suit, is sold at the supply kiosks that sell the Phoebus work lamp, two to four at a time. Off: not sold; lamps you have keep working. Takes effect when the game starts.");
+            ShoulderLampAuto = Config.Bind("Lamps", "ShoulderLampAuto", true, "Crew on auto-task, your own character included, switch on the shoulder lamp on their suit as their helmet is sealed, and off as it comes off. Only at those two moments, so a switch you throw in between stands. Never for anyone with auto-task off.");
+            ShoulderLampReach = Config.Bind("Lamps", "ShoulderLampReach", 8f, new ConfigDescription("How far a shoulder lamp lights, in tiles. An EVA suit's own headlight reaches 12, a work lamp in the hand 9.", new AcceptableValueRange<float>(4f, 12f)));
+            GottWorkLampsSold = Config.Bind("Lamps", "GottWorkLampsSold", true, "The Gott work lamp, a floodlight that runs on a Gott power drill's rechargeable battery, is sold beside the Phoebus work lamp with a battery in it. Off: not sold; lamps you have keep working. Takes effect when the game starts.");
             ManualMark = Config.Bind("Crew bar", "ManualMark", true, "Writes MANUAL on the crew bar portrait of anyone whose auto-task is off.");
             RestShowers = Config.Bind("LongRest", "Showers", true, "With the Ship's Water mod and a working shower aboard: during a long rest, crew shower when they get dirty, drawing on the ship's water tanks like any other shower.");
             ShowerReserve = Config.Bind("LongRest", "ShowerReserve", 10f,
@@ -1549,7 +1557,7 @@ namespace AbleSpacer
     [HarmonyPatch(typeof(DataHandler), "PrepareInteractionInflections")]
     internal static class DataRead
     {
-        private static void Postfix() { StorageRepair.Make(); Duties.Make(); Reserves.Make(); Reserves.Refusal.Make(); EvaLocker.Define(); ToolRack.Define(); Outfits.Make(); Piloting.Make(); School.Make(); Reading.Make(); }
+        private static void Postfix() { StorageRepair.Make(); Duties.Make(); Reserves.Make(); Reserves.Refusal.Make(); Lamps.Define(); EvaLocker.Define(); ToolRack.Define(); Outfits.Make(); Piloting.Make(); School.Make(); Reading.Make(); }
     }
 
     /// <summary>
@@ -6157,13 +6165,13 @@ namespace AbleSpacer
             return Uniform.GSupport(suit) ? "G" : "PS";
         }
 
-        private static bool HelmetOn(CondOwner co)
+        internal static bool HelmetOn(CondOwner co)
         {
             foreach (CondOwner item in Worn(co)) if (IsHelmet(item)) return true;
             return false;
         }
 
-        private static CondOwner SuitOn(CondOwner co)
+        internal static CondOwner SuitOn(CondOwner co)
         {
             foreach (CondOwner item in Worn(co)) if (IsSuit(item)) return item;
             return null;
@@ -7542,7 +7550,7 @@ namespace AbleSpacer
         internal static readonly string[] ToolConds =
         {
             "IsToolMortorq", "IsToolFlathead", "IsToolPhilips", "IsToolPliers", "IsToolWireCutter", "IsToolStructureCutter", "IsToolSoldering",
-            "IsToolWelding", "IsToolBuffing", "IsToolBoring", "IsToolMining", "IsToolDrillMining02", "IsToolFireExtinguisher", "IsWorkLamp01",
+            "IsToolWelding", "IsToolBuffing", "IsToolBoring", "IsToolMining", "IsToolDrillMining02", "IsToolFireExtinguisher", "IsWorkLamp01", Lamps.WorkMark,
         };
         /// <summary>The Rack 1x4's price and mass, as it holds as much; damaged in the proportion it had before (290 to 1,080).</summary>
         private const double Price = 1300.0, DamagedPrice = 349.0, Mass = 28.0;
@@ -8353,6 +8361,8 @@ namespace AbleSpacer
             catch (Exception e) { Plugin.Once("Making one of the EVA locker's pictures failed", e); }
             try { ToolRack.Picture(strFileName, bNorm); }
             catch (Exception e) { Plugin.Once("Making one of the tool rack's pictures failed", e); }
+            try { Lamps.Picture(strFileName, bNorm); }
+            catch (Exception e) { Plugin.Once("Making one of the lamps' pictures failed", e); }
         }
     }
 

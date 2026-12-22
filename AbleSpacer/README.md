@@ -1,6 +1,6 @@
 # Able Spacer
 
-**Daily life aboard, for Ostranauts.** Version 0.11.23, for game version 1.1.0.7 (also runs on 1.1.0.4). Needs BepInEx 5. Was called Busywork, and since 0.11.0 includes Night School.
+**Daily life aboard, for Ostranauts.** Version 0.11.24, for game version 1.1.0.7 (also runs on 1.1.0.4). Needs BepInEx 5. Was called Busywork, and since 0.11.0 includes Night School.
 
 Crew find something sensible to do when the work runs out: exercise, a watch at the nav console, study. Long rests are planned hour by hour by the roster, with meals, naps, maintenance and study paid for the time spent. And people have a body and a mind to spend in a day: hard labour wears out one, study the other, and each comes back its own way. Works best with Take a Seat. When a crew member is treated at a station's medical kiosk, the captain pays, so crew can at last have a chronic ailment or scar removed.
 
@@ -91,13 +91,30 @@ It is not a locker and not a bin: the outfit rules never claim it or put clothes
 
 Settings, section Furniture: ToolRacksSold (on; off: not sold, and racks already aboard keep working), ShowToolsOnRack (on) and ToolRackKeepsPlaces (on), above. Pictures: its own, built into the mod (the cupboard drawn for 0.11.18, its tools painted on; see [art/tool-rack](art/tool-rack/README.md)); a PNG of the same name put in `BepInEx/plugins/AbleSpacer/` replaces one from the next start. Taking Able Spacer out of a game with tool racks aboard loses them, and what is in them.
 
+## Lamps
+
+**Shoulder lamp.** A small lamp with a clip for it on the shoulder of every space suit (pressure, respirator, EVA and Guanghan suits, working or damaged). It throws a wide beam ahead with a soft glow at your feet, turns with you, and leaves both hands free. It reaches 8 tiles, against 12 for an EVA suit's own headlight and 9 for a work lamp in the hand, so a work lamp on the floor is still the way to light a room. Most use to the plain pressure suit and the respirator suit, which have no light at all. Like the suit's headlight, it goes dark where a fixed light already lights you.
+
+- **Putting it on.** Drag it to the shoulder in the inventory window. It stays on the suit when the suit is hung up, switched off or damaged. Lit in the hand it gives the same beam; lying on the deck, a small pool of light.
+- **Power.** A sealed cell, 24 hours of light; no battery to change. When it runs down, put the whole lamp in a Gott battery charger (the one for drill batteries): about 50 minutes from flat to 95%. Drills and other Gott tools will not take it for a battery. Crew do not take lamps to the charger by themselves yet.
+- **Crew on auto-task** switch it on as their helmet is sealed and off as it comes off, whoever sealed it: Able Spacer, the game or your order. Only at those two moments, so a switch you throw in between stands. With auto-task off it is never touched.
+- 0.4 kg, 95, sold at the supply kiosks that sell the Phoebus work lamp, two to four at a time.
+
+**Gott work lamp.** The industrial floodlight on a rechargeable battery: it takes the Gott power drill's, and nothing else, and one charge lasts about 256 hours (the Phoebus gets about 22 from a disposable). Same light as the Phoebus, 4.0 kg, 140 plus the battery. Sold beside the Phoebus with a battery in it. The tool rack takes it. The Phoebus lamp itself is unchanged.
+
+**With Hands Free Lamp.** Both can be installed. That mod clips work lamps to a suit's belt, the Gott one included, and makes every work lamp draw ten times the power (about 26 hours from a drill battery). The two clips and the two lights are separate. Unclip its lamps before you remove it.
+
+Settings, section Lamps: ShoulderLampsSold (on), ShoulderLampAuto (on), ShoulderLampReach (8 tiles; 4 to 12), GottWorkLampsSold (on). The two Sold settings take effect when the game starts; lamps you already have keep working with them off. Pictures: their own, built into the mod (see [art/lamps-and-chute](art/lamps-and-chute/README.md)). Taking Able Spacer out of a game loses its lamps.
+
 ## Repairs in storage
 
 The stock game (1.1.0.7) never repairs or restores anything kept in a rack, locker or bin: every repair and restore job forbids its item being in a container, so a damaged battery or a worn suit put away stays that way until someone takes it out. With Able Spacer, crew work on such things where they are, standing at the container, with the game's own jobs, parts, tools and skills.
 
 Left alone: anything someone carries or wears, or keeps in a bag they carry; and stackable things in storage (loose conduit, floor grates, thin walls, cargo webs, disposable batteries), since the game stacks those however worn each one is and a job would fix only one of the stack. Loose on the deck they are worked on as before. Nobody restores wear on disposable batteries at all.
 
-Settings, section Upkeep: RepairInStorage (on; off: as stock) and SkipDisposableBatteries (on; off: as stock). Both take effect when the game starts. Changed in data only: the game's tests `TIsRepairableNotContained` and `TIsUndamageableNotContained` drop `IsInContainer` and gain `IsCarried` and the test `TAsStackedInStorage` (an item both `IsInContainer` and `IsStacking` fails it); the restore test also forbids `IsBatteryDisp01`.
+**Hand-held batteries.** The game lists a restore job for anything at 95% condition or worse, and a battery wears a little each time a tool draws on it, so crew kept working on batteries. On auto-task they now leave wear on the hand-held ones alone: disposable, Gott, Halvorson, Weber and EVA suit batteries, wherever they are. A broken battery is still repaired, you can still order a restore yourself, and ship batteries, the portable one included, are as before. Wear does matter: a battery holds its rated charge times its condition, so one at 40% condition holds 40% of its charge. If you want crew to step in at some point, set RestoreBatteriesBelow: at 50 they restore a battery once it is under 50%.
+
+Settings, section Upkeep: RepairInStorage (on; off: as stock) and SkipDisposableBatteries (on; off: as stock), which take effect when the game starts, and RestoreBatteriesBelow (percent, 0 to 95; 0, the default, is never; 95 is as stock). Changed in data only: the game's tests `TIsRepairableNotContained` and `TIsUndamageableNotContained` drop `IsInContainer` and gain `IsCarried` and the test `TAsStackedInStorage` (an item both `IsInContainer` and `IsStacking` fails it); the restore test also forbids `IsBatteryDisp01`. RestoreBatteriesBelow is a prefix on `CondOwner.InsertUndamage`.
 
 ## Routine sheet
 
