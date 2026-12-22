@@ -1562,6 +1562,7 @@ namespace Quartermaster
             Tally(t);
             if (Pending(t)) { if (t.Reserve) Stuck(t); return; }
             if (t.Reserve && t.Stop == null && crew.HasCond("Unconscious")) t.Stop = "knocked-out";
+            if (t.Reserve && t.Stop == null && t.Unload == null && Still(t).Count > 0 && !Homeward(crew)) t.Stop = "away";     // the ship left without them
             if (t.Reserve && t.Stop == null)
             {
                 Mend(t);
@@ -1645,11 +1646,14 @@ namespace Quartermaster
             return !work && crew.jsShiftLast != null && crew.jsShiftLast.nID == 1 && crew.HasCond("StatSleep") && DataHandler.GetCondTrigger("TIsSleepy").Triggered(crew);
         }
 
-        /// <summary>On one of the player's ships, or a ship docked to one. From anywhere else there is no way to a haul zone, and the load would be set down there: it waits.</summary>
+        /// <summary>
+        /// On one of the player's ships or a ship docked to one, or where there is a haul zone. Anywhere else the load could only
+        /// be set down on a strange deck and left behind: it waits, and they get on with other work and their needs.
+        /// </summary>
         private static bool Homeward(CondOwner crew)
         {
             if (crew.ship == null) return false;
-            if (Scout.Ours(crew.ship)) return true;
+            if (Scout.Ours(crew.ship) || crew.ship.GetZones("IsZoneStockpile", crew, true).Count > 0) return true;
             foreach (Ship s in crew.ship.GetAllDockedShips()) if (Scout.Ours(s)) return true;
             return false;
         }
@@ -2082,6 +2086,7 @@ namespace Quartermaster
                 case "item-taken": return "taken by someone else";
                 case "order": return "interrupted";
                 case "auto-off": return "auto-task switched off";
+                case "away": return "none of your ships is docked there";
                 case "retest": return "the game called it off";
                 case "no-route": return "no way there";
                 case "model": return "did not fit as predicted";

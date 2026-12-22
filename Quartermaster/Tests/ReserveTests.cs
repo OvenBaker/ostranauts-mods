@@ -27,6 +27,7 @@ internal static partial class HaulTests
     private static bool world;
     private static readonly List<Task2> Waiting = new List<Task2>(), Claimed = new List<Task2>();
     private static readonly List<CondOwner> Deck = new List<CondOwner>(), Boxes = new List<CondOwner>();
+    private static readonly List<Ship> docked = new List<Ship>();
     /// <summary>Tiles a route check finds no way to, and tiles it does but the walk there comes to nothing.</summary>
     private static readonly HashSet<int> NoWay = new HashSet<int>(), Barred = new HashSet<int>();
     private static readonly List<string> Drops = new List<string>();
@@ -324,7 +325,7 @@ internal static partial class HaulTests
             }
         }
 
-        internal static bool Docked(ref IReadOnlyList<Ship> __result, bool __runOriginal) { if (!__runOriginal) return false; __result = new List<Ship>(); return false; }
+        internal static bool Docked(ref IReadOnlyList<Ship> __result, bool __runOriginal) { if (!__runOriginal) return false; __result = docked; return false; }
         internal static bool Yes(ref bool __result, bool __runOriginal) { if (!world || !__runOriginal) return __runOriginal; __result = true; return false; }
 
         internal static bool All(ref List<Task2> __result, bool __runOriginal)
@@ -685,6 +686,7 @@ internal static partial class HaulTests
         CondOwner idle = Hand(0, 2), five = Loose2(Hyd, 5), six = Loose2(Hyd, 6);
         Check("... and a third hauler is offered no spot for a third thing", Job(third).AssignHaulZone(idle, third) == null);
         Check("... but is for more of the same kind, up to a full stack", Job(five).AssignHaulZone(idle, five) != null && Job(six).AssignHaulZone(idle, six) == null);
+        Check("... a look for a spot that is for no hauler is left as the game has it", theShip.GetHaulDestTile(zones[0], third) != null && new Task2().AssignHaulZoneTile(zones[0], third));
         Zone("far", new[] { 60 });
         Task2 on = Job(third);
         Check("... with a second zone, it is offered that one", on.AssignHaulZone(idle, third) != null && on.nTile == 60 && on.strTileShip == "T", "tile " + on.nTile);
@@ -1060,14 +1062,50 @@ internal static partial class HaulTests
         c.mapConds["Sleeping"] = c.mapConds["IsHuman"];
         Check("asleep: nothing is taken up", !Work(c, false) && c.aQueue.Count == 0);
         c.mapConds.Remove("Sleeping");
-        Set(CrewSim.coPlayer, "aMyShips", new HashSet<string> { "elsewhere" });
+        // The player's ship has gone, with the haul zone; theShip is a stranger's now.
+        List<JsonZone> yards = zones.ToList();
+        Action away = () => { zones.Clear(); Set(CrewSim.coPlayer, "aMyShips", new HashSet<string> { "elsewhere" }); };
+        Action back = () => { zones.AddRange(yards); Owner(CrewSim.coPlayer); };
+        away();
         Check("on a ship with none of the player's docked to it: it waits, and is not set down there", !Work(c, false) && Of(c) != null && Hauls.Root(Of(c).Loads[0].Item) == c);
-        Owner(CrewSim.coPlayer);
+        Check("... off shift they are left to their needs, and on shift to the game's work, however often they are asked",
+            Enumerable.Range(0, 5).All(i => { wait(c, 10); return !Hauls.Busy(c, false) && !Hauls.Busy(c); }) && c.aQueue.Count == 0 && Of(c).Goes == 0);
+        wait(c, 700);
+        Check("... after ten game minutes its room and its job are anyone's, and they still have it", Hauls.Book.Count == 0 && Claimed.Count == 0 && Of(c).Dormant && Hauls.Root(Of(c).Loads[0].Item) == c, Scene());
+        back();
         Set(c, "_objShip", null);
         Set(c, "_objShip", theShip);        // as walking through an airlock: off one ship and on the other in the same instant
         Hauls.Pulse();
         Shift(100, c);
         Check("... home again, it is put away", home(Hyd) && home(Sil) && Clean(c), Scene());
+
+        c = half(false);
+        yards = zones.ToList();
+        while (Of(c).Loads.Any(l => l.State == Hauls.State.Waiting)) Turn(c);
+        away();
+        foreach (Interaction ia in c.aQueue.ToList()) c.ClearInteraction(ia);     // no way there any more: the game gives up on each step
+        Hauls.Pulse();
+        Check("the ship leaves without them in the middle of a trip: it waits, and nothing is set down there", Of(c) != null && Of(c).Suspended > 0 && Of(c).Stop == "away" && Of(c).Loads.All(l => l.Downs == 0) && c.aQueue.Count == 0 && Deck.Count == 0 && !Hauls.Busy(c), Scene());
+        back();
+        Shift(100, c);
+        Check("... and home again, it is put away", home(Hyd) && home(Sil) && pickUps == 2 && Clean(c), Scene());
+
+        // The last resort is for where the thing can still be brought home from.
+        foreach (string where in new[] { "one of the player's ships", "a ship docked to one", "a ship with a haul zone, none of the player's docked" })
+        {
+            c = half(false);
+            yards = zones.ToList();
+            order(c);
+            Of(c).Loads.RemoveAll(l => l.State != Hauls.State.Carried);
+            foreach (int t in new[] { 50, 51, 52 }) LyingAt(Sil, 1, t, false);
+            if (where != "one of the player's ships") Set(CrewSim.coPlayer, "aMyShips", new HashSet<string> { "elsewhere" });
+            if (where == "a ship docked to one") { Ship mine = (Ship)FormatterServices.GetUninitializedObject(typeof(Ship)); mine.strRegID = "elsewhere"; docked.Add(mine); zones.Clear(); }
+            bool taken = Work(c, false);
+            for (int i = 0; i < 10; i++) Turn(c);
+            docked.Clear();
+            Owner(CrewSim.coPlayer);
+            Check("nowhere in a zone for it, on " + where + ": set down outside it", taken && Deck.Any(d => d.strCODef == Hyd && !new[] { 50, 51, 52 }.Contains(On(d))) && Waiting.Any(w => w.strStatus.StartsWith("No room in a haul zone")), Scene());
+        }
 
         // Something breaks it off every time it is taken up.
         c = half(false);

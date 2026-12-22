@@ -76,9 +76,6 @@ namespace Quartermaster
             internal ICollection<string> Shut { set { berths.Shut = value; } }
             internal ICollection<string> Items { set { berths.Items = value; } }
 
-            /// <summary>One zone, for nobody in particular.</summary>
-            internal static Places In(JsonZone z, Ship ship) { return new Places(new Berths(new[] { Ground(z, ship, null) }, Book)); }
-
             /// <summary>The kept-stocked containers, as places for what they list: the one its job was made for, then the nearest.</summary>
             internal static Places ForRacks(CondOwner crew)
             {
@@ -903,36 +900,48 @@ namespace Quartermaster
         // ---- the game's own look for a spot ----
 
         /// <summary>
-        /// The game has found this tile in the zone for a thing somebody may be sent to haul. If it is promised to something
-        /// else, another spot in the zone that is not; null if there is none, and the game goes on to the next zone.
+        /// The game is offering this hauler a haul job and has found a tile for it (Task2.AssignHaulZone), knowing nothing of
+        /// what is on its way there. If the spot is promised to something else, the job gets the first that is not, in the
+        /// same zone if it has one and by the game's own order of zones after that. False if there is none.
         /// </summary>
-        internal static Tile Unpromised(Ship ship, JsonZone z, CondOwner co, Tile found)
+        internal static bool Unpromised(CondOwner crew, Task2 job, CondOwner co)
         {
-            if (!Reserving || found == null || z == null || co == null || co.Item == null || ship.strRegID == null || !Book.On(ship.strRegID)) return found;
-            Thing x = Live.Item(co);
-            string[] own = { co.strID };
-            if (Book.Shared(ship.strRegID, found.Index, Places.Cells(ship, co.Item, Places.Spot(ship, co.Item, found.Index)), x, own) == 0) return found;
-            Places places = Places.In(z, ship);
-            places.Items = own;
+            if (!Reserving || Book.Count == 0 || crew.ship == null || co.Item == null) return true;
+            co = co.coStackHead ?? co;
+            Ship ship = CrewSim.system.GetShipByRegID(job.strTileShip);
+            if (ship == null) return true;
+            List<string> own = new List<string> { co.strID };
+            Trip old;
+            // A broken-off trip of theirs lets go of its room as this job begins, so that is theirs to use.
+            if (Trips.TryGetValue(crew.strID, out old) && old.Suspended > 0) foreach (Load l in old.Loads) own.Add(l.ItemId);
+            if (Book.Shared(ship.strRegID, job.nTile, Places.Cells(ship, co.Item, Places.Spot(ship, co.Item, job.nTile)), Live.Item(co), own) == 0) return true;
             string no;
-            Dest d = places.Find(co, 0, out no);
-            if (d == null) return null;
-            return d.Box == null ? d.Tile : ship.GetTileAtWorldCoords1(d.At.x, d.At.y, true);
+            Dest d = new Places(crew) { Items = own }.Find(co, 0, out no);
+            if (d == null)
+            {
+                job.strStatus = Name(crew) + " could not find free space for " + Name(co) + " in a haul zone, counting what is on its way there.";
+                return false;
+            }
+            Tile tile = d.Tile ?? d.Ship.GetTileAtWorldCoords1(d.At.x, d.At.y, true);
+            job.nTile = tile.Index;
+            job.strTileShip = d.Ship.strRegID;
+            return true;
         }
     }
 
     // ---- hooks ----
 
     /// <summary>
-    /// The game's own claim on a haul job skips spots that are promised to something already on its way. Every caller of this
-    /// is looking for haul room (Task2.AssignHaulZoneTile and WorkManager.CollectBatchHaulTasks, in 1.1.0.4 and 1.1.0.13).
+    /// The game's own claim on a haul job skips spots that are promised to something already on its way. Here and not in
+    /// Ship.GetHaulDestTile, which finds the tile: that is not told who is asking, and is also called only to see whether
+    /// there is one.
     /// </summary>
-    [HarmonyPatch(typeof(Ship), "GetHaulDestTile")]
+    [HarmonyPatch(typeof(Task2), "AssignHaulZone")]
     internal static class HaulSpots
     {
-        private static void Postfix(Ship __instance, JsonZone jz, CondOwner coItem, ref Tile __result)
+        private static void Postfix(Task2 __instance, CondOwner coHauler, CondOwner coTarget, ref Interaction __result)
         {
-            try { __result = Hauls.Unpromised(__instance, jz, coItem, __result); }
+            try { if (__result != null && !Hauls.Unpromised(coHauler, __instance, coTarget)) __result = null; }
             catch (Exception e) { Plugin.Once("Keeping a haul spot free failed", e); }
         }
     }

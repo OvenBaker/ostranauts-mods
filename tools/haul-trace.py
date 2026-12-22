@@ -30,6 +30,7 @@ REASONS = {
     "no-route": "no way there",
     "order": "interrupted",
     "auto-off": "auto-task switched off",
+    "away": "none of your ships is docked there",
     "retest": "the game called it off",
     "model": "did not fit as predicted",
     "game-widened": "put down outside the zone by the game",
