@@ -25,7 +25,7 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.5.3";
+        public const string Version = "0.5.4";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
@@ -40,7 +40,7 @@ namespace Quartermaster
         internal static ConfigEntry<bool> NearestFirst, FullLoads, SearchDocked, FindInstalled;
         internal static ConfigEntry<bool> PrimaryAirlock;
         internal static ConfigEntry<bool> Planner, KeepHaulJobs;
-        internal static ConfigEntry<bool> MiningSides, HaulValuables;
+        internal static ConfigEntry<bool> MiningSides, HaulValuables, UnloadOre;
         internal static ConfigEntry<float> ValuablesMinPrice;
         internal static ConfigEntry<HaulTrace> Trace;
         internal enum Way { Auto, Always, Never }
@@ -165,6 +165,8 @@ namespace Quartermaster
                 "Adds Haul Valuables to the menu of loose ore, ice, regolith and gangue on an asteroid or a derelict: everything of that sort lying there that is worth hauling gets an ordinary haul job. Off: not offered.");
             ValuablesMinPrice = Config.Bind("Mining", "ValuablesMinPrice", 50f,
                 new ConfigDescription("What one piece has to be worth, at the game's base price, for Haul Valuables to take it. A stack counts by the price of one piece. At 50 every ore and water ice come, and gangue (2), loose regolith (35) and methane ice (20) stay. 0 = everything.", new AcceptableValueRange<float>(0f, 200000f)));
+            UnloadOre = Config.Bind("Mining", "UnloadOre", true,
+                "Crew on auto-task who mine put the ore they mined in your haul zone: before the next mining job when they have no room for another piece, and when no mining job is left for them. Needs the Haul duty. Only what they mined themselves. With no haul zone or no room in it they keep the ore and carry on. Off: they keep it, as in the stock game.");
             SalvageNear = Config.Bind("Salvage", "Near", 0.3f,
                 new ConfigDescription("How much Salvage Parts favours parts close to your builds over sounder ones further off: the share of condition a part at the far end of the wreck has to make up to be picked ahead of one right beside the builds. 0 = soundest first, wherever it is. 1 = nearest first.", new AcceptableValueRange<float>(0f, 1f)));
 

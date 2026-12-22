@@ -20,6 +20,7 @@ REASONS = {
     "dest-full": "nowhere free in a stockpile",
     "no-route": "no way there",
     "order": "interrupted",
+    "auto-off": "auto-task switched off",
     "retest": "the game called it off",
     "model": "did not fit as predicted",
     "game-widened": "put down outside the zone by the game",
@@ -89,6 +90,9 @@ def story(t):
             reach = f', {walk["reach"]} tiles to gather' if walk.get("reach") else ""
             carry = f', {walk["carry"]} to carry' if walk.get("carry") is not None else ""
             print(f'  plan   {len(e.get("load") or [])} things{reach}{carry} ({e.get("ms", 0)} ms)')
+            if e.get("unload"):
+                kept = f', {e["kept"]} kept for want of a place' if e.get("kept") else ""
+                print(f'         ore they mined themselves: {"no room for another piece" if e["unload"] == "full" else "nothing left to mine"}{kept}')
             for l in e.get("load") or []:
                 print(f'         {l.get("item", ""):<34} {l.get("carry", ""):<22} to {l.get("to", "")}')
             for l in e.get("left") or []:

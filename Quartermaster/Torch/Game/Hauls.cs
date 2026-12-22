@@ -178,6 +178,8 @@ namespace Quartermaster
             internal bool Back;
             /// <summary>An action in no queue that holds the job of a carried load whose drop the game called off.</summary>
             internal Interaction Hold;
+            /// <summary>Mined pieces on top of a stack that is not all mined: put down one at a time (DropItem), not as a stack.</summary>
+            internal bool Single;
         }
 
         internal sealed class Trip
@@ -189,6 +191,8 @@ namespace Quartermaster
             internal readonly List<Load> Loads = new List<Load>();
             internal int Replans;
             internal bool Leftovers, Ended;
+            /// <summary>"full" or "run-out" for a miner's trip with the ore they mined: everything is carried from the start and no load has a job.</summary>
+            internal string Unload;
             /// <summary>"order" once the game called off one of its steps (an order, an emergency, sleep), until it is picked up again.</summary>
             internal string Stop;
             /// <summary>Game time it began waiting to be picked up again (0: not waiting), and that of its first wait.</summary>
@@ -211,6 +215,9 @@ namespace Quartermaster
         private static float pulsed;
         /// <summary>Game seconds an interrupted trip waits for its hauler to be idle on auto-task before its jobs go back.</summary>
         private const double Wait = 600.0;
+
+        /// <summary>Has a trip that is not over.</summary>
+        internal static bool Under(CondOwner crew) { return Trips.ContainsKey(crew.strID); }
 
         internal static bool On { get { return Plugin.Planner.Value && !Plugin.GivingWay; } }
 
@@ -351,7 +358,57 @@ namespace Quartermaster
                 Queue(crew, l.Item, l.Pick);
             }
             // Drops nearest first from the last pick-up, each with its own walk.
-            Vector3 at = trip.Loads[trip.Loads.Count - 1].Item.tf.position;
+            Nearest(trip, trip.Loads[trip.Loads.Count - 1].Item.tf.position);
+            clock.Stop();
+            HaulLog.Plan(trip, choice, reach, carry, clock.Elapsed.TotalMilliseconds);
+            result = false;                                 // as the game's routine: the crew member is busy now
+            return true;
+        }
+
+        /// <summary>
+        /// A miner's trip with the ore they mined (Mined.Unload): the putting-down half of a haul trip. Each stack gets its own
+        /// spot in a stockpile zone on the player's ship, one the crew member can walk to now; a stack with none stays with them.
+        /// Null if they are on their way, else why none of it can go. <paramref name="setOut"/> runs once it is sure there is
+        /// somewhere to go, before anything is queued.
+        /// </summary>
+        internal static string Unload(CondOwner crew, List<Mined.Pile> piles, string why, Action setOut)
+        {
+            if (crew.Pathfinder == null || CrewSim.system == null) return "no-route";
+            System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+            bool air = crew.HasAirlockPermission(false);
+            Func<Tile, bool> way = t => t != null && t.coProps != null && crew.Pathfinder.CheckGoal(t, 0f, t.coProps, air).HasPath;
+            Trip trip = new Trip { Id = Ids.Next(0x10000).ToString("x4"), Crew = crew, CrewId = crew.strID, ShipId = crew.ship.strRegID, Started = StarSystem.fEpoch, Unload = why };
+            Places places = new Places(crew, true);
+            string bad = "no-zone";
+            foreach (Mined.Pile p in piles)
+            {
+                string no;
+                Dest d = places.Reach(p.Head, p.Units.Count, way, out no);
+                if (d == null) { bad = Unloading.Worst(bad, no); continue; }
+                trip.Loads.Add(new Load
+                {
+                    Index = trip.Loads.Count, Item = p.Head, ItemId = p.Units[p.Units.Count - 1], Name = Name(p.Head), Count = p.Units.Count, Units = p.Units,
+                    To = d, State = State.Carried, Single = !p.Whole
+                });
+            }
+            if (trip.Loads.Count == 0) return bad;
+            setOut();
+            Trips[crew.strID] = trip;
+            Nearest(trip, crew.tf.position);
+            if (!Pending(trip))
+            {
+                Trips.Remove(crew.strID);
+                foreach (Load l in trip.Loads) foreach (Step s in StepsOf(l)) Steps.Remove(s.IA);
+                return "no-route";
+            }
+            clock.Stop();
+            HaulLog.Unload(trip, piles.Count - trip.Loads.Count, clock.Elapsed.TotalMilliseconds);
+            return null;
+        }
+
+        /// <summary>Queues the drops nearest first from here, each with its own walk.</summary>
+        private static void Nearest(Trip trip, Vector3 at)
+        {
             List<Load> todo = new List<Load>(trip.Loads);
             while (todo.Count > 0)
             {
@@ -366,10 +423,6 @@ namespace Quartermaster
                 QueueDrop(trip, next, next.Item);
                 if (next.To != null) at = next.To.At;
             }
-            clock.Stop();
-            HaulLog.Plan(trip, choice, reach, carry, clock.Elapsed.TotalMilliseconds);
-            result = false;                                 // as the game's routine: the crew member is busy now
-            return true;
         }
 
         /// <summary>The first item does not fit as things stand: the job goes back, red, with the reason, and rests for this crew member.</summary>
@@ -476,7 +529,8 @@ namespace Quartermaster
             private readonly Dictionary<Ship, HashSet<int>> used = new Dictionary<Ship, HashSet<int>>();
             private readonly HashSet<string> full = new HashSet<string>();
 
-            internal Places(CondOwner crew)
+            /// <param name="ours">Only zones on the player's own ships.</param>
+            internal Places(CondOwner crew, bool ours = false)
             {
                 // The game's own choice of zones: stockpiles on this ship and ships docked to it, zones with categories first.
                 List<JsonZone> z = crew.ship.GetZones("IsZoneStockpile", crew, true);
@@ -484,7 +538,74 @@ namespace Quartermaster
                 z.Sort();
                 foreach (JsonZone j in z)
                     if (j != null && j.aTiles != null && j.aTileConds != null
-                        && Array.IndexOf(j.aTileConds, "IsZoneBarter") < 0 && Array.IndexOf(j.aTileConds, "IsZoneForbid") < 0) zones.Add(j);
+                        && Array.IndexOf(j.aTileConds, "IsZoneBarter") < 0 && Array.IndexOf(j.aTileConds, "IsZoneForbid") < 0
+                        && (!ours || (CrewSim.coPlayer != null && CrewSim.coPlayer.OwnsShip(j.strRegID)))) zones.Add(j);
+            }
+
+            /// <summary>
+            /// Somewhere this can be put that <paramref name="way"/> says can be walked to: a spot as Find gives it (a few in each
+            /// zone are tried), else a container standing in a zone, with room, from a tile of the zone beside it. Null and the
+            /// reason if there is none.
+            /// </summary>
+            internal Dest Reach(CondOwner co, int count, Func<Tile, bool> way, out string why)
+            {
+                why = "no-zone";
+                foreach (JsonZone z in zones) if (Takes(z, co)) why = "dest-full";
+                if (why == "no-zone") return null;
+                List<JsonZone> all = new List<JsonZone>(zones);
+                try
+                {
+                    Dictionary<JsonZone, int> tried = new Dictionary<JsonZone, int>();
+                    Dest d;
+                    while ((d = Find(co, count)) != null)
+                    {
+                        if (way(d.Tile)) return d;
+                        why = "no-route";
+                        int n;
+                        tried.TryGetValue(d.Zone, out n);
+                        tried[d.Zone] = ++n;
+                        if (n >= 3) zones.Remove(d.Zone);
+                    }
+                }
+                finally
+                {
+                    zones.Clear();
+                    zones.AddRange(all);
+                }
+                int looks = 0;
+                foreach (JsonZone z in zones)
+                {
+                    Ship zs;
+                    if (!Takes(z, co) || z.strRegID == null || !CrewSim.system.dictShips.TryGetValue(z.strRegID, out zs) || zs == null || zs.aTiles == null) continue;
+                    foreach (CondOwner box in zs.GetHaulDestContainers(z))       // the game's own overflow, kept-stocked containers left out
+                    {
+                        if (box == null || box.Item == null || !Room(box.objContainer, co)) continue;
+                        HashSet<int> beside = new HashSet<int>();
+                        foreach (int c in Cells(zs, box.Item, box.tf.position))
+                        {
+                            Vector3 v = zs.GetWorldCoordsAtTileIndex1(c);
+                            for (int x = -1; x <= 1; x++)
+                                for (int y = -1; y <= 1; y++) beside.Add(zs.GetTileIndexAtWorldCoords(v.x + x, v.y + y));
+                        }
+                        foreach (int i in z.aTiles)
+                        {
+                            if (i < 0 || i >= zs.aTiles.Count || !beside.Contains(i) || zs.aTiles[i] == null) continue;
+                            if (++looks > 12) return null;
+                            if (way(zs.aTiles[i])) return new Dest { Ship = zs, Zone = z, Tile = zs.aTiles[i], Index = i, At = zs.aTiles[i].tf.position };
+                            why = "no-route";
+                        }
+                    }
+                }
+                return null;
+            }
+
+            /// <summary>A stack inside with room for all of it, or a real free patch (the game's own check counts squares).</summary>
+            private static bool Room(Container box, CondOwner co)
+            {
+                if (box == null || box.gridLayout == null || !box.CanFit(co, false, false, false)) return false;
+                foreach (CondOwner o in box.ContainedCOs) if (o != null && o.coStackHead == null && o.CanStackOnItem(co) >= co.StackCount) return true;
+                PairXY wh = GUIInventoryItem.GetWidthHeightForCO(co);
+                return box.gridLayout.FindFirstUnoccupiedTile(wh.x, wh.y, co.strID).IsValid();
             }
 
             internal static bool Stockpile(JsonZone z) { return z.aTileConds != null && Array.IndexOf(z.aTileConds, "IsZoneStockpile") >= 0; }
@@ -505,10 +626,11 @@ namespace Quartermaster
             /// Where this item can go: a stack of the same kind with room for all of it, else a free footprint by the game's own
             /// fit test, not one already given to another item on this trip. Null if there is none.
             /// </summary>
-            internal Dest Find(CondOwner co)
+            /// <param name="count">How many of the stack go there; 0 for all of it.</param>
+            internal Dest Find(CondOwner co, int count = 0)
             {
                 if (co == null || co.tf == null) return null;
-                int count = Math.Max(1, co.StackCount);
+                if (count <= 0) count = Math.Max(1, co.StackCount);
                 foreach (JsonZone z in zones)
                 {
                     if (!Takes(z, co)) continue;
@@ -602,7 +724,8 @@ namespace Quartermaster
                     Queue(crew, tile.coProps, l.Walk);
                 }
             }
-            Interaction drop = DataHandler.GetInteraction("DropItemStack");
+            if (trip.Unload != null && (l.Walk == null || l.Walk.Cut)) return;      // mined ore is put down in the zone or not at all
+            Interaction drop = DataHandler.GetInteraction(l.Single ? "DropItem" : "DropItemStack");
             drop.bNoWalk = true;
             drop.bRetestItems = true;
             l.Drop = Add(trip, l, Kind.Drop, drop);
@@ -673,7 +796,7 @@ namespace Quartermaster
         }
 
         /// <summary>Where a carried unit is, in the model's terms: "slot:heldR", or "in:" and the container.</summary>
-        private static string KeyOf(CondOwner u)
+        internal static string KeyOf(CondOwner u)
         {
             CondOwner head = u.coStackHead ?? u;
             if (head.slotNow != null) return "slot:" + head.slotNow.strName;
@@ -711,7 +834,12 @@ namespace Quartermaster
                 // find no room or join their own stack is not made. The game then lets its job go as it clears the action.
                 if (s.Want != null && s.Want.Why != null) s.Held = true;
             }
-            else if (s.Kind == Kind.Drop) Steer = s;
+            else if (s.Kind == Kind.Drop)
+            {
+                // Mined ore whose walk to the zone did not end there is not put down where the miner happens to be.
+                if (s.Trip.Unload != null && (s.Load.Walk == null || !s.Load.Walk.Done)) s.Held = true;
+                else Steer = s;
+            }
             return s;
         }
 
@@ -827,7 +955,7 @@ namespace Quartermaster
                 if (l.State != State.Carried || l.Drop == null || l.Drop.Done || l.Drop.Cut) return true;
                 CondOwner head = Head(l, crew);
                 if (head == null) return true;
-                if (Mixed(head, s.Trip))
+                if (l.Single ? !l.Units.Contains(head.strID) : Mixed(head, s.Trip))
                 {
                     // It joined something of their own after all: a whole-stack drop would take that down too. Left on them.
                     l.Why = "own-stack";
@@ -853,18 +981,26 @@ namespace Quartermaster
             Load l = s.Load;
             Trip t = s.Trip;
             CondOwner crew = t.Crew;
+            if (s.Held)
+            {
+                l.Why = l.Walk != null && l.Walk.Why != null ? l.Walk.Why : "no-route";
+                HaulLog.Skip(t, l);
+                if (!Pending(t)) Finish(t, l.Why);
+                return;
+            }
             CondOwner rest = l.State == State.Carried ? Head(l, crew) : null;
-            if (rest != null && l.Splits < 3 && !Mixed(rest, t))
+            if (rest != null && (l.Single ? l.Splits < 30 && l.Units.Contains(rest.strID) : l.Splits < 3 && !Mixed(rest, t)))
             {
                 // Part of the stack is still on them (it was split between, say, a hand and the backpack): put that down here too.
+                // Mined pieces on top of other things of the kind go one at a time, down to the first that was not mined.
                 l.Splits++;
-                Interaction drop = DataHandler.GetInteraction("DropItemStack");
+                Interaction drop = DataHandler.GetInteraction(l.Single ? "DropItem" : "DropItemStack");
                 if (drop != null)
                 {
                     drop.bNoWalk = true;
                     drop.bRetestItems = true;
                     l.Drop = Add(t, l, Kind.Drop, drop);
-                    l.Job.SetIA(drop);
+                    if (l.Job != null) l.Job.SetIA(drop);
                     int at = crew.aQueue.IndexOf(s.IA);
                     if (at >= 0)
                     {
@@ -904,7 +1040,17 @@ namespace Quartermaster
                     if (tile != null) { zone = tile.jZone; index = tile.Index; }
                     l.Landed = HaulLog.At(head.tf.position, zone, down.ship);
                 }
-                else l.Landed = down == null ? "gone" : "inside " + Name(down.objCOParent);
+                else
+                {
+                    l.Landed = down == null ? "gone" : "inside " + Name(down.objCOParent);
+                    CondOwner box = down != null && t.Unload != null ? down.objCOParent : null;
+                    if (box != null && box.objCOParent == null && box.ship != null && box.tf != null)
+                    {
+                        // Mined ore may go into a container standing in the zone.
+                        Tile tile = box.ship.GetTileAtWorldCoords1(box.tf.position.x, box.tf.position.y, true);
+                        if (tile != null) { zone = tile.jZone; index = l.To != null ? l.To.Index : tile.Index; }
+                    }
+                }
                 bool home = zone != null && down != null && Places.Stockpile(zone) && Places.Takes(zone, down);
                 string why = null;
                 if (!home) why = down == null ? "item-gone" : "game-widened";
@@ -924,6 +1070,12 @@ namespace Quartermaster
                         work.UnclaimTask(l.Job);
                         l.Back = true;
                     }
+                }
+                else if (work != null && t.Unload != null && !home && down != null && down.objCOParent == null && WorkManager.CTHaul.Triggered(down.coStackHead ?? down) && GaveBack.Add(l.ItemId))
+                {
+                    // Mined ore had no job to give back: one like the game's own haul tool makes, so it is fetched, once.
+                    string id = (down.coStackHead ?? down).strID;
+                    l.Back = work.AddTask(new Task2 { strDuty = "Haul", strInteraction = "ACTHaulItem", strTargetCOID = id, strName = "HaulJob" + id });
                 }
                 if (GaveBack.Count > 2000) GaveBack.Clear();
                 HaulLog.Drop(t, l, home, why);
@@ -1033,8 +1185,11 @@ namespace Quartermaster
                 HaulLog.Skip(t, l);
             }
             Settle(t);
+            // A miner's trip with their ore is only made on auto-task, and is not waited for or resumed: the ore stays noted as
+            // theirs, and the next look at their work starts a new trip if one is due.
+            if (t.Unload != null && t.Stop == null && crew.HasCond("IsAIManual")) { Finish(t, "auto-off", false); return; }
             if (Pending(t)) return;
-            if (t.Stop != null && Still(t).Count > 0)
+            if (t.Unload == null && t.Stop != null && Still(t).Count > 0)
             {
                 // Interrupted with things still carried: they stay with the crew member, their jobs held, until the crew member
                 // is idle on auto-task (Busy, from the game's own work hand-out), or the wait runs out.
@@ -1115,7 +1270,7 @@ namespace Quartermaster
             if (t.Ended) return;
             CondOwner crew = t.Crew;
             bool alive = crew != null && !crew.bDestroyed;
-            if (why == null && leftovers && alive && !t.Leftovers && !crew.HasCond("IsAIManual") && Leftovers(t, "leftovers")) return;
+            if (why == null && leftovers && alive && t.Unload == null && !t.Leftovers && !crew.HasCond("IsAIManual") && Leftovers(t, "leftovers")) return;
             t.Ended = true;
             Trip mine;
             if (t.CrewId != null && Trips.TryGetValue(t.CrewId, out mine) && mine == t) Trips.Remove(t.CrewId);
@@ -1146,6 +1301,7 @@ namespace Quartermaster
             // Steps of trips long gone (a crew member removed mid-trip) are not kept.
             if (Trips.Count == 0) Steps.Clear();
             HaulLog.End(t, put, back, carried, why);
+            if (t.Unload != null && alive) Mined.Ended(crew, put, carried, why);
         }
     }
 
@@ -1312,6 +1468,20 @@ namespace Quartermaster
                 .Raw("left", left.ToString()).Num("ms", ms));
         }
 
+        /// <summary>A miner's trip with the ore they mined: nothing is picked up, so "carry" is where each stack is now.</summary>
+        internal static void Unload(Hauls.Trip t, int kept, double ms)
+        {
+            if (!Trips) return;
+            StringBuilder loads = new StringBuilder("[");
+            for (int i = 0; i < t.Loads.Count; i++)
+            {
+                Hauls.Load l = t.Loads[i];
+                if (i > 0) loads.Append(',');
+                loads.Append("{\"item\":").Append(Q(Item(l))).Append(",\"carry\":").Append(Q(Spoken(Hauls.KeyOf(l.Item)))).Append(",\"to\":").Append(Q(To(l.To))).Append('}');
+            }
+            Write(new Line(t, "plan").Str("ship", t.ShipId).Str("unload", t.Unload).Raw("load", loads.Append(']').ToString()).Int("kept", kept).Num("ms", ms));
+        }
+
         internal static void Refused(Hauls.Trip t, CondOwner item, Fill f, string reason, Loadout start, double ms)
         {
             if (!Trips) return;
@@ -1408,7 +1578,7 @@ namespace Quartermaster
                 if (l.State == Hauls.State.Skipped || l.State == Hauls.State.Waiting) lefts.Add(Reason(l.Why));
             }
             StringBuilder sb = new StringBuilder();
-            sb.Append("Haul ").Append(t.Id).Append(", ").Append(Hauls.Name(t.Crew)).Append(": ").Append(put).Append(" of ").Append(t.Loads.Count).Append(" put away");
+            sb.Append("Haul ").Append(t.Id).Append(", ").Append(Hauls.Name(t.Crew)).Append(t.Unload == null ? ": " : t.Unload == "full" ? " (mined ore, no room for more): " : " (mined ore, no more to mine): ").Append(put).Append(" of ").Append(t.Loads.Count).Append(" put away");
             if (zones.Count > 0) sb.Append(" (").Append(string.Join("; ", zones.ToArray())).Append(')');
             if (lefts.Count > 0) sb.Append("; ").Append(lefts.Count).Append(" left where ").Append(lefts.Count == 1 ? "it was" : "they were").Append(" (").Append(string.Join(", ", Distinct(lefts))).Append(')');
             if (outside > 0) sb.Append("; ").Append(outside).Append(" put down outside a zone, ").Append(outside == 1 ? "its job" : "their jobs").Append(" back");
@@ -1437,6 +1607,7 @@ namespace Quartermaster
                 case "item-gone": return "item gone";
                 case "item-taken": return "taken by someone else";
                 case "order": return "interrupted";
+                case "auto-off": return "auto-task switched off";
                 case "retest": return "the game called it off";
                 case "no-route": return "no way there";
                 case "model": return "did not fit as predicted";
@@ -1512,7 +1683,7 @@ namespace Quartermaster
 
     /// <summary>
     /// An idle crew member is about to be given work: a haul trip of theirs comes first. One that was interrupted is picked
-    /// up again here, so what they carry is put away before anything new.
+    /// up again here, so what they carry is put away before anything new. Then a miner's ore, if it is due (Mined.Unload).
     /// </summary>
     [HarmonyPatch(typeof(CondOwner), "GetWork")]
     internal static class HaulResumed
@@ -1521,7 +1692,7 @@ namespace Quartermaster
         {
             try
             {
-                if (!Hauls.Busy(__instance)) return true;
+                if (!Hauls.Busy(__instance) && !Mined.Unload(__instance)) return true;
                 __result = Nothing();
                 return false;
             }

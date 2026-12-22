@@ -133,6 +133,11 @@ Yellow when claimed (alone or batch), red with "Last attempt by X" and the reaso
 | `Strip.Settle` | `:2959-2993` | Haul jobs for salvaged parts once loose |
 | `GivingWay` | `:53-95` | Stands `NearestFirst` and `FullLoads` down when another job mod batches work |
 
+### 2.11 Ore handed over by mining
+
+- Drilling a deposit (`ACTMine...DepositReward*`, `aLootItms` `addus,CTACTMineDeposit*`) makes the ore and gives it to the miner with the pick-up's `AddCO` arguments (`Interaction.cs:3065-3100`), piece by piece, by the fill order of 2.4, the drag swap included. What does not fit is dropped there (`OverflowAddCO`). Rock that is not a deposit breaks onto the ground [code, data]. Nothing in the game puts the ore down again [code].
+- Since 0.5.4 (`Mining/UnloadOre`, `Torch/Unloading.cs`, `Torch/Game/Mined.cs`) the miner's trip is the drop half of a planned trip, with no jobs: `Hauls.Unload` [QM].
+
 ## 3. Failure catalogue
 
 From the two logs of 21 December 2026 (one session; Bryan Owen was the only hauler named) [log]:

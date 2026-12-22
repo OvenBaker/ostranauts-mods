@@ -1,8 +1,10 @@
 # Quartermaster changelog
 
-## 0.5.3
+## 0.5.4
 
 Test build. Not released.
+
+- **Miners bring in their ore.** Mining a deposit puts the ore in the miner's own hands and bags, and nothing made them put it down again. Now crew on auto-task take the ore they mined to your haul zone: before their next mining job when they have no room for another piece, and when there is no mining left for them, before other work. Each stack is walked to its own spot, and then they go back to mining. Only ore they mined themselves: tools, and ore you gave them to carry, stay with them. It needs the Haul duty and a haul zone on your ship. With no zone, no room in it or no way to it, they keep the ore, say so once and carry on. A deposit gives far more ore than a crew member can hold, and the rest still falls on the rock: use Haul Valuables for that. Setting: `UnloadOre` under Mining.
 
 - **Haul Valuables.** Right-click any loose ore, ice, regolith or gangue on an asteroid or a derelict and choose Haul Valuables: every ore and all the water ice lying loose there gets an ordinary haul job, and the gangue, loose regolith and methane ice stay where they are. Nobody has to mark pieces one by one. Things that already have a job, or already lie in a haul zone, are left as they are. The crew member's log says how many of each were marked and how many were left as waste. It is one look round: ore mined afterwards needs the order again. Settings under Mining: `HaulValuables`, and `ValuablesMinPrice` for what one piece has to be worth (50 by default).
 
