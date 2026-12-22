@@ -244,6 +244,9 @@ namespace Torchship
                 job.strActionCO = AmmoniaCanister;
                 job.strInteractionName = null;
                 job.bNoJobMenu = true;          // the stock canister's entry in the build menu stands for both
+                // The game keeps one install job for each part a build type makes, the last made. In a list of its own, after the
+                // stock ones, this job leaves the stock one to be found: else the stock canister's would ask for this canister.
+                job.strBuildType = "TsAmmonia";
                 if (DataHandler.dictInstallables.ContainsKey(job.strName)) return "the job " + job.strName + " is already in the game's data";
                 b.ExtraJobs.Add(job);
                 installs = true;
