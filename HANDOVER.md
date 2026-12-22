@@ -85,6 +85,10 @@ A stray `TinkerTailor.dll.new` sits in `BepInEx/plugins`; BepInEx ignores it.
 
 **Logbook 0.2.3** (built 21 Dec 2026; not installed by us). `Debug/TraceMade` is empty by default, a config holding the old default `Backpack,ItmTV,WristPDA` is cleared and saved, and mode switches (new item under the old id, such as a TV changing channel) are not traced. The duplication trace below therefore needs `TraceMade` set again to catch a repeat.
 
+## Briefed, ready to build
+
+- **Able Spacer: shoulder lamp, Gott work lamp, no wear jobs for hand-held batteries, garbage chute; then Quartermaster takes rubbish to the chute.** Code, art and checks in [AbleSpacer/docs/LAMPS-AND-CHUTE-BRIEF.md](AbleSpacer/docs/LAMPS-AND-CHUTE-BRIEF.md). Going to an agent in WSL with Codex (22 Dec 2026). Do not start it elsewhere without asking.
+
 ## Waiting on the author
 
 Offered and not answered; do not build without a yes:
