@@ -585,7 +585,7 @@ summary: Floor plans of Torchship's {count} proposed ship variations beside thei
 ---
 # Torchships | Ship variation gallery
 
-> **Proposals, not decisions.** These refits are built on Torchship's stage A development branch (`torchships-stage-a`) for milestone 4. None of them is in the game or in a release. Prices, loot shares and the new parts' figures (mass, contents, cost) are placeholders.{review}
+> **Proposals, not decisions.** These refits are in Torchship 0.6.0, the author's play-test build. None of them is in a release. Prices, loot shares and the new parts' figures (mass, contents, cost) are placeholders.{review}
 
 **What a variation is.** A stock ship as one kind of operator would run it: the same ship, with a few stock parts taken out or moved and some of Torchship's new tanks and fittings put in. The mod would build each one at load from the player's own copy of the stock ship, and the game would sell, fly and wreck it through its own lists, each refit taking a share of its stock ship's place in a list. This page sets each refit beside the stock ship it is built from.
 
@@ -593,7 +593,7 @@ summary: Floor plans of Torchship's {count} proposed ship variations beside thei
 
 **Reading the pictures.** Each pair shows the same tiles at the same scale. Open either picture and step with the arrows (or the arrow keys) to flip between stock and refit; the picture gallery's Compare sets any two side by side. Coordinates are game tiles, x to the right and y up, as in the ship files; close-ups have every tile numbered round the edge. On the marked pictures, green outlines with numbers are parts put in (the numbers match the lists), red outlines with letters are parts taken out, walls too (dashed on the refit, where they are gone), violet outlines with m1, m2 and so on are stock parts moved (on the refit, dashed where they were and solid where they are now), and blue boxes on the whole ship show where the close-ups are. Unmarked copies are linked under each refit.
 
-**Masses are those of a game with Ad Aspera Per Ostra**, which Torchship requires. It gives every stock gas canister 230 kg empty (the game says 70 or 115). A stock ship's mass here is the game's own figure for the ship plus what those weights add to the canisters and bottles aboard; a refit's is that, less the parts taken out, plus the parts put in.
+**Masses are those of a game with Ad Aspera Per Ostra**, which Torchship requires. It gives every stock gas canister 230 kg empty (the game says 70 or 115). A stock ship's mass here is the game's own figure for the ship plus what those weights add to the canisters and bottles aboard; a refit's is that, less the parts taken out, plus the parts put in. That is the dry mass. The wet mass adds the reactor fuel the plant can use: helium-3 and heavy water at 30 g to 100 g, as much as the ship's tanks allow. Gas for the jets and the cabin is not counted.
 
 **Regenerate** after a recipe change (on the branch, with the test parts written by `tools/torchship-tests.sh`): `GAME=<game folder> tools/variation-gallery.py {out} --page {page}{notes}`
 
@@ -665,6 +665,22 @@ def masses(world, var):
     return var.res.base_mass + more, var.built["fShallowMass"] + more
 
 
+HE3_TANK, WATER_TANK, WATER_SHORT = 40.4 * 129.11, 40.4 * 1107.0, 4.04 * 1107.0      # kg the refuelling kiosk puts in each
+
+
+def fuel(ship):
+    """The reactor fuel a ship can use, kg: helium-3 and heavy water at the pellet's 30 g to 100 g, cut to the scarcer."""
+    n = lambda stem: sum(it["strName"].startswith(stem) for it in ship["aItems"])
+    he3 = min(n("ItmCanisterLHe02") * HE3_TANK, 0.3 * (n("ItmCanisterLH02") * WATER_TANK + n("ItmCanisterLH03") * WATER_SHORT))
+    return he3 * 1.3 / 0.3
+
+
+def dry_wet(dry, ship):
+    """'12,697 kg dry, 18,511 kg wet'."""
+    f = fuel(ship)
+    return "%s kg dry, %s" % (num(dry), "%s kg wet" % num(dry + f) if f else "the same wet with no reactor fuel aboard")
+
+
 def words_for(n):
     return ("no one two three four five six seven eight nine ten eleven twelve".split() + [str(n)])[min(n, 13)]
 
@@ -690,8 +706,8 @@ def page(world, doc, vars_, pics, path, out_dir, game, failed, notes, notes_path
         ship = mine[0].base
         L.append("## The stock %s\n" % b)
         job = coded(hulls[b]["job"]) if b in hulls else ""
-        L.append("**%s %s %s**, built %s; %s kg, %d by %d tiles. %s\n" % (
-            ship.get("make"), ship.get("model"), ship.get("designation", "").lower(), ship.get("year"), num(ship["fShallowMass"] + world.reweighed(ship)),
+        L.append("**%s %s %s**, built %s; %s, %d by %d tiles. %s\n" % (
+            ship.get("make"), ship.get("model"), ship.get("designation", "").lower(), ship.get("year"), dry_wet(ship["fShallowMass"] + world.reweighed(ship), ship),
             ship["nCols"], ship["nRows"], job[:1].upper() + job[1:]))
         L.append("Refits drawn here: " + ", ".join("[%s](%s)" % (v.v["name"], anchor(v.v["name"])) for v in mine) + ".\n")
         for var in mine:
@@ -744,7 +760,7 @@ def page(world, doc, vars_, pics, path, out_dir, game, failed, notes, notes_path
                 L.append("- **s.** The stock %s at %s is set: %s." % (part_name(world, q.kind.name), at(q), ", ".join("%s %g" % kv for kv in (e.get("conds") or {}).items())))
             L.append("**Figures** (worked out by the tool, as the mod would; placeholders until tuned):\n")
             b0, b1 = masses(world, var)
-            L.append("- **Mass:** %s kg stock, %s kg refitted (%s kg, %s)." % (num(b0), num(b1), num(b1 - b0, True), pct(b1, b0)))
+            L.append("- **Mass:** stock %s; refitted %s (%s kg, %s of the dry mass)." % (dry_wet(b0, var.base), dry_wet(b1, var.built), num(b1 - b0, True), pct(b1, b0)))
             L.append("- **Room value:** %s stock, %s refitted (%s, %s). A broker's asking price is ten times the rooms' value times its own markup, so it moves by the same share (read in the game's code)." % (
                 num(res.value0), num(res.value1), num(res.value1 - res.value0, True), pct(res.value1, res.value0)))
             for g, (a, bb) in var.gas_change().items():
@@ -765,17 +781,17 @@ def page(world, doc, vars_, pics, path, out_dir, game, failed, notes, notes_path
         L.append("")
     L.append("## All %s compared\n" % count)
     L.append("Room value and mass against the stock ship; shares are of the stock ship's chance in each list.\n")
-    L.append("| Refit | Stock ship | Job | Put in | Taken out | Moved | Mass | Room value | Sold | Flown | Wrecked |")
-    L.append("|---|---|---|---|---|---|---|---|---|---|---|")
+    L.append("| Refit | Stock ship | Job | Put in | Taken out | Moved | Dry mass, kg | Wet mass, kg | Against stock | Room value | Sold | Flown | Wrecked |")
+    L.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     for var in vars_:
         v, res = var.v, var.res
         b0, b1 = masses(world, var)
         short = lambda key: ", ".join("%.0f%% %s" % (q["share"] * 100, LISTS.get(q["list"], coded(q["list"]))) for q in v.get(key, [])) or "none"
         names = lambda ps: ", ".join(counted([part_name(world, p.kind.name.strip()) for p in ps]))
-        L.append("| [%s](%s) | %s | %s | %s | %s | %s | %s kg (%s) | %s | %s | %s | %s |" % (
+        L.append("| [%s](%s) | %s | %s | %s | %s | %s | %s | %s | %s kg (%s) | %s | %s | %s | %s |" % (
             v["name"], anchor(v["name"]), v["base"], v.get("job", ""), names(var.added),
             names(var.gone) or "none", names(var.shown) or "none",
-            num(b1 - b0, True), pct(b1, b0),
+            num(b1), num(b1 + fuel(var.built)), num(b1 - b0, True), pct(b1, b0),
             pct(res.value1, res.value0), short("sold"), short("flown"), short("wrecks")))
     L.append("")
     with open(path, "w", encoding="utf-8") as fh:
