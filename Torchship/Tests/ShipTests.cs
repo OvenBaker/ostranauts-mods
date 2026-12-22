@@ -19,7 +19,8 @@ using Ostranauts.Trading;
 //   4 The lists: every list changed parses; before and after shares; every other entry keeps its share.
 //   5 All or nothing: a missing base, a changed base, a missing part, a list without the base: left out alone.
 //   6 Old saves: nothing in the stock data names a variation, and no added part's id is a stock one.
-// It also writes, for tools/ship-variations.py: the parts as made (a mod-style data folder) and each variation.
+// It also writes, for tools/ship-variations.py: the parts as made (a mod-style data folder), each variation, and cases of
+// the coolant rules worked out by the mods' own code (CoolantCases.cs).
 internal static class ShipTests
 {
     private static int passed, failed;
@@ -128,6 +129,7 @@ internal static class ShipTests
         {
             { "condowners", DataHandler.dictCOs.Where(kv => kv.Key.StartsWith("ItmTs", StringComparison.Ordinal)).Select(kv => new KeyValuePair<string, object>(kv.Key, kv.Value)) },
             { "items", DataHandler.dictItemDefs.Where(kv => kv.Key.StartsWith("ItmTs", StringComparison.Ordinal)).Select(kv => new KeyValuePair<string, object>(kv.Key, kv.Value)) },
+            { "powerinfos", DataHandler.dictPowerInfo.Where(kv => kv.Key.StartsWith("Ts", StringComparison.Ordinal)).Select(kv => new KeyValuePair<string, object>(kv.Key, kv.Value)) },
             { "installables", DataHandler.dictInstallables.Where(kv => kv.Value != null && kv.Value.strActionCO != null && kv.Value.strActionCO.StartsWith("ItmTs", StringComparison.Ordinal)).Select(kv => new KeyValuePair<string, object>(kv.Key, kv.Value)) },
         };
         foreach (KeyValuePair<string, IEnumerable<KeyValuePair<string, object>>> d in dump)
@@ -145,6 +147,8 @@ internal static class ShipTests
         // The stock gas vessels as Ad Aspera weighs them, so the tool's masses are the mod's.
         File.WriteAllText(Path.Combine(outDir, "parts", "ad-aspera-weights.json"), Json(weights));
         Console.WriteLine("Wrote the parts as made to " + parts);
+        string cases = CoolantCases.Write(Path.Combine(outDir, "parts", "coolant-cases.json"));
+        Check("coolant links, views and heat pump loads worked out for the tool to agree with", cases == null, cases);
 
         // ---------------------------------------------------------------- 1. the counter
         Console.WriteLine("1. K-Leg's salvage counter");
@@ -195,12 +199,20 @@ internal static class ShipTests
             Check(name + ": its own template name and model, the base's maker, year and drive", v.strName == name && v.model == (string)F(r, "Model") && v.make == b.make && v.year == b.year && v.nCols == b.nCols && v.nRows == b.nRows && v.vShipPos == b.vShipPos);
             Check(name + ": parts = base - taken out + put in", v.aItems.Length == b.aItems.Length - rem.Count + add.Count, v.aItems.Length + " vs " + b.aItems.Length + " - " + rem.Count + " + " + add.Count);
             bool putIn = true;
+            // Where a panel names another part, the id of the one standing there: where the recipe puts it, or at the place it gives.
+            Func<string, string> idOf = n =>
+            {
+                string[] spot = n.Split('@');
+                object o = spot.Length > 1 ? null : add.Cast<object>().Single(a => pn(a) == spot[0]);
+                double x = o != null ? px(o) : double.Parse(spot[1].Split(',')[0], Inv), y = o != null ? py(o) : double.Parse(spot[1].Split(',')[1], Inv);
+                return v.aItems.Single(i => i.strName == spot[0] && Math.Abs(i.fX - x) < 0.01 && Math.Abs(i.fY - y) < 0.01).strID;
+            };
             foreach (object p in add)
             {
                 JsonItem it = v.aItems.FirstOrDefault(i => i.strName == pn(p) && Math.Abs(i.fX - px(p)) < 0.01 && Math.Abs(i.fY - py(p)) < 0.01 && Math.Abs(i.fRotation - pr(p)) < 0.01);
                 List<KeyValuePair<string, string>> panel = (List<KeyValuePair<string, string>>)F(p, "Panel");
                 Dictionary<string, string> got = it == null || it.aGPMSettings == null ? new Dictionary<string, string>() : DataHandler.ConvertStringArrayToDict(it.aGPMSettings.Single(m => m.strName == "Panel A").dictGUIPropMap);
-                if (it == null || pc(p).Any(c => it.GetCondAmountOverride(c.Key) != c.Value) || got.Count != panel.Count || panel.Any(k => got[k.Key] != (k.Value == "@self" ? it.strID : k.Value))) { putIn = false; Console.WriteLine("      missing or wrong: " + pn(p) + " at " + px(p) + "," + py(p)); }
+                if (it == null || pc(p).Any(c => it.GetCondAmountOverride(c.Key) != c.Value) || got.Count != panel.Count || panel.Any(k => got[k.Key] != (k.Value == "@self" ? it.strID : k.Value.StartsWith("@") ? idOf(k.Value.Substring(1)) : k.Value))) { putIn = false; Console.WriteLine("      missing or wrong: " + pn(p) + " at " + px(p) + "," + py(p)); }
             }
             Check(name + ": every part put in is there, at its place and turn, with its settings", putIn);
             bool takenOut = true;

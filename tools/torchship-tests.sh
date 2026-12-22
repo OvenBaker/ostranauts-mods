@@ -4,7 +4,7 @@
 # the ship variations and K-Leg's counter): the game's own data files, read with the game's own loader, the parts and
 # the variations made from them by the built DLL, and the game's own wiring of jobs into actions. Then
 # tools/ship-variations.py builds every variation again on its own and checks what the mod cannot check at load
-# (placing, rooms, doors, power, reach, what each fitting feeds), compares it with the mod's build and draws it, and
+# (placing, rooms, doors, power, reach, what each fitting feeds, what cools each room), compares it with the mod's build and draws it, and
 # refuses a set of deliberate mistakes (Torchship/Tests/refused-variations.json). No Unity needed;
 # nothing runs the game. Ad Aspera, which Torchship requires, reweighs the stock gas vessels first, as in the game.
 # Usage: GAME="/path/to/Ostranauts" ./tools/torchship-tests.sh   (after ./build.sh, which makes out/Torchship.dll and out/AdAspera.dll)
@@ -28,7 +28,8 @@ dotnet "$CSC" -nologo -nostdlib -noconfig -target:exe -optimize+ -langversion:7.
 dotnet "$CSC" -nologo -nostdlib -noconfig -target:exe -optimize+ -langversion:7.3 -out:"$T/ship-tests.exe" -main:ShipTests \
   -r:$L/mscorlib.dll -r:$L/System.dll -r:$L/System.Core.dll -r:"$M/netstandard.dll" \
   -r:"$M/Assembly-CSharp.dll" -r:"$M/UnityEngine.CoreModule.dll" \
-  Torchship/Tests/ShipTests.cs Torchship/Tests/EquipmentTests.cs
+  Torchship/Tests/ShipTests.cs Torchship/Tests/CoolantCases.cs Torchship/Tests/EquipmentTests.cs \
+  Torchship/Torch/CoolantModel.cs Torchship/Torch/FittingModel.cs Torchship/Torch/TankModel.cs AdAspera/Torch/HeatPump.cs
 cp out/Torchship.dll out/AdAspera.dll "$B"/*.dll "$T"/
 for f in "$M"/*.dll; do
   case "$(basename "$f")" in mscorlib.dll|System.dll|System.*.dll|Mono.*.dll) ;; *) cp --update=none "$f" "$T"/ ;; esac

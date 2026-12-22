@@ -29,6 +29,17 @@ Commands
         --expect-refused is for a recipe of deliberate mistakes (Torchship/Tests/refused-variations.json): each must
         fail on every check its "refused" list names, and on no other.
         Pictures go to out/ship-variations/.
+          every cooler can send its heat to a radiator or a fuelled evaporator by the mod's own link rules, has a clear face
+          and a thermostat in its room; every radiator has clear hull outside and a cooler to serve (its share of its
+          view of space is reported); a radiator pump is on the link it serves; an evaporator has ammonia on its feed
+          tile; a room that had a cooler keeps one; and the heat of each room they change, before and after.
+        The coolant rules are tools/coolant_rules.py; check first makes sure it agrees with the mods' own code, on cases
+        tools/torchship-tests.sh works out with it.
+  heat SHIP [SHIP ...]
+        What each airtight room's equipment puts into it, and where it settles with and without its coolers.
+  links SHIP COOLER RADIATOR --room N [--remove NAME@x,y ...] [--radius N]
+        Every place a cooler can stand to cool a room (numbered as heat numbers them) with a radiator or an evaporator in
+        reach of its coolant, best view first: for drawing a recipe.
   fits SHIP PART [PART ...] --near x,y [--radius N] [--remove NAME@x,y ...]
         Every place and turn near a tile where each part fits by the game's rules (after taking out the parts named),
         with what a fitting there would feed: for drawing a recipe.
@@ -46,6 +57,9 @@ import argparse, glob, hashlib, importlib.util, json, math, os, re, sys, uuid
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+import coolant_rules as cool
 _spec = importlib.util.spec_from_file_location("studio_render", os.path.join(HERE, "studio-render.py"))
 sr = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(sr)
@@ -147,6 +161,10 @@ class World:
                     if isinstance(e, dict) and "strName" in e:
                         rooms[e["strName"]] = e
         self.roomspecs = rooms
+        self.watts_of = {}                             # power entry -> W, the parts as made last
+        for root in self.data.roots:
+            for f in sorted(glob.glob(os.path.join(root, "data", "powerinfos", "*.json"))):
+                self.watts_of.update((e["strName"], (e.get("fAmount") or 0.0) * 3.6e6) for e in sr.Data._json(f) if "strName" in e)
         self.by_priority = sorted(rooms.values(), key=lambda r: -r.get("nPriority", 0))
         self.gas_price = {}
         for s in (self.loot.get("GasPrices") or {}).get("aCOs") or []:
@@ -209,6 +227,10 @@ class World:
             if k.startswith("StatGasMol") and k != "StatGasMolTotal":
                 mols[k[len("StatGasMol"):]] = v
         return mols
+
+    def watts(self, name):
+        """What a part draws while it runs, W."""
+        return self.watts_of.get((self.co(name) or {}).get("jsonPI") or "", 0.0)
 
     def installed(self, name):
         """Whether the game counts a part in its room's value and kind (Ship.CreateRooms: TIsInstalled)."""
@@ -497,6 +519,233 @@ def reachable(grid, live, p):
     return any(abs(t[0] - cx) <= 1.5 and abs(t[1] - cy) <= 1.5 for t in live)
 
 
+# ---------------------------------------------------------------- coolant and heat
+
+COOLER, RADIATOR, PUMP, EVAPORATOR = "IsTsCooler", "IsTsRadiator", "IsTsRadPump", "IsTsEvaporator"
+STOCK_PLATE, STOCK_AREA = cool._default("Coolers", "PlateCapacity"), 2.0
+AREA_SCALE, SHARE = cool._default("Coolers", "RadiatorArea"), cool._default("Coolers", "IdealShare")
+STOCK_LIMIT, ABSORB = cool._default("Coolers", "RadiatorMaxTemp"), cool._default("Coolers", "RadiatorAbsorb")
+IDLE, LARGEST, VENT = cool._default("Equipment", "IdleDraw"), cool._default("Equipment", "Largest"), cool._default("Equipment", "VentDraw")
+HOLD = 293.0                                           # K the rooms are held at in the sums
+AMMONIA_SHARE, BOIL_HEAT = 0.95, 1.37e6                 # CoolantModel.AmmoniaShare, BoilHeat (J/kg)
+
+
+class Coolant:
+    """The coolers, radiators, pumps and evaporators of a ship as Coolant.Build finds them, their links and their views."""
+
+    def __init__(self, world, grid, ids=None):
+        self.w, self.grid = world, grid
+        self.coolers, self.radiators, self.pumps, self.evaporators = [], [], [], []
+        self.rows = set()                              # every radiator's outer row, broken ones and stock coolers' too
+        self.live = grid.powered()
+        parts = {}
+        for n, p in enumerate(grid.placed):
+            nm = p.kind.name.strip()
+            s = world.starting(nm)
+            if "IsInstalled" not in s:
+                continue
+            if "IsCooler" in s and "IsTsCoolant" not in s and p.kind.h > 1:
+                self.rows |= set(self.row(p, 0))       # Radiators.Gather: a stock cooler's own radiator, damaged or not
+            if "IsTsCoolant" not in s:
+                continue
+            kind = next((k for k in (COOLER, RADIATOR, PUMP, EVAPORATOR) if any(c.startswith(k) for c in s)), None)
+            if kind == RADIATOR:
+                self.rows |= set(self.row(p, 0))
+            if "IsDamaged" in s or "Dmg" in nm:
+                continue
+            tiles = self.row(p, 1 if kind in (RADIATOR, EVAPORATOR) else 0)
+            q = cool.Part((ids or {}).get(id(p)) or p.src.get("strID") or "~%06d" % n, tiles, not grid.power_points(p) or any(t in self.live for t in grid.power_points(p)))
+            parts[q] = p
+            {COOLER: self.coolers, RADIATOR: self.radiators, PUMP: self.pumps, EVAPORATOR: self.evaporators}[kind].append(q)
+        self.part_of = parts
+        self.of = {id(p): q for q, p in parts.items()}
+        wall = lambda t: grid.in_grid(*t) and grid.has(t, "IsWall") and not grid.has(t, "IsPortal")
+        self.links = cool.solve(self.coolers, self.radiators, self.evaporators, self.pumps, wall)
+
+    @staticmethod
+    def row(p, n):
+        """A row of a part's tiles from the top of its picture, however it is turned (CoolantModel.Tiles)."""
+        up = (p.kind.h - 1) / 2.0 - n
+        out = []
+        for i in range(p.kind.w):
+            x, y = sr.turn(i - (p.kind.w - 1) / 2.0, up, p.angle)
+            out.append((int(round(p.x + x)), int(round(p.y + y))))
+        return out
+
+    def view(self, p):
+        """The share of its view of space a radiator keeps (Radiators.View). p: a radiator or a stock cooler."""
+        out = self.row(p, 0)
+        fx, fy = [int(round(v)) for v in sr.turn(0, 1, p.angle)]
+        ax, ay = abs(fy), abs(fx)
+        x0, y0 = min(out)
+
+        def meets(side, away):
+            t = (x0 + ax * side + fx * away, y0 + ay * side + fy * away)
+            return self.grid.exists(t) or t in self.rows
+        return cool.view(cool.blocked(len(out), meets))
+
+    def linked(self, p):
+        """(radiator link, evaporator link) of a cooler."""
+        q = self.of.get(id(p))
+        mine = [l for l in self.links if l.cooler is q]
+        return next((l for l in mine if l.to in self.radiators), None), next((l for l in mine if l.to in self.evaporators), None)
+
+    def ammonia(self, p):
+        """(the vessel on an evaporator's feed tile, kg of ammonia in it): None and 0 where it would find none it can use."""
+        v = self.grid.vessel(self.grid.point(p, "TsFeed"))
+        gas = {} if v is None else self.w.gas(v.kind.name, overrides_of(v.src))
+        total = sum(gas.values())
+        ok = total > 1.0 and gas.get("NH3", 0.0) / total >= AMMONIA_SHARE
+        return v, MOLAR["NH3"] * gas["NH3"] if ok else 0.0
+
+    def works(self, p, au=None):
+        """What a cooler can do at one atmosphere and HOLD in shade, or square to the sun at au: (W out of the room, W
+        drawn, radiator K). The stock cooler's radiator is its own top row."""
+        nm = p.kind.name.strip()
+        s = self.w.starting(nm)
+        if "IsTsCoolant" in s:
+            if not self.of[id(p)].working:
+                return 0.0, 0.0, 0.0
+            r, e = self.linked(p)
+            plate = cooler_plate(s)
+            r = r if r and r.flows else None
+            rp = self.part_of[r.to] if r else None
+            area, limit = radiator_size(self.w.starting(rp.kind.name)) if rp else (0.0, 0.0)
+        else:
+            plate, rp, e, area, limit = STOCK_PLATE, p, None, STOCK_AREA, STOCK_LIMIT
+        standing = self.w.watts(nm)
+        boil = e is not None and e.flows and self.ammonia(self.part_of[e.to])[1] > 0 and self.of[id(self.part_of[e.to])].working
+        got, drawn, hot = 0.0, standing, 0.0
+        if rp:
+            area *= AREA_SCALE
+            hot, c, _, got = cool.pump_heat(plate, SHARE, cool.plate_temp(HOLD), limit, area, self.view(rp), ABSORB * cool.SOLAR / au ** 2 * area if au else 0.0)
+            drawn = max(standing, got / c)
+        return (plate if boil else got), drawn, hot
+
+
+def cooler_plate(marks):
+    """W, from CoolantModel.Coolers in the source."""
+    return figures()["plates"][next(m[len("IsTs"):] for m in marks if m.startswith(COOLER))]
+
+
+def radiator_size(marks):
+    """(area as StatHeatArea has it, hottest K) of one of ours."""
+    m = next(re.match(r"IsTsRadiator(\d)w(\d+)$", c) for c in marks if c.startswith(RADIATOR))
+    return STOCK_AREA * int(m.group(1)) / 5.0, float(m.group(2))
+
+
+def figures(_known={}):
+    if not _known:
+        with open(os.path.join(REPO, "Torchship", "Torch", "CoolantModel.cs"), encoding="utf-8") as fh:
+            text = fh.read()
+        _known["plates"] = {k: float(v) for k, v in re.findall(r'new CoolerSize\(new PartFigures\("(\w+)".*?\), \d, ([\d.]+),', text)}
+        if len(_known["plates"]) != 3:
+            die("CoolantModel.cs no longer lists three coolers as this reads them")
+    return _known
+
+
+class Heat:
+    """A ship's rooms by Ad Aspera's sums: what its equipment puts into each, where each would settle with no cooler and
+    with the ones it has, in shade at one atmosphere. Everything that is on in the ship's file is taken to run all the
+    time, and the ship to run on its batteries if it has no reactor. Not counted: people, sunlight on the hull, doors
+    standing open and the air that moves through them."""
+
+    def __init__(self, world, grid, rooms):
+        self.w, self.grid, self.rooms = world, grid, rooms
+        of = {t: i for i, r in enumerate(rooms) for t in r["tiles"]}
+        self.room_at = lambda x, y: of.get(grid.index(x, y), -1)
+        sealed = {i for i, r in enumerate(rooms) if not r["void"]}
+        self.gear = {i: [] for i in sealed}
+        self.coolers = {i: [] for i in sealed}
+        self.coolant = Coolant(world, grid)
+        batteries, draw, reactor = [], 0.0, False
+        for p in grid.placed:
+            nm = p.kind.name.strip()
+            s = world.starting(nm)
+            if "IsInstalled" not in s or "Dmg" in nm:
+                continue
+            i = self.room_at(p.x, p.y)
+            rated = world.watts(nm)
+            reactor |= "FusionReactorCore" in nm
+            if "IsPowerStorage" in s and "IsAICargo" not in s and s.get("StatPowerMax", 0) >= 5.0:
+                batteries.append(i)
+            if "IsCooler" in s:
+                if nm.endswith("Loose"):
+                    continue
+                on = world.co(re.sub("Off$", "On", nm)) and world.data.kind(re.sub("Off$", "On", nm))
+                at = [sr.turn(float(x) / 16.0, float(y) / 16.0, p.angle) for n, x, y in (m.split(",") for m in on.co["mapPoints"]) if n == "Cool"][0]
+                j = self.room_at(round(p.x + at[0]), round(p.y + at[1]))
+                if j in sealed:
+                    self.coolers[j].append(p)
+                continue
+            if "IsPowered" not in s or "IsHeater" in s:
+                continue
+            if "Fusion" in nm or "Reactor" in nm or "IsFusionCoreModule" in s:
+                # Left to the game's own rule (Heater.Heat): a plate at its marked temperature.
+                if i in sealed and s.get("StatHeatArea"):
+                    w = 0.9 * 5.67e-8 * s["StatHeatArea"] * (s.get("StatSolidTemp", 0.0) ** 4 - HOLD ** 4) * s.get("StatHeatVol", 0.0) / (0.256 * len(rooms[i]["tiles"]))
+                    if w > 0:
+                        self.gear[i].append((nm, w))
+                continue
+            if "IsPowerStorage" in s or not rated:
+                continue
+            w = min(rated, cool._default("Antennas", "Standby")) if "IsAntennaXPDR" in s else min(rated, VENT) if "ItmVent" in nm else rated
+            draw += w
+            if "IsAntennaXPDR" in s or rated > LARGEST or i not in sealed:
+                continue
+            self.gear[i].append((nm, w))
+        if batteries and not reactor:
+            for i in batteries:
+                if i in sealed:
+                    self.gear[i].append(("battery losses", draw * cool._default("Batteries", "Loss") / len(batteries)))
+        shape = {i: {"tiles": len(rooms[i]["tiles"]), "boundary": 0, "exterior": 0, "shared": {}, "gear": sum(w for _, w in self.gear[i])} for i in sealed}
+        for t in {(grid.sx + c, grid.sy - r) for c in range(grid.nc) for r in range(grid.nr)}:
+            if not (grid.has(t, "IsWall") or grid.has(t, "IsPortal")):
+                continue
+            by = {of.get(grid.index(*q), -1) for q in beside(t) if grid.in_grid(*q) and not grid.has(q, "IsWall") and not grid.has(q, "IsPortal")} & sealed
+            for i in by:
+                shape[i]["boundary"] += 1
+                shape[i]["exterior"] += len(by) == 1
+                for j in by - {i}:
+                    shape[i]["shared"][j] = shape[i]["shared"].get(j, 0) + 1
+        self.shape = shape
+        self.balance = cool.Balance(shape)
+        self.bare, _ = self.balance.settle(lambda i, air: 0.0, HOLD)
+        self.can = {i: sum(self.coolant.works(p)[0] for p in self.coolers[i]) for i in sealed}
+        self.air, self.taken = self.balance.settle(lambda i, air: self.can[i], HOLD)
+
+    def lines(self, only=None):
+        out = []
+        for i in sorted(self.shape):
+            if only is not None and i not in only:
+                continue
+            s = self.shape[i]
+            out.append("%s, %d tiles, %d outer wall tiles: equipment %.0f W; with no cooler it settles at %.0f K%s" % (
+                self.rooms[i]["kind"], s["tiles"], s["exterior"], s["gear"], self.bare[i],
+                "" if not self.coolers[i] else "; its %d cooler%s can take %.0f W: %.0f K, taking %.0f W" % (
+                    len(self.coolers[i]), "s" if len(self.coolers[i]) > 1 else "", self.can[i], self.air[i], self.taken[i])))
+        return out
+
+
+def heat(world, name):
+    ship = world.data.ship(name)
+    grid = Grid(world, ship)
+    h = Heat(world, grid, grid.rooms())
+    print("%s (%s %s), %.0f kg in the ship file" % (name, ship.get("make"), ship.get("model"), ship.get("fShallowMass", 0)))
+    for i, line in zip(sorted(h.shape), h.lines()):
+        xy = [(grid.sx + t % grid.nc, grid.sy - t // grid.nc) for t in h.rooms[i]["tiles"]]
+        print("  room %d x %d..%d y %d..%d: %s" % (i, min(x for x, _ in xy), max(x for x, _ in xy), min(y for _, y in xy), max(y for _, y in xy), line))
+        load = {}
+        for n, w in h.gear[i]:
+            load[n] = load.get(n, 0.0) + w
+        if load:
+            print("      " + ", ".join("%s %.0f" % kv for kv in sorted(load.items(), key=lambda kv: -kv[1])[:8]))
+        for p in h.coolers[i]:
+            got, drawn, hot = h.coolant.works(p)
+            print("      cooler %s at %g,%g turned %d: takes %.0f W for %.0f W, radiator %.0f K, view %s" % (p.kind.name, p.x, p.y, turn(float(p.src.get("fRotation", 0))), got, drawn, hot,
+                  "%.0f%%" % (100 * h.coolant.view(p)) if "IsTsCoolant" not in world.starting(p.kind.name.strip()) else "of its link"))
+
+
 # ---------------------------------------------------------------- recipes
 
 def load_recipe(path=RECIPE):
@@ -656,7 +905,7 @@ def shape_of(world, base, v):
 
 class Result:
     def __init__(self, name, expected=False):
-        self.name, self.fails, self.notes = name, [], []
+        self.name, self.fails, self.notes, self.heat, self.heat_after = name, [], [], [], None
         self.word = "refused" if expected else "FAIL"
 
     def fail(self, msg):
@@ -754,6 +1003,131 @@ def check_layout(world, a, res):
     res.check(not dark, "everything put in or moved that needs power is on a live conduit", ", ".join(where(p) for p in dark))
 
 
+def check_cooling(world, a, res, v):
+    """The coolers, radiators, pumps and evaporators put in, by the mod's own link rules; a cooler kept where there was one;
+    and the heat of every room they change, before and after. Returns a line for each, for the report."""
+    grid, work = a.grid, []
+    marks = lambda p: world.starting(p.kind.name.strip())
+    kind = lambda p: next((k for k in (COOLER, RADIATOR, PUMP, EVAPORATOR) if any(c.startswith(k) for c in marks(p))), None)
+    ours = [(p, kind(p)) for p in a.new if kind(p)]
+    if not ours and not any("IsCooler" in marks(p) for p in a.new + a.gone):
+        return work
+    heat = Heat(world, grid, a.rooms)
+    was = Heat(world, a.before, a.before.rooms())
+    c = heat.coolant
+    res.heat_after = heat
+    void = {t for r in a.rooms if r["void"] for t in r["tiles"]}
+    base_of = a.came_from(world.data.ship(v["base"]))
+    panel_id = {part_id(v["name"], n): p for n, p in enumerate(a.added)}
+    panel_id.update((p.src.get("strID"), p) for p in grid.placed if not p.added)
+
+    for p, k in ours:
+        me, at = c.of.get(id(p)), where(p)
+        if k == COOLER:
+            face = grid.point(p, "use")
+            i = a.room(*face)
+            res.check(grid.walkable(face) and i >= 0 and not a.rooms[i]["void"], "%s has a clear face into an airtight room" % at, "its face is at %d,%d" % face)
+            r, e = c.linked(p)
+            kg = c.ammonia(c.part_of[e.to])[1] if e else 0.0
+            good = [l for l in (r, e if kg else None) if l and l.flows]
+            stuck = [l for l in (r, e) if l and not l.flows]
+            res.check(good, "%s can send its heat to a radiator or a fuelled evaporator" % at,
+                      "its coolant stops at %s, which has no power" % where(c.part_of[stuck[0].pump]) if stuck else
+                      "%s, all it reaches, has no ammonia" % where(c.part_of[e.to]) if e else "none is free within %d wall tiles, or %d by way of a pump" % (cool.REACH, cool.PUMPED_REACH))
+            input_id = panel_of(p, a, v).get("strInput01")
+            sensor = panel_id.get(input_id)
+            felt = a.room(int(round(sensor.x)), int(round(sensor.y))) if sensor and "IsAlarmTemp" in marks(sensor) else None
+            res.check(felt is not None and felt == i, "%s follows a thermostat that feels the room it cools" % at,
+                      "its panel names none" if felt is None else "%s feels the %s" % (where(sensor), a.kind(felt)))
+            got, drawn, hot = c.works(p)
+            line = "%s at %g,%g cools the %s: up to %.0f W for %.0f W" % (p.kind.name, p.x, p.y, a.kind(i), got, drawn)
+            for l in (r, e):
+                if l:
+                    line += "; %d wall tiles%s to the %s at %g,%g" % (l.length, " by way of the pump at %g,%g" % (c.part_of[l.pump].x, c.part_of[l.pump].y) if l.pump else "",
+                                                                      "radiator" if l is r else "evaporator", c.part_of[l.to].x, c.part_of[l.to].y)
+            if r and hot:
+                line += "; radiator at %.0f K" % hot
+                need = heat.taken.get(i, 0.0)
+                if got >= need > 0 and e is None:
+                    line += "; holds its room with full sun on the radiator %s" % sun_limit(c, p, need)
+            work.append(line)
+        elif k == RADIATOR:
+            bad = outside(grid, void, c.row(p, 0))
+            res.check(not bad, "%s has clear hull tiles outside" % at, "; ".join(bad))
+            res.check(any(l.to is me for l in c.links), "%s serves a cooler" % at, "no cooler's coolant reaches it")
+            work.append("%s at %g,%g keeps %.0f%% of its view of space" % (p.kind.name, p.x, p.y, 100 * c.view(p)))
+        elif k == PUMP:
+            res.check(any(l.pump is me for l in c.links), "%s is on the link it serves" % at, "no cooler's coolant goes by way of it")
+        else:
+            bad = outside(grid, void, [grid.point(p, "TsVent")])
+            res.check(not bad, "%s vents into clear space" % at, "; ".join(bad))
+            v0, kg = c.ammonia(p)
+            res.check(kg > 0, "%s has ammonia on its feed tile" % at, "%s holds none it can use" % where(v0) if v0 else "there is no canister at %d,%d" % grid.point(p, "TsFeed"))
+            res.check(any(l.to is me for l in c.links), "%s serves a cooler" % at, "no cooler's coolant reaches it")
+            for l in c.links:
+                if l.to is me and kg:
+                    watts = cooler_plate(marks(c.part_of[l.cooler]))
+                    work.append("%s at %g,%g has %.0f kg of ammonia: %.0f hours with its cooler flat out" % (p.kind.name, p.x, p.y, kg, kg * BOIL_HEAT / watts / 3600))
+
+    # Rooms: one that had a cooler keeps one, and what the changes do to its heat.
+    for i, r in enumerate(a.rooms):
+        j = base_of[i]
+        if i not in heat.shape or j not in was.shape:
+            continue
+        can0, can1 = was.can[j], heat.can[i]
+        if was.coolers[j]:
+            res.check(heat.coolers[i], "the %s keeps a cooler" % r["kind"], "it had %s" % ", ".join(where(p) for p in was.coolers[j]))
+        if [where(p) for p in was.coolers[j]] == [where(p) for p in heat.coolers[i]] and abs(can0 - can1) < 1.0:
+            continue
+        work.append("heat before: " + was.lines([j])[0])
+        work.append("heat after:  " + heat.lines([i])[0])
+        work.append("  (steady, in shade, everything on all the time, by Ad Aspera's sums)")
+        res.heat.append({"room": i, "gear": (was.shape[j]["gear"], heat.shape[i]["gear"]), "bare": was.bare[j], "air": (was.air[j], heat.air[i])})
+    return work
+
+
+def panel_of(p, a, v):
+    """A part's own panel keys: as the recipe lays them for a part put in, else as its ship file has them."""
+    if p.added:
+        n = next(n for n, q in enumerate(a.added) if q is p)
+        return {k: panel_value(a, v, n, val) for k, val in (p.entry.get("panel") or {}).items()}
+    for m in p.src.get("aGPMSettings") or []:
+        if m["strName"] == "Panel A":
+            d = m["dictGUIPropMap"]
+            return dict(zip(d[::2], d[1::2]))
+    return {}
+
+
+def panel_value(a, v, n, val):
+    """ShipVariations.PanelValue: "@self" is the part's own id, "@NAME" that of the one NAME the recipe puts in, "@NAME@x,y"
+    that of the base's own NAME there; None when that part is not there."""
+    if val == "@self":
+        return part_id(v["name"], n)
+    if not val.startswith("@"):
+        return val
+    at = val[1:].split("@")
+    if len(at) == 1:
+        hits = [part_id(v["name"], m) for m, e in enumerate(v["add"]) if e["name"] == at[0]]
+    else:
+        x, y = [float(t) for t in at[1].split(",")]
+        hits = [p.src.get("strID") for p in a.before.placed if p.src["strName"] == at[0] and abs(p.x - x) < 0.01 and abs(p.y - y) < 0.01]
+    return hits[0] if len(hits) == 1 else None
+
+
+def sun_limit(c, p, need):
+    """How near the sun a cooler still takes this many watts with its radiator square to it."""
+    lo, hi = 0.05, 5.0
+    if c.works(p, hi)[0] < need:
+        return "nowhere inside 5 AU"
+    for _ in range(40):
+        mid = 0.5 * (lo + hi)
+        if c.works(p, mid)[0] >= need:
+            hi = mid
+        else:
+            lo = mid
+    return "from %.2f AU out" % hi
+
+
 def build(world, v, res):
     """The variation as the mod builds it (ShipVariations.Build), with every check the mod cannot make at load."""
     base = world.data.ship(v["base"])
@@ -839,7 +1213,7 @@ def build(world, v, res):
     res.check(not lost, "nothing stock that the crew could reach before is out of reach now (%d stock parts checked)" % len(stock_reach), ", ".join(where(q) for q in lost[:6]))
 
     # what each fitting does here
-    work = []
+    work = check_cooling(world, a, res, v)
     def inputs_on(t, out_too=False):
         got = []
         for q in grid.placed:
@@ -897,6 +1271,8 @@ def build(world, v, res):
             outside = not grid.exists(out) or (a.room(*out) >= 0 and a.rooms[a.room(*out)]["void"])
             work.append("%s at %g,%g vents through %s to %s" % (nm, p.x, p.y, wall, "space" if outside else "a room"))
             res.check(outside and grid.has(wall, "IsWall"), "the vent target at %g,%g has an outer wall behind it and space beyond" % (p.x, p.y))
+        elif "IsCooler" in mark or "IsTsCoolant" in mark:
+            pass                                       # check_cooling
         elif grid.gas_ends(p):
             draw, give = grid.gas_ends(p)
             rin, rout = a.room(*draw), a.room(*give)
@@ -955,7 +1331,7 @@ def build(world, v, res):
         e = p.entry
         it = {"strName": e["name"], "fX": e["x"], "fY": e["y"], "fRotation": e.get("rot", 0), "strID": part_id(v["name"], n), "aCondOverrides": p.src["aCondOverrides"] or None}
         if e.get("panel"):
-            it["aGPMSettings"] = [{"strName": "Panel A", "dictGUIPropMap": [s for k, val in e["panel"].items() for s in (k, it["strID"] if val == "@self" else val)]}]
+            it["aGPMSettings"] = [{"strName": "Panel A", "dictGUIPropMap": [s for k, val in e["panel"].items() for s in (k, panel_value(a, v, n, val))]}]
         items.append(it)
         m, pr = world.mass(e["name"]), world.price(e["name"], e.get("conds"))
         mass += m
@@ -1193,9 +1569,7 @@ def outer_wall_runs(grid, ship):
     return runs
 
 
-def fits(world, name, parts, near, radius, removes):
-    ship = world.data.ship(name)
-    grid = Grid(world, ship)
+def taken_out(grid, removes):
     for r in removes:
         n, xy = r.split("@")
         x, y = [float(v) for v in xy.split(",")]
@@ -1203,6 +1577,80 @@ def fits(world, name, parts, near, radius, removes):
         if not hit:
             die("no %s at %g,%g" % (n, x, y))
         grid.take(hit[0])
+
+
+def outside(grid, void, tiles):
+    """What is wrong with these tiles as the outside of a hull fitting: each has to be open to space, with nothing fixed on it."""
+    bad = []
+    for t in tiles:
+        if grid.exists(t) and grid.index(*t) not in void:
+            bad.append("%d,%d is not outside" % t)
+        elif any(grid.has(t, c) for c in ("IsObstruction", "IsFixture", "IsWall")):
+            bad.append("%d,%d has something on it" % t)
+    return bad
+
+
+def places(world, grid, part):
+    """Everywhere a part fits on a ship by the game's rules."""
+    out = []
+    if world.data.kind(part) is None:
+        die("no part " + part)
+    for rot in (0, 90, 180, 270):
+        probe = sr.place(world.data, part, 0, 0, rot)
+        for tx in range(grid.sx, grid.sx + grid.nc):
+            for ty in range(grid.sy - grid.nr + 1, grid.sy + 1):
+                p = sr.place(world.data, part, tx + (probe.w / 2.0 - 0.5), ty - (probe.h / 2.0 - 0.5), rot)
+                if not grid.fit(p):
+                    p.src = {"strName": part, "fRotation": rot}
+                    out.append(p)
+    return out
+
+
+def links(world, name, parts, room, removes, most):
+    """Where a cooler can stand for a room and a radiator (or an evaporator) take its heat: every pair in reach."""
+    if len(parts) != 2 or not room:
+        die("links SHIP COOLER RADIATOR --room N (heat numbers the rooms)")
+    grid = Grid(world, world.data.ship(name))
+    taken_out(grid, removes)
+    rooms = grid.rooms()
+    want = set(rooms[int(room)]["tiles"])
+    void = {t for r in rooms if r["void"] for t in r["tiles"]}
+    wall = lambda t: grid.in_grid(*t) and grid.has(t, "IsWall") and not grid.has(t, "IsPortal")
+    live = grid.powered()
+    none = Coolant(world, grid)
+    away = []
+    for q in places(world, grid, parts[1]):
+        evaporator = parts[1].startswith("ItmTsEvaporator")
+        if outside(grid, void, none.row(q, 0)) or any(grid.has(t, "IsPortal") for t in sr.footprint(q)):
+            continue
+        seen = 1.0 if evaporator else none.view(q)
+        away.append((q, none.row(q, 1), seen))
+    found = []
+    for p in places(world, grid, parts[0]):
+        face = grid.point(p, "use")
+        if grid.index(*face) not in want or not grid.walkable(face):
+            continue
+        spread = cool._spread(none.row(p, 0), wall, cool.PUMPED_REACH)
+        dark = sum(t not in live for t in grid.power_points(p))
+        for q, tiles, seen in away:
+            d = min((spread[t] for t in tiles if t in spread), default=99)
+            if d <= cool.PUMPED_REACH and not set(tiles) & set(none.row(p, 0)):
+                found.append((d > cool.REACH, dark, -seen, d, p, q))
+    found.sort(key=lambda f: f[:4])
+    print("%d pairs in reach" % len(found))
+    shown = {}
+    for pumped, dark, seen, d, p, q in found:
+        if shown.setdefault((q.x, q.y), 0) >= 2 or len(shown) > most:
+            continue
+        shown[(q.x, q.y)] += 1
+        print("  cooler %g,%g turned %d (%s), %d wall tiles%s to %g,%g turned %d, view %.0f%%" % (p.x, p.y, turn(p.src["fRotation"]), "live" if not dark else "%d sockets with no live conduit" % dark, d,
+              " with a pump on the way" if pumped else "", q.x, q.y, turn(q.src["fRotation"]), -100 * seen))
+
+
+def fits(world, name, parts, near, radius, removes):
+    ship = world.data.ship(name)
+    grid = Grid(world, ship)
+    taken_out(grid, removes)
     cx, cy = near
     for part in parts:
         k = world.data.kind(part)
@@ -1352,7 +1800,7 @@ def register(world):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__.split("\n\n", 1)[1])
-    ap.add_argument("mode", choices=("survey", "check", "fits", "register"))
+    ap.add_argument("mode", choices=("survey", "check", "fits", "heat", "links", "register"))
     ap.add_argument("what", nargs="*")
     ap.add_argument("--game", default=os.environ.get("GAME"))
     ap.add_argument("--parts", help="the parts as the mod makes them (default: what tools/torchship-tests.sh wrote)")
@@ -1381,11 +1829,23 @@ def main():
     if o.mode == "register":
         register(world)
         return
+    if o.mode == "heat":
+        for n in o.what:
+            heat(world, n)
+        return
+    if o.mode == "links":
+        links(world, o.what[0], o.what[1:], o.room, o.remove, o.radius * 10)
+        return
     if o.mode == "fits":
         if len(o.what) < 2 or not o.near:
             die("fits SHIP PART [PART ...] --near x,y")
         fits(world, o.what[0], o.what[1:], [float(v) for v in o.near.split(",")], o.radius, o.remove)
         return
+    cases = os.path.join(world.parts or "", "coolant-cases.json")
+    if not os.path.exists(cases):
+        die("no " + cases + ": run tools/torchship-tests.sh again")
+    for line in cool.agree(cases):
+        print("  pass  the coolant rules agree with the mods' own code on " + line)
     doc = load_recipe(o.recipe)
     if o.shape:
         for v in doc["variations"]:

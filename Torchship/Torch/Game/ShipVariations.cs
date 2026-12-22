@@ -46,7 +46,7 @@ namespace Torchship
             /// <summary>Where a moved part goes. It stays the same part: its id, settings and contents go with it.</summary>
             internal double ToX, ToY, ToRot;
             internal readonly List<KeyValuePair<string, double>> Conds = new List<KeyValuePair<string, double>>();
-            /// <summary>Keys laid over the part's own "Panel A" settings, as a stock template's are; "@self" is the part's own id.</summary>
+            /// <summary>Keys laid over the part's own "Panel A" settings, as a stock template's are; "@self" is the part's own id, "@NAME" the id of the one NAME the recipe puts in, "@NAME@x,y" that of the base's own NAME at x,y.</summary>
             internal readonly List<KeyValuePair<string, string>> Panel = new List<KeyValuePair<string, string>>();
         }
 
@@ -342,6 +342,18 @@ namespace Torchship
         /// <summary>New rooms' ids are numbered from here, clear of the parts put in.</summary>
         private const int NewRoom = 100000;
 
+        /// <summary>A panel key's value for the part put in n-th: an id where it names a part (see Part.Panel), else as written; null when that part is not there.</summary>
+        private static string PanelValue(Recipe r, JsonShip b, int n, string value)
+        {
+            if (value == "@self") return Id(r.Name, n);
+            if (value == null || !value.StartsWith("@", StringComparison.Ordinal)) return value;
+            string[] at = value.Substring(1).Split('@');
+            if (at.Length == 1) return r.Add.Count(a => a.Name == at[0]) == 1 ? Id(r.Name, r.Add.FindIndex(a => a.Name == at[0])) : null;
+            double[] xy = at[1].Split(',').Select(t => double.Parse(t, CultureInfo.InvariantCulture)).ToArray();
+            JsonItem[] hits = b.aItems.Where(i => i != null && TopLevel(i) && i.strName == at[0] && Near(i.fX, xy[0]) && Near(i.fY, xy[1])).ToArray();
+            return hits.Length == 1 ? hits[0].strID : null;
+        }
+
         private static bool Near(double a, double b) { return Math.Abs(a - b) < 0.01; }
 
         private static int Find(JsonShip s, Part p, HashSet<int> taken)
@@ -398,6 +410,8 @@ namespace Torchship
                 JsonCondOwner co = Co(p.Name);
                 JsonItemDef def;
                 if (co == null || co.strItemDef == null || !DataHandler.dictItemDefs.TryGetValue(co.strItemDef, out def) || def == null) { why = p.Name + " is not in the game's data"; return null; }
+                foreach (KeyValuePair<string, string> k in p.Panel)
+                    if (PanelValue(r, b, 0, k.Value) == null) { why = p.Name + "'s panel names a part that is not there, or not alone: " + k.Value; return null; }
                 foreach (KeyValuePair<string, double> c in p.Conds)
                     if (DataHandler.dictConds == null || !DataHandler.dictConds.ContainsKey(c.Key)) { why = "the condition " + c.Key + " (on " + p.Name + ") is not in the game's data"; return null; }
             }
@@ -454,7 +468,7 @@ namespace Torchship
                 JsonItem it = new JsonItem { strName = p.Name, fX = (float)p.X, fY = (float)p.Y, fRotation = (float)p.Rot, strID = Id(r.Name, n++) };
                 foreach (KeyValuePair<string, double> c in p.Conds) it.SetCondAmount(c.Key, c.Value);
                 if (p.Panel.Count > 0)
-                    it.aGPMSettings = new[] { new JsonGUIPropMap { strName = "Panel A", dictGUIPropMap = p.Panel.SelectMany(k => new[] { k.Key, k.Value == "@self" ? it.strID : k.Value }).ToArray() } };
+                    it.aGPMSettings = new[] { new JsonGUIPropMap { strName = "Panel A", dictGUIPropMap = p.Panel.SelectMany(k => new[] { k.Key, PanelValue(r, b, n - 1, k.Value) }).ToArray() } };
                 items.Add(it);
                 mass += Mass(p.Name);
                 int room = Installed(p.Name) ? RoomOf(v, now, p.X, p.Y) : -1;

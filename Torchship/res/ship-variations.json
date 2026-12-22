@@ -1,5 +1,5 @@
 {
-  "about": "Torchship's operating variations of stock ships. Each is built at load from the player's own copy of its base template: the parts in remove are taken out, the parts in move go to their new place (to: x, y, turn) with their id, settings and contents, the parts in add are put in (centre x, y and turn as in ship files; conds become the part's condition overrides: tank contents in moles, IsTsTapOpen1-3 for a coupler's taps, IsTsRelief/IsTsRegulator/IsTsIntakeValve<stop> for a fitted pressure valve; panel is laid over the part's own Panel A settings, with @self for its own id), and the stock parts in set get those conditions. Walls, doors, floors and conduit are parts like any other. Each joins loot lists with a share of its own base hull's chance there (sold: ship brokers; flown: pilots' ship lists; wrecks: wreck lists, where the game breaks it in as a derelict). The shape block is written by tools/ship-variations.py check --shape; if the player's base no longer matches it, the variation is left out with a line in the log. Its after list holds the rooms the changes make, where they differ from the base's: from is the base's room (-1 for a new one). Prices and shares are placeholders.",
+  "about": "Torchship's operating variations of stock ships. Each is built at load from the player's own copy of its base template: the parts in remove are taken out, the parts in move go to their new place (to: x, y, turn) with their id, settings and contents, the parts in add are put in (centre x, y and turn as in ship files; conds become the part's condition overrides: tank contents in moles, IsTsTapOpen1-3 for a coupler's taps, IsTsRelief/IsTsRegulator/IsTsIntakeValve<stop> for a fitted pressure valve; panel is laid over the part's own Panel A settings, with @self for its own id, @NAME for the id of the one NAME put in, and @NAME@x,y for that of the base's own NAME there), and the stock parts in set get those conditions. Walls, doors, floors and conduit are parts like any other. Each joins loot lists with a share of its own base hull's chance there (sold: ship brokers; flown: pilots' ship lists; wrecks: wreck lists, where the game breaks it in as a derelict). The shape block is written by tools/ship-variations.py check --shape; if the player's base no longer matches it, the variation is left out with a line in the log. Its after list holds the rooms the changes make, where they differ from the base's: from is the base's room (-1 for a new one). Prices and shares are placeholders.",
   "variations": [
     {
       "name": "LB-77a Shift Refit",
@@ -249,6 +249,88 @@
         {"list": "RandomDerelictMTRS_Phobos", "share": 0.3}
       ],
       "shape": {"cols": 62, "rows": 58, "origin": [-28.0, 5.0], "rooms": "d3012c1c", "region": "830fb3b7", "rects": [[4, -2, 6, 2], [4, -2, 6, 0], [3, 0, 5, 2], [4, -2, 6, 0], [4, 1, 6, 3], [4, -3, 6, -1], [3, -2, 6, 2], [4, -2, 6, 0], [4, -2, 6, 0]]}
+    },
+    {
+      "name": "LB-77a Foreman Refit",
+      "base": "LB-77a",
+      "model": "LB-77a Foreman Refit",
+      "job": "foreman's fit",
+      "why": "A barge that carries a gang to a site and leaves again never notices that its cabin has no cooler. One that stays on site as the gang's office, with the console lit all shift, does: the console alone puts two kilowatts into the cabin. A standard wall cooler in the cabin's left wall, with a three-wide radiator on the hull beside it, holds the cabin at room temperature and leaves the deck to the cargo.",
+      "description": "A foreman's refit of the Ryokka LB-77a labour barge, for a barge that stays on site as the gang's office. A wall cooler and a small hull radiator keep the cabin comfortable with the console lit all shift.",
+      "move": [
+        {"name": "ItmLitWall1x0", "x": 1.192093e-07, "y": -15, "rot": 90, "to": [1, -18, 180]}
+      ],
+      "add": [
+        {"name": "ItmTsCoolerStdOn", "x": -1, "y": -15.5, "rot": 90, "panel": {"strInput01": "@ItmAlarmTempOnW", "nKnobBus": "1", "bTurbo": "false", "bReverse": "false"}},
+        {"name": "ItmTsRadiator3w450", "x": -1.5, "y": -18, "rot": 90},
+        {"name": "ItmAlarmTempOnW", "x": 9, "y": -12, "rot": 270}
+      ],
+      "sold": [
+        {"list": "RandomShipBrokerOKLG", "share": 0.2}
+      ],
+      "flown": [
+        {"list": "RandomScavShip", "share": 0.15}
+      ],
+      "wrecks": [
+        {"list": "RandomDerelictBig", "share": 0.2}
+      ],
+      "shape": {"cols": 23, "rows": 31, "origin": [-7.0, -2.0], "rooms": "13f5819c", "region": "c181039f", "rects": [[-1, -16, 1, -14], [0, -19, 2, -17], [-2, -17, 0, -14], [-3, -20, 0, -16], [8, -13, 10, -11]]}
+    },
+    {
+      "name": "Myna Sunward Refit",
+      "base": "Myna",
+      "model": "Myna Mk. I Sunward Refit",
+      "job": "sunward fit",
+      "why": "A courier on the Mercury run flies where the sun is up to ten times as strong as at Earth, and the stock cooler's radiator then soaks up more than it can glow away: nearest the sun it cools nothing, and the engine room, where the crew lives too, bakes. A standard wall cooler takes the stock cooler's place, and its heat goes to a five-wide 550 K radiator one bay along, which runs hot enough to shed it with the sun full on it. The cabin heater that stood in that bay has moved up the right side, so the radiator can be reached for repair.",
+      "description": "A sunward refit of the Testudo Myna Mk. I courier, for the Mercury run. A wall cooler in place of the stock one sends its heat to a hull radiator that runs at up to 550 K, hot enough to work with the sun full on it.",
+      "remove": [
+        {"name": "ItmCooler01On", "x": 3.5, "y": -9, "rot": 180}
+      ],
+      "move": [
+        {"name": "ItmHeater01", "x": 8.5, "y": -7.5, "rot": 90, "to": [10.5, -0.5, 270]}
+      ],
+      "add": [
+        {"name": "ItmTsCoolerStdOn", "x": 3.5, "y": -9, "rot": 180, "panel": {"strInput01": "@ItmAlarmTempOnW@0,-1", "nKnobBus": "1", "bTurbo": "false", "bReverse": "false"}},
+        {"name": "ItmTsRadiator5w550", "x": 8.5, "y": -9.5, "rot": 180}
+      ],
+      "sold": [
+        {"list": "RandomShipBrokerOKLG", "share": 0.15}
+      ],
+      "flown": [
+        {"list": "RandomCivilianShipCCRE", "share": 0.15},
+        {"list": "RandomCivilianShipGalileanConfederacy", "share": 0.15}
+      ],
+      "wrecks": [
+        {"list": "RandomDerelictEJDR_GEO", "share": 0.15}
+      ],
+      "shape": {"cols": 27, "rows": 31, "origin": [-9.0, 19.0], "rooms": "92a3fb33", "region": "4caa2221", "rects": [[1, -11, 6, -7], [7, -9, 10, -6], [9, -2, 12, 1], [2, -10, 5, -8], [6, -11, 11, -8]]}
+    },
+    {
+      "name": "Halberd Full-crew Refit",
+      "base": "Halberd",
+      "model": "Halberd Full-crew Refit",
+      "job": "full-crew fit",
+      "why": "A Halberd that carries passengers runs its air scrubber day and night, and the scrubber stands in the aft engine room, which has no cooler: it is the hottest room aboard. A large wall cooler in the stern corner takes the room's heat straight out to a seven-wide 450 K radiator across the stern, the widest there is, so the scrubber can run flat out for a full ship.",
+      "description": "A full-crew refit of the Testudo Halberd, for owners who carry passengers. A large wall cooler and a seven-wide hull radiator across the stern keep the aft engine room cool with the air scrubber running flat out.",
+      "move": [
+        {"name": "ItmLitWall1x0", "x": -2, "y": -41, "rot": 90, "to": [-2, -40, 90]}
+      ],
+      "add": [
+        {"name": "ItmTsCoolerLargeOn", "x": -3, "y": -42, "rot": 90, "panel": {"strInput01": "@ItmAlarmTempOnW", "nKnobBus": "1", "bTurbo": "false", "bReverse": "false"}},
+        {"name": "ItmTsRadiator7w450", "x": 0.5, "y": -43.5, "rot": 180},
+        {"name": "ItmAlarmTempOnW", "x": -4, "y": -39, "rot": 90}
+      ],
+      "sold": [
+        {"list": "RandomShipBrokerOKLG", "share": 0.2}
+      ],
+      "flown": [
+        {"list": "RandomCivilianShipCCRE", "share": 0.2},
+        {"list": "RandomCivilianShipGalileanConfederacy", "share": 0.2}
+      ],
+      "wrecks": [
+        {"list": "RandomDerelictBig", "share": 0.2}
+      ],
+      "shape": {"cols": 33, "rows": 56, "origin": [-16.0, 11.0], "rooms": "2bb5d08f", "region": "5bc60829", "rects": [[-3, -42, -1, -40], [-3, -41, -1, -39], [-4, -44, -2, -40], [-3, -45, 4, -42], [-5, -40, -3, -38]]}
     }
   ]
 }

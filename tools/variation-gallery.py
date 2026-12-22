@@ -48,9 +48,10 @@ FITTINGS = (("IsTsCouplerCross", "cross coupler"), ("IsTsCouplerBar", "straight 
             ("IsTsPriorityCross", "priority coupler"), ("IsTsPriorityBar", "straight priority coupler"),
             ("IsTsSwitchConn", "switching connector"), ("IsTsSplitter", "splitter"), ("IsTsRefiller", "suit-bottle refiller"),
             ("IsTsVentTarget", "vent target"), ("IsTsPressureValve", "pressure valve"), ("IsTsLPumpL", "left-handed L-pump"),
-            ("IsTsLPumpR", "right-handed L-pump"))
+            ("IsTsLPumpR", "right-handed L-pump"), ("IsTsCoolerSmall", "small wall cooler"), ("IsTsCoolerStd", "standard wall cooler"),
+            ("IsTsCoolerLarge", "large wall cooler"), ("IsTsRadPump", "radiator pump"), ("IsTsEvaporator", "ammonia evaporator"))
 MAKERS = ("rakow", "weber")                  # names that keep their capital in a part's name made plain
-STOCK = (("ItmAirPump", "air pump"), ("ItmRCSDistro", "jet intake regulator"), ("ItmRTAO2", "stock oxygen canister"),
+STOCK = (("ItmCooler01", "stock cooler"), ("ItmAlarmTemp", "thermostat"), ("ItmAirPump", "air pump"), ("ItmRCSDistro", "jet intake regulator"), ("ItmRTAO2", "stock oxygen canister"),
          ("ItmRTAN2", "stock nitrogen canister"), ("ItmRTACO2", "stock carbon dioxide canister"))
 LISTS = {"RandomShipBrokerOKLG": "K-Leg broker list", "RandomShipBrokerBCER": "Port Mojave broker",
          "RandomShipBrokerBCRS": "third broker list", "RandomScavShip": "scavengers", "RandomScavShipVORB": "Venus scavengers",
@@ -112,6 +113,9 @@ def part_name(world, name):
     for mark, label in FITTINGS:
         if mark in s:
             return label
+    m = next((m for m in (re.match(r"IsTsRadiator(\d+)w(\d+)$", c) for c in s) if m), None)
+    if m:
+        return "hull radiator, %s wide, %s K" % m.groups()
     for prefix, label in STOCK:
         if name.startswith(prefix):
             return label
@@ -327,8 +331,13 @@ class Variation:
             elif "IsTsSplitter" in s:
                 src = grid.vessel(grid.point(p, "TsSource"))
                 does.append("Offers %s to the intakes at its two outlets." % self.vessel_words(src))
+            elif "IsTsCoolant" in s:
+                where = "set in the wall at %s%s" % (at(p), TURNS.get(sv.turn(e.get("rot", 0)), ""))
+                does.append(self.cooling_words(p))
             elif "StatVolume" in s:
                 held = gas_words(w, nm, e.get("conds"))
+                if (e.get("conds") or {}).get("StatGasMolNH3"):
+                    name = "ammonia canister"
                 does.append("Holds %s." % (held or "nothing"))
                 fp = sr.footprint(p)
                 feeds = self.consumers(grid, fp, self.built, fed)
@@ -346,6 +355,8 @@ class Variation:
                 where = "between the %s, at %s%s" % (" and the ".join(sides), at(p), TURNS.get(sv.turn(e.get("rot", 0)), ""))
                 does.append("A stock door across the whole width: its housings and frame are the new bulkhead.")
                 fed += [q for q in self.shown if solid_tiles(q) & solid_tiles(p)]
+            elif "IsAlarmTemp" in s:
+                does.append("Feels the room and switches the cooler on while it is too warm.")
             elif "IsAlarm2" in s:
                 does.append("Shows whether the room it stands in has breathable air, as the stock one in the lock does.")
             elif "IsPowerConduit" in s:
@@ -356,6 +367,40 @@ class Variation:
                 does.append("Shares tiles with %s." % "; ".join(self.sharing_words(shared)))
             rows.append({"n": i + 1, "name": name, "size": size_of(p.kind), "code": nm, "where": where, "does": " ".join(does), "shared": shared})
         return rows
+
+    def cooling_words(self, p):
+        """What a cooler, a radiator, a radiator pump or an evaporator does here, by the checks' own link and heat sums."""
+        c = self.res.heat_after.coolant
+        me, part, number = c.of[id(p)], c.part_of, lambda q: "part %s" % self.number(q) if self.number(q) else "the one at %s" % at(q)
+        kw = lambda watts: "%.1f kW" % (watts / 1000)
+        if me in c.coolers:
+            i = self.grid.room(*self.grid.point(p, "use"))
+            got, drawn, hot = c.works(p)
+            text = "Cools the %s: up to %s, drawing %s at that rate in shade." % (room_name(self.world, self.built, i), kw(got), kw(drawn))
+            for l in c.linked(p):
+                if l:
+                    text += " Its coolant runs through %d wall tile%s%s to %s." % (l.length, "" if l.length == 1 else "s", " by way of %s" % number(part[l.pump]) if l.pump else "", number(part[l.to]))
+            need = self.res.heat_after.taken[i]
+            if hot and got >= need > 0:
+                text += " With full sun on its radiator it still holds the room %s." % sv.sun_limit(c, p, need)
+            return text
+        served = [l for l in c.links if me in (l.to, l.pump)]
+        serves = together([number(part[l.cooler]) for l in served]) if served else "no cooler (check the recipe)"
+        if me in c.radiators:
+            return "Glows away the heat of %s. It keeps %.0f%% of its view of space." % (serves, 100 * c.view(p))
+        if me in c.pumps:
+            return "Carries the coolant of %s further than it runs alone." % serves
+        return "Boils ammonia into space to take the heat of %s when it has no radiator or the radiator cannot keep up. %.0f kg stand on its feed tile." % (serves, c.ammonia(p)[1])
+
+    def heat_rows(self):
+        """Each room whose cooling the refit changes, as stock and as refitted."""
+        out = []
+        for h in self.res.heat:
+            g0, g1 = h["gear"]
+            gear = "%s W" % num(g0) + ("" if abs(g1 - g0) < 1 else " stock, %s W refitted" % num(g1))
+            out.append("- **Heat in the %s:** equipment puts in up to %s. With no cooler it would settle at %.0f K; it settles at %.0f K in the stock ship and %.0f K in the refit (in shade, by Ad Aspera's sums, everything on all the time)." % (
+                room_name(self.world, self.built, h["room"]), gear, h["bare"], h["air"][0], h["air"][1]))
+        return out
 
     def moved_rows(self):
         """The stock parts moved: from where, to where and, for a pump, what it does there. Hidden markers last."""
@@ -585,9 +630,9 @@ summary: Floor plans of Torchship's {count} proposed ship variations beside thei
 ---
 # Torchships | Ship variation gallery
 
-> **Proposals, not decisions.** These refits are in Torchship 0.6.0, the author's play-test build. None of them is in a release. Prices, loot shares and the new parts' figures (mass, contents, cost) are placeholders.{review}
+> **Proposals, not decisions.** These refits are in Torchship {version}, a test build. None of them is in a release. Prices, loot shares and the new parts' figures (mass, contents, cost) are placeholders.{review}
 
-**What a variation is.** A stock ship as one kind of operator would run it: the same ship, with a few stock parts taken out or moved and some of Torchship's new tanks and fittings put in. The mod would build each one at load from the player's own copy of the stock ship, and the game would sell, fly and wreck it through its own lists, each refit taking a share of its stock ship's place in a list. This page sets each refit beside the stock ship it is built from.
+**What a variation is.** A stock ship as one kind of operator would run it: the same ship, with a few stock parts taken out or moved and some of Torchship's new tanks, fittings, coolers and radiators put in. The mod would build each one at load from the player's own copy of the stock ship, and the game would sell, fly and wreck it through its own lists, each refit taking a share of its stock ship's place in a list. This page sets each refit beside the stock ship it is built from.
 
 **How these were drawn.** Offline, by `tools/variation-gallery.py` on the branch, from the game's own data and pictures (game {game}) and Torchship's own part pictures. Each refit is built by the same code as the branch's offline checks (`tools/ship-variations.py`, whose builds the branch's tests compare with the mod's own, part for part), and {checks}. The pictures are flat (no lighting) and do not show tank contents or tap positions. Nothing here was run in the game: everything said about behaviour in play is untested.
 
@@ -681,6 +726,11 @@ def dry_wet(dry, ship):
     return "%s kg dry, %s" % (num(dry), "%s kg wet" % num(dry + f) if f else "the same wet with no reactor fuel aboard")
 
 
+def version():
+    with open(os.path.join(sv.REPO, "Torchship", "Torchship.cs"), encoding="utf-8") as fh:
+        return re.search(r'Version = "([\d.]+)"', fh.read()).group(1)
+
+
 def words_for(n):
     return ("no one two three four five six seven eight nine ten eleven twelve".split() + [str(n)])[min(n, 13)]
 
@@ -695,7 +745,7 @@ def page(world, doc, vars_, pics, path, out_dir, game, failed, notes, notes_path
     if notes.get("date"):
         review = (" The layouts follow the author's review of %s, quoted under each refit. The author's words are decisions; everything "
                   "listed as filled in is a proposal, still to be looked at." % notes["date"])
-    L = [INTRO.format(game=game, out=out_dir, page=path, count=count, checks=checks, review=review, notes=" --notes " + notes_path if notes_path else "")]
+    L = [INTRO.format(game=game, version=version(), out=out_dir, page=path, count=count, checks=checks, review=review, notes=" --notes " + notes_path if notes_path else "")]
     bases = []
     for var in vars_:
         if var.v["base"] not in bases:
@@ -767,6 +817,7 @@ def page(world, doc, vars_, pics, path, out_dir, game, failed, notes, notes_path
                 L.append("- **%s carried by the changed parts:** %s kg put in, %s taken out%s." % (
                     GASES.get(g, g)[:1].upper() + GASES.get(g, g)[1:], num(bb), ("%s kg" % num(a)) if a else "none",
                     (", %.1f times as much" % (bb / a)) if a else ""))
+            L += var.heat_rows()
             for key, label in (("sold", "Sold"), ("flown", "Flown"), ("wrecks", "Wrecked")):
                 for q in var.shares(key):
                     L.append("- " + share_line(var, label, q, labels))
