@@ -28,7 +28,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.11.26";
+        public const string Version = "0.11.27";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, UniformSheet, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
@@ -45,7 +45,7 @@ namespace AbleSpacer
         internal static ConfigEntry<bool> BurnAlarm, BurnSafePlaces, BurnOnSkip;
         internal static ConfigEntry<float> BurnAlarmLead, BurnDressLead;
         internal static ConfigEntry<bool> EvaLockers, AirlockSuitUp, ToolRacks, FurnacesSold, ShowToolsOnRack, ToolRackKeepsPlaces;
-        internal static ConfigEntry<bool> RepairInStorage, SkipDisposables;
+        internal static ConfigEntry<bool> RepairInStorage, SkipDisposables, StrangersBringTheirOwn;
         internal static ConfigEntry<float> EvaChangeMinutes, RestoreBatteriesBelow, ShoulderLampReach, FurnaceEnergyPerKg;
         internal static ConfigEntry<bool> ShoulderLampsSold, ShoulderLampAuto, HalvorsonWorkLampsSold;
         private static readonly HashSet<string> Reported = new HashSet<string>();
@@ -105,7 +105,8 @@ namespace AbleSpacer
             ToolRackKeepsPlaces = Config.Bind("Furniture", "ToolRackKeepsPlaces", true, "When a tool rack is fitted, taken down, or damaged, the tools on its wall board and on its shelf keep their places. Off: as for any container in the game, they are packed again from the top left, and shelf tools may land on the board.");
             Shoes = Config.Bind("Outfits", "Shoes", true, "Shoes follow gravity: on and worn while the ship has weight underfoot (a surface station, or a long burn), off and stowed on the float. Never with a suit.");
             ExerciseAtGear = Config.Bind("Duties", "ExerciseAtMachine", true, "Anyone exercising walks to the machine first. The stock game lets a workout start from up to 2.5 tiles away, even through a wall.");
-            RepairInStorage = Config.Bind("Upkeep", "RepairInStorage", true, "Crew repair and restore things kept in racks, lockers and bins, where they are. The stock game only works on things lying loose or fitted, so anything put away stays broken or worn until it is taken out. Never things someone is carrying or wearing (or in a bag they carry), and never stackable things in storage (loose conduit, floor grates, thin walls, cargo webs, disposable batteries), where one job would fix one of the stack. Takes effect when the game starts. Off: as stock.");
+            RepairInStorage = Config.Bind("Upkeep", "RepairInStorage", true, "Your crew repair and restore things kept in racks, lockers and bins on your own ships, where they are. The stock game only works on things lying loose or fitted, so anything put away stays broken or worn until it is taken out. Never things someone is carrying or wearing (or in a bag they carry), and never stackable things in storage (loose conduit, floor grates, thin walls, cargo webs, disposable batteries), where one job would fix one of the stack. Takes effect when the game starts. Off: as stock.");
+            StrangersBringTheirOwn = Config.Bind("Upkeep", "StrangersBringTheirOwn", true, "People who are not your crew no longer take tools or parts lying about or stowed on your ships for work elsewhere, and your crew are no longer given deliveries of parts for their repairs. In the stock game station staff take what they need from any docked ship. Robbery, shakedowns and trade are as before, and so is anyone working on something aboard your ship. Off: as stock.");
             SkipDisposables = Config.Bind("Upkeep", "SkipDisposableBatteries", true, "Nobody restores wear on disposable batteries, wherever they are. Off: as stock. Takes effect when the game starts.");
             RestoreBatteriesBelow = Config.Bind("Upkeep", "RestoreBatteriesBelow", 0f, new ConfigDescription(
                 "Crew on auto-task restore a worn hand-held battery (disposable, Gott, Halvorson, Weber or EVA suit) only when its condition is under this many percent. 0: never. Wear matters: a battery at 40% condition holds 40% of its charge. A broken battery is still repaired, you can still order a restore yourself, and ship batteries are not affected. The stock game restores them from 95%.",
@@ -160,6 +161,7 @@ namespace AbleSpacer
             School.ReviseRate();          // after the carry-over, so a Night School 2.5 is caught too
             School.CheckOld();
             new Harmony(Guid).PatchAll();
+            CrewSim.OnGameFinishedLoading.AddListener(Strangers.Loaded);
             Log.LogInfo("Able Spacer " + Version + " loaded.");
         }
 
@@ -170,6 +172,8 @@ namespace AbleSpacer
             next = Time.unscaledTime + 1f;
             try { ToolShelf.Tidy(); }
             catch (Exception e) { Once("Tidying a tool rack failed", e); }
+            try { Strangers.Tick(); }
+            catch (Exception e) { Once("Striking off deliveries to other people's storage failed", e); }
             if (!Enabled.Value || !Duties.Made) return;
             try { Duties.Assign(); }
             catch (Exception e) { Once("Handing out duties failed", e); }
@@ -1508,7 +1512,8 @@ namespace AbleSpacer
     /// (CondOwner.ProcessAutoTasks gathers sub-objects) and the job's test then turns them down.
     /// Here the two tests let stored things through, except what is carried (IsCarried: on a person, or in a
     /// bag they carry) and stackable things in storage (IsInContainer and IsStacking together), where one job
-    /// would work on one item of a stack. Data only: no per-check patch.
+    /// would work on one item of a stack. Data only: no per-check patch. The tests know nothing of who works where, so whose
+    /// storage it is gets asked when the jobs are listed (Strangers).
     /// </summary>
     internal static class StorageRepair
     {

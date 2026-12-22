@@ -1,6 +1,6 @@
 # Able Spacer
 
-**Daily life aboard, for Ostranauts.** Version 0.11.26, for game version 1.1.0.7 (also runs on 1.1.0.4). Needs BepInEx 5. Was called Busywork, and since 0.11.0 includes Night School.
+**Daily life aboard, for Ostranauts.** Version 0.11.27, for game version 1.1.0.7 (also runs on 1.1.0.4). Needs BepInEx 5. Was called Busywork, and since 0.11.0 includes Night School.
 
 Crew find something sensible to do when the work runs out: exercise, a watch at the nav console, study. Long rests are planned hour by hour by the roster, with meals, naps, maintenance and study paid for the time spent. And people have a body and a mind to spend in a day: hard labour wears out one, study the other, and each comes back its own way. Works best with Take a Seat. When a crew member is treated at a station's medical kiosk, the captain pays, so crew can at last have a chronic ailment or scar removed.
 
@@ -134,13 +134,23 @@ Settings, section Lamps: ShoulderLampsSold (on), ShoulderLampAuto (on), Shoulder
 
 ## Repairs in storage
 
-The stock game (1.1.0.7) never repairs or restores anything kept in a rack, locker or bin: every repair and restore job forbids its item being in a container, so a damaged battery or a worn suit put away stays that way until someone takes it out. With Able Spacer, crew work on such things where they are, standing at the container, with the game's own jobs, parts, tools and skills.
+The stock game (1.1.0.7) never repairs or restores anything kept in a rack, locker or bin: every repair and restore job forbids its item being in a container, so a damaged battery or a worn suit put away stays that way until someone takes it out. With Able Spacer, your crew work on such things where they are, standing at the container, with the game's own jobs, parts, tools and skills. Only your crew, and only on ships you own: station staff leave stored things alone as before, and nobody mends a trader's stock.
 
 Left alone: anything someone carries or wears, or keeps in a bag they carry; and stackable things in storage (loose conduit, floor grates, thin walls, cargo webs, disposable batteries), since the game stacks those however worn each one is and a job would fix only one of the stack. Loose on the deck they are worked on as before. Nobody restores wear on disposable batteries at all.
 
 **Hand-held batteries.** The game lists a restore job for anything at 95% condition or worse, and a battery wears a little each time a tool draws on it, so crew kept working on batteries. On auto-task they now leave wear on the hand-held ones alone: disposable, Gott, Halvorson, Weber and EVA suit batteries, wherever they are. A broken battery is still repaired, you can still order a restore yourself, and ship batteries, the portable one included, are as before. Wear does matter: a battery holds its rated charge times its condition, so one at 40% condition holds 40% of its charge. If you want crew to step in at some point, set RestoreBatteriesBelow: at 50 they restore a battery once it is under 50%.
 
-Settings, section Upkeep: RepairInStorage (on; off: as stock) and SkipDisposableBatteries (on; off: as stock), which take effect when the game starts, and RestoreBatteriesBelow (percent, 0 to 95; 0, the default, is never; 95 is as stock). Changed in data only: the game's tests `TIsRepairableNotContained` and `TIsUndamageableNotContained` drop `IsInContainer` and gain `IsCarried` and the test `TAsStackedInStorage` (an item both `IsInContainer` and `IsStacking` fails it); the restore test also forbids `IsBatteryDisp01`. RestoreBatteriesBelow is a prefix on `CondOwner.InsertUndamage`.
+Settings, section Upkeep: RepairInStorage (on; off: as stock) and SkipDisposableBatteries (on; off: as stock), which take effect when the game starts, and RestoreBatteriesBelow (percent, 0 to 95; 0, the default, is never; 95 is as stock). Changed in data only: the game's tests `TIsRepairableNotContained` and `TIsUndamageableNotContained` drop `IsInContainer` and gain `IsCarried` and the test `TAsStackedInStorage` (an item both `IsInContainer` and `IsStacking` fails it); the restore test also forbids `IsBatteryDisp01`. RestoreBatteriesBelow is a prefix on `CondOwner.InsertUndamage`, and so is the rule on whose storage it is, since the tests above are the same for everyone.
+
+In 0.11.23 to 0.11.26 station staff did take on the broken goods in their kiosks, and your crew were given the deliveries. Any such deliveries still listed are struck off within seconds of loading the game, and looked for again every 10 seconds while it runs, as a station comes back when you dock.
+
+## Strangers bring their own tools
+
+In the stock game (seen in 1.1.0.13) anyone who needs a tool for a job looks for it on every docked ship, yours included. A station officer mending the station's floor could walk aboard, take your screwdriver and keep it. And when their repair lacked parts, the delivery went on the list your crew work from, so your crew carried your parts to the station.
+
+Now people who are not your crew, at work on something that is not aboard your ships, are not offered tools lying or stowed on your ships, and their missing parts are not put on your crew's list. They use what they carry or what their own side has; without it the job waits. Robbery, boarding, shakedowns, fights and trade are not touched: pirates take from people as before, and anyone working on something aboard your ship, a pirate prying at a door included, can still use the tools there. Tools already taken are not given back.
+
+Setting, section Upkeep: StrangersBringTheirOwn (on; off: as stock). Prefixes on `Interaction.ValidateGiveUseRemoveContracts`, `CheckItemsAvailableSync` and `ValidateRequiredInputsSync`/`Deferred`.
 
 ## Routine sheet
 
