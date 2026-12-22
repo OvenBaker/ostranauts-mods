@@ -666,8 +666,10 @@ namespace AdAspera
                 {
                     // A station fill: the station delivers conditioned gas, so no compression heating,
                     // and the result is settled once the fill is finished.
-                    if (co.GasChanged && JacketModel.Delivered(__instance.mapDGasMols.Values) && !StationRefuelPatch.Touched.Contains(__instance))
+                    if (co.GasChanged && StationModel.Delivered(__instance.mapDGasMols.Values) && !StationRefuelPatch.Touched.Contains(__instance))
                     {
+                        double had;
+                        StationRefuelPatch.Before[__instance] = __instance.mapGasMols1.TryGetValue(Total, out had) ? had : 0.0;
                         StationRefuelPatch.Touched.Add(__instance);
                         TankJackets.ChillAtStation(__instance, co);      // only one with a cooling head running
                     }
@@ -2077,7 +2079,8 @@ namespace AdAspera
     /// delivered conditioned: no compression heating, and each vessel ends up at room temperature
     /// holding no more than its rated pressure at that temperature. (The game fills to rated
     /// pressure at whatever temperature the gas happens to be, so a vessel still cold from being
-    /// drained would otherwise be overfilled and go over its rating as it warmed.)
+    /// drained would otherwise be overfilled and go over its rating as it warmed.) A vessel already
+    /// over its rating is given nothing and loses nothing.
     /// </summary>
     [HarmonyPatch(typeof(GUIStationRefuel), "OnSubmit")]
     internal static class StationRefuelPatch
@@ -2086,12 +2089,37 @@ namespace AdAspera
         private const double R = 0.008314;              // kPa m3 / (mol K)
         internal static bool Filling;
         internal static readonly List<GasContainer> Touched = new List<GasContainer>();
+        internal static readonly Dictionary<GasContainer, double> Before = new Dictionary<GasContainer, double>();       // moles each held before
         private static readonly List<string> Keys = new List<string>();
+
+        /// <summary>
+        /// The game works out what each gas vessel takes as Mathf.Min(its room, what is left), and a vessel over its rating
+        /// has less than no room: StationModel.Takes stands in. Only where the amount goes on to AddGasMols: the fuel, reactor
+        /// lining and battery rows are left as they are.
+        /// </summary>
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> code)
+        {
+            MethodInfo min = AccessTools.Method(typeof(Mathf), "Min", new[] { typeof(float), typeof(float) }), takes = AccessTools.Method(typeof(StationModel), "Takes");
+            List<CodeInstruction> all = new List<CodeInstruction>(code);
+            int found = 0;
+            CodeInstruction last = null;
+            foreach (CodeInstruction i in all)
+            {
+                MethodInfo m = i.operand as MethodInfo;
+                if (m == null) continue;
+                if (m == min) last = i;
+                else if (m.Name == "AddGasMols" && last != null) { last.operand = takes; found++; last = null; }
+                else if (m.Name == "AddCondAmount") last = null;
+            }
+            if (found != 3 && Plugin.Log != null) Plugin.Log.LogWarning("The refuel kiosk's fill has changed: " + found + " of its 3 gas rows are kept from taking gas out of a tank over its rating.");
+            return all;
+        }
 
         private static void Prefix()
         {
             BatteryThermal.ExternalFill++;
             Touched.Clear();
+            Before.Clear();
             Filling = true;
         }
 
@@ -2108,6 +2136,7 @@ namespace AdAspera
             finally
             {
                 Touched.Clear();
+                Before.Clear();
                 Filling = false;
             }
         }
@@ -2133,19 +2162,14 @@ namespace AdAspera
             double temp = co.GetCondAmount("StatGasTemp") + gc.fDGasTemp;
             if (!(volume > 0.0) || !(rated > 0.0) || !(temp > 1.0)) return;
 
-            double reference = Reference(co);
-            if (temp < reference && !TankJackets.FilledCold(co))       // one with a cooling head running is filled at its set point
+            double n, before, at, keep;
+            if (!gc.mapGasMols1.TryGetValue(Total, out n)) n = 0.0;
+            Before.TryGetValue(gc, out before);
+            StationModel.Settle(before, n, temp, Reference(co), rated * volume / R, TankJackets.FilledCold(co), out at, out keep);      // one with a cooling head running is filled at its set point
+            if (at != temp) gc.fDGasTemp += at - temp;
+            if (!(n > 0.0)) { gc.Run(); return; }
+            if (keep < 1.0)
             {
-                gc.fDGasTemp += reference - temp;
-                temp = reference;
-            }
-
-            double n;
-            if (!gc.mapGasMols1.TryGetValue(Total, out n) || !(n > 0.0)) { gc.Run(); return; }
-            double most = rated * volume / (R * temp);
-            if (n > most)
-            {
-                double keep = most / n;
                 Keys.Clear();
                 foreach (KeyValuePair<string, double> kv in gc.mapGasMols1) if (kv.Key != Total) Keys.Add(kv.Key);
                 foreach (string key in Keys)

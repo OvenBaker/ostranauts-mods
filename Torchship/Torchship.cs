@@ -136,6 +136,7 @@ namespace Torchship
                 try { harmony.CreateClassProcessor(type).Patch(); }
                 catch (Exception e) { Log.LogError("Part unavailable (" + type.Name + "): the game has changed under it. " + e.Message); }
             }
+            KeptList.Watch();
             try { Coolant.Install(); } catch (Exception e) { Log.LogError("Wall coolers have no radiators: " + e.Message); }
             live = true;
             Log.LogInfo(Title + " " + Version + " loaded.");

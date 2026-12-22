@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using HarmonyLib;
 
 namespace Torchship
 {
@@ -255,6 +256,37 @@ namespace Torchship
             b.Loot[AmmoniaCanister] = new Loot { strName = AmmoniaCanister, strType = "item", aCOs = new[] { AmmoniaCanister + "=1.0x1" }, aLoots = new string[0] };
             Made++;
             return null;
+        }
+
+        /// <summary>
+        /// Install, chosen on an ammonia canister: the game looks the job up by the part it makes and finds the stock
+        /// canister's. This gives the ammonia one's in its place, so that is what the job asks for by name. Any other job as it was.
+        /// </summary>
+        internal static JsonInstallable JobFor(JsonInstallable ji, string clicked)
+        {
+            if (ji == null || clicked != AmmoniaCanister || ji.strActionCO != StockCanister) return ji;
+            foreach (JsonInstallable job in DataHandler.dictInstallables.Values)
+            {
+                if (job == null || job.strActionCO != AmmoniaCanister || job.strStartInstall != ji.strStartInstall) continue;
+                JsonInstallable own = job.Clone();
+                own.strPersistentCO = ji.strPersistentCO;
+                return own;
+            }
+            return ji;
+        }
+
+        [HarmonyPatch(typeof(CrewSim), "StartPaintingJob")]
+        internal static class AmmoniaJob
+        {
+            private static void Prefix(ref JsonInstallable ji)
+            {
+                try
+                {
+                    CondOwner co;
+                    if (Made > 0 && ji != null && ji.strPersistentCO != null && DataHandler.mapCOs.TryGetValue(ji.strPersistentCO, out co) && co != null) ji = JobFor(ji, co.strCODef);
+                }
+                catch (Exception e) { Report.Once("The ammonia canister's install job kept the stock canister's name", e); }
+            }
         }
 
         // ---------------------------------------------------------------- what they share

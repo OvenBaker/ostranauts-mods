@@ -75,8 +75,8 @@ namespace AdAspera
         public static Func<CondOwner, IEnumerable<Row>> Rows;
 
         /// <summary>
-        /// The condition names that mark the parts Parts(ship) counts. Another mod adds the marks of its own, before any ship
-        /// loads, and can then keep a list of them instead of searching the whole ship.
+        /// The condition names that mark the things Parts(ship) is about, fitted or loose. Another mod adds the marks of its
+        /// own, before any ship loads, and can then keep a list of them instead of searching the whole ship.
         /// </summary>
         public static readonly HashSet<string> Watched = new HashSet<string>(StringComparer.Ordinal) { "IsCooler" };
 
@@ -99,16 +99,27 @@ namespace AdAspera
         /// </summary>
         public static int Layout(Ship ship) { return ship == null ? 0 : Ships.GetOrCreateValue(ship).Layout; }
 
-        /// <summary>The same for the Watched parts alone, so it stays put when a wall, a lamp or a pump changes.</summary>
+        /// <summary>
+        /// The same for the Watched things alone, so it stays put when a wall, a lamp or a pump changes. It also changes when
+        /// a loose one is put down in the ship or picked up. A mark put on or taken off where a thing stands is not seen.
+        /// </summary>
         public static int Parts(Ship ship) { return ship == null ? 0 : Ships.GetOrCreateValue(ship).Parts; }
 
         internal static void Changed(Ship ship) { Changed(ship, true); }
 
         internal static void Changed(Ship ship, bool parts)
         {
-            if (ship == null) return;
-            Known known = Ships.GetOrCreateValue(ship);
+            Known known;
+            if (ship == null || !Ships.TryGetValue(ship, out known)) return;        // nobody has asked about it yet
             unchecked { known.Layout++; if (parts) known.Parts++; }
+        }
+
+        /// <summary>A Watched thing, fitted or loose, has come to stand in the ship, or a loose one has been picked up.</summary>
+        internal static void Moved(Ship ship, CondOwner co)
+        {
+            Known known;
+            if (ship == null || co == null || !Ships.TryGetValue(ship, out known) || !IsWatched(co)) return;
+            unchecked { known.Parts++; if (co.HasCond("IsInstalled")) known.Layout++; }
         }
 
         internal static bool IsWatched(CondOwner co)
@@ -234,11 +245,21 @@ namespace AdAspera
     {
         private static void Postfix(Ship __instance, CondOwner objICO)
         {
-            if (objICO == null || !objICO.HasCond("IsInstalled")) return;
+            if (objICO == null) return;
+            if (!objICO.HasCond("IsInstalled")) { Radiators.Moved(__instance, objICO); return; }
             // A door opening, shutting or losing power is swapped for another form of itself, on the same tiles: hull before
             // and after, and never a run for coolant. Put in or taken out, it has the rooms rebuilt, which counts as a change.
             if (objICO.HasCond("IsModeSwitching") && objICO.HasCond("IsPortal")) return;
             Radiators.Changed(__instance, Radiators.IsWatched(objICO));
         }
+    }
+
+    /// <summary>
+    /// The patch above comes before a new thing is on the ship's list; a list made in between would lack it. This comes after.
+    /// </summary>
+    [HarmonyPatch(typeof(Ship), "AddCO", new[] { typeof(CondOwner), typeof(bool), typeof(bool) })]
+    internal static class PartAddedPatch
+    {
+        private static void Postfix(Ship __instance, CondOwner objICO) { Radiators.Moved(__instance, objICO); }
     }
 }

@@ -129,8 +129,8 @@ internal static partial class TorchTests
         Console.WriteLine("      of 200,000 rows, " + hair + " left a hair over or under; the worst " + (worst * 1e9).ToString("0") + " billionths of the full load");
         True("none of them is a purchase", hair > 0 && taken == 0);
         True("a hundredth of a kilogram is, on a row of canisters", FillPlan.Buys(0.01f, 9000f) && !FillPlan.Buys(0.00001f, 610f) && !FillPlan.Buys(0f, 0f) && !FillPlan.Buys(-1f, 610f));
-        True("the kiosk's empty fill of a row's first tank conditions no gas; a real one does, and so does taking some out",
-            !JacketModel.Delivered(new double[0]) && !JacketModel.Delivered(new[] { 0.0, 0.0004 }) && JacketModel.Delivered(new[] { 0.0, 0.01 / KgN2 }) && JacketModel.Delivered(new[] { 0.01 / KgO2 }) && JacketModel.Delivered(new[] { -5.0 }));
+        True("the kiosk's empty fill of a row's first tank conditions no gas; a real one does; taking some out is none",
+            !StationModel.Delivered(new double[0]) && !StationModel.Delivered(new[] { 0.0, 0.0004 }) && StationModel.Delivered(new[] { 0.0, 0.01 / KgN2 }) && StationModel.Delivered(new[] { 0.01 / KgO2 }) && !StationModel.Delivered(new[] { -5.0 }));
     }
 
     /// <summary>The figures the kiosk's row shows for these tanks: the mod's own sum.</summary>

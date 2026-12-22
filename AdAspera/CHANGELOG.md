@@ -12,6 +12,7 @@ Test build. Not released.
 - **Ready for coolers and radiators that come apart.** Torchship 0.7.0 adds coolers that stand in one wall with their radiator in another. Ad Aspera works them out as it does the stock cooler. On its own Ad Aspera adds no parts.
 - **For other mods: insulating jackets with a cooling head on gas vessels** (`TankJackets`), which Torchship's cooling sleeves use. Nothing changes without a mod that uses it.
 - **Pressing Accept at the refuel kiosk without buying gas leaves your gas alone.** It used to bring the first bottle or tank of each kind to room temperature, and let gas out of it if it was then over its rating.
+- **The refuel kiosk no longer takes gas out of a tank that is over its rating.** The game did, on any Accept, whether or not you bought gas. A tank filled cold that had since warmed up could lose a third of its load. Now it keeps what it holds and is given no more.
 
 ## 0.12.12
 

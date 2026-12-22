@@ -84,52 +84,47 @@ namespace Torchship
         }
 
         private static readonly Dictionary<Ship, ShipIndex> Index = new Dictionary<Ship, ShipIndex>();
-        private static CondTrigger installed, port, relief;
+        private static CondTrigger port;
+        private static KeptList fitted, reliefs;        // the fittings, sound or not; whatever has a relief valve on it, fitted or loose
 
         private static bool Ready()
         {
-            if (installed != null) return true;
+            if (fitted != null) return true;
             if (DataHandler.dictCTs == null || FittingParts.Made == 0) return false;
-            installed = new CondTrigger { strName = "TIsTsFittingWorking", aReqs = new[] { FittingParts.AnyFitting, "IsInstalled" }, aForbids = new[] { "IsDamaged" }, bAND = true };
             port = new CondTrigger { strName = "TIsTsPortVessel", aReqs = new[] { "IsAirtight" }, aForbids = new[] { "IsHuman", "IsRoom", FittingParts.AnyFitting }, bAND = true };
             CondTrigger r;
-            relief = DataHandler.dictCTs.TryGetValue("TIsTsReliefFitted", out r) ? r : null;
+            reliefs = DataHandler.dictCTs.TryGetValue("TIsTsReliefFitted", out r) ? new KeptList(r) : null;
+            fitted = new KeptList(new CondTrigger { strName = "TIsTsFittingFitted", aReqs = new[] { FittingParts.AnyFitting, "IsInstalled" }, aForbids = new string[0], bAND = true });
             return true;
         }
 
         private static ShipIndex Build(Ship ship)
         {
             ShipIndex ix = new ShipIndex();
-            List<CondOwner> fits = ship.GetICOs1(installed, false, false, false);
-            if (fits != null)
-                foreach (CondOwner co in fits)
+            foreach (CondOwner co in fitted.On(ship))
+            {
+                FittingParts.Kind k = co.HasCond("IsDamaged") ? null : FittingParts.Of(co);
+                if (k == null) continue;
+                Fit f = new Fit { Co = co, Kind = k };
+                ix.All.Add(f);
+                if (k == FittingParts.Splitter)
                 {
-                    FittingParts.Kind k = FittingParts.Of(co);
-                    if (k == null) continue;
-                    Fit f = new Fit { Co = co, Kind = k };
-                    ix.All.Add(f);
-                    if (k == FittingParts.Splitter)
+                    for (int i = 1; i <= 2; i++)
                     {
-                        for (int i = 1; i <= 2; i++)
-                        {
-                            int t = ship.GetTileIndexAtWorldCoords1(co.GetPos(FittingLayout.Out(i)));
-                            if (t < 0) continue;
-                            List<Fit> here;
-                            if (!ix.Presenters.TryGetValue(t, out here)) ix.Presenters[t] = here = new List<Fit>();
-                            here.Add(f);
-                        }
-                    }
-                    else if (k != FittingParts.Refiller)
-                    {
-                        int t = ship.GetTileIndexAtWorldCoords1(co.GetPos(FittingLayout.Outlet));
-                        if (t >= 0) ix.Outlets[t] = f;
+                        int t = ship.GetTileIndexAtWorldCoords1(co.GetPos(FittingLayout.Out(i)));
+                        if (t < 0) continue;
+                        List<Fit> here;
+                        if (!ix.Presenters.TryGetValue(t, out here)) ix.Presenters[t] = here = new List<Fit>();
+                        here.Add(f);
                     }
                 }
-            if (relief != null)
-            {
-                List<CondOwner> vs = ship.GetICOs1(relief, false, false, false);
-                if (vs != null) ix.Reliefs.AddRange(vs);
+                else if (k != FittingParts.Refiller)
+                {
+                    int t = ship.GetTileIndexAtWorldCoords1(co.GetPos(FittingLayout.Outlet));
+                    if (t >= 0) ix.Outlets[t] = f;
+                }
             }
+            if (reliefs != null) ix.Reliefs.AddRange(reliefs.On(ship));
             IReadOnlyList<Ship> docked = ship.GetAllDockedShips();
             if (docked != null) foreach (Ship s in docked) if (s != null && s != ship) ix.Docked.Add(s);
             return ix;
@@ -628,6 +623,7 @@ namespace Torchship
             valve.RemoveFromCurrentHome();
             CrewSim.objInstance.ScheduleCODestruction(valve);
             SetStop(them, role, stop);
+            if (reliefs != null) reliefs.Drop();        // the vessel was there all along: only its mark is new
         }
 
         /// <summary>An undamaged pressure valve the crew member carries, in hand, worn or one container deep.</summary>
@@ -652,6 +648,7 @@ namespace Torchship
             int stop = StopOn(them, role);
             if (stop < 0) return;
             SetStop(them, role, -1);
+            if (reliefs != null) reliefs.Drop();
             CondOwner valve = DataHandler.GetCondOwner(FittingParts.ValveDef(false));
             if (valve == null) return;
             SetStop(valve, FittingParts.ValveStop, stop);

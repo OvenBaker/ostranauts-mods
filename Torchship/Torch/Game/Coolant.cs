@@ -31,22 +31,19 @@ namespace Torchship
 
         private sealed class Plan
         {
-            internal int Layout, PartsAt;
+            internal int Layout;
             internal Vector2 At;
-            internal List<CondOwner> Cos;                                       // every coolant part aboard
             internal readonly Dictionary<string, Fit> Fits = new Dictionary<string, Fit>(StringComparer.Ordinal);
             internal readonly List<Radiators.Place> Places = new List<Radiators.Place>();
         }
 
         private static readonly ConditionalWeakTable<Ship, Plan> Plans = new ConditionalWeakTable<Ship, Plan>();
         private static readonly Radiators.Place[] None = new Radiators.Place[0];
-        private static CondTrigger parts;
+        private static readonly KeptList parts = new KeptList(new CondTrigger { strName = "TIsTsCoolantPart", aReqs = new[] { CoolantParts.AnyPart, "IsInstalled" }, aForbids = new string[0], bAND = true });
 
         /// <summary>Tells Ad Aspera where our coolers' heat goes. Once, at load.</summary>
         internal static void Install()
         {
-            Radiators.Watched.Add(CoolantParts.AnyPart);
-            Radiators.Watched.Add(SleeveParts.AnySleeve);           // for Sleeves, which keeps its list by the same number
             Radiators.Detached = Detached;
             Radiators.Others = Others;
             Radiators.Rows = Rows;
@@ -61,63 +58,53 @@ namespace Torchship
             int layout = Radiators.Layout(ship);
             Plan plan;
             if (Plans.TryGetValue(ship, out plan) && plan.Layout == layout && plan.At == ship.vShipPos) return plan;
-            // A wall put up changes the links, not the parts: only a change among those is worth a search of the whole ship.
-            int partsAt = Radiators.Parts(ship);
-            plan = Build(ship, plan != null && plan.PartsAt == partsAt ? plan.Cos : Search(ship));
+            plan = Build(ship, parts.On(ship));         // a wall put up changes the links, not the parts
             plan.Layout = layout;
-            plan.PartsAt = partsAt;
             plan.At = ship.vShipPos;
             Plans.Remove(ship);
             Plans.Add(ship, plan);
             return plan;
         }
 
-        private static List<CondOwner> Search(Ship ship)
-        {
-            if (parts == null) parts = new CondTrigger { strName = "TIsTsCoolantPart", aReqs = new[] { CoolantParts.AnyPart, "IsInstalled" }, aForbids = new string[0], bAND = true };
-            return ship.GetICOs1(parts, false, false, false);
-        }
-
         private static Plan Build(Ship ship, List<CondOwner> cos)
         {
-            Plan plan = new Plan { Cos = cos };
+            Plan plan = new Plan();
             List<CoolantModel.Part> coolers = new List<CoolantModel.Part>(), radiators = new List<CoolantModel.Part>(), evaporators = new List<CoolantModel.Part>(), pumps = new List<CoolantModel.Part>();
-            if (cos != null)
-                foreach (CondOwner co in cos)
+            foreach (CondOwner co in cos)
+            {
+                CoolantParts.Kind kind;
+                if (co == null || co.strCODef == null || !CoolantParts.Fitted.TryGetValue(co.strCODef, out kind)) continue;
+                Fit fit = new Fit { Co = co, Kind = kind };
+                if (kind.Does == CoolantParts.Does.Radiate)
                 {
-                    CoolantParts.Kind kind;
-                    if (co == null || co.strCODef == null || !CoolantParts.Fitted.TryGetValue(co.strCODef, out kind)) continue;
-                    Fit fit = new Fit { Co = co, Kind = kind };
-                    if (kind.Does == CoolantParts.Does.Radiate)
-                    {
-                        fit.Place = Outside(co, kind);
-                        plan.Places.Add(fit.Place);         // a broken one still stands in the way
-                    }
-                    if (kind.Damaged) continue;
-                    Vector2[] tiles = Row(co, kind, kind.WallRow);
-                    CoolantModel.Cell[] cells = new CoolantModel.Cell[tiles.Length];
-                    bool aboard = true;
-                    for (int i = 0; i < tiles.Length && aboard; i++)
-                    {
-                        int t = ship.GetTileIndexAtWorldCoords1(tiles[i]);
-                        aboard = t >= 0;
-                        if (aboard) cells[i] = new CoolantModel.Cell(t % ship.nCols, t / ship.nCols);
-                    }
-                    if (!aboard) continue;
-                    fit.Part = new CoolantModel.Part { Id = co.strID, Tiles = cells };
-                    switch (kind.Does)
-                    {
-                        case CoolantParts.Does.Cool:
-                            fit.Part.Radiator = Recall(co, MemoryRadiator);
-                            fit.Part.Evaporator = Recall(co, MemoryEvaporator);
-                            coolers.Add(fit.Part);
-                            break;
-                        case CoolantParts.Does.Radiate: radiators.Add(fit.Part); break;
-                        case CoolantParts.Does.Boil: evaporators.Add(fit.Part); break;
-                        case CoolantParts.Does.Pump: fit.Part.Working = Runs(fit); pumps.Add(fit.Part); break;
-                    }
-                    plan.Fits[co.strID] = fit;
+                    fit.Place = Outside(co, kind);
+                    plan.Places.Add(fit.Place);         // a broken one still stands in the way
                 }
+                if (kind.Damaged) continue;
+                Vector2[] tiles = Row(co, kind, kind.WallRow);
+                CoolantModel.Cell[] cells = new CoolantModel.Cell[tiles.Length];
+                bool aboard = true;
+                for (int i = 0; i < tiles.Length && aboard; i++)
+                {
+                    int t = ship.GetTileIndexAtWorldCoords1(tiles[i]);
+                    aboard = t >= 0;
+                    if (aboard) cells[i] = new CoolantModel.Cell(t % ship.nCols, t / ship.nCols);
+                }
+                if (!aboard) continue;
+                fit.Part = new CoolantModel.Part { Id = co.strID, Tiles = cells };
+                switch (kind.Does)
+                {
+                    case CoolantParts.Does.Cool:
+                        fit.Part.Radiator = Recall(co, MemoryRadiator);
+                        fit.Part.Evaporator = Recall(co, MemoryEvaporator);
+                        coolers.Add(fit.Part);
+                        break;
+                    case CoolantParts.Does.Radiate: radiators.Add(fit.Part); break;
+                    case CoolantParts.Does.Boil: evaporators.Add(fit.Part); break;
+                    case CoolantParts.Does.Pump: fit.Part.Working = Runs(fit); pumps.Add(fit.Part); break;
+                }
+                plan.Fits[co.strID] = fit;
+            }
             if (coolers.Count == 0) return plan;
             foreach (CoolantModel.Link l in CoolantModel.Solve(coolers, radiators, evaporators, pumps, c => Wall(ship, c)))
             {

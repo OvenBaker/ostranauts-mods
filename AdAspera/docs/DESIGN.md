@@ -66,6 +66,8 @@ Status words used below: **played** means seen working in the game; **calculated
 
 **Now.** A station is assumed to deliver gas conditioned to room temperature. No compression heating during the fill; afterwards each vessel touched is brought to room temperature (at least 293 K) and trimmed to its rating. Station battery charging is assumed cooled too, and adds no battery heat.
 
+**Accept took gas out (0.13.0).** Found in the code, the same in 1.1.0.4 and 1.1.0.13. The game gives each vessel in a row the lesser of its room and what is left of the purchase. A tank over its rating has less than no room, so gas was taken out of it, bought or not, and given to the next tank in the row or to nobody. A tank filled cold and since warmed is over its rating: 610 kg at 180 K is about 235 kg more than the same tank takes at 293 K. Now such a tank is given nothing and loses nothing, in the thruster, oxygen and nitrogen rows, with Torchship or without. The fuel, reactor lining and battery rows, and other mods' rows, are as they were. The settling afterwards never leaves a vessel with less than it held before Accept: one that would be over its rating at room temperature is warmed only as far as its rating allows. Tested as sums and on the game's own code (`tools/orbit-tests.sh kiosk`); not played.
+
 **Status.** Played.
 
 **Retire when** the game gives vessels a temperature that follows use.
@@ -158,7 +160,7 @@ Crew outside on the ground are in sun unless walls or doors close them in on thr
 - **In an atmosphere** the air still reaches the fins, so what it carries off is not reduced. In thick air the check therefore costs little.
 - **On the ground** it does not apply. Ad Aspera already takes a landed ship's radiators to be on the upper hull under open sky (that is how the sun falls on them), and the deck plan says nothing about what is overhead. A cooler that worked in the yard would otherwise lose heat to a dock wall it is not facing.
 - A radiator's sunlight is worked out as before, by one line to the sun; being blocked does not shade it twice.
-- Worked out once per layout: again only when something is fitted to or taken off the ship or one docked to it, its rooms are rebuilt, its plan is turned, or it docks or undocks. A door opening or shutting does not count. Each ship keeps the list of its own radiators, and is only searched for them again when one of its own coolers or radiators changes, its rooms are rebuilt, or it docks, undocks or moves on the deck plan.
+- Worked out once per layout: again only when something is fitted to or taken off the ship or one docked to it, its rooms are rebuilt, its plan is turned, or it docks or undocks. A door opening or shutting does not count. Each ship keeps the list of its own radiators, and is only searched for them again when one of its own coolers or radiators (or another part a mod has asked to have watched) changes, its rooms are rebuilt, or it docks, undocks or moves on the deck plan.
 
 **Coolers and radiators apart (0.13.0).** The physics stays here and the parts live in Torchship. `AdAspera.Radiators` is the way in: a mod sets `Detached` to say where a cooler's heat goes (radiator tiles and facing, area, temperature limit, plate rating, and something that boils on the same link), and everything else is this mod's ordinary cooler. A detached cooler has no stock behaviour to fall back on, so it runs with `Coolers/Enabled` off as well. What boils takes only what the radiator cannot shed, and needs no lift, so it costs the standing draw and no more.
 

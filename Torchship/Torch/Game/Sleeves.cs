@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using UnityEngine;
 
 namespace Torchship
@@ -13,47 +12,21 @@ namespace Torchship
     /// </summary>
     internal static class Sleeves
     {
-        private static CondTrigger sound;
+        private static readonly KeptList fitted = new KeptList(new CondTrigger { strName = "TIsTsSleeveFitted", aReqs = new[] { SleeveParts.AnySleeve, "IsInstalled" }, aForbids = new string[0], bAND = true });
         /// <summary>The vessels given a jacket, by ship.</summary>
         private static readonly Dictionary<Ship, HashSet<CondOwner>> Worn = new Dictionary<Ship, HashSet<CondOwner>>();
-
-        /// <summary>The sound sleeves fitted on a ship, and Ad Aspera's number for its parts when they were looked up.</summary>
-        private sealed class Fitted
-        {
-            internal int Parts;
-            internal List<CondOwner> Sleeves;
-        }
-        private static readonly ConditionalWeakTable<Ship, Fitted> Lists = new ConditionalWeakTable<Ship, Fitted>();
-
-        /// <summary>
-        /// Finding them searches the whole ship, tens of thousands of parts on a station, so it is done again only when a
-        /// sleeve (or a cooler or radiator) has been fitted, taken off, broken or switched, or the ship's rooms rebuilt.
-        /// </summary>
-        private static List<CondOwner> On(Ship ship)
-        {
-            int parts = AdAspera.Radiators.Parts(ship);
-            Fitted f;
-            if (Lists.TryGetValue(ship, out f) && f.Parts == parts) return f.Sleeves;
-            if (sound == null) sound = new CondTrigger { strName = "TIsTsSleeveSound", aReqs = new[] { SleeveParts.AnySleeve, "IsInstalled" }, aForbids = new[] { "IsDamaged" }, bAND = true };
-            f = new Fitted { Parts = parts, Sleeves = ship.GetICOs1(sound, false, false, false) };
-            Lists.Remove(ship);
-            Lists.Add(ship, f);
-            return f.Sleeves;
-        }
 
         internal static void Step(Ship ship)
         {
             HashSet<CondOwner> had, now = new HashSet<CondOwner>();
             Worn.TryGetValue(ship, out had);
-            List<CondOwner> sleeves = On(ship);
-            if (sleeves != null)
-                foreach (CondOwner sleeve in sleeves)
-                {
-                    if (sleeve == null || sleeve.bDestroyed) continue;
-                    SleeveSize size = SizeOf(sleeve);
-                    CondOwner tank = size == null ? null : Under(sleeve, size);
-                    if (tank != null && now.Add(tank)) SleeveHeat.Fit(tank, sleeve); else SleeveHeat.Idle(sleeve);
-                }
+            foreach (CondOwner sleeve in fitted.On(ship))
+            {
+                if (sleeve.HasCond("IsDamaged")) continue;
+                SleeveSize size = SizeOf(sleeve);
+                CondOwner tank = size == null ? null : Under(sleeve, size);
+                if (tank != null && now.Add(tank)) SleeveHeat.Fit(tank, sleeve); else SleeveHeat.Idle(sleeve);
+            }
             if (had != null)
                 foreach (CondOwner tank in had)
                     if (!now.Contains(tank)) SleeveHeat.Clear(tank);

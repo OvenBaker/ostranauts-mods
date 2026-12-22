@@ -52,13 +52,13 @@ namespace Torchship
         }
 
         private static readonly Dictionary<Ship, OnShip> index = new Dictionary<Ship, OnShip>();
-        private static CondTrigger laidTest;
+        private static readonly KeptList laid = new KeptList(new CondTrigger { strName = "TIsTsHoseLaid", aReqs = new[] { HoseParts.LaidMark }, aForbids = new string[0], bAND = true });
         private static int changes;
 
         /// <summary>A hose was laid, lifted, damaged or mended: look again.</summary>
-        internal static void Changed() { index.Clear(); changes++; }
+        internal static void Changed() { index.Clear(); laid.Drop(); changes++; }
 
-        /// <summary>Once a second (Fittings.Tick): look again.</summary>
+        /// <summary>Once a second (Fittings.Tick): read each hose again.</summary>
         internal static void Forget() { index.Clear(); }
 
         private static bool On { get { return HoseParts.Made > 0; } }
@@ -74,9 +74,7 @@ namespace Torchship
             if (on == null)
             {
                 on = new OnShip();
-                if (laidTest == null) laidTest = new CondTrigger { strName = "TIsTsHoseLaid", aReqs = new[] { HoseParts.LaidMark }, aForbids = new string[0], bAND = true };
-                List<CondOwner> cos = ship.GetICOs1(laidTest, false, false, false);
-                if (cos != null) foreach (CondOwner co in cos) { Hose h = Read(co); if (h != null && h.Alive) on.All.Add(h); }
+                foreach (CondOwner co in laid.On(ship)) { Hose h = Read(co); if (h != null && h.Alive) on.All.Add(h); }
                 index[ship] = on;
             }
             double where = Where(on.All);

@@ -7,7 +7,7 @@ using System.Reflection;
 using System.Runtime.Serialization;
 using System.Text.RegularExpressions;
 
-// How often a ship is searched for its radiators, coolant parts and sleeves, and what one search costs: the game's own
+// How often a ship is searched for the parts the mods look after, whether the lists they keep are right, and what one search costs: the game's own
 // search (Ship.GetICOs1) and the mods' own bookkeeping, over a ship made here from the parts of the game's biggest station
 // template. No Unity: the parts have conditions and nothing else. Part of EquipmentTests.
 internal static partial class EquipmentTests
@@ -36,7 +36,7 @@ internal static partial class EquipmentTests
         object all = Activator.CreateInstance(map.FieldType);
         PropertyInfo item = map.FieldType.GetProperties().First(p => p.GetIndexParameters().Length == 1 && p.GetIndexParameters()[0].ParameterType == typeof(string));
         int n = 0;
-        foreach (string kind in kinds) item.SetValue(all, Thing(kind), new object[] { "p" + n++ });
+        foreach (string kind in kinds) { CondOwner co = Thing(kind); co.ship = ship; item.SetValue(all, co, new object[] { "p" + n++ }); }
         map.SetValue(ship, all);
         ship.aRooms = new List<Room>();
         FieldInfo docked = typeof(Ship).GetField("aDocked", inside);
@@ -46,46 +46,131 @@ internal static partial class EquipmentTests
         return ship;
     }
 
+    /// <summary>Ship.AddCO and RemoveCO, as far as the lists go. asked: something asks for the lists halfway.</summary>
+    private static void Put(Ship ship, string id, CondOwner co, MethodInfo tiled, MethodInfo listed, Action asked)
+    {
+        tiled.Invoke(null, new object[] { ship, co });
+        if (asked != null) asked();
+        co.ship = ship;
+        Map(ship, id, co);
+        listed.Invoke(null, new object[] { ship, co });
+    }
+
+    private static void Take(Ship ship, KeyValuePair<string, CondOwner> thing, MethodInfo tiled, Action asked)
+    {
+        tiled.Invoke(null, new object[] { ship, thing.Value });
+        if (asked != null) asked();
+        Map(ship, thing.Key, null);
+        thing.Value.ship = null;
+    }
+
+    private static void Map(Ship ship, string id, CondOwner co)
+    {
+        FieldInfo map = typeof(Ship).GetField("mapICOs", BindingFlags.Instance | BindingFlags.NonPublic);
+        object all = map.GetValue(ship);
+        if (co == null) map.FieldType.GetMethods().First(m => m.Name == "Remove" && m.GetParameters()[0].ParameterType == typeof(string)).Invoke(all, new object[] { id });
+        else map.FieldType.GetProperties().First(p => p.GetIndexParameters().Length == 1 && p.GetIndexParameters()[0].ParameterType == typeof(string)).SetValue(all, co, new object[] { id });
+    }
+
     private static void ScanChecks(Assembly dll, string[] roots)
     {
-        Console.WriteLine("Searching a whole ship for its radiators, coolant parts and sleeves");
-        const BindingFlags any = BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
-        Type radiators = adAspera.GetType("AdAspera.Radiators", true);
-        MethodInfo cells = radiators.GetMethod("Cells", any), fitted = adAspera.GetType("AdAspera.LayoutChangedPatch", true).GetMethod("Postfix", any),
-            rebuilt = adAspera.GetType("AdAspera.RoomThermal", true).GetMethod("InvalidateGroup", any), sleeves = dll.GetType("Torchship.Sleeves", true).GetMethod("On", any);
+        Console.WriteLine("Searching a whole ship for its radiators, coolant parts, sleeves, fittings, valves and hoses");
+        const BindingFlags any = BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public, own = BindingFlags.Instance | BindingFlags.NonPublic;
+        Type radiators = adAspera.GetType("AdAspera.Radiators", true), kept = dll.GetType("Torchship.KeptList", true), fittings = dll.GetType("Torchship.Fittings", true);
+        MethodInfo cells = radiators.GetMethod("Cells", any), tiled = adAspera.GetType("AdAspera.LayoutChangedPatch", true).GetMethod("Postfix", any), listed = adAspera.GetType("AdAspera.PartAddedPatch", true).GetMethod("Postfix", any),
+            rebuilt = adAspera.GetType("AdAspera.RoomThermal", true).GetMethod("InvalidateGroup", any), on = kept.GetMethod("On", own), drop = kept.GetMethod("Drop", own);
         Func<Ship, int> layout = s => (int)radiators.GetMethod("Layout", any).Invoke(null, new object[] { s }), parts = s => (int)radiators.GetMethod("Parts", any).Invoke(null, new object[] { s });
+        kept.GetMethod("Watch", any).Invoke(null, null);
         HashSet<string> watched = (HashSet<string>)radiators.GetField("Watched", any).GetValue(null);
-        foreach (string mark in new[] { "IsTsCoolant", "IsTsSleeve" }) watched.Add(mark);       // as Coolant.Install does; it needs the game's classes to run whole
+        Check("the marks the lists go by: " + watched.Count, new[] { "IsCooler", "IsTsCoolant", "IsTsSleeve", "IsTsFitting", "IsTsHoseLaid" }.All(watched.Contains) && DataHandler.dictCTs["TIsTsReliefFitted"].aReqs.All(watched.Contains), Join(watched));
+        fittings.GetMethod("Ready", any).Invoke(null, null);
+        var lists = new Dictionary<string, object> {
+            { "sleeves", dll.GetType("Torchship.Sleeves", true).GetField("fitted", any).GetValue(null) }, { "coolant parts", dll.GetType("Torchship.Coolant", true).GetField("parts", any).GetValue(null) },
+            { "fittings", fittings.GetField("fitted", any).GetValue(null) }, { "relief valves", fittings.GetField("reliefs", any).GetValue(null) }, { "hoses", dll.GetType("Torchship.Hoses", true).GetField("laid", any).GetValue(null) } };
+        Func<int> searches = () => lists.Values.Sum(l => (int)kept.GetField("Searches", own).GetValue(l));
+        Func<string, Ship, List<CondOwner>> list = (l, s) => (List<CondOwner>)on.Invoke(lists[l], new object[] { s });
+        Func<string, CondTrigger> test = l => (CondTrigger)kept.GetField("test", own).GetValue(lists[l]);
+
         Ship ship = Station(new[] { "ItmWall1x1", "ItmTsSleeve1x1OnG", "ItmTsSleeve2x2Dmg", "ItmTsSleeve1x2OffLoose" });
+        layout(ship);
         // What a change does to the two numbers: "." nothing, "L" the layout alone (the links and views, no search), "P" both.
         Func<CondOwner, string> change = co =>
         {
             int l = layout(ship), p = parts(ship);
-            fitted.Invoke(null, new object[] { ship, co });
+            tiled.Invoke(null, new object[] { ship, co });
             return parts(ship) != p ? "P" : layout(ship) != l ? "L" : ".";
         };
         Check("a door that opens, shuts or loses power changes nothing", new[] { "ItmDoor01Open", "ItmDoor01Closed", "ItmDoor01ClosedOn", "ItmDockSys02Open" }.All(d => change(Thing(d, "IsModeSwitching")) == "."));
         Check("  one that is put in does; so do a wall and a hatch, whose open form is no wall; none of them has the ship searched",
             change(Thing("ItmDoor01Closed")) == "L" && change(Thing("ItmWall1x1")) == "L" && change(Thing("ItmHatch01Open", "IsModeSwitching")) == "L" && change(Thing("ItmAirPump02OnG")) == "L");
-        Check("a cooler, a radiator and a sleeve have it searched, fitted or switched; loose things do nothing",
-            new[] { "ItmCooler01Off", "ItmTsSleeve1x1Off", "ItmTsSleeve1x1OnG" }.Concat(DataHandler.dictCOs.Keys.Where(k => k.StartsWith("ItmTsRadiator") && Has(DataHandler.dictCOs[k], "IsInstalled")).Take(1)).All(k => change(Thing(k)) == "P")
-            && change(Thing("ItmTsSleeve1x1OffLoose")) == "." && change(Thing("ItmWall1x1Loose")) == ".");
+        Check("a cooler, a radiator, a sleeve and a fitting have it searched, fitted or switched; so does a loose canister with a valve on it; other loose things do nothing",
+            new[] { "ItmCooler01Off", "ItmTsSleeve1x1Off", "ItmTsSleeve1x1OnG", "ItmTsSplitter" }.Concat(DataHandler.dictCOs.Keys.Where(k => k.StartsWith("ItmTsRadiator") && Has(DataHandler.dictCOs[k], "IsInstalled")).Take(1)).All(k => change(Thing(k)) == "P")
+            && change(Thing("ItmRTAN2Loose", DataHandler.dictCTs["TIsTsReliefFitted"].aReqs[0])) == "P" && change(Thing("ItmRTAN2Loose")) == "." && change(Thing("ItmWall1x1Loose")) == ".");
 
-        Func<object> found = () => sleeves.Invoke(null, new object[] { ship }), tiles = () => cells.Invoke(null, new object[] { ship });
-        object list = found(), under = tiles();
-        Check("the sleeves on a ship: the sound, fitted ones", ((List<CondOwner>)list).Count == 1 && ((List<CondOwner>)list)[0].HasCond("IsPowered"));
-        change(Thing("ItmWall1x1")); change(Thing("ItmDoor01Open", "IsModeSwitching"));
-        Check("after a wall and a door the same lists are used", ReferenceEquals(found(), list) && ReferenceEquals(tiles(), under));
+        Func<object> tiles = () => cells.Invoke(null, new object[] { ship });
+        Action ask = () => { foreach (string l in lists.Keys) list(l, ship); };
+        Check("the sleeves on a ship: the fitted ones", list("sleeves", ship).Count == 2);
+        ask();
+        object under = tiles(); int count = searches();
+        change(Thing("ItmWall1x1")); change(Thing("ItmDoor01Open", "IsModeSwitching")); ask();
+        Check("after a wall and a door nothing is searched again", searches() == count && ReferenceEquals(tiles(), under));
         Ship other = Station(new[] { "ItmWall1x1" });
         var docked = (Dictionary<string, Ship>)typeof(Ship).GetField("aDocked", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(other);
         docked["ship"] = ship;
-        rebuilt.Invoke(null, new object[] { other });
-        Check("  and after the rooms of a ship docked to it are rebuilt", ReferenceEquals(found(), list) && ReferenceEquals(tiles(), under));
-        rebuilt.Invoke(null, new object[] { ship });
-        Check("  but not after its own are", !ReferenceEquals(found(), list) && !ReferenceEquals(tiles(), under));
-        list = found(); under = tiles();
-        change(Thing("ItmTsSleeve1x1Off"));
-        Check("  or a sleeve is fitted", !ReferenceEquals(found(), list) && !ReferenceEquals(tiles(), under));
+        rebuilt.Invoke(null, new object[] { other }); ask();
+        Check("  nor after the rooms of a ship docked to it are rebuilt", searches() == count && ReferenceEquals(tiles(), under));
+        rebuilt.Invoke(null, new object[] { ship }); ask();
+        Check("  but it is after its own are, once for each list", searches() == count + lists.Count && !ReferenceEquals(tiles(), under));
+
+        // Things come and go as the game does it: its tiles first, then its list (Ship.AddCO, RemoveCO). After each change every
+        // list must be what a search of the whole ship finds, as it was when each second had one.
+        string valve = DataHandler.dictCTs["TIsTsReliefFitted"].aReqs[0];
+        string[] kinds0 = DataHandler.dictCOs.Keys.Where(k => k.StartsWith("ItmTs", StringComparison.Ordinal)).Concat(new[] { "ItmRTAN2", "ItmRTAN2Loose", "ItmRTAN2Dmg", "ItmWall1x1", "ItmDoor01Closed", "ItmCooler01Off" }).ToArray();
+        Random rnd = new Random(8);
+        ship = Station(new[] { "ItmWall1x1" });
+        var aboard = new List<KeyValuePair<string, CondOwner>>();
+        int wrong = 0, moves = 0, steps = 4000, seen = 0;
+        count = searches();
+        for (int n = 0; n < steps; n++)
+        {
+            int what = rnd.Next(4);
+            if (what == 0 && aboard.Count > 0)                      // taken off, picked up or broken up
+            {
+                int k = rnd.Next(aboard.Count);
+                Take(ship, aboard[k], tiled, rnd.Next(2) == 0 ? ask : null);
+                aboard.RemoveAt(k); moves++;
+            }
+            else if (what == 1 && aboard.Count > 0)                 // broken, mended or switched: another form in its place
+            {
+                int k = rnd.Next(aboard.Count);
+                string id = aboard[k].Key;
+                Take(ship, aboard[k], tiled, null);
+                CondOwner co = Thing(kinds0[rnd.Next(kinds0.Length)]);
+                Put(ship, id, co, tiled, listed, null);
+                aboard[k] = new KeyValuePair<string, CondOwner>(id, co); moves++;
+            }
+            else if (what == 2 && aboard.Count > 0 && rnd.Next(4) == 0)     // a pressure valve fitted or taken off where the vessel stands (FitValve, RemoveValve)
+            {
+                CondOwner co = aboard[rnd.Next(aboard.Count)].Value;
+                if (!co.mapConds.Remove(valve)) co.mapConds[valve] = Thing("ItmRTAN2", valve).mapConds[valve];
+                drop.Invoke(lists["relief valves"], null);
+            }
+            else
+            {
+                string id = "n" + n;
+                CondOwner co = rnd.Next(4) == 0 ? Thing(kinds0[rnd.Next(kinds0.Length)], valve) : Thing(kinds0[rnd.Next(kinds0.Length)]);
+                Put(ship, id, co, tiled, listed, rnd.Next(2) == 0 ? ask : null);        // asked for in the middle of it, too
+                aboard.Add(new KeyValuePair<string, CondOwner>(id, co)); moves++;
+            }
+            if (rnd.Next(3) == 0) continue;
+            foreach (string l in lists.Keys)
+            {
+                HashSet<CondOwner> want = new HashSet<CondOwner>(ship.GetICOs1(test(l), false, false, false)), got = new HashSet<CondOwner>(list(l, ship));
+                seen += want.Count;
+                if (!want.SetEquals(got)) wrong++;
+            }
+        }
+        Check("fitted, taken off, broken, switched, picked up, put down, valves on and off: " + steps + " changes, and every list is always what a whole search finds", wrong == 0 && seen > 10000, wrong + " wrong of " + seen);
 
         string file = roots.Select(r => Path.Combine(r, "ships/LA_MAINTENANCE_1.json")).FirstOrDefault(File.Exists);
         if (file == null) { Console.WriteLine("  (no station template in this data: cost not measured)"); return; }
@@ -103,9 +188,9 @@ internal static partial class EquipmentTests
         ship = Station(kinds);
         Func<Action, double> cost = a => { a(); Stopwatch w = Stopwatch.StartNew(); for (int i = 0; i < 20; i++) a(); return w.Elapsed.TotalMilliseconds / 20; };
         CondOwner door = Thing("ItmDoor01Open", "IsModeSwitching"), sleeve = Thing("ItmTsSleeve1x1OnG");
-        found(); tiles();
-        double search = cost(() => { change(sleeve); found(); }), kept = cost(() => { change(door); found(); tiles(); });
-        Console.WriteLine("  LA_MAINTENANCE_1, " + kinds.Count + " parts: one search " + search.ToString("0.00") + " ms; a door opening and both lists asked for again " + kept.ToString("0.0000") + " ms");
-        Check("on the biggest station a door costs a small part of one search", kinds.Count > 20000 && kept < search / 5, kinds.Count + " parts, " + kept + " against " + search);
+        ask(); tiles();
+        double search = cost(() => { change(sleeve); list("sleeves", ship); }), keep = cost(() => { change(door); ask(); tiles(); });
+        Console.WriteLine("  LA_MAINTENANCE_1, " + kinds.Count + " parts: one search " + search.ToString("0.00") + " ms; a door opening and every list asked for again " + keep.ToString("0.0000") + " ms");
+        Check("on the biggest station a door costs a small part of one search", kinds.Count > 20000 && keep < search / 5, kinds.Count + " parts, " + keep + " against " + search);
     }
 }

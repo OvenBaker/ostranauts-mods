@@ -3,6 +3,7 @@
 # Usage: GAME="/path/to/Ostranauts" ./tools/orbit-tests.sh   (after ./build.sh, which makes out/AdAspera.dll)
 #        GAME=... ./tools/orbit-tests.sh traffic             (the traffic section alone, a few seconds)
 #        GAME=... ./tools/orbit-tests.sh scrubber            (the suit scrubber section alone)
+#        GAME=... ./tools/orbit-tests.sh kiosk               (the refuel kiosk section alone)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${GAME:?Set GAME to your Ostranauts install folder}"
@@ -17,7 +18,7 @@ mkdir -p "$T"
 dotnet "$CSC" -nologo -nostdlib -noconfig -target:exe -optimize+ -langversion:7.3 -out:"$T/orbit-tests.exe" \
   -r:$L/mscorlib.dll -r:$L/System.dll -r:$L/System.Core.dll -r:"$M/netstandard.dll" \
   -r:"$M/Assembly-CSharp.dll" -r:"$M/UnityEngine.CoreModule.dll" \
-  AdAspera/Tests/OrbitTests.cs AdAspera/Tests/HoldTests.cs AdAspera/Tests/ReleaseTests.cs AdAspera/Tests/CarryTests.cs AdAspera/Tests/AccurateTests.cs AdAspera/Tests/TrafficTests.cs AdAspera/Tests/ScrubberTests.cs
+  AdAspera/Tests/OrbitTests.cs AdAspera/Tests/HoldTests.cs AdAspera/Tests/ReleaseTests.cs AdAspera/Tests/CarryTests.cs AdAspera/Tests/AccurateTests.cs AdAspera/Tests/TrafficTests.cs AdAspera/Tests/ScrubberTests.cs AdAspera/Tests/KioskTests.cs
 cp out/AdAspera.dll "$B"/*.dll "$T"/
 # The game's own libraries, but not its copy of the .NET core, which belongs to Unity's runtime.
 for f in "$M"/*.dll; do

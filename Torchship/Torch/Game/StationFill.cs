@@ -153,23 +153,21 @@ namespace Torchship
             FillPlan.Row(row.ConvertAll(t => t.Aboard), row.ConvertAll(t => t.Cap), out aboard, out cap);
         }
 
-        /// <summary>Shares a row's purchase out by the fill order and puts the gas in. Returns the kilograms delivered.</summary>
-        internal static double Deliver(List<Tank> row, double kg, string gas, double molar)
+        /// <summary>Shares a row's purchase out by the fill order and puts the gas in, saying each time how many kilograms went in.</summary>
+        internal static void Deliver(List<Tank> row, double kg, string gas, double molar, Action<double> went)
         {
             List<double> room = new List<double>();
             List<int> tier = new List<int>();
             foreach (Tank t in row) { room.Add(t.Room); tier.Add(t.Tier); }
             double[] give = FillPlan.Share(kg, room, tier);
-            double done = 0.0;
             for (int i = 0; i < row.Count; i++)
             {
                 if (!(give[i] > 0.0)) continue;
                 GasContainer gc = row[i].Co.GasContainer;
                 if (gc == null) continue;
                 gc.AddGasMols(gas, give[i] / molar);
-                done += give[i];
+                went(give[i]);
             }
-            return done;
         }
 
         internal static GUIStationRow Row(GUIStationRefuel kiosk, string name)
@@ -240,15 +238,17 @@ namespace Torchship
                 Fill(o2, plan.O2, "O2", StationFill.MO2);
                 Fill(n2, plan.N2, "N2", StationFill.MN2);
                 Fill(rcs, plan.Rcs, "N2", StationFill.MN2);
+                // The game's tutorial step for a first refuel looks at the RCS row's purchase after its fill, which is now nothing.
+                if (rcsBought && buyer.HasCond("TutorialRefuelStart")) buyer.AddCondAmount("TutorialRefuelComplete", 1.0);
                 if (nh3 != null && nh3.fPurchased > 0f)
                 {
                     // The game bills only its own rows: ours goes on the bill as its own entry, which the game then pays with the rest.
-                    Ledger.AddLI(new LedgerLI(port, buyer.strID, nh3.fTotal, AmmoniaRow.Label, ___ship.strRegID));
+                    // The game never fills this row, so only what went in is billed if the fill should stop halfway.
+                    float bought = nh3.fPurchased, due = nh3.fTotal;
                     nh3.fTotal = 0f;
-                    Fill(nh3, plan.NH3, "NH3", CoolantModel.AmmoniaMolar);
+                    try { Fill(nh3, plan.NH3, "NH3", CoolantModel.AmmoniaMolar); }
+                    finally { Ledger.AddLI(new LedgerLI(port, buyer.strID, due * (bought - nh3.fPurchased) / bought, AmmoniaRow.Label, ___ship.strRegID)); }
                 }
-                // The game's tutorial step for a first refuel looks at the RCS row's purchase after its fill, which is now nothing.
-                if (rcsBought && buyer.HasCond("TutorialRefuelStart")) buyer.AddCondAmount("TutorialRefuelComplete", 1.0);
             }
             catch (Exception e) { Report.Once("Station fill failed; the game's own fill ran instead", e); }
         }
@@ -265,7 +265,8 @@ namespace Torchship
         private static void Fill(GUIStationRow row, List<StationFill.Tank> tanks, string gas, double molar)
         {
             if (row == null || !(row.fPurchased > 0f)) return;
-            StationFill.Deliver(tanks, row.fPurchased, gas, molar);
+            // Counted down as it goes in: should this stop halfway, the game's own fill has just the rest to do.
+            StationFill.Deliver(tanks, row.fPurchased, gas, molar, kg => row.fPurchased = Math.Max(0f, row.fPurchased - (float)kg));
             row.fPurchased = 0f;
         }
     }

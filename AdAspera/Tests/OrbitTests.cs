@@ -18,6 +18,7 @@ using System.Reflection;
 //  9. Accurate step, in AccurateTests.cs.
 // 10. Traffic (ships on lift rotors alone; ships out of play at a station), in TrafficTests.cs. Alone: orbit-tests.sh traffic
 // 11. Suit scrubbers (the game's search of a suit's contents; the scrubber's sum), in ScrubberTests.cs. Alone: orbit-tests.sh scrubber
+// 13. The refuel kiosk's gas rows, in KioskTests.cs. Alone: orbit-tests.sh kiosk
 internal static class OrbitTests
 {
     private const double AU = 149597870700.0;
@@ -129,6 +130,13 @@ internal static class OrbitTests
         if (args.Length > 1 && args[1] == "traffic")
         {
             CarryTests.RunTraffic(mod, Check);
+            Console.WriteLine();
+            Console.WriteLine(passes + " passed, " + failures + " failed.");
+            return failures == 0 ? 0 : 1;
+        }
+        if (args.Length > 1 && args[1] == "kiosk")
+        {
+            KioskTests.Run(mod, Check);
             Console.WriteLine();
             Console.WriteLine(passes + " passed, " + failures + " failed.");
             return failures == 0 ? 0 : 1;
@@ -393,6 +401,8 @@ internal static class OrbitTests
         // 11. Suit scrubbers.
         Console.WriteLine();
         ScrubberTests.Run(mod, Check);
+        Console.WriteLine();
+        KioskTests.Run(mod, Check);
 
         // 12. Weights of gas vessels.
         Console.WriteLine();

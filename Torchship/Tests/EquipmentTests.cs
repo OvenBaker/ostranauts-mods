@@ -952,6 +952,17 @@ internal static partial class EquipmentTests
         JsonInstallable picked = Installables.GetJsonInstallable("ItmCanister01");
         Check("Install on an ordinary gas canister asks for a gas canister, not the ammonia one, and takes either", picked != null && picked.strActionCO == "ItmCanister01Loose" && picked.strInteractionName == "ACTCanister01Install" && Accepted(picked.CTThem).Contains("ItmTsCanisterNH3Loose"), picked == null ? "no job" : picked.strName + " " + picked.strActionCO);
         Check("  and the ammonia canister's job is in none of the build menu's lists", Installables.dictJobBuildOptionsListed.Values.All(l => l.Values.All(j => j.strActionCO != "ItmTsCanisterNH3Loose")));
+        MethodInfo jobFor = cp.GetMethod("JobFor", BindingFlags.Static | BindingFlags.NonPublic);
+        Func<JsonInstallable, string, JsonInstallable> clicked = (j, on) => { j.strPersistentCO = "that one"; return (JsonInstallable)jobFor.Invoke(null, new object[] { j, on }); };
+        JsonInstallable forNh3 = clicked(picked.Clone(), "ItmTsCanisterNH3Loose"), forStock = clicked(picked.Clone(), "ItmCanister01Loose"), forTank = clicked(Installables.GetJsonInstallable("ItmRTAN2"), "ItmRTAN2Loose");
+        Check("Install on the ammonia canister asks for that ammonia canister, by its own name, and makes the same Gas Canister; on any other thing the job is the game's",
+            forNh3.strActionCO == "ItmTsCanisterNH3Loose" && forNh3.strPersistentCO == "that one" && forNh3.strStartInstall == "ItmCanister01" && ias.ContainsKey(forNh3.strInteractionName) && ias[forNh3.strInteractionName].strStartInstall == "ItmCanister01"
+            && forStock.strName == picked.strName && forTank.strActionCO == "ItmRTAN2Loose", forNh3.strName + " " + forNh3.strActionCO + " " + forNh3.strInteractionName);
+        // The same slip in any other job we copy: no part of the game's may be found under a job of ours, nor a part of ours under two.
+        var installs = jobs.Values.Where(j => j.strJobType == "install" && j.strStartInstall != null && j.strBuildType != null).ToList();
+        var displaced = installs.Where(j => !j.strActionCO.StartsWith("ItmTs")).Select(j => j.strStartInstall).Distinct().Where(p => { JsonInstallable j = Installables.GetJsonInstallable(p); return j != null && j.strActionCO.StartsWith("ItmTs"); }).ToList();
+        var twice = installs.Where(j => j.strActionCO.StartsWith("ItmTs") && j.strActionCO != "ItmTsCanisterNH3Loose").GroupBy(j => j.strStartInstall).Where(g => g.Count() > 1 || !g.Key.StartsWith("ItmTs")).Select(g => g.Key).ToList();
+        Check("no other install job of ours takes the place of one of the game's " + installs.Count(j => !j.strActionCO.StartsWith("ItmTs")) + ", or of another of ours", displaced.Count == 0 && twice.Count == 0, Join(displaced) + " " + Join(twice));
         var coolShops = loot.Where(l => l.Key.EndsWith("Inv", StringComparison.Ordinal) && (l.Value.aLoots ?? new string[0]).Any(x => x.Contains("ItmTsCoolerStdOffLoose"))).Select(l => l.Key).ToList();
         Check("every list that sells the fittings sells every one of them, loose and working, and the ammonia (" + coolShops.Count + ")", coolShops.SequenceEqual(fitShops) && coolShops.All(s => coolNames.Where(n => n.EndsWith("Loose") && !n.Contains("Dmg")).All(n => loot[s].aLoots.Count(x => x.Split('|').Any(p => Head(p) == n)) == 1)), Join(coolShops));
         string[] scrap = (string[])cp.GetMethod("ScrapLines", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, null);
