@@ -25,7 +25,7 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.5.2";
+        public const string Version = "0.5.3";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
@@ -162,9 +162,9 @@ namespace Quartermaster
             MiningSides = Config.Bind("Mining", "OtherSides", true,
                 "Stock fault fix: when the place the game picks to stand by a rock face (anything mineable) cannot be walked to, or the game finds none, as it does for anyone inside a ship by an asteroid, the crew member works it from another side they can walk to, the shortest walk first. Off: the game's own pick only, and crew inside the ship cannot take mining jobs on an asteroid.");
             HaulValuables = Config.Bind("Mining", "HaulValuables", true,
-                "Adds Haul Valuables to the menu of loose ore, regolith and gangue on an asteroid or a derelict: everything of that sort lying there that is worth hauling gets an ordinary haul job. Off: not offered.");
+                "Adds Haul Valuables to the menu of loose ore, ice, regolith and gangue on an asteroid or a derelict: everything of that sort lying there that is worth hauling gets an ordinary haul job. Off: not offered.");
             ValuablesMinPrice = Config.Bind("Mining", "ValuablesMinPrice", 50f,
-                new ConfigDescription("What one piece has to be worth, at the game's base price, for Haul Valuables to take it. A stack counts by the price of one piece. At 50 every ore comes and gangue (2) and loose regolith (35) stay. 0 = everything.", new AcceptableValueRange<float>(0f, 200000f)));
+                new ConfigDescription("What one piece has to be worth, at the game's base price, for Haul Valuables to take it. A stack counts by the price of one piece. At 50 every ore and water ice come, and gangue (2), loose regolith (35) and methane ice (20) stay. 0 = everything.", new AcceptableValueRange<float>(0f, 200000f)));
             SalvageNear = Config.Bind("Salvage", "Near", 0.3f,
                 new ConfigDescription("How much Salvage Parts favours parts close to your builds over sounder ones further off: the share of condition a part at the far end of the wreck has to make up to be picked ahead of one right beside the builds. 0 = soundest first, wherever it is. 1 = nearest first.", new AcceptableValueRange<float>(0f, 1f)));
 
@@ -284,7 +284,7 @@ namespace Quartermaster
                 Add(strip);
 
                 JsonInteraction spoil = Build(Use(order, Valuables, "Haul Valuables", "[us] [is] picking out what is worth hauling around [them].",
-                    "Orders everything worth hauling among the loose ore on this rock or wreck brought to your haul zone, and leaves the waste."));
+                    "Orders everything worth hauling among the loose ore and ice on this rock or wreck brought to your haul zone, and leaves the waste."));
                 spoil.CTTestThem = "TIsLootSpawnOK";    // which things it is offered on is Spoil.Offer's business
                 Add(spoil);
 

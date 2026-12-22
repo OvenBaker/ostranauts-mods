@@ -8,18 +8,18 @@ using UnityEngine;
 namespace Quartermaster
 {
     /// <summary>
-    /// "Haul Valuables" on loose mining spoil (ore, loose regolith, gangue): one look over the rock it lies on, and an
-    /// ordinary haul job, the same as painting Haul makes, for every loose mineral worth at least the least price.
+    /// "Haul Valuables" on loose mining spoil (ore, loose regolith, gangue, ice): one look over the rock it lies on, and an
+    /// ordinary haul job, the same as painting Haul makes, for every loose mineral or piece of ice worth at least the least price.
     /// Asteroids are ships to the game, marked derelict, so it is offered where Mark for Salvage is: on a rock or a
     /// wreck, never on your own ships, on a station or on a ship that is somebody's.
     /// </summary>
     internal static class Spoil
     {
-        /// <summary>A mineral lying loose: not a rock face, not in a container, not in anyone's hands, and the head of its stack.</summary>
+        /// <summary>A mineral or a piece of ice (a separate sort to the game) lying loose: not a rock face, not in a container, not in anyone's hands, and the head of its stack.</summary>
         private static bool Loose(CondOwner co)
         {
             return co != null && !co.bDestroyed && co.tf != null && co.objCOParent == null && co.coStackHead == null && co.slotNow == null
-                && !string.IsNullOrEmpty(co.strID) && co.HasCond("IsMineral") && WorkManager.CTHaul.Triggered(co);
+                && !string.IsNullOrEmpty(co.strID) && (co.HasCond("IsMineral") || co.HasCond("IsIce")) && WorkManager.CTHaul.Triggered(co);
         }
 
         /// <summary>

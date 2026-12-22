@@ -38,7 +38,7 @@ internal static class ValuablesTests
         DataHandler.dictCOs = cos;
         DataHandler.dictCTs = cts;
 
-        Console.WriteLine("Haul Valuables: the game's own minerals at the default least price, " + Default);
+        Console.WriteLine("Haul Valuables: the game's own minerals and ice at the default least price, " + Default);
         if (!cos.ContainsKey("ItmMineral01")) { Console.WriteLine("  skip  this copy of the data has no mining items"); return 0; }
         CondTrigger haul = DataHandler.GetCondTrigger("TIsValidHaulSource");
         List<string> takes = new List<string>(), leaves = new List<string>(), faces = new List<string>();
@@ -46,18 +46,17 @@ internal static class ValuablesTests
         {
             if (j == null || j.aStartingConds == null) continue;
             DataCO co = new DataCO(j);
-            if (!co.HasCond("IsMineral")) continue;
+            if (!co.HasCond("IsMineral") && !co.HasCond("IsIce")) continue;
             if (!haul.TriggeredDataCO(co, false)) { faces.Add(j.strName); continue; }
             double price = co.GetCondAmount("StatBasePrice");
             bool take = Valuables.Judge(price, Default, false, false) == Pick.Haul;
             (take ? takes : leaves).Add(j.strName);
             Console.WriteLine("        " + (take ? "takes " : "leaves") + "  " + price.ToString("#,0").PadLeft(8) + "  " + j.strNameFriendly + " (" + j.strName + ")");
         }
-        string[] ores = { "ItmMineral01", "ItmMineral02", "ItmMineral03", "ItmMineral04", "ItmMineral05", "ItmMineral06", "ItmMineral07", "ItmMineral08", "ItmMineral09", "ItmMineral10", "ItmMineral11", "ItmMineral79" };
-        Check("takes the twelve ores and nothing else", new HashSet<string>(takes).SetEquals(ores), string.Join(" ", takes.ToArray()));
-        Check("leaves gangue and loose regolith and nothing else", new HashSet<string>(leaves).SetEquals(new[] { "ItmMiningTrash", "ItmMineralStone01" }), string.Join(" ", leaves.ToArray()));
-        Check("rock faces and floors are minerals too, but the game's own haul test passes them over", faces.Count > 0 && faces.All(f => new DataCO(cos[f]).HasCond("IsInstalled")), faces.Count + " kinds");
-        Check("water ice is not a mineral to the game, so the order passes it over", !cos.ContainsKey("ItmIce01") || !new DataCO(cos["ItmIce01"]).HasCond("IsMineral"));
+        string[] ores = { "ItmMineral01", "ItmMineral02", "ItmMineral03", "ItmMineral04", "ItmMineral05", "ItmMineral06", "ItmMineral07", "ItmMineral08", "ItmMineral09", "ItmMineral10", "ItmMineral11", "ItmMineral79", "ItmIce01" };
+        Check("takes the twelve ores and water ice and nothing else", new HashSet<string>(takes).SetEquals(ores), string.Join(" ", takes.ToArray()));
+        Check("leaves gangue, loose regolith, ice gangue and methane ice and nothing else", new HashSet<string>(leaves).SetEquals(new[] { "ItmMiningTrash", "ItmMineralStone01", "ItmIceTrash01", "ItmIce02" }), string.Join(" ", leaves.ToArray()));
+        Check("rock and ice faces and floors count too, but the game's own haul test passes them over", faces.Count > 0 && faces.All(f => new DataCO(cos[f]).HasCond("IsInstalled")), faces.Count + " kinds");
 
         Console.WriteLine("The rule");
         Check("at the least price it is taken, just under it is not", Valuables.Judge(50, 50, false, false) == Pick.Haul && Valuables.Judge(49.99, 50, false, false) == Pick.Waste);

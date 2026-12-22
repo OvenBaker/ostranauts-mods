@@ -2,7 +2,7 @@
 // Torch/Game/Spoil.cs; the tests (Tests/ValuablesTests.cs) hand it the kinds in the game's own data.
 namespace Quartermaster.Model
 {
-    /// <summary>What Haul Valuables makes of one loose mineral, or of one stack of them.</summary>
+    /// <summary>What Haul Valuables makes of one loose mineral or piece of ice, or of one stack of them.</summary>
     public enum Pick
     {
         /// <summary>Gets a haul job.</summary>

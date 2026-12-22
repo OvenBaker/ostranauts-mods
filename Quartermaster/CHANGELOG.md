@@ -1,10 +1,10 @@
 # Quartermaster changelog
 
-## 0.5.2
+## 0.5.3
 
 Test build. Not released.
 
-- **Haul Valuables.** Right-click any loose ore, regolith or gangue on an asteroid or a derelict and choose Haul Valuables: every ore lying loose there gets an ordinary haul job, and the gangue and loose regolith stay where they are. Nobody has to mark pieces one by one. Things that already have a job, or already lie in a haul zone, are left as they are. The crew member's log says how many of each were marked and how many were left as waste. It is one look round: ore mined afterwards needs the order again. Water ice is not counted as ore. Settings under Mining: `HaulValuables`, and `ValuablesMinPrice` for what one piece has to be worth (50 by default).
+- **Haul Valuables.** Right-click any loose ore, ice, regolith or gangue on an asteroid or a derelict and choose Haul Valuables: every ore and all the water ice lying loose there gets an ordinary haul job, and the gangue, loose regolith and methane ice stay where they are. Nobody has to mark pieces one by one. Things that already have a job, or already lie in a haul zone, are left as they are. The crew member's log says how many of each were marked and how many were left as waste. It is one look round: ore mined afterwards needs the order again. Settings under Mining: `HaulValuables`, and `ValuablesMinPrice` for what one piece has to be worth (50 by default).
 
 - **Stock fault fixed: crew in the ship can take mining jobs.** Before walking to a job the game picks one place to stand, the one nearest in a straight line, and tries only that. Looking for it, it skips any compartment without a door unless the crew member is already outside, and an asteroid has no doors. So for anyone inside the ship it found nowhere to stand by a rock face, and every mining job went red: "Cannot reach Dark Regolith". A place it did find could also be one they could not walk to, such as a sealed pocket in the rock. Now, when the game's pick cannot be walked to, the crew member works the rock from another side they can walk to, the shortest walk first. The game's pick is kept whenever it can be walked to.
 - The log lists the first 40 rock faces worked this way, with where from and why. Setting: `OtherSides` under Mining. Off: the game's own pick only.
