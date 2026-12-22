@@ -163,6 +163,8 @@ namespace Torchship
                 t.name = item.Name;
                 t.SetAsFirstSibling();
             }
+            // Never yet active, a module does not know its screen, and would show without listening (NavModBase.Awake, EnableMod).
+            t.gameObject.SetActive(true);
             NavModBase mod = t.GetComponent<NavModBase>();
             RectTransform box = t.Find("Container") as RectTransform;
             if (mod == null || box == null) return;
