@@ -1,6 +1,6 @@
 # Ad Aspera Per Ostra
 
-**Realistic gas, heat and sunlight for Ostranauts.** Version 0.12.11, for game version 1.1.0.7 (also runs on 1.1.0.4).
+**Realistic gas, heat and sunlight for Ostranauts.** Version 0.12.12, for game version 1.1.0.7 (also runs on 1.1.0.4).
 
 "Per aspera ad astra" turned round: to hardship, through Ostra. Your ship's air, tanks, hull and batteries follow physics, and keeping them alive takes more care.
 
@@ -356,7 +356,7 @@ This table is generated from the source by `tools/settings_table.py`, so it matc
 | `Gamma` | 1.4 | 1 to 1.67 | Heat capacity ratio used for expansion cooling and compression heating. 1.0 disables the effect; 1.4 is air. |
 | `Convection` | 8 | 0 to 50 | Heat transfer between a vessel and the room's air, in watts per square metre per kelvin at one atmosphere. It falls with the room's pressure and is zero in vacuum. |
 | `ShellHeat` | 950 | 0 to 2000 | Heat capacity of a vessel's shell, in joules per kilogram per kelvin of the vessel's empty weight. Carbon composite over a light liner is about 950; steel is about 490. The shell soaks up the heat of a fill and the chill of a drain, then passes it to the room. 0 = the gas alone, with no shell. |
-| `TankWeights` | on | on / off | Gas bottles and canisters weigh what a composite vessel of their size and rating would: the 3 L oxygen bottle 2 kg (the game says 11), the 787 L canisters 230 kg (70 to 115), the 40 m3 nitrogen tank 6.7 t (1.5 t). Off = the game's weights. Takes effect on the next start. |
+| `TankWeights` | on | on / off | Gas bottles and canisters weigh what a composite vessel of their size and rating would: the 3 L oxygen bottle 2 kg (the game says 11), the 787 L canisters 230 kg (70 to 115), the 40 m3 nitrogen tank 4.0 t (1.5 t). That tank is built into the deck: the vessel alone would be 6.7 t, less about 2.7 t of deck framing it stands in for (a first figure, which may change). Off = the game's weights. Takes effect on the next start. |
 | `ShellCoupling` | 100 | 1 to 1000 | Heat transfer between the gas inside a vessel and its shell, in watts per square metre per kelvin. Higher = the gas follows the shell faster after a fill or drain. |
 | `Emissivity` | 0.8 | 0 to 1 | How well a vessel's surface radiates heat, 0 to 1. Radiation works in vacuum too. |
 | `HullTemp` | 280 | 3 to 350 | Only used when the sun cannot be found. Normally a vessel outside a sealed room radiates to, and newly built hull starts at, the temperature a bare hull settles to in sunlight at the ship's distance from the sun: 278 K at 1 AU, about 205 K at 1.85 AU. |

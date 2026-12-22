@@ -39,7 +39,7 @@ BepInEx 5 / Harmony mods for Ostranauts, written by BadMojo. This file is the st
 ## Design rules
 
 - Vanilla feel. Ostranauts is about jank: fix physics and broken mechanics, do not change the vibe. "The point of the game isn't to just instantly die. The point is to have one hell of a story." Realism is there to make play more fun.
-- Mods communicate through the game's behaviour, not through messages or each other; direct links (by reflection) only to plaster gaps. No mod hard-depends on another.
+- Mods communicate through the game's behaviour, not through messages or each other; direct links (by reflection) only to plaster gaps. No mod hard-depends on another, with one exception the author has decided (22 December 2026): Torchship requires Ad Aspera.
 - Real UI: hardware panels do not write changing sentences. Lamps, switches, scales and fixed legends only. PDA and console screens are software and may change labels, sparingly.
 - Auto-task rule: with auto-task off, a crew member does the manual action given and then stops. No mod adds work to, or fights the player for, that person.
 - Each fix or feature that changes behaviour sits behind its own setting, so it can be switched off.

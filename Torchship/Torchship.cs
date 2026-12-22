@@ -14,14 +14,21 @@ namespace Torchship
     /// isolation switches, and the reactor gains an engineering screen.
     ///
     /// It also sets the price of fusion fuel, what helium a wreck still holds, and what a kiosk pays for
-    /// fuel sold back. It needs no other mod.
+    /// fuel sold back. Its new equipment (stage A) adds four sizes of gas tank, designations, marking for station
+    /// fill and regional kiosk prices, gas fittings (couplers, priority couplers, the splitter, the switching
+    /// connector, the pressure valve, the vent target, the suit-bottle refiller) and the L-pump, and refits of stock
+    /// ships fitted with them, built at load from the player's own templates.
+    ///
+    /// It needs Ad Aspera Per Ostra (the author, 22 Dec 2026: "AdAspera is a dependency"): its tanks' weights are set
+    /// beside those Ad Aspera gives the stock gas vessels. Any version that is out has them, so none is asked for.
     /// </summary>
     [BepInPlugin(Guid, Title, Version)]
+    [BepInDependency("com.badmojo.ostranauts.adaspera", BepInDependency.DependencyFlags.HardDependency)]
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.torchship";
         public const string Title = "Torchship";
-        public const string Version = "0.1.12";
+        public const string Version = "0.6.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> TraceTorch, NewTorch, TorchPanelOn, TorchLiner, TorchRates, TorchNoWake;
@@ -31,6 +38,7 @@ namespace Torchship
         internal static ConfigEntry<float> PriceHe3, PriceHeavyWater, SealedOdds, VentedMost, SealedLeast, FuelBuyback;
         internal static ConfigEntry<bool> PilotEntry, PilotAvoid;
         internal static ConfigEntry<float> PilotEntryKm, PilotMargin, PilotSunAU;
+        internal static ConfigEntry<string> PricesO2, PricesN2, PricesHe3, PricesHeavyWater;
 
         private bool live;
 
@@ -102,6 +110,15 @@ namespace Torchship
             PilotSunAU = Num("Pilot", "SunKeepOutAU", 0.2f, 0f, 1f,
                 "How far from the Sun's centre a pilot's course stays, in AU. A course that starts or ends closer than this keeps to just inside its own end's distance instead.");
 
+            PricesO2 = Config.Bind("RegionalPrices", "PricesO2", RegionPrice.DefaultO2,
+                "The refuel kiosk's oxygen price at each region's stations: the game's price times this factor, given as REGION=factor separated by commas. Regions, with what each station orbits or stands on: OKLG (1036 Ganymed), EJDR (Luna), HQCH (Mercury), VNCA (Venus), MTRS (Mars), MHNG and MSUZ (the Sun), MVOL (Deimos), BCER (Ceres), JFTS (Ganymede), JPTN (Europa), SVIR (Titan). The region is the station's own if it is one, else the game's nearest traffic control. A region not named pays the game's price. Each factor 0.1 to 10. Placeholders for play tuning.");
+            PricesN2 = Config.Bind("RegionalPrices", "PricesN2", RegionPrice.DefaultN2,
+                "Nitrogen price factor by region, for both the N2 and the RCS rows. Same form as PricesO2. Placeholders for play tuning.");
+            PricesHe3 = Config.Bind("RegionalPrices", "PricesHe3", RegionPrice.DefaultHe3,
+                "Helium-3 price factor by region. Same form as PricesO2. Empty = one price everywhere (the game's, or PriceHe3 above).");
+            PricesHeavyWater = Config.Bind("RegionalPrices", "PricesHeavyWater", RegionPrice.DefaultD2O,
+                "Heavy water price factor by region. Same form as PricesO2. Empty = one price everywhere.");
+
             Harmony harmony = new Harmony(Guid);
             TorchDrive.Install(harmony);
             TorchTrace.Install(harmony);
@@ -124,6 +141,8 @@ namespace Torchship
             if (!live) return;
             try { TorchDrive.Sweep(); } catch (Exception e) { Report.Once("Torch thrust hold failed", e); }
             try { TorchSwitch.Tick(); } catch (Exception e) { Report.Once("New game drive choice failed", e); }
+            try { Fittings.Tick(); } catch (Exception e) { Report.Once("Torchship's fittings failed", e); }
+            try { Hoses.Update(); } catch (Exception e) { Report.Once("Torchship's hoses failed", e); }
         }
     }
 
@@ -134,7 +153,8 @@ namespace Torchship
         internal static void Once(string what, Exception e)
         {
             if (!Seen.Add(what)) return;
-            Plugin.Log.LogError(what + " (reported once): " + e);
+            if (Plugin.Log != null) Plugin.Log.LogError(what + " (reported once): " + e);
+            else Console.WriteLine(what + " (reported once): " + e);
         }
     }
 

@@ -394,8 +394,51 @@ internal static class OrbitTests
         Console.WriteLine();
         ScrubberTests.Run(mod, Check);
 
+        // 12. Weights of gas vessels.
+        Console.WriteLine();
+        Weights(mod);
+
         Console.WriteLine();
         Console.WriteLine(passes + " passed, " + failures + " failed.");
         return failures == 0 ? 0 : 1;
+    }
+
+    /// <summary>
+    /// 12. Tank weights: the mod's own routine run on definitions as the game has them (1.1.0.13), with its setting on.
+    /// Vessels in a save are set to the same table by difference (TankWeights.Apply), which needs the running game.
+    /// </summary>
+    private static void Weights(Assembly mod)
+    {
+        const BindingFlags any = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static | BindingFlags.Instance;
+        Type plugin = mod.GetType("AdAspera.Plugin", true);
+        FieldInfo setting = plugin.GetField("TankWeights", any), log = plugin.GetField("Log", any);
+        object on = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(setting.FieldType);
+        setting.FieldType.GetField("_typedValue", any).SetValue(on, true);
+        setting.SetValue(null, on);
+        log.SetValue(null, Activator.CreateInstance(log.FieldType, "tests"));
+
+        // Name, the game's weight, the mod's.
+        object[][] vessels =
+        {
+            new object[] { "ItmCanisterO2Small", 11.0, 2.0 }, new object[] { "ItmCanister01", 70.0, 230.0 }, new object[] { "ItmRTAN2", 115.0, 230.0 },
+            new object[] { "ItmCanisterN2Big", 1500.0, 4000.0 }, new object[] { "ItmCanisterN2BigLoose", 1500.0, 4000.0 },
+            // Rated 500 kPa: left as the game has them.
+            new object[] { "ItmCanisterLH03", 500.0, 500.0 }, new object[] { "ItmCanisterLHe01", 300.0, 300.0 }, new object[] { "ItmCanisterLHe02", 1500.0, 1500.0 },
+        };
+        DataHandler.dictCOs = new Dictionary<string, JsonCondOwner>();
+        foreach (object[] v in vessels)
+            DataHandler.dictCOs[(string)v[0]] = new JsonCondOwner { strName = (string)v[0], aStartingConds = new[] { "IsAirtight=1.0x1", "StatMass=1.0x" + ((double)v[1]).ToString("0.0"), "StatBasePrice=1.0x410" } };
+        mod.GetType("AdAspera.TankWeights", true).GetMethod("Definitions", any).Invoke(null, null);
+        Console.WriteLine("Tank weights: definitions as the mod leaves them.");
+        foreach (object[] v in vessels)
+        {
+            string[] lines = DataHandler.dictCOs[(string)v[0]].aStartingConds;
+            double kg = double.Parse(lines[1].Substring(lines[1].IndexOf('x') + 1), System.Globalization.CultureInfo.InvariantCulture);
+            Check(kg == (double)v[2] && lines[0] == "IsAirtight=1.0x1" && lines[2] == "StatBasePrice=1.0x410",
+                v[0] + " should weigh " + v[2] + " kg with nothing else changed, has " + string.Join(", ", lines));
+            Console.WriteLine("  " + ((string)v[0]).PadRight(24) + v[1] + " -> " + kg + " kg");
+        }
+        // The deck the big tank is built into: 55 kg a tile over 7x7 tiles, off a vessel of 6.7 t.
+        Check(Math.Abs(6700.0 - 55.0 * 49.0 - 4000.0) < 10.0, "4.0 t should be the 6.7 t vessel less 55 kg a tile of deck framing");
     }
 }

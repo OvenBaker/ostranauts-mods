@@ -1,0 +1,421 @@
+{
+  "game": "1.1.0.13",
+  "about": "One entry per hull for Torchship's ship framework (vault Concepts/05-implementation-order.md, the ship framework): what the game makes of the hull, where it turns up and where equipment can go. The six are the five stock reference ships of the thrust and mass study plus the Ryokka LB-77a labour barge, as milestone 4 suggests. What a list means (which station, which pilots) is from the study and its verification; the place names of wreck lists are the study's. 'Free floor' here is walkable floor with nothing fixed on it, so it counts differently from the study's plan notes, which leave out tiles under loose items too.",
+  "lists": {
+    "RandomShipBrokerOKLG": [
+      "sold",
+      "K-Leg's ship broker; the brokers of Port Shajiang, Qincheng, Port Independence, Porto Nuevo, Qiantangmen, Panmen, Upsilon Docking and Cassini draw on it, and Venus Orbital in part"
+    ],
+    "RandomShipBrokerBCER": [
+      "sold",
+      "Port Mojave's ship broker"
+    ],
+    "RandomShipBrokerBCRS": [
+      "sold",
+      "the third general broker list, Zhonghuamen Terminal's by the study"
+    ],
+    "RandomScavShip": [
+      "flown",
+      "scavenger pilots, K-Leg's and the default"
+    ],
+    "RandomScavShipVORB": [
+      "flown",
+      "Venus Orbital's scavenger pilots"
+    ],
+    "RandomCivilianShipCCRE": [
+      "flown",
+      "civilian ships of the Coalition of Ceres Resource Extraction"
+    ],
+    "RandomCivilianShipGalileanConfederacy": [
+      "flown",
+      "civilian ships of the Galilean Confederacy"
+    ],
+    "RandomDerelictBig": [
+      "wrecked",
+      "big wrecks in K-Leg's band at asteroid 1036 Ganymed; the tow tug's draw (RandomShip) takes from it too"
+    ],
+    "RandomDerelictEJDR_GEO": [
+      "wrecked",
+      "Luna, the Mare Imbrium elevator"
+    ],
+    "RandomDerelictMTRS_Phobos": [
+      "wrecked",
+      "Phobos, Port Yangshan"
+    ],
+    "RandomDerelictJFTS": [
+      "wrecked",
+      "Port Independence"
+    ],
+    "RandomDerelictMSUZ": [
+      "wrecked",
+      "Panmen"
+    ],
+    "RandomDerelictSVIR": [
+      "wrecked",
+      "Cassini"
+    ],
+    "RandomDerelictHQCH": [
+      "wrecked",
+      "Qincheng"
+    ],
+    "RandomShipOld": [
+      "wrecked",
+      "the shared old-ship list K-Leg's tow tug draws on (through RandomShip); Torchship's variations stay off it"
+    ]
+  },
+  "hulls": [
+    {
+      "template": "Myna",
+      "job": "a courier, the game's designation. Its description calls it a reactor-powered, cabinless courier with a small jet package, built from a military interceptor whose contract fell through. The game flies it as a scavenger and a civilian ship and sells it at the general brokers.",
+      "sold": "at the three general broker lists, so at K-Leg and every station that draws on K-Leg's list.",
+      "flown": "scavenger pilots at K-Leg and Venus Orbital, and civilian ships of both factions.",
+      "wrecked": "K-Leg's band, Luna, and the old-ship list.",
+      "life": "a current design in service: flown, sold and wrecked (the study's 'flown and sold' group).",
+      "fit": [
+        {
+          "what": "Engine room and sockets",
+          "text": "one crowded room (the game calls it a reactor room) holds both the living space and the plant: the core at (6,4) between short heavy water at (6,10) and helium at (6,-4), cryo out at (-5,4) (study, plan notes). A plant change takes the generator at (7,7) or the roll-up bed at (0.5,0.5).",
+          "checks": [
+            {
+              "kind": "room",
+              "room": "Reactor",
+              "tiles": 280
+            }
+          ]
+        },
+        {
+          "what": "Tanks and intakes",
+          "text": "no tank bay. The cabin's oxygen is one can in the lock's corner at (1,15), behind the pump at (1,14); its nitrogen is one can in the small engine room at (12,2). Both intakes sit in corners with one free side, so a tank can stand on them but a coupler gets only one port. The two jet intakes lie under the big helium tank at (6,-4): a coupler there would find that tank as well, so leave them.",
+          "checks": [
+            {
+              "kind": "part",
+              "name": "ItmRTAO2",
+              "x": 1,
+              "y": 15
+            },
+            {
+              "kind": "part",
+              "name": "ItmRTAN2",
+              "x": 12,
+              "y": 2
+            },
+            {
+              "kind": "room",
+              "room": "Engineering",
+              "tiles": 15
+            }
+          ]
+        },
+        {
+          "what": "Clear outer wall",
+          "text": "none of three tiles or more by this register's rule (the study found a four-tile run at x -1, y 8 to 11 inside the reactor room, with equipment against it). Radiators would need a hull variation."
+        },
+        {
+          "what": "Free floor",
+          "text": "98 tiles across the whole ship by the study's count; the lock (14 tiles) is the only room besides the reactor room and the engine room."
+        }
+      ],
+      "sources": "the ship file `data/ships/Myna.json` (maker, model, designation, year, description, rooms and parts); `data/loot/loot.json` (the lists); the study's register row (vault Concepts/Ships/01-ships-in-use.md), plan notes (03-floor-plans.md) and its verification (05-verification.md)"
+    },
+    {
+      "template": "Halberd",
+      "job": "a pleasure craft, the game's designation, for a solo spacer: one cabin, twin linked intake regulators and half the ship in luxury interiors (its description, in short). The game flies it as a scavenger and a civilian ship and sells it at the general brokers.",
+      "sold": "at the three general broker lists.",
+      "flown": "scavenger pilots at K-Leg and Venus Orbital, and civilian ships of both factions.",
+      "wrecked": "K-Leg's band and the old-ship list; Venus through its nested lists (study).",
+      "life": "a current design in service. Two other stock files, Halberd DANGER and Halberd Off, are separate templates (study register).",
+      "fit": [
+        {
+          "what": "Engine room and sockets",
+          "text": "the reactor room is 15 tiles wide for eight rows with the core at (0,-22); two lanes fit at x -6 to 6, y -28 to -18 with the tank bay kept (verification, finding 8).",
+          "checks": [
+            {
+              "kind": "room",
+              "room": "Reactor",
+              "tiles": 203
+            }
+          ]
+        },
+        {
+          "what": "Tank bay",
+          "text": "the lower engine room (x -12 to 12, y -42 to -28) holds helium at (8,-34) and (-8,-34), cryo at (0,-32) and heavy water at (0,-40) (verification); keep it whole.",
+          "checks": [
+            {
+              "kind": "room",
+              "room": "Engineering",
+              "n": 4,
+              "tiles": 203
+            }
+          ]
+        },
+        {
+          "what": "Cabin air",
+          "text": "two side engine rooms each hold one cabin pump feeding the long room above: oxygen from a can at (11,-16), nitrogen from a can at (-11,-16). Each intake is in a corner with two free sides, enough for a coupler with two bottles.",
+          "checks": [
+            {
+              "kind": "part",
+              "name": "ItmRTAO2",
+              "x": 11,
+              "y": -16
+            },
+            {
+              "kind": "part",
+              "name": "ItmRTAN2",
+              "x": -11,
+              "y": -16
+            }
+          ]
+        },
+        {
+          "what": "Clear outer wall and free floor",
+          "text": "the forward engine room under the lock (x 4 to 8, y -6 to 3) is almost all free floor between two clear outer walls, 10 tiles at x 9 and 9 tiles at x 3: the place for radiators or through-hull parts.",
+          "checks": [
+            {
+              "kind": "wall",
+              "from": [
+                9,
+                3
+              ],
+              "to": [
+                9,
+                -6
+              ],
+              "length": 10
+            },
+            {
+              "kind": "wall",
+              "from": [
+                3,
+                2
+              ],
+              "to": [
+                3,
+                -6
+              ],
+              "length": 9
+            }
+          ]
+        }
+      ],
+      "sources": "the ship file `data/ships/Halberd.json` (maker, model, designation, year, description, rooms and parts); `data/loot/loot.json` (the lists); the study's register row (vault Concepts/Ships/01-ships-in-use.md), plan notes (03-floor-plans.md) and its verification (05-verification.md)"
+    },
+    {
+      "template": "CR-53b",
+      "job": "a freighter, the game's designation; its description calls it an enormous reactor freighter with plenty of floor space, the lighter successor of the CR-43, ideal for long hauls. The game flies it as a civilian ship and, rarely, a scavenger.",
+      "sold": "at the three general broker lists.",
+      "flown": "civilian ships of both factions; scavengers rarely.",
+      "wrecked": "K-Leg's band, Luna, Phobos, Port Independence, Panmen, Cassini and the old-ship list.",
+      "life": "a current design in service, and the most widely wrecked of the six.",
+      "fit": [
+        {
+          "what": "Engine room and sockets",
+          "text": "the reactor room is 17 by 16 tiles from (-18,-36), core at (-11,-26), cryo reservoir at (-17,-30) (plan notes, verification).",
+          "checks": [
+            {
+              "kind": "room",
+              "room": "Reactor",
+              "tiles": 222
+            }
+          ]
+        },
+        {
+          "what": "Hold",
+          "text": "the right hold (x 5 to 20, y -36 to -4) takes five lanes, the standard beam or a ring, one at a time (verification, finding 9).",
+          "checks": [
+            {
+              "kind": "room",
+              "room": "Blank",
+              "n": 1,
+              "tiles": 455
+            }
+          ]
+        },
+        {
+          "what": "Cabin air and jets",
+          "text": "two cabin pumps in the reactor room's upper wall draw side by side on oxygen at (-3,-21) and nitrogen at (-2,-21), with free floor below; the bridge pump draws on oxygen at (-6,-10) in a corner. Four jet intakes carry nitrogen cans in the reactor room.",
+          "checks": [
+            {
+              "kind": "part",
+              "name": "ItmRTAO2",
+              "x": -3,
+              "y": -21
+            },
+            {
+              "kind": "part",
+              "name": "ItmRTAN2",
+              "x": -2,
+              "y": -21
+            }
+          ]
+        },
+        {
+          "what": "Clear outer wall",
+          "text": "13 tiles facing east at x 21 beside the hold, the longest run on the ship.",
+          "checks": [
+            {
+              "kind": "wall",
+              "from": [
+                21,
+                -19
+              ],
+              "to": [
+                21,
+                -31
+              ],
+              "length": 13
+            }
+          ]
+        }
+      ],
+      "sources": "the ship file `data/ships/CR-53b.json` (maker, model, designation, year, description, rooms and parts); `data/loot/loot.json` (the lists); the study's register row (vault Concepts/Ships/01-ships-in-use.md), plan notes (03-floor-plans.md) and its verification (05-verification.md)"
+    },
+    {
+      "template": "TankerHauler N2",
+      "job": "a tanker hauler, the game's designation; its description has it carrying volatiles between gas giants and rocky bodies. The game never flies or sells it.",
+      "sold": "nowhere.",
+      "flown": "nobody: no pilot list names it, so no non-player job flies it (verification, finding 3).",
+      "wrecked": "Luna, Qincheng, Phobos, Port Independence, Panmen and Cassini.",
+      "life": "seen only as a wreck. A separate file, the Salamander Indie Retrofit, is the stock game's own refit of it, also a wreck only.",
+      "fit": [
+        {
+          "what": "Engine room and sockets",
+          "text": "the reactor room is 23 by 19 tiles from (-10,-46), core at (1,-33), crowded by heavy water and helium (plan notes).",
+          "checks": [
+            {
+              "kind": "room",
+              "room": "Reactor",
+              "tiles": 295
+            }
+          ]
+        },
+        {
+          "what": "Tank bay",
+          "text": "five bulk nitrogen tanks of 19,234 kg each stand down x 1 at y 15, 8, 1, -6 and -13, each in its own room; nothing in stock draws on them.",
+          "checks": [
+            {
+              "kind": "part",
+              "name": "ItmCanisterN2Big",
+              "x": 1,
+              "y": 15
+            },
+            {
+              "kind": "part",
+              "name": "ItmCanisterN2Big",
+              "x": 1,
+              "y": -13
+            }
+          ]
+        },
+        {
+          "what": "Clear outer wall",
+          "text": "the study found a run of 11 at x -8, y 34 to 44."
+        }
+      ],
+      "no_variation": "It has nowhere to be sold or flown, so an operating variation could only be a wreck; a working tanker is a hull variation, which the framework leaves for later.",
+      "sources": "the ship file `data/ships/TankerHauler N2.json` (maker, model, designation, year, description, rooms and parts); `data/loot/loot.json` (the lists); the study's register row (vault Concepts/Ships/01-ships-in-use.md), plan notes (03-floor-plans.md) and its verification (05-verification.md)"
+    },
+    {
+      "template": "RF-72m",
+      "job": "a freighter, the game's designation; its description calls it a construction-crew ship turned freighter by four large, flimsy external cargo units, delicate, overpriced and resource-hungry. The game flies it as a civilian ship and sells it at the general brokers.",
+      "sold": "at the three general broker lists.",
+      "flown": "civilian ships of both factions.",
+      "wrecked": "K-Leg's band (its highest wreck chance of the six), Luna, Phobos, Port Independence, Panmen, Cassini and the old-ship list.",
+      "life": "an older design still worked: built 2043, the oldest of the six, and the most often wrecked at K-Leg.",
+      "fit": [
+        {
+          "what": "Engine room and sockets",
+          "text": "a shallow reactor bay at the right end, 21 by 9 tiles from (34,-35), core at (46,-31) (plan notes).",
+          "checks": [
+            {
+              "kind": "room",
+              "room": "Reactor",
+              "tiles": 160
+            }
+          ]
+        },
+        {
+          "what": "Free floor",
+          "text": "four long deck strips of 288 tiles either side of a narrow spine; a seven-section beam fits the upper left strip (verification).",
+          "checks": [
+            {
+              "kind": "room",
+              "room": "Engineering",
+              "n": 2,
+              "tiles": 288
+            }
+          ]
+        },
+        {
+          "what": "Clear outer wall",
+          "text": "the study found a run of 17 at y -36 from x -30 to -14."
+        }
+      ],
+      "no_variation": "Left for a later pass: at 105 by 57 tiles it deserves its own survey, and this milestone put quality before count.",
+      "sources": "the ship file `data/ships/RF-72m.json` (maker, model, designation, year, description, rooms and parts); `data/loot/loot.json` (the lists); the study's register row (vault Concepts/Ships/01-ships-in-use.md), plan notes (03-floor-plans.md) and its verification (05-verification.md)"
+    },
+    {
+      "template": "LB-77a",
+      "job": "a labour barge, the game's designation, that ferries EVA-suited workers to job sites as cheaply as possible; at the K-Leg boneyard it carries dozens clinging to cargo webbing (its description, in short). The game flies it as a scavenger.",
+      "sold": "at the three general broker lists.",
+      "flown": "scavenger pilots.",
+      "wrecked": "K-Leg's band and Luna; Venus through its nested lists (study).",
+      "life": "a current design in service, the newest of the six (2077), and a boneyard workhorse.",
+      "fit": [
+        {
+          "what": "Engine room and sockets",
+          "text": "no reactor room. The one pressurised room (the game calls it a bridge room) holds the helm at (-1,-13) and the loading floor, with a clear 7 by 5 site at x 2 to 8, y -17 to -13 (verification, finding 7a).",
+          "checks": [
+            {
+              "kind": "room",
+              "room": "BridgeRoom",
+              "tiles": 114
+            }
+          ]
+        },
+        {
+          "what": "Tanks and intakes",
+          "text": "the cabin's oxygen is a can at (0,-18) behind the pump at (0,-17); the lock pump draws on an empty CO2 can at (5,-6). The two jet intakes are outside on the open deck at (-1,-21) and (8,-21), each with a nitrogen can and free deck round it, enough for a coupler and bottles.",
+          "checks": [
+            {
+              "kind": "part",
+              "name": "ItmRTAO2",
+              "x": 0,
+              "y": -18
+            },
+            {
+              "kind": "part",
+              "name": "ItmRTAN2",
+              "x": -1,
+              "y": -21
+            },
+            {
+              "kind": "part",
+              "name": "ItmRTAN2",
+              "x": 8,
+              "y": -21
+            }
+          ]
+        },
+        {
+          "what": "Clear outer wall",
+          "text": "a column of 9 at x 10, y -9 to -17, facing east beside the loading floor.",
+          "checks": [
+            {
+              "kind": "wall",
+              "from": [
+                10,
+                -9
+              ],
+              "to": [
+                10,
+                -17
+              ],
+              "length": 9
+            }
+          ]
+        }
+      ],
+      "sources": "the ship file `data/ships/LB-77a.json` (maker, model, designation, year, description, rooms and parts); `data/loot/loot.json` (the lists); the study's register row (vault Concepts/Ships/01-ships-in-use.md), plan notes (03-floor-plans.md) and its verification (05-verification.md)"
+    }
+  ]
+}

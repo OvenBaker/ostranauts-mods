@@ -4,9 +4,11 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 A note on settings: when a version changes a standard value, a config file you already have keeps your old value. Press "std" beside the setting in the tuning window (F8) to pick up the new one.
 
-## 0.12.11
+## 0.12.12
 
 Test build. Not released.
+
+- **The big nitrogen tank is lighter: 4.0 t empty, not 6.7 t.** The 7x7 tank is built into the deck, so the deck framing it stands in for now comes off its weight. Tanks already in your save change the first time you play it. This is a first figure and may change. Bottles and canisters weigh what they did. Setting: Thermal, `TankWeights`.
 
 - **EVA suits clear CO2 wherever you stand.** A suit's scrubber now keeps the CO2 it takes out of your helmet in its own filter, as real suits do. The game's scrubber had to hand it to the compartment you stood in, or to a bottle or canister lying at your feet, and where it found neither it stopped altogether: the suit showed nothing wrong while CO2 built up in the helmet (seen while mining an asteroid). It takes what the game's takes when it works, all of it every second, and suits that also filter CO, acid, ammonia and smoke do the same with those. Setting: Crew, `SuitScrubber`.
 - **Suit CO2 log.** If anyone sealed in a suit has more than 0.8 kPa of CO2 in their helmet, what the suit's air pumps are doing and where the wearer stands go to `AdAsperaLog.jsonl` every 10 seconds, with a line in the BepInEx log, so the cause can be found. Setting: Debug, `SuitCO2Log`.

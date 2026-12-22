@@ -4,6 +4,71 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
+## 0.6.0
+
+Test build. Not released.
+
+- **The refitted ships, laid out again.** Six of the eight have changed. The LB-77a Prospector Refit and the CR-53b Long-haul Refit are fitted as before.
+  - **The L-pump now takes the place of the stock airlock pump** on every refit that has one, and the canister that pump filled is gone. The lock's air goes straight back into the ship. It no longer stands on the door's frame, where it was in the way and, on three of the four ships, had no power.
+  - **LB-77a Shift Refit**: the oxygen canister and its suit-bottle refiller stand against the bridge wall by the transponder, no longer loose in the deck.
+  - **Myna Long-haul Refit**: the airlock pump and its canister are taken out. The ship goes from dock to dock and can spare the air.
+  - **Myna Salvage Refit**: the cabin's oxygen pump and canister move to the right of the lock, and the refiller sits on that canister. The storage bin under the floor there makes way for them.
+  - **Halberd Long-haul Refit**: the second canister on each side is set into the corner of the hull, out of the way.
+  - **Halberd Salvage Refit**: a second bulkhead and door make a vestibule behind the airlock. The L-pump empties the lock, the old airlock pump empties the vestibule. Two of the smart crates now stand in the main hallway. It no longer has a refiller.
+  - **CR-53b Salvage Refit**: the refiller sits on a small oxygen canister where the airlock pump's canister was.
+- The L-pumps on these ships start switched off. Switch one on at its panel to empty the lock.
+- **Tank weights and prices, in two families.** The 1x2 and 1x3 are scaled from the stock gas canister, the 2x2 and 3x5 from the stock tanks built into the deck. Weights are set beside Ad Aspera's: 511 kg (1x2), 731 kg (1x3), 647 kg (2x2) and 2,056 kg (3x5) empty, where they were 256, 365, 570 and 1,812 kg. The 3x5 costs $3,618, not $6,460. The 2x2 and 3x5 take longer to fit and stand more damage.
+- **The new tanks count as canisters for rooms.** A room with one fitted is named and priced as it would be with a stock canister, so an engine room stays an engine room when its canister is swapped for a bigger tank, and a cabin with a tank in it is no longer quarters.
+- **Torchship now needs Ad Aspera Per Ostra**, and does not load without it. A refitted ship's mass counts the gas canisters taken out at Ad Aspera's 230 kg each.
+
+## 0.5.0
+
+Test build. Not released.
+
+- **Hoses.** A bottle can now stand away from what it feeds, in the same room. Three lengths, short (1 to 5 tiles), medium (3 to 8) and long (6 to 11), each sold coiled in six colours where the fittings are sold.
+  - Laid in build mode by clicking the first end, each corner and the last end, then the last end again to finish. The crew fit it like any part.
+  - It runs over open floor in one room, never through walls, doors or docking clamps. Hoses cross, the newer on top. Crew walk over them; nothing else can be fitted on a hose's tiles except a bottle under an end.
+  - A bottle under one end is offered on the other end's tile, to air pumps, RCS intakes and station fill. Between two bottles a hose evens out and mixes their gas.
+  - Handled only at its ends: uninstalling takes up the whole hose. Saved with its path.
+- A fitting does not reach through a hose yet, and the floor under a hose can still be taken up.
+
+## 0.4.0
+
+Test build. Not released.
+
+- **Refitted ships.** Eight refits of four stock ships, each as one kind of operator runs it, fitted with the new tanks and fittings: the LB-77a labour barge as a shift crew's and a prospector's, the Myna courier as a long-haul and a salvage ship, the Halberd as a long-haul and a salvage ship, and the CR-53b freighter as a long-haul and a salvage ship. Each keeps the stock hull and drive and has its own name and description. They are sold at the ship brokers, flown by scavenger or civilian pilots, and found as wrecks at K-Leg, Luna, Panmen or Phobos, each taking a small share of its stock ship's place, so nothing else turns up less often.
+- Each refit is built when the game loads from the stock ship in your own game. If that ship is missing or has changed, the refit is left out and the log says why.
+- **K-Leg's supply kiosk** also stocks the new tanks, fittings, pressure valves and L-pumps, mostly damaged.
+- Saves from before this version load as before: none of the new ships is in them.
+
+## 0.3.0
+
+Test build. Not released.
+
+- **Gas fittings** to join several bottles to one thing that uses them, with no piping: each fitting joins only the bottles on its own neighbouring tiles, and fittings never join to each other.
+  - **Cross coupler and straight coupler**: up to three bottles on one intake, each with its own tap. Bottles on open taps share their gas, evening out and mixing. On a pump's delivery they fill the open bottles instead. Taps start shut, and taking a bottle off shuts its tap.
+  - **Priority coupler**, cross and straight: three bottles that never mix, used one after another until each is empty.
+  - **Switching connector**: two bottles and a handle, A, SHUT or B. Only the bottle on the live side is used.
+  - **Splitter**: a head under one bottle that offers it on two neighbouring tiles, each with a tap, so two things can draw from it.
+  - **Vent-to-space target**: against the hull, it sends a pump's delivery overboard.
+  - **Suit-bottle refiller**: a head on an oxygen canister that tops up the bottle in the suit you wear. It refuses anything that is not oxygen.
+- **Pressure valve**: a small valve with set stops from 50 kPa to 41.4 MPa, and RATING. Fitted to a canister or tank it lets out gas above its setting, into the room or overboard from a vent target. Fitted to an air pump it stops the pump delivering above its setting, or, on the intake, lets it draw only above the setting.
+- **L-pump**: a big 2x3 pump set in a wall, in right and left hands, moving four times a turbo pump's flow through two intakes. It stops at 300 kPa, so it cannot fill a canister.
+- Station fill counts the bottles behind a fitting as attached to the ship.
+- To keep a breathing bottle from being used up by the jets, put it last on a priority coupler or on the other side of a switching connector. A mixing coupler with the bottle's tap open shares it with everything else.
+- All of these are fitted, removed, broken and mended like the stock parts, and sold where the stock canisters are sold (the L-pump where air pumps are). Their masses, prices and power use are placeholders for tuning.
+- The tanks now always show their own pictures; the stand-ins made from the stock canister are gone.
+
+## 0.2.0
+
+Test build. Not released.
+
+- **New gas tanks in four sizes**, each designated for O2, N2, CO2 or any gas: a 1x2 canister (1.75 m3), a 2x2 standing tank (3.9 m3), a 1x3 long tank (2.5 m3) and a 3x5 broad tank (12.4 m3), all at 41.4 MPa. They are fitted, removed, broken and mended like the stock canister, and never merge. Traders sell them empty where they sell the stock canisters and the big N2 tank. Each has its own pictures, fitted, loose and damaged.
+- **Change a canister's or tank's designation** from its menu, between O2, N2, CO2 and any gas. The gas inside stays as it was. With Tinker & Tailor installed this needs a T-Inker surface printer in hand.
+- **Mark for Station Fill.** The refuel kiosk's O2, N2 and RCS rows now fill by designation: the tanks attached to the ship first, sharing what you buy in proportion to their room, then tanks you have marked, once the attached ones are full. CO2 tanks are never filled.
+- **Regional prices at the refuel kiosk.** Gas and fuel cost more at some stations than others, up to four times by default. The factors are placeholders for tuning.
+- All of it is simply part of the mod, in every save; there is no setting to turn it off. The price factors are in the new RegionalPrices settings. On game version 1.1.0.4 the tanks are left out and the station fill is the game's own.
+
 ## 0.1.12
 
 Test build. Not released.
