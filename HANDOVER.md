@@ -14,11 +14,11 @@ The Steam main branch is 1.1.0.7 (patch notes: gas mass counts towards ship mass
 
 | Mod | Installed | Published on the Workshop | Notes |
 |---|---|---|---|
-| Ad Aspera Per Ostra | 0.12.10 | 0.12.0 (3851671729) | Orbit work 0.12.5-0.12.9 and Traffic fixes 0.12.10 unplayed |
+| Ad Aspera Per Ostra | 0.12.12 | 0.12.0 (3851671729) | Orbit work 0.12.5-0.12.9 and Traffic fixes 0.12.10 unplayed; 0.12.12 (7x7 nitrogen tank 4.0 t) installed 22 Dec 2026 |
 | Signals | 0.9.4 | 0.7.6 (3851670668) | Light panel (reworked in 0.9.0; SOURCE on the pump's side plate since 0.9.2; APPLY INPUT TO on a plate under it in 0.9.4) and lamps unplayed |
 | Quartermaster | 0.5.1 | 0.4.7 (3852954080) | 0.5.3 (Haul Valuables, with water ice) built. Mining from inside the ship (0.5.1), planned haul trips (0.5.0), Find's "fitted equipment too" and the movable primary airlock (0.4.10) unplayed |
 | Tinker & Tailor | 0.11.16 | 0.11.15 (3854356404) | Markings fixes unplayed |
-| Torchship | 0.1.12 | never | Pilot entry points and avoidance: see below |
+| Torchship | 0.6.0 | never | Stage A equipment (tanks, fittings, L-pump, hoses) and eight refitted ships, installed 22 Dec 2026, untested in play; needs Ad Aspera. Pilot entry points and avoidance: see below |
 | Able Spacer | 0.11.23 | never | Much of 0.11.4-0.11.23 unplayed; 0.11.22 (tool rack: 4x2 wall board, 4x1 shelf drawn at 8 px a square, stands like a rack) and 0.11.23 (crew repair and restore things in racks, lockers and bins; nobody restores disposable batteries) installed 21 Dec 2026, untested in play |
 | Fender 0.4.0, Larder 0.3.5, Logbook 0.2.2, Mess Him Up 0.1.0, Paperwork 0.1.1, Take a Seat 0.1.7, Waterboy 0.3.0 | as listed | never | |
 
@@ -76,7 +76,7 @@ Offered and not answered; do not build without a yes:
 
 These are the author's decisions; follow them unless he changes them.
 
-**Torchship.** Its own mod since 16 Dec 2026 (split from Ad Aspera), and requires Ad Aspera since 22 Dec 2026 ("AdAspera is a dependency"; from 0.6.0, not yet installed); can add reactor equipment, with trade-offs. Fixed firing rates, no bursts; the autopilot steps down a rate at the crew g limit; a per-save switch to opt in, and opting in aborts any active fusion autopilot. Course limiter: a continuous lever, no detents, scale marks 1, 1.5, 2, 3, 4, 5, 6, 8 g. His g ladder: 2 g bottom, 3 g normal, 4-5 g depending on crew, 6-7 g only for a fit, seated crew on stims in racing suits. The planned max-g shown is the highest anywhere on the course. Kiosk fuel buy-back at 80%; plots needing more reactant than aboard are allowed (the player judges). No "vibe"-changing planning aids beyond the pilot-only ones. Pilot aids: entry marker 50 km above the air; avoidance is one continuous plot, never a stop beside the body; Sun keep-out 0.2 AU ("dangerous, will probably kill most players, happy with it"); keep-out otherwise surface or air top plus 10%; pilot-only, to give the skill a reason.
+**Torchship.** Its own mod since 16 Dec 2026 (split from Ad Aspera), and requires Ad Aspera since 22 Dec 2026 ("AdAspera is a dependency"; from 0.6.0); can add reactor equipment, with trade-offs. Fixed firing rates, no bursts; the autopilot steps down a rate at the crew g limit; a per-save switch to opt in, and opting in aborts any active fusion autopilot. Course limiter: a continuous lever, no detents, scale marks 1, 1.5, 2, 3, 4, 5, 6, 8 g. His g ladder: 2 g bottom, 3 g normal, 4-5 g depending on crew, 6-7 g only for a fit, seated crew on stims in racing suits. The planned max-g shown is the highest anywhere on the course. Kiosk fuel buy-back at 80%; plots needing more reactant than aboard are allowed (the player judges). No "vibe"-changing planning aids beyond the pilot-only ones. Pilot aids: entry marker 50 km above the air; avoidance is one continuous plot, never a stop beside the body; Sun keep-out 0.2 AU ("dangerous, will probably kill most players, happy with it"); keep-out otherwise surface or air top plus 10%; pilot-only, to give the skill a reason.
 
 **Ad Aspera.** Realism to make play more fun, vanilla feel, hard-science lean. Orbits: fix the underlying defects; derelict fields must not decay; the small step in pull where the strongest body changes hands is a known quirk, not fixed (not worth the CPU). Gas, heat, sunlight, equipment heat, battery runaway with an unreliable cutout that is never announced.
 
