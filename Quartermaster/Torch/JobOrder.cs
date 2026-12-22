@@ -21,7 +21,8 @@ namespace Quartermaster.Model
         /// Rubbish for a furnace: after all other work of the duty, however near. Still before what has failed: hauls that find
         /// no room in a full zone would otherwise use up every look, and the rubbish that fills it would never go.
         /// </param>
-        public static int[] Order(bool[] named, float[] far, double[] failed, bool[] last = null)
+        /// <param name="first">Loading a gun that is kept loaded: before all other work of the duty that was not given by name.</param>
+        public static int[] Order(bool[] named, float[] far, double[] failed, bool[] last = null, bool[] first = null)
         {
             int[] order = new int[far.Length];
             for (int i = 0; i < order.Length; i++) order[i] = i;
@@ -30,6 +31,7 @@ namespace Quartermaster.Model
                 if (named[a] != named[b]) return named[a] ? -1 : 1;
                 bool fa = failed[a] > 0.0, fb = failed[b] > 0.0;
                 if (fa != fb) return fa ? 1 : -1;
+                if (first != null && !fa && !named[a] && first[a] != first[b]) return first[a] ? -1 : 1;
                 if (last != null && !fa && !named[a] && last[a] != last[b]) return last[a] ? 1 : -1;
                 int c = fa ? failed[a].CompareTo(failed[b]) : named[a] ? 0 : far[a].CompareTo(far[b]);
                 return c != 0 ? c : a.CompareTo(b);

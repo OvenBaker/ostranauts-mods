@@ -26,14 +26,14 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.6.1";
+        public const string Version = "0.6.2";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
         internal static ConfigEntry<float> Interval;
         internal static ConfigEntry<int> MostJobs, Load;
         internal static ConfigEntry<float> GatherShare, GatherLeast, GatherMost;
-        internal static ConfigEntry<bool> DropFinished, CancelStacks, TrashToFurnace;
+        internal static ConfigEntry<bool> DropFinished, CancelStacks, TrashToFurnace, KeepGunsLoaded;
         internal static ConfigEntry<bool> PeekEnabled, PeekNested;
         internal static ConfigEntry<int> PeekReach, PeekLines;
         internal static ConfigEntry<float> SalvageNear;
@@ -167,6 +167,8 @@ namespace Quartermaster
                 "Stock fault fix: a haul job for something already lying in a haul zone that takes it is taken off the list when crew look for work. In the stock game it stays, red, and is tried for ever. A job stays if a more particular zone (one with categories) takes the thing too. Off: such jobs stay.");
             CancelStacks = Config.Bind("Hauling", "CancelStacks", true,
                 "Stock fault fix: cancelling the jobs of a stack (the Cancel tool, or Cancel Task(s) on its menu) cancels those of every piece in it. In the stock game only the top piece's go. Off: the top piece only.");
+            KeepGunsLoaded = Config.Bind("Hauling", "KeepGunsLoaded", true,
+                "Keep Stocked is offered on your ships' guns and launchers. A gun set to it is kept loaded by crew on the Haul duty, from the ammunition loose or in unlocked storage aboard, kept-stocked racks included, before their other hauling: a stack at a time, whenever a whole stack has a place in it. Off: the choice is not offered and guns already set to it are left alone.");
             TrashToFurnace = Config.Bind("Hauling", "TrashToFurnace", true,
                 "With a garbage furnace aboard (Able Spacer has one), crew on the Haul duty take loose rubbish on your own ships to the nearest furnace with room, after their other hauling: scrap trash, gangue, ice gangue, empty meat packaging and cigarette ends, in a haul zone or anywhere else. Nobody starts the burn; you do. Gangue sells for 2 each: turn this off to keep it, or put it on a container's Keep Stocked list. Off, or with no furnace: nothing happens.");
             Trace = Config.Bind("Hauling", "Trace", HaulTrace.Steps,
@@ -288,7 +290,7 @@ namespace Quartermaster
 
                 // Walk up to a thing and do something to it, with nothing opened afterwards.
                 Add(Use(panel, Keep, "Keep Stocked", "[us] [is] setting [them] to be kept stocked.",
-                    "Remembers the kinds of item in this container now. Crew on Haul duty will bring loose items of those kinds back to it."));
+                    "Remembers the kinds of item in this container now. Crew on Haul duty will bring loose items of those kinds back to it. A ship's gun is kept loaded from the ammunition aboard."));
                 Add(Use(panel, Stop, "Stop Stocking", "[us] [is] clearing the stock list on [them].",
                     "Forgets this container's stock list. Nothing more is hauled to it."));
                 Add(Use(panel, Store, "Put Away", "[us] [is] putting things away in [them].", "Puts everything you are carrying that this container stocks into it."));
@@ -426,6 +428,15 @@ namespace Quartermaster
             }
         }
 
+        /// <summary>The same on a ship's gun, with no "Put Away": what goes in a gun is loaded, not put away.</summary>
+        internal static void OfferGun(CondOwner co, bool marked)
+        {
+            if (co == null || co.aInteractions == null) return;
+            Set(co, Keep, true);
+            Set(co, Stop, marked);
+            Set(co, Store, false);
+        }
+
         /// <summary>
         /// Offers "Keep Stocked" on a container, and "Stop Stocking" and "Put Away" on one that has a
         /// list. Not written to the save: the game rebuilds this list on load.
@@ -532,6 +543,7 @@ namespace Quartermaster
 
         internal static void Keep(CondOwner crew, CondOwner rack)
         {
+            if (Guns.Is(rack)) { Guns.Keep(crew, rack); return; }
             if (!Can(rack)) return;
             List<string> types = new List<string>(), names = new List<string>();
             Inside(rack, types, names);
@@ -846,6 +858,7 @@ namespace Quartermaster
             CondTrigger anything = DataHandler.GetCondTrigger("TIsLootSpawnOK");
             foreach (List<CondOwner> list in Wanted.Values) list.Clear();
             Rubbish.Forget();
+            Guns.Forget();
             bool any = false;
             foreach (Ship ship in Ships)
             {
@@ -856,6 +869,7 @@ namespace Quartermaster
                 {
                     if (co != null && ship == home && co.HasCond("IsPlaceholder")) { Actions.OfferSalvage(co); continue; }
                     Actions.OfferStrip(co);
+                    if (Guns.Is(co)) { Guns.Found(co); continue; }
                     if (!Racks.Can(co)) { Actions.Withdraw(co); if (Rubbish.On) Rubbish.Found(co); continue; }
                     HashSet<string> types = Racks.Types(co);
                     Actions.Offer(co, types != null);
@@ -875,6 +889,7 @@ namespace Quartermaster
             Sweep();
             if (any && Plugin.Enabled.Value) Restock(work);
             if (Rubbish.Any) Clear(work);
+            Guns.Load(work);
         }
 
         /// <summary>
@@ -2195,7 +2210,7 @@ namespace Quartermaster
                 }
                 int n = __result.Count;
                 float[] far = new float[n];
-                bool[] named = new bool[n], last = new bool[n];
+                bool[] named = new bool[n], last = new bool[n], first = new bool[n];
                 double[] failed = new double[n];
                 Task2[] tasks = __result.ToArray();
                 for (int i = 0; i < n; i++)
@@ -2203,6 +2218,7 @@ namespace Quartermaster
                     Task2 t = tasks[i];
                     if (t == null) { far[i] = float.MaxValue; continue; }
                     last[i] = t.strInteraction == Actions.Trash;
+                    first[i] = Guns.First(t);
                     failed[i] = t.fLastCheck;               // set only when a try fails, and saved with the job
                     if (t.GetOwnership(co.strID) == Task2.Allowed.Owned) { named[i] = true; continue; }
                     CondOwner target;
@@ -2210,7 +2226,7 @@ namespace Quartermaster
                     float steps = Salvage.Steps(flood.Steps, target.tf.position);
                     far[i] = steps < float.MaxValue ? steps : Unreached + (target.tf.position - here).magnitude;   // outside, or behind a wall: after everything walkable
                 }
-                int[] order = Model.JobOrder.Order(named, far, failed, last);
+                int[] order = Model.JobOrder.Order(named, far, failed, last, first);
                 for (int i = 0; i < n; i++) __result[i] = tasks[order[i]];
             }
             catch (Exception e) { Plugin.Once("Putting jobs in walking order failed", e); }
@@ -2475,14 +2491,15 @@ namespace Quartermaster
             {
                 if (co == null || ____tfNumbContainer == null || ____numberElement == null) return;
                 HashSet<string> types = Racks.Types(co);
-                if (types == null) return;
+                bool gun = types == null && Guns.Marked(co);
+                if (types == null && !gun) return;
                 NumbElement row = UnityEngine.Object.Instantiate(____numberElement, ____tfNumbContainer).GetComponent<NumbElement>();
                 if (row == null) return;
                 string names = Racks.Names(co);
                 Condition like = DataHandler.GetCond("StatGasTemp");
                 Color colour = like != null ? DataHandler.GetColor(like.strColor) : Color.white;
-                row.SetData("Keeps stocked", "Quartermaster", types.Count == 1 ? "1 kind" : types.Count + " kinds",
-                    "Kept stocked with: " + (string.IsNullOrEmpty(names) ? "(unnamed items)" : names) + ". Crew on Haul duty bring loose ones back here.", colour);
+                row.SetData("Keeps stocked", "Quartermaster", gun ? "loaded" : types.Count == 1 ? "1 kind" : types.Count + " kinds",
+                    gun ? "Kept loaded from the ammunition aboard, by crew on Haul duty." : "Kept stocked with: " + (string.IsNullOrEmpty(names) ? "(unnamed items)" : names) + ". Crew on Haul duty bring loose ones back here.", colour);
                 row.ForceMeshUpdate();
                 if (Dropped != null) Dropped.SetValue(__instance, false);       // the panel drops this section when the item has no stats of its own
                 LayoutRebuilder.ForceRebuildLayoutImmediate(__instance.transform as RectTransform);
