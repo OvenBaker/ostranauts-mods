@@ -6,16 +6,21 @@ does (the same build and checks), then draws it with tools/studio-render.py, fla
 pictures and the mod's (Torchship/res):
   the whole ship, stock and refitted, on the same tiles at the same scale, so the two can be flipped or set side by side;
   a close-up of each changed area, stock and refitted, on the same tiles, at a larger scale, with tile numbers round it;
-  marks: each part put in outlined in green and numbered, each part taken out outlined in red and lettered (dashed on
-  the refitted pictures, where it is gone), and on the whole-ship pictures a blue box round each close-up.
+  marks: each part put in outlined in green and numbered, each part taken out (a wall too) outlined in red and lettered
+  (dashed on the refitted pictures, where it is gone), each stock part moved outlined in violet and numbered m1, m2
+  (dashed where it was, on the refitted pictures), and on the whole-ship pictures a blue box round each close-up.
 Unmarked copies of every picture go under plain/. With --page it also writes the workshop's gallery page (Markdown):
 the pictures side by side, each part in plain words with what it does and where it is, what was taken out, and the
 figures (mass, room value, gas carried, loot list shares).
 
-Usage: GAME=<Ostranauts folder> tools/variation-gallery.py OUT_DIR [--page PAGE.md] [NAME ...]
+Usage: GAME=<Ostranauts folder> tools/variation-gallery.py OUT_DIR [--page PAGE.md [--notes NOTES.json]] [NAME ...]
   OUT_DIR   where the pictures go. If this tool made it (it leaves a .variation-gallery file there), its old pictures are
             cleared first, so renamed variations leave nothing behind.
   --page    the Markdown page to write; its picture links are relative to it.
+  --notes   what a review of the refits said, kept beside the page and out of this repo, so that a redraw keeps it:
+            {"date": "...", "look": [lines for "Worth a look"], "refits": {NAME: {"said": the reviewer's words,
+            "note": what was done with them, "filled": [choices made where those words leave one], "short": [what could not be done as asked],
+            "rooms": [[x, y, "vestibule"], ...] (a name for the room holding that tile)}}}. Anything may be left out.
   --parts   the parts as the mod makes them (default: what tools/torchship-tests.sh wrote; run that first).
 The pictures hold the game's own sprites: keep them out of this repo. Nothing is written to the game folder.
 """
@@ -31,7 +36,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 WHOLE, CLOSE = 3, 6                     # picture scales (a tile is 16 game pixels)
 MARGIN, JOIN, LEAST = 3, 6, 9           # close-ups: tiles round the changes; changes this near share one; least size
-ADDED, TAKEN, AREA, SET = (60, 235, 110), (245, 70, 60), (80, 185, 255), (250, 180, 40)
+ADDED, TAKEN, AREA, SET, MOVED = (60, 235, 110), (245, 70, 60), (80, 185, 255), (250, 180, 40), (205, 140, 255)
 MARKER = ".variation-gallery"
 GASES = {"O2": "oxygen", "N2": "nitrogen", "CO2": "carbon dioxide", "H2": "hydrogen", "He2": "helium", "CH4": "methane",
          "NH3": "ammonia", "H2O": "water vapour", "CO": "carbon monoxide"}
@@ -44,6 +49,7 @@ FITTINGS = (("IsTsCouplerCross", "cross coupler"), ("IsTsCouplerBar", "straight 
             ("IsTsSwitchConn", "switching connector"), ("IsTsSplitter", "splitter"), ("IsTsRefiller", "suit-bottle refiller"),
             ("IsTsVentTarget", "vent target"), ("IsTsPressureValve", "pressure valve"), ("IsTsLPumpL", "left-handed L-pump"),
             ("IsTsLPumpR", "right-handed L-pump"))
+MAKERS = ("rakow", "weber")                  # names that keep their capital in a part's name made plain
 STOCK = (("ItmAirPump", "air pump"), ("ItmRCSDistro", "jet intake regulator"), ("ItmRTAO2", "stock oxygen canister"),
          ("ItmRTAN2", "stock nitrogen canister"), ("ItmRTACO2", "stock carbon dioxide canister"))
 LISTS = {"RandomShipBrokerOKLG": "K-Leg broker list", "RandomShipBrokerBCER": "Port Mojave broker",
@@ -112,7 +118,13 @@ def part_name(world, name):
     text = re.sub(r"\s*\([^)]*\)", "", friendly(world, name).split(":")[0]).strip()   # no "(Closed)" and the like
     for code, word in GASES.items():
         text = re.sub(r"\b%s\b" % code, word, text)
-    return text.lower()
+    return re.sub(r"\b(%s)\b" % "|".join(MAKERS), lambda m: m.group(0).capitalize(), text.lower())
+
+
+def together(items):
+    """'1, 3 and m1'."""
+    items = [str(i) for i in items]
+    return " and ".join([", ".join(items[:-1])] * (len(items) > 1) + items[-1:])
 
 
 def size_of(k):
@@ -121,7 +133,9 @@ def size_of(k):
 
 def room_name(world, ship, r):
     if r < 0:
-        return "outside the rooms"
+        return "hull"
+    if ship["aRooms"][r].get("called"):
+        return ship["aRooms"][r]["called"]
     spec = ship["aRooms"][r].get("roomSpec") or "Blank"
     if spec in ROOMS:
         return ROOMS[spec]
@@ -135,18 +149,18 @@ def solid_tiles(p):
 
 
 def picture_tiles(world, q):
-    """The tiles a part's picture covers, centred on the part and turned with it (studio-render rounds it to tiles)."""
+    """The tiles a part's picture shows on, centred on the part and turned with it (studio-render rounds it to tiles)."""
     im = world.data.png(q.kind.img)
     if im is None or q.kind.sheet:
         return set()
+    im = im.convert("RGBA").getchannel("A").rotate(-90 * q.cw, expand=True)
     w, h = max(1, round(im.width / 16)), max(1, round(im.height / 16))
-    if q.cw % 2:
-        w, h = h, w
-    return {(int(round(q.x - w / 2.0 + 0.5 + i)), int(round(q.y + h / 2.0 - 0.5 - j))) for i in range(w) for j in range(h)}
+    return {(int(round(q.x - w / 2.0 + 0.5 + i)), int(round(q.y + h / 2.0 - 0.5 - j))) for i in range(w) for j in range(h)
+            if sum(v > 0 for v in im.crop((i * 16, j * 16, i * 16 + 16, j * 16 + 16)).getdata()) > 40}      # not a sliver of an edge
 
 
 def kg(gas):
-    return {g: sv.MOLAR.get(g, 0) * m for g, m in gas.items() if m > 0}
+    return {g: sv.MOLAR.get(g, 0) * m for g, m in gas.items() if sv.MOLAR.get(g, 0) * m >= 0.5}     # an empty canister holds a trace
 
 
 def gas_words(world, name, conds):
@@ -161,17 +175,22 @@ def at(p):
 # ---------------------------------------------------------------- the variation, built and described
 
 class Variation:
-    def __init__(self, world, v, doc):
-        self.v, self.world = v, world
+    def __init__(self, world, v, doc, notes):
+        self.v, self.world, self.notes = v, world, notes
         self.res = Quiet(v["name"])
         print("%s (from %s)" % (v["name"], v["base"]))
         self.built = sv.build(world, v, self.res)
         if self.built is None:
             die("%s could not be built: %s" % (v["name"], "; ".join(self.res.fails)))
-        self.base = self.res.base
+        self.base = dict(self.res.base, aRooms=[dict(r) for r in self.res.base["aRooms"]])
         self.before = sv.Grid(world, self.base)          # the stock ship, for what the parts taken out did
         self.grid = self.res.grid                        # the refitted ship
-        self.added, self.gone = self.res.added, self.res.gone
+        self.added, self.gone, self.moved = self.res.added, self.res.gone, self.res.moved
+        self.grid.room_of_tile = {t: i for i, r in enumerate(self.built["aRooms"]) for t in r["aTiles"]}   # as refitted
+        for x, y, called in notes.get("rooms", []):      # where a bulkhead parts a room, the stock one has the last name given
+            self.built["aRooms"][self.grid.room(x, y)]["called"] = called
+            self.base["aRooms"][self.before.room(x, y)]["called"] = called
+        self.shown = [q for q in self.moved if not q.kind.system]      # a hidden marker moves too, but shows on no picture
         self.sets = [(q, e) for e in v.get("set", []) for q in self.grid.placed
                      if not q.added and q.src["strName"] == e["name"] and abs(q.x - e["x"]) < 0.01 and abs(q.y - e["y"]) < 0.01]
         self.slug = slug(v["name"])
@@ -182,7 +201,7 @@ class Variation:
     def _areas(self):
         """Close-up rectangles: the changed parts' tiles, near ones joined, a margin round each, at least LEAST wide."""
         boxes = []
-        for n, p in enumerate(list(self.added) + list(self.gone) + [q for q, _ in self.sets]):
+        for n, p in enumerate(list(self.added) + list(self.gone) + [q for q, _ in self.sets] + self.shown + [q.was for q in self.shown]):
             fp = sr.footprint(p)
             boxes.append([min(t[0] for t in fp), min(t[1] for t in fp), max(t[0] for t in fp), max(t[1] for t in fp), n])
         joined = True
@@ -213,25 +232,32 @@ class Variation:
         return out
 
     # what each part is and does
+    def housing(self, q):
+        """The tiles of a door put in that a moved part stands on: its end housings (the checks refuse the rest of it)."""
+        return sorted(t for p in self.added if any(loot.startswith("TILPortal") for _, _, loot in p.tiles) for t in solid_tiles(q) & solid_tiles(p))
+
     def number(self, q):
         for i, p in enumerate(self.added):
             if p is q:
                 return i + 1
+        for i, p in enumerate(self.shown):
+            if p is q:
+                return "m%d" % (i + 1)
         return None
 
     def vessel_words(self, q):
         if q is None:
             return "empty"
         n = self.number(q)
-        return "part %d" % n if n else "the stock %s at %s" % (part_name(self.world, q.kind.name), at(q))
+        return "part %s" % n if n else "the stock %s at %s" % (part_name(self.world, q.kind.name), at(q))
 
-    def consumers(self, grid, tiles, ship, parts=None):
+    def consumers(self, grid, tiles, ship, parts=None, but=None):
         """What draws from (or delivers to) a tile: inputs of anything that is not a fitting."""
         out = []
         for q in grid.placed:
-            if "IsTsFitting" in self.world.starting(q.kind.name):
+            if q is but or "IsTsFitting" in self.world.starting(q.kind.name):
                 continue
-            for n, x, y in grid.points(q):
+            for n, x, y in grid.gas_points(q):
                 if (n.startswith("GasInput") or n.startswith("GasOutput")) and (int(round(x)), int(round(y))) in tiles:
                     r = grid.room(q.x, q.y)
                     what = "the %s at %s" % (part_name(self.world, q.kind.name), at(q)) + (" (%s)" % room_name(self.world, ship, r) if r >= 0 else "")
@@ -246,14 +272,16 @@ class Variation:
         hidden markers), and which of the two the game draws on top (fZScale, then order in the ship file)."""
         used, out = solid_tiles(p), []
         for q in self.grid.placed:
-            if q.added or q.kind.floor or q.kind.sheet or q.kind.system or q in skip:
+            if q is p or q.added or q.kind.floor or q.kind.sheet or q.kind.system or q in skip or p.kind.sheet or p.kind.floor:
                 continue
             on = used & (solid_tiles(q) | picture_tiles(self.world, q))
             if not on:
                 continue
             frame = []
-            if any(loot.startswith("TILPortal") for _, _, loot in q.tiles):      # a door: is the part on its frame?
-                frame = sorted((tx, ty) for tx, ty, loot in q.tiles if (tx, ty) in on and loot == "TILWallAdds")
+            if any(loot.startswith("TILPortal") for _, _, loot in q.tiles):      # a door: is the part in its end or its frame?
+                frame = sorted((tx, ty) for tx, ty, loot in q.tiles if (tx, ty) in on & solid_tiles(p) and loot == "TILWallAdds")
+                if not frame:
+                    continue
             out.append({"q": q, "frame": frame, "over": q.kind.z > p.kind.z})
         return out
 
@@ -262,7 +290,7 @@ class Variation:
         for s in shared:
             text = "the %s at %s" % (part_name(self.world, s["q"].kind.name), at(s["q"]))
             if s["frame"]:
-                text += " (its frame at %s)" % " and ".join("%d, %d" % t for t in s["frame"])
+                text += " (its end housing at %s)" % " and ".join("%d, %d" % t for t in s["frame"])
             out.append(text + (", which is drawn on top" if s["over"] else ", which this part covers"))
         return out
 
@@ -272,16 +300,14 @@ class Variation:
             e, nm = p.entry, p.kind.name
             s = w.starting(nm)
             name = part_name(w, nm)
-            where = "in the %s at %s%s" % (room_name(w, self.base, grid.room(p.x, p.y)), at(p), TURNS.get(sv.turn(e.get("rot", 0)), ""))
+            where = "in the %s at %s%s" % (room_name(w, self.built, grid.room(p.x, p.y)), at(p), TURNS.get(sv.turn(e.get("rot", 0)), ""))
             does, fed = [], []
             if "IsTsLPump" in s:
-                pts = {n: (int(round(x)), int(round(y))) for n, x, y in grid.points(p)}
-                rin = room_name(w, self.base, grid.room(*pts.get("GasInput", (p.x, p.y))))
-                rout = room_name(w, self.base, grid.room(*pts.get("GasOutput", (p.x, p.y))))
+                rin, rout = (room_name(w, self.built, grid.room(*t)) for t in grid.gas_ends(p))
                 where = "set through the wall between the %s and the %s, at %s%s" % (rin, rout, at(p), TURNS.get(sv.turn(e.get("rot", 0)), ""))
-                does.append("Draws air from the %s through its two intakes and delivers it into the %s." % (rin, rout))
+                does.append("Draws air from the %s through its two intakes and delivers it into the %s. Off until the crew switches it on at its panel, as the stock lock pump is." % (rin, rout))
             elif any(m in s for m in ("IsTsCouplerCross", "IsTsCouplerBar", "IsTsPriorityCross", "IsTsPriorityBar", "IsTsSwitchConn")):
-                feeds = self.consumers(grid, {grid.point(p, "TsOutlet")}, self.base, fed)
+                feeds = self.consumers(grid, {grid.point(p, "TsOutlet")}, self.built, fed)
                 does.append("Sits on the intake of %s." % (" and ".join(feeds) or "nothing (check the recipe)"))
                 taps = e.get("conds") or {}
                 ports = [(k, grid.vessel(grid.point(p, "TsPort%d" % k))) for k in (1, 2, 3) if grid.point(p, "TsPort%d" % k)]
@@ -294,7 +320,10 @@ class Variation:
                                           for k, q in ports) + ".")
             elif "IsTsRefiller" in s:
                 src = grid.vessel(grid.point(p, "TsSource"))
-                does.append("A head on %s: fills the suit bottle of the crew member using it from that tank." % self.vessel_words(src))
+                also = self.consumers(grid, {grid.point(p, "TsSource")}, self.built, fed)
+                does.append("A head on %s: fills the suit bottle of the crew member using it from that tank%s." % (
+                    self.vessel_words(src), ", which goes on feeding %s" % " and ".join(also) if also else ""))
+                fed.append(src)
             elif "IsTsSplitter" in s:
                 src = grid.vessel(grid.point(p, "TsSource"))
                 does.append("Offers %s to the intakes at its two outlets." % self.vessel_words(src))
@@ -302,36 +331,65 @@ class Variation:
                 held = gas_words(w, nm, e.get("conds"))
                 does.append("Holds %s." % (held or "nothing"))
                 fp = sr.footprint(p)
-                feeds = self.consumers(grid, fp, self.base, fed)
+                feeds = self.consumers(grid, fp, self.built, fed)
                 on = [(self.number(f), k) for f in self.added if f is not p for k in (1, 2, 3)
                       if grid.point(f, "TsPort%d" % k) in fp and grid.vessel(grid.point(f, "TsPort%d" % k)) is p]
                 if feeds:
                     does.append("Stands on the intake of %s, which draws from it." % " and ".join(feeds))
                 for n, k in on:
-                    does.append("On port %d of part %d." % (k, n))
+                    does.append("On port %d of part %s." % (k, n))
                 heads = [self.number(f) for f in self.added if f is not p and grid.point(f, "TsSource") in fp and grid.vessel(grid.point(f, "TsSource")) is p]
                 for n in heads:
-                    does.append("Part %d stands on it." % n)
+                    does.append("Part %s stands on it." % n)
+            elif any(loot.startswith("TILPortal") for _, _, loot in p.tiles):
+                sides = [room_name(w, self.built, grid.room(*grid.point(p, "Room" + e))) for e in "AB"]
+                where = "between the %s, at %s%s" % (" and the ".join(sides), at(p), TURNS.get(sv.turn(e.get("rot", 0)), ""))
+                does.append("A stock door across the whole width: its housings and frame are the new bulkhead.")
+                fed += [q for q in self.shown if solid_tiles(q) & solid_tiles(p)]
+            elif "IsAlarm2" in s:
+                does.append("Shows whether the room it stands in has breathable air, as the stock one in the lock does.")
+            elif "IsPowerConduit" in s:
+                does.append("Joins the parts on this tile to the ship's power.")
+                fed += self.shown
             shared = self.sharing(p, fed)
             if shared:
                 does.append("Shares tiles with %s." % "; ".join(self.sharing_words(shared)))
             rows.append({"n": i + 1, "name": name, "size": size_of(p.kind), "code": nm, "where": where, "does": " ".join(does), "shared": shared})
         return rows
 
+    def moved_rows(self):
+        """The stock parts moved: from where, to where and, for a pump, what it does there. Hidden markers last."""
+        rows, w, grid = [], self.world, self.grid
+        for q in self.moved:
+            nm, n = q.kind.name.strip(), self.number(q)
+            text = "From %s in the %s to %s in the %s." % (at(q.was), room_name(w, self.base, self.before.room(q.was.x, q.was.y)), at(q), room_name(w, self.built, grid.room(q.x, q.y)))
+            ends = grid.gas_ends(q)
+            if ends:
+                side = lambda t: ("%s" % self.vessel_words(grid.vessel(t))) if grid.vessel(t) else "the " + room_name(w, self.built, grid.room(*t))
+                text += " Draws from %s and delivers into %s, with the settings it had." % (side(ends[0]), side(ends[1]))
+            shared = self.sharing(q, self.moved) if n else []
+            on = self.housing(q)
+            if on:
+                text += " Stands on the end housing, at %s, of the door put in." % " and ".join("%d, %d" % t for t in on)
+            if shared:
+                text += " Shares tiles with %s." % "; ".join(self.sharing_words(shared))
+            rows.append({"n": n, "name": part_name(w, nm) if n else "hidden loot marker", "size": size_of(q.kind), "code": nm, "text": text, "shared": shared, "housing": on})
+        return sorted(rows, key=lambda r: r["n"] is None)
+
     def gone_rows(self):
         rows, w = [], self.world
         for i, q in enumerate(self.gone):
             nm = q.kind.name.strip()
             held = gas_words(w, nm, sv.overrides_of(q.src))
-            feeds = self.consumers(self.before, sr.footprint(q), self.base)
-            took = [self.number(p) for p in self.added if sr.footprint(p) & sr.footprint(q)]
+            feeds = self.consumers(self.before, sr.footprint(q), self.base, but=q) if "StatVolume" in w.starting(nm) else []
+            took = [self.number(p) for p in self.added + self.shown if solid_tiles(p) & solid_tiles(q) and not p.kind.sheet]
             text = "In the %s at %s." % (room_name(w, self.base, self.before.room(q.x, q.y)), at(q))
             if held:
                 text += " Held %s." % held
             if feeds:
-                text += " Stood on the intake of %s." % " and ".join(feeds)
+                text += (" Stood on the intake of %s." if held else " The canister of %s.") % " and ".join(feeds)
             if took:
-                text += " Its place is taken by part%s %s." % ("s" if len(took) > 1 else "", " and ".join(map(str, took)))
+                text += " Its place is taken by part%s %s." % ("s" if len(took) > 1 else "", together(took))
             rows.append({"n": chr(ord("A") + i), "name": part_name(w, nm), "size": size_of(q.kind), "code": nm, "text": text})
         return rows
 
@@ -438,12 +496,24 @@ class Marks:
         self.badges.append(c)
         self.d.ellipse((c[0] - r - 1, c[1] - r - 1, c[0] + r + 1, c[1] + r + 1), fill=(0, 0, 0, 230))
         self.d.ellipse((c[0] - r, c[1] - r, c[0] + r, c[1] + r), fill=colour)
-        self.d.text(c, text, fill=(10, 10, 10), font=self.f, anchor="mm")
+        self.d.text(c, text, fill=(10, 10, 10), font=self.f if len(text) < 2 else font(int(r * 1.0)), anchor="mm")
 
     def part(self, p, colour, dashed=False, inset=0):
         fp = sr.footprint(p)
         b = self.box(min(t[0] for t in fp), min(t[1] for t in fp), max(t[0] for t in fp), max(t[1] for t in fp), inset)
-        self.rect(b, colour, dashed)
+        own = solid_tiles(p)
+        if own == fp or dashed:
+            self.rect(b, colour, dashed)
+        else:                                        # an L: round its own tiles, not the corner it leaves free
+            lines = []
+            for x, y in own:
+                x0, y0, x1, y1 = self.box(x, y, x, y)
+                for dx, dy, line in ((-1, 0, (x0, y0, x0, y1)), (1, 0, (x1, y0, x1, y1)), (0, 1, (x0, y0, x1, y0)), (0, -1, (x0, y1, x1, y1))):
+                    if (x + dx, y + dy) not in own:
+                        lines.append(line)
+            for c, w in (((0, 0, 0, 200), self.w + 2), (colour, self.w)):
+                for line in lines:
+                    self.d.line(line, fill=c, width=w)
         return b
 
     def area(self, a, label):
@@ -477,6 +547,11 @@ def draw_pair(var, fr, scale, ruler, title, areas, out_dir, name):
             bs.append((m.part(q, TAKEN, dashed=(side == "refit"), inset=m.w + 2), chr(ord("A") + i), TAKEN))
         for q, _ in var.sets:
             bs.append((m.part(q, SET), "s", SET))
+        for q in var.shown:
+            inset = 0 if q.kind.sheet else m.w
+            bs.append((m.part(q.was, MOVED, dashed=(side == "refit"), inset=inset), var.number(q), MOVED))
+            if side == "refit":
+                bs.append((m.part(q, MOVED, inset=inset), var.number(q), MOVED))
         if side == "refit":
             for i, p in enumerate(var.added):
                 bs.append((m.part(p, ADDED), str(i + 1), ADDED))
@@ -510,15 +585,15 @@ summary: Floor plans of Torchship's {count} proposed ship variations beside thei
 ---
 # Torchships | Ship variation gallery
 
-> **Proposals, not decisions.** These refits are built on Torchship's stage A development branch (`torchships-stage-a`) for milestone 4. None of them is in the game or in a release. Prices, loot shares and the new parts' figures (mass, contents, cost) are placeholders.
+> **Proposals, not decisions.** These refits are built on Torchship's stage A development branch (`torchships-stage-a`) for milestone 4. None of them is in the game or in a release. Prices, loot shares and the new parts' figures (mass, contents, cost) are placeholders.{review}
 
-**What a variation is.** A stock ship as one kind of operator would run it: the same hull, with a few stock parts taken out and some of Torchship's new tanks and fittings put in. The mod would build each one at load from the player's own copy of the stock ship, and the game would sell, fly and wreck it through its own lists, each refit taking a share of its stock ship's place in a list. This page sets each refit beside the stock ship it is built from.
+**What a variation is.** A stock ship as one kind of operator would run it: the same ship, with a few stock parts taken out or moved and some of Torchship's new tanks and fittings put in. The mod would build each one at load from the player's own copy of the stock ship, and the game would sell, fly and wreck it through its own lists, each refit taking a share of its stock ship's place in a list. This page sets each refit beside the stock ship it is built from.
 
 **How these were drawn.** Offline, by `tools/variation-gallery.py` on the branch, from the game's own data and pictures (game {game}) and Torchship's own part pictures. Each refit is built by the same code as the branch's offline checks (`tools/ship-variations.py`, whose builds the branch's tests compare with the mod's own, part for part), and {checks}. The pictures are flat (no lighting) and do not show tank contents or tap positions. Nothing here was run in the game: everything said about behaviour in play is untested.
 
-**Reading the pictures.** Each pair shows the same tiles at the same scale. Open either picture and step with the arrows (or the arrow keys) to flip between stock and refit; the picture gallery's Compare sets any two side by side. Coordinates are game tiles, x to the right and y up, as in the ship files; close-ups have every tile numbered round the edge. On the marked pictures, green outlines with numbers are parts put in (the numbers match the lists), red outlines with letters are parts taken out (dashed on the refit, where they are gone), and blue boxes on the whole ship show where the close-ups are. Unmarked copies are linked under each refit.
+**Reading the pictures.** Each pair shows the same tiles at the same scale. Open either picture and step with the arrows (or the arrow keys) to flip between stock and refit; the picture gallery's Compare sets any two side by side. Coordinates are game tiles, x to the right and y up, as in the ship files; close-ups have every tile numbered round the edge. On the marked pictures, green outlines with numbers are parts put in (the numbers match the lists), red outlines with letters are parts taken out, walls too (dashed on the refit, where they are gone), violet outlines with m1, m2 and so on are stock parts moved (on the refit, dashed where they were and solid where they are now), and blue boxes on the whole ship show where the close-ups are. Unmarked copies are linked under each refit.
 
-**Regenerate** after a recipe change (on the branch, with the test parts written by `tools/torchship-tests.sh`): `GAME=<game folder> tools/variation-gallery.py {out} --page {page}`
+**Regenerate** after a recipe change (on the branch, with the test parts written by `tools/torchship-tests.sh`): `GAME=<game folder> tools/variation-gallery.py {out} --page {page}{notes}`
 
 """
 
@@ -532,40 +607,31 @@ def counted(names):
 
 
 def look(world, vars_):
-    """What the drawings show that a reviewer may want to check: parts on a door's frame, parts drawn under or over stock
-    parts they do not feed, and recipe words that name a tank size the mod gives another name."""
-    frame, under, over, words = [], [], [], []
+    """What the drawings show that a reviewer may want to check: parts on a door's end housing, and parts drawn under or
+    over stock parts they do not feed."""
+    housing, under, over = [], [], []
     for var in vars_:
-        rows = var.added_rows()
-        for r in rows:
+        for r in var.added_rows() + [r for r in var.moved_rows() if r["n"]]:
+            if r.get("housing"):
+                housing.append("%s, part %s (%s) at %s" % (var.v["name"], r["n"], r["name"], " and ".join("%d, %d" % t for t in r["housing"])))
             for s in r["shared"]:
                 q = s["q"]
-                what = "%s, part %d (%s) and the %s at %s" % (var.v["name"], r["n"], r["name"], part_name(world, q.kind.name), at(q))
+                what = "%s, part %s (%s) and the %s at %s" % (var.v["name"], r["n"], r["name"], part_name(world, q.kind.name), at(q))
                 if s["frame"]:
-                    frame.append("%s, part %d (%s), on tile %s of the door centred at %s" % (
-                        var.v["name"], r["n"], r["name"], " and ".join("%d, %d" % t for t in s["frame"]), at(q)))
+                    housing.append("%s, part %s (%s) at %s" % (var.v["name"], r["n"], r["name"], " and ".join("%d, %d" % t for t in s["frame"])))
                 elif s["over"]:
                     under.append(what)
                 else:
                     over.append(what)
-        text = (var.v.get("why", "") + " " + var.v.get("description", "")).lower()
-        sizes = {c for p in var.added for c in world.starting(p.kind.name) if re.match(r"IsTsTank\d+x\d+$", c)}
-        if "long tank" in text and "IsTsTank1x3" not in sizes and sizes:
-            words.append(var.v["name"])
     out = []
-    if frame:
-        out.append("- **A part set into a door's frame.** The game's placing rules take a door's frame tile as wall, so it fits and "
-                   "every check passes, but the door is drawn on top of it; how the door looks and opens beside it in play is "
-                   "untested. " + "; ".join(frame) + ".")
+    if housing:
+        out.append("- **Pumps on a door's end housing.** Each of these stands on the last tile of its door, clear of the opening and "
+                   "of the frame beside it, where most stock lock pumps stand too: " + "; ".join(housing) + ".")
     if under:
-        out.append("- **A new part partly drawn under a stock part** it does not feed, so it may be hard to see or to pick in "
+        out.append("- **A part partly drawn under a stock part** it does not feed, so it may be hard to see or to pick in "
                    "play (untested): " + "; ".join(under) + ".")
     if over:
-        out.append("- **A stock part partly covered by a new part:** " + "; ".join(over) + ".")
-    if words:
-        out.append("- **Tank names.** The recipe's words (its reason, and the description players read) for %s call "
-                   "a tank a long tank, but the parts are 1 by 2 canisters; the mod's README calls the 1 by 3 tank the "
-                   "long tank." % ", ".join(words))
+        out.append("- **A stock part partly covered by a part put in or moved:** " + "; ".join(over) + ".")
     return out
 
 
@@ -594,13 +660,17 @@ def words_for(n):
     return ("no one two three four five six seven eight nine ten eleven twelve".split() + [str(n)])[min(n, 13)]
 
 
-def page(world, doc, vars_, pics, path, out_dir, game, failed):
+def page(world, doc, vars_, pics, path, out_dir, game, failed, notes, notes_path):
     d = os.path.dirname(os.path.abspath(path))
     reg = sv.json.load(open(sv.REGISTER, encoding="utf-8"))
     labels, hulls = reg["lists"], {h["template"]: h for h in reg["hulls"]}
     count = words_for(len(vars_))
     checks = "every check passes" if not failed else "%d of its checks fail (the tool lists them)" % failed
-    L = [INTRO.format(game=game, out=out_dir, page=path, count=count, checks=checks)]
+    review = ""
+    if notes.get("date"):
+        review = (" The layouts follow the author's review of %s, quoted under each refit. The author's words are decisions; everything "
+                  "listed as filled in is a proposal, still to be looked at." % notes["date"])
+    L = [INTRO.format(game=game, out=out_dir, page=path, count=count, checks=checks, review=review, notes=" --notes " + notes_path if notes_path else "")]
     bases = []
     for var in vars_:
         if var.v["base"] not in bases:
@@ -619,14 +689,23 @@ def page(world, doc, vars_, pics, path, out_dir, game, failed):
             v, res = var.v, var.res
             L.append("### %s\n" % v["name"])
             L.append("**Who runs it and why** (the recipe's words): %s\n" % coded(v["why"]))
+            if var.notes.get("said"):
+                L.append("**The author's review,** %s:\n" % notes["date"])
+                L.append("> %s\n" % var.notes["said"])
+            if var.notes.get("note"):
+                L.append(var.notes["note"] + "\n")
+            for key, title in (("filled", "Filled in where the review leaves a choice (proposals)"), ("short", "Not exactly as asked")):
+                if var.notes.get(key):
+                    L.append("**%s:**\n" % title)
+                    L.append("\n".join("- " + t for t in var.notes[key]) + "\n")
             plain = []
             for label, a, files in pics[v["name"]]:
                 if a:
                     rooms = []
-                    for p in list(var.added) + list(var.gone):
+                    for p, ship, grid in [(p, var.built, var.grid) for p in list(var.added) + var.shown] + [(p, var.base, var.before) for p in list(var.gone) + [q.was for q in var.shown]]:
                         if sr.footprint(p) & {(x, y) for x in range(a[0], a[2] + 1) for y in range(a[1], a[3] + 1)}:
-                            r = room_name(world, var.base, var.grid.room(p.x, p.y))
-                            if r not in rooms:
+                            r = room_name(world, ship, grid.room(p.x, p.y))
+                            if r not in rooms and r != "hull":
                                 rooms.append(r)
                     L.append("**%s,** stock left, refit right: %s; tiles x %d to %d, y %d to %d.\n" % (label, ", ".join(rooms), a[0], a[2], a[1], a[3]))
                 else:
@@ -647,6 +726,11 @@ def page(world, doc, vars_, pics, path, out_dir, game, failed):
                 L.append("")
             else:
                 L.append("**Taken out:** nothing; this refit only adds.\n")
+            if var.moved:
+                L.append("**Moved** (violet marks; the same stock part, with its settings and contents):\n")
+                for r in var.moved_rows():
+                    L.append("- %s%s (%s). %s `%s`" % ("**%s.** " % r["n"] if r["n"] else "", r["name"][:1].upper() + r["name"][1:], r["size"], r["text"], r["code"]))
+                L.append("")
             for q, e in var.sets:
                 L.append("- **s.** The stock %s at %s is set: %s." % (part_name(world, q.kind.name), at(q), ", ".join("%s %g" % kv for kv in (e.get("conds") or {}).items())))
             L.append("**Figures** (worked out by the tool, as the mod would; placeholders until tuned):\n")
@@ -664,23 +748,23 @@ def page(world, doc, vars_, pics, path, out_dir, game, failed):
             for n in res.notes:
                 L.append("- **Note from the tool:** %s." % coded(n))
             L.append("\n*Unmarked pictures:* " + "; ".join(plain) + ".\n")
-    notes = look(world, vars_)
-    if notes:
+    found = look(world, vars_)
+    if found or notes.get("look"):
         L.append("## Worth a look\n")
-        L.append("Found by the tool in the drawings, for review; none of it is tested in play.\n")
-        L += notes
+        L.append("For review; none of it is tested in play.\n")
+        L += ["- " + t for t in notes.get("look", [])] + found
         L.append("")
     L.append("## All %s compared\n" % count)
     L.append("Room value and mass against the stock ship; shares are of the stock ship's chance in each list.\n")
-    L.append("| Refit | Stock ship | Job | Put in | Taken out | Mass | Room value | Sold | Flown | Wrecked |")
-    L.append("|---|---|---|---|---|---|---|---|---|---|")
+    L.append("| Refit | Stock ship | Job | Put in | Taken out | Moved | Mass | Room value | Sold | Flown | Wrecked |")
+    L.append("|---|---|---|---|---|---|---|---|---|---|---|")
     for var in vars_:
         v, res = var.v, var.res
         short = lambda key: ", ".join("%.0f%% %s" % (q["share"] * 100, LISTS.get(q["list"], coded(q["list"]))) for q in v.get(key, [])) or "none"
         names = lambda ps: ", ".join(counted([part_name(world, p.kind.name.strip()) for p in ps]))
-        L.append("| [%s](%s) | %s | %s | %s | %s | %s kg (%s) | %s | %s | %s | %s |" % (
+        L.append("| [%s](%s) | %s | %s | %s | %s | %s | %s kg (%s) | %s | %s | %s | %s |" % (
             v["name"], anchor(v["name"]), v["base"], v.get("job", ""), names(var.added),
-            names(var.gone) or "none",
+            names(var.gone) or "none", names(var.shown) or "none",
             num(var.built["fShallowMass"] - res.base_mass, True), pct(var.built["fShallowMass"], res.base_mass),
             pct(res.value1, res.value0), short("sold"), short("flown"), short("wrecks")))
     L.append("")
@@ -699,6 +783,7 @@ def main():
     ap.add_argument("--parts", help="the parts as the mod makes them (default: what tools/torchship-tests.sh wrote)")
     ap.add_argument("--recipe", default=sv.RECIPE)
     ap.add_argument("--page", help="Markdown page to write")
+    ap.add_argument("--notes", help="what a review said of the refits, for the page (JSON, see above)")
     ap.add_argument("--game-version", default=sv.json.load(open(sv.REGISTER, encoding="utf-8")).get("game", "?"),
                     help="the game version the page names (default: the one the ship register was checked against)")
     o = ap.parse_args()
@@ -728,15 +813,16 @@ def main():
         for f in glob.glob(os.path.join(o.out, "*.png")) + glob.glob(os.path.join(o.out, "plain", "*.png")):
             os.remove(f)
     open(os.path.join(o.out, MARKER), "w").write("Pictures drawn by tools/variation-gallery.py; it clears this folder's pictures each run.\n")
+    notes = sv.json.load(open(o.notes, encoding="utf-8")) if o.notes else {}
     vars_, pics, failed = [], {}, 0
     for v in chosen:
-        var = Variation(world, v, doc)
+        var = Variation(world, v, doc, notes.get("refits", {}).get(v["name"], {}))
         failed += len(var.res.fails)
         pics[v["name"]] = draw(var, o.out)
         vars_.append(var)
         print("  %d close-up%s; %s" % (len(var.areas), "" if len(var.areas) == 1 else "s", ", ".join(os.path.basename(f) for _, _, fs in pics[v["name"]] for k, f in fs.items() if not k[1])))
     if o.page:
-        page(world, doc, vars_, pics, o.page, o.out, o.game_version, failed)
+        page(world, doc, vars_, pics, o.page, o.out, o.game_version, failed, notes, o.notes)
     if failed:
         die("%d checks failed (above); the pictures are drawn all the same" % failed)
 
