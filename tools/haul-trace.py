@@ -18,6 +18,8 @@ REASONS = {
     "too-heavy": "too heavy on top of the rest",
     "trip-full": "the trip is at its limit",
     "no-zone": "no stockpile takes it",
+    "came-along": "picked up with another of its kind",
+    "home": "already in the stockpile",
     "own-stack": "would join the hauler's own things",
     "item-gone": "item gone",
     "item-taken": "taken by someone else",

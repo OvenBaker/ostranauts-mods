@@ -28,6 +28,47 @@ namespace Quartermaster
 
         private static Handing now;
 
+        /// <summary>
+        /// The pick-up under way, whoever hands what over: the game may not knock out what this crew member drags for it
+        /// (DragKept). This does not rest on the bag step having worked. Every pick-up is planned not to need it.
+        /// </summary>
+        private static Handing picking;
+
+        /// <summary>Trips in a row whose things did not go in the bag they were meant for. At three, bags are left alone until the game is restarted.</summary>
+        private static int misses;
+        internal const int MostMisses = 3;
+        internal static bool Broken { get { return misses >= MostMisses; } }
+
+        /// <summary>Whether pick-ups are to be planned for bags at all.</summary>
+        internal static bool On { get { return Plugin.UseBags.Value && !Broken && Plugin.Patched.Contains(typeof(BagHandOver)); } }
+
+        internal static void Worked() { misses = 0; }
+
+        /// <summary>Something meant for a bag is somewhere else: said once a trip, and the trip goes on without bags.</summary>
+        internal static void Missed(string trip, string crew, string what, string where)
+        {
+            misses++;
+            Plugin.Log.LogWarning("Haul " + trip + ", " + crew + ": " + what + " did not go in the bag it was meant for (it went to: " + where + "). The rest of this trip is planned without bags."
+                + (Broken ? " That is " + MostMisses + " trips in a row: bags are left out of all trips until the game is restarted." : ""));
+        }
+
+        /// <summary>A planned pick-up is about to be carried out.</summary>
+        internal static void Picking(Interaction ia, CondOwner crew) { picking = new Handing { IA = ia, Crew = crew, Frame = Time.frameCount }; }
+
+        /// <summary>Slots.SlotItem is about to run: true if it would knock out what is dragged to make room, during a planned pick-up.</summary>
+        internal static bool WouldSwap(Slots slots, string key, CondOwner co, bool auto)
+        {
+            Handing h = picking;
+            if (h == null || key != "drag" || co == null || slots == null) return false;
+            if (h.Frame != Time.frameCount) { picking = null; return false; }
+            if (h.Crew == null || h.Crew.compSlots != slots) return false;
+            Slot drag = slots.GetSlot("drag");
+            if (drag == null || drag.compSlots != slots || drag.aCOs == null || Array.IndexOf(drag.aCOs, co) >= 0) return false;
+            bool taken = false;
+            foreach (CondOwner o in drag.aCOs) if (o != null) taken = true;
+            return taken && drag.OpenSpaces(co, auto) < co.StackCount && !drag.CanFit(co, auto, false, false, false);      // the game's own test for it
+        }
+
         /// <summary>The next hand-over of this thing to this crew member, inside this action, goes into the bag.</summary>
         internal static void Next(Interaction ia, CondOwner crew, CondOwner item, CondOwner bag)
         {
@@ -41,7 +82,8 @@ namespace Quartermaster
         /// <summary>A restocking pick-up is about to be carried out: the same rule its trip was counted by (Hauls.CanTake).</summary>
         internal static void Fetching(Interaction ia)
         {
-            if (ia == null || ia.strName != Actions.Fetch || !Plugin.UseBags.Value || !Plugin.Planner.Value || ia.objUs == null || ia.objThem == null) return;
+            if (ia == null || ia.strName != Actions.Fetch || !On || !Plugin.Planner.Value || ia.objUs == null || ia.objThem == null) return;
+            Picking(ia, ia.objUs);
             CondOwner item = ia.objThem.coStackHead ?? ia.objThem;
             string who = ia.objUs.strID ?? "";
             Dictionary<string, int> trip;
@@ -60,7 +102,18 @@ namespace Quartermaster
             now = new Handing { IA = ia, Crew = crew, Frame = Time.frameCount };
         }
 
-        internal static void Done(Interaction ia) { if (now != null && now.IA == ia) now = null; }
+        /// <summary>The whole of a pick-up is over, the reply that hands the thing over included (Interaction.ApplyChain).</summary>
+        internal static void Done(Interaction ia)
+        {
+            if (now != null && now.IA == ia) now = null;
+            if (picking != null && picking.IA == ia) picking = null;
+        }
+
+        /// <summary>
+        /// A mining action's own effects are over. Only that: ApplyEffects also ends for a pick-up, whose reply hands the thing
+        /// over afterwards, and ending the hand-over there is what kept everything out of the bag in 0.5.5.
+        /// </summary>
+        internal static void Mined(Interaction ia) { if (now != null && now.IA == ia && now.Item == null) now = null; }
 
         /// <summary>CondOwner.AddCO is about to run. True to let it; false if the thing is in the bag.</summary>
         internal static bool HandOver(CondOwner crew, ref CondOwner co, bool equip, ref CondOwner result)
@@ -110,6 +163,25 @@ namespace Quartermaster
         }
     }
 
+    /// <summary>
+    /// During a planned pick-up the drag slot does not swap: the thing goes on to a bag by the game's own overflow, or back where
+    /// it lay. In the stock game what was dragged falls to the ground.
+    /// </summary>
+    [HarmonyPatch(typeof(Slots), "SlotItem", new[] { typeof(string), typeof(CondOwner), typeof(bool) })]
+    internal static class DragKept
+    {
+        private static bool Prefix(Slots __instance, string strSlot, CondOwner co, bool bAuto, ref bool __result)
+        {
+            try
+            {
+                if (!Bags.WouldSwap(__instance, strSlot, co, bAuto)) return true;
+                __result = false;
+                return false;
+            }
+            catch (Exception e) { Plugin.Once("Keeping what is dragged failed", e); return true; }
+        }
+    }
+
     /// <summary>Ore handed to a miner of the player's company goes in the pack while it has room, not from the drag slot to the ground.</summary>
     [HarmonyPatch(typeof(Interaction), "ApplyEffects")]
     internal static class MinedIntoBags
@@ -118,7 +190,7 @@ namespace Quartermaster
         {
             try
             {
-                if (__instance.strLootItmAddUs == null || !Mined.Mines(__instance.strName) || !Plugin.UseBags.Value) return;
+                if (__instance.strLootItmAddUs == null || !Mined.Mines(__instance.strName) || !Bags.On) return;
                 CondOwner crew = __instance.objUs, player = CrewSim.coPlayer;
                 if (crew == null || !crew.IsHumanOrRobot || player == null || crew.Company == null || crew.Company != player.Company) return;
                 Bags.Mining(__instance, crew);
@@ -126,6 +198,6 @@ namespace Quartermaster
             catch (Exception e) { Plugin.Once("Putting mined ore in a bag failed", e); }
         }
 
-        private static void Postfix(Interaction __instance) { Bags.Done(__instance); }
+        private static void Postfix(Interaction __instance) { Bags.Mined(__instance); }
     }
 }

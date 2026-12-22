@@ -84,6 +84,8 @@ internal static class JobOrderTests
         Check("in a zone for two kinds, with one for its kind alone elsewhere", !FinishedHaul.Already(new[] { at(two), ore }));
         Check("in a zone that does not take it", !FinishedHaul.Already(new[] { notIt, all }));
         Check("in a zone that does not take it, and no other", !FinishedHaul.Already(new[] { notIt }));
+        Check("a trip that ran its course and put nothing down is left alone for a while", FinishedHaul.CameToNothing(0, null) && FinishedHaul.CameToNothing(0, "no-route"));
+        Check("not one that put something down, or was called off", !FinishedHaul.CameToNothing(1, null) && !FinishedHaul.CameToNothing(0, "order") && !FinishedHaul.CameToNothing(0, "auto-off"));
         Console.WriteLine(passed + " passed, " + failed + " failed");
         return failed == 0 ? 0 : 1;
     }

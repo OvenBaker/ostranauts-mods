@@ -59,6 +59,16 @@ namespace Quartermaster.Model
             return true;
         }
 
+        /// <summary>
+        /// A trip that ended by itself with nothing put away. Its things are left alone for a while: whatever stopped it is
+        /// still there, and the job would be handed out again on the next look for work.
+        /// </summary>
+        /// <param name="why">Why it was stopped early, or null if it ran its course.</param>
+        public static bool CameToNothing(int put, string why)
+        {
+            return put == 0 && why != "order" && why != "auto-off" && why != "superseded" && why != "timeout" && why != "gone";
+        }
+
         /// <summary>The game's order of choosing (JsonZone.CompareTo): a zone for one kind, then for a few, then for everything.</summary>
         private static int Rank(int kinds) { return kinds <= 0 ? int.MaxValue - 1 : kinds; }
     }

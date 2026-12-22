@@ -27,7 +27,7 @@ using Quartermaster.Model;
 //   8 Bags first (Loadout.Take): the pack before the drag slot, its shapes, stacks and filter; what counts as a bag.
 //   9 Spots for several of a kind on one trip (Torch/Berths.cs).
 //  10 The author's trip of 22 December 2026, one thing at a time in 0.5.4, planned again.
-internal static class HaulTests
+internal static partial class HaulTests
 {
     private static int passed, failed;
     private static Dictionary<string, JsonCondOwner> Cos = new Dictionary<string, JsonCondOwner>();

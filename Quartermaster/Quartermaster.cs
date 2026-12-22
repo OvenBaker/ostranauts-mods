@@ -25,7 +25,7 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.5.5";
+        public const string Version = "0.5.6";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
@@ -890,9 +890,7 @@ namespace Quartermaster
         /// <summary>In someone's hands or pockets, as against lying loose or sitting in a container.</summary>
         private static bool OnSomeone(CondOwner item)
         {
-            if (item.objCOParent == null) return false;
-            CondOwner root = item.RootParent();
-            return root == null || root.IsHumanOrRobot;
+            return Hauls.OnSomeone(item);
         }
 
         /// <summary>
@@ -2303,9 +2301,11 @@ namespace Quartermaster
                 if (task.strInteraction != Actions.Fetch && !(haul && Hauls.On)) return;
                 CondOwner item;
                 if (!DataHandler.mapCOs.TryGetValue(task.strTargetCOID, out item) || item == null) return;
+                if (Hauls.OnSomeone(item)) { __result = null; return; }         // under the top of a stack somebody carries
                 if (haul)
                 {
-                    if (Hauls.Resting(co, item) || Hauls.Fits(co, item) != null) __result = null;
+                    CondOwner stack = item.coStackHead ?? item;                 // the whole stack is what gets picked up
+                    if (Hauls.Resting(co, item) || Hauls.Resting(co, stack) || Hauls.Fits(co, stack) != null) __result = null;
                     return;
                 }
                 if (!Jobs.CanCarry(co, item) || !Jobs.Worth(item)) __result = null;

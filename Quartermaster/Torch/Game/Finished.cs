@@ -26,7 +26,7 @@ namespace Quartermaster
         {
             try
             {
-                if (!Plugin.DropFinished.Value || !Plugin.Enabled.Value || !Home(co, task)) return true;
+                if (!Plugin.DropFinished.Value || !Plugin.Enabled.Value || !Home(co, task) || task.bManual) return true;
                 __instance.RemoveTask(task);        // the look runs over a copy of the list, and passes over a job with no candidate
                 dropped++;
                 if (since < 0f || Time.unscaledTime - since > 60f)
@@ -41,11 +41,18 @@ namespace Quartermaster
             catch (Exception e) { Plugin.Once("Checking for a finished haul job failed", e); return true; }
         }
 
-        private static bool Home(CondOwner crew, Task2 task)
+        /// <summary>A haul job for something that already lies where a haul would take it.</summary>
+        internal static bool Home(CondOwner crew, Task2 task)
         {
-            if (crew == null || crew.ship == null || task == null || task.bManual || task.strInteraction != "ACTHaulItem" || task.strTargetCOID == null) return false;
+            if (task == null || task.strInteraction != "ACTHaulItem" || task.strTargetCOID == null) return false;
             CondOwner co;
-            if (!DataHandler.mapCOs.TryGetValue(task.strTargetCOID, out co) || co == null || co.bDestroyed) return false;
+            return DataHandler.mapCOs.TryGetValue(task.strTargetCOID, out co) && Home(crew, co);
+        }
+
+        /// <summary>Whether this, or the stack it is a piece of, already lies where a haul would take it.</summary>
+        internal static bool Home(CondOwner crew, CondOwner co)
+        {
+            if (crew == null || crew.ship == null || co == null || co.bDestroyed) return false;
             CondOwner head = co.coStackHead ?? co;
             if (head.objCOParent != null || head.ship == null || head.tf == null) return false;     // in a container or someone's hands
             Tile tile = head.ship.GetTileAtWorldCoords1(head.tf.position.x, head.tf.position.y, false);

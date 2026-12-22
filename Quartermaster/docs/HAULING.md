@@ -209,7 +209,8 @@ The first play of the planner (22 Dec 2026, `QuartermasterHauls.jsonl`) had 19 t
 1. **The bags** are what is on the back or in a hand, unlocked, with the game's own `IsBackpack`, `IsCrate` or `IsToolBox`, in that order. Suit compartments, tools, guns and the drag slot are not (a dragged truck is reached by the game's own overflow).
 2. A bag is used if the **whole** stack goes into its own squares by `Container.AddCO`'s rules: its filter, the first stack inside that takes any, then the first free patch of the thing's shape. Not if it would join a stack of the hauler's own (ore being mined may).
 3. Otherwise the game's order (4.3), with its swap still refused.
-4. **At the pick-up** the same rule is run on the live hauler, and a prefix on `CondOwner.AddCO`, live only inside that action, calls the bag's `Container.AddCO` [code; untested in play]. A refusal puts the thing back where it lay.
+4. **At the pick-up** the same rule is run on the live hauler, and a prefix on `CondOwner.AddCO`, live only inside that action, calls the bag's `Container.AddCO` [code; untested in play]. A refusal puts the thing back where it lay. In 0.5.5 this never happened: a hook of ours ended the hand-over when the pick-up's own `ApplyEffects` did, before the reply that hands the thing over [trace, test]. Since 0.5.6 `Tests/HookTests.cs` runs the real hooks on the real routines.
+   A miss ends bags for the trip, and during a planned pick-up the drag slot cannot swap (`DragKept`) [test].
 5. **Weight.** `StatEncumbrance` is mass by the ship's gravity; from the "Struggling" threshold a person moves at half speed, and not far beyond it not at all [code, data]. Things after the first stop short of it.
 6. The trip's cap (`Load`) counts carried stacks; the game's ceiling of 30 pick-ups stays.
 
@@ -281,6 +282,8 @@ Which of `PickupItemStack` and its `...Allow` half finishes last, and so where t
 | Hauler dies, leaves the ship, or the trip makes no progress for 10 game minutes | Abort: release reservations; jobs for items not in hand go back; items in hand stay with the body or person |
 | **Last resort** | Set it down on the nearest free deck just outside the zone and leave its haul job on it, with a 5-minute rest so it is not picked straight up again (the author's answer, 21 Dec; section 8) |
 | **Give up** | After 3 re-plans for the same item: the last resort, and a `giveup` event with every reason |
+
+**A job is for a stack** (0.5.6). A haul job names one piece; the game picks up the whole stack it is in, and marks only the top piece of a stack in a hand as carried. So everything is asked of the stack: what is planned, whether someone has it (`Hauls.OnSomeone`), whether it is home (`FinishedHauls.Home`), and which jobs end when it is put down [trace, test]. A trip that puts nothing down rests its things for a minute.
 
 **Never re-hauling its own drops.** An item the executor put down at its destination is remembered (item, tile, time). A haul job on an item still lying there, in a zone that takes it, is finished at once, without a walk. Items put down outside any zone by the game's own fallback get their haul job back once, with a note in the trace.
 
@@ -379,7 +382,7 @@ The existing `FullLoads`, `Load`, `GatherShare`, `GatherLeast` and `GatherMost` 
 | `giveup` | `item`, `why` (every reason so far) |
 | `end` | `put` (put away), `back` (jobs returned), `carried` (still on the hauler: should be 0), `replans`, `mins` |
 
-**Reason codes:** `no-room-hands`, `no-room-pack`, `would-swap` (no bag takes it), `bag-full` (a bag takes it but is full, and it would swap), `too-heavy`, `trip-full` (`Load`, or 30 pick-ups), `no-zone`, `own-stack`, `item-gone`, `item-taken`, `dest-full`, `dest-gone`, `no-route`, `airlock`, `order`, `emergency`, `sleep`, `auto-off`, `model`, `game-widened`, `retest`, `timeout`.
+**Reason codes:** `no-room-hands`, `no-room-pack`, `would-swap` (no bag takes it), `bag-full` (a bag takes it but is full, and it would swap), `too-heavy`, `trip-full` (`Load`, or 30 pick-ups), `no-zone`, `own-stack`, `came-along` (picked up with another of its kind), `home`, `item-gone`, `item-taken`, `dest-full`, `dest-gone`, `no-route`, `airlock`, `order`, `emergency`, `sleep`, `auto-off`, `model`, `game-widened`, `retest`, `timeout`.
 
 **One plain line per trip in `LogOutput.log`:**
 
