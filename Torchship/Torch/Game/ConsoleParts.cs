@@ -78,7 +78,7 @@ namespace Torchship
                 JsonCondOwner co = fam.Form(f, kind.Wide, si.aSocketAdds.Length / si.nCols, Picture(b, kind, shape), Picture(b, kind, shape + "n"), Picture(b, kind, loose ? "DmgLoose" : "Dmg"),
                     ConsoleModel.Widen(si.aSocketAdds, si.nCols, more), ConsoleModel.Widen(si.aSocketReqs, si.nCols + 2, more), ConsoleModel.Widen(si.aSocketForbids, si.nCols + 2, more));
                 co.mapPoints = ConsoleModel.Points(co.mapPoints, kind.Seats);
-                if (kind.Seats > 1) co.aInteractions = Array.ConvertAll(co.aInteractions, a => a == StockUse ? kind.UseAction : a);
+                if (kind.Seats > 1) co.aInteractions = Uses(co.aInteractions, kind);
                 fam.Items[fam.Items.Count - 1].aLights = Lights(b, kind, si.aLights);
                 co.strNameFriendly = kind.Called + (damaged ? (loose ? " (Damaged, Loose)" : " (Damaged)") : loose ? " (Loose)" : f == "Off" ? " (Off)" : "");
                 co.strNameShort = kind.Short;
@@ -99,7 +99,7 @@ namespace Torchship
                 if (co.jsonPI != null) co.jsonPI = kind.Name;
                 Made++;
             }
-            why = kind.Seats > 1 ? SecondSeat(b, kind) : null;
+            why = kind.Seats > 1 ? SeatActions(b, kind) : null;
             if (why == null) why = fam.CopyJobs();
             if (why == null) why = fam.CopyDamage();
             foreach (string act in new[] { stockPower.strIntPowerOn, stockPower.strIntPowerOff })
@@ -119,25 +119,39 @@ namespace Torchship
         }
 
         /// <summary>
-        /// Using the console by order, in the second seat: the game's Use and Sit, walking up to that seat and sitting down
+        /// Using the console from either seat: the game's Use and Sit once for each, walking up to that seat and sitting down
         /// in it. From there on it is the game's own (GUINavStationAllow), which its code knows a pilot or gunner by.
         /// </summary>
-        private static string SecondSeat(FittingParts.Batch b, ConsoleKind kind)
+        private static string SeatActions(FittingParts.Batch b, ConsoleKind kind)
         {
             JsonInteraction use, sit;
             if (!DataHandler.dictInteractions.TryGetValue(StockUse, out use) || use == null) return "the action " + StockUse + " is not in the game's data";
             if (!DataHandler.dictInteractions.TryGetValue(StockSit, out sit) || sit == null) return "the action " + StockSit + " is not in the game's data";
             if (use.strTargetPoint != ConsoleModel.Stand || sit.strTeleport != ConsoleModel.Sit || use.aInverse == null || use.aInverse.Length != 1 || use.aInverse[0].Split(',')[0] != StockSit)
                 return "the game's way of sitting down at a nav console has changed";
-            use = use.Clone(); sit = sit.Clone();
-            use.strName = kind.UseAction;
-            use.strTargetPoint = ConsoleModel.Point(ConsoleModel.Stand, ConsoleModel.UseSeat);
-            use.aInverse = new[] { use.aInverse[0].Replace(StockSit, kind.SitAction) };
-            sit.strName = kind.SitAction;
-            sit.strTeleport = ConsoleModel.Point(ConsoleModel.Sit, ConsoleModel.UseSeat);
-            b.Ias[use.strName] = use;
-            b.Ias[sit.strName] = sit;
+            for (int seat = 1; seat <= kind.Seats; seat++)
+            {
+                JsonInteraction u = use.Clone(), s = sit.Clone();
+                u.strName = kind.UseAction(seat);
+                u.strTitle = use.strTitle + " " + ConsoleModel.Side(seat) + " Seat";
+                u.strTargetPoint = ConsoleModel.Point(ConsoleModel.Stand, seat);
+                u.aInverse = new[] { use.aInverse[0].Replace(StockSit, kind.SitAction(seat)) };
+                s.strName = kind.SitAction(seat);
+                s.strTeleport = ConsoleModel.Point(ConsoleModel.Sit, seat);
+                b.Ias[u.strName] = u;
+                b.Ias[s.strName] = s;
+            }
             return null;
+        }
+
+        /// <summary>A form's actions with a Use for each seat, the right first, in place of the game's one.</summary>
+        private static string[] Uses(string[] stock, ConsoleKind kind)
+        {
+            List<string> does = new List<string>();
+            foreach (string a in stock)
+                if (a != StockUse) does.Add(a);
+                else for (int seat = kind.Seats; seat > 0; seat--) does.Add(kind.UseAction(seat));
+            return does.ToArray();
         }
 
         /// <summary>

@@ -213,6 +213,24 @@ internal static partial class TorchTests
         True("one seat, or a form nobody sits at, keeps the stock points", ConsoleModel.Points(stock, 1) == stock && ConsoleModel.Points(loose, 2) == loose && ConsoleModel.Points(null, 2) == null);
         True("tiles are made wider in the middle, and the edges stay the edges", string.Join("", ConsoleModel.Widen(new[] { "a", "b", "c", "d", "e", "f" }, 3, 2)) == "abbbcdeeef" && ConsoleModel.Widen(new[] { "a", "b", "c" }, 3, 0).SequenceEqual(new[] { "a", "b", "c" }));
 
+        True("each seat has its own Use and Sit", new[] { tandem.UseAction(1), tandem.UseAction(2), tandem.SitAction(1), tandem.SitAction(2) }.SequenceEqual(new[] { "GUITsStationNavTandemLeft", "GUITsStationNavTandemRight", "GUITsStationNavTandemLeftSit", "GUITsStationNavTandemRightSit" }));
+
+        // Who has a seat. Each person is where they are, along a line; the seat is at 0.
+        Dictionary<string, double> where = new Dictionary<string, double> { { "watch", 5 }, { "pilot", 6 }, { "gunner", 7 } };
+        Func<string, string> holder = me => ConsoleModel.Holder(where.Keys, me, p => Math.Abs(where[p]));
+        True("an empty seat is free for anyone", where.Keys.All(p => holder(p) == null));
+        where["watch"] = 0.1;
+        True("someone in it has it, for everyone but themselves", holder("pilot") == "watch" && holder("gunner") == "watch" && holder("watch") == null);
+        where["gunner"] = 0.2;
+        True("whoever is in it already is never told to leave, even with another there", holder("watch") == null && holder("gunner") == null && holder("pilot") != null);
+        where["watch"] = where["gunner"] = 1.375;
+        True("standing behind it is not being in it", holder("pilot") == null);
+
+        Func<bool, bool, bool, string> watch = (taken, uses, right) => ConsoleModel.ForWatch(taken, uses, right).ToString();
+        True("a watch has the left seat when it is free, whatever the right", watch(false, false, false) == "Free" && watch(false, false, true) == "Free");
+        True("someone using the console from the left moves over if the right is free, and there is no watch if it is not", watch(true, true, false) == "MoveOver" && watch(true, true, true) == "Refused");
+        True("someone in the left who is not using it is never moved", watch(true, false, false) == "Refused" && watch(true, false, true) == "Refused");
+
         for (int q = 0; q < 4; q++)
         {
             string with = "turned " + q * 90 + " degrees: ";
@@ -223,7 +241,7 @@ internal static partial class TorchTests
             True(with + "both seats are on the console and both places to stand are off it, each in the middle of a tile", new[] { "sit", "sit2" }.All(n => on(at(n))) && new[] { "use", "use2" }.All(n => !on(at(n)) && middle(at(n))) && apart(at("use"), at("use2")) == 2.0);
             True(with + "each seat is as far from its place to stand as the stock one, within the 1.41 tiles the game lets a person get up over, and the other's is not", new[] { "", "2" }.All(s => Math.Abs(apart(at("sit" + s), at("use" + s)) - 1.375) < 1e-9) && apart(at("sit2"), at("use")) > 1.41);
             Func<double[], int> seat = p => ConsoleModel.SeatOf(tandem.Seats, n => apart(p, at(n)));
-            True(with + "in a seat or standing behind it, that is the seat they are at", seat(at("sit")) == ConsoleModel.WatchSeat && seat(at("use")) == ConsoleModel.WatchSeat && seat(at("sit2")) == ConsoleModel.UseSeat && seat(at("use2")) == ConsoleModel.UseSeat);
+            True(with + "in a seat or standing behind it, that is the seat they are at", seat(at("sit")) == ConsoleModel.Left && seat(at("use")) == ConsoleModel.Left && seat(at("sit2")) == ConsoleModel.Right && seat(at("use2")) == ConsoleModel.Right);
             True(with + "the power comes in at the back, a tile behind the middle", middle(at("PowerA")) && !on(at("PowerA")) && apart(at("PowerA"), new[] { 0.0, 0.0 }) == 2.0);
         }
     }

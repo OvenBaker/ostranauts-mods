@@ -27,6 +27,7 @@ namespace Torchship
     /// </summary>
     [BepInPlugin(Guid, Title, Version)]
     [BepInDependency("com.badmojo.ostranauts.adaspera", "0.14.0")]
+    [BepInDependency(Seats.AbleSpacer, BepInDependency.DependencyFlags.SoftDependency)]     // loads first, so its watch can be found (Seats)
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.torchship";

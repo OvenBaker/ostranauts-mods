@@ -103,8 +103,9 @@ A nav console with two full panels at one station, one in view at a time. Untest
 
 The same, for two people, with four panels. Untested in play.
 
-- **The left seat is for the watch.** The crew member checking course corrections, or on Able Spacer's watch, sits there.
-- **The right seat is for whoever you order to use the console.** They can take the controls while the watchkeeper stays seated. If someone is already in it, Use says "Seat Taken". The console has one screen, and it opens for the one in the right seat.
+- **Pick a seat.** The console's menu has "Use Right Seat" and "Use Left Seat". A seat someone else is in says "(Seat Taken)", and the other can still be used. Someone using the console can choose the other seat to move across.
+- **Two people can use it at once**, for example a pilot and a gunner, and both their skills count. It has one screen, which stays open as you change between them.
+- **The watch is kept in the left seat**, by the crew member on Able Spacer's watch. You can take the controls from the right without moving them. Anyone using the left seat when the watchkeeper sits down moves over to the right and carries on. With both seats taken, nobody is given the watch there until one is free.
 - **Four panels**, along the same arrows: panel 4, 3, 2, 1, Comms. Names and modules work as on the two-panel console.
 - **64 slots** for modules. It comes without any.
 - **5x3 tiles**, with the power coming in behind the middle. Leave both seats a way in from the front. It weighs 1,150 kg and draws 4 kW, twice a stock console's.

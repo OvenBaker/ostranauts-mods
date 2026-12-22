@@ -31,9 +31,9 @@ namespace Torchship
         /// <summary>The condition every form of it carries, by which stock jobs leave it alone and the game code knows it.</summary>
         internal string Mark { get { return "Is" + Name; } }
         internal string Def(string form) { return "Itm" + Name + form; }
-        /// <summary>With two seats, the actions that take the second: walking up to use it, and sitting down.</summary>
-        internal string UseAction { get { return "GUI" + Name; } }
-        internal string SitAction { get { return "GUI" + Name + "Sit"; } }
+        /// <summary>With two seats, each has actions of its own: walking up to use the console there, and sitting down.</summary>
+        internal string UseAction(int seat) { return "GUI" + Name + ConsoleModel.Side(seat); }
+        internal string SitAction(int seat) { return UseAction(seat) + "Sit"; }
         /// <summary>A damaged one is worth the same share of a whole one as the stock console's is.</summary>
         internal double DamagedPrice(double stock, double stockDamaged) { return stock > 0.0 ? Math.Round(Price * stockDamaged / stock) : Price; }
     }
@@ -56,7 +56,7 @@ namespace Torchship
                     + "It comes without modules. New ones wait in the edit tray until they are mounted. "
                     + "Each panel can be given a name, on the plate at the top left, while the tray is open. It draws 2.5 kW, a quarter more than a standard nav console."),
             new ConsoleKind("TsStationNavTandem", "Tandem Nav Console", "Tandem Nav", panels: 4, wide: 5, seats: 2, rackW: 8, rackH: 8, price: 72000.0, mass: 1150.0, power: 2.0, stock: "1.0x1",
-                desc: "A nav console for two, side by side at one desk with one screen between them. Crew stand watch in the left seat. Whoever is sent to use the console takes the right one, so you can have the controls without moving the watchkeeper. "
+                desc: "A nav console for two, side by side at one desk with one screen between them. Two people can use it at once, a pilot and a gunner for example, or one can take the controls while the other stands watch in the left seat. "
                     + "It has four full panels, one of them in view at a time. The screen's left and right arrows, the ones that lead to comms, go along them. "
                     + "Its rack takes 64 modules. A module is on one panel, or loose in the rack. It comes without modules. New ones wait in the edit tray until they are mounted. "
                     + "Each panel can be given a name, on the plate at the top left, while the tray is open. It draws 4 kW, twice what a standard nav console does."),
@@ -79,12 +79,31 @@ namespace Torchship
 
         // ---------------------------------------------------------------- the seats
 
-        /// <summary>The left seat, which the game's own actions use: the watch, and the check for course corrections. The points are the game's names.</summary>
-        internal const int WatchSeat = 1;
-        /// <summary>The seat of a console with two that is used by order. The name of its point: "use2" to stand behind it, "sit2" in it.</summary>
-        internal const int UseSeat = 2;
+        /// <summary>
+        /// The seats of a console with two. The left has the game's own names for its points, "use" to stand behind it and
+        /// "sit" in it, so the watch, which goes by them, is kept there. The right has "use2" and "sit2".
+        /// </summary>
+        internal const int Left = 1, Right = 2;
         internal const string Stand = "use", Sit = "sit";
-        internal static string Point(string point, int seat) { return seat == WatchSeat ? point : point + Write(seat); }
+        internal static string Point(string point, int seat) { return seat == Left ? point : point + Write(seat); }
+        internal static string Side(int seat) { return seat == Left ? "Left" : "Right"; }
+
+        /// <summary>In a seat, or as near as makes no difference: tiles.</summary>
+        private const double InIt = 0.4;
+        /// <summary>Whether a person this far from a seat is in it.</summary>
+        internal static bool In(double away) { return away < InIt; }
+
+        /// <summary>
+        /// Who has a seat, going by how far each of these is from it, so far as one of them is concerned: null when it is
+        /// free for them, or theirs already. It goes by where people are, not what they are doing: a watchkeeper has the
+        /// seat between two stints as well.
+        /// </summary>
+        internal static T Holder<T>(IEnumerable<T> people, T me, Func<T, double> away) where T : class
+        {
+            if (In(away(me))) return null;
+            foreach (T p in people) if (!ReferenceEquals(p, null) && !ReferenceEquals(p, me) && In(away(p))) return p;
+            return null;
+        }
 
         private const int SeatApart = 32;       // pixels, as they are drawn
 
@@ -118,7 +137,7 @@ namespace Torchship
         /// <summary>Which seat someone is at, in it or behind it: the nearest. Given the distance to a seat's points.</summary>
         internal static int SeatOf(int seats, Func<string, double> away)
         {
-            int best = WatchSeat;
+            int best = Left;
             double least = double.MaxValue;
             for (int s = 1; s <= seats; s++)
             {
@@ -126,6 +145,17 @@ namespace Torchship
                 if (d < least) { least = d; best = s; }
             }
             return best;
+        }
+
+        internal enum WatchSeat { Free, MoveOver, Refused }
+
+        /// <summary>
+        /// Someone comes to stand watch. The left seat is theirs: whoever is using the console from it moves over to the
+        /// right. With both seats taken, or someone in the left who is not using the console, there is no watch here.
+        /// </summary>
+        internal static WatchSeat ForWatch(bool leftTaken, bool leftUsing, bool rightTaken)
+        {
+            return !leftTaken ? WatchSeat.Free : leftUsing && !rightTaken ? WatchSeat.MoveOver : WatchSeat.Refused;
         }
 
         internal const int NameLength = 16;

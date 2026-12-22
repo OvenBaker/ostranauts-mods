@@ -132,7 +132,7 @@ internal static partial class EquipmentTests
     private static void ConsoleKindChecks(NavKind k, Assembly dll, FieldInfo parsed)
     {
         Console.WriteLine("   The " + k.Called);
-        string OurNav = k.Nav, act = "GUI" + k.Mark;
+        string OurNav = k.Nav, right = "GUI" + k.Mark + "Right", left = "GUI" + k.Mark + "Left";
         var cos = DataHandler.dictCOs; var items = DataHandler.dictItemDefs; var jobs = DataHandler.dictInstallables; var cts = DataHandler.dictCTs; var loot = DataHandler.dictLoot; var ias = DataHandler.dictInteractions; var conds = DataHandler.dictConds;
         BindingFlags any = BindingFlags.Instance | BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
         Func<string, string> ours = s => s == null ? null : s.Replace("StationNav", k.Mark);
@@ -157,7 +157,7 @@ internal static partial class EquipmentTests
                 Join(co.mapGUIPropMaps) + " for " + Join(maps) + " " + co.jsonPI + " " + co.strLoot + Dump(co.aTickers) + Dump(co.mapPoints) + Dump(co.aSlotsWeHave));
             // By now the game has added each form's own jobs to its actions.
             Func<JsonCondOwner, string[]> does = c => c.aInteractions.Where(i => !jobs.Values.Any(j => j.strActionCO == c.strName && (i == j.strName || i.EndsWith(j.strName, StringComparison.Ordinal)))).ToArray();
-            Check(n + ": the stock actions" + (k.Seats > 1 ? ", with its own Use in place of the stock one" : ""), does(co).SequenceEqual(does(like).Select(i => k.Seats > 1 && i == "GUINavStation" ? act : i)), Join(does(co)) + " for " + Join(does(like)));
+            Check(n + ": the stock actions" + (k.Seats > 1 ? ", with a Use for each seat, the right first, in place of the stock one" : ""), does(co).SequenceEqual(does(like).SelectMany(i => k.Seats > 1 && i == "GUINavStation" ? new[] { right, left } : new[] { i })), Join(does(co)) + " for " + Join(does(like)));
             Check(n + ": named and described as itself", co.strNameFriendly.StartsWith(k.Called) && !string.IsNullOrEmpty(co.strNameShort) && co.strDesc != like.strDesc && !co.strDesc.Contains("Polaris"));
             string shape = (dmg ? "Dmg" : "") + (loose ? "Loose" : "");
             Func<string, string, bool> shows = (pic, s) => pic == (dll.GetManifestResourceNames().Contains(OurNav + s + ".png") ? OurNav : "ItmStationNav01") + s;
@@ -228,21 +228,48 @@ internal static partial class EquipmentTests
         Check("sold by the Polaris trader alone, " + k.Stock + " at a time, beside the stock one", sellers.SequenceEqual(new[] { PolarisShop }) && loot[PolarisShop].aLoots.Count(x => x == OurNav + "Loose=" + k.Stock) == 1 && loot[PolarisShop].aLoots.Any(x => x.StartsWith(StockNav + "Loose=")), Join(sellers));
         Check("the game parses the line", ((List<List<LootUnit>>)parsed.GetValue(loot[PolarisShop])).Any(u => u.Any(x => x.strName == OurNav + "Loose")));
 
-        if (k.Seats > 1) ConsoleSeatChecks(k, act);
+        if (k.Seats > 1) ConsoleSeatChecks(dll, right, left);
     }
 
-    /// <summary>The second seat: the game's Use and Sit, but for where, and from there its own action.</summary>
-    private static void ConsoleSeatChecks(NavKind k, string act)
+    /// <summary>The two seats: the game's Use and Sit for each, but for where and the name, and from there its own action.</summary>
+    private static void ConsoleSeatChecks(Assembly dll, string right, string left)
     {
         var ias = DataHandler.dictInteractions;
-        JsonInteraction use = ias[act], sit = ias[act + "Sit"], stockUse = ias["GUINavStation"], stockSit = ias["GUINavStationSit"];
-        Func<JsonInteraction, string> rest = i => { i = i.Clone(); i.strName = i.strTargetPoint = i.strTeleport = null; i.aInverse = null; return Dump(i); };
-        Check("  Use is the game's, but walks to the second seat and sits down there", rest(use) == rest(stockUse) && stockUse.strTargetPoint == "use" && use.strTargetPoint == "use2" && use.aInverse.SequenceEqual(new[] { act + "Sit,[us],[them]" }) && stockUse.aInverse.SequenceEqual(new[] { "GUINavStationSit,[us],[them]" }), Dump(use));
-        Check("  Sit is the game's, seated condition and all, in the second seat, and goes on to the game's own use of the console", rest(sit) == rest(stockSit) && stockSit.strTeleport == "sit" && sit.strTeleport == "sit2" && sit.LootCondsUs == "CONDSitStart" && sit.aInverse.SequenceEqual(new[] { "GUINavStationAllow,[us],[them]" }) && sit.strCancelInteraction == "GUINAVSitCancel", Dump(sit));
+        BindingFlags any = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+        JsonInteraction stockUse = ias["GUINavStation"], stockSit = ias["GUINavStationSit"];
+        Func<JsonInteraction, string> rest = i => { i = i.Clone(); i.strName = i.strTitle = i.strTargetPoint = i.strTeleport = null; i.aInverse = null; return Dump(i); };
+        foreach (string act in new[] { right, left })
+        {
+            JsonInteraction use = ias[act], sit = ias[act + "Sit"];
+            string seat = act == right ? "right" : "left", n = act == right ? "2" : "";
+            Check("  " + seat + " seat: Use is the game's, by a name of its own, and walks to that seat and sits down there", rest(use) == rest(stockUse) && stockUse.strTitle == "Use" && use.strTitle == (act == right ? "Use Right Seat" : "Use Left Seat")
+                && stockUse.strTargetPoint == "use" && use.strTargetPoint == "use" + n && use.aInverse.SequenceEqual(new[] { act + "Sit,[us],[them]" }) && stockUse.aInverse.SequenceEqual(new[] { "GUINavStationSit,[us],[them]" }), Dump(use));
+            Check("  " + seat + " seat: Sit is the game's, seated condition and all, and goes on to the game's own use of the console", rest(sit) == rest(stockSit) && sit.strTitle == stockSit.strTitle && stockSit.strTeleport == "sit" && sit.strTeleport == "sit" + n
+                && sit.LootCondsUs == "CONDSitStart" && sit.aInverse.SequenceEqual(new[] { "GUINavStationAllow,[us],[them]" }) && sit.strCancelInteraction == "GUINAVSitCancel", Dump(sit));
+        }
         Check("  which opens the screen, and which the mod's hooks take to end standing at the game's point", ias["GUINavStationAllow"].strRaiseUIThem == "Panel A" && ias["GUINAVSitCancel"].strTeleport == "use" && ias["DoneUsing"].strTeleport == "use" && ias["GUINAVSitEnd"].aInverse.SequenceEqual(new[] { "DoneUsing,[us],[them]" }));
-        Check("  the game's check for course corrections, which Able Spacer's watch is a copy of, uses the first", ias["ACTNavStationCheck"].strTargetPoint == "use" && ias["ACTNavStationCheck"].strTeleport == "sit");
-        foreach (var hook in new[] { new { Of = typeof(Interaction), Name = "Teleport" }, new { Of = typeof(CondOwner), Name = "LookAt" }, new { Of = typeof(CrewSim), Name = "GetAvailActionsForCO" } })
-            Check("  the game has one " + hook.Of.Name + "." + hook.Name + " to hook", hook.Of.GetMethods(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic).Count(m => m.Name == hook.Name) == 1);
+        Check("  the game's check for course corrections, which Able Spacer's watch is a copy of, uses the left", ias["ACTNavStationCheck"].strTargetPoint == "use" && ias["ACTNavStationCheck"].strTeleport == "sit");
+
+        // Which seat a step sits someone down in, and so whether it can be refused. The watch is checked in WatchTests.cs.
+        Type seats = dll.GetType("Torchship.Seats", true), model = dll.GetType("Torchship.ConsoleModel", true);
+        object tandem = ((Array)model.GetField("Kinds", any).GetValue(null)).GetValue(1);
+        Func<string, int> seatFor = a => (int)seats.GetMethod("SeatFor", any).Invoke(null, new[] { tandem, a });
+        Check("  each Sit is refused by its own seat, and nothing else by either", seatFor(left + "Sit") == 1 && seatFor(right + "Sit") == 2
+            && new[] { left, right, "GUINavStation", "GUINavStationSit", "GUINavStationAllow", "GUINAVSitCancel", "DoneUsing", "Walk", "BWStandWatch" }.All(a => seatFor(a) == 0));
+
+        foreach (var hook in new[] { new { Of = typeof(Interaction), Name = "Teleport" }, new { Of = typeof(CondOwner), Name = "LookAt" }, new { Of = typeof(CrewSim), Name = "GetAvailActionsForCO" }, new { Of = typeof(CrewSim), Name = "RaiseUI" }, new { Of = typeof(WorkManager), Name = "CollectTasks" } })
+            Check("  the game has one " + hook.Of.Name + "." + hook.Name + " to hook", hook.Of.GetMethods(any).Count(m => m.Name == hook.Name) == 1);
+
+        // Able Spacer as built beside this: the names the mod goes by, and the test it finds consoles with.
+        Assembly able = Assembly.LoadFrom(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(dll.Location), "AbleSpacer.dll"));
+        Type duties = able.GetType("AbleSpacer.Duties", true);
+        MethodInfo hands = duties.GetMethod("TryWatch", any);
+        Check("  Able Spacer's watch goes by the name this mod knows it by, and is handed out where this mod looks", (string)duties.GetField("WatchIa", any).GetRawConstantValue() == (string)seats.GetField("Watch", any).GetRawConstantValue()
+            && (string)able.GetType("AbleSpacer.Plugin", true).GetField("Guid", any).GetRawConstantValue() == (string)seats.GetField("AbleSpacer", any).GetRawConstantValue()
+            && hands != null && hands.IsStatic && hands.ReturnType == typeof(bool) && hands.GetParameters().Select(p => p.Name + p.ParameterType.Name).SequenceEqual(new[] { "coCondOwner" })
+            && duties.GetMethod("EndedByMod", any, null, new[] { typeof(CondOwner), typeof(string) }, null) != null);
+        CondTrigger on = DataHandler.dictCTs["TIsStationNavOn"];
+        Check("  and the test this mod counts consoles with is the one Able Spacer does", on.aReqs.OrderBy(x => x).SequenceEqual(new[] { "IsInstalled", "IsNavStation" }) && on.aForbids.SequenceEqual(new[] { "IsOff" }) && (on.aTriggers == null || on.aTriggers.Length == 0));
     }
 
     /// <summary>The stock console's tiles made wider: the same first and last column, and its middle one between.</summary>
