@@ -31,7 +31,7 @@ Nothing here has been seen in play by anyone but the author.
 
 ### 2.1 Where haul jobs come from
 
-- **Stockpile hauls.** Painting Haul makes one `Task2` per loose item, duty Haul, action `ACTHaulItem`, named `HaulJob<id>` (`CrewSim.cs:6565-6578`) [code]. Quartermaster's Mark for Salvage makes the same kind of job once a part comes loose (`Quartermaster.cs:2959-2993`) [QM]. The game makes no haul jobs on its own [code: no other creator of `ACTHaulItem` found].
+- **Stockpile hauls.** Painting Haul makes one `Task2` per loose item, duty Haul, action `ACTHaulItem`, named `HaulJob<id>` (`CrewSim.cs:6565-6578`) [code]. Quartermaster's Mark for Salvage makes the same kind of job once a part comes loose (`Quartermaster.cs:2959-2993`) [QM], and so does Haul Valuables, for the ore lying loose on a rock (0.5.2, `Torch/Game/Spoil.cs`) [QM]. The game makes no haul jobs on its own [code: no other creator of `ACTHaulItem` found].
 - **Restocking.** Quartermaster's look-round (`Jobs.Look`, `Quartermaster.cs:709`) makes `ACTQmFetch` jobs (a copy of `PickupItemStack` on the Haul duty), named `QmJob<id>`, for loose items a kept-stocked container lists. Room is counted, including what is already on its way (`Fits`, `Spot`, `:636-660`) [QM].
 
 ### 2.2 Claiming

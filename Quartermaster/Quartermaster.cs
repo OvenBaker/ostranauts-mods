@@ -25,7 +25,7 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.5.1";
+        public const string Version = "0.5.2";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;
@@ -40,7 +40,8 @@ namespace Quartermaster
         internal static ConfigEntry<bool> NearestFirst, FullLoads, SearchDocked, FindInstalled;
         internal static ConfigEntry<bool> PrimaryAirlock;
         internal static ConfigEntry<bool> Planner, KeepHaulJobs;
-        internal static ConfigEntry<bool> MiningSides;
+        internal static ConfigEntry<bool> MiningSides, HaulValuables;
+        internal static ConfigEntry<float> ValuablesMinPrice;
         internal static ConfigEntry<HaulTrace> Trace;
         internal enum Way { Auto, Always, Never }
         internal static ConfigEntry<Way> GiveWay;
@@ -160,6 +161,10 @@ namespace Quartermaster
                 "What is written about haul trips. Off: nothing. Trips: one line per trip in LogOutput.log, and each trip's plan and end in BepInEx\\QuartermasterHauls.jsonl. Steps: every pick-up, walk and drop in that file as well.");
             MiningSides = Config.Bind("Mining", "OtherSides", true,
                 "Stock fault fix: when the place the game picks to stand by a rock face (anything mineable) cannot be walked to, or the game finds none, as it does for anyone inside a ship by an asteroid, the crew member works it from another side they can walk to, the shortest walk first. Off: the game's own pick only, and crew inside the ship cannot take mining jobs on an asteroid.");
+            HaulValuables = Config.Bind("Mining", "HaulValuables", true,
+                "Adds Haul Valuables to the menu of loose ore, regolith and gangue on an asteroid or a derelict: everything of that sort lying there that is worth hauling gets an ordinary haul job. Off: not offered.");
+            ValuablesMinPrice = Config.Bind("Mining", "ValuablesMinPrice", 50f,
+                new ConfigDescription("What one piece has to be worth, at the game's base price, for Haul Valuables to take it. A stack counts by the price of one piece. At 50 every ore comes and gangue (2) and loose regolith (35) stay. 0 = everything.", new AcceptableValueRange<float>(0f, 200000f)));
             SalvageNear = Config.Bind("Salvage", "Near", 0.3f,
                 new ConfigDescription("How much Salvage Parts favours parts close to your builds over sounder ones further off: the share of condition a part at the far end of the wreck has to make up to be picked ahead of one right beside the builds. 0 = soundest first, wherever it is. 1 = nearest first.", new AcceptableValueRange<float>(0f, 1f)));
 
@@ -224,7 +229,7 @@ namespace Quartermaster
         }
     }
 
-    /// <summary>The four actions the mod adds, each made from one of the game's own so it behaves like the rest.</summary>
+    /// <summary>The actions the mod adds, each made from one of the game's own so it behaves like the rest.</summary>
     internal static class Actions
     {
         internal const string Keep = "ACTQmKeepStocked";    // on a container: remember what is inside
@@ -238,6 +243,7 @@ namespace Quartermaster
         internal const string SalvagePristine = "ACTQmSalvagePristine";
         internal const float PristineOnly = 2f;                 // in place of a least condition: only what the game calls pristine
         internal const string Strip = "ACTQmStrip";             // on something installed: uninstall it, then haul it
+        internal const string Valuables = "ACTQmHaulValuables"; // on loose mining spoil: haul all of it that is worth hauling
 
         private static bool made, failed;
 
@@ -276,6 +282,11 @@ namespace Quartermaster
                     "Orders this uninstalled, and hauled to your haul zone once it is loose."));
                 strip.CTTestThem = "TIsInstalled";
                 Add(strip);
+
+                JsonInteraction spoil = Build(Use(order, Valuables, "Haul Valuables", "[us] [is] picking out what is worth hauling around [them].",
+                    "Orders everything worth hauling among the loose ore on this rock or wreck brought to your haul zone, and leaves the waste."));
+                spoil.CTTestThem = "TIsLootSpawnOK";    // which things it is offered on is Spoil.Offer's business
+                Add(spoil);
 
                 // The same step for a crew member finishing a restocking trip. The game's "human only"
                 // mark on an action means "only the crew member you have selected", so the menu
@@ -2208,6 +2219,7 @@ namespace Quartermaster
                 string name = interaction.strName;
                 float least;
                 if (name == Actions.Strip) { Strip.Order(interaction.objUs ?? CrewSim.GetSelectedCrew(), interaction.objThem); return false; }
+                if (name == Actions.Valuables) { Spoil.Order(interaction.objUs ?? CrewSim.GetSelectedCrew(), interaction.objThem); return false; }
                 if (name == Actions.SalvageAny) least = 0f;
                 else if (name == Actions.Salvage75) least = 0.75f;
                 else if (name == Actions.Salvage90) least = 0.9f;
