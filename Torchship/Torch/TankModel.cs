@@ -209,6 +209,23 @@ namespace Torchship
             return give;
         }
 
+        /// <summary>
+        /// A row's figures: what its vessels hold, and what they hold full. One holding more than its full load (filled
+        /// colder than it is kept now) counts as just full, so what the row sells is what Share can put in the others.
+        /// </summary>
+        internal static void Row(IList<double> aboard, IList<double> cap, out double have, out double full)
+        {
+            have = 0.0; full = 0.0;
+            for (int i = 0; i < aboard.Count; i++) { have += aboard[i]; full += Math.Max(cap[i], aboard[i]); }
+        }
+
+        /// <summary>
+        /// Whether a row's purchase is one. The kiosk works it out from its slider in single precision, so a slider nobody
+        /// touched can leave a hair either side of nothing: up to about a ten-millionth of the row's full load. What the row shows as .00,
+        /// or a millionth of a very big row, is no purchase.
+        /// </summary>
+        internal static bool Buys(float purchased, float full) { return purchased > Math.Max(0.005, full * 1e-6); }
+
         private static int TierOf(IList<int> tier, int i) { return tier == null || i >= tier.Count ? 0 : tier[i]; }
     }
 

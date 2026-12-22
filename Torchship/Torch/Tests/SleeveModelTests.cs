@@ -90,6 +90,55 @@ internal static partial class TorchTests
         True("  the rest of the quote fills both, at 180 K", Math.Abs(joined.Kg - 609.9) < 0.5 && Math.Abs(marked.Kg - 609.9) < 0.5 && marked.Temp == 180);
         Berth stopped = new Berth { Kg = warm, Set = 180, Running = false };
         Near("sleeve off or without power: a warm fill, so a warm, full one is quoted nothing", stopped.Room, 0.0, 1e-6);
+
+        Console.WriteLine("Cooling sleeve: a row with a tank over its full load");
+        // Chilled to 130 K and then set to 180 K, or filled at 180 K and the sleeve then off: it takes nothing, and takes nothing from the others.
+        foreach (Berth over in new[] { new Berth { Kg = 844, Temp = 130, Set = 180, Running = true }, new Berth { Kg = 610, Temp = 180, Set = 180, Running = false } })
+        {
+            Berth beside = new Berth(), half = new Berth { Kg = warm / 2 };
+            double have, holds;
+            Figures(out have, out holds, over, beside, half);
+            Near("the row sells just what the other tanks take", holds - have, beside.Room + half.Room, 1e-9);
+            Near("  with what the full one holds counted aboard", have, over.Kg + half.Kg, 1e-6);
+            double kg = over.Kg;
+            Near("  and all of it goes in and is billed", Buy(holds - have, over, beside, half), warm * 1.5, 1e-6);
+            True("  none of it to the full one, which is left as it was", over.Kg == kg && over.Bought == 0 && beside.Room < 1e-6 && half.Room < 1e-6);
+            Figures(out have, out holds, over, beside, half);
+            True("  after which the row is just full, and still has its slider", (float)have <= (float)holds && holds - have < 1e-6);
+        }
+        double all, most;
+        Figures(out all, out most, new Berth { Kg = 844, Temp = 130, Set = 180, Running = true });
+        True("alone on its row it is just full, and the slider stays", (float)all <= (float)most);
+
+        Console.WriteLine("The kiosk's slider, untouched");
+        // GUIStationRow: slider = aboard / full, then purchased = full * slider - aboard, in floats.
+        Random rnd = new Random(11);
+        int hair = 0, taken = 0;
+        float worst = 0;
+        for (int i = 0; i < 200000; i++)
+        {
+            float[] f = new float[4];       // kept in memory: mono works out locals in double precision, which leaves no hair
+            f[0] = (float)(100 + 300000 * rnd.NextDouble()); f[1] = (float)(f[0] * rnd.NextDouble());
+            f[2] = f[1] / f[0]; f[3] = f[0] * f[2];
+            f[3] -= f[1];
+            float max = f[0], purchased = f[3];
+            if (purchased != 0f) hair++;
+            if (FillPlan.Buys(purchased, max)) taken++;
+            worst = Math.Max(worst, Math.Abs(purchased) / max);
+        }
+        Console.WriteLine("      of 200,000 rows, " + hair + " left a hair over or under; the worst " + (worst * 1e9).ToString("0") + " billionths of the full load");
+        True("none of them is a purchase", hair > 0 && taken == 0);
+        True("a hundredth of a kilogram is, on a row of canisters", FillPlan.Buys(0.01f, 9000f) && !FillPlan.Buys(0.00001f, 610f) && !FillPlan.Buys(0f, 0f) && !FillPlan.Buys(-1f, 610f));
+        True("the kiosk's empty fill of a row's first tank conditions no gas; a real one does, and so does taking some out",
+            !JacketModel.Delivered(new double[0]) && !JacketModel.Delivered(new[] { 0.0, 0.0004 }) && JacketModel.Delivered(new[] { 0.0, 0.01 / KgN2 }) && JacketModel.Delivered(new[] { 0.01 / KgO2 }) && JacketModel.Delivered(new[] { -5.0 }));
+    }
+
+    /// <summary>The figures the kiosk's row shows for these tanks: the mod's own sum.</summary>
+    private static void Figures(out double have, out double holds, params Berth[] tanks)
+    {
+        double[] aboard = new double[tanks.Length], cap = new double[tanks.Length];
+        for (int i = 0; i < tanks.Length; i++) SleeveModel.Quote(tanks[i].Volume, 41400, tanks[i].Kpa, tanks[i].Temp, tanks[i].Fill, KgN2, out cap[i], out aboard[i]);
+        FillPlan.Row(aboard, cap, out have, out holds);
     }
 
     private static void SleeveChecks()

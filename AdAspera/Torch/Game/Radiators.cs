@@ -74,20 +74,48 @@ namespace AdAspera
         /// <summary>More lines for the item info panel, or null.</summary>
         public static Func<CondOwner, IEnumerable<Row>> Rows;
 
+        /// <summary>
+        /// The condition names that mark the parts Parts(ship) counts. Another mod adds the marks of its own, before any ship
+        /// loads, and can then keep a list of them instead of searching the whole ship.
+        /// </summary>
+        public static readonly HashSet<string> Watched = new HashSet<string>(StringComparer.Ordinal) { "IsCooler" };
+
         private sealed class Known
         {
-            internal int Layout;
-            internal int RadiatorsKey = int.MinValue;
-            internal readonly HashSet<long> Cells = new HashSet<long>();        // tiles under a radiator's outer row, here and on docked ships
+            internal int Layout, Parts;
+            // This ship's own radiators, not its docked ships': the tiles under their outer rows, and what they were found under.
+            internal HashSet<long> Cells;
+            internal int CellsParts;
+            internal Vector2 CellsAt;
+            internal bool CellsLoaded;
         }
 
         private static readonly ConditionalWeakTable<Ship, Known> Ships = new ConditionalWeakTable<Ship, Known>();
         private static readonly ConditionalWeakTable<CondOwner, Place> Own = new ConditionalWeakTable<CondOwner, Place>();
 
-        /// <summary>A number that changes whenever something is fitted to or taken off this ship, its rooms are rebuilt, its plan is turned, or it docks or undocks.</summary>
+        /// <summary>
+        /// A number that changes whenever something is fitted to or taken off this ship, breaks or is switched, its rooms are
+        /// rebuilt, its plan is turned, or it docks or undocks. A door that opens or shuts leaves it alone.
+        /// </summary>
         public static int Layout(Ship ship) { return ship == null ? 0 : Ships.GetOrCreateValue(ship).Layout; }
 
-        internal static void Changed(Ship ship) { if (ship != null) unchecked { Ships.GetOrCreateValue(ship).Layout++; } }
+        /// <summary>The same for the Watched parts alone, so it stays put when a wall, a lamp or a pump changes.</summary>
+        public static int Parts(Ship ship) { return ship == null ? 0 : Ships.GetOrCreateValue(ship).Parts; }
+
+        internal static void Changed(Ship ship) { Changed(ship, true); }
+
+        internal static void Changed(Ship ship, bool parts)
+        {
+            if (ship == null) return;
+            Known known = Ships.GetOrCreateValue(ship);
+            unchecked { known.Layout++; if (parts) known.Parts++; }
+        }
+
+        internal static bool IsWatched(CondOwner co)
+        {
+            foreach (string mark in Watched) if (co.HasCond(mark)) return true;
+            return false;
+        }
 
         /// <summary>What a cooler did in its last step. False if it has not run.</summary>
         public static bool Read(CondOwner cooler, out Work work)
@@ -149,27 +177,39 @@ namespace AdAspera
             }
             if (place.Key == key) return;
             place.Key = key;
-            if (known.RadiatorsKey != key)
-            {
-                known.RadiatorsKey = key;
-                known.Cells.Clear();
-                Gather(ship, known.Cells);
-                if (docked != null) for (int i = 0; i < docked.Count; i++) Gather(docked[i], known.Cells);
-            }
+            List<HashSet<long>> radiators = new List<HashSet<long>> { Cells(ship) };
+            if (docked != null) for (int i = 0; i < docked.Count; i++) if (docked[i] != null) radiators.Add(Cells(docked[i]));
             Vector2 outward = place.Facing, along = Along(outward), first = place.Tiles[0];
             place.Open = Clearance.View(Clearance.Blocked(place.Tiles.Length, (side, away) =>
             {
                 Vector2 at = first + along * side + outward * away;
                 Tile tile = ship.GetTileAtWorldCoords1(at.x, at.y, true);
-                return tile != null && tile.IsShipTileOrSub || known.Cells.Contains(Cell(at.x, at.y));
+                if (tile != null && tile.IsShipTileOrSub) return true;
+                long cell = Cell(at.x, at.y);
+                foreach (HashSet<long> cells in radiators) if (cells.Contains(cell)) return true;
+                return false;
             }));
+        }
+
+        /// <summary>
+        /// The tiles under this ship's own radiators. Finding them searches the whole ship, and a station has tens of
+        /// thousands of parts, so it is only done again when one of the ship's own Watched parts has changed or it has moved.
+        /// </summary>
+        private static HashSet<long> Cells(Ship ship)
+        {
+            Known known = Ships.GetOrCreateValue(ship);
+            bool loaded = ship.LoadState >= Ship.Loaded.Full;       // the other mod may have nothing to say about a ship before that
+            if (known.Cells != null && known.CellsParts == known.Parts && known.CellsAt == ship.vShipPos && known.CellsLoaded == loaded) return known.Cells;
+            known.Cells = new HashSet<long>();
+            known.CellsParts = known.Parts; known.CellsAt = ship.vShipPos; known.CellsLoaded = loaded;
+            Gather(ship, known.Cells);
+            return known.Cells;
         }
 
         private static CondTrigger _coolers;
 
         private static void Gather(Ship ship, HashSet<long> cells)
         {
-            if (ship == null) return;
             if (_coolers == null) _coolers = new CondTrigger("TIsAdAsperaCooler", new[] { "IsCooler", "IsInstalled" }, new string[0], new string[0], new string[0]);
             foreach (CondOwner co in ship.GetICOs1(_coolers, false, false, false))
             {
@@ -194,7 +234,11 @@ namespace AdAspera
     {
         private static void Postfix(Ship __instance, CondOwner objICO)
         {
-            if (objICO != null && objICO.HasCond("IsInstalled")) Radiators.Changed(__instance);
+            if (objICO == null || !objICO.HasCond("IsInstalled")) return;
+            // A door opening, shutting or losing power is swapped for another form of itself, on the same tiles: hull before
+            // and after, and never a run for coolant. Put in or taken out, it has the rooms rebuilt, which counts as a change.
+            if (objICO.HasCond("IsModeSwitching") && objICO.HasCond("IsPortal")) return;
+            Radiators.Changed(__instance, Radiators.IsWatched(objICO));
         }
     }
 }

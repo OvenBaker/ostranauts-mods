@@ -666,7 +666,7 @@ namespace AdAspera
                 {
                     // A station fill: the station delivers conditioned gas, so no compression heating,
                     // and the result is settled once the fill is finished.
-                    if (co.GasChanged && !StationRefuelPatch.Touched.Contains(__instance))
+                    if (co.GasChanged && JacketModel.Delivered(__instance.mapDGasMols.Values) && !StationRefuelPatch.Touched.Contains(__instance))
                     {
                         StationRefuelPatch.Touched.Add(__instance);
                         TankJackets.ChillAtStation(__instance, co);      // only one with a cooling head running
@@ -1224,12 +1224,20 @@ namespace AdAspera
         /// <summary>The hull has changed: survey this ship again next time it is needed.</summary>
         internal static void Invalidate(Ship ship)
         {
-            ShipGeo g;
-            if (ship != null && Ships.TryGetValue(ship, out g)) g.Dirty = true;
+            Resurvey(ship);
             Radiators.Changed(ship);
         }
 
-        /// <summary>The same, for the ship and everything docked to it, since each can face or shade the others.</summary>
+        private static void Resurvey(Ship ship)
+        {
+            ShipGeo g;
+            if (ship != null && Ships.TryGetValue(ship, out g)) g.Dirty = true;
+        }
+
+        /// <summary>
+        /// The same, and a new survey for everything docked to it, since each can face or shade the others. Their own parts
+        /// have not changed; the radiators look at the numbers of the whole group.
+        /// </summary>
         internal static void InvalidateGroup(Ship ship)
         {
             if (ship == null) return;
@@ -1238,7 +1246,7 @@ namespace AdAspera
             {
                 IReadOnlyList<Ship> docked = ship.GetAllDockedShips();
                 if (docked != null)
-                    for (int i = 0; i < docked.Count; i++) Invalidate(docked[i]);
+                    for (int i = 0; i < docked.Count; i++) Resurvey(docked[i]);
             }
             catch (Exception) { }
         }

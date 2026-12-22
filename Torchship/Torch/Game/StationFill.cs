@@ -150,8 +150,7 @@ namespace Torchship
 
         internal static void Totals(List<Tank> row, out double aboard, out double cap)
         {
-            aboard = 0.0; cap = 0.0;
-            foreach (Tank t in row) { aboard += t.Aboard; cap += t.Cap; }
+            FillPlan.Row(row.ConvertAll(t => t.Aboard), row.ConvertAll(t => t.Cap), out aboard, out cap);
         }
 
         /// <summary>Shares a row's purchase out by the fill order and puts the gas in. Returns the kilograms delivered.</summary>
@@ -225,7 +224,7 @@ namespace Torchship
                 if (!StationFill.On || ___ship == null) return;
                 GUIStationRow o2 = StationFill.Row(__instance, "rowLifeO2"), n2 = StationFill.Row(__instance, "rowLifeN2"), rcs = StationFill.Row(__instance, "rowFuelRCS");
                 GUIStationRow nh3 = AmmoniaRow.Of(__instance);
-                bool any = (nh3 != null && nh3.fPurchased > 0f) || (o2 != null && o2.fPurchased > 0f) || (n2 != null && n2.fPurchased > 0f) || (rcs != null && rcs.fPurchased > 0f);
+                bool any = Buys(o2) | Buys(n2) | Buys(rcs) | Buys(nh3);        // each is looked at, not only up to the first
                 if (!any) return;
                 // If the bill cannot be paid the game refuses the whole order; then nothing is filled here either.
                 CondOwner self = __instance.COSelf;
@@ -252,6 +251,15 @@ namespace Torchship
                 if (rcsBought && buyer.HasCond("TutorialRefuelStart")) buyer.AddCondAmount("TutorialRefuelComplete", 1.0);
             }
             catch (Exception e) { Report.Once("Station fill failed; the game's own fill ran instead", e); }
+        }
+
+        /// <summary>Whether anything is bought on this row. A slider's rounding is not: it is cleared, so the game neither bills it nor fills with it.</summary>
+        private static bool Buys(GUIStationRow row)
+        {
+            if (row == null) return false;
+            if (FillPlan.Buys(row.fPurchased, row.fMax)) return true;
+            if (row.nType == 0) { row.fPurchased = 0f; row.fTotal = 0f; }
+            return false;
         }
 
         private static void Fill(GUIStationRow row, List<StationFill.Tank> tanks, string gas, double molar)

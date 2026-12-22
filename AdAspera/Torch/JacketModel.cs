@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace AdAspera
 {
@@ -32,6 +33,17 @@ namespace AdAspera
         public static double FillTemperature(bool running, double setPoint, double now, double reference)
         {
             return running ? setPoint : Math.Max(now, reference);
+        }
+
+        /// <summary>
+        /// Whether a station is really putting gas into this vessel, from its pending changes in moles. The game's kiosk adds
+        /// nothing at all, or a slider's rounding, to the first vessel of every row, bought or not; that conditions no gas.
+        /// The least is about 5 grams, half the smallest amount the kiosk shows.
+        /// </summary>
+        public static bool Delivered(IEnumerable<double> pending)
+        {
+            foreach (double mols in pending) if (Math.Abs(mols) > 0.2) return true;
+            return false;
         }
 
         public struct Result

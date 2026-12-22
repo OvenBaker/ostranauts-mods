@@ -838,6 +838,7 @@ internal static partial class EquipmentTests
         Console.WriteLine("      colours: " + string.Join(", ", hCols.Select(c => c.Key + " (" + c.Called + ")").ToArray()));
 
         SleeveChecks(dll, stockInputs.Select(x => x.Ct).Distinct().ToList(), fitShops, parsed);
+        ScanChecks(dll, roots);
 
         // ------------------------------------------------------------ stage B: coolers and radiators
         Console.WriteLine("14. Coolers and radiators");

@@ -31,8 +31,9 @@ namespace Torchship
 
         private sealed class Plan
         {
-            internal int Layout;
+            internal int Layout, PartsAt;
             internal Vector2 At;
+            internal List<CondOwner> Cos;                                       // every coolant part aboard
             internal readonly Dictionary<string, Fit> Fits = new Dictionary<string, Fit>(StringComparer.Ordinal);
             internal readonly List<Radiators.Place> Places = new List<Radiators.Place>();
         }
@@ -44,6 +45,8 @@ namespace Torchship
         /// <summary>Tells Ad Aspera where our coolers' heat goes. Once, at load.</summary>
         internal static void Install()
         {
+            Radiators.Watched.Add(CoolantParts.AnyPart);
+            Radiators.Watched.Add(SleeveParts.AnySleeve);           // for Sleeves, which keeps its list by the same number
             Radiators.Detached = Detached;
             Radiators.Others = Others;
             Radiators.Rows = Rows;
@@ -58,19 +61,26 @@ namespace Torchship
             int layout = Radiators.Layout(ship);
             Plan plan;
             if (Plans.TryGetValue(ship, out plan) && plan.Layout == layout && plan.At == ship.vShipPos) return plan;
-            plan = Build(ship);
+            // A wall put up changes the links, not the parts: only a change among those is worth a search of the whole ship.
+            int partsAt = Radiators.Parts(ship);
+            plan = Build(ship, plan != null && plan.PartsAt == partsAt ? plan.Cos : Search(ship));
             plan.Layout = layout;
+            plan.PartsAt = partsAt;
             plan.At = ship.vShipPos;
             Plans.Remove(ship);
             Plans.Add(ship, plan);
             return plan;
         }
 
-        private static Plan Build(Ship ship)
+        private static List<CondOwner> Search(Ship ship)
         {
-            Plan plan = new Plan();
             if (parts == null) parts = new CondTrigger { strName = "TIsTsCoolantPart", aReqs = new[] { CoolantParts.AnyPart, "IsInstalled" }, aForbids = new string[0], bAND = true };
-            List<CondOwner> cos = ship.GetICOs1(parts, false, false, false);
+            return ship.GetICOs1(parts, false, false, false);
+        }
+
+        private static Plan Build(Ship ship, List<CondOwner> cos)
+        {
+            Plan plan = new Plan { Cos = cos };
             List<CoolantModel.Part> coolers = new List<CoolantModel.Part>(), radiators = new List<CoolantModel.Part>(), evaporators = new List<CoolantModel.Part>(), pumps = new List<CoolantModel.Part>();
             if (cos != null)
                 foreach (CondOwner co in cos)
