@@ -80,4 +80,4 @@ Stock ships as particular operators run them, fitted with the new tanks and fitt
 - Brief for designing new equipment: [docs/EQUIPMENT-BRIEF.md](docs/EQUIPMENT-BRIEF.md)
 - Compared with the stock game and its beta: [docs/FUSION-STOCK-VS-R19.md](docs/FUSION-STOCK-VS-R19.md)
 
-Needs the BepInEx Mod Loader. Does not need Ad Aspera Per Ostra, and works beside it from Ad Aspera 0.19.0.
+Needs the BepInEx Mod Loader and [Ad Aspera Per Ostra](../AdAspera/) (any version from 0.12.0). Without Ad Aspera, BepInEx leaves Torchship out and says so in its log. The weights of the new tanks and of the refitted ships are worked out beside the ones Ad Aspera gives the game's own gas vessels.

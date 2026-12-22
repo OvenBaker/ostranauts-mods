@@ -805,8 +805,12 @@ namespace Torchship
         }
     }
 
-    /// <summary>When the game has read its data, make the equipment.</summary>
+    /// <summary>
+    /// When the game has read its data, make the equipment. After Ad Aspera's own step here, which reweighs the stock gas
+    /// vessels: a refit's mass counts the ones it takes out at those weights.
+    /// </summary>
     [HarmonyPatch(typeof(DataHandler), "PrepareInteractionInflections")]
+    [HarmonyAfter("com.badmojo.ostranauts.adaspera")]
     internal static class EquipmentData
     {
         private static void Postfix() { Equipment.Define(); }

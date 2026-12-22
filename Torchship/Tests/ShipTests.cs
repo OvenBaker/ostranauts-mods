@@ -81,6 +81,7 @@ internal static class ShipTests
         bool refuse = args.Length > 3 && args[3] == "refuse";
 
         EquipmentTests.Load(roots);
+        Dictionary<string, double> weights = EquipmentTests.AdAspera(args[0]);
         DataHandler.dictCOOverlays = new Dictionary<string, JsonCOOverlay>();
         EquipmentTests.Read(roots, "cooverlays", DataHandler.dictCOOverlays);
         DataHandler.dictRoomSpec = new Dictionary<string, Ostranauts.Ships.Rooms.RoomSpec>();
@@ -137,6 +138,8 @@ internal static class ShipTests
         Directory.CreateDirectory(Path.Combine(parts, "loot"));
         File.WriteAllText(Path.Combine(parts, "loot", "torchship.json"), Json(DataHandler.dictLoot.Where(kv => kv.Key.StartsWith("TILTs", StringComparison.Ordinal) || kv.Key.StartsWith("ItmTs", StringComparison.Ordinal))
             .Select(kv => new Dictionary<string, object> { { "strName", kv.Key }, { "strType", kv.Value.strType }, { "aCOs", kv.Value.aCOs ?? new string[0] }, { "aLoots", kv.Value.aLoots ?? new string[0] } }).ToArray()));
+        // The stock gas vessels as Ad Aspera weighs them, so the tool's masses are the mod's.
+        File.WriteAllText(Path.Combine(outDir, "parts", "ad-aspera-weights.json"), Json(weights));
         Console.WriteLine("Wrote the parts as made to " + parts);
 
         // ---------------------------------------------------------------- 1. the counter

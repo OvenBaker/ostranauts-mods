@@ -37,7 +37,8 @@ Commands
         against the game's data.
 
 Needs GAME (or --game): the Ostranauts folder or its StreamingAssets. The parts as the mod makes them come from
-tools/torchship-tests.sh (it writes them under out/torchship-tests/); give another folder with --parts.
+tools/torchship-tests.sh (it writes them under out/torchship-tests/), and so do the weights Ad Aspera gives the stock gas
+vessels; give another folder with --parts.
 Uses tools/studio-render.py's data reader and placing (read only), and Pillow for pictures.
 """
 import argparse, glob, hashlib, importlib.util, json, math, os, re, sys, uuid
@@ -152,8 +153,14 @@ class World:
             m = re.match(r"\s*([^=]+)=([\d.]+)x([\d.]+)", s)
             if m:
                 self.gas_price[m.group(1)] = float(m.group(3))
+        # The stock gas vessels as Ad Aspera, which Torchship requires, weighs them: written with the parts from its own table.
+        self.weights = {}
         self.installables = {}
         if parts:
+            f = os.path.join(parts, "ad-aspera-weights.json")
+            if not os.path.exists(f):
+                die("no %s: run tools/torchship-tests.sh again" % f)
+            self.weights = sr.Data._json(f)[0]
             f = os.path.join(parts, "data", "installables", "torchship.json")
             if os.path.exists(f):
                 for e in sr.Data._json(f):
@@ -171,7 +178,12 @@ class World:
         return out
 
     def mass(self, name):
-        return self.starting(name).get("StatMass", 0.0)
+        """A part's empty weight in the game with Ad Aspera, as ShipVariations.Mass reads it."""
+        return self.weights.get(name, self.starting(name).get("StatMass", 0.0))
+
+    def reweighed(self, ship):
+        """What Ad Aspera's weights add to a ship's stock gas vessels. A template's own mass is the game's and leaves it out."""
+        return sum(self.weights[it["strName"]] - self.starting(it["strName"]).get("StatMass", 0.0) for it in ship["aItems"] if it["strName"] in self.weights)
 
     def price(self, name, overrides=None):
         """ShipVariations.Price: CondOwner.GetBasePrice for a new part, with its gas at the game's prices."""

@@ -17,6 +17,7 @@ Test build. Not released.
   - **Halberd Salvage Refit**: a second bulkhead and door make a vestibule behind the airlock. The L-pump empties the lock, the old airlock pump empties the vestibule. Two of the smart crates now stand in the main hallway. It no longer has a refiller.
   - **CR-53b Salvage Refit**: the refiller sits on a small oxygen canister where the airlock pump's canister was.
 - The L-pumps on these ships start switched off. Switch one on at its panel to empty the lock.
+- **Torchship now needs Ad Aspera Per Ostra**, and does not load without it. A refitted ship's mass counts the gas canisters taken out at Ad Aspera's 230 kg each.
 
 ## 0.5.0
 

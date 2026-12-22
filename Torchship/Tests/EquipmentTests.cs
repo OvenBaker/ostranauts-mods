@@ -80,6 +80,26 @@ internal static class EquipmentTests
         typeof(DataHandler).GetMethod("ParseConditionsSimple", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, new object[] { simple });
     }
 
+    /// <summary>
+    /// What Ad Aspera, which Torchship requires, does to the same data before Torchship makes its parts: its own routine,
+    /// from the built DLL beside Torchship's, with its setting on (as it comes), reweighs the stock gas vessels. Returns
+    /// its table: item name to kilograms.
+    /// </summary>
+    internal static Dictionary<string, double> AdAspera(string torchship)
+    {
+        const BindingFlags any = BindingFlags.Static | BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+        adAspera = Assembly.LoadFrom(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(torchship)), "AdAspera.dll"));
+        Type plugin = adAspera.GetType("AdAspera.Plugin", true), weights = adAspera.GetType("AdAspera.TankWeights", true);
+        FieldInfo setting = plugin.GetField("TankWeights", any), log = plugin.GetField("Log", any);
+        object on = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(setting.FieldType);
+        setting.FieldType.GetField("_typedValue", any).SetValue(on, true);
+        setting.SetValue(null, on);
+        log.SetValue(null, Activator.CreateInstance(log.FieldType, "tests"));
+        weights.GetMethod("Definitions", any).Invoke(null, null);
+        return (Dictionary<string, double>)weights.GetField("Weights", any).GetValue(null);
+    }
+    private static Assembly adAspera;
+
     private static string Make(bool sell) { return (string)equipment.GetMethod("Make", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, new object[] { sell }); }
     private static T Field<T>(Type t, string name) { return (T)t.GetField(name, BindingFlags.Static | BindingFlags.NonPublic).GetValue(null); }
 
@@ -123,6 +143,7 @@ internal static class EquipmentTests
         const string Stock = "ItmRTAN2";
 
         Load(roots);
+        Dictionary<string, double> weights = AdAspera(args[0]);
         Console.WriteLine("Read " + DataHandler.dictCOs.Count + " kinds of thing, " + DataHandler.dictInstallables.Count + " jobs, " + DataHandler.dictCTs.Count + " tests, " + DataHandler.dictLoot.Count + " loot lists, "
             + DataHandler.dictInteractions.Count + " actions, " + DataHandler.dictConds.Count + " conditions from " + string.Join(", ", roots));
         var cos = DataHandler.dictCOs; var items = DataHandler.dictItemDefs; var jobs = DataHandler.dictInstallables; var cts = DataHandler.dictCTs; var loot = DataHandler.dictLoot; var ias = DataHandler.dictInteractions; var conds = DataHandler.dictConds;
@@ -131,6 +152,16 @@ internal static class EquipmentTests
         var stockInputs = jobs.Values.Where(j => j.aInputs != null).SelectMany(j => j.aInputs.Select(i => new { Job = j.strName, Ct = Head(i) })).Where(x => x.Ct != null && cts.ContainsKey(x.Ct)).ToList();
         var canisterActs = new[] { "ItmCanister01", "ItmRTAO2", "ItmRTAN2", "ItmRTACO2" }.SelectMany(n => forms.Select(f => n + f)).Where(cos.ContainsKey).ToDictionary(n => n, n => Join(cos[n].aInteractions));
         int sellers = loot.Count(l => l.Key.EndsWith("Inv", StringComparison.Ordinal));
+
+        Console.WriteLine("0. Ad Aspera, which the tanks' weights are set beside");
+        var needs = dll.GetType("Torchship.Plugin", true).GetCustomAttributesData().Where(a => a.Constructor.DeclaringType.Name == "BepInDependency").ToList();
+        string guid = (string)adAspera.GetType("AdAspera.Plugin", true).GetField("Guid").GetValue(null);
+        Check("Torchship requires Ad Aspera by its own id (" + guid + "), any version: BepInEx loads it first, and Torchship not at all without it",
+            needs.Count == 1 && (string)needs[0].ConstructorArguments[0].Value == guid && needs[0].ConstructorArguments[1].ArgumentType.Name == "DependencyFlags" && (int)needs[0].ConstructorArguments[1].Value == 1,
+            string.Join("; ", needs.Select(a => a.ToString()).ToArray()));
+        Check("its table names stock vessels only (" + weights.Count + "), every one weighed as it says, and none of ours",
+            weights.Count > 0 && weights.All(w => !w.Key.StartsWith("ItmTs", StringComparison.Ordinal) && cos.ContainsKey(w.Key) && Amount(cos[w.Key], "StatMass") == w.Value),
+            string.Join(", ", weights.Where(w => !cos.ContainsKey(w.Key) || Amount(cos[w.Key], "StatMass") != w.Value).Select(w => w.Key).ToArray()));
 
         string[] counts = { cos.Count + " " + items.Count + " " + jobs.Count + " " + cts.Count + " " + loot.Count + " " + ias.Count + " " + conds.Count };
         string shops = string.Join(";", loot.Where(l => l.Key.EndsWith("Inv")).Select(l => l.Key + Join(l.Value.aLoots)).ToArray());

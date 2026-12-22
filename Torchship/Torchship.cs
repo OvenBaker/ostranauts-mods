@@ -17,9 +17,13 @@ namespace Torchship
     /// fuel sold back. Its new equipment (stage A) adds four sizes of gas tank, designations, marking for station
     /// fill and regional kiosk prices, gas fittings (couplers, priority couplers, the splitter, the switching
     /// connector, the pressure valve, the vent target, the suit-bottle refiller) and the L-pump, and refits of stock
-    /// ships fitted with them, built at load from the player's own templates. It needs no other mod.
+    /// ships fitted with them, built at load from the player's own templates.
+    ///
+    /// It needs Ad Aspera Per Ostra (the author, 22 Dec 2026: "AdAspera is a dependency"): its tanks' weights are set
+    /// beside those Ad Aspera gives the stock gas vessels. Any version that is out has them, so none is asked for.
     /// </summary>
     [BepInPlugin(Guid, Title, Version)]
+    [BepInDependency("com.badmojo.ostranauts.adaspera", BepInDependency.DependencyFlags.HardDependency)]
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.torchship";
