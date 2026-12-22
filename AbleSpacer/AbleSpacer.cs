@@ -28,7 +28,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.11.25";
+        public const string Version = "0.11.26";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, UniformSheet, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
@@ -44,10 +44,10 @@ namespace AbleSpacer
         internal static ConfigEntry<float> PilotingHours, SimulatorRate;
         internal static ConfigEntry<bool> BurnAlarm, BurnSafePlaces, BurnOnSkip;
         internal static ConfigEntry<float> BurnAlarmLead, BurnDressLead;
-        internal static ConfigEntry<bool> EvaLockers, AirlockSuitUp, ToolRacks, ChutesSold, ShowToolsOnRack, ToolRackKeepsPlaces;
+        internal static ConfigEntry<bool> EvaLockers, AirlockSuitUp, ToolRacks, FurnacesSold, ShowToolsOnRack, ToolRackKeepsPlaces;
         internal static ConfigEntry<bool> RepairInStorage, SkipDisposables;
-        internal static ConfigEntry<float> EvaChangeMinutes, RestoreBatteriesBelow, ShoulderLampReach, ChuteAirPerDump;
-        internal static ConfigEntry<bool> ShoulderLampsSold, ShoulderLampAuto, GottWorkLampsSold;
+        internal static ConfigEntry<float> EvaChangeMinutes, RestoreBatteriesBelow, ShoulderLampReach, FurnaceEnergyPerKg;
+        internal static ConfigEntry<bool> ShoulderLampsSold, ShoulderLampAuto, HalvorsonWorkLampsSold;
         private static readonly HashSet<string> Reported = new HashSet<string>();
         private float next;
 
@@ -99,8 +99,8 @@ namespace AbleSpacer
                 new AcceptableValueRange<float>(0f, 10f)));
             AirlockSuitUp = Config.Bind("Outfits", "AirlockSuitUp", true, "When the game itself has someone on auto-task put their helmet on to take them through an airlock to a job (\"getting a space suit and helmet before using airlock\"), the job follows with no \"Unable to comply ... cannot open airlock without space helmet\" in the action log: the game wrote that after the helmet was already on, left over from its check before, and gave them the job a moment later anyway. The helmet also stays on from then until they set off (at most 2 game minutes), so they are not found bareheaded at the door again. Off: as stock.");
             ToolRacks = Config.Bind("Furniture", "ToolRacksSold", true, "The tool rack (a steel tool cupboard that takes tools only) is sold wherever the Bulkhead Bin 3x is (the Rakow trader and the furnishings kiosks), two at a time. Off: not sold; racks already aboard keep working. Takes effect when the game starts.");
-            ChutesSold = Config.Bind("Furniture", "ChutesSold", true, "The garbage chute (a hatch in an outer wall; its lever throws what is inside out into space for good) is sold wherever the Bulkhead Bin 2x is, two at a time. Off: not sold; chutes already aboard keep working. Takes effect when the game starts.");
-            ChuteAirPerDump = Config.Bind("Furniture", "ChuteAirPerDump", 0.2f, new ConfigDescription("Cubic metres of the room's air that go out with each dump of a garbage chute. 0: none.", new AcceptableValueRange<float>(0f, 2f)));
+            FurnacesSold = Config.Bind("Furniture", "GarbageFurnacesSold", true, "The garbage furnace (a shredder and electric furnace for an outer wall: told to Burn, it destroys what is in its hopper for good and vents the gas outside) is sold wherever the Bulkhead Bin 2x is, two at a time. Off: not sold; furnaces already aboard keep working. Takes effect when the game starts.");
+            FurnaceEnergyPerKg = Config.Bind("Furniture", "FurnaceEnergyPerKg", 0.1f, new ConfigDescription("Power a garbage furnace takes for each kilogram it burns, in kWh, on top of 0.3 to heat up. It draws 36 kW, so at 0.1 a full stack of gangue (45 kg) takes 4.8 kWh and 8 minutes; a full Ship Battery holds 81 kWh. Boiling rock would really take about 3. Read when a burn is started.", new AcceptableValueRange<float>(0f, 3f)));
             ShowToolsOnRack = Config.Bind("Furniture", "ShowToolsOnRack", true, "The tools on a fitted tool rack's shelf are drawn on the rack, each with its own picture at half the size it lies on the deck, in its place on the shelf and turned as it is turned in the rack's window; the tools on the wall board, seen edge-on from above, are not drawn. Only over a rack picture with an empty shelf: the pictures built in so far have tools painted on, and the tools are drawn once pictures with an empty shelf are installed. Off: nothing drawn. A change takes effect as each rack's shelf next changes.");
             ToolRackKeepsPlaces = Config.Bind("Furniture", "ToolRackKeepsPlaces", true, "When a tool rack is fitted, taken down, or damaged, the tools on its wall board and on its shelf keep their places. Off: as for any container in the game, they are packed again from the top left, and shelf tools may land on the board.");
             Shoes = Config.Bind("Outfits", "Shoes", true, "Shoes follow gravity: on and worn while the ship has weight underfoot (a surface station, or a long burn), off and stowed on the float. Never with a suit.");
@@ -110,10 +110,10 @@ namespace AbleSpacer
             RestoreBatteriesBelow = Config.Bind("Upkeep", "RestoreBatteriesBelow", 0f, new ConfigDescription(
                 "Crew on auto-task restore a worn hand-held battery (disposable, Gott, Halvorson, Weber or EVA suit) only when its condition is under this many percent. 0: never. Wear matters: a battery at 40% condition holds 40% of its charge. A broken battery is still repaired, you can still order a restore yourself, and ship batteries are not affected. The stock game restores them from 95%.",
                 new AcceptableValueRange<float>(0f, 95f)));
-            ShoulderLampsSold = Config.Bind("Lamps", "ShoulderLampsSold", true, "The shoulder lamp, which clips to any space suit, is sold at the supply kiosks that sell the Phoebus work lamp, two to four at a time. Off: not sold; lamps you have keep working. Takes effect when the game starts.");
+            ShoulderLampsSold = Config.Bind("Lamps", "ShoulderLampsSold", true, "The two shoulder lamps, which clip to any space suit, are sold at the supply kiosks that sell the Phoebus work lamp: two to four of Gott's small one, one or two of Halvorson's bigger one. Off: not sold; lamps you have keep working. Takes effect when the game starts.");
             ShoulderLampAuto = Config.Bind("Lamps", "ShoulderLampAuto", true, "Crew on auto-task, your own character included, switch on the shoulder lamp on their suit as their helmet is sealed, and off as it comes off. Only at those two moments, so a switch you throw in between stands. Never for anyone with auto-task off.");
-            ShoulderLampReach = Config.Bind("Lamps", "ShoulderLampReach", 8f, new ConfigDescription("How far a shoulder lamp lights, in tiles. An EVA suit's own headlight reaches 12, a work lamp in the hand 9.", new AcceptableValueRange<float>(4f, 12f)));
-            GottWorkLampsSold = Config.Bind("Lamps", "GottWorkLampsSold", true, "The Gott work lamp, a floodlight that runs on a Gott power drill's rechargeable battery, is sold beside the Phoebus work lamp with a battery in it. Off: not sold; lamps you have keep working. Takes effect when the game starts.");
+            ShoulderLampReach = Config.Bind("Lamps", "ShoulderLampReach", 8f, new ConfigDescription("How far a Gott shoulder lamp lights, in tiles; Halvorson's reaches a quarter further (10 at 8). An EVA suit's own headlight reaches 12, a work lamp in the hand 9.", new AcceptableValueRange<float>(4f, 12f)));
+            HalvorsonWorkLampsSold = Config.Bind("Lamps", "HalvorsonWorkLampsSold", true, "The Halvorson work lamp, a floodlight that runs on a Halvorson welder's rechargeable battery, is sold beside the Phoebus work lamp with a battery in it. Off: not sold; lamps you have keep working. Takes effect when the game starts.");
             ManualMark = Config.Bind("Crew bar", "ManualMark", true, "Writes MANUAL on the crew bar portrait of anyone whose auto-task is off.");
             RestShowers = Config.Bind("LongRest", "Showers", true, "With the Ship's Water mod and a working shower aboard: during a long rest, crew shower when they get dirty, drawing on the ship's water tanks like any other shower.");
             ShowerReserve = Config.Bind("LongRest", "ShowerReserve", 10f,
@@ -1559,7 +1559,7 @@ namespace AbleSpacer
     [HarmonyPatch(typeof(DataHandler), "PrepareInteractionInflections")]
     internal static class DataRead
     {
-        private static void Postfix() { StorageRepair.Make(); Duties.Make(); Reserves.Make(); Reserves.Refusal.Make(); Lamps.Define(); EvaLocker.Define(); ToolRack.Define(); Chute.Define(); Outfits.Make(); Piloting.Make(); School.Make(); Reading.Make(); }
+        private static void Postfix() { StorageRepair.Make(); Duties.Make(); Reserves.Make(); Reserves.Refusal.Make(); Lamps.Define(); EvaLocker.Define(); ToolRack.Define(); Furnace.Define(); Outfits.Make(); Piloting.Make(); School.Make(); Reading.Make(); }
     }
 
     /// <summary>
@@ -5030,7 +5030,7 @@ namespace AbleSpacer
                         double mol = b.GetCondAmount("StatGasMolO2");
                         if (mol <= have + 0.1 || MinutesOf(k.Eva, mol) < need) continue;
                         CondOwner parent = b.objCOParent;
-                        if (parent == null || parent.objContainer == null || parent.tf == null || parent.HasCond("IsHuman") || IsSuit(parent) || Chute.Holds(b)) continue;
+                        if (parent == null || parent.objContainer == null || parent.tf == null || parent.HasCond("IsHuman") || IsSuit(parent) || Furnace.Holds(b)) continue;
                         if (b.RootParent() != null && b.RootParent().HasCond("IsHuman")) continue;
                         if (InSuit(b)) continue;                        // a spare suit's own bottle, on a hook or a shelf, stays with that suit
                         CondOwner place = EvaLocker.LockerOf(parent) ?? parent;     // a bottle on an EVA locker's clip: fetched at the locker
@@ -8363,8 +8363,8 @@ namespace AbleSpacer
             catch (Exception e) { Plugin.Once("Making one of the EVA locker's pictures failed", e); }
             try { ToolRack.Picture(strFileName, bNorm); }
             catch (Exception e) { Plugin.Once("Making one of the tool rack's pictures failed", e); }
-            try { Chute.Picture(strFileName, bNorm); }
-            catch (Exception e) { Plugin.Once("Making one of the garbage chute's pictures failed", e); }
+            try { Furnace.Picture(strFileName, bNorm); }
+            catch (Exception e) { Plugin.Once("Making one of the garbage furnace's pictures failed", e); }
             try { Lamps.Picture(strFileName, bNorm); }
             catch (Exception e) { Plugin.Once("Making one of the lamps' pictures failed", e); }
         }
@@ -11258,7 +11258,7 @@ namespace AbleSpacer
                 {
                     if (!IsBook(b) || !b.HasCond("IsStudyMaterial" + s) || Duties.HeldByOther(b, co)) continue;
                     CondOwner box = b.objCOParent;
-                    if (box == null || box.objContainer == null || box.tf == null || box.HasCond("IsHuman") || Chute.Holds(b)) continue;    // only from a locker, bin or bag
+                    if (box == null || box.objContainer == null || box.tf == null || box.HasCond("IsHuman") || Furnace.Holds(b)) continue;    // only from a locker, bin or bag
                     if (b.HasCond("IsInUse") || b.GetCondAmount("IsStudyUsedShort") > 0.0) continue;                         // someone is reading it
                     // Hands and pockets full (a suit with no pockets, the bag left in a locker): no walk to fetch it.
                     if (!CanCarry(co, b)) { Plugin.Log.LogInfo("Study: " + co.strName + " has no room to carry " + b.strName + ": no book fetched for the watch"); continue; }

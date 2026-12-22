@@ -13,18 +13,18 @@ using Ostranauts.Core.Models;
 using Ostranauts.Trading;
 using UnityEngine;
 
-// Able Spacer 0.11.24: the shoulder lamp, the Gott work lamp and the battery rule. Compiled together with the mod's own
+// Able Spacer 0.11.24 and 0.11.26: the shoulder lamps, the Halvorson work lamp and the battery rule. Compiled together with the mod's own
 // sources, so what is checked is what ships. The game's data files are read with the game's own loader and the lamps are
 // made from them by the mod (Lamps.Make); the game's own tests (CondTrigger) then judge the results.
 //   1 What is made, and what of the game's own data is changed: only what the brief names.
 //   2 The clip: on the 16 suit forms and nothing else.
 //   3 Switching: each lamp to its own other form, a Phoebus to a Phoebus; the charge carried across.
-//   4 The cell and the charger: 24 hours; what the charger, the drill and the crew's battery-swap duty take.
+//   4 The cells and the chargers: 24 and 48 hours; what the chargers, the tools and the crew's battery-swap duty take.
 //   5 Sold, pictured; the settings.
 //   6 Hooks, fitted by the real Harmony to the game's own routines. Real: CondOwner.InsertUndamage, GetIsLikeNew and
 //     GetDamageState; the slots' look-ups; the mod's code. Stood in for, as they need the engine: positions, Crew.SetVis,
 //     CondOwner.QueueInteraction (noted, not run), and the bodies of Slots.SlotItem and UnSlotItem.
-// The garbage chute is checked by the same program, run on its own: see ChuteTests.cs.
+// The garbage furnace is checked by the same program, run on its own: see FurnaceTests.cs.
 internal static partial class LampTests
 {
     private const BindingFlags Any = BindingFlags.Instance | BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
@@ -129,41 +129,43 @@ internal static partial class LampTests
     private static int Main(string[] args)
     {
         string root = args[0];
-        if (args.Length > 1 && args[1] == "chute") { subject = "garbage chute"; ChuteData(root); ChuteHooks(); return Finish(); }
+        if (args.Length > 1 && args[1] == "furnace") { subject = "garbage furnace"; FurnaceData(root); FurnaceHooks(); return Finish(); }
         Load(root);
         var cos = DataHandler.dictCOs; var cts = DataHandler.dictCTs; var loot = DataHandler.dictLoot; var ias = DataHandler.dictInteractions;
         Dictionary<string, string> before = Snap();
-        var drillTook = Accepted("TIsFitContainerDrill01Battery");
+        var batteryTook = Lamps.Shoulders.ToDictionary(l => l, l => Accepted(l.BatteryFit));
+        string[] shoulderForms = Lamps.Shoulders.SelectMany(l => new[] { l.Off, l.On }).ToArray();
         var swapTook = Accepted("TIsPowerStorageHandheld");
         var kiosks = loot.Where(l => l.Key.EndsWith("Inv", StringComparison.Ordinal) && (l.Value.aLoots ?? new string[0]).Any(x => x.StartsWith("ItmToolWorkLamp01New=", StringComparison.Ordinal))).Select(l => l.Key).ToList();
         string why = Lamps.Make(true, true);
-        Check("the mod makes both lamps from the stock data", why == null, why);
+        Check("the mod makes the lamps from the stock data", why == null, why);
         if (why != null) return Finish();
         Dictionary<string, string> after = Snap();
 
         Console.WriteLine("1. What is made, and what is changed");
-        foreach (string n in new[] { Lamps.Shoulder, Lamps.ShoulderOn, Lamps.Work, Lamps.WorkOn })
+        foreach (string n in shoulderForms.Concat(new[] { Lamps.Work, Lamps.WorkOn }))
             Check(n + ": there, with a picture and a loot list of its own", cos.ContainsKey(n) && cos[n].strItemDef == n && DataHandler.dictItemDefs.ContainsKey(n) && Join(loot[n].aCOs) == "[" + n + "=1.0x1]");
         var suits = cos.Where(c => c.Value.aSlotsWeHave != null && (Has(c.Value, "IsEVASuit") || Has(c.Value, "IsPSSuit"))).Select(c => c.Key).OrderBy(k => k, StringComparer.Ordinal).ToList();
-        var allowed = new HashSet<string>(suits.Select(s => "thing " + s).Concat(Lamps.ChargerForms.Select(c => "thing " + c)).Concat(kiosks.Select(k => "loot " + k))
+        var allowed = new HashSet<string>(suits.Select(s => "thing " + s).Concat(Lamps.Shoulders.SelectMany(l => l.ChargerForms).Select(c => "thing " + c)).Concat(kiosks.Select(k => "loot " + k))
             .Concat(new[] { "action ACTTogglePower", "test TIsWorkLamp01On", "test TIsWorkLamp01Off", "test TIsPowerStorageHandheld" }));
         var changed = before.Where(kv => !after.ContainsKey(kv.Key) || after[kv.Key] != kv.Value).Select(kv => kv.Key).ToList();
-        Check("of the game's own " + before.Count + " records only the suits, the charger, the kiosk lists, Toggle Power and three tests are changed (" + changed.Count + ")",
+        Check("of the game's own " + before.Count + " records only the suits, the two chargers, the kiosk lists, Toggle Power and three tests are changed (" + changed.Count + ")",
             new HashSet<string>(changed).SetEquals(allowed), "also " + Join(changed.Where(c => !allowed.Contains(c)).Take(8)) + ", not " + Join(allowed.Where(c => !changed.Contains(c)).Take(8)));
         var added = after.Keys.Where(k => !before.ContainsKey(k)).ToList();
         Check("everything added is named as ours (" + added.Count + ")", added.All(k => k.Contains("As") || k.Contains("asShoulder")), Join(added.Where(k => !k.Contains("As") && !k.Contains("asShoulder"))));
-        JsonCondOwner off = cos[Lamps.Shoulder], on = cos[Lamps.ShoulderOn];
-        foreach (JsonCondOwner l in new[] { off, on })
+        foreach (JsonCondOwner l in shoulderForms.Select(n => cos[n]))
         {
-            Check(l.strName + ": 0.4 kg, 95, one square, pocketable, held in one hand", Amount(l, "StatMass") == 0.4 && Amount(l, "StatBasePrice") == 95 && Has(l, "IsPocketable") && Has(l, "IsSolid") && Has(l, "IsHandheld") && DataHandler.dictItemDefs[l.strName].nCols == 1);
+            bool big = Lamps.Of(l.strName) == Lamps.Halvorson;
+            Check(l.strName + ": its maker's mark and nobody else's", Has(l, "IsHalvorson") == big && Has(l, "IsGott") != big && l.strNameFriendly.StartsWith(big ? "Halvorson Shoulder Lamp" : "Gott Shoulder Lamp"), l.strNameFriendly);
+            Check(l.strName + ": " + (big ? "0.8 kg, 140" : "0.4 kg, 95") + ", one square, pocketable, held in one hand", Amount(l, "StatMass") == (big ? 0.8 : 0.4) && Amount(l, "StatBasePrice") == (big ? 140 : 95) && Has(l, "IsPocketable") && Has(l, "IsSolid") && Has(l, "IsHandheld") && DataHandler.dictItemDefs[l.strName].nCols == 1);
             Check(l.strName + ": no IsWorkLamp01 (the stock switches and Hands Free Lamp go by it), nothing inside, no wear from switching", !Has(l, "IsWorkLamp01") && l.strContainerCT == null && Has(l, "IsSolidState"));
         }
-        Check("the shoulder lamp has no jobs, so no restore job", !DataHandler.dictInstallables.Values.Any(j => Lamps.IsShoulderDef(j.strActionCO)));
+        Check("the shoulder lamps have no jobs, so no restore job", !DataHandler.dictInstallables.Values.Any(j => Lamps.IsShoulderDef(j.strActionCO)));
         foreach (string form in new[] { "", "On" })
         {
             JsonCondOwner g = cos[Lamps.Work + form], p = cos[Phoebus + form];
-            var want = Conds(p).Where(c => !c.StartsWith("IsPhoebus=") && !c.StartsWith("StatMass=") && !c.StartsWith("StatBasePrice=")).Concat(new[] { "IsAsWorkLamp=1.0x1", "IsGott=1.0x1", "StatMass=1.0x4.0", "StatBasePrice=1.0x140.0" });
-            Check(g.strName + ": the stock lamp's conditions, Gott's, 4.0 kg, 140", new HashSet<string>(Conds(g)).SetEquals(want), Join(Conds(g).Except(want).Concat(want.Except(Conds(g)))));
+            var want = Conds(p).Where(c => !c.StartsWith("IsPhoebus=") && !c.StartsWith("StatMass=") && !c.StartsWith("StatBasePrice=")).Concat(new[] { "IsAsWorkLamp=1.0x1", "IsHalvorson=1.0x1", "StatMass=1.0x4.0", "StatBasePrice=1.0x140.0" });
+            Check(g.strName + ": the stock lamp's conditions, Halvorson's, 4.0 kg, 140", new HashSet<string>(Conds(g)).SetEquals(want), Join(Conds(g).Except(want).Concat(want.Except(Conds(g)))));
             Check(g.strName + ": the stock lamp's light, actions and wear", Join(DataHandler.dictItemDefs[g.strName].aLights) == Join(DataHandler.dictItemDefs[p.strName].aLights) && Join(g.aInteractions) == Join(p.aInteractions) && Join(g.aUpdateCommands) == Join(p.aUpdateCommands));
         }
         Func<string, string> job = n => Print(DataHandler.dictInstallables[n]).Replace("ToolWorkLamp01", "AsWorkLamp01");
@@ -178,13 +180,13 @@ internal static partial class LampTests
         Check("nothing else has it", cos.Values.Where(c => (c.aSlotsWeHave ?? new string[0]).Contains(Lamps.Clip)).All(c => suits.Contains(c.strName)));
         JsonSlot clip = DataHandler.dictSlots[Lamps.Clip];
         Check("the clip holds one thing, shown, carried, never filled by just picking something up", clip.nItems == 1 && !clip.bHide && clip.bCarried && !clip.bHoldSlot && !clip.bAllowStacks);
-        Check("only a shoulder lamp goes on it", Join(cos.Values.Where(c => (c.mapSlotEffects ?? new string[0]).Contains(Lamps.Clip)).Select(c => c.strName).OrderBy(x => x, StringComparer.Ordinal)) == Join(new[] { Lamps.Shoulder, Lamps.ShoulderOn }));
-        foreach (JsonCondOwner l in new[] { off, on, cos[Lamps.Work], cos[Lamps.WorkOn] })
+        Check("only a shoulder lamp goes on it", Join(cos.Values.Where(c => (c.mapSlotEffects ?? new string[0]).Contains(Lamps.Clip)).Select(c => c.strName).OrderBy(x => x, StringComparer.Ordinal)) == Join(shoulderForms.OrderBy(x => x, StringComparer.Ordinal)));
+        foreach (JsonCondOwner l in shoulderForms.Concat(new[] { Lamps.Work, Lamps.WorkOn }).Select(n => cos[n]))
             Check(l.strName + ": goes in either hand" + (Lamps.IsShoulderDef(l.strName) ? ", then on the clip" : "") + "; its slot effects exist",
                 l.mapSlotEffects[0] == "heldL" && l.mapSlotEffects[2] == "heldR" && (!Lamps.IsShoulderDef(l.strName) || l.mapSlotEffects[4] == Lamps.Clip) && Enumerable.Range(0, l.mapSlotEffects.Length / 2).All(i => DataHandler.dictSlotEffects.ContainsKey(l.mapSlotEffects[2 * i + 1])));
 
         Console.WriteLine("3. Switching");
-        string[] pairs = { Lamps.Shoulder, Lamps.ShoulderOn, Lamps.Work, Lamps.WorkOn, Phoebus, Phoebus + "On", "ItmBatteryPortable01", "ItmBatteryPortable01On" };
+        string[] pairs = { Lamps.Gott.Off, Lamps.Gott.On, Lamps.Halvorson.Off, Lamps.Halvorson.On, Lamps.Work, Lamps.WorkOn, Phoebus, Phoebus + "On", "ItmBatteryPortable01", "ItmBatteryPortable01On" };
         for (int i = 0; i < pairs.Length; i++)
         {
             string from = pairs[i], to = pairs[i ^ 1], got = "nothing";
@@ -197,7 +199,7 @@ internal static partial class LampTests
             }
             Check("Toggle Power on " + from + " gives " + to, got == to, got);
         }
-        foreach (string n in new[] { Lamps.Shoulder, Lamps.Work })
+        foreach (string n in new[] { Lamps.Gott.Off, Lamps.Halvorson.Off, Lamps.Work })
         {
             JsonPowerInfo pi = DataHandler.dictPowerInfo[cos[n].jsonPI];
             Check(n + ": out of power it switches itself off, by its own switch", cos[n + "On"].jsonPI == pi.strName && loot[ias[pi.strIntPowerOff].objLootModeSwitch].aCOs[0].StartsWith(n + "=") && loot[ias[pi.strIntPowerOn].objLootModeSwitch].aCOs[0].StartsWith(n + "On="));
@@ -205,36 +207,47 @@ internal static partial class LampTests
         // The game gives the new form its starting amount and then the difference (CondOwner.ModeSwitchInternal), for every condition that persists.
         Check("the charge, the wear and the off switch are conditions the game carries from form to form", new[] { "StatPower", "StatDamage", "IsOverrideOff" }.All(c => DataHandler.dictConds[c].bPersists),
             Join(new[] { "StatPower", "StatDamage", "IsOverrideOff" }.Where(c => !DataHandler.dictConds[c].bPersists)));
-        Check("both forms start with the same full cell, as the portable battery's do", Amount(off, "StatPower") == Lamps.Cell && Amount(on, "StatPower") == Lamps.Cell && Amount(off, "StatPowerMax") == Lamps.Cell && Amount(on, "StatPowerMax") == Lamps.Cell);
+        foreach (var l in Lamps.Shoulders)
+            Check(l.Maker + ": both forms start with the same full cell, as the portable battery's do", new[] { l.Off, l.On }.All(n => Amount(cos[n], "StatPower") == l.Cell && Amount(cos[n], "StatPowerMax") == l.Cell));
 
-        Console.WriteLine("4. The cell and the charger");
-        JsonPowerInfo own = DataHandler.dictPowerInfo[off.jsonPI], gott = DataHandler.dictPowerInfo[cos[Lamps.Work].jsonPI], stock = DataHandler.dictPowerInfo["WorkLamp01"];
-        Check("the shoulder lamp: 24 hours at the stock lamp's draw", own.fAmount == stock.fAmount && Math.Abs(Amount(off, "StatPower") / own.fAmount / 3600.0 - 24.0) < 0.001);
-        double cell = Amount(cos["ItmBatteryDrill01"], "StatPower");
-        Check("the Gott work lamp: " + (cell / gott.fAmount / 3600.0).ToString("0") + " hours on a drill battery", gott.fAmount == stock.fAmount && Math.Abs(cell / gott.fAmount / 3600.0 - 256.0) < 1.0);
-        Check("it draws on a drill battery and nothing else", Join(Accepted(gott.strPowerSourceCT)) == Join(cos.Keys.Where(k => Has(cos[k], "IsPowerStorage") && Has(cos[k], "IsBatteryDrill01")).OrderBy(k => k, StringComparer.Ordinal)) && Accepts(gott.strPowerSourceCT, "ItmBatteryDrill01"), Join(Accepted(gott.strPowerSourceCT)));
-        Check("it takes what the drill takes, and the stock lamp still takes disposables", cos[Lamps.Work].strContainerCT == cos["ItmToolDrill01"].strContainerCT && cos[Phoebus].strContainerCT == "TIsFitContainerBattDisp01" && !Accepts(cos[Phoebus].strContainerCT, "ItmBatteryDrill01"));
-        Check("the drill's battery test is untouched: it refuses the shoulder lamp", Join(Accepted("TIsFitContainerDrill01Battery")) == Join(drillTook) && !Accepts(cos["ItmToolDrill01"].strContainerCT, Lamps.Shoulder));
-        foreach (string c in Lamps.ChargerForms)
+        Console.WriteLine("4. The cells and the chargers");
+        JsonPowerInfo hal = DataHandler.dictPowerInfo[cos[Lamps.Work].jsonPI], stock = DataHandler.dictPowerInfo["WorkLamp01"];
+        foreach (var l in Lamps.Shoulders)
         {
-            string[] alt = cos[c].mapAltItemDefs;
-            Check(c + ": takes what it took and a shoulder lamp, and shows one as it shows a battery", Join(Accepted(cos[c].strContainerCT)) == Join(drillTook.Concat(new[] { Lamps.Shoulder, Lamps.ShoulderOn }).OrderBy(k => k, StringComparer.Ordinal))
-                && Array.IndexOf(alt, "IsAsShoulderLamp") > 0 && alt[Array.IndexOf(alt, "IsAsShoulderLamp") + 1] == alt[Array.IndexOf(alt, "IsBatteryDrill01") + 1], Join(Accepted(cos[c].strContainerCT)) + Join(alt));
+            JsonPowerInfo own = DataHandler.dictPowerInfo[cos[l.Off].jsonPI];
+            double hours = l == Lamps.Gott ? 24.0 : 48.0;
+            Check(l.Maker + "'s shoulder lamp: " + hours + " hours at the stock lamp's draw", own.fAmount == stock.fAmount && Math.Abs(l.Cell / own.fAmount / 3600.0 - hours) < 0.001);
+            Check("... a smaller cell than that maker's battery", l.Cell < 0.5 * Amount(cos[l.ChargerForms[0].Replace("ItmChargerBatt", "ItmBattery")], "StatPower"));
         }
-        Check("the charger charges anything inside that stores power, and the lamp does", string.IsNullOrEmpty(DataHandler.dictPowerInfo["ChargerDrill01"].strPowerSourceCT) && Accepts("TIsPowerStorage", Lamps.Shoulder) && Accepts("TIsPowerStorage", Lamps.ShoulderOn));
+        double cell = Amount(cos["ItmBatteryWelder01"], "StatPower");
+        Check("the Halvorson work lamp: " + (cell / hal.fAmount / 3600.0).ToString("0") + " hours on a welder battery", hal.fAmount == stock.fAmount && Math.Abs(cell / hal.fAmount / 3600.0 - 256.0) < 1.0);
+        Check("it draws on a welder battery and nothing else", Join(Accepted(hal.strPowerSourceCT)) == Join(cos.Keys.Where(k => Has(cos[k], "IsPowerStorage") && Has(cos[k], "IsBatteryWelder01")).OrderBy(k => k, StringComparer.Ordinal)) && Accepts(hal.strPowerSourceCT, "ItmBatteryWelder01") && !Accepts(hal.strPowerSourceCT, "ItmBatteryDrill01"), Join(Accepted(hal.strPowerSourceCT)));
+        Check("it takes what the welder takes, no drill battery, and the stock lamp still takes disposables", cos[Lamps.Work].strContainerCT == cos["ItmToolWelder01"].strContainerCT && !Accepts(cos[Lamps.Work].strContainerCT, "ItmBatteryDrill01") && cos[Phoebus].strContainerCT == "TIsFitContainerBattDisp01" && !Accepts(cos[Phoebus].strContainerCT, "ItmBatteryDrill01"));
+        foreach (var l in Lamps.Shoulders)
+        {
+            string tool = "ItmTool" + l.BatteryMark.Substring("IsBattery".Length);
+            Check(l.Maker + ": the battery test is untouched, and the tool refuses both shoulder lamps", Join(Accepted(l.BatteryFit)) == Join(batteryTook[l]) && batteryTook[l].Count > 0 && cos[tool].strContainerCT == l.BatteryFit && !shoulderForms.Any(n => Accepts(cos[tool].strContainerCT, n)));
+            foreach (string c in l.ChargerForms)
+            {
+                string[] alt = cos[c].mapAltItemDefs;
+                Check(c + ": takes what it took and " + l.Maker + "'s shoulder lamp, not the other's, and shows one as it shows a battery", Join(Accepted(cos[c].strContainerCT)) == Join(batteryTook[l].Concat(new[] { l.Off, l.On }).OrderBy(k => k, StringComparer.Ordinal))
+                    && Array.IndexOf(alt, "IsAsShoulderLamp") > 0 && alt[Array.IndexOf(alt, "IsAsShoulderLamp") + 1] == alt[Array.IndexOf(alt, l.BatteryMark) + 1], Join(Accepted(cos[c].strContainerCT)) + Join(alt));
+            }
+            Check("that charger charges anything inside that stores power, and the lamp does", string.IsNullOrEmpty(DataHandler.dictPowerInfo[cos[l.ChargerForms[0]].jsonPI].strPowerSourceCT) && Accepts("TIsPowerStorage", l.Off) && Accepts("TIsPowerStorage", l.On));
+        }
         double charge = 0; int secs = 0;
-        while (charge < 0.95 * Lamps.Cell) { charge += 0.001 * (Lamps.Cell - charge); secs++; }
-        Check("flat to 95% in " + secs / 60 + " minutes, at 0.1% of what is missing each second", secs / 60 >= 48 && secs / 60 <= 52);
+        while (charge < 0.95 * Lamps.Halvorson.Cell) { charge += 0.001 * (Lamps.Halvorson.Cell - charge); secs++; }
+        Check("flat to 95% in " + secs / 60 + " minutes, at 0.1% of what is missing each second, whatever the size of the cell", secs / 60 >= 48 && secs / 60 <= 52);
         Check("crew swapping spent batteries take the batteries they took, never a lamp", Join(Accepted("TIsPowerStorageHandheld")) == Join(swapTook) && swapTook.Count > 0);
-        Check("no suit draws on it", suits.Where(s => cos[s].jsonPI != null).All(s => !string.IsNullOrEmpty(DataHandler.dictPowerInfo[cos[s].jsonPI].strPowerSourceCT) && !Accepts(DataHandler.dictPowerInfo[cos[s].jsonPI].strPowerSourceCT, Lamps.Shoulder)));
-        Check("Able Spacer's own suit battery test refuses it", !Accepts("TIsFitContainerEVABattery", Lamps.Shoulder));
+        Check("no suit draws on it", suits.Where(s => cos[s].jsonPI != null).All(s => !string.IsNullOrEmpty(DataHandler.dictPowerInfo[cos[s].jsonPI].strPowerSourceCT) && !shoulderForms.Any(n => Accepts(DataHandler.dictPowerInfo[cos[s].jsonPI].strPowerSourceCT, n))));
+        Check("Able Spacer's own suit battery test refuses it", !shoulderForms.Any(n => Accepts("TIsFitContainerEVABattery", n)));
 
         Console.WriteLine("5. Sold and pictured");
-        Check("17 supply kiosks sell the stock lamp; all sell two to four shoulder lamps, and the Gott lamp in the stock lamp's numbers", kiosks.Count == 17 && Lamps.ShoulderSold == 17 && Lamps.WorkSold == 17
-            && kiosks.All(k => loot[k].aLoots.Contains(Lamps.Shoulder + "=1.0x2-4") && loot[k].aLoots.Contains(loot[k].aLoots.First(x => x.StartsWith("ItmToolWorkLamp01New=")).Replace("ItmToolWorkLamp01New", Lamps.WorkNew))));
-        Check("the Gott lamp comes with a battery in it, as the drill does", loot[Lamps.WorkNew].bNested && loot[Lamps.WorkNew].bSuppress && Join(loot[Lamps.WorkNew].aCOs) == "[ItmAsWorkLamp01=1.0x1, ItmBatteryDrill01=1.0x1]");
+        Check("17 supply kiosks sell the stock lamp; all sell two to four Gott shoulder lamps, one or two of Halvorson's, and the Halvorson work lamp in the stock lamp's numbers", kiosks.Count == 17 && Lamps.ShoulderSold == 17 && Lamps.WorkSold == 17
+            && kiosks.All(k => loot[k].aLoots.Contains(Lamps.Gott.Off + "=1.0x2-4") && loot[k].aLoots.Contains(Lamps.Halvorson.Off + "=1.0x1-2") && loot[k].aLoots.Contains(loot[k].aLoots.First(x => x.StartsWith("ItmToolWorkLamp01New=")).Replace("ItmToolWorkLamp01New", Lamps.WorkNew))));
+        Check("the Halvorson lamp comes with a battery in it, as the welder does", loot[Lamps.WorkNew].bNested && loot[Lamps.WorkNew].bSuppress && Join(loot[Lamps.WorkNew].aCOs) == "[ItmAsWorkLamp01=1.0x1, ItmBatteryWelder01=1.0x1]");
         var asked = new HashSet<string>();
-        foreach (string n in new[] { Lamps.Shoulder, Lamps.ShoulderOn, Lamps.Work, Lamps.WorkOn })
+        foreach (string n in shoulderForms.Concat(new[] { Lamps.Work, Lamps.WorkOn }))
         {
             asked.Add(cos[n].strPortraitImg); asked.Add(DataHandler.dictItemDefs[n].strImg); asked.Add(DataHandler.dictItemDefs[n].strImgNorm);
             for (int i = 1; i < cos[n].mapSlotEffects.Length; i += 2) asked.Add(DataHandler.dictSlotEffects[cos[n].mapSlotEffects[i]].strSlotImage);
@@ -245,7 +258,7 @@ internal static partial class LampTests
         foreach (var s in Lamps.StandIn)
         {
             byte[] png = Built(s.Key);
-            bool optional = s.Key.EndsWith("01n.png", StringComparison.Ordinal);
+            bool optional = s.Key.EndsWith("n.png", StringComparison.Ordinal) && s.Key.StartsWith("Itm", StringComparison.Ordinal) && !s.Key.EndsWith("On.png", StringComparison.Ordinal);
             if (png == null) { Check(s.Key + " is built into the mod", optional, "no such file in AbleSpacer/res"); continue; }
             int[] size = PngSize(png);
             string theirs = Path.Combine(images, s.Value == "blank.png" ? "paperdoll/held/bodyWorkLamp01L.png" : s.Value);
@@ -255,7 +268,7 @@ internal static partial class LampTests
         }
         Load(root);
         Check("with both settings off they are made and sold nowhere", Lamps.Make(false, false) == null && !DataHandler.dictLoot.Any(l => l.Key.EndsWith("Inv") && (l.Value.aLoots ?? new string[0]).Any(x => x.Contains("AsShoulderLamp") || x.Contains("AsWorkLamp"))));
-        Check("the tool rack made after them takes the Gott work lamp, not the shoulder lamp", ToolRack.Make(false) == null && Accepts(ToolRack.Fit, Lamps.Work) && Accepts(ToolRack.Fit, Lamps.WorkOn) && !Accepts(ToolRack.Fit, Lamps.Shoulder));
+        Check("the tool rack made after them takes the Halvorson work lamp, not the shoulder lamps", ToolRack.Make(false) == null && Accepts(ToolRack.Fit, Lamps.Work) && Accepts(ToolRack.Fit, Lamps.WorkOn) && !shoulderForms.Any(n => Accepts(ToolRack.Fit, n)));
 
         Hooks();
         return Finish();
@@ -431,7 +444,7 @@ internal static partial class LampTests
         MethodInfo look = typeof(ShoulderLight).GetMethod("Look", Any);
         CondOwner person = Alive<CondOwner>();
         person.strName = "Crew"; Set(person, "_strID", "crew"); person.mapConds = new Dictionary<string, Condition>(); person.tf = Alive<Transform>();
-        CondOwner suit = Thing("OutfitPS01"), helmet = Thing(DataHandler.dictCOs.Values.First(c => Has(c, "IsPSHelmet")).strName), onLamp = Thing(Lamps.ShoulderOn), offLamp = Thing(Lamps.Shoulder);
+        CondOwner suit = Thing("OutfitPS01"), helmet = Thing(DataHandler.dictCOs.Values.First(c => Has(c, "IsPSHelmet")).strName), onLamp = Thing(Lamps.Gott.On), offLamp = Thing(Lamps.Gott.Off), bigOn = Thing(Lamps.Halvorson.On), bigOff = Thing(Lamps.Halvorson.Off);
         CrewSim.coPlayer = person;
         Crew body = Alive<Crew>();
         ShoulderLight.State s = new ShoulderLight.State { Co = person };
@@ -449,6 +462,14 @@ internal static partial class LampTests
         got = glance(); Check("switched off: it goes out", got == ShoulderLight.Name + " 0|", got);
         dress(null, null, null, onLamp);
         got = glance(); Check("lit in the hand, no suit on: it lights the way", got == ShoulderLight.Name + " 8|", got);
+        dress(suit, bigOn, null, null);
+        got = glance(); Check("Halvorson's on the clip: a quarter further, reach 10", got == ShoulderLight.Name + " 10|", got);
+        dress(suit, onLamp, null, bigOn);
+        got = glance(); Check("both lit, one on the clip and one in the hand: the further of the two", got == "|", got);
+        Plugin.ShoulderLampReach.Value = 12f;
+        got = glance(); Check("at the setting's most, 12, Halvorson's reaches 15", got == ShoulderLight.Name + " 15|", got);
+        Plugin.ShoulderLampReach.Value = 8f;
+        dress(null, null, null, onLamp); glance();
         CondOwner other2 = Thing("OutfitPS01"), body2 = Thing("OutfitPS01");
         Slotted(body2, Lamps.Clip, onLamp);
         dress(null, null, null, null);
@@ -463,19 +484,25 @@ internal static partial class LampTests
         dress(suit, offLamp, null, null);
         got = glance(); Check("the helmet comes off, the lamp is off already: nothing", got == "|", got);
         dress(suit, offLamp, helmet, null);
-        got = glance(); Check("the helmet is sealed: the lamp is switched on, once", got == "|" + Lamps.Shoulder + " " + Lamps.ShoulderSwitchOn, got);
+        got = glance(); Check("the helmet is sealed: the lamp is switched on, once", got == "|" + Lamps.Gott.Off + " " + Lamps.Gott.SwitchOn, got);
         got = glance(); Check("... and the player's switching it off afterwards stands", got == "|", got);
         dress(suit, onLamp, helmet, null); glance();
         dress(suit, onLamp, null, null);
-        got = glance(); Check("the helmet comes off: the lamp is switched off", got == "|" + Lamps.ShoulderOn + " " + Lamps.ShoulderSwitchOff, got);
+        got = glance(); Check("the helmet comes off: the lamp is switched off", got == "|" + Lamps.Gott.On + " " + Lamps.Gott.SwitchOff, got);
         dress(suit, onLamp, helmet, null); glance();
         dress(null, null, null, null);
-        got = glance(); Check("helmet and suit off in one go: the lamp on the suit put away is switched off", got == ShoulderLight.Name + " 0|" + Lamps.ShoulderOn + " " + Lamps.ShoulderSwitchOff, got);
+        got = glance(); Check("helmet and suit off in one go: the lamp on the suit put away is switched off", got == ShoulderLight.Name + " 0|" + Lamps.Gott.On + " " + Lamps.Gott.SwitchOff, got);
+        dress(suit, bigOff, null, null); glance();
+        dress(suit, bigOff, helmet, null);
+        got = glance(); Check("Halvorson's goes on with the helmet, by its own switch", got == "|" + Lamps.Halvorson.Off + " " + Lamps.Halvorson.SwitchOn, got);
+        dress(suit, bigOn, helmet, null); glance();
+        dress(suit, bigOn, null, null);
+        got = glance(); Check("... and off with it", got == "|" + Lamps.Halvorson.On + " " + Lamps.Halvorson.SwitchOff, got);
         dress(suit, offLamp, null, null); glance();
         Give(offLamp, "StatPower", 0.0);
         dress(suit, offLamp, helmet, null);
         got = glance(); Check("a flat lamp is not switched on", got == "|", got);
-        Give(offLamp, "StatPower", Lamps.Cell);
+        Give(offLamp, "StatPower", Lamps.Gott.Cell);
         Give(person, "IsAIManual", 1.0);
         dress(suit, offLamp, null, null); glance();
         dress(suit, offLamp, helmet, null);

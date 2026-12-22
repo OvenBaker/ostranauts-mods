@@ -6,7 +6,7 @@ import os, sys
 from PIL import Image, ImageDraw
 
 SIZE = (968, 1200)
-AREA = (590, 172, 650, 242)             # where the lamp sits on the wearer's left shoulder (it is drawn at x 591-645, y 178-236)
+AREA = (584, 176, 650, 242)             # where the lamps sit on the wearer's left shoulder (Gott's is drawn at x 588-634, y 189-237, Halvorson's at x 585-647, y 177-241)
 S = 4                                   # drawn larger and brought down, for a soft edge
 out = sys.argv[1]
 
