@@ -21,8 +21,8 @@ The first of the new equipment. It is part of the mod in every save, with no set
 
 - **Four tank sizes.** A 1x2 canister (1.75 m3), a 2x2 standing tank (3.9 m3), a 1x3 long tank (2.5 m3) and a 3x5 broad tank (12.4 m3), all rated to 41.4 MPa like the stock canister. Each is fitted and removed like the stock canister, comes loose, breaks and is mended the same way. The 1x2 and 1x3 grew from the stock canister and the 2x2 and 3x5 from the stock tanks built into the deck, so they come in two families: empty they weigh 511 kg (1x2), 731 kg (1x3), 647 kg (2x2) and 2,056 kg (3x5), and the 2x2 weighs less than the 1x3 though it holds more. Prices, fitting work and toughness go the same way. These figures are a first fit and may change. Tanks never merge: two side by side stay two tanks. A fitted tank counts as a canister when the game names and prices a room: it makes an engineering room, and a cabin with one in it is no longer quarters.
 - **Designations.** Each tank is designated for one gas: O2, N2, CO2 or any gas, and named for it. From a canister's or tank's menu a crew member can change its designation to another, and the stock canisters take the same change; the gas inside stays as it was. With Tinker & Tailor installed they need a T-Inker surface printer in hand to repaint the markings.
-- **Station fill.** At a station's refuel kiosk the O2, N2 and RCS rows fill by designation. First the tanks attached to the ship (installed O2 canisters and tanks, and tanks on the air pumps' and RCS intakes' inputs), sharing what you buy in proportion to the room in each. Then, once those are full, the tanks you marked from their menu with *Mark for Station Fill*. An O2 tank gets oxygen wherever it stands; a CO2 tank is never filled.
-- **Regional prices.** The kiosk's O2, N2, RCS, helium-3 and heavy water prices depend on the station's region: the game's price times a factor for that region, from 1 to 4 times by default for O2 and N2, one price everywhere for the fuels. The factors are placeholders for tuning in play, in the `RegionalPrices` settings: `PricesO2`, `PricesN2`, `PricesHe3` and `PricesHeavyWater`.
+- **Station fill.** At a station's refuel kiosk the O2, N2 and RCS rows fill by designation. First the tanks attached to the ship (installed O2 canisters and tanks, and tanks on the air pumps' and RCS intakes' inputs), sharing what you buy in proportion to the room in each. Then, once those are full, the tanks you marked from their menu with *Mark for Station Fill*. An O2 tank gets oxygen wherever it stands; a CO2 tank is never filled. A row for ammonia fills fitted stock gas canisters: first those an evaporator feeds from, holding ammonia or empty, then any other that already holds ammonia. An empty canister anywhere else is left alone, since it could be meant for any gas. Untested in play.
+- **Regional prices.** The kiosk's O2, N2, RCS, ammonia, helium-3 and heavy water prices depend on the station's region: the game's price times a factor for that region, from 1 to 4 times by default for O2, N2 and ammonia, one price everywhere for the fuels. The factors are placeholders for tuning in play, in the `RegionalPrices` settings: `PricesO2`, `PricesN2`, `PricesNH3`, `PricesHe3` and `PricesHeavyWater`.
 - **Sold by traders**, empty: the 1x2 and 1x3 where loose O2 and N2 canisters are sold, the 2x2 and 3x5 where the big N2 tank is.
 
 Each tank has its own pictures in every form and designation. The ship's O2 readout does not yet count the new O2 tanks. A save made before this version loads with the tanks added; removing the mod from a save loses the tanks and the gas in them.
@@ -64,13 +64,13 @@ The stock cooler is one big unit with its radiator on its back, so it has to sta
 - **Radiator pump.** 1x1, in a wall, 120 W. With one running on the way, the link reaches 16 tiles. It works for one cooler, and a second one adds nothing.
 - **Clear view.** Hull, docked ships and other radiators in front of a radiator take away some of its view. See Ad Aspera's `RadiatorClearance`.
 - **Ammonia evaporator.** 1x3 through the hull: vent outside, chamber inside, with an ammonia canister against the chamber. A cooler finds it as it finds a radiator, and can have both. OFF shuts it. AUTO boils only what the radiator cannot shed. DUMP leaves the radiator idle and cools at twice the cooler's rate. A canister of 228 kg takes about 312 MJ: 26 hours of a standard cooler flat out. The vapour goes overboard, or into whatever sealed room the vent opens in, where it is poison. It draws only 20 W but shuts without it.
-- **Ammonia** is sold by the canister. Once installed, it is an ordinary gas canister.
+- **Ammonia** is sold by the canister. Once installed, it is an ordinary gas canister. Every station's refuel kiosk refills it.
 - **Info panel.** A cooler shows its radiator and the length of its link; a radiator its size, temperature, link and view; an evaporator its setting, the ammonia left and the rate it boils.
 - **Sold** where the fittings are, damaged ones at K-Leg's Scrap Kiosk. Masses, prices, power, work and shop chances are placeholders for tuning.
 
 ## Refitted ships and K-Leg's Scrap Kiosk
 
-Stock ships as particular operators run them, fitted with the new tanks and fittings. Each keeps its stock hull and drive, has its own name in the stock refit pattern (such as *LB-77a Prospector Refit*) and its own description, and turns up the game's own ways: for sale at the ship brokers, flown by pilots, and as wrecks. Like the equipment, they are part of the mod in every save, with no setting.
+Stock ships as particular operators run them, fitted with the new tanks, fittings, coolers and radiators. Each keeps its stock hull and drive, has its own name in the stock refit pattern (such as *LB-77a Prospector Refit*) and its own description, and turns up the game's own ways: for sale at the ship brokers, flown by pilots, and as wrecks. Like the equipment, they are part of the mod in every save, with no setting.
 
 | Refit | Stock ship | What is fitted | Why the operator pays |
 |---|---|---|---|
@@ -82,6 +82,29 @@ Stock ships as particular operators run them, fitted with the new tanks and fitt
 | Halberd Salvage Refit | Testudo Halberd | A second bulkhead and door that make a vestibule behind the airlock; an L-pump for the lock, the old airlock pump for the vestibule; smart crates out into the main hallway | First pick of a wreck: in, take the best quickly, out, with the crates close to the lock. |
 | CR-53b Long-haul Refit | Ryokka CR-53b freighter | 1x2 O2 and N2 canisters in place of the stock ones on the engine room's cabin pumps | More than twice the breathing gas for long interregional legs. |
 | CR-53b Salvage Refit | Ryokka CR-53b freighter | An L-pump in place of the airlock pump; a stock O2 canister with a refiller where that pump's canister was | Fast lock cycles and full suit bottles for every dive. |
+| LB-77a Foreman Refit | Ryokka LB-77a labour barge | A standard wall cooler for the bridge, on a three-wide 450 K radiator, with its thermostat | A foreman runs the shift from the helm all day, and the stock bridge has no cooler. |
+| Myna Sunward Refit | Testudo Myna Mk. I courier | A standard wall cooler on a five-wide 550 K radiator in place of the stock cooler; the cabin heater moved to make room | On the Mercury run the stock cooler's radiator soaks up more sun than it can glow away. This one still cools at 0.31 AU. |
+| Halberd Full-crew Refit | Testudo Halberd | A large wall cooler for the aft engine room, on a seven-wide 450 K radiator, with its thermostat | The room with the CO2 scrubber has no cooler, and the scrubber heats it as long as it runs. |
+
+Mass of each, in kg, without and with its reactor fuel (the LB-77a carries none), by `tools/variation-gallery.py`:
+
+| Ship | Dry | Wet |
+|---|---|---|
+| LB-77a, stock | 6,406 | 6,406 |
+| LB-77a Shift Refit | 6,701 | 6,701 |
+| LB-77a Prospector Refit | 7,618 | 7,618 |
+| LB-77a Foreman Refit | 6,508 | 6,508 |
+| Myna, stock | 12,697 | 18,511 |
+| Myna Long-haul Refit | 13,018 | 18,832 |
+| Myna Salvage Refit | 12,460 | 18,274 |
+| Myna Sunward Refit | 12,707 | 18,521 |
+| Halberd, stock | 24,822 | 70,028 |
+| Halberd Long-haul Refit | 26,366 | 71,572 |
+| Halberd Salvage Refit | 24,796 | 70,002 |
+| Halberd Full-crew Refit | 25,030 | 70,236 |
+| CR-53b, stock | 39,173 | 56,615 |
+| CR-53b Long-haul Refit | 39,735 | 57,177 |
+| CR-53b Salvage Refit | 39,187 | 56,629 |
 
 - **Where they turn up.** Each takes a share of its stock ship's own chance in a few of the lists that already name that ship, so the stock ship turns up a little less often and nothing else changes: K-Leg's ship broker list (which most stations' brokers draw on), the scavenger or civilian pilots' lists, and one wreck list each, at K-Leg's wreck band or a region's (Luna, Panmen, Phobos). The game breaks a wreck in its own way, so a wrecked refit has its new parts worn, damaged or missing like any other. None goes on the old-ship list K-Leg's tow tug draws on, and the starting ships and special offers are left alone. The shares are placeholders.
 - **Built from your own game.** Each refit is made when the game loads, from the stock ship in your game's data and a short recipe in the mod (the parts taken out, moved and put in, with their places and settings). If the stock ship is missing or has changed shape (after a game update, or another mod), that refit is left out whole and the log says why; the stock ship is never changed.

@@ -37,6 +37,7 @@ All made at load in `Torch/Game/CoolantParts.cs` through `Family`, all or nothin
 - A cooler can't be placed with a wall directly over its face. The test is on the one border tile south of the face [ours, tested as data; that the game reads forbids on the border: code, and the stage A vent target relies on it].
 - Fitted coolers carry the stock mark `IsCooler` as well as their own, because the stock panel's action tests for it [data]. Loose ones do not: the stock install job's test would take them for a stock cooler (STAGE-A.md, "How jobs find a part") [data, tested].
 - The radiators' repair is a heat sink and two pieces of steel, the stock cooler's list without the motor's parts [ours]. They have no dismantling job, since the canister they are copied from has none [data].
+- **Drawing depth.** The game draws in order of `fZScale`: the wall 1, its conduit 1.02, the stock cooler 0.9 [code, data]. The stock cooler's body stands clear of the wall, ours is all in it, so at 0.9 the wall would hide it. The coolers and the radiator pump are at 1.03 [ours, tested; seen in the tool's pictures, not in play]. The radiators and the evaporator keep the stock depths: only their roots are under the wall.
 - The stock picture lights (`CoolerG`, `AirPumpRGG`) sit at fixed points on the stock pictures [data], so ours drop them. Our running pictures have the lamp lit [ours].
 
 ## 3. The coolant link
@@ -76,7 +77,8 @@ Rules in `CoolantModel.Solve`, tested in `Torch/Tests/CoolantModelTests.cs`. The
 ### Can ammonia be carried?
 
 - **Yes, but nothing sells it.** The stock Gas Canister and our plain-gas tanks hold any gas, and the game knows ammonia's price ($3.40/kg) and its poisoning [data, code]. In stock data ammonia is only found in some bodies' air; no shop, ship or loose canister has any [data].
-- The smallest answer is one new definition: `ItmTsCanisterNH3Loose`, the stock loose canister full of ammonia (13,373 mol, 228 kg, 41.4 MPa). It is installed by a copy of the stock canister's install job, which leaves the stock Gas Canister with the gas in it [data, tested; that the switch keeps the gas: code]. After that it is an ordinary stock canister, and there is no refill service.
+- The smallest answer is one new definition: `ItmTsCanisterNH3Loose`, the stock loose canister full of ammonia (13,373 mol, 228 kg, 41.4 MPa). It is installed by a copy of the stock canister's install job, which leaves the stock Gas Canister with the gas in it [data, tested; that the switch keeps the gas: code]. After that it is an ordinary stock canister.
+- **The refuel kiosk refills it**, on a row of ours (`AmmoniaRow` in `Torch/Game/StationFill.cs`), built the way Waterboy's water row is: one more of the kiosk's own rows under nitrogen, counted in the life support subtotal, the total and the check against the buyer's money, and billed as its own ledger entry that the game pays with the rest [ours; the kiosk's side: code; untested in play]. It fills fitted stock gas canisters (`IsVessel01`): first those on an evaporator's feed tile that hold ammonia (95%) or nothing, then others that hold ammonia. Which ones is `CoolantModel.AmmoniaTurn` [tested]. Price: the game's $3.40/kg [data] times the region's factor, `PricesNH3`, a placeholder.
 
 ## 6. Shops
 
@@ -111,5 +113,27 @@ Cut from the stock cooler ($7,360, 130 kg, 700 of install work [data]), so that 
 
 - `tools/torch-tests.sh`: the link and the figures.
 - `tools/cooler-tests.sh`: Ad Aspera's sums, the page's tables, the clearance check, and the stock cooler unchanged on a clear flank.
-- `tools/torchship-tests.sh`: section 14 of `Tests/EquipmentTests.cs` checks every form, place rule, mark, point, job, test, power entry, shop line and the ammonia canister. Its picture check fails until the milestone 5 pictures are in `Torchship/res`, and the script stops there, before the ship checks.
+- `tools/torchship-tests.sh`: section 14 of `Tests/EquipmentTests.cs` checks every form, place rule, mark, point, job, test, power entry, shop line and the ammonia canister.
+- The same script checks the refits below: `tools/ship-variations.py` with `tools/coolant_rules.py`, and the nine cooling mistakes in `Tests/refused-variations.json`.
 - Not checked: anything that needs the running game. That is placing the parts, the panel, the rows, the actions, the gas leaving the canister, and saving and loading the pair.
+
+## 9. The ship pass
+
+Three refits with the new parts, in `res/ship-variations.json` beside stage A's eight, which are unchanged. How a refit is made, checked and shared out is in STAGE-A.md, section 8. Masses are dry / wet.
+
+| Refit | Mass, kg | What it cools | Heat put in | Settles at, before and after | Holds in full sun from |
+|---|---|---|---|---|---|
+| LB-77a Foreman Refit | 6,508 / 6,508 (stock 6,406 / 6,406) | the bridge, which had no cooler | 2,221 W | 450 K, 293 K | 0.52 AU |
+| Myna Sunward Refit | 12,707 / 18,521 (stock 12,697 / 18,511) | the reactor room, in the stock cooler's place | 2,448 W | 293 K, 293 K | 0.26 AU (stock cooler: 0.42) |
+| Halberd Full-crew Refit | 25,030 / 70,236 (stock 24,822 / 70,028) | the aft engine room, which had no cooler | 4,527 W | 439 K, 293 K | 0.49 AU |
+
+- The heat figures are Ad Aspera's sums, worked in Python, in shade, with everything in the ship's file running all the time. People and sunlight on the hull, which add heat, and open doors, which share it out, are not counted [ours, not seen in play].
+- The Halberd's bridge (2 kW, no cooler, 492 K by the same sums) is left as it is.
+- The CR-53b was tried for the big cooler and dropped: every wall in reach of its reactor room looks out on open deck, which halves a radiator's view.
+
+### The rules in the tool
+
+- `tools/coolant_rules.py` mirrors the link (`CoolantModel.Solve`), the view and the heat pump. `check` first runs it over cases that `Tests/CoolantCases.cs` works out with the mods' own code: 400 wall plans, 200 views, 200 loads [tested].
+- `check` asks of a cooler: a room at its face, a radiator or evaporator on its link, power, a thermostat. Of a radiator: open space outside, a cooler to serve, and its view. Of a pump: that a link runs through it. Of an evaporator: a vent outside, ammonia on its feed tile, a cooler to serve. Every room that had a cooler must keep one.
+- `heat SHIP` prints a ship's rooms, `links SHIP COOLER RADIATOR --room N` the places where a pair would work.
+- A cooler needs its thermostat named in its panel. A recipe's `panel` can now name a part it puts in (`@ItmAlarmTempOnW`) or one of the stock ship's own by its place (`@ItmAlarmTempOnW@0,-1`); the game gives both new ids when the ship is spawned [code: `Ship.cs`].

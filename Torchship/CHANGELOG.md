@@ -13,6 +13,11 @@ Test build. Not released.
 - **The coolant runs through the walls by itself.** A cooler finds the nearest free radiator within eight wall tiles. Doors break the run. One radiator serves one cooler, and the pair stays together until one of them goes. With no radiator, the cooler stops and says so.
 - **Radiator pump.** One of these in a wall on the way, with power, takes the reach to 16 tiles.
 - **Ammonia evaporator.** Goes through the hull and boils ammonia from a canister beside it, for when a radiator is not enough or there is none. OFF, AUTO (only what the radiator cannot shed) or DUMP (everything, at twice the cooler's rate). Canisters full of ammonia are sold for it.
+- **Ammonia at the refuel kiosk.** Every station's kiosk has a row for it. It fills the canister an evaporator feeds from, even one run dry, and any other fitted gas canister that already holds ammonia. The price depends on the region, like oxygen's and nitrogen's.
+- **Three more refitted ships**, sold, flown and found as wrecks like the others.
+  - **LB-77a Foreman Refit**: a wall cooler for the bridge, which had none.
+  - **Myna Sunward Refit**: a wall cooler and a 550 K radiator in place of the stock cooler, to keep the cabin cool as close in as Mercury.
+  - **Halberd Full-crew Refit**: the large wall cooler and a seven-wide radiator for the aft engine room, which had none.
 - **The info panel** shows a cooler's radiator and link, and a radiator's size, temperature, link and view.
 - Sold at the supply kiosks and K-Leg's prospector; damaged ones at K-Leg's Scrap Kiosk.
 - Needs Ad Aspera Per Ostra 0.13.0 or later.
