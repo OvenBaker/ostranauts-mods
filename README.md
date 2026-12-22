@@ -12,6 +12,7 @@ Three BepInEx mods for [Ostranauts](https://store.steampowered.com/app/1022980/O
 | [Fender](Fender/) | 0.4.0, partly tested | Ship collisions done properly: tested on hull outlines, not circles; damage where the hulls met, by closing speed; grace for ships undocking from you; results held to the ships' masses. Not on the Workshop yet. |
 | [Ad Aspera Per Ostra](AdAspera/) | 0.12.0 | Realistic gas, heat and sunlight: room-to-room air flow, compression heating, hull heat loss, sunlight with shadows and eclipses, heaters and coolers that obey physics, equipment that warms its room, antennas that use only the power they need, and batteries that can overheat. |
 | [Torchship](Torchship/) | 0.1.0, not released | A fusion drive with four fixed firing rates whose thrust and economy come from the feeders, laser heads and cooling pumps fitted. Fuel has weight. Split out of Ad Aspera in December 2026. Not on the Workshop yet. |
+| [Flight Plan](FlightPlan/) | 0.1.0, not released | A nav console module that flies up to ten written steps by the clock: turns, thruster burns, waits and torch burns. It corrects nothing. Needs Torchship. Not on the Workshop yet. |
 
 All are code only and safe to add to or remove from an existing save, with one exception: Quartermaster makes a loose form of the Primary Exterior Airlock, so install any loose one before removing that mod.
 
