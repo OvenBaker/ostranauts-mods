@@ -1,0 +1,132 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Torchship
+{
+    /// <summary>
+    /// What the cooling sleeves do. Once a second, with the fittings, each installed sound sleeve looks for the tank it
+    /// covers: a vessel of its size, centred where it is and lying the same way. That tank is given a jacket in Ad Aspera
+    /// (TankJackets), which works out the heat; a tank whose sleeve has gone, broken or lost its tank loses it. Nothing is
+    /// remembered between sessions: which tank a sleeve is on is where the two stand.
+    /// </summary>
+    internal static class Sleeves
+    {
+        private static CondTrigger sound;
+        /// <summary>The vessels given a jacket, by ship.</summary>
+        private static readonly Dictionary<Ship, HashSet<CondOwner>> Worn = new Dictionary<Ship, HashSet<CondOwner>>();
+
+        internal static void Step(Ship ship)
+        {
+            if (sound == null) sound = new CondTrigger { strName = "TIsTsSleeveSound", aReqs = new[] { SleeveParts.AnySleeve, "IsInstalled" }, aForbids = new[] { "IsDamaged" }, bAND = true };
+            HashSet<CondOwner> had, now = new HashSet<CondOwner>();
+            Worn.TryGetValue(ship, out had);
+            List<CondOwner> sleeves = ship.GetICOs1(sound, false, false, false);
+            if (sleeves != null)
+                foreach (CondOwner sleeve in sleeves)
+                {
+                    SleeveSize size = SizeOf(sleeve);
+                    CondOwner tank = size == null ? null : Under(sleeve, size);
+                    if (tank != null && now.Add(tank)) SleeveHeat.Fit(tank, sleeve); else SleeveHeat.Idle(sleeve);
+                }
+            if (had != null)
+                foreach (CondOwner tank in had)
+                    if (!now.Contains(tank)) SleeveHeat.Clear(tank);
+            if (now.Count > 0) Worn[ship] = now; else if (had != null) Worn.Remove(ship);
+        }
+
+        /// <summary>Ships no longer loaded are forgotten.</summary>
+        internal static void Forget(HashSet<Ship> live)
+        {
+            if (Worn.Count == 0) return;
+            List<Ship> gone = new List<Ship>();
+            foreach (Ship s in Worn.Keys) if (!live.Contains(s)) gone.Add(s);
+            foreach (Ship s in gone) Worn.Remove(s);
+        }
+
+        internal static SleeveSize SizeOf(CondOwner sleeve)
+        {
+            foreach (SleeveSize s in SleeveModel.Sizes) if (sleeve.HasCond(SleeveParts.Mark(s))) return s;
+            return null;
+        }
+
+        private static CondOwner Under(CondOwner sleeve, SleeveSize size)
+        {
+            Vector2 at = sleeve.tf.position;
+            CondOwner tank = Fittings.VesselAt(sleeve.ship, at);
+            if (tank == null || tank.tf == null || !Takes(size, tank)) return null;
+            if (((Vector2)tank.tf.position - at).sqrMagnitude > 0.09f) return null;
+            return SleeveModel.Along(size.W, size.H, sleeve.tf.rotation.eulerAngles.z, tank.tf.rotation.eulerAngles.z) ? tank : null;
+        }
+
+        /// <summary>A tank of this footprint: ours by its size mark, or for the 1x1 a stock 787-litre canister, whatever state it is in.</summary>
+        internal static bool Takes(SleeveSize size, CondOwner tank)
+        {
+            return size.Key == "1x1" ? IsCanister(tank.strCODef) : tank.HasCond(Equipment.AnyTank + size.Key);
+        }
+
+        internal static bool IsCanister(string def)
+        {
+            if (def == null) return false;
+            foreach (Designation d in TankModel.Designations)
+                foreach (string f in Family.Forms)
+                    if (def == d.StockFamily + f) return true;
+            return false;
+        }
+
+        /// <summary>One of the sleeve's actions has been carried out. False if it is not one of them.</summary>
+        internal static bool Done(string name, CondOwner sleeve)
+        {
+            switch (name)
+            {
+                case SleeveParts.DeepAction: sleeve.SetCondAmount(SleeveParts.DeepMark, 1.0); break;
+                case SleeveParts.ChillAction: sleeve.ZeroCondAmount(SleeveParts.DeepMark); break;
+                case SleeveParts.OffAction: sleeve.SetCondAmount("IsOverrideOff", 1.0); break;
+                case SleeveParts.OnAction: sleeve.ZeroCondAmount("IsOverrideOff"); break;
+                default: return false;
+            }
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// The calls into Ad Aspera, each behind a door of its own: an Ad Aspera too old to have TankJackets fails here, is
+    /// reported once, and leaves everything else working.
+    /// </summary>
+    internal static class SleeveHeat
+    {
+        internal static void Fit(CondOwner tank, CondOwner sleeve)
+        {
+            try { DoFit(tank, sleeve); }
+            catch (Exception e) { Report.Once("The cooling sleeve could not reach Ad Aspera", e); }
+        }
+        internal static void Idle(CondOwner sleeve)
+        {
+            try { DoIdle(sleeve); }
+            catch (Exception e) { Report.Once("The cooling sleeve could not reach Ad Aspera", e); }
+        }
+        internal static void Clear(CondOwner tank)
+        {
+            try { DoClear(tank); }
+            catch (Exception e) { Report.Once("The cooling sleeve could not reach Ad Aspera", e); }
+        }
+
+        /// <summary>The temperature a station fill leaves this vessel at: only a sleeved one is asked about; now, for the rest.</summary>
+        internal static double FillTemperature(CondOwner tank, double now)
+        {
+            try { return DoFill(tank, now); }
+            catch (Exception e) { Report.Once("The cooling sleeve could not reach Ad Aspera", e); return now; }
+        }
+
+        private static void DoFit(CondOwner tank, CondOwner sleeve)
+        {
+            AdAspera.TankJackets.Fit(tank, sleeve, SleeveModel.Conductance(tank.GetCondAmount("StatVolume")), SleeveModel.HeadWatts, sleeve.HasCond(SleeveParts.DeepMark) ? SleeveModel.Deep : SleeveModel.Chill);
+        }
+        private static void DoIdle(CondOwner sleeve) { AdAspera.TankJackets.Idle(sleeve); }
+        private static void DoClear(CondOwner tank) { AdAspera.TankJackets.Clear(tank); }
+        private static double DoFill(CondOwner tank, double now)
+        {
+            return AdAspera.TankJackets.On(tank) == null ? now : AdAspera.TankJackets.FillTemperature(tank);
+        }
+    }
+}

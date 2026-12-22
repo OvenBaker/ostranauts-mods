@@ -24,11 +24,11 @@ mkdir -p "$T"
 dotnet "$CSC" -nologo -nostdlib -noconfig -target:exe -optimize+ -langversion:7.3 -out:"$T/equipment-tests.exe" \
   -r:$L/mscorlib.dll -r:$L/System.dll -r:$L/System.Core.dll -r:"$M/netstandard.dll" \
   -r:"$M/Assembly-CSharp.dll" -r:"$M/UnityEngine.CoreModule.dll" \
-  Torchship/Tests/EquipmentTests.cs
+  Torchship/Tests/EquipmentTests.cs Torchship/Tests/SleeveTests.cs
 dotnet "$CSC" -nologo -nostdlib -noconfig -target:exe -optimize+ -langversion:7.3 -out:"$T/ship-tests.exe" -main:ShipTests \
   -r:$L/mscorlib.dll -r:$L/System.dll -r:$L/System.Core.dll -r:"$M/netstandard.dll" \
   -r:"$M/Assembly-CSharp.dll" -r:"$M/UnityEngine.CoreModule.dll" \
-  Torchship/Tests/ShipTests.cs Torchship/Tests/EquipmentTests.cs
+  Torchship/Tests/ShipTests.cs Torchship/Tests/EquipmentTests.cs Torchship/Tests/SleeveTests.cs
 cp out/Torchship.dll out/AdAspera.dll "$B"/*.dll "$T"/
 for f in "$M"/*.dll; do
   case "$(basename "$f")" in mscorlib.dll|System.dll|System.*.dll|Mono.*.dll) ;; *) cp --update=none "$f" "$T"/ ;; esac

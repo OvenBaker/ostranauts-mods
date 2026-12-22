@@ -114,9 +114,12 @@ namespace Torchship
             if (co == null || seen.Contains(co) || co.GasContainer == null) return;
             double v = co.GetCondAmount("StatVolume"), pmax = co.GetCondAmount("StatGasPressureMax"), t = co.GetCondAmount("StatGasTemp");
             if (!(v > 0.0) || !(pmax > 0.0) || !(t > 0.0)) return;
-            double cap = v * pmax / R / t * molar;
+            // Counted at the temperature it is at; one with a cooling sleeve, at the temperature the fill leaves it at:
+            // its own while the sleeve runs, the room's if the sleeve is off, as Ad Aspera then warms it and lets the rest out.
+            double cap, aboard;
+            SleeveModel.Quote(v, pmax, co.GetCondAmount("StatGasPressure"), t, SleeveHeat.FillTemperature(co, t), molar, out cap, out aboard);
             seen.Add(co);
-            row.Add(new Tank { Co = co, Cap = cap, Aboard = co.GetCondAmount("StatGasPressure") / pmax * cap, Tier = tier });
+            row.Add(new Tank { Co = co, Cap = cap, Aboard = aboard, Tier = tier });
         }
 
         internal static void Totals(List<Tank> row, out double aboard, out double cap)

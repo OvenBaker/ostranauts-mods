@@ -6,5 +6,5 @@ CSC="${CSC:-$(ls -d "$(dirname "$(readlink -f "$(command -v dotnet)")")"/sdk/*/R
 L=/usr/lib/mono/4.5
 mkdir -p out
 dotnet "$CSC" -nologo -nostdlib -noconfig -target:exe -optimize+ -langversion:7.3 -out:out/torch-tests.exe \
-  -r:$L/mscorlib.dll -r:$L/System.dll -r:$L/System.Core.dll Torchship/Torch/*.cs Torchship/Torch/Tests/*.cs
+  -r:$L/mscorlib.dll -r:$L/System.dll -r:$L/System.Core.dll Torchship/Torch/*.cs AdAspera/Torch/JacketModel.cs Torchship/Torch/Tests/*.cs
 mono out/torch-tests.exe
