@@ -104,7 +104,7 @@ def story(t):
             walk = e.get("walk") or {}
             reach = f', {walk["reach"]} tiles to gather' if walk.get("reach") else ""
             carry = f', {walk["carry"]} to carry' if walk.get("carry") is not None else ""
-            print(f'  plan   {len(e.get("load") or [])} things{" for kept-stocked containers" if e.get("restock") else ""}{reach}{carry} ({e.get("ms", 0)} ms)')
+            print(f'  plan   {len(e.get("load") or [])} things{" for kept-stocked containers" if e.get("restock") else " for the garbage furnace" if e.get("rubbish") else ""}{reach}{carry} ({e.get("ms", 0)} ms)')
             if e.get("unload"):
                 kept = f', {e["kept"]} kept for want of a place' if e.get("kept") else ""
                 print(f'         ore they mined themselves: {"no room for another piece" if e["unload"] == "full" else "nothing left to mine"}{kept}')

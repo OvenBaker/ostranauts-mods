@@ -379,9 +379,13 @@ internal static partial class HaulTests
         Plugin.Enabled = file.Bind("General", "Enabled", true);
         Plugin.DropFinished = file.Bind("Hauling", "DropFinished", true);
         Plugin.CancelStacks = file.Bind("Hauling", "CancelStacks", true);
+        Plugin.TrashToFurnace = file.Bind("Hauling", "TrashToFurnace", true);
+        Plugin.KeepGunsLoaded = file.Bind("Hauling", "KeepGunsLoaded", true);
+        if (Plugin.Enabled == null) Plugin.Enabled = file.Bind("General", "Enabled", true);
         Plugin.UnloadOre = file.Bind("Mining", "UnloadOre", false);
         Plugin.FullLoads = file.Bind("Trips", "FullLoads", false);
         Plugin.Load = file.Bind("Trips", "Load", 8);
+        Plugin.MostJobs = file.Bind("General", "MostJobs", 12);
         Plugin.Trace = file.Bind("Hauling", "Trace", HaulTrace.Off);
         Plugin.GiveWay = file.Bind("Compatibility", "GiveWay", Plugin.Way.Never);
     }

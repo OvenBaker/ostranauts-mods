@@ -1,5 +1,19 @@
 # Able Spacer: lamps, batteries and garbage chute
 
+> **The chute became a furnace (22 Dec 2026).** After stage 2 was built the author decided against throwing solid rubbish
+> into space, where it is a hazard to ships: "Combination garbage shredder and electric furnace." The chute was replaced,
+> not kept beside it. The furnace is `ItmAsWasteFurnace01` with the condition `IsAsWasteFurnace`; its order is Burn, its
+> settings `Furniture/GarbageFurnacesSold` and `Furniture/FurnaceEnergyPerKg`, and stage 3's is `Hauling/TrashToFurnace`.
+> No special case for metals, on the author's word. How it works is in [the README](../README.md) and HANDOVER.md. Below,
+> read "furnace" for "chute" and "Burn" for the lever; the parts on air, stations and atmospheres no longer apply.
+>
+> **The Gott work lamp became a Halvorson one (22 Dec 2026).** The author: "Gott make small tools, the kind you'd use in a
+> workshop environment. Halverson make the welder, and nothing else uses their battery." It has `IsHalvorson`, takes the
+> welder battery (`IsBatteryWelder01`), is drawn in Halvorson red, and its setting is `Lamps/HalvorsonWorkLampsSold`.
+>
+> **There are two shoulder lamps (22 Dec 2026).** Gott's small one and a bigger one by Halvorson, each "a short (reduced
+> capacity) rechargeable battery with an LED cluster on the end", charged in its maker's charger.
+
 A brief for an agent with this repository, the game folder and Codex. It covers the code, the art and the
 checks. Written 22 December 2026 against game 1.1.0.13; nothing in it is built yet.
 

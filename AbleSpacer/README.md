@@ -1,6 +1,6 @@
 # Able Spacer
 
-**Daily life aboard, for Ostranauts.** Version 0.11.25, for game version 1.1.0.7 (also runs on 1.1.0.4). Needs BepInEx 5. Was called Busywork, and since 0.11.0 includes Night School.
+**Daily life aboard, for Ostranauts.** Version 0.11.26, for game version 1.1.0.7 (also runs on 1.1.0.4). Needs BepInEx 5. Was called Busywork, and since 0.11.0 includes Night School.
 
 Crew find something sensible to do when the work runs out: exercise, a watch at the nav console, study. Long rests are planned hour by hour by the roster, with meals, naps, maintenance and study paid for the time spent. And people have a body and a mind to spend in a day: hard labour wears out one, study the other, and each comes back its own way. Works best with Take a Seat. When a crew member is treated at a station's medical kiosk, the captain pays, so crew can at last have a chronic ailment or scar removed.
 
@@ -91,35 +91,46 @@ It is not a locker and not a bin: the outfit rules never claim it or put clothes
 
 Settings, section Furniture: ToolRacksSold (on; off: not sold, and racks already aboard keep working), ShowToolsOnRack (on) and ToolRackKeepsPlaces (on), above. Pictures: its own, built into the mod (the cupboard drawn for 0.11.18, its tools painted on; see [art/tool-rack](art/tool-rack/README.md)); a PNG of the same name put in `BepInEx/plugins/AbleSpacer/` replaces one from the next start. Taking Able Spacer out of a game with tool racks aboard loses them, and what is in them.
 
-## Garbage chute
+## Garbage furnace
 
-A hatch in the hull for getting rid of rubbish. You put things in; a lever throws them out into space, gone for good. Nothing drifts beside the ship.
+A shredder and electric furnace on an outer wall, for getting rid of rubbish. You put things in the hopper; told to burn, it shreds them, burns them to gas and vents the gas through the hull. They are gone for good, and nothing solid is left drifting outside for you or anyone else to fly into.
 
-- **Fitting it.** It hangs like a Bulkhead Bin 2x (same size, tools and times) but only on an outer wall: both squares on the far side must be empty space. It holds three squares by three of anything a bin takes. 24 kg, 1,150, sold wherever the Bulkhead Bin 2x is.
-- **Dumping.** Right-click the fitted chute and choose Dump. Whoever you have selected walks over and works the lever, which takes five seconds. It happens only on your order: nobody does it by themselves, and nothing empties by itself, so you can take back what went in by mistake until then.
-- **It refuses, and says why in the log,** when it is empty or damaged, when something has been built on the far side of the wall, while you are docked with a station, and in an atmosphere. Docked to a derelict is fine as long as the far side is clear.
-- **Air.** Each dump lets out 0.2 cubic metres of the room's air (a small room of 40 cubic metres loses half a percent).
-- **Quest items stay behind,** and so does a bag with one in it. The log line names what stayed.
-- **It is not storage.** Deliveries, hauled goods and things put down nearby never go in, crew do not use it as a locker or repair what is in it, and it does not count as a cabin's storage. A damaged chute holds what is in it and will not dump until it is repaired.
+- **Fitting it.** It hangs like a Bulkhead Bin 2x (same size, tools and times) but only on an outer wall: both squares on the far side must be empty space. It needs a power conduit under any of the four squares it covers. The hopper holds three squares by three of anything a bin takes. 60 kg, 2,900, sold wherever the Bulkhead Bin 2x is.
+- **Burning.** Right-click the fitted furnace and choose Burn. Whoever you have selected walks over and starts it, which takes five seconds. It happens only on your order: nobody does it by themselves, so until then you can take back what went in by mistake. The load is shredded at once, so the hopper is free again while the furnace burns.
+- **Power.** It draws 36 kW while it burns. A load takes 0.3 kWh to heat up and 0.1 kWh for each kilogram: next to nothing for packaging, 4.8 kWh and 8 minutes for a full stack of gangue (45 kg), up to about 40 kWh and an hour or more for a hopper full of it. A full Ship Battery holds 81 kWh. The log says what a load will take when it starts.
+- **When the power fails** the burn stops where it is and carries on by itself when power is back; a weak supply only makes it slower. It leaves each battery the last tenth of its charge, so it cannot black out the ship. A burn half done is kept in a save.
+- **It refuses, and says why in the log,** when it is empty, damaged or still burning, when no power reaches it or there is none to spare, and when something is built or docked on the far side of the wall. It works while docked with a station.
+- **Quest items stay in the hopper,** and so does a bag with one in it. The log line names what stayed.
+- **It is not storage.** Deliveries, hauled goods and things put down nearby never go in, crew do not use it as a locker or repair what is in it, and it does not count as a cabin's storage. A damaged furnace holds what is in it and will not burn until it is repaired.
 
-If you use Quartermaster: up to 0.5.6 it can treat the chute as a container to keep stocked, so do not give the chute a list there.
+With Quartermaster 0.6.1 or later, crew bring loose rubbish to it by themselves. You still decide when it burns.
 
-Settings, section Furniture: ChutesSold (on; takes effect when the game starts, and chutes already aboard keep working) and ChuteAirPerDump (0.2 cubic metres; 0 to 2, 0 for none). Pictures: its own, built into the mod (see [art/lamps-and-chute](art/lamps-and-chute/README.md)). Taking Able Spacer out of a game with chutes aboard loses them, and what is in them. For other mods: every form carries the condition `IsAsRubbishChute`.
+Settings, section Furniture: GarbageFurnacesSold (on; takes effect when the game starts, and furnaces already aboard keep working) and FurnaceEnergyPerKg (0.1 kWh; 0 to 3, where 3 is about what boiling rock really takes). Pictures: its own, built into the mod (see [art/lamps-and-chute](art/lamps-and-chute/README.md)). Taking Able Spacer out of a game with furnaces aboard loses them, and what is in them. For other mods: every form carries the condition `IsAsWasteFurnace`, and a burning one `IsAsWasteFurnaceBurning`.
 
 ## Lamps
 
-**Shoulder lamp.** A small lamp with a clip for it on the shoulder of every space suit (pressure, respirator, EVA and Guanghan suits, working or damaged). It throws a wide beam ahead with a soft glow at your feet, turns with you, and leaves both hands free. It reaches 8 tiles, against 12 for an EVA suit's own headlight and 9 for a work lamp in the hand, so a work lamp on the floor is still the way to light a room. Most use to the plain pressure suit and the respirator suit, which have no light at all. Like the suit's headlight, it goes dark where a fixed light already lights you.
+**Shoulder lamps.** A stub of power tool battery with a cluster of LEDs on the end, and a clip for it on the shoulder of every space suit (pressure, respirator, EVA and Guanghan suits, working or damaged). It throws a wide beam ahead with a soft glow at your feet, turns with you, and leaves both hands free. Two makers sell one:
 
-- **Putting it on.** Drag it to the shoulder in the inventory window. It stays on the suit when the suit is hung up, switched off or damaged. Lit in the hand it gives the same beam; lying on the deck, a small pool of light.
-- **Power.** A sealed cell, 24 hours of light; no battery to change. When it runs down, put the whole lamp in a Gott battery charger (the one for drill batteries): about 50 minutes from flat to 95%. Drills and other Gott tools will not take it for a battery. Crew do not take lamps to the charger by themselves yet.
+| | Gott | Halvorson |
+|---|---|---|
+| Light | 8 tiles | 10 tiles |
+| Lasts | 24 hours | 48 hours |
+| Mass | 0.4 kg | 0.8 kg |
+| Price | 95 | 140 |
+| Charges in | Gott battery charger | Halvorson battery charger |
+
+An EVA suit's own headlight reaches 12 tiles and a work lamp in the hand 9. Most use to the plain pressure suit and the respirator suit, which have no light at all. Like the suit's headlight, it goes dark where a fixed light already lights you.
+
+- **Putting it on.** Drag it to the shoulder in the inventory window; there is room for one. It stays on the suit when the suit is hung up, switched off or damaged. Lit in the hand it gives the same beam; lying on the deck, a small pool of light.
+- **Power.** A sealed cell; no battery to change. When it runs down, put the whole lamp in its maker's battery charger, in a battery's place: about 50 minutes from flat to 95%. The tools will not take it for a battery. Crew do not take lamps to the charger by themselves yet.
 - **Crew on auto-task** switch it on as their helmet is sealed and off as it comes off, whoever sealed it: Able Spacer, the game or your order. Only at those two moments, so a switch you throw in between stands. With auto-task off it is never touched.
-- 0.4 kg, 95, sold at the supply kiosks that sell the Phoebus work lamp, two to four at a time.
+- Sold at the supply kiosks that sell the Phoebus work lamp: two to four of Gott's at a time, one or two of Halvorson's.
 
-**Gott work lamp.** The industrial floodlight on a rechargeable battery: it takes the Gott power drill's, and nothing else, and one charge lasts about 256 hours (the Phoebus gets about 22 from a disposable). Same light as the Phoebus, 4.0 kg, 140 plus the battery. Sold beside the Phoebus with a battery in it. The tool rack takes it. The Phoebus lamp itself is unchanged.
+**Halvorson work lamp.** The industrial floodlight on a rechargeable battery: it takes the Halvorson friction stir welder's, and nothing else, and one charge lasts about 256 hours (the Phoebus gets about 22 from a disposable). Same light as the Phoebus, 4.0 kg, 140 plus the battery. Sold beside the Phoebus with a battery in it. The tool rack takes it. The Phoebus lamp itself is unchanged.
 
-**With Hands Free Lamp.** Both can be installed. That mod clips work lamps to a suit's belt, the Gott one included, and makes every work lamp draw ten times the power (about 26 hours from a drill battery). The two clips and the two lights are separate. Unclip its lamps before you remove it.
+**With Hands Free Lamp.** Both can be installed. That mod clips work lamps to a suit's belt, the Halvorson one included, and makes every work lamp draw ten times the power (about 26 hours from a welder battery). The two clips and the two lights are separate. Unclip its lamps before you remove it.
 
-Settings, section Lamps: ShoulderLampsSold (on), ShoulderLampAuto (on), ShoulderLampReach (8 tiles; 4 to 12), GottWorkLampsSold (on). The two Sold settings take effect when the game starts; lamps you already have keep working with them off. Pictures: their own, built into the mod (see [art/lamps-and-chute](art/lamps-and-chute/README.md)). Taking Able Spacer out of a game loses its lamps.
+Settings, section Lamps: ShoulderLampsSold (on), ShoulderLampAuto (on), ShoulderLampReach (8 tiles, for Gott's; 4 to 12; Halvorson's reaches a quarter further), HalvorsonWorkLampsSold (on). The two Sold settings take effect when the game starts; lamps you already have keep working with them off. Pictures: their own, built into the mod (see [art/lamps-and-chute](art/lamps-and-chute/README.md)). Taking Able Spacer out of a game loses its lamps.
 
 ## Repairs in storage
 

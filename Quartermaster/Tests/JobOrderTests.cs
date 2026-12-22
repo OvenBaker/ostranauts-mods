@@ -71,6 +71,16 @@ internal static class JobOrderTests
         Check("the one tried longest ago first among those that failed", JobOrder.Order(none, new[] { 9f, 2f, 5f, 1f }, new[] { 0.0, 70.0, 60.0, 80.0 }).SequenceEqual(new[] { 0, 2, 1, 3 }));
         Check("jobs given by name before all others", JobOrder.Order(new[] { false, true, false, true }, new[] { 1f, 0f, 3f, 0f }, new[] { 0.0, 50.0, 0.0, 0.0 }).SequenceEqual(new[] { 3, 1, 0, 2 }));
 
+        bool[] last = { true, false, true, false };
+        Check("rubbish after other work, however near, nearest first among itself", JobOrder.Order(none, new[] { 1f, 50f, 0f, 60f }, new double[4], last).SequenceEqual(new[] { 1, 3, 2, 0 }));
+        Check("... but before what has failed, or a full zone would keep its own rubbish", JobOrder.Order(none, new[] { 9f, 1f, 8f, 2f }, new[] { 0.0, 70.0, 0.0, 60.0 }, last).SequenceEqual(new[] { 2, 0, 3, 1 }));
+        Check("... and rubbish given to them by name comes first as any job does", JobOrder.Order(new[] { true, false, false, false }, new[] { 9f, 1f, 1f, 2f }, new double[4], last).SequenceEqual(new[] { 0, 1, 3, 2 }));
+
+        bool[] first = { false, false, true, false };
+        Check("loading a kept gun before other work, however far", JobOrder.Order(none, new[] { 1f, 5f, 90f, 2f }, new double[4], last, first).SequenceEqual(new[] { 2, 3, 1, 0 }));
+        Check("... after a job given by name", JobOrder.Order(new[] { false, true, false, false }, new[] { 1f, 5f, 90f, 2f }, new double[4], null, first).SequenceEqual(new[] { 1, 2, 0, 3 }));
+        Check("... and with the failed ones once it has failed", JobOrder.Order(none, new[] { 1f, 5f, 0f, 2f }, new[] { 0.0, 0.0, 60.0, 0.0 }, null, first).SequenceEqual(new[] { 0, 3, 1, 2 }));
+
         Console.WriteLine("Finished hauls:");
         Yard all = new Yard { Takes = true }, ore = new Yard { Takes = true, Kinds = 1 }, two = new Yard { Takes = true, Kinds = 2 };
         Func<Yard, Yard> at = y => { y.Here = true; return y; };
