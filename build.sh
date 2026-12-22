@@ -25,7 +25,7 @@ for mod in Signals AdAspera Quartermaster MessHimUp Waterboy TinkerTailor Fender
   fi
   # A mod's Torch/ folder holds pure model code compiled into the same DLL, and Torch/Game/ the parts that touch the game. Its Tests/ subfolder is not.
   extra=()
-  if [ -d "$mod/Torch" ]; then extra=("$mod"/Torch/*.cs); if [ -d "$mod/Torch/Game" ]; then extra+=("$mod"/Torch/Game/*.cs); fi; fi
+  for f in "$mod"/Torch/*.cs "$mod"/Torch/Game/*.cs; do if [ -e "$f" ]; then extra+=("$f"); fi; done
   dotnet "$CSC" -nologo -nostdlib -noconfig -target:library -optimize+ -langversion:7.3 \
     -out:"out/$mod.dll" "${refs[@]}" "${res[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" "$mod/$mod.cs" "${extra[@]}"
   echo "built out/$mod.dll"

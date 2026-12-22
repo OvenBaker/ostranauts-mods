@@ -1,0 +1,568 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using HarmonyLib;
+using UnityEngine;
+
+namespace AbleSpacer
+{
+    /// <summary>
+    /// Wear on hand-held batteries is not auto-task work. The game lists a "restore" job for anything at 95% condition or
+    /// worse (CondOwner.InsertUndamage), and a battery wears a little each time a tool draws on it. Crew leave the five
+    /// hand-held kinds alone unless one is under Upkeep/RestoreBatteriesBelow. A broken one is a repair, not a restore, and
+    /// is still listed; so is an order from the player, which does not come through here.
+    /// </summary>
+    [HarmonyPatch(typeof(CondOwner), "InsertUndamage")]
+    internal static class BatteryWear
+    {
+        internal static readonly string[] Kinds = { "IsBatteryDisp01", "IsBatteryDrill01", "IsBatteryWelder01", "IsBattery04", "IsBatteryEVA" };
+
+        private static bool Prefix(CondOwner co, bool doRepair)
+        {
+            try { return doRepair || co == null || !Handheld(co) || !LeaveAlone(co.GetDamageState(), Plugin.RestoreBatteriesBelow.Value); }
+            catch (Exception e) { Plugin.Once("Checking a battery's wear failed", e); return true; }
+        }
+
+        private static bool Handheld(CondOwner co)
+        {
+            foreach (string kind in Kinds) if (co.HasCond(kind)) return true;
+            return false;
+        }
+
+        /// <summary>Condition from 0 (worn out) to 1 (new); below is in percent, 0 for never.</summary>
+        internal static bool LeaveAlone(double condition, float below) { return condition * 100.0 >= below || below <= 0f; }
+    }
+
+    /// <summary>
+    /// The shoulder lamp and the Gott work lamp, made at load from the stock work lamp's own definitions, as the EVA suit
+    /// locker and the tool rack are made from theirs.
+    ///
+    /// Shoulder lamp: a small lamp with a sealed cell (its own StatPower, no battery inside), and a clip for it on every
+    /// space suit: a slot of ours on each of the game's suit forms, so it stays when the suit is switched, damaged, taken
+    /// off or hung up. It never carries IsWorkLamp01, which the stock switches and Hands Free Lamp go by. It is charged
+    /// whole in the Gott battery charger, whose filter is made to take it; the drill battery test itself is left alone, as
+    /// every Gott tool uses it. The game's crew battery-swap duty takes anything pocketable that stores power for a
+    /// battery (TIsPowerStorageHandheld, used nowhere else), so that test is made to refuse it.
+    ///
+    /// Gott work lamp: the stock floodlight on a drill battery. It keeps IsWorkLamp01, so whatever knows a work lamp knows
+    /// it, and has a condition of its own that the stock switches are made to refuse: they would turn it into a Phoebus.
+    /// </summary>
+    internal static class Lamps
+    {
+        internal const string Shoulder = "ItmAsShoulderLamp01", ShoulderOn = Shoulder + "On", ShoulderMark = "IsAsShoulderLamp";
+        internal const string Work = "ItmAsWorkLamp01", WorkOn = Work + "On", WorkMark = "IsAsWorkLamp", WorkNew = Work + "New";
+        internal const string Clip = "asShoulder";
+        internal const string ShoulderSwitchOn = "MSAsShoulderLampSwitchOnAllow", ShoulderSwitchOff = "MSAsShoulderLampSwitchOffAllow";
+        internal const string WorkSwitchOn = "MSAsWorkLampSwitchOnAllow", WorkSwitchOff = "MSAsWorkLampSwitchOffAllow";
+        internal const string ChargerFit = "TIsAsFitGottCharger", ShoulderFit = "TIsAsShoulderLamp", DrillCell = "TIsAsPowerStorageBatteryDrill";
+        private const string Stock = "ItmToolWorkLamp01", StockOn = Stock + "On", StockNew = Stock + "New", StockMark = "IsWorkLamp01", StockPower = "WorkLamp01";
+        private const string ShoulderPower = "AsShoulderLamp01", WorkPower = "AsWorkLamp01", ShoulderDeckLight = "AsShoulderLamp01";
+        private const string DrillFit = "TIsFitContainerDrill01Battery", DrillMark = "IsBatteryDrill01", Toggle = "ACTTogglePower";
+
+        /// <summary>The stock work lamp's draw, kWh a second. Written out, not copied: Hands Free Lamp multiplies the stock one.</summary>
+        internal const double Draw = 6.25e-8;
+        /// <summary>The shoulder lamp's cell, kWh: 24 hours at that draw.</summary>
+        internal const double Cell = 0.0054;
+        /// <summary>How far a lit shoulder lamp lying on the deck lights, in tiles.</summary>
+        private const float DeckReach = 4f;
+        internal static readonly string[] ChargerForms = { "ItmChargerBattDrill01", "ItmChargerBattDrill01Off", "ItmChargerBattDrill01OffLoose", "ItmChargerBattDrill01Dmg", "ItmChargerBattDrill01DmgLoose" };
+
+        private const string ShoulderDesc = "A stubby lamp on a spring clip, made for the shoulder of a space suit: a wide beam ahead, a soft glow at your feet, and both hands free. The cell is sealed in and lasts about a day. When it runs down, the whole lamp goes in a Gott battery charger.";
+        private const string WorkDesc = "Gott's answer to the work lamp: an industrial floodlight that runs on the same rechargeable battery as a Gott power drill, for more than ten days on a charge. Comes with magnetic grip feet.";
+
+        /// <summary>Our picture, and the stock one that stands in for it if ours is missing.</summary>
+        internal static readonly Dictionary<string, string> StandIn = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            { "ItmAsShoulderLamp01.png", "ItmToolWorkLamp01.png" }, { "ItmAsShoulderLamp01On.png", "ItmToolWorkLamp01On.png" }, { "ItmAsShoulderLamp01n.png", "ItmToolWorkLamp01n.png" },
+            { "bodyAsShoulderLamp01Off.png", "blank.png" }, { "bodyAsShoulderLamp01On.png", "blank.png" },
+            { "heldAsShoulderLamp01Off.png", "paperdoll/held/bodyToolWorkLamp01LOff.png" }, { "heldAsShoulderLamp01On.png", "paperdoll/held/bodyWorkLamp01L.png" },
+            { "portAsShoulderLamp01Off.png", "paperdoll/held/portWorkLamp01Off.png" }, { "portAsShoulderLamp01.png", "paperdoll/held/portWorkLamp01.png" },
+            { "HBasShoulder.png", "paperdoll/HBarmUpperL.png" }, { "HBasShoulderIcon.png", "paperdoll/HBarmUpperLIcon.png" },
+            { "ItmAsWorkLamp01.png", "ItmToolWorkLamp01.png" }, { "ItmAsWorkLamp01On.png", "ItmToolWorkLamp01On.png" }, { "ItmAsWorkLamp01n.png", "ItmToolWorkLamp01n.png" },
+            { "heldAsWorkLamp01Off.png", "paperdoll/held/bodyToolWorkLamp01LOff.png" }, { "heldAsWorkLamp01On.png", "paperdoll/held/bodyWorkLamp01L.png" },
+            { "portAsWorkLamp01Off.png", "paperdoll/held/portWorkLamp01Off.png" }, { "portAsWorkLamp01.png", "paperdoll/held/portWorkLamp01.png" },
+        };
+
+        private static JsonCondOwner made;
+        internal static int Suits, ShoulderSold, WorkSold;
+        private static readonly List<JsonInteraction> Switches = new List<JsonInteraction>();
+
+        internal static bool IsShoulderDef(string name) { return name == Shoulder || name == ShoulderOn; }
+
+        /// <summary>Makes them once the game has read its data. Before the tool rack, whose list of tools names the work lamp's mark.</summary>
+        internal static void Define()
+        {
+            try
+            {
+                if (DataHandler.dictCOs == null || DataHandler.dictItemDefs == null || DataHandler.dictInstallables == null || DataHandler.dictCTs == null || DataHandler.dictLoot == null
+                    || DataHandler.dictInteractions == null || DataHandler.dictConds == null || DataHandler.dictSlots == null || DataHandler.dictSlotEffects == null
+                    || DataHandler.dictPowerInfo == null || DataHandler.dictLights == null) return;
+                JsonCondOwner have;
+                if (made != null && DataHandler.dictCOs.TryGetValue(Shoulder, out have) && ReferenceEquals(have, made)) return;
+                string why = Make(Plugin.ShoulderLampsSold.Value, Plugin.GottWorkLampsSold.Value);
+                if (why != null) { Plugin.Log.LogWarning("The shoulder lamp and the Gott work lamp are unavailable: " + why); return; }
+                made = DataHandler.dictCOs[Shoulder];
+                foreach (JsonInteraction ia in Switches) Words.Parse(ia, ia.strDesc);
+                Plugin.Log.LogInfo("Lamps: a shoulder clip on " + Suits + " suit forms; the shoulder lamp " + (Plugin.ShoulderLampsSold.Value ? "sold at " + ShoulderSold + " kiosks" : "not sold")
+                    + ", the Gott work lamp " + (Plugin.GottWorkLampsSold.Value ? "sold at " + WorkSold + " kiosks." : "not sold."));
+            }
+            catch (Exception e) { Plugin.Once("Making the lamps failed", e); }
+        }
+
+        /// <summary>Puts both lamps in the game's data. Null when done; otherwise why nothing was changed.</summary>
+        internal static string Make(bool sellShoulder, bool sellWork)
+        {
+            Dictionary<string, JsonCondOwner> cos = DataHandler.dictCOs;
+            Dictionary<string, JsonItemDef> items = DataHandler.dictItemDefs;
+            Dictionary<string, CondTrigger> cts = DataHandler.dictCTs;
+            Dictionary<string, Loot> loot = DataHandler.dictLoot;
+            Dictionary<string, JsonInteraction> ias = DataHandler.dictInteractions;
+            Dictionary<string, JsonSlotEffects> fx = DataHandler.dictSlotEffects;
+
+            // Everything it is made from is there, and nothing of ours is yet.
+            foreach (string n in new[] { Shoulder, ShoulderOn, Work, WorkOn }) if (Has(cos, n)) return n + " is already in the game's data (another mod?)";
+            foreach (string n in new[] { Stock, StockOn }) if (!Has(cos, n) || !Has(items, n)) return "the stock work lamp (" + n + ") is not in the game's data";
+            foreach (string n in ChargerForms) if (!Has(cos, n)) return "the Gott battery charger (" + n + ") is not in the game's data";
+            foreach (string n in new[] { "TIsWorkLamp01On", "TIsWorkLamp01Off", DrillFit, "TIsFitContainerSolid", "TIsPowerStorageHandheld" }) if (!Has(cts, n)) return "the test " + n + " is not in the game's data";
+            foreach (string n in new[] { "MSWorkLampSwitchOnAllow", "MSWorkLampSwitchOffAllow", Toggle }) if (!Has(ias, n)) return "the action " + n + " is not in the game's data";
+            foreach (string n in new[] { "HeldItmToolWorkLamp01OffL", "HeldItmToolWorkLamp01OffR", "HeldLWorkLamp01On", "HeldRWorkLamp01On" }) if (!Has(fx, n)) return "the slot effect " + n + " is not in the game's data";
+            if (!Has(DataHandler.dictPowerInfo, StockPower)) return "the stock work lamp's power data is not in the game's data";
+            if (!Has(DataHandler.dictConds, StockMark)) return "the condition " + StockMark + " is not in the game's data";
+            if (!Has(cos, "ItmBatteryDrill01") || !Has(loot, "ACTDestroyEmpty")) return "the drill battery or the damage loot is not in the game's data";
+            if (Has(DataHandler.dictSlots, Clip)) return "the slot " + Clip + " is already in the game's data";
+            List<JsonCondOwner> suits = new List<JsonCondOwner>();
+            foreach (JsonCondOwner co in cos.Values) if (co != null && co.aSlotsWeHave != null && (Starts(co, "IsEVASuit") || Starts(co, "IsPSSuit"))) suits.Add(co);
+            if (suits.Count == 0) return "no space suit is in the game's data";
+
+            // Conditions.
+            Mark(ShoulderMark, "Shoulder Lamp", "[us] [is] a shoulder lamp.");
+            Mark(WorkMark, "Gott Work Lamp", "[us] [is] a Gott work lamp.");
+
+            // Tests. Each is read by the next as that one is made, so they go in in this order.
+            Test("TIsAsShoulderLampOn", new[] { ShoulderMark }, new[] { "IsOff" }, null);
+            Test("TIsAsShoulderLampOff", new[] { ShoulderMark, "IsOff" }, null, null);
+            Test("TIsAsWorkLampOn", new[] { WorkMark }, new[] { "IsOff" }, null);
+            Test("TIsAsWorkLampOff", new[] { WorkMark, "IsOff" }, null, null);
+            Test(DrillCell, new[] { "IsPowerStorage", DrillMark }, null, null);
+            Test(ShoulderFit, new[] { ShoulderMark }, null, new[] { "TIsFitContainerSolid" });
+            Test(ChargerFit, null, null, new[] { DrillFit, ShoulderFit });
+            cts[ChargerFit].bAND = false;                                                   // either of them
+            Forbid("TIsWorkLamp01On", WorkMark);                                            // the stock switches make a Phoebus of whatever they switch
+            Forbid("TIsWorkLamp01Off", WorkMark);
+            Forbid("TIsPowerStorageHandheld", ShoulderMark);                                // crew swapping spent batteries: a lamp is not one
+
+            // Power, and the light of a lit shoulder lamp lying on the deck.
+            JsonPowerInfo sp = Refit.Copy(DataHandler.dictPowerInfo[StockPower]);
+            sp.strName = ShoulderPower; sp.fAmount = Draw; sp.strIntPowerOn = ShoulderSwitchOn; sp.strIntPowerOff = ShoulderSwitchOff; sp.strPowerSourceCT = null;
+            DataHandler.dictPowerInfo[ShoulderPower] = sp;
+            JsonPowerInfo wp = Refit.Copy(DataHandler.dictPowerInfo[StockPower]);
+            wp.strName = WorkPower; wp.fAmount = Draw; wp.strIntPowerOn = WorkSwitchOn; wp.strIntPowerOff = WorkSwitchOff; wp.strPowerSourceCT = DrillCell;
+            DataHandler.dictPowerInfo[WorkPower] = wp;
+            DataHandler.dictLights[ShoulderDeckLight] = new JsonLight { strName = ShoulderDeckLight, strColor = "HeadLamp", strImg = null, ptPos = Vector2.zero, fRadius = DeckReach };
+
+            // Switches.
+            Switches.Clear();
+            Switch(ShoulderSwitchOn, "MSWorkLampSwitchOnAllow", "TIsAsShoulderLampOff", ShoulderOn);
+            Switch(ShoulderSwitchOff, "MSWorkLampSwitchOffAllow", "TIsAsShoulderLampOn", Shoulder);
+            Switch(WorkSwitchOn, "MSWorkLampSwitchOnAllow", "TIsAsWorkLampOff", WorkOn);
+            Switch(WorkSwitchOff, "MSWorkLampSwitchOffAllow", "TIsAsWorkLampOn", Work);
+            ias[Toggle].aInverse = With(ias[Toggle].aInverse, ShoulderSwitchOff, ShoulderSwitchOn, WorkSwitchOff, WorkSwitchOn);
+
+            // In the hand, and on the clip. The shoulder lamp's own beam lights it in the hand too (ShoulderLight), so it is held as any tool is.
+            Held("HeldAsShoulderLamp01OffL", "HeldItmToolWorkLamp01OffL", "heldAsShoulderLamp01Off");
+            Held("HeldAsShoulderLamp01OffR", "HeldItmToolWorkLamp01OffR", "heldAsShoulderLamp01Off");
+            Held("HeldAsShoulderLamp01OnL", "HeldItmToolWorkLamp01OffL", "heldAsShoulderLamp01On");
+            Held("HeldAsShoulderLamp01OnR", "HeldItmToolWorkLamp01OffR", "heldAsShoulderLamp01On");
+            Held("HeldAsWorkLamp01OffL", "HeldItmToolWorkLamp01OffL", "heldAsWorkLamp01Off");
+            Held("HeldAsWorkLamp01OffR", "HeldItmToolWorkLamp01OffR", "heldAsWorkLamp01Off");
+            Held("HeldAsWorkLamp01OnL", "HeldLWorkLamp01On", "heldAsWorkLamp01On");
+            Held("HeldAsWorkLamp01OnR", "HeldRWorkLamp01On", "heldAsWorkLamp01On");
+            Clipped("WornAsShoulderLamp01Off", "bodyAsShoulderLamp01Off");
+            Clipped("WornAsShoulderLamp01On", "bodyAsShoulderLamp01On");
+            DataHandler.dictSlots[Clip] = new JsonSlot
+            {
+                strName = Clip, strNameFriendly = "Shoulder Clip", strHitboxImage = "HBasShoulder", strIconImage = "HBasShoulderIcon", nItems = 1,
+                nDepth = 12,                                                                // over the suit (6), a helmet and the wrist (11)
+                bAlignSlot = false, bHoldSlot = false, bCarried = true, bAllowStacks = false, bHide = false,
+            };
+            foreach (JsonCondOwner suit in suits) suit.aSlotsWeHave = With(suit.aSlotsWeHave, Clip);
+            Suits = suits.Count;
+
+            // The shoulder lamp.
+            foreach (bool on in new[] { false, true })
+            {
+                JsonCondOwner lamp = Copy(cos[on ? StockOn : Stock], on ? ShoulderOn : Shoulder);
+                lamp.strNameFriendly = on ? "Shoulder Lamp" : "Shoulder Lamp (Off)";
+                lamp.strDesc = ShoulderDesc;
+                lamp.aInteractions = new[] { Toggle, "EquipItem", "DropItem", "PickupItem" };
+                List<string> conds = new List<string>
+                {
+                    ShoulderMark + "=1.0x1", "IsHandheld=1.0x1", "IsElectronic=1.0x1", "IsRigid=1.0x1", "IsSolid=1.0x1", "IsPocketable=1.0x1", "IsClippable=1.0x1", "IsTechnology=1.0x1",
+                    "IsSolidState=1.0x1",                                                   // no wear from switching it, which has no restore job to put right
+                    "IsPowerStorage=1.0x1", "IsPowerObservable=1.0x1", "IsCategoryTools=1.0x1",
+                    "StatPower=1.0x" + Num(Cell), "StatPowerMax=1.0x" + Num(Cell), "StatMass=1.0x0.4", "StatBasePrice=1.0x95.0", "StatDamageMax=1.0x5",
+                };
+                conds.AddRange(on ? new[] { "IsLightSource=1.0x1", "IsPowered=1.0x1" } : new[] { "IsOff=1.0x1", "IsOverrideOff=1.0x1" });
+                lamp.aStartingConds = conds.ToArray();
+                lamp.strContainerCT = null; lamp.nContainerWidth = 0; lamp.nContainerHeight = 0;
+                lamp.aTickers = new[] { "Power" };
+                lamp.aUpdateCommands = new[] { "Destructable,StatDamage,ACTDestroyEmpty,StatDamageMax,1.0" };
+                lamp.mapGUIPropMaps = null;
+                lamp.strPortraitImg = on ? "portAsShoulderLamp01" : "portAsShoulderLamp01Off";
+                string f = on ? "On" : "Off";
+                lamp.mapSlotEffects = new[] { "heldL", "HeldAsShoulderLamp01" + f + "L", "heldR", "HeldAsShoulderLamp01" + f + "R", Clip, "WornAsShoulderLamp01" + f };
+                lamp.jsonPI = ShoulderPower;
+                lamp.strAudioEmitter = cos[Stock].strAudioEmitter;                          // the lit stock lamp hums; this is worn all day
+                cos[lamp.strName] = lamp;
+                Picture(lamp.strName, on ? StockOn : Stock, "ItmAsShoulderLamp01n", on ? new[] { ShoulderDeckLight } : new string[0]);
+            }
+
+            // The Gott work lamp.
+            foreach (bool on in new[] { false, true })
+            {
+                JsonCondOwner stock = cos[on ? StockOn : Stock];
+                JsonCondOwner lamp = Copy(stock, on ? WorkOn : Work);
+                lamp.strNameFriendly = on ? "Gott Work Lamp" : "Gott Work Lamp (Off)";
+                lamp.strDesc = WorkDesc;
+                List<string> conds = new List<string> { WorkMark + "=1.0x1" };
+                foreach (string c in stock.aStartingConds)
+                {
+                    string head = Refit.Head(c);
+                    conds.Add(head == "IsPhoebus" ? "IsGott=1.0x1" : head == "StatMass" ? "StatMass=1.0x4.0" : head == "StatBasePrice" ? "StatBasePrice=1.0x140.0" : c);
+                }
+                lamp.aStartingConds = conds.ToArray();
+                lamp.aInteractions = (string[])stock.aInteractions.Clone();
+                lamp.strContainerCT = DrillFit;
+                lamp.strPortraitImg = on ? "portAsWorkLamp01" : "portAsWorkLamp01Off";
+                string f = on ? "On" : "Off";
+                lamp.mapSlotEffects = Remapped(stock.mapSlotEffects, "HeldAsWorkLamp01" + f + "L", "HeldAsWorkLamp01" + f + "R");
+                lamp.jsonPI = WorkPower;
+                cos[lamp.strName] = lamp;
+                Picture(lamp.strName, on ? StockOn : Stock, "ItmAsWorkLamp01n", null);
+            }
+            List<JsonInstallable> jobs = new List<JsonInstallable>();
+            foreach (JsonInstallable ji in DataHandler.dictInstallables.Values)
+            {
+                if (ji == null || (ji.strActionCO != Stock && ji.strActionCO != StockOn)) continue;
+                JsonInstallable job = ji.Clone();
+                job.strName = Ours(ji.strName);
+                if (job.strName == ji.strName) job.strName = "As" + ji.strName;
+                job.strActionCO = Ours(ji.strActionCO);
+                job.strStartInstall = Ours(ji.strStartInstall);
+                if (ji.aLootCOs != null) { job.aLootCOs = new string[ji.aLootCOs.Length]; for (int i = 0; i < ji.aLootCOs.Length; i++) job.aLootCOs[i] = Ours(ji.aLootCOs[i]); }
+                job.strInteractionName = null;
+                jobs.Add(job);
+            }
+            foreach (JsonInstallable job in jobs) if (!DataHandler.dictInstallables.ContainsKey(job.strName)) DataHandler.dictInstallables[job.strName] = job;
+
+            // Loot: one of each form (the switches and the console's spawn), and the Gott lamp as sold, a battery in it.
+            foreach (string n in new[] { Shoulder, ShoulderOn, Work, WorkOn }) loot[n] = new Loot { strName = n, strType = "item", aCOs = new[] { n + "=1.0x1" }, aLoots = new string[0] };
+            loot[WorkNew] = new Loot { strName = WorkNew, strType = "item", bSuppress = true, bNested = true, aCOs = new[] { Work + "=1.0x1", "ItmBatteryDrill01=1.0x1" }, aLoots = new string[0] };
+
+            // The Gott charger takes a shoulder lamp as well, and shows it as it shows a battery.
+            foreach (string n in ChargerForms)
+            {
+                JsonCondOwner charger = cos[n];
+                if (charger.strContainerCT != DrillFit) continue;                           // another mod has its own ideas: leave it
+                charger.strContainerCT = ChargerFit;
+                string[] alt = charger.mapAltItemDefs;
+                for (int i = 0; alt != null && i + 1 < alt.Length; i += 2)
+                    if (alt[i] == DrillMark) { charger.mapAltItemDefs = With(alt, ShoulderMark, alt[i + 1]); break; }
+            }
+
+            ShoulderSold = 0; WorkSold = 0;
+            foreach (KeyValuePair<string, Loot> l in loot)
+            {
+                if (l.Value == null || l.Value.aLoots == null || l.Key == null || !l.Key.EndsWith("Inv", StringComparison.Ordinal)) continue;
+                string line = Array.Find(l.Value.aLoots, x => Refit.Head(x) == StockNew);
+                if (line == null) continue;
+                if (sellShoulder) { l.Value.aLoots = With(l.Value.aLoots, Shoulder + "=1.0x2-4"); ShoulderSold++; }
+                if (sellWork) { l.Value.aLoots = With(l.Value.aLoots, WorkNew + line.Substring(StockNew.Length)); WorkSold++; }
+            }
+            return null;
+        }
+
+        /// <summary>One of our pictures, the first time the game asks for it: a file, then the one built in, then the stock stand-in.</summary>
+        internal static void Picture(string asked, bool norm)
+        {
+            string stock;
+            Texture2D had;
+            if (asked == null || DataHandler.dictImages == null || !StandIn.TryGetValue(asked, out stock)) return;
+            if (DataHandler.dictImages.TryGetValue(asked, out had) && had != null) return;
+            byte[] data = Refit.Art(asked);
+            Texture2D tex;
+            if (data != null)
+            {
+                tex = new Texture2D(2, 2, TextureFormat.ARGB32, false);
+                tex.LoadImage(data);
+                tex.filterMode = FilterMode.Point;
+                tex.wrapMode = TextureWrapMode.Clamp;
+                if (norm) tex = ShaderSetup.NormalPNGtoDXTnm(tex);
+                tex.name = asked;
+            }
+            else
+            {
+                if (norm && Refit.Art(asked.Substring(0, asked.Length - 5) + ".png") != null) stock = "blank.png";      // the stock shapes under our picture would be wrong
+                tex = DataHandler.LoadPNG(stock, norm);
+            }
+            if (tex != null) DataHandler.dictImages[asked] = tex;
+        }
+
+        // ---- small steps ----
+        private static bool Has<T>(Dictionary<string, T> d, string name) where T : class { T v; return d.TryGetValue(name, out v) && v != null; }
+        private static string Ours(string name) { return name == null ? null : name.Replace("ToolWorkLamp01", "AsWorkLamp01"); }
+        private static string Num(double v) { return v.ToString("0.######", CultureInfo.InvariantCulture); }
+        private static bool Starts(JsonCondOwner co, string cond)
+        {
+            if (co.aStartingConds != null) foreach (string c in co.aStartingConds) if (Refit.Head(c) == cond) return true;
+            return false;
+        }
+        private static string[] With(string[] list, params string[] more)
+        {
+            List<string> all = new List<string>(list ?? new string[0]);
+            all.AddRange(more);
+            return all.ToArray();
+        }
+        private static JsonCondOwner Copy(JsonCondOwner stock, string name)
+        {
+            JsonCondOwner mine = Refit.Copy(stock);
+            if (Refit.JobActions != null) Refit.JobActions.SetValue(mine, null);
+            mine.strName = name; mine.strCODef = null; mine.strItemDef = name;
+            return mine;
+        }
+        private static void Mark(string name, string friendly, string desc)
+        {
+            JsonCond mark = Refit.Copy(DataHandler.dictConds[StockMark]);
+            mark.strName = name; mark.strNameFriendly = friendly; mark.strDesc = desc;
+            DataHandler.dictConds[name] = mark;
+        }
+        private static void Test(string name, string[] reqs, string[] forbids, string[] triggers) { DataHandler.dictCTs[name] = new CondTrigger(name, reqs, forbids, triggers, null); }
+        private static void Forbid(string test, string cond)
+        {
+            CondTrigger ct = DataHandler.dictCTs[test];
+            if (Array.IndexOf(ct.aForbids ?? new string[0], cond) < 0) ct.aForbids = With(ct.aForbids, cond);
+        }
+        private static void Switch(string name, string stock, string test, string gives)
+        {
+            JsonInteraction ia = DataHandler.dictInteractions[stock].Clone();
+            ia.strName = name; ia.CTTestUs = test; ia.objLootModeSwitch = gives;
+            DataHandler.dictInteractions[name] = ia;
+            Switches.Add(ia);
+        }
+        private static void Held(string name, string stock, string picture)
+        {
+            JsonSlotEffects e = DataHandler.dictSlotEffects[stock].Clone();
+            e.strName = name; e.strSlotImage = picture;
+            DataHandler.dictSlotEffects[name] = e;
+        }
+        private static void Clipped(string name, string picture)
+        {
+            DataHandler.dictSlotEffects[name] = new JsonSlotEffects { strName = name, strSlotImage = picture, bWholeBody = true, mapMeshTextures = new string[0] };
+        }
+        private static void Picture(string name, string stock, string norm, string[] lights)
+        {
+            JsonItemDef item = Refit.Copy(DataHandler.dictItemDefs[stock]);
+            item.strName = name; item.strImg = name; item.strImgNorm = norm;
+            if (lights != null) item.aLights = lights;
+            DataHandler.dictItemDefs[name] = item;
+        }
+        /// <summary>The stock slot effects with ours in the hands; anything else (another mod's clip) as it was.</summary>
+        private static string[] Remapped(string[] stock, string left, string right)
+        {
+            string[] mine = (string[])stock.Clone();
+            for (int i = 0; i + 1 < mine.Length; i += 2)
+                if (mine[i] == "heldL") mine[i + 1] = left;
+                else if (mine[i] == "heldR") mine[i + 1] = right;
+            return mine;
+        }
+    }
+
+    /// <summary>
+    /// The light a shoulder lamp gives its wearer, and the switch crew throw as the helmet goes on and comes off.
+    ///
+    /// The game keeps its crew lights by name (Crew.AddLight, SetVis) but lights them only for six conditions of its own, and
+    /// moves each by hand every frame. Ours is added beside them and set from the lamp itself: in the clip of the suit they
+    /// wear, or in a hand, and on. That is looked at twice a second, and at once when a shoulder lamp is put in or taken out
+    /// of any slot, which switching it also does.
+    /// </summary>
+    internal static class ShoulderLight
+    {
+        internal const string Name = "IsAsCrewShoulderLamp";
+        private const float Every = 0.5f;
+        private const string Chest = "RotationAdjuster/Armature/Hips/LowerSpine/Chest/";
+
+        internal sealed class State
+        {
+            internal CondOwner Co;
+            internal Visibility Vis;
+            internal Transform Light;
+            internal double Reach;
+            internal float Next;
+            internal int Stamp;
+            internal Watch Helmet;
+        }
+
+        /// <summary>What was last seen of someone's helmet, and which lamp was on their shoulder then.</summary>
+        internal struct Watch
+        {
+            internal bool Seen, Sealed;
+            internal string Lamp;
+
+            /// <summary>Notes the helmet as it is now: 1 if it has just been sealed, -1 if it has just come off, 0 for no change or a first look.</summary>
+            internal int Note(bool on)
+            {
+                int turn = !Seen || on == Sealed ? 0 : on ? 1 : -1;
+                Seen = true; Sealed = on;
+                return turn;
+            }
+        }
+
+        private static readonly Dictionary<Crew, State> All = new Dictionary<Crew, State>();
+        private static int stamp;
+
+        /// <summary>A shoulder lamp has been put in or taken out of a slot somewhere: everyone's light is looked at on the next frame.</summary>
+        internal static void Wake() { stamp++; }
+
+        internal static void Add(Crew crew)
+        {
+            foreach (Crew gone in new List<Crew>(All.Keys)) if (gone == null) All.Remove(gone);
+            Transform at = crew.transform.Find(Chest + "Shoulder_L") ?? crew.transform.Find(Chest + "Neck/Head");
+            JsonLight light = DataHandler.GetLight("HeadLamp");
+            if (at == null || light == null) return;
+            State s = new State();
+            crew.AddLight(Name, light, "ItmLitCone04", at, out s.Vis, out s.Light, false);
+            All[crew] = s;
+        }
+
+        internal static void Frame(Crew crew)
+        {
+            State s;
+            if (!All.TryGetValue(crew, out s)) return;
+            if (s.Stamp != stamp || Time.unscaledTime >= s.Next)
+            {
+                s.Stamp = stamp;
+                s.Next = Time.unscaledTime + Every;
+                Look(crew, s);
+            }
+            if (s.Reach > 0.0 && s.Vis != null && s.Vis.GO.activeInHierarchy)
+            {
+                s.Vis.Position = crew.transform.position;
+                s.Vis.Rotation = crew.transform.rotation.eulerAngles.z;
+            }
+        }
+
+        /// <summary>The game sizes a person's own light sprites again whenever it places them.</summary>
+        internal static void Rescale(Crew crew)
+        {
+            State s;
+            if (!All.TryGetValue(crew, out s) || s.Light == null || s.Light.parent == null) return;
+            Vector3 of = s.Light.parent.lossyScale;
+            s.Light.localScale = new Vector3(1f / of.x, 1f / of.y, 1f / of.z);
+        }
+
+        private static void Look(Crew crew, State s)
+        {
+            if (s.Co == null) s.Co = crew.GetComponent<CondOwner>();
+            CondOwner co = s.Co;
+            if (co == null || co.compSlots == null) return;
+            CondOwner clipped = Clipped(co);
+            double reach = Lit(clipped) || Lit(InHand(co, "heldL")) || Lit(InHand(co, "heldR")) ? Plugin.ShoulderLampReach.Value : 0.0;
+            if (reach != s.Reach)
+            {
+                s.Reach = reach;
+                crew.SetVis(Name, reach);
+            }
+            CondOwner player = CrewSim.coPlayer;
+            if (player == null || (co != player && (co.Company == null || co.Company != player.Company))) return;
+            Throw(co, clipped, ref s.Helmet);
+        }
+
+        /// <summary>
+        /// On as the helmet is sealed, off as it comes off, whoever did either; nothing in between, so a switch the player
+        /// throws stands. Never for anyone with auto-task off (their helmet is still followed, so turning auto-task on
+        /// changes nothing by itself).
+        /// </summary>
+        internal static void Throw(CondOwner co, CondOwner clipped, ref Watch w)
+        {
+            int turn = w.Note(Outfits.HelmetOn(co));
+            string before = w.Lamp;
+            w.Lamp = clipped != null ? clipped.strID : null;
+            if (turn == 0 || !Plugin.ShoulderLampAuto.Value || co.HasCond("IsAIManual")) return;
+            if (turn > 0)
+            {
+                if (clipped != null && !Lit(clipped) && clipped.GetCondAmount("StatPower") > 0.0) Flip(clipped, Lamps.ShoulderSwitchOn);
+                return;
+            }
+            // A suit that came off in the same moment took its lamp with it.
+            CondOwner lamp = clipped;
+            if (lamp == null && before != null && DataHandler.mapCOs != null) DataHandler.mapCOs.TryGetValue(before, out lamp);
+            if (lamp != null && Lit(lamp) && lamp.slotNow != null && lamp.slotNow.strName == Lamps.Clip) Flip(lamp, Lamps.ShoulderSwitchOff);
+        }
+
+        /// <summary>The switch, thrown by the lamp on itself, as the game does when one runs out of power.</summary>
+        private static void Flip(CondOwner lamp, string by)
+        {
+            Interaction ia = DataHandler.GetInteraction(by);
+            if (ia != null) lamp.QueueInteraction(lamp, ia, true);
+        }
+
+        internal static bool Lit(CondOwner lamp) { return lamp != null && lamp.HasCond(Lamps.ShoulderMark) && !lamp.HasCond("IsOff"); }
+
+        /// <summary>The lamp on the clip of the suit they are wearing. Not simply the first clip on them: they may be dragging someone in a suit.</summary>
+        internal static CondOwner Clipped(CondOwner co)
+        {
+            CondOwner suit = Outfits.SuitOn(co);
+            return suit != null && suit.compSlots != null ? First(suit.compSlots.GetSlot(Lamps.Clip)) : null;
+        }
+
+        private static CondOwner InHand(CondOwner co, string hand) { return First(co.compSlots.GetSlot(hand)); }
+
+        private static CondOwner First(Slot slot)
+        {
+            if (slot != null && slot.aCOs != null) foreach (CondOwner co in slot.aCOs) if (co != null) return co;
+            return null;
+        }
+    }
+
+    [HarmonyPatch(typeof(Crew), "AddLamps")]
+    internal static class ShoulderLightAdded
+    {
+        private static void Postfix(Crew __instance)
+        {
+            try { ShoulderLight.Add(__instance); }
+            catch (Exception e) { Plugin.Once("Adding the shoulder lamp's light failed", e); }
+        }
+    }
+
+    [HarmonyPatch(typeof(Crew), "Update")]
+    internal static class ShoulderLightFrame
+    {
+        private static void Postfix(Crew __instance)
+        {
+            try { ShoulderLight.Frame(__instance); }
+            catch (Exception e) { Plugin.Once("Setting the shoulder lamp's light failed", e); }
+        }
+    }
+
+    [HarmonyPatch(typeof(Crew), "SetData")]
+    internal static class ShoulderLightScale
+    {
+        private static void Postfix(Crew __instance)
+        {
+            try { ShoulderLight.Rescale(__instance); }
+            catch (Exception e) { Plugin.Once("Sizing the shoulder lamp's light failed", e); }
+        }
+    }
+
+    [HarmonyPatch(typeof(Slots), "SlotItem", new[] { typeof(string), typeof(CondOwner), typeof(bool) })]
+    internal static class ShoulderLampSlotted
+    {
+        private static void Postfix(CondOwner co, bool __result) { if (__result && co != null && Lamps.IsShoulderDef(co.strCODef)) ShoulderLight.Wake(); }
+    }
+
+    [HarmonyPatch(typeof(Slots), "UnSlotItem", new[] { typeof(string), typeof(CondOwner), typeof(bool) })]
+    internal static class ShoulderLampUnslotted
+    {
+        private static void Postfix(CondOwner __result) { if (__result != null && Lamps.IsShoulderDef(__result.strCODef)) ShoulderLight.Wake(); }
+    }
+}
