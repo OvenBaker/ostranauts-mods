@@ -920,6 +920,11 @@ internal static class EquipmentTests
             Check(stem + ": wired as the stock part is, to a thermostat or a switch", new[] { working, onForm }.All(n => Has(cos[n], "IsSignalable") && cos[n].mapGUIPropMaps.Contains("Electrical") && cos[n].aUpdateCommands.Contains("Electrical,Electrical"))
                 && (cooler ? cos[onForm].mapGUIPropMaps.Contains("Cooler") && cos[onForm].aInteractions.Contains("GUICooler") : !cos[onForm].aInteractions.Contains("GUIAirPump")), Join(cos[onForm].mapGUIPropMaps) + Join(cos[onForm].aInteractions));
         }
+        // Item sets a part's place in the drawing order from its depth: a part all in the wall under the wall's depth is never seen.
+        Func<string, double> depth = n => { JsonItemDef d; return items.TryGetValue(cos[n].strItemDef, out d) ? d.fZScale : double.NaN; };
+        foreach (var k in ckinds.Where(x => x.H == 1))
+            Check(k.Key + ": all in the wall, it is drawn over the wall and the conduit in it", k.Forms.Where(f => !f.EndsWith("Loose")).All(f => depth("ItmTs" + k.Key + f) > Math.Max(items["ItmConduit00"].fZScale, items["ItmWall1x1"].fZScale)),
+                depth("ItmTs" + k.Key + "Off") + " against " + items["ItmWall1x1"].fZScale + " and " + items["ItmConduit00"].fZScale);
         Check("a running cooler is a stock running cooler to the game: IsReadyHeat, StatHeatVol and StatSolidTemp as stock", ckinds.Where(k => k.From == "Cooler01").All(k => new[] { "IsReadyHeat", "StatHeatVol", "StatSolidTemp" }.All(c => Amount(cos["ItmTs" + k.Key + "On"], c) == Amount(cos["ItmCooler01On"], c))));
         string[] evapActs = { "ACTTsEvapOff", "ACTTsEvapAuto", "ACTTsEvapDump" };
         Check("the evaporator is set to OFF, AUTO or DUMP by hand while it is fitted and whole; it starts at AUTO; the settings are saved", evapActs.All(a => ias.ContainsKey(a) && cts.ContainsKey(ias[a].CTTestThem))

@@ -20,6 +20,11 @@ namespace Torchship
         internal const string Feed = "TsFeed";                  // the evaporator's canister
         internal const string Vent = "TsVent";                  // where its vapour goes
         internal const string AmmoniaCanister = "ItmTsCanisterNH3Loose";
+        /// <summary>
+        /// The drawing depth of a part that is all in the wall: over the wall (1) and its conduit (1.02), as the stock wall
+        /// switches are over the wall. The stock cooler's own depth is under the wall, which hides whatever stands in it.
+        /// </summary>
+        internal const float OverWall = 1.03f;
         private const string StockCanister = "ItmCanister01Loose";
 
         internal enum Does { Cool, Radiate, Pump, Boil }
@@ -97,6 +102,7 @@ namespace Torchship
                 JsonCondOwner co = Form(b, fam, f, size.W, 1, pic + Suffix(f), pic, loose ? null : Rows(size.W, "TILFixtureAdds"), loose ? null : Bordered(size.W, "TILWall"), loose ? null : forbids);
                 Describe(co, fig, loose, damaged, "A cooler set flush into a wall, for the room on its south side as it is first placed. It moves up to " + PartFigures.Text(size.Plate / 1000.0)
                     + " kW at one atmosphere. It has no radiator of its own: its coolant runs hidden through the walls to the nearest free hull radiator within eight wall tiles, or sixteen with a radiator pump on the way. Doors break the run. With no radiator it stops. Can be linked to a thermostat.");
+                if (!loose) fam.Items[fam.Items.Count - 1].fZScale = OverWall;
                 co.aStartingConds = Starting(co.aStartingConds, fig, 700.0, damaged, loose, loose ? null : "IsCooler");      // fitted, the stock panel knows it as a cooler
                 co.mapPoints = loose ? new[] { "use,0,0" } : damaged ? new[] { use, los }
                     : f == "Off" ? new[] { use, los, "PowerA," + -end + ",0", "PowerB," + end + ",0" }
@@ -166,6 +172,7 @@ namespace Torchship
                     loose ? null : boils ? Bordered(1, "Blank", "TILWall", "TILFloor") : Bordered(1, "TILWall"),
                     loose ? null : boils ? Bordered(1, "TILWallAndDeco", "TILFixture", "TILObstruction") : Bordered(1, "TILFixture"));
                 Describe(co, fig, loose, damaged, desc);
+                if (!loose && !boils) fam.Items[fam.Items.Count - 1].fZScale = OverWall;
                 co.aStartingConds = Starting(co.aStartingConds, fig, 500.0, damaged, loose, null);
                 co.mapPoints = loose ? new[] { "use,0,0" } : damaged ? new[] { boils ? "use,0,-16" : "use,0,0" } : boils ? new[] { "use,0,-16", "PowerA,0,0", Vent + ",0,16", Feed + ",0,-32" } : new[] { "use,0,0", "PowerA,0,0" };
                 List<string> cmds = new List<string>();
