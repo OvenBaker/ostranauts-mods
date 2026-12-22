@@ -2,44 +2,15 @@ using System;
 
 namespace Torchship
 {
-    /// <summary>One size of cooling sleeve: the tank footprint it goes over, that tank's volume, and the figures that follow.</summary>
-    internal sealed class SleeveSize
-    {
-        internal readonly string Key;       // "1x2": part of every name
-        internal readonly int W, H;
-        internal readonly double Volume;    // m3, of the tank it is made for
-        internal readonly string Fits;      // in words, for the description
-        internal readonly string Power;     // where its electricity comes in: the centre of one of its tiles
-
-        internal SleeveSize(string key, int w, int h, double volume, string fits, string power)
-        {
-            Key = key; W = w; H = h; Volume = volume; Fits = fits; Power = power;
-        }
-
-        /// <summary>The jacket's surface: Ad Aspera's for a vessel of that volume (a sphere's), m2.</summary>
-        internal double Area { get { return 4.836 * Math.Pow(Volume, 2.0 / 3.0); } }
-        /// <summary>The surface against the stock canister's.</summary>
-        internal double Surface { get { return Math.Pow(Volume / TankModel.CanisterVolume, 2.0 / 3.0); } }
-        internal double Conductance { get { return SleeveModel.Conductance(Volume); } }
-
-        // Placeholders: the head is the stock air pump (11 kg, $2,050, damaged $510); the jacket 5 kg and $100 a square
-        // metre, about what a stock canister costs for its surface ($410 for 4.1 m2). Work: the stock air pump's, by the
-        // square root of the size against the canister, as the tanks' work goes.
-        internal double Mass { get { return Math.Round(11.0 + SleeveModel.JacketMass * Area); } }
-        internal double Price { get { return Math.Round((2050.0 + SleeveModel.JacketPrice * Area) / 10.0) * 10.0; } }
-        internal double DamagedPrice { get { return Math.Round(Price * 510.0 / 2050.0); } }
-        internal double Work(double pump) { return Math.Round(pump * Math.Sqrt(Volume / TankModel.CanisterVolume)); }
-    }
-
     /// <summary>
     /// The cooling sleeve's figures, and the sums for the cold flood. The heat itself is Ad Aspera's (JacketModel): the
     /// sleeve only says what is on which tank.
     /// </summary>
     internal static class SleeveModel
     {
-        /// <summary>W/K through a sound jacket on the stock canister: 79 W at 180 K in a 293 K room. By surface for the rest.</summary>
+        /// <summary>W/K through a sound jacket on the stock canister: 79 W at 180 K in a 293 K room.</summary>
         internal const double CanisterConductance = 0.7;
-        /// <summary>Watts of cooling the head gives at most, the same for every size. Placeholder.</summary>
+        /// <summary>Watts of cooling the head gives at most. Placeholder.</summary>
         internal const double HeadWatts = 500.0;
         internal const double Chill = 180.0, Deep = 130.0;      // the two set points, K; Chill unless told otherwise
         /// <summary>
@@ -47,27 +18,16 @@ namespace Torchship
         /// charged is worked out each second, and is more than this when it is pulling down towards 130 K.
         /// </summary>
         internal const double RatedWatts = 782.0;
-        internal const double JacketMass = 5.0, JacketPrice = 100.0;
+        // Placeholders: the head is the stock air pump (11 kg, $2,050, damaged $510); the jacket 5 kg and $100 a square metre
+        // over the canister's 4.1 m2. Damaged, the pump's share. Its work is the stock air pump's.
+        internal const double Mass = 32.0, Price = 2460.0, DamagedPrice = 612.0;
+        /// <summary>The least volume, m3, of a vessel that counts as a canister or a tank: a carried bottle or oxygen candle has 0.03 at most.</summary>
+        internal const double LeastVolume = 0.1;
 
-        internal static readonly SleeveSize[] Sizes =
-        {
-            new SleeveSize("1x1", 1, 1, 0.787, "a 1x1 canister of the ordinary kind", "PowerA,0,0"),
-            new SleeveSize("1x2", 1, 2, 1.75, "a 1x2 canister", "PowerA,0,-8"),
-            new SleeveSize("1x3", 1, 3, 2.5, "a 1x3 long tank", "PowerA,0,0"),
-            new SleeveSize("2x2", 2, 2, 3.9, "a 2x2 standing tank", "PowerA,-8,-8"),
-        };
-
+        /// <summary>By surface, for a canister of another volume that a mod might add.</summary>
         internal static double Conductance(double volume)
         {
             return CanisterConductance * Math.Pow(volume / TankModel.CanisterVolume, 2.0 / 3.0);
-        }
-
-        /// <summary>Two parts of this footprint lie along each other: turned the same way, or half round. A square one always does.</summary>
-        internal static bool Along(int w, int h, double turnA, double turnB)
-        {
-            if (w == h) return true;
-            double d = Math.Abs(turnA - turnB) % 180.0;
-            return d < 10.0 || d > 170.0;
         }
 
         /// <summary>

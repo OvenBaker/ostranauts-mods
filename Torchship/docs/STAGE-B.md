@@ -1,6 +1,6 @@
-# Stage B: notes on the coolers, radiators and cooling sleeves
+# Stage B: notes on the coolers, radiators and cooling sleeve
 
-Working notes for the wall coolers, hull radiators, coolant link, radiator pump and ammonia evaporator, and for the tanks' cooling sleeves (section 10) (Torchship 0.7.0, Ad Aspera 0.13.0). They carry on from [STAGE-A.md](STAGE-A.md), which explains how our parts are made at load and the game's rules we lean on. The spec is the vault's heat page (`Concepts/Equipment/10-heat.md`).
+Working notes for the wall coolers, hull radiators, coolant link, radiator pump and ammonia evaporator, and for the canisters' cooling sleeve (section 10) (Torchship 0.7.0, Ad Aspera 0.13.0). They carry on from [STAGE-A.md](STAGE-A.md), which explains how our parts are made at load and the game's rules we lean on. The spec is the vault's heat page (`Concepts/Equipment/10-heat.md`).
 
 Each statement is marked:
 
@@ -142,23 +142,33 @@ Three refits with the new parts, in `res/ship-variations.json` beside stage A's 
 
 How the sleeve is made, where its heat goes, what a station fill does with it, and what the cold flood needed.
 
+### For one-tile canisters only
+
+**Ruled by the author, 22 December 2026:** "Sleeves are for 1x1 canisters. I think they're a niche density boost, not a general tank upgrade. We might have a cooled 2x2 tank option, but that might also just be too good."
+
+- There is one sleeve, called "Cooling Sleeve", with no size in its name. The 1x2, 1x3 and 2x2 ones first built for our tanks are gone; no build with them was ever installed. The internal names keep "1x1", because the pictures are named so.
+- **Undecided: a cooled 2x2 tank.** An idea only, and perhaps too good, as the author says. Nothing is built for it. Ad Aspera's `TankJackets` still takes a vessel of any size.
+- **What it goes over**: any vessel with the footprint of one tile and at least 0.1 m3, judged by its definition. That is the four stock 787-litre canisters in every form, the loose ammonia canister, and a one-tile canister another mod might add. Carried bottles, flasks and oxygen candles have 0.03 m3 at most [data; tested over every kind of thing in the game].
+- **It cannot be placed on a tile of a larger tank**, ours or stock, fitted, loose or waiting to be installed, and a larger tank cannot be placed over a sleeve that has no canister. The tiles' own marks cannot say this: ours have the same marks as a canister's, and a loose stock tank the same as a loose canister. So it is a check after the game's `Item.CheckFit` [ours: `Sleeves.Fit`; the rule tested over every kind of thing, the check itself untested in play].
+- One exception: the stock 7x7 and 5x5 tanks are built into the deck, and things stand on the deck over their edges. A canister standing there takes a sleeve; without one the tile is refused.
+
 ### A thing of its own
 
-- Four sizes: 1x1 for the stock 787-litre canisters, 1x2, 1x3 and 2x2 for our tanks. There is none for the 3x5. Each has the stock air pump's five forms (off, running, loose, damaged, damaged and loose), copied with `Family` as the L-pump is, less the pump, its panel, its wiring and its lamp [ours: `SleeveParts.cs`].
-- **It is a fixture installed on the tank's tiles, not something fitted to the tank by an action.** The pressure valve is a mark on the vessel; that suits a small part with no power. A sleeve needs power, wear, repair and uninstalling, all of which the game gives to an installed thing and to nothing else. It also means nothing that happens to the tank can lose it: a tank that breaks, is uninstalled or is redesignated is replaced by another definition [code: `CondOwner.ModeSwitch`], and the sleeve is not part of it. The player gets it back by uninstalling it.
-- Its installed forms put one mark of their own on their tiles (`IsTsSleeveTile`) and are kept off only by that mark and by walls, so tank and sleeve can go down in either order, and either can be taken up first. A conduit can run under both [data; tested].
+- It has the stock air pump's five forms (off, running, loose, damaged, damaged and loose), copied with `Family` as the L-pump is, less the pump, its panel, its wiring and its lamp [ours: `SleeveParts.cs`].
+- **It is a fixture installed on the canister's tile, not something fitted to the canister by an action.** The pressure valve is a mark on the vessel; that suits a small part with no power. A sleeve needs power, wear, repair and uninstalling, all of which the game gives to an installed thing and to nothing else. It also means nothing that happens to the tank can lose it: a tank that breaks, is uninstalled or is redesignated is replaced by another definition [code: `CondOwner.ModeSwitch`], and the sleeve is not part of it. The player gets it back by uninstalling it.
+- Its installed forms put one mark of their own on their tiles (`IsTsSleeveTile`) and are kept off only by that mark and by walls, so canister and sleeve can go down in either order, and either can be taken up first. A conduit can run under both [data; tested].
 - It is drawn above the tank and below a fitting's head: depth 0.55 between 0.5 and 0.6 [data; tested]. Which of tank and sleeve a click picks first was not checked [assumed: the game cycles through what is on the tile].
-- **Which tank it is on is where the two stand.** Once a second each sound sleeve looks for a vessel of its size with the same centre, lying the same way or half round [ours: `Sleeves.cs`]. Nothing about the pairing is saved. A loose tank standing exactly under it counts. With no tank under it, a powered sleeve idles at Ad Aspera's trickle for a device with nothing to do.
+- **Which tank it is on is where the two stand.** Once a second each sound sleeve looks for a canister on its tile, and for nothing larger [ours: `Sleeves.cs`]. Nothing about the pairing is saved. A loose canister under it counts. With none under it, a powered sleeve idles at Ad Aspera's trickle for a device with nothing to do.
 - Controls are four actions by hand: Set to 130 K, Set to 180 K, Switch Off, Switch On. The setting (`IsTsSleeveDeep`) and the switch (the game's `IsOverrideOff`) are saved and carried through every change of form [data: `bPersists`; tested]. A new sleeve is on 180 K.
-- Its power comes in at the centre of one of its tiles, so a conduit must reach that tile: the middle one on the 1x1 and 1x3, the bottom one on the 1x2, the bottom left one on the 2x2, as pictured.
+- Its power comes in at the centre of its tile, so a conduit must reach that.
 
 ### The heat
 
 The physics is Ad Aspera's; Torchship only says which vessel wears a sleeve and what is on it.
 
 - **The way in** is `AdAspera.TankJackets` (public): `Fit(vessel, head, W/K, W, set point)`, `Idle(head)`, `Clear(vessel)`, `On(vessel)`, `FillTemperature(vessel)`. Ad Aspera fits none itself, and nothing is saved there. A vessel with no jacket goes through the same statements as before: every new line is behind a check that finds nothing [ours: `VesselThermalPatch.HeatExchange`, `Equipment.Adjust`, `StationRefuelPatch.Settle`].
-- **The jacket** replaces the vessel's bare surface (convection and radiation) by one figure: 0.7 W/K on a canister, by surface for the rest (1.19, 1.51 and 2.03 W/K).
-- **The head** takes at most 500 W out of the tank's shell, the same for every size, down to the set point. Electricity follows the coolers' rule: half the ideal, plates 10 K beyond each side. The two are the same to the last digit [tested against `HeatPump.Cop`].
+- **The jacket** replaces the vessel's bare surface (convection and radiation) by one figure: 0.7 W/K on a stock canister, and by surface on one of another volume.
+- **The head** takes at most 500 W out of the tank's shell, down to the set point. Electricity follows the coolers' rule: half the ideal, plates 10 K beyond each side. The two are the same to the last digit [tested against `HeatPump.Cop`].
 - **Everything goes into the room**: the heat it moves at once, the electricity when it is drawn, as any equipment's.
 - What the device is charged is worked out each second. Its rated draw is 782 W (500 W of cooling at 180 K from a 293 K room); pulling down towards 130 K it draws up to 1.5 kW.
 - **Without power** (or switched off) the jacket still insulates. **Damaged**, it does nothing: the tank warms at Ad Aspera's bare rate, which is what the page asks for.
@@ -179,14 +189,7 @@ Worked through outside the game, on a stock canister of nitrogen:
 
 The 130 K figure differs because the page rounds the leak and the head's efficiency; neither was bent.
 
-The bigger tanks take longer with the same 500 W head. Full of nitrogen, from 293 K, by the same sums:
-
-| Size | To 180 K | To 130 K |
-|---|---|---|
-| 1x1 | 1.4 days | 2.1 days |
-| 1x2 | 3.3 days | 5.3 days |
-| 1x3 | 5.0 days | 8.2 days |
-| 2x2 | 6.9 days | 12.3 days |
+To 130 K takes 2.1 days, by the same sums.
 
 ### Station filling
 
@@ -240,23 +243,20 @@ Ad Aspera's rows on the item info panel, the same on the tank and on its sleeve:
 
 Every figure here is a placeholder:
 
-| Size | Mass | Price | Damaged | Install, uninstall work | Repair work | Leak |
-|---|---|---|---|---|---|---|
-| 1x1 | 32 kg | $2,460 | $612 | 500 | 1,500 | 0.70 W/K |
-| 1x2 | 46 kg | $2,750 | $684 | 746 | 2,237 | 1.19 W/K |
-| 1x3 | 56 kg | $2,940 | $731 | 891 | 2,673 | 1.51 W/K |
-| 2x2 | 71 kg | $3,250 | $809 | 1,113 | 3,339 | 2.03 W/K |
+| Mass | Price | Damaged | Install, uninstall work | Repair work | Leak |
+|---|---|---|---|---|---|
+| 32 kg | $2,460 | $612 | 500 | 1,500 | 0.70 W/K |
 
-- Mass and price: the stock air pump (11 kg, $2,050) for the head, and 5 kg and $100 a square metre for the jacket. Damaged: the pump's share, 510 of 2,050. Work: the pump's, by the square root of the size. Toughness 4, as the pump. Repair takes the pump's parts.
+- Mass and price: the stock air pump (11 kg, $2,050) for the head, and 5 kg and $100 a square metre for the jacket. Damaged: the pump's share, 510 of 2,050. Work: the pump's. Toughness 4, as the pump. Repair takes the pump's parts.
 - Head 500 W, set points 180 and 130 K, rated draw 782 W.
-- Chances: 1x1 0.25; 1x2 0.1, 1x3 0.1 or 2x2 0.05 on one line. Damaged, on one line: 0.1 for the 1x1, 0.05 for each of the rest.
+- Chances: 0.25, and 0.1 for a damaged one. Kept low on purpose: it is a niche part (the ruling above).
 
 ### Checks on the sleeve
 
 - `tools/torch-tests.sh`: the jacket, pull-down, holding, power cut, capacity, billing, relief and flood sums.
-- `tools/torchship-tests.sh`, section S (`Tests/SleeveTests.cs`): every form's place rules, marks, figures, pictures, actions, power, jobs, damage and shops; stock jobs and consumers keep off them; the calls into Ad Aspera exist.
+- `tools/torchship-tests.sh`, section S (`Tests/SleeveTests.cs`): every form's place rules, marks, figures, pictures, actions, power, jobs, damage and shops; what it goes over and what keeps it off; stock jobs and consumers keep off them; the calls into Ad Aspera exist.
 
-To look at in the game: that a sleeve can be placed over a standing tank and both can be clicked; that it draws over the tank; power through a conduit under the tank; a save and reload with a tank half way down; a cold fill and its bill; a room relieved through a vent target.
+To look at in the game: that a sleeve can be placed over a standing canister and both can be clicked; that it is refused, in red, on any tile of a larger tank; that it draws over the tank; power through a conduit under the tank; a save and reload with a tank half way down; a cold fill and its bill; a room relieved through a vent target.
 
 ## 11. Sleeves and wall coolers together
 

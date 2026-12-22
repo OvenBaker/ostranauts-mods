@@ -448,7 +448,7 @@ namespace Torchship
                 }
         }
 
-        private static void Unfit(List<Tile> grid, int i)
+        internal static void Unfit(List<Tile> grid, int i)
         {
             if (grid == null || i < 0 || i >= grid.Count || grid[i] == null) return;
             grid[i].gameObject.SetActive(true);

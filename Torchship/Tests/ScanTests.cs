@@ -91,7 +91,7 @@ internal static partial class EquipmentTests
         Func<string, Ship, List<CondOwner>> list = (l, s) => (List<CondOwner>)on.Invoke(lists[l], new object[] { s });
         Func<string, CondTrigger> test = l => (CondTrigger)kept.GetField("test", own).GetValue(lists[l]);
 
-        Ship ship = Station(new[] { "ItmWall1x1", "ItmTsSleeve1x1OnG", "ItmTsSleeve2x2Dmg", "ItmTsSleeve1x2OffLoose" });
+        Ship ship = Station(new[] { "ItmWall1x1", "ItmTsSleeve1x1OnG", "ItmTsSleeve1x1Dmg", "ItmTsSleeve1x1OffLoose" });
         layout(ship);
         // What a change does to the two numbers: "." nothing, "L" the layout alone (the links and views, no search), "P" both.
         Func<CondOwner, string> change = co =>

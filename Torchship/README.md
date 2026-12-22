@@ -68,16 +68,16 @@ The stock cooler is one big unit with its radiator on its back, so it has to sta
 - **Info panel.** A cooler shows its radiator and the length of its link; a radiator its size, temperature, link and view; an evaporator its setting, the ammonia left and the rate it boils.
 - **Sold** where the fittings are, damaged ones at K-Leg's Scrap Kiosk. Masses, prices, power, work and shop chances are placeholders for tuning.
 
-## Cooling sleeves
+## Cooling Sleeve
 
-A cold tank holds more gas at the same pressure. A cooling sleeve goes over a tank, insulates it and chills it to 180 K or 130 K. Untested in play.
+A cold canister holds more gas at the same pressure. A cooling sleeve goes over a canister, insulates it and chills it to 180 K or 130 K. Untested in play.
 
-- **Four sizes**: 1x1 for the stock canisters, and 1x2, 1x3 and 2x2 for the tanks here. There is none for the 3x5. A sleeve is installed on the tank's own tiles, before or after the tank, and either can be taken up without the other. A conduit has to reach one of its tiles.
+- **For canisters that stand on one tile**: the stock ones for oxygen, nitrogen, CO2 or any gas, ammonia included. It cannot be placed on a larger tank, stock or Torchship's. It is installed on the canister's own tile, before or after the canister, and either can be taken up without the other. A conduit has to reach that tile.
 - **Set by hand** from its menu: 180 K, 130 K, on or off. A stock canister full of nitrogen holds 375 kg warm, 610 kg at 180 K and 844 kg at 130 K.
-- **At the refuel kiosk**, a tank whose sleeve is running is filled cold, to its rating at the sleeve's setting, in one visit. You pay for the gas, not for the cold.
+- **At the refuel kiosk**, a canister whose sleeve is running is filled cold, to its rating at the sleeve's setting, in one visit. You pay for the gas, not for the cold.
 - **Chilling gas already aboard takes days**, about 34 hours for a stock canister to 180 K, and all the heat goes into the room, up to 1.3 kW. A standard wall cooler keeps up with one; a small one does not quite.
-- **Without power** it still insulates, and a cold tank warms over a day or two. Damaged, it does nothing. A tank filled cold is far over its rating once warm: fit a pressure valve.
-- **The manoeuvring-gas gauge** counts a cold tank as full when it is full at its own temperature.
+- **Without power** it still insulates, and a cold canister warms over a day or two. Damaged, it does nothing. One filled cold is far over its rating once warm: fit a pressure valve.
+- **The manoeuvring-gas gauge** counts a cold canister as full when it is full at its own temperature.
 - **Sold** where the fittings are, damaged ones at K-Leg's Scrap Kiosk. Figures are placeholders for tuning.
 
 ## Refitted ships and K-Leg's Scrap Kiosk
@@ -127,7 +127,7 @@ Mass of each, in kg, without and with its reactor fuel (the LB-77a carries none)
 - Working notes and rulings: [ROADMAP.md](ROADMAP.md)
 - The model: [docs/FUSION-PLANT-R19.md](docs/FUSION-PLANT-R19.md)
 - Brief for designing new equipment: [docs/EQUIPMENT-BRIEF.md](docs/EQUIPMENT-BRIEF.md)
-- Building the coolers, radiators and cooling sleeves: [docs/STAGE-B.md](docs/STAGE-B.md)
+- Building the coolers, radiators and cooling sleeve: [docs/STAGE-B.md](docs/STAGE-B.md)
 - Compared with the stock game and its beta: [docs/FUSION-STOCK-VS-R19.md](docs/FUSION-STOCK-VS-R19.md)
 
 Needs the BepInEx Mod Loader and [Ad Aspera Per Ostra](../AdAspera/) (0.13.0 or later). Without it, BepInEx leaves Torchship out and says so in its log. The weights of the new tanks and of the refitted ships are worked out beside the ones Ad Aspera gives the game's own gas vessels, and the wall coolers are run by its cooler.

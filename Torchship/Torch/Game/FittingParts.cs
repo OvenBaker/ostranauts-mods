@@ -234,7 +234,7 @@ namespace Torchship
             // The coolers, radiators, radiator pump and evaporator, from the stock cooler, canister and air pump.
             string notCoolant = CoolantParts.Prepare(b);
             if (notCoolant != null) return notCoolant;
-            // The cooling sleeves, from the stock air pump, in four sizes.
+            // The cooling sleeve, from the stock air pump.
             string notSleeves = SleeveParts.Prepare(b);
             if (notSleeves != null) return notSleeves;
 

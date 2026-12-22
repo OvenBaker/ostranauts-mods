@@ -146,12 +146,10 @@ internal static partial class TorchTests
         const double Hour = 3600.0;
         Console.WriteLine("Cooling sleeve: the jacket and the head");
         Near("leak through a canister's jacket at 180 K in a 293 K room, about 80 W (page)", SleeveModel.Conductance(0.787) * 113.0, 80.0, 0.02);
-        double[] want = { 0.7, 1.19, 1.51, 2.03 };
-        for (int i = 0; i < 4; i++) Near("  " + SleeveModel.Sizes[i].Key + ": W/K, by surface", SleeveModel.Sizes[i].Conductance, want[i], 0.01);
-        True("each sleeve is for the tank of its size", Array.TrueForAll(SleeveModel.Sizes, s => s.Key == "1x1" ? s.Volume == TankModel.CanisterVolume : Array.Exists(TankModel.Sizes, t => t.Key == s.Key && t.W == s.W && t.H == s.H && t.Volume == s.Volume)));
+        double skin = 4.836 * Math.Pow(TankModel.CanisterVolume, 2.0 / 3.0);
+        True("its mass and price: the air pump's, and 5 kg and $100 a square metre of a canister's surface; damaged, the pump's share",
+            SleeveModel.Mass == Math.Round(11 + 5 * skin) && SleeveModel.Price == 10 * Math.Round((2050 + 100 * skin) / 10) && SleeveModel.DamagedPrice == Math.Round(SleeveModel.Price * 510 / 2050));
         Near("the rated draw is 500 W of cooling at 180 K from a 293 K room", 500.0 / JacketModel.HeadCop(0.5, 180.0, 293.0), SleeveModel.RatedWatts, 0.002);
-        True("a sleeve on a tank turned half round fits; a quarter turn does not; a square one always does",
-            SleeveModel.Along(1, 2, 0, 180) && SleeveModel.Along(1, 3, 270, 90) && SleeveModel.Along(1, 2, 359.9, 0) && !SleeveModel.Along(1, 2, 0, 90) && !SleeveModel.Along(1, 3, 270, 180) && SleeveModel.Along(2, 2, 0, 90));
 
         Sleeved pull = new Sleeved { Gas = 293, Shell = 293 };
         pull.Run(100 * Hour, 1.0, 500.0, 180.0, s => s.Gas <= 180.5);

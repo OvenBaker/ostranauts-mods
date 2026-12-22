@@ -144,7 +144,7 @@ namespace Torchship
         // ---------------------------------------------------------------- what a fitting presents
 
         /// <summary>The vessel standing on a tile, as the game would find it there; never a room, a person or a fitting.</summary>
-        internal static CondOwner VesselAt(Ship ship, Vector2 at)
+        internal static CondOwner VesselAt(Ship ship, Vector2 at, Func<CondOwner, bool> which = null)
         {
             if (ship == null || !Ready()) return null;
             List<CondOwner> here = new List<CondOwner>();
@@ -152,7 +152,7 @@ namespace Torchship
             Inner = true;
             try { ship.GetCOsAtWorldCoords1(at, port, false, false, here); }
             finally { Inner = was; }
-            foreach (CondOwner c in here) if (c != null && c.GasContainer != null && !c.HasCond("IsRoom")) return c;
+            foreach (CondOwner c in here) if (c != null && c.GasContainer != null && !c.HasCond("IsRoom") && (which == null || which(c))) return c;
             return null;
         }
 
