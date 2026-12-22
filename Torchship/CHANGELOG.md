@@ -4,6 +4,17 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
+## 0.5.0
+
+Test build. Not released.
+
+- **Hoses.** A bottle can now stand away from what it feeds, in the same room. Three lengths, short (1 to 5 tiles), medium (3 to 8) and long (6 to 11), each sold coiled in six colours where the fittings are sold.
+  - Laid in build mode by clicking the first end, each corner and the last end, then the last end again to finish. The crew fit it like any part.
+  - It runs over open floor in one room, never through walls, doors or docking clamps. Hoses cross, the newer on top. Crew walk over them; nothing else can be fitted on a hose's tiles except a bottle under an end.
+  - A bottle under one end is offered on the other end's tile, to air pumps, RCS intakes and station fill. Between two bottles a hose evens out and mixes their gas.
+  - Handled only at its ends: uninstalling takes up the whole hose. Saved with its path.
+- A fitting does not reach through a hose yet, and the floor under a hose can still be taken up.
+
 ## 0.4.0
 
 Test build. Not released.

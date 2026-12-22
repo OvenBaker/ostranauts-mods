@@ -24,7 +24,7 @@ namespace Torchship
     {
         public const string Guid = "com.badmojo.ostranauts.torchship";
         public const string Title = "Torchship";
-        public const string Version = "0.4.0";
+        public const string Version = "0.5.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> TraceTorch, NewTorch, TorchPanelOn, TorchLiner, TorchRates, TorchNoWake;
@@ -138,6 +138,7 @@ namespace Torchship
             try { TorchDrive.Sweep(); } catch (Exception e) { Report.Once("Torch thrust hold failed", e); }
             try { TorchSwitch.Tick(); } catch (Exception e) { Report.Once("New game drive choice failed", e); }
             try { Fittings.Tick(); } catch (Exception e) { Report.Once("Torchship's fittings failed", e); }
+            try { Hoses.Update(); } catch (Exception e) { Report.Once("Torchship's hoses failed", e); }
         }
     }
 

@@ -338,14 +338,14 @@ namespace Torchship
                 JsonCondOwner have;
                 if (first != null && DataHandler.dictCOs.TryGetValue(first.strName, out have) && ReferenceEquals(have, first)) return;
                 string why = Make(true);
-                if (why != null) { Made = 0; Sold = 0; Plugin.Log.LogWarning("Torchship's tanks are unavailable, and station fill is the game's own: " + why); return; }
+                if (why != null) { Made = 0; Sold = 0; HoseParts.Made = 0; Plugin.Log.LogWarning("Torchship's tanks are unavailable, and station fill is the game's own: " + why); return; }
                 first = DataHandler.dictCOs[Name(TankModel.Sizes[0], TankModel.Designations[0], "")];
                 foreach (string c in NewConds) Words(DataHandler.dictConds[c]);
                 foreach (string ia in new[] { MarkAction, UnmarkAction }) Words(DataHandler.dictInteractions[ia]);
                 foreach (Designation d in TankModel.Designations) Words(DataHandler.dictInteractions[Designate + d.Key]);
                 FittingParts.Words();
-                Plugin.Log.LogInfo("Tanks: " + Made + " made from the stock N2 canister's definitions; fittings and L-pumps: " + FittingParts.Made
-                    + " made from the stock N2 canister's, N2 alarm's and air pump's; sold by " + Sold + " traders.");
+                Plugin.Log.LogInfo("Tanks: " + Made + " made from the stock N2 canister's definitions; fittings, L-pumps and hoses: " + FittingParts.Made
+                    + " made from the stock N2 canister's, N2 alarm's and air pump's (" + HoseParts.Made + " of them hoses); sold by " + Sold + " traders.");
                 ShipVariations.Define();
             }
             catch (Exception e) { Report.Once("Making Torchship's tanks failed", e); }
@@ -762,11 +762,24 @@ namespace Torchship
             Texture2D had;
             if (DataHandler.dictImages.TryGetValue(asked, out had) && had != null) return;
             byte[] data = Art(asked);
+            // A hose's coil and path pieces in its colour: made from the grey art, multiplied by the colour.
+            string file = null; HoseColour colour = null; double shade = 1.0;
+            bool tint = data == null && !norm && HoseModel.Untint(asked, out file, out colour, out shade) && (data = Art(file + ".png")) != null;
             if (data == null) return;
             Texture2D tex = new Texture2D(2, 2, TextureFormat.ARGB32, false);
             tex.LoadImage(data);
             tex.filterMode = FilterMode.Point;
             tex.wrapMode = TextureWrapMode.Clamp;
+            if (tint)
+            {
+                Color32[] px = tex.GetPixels32();
+                byte[] raw = new byte[px.Length * 4];
+                for (int i = 0; i < px.Length; i++) { raw[4 * i] = px[i].r; raw[4 * i + 1] = px[i].g; raw[4 * i + 2] = px[i].b; raw[4 * i + 3] = px[i].a; }
+                HoseModel.Tint(raw, colour, shade);
+                for (int i = 0; i < px.Length; i++) px[i] = new Color32(raw[4 * i], raw[4 * i + 1], raw[4 * i + 2], raw[4 * i + 3]);
+                tex.SetPixels32(px);
+                tex.Apply();
+            }
             if (norm) tex = ShaderSetup.NormalPNGtoDXTnm(tex);
             tex.name = asked;
             DataHandler.dictImages[asked] = tex;

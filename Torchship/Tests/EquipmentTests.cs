@@ -23,7 +23,8 @@ using Ostranauts.Trading;
 //  10 Fittings: safety (no stock test takes one; no stock consumer takes one for a vessel), jobs, damage, wiring.
 //  11 The L-pump: two hands, two intakes, its power, its switches, Change Layout. The pressure valve.
 //  12 Fittings in shops; every part's figures, for review.
-//  13 Regions: every kiosk station's region; making twice changes nothing.
+//  13 Hoses: forms, place rules, marks, the path's conditions, jobs, damage, wiring, safety, pictures, shops, figures.
+//  14 Regions: every kiosk station's region; making twice changes nothing.
 internal static class EquipmentTests
 {
     private static int passed, failed;
@@ -146,6 +147,7 @@ internal static class EquipmentTests
                 && canisterActs.All(kv => kv.Value == Join(cos[kv.Key].aInteractions)));
             Check("station fill falls back to the game's own (no tanks made)", Field<int>(equipment, "Made") == 0);
             Check("and no fitting or L-pump was made", Field<int>(dll.GetType("Torchship.FittingParts", true), "Made") == 0);
+            Check("and no hose was made", Field<int>(dll.GetType("Torchship.HoseParts", true), "Made") == 0);
             return Finish();
         }
         Check("the mod makes the tanks from the stock data", why == null, why);
@@ -153,7 +155,8 @@ internal static class EquipmentTests
         List<string> ours = cos.Keys.Where(k => k.StartsWith("ItmTsTank", StringComparison.Ordinal)).OrderBy(k => k, StringComparer.Ordinal).ToList();
         HashSet<string> ourSet = new HashSet<string>(ours);
         List<string> allOurs = cos.Keys.Where(k => k.StartsWith("ItmTs", StringComparison.Ordinal)).OrderBy(k => k, StringComparer.Ordinal).ToList();
-        List<string> fitOurs = allOurs.Where(k => !ourSet.Contains(k)).ToList();
+        List<string> fitOurs = allOurs.Where(k => !ourSet.Contains(k) && !k.StartsWith("ItmTsHose", StringComparison.Ordinal)).ToList();
+        List<string> hoseOurs = allOurs.Where(k => k.StartsWith("ItmTsHose", StringComparison.Ordinal)).ToList();
 
         Console.WriteLine("1. The forms");
         Check("64 forms: four sizes, four designations, four forms each", ours.Count == 64, ours.Count.ToString());
@@ -330,8 +333,12 @@ internal static class EquipmentTests
         }
         string[] built = dll.GetManifestResourceNames().Where(r => r.StartsWith("ItmTs")).OrderBy(r => r, StringComparer.Ordinal).ToArray();
         var builtSet = new HashSet<string>(built.Select(r => r.EndsWith(".png") ? r.Substring(0, r.Length - 4) : r));
-        var unanswered = asked.Keys.Where(p => !p.StartsWith("ItmTs") || !builtSet.Contains(p)).OrderBy(p => p, StringComparer.Ordinal).ToList();
-        Check("every picture the game will ask for (" + asked.Count + ") is ours and built into the DLL from res/: nothing is stretched from stock", unanswered.Count == 0, Join(unanswered.Take(5)));
+        // A hose's coil in its colour is made at load from the grey coil (HoseModel.Untint names the file): that file is what must be built in.
+        MethodInfo untint = dll.GetType("Torchship.HoseModel", true).GetMethod("Untint", BindingFlags.Static | BindingFlags.NonPublic);
+        Func<string, string> fileOf = p => { object[] a = { p, null, null, null }; return (bool)untint.Invoke(null, a) ? (string)a[1] : p; };
+        var tinted = asked.Keys.Where(p => fileOf(p) != p).OrderBy(p => p, StringComparer.Ordinal).ToList();
+        var unanswered = asked.Keys.Where(p => !p.StartsWith("ItmTs") || !builtSet.Contains(fileOf(p))).OrderBy(p => p, StringComparer.Ordinal).ToList();
+        Check("every picture the game will ask for (" + asked.Count + ", " + tinted.Count + " of them hose coils tinted at load) is ours and built into the DLL from res/: nothing is stretched from stock", unanswered.Count == 0, Join(unanswered.Take(5)));
         Check("the mod has no stock stand-ins left", equipment.GetField("StandIn", BindingFlags.Static | BindingFlags.NonPublic) == null);
         var entries = Regex.Matches(manifest, "\"file\": \"(?<f>[^\"]+)\"[^}]*?\"footprint_tiles\": \\[ ?(?<w>\\d+), (?<h>\\d+) ?\\], \"pixels\": \\[ ?(?<pw>\\d+), (?<ph>\\d+) ?\\]")
             .Cast<Match>().ToDictionary(m => m.Groups["f"].Value, m => new[] { int.Parse(m.Groups["w"].Value), int.Parse(m.Groups["h"].Value), int.Parse(m.Groups["pw"].Value), int.Parse(m.Groups["ph"].Value) });
@@ -339,7 +346,7 @@ internal static class EquipmentTests
         foreach (var p in asked)
         {
             int[] e;
-            if (!entries.TryGetValue(p.Key, out e) || e[0] != p.Value[0] || e[1] != p.Value[1] || e[2] != 16 * p.Value[0] || e[3] != 16 * p.Value[1]) offManifest.Add(p.Key + " " + p.Value[0] + "x" + p.Value[1]);
+            if (!entries.TryGetValue(fileOf(p.Key), out e) || e[0] != p.Value[0] || e[1] != p.Value[1] || e[2] != 16 * p.Value[0] || e[3] != 16 * p.Value[1]) offManifest.Add(p.Key + " " + p.Value[0] + "x" + p.Value[1]);
         }
         Check("the art manifest lists every one, at the footprint of the part that shows it and 16 pixels a tile", offManifest.Count == 0, Join(offManifest.Take(5)));
         var misfit = new List<string>();
@@ -353,13 +360,14 @@ internal static class EquipmentTests
                 string n = r.EndsWith(".png") ? r.Substring(0, r.Length - 4) : r;
                 int[] e;
                 if (!entries.TryGetValue(n, out e) || e[2] != pw || e[3] != ph) misfit.Add(r + " " + pw + "x" + ph);
-                if (asked.ContainsKey(n)) drawn++;
+                if (asked.ContainsKey(n) || tinted.Any(a => fileOf(a) == n)) drawn++;
             }
         }
         // Pictures for later parts (hoses) and optional overlays may be built in before anything shows them: the manifest is the check for those.
         Check("pictures built into the DLL (" + built.Length + ") are all in the art manifest, at the size it gives", built.Length > 0 && misfit.Count == 0, Join(misfit.Take(5)));
-        Console.WriteLine("      drawn: " + drawn + " of the " + asked.Count + " pictures our parts ask for are built in; built in but shown by nothing yet: "
-            + Join(builtSet.Where(b => !asked.ContainsKey(b)).OrderBy(b => b, StringComparer.Ordinal)));
+        string[] hosePieces = { "ItmTsHoseStraight", "ItmTsHoseStraightn", "ItmTsHoseCorner", "ItmTsHoseCornern", "ItmTsHoseStub", "ItmTsHoseStubn", "ItmTsHoseEndBand" };
+        Console.WriteLine("      drawn: " + drawn + " built-in pictures are what our parts ask for (hose coils through their tint); " + hosePieces.Length + " more are the pieces a laid hose is drawn with; built in but shown by nothing yet: "
+            + Join(builtSet.Where(b => !asked.ContainsKey(b) && !tinted.Any(a => fileOf(a) == b) && !hosePieces.Contains(b)).OrderBy(b => b, StringComparer.Ordinal)));
 
         // ------------------------------------------------------------ milestone 2: the fittings; milestone 3: the L-pump
         Type fp = dll.GetType("Torchship.FittingParts", true), partsT = dll.GetType("Torchship.Parts", true);
@@ -392,7 +400,7 @@ internal static class EquipmentTests
 
         Console.WriteLine("9. Fittings: the forms");
         Check(fittingNames.Count + " fitting, valve and L-pump forms, and nothing else of ours besides the tanks", fitOurs.SequenceEqual(fittingNames), Join(fitOurs.Except(fittingNames).Concat(fittingNames.Except(fitOurs).Select(n => "missing " + n))));
-        Check("FittingParts.Made counts them", Field<int>(fp, "Made") == fittingNames.Count, Field<int>(fp, "Made").ToString());
+        Check("FittingParts.Made counts them, with the hoses made in the same batch", Field<int>(fp, "Made") == fittingNames.Count + hoseOurs.Count, Field<int>(fp, "Made").ToString());
         HashSet<string> obstruction = tileConds("TILObstruction"), fixtureAdds = tileConds("TILFixtureAdds"), headAdds = tileConds("TILTsHeadAdds"), ventAdds = tileConds("TILTsVentAdds");
         JsonItemDef can = items[cos[Stock].strItemDef];
         HashSet<string> canForbids = tileConds(can.aSocketForbids[4]);
@@ -630,7 +638,127 @@ internal static class EquipmentTests
                 .Select(v => v.ToString("0.###", CultureInfo.InvariantCulture)).ToArray()) + "; " + (p.fAmount * 3600000).ToString("0.#", CultureInfo.InvariantCulture) + " W, turbo " + (p.fOverrideAmount * 3600000).ToString("0.#", CultureInfo.InvariantCulture) + " W");
         }
 
-        Console.WriteLine("13. Regions, and making twice");
+        // ------------------------------------------------------------ the hoses
+        Console.WriteLine("13. Hoses");
+        Type hm = dll.GetType("Torchship.HoseModel", true), hp = dll.GetType("Torchship.HoseParts", true);
+        Func<Type, object, string, object> member = (t, o, n) => t.GetField(n, BindingFlags.Instance | BindingFlags.Static | BindingFlags.NonPublic).GetValue(o);
+        var hLens = ((Array)member(hm, null, "Lengths")).Cast<object>().Select(l => new
+        {
+            Key = (string)member(l.GetType(), l, "Key"), Min = (int)member(l.GetType(), l, "Min"), Max = (int)member(l.GetType(), l, "Max"), Fig = member(l.GetType(), l, "Figures")
+        }).ToList();
+        var hCols = ((Array)member(hm, null, "Colours")).Cast<object>().Select(c => new { Key = (string)member(c.GetType(), c, "Key"), Called = (string)member(c.GetType(), c, "Called") }).ToList();
+        string laid = (string)member(hp, null, "LaidMark"), anyHose = (string)member(hp, null, "AnyHose"), pathStat = (string)member(hp, null, "PathStat"), orderStat = (string)member(hp, null, "OrderStat");
+        var hoseNames = hLens.SelectMany(l => hCols.SelectMany(c => forms.Select(f => "ItmTsHose" + l.Key + c.Key + f))).OrderBy(n => n, StringComparer.Ordinal).ToList();
+        HashSet<string> hoseSet = new HashSet<string>(hoseOurs);
+        Check(hoseNames.Count + " hose forms: " + hLens.Count + " lengths, " + hCols.Count + " colours, four forms each, and no other hose of ours", hoseOurs.SequenceEqual(hoseNames), Join(hoseOurs.Except(hoseNames).Concat(hoseNames.Except(hoseOurs).Select(n => "missing " + n)).Take(6)));
+        Check("HoseParts.Made counts them", Field<int>(hp, "Made") == hoseNames.Count, Field<int>(hp, "Made").ToString());
+        Check("the lengths are the author's: short 1 to 5 tiles, medium 3 to 8, long 6 to 11",
+            string.Join(" ", hLens.Select(l => l.Key + " " + l.Min + "-" + l.Max).ToArray()) == "Short 1-5 Medium 3-8 Long 6-11", string.Join(" ", hLens.Select(l => l.Key + " " + l.Min + "-" + l.Max).ToArray()));
+        // The path and its order are what a laid hose is: saved with it, carried through every switch, never shown, never clamped.
+        Check("the path and the order it was laid in are defined, saved, kept when a save loads and carried through every switch (bPersists), hidden, unclamped and never wearing off",
+            new[] { pathStat, orderStat }.All(c => conds.ContainsKey(c) && conds[c].bPersists && conds[c].nDisplaySelf == 0 && conds[c].nDisplayOther == 0 && conds[c].fClampMax == 0f && conds[c].fDuration == 0f && !conds[c].bRemoveOnLoad),
+            Join(new[] { pathStat, orderStat }.Where(conds.ContainsKey).Select(c => c + " persists " + conds[c].bPersists + " clamp " + conds[c].fClampMax + " duration " + conds[c].fDuration)));
+        Check("the hose marks are defined and come from each form, not carried (" + anyHose + ", " + laid + ", one a length and colour)",
+            new[] { anyHose, laid }.Concat(hLens.SelectMany(l => hCols.Select(c => anyHose + l.Key + c.Key))).All(c => conds.ContainsKey(c) && !conds[c].bPersists));
+        Check("a path of eleven steps fits in a saved condition exactly: the largest code is below 2^24 (a float would keep it whole too)", Math.Pow(4, 12) < (1 << 24) + 1);
+        JsonItemDef splitter = items[cos["ItmTsSplitter"].strItemDef];
+        foreach (var l in hLens)
+            foreach (var c in hCols)
+            {
+                string stem = "ItmTsHose" + l.Key + c.Key, fam = "TsHose" + l.Key + c.Key;
+                foreach (string f in forms)
+                {
+                    string n = stem + f;
+                    JsonCondOwner co; JsonItemDef it;
+                    if (!cos.TryGetValue(n, out co) || !items.TryGetValue(co.strItemDef ?? "", out it)) { Check(n + " exists with its picture definition", false); continue; }
+                    bool loose = f.EndsWith("Loose"), dmg = f.StartsWith("Dmg");
+                    bool place = loose
+                        ? it.nCols == 1 && it.aSocketAdds.SequenceEqual(new[] { "TILItemAdds" }) && it.aSocketForbids.Count(x => x == "TILItemForbids") == 1 && it.aSocketReqs.All(x => x == "Blank")
+                        : it.nCols == 1 && it.aSocketAdds.SequenceEqual(new[] { "TILTsHeadAdds" }) && it.aSocketReqs.Length == 9 && it.aSocketReqs[4] == "TILFloor" && it.aSocketReqs.Count(x => x != "Blank") == 1
+                          && it.aSocketForbids.Length == 9 && it.aSocketForbids[4] == "TILTsHeadForbids" && it.aSocketForbids.Count(x => x != "Blank") == 1 && Math.Abs(it.fZScale - 0.6f) < 1e-6;
+                    if (!loose) place &= it.aSocketReqs.SequenceEqual(splitter.aSocketReqs) && it.aSocketForbids.SequenceEqual(splitter.aSocketForbids);
+                    Check(n + ": 1x1, " + (loose ? "a coil on the floor" : "its first end: a head as the splitter, on free floor or under a bottle, drawn at the fittings' depth"), place, Join(it.aSocketAdds) + " " + Join(it.aSocketReqs) + " " + Join(it.aSocketForbids) + " z " + it.fZScale);
+                    bool marked = Has(co, anyHose) && Has(co, anyHose + l.Key + c.Key) && Has(co, laid) == !loose && Has(co, "IsInstalled") == !loose && Has(co, "IsDamaged") == dmg
+                        && !Has(co, "IsAirtight") && !Has(co, "StatVolume") && !Conds(co).Any(x => x.StartsWith("StatGas")) && !Has(co, "IsRTA") && !Has(co, "IsVesselN2") && !Has(co, "IsVesselO2")
+                        && !Has(co, "IsSolid") && !Has(co, "IsCumbersome") && !Has(co, "IsTsFitting") && !Has(co, pathStat) && !Has(co, orderStat);
+                    Check(n + ": a hose of its length and colour, " + (loose ? "not laid" : "laid") + ", holding no gas, no vessel, walked over, with no path until laid", marked, Join(Conds(co)));
+                    object lf = l.Fig;
+                    bool stats = Amount(co, "StatMass") == fig(lf, "Mass") && Amount(co, "StatBasePrice") == (dmg ? Math.Round(fig(lf, "Price") * 53.0 / 410.0) : fig(lf, "Price"))
+                        && Amount(co, "StatInstallProgressMax") == fig(lf, "Install") && Amount(co, "StatUninstallProgressMax") == fig(lf, "Install") && Amount(co, "StatRepairProgressMax") == fig(lf, "Repair") && Amount(co, "StatDamageMax") == fig(lf, "Damage");
+                    var undefined = Conds(co).Select(Head).Where(x => !conds.ContainsKey(x)).ToList();
+                    bool noLeak = !(co.aUpdateCommands ?? new string[0]).Any(x => x.StartsWith("GasExchange") || x.StartsWith("GasPump"));
+                    string called = c.Called + " " + (string)member(lf.GetType(), lf, "Called");
+                    Check(n + ": figures as its length's, every condition defined, no gas exchange, named \"" + called + "\" and described, one point", stats && undefined.Count == 0 && noLeak
+                        && co.strNameFriendly.StartsWith(called) && (co.strDesc ?? "").Contains(l.Min + " to " + l.Max + " tiles") && Join(co.mapPoints) == "[use,0,0]",
+                        Amount(co, "StatMass") + " kg $" + Amount(co, "StatBasePrice") + " " + Join(undefined) + " " + co.strNameFriendly + " " + Join(co.mapPoints));
+                    string img = it.strImg, want = loose ? (dmg ? "ItmTsHoseDmgLoose" : "ItmTsHoseLoose") + c.Key : dmg ? "ItmTsHoseEndDmg" : "ItmTsHoseEnd";
+                    Check(n + ": shows " + want + (loose ? " (the grey coil, tinted at load)" : ""), img == want && it.strImgNorm == (loose ? "ItmTsHoseLoosen" : "ItmTsHoseEndn") && builtSet.Contains(fileOf(img)) && builtSet.Contains(it.strImgNorm), img + " " + it.strImgNorm);
+                }
+                // The jobs, as for the tanks: the canister's, every name existing, none giving a stock canister.
+                var mine = jobs.Values.Where(j => j.strActionCO != null && j.strActionCO.StartsWith(stem, StringComparison.Ordinal) && forms.Contains(j.strActionCO.Substring(stem.Length))).ToList();
+                var missing = new List<string>();
+                foreach (JsonInstallable job in mine)
+                {
+                    foreach (string x in new[] { job.strActionCO, job.strStartInstall }.Concat(job.aLootCOs ?? new string[0])) if (x != null && !cos.ContainsKey(x)) missing.Add(x);
+                    foreach (string x in new[] { job.CTThem, job.CTUs, job.CTAllowUs }.Concat((job.aInputs ?? new string[0]).Select(Head)).Concat(job.aToolCTsUse ?? new string[0])) if (x != null && !cts.ContainsKey(x)) missing.Add(x);
+                    if (!ias.ContainsKey(job.strInteractionTemplate)) missing.Add(job.strInteractionTemplate);
+                    if ((job.aLootCOs ?? new string[0]).Concat(new[] { job.strStartInstall }).Any(x => x != null && x.StartsWith(Stock, StringComparison.Ordinal))) missing.Add("gives a stock canister");
+                }
+                JsonInstallable install = jobs.ContainsKey(fam + "Install") ? jobs[fam + "Install"] : null, uninstall = jobs.ContainsKey(fam + "Uninstall") ? jobs[fam + "Uninstall"] : null;
+                Check(fam + ": the canister's " + stockJobs + " jobs, every name existing; install lays the coil as the hose, uninstall takes it up as the coil", mine.Count == stockJobs && missing.Count == 0
+                    && install != null && uninstall != null && install.strActionCO == stem + "Loose" && install.strStartInstall == stem && Join(install.aLootCOs) == "[" + stem + "]" && Join(uninstall.aLootCOs) == "[" + stem + "Loose]",
+                    mine.Count + " " + Join(missing));
+                bool worn = true;
+                foreach (string f in new[] { "", "Loose" })
+                {
+                    string cmd = (cos[stem + f].aUpdateCommands ?? new string[0]).FirstOrDefault(x => x.StartsWith("Destructable,"));
+                    string dl = cmd == null ? null : cmd.Split(',')[2];
+                    string ms = dl != null && loot.ContainsKey(dl) ? Head(loot[dl].aCOs[0]) : null;
+                    string to = ms != null && ias.ContainsKey(ms) ? ias[ms].objLootModeSwitch : null;
+                    worn &= to != null && loot.ContainsKey(to) && Join(loot[to].aCOs) == "[" + stem + "Dmg" + f + "=1.0x1]";
+                }
+                Check(fam + ": worn out, each form becomes its damaged form; every form has a list of its own", worn && forms.All(f => loot.ContainsKey(stem + f) && Join(loot[stem + f].aCOs) == "[" + stem + f + "=1.0x1]"));
+                Check(fam + ": laid, it offers Uninstall; coiled, Install; damaged, repair", cos[stem].GetJobActions("uninstall").Contains("ACT" + fam + "Uninstall") && cos[stem + "Loose"].aInteractions.Contains("ACT" + fam + "Install")
+                    && cos[stem + "Dmg"].GetJobActions("repair").Count > 0 && cos[stem + "DmgLoose"].GetJobActions("repair").Count > 0, Join(cos[stem + "Loose"].aInteractions));
+            }
+        foreach (string t in cts.Keys.Where(k => k.StartsWith("TIsTsHose", StringComparison.Ordinal)).OrderBy(k => k, StringComparer.Ordinal).ToList())
+        {
+            string fam = Regex.Match(t, "^TIs(TsHose(" + string.Join("|", hLens.Select(l => l.Key).ToArray()) + ")(" + string.Join("|", hCols.Select(c => c.Key).ToArray()) + "))").Groups[1].Value;
+            List<string> acc = Accepted(t);
+            Check(t + " accepts only " + fam + " forms", fam.Length > 0 && acc.Count > 0 && acc.All(n => n.StartsWith("Itm" + fam, StringComparison.Ordinal) && forms.Contains(n.Substring(("Itm" + fam).Length))), Join(acc));
+        }
+        var takenHose = stockInputs.Select(x => new { x.Job, x.Ct, Ours = Accepted(x.Ct).Where(hoseSet.Contains).ToList() }).Where(x => x.Ours.Count > 0).ToList();
+        Check("no stock job's part test takes a hose", takenHose.Count == 0, string.Join("; ", takenHose.Take(5).Select(x => x.Job + " " + x.Ct + " " + Join(x.Ours.Take(3))).ToArray()));
+        Check("no stock consumer takes a hose for a vessel (TIsAirtightShipCan, TIsRCSValidInput, TIsAirtightNoHuman, TIsRTAO2Installed, TIsValidRCSTankInstalled)",
+            new[] { "TIsAirtightShipCan", "TIsRCSValidInput", "TIsAirtightNoHuman", "TIsRTAO2Installed", "TIsValidRCSTankInstalled" }.All(t => !Accepted(t).Any(hoseSet.Contains)));
+        Check("a hose is no fitting to the fittings' own lookups (it has no " + "IsTsFitting" + ")", hoseOurs.All(n => !Has(cos[n], "IsTsFitting")));
+        // Every piece a laid hose is drawn with, in every colour, comes from a grey picture built in.
+        MethodInfo tintName = hm.GetMethod("TintName", BindingFlags.Static | BindingFlags.NonPublic);
+        var colourObjs = ((Array)member(hm, null, "Colours")).Cast<object>().ToList();
+        var pieceNames = new[] { "ItmTsHoseStraight", "ItmTsHoseCorner", "ItmTsHoseStub", "ItmTsHoseEndBand" }.SelectMany(p => colourObjs.Select(c => (string)tintName.Invoke(null, new[] { p, c }))).ToList();
+        var unbuilt = pieceNames.Where(p => fileOf(p) == p || !builtSet.Contains(fileOf(p))).ToList();
+        Check("every piece a laid hose is drawn with (" + pieceNames.Count + ": straight, bend, end stub and collar band in each colour) is tinted at load from a grey picture built in, with its normal map",
+            unbuilt.Count == 0 && new[] { "ItmTsHoseStraightn", "ItmTsHoseCornern", "ItmTsHoseStubn", "ItmTsHoseEndn" }.All(builtSet.Contains), Join(unbuilt.Take(5)));
+        // Shops: where the fittings are sold, one line a length, any colour.
+        var hoseShops = loot.Where(l => l.Key.EndsWith("Inv", StringComparison.Ordinal) && (l.Value.aLoots ?? new string[0]).Any(x => x.Contains("ItmTsHose"))).Select(l => l.Key).ToList();
+        bool hoseLines = hoseShops.Count > 0 && hoseShops.SequenceEqual(fitShops.Where(hoseShops.Contains)) && fitShops.All(hoseShops.Contains);
+        foreach (string k in hoseShops)
+        {
+            var mineLines = loot[k].aLoots.Where(x => x.Contains("ItmTsHose")).ToList();
+            hoseLines &= mineLines.Count == hLens.Count && hLens.All(l => mineLines.Count(x => x.Split('|').All(p => p.StartsWith("ItmTsHose" + l.Key) && p.EndsWith("Loose=0.05x1")) && x.Split('|').Length == hCols.Count) == 1);
+        }
+        Check("the hoses are sold, coiled, by every list that sells the fittings (" + hoseShops.Count + "): a line a length, each colour at 0.05", hoseLines, Join(hoseShops.Except(fitShops).Concat(fitShops.Except(hoseShops))));
+        Check("the game parses the hose lines", hoseShops.All(k => ((List<List<LootUnit>>)parsed.GetValue(loot[k])).Any(u => u.Any(x => x.strName.StartsWith("ItmTsHose")))));
+        Console.WriteLine("      hose figures, as made (for review): length, steps, kg, $, $ damaged, install/uninstall work, repair work, toughness; source");
+        foreach (var l in hLens)
+        {
+            JsonCondOwner f = cos["ItmTsHose" + l.Key + hCols[0].Key], d = cos["ItmTsHose" + l.Key + hCols[0].Key + "Dmg"];
+            Console.WriteLine("      " + l.Key + ": " + l.Min + "-" + l.Max + " / " + string.Join(" / ", new[] { Amount(f, "StatMass"), Amount(f, "StatBasePrice"), Amount(d, "StatBasePrice"), Amount(f, "StatInstallProgressMax"), Amount(d, "StatRepairProgressMax"), Amount(f, "StatDamageMax") }
+                .Select(v => v.ToString("0.###", CultureInfo.InvariantCulture)).ToArray()) + "; " + member(l.Fig.GetType(), l.Fig, "Source"));
+        }
+        Console.WriteLine("      colours: " + string.Join(", ", hCols.Select(c => c.Key + " (" + c.Called + ")").ToArray()));
+
+        Console.WriteLine("14. Regions, and making twice");
         MethodInfo regionOf = prices.GetMethod("RegionOfStation", BindingFlags.Static | BindingFlags.NonPublic);
         Func<string, string> region = st => (string)regionOf.Invoke(null, new object[] { st });
         string[] atc = { "OKLG", "EJDR", "HQCH", "VNCA", "MTRS", "MHNG", "MSUZ", "MVOL", "BCER", "JFTS", "JPTN", "SVIR" };

@@ -2,7 +2,7 @@
 
 A fusion drive for Ostranauts that runs at four fixed firing rates and reads its performance from the parts fitted. Fuel has weight. Not yet released.
 
-Version 0.4.0, for game version 1.1.0.7 (also runs on 1.1.0.4). The new gas tanks, fittings, L-pump and refitted ships were built and checked against 1.1.0.13; on 1.1.0.4 the game's data lacks parts of the stock canister they are copied from, so they are all left out, the refitted ships with them, and the rest of the mod runs as before.
+Version 0.5.0, for game version 1.1.0.7 (also runs on 1.1.0.4). The new gas tanks, fittings, L-pump, hoses and refitted ships were built and checked against 1.1.0.13; on 1.1.0.4 the game's data lacks parts of the stock canister they are copied from, so they are all left out, the refitted ships with them, and the rest of the mod runs as before.
 
 The nav console's course limiter is a lever with a scale engraved in g (marks at 1, 1.5, 2, 3, 4, 5, 6 and 8 as standard, evenly spaced; the setting `LimiterPositions` takes 2 to 10 values from 0.1 to 20 g). It moves smoothly and stays wherever it is put; between two marks the limit runs straight from one to the next, so halfway from 6 to 8 is 7 g. A course is plotted to stay within the limit it stands at, and the torch safety holds it to 2 g whatever the lever says. With the reactor off, for an RCS course, the game's own slider is shown instead. `ThrottleTopG` now only sets the continuous drive's throttle (FixedRates off) and carries limiter settings from before 0.1.6 over to the lever.
 
@@ -42,6 +42,17 @@ Small parts that join bottles to the things that use them: air pumps, RCS intake
 - **The breathing reserve.** A mixing coupler with the breathing bottle's tap open shares that bottle with everything else on it, so a manoeuvre can empty it. Put the breathing bottle on port 3 of a priority coupler, or on the other side of a switching connector, and the jets cannot reach it while the others last. The pressure valve does not protect it.
 - **Station fill** counts the bottles behind a fitting as attached to the ship: a mixing coupler's open taps, all three on a priority coupler, the live side of a switching connector, a splitter's bottle.
 - **Sold** where loose O2 and N2 canisters are sold, the L-pump where the supply kiosks sell air pumps. All are fitted, removed, broken and mended like the stock parts they are made from. Masses, prices, power use and shop chances are placeholders for tuning.
+
+## Hoses
+
+A hose lets a bottle stand away from what it feeds, within one room. Each hose is a piece of equipment of its own, in three lengths: short (1 to 5 tiles from end to end), medium (3 to 8) and long (6 to 11). Each is sold coiled in six colours: safety orange, blue, yellow, green, red and charcoal. The colour belongs to the hose, so each colour is its own stock. Untested in play.
+
+- **Laying.** Install the coil as any part. In build mode, click the tile for the first end, then each corner in turn, then the last end: each click adds the straight run from the last point. Click the last end again to finish, or click an earlier tile of the path to take it back there. Where the next run cannot go, the cursor's tile shows red and a message says why. Right-click stops laying. The crew then fit it as they fit any part.
+- **Where it may go.** Open floor in one room, never through a wall, door or docking clamp. Each end stands on free floor or under a bottle, but not both ends under one bottle. The tiles between must be clear of anything fixed. Hoses cross each other, the later one drawn on top; an end never shares a tile with another hose or a fitting head.
+- **While it is down.** Crew walk over it and loose things can be dropped on it. Nothing else can be fitted on its tiles, except a bottle under either end.
+- **What it does.** A bottle under one end is offered on the other end's tile, as a splitter's outlet offers its bottle: an air pump's or L-pump's intake, or an RCS intake such as a Kang, there draws from it, a pump delivering there fills it, and station fill counts it as attached. With a bottle under each end, the two share their gas as on a mixing coupler. A damaged hose joins nothing. A hose joins bottles to things that use them, never to another hose, and never carries liquid.
+- **Ends only.** Select it at either end. Uninstalling takes up the whole hose as its coil. It is fitted, removed, broken and mended like the stock canister, and sold coiled where the fittings are. Masses, prices and shop chances are placeholders.
+- **Not yet:** a fitting does not reach through a hose (a hose end on a coupler's port does not join that coupler), and taking up the floor under a hose is not stopped.
 
 ## Refitted ships and K-Leg's salvage counter
 

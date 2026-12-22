@@ -225,6 +225,10 @@ namespace Torchship
             string notLayout = Layout(b);
             if (notLayout != null) return notLayout;
 
+            // The hoses, from the stock N2 canister, in three lengths and six colours.
+            string notHoses = HoseParts.Prepare(b);
+            if (notHoses != null) return notHoses;
+
             // The relief valve goes on our tanks and the stock canisters; the regulator and intake valve on air pumps.
             string[] relief = { ReliefFit, ReliefRemove };
             foreach (Family fam in tanks)
@@ -449,7 +453,7 @@ namespace Torchship
         }
 
         /// <summary>The damaged canister leaks into its room through a "leak" point; a fitting holds no gas, so neither.</summary>
-        private static string[] NoLeak(string[] cmds)
+        internal static string[] NoLeak(string[] cmds)
         {
             List<string> mine = new List<string>();
             foreach (string c in cmds ?? new string[0]) if (c != null && !c.StartsWith("GasExchange", StringComparison.Ordinal)) mine.Add(c);
@@ -713,7 +717,7 @@ namespace Torchship
                 if (!cans && !pumps) continue;
                 if (Equipment.Gives(loot, l.Value, CouplerCross.Def("Loose"), 3) || Equipment.Gives(loot, l.Value, LPump(true, "OffLoose"), 3)) continue;
                 List<string> stock = new List<string>(l.Value.aLoots ?? new string[0]);
-                if (cans) stock.AddRange(canisterLines);
+                if (cans) { stock.AddRange(canisterLines); stock.AddRange(HoseParts.ShopLines()); }
                 if (pumps) stock.Add(pumpLine);
                 l.Value.aLoots = stock.ToArray();
                 sold++;

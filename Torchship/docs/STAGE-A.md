@@ -6,7 +6,7 @@ Each statement is marked:
 
 - **[code]**: read in the game's code (decompiled 1.1.0.13, `~/modrefs/ostranauts-modrefs/decompile-1.1.0.13`). File and line numbers are for that build.
 - **[data]**: read in the game's data (1.1.0.13).
-- **[ours]**: what Torchship's own code does, built in milestone 1 (tanks) and milestone 2 with the L-pump of milestone 3 (fittings, the pressure valve, the L-pump).
+- **[ours]**: what Torchship's own code does, built in milestone 1 (tanks), milestone 2 with the L-pump of milestone 3 (fittings, the pressure valve, the L-pump), milestone 4 (ship variations) and the hose build (section 9).
 - **[assumed]**: not checked in code or data; treat as a guess until someone does.
 
 Nothing here was seen in a running game.
@@ -120,7 +120,7 @@ The design kept from the earlier note: patch the callers, not the lookup broadly
 - **Once a second, by game time** (`Fittings.Step`): the bottles on a mixing coupler's open taps move `1 - exp(-dt / 1 s)` of the way to one pressure and one mixture; a port with no bottle has its tap shut (the page: "Taking a bottle off shuts its port"); a vessel with a relief valve (standing in the world, not carried) bleeds `1 - exp(-dt / 1 s)` of what is over its setting into its room, or overboard when it stands on a vent target against the hull, never into a higher outside pressure.
 - **Pumps** (`FittingPumpLimits`, a prefix on `GasPump.Pump`): only the L-pump and pumps with a pressure valve fitted are asked. The pump is skipped for that step (status Idle) when its delivery is at or above 300 kPa (L-pump) or the regulator's setting, or its intake is below the intake valve's setting.
 
-**For hoses** (the next milestone): a hose end that presents a bottle at a distance should be a presenter exactly like a splitter outlet. Add the hose kind to `FittingParts.Kinds`; in `Fittings.Build`, add an entry in `ShipIndex.Presenters` keyed by the far end's tile index; in `Answer`'s presenter loop, take the source vessel with `VesselAt` at the near end's point instead of the splitter's `TsSource`, and skip it when the hose is disconnected. A hose between two bottles that equalises them, as the coupler does, calls `Fittings.Mix` on the pair from `Step`. Keep the rule that a fitting finds bottles only with `VesselAt` (never through another fitting or hose), which is what stops hose-to-hose chains.
+**For hoses** (written before the hose build; section 9 says what was built instead: no fitting kind, the ends presenting through `Hoses.Present` called from `Answer`): a hose end that presents a bottle at a distance should be a presenter exactly like a splitter outlet. Add the hose kind to `FittingParts.Kinds`; in `Fittings.Build`, add an entry in `ShipIndex.Presenters` keyed by the far end's tile index; in `Answer`'s presenter loop, take the source vessel with `VesselAt` at the near end's point instead of the splitter's `TsSource`, and skip it when the hose is disconnected. A hose between two bottles that equalises them, as the coupler does, calls `Fittings.Mix` on the pair from `Step`. Keep the rule that a fitting finds bottles only with `VesselAt` (never through another fitting or hose), which is what stops hose-to-hose chains.
 
 ### Hoses: one piece of equipment along a chosen path [code, data, assumed]
 
@@ -187,8 +187,8 @@ The art manifest lists the hose as pieces for Torchship to lay along a path (end
 
 ## 6. Offline checks for the equipment [ours]
 
-- `tools/torch-tests.sh` runs the pure checks, including `Torch/Tests/EquipmentModelTests.cs` (sizes, designations, footprints, the fill order `FillPlan.Share`, the price tables) and `Torch/Tests/FittingModelTests.cs` (valve stops, relief, the L-pump ceiling, what a consumer sees through each fitting, mixing, a manoeuvre against the breathing reserve, the refiller, station fill through fittings, the fittings' layouts and figures).
-- `tools/torchship-tests.sh` reads the game's data with the game's own loader, makes the tanks with the built DLL (`Equipment.Make`, by reflection), runs the game's `Installables.Create` over every job, and checks what the game would get (`Tests/EquipmentTests.cs`, thirteen sections; 9 to 12 are the fittings, the L-pump and the valve). Run it after `./build.sh`. `DATA=a:b` reads each kind of data from the first folder that has it; `EXPECT=refuse` checks that the tanks are refused cleanly on data they cannot be made from (1.1.0.4, with `conditions_simple` taken from 1.1.0.13 because the 1.1.0.4 copy lacks that folder).
+- `tools/torch-tests.sh` runs the pure checks, including `Torch/Tests/EquipmentModelTests.cs` (sizes, designations, footprints, the fill order `FillPlan.Share`, the price tables) `Torch/Tests/HoseModelTests.cs` (hose names, the path code and its save round trip, where a path may go, blocking and lifting, stacking, the drawn pieces, presenting and mixing, the tint) and `Torch/Tests/FittingModelTests.cs` (valve stops, relief, the L-pump ceiling, what a consumer sees through each fitting, mixing, a manoeuvre against the breathing reserve, the refiller, station fill through fittings, the fittings' layouts and figures).
+- `tools/torchship-tests.sh` reads the game's data with the game's own loader, makes the tanks with the built DLL (`Equipment.Make`, by reflection), runs the game's `Installables.Create` over every job, and checks what the game would get (`Tests/EquipmentTests.cs`, fourteen sections; 9 to 12 are the fittings, the L-pump and the valve, 13 the hoses). Run it after `./build.sh`. `DATA=a:b` reads each kind of data from the first folder that has it; `EXPECT=refuse` checks that the tanks are refused cleanly on data they cannot be made from (1.1.0.4, with `conditions_simple` taken from 1.1.0.13 because the 1.1.0.4 copy lacks that folder).
 - New parts in later milestones: add their names to the checks in sections 9 and 10 (forms, the stock-job safety sweep, jobs, damage) the way the fittings are listed there; section 7 already compares every picture any `ItmTs` definition names with the built-in pictures and `art/ART-MANIFEST.json`.
 - Not checked offline: anything that needs the running game (the lookup postfix, the frames, mixing and relief on real vessels, the pump limits, the actions' effects). Those rest on reading the code.
 
@@ -259,3 +259,58 @@ What was built, and what the hose build and later ship passes need from it. Sect
 - Sold only through K-Leg's broker list (which most stations' brokers draw on), not the other two general broker lists.
 - Halberd variations wreck at K-Leg's band (`RandomDerelictBig`) because that is the Halberd's only wreck list besides the old-ship list; that band is also drawn by the tow tug's draw (`RandomShip`), so they count as old K-Leg wrecks.
 - Tanks added in a template start full of their designated gas (their installed forms' starting gas); empty "any gas" tanks start empty.
+
+## 9. Hoses: what was built [ours, with the game's side marked]
+
+How a hose is made, laid, kept, drawn and checked (Torchship 0.5.0). Nothing here was seen in a running game. "Pure test" means `tools/torch-tests.sh` (`Torch/Tests/HoseModelTests.cs`); "data test" means `tools/torchship-tests.sh` (section 13 of `Tests/EquipmentTests.cs`). The ways sketched under "Hoses" in section 5 were not used: no footprint is rewritten and no helper items are placed.
+
+### What a hose is
+
+- One item, the hose's first end (A), copied from the stock N2 canister family as the fittings are, with its gas, airtightness, leak, `IsSolid` and `IsCumbersome` taken out [data test]. 72 definitions: three lengths, six colours, the canister's four forms: `ItmTsHose<Length><Colour>` (laid), `...Loose` (the coil), `...Dmg`, `...DmgLoose`. The laid form is a 1x1 head with the splitter's place rules, so it stands on free floor or under a bottle [data test].
+- The path to the second end (B) is one number, the condition `StatTsHosePath`: a leading 1, then two bits a step (east 0, north 1, west 2, south 3), relative to the item's rotation, so it turns and moves with the item [pure test]. `StatTsHoseOrder` is the order it was laid in, for stacking. Both are defined at load: saved with the item, not removed on load, carried through every mode switch (`bPersists`), hidden, and unclamped (`fClampMax` 0 is no ceiling [code: `Condition.cs` 115]) [data test]. An eleven-step path stays below 2^24, so the number is exact; the round trip through the save's text form passes in four cultures [pure test].
+- A saved thing is rebuilt from its saved conditions, not its starting ones [code: `CondOwner.cs` 2203-2240], so a reloaded hose has its path [code; not seen in play].
+- `IsTsHoseLaid` marks a laid hose (fitted, damaged or its placeholder); `IsTsHose` every hose form; `IsTsHose<Length><Colour>` stands in for the canister's marks in the copied jobs and tests.
+
+### Laying [code for the game's side; untested in play]
+
+- Build mode places one part on mouse-up through `CrewSim.PaintPos`, or `PaintBounds` after a drag of more than 16 pixels [code: `CrewSim.cs` 7245-7325]. Torchship's prefix on `PaintPos`, for a hose cursor only, takes each click as a point. The first is end A, checked by the game's `CheckFit` and the hose rules. A click in line with the last point adds the run between. A click on an earlier point cuts the path back to it. A click on the last point finishes. A drag becomes a click where the mouse was let go.
+- Finishing turns the cursor so its fitting faces the path (setting `Item.fLastRotation` turns the item by quarter turns [code: `Item.cs` 189-200, 976]), puts the path and order on it, moves the click to end A, and lets `PaintPos` carry on. The game makes the placeholder from the cursor, at the cursor's rotation [code: `DataHandler.GetCOPlaceholder` 2508-2550]; a postfix copies the path onto it. If the game refuses the placement, the cursor's path is cleared and laying goes on.
+- The install turns the placeholder into the fitted hose with `CondOwner.ModeSwitch`, which copies persisting conditions from the coil it uses up, not from the placeholder [code: `CondOwner.cs` 7612-7640]. A prefix and postfix on `ModeSwitch` carry the path from the old form to the new, and clear it on a coil. In the ship editor (no install job) the cursor itself is added, path and all [code: `PaintPos`].
+- While laying, a ghost of the path so far and the run to the cursor is drawn with the game's placeholder quad. The cursor's grid tile turns red where the next run cannot go, as the game's own fit check marks tiles [code: `Item.CheckFit` 893-965], and a refused click logs the reason to the selected crew member. Right-click (`SetPartCursor(null)`) or ending the job drops the path.
+- The fit check's grid runs row by row from the top left, index `row × (width + 2) + column` over the footprint and its border [code: `Item.cs` 893-905]; section 1 had this as assumed.
+
+### Where it may go [pure test]
+
+- `HoseModel.Check`: a length within the part's limits; no tile twice; every tile floor in the first end's room, with no wall, door (`IsPortal`) or docking clamp (`IsDockSys`); each end on free floor or under a bottle, clear of fitting heads, vent targets and other hoses; each tile between clear of anything fixed (`IsFixture`, `IsObstruction`), bottles, heads, vent targets and other hoses' ends, though it may cross another hose's middle; not both ends under one bottle.
+
+### What a laid hose blocks [pure test for the rule; code for the hook]
+
+- Nothing is written to the tiles. Which tiles a hose takes up is worked out from its item's position, rotation and path when asked; the list of hoses is rebuilt once a second, whenever a hose changes form, and whenever a listed hose is gone. So lifting or destroying a hose frees all its tiles at once, and no tile can stay blocked [pure test: "lifting clears every tile"].
+- A postfix on `Item.CheckFit` refuses equipment (a part whose footprint adds anything but loose-item tiles) on a hose's middle tiles, and anything but a vessel on its end tiles, marking those tiles red as the game does. Loose things are not refused. `CheckFit` is not called for parts loading with a ship [code: its callers, section 5], so a hose never pushes out anything already there.
+- Not blocked: taking up a floor tile under a hose.
+
+### What it does [code for the hook; pure test for the rules]
+
+- Each end presents the bottle under the other end on its own tile, inserted before the room in `Fittings.Answer`, as a splitter's outlet is (`Hoses.Present`). So every consumer behind the lookup postfix (section 2), and station fill's attached count, see it. Placeholders and damaged hoses present nothing.
+- Two bottles on one working hose share their gas once a second through `Fittings.Mix`, with the mixing coupler's one-second time constant [pure test: mixing].
+- Fittings find bottles with `VesselAt` only, so a fitting's port does not see through a hose. That keeps hose-to-hose chains out, and also keeps a hose from feeding a coupler's port.
+
+### Drawing and selecting [ours; untested in play]
+
+- A hose's path is drawn as child quads of its item, from the art's grey pieces tinted per colour at load (`Equipment.Picture`, `HoseModel.Tint`): a straight or a bend on each middle tile; at the ends a stub, a collar band and, at B, the fitting. The children move, turn and are destroyed with the item. A placeholder's path uses the game's placeholder quad.
+- Stacking: each hose's middle pieces sit a small depth step apart by laid order (`HoseModel.Depth`: from 0.011, at most 0.0005 apart), so the later hose is nearer the camera; the ends sit above every middle. Whether the game's item shader honours that depth when two quads overlap was not checked [assumed].
+- A postfix on `CrewSim.GetMouseOverCO` adds the hose when the mouse is over its far end, for the game's scene lookups only (layer masks naming `Default`) [code: its callers]. The crew still walk to end A to work on it.
+
+### If something is missing
+
+- The hoses are made at load only if Torchship's patches on `Item.CheckFit`, `CrewSim.PaintPos`, `PaintBounds`, `SetPartCursor`, `FinishPaintingJob`, `DataHandler.GetCOPlaceholder` and `CondOwner.ModeSwitch` are all in place (`Hoses.Missing`); otherwise the log says which and no hose exists. On 1.1.0.4 they are left out with the tanks [data test: `EXPECT=refuse`].
+- A laid hose with no readable path (one spawned from the console, say) is logged once, blocks and presents nothing, and can be uninstalled for its coil.
+
+### Defaults chosen where the pages are silent [ours; placeholders for the author]
+
+- Mass 2, 3.5 and 5 kg and price $60, $95 and $130 for short, medium and long; damaged at the canister's share ($53 of $410). Work and toughness the canister's (install and uninstall 150, repair 250, toughness 4).
+- The six colours on the art review sheet: safety orange, blue, yellow, green, red, charcoal.
+- Sold coiled wherever the fittings are: one line a length, each colour at 0.05.
+- Laid by successive clicks, the fallback the build allowed; a path dragged tile by tile is not built.
+- Loose things may lie on a hose. Either end may be bare floor.
+- Not built: hoses in the ship variations; an end, when selected, lighting its run and the bottle it reaches; a shadow where hoses cross; fittings reaching through hoses; stopping the floor being taken up under a hose. The delivered loose-end pictures (`ItmTsHoseEndLoose`, `ItmTsHoseEndDmgLoose`, `ItmTsHoseEndLoosen`) are built in but unused, since the coil is the loose form.

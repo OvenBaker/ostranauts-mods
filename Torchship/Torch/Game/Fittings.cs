@@ -230,6 +230,7 @@ namespace Torchship
         {
             Fit fit = null;
             List<Fit> presenters = null;
+            List<CondOwner> hosed = null;
             foreach (Ship s in Ships(ship, docked))
             {
                 ShipIndex ix = IndexOf(s);
@@ -240,6 +241,7 @@ namespace Torchship
                 if (fit == null && ix.Outlets.TryGetValue(t, out f) && f.Alive) fit = f;
                 List<Fit> p;
                 if (ix.Presenters.TryGetValue(t, out p)) { if (presenters == null) presenters = new List<Fit>(); presenters.AddRange(p); }
+                Hoses.Present(s, t, ref hosed);
             }
             if (fit != null)
             {
@@ -250,6 +252,14 @@ namespace Torchship
                 aOut.AddRange(people);
                 return;
             }
+            // A hose end on the tile: the bottle under its other end, in front of the room (as a splitter's outlet).
+            if (hosed != null)
+                foreach (CondOwner v in hosed)
+                {
+                    if (v == null || aOut.Contains(v) || !Passes(ct, v)) continue;
+                    int at = aOut.FindIndex(c => c != null && c.HasCond("IsRoom"));
+                    if (at < 0) aOut.Add(v); else aOut.Insert(at, v);
+                }
             if (presenters == null) return;
             foreach (Fit p in presenters)
             {
@@ -316,7 +326,7 @@ namespace Torchship
                 ShipIndex ix = IndexOf(s);
                 if (ix == null) continue;
                 int t = s.GetTileIndexAtWorldCoords1(at);
-                if (t >= 0 && (ix.Outlets.ContainsKey(t) || ix.Presenters.ContainsKey(t))) return true;
+                if (t >= 0 && (ix.Outlets.ContainsKey(t) || ix.Presenters.ContainsKey(t) || Hoses.Touches(s, t))) return true;
             }
             return false;
         }
@@ -332,6 +342,7 @@ namespace Torchship
             float now = Time.realtimeSinceStartup;
             if (now < next) return;
             next = now + 1f;
+            Hoses.Forget();
             HashSet<Ship> live = new HashSet<Ship>();
             foreach (Ship ship in CrewSim.system.GetAllLoadedShips())
             {
@@ -341,6 +352,8 @@ namespace Torchship
                 live.Add(ship);
                 try { Step(ship, ix); }
                 catch (Exception e) { Report.Once("Torchship's fittings failed on a ship", e); }
+                try { Hoses.Step(ship); }
+                catch (Exception e) { Report.Once("Torchship's hoses failed on a ship", e); }
             }
             List<Ship> gone = new List<Ship>();
             foreach (Ship s in Index.Keys) if (!live.Contains(s)) gone.Add(s);
@@ -351,7 +364,7 @@ namespace Torchship
         }
 
         /// <summary>Game seconds since this thing last stepped (none the first time).</summary>
-        private static double Elapsed(CondOwner co)
+        internal static double Elapsed(CondOwner co)
         {
             double now = co.Clock.Epoch, then;
             bool had = Last.TryGetValue(co, out then);
