@@ -361,9 +361,10 @@ internal static partial class HaulTests
 
     private static void Settings()
     {
-        // BepInEx's own folders, which its loader sets: a folder of the test's own.
-        string home = Path.Combine(Path.GetTempPath(), "qm-hook-tests");
+        // BepInEx's own folders, which its loader sets: a folder of this run's own, beside the test, so that runs side by side do not share one.
+        string home = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "hooks-" + System.Diagnostics.Process.GetCurrentProcess().Id);
         Directory.CreateDirectory(home);
+        AppDomain.CurrentDomain.ProcessExit += (o, e) => { try { Directory.Delete(home, true); } catch (IOException) { } };
         foreach (string f in new[] { "BepInExConfigPath", "BepInExRootPath" }) AccessTools.Property(typeof(BepInEx.Paths), f).GetSetMethod(true).Invoke(null, new object[] { f == "BepInExRootPath" ? home : Path.Combine(home, "BepInEx.cfg") });
         ConfigFile file = new ConfigFile(Path.Combine(home, "quartermaster.cfg"), false) { SaveOnConfigSet = false };
         ManualLogSource log = new ManualLogSource("Quartermaster");
