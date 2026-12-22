@@ -54,7 +54,7 @@ A hose lets a bottle stand away from what it feeds, within one room. Each hose i
 - **Ends only.** Select it at either end. Uninstalling takes up the whole hose as its coil. It is fitted, removed, broken and mended like the stock canister, and sold coiled where the fittings are. Masses, prices and shop chances are placeholders.
 - **Not yet:** a fitting does not reach through a hose (a hose end on a coupler's port does not join that coupler), and taking up the floor under a hose is not stopped.
 
-## Refitted ships and K-Leg's salvage counter
+## Refitted ships and K-Leg's Scrap Kiosk
 
 Stock ships as particular operators run them, fitted with the new tanks and fittings. Each keeps its stock hull and drive, has its own name in the stock refit pattern (such as *LB-77a Prospector Refit*) and its own description, and turns up the game's own ways: for sale at the ship brokers, flown by pilots, and as wrecks. Like the equipment, they are part of the mod in every save, with no setting.
 
@@ -71,7 +71,7 @@ Stock ships as particular operators run them, fitted with the new tanks and fitt
 
 - **Where they turn up.** Each takes a share of its stock ship's own chance in a few of the lists that already name that ship, so the stock ship turns up a little less often and nothing else changes: K-Leg's ship broker list (which most stations' brokers draw on), the scavenger or civilian pilots' lists, and one wreck list each, at K-Leg's wreck band or a region's (Luna, Panmen, Phobos). The game breaks a wreck in its own way, so a wrecked refit has its new parts worn, damaged or missing like any other. None goes on the old-ship list K-Leg's tow tug draws on, and the starting ships and special offers are left alone. The shares are placeholders.
 - **Built from your own game.** Each refit is made when the game loads, from the stock ship in your game's data and a short recipe in the mod (the parts taken out, moved and put in, with their places and settings). If the stock ship is missing or has changed shape (after a game update, or another mod), that refit is left out whole and the log says why; the stock ship is never changed.
-- **K-Leg's salvage counter** (the supply kiosk) now also stocks the new tanks, fittings, valves and L-pumps, mostly damaged, for crews to mend.
+- **K-Leg's Scrap Kiosk** now also stocks the new tanks, fittings, valves and L-pumps, mostly damaged, for crews to mend. Working ones, and the hoses, are at K-Leg's Supply Kiosk, as at other stations'.
 - Saves: a save made before this version has none of the new ships in it and loads as before. Removing the mod from a save that holds one of them loses that ship's new parts, as with the tanks.
 - The fit map of each stock ship, and where it turns up, is in [ships/REGISTER.md](ships/REGISTER.md); `tools/ship-variations.py` builds, checks and draws the refits outside the game.
 

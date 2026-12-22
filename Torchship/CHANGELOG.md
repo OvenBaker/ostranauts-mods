@@ -38,7 +38,7 @@ Test build. Not released.
 
 - **Refitted ships.** Eight refits of four stock ships, each as one kind of operator runs it, fitted with the new tanks and fittings: the LB-77a labour barge as a shift crew's and a prospector's, the Myna courier as a long-haul and a salvage ship, the Halberd as a long-haul and a salvage ship, and the CR-53b freighter as a long-haul and a salvage ship. Each keeps the stock hull and drive and has its own name and description. They are sold at the ship brokers, flown by scavenger or civilian pilots, and found as wrecks at K-Leg, Luna, Panmen or Phobos, each taking a small share of its stock ship's place, so nothing else turns up less often.
 - Each refit is built when the game loads from the stock ship in your own game. If that ship is missing or has changed, the refit is left out and the log says why.
-- **K-Leg's supply kiosk** also stocks the new tanks, fittings, pressure valves and L-pumps, mostly damaged.
+- **K-Leg's Scrap Kiosk** also stocks the new tanks, fittings, pressure valves and L-pumps, mostly damaged.
 - Saves from before this version load as before: none of the new ships is in them.
 
 ## 0.3.0
