@@ -28,7 +28,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.11.24";
+        public const string Version = "0.11.25";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, UniformSheet, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
@@ -44,9 +44,9 @@ namespace AbleSpacer
         internal static ConfigEntry<float> PilotingHours, SimulatorRate;
         internal static ConfigEntry<bool> BurnAlarm, BurnSafePlaces, BurnOnSkip;
         internal static ConfigEntry<float> BurnAlarmLead, BurnDressLead;
-        internal static ConfigEntry<bool> EvaLockers, AirlockSuitUp, ToolRacks, ShowToolsOnRack, ToolRackKeepsPlaces;
+        internal static ConfigEntry<bool> EvaLockers, AirlockSuitUp, ToolRacks, ChutesSold, ShowToolsOnRack, ToolRackKeepsPlaces;
         internal static ConfigEntry<bool> RepairInStorage, SkipDisposables;
-        internal static ConfigEntry<float> EvaChangeMinutes, RestoreBatteriesBelow, ShoulderLampReach;
+        internal static ConfigEntry<float> EvaChangeMinutes, RestoreBatteriesBelow, ShoulderLampReach, ChuteAirPerDump;
         internal static ConfigEntry<bool> ShoulderLampsSold, ShoulderLampAuto, GottWorkLampsSold;
         private static readonly HashSet<string> Reported = new HashSet<string>();
         private float next;
@@ -99,6 +99,8 @@ namespace AbleSpacer
                 new AcceptableValueRange<float>(0f, 10f)));
             AirlockSuitUp = Config.Bind("Outfits", "AirlockSuitUp", true, "When the game itself has someone on auto-task put their helmet on to take them through an airlock to a job (\"getting a space suit and helmet before using airlock\"), the job follows with no \"Unable to comply ... cannot open airlock without space helmet\" in the action log: the game wrote that after the helmet was already on, left over from its check before, and gave them the job a moment later anyway. The helmet also stays on from then until they set off (at most 2 game minutes), so they are not found bareheaded at the door again. Off: as stock.");
             ToolRacks = Config.Bind("Furniture", "ToolRacksSold", true, "The tool rack (a steel tool cupboard that takes tools only) is sold wherever the Bulkhead Bin 3x is (the Rakow trader and the furnishings kiosks), two at a time. Off: not sold; racks already aboard keep working. Takes effect when the game starts.");
+            ChutesSold = Config.Bind("Furniture", "ChutesSold", true, "The garbage chute (a hatch in an outer wall; its lever throws what is inside out into space for good) is sold wherever the Bulkhead Bin 2x is, two at a time. Off: not sold; chutes already aboard keep working. Takes effect when the game starts.");
+            ChuteAirPerDump = Config.Bind("Furniture", "ChuteAirPerDump", 0.2f, new ConfigDescription("Cubic metres of the room's air that go out with each dump of a garbage chute. 0: none.", new AcceptableValueRange<float>(0f, 2f)));
             ShowToolsOnRack = Config.Bind("Furniture", "ShowToolsOnRack", true, "The tools on a fitted tool rack's shelf are drawn on the rack, each with its own picture at half the size it lies on the deck, in its place on the shelf and turned as it is turned in the rack's window; the tools on the wall board, seen edge-on from above, are not drawn. Only over a rack picture with an empty shelf: the pictures built in so far have tools painted on, and the tools are drawn once pictures with an empty shelf are installed. Off: nothing drawn. A change takes effect as each rack's shelf next changes.");
             ToolRackKeepsPlaces = Config.Bind("Furniture", "ToolRackKeepsPlaces", true, "When a tool rack is fitted, taken down, or damaged, the tools on its wall board and on its shelf keep their places. Off: as for any container in the game, they are packed again from the top left, and shelf tools may land on the board.");
             Shoes = Config.Bind("Outfits", "Shoes", true, "Shoes follow gravity: on and worn while the ship has weight underfoot (a surface station, or a long burn), off and stowed on the float. Never with a suit.");
@@ -1557,7 +1559,7 @@ namespace AbleSpacer
     [HarmonyPatch(typeof(DataHandler), "PrepareInteractionInflections")]
     internal static class DataRead
     {
-        private static void Postfix() { StorageRepair.Make(); Duties.Make(); Reserves.Make(); Reserves.Refusal.Make(); Lamps.Define(); EvaLocker.Define(); ToolRack.Define(); Outfits.Make(); Piloting.Make(); School.Make(); Reading.Make(); }
+        private static void Postfix() { StorageRepair.Make(); Duties.Make(); Reserves.Make(); Reserves.Refusal.Make(); Lamps.Define(); EvaLocker.Define(); ToolRack.Define(); Chute.Define(); Outfits.Make(); Piloting.Make(); School.Make(); Reading.Make(); }
     }
 
     /// <summary>
@@ -1571,7 +1573,7 @@ namespace AbleSpacer
         private static readonly string[][] Verbs =
         {
             new[] { "changes", "change" }, new[] { "keeps", "keep" }, new[] { "claims", "claim" },
-            new[] { "gives", "give" }, new[] { "swaps", "swap" }, new[] { "needs", "need" }, new[] { "finishes", "finish" }, new[] { "has", "have" }, new[] { "is", "are" }, new[] { "fetches", "fetch" },
+            new[] { "gives", "give" }, new[] { "swaps", "swap" }, new[] { "needs", "need" }, new[] { "finishes", "finish" }, new[] { "has", "have" }, new[] { "is", "are" }, new[] { "fetches", "fetch" }, new[] { "works", "work" },
         };
 
         internal static void Parse(object owner, string text)
@@ -5028,7 +5030,7 @@ namespace AbleSpacer
                         double mol = b.GetCondAmount("StatGasMolO2");
                         if (mol <= have + 0.1 || MinutesOf(k.Eva, mol) < need) continue;
                         CondOwner parent = b.objCOParent;
-                        if (parent == null || parent.objContainer == null || parent.tf == null || parent.HasCond("IsHuman") || IsSuit(parent)) continue;
+                        if (parent == null || parent.objContainer == null || parent.tf == null || parent.HasCond("IsHuman") || IsSuit(parent) || Chute.Holds(b)) continue;
                         if (b.RootParent() != null && b.RootParent().HasCond("IsHuman")) continue;
                         if (InSuit(b)) continue;                        // a spare suit's own bottle, on a hook or a shelf, stays with that suit
                         CondOwner place = EvaLocker.LockerOf(parent) ?? parent;     // a bottle on an EVA locker's clip: fetched at the locker
@@ -8361,6 +8363,8 @@ namespace AbleSpacer
             catch (Exception e) { Plugin.Once("Making one of the EVA locker's pictures failed", e); }
             try { ToolRack.Picture(strFileName, bNorm); }
             catch (Exception e) { Plugin.Once("Making one of the tool rack's pictures failed", e); }
+            try { Chute.Picture(strFileName, bNorm); }
+            catch (Exception e) { Plugin.Once("Making one of the garbage chute's pictures failed", e); }
             try { Lamps.Picture(strFileName, bNorm); }
             catch (Exception e) { Plugin.Once("Making one of the lamps' pictures failed", e); }
         }
@@ -11254,7 +11258,7 @@ namespace AbleSpacer
                 {
                     if (!IsBook(b) || !b.HasCond("IsStudyMaterial" + s) || Duties.HeldByOther(b, co)) continue;
                     CondOwner box = b.objCOParent;
-                    if (box == null || box.objContainer == null || box.tf == null || box.HasCond("IsHuman")) continue;    // only from a locker, bin or bag
+                    if (box == null || box.objContainer == null || box.tf == null || box.HasCond("IsHuman") || Chute.Holds(b)) continue;    // only from a locker, bin or bag
                     if (b.HasCond("IsInUse") || b.GetCondAmount("IsStudyUsedShort") > 0.0) continue;                         // someone is reading it
                     // Hands and pockets full (a suit with no pockets, the bag left in a locker): no walk to fetch it.
                     if (!CanCarry(co, b)) { Plugin.Log.LogInfo("Study: " + co.strName + " has no room to carry " + b.strName + ": no book fetched for the watch"); continue; }

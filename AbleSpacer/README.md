@@ -1,6 +1,6 @@
 # Able Spacer
 
-**Daily life aboard, for Ostranauts.** Version 0.11.24, for game version 1.1.0.7 (also runs on 1.1.0.4). Needs BepInEx 5. Was called Busywork, and since 0.11.0 includes Night School.
+**Daily life aboard, for Ostranauts.** Version 0.11.25, for game version 1.1.0.7 (also runs on 1.1.0.4). Needs BepInEx 5. Was called Busywork, and since 0.11.0 includes Night School.
 
 Crew find something sensible to do when the work runs out: exercise, a watch at the nav console, study. Long rests are planned hour by hour by the roster, with meals, naps, maintenance and study paid for the time spent. And people have a body and a mind to spend in a day: hard labour wears out one, study the other, and each comes back its own way. Works best with Take a Seat. When a crew member is treated at a station's medical kiosk, the captain pays, so crew can at last have a chronic ailment or scar removed.
 
@@ -90,6 +90,21 @@ Racks saved by the test builds 0.11.18 to 0.11.21 are brought up to date. A rack
 It is not a locker and not a bin: the outfit rules never claim it or put clothes, suits or bottles in it, and it does not count as a cabin's storage the way a bulkhead bin does (Basic and Luxury Quarters still want a bin). Crew do not yet put tools back in it on their own; that comes with Quartermaster's hauling work. The game's own hauling, which fills containers in stockpile zones, may put tools in it, never anything else. Every form carries the condition `IsAsToolRack`, so another mod can recognise it by data (a fitted one also has `IsInstalled`, a damaged one `IsDamaged`); its board and its shelf compartment (`PocketAsToolShelf02`, in slot `pocket_asToolShelf`) both use the container test `TIsAsFitToolRack`. The shelf is a compartment slotted into the rack, as an EVA suit's pockets are.
 
 Settings, section Furniture: ToolRacksSold (on; off: not sold, and racks already aboard keep working), ShowToolsOnRack (on) and ToolRackKeepsPlaces (on), above. Pictures: its own, built into the mod (the cupboard drawn for 0.11.18, its tools painted on; see [art/tool-rack](art/tool-rack/README.md)); a PNG of the same name put in `BepInEx/plugins/AbleSpacer/` replaces one from the next start. Taking Able Spacer out of a game with tool racks aboard loses them, and what is in them.
+
+## Garbage chute
+
+A hatch in the hull for getting rid of rubbish. You put things in; a lever throws them out into space, gone for good. Nothing drifts beside the ship.
+
+- **Fitting it.** It hangs like a Bulkhead Bin 2x (same size, tools and times) but only on an outer wall: both squares on the far side must be empty space. It holds three squares by three of anything a bin takes. 24 kg, 1,150, sold wherever the Bulkhead Bin 2x is.
+- **Dumping.** Right-click the fitted chute and choose Dump. Whoever you have selected walks over and works the lever, which takes five seconds. It happens only on your order: nobody does it by themselves, and nothing empties by itself, so you can take back what went in by mistake until then.
+- **It refuses, and says why in the log,** when it is empty or damaged, when something has been built on the far side of the wall, while you are docked with a station, and in an atmosphere. Docked to a derelict is fine as long as the far side is clear.
+- **Air.** Each dump lets out 0.2 cubic metres of the room's air (a small room of 40 cubic metres loses half a percent).
+- **Quest items stay behind,** and so does a bag with one in it. The log line names what stayed.
+- **It is not storage.** Deliveries, hauled goods and things put down nearby never go in, crew do not use it as a locker or repair what is in it, and it does not count as a cabin's storage. A damaged chute holds what is in it and will not dump until it is repaired.
+
+If you use Quartermaster: up to 0.5.6 it can treat the chute as a container to keep stocked, so do not give the chute a list there.
+
+Settings, section Furniture: ChutesSold (on; takes effect when the game starts, and chutes already aboard keep working) and ChuteAirPerDump (0.2 cubic metres; 0 to 2, 0 for none). Pictures: its own, built into the mod (see [art/lamps-and-chute](art/lamps-and-chute/README.md)). Taking Able Spacer out of a game with chutes aboard loses them, and what is in them. For other mods: every form carries the condition `IsAsRubbishChute`.
 
 ## Lamps
 

@@ -24,10 +24,12 @@ using UnityEngine;
 //   6 Hooks, fitted by the real Harmony to the game's own routines. Real: CondOwner.InsertUndamage, GetIsLikeNew and
 //     GetDamageState; the slots' look-ups; the mod's code. Stood in for, as they need the engine: positions, Crew.SetVis,
 //     CondOwner.QueueInteraction (noted, not run), and the bodies of Slots.SlotItem and UnSlotItem.
-internal static class LampTests
+// The garbage chute is checked by the same program, run on its own: see ChuteTests.cs.
+internal static partial class LampTests
 {
     private const BindingFlags Any = BindingFlags.Instance | BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
     private static int passed, failed;
+    private static string subject = "lamp and battery";
     private const string Phoebus = "ItmToolWorkLamp01";
 
     private static void Check(string name, bool ok, string detail = null)
@@ -127,6 +129,7 @@ internal static class LampTests
     private static int Main(string[] args)
     {
         string root = args[0];
+        if (args.Length > 1 && args[1] == "chute") { subject = "garbage chute"; ChuteData(root); ChuteHooks(); return Finish(); }
         Load(root);
         var cos = DataHandler.dictCOs; var cts = DataHandler.dictCTs; var loot = DataHandler.dictLoot; var ias = DataHandler.dictInteractions;
         Dictionary<string, string> before = Snap();
@@ -260,7 +263,7 @@ internal static class LampTests
 
     private static int Finish()
     {
-        Console.WriteLine(failed == 0 ? "All " + passed + " lamp and battery checks passed." : failed + " of " + (passed + failed) + " lamp and battery checks FAILED.");
+        Console.WriteLine(failed == 0 ? "All " + passed + " " + subject + " checks passed." : failed + " of " + (passed + failed) + " " + subject + " checks FAILED.");
         return failed == 0 ? 0 : 1;
     }
 
@@ -305,6 +308,11 @@ internal static class LampTests
         if (condition < 1.0) Give(co, "StatDamage", (1.0 - condition) * max);
         co.tf = Alive<Transform>();
         co.aStack = new TrackingCollection<CondOwner>();
+        foreach (string f in new[] { "aLot", "Clock", "temp_vHash" })
+        {
+            FieldInfo part = typeof(CondOwner).GetField(f, Any);
+            if (part != null) part.SetValue(co, Activator.CreateInstance(part.FieldType));
+        }
         Set(co, "bTriedGettingItemRef", true);
         Set(co, "bTriedGettingCrewRef", true);
         DataHandler.mapCOs[co.strID] = co;
@@ -345,7 +353,7 @@ internal static class LampTests
 
     private static void Settings()
     {
-        string home = Path.Combine(Path.GetTempPath(), "as-lamp-tests");
+        string home = Path.Combine(Path.GetTempPath(), "as-" + subject.Split(' ')[0] + "-tests");
         Directory.CreateDirectory(home);
         foreach (string f in new[] { "BepInExConfigPath", "BepInExRootPath" }) AccessTools.Property(typeof(BepInEx.Paths), f).GetSetMethod(true).Invoke(null, new object[] { f == "BepInExRootPath" ? home : Path.Combine(home, "BepInEx.cfg") });
         ConfigFile file = new ConfigFile(Path.Combine(home, "ablespacer.cfg"), false) { SaveOnConfigSet = false };
@@ -357,15 +365,21 @@ internal static class LampTests
         Plugin.ShoulderLampReach = file.Bind("Lamps", "ShoulderLampReach", 8f);
     }
 
-    private static void Hooks()
+    /// <summary>What the stand-in objects need of the engine, and the mod's settings.</summary>
+    private static void Engine()
     {
-        Console.WriteLine("6. Hooks: the real Harmony on the game's real routines");
         mono_add_internal_call("UnityEngine.Object::GetOffsetOfInstanceIDInCPlusPlusObject", Marshal.GetFunctionPointerForDelegate(Offset));
         mono_add_internal_call("UnityEngine.Transform::get_position_Injected", Marshal.GetFunctionPointerForDelegate(At));
         native = Marshal.AllocHGlobal(64);
         for (int i = 0; i < 64; i++) Marshal.WriteByte(native, i, 0);
         DataHandler.mapCOs = new Dictionary<string, CondOwner>();
         Settings();
+    }
+
+    private static void Hooks()
+    {
+        Console.WriteLine("6. Hooks: the real Harmony on the game's real routines");
+        Engine();
         Harmony mod = new Harmony("test.ablespacer"), stubs = new Harmony("test.stubs");
         foreach (Type t in new[] { typeof(BatteryWear), typeof(ShoulderLightAdded), typeof(ShoulderLightFrame), typeof(ShoulderLightScale), typeof(ShoulderLampSlotted), typeof(ShoulderLampUnslotted) })
         {

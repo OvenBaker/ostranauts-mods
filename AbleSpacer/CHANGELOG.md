@@ -2,10 +2,11 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.7 (also runs on 1.1.0.4).
 
-## 0.11.24
+## 0.11.25
 
 Test build. Not released.
 
+- **Garbage chute.** A hatch for an outer wall that throws rubbish out of the ship. Put things in, then right-click it and choose Dump: the crew member you have selected works the lever, and what was inside is gone for good, with a little of the room's air. It only empties on your order. It refuses at a station, in an atmosphere, or if something is built on the far side of the wall, and it never throws out quest items. Sold wherever the Bulkhead Bin 2x is. Settings: Furniture, ChutesSold and ChuteAirPerDump.
 - **Shoulder lamp.** A small lamp that clips to the shoulder of any space suit: a wide beam ahead, a glow at your feet, both hands free. The cell is sealed and lasts 24 hours; the whole lamp charges in the Gott battery charger. It stays on the suit when the suit is hung up. Crew on auto-task switch it on as the helmet is sealed and off as it comes off. Sold at supply kiosks beside the Phoebus work lamp. Settings: Lamps, ShoulderLampsSold, ShoulderLampAuto and ShoulderLampReach.
 - **Gott work lamp.** The work lamp on a rechargeable battery: it runs about 256 hours on a Gott power drill's. Sold beside the Phoebus with a battery in it. Setting: Lamps, GottWorkLampsSold.
 - **No restore jobs for hand-held batteries.** Crew on auto-task no longer work the wear off hand-held batteries. They still repair broken ones, and you can still order it. A worn battery holds less, so if you want crew to step in, set how worn it must be: Upkeep, RestoreBatteriesBelow (0: never).
