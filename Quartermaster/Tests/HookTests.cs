@@ -14,7 +14,7 @@ using Quartermaster;
 using Quartermaster.Model;
 using UnityEngine;
 
-// Quartermaster 0.5.6: the hooks that hand things over, fitted by the real Harmony to the game's real routines and run
+// Quartermaster: the hooks that hand things over, fitted by the real Harmony to the game's real routines and run
 // outside the game. This file is compiled together with the mod's own sources, so what is patched in is what ships.
 //
 // Real: Harmony's patching; Interaction.ApplyChain (main action, then its reply); CondOwner.AddCO; Slot.AddCO, OpenSpaces and
@@ -24,6 +24,7 @@ using UnityEngine;
 // drag swap included, without the pictures), CondOwner.StackCO and Container.AddCOSimple (without moving game objects), the
 // job list's removals, and the ship's zone and tile look-ups. Why it exists: in 0.5.5 a hook on ApplyEffects ended the
 // hand-over before the reply made it, and nothing ever reached a bag; checks on the model alone could not see that.
+// Whole trips, on a small paper ship, are in ReserveTests.cs.
 internal static class HookMain
 {
     private static int Main(string[] args) { return HaulTests.Hooks(args); }
@@ -370,6 +371,10 @@ internal static partial class HaulTests
         typeof(Plugin).GetField("Log", Any).SetValue(null, log);
         Plugin.UseBags = file.Bind("Hauling", "UseBags", true);
         Plugin.Planner = file.Bind("Hauling", "Planner", true);
+        Plugin.Reserve = file.Bind("Hauling", "Reserve", true);
+        Plugin.GatherShare = file.Bind("Trips", "GatherShare", 0.5f);
+        Plugin.GatherLeast = file.Bind("Trips", "GatherLeast", 8f);
+        Plugin.GatherMost = file.Bind("Trips", "GatherMost", 40f);
         Plugin.Enabled = file.Bind("General", "Enabled", true);
         Plugin.DropFinished = file.Bind("Hauling", "DropFinished", true);
         Plugin.CancelStacks = file.Bind("Hauling", "CancelStacks", true);
@@ -491,6 +496,8 @@ internal static partial class HaulTests
         HandOvers();
         Bryans4542();
         Loops();
+        Fit(mod, stubs);
+        Reserving();
         Console.WriteLine(failed == 0 ? "All " + passed + " hook checks passed." : failed + " of " + (passed + failed) + " hook checks FAILED.");
         return failed == 0 ? 0 : 1;
     }

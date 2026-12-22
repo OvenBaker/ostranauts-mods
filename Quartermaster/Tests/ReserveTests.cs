@@ -1,0 +1,1384 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.Serialization;
+using HarmonyLib;
+using Ostranauts.Core.Models;
+using Ostranauts.Inventory;
+using Quartermaster;
+using Quartermaster.Model;
+using UnityEngine;
+
+// Hauling/Reserve at work: whole haul and restocking trips, from the job to the last put-down, on a small paper ship.
+// Compiled with the mod's own sources and run by HookTests.cs, on top of what it stands in for.
+//
+// Real: Harmony and every hook of the mod named in Fit(); Interaction.ApplyChain; Ship.GetHaulDestTile; CondOwner.AddCO, Slot and Container room; all of the mod's code.
+// Stood in for: the queue (add, clear, and doing the first action, walking included), the job list, the ship's look-ups of
+// tiles and what lies in a zone, the fit test (one thing to a tile, inside the zone asked about), route checks (a list of
+// tiles there is no way to), and CondOwner.DropCO, written after the game's (CondOwner.cs:6699): a stack of the kind nearby,
+// else the first tile that fits within reach, inside the zone stood in unless told to ignore zones, else back to the crew
+// member. The clock moves ten game seconds for every action done.
+internal static partial class HaulTests
+{
+    private const int Wide = 12, High = 6;
+    private static bool world;
+    private static readonly List<Task2> Waiting = new List<Task2>(), Claimed = new List<Task2>();
+    private static readonly List<CondOwner> Deck = new List<CondOwner>(), Boxes = new List<CondOwner>();
+    /// <summary>Tiles a route check finds no way to, and tiles it does but the walk there comes to nothing.</summary>
+    private static readonly HashSet<int> NoWay = new HashSet<int>(), Barred = new HashSet<int>();
+    private static readonly List<string> Drops = new List<string>();
+    private static readonly List<Interaction> Made = new List<Interaction>();
+    private static readonly Dictionary<string, int> Picked = new Dictionary<string, int>();
+    private static int pickUps;
+
+    private static class Sim
+    {
+        internal static bool Queue(CondOwner __instance, CondOwner objTarget, Interaction objInteraction, ref bool __result, bool __runOriginal)
+        {
+            if (!__runOriginal) return false;
+            objInteraction.objUs = __instance;
+            objInteraction.objThem = objTarget;
+            __instance.aQueue.Add(objInteraction);
+            __result = true;
+            if (__instance.aQueue.Count > 1 || objInteraction.strName == "Walk" || Reachable(__instance, objTarget)) return false;
+            __instance.ClearInteraction(objInteraction);
+            __result = false;
+            return false;
+        }
+
+        internal static bool Clear(CondOwner __instance, Interaction objInteraction, bool __runOriginal)
+        {
+            if (!__runOriginal || !__instance.aQueue.Remove(objInteraction)) return false;
+            foreach (Task2 t in Claimed.Where(x => x.GetIA() == objInteraction).ToList()) CrewSim.objInstance.workManager.UnclaimTask(t);
+            return false;
+        }
+
+        internal static bool CancelAll(CondOwner __instance, bool __runOriginal)
+        {
+            if (!__runOriginal) return false;
+            foreach (Interaction ia in __instance.aQueue) ia.bCancel = true;
+            return false;
+        }
+
+        internal static bool Get(string __0, ref Interaction __result, bool __runOriginal)
+        {
+            if (!__runOriginal) return false;
+            __result = Act(__0, null, null);
+            Made.Add(__result);
+            return false;
+        }
+
+        internal static bool Reply(Interaction __instance, ref Interaction __result, bool __runOriginal)
+        {
+            if (!world || !__runOriginal) return __runOriginal;
+            if (__instance.strName == "PickupItemStack" || __instance.strName == Actions.Fetch) __result = Act("PickupItemStackAllow", __instance.objThem, __instance.objUs);
+            return false;
+        }
+
+        // What the game's own actions do besides handing over (HookTests' stand-in for ApplyEffects runs after this).
+        internal static bool Do(Interaction __instance, bool __runOriginal)
+        {
+            if (!__runOriginal) return false;
+            CondOwner us = __instance.objUs;
+            if (__instance.strName == "Walk") { Vector3 v = __instance.objThem.tf.position; Place(us, v.x, v.y); }
+            if (__instance.strName == "PickupItemStackAllow")
+            {
+                pickUps++;
+                Deck.Remove(us.coStackHead ?? us);
+                foreach (CondOwner u in us.StackAsList) { int n; Picked.TryGetValue(u.strID, out n); Picked[u.strID] = n + 1; }
+            }
+            if (__instance.strName == Actions.Fetch) CrewSim.objInstance.workManager.CompleteTask(Actions.Fetch, us.strID, __instance.objThem.strID);
+            if (__instance.strName == "DropItemStack" || __instance.strName == "DropItem")
+            {
+                CondOwner x = __instance.objThem.coStackHead ?? __instance.objThem;
+                if (__instance.strName == "DropItem") x.PopHeadFromStack(); else Off(x);
+                CondOwner rest = us.DropCO(x, false, null, 0f, 0f, true, null, 2, false);
+                foreach (int far in new[] { 4, 6, 8 }) if (rest != null) rest = us.DropCO(rest, false, null, 0f, 0f, true, null, far, true);
+                if (rest != null) Lie(rest, us.tf.position);
+            }
+            return true;
+        }
+
+        internal static bool Home(CondOwner __instance, ref Ship __result, bool __runOriginal)
+        {
+            if (!__runOriginal) return false;
+            __result = theShip;
+            Off(__instance);
+            return false;
+        }
+
+        internal static bool Pop(CondOwner __instance, ref CondOwner __result, bool __runOriginal)
+        {
+            if (!__runOriginal) return false;
+            __result = null;
+            CondOwner x = __instance;
+            List<CondOwner> rest = x.StackAsList.Where(u => u != x).ToList();
+            Slot slot = x.slotNow;
+            CondOwner box = x.objCOParent;
+            int[] at = slot == null && box != null ? Square(box, x.strID) : null;
+            Off(x);
+            typeof(Stubs).GetMethod("Pile", Any).Invoke(null, new object[] { rest });
+            x.aStack.Clear();
+            x.coStackHead = null;
+            Set(x, "_objCOParent", null);
+            if (rest.Count == 0) return false;
+            CondOwner head = rest[rest.Count - 1];
+            __result = head;
+            if (slot != null) typeof(Stubs).GetMethod("Hold", Any).Invoke(null, new object[] { slot, head });
+            else if (at != null) box.objContainer.AddCOSimple(head, new PairXY(at[0], at[1]));
+            return false;
+        }
+
+        internal static bool Drop(CondOwner __instance, CondOwner objCO, Func<int[], int[]> sortingProvider, int maxDropRange, bool ignoreZones, ref CondOwner __result, bool __runOriginal)
+        {
+            if (!__runOriginal) return false;
+            Off(objCO);
+            __result = null;
+            int cx = (int)__instance.tf.position.x, cy = (int)__instance.tf.position.y;
+            JsonZone stood = theShip.aTiles[cy * Wide + cx].jZone;
+            int[] tiles = Enumerable.Range(0, Wide * High).Where(i => Math.Abs(i % Wide - cx) <= maxDropRange && Math.Abs(i / Wide - cy) <= maxDropRange
+                && (ignoreZones || stood == null || theShip.aTiles[i].jZone == stood)).ToArray();
+            if (sortingProvider != null) tiles = sortingProvider(tiles) ?? tiles;
+            foreach (CondOwner o in Deck.Where(d => d.coStackHead == null && tiles.Contains(On(d))).ToList())
+            {
+                int n = Math.Min(o.CanStackOnItem(objCO), objCO.StackCount);
+                if (n <= 0) continue;
+                Vector3 v = o.tf.position;
+                CondOwner rest = (CondOwner)typeof(Stubs).GetMethod("Join", Any).Invoke(null, new object[] { o, objCO, n });
+                CondOwner head = o.coStackHead ?? o;
+                Deck.Remove(o);
+                Lie(head, v);
+                if (rest == null) return false;
+                objCO = rest;
+            }
+            foreach (int i in tiles)
+                if (Free(i, objCO)) { Lie(objCO, new Vector3(i % Wide, i / Wide, 0f)); return false; }
+            __result = __instance.AddCO(objCO, false, true, true);
+            return false;
+        }
+
+        internal static bool Fit(Vector3 at, JsonZone zone, ref bool __result, bool __runOriginal)
+        {
+            if (!__runOriginal) return false;
+            int i = (int)at.y * Wide + (int)at.x;
+            __result = Free(i, null) && (zone == null || zone.aTiles.Contains(i));
+            return false;
+        }
+
+        internal static bool TryFit(JsonZone jz, ref Vector3 vFits, ref bool __result, bool __runOriginal)
+        {
+            if (!__runOriginal) return false;
+            int i = jz.aTiles.Where(t => Free(t, null)).DefaultIfEmpty(-1).First();
+            __result = i >= 0;
+            if (__result) vFits = new Vector3(i % Wide, i / Wide, 0f);
+            return false;
+        }
+
+        internal static bool Coords(int nIndex, ref Vector2 __result, bool __runOriginal)
+        {
+            if (!__runOriginal) return false;
+            __result = new Vector2(nIndex % Wide, nIndex / Wide);
+            return false;
+        }
+
+        internal static bool IndexAt(float fX, float fY, ref int __result, bool __runOriginal)
+        {
+            if (!__runOriginal) return false;
+            __result = fX < 0 || fY < 0 || fX >= Wide || fY >= High ? -1 : (int)fY * Wide + (int)fX;
+            return false;
+        }
+
+        internal static bool InZone(JsonZone jz, ref List<CondOwner> __result, bool __runOriginal)
+        {
+            if (!__runOriginal) return false;
+            __result = Deck.Where(d => jz.aTiles.Contains(On(d))).ToList();
+            return false;
+        }
+
+        internal static bool Containers(JsonZone jz, ref List<CondOwner> __result, bool __runOriginal)
+        {
+            if (!__runOriginal) return false;
+            __result = Boxes.Where(d => jz.aTiles.Contains(On(d))).ToList();
+            return false;
+        }
+
+        internal static bool Where2(CondOwner __instance, ref Vector2 __result, bool __runOriginal)
+        {
+            if (!__runOriginal) return false;
+            __result = new Vector2(__instance.tf.position.x, __instance.tf.position.y);
+            return false;
+        }
+
+        internal static bool Way(Tile __0, ref PathResult __result, bool __runOriginal)
+        {
+            if (!__runOriginal) return false;
+            __result = new PathResult();
+            if (__0 != null && !NoWay.Contains(__0.Index)) Set(__result, "aTiles", new List<Tile> { __0 });
+            return false;
+        }
+
+        internal static bool No(ref bool __result, bool __runOriginal) { if (!__runOriginal) return false; __result = false; return false; }
+        internal static bool Say(string strMsg, bool __runOriginal) { if (!__runOriginal) return false; Said.Add(strMsg); return false; }
+
+        internal static bool Add(Task2 task, ref bool __result, bool __runOriginal)
+        {
+            if (!__runOriginal) return false;
+            __result = !Waiting.Concat(Claimed).Any(t => t.strTargetCOID == task.strTargetCOID && t.strInteraction == task.strInteraction);
+            if (__result) Waiting.Add(task);
+            return false;
+        }
+
+        internal static bool Unclaim(Task2 task, bool __runOriginal)
+        {
+            if (!world || !__runOriginal) return __runOriginal;
+            if (Claimed.Remove(task)) { Waiting.Add(task); task.SetIA(null); }
+            return true;
+        }
+
+        internal static bool Batch(Task2 task, Interaction iact, CondOwner coTarget, bool __runOriginal)
+        {
+            if (!__runOriginal) return false;
+            iact.objThem = coTarget;
+            task.SetIA(iact);
+            Waiting.Remove(task);
+            if (!Claimed.Contains(task)) Claimed.Add(task);
+            return false;
+        }
+
+        internal static bool Remove(Task2 task, bool __runOriginal)
+        {
+            if (!world || !__runOriginal) return __runOriginal;
+            Claimed.Remove(task);
+            Waiting.Remove(task);
+            return true;
+        }
+
+        internal static bool RemoveAll3(string strInteraction, string strCOID, bool __runOriginal)
+        {
+            if (!world || !__runOriginal) return __runOriginal;
+            Claimed.RemoveAll(t => t.strTargetCOID == strCOID && t.strInteraction == strInteraction);
+            Waiting.RemoveAll(t => t.strTargetCOID == strCOID && t.strInteraction == strInteraction);
+            return true;
+        }
+
+        internal static bool Complete(string strIA, string strTarget, bool __runOriginal)
+        {
+            if (!world || !__runOriginal) return __runOriginal;
+            Claimed.RemoveAll(t => t.strTargetCOID == strTarget && t.strInteraction == strIA);
+            Waiting.RemoveAll(t => t.strTargetCOID == strTarget && t.strInteraction == strIA);
+            return false;
+        }
+
+        internal static bool Find(string strCOID, string strInteraction, ref Task2 __result, bool __runOriginal)
+        {
+            if (!__runOriginal) return false;
+            __result = Waiting.Concat(Claimed).FirstOrDefault(t => t.strTargetCOID == strCOID && t.strInteraction == strInteraction);
+            return false;
+        }
+
+        internal static bool Has(string strCOID, ref bool __result, bool __runOriginal)
+        {
+            if (!__runOriginal) return false;
+            __result = Waiting.Concat(Claimed).Any(t => t.strTargetCOID == strCOID);
+            return false;
+        }
+
+        internal static bool All(ref List<Task2> __result, bool __runOriginal)
+        {
+            if (!__runOriginal) return false;
+            __result = Waiting.Concat(Claimed).ToList();
+            return false;
+        }
+
+        internal static bool Logged(object message) { Plugin.Once("The game complained: " + message, new Exception(Environment.StackTrace)); return false; }
+        internal static bool Load() { return false; }
+        internal static bool Nothing() { return false; }
+    }
+
+    private static bool Reachable(CondOwner crew, CondOwner co) { int i = On(Held(co)); return i == On(crew) || (!NoWay.Contains(i) && !Barred.Contains(i)); }
+    /// <summary>Whoever carries it, or the thing itself where it lies.</summary>
+    private static CondOwner Held(CondOwner co) { return Hauls.Root(co) ?? co.coStackHead ?? co; }
+    private static int On(CondOwner co) { return (int)co.tf.position.y * Wide + (int)co.tf.position.x; }
+
+    private static bool Free(int i, CondOwner mine)
+    {
+        return i >= 0 && i < Wide * High && !theShip.aTiles[i].IsWall && !Deck.Any(d => d != mine && On(d) == i) && !Boxes.Any(b => On(b) == i);
+    }
+
+    private static int[] Square(CondOwner box, string id)
+    {
+        string[,] g = box.objContainer.gridLayout.gridID;
+        for (int x = 0; x < g.GetLength(0); x++) for (int y = 0; y < g.GetLength(1); y++) if (g[x, y] == id) return new[] { x, y };
+        return null;
+    }
+
+    /// <summary>Out of whatever holds it.</summary>
+    private static void Off(CondOwner x)
+    {
+        CondOwner box = x.slotNow == null ? x.objCOParent : null;
+        if (box != null && box.objContainer != null)
+        {
+            ((TrackingCollection<CondOwner>)box.objContainer.GetType().GetField("aCOs", Any).GetValue(box.objContainer)).Remove(x);
+            string[,] g = box.objContainer.gridLayout.gridID;
+            for (int i = 0; i < g.GetLength(0); i++) for (int j = 0; j < g.GetLength(1); j++) if (g[i, j] == x.strID) g[i, j] = null;
+        }
+        typeof(Stubs).GetMethod("Take", Any).Invoke(null, new object[] { x });
+        foreach (CondOwner u in x.StackAsList) Set(u, "_objCOParent", null);
+        Deck.Remove(x);
+    }
+
+    private static void Lie(CondOwner co, Vector3 v)
+    {
+        Place(co, v.x, v.y);
+        if (!Deck.Contains(co)) Deck.Add(co);
+        Drops.Add(co.strCODef + " x" + co.StackCount + " @" + On(co));
+    }
+
+    // ---- setting up ----
+
+    private static readonly List<MethodBase> simmed = new List<MethodBase>();
+
+    private static void Fit(Harmony mod, Harmony sim)
+    {
+        foreach (Type t in new[] { typeof(HaulSteer), typeof(HaulStepCleared), typeof(HaulResumed), typeof(HaulResumedOffShift), typeof(HaulSpots), typeof(HaulsLoaded), typeof(ActionDone), typeof(NoOverflow) })
+        {
+            try { mod.CreateClassProcessor(t).Patch(); }
+            catch (Exception e) { while (e.InnerException != null) e = e.InnerException; Console.WriteLine("  FAIL  cannot fit " + t.Name + ": " + e.GetType().Name + " " + e.Message); failed++; }
+            Plugin.Patched.Add(t);
+        }
+        Action<MethodBase, string> stub = (m, name) =>
+        {
+            if (m == null) throw new Exception("the game has no such routine for " + name);
+            // Before HookTests' stand-ins where both are on one routine, after the mod's own hooks.
+            try { sim.Patch(m, new HarmonyMethod(typeof(Sim).GetMethod(name, Any)) { priority = Priority.VeryLow }); }
+            catch (Exception e) { while (e.InnerException != null) e = e.InnerException; Console.WriteLine("  FAIL  cannot stand in for " + m.DeclaringType.Name + "." + m.Name + ": " + e.GetType().Name + " " + e.Message); failed++; }
+        };
+        stub(AccessTools.Method(typeof(CondOwner), "QueueInteraction"), "Queue");
+        stub(AccessTools.Method(typeof(CondOwner), "ClearInteraction"), "Clear");
+        stub(AccessTools.Method(typeof(CondOwner), "AICancelAll"), "CancelAll");
+        stub(AccessTools.Method(typeof(DataHandler), "GetInteraction"), "Get");
+        stub(AccessTools.Method(typeof(Interaction), "GetReply"), "Reply");
+        stub(AccessTools.Method(typeof(Interaction), "ApplyEffects"), "Do");
+        stub(AccessTools.Method(typeof(CondOwner), "RemoveFromCurrentHome"), "Home");
+        stub(AccessTools.Method(typeof(CondOwner), "PopHeadFromStack"), "Pop");
+        stub(AccessTools.Method(typeof(CondOwner), "DropCO"), "Drop");
+        stub(AccessTools.Method(typeof(Hauls).GetNestedType("Places", Any), "Fits"), "Fit");
+        stub(AccessTools.Method(typeof(TileUtils), "TryFitItem", new[] { typeof(Item), typeof(Ship), typeof(JsonZone), typeof(Vector3).MakeByRefType() }), "TryFit");
+        stub(AccessTools.Method(typeof(Ship), "GetWorldCoordsAtTileIndex1"), "Coords");
+        stub(AccessTools.Method(typeof(Ship), "GetTileIndexAtWorldCoords"), "IndexAt");
+        stub(AccessTools.Method(typeof(Ship), "GetCOsInZone", new[] { typeof(JsonZone), typeof(CondTrigger), typeof(bool), typeof(bool) }), "InZone");
+        stub(AccessTools.Method(typeof(Ship), "GetHaulDestContainers"), "Containers");
+        stub(AccessTools.Method(typeof(CondOwner), "GetPos"), "Where2");
+        stub(AccessTools.Method(typeof(Pathfinder), "CheckGoal"), "Way");
+        stub(AccessTools.Method(typeof(Pathfinder), "SetGoal2"), "Way");
+        stub(AccessTools.Method(typeof(CondOwner), "HasAirlockPermission"), "No");
+        stub(AccessTools.Method(typeof(Tile), "IsFloatTile"), "No");
+        stub(AccessTools.Method(typeof(CondOwner), "LogMessage"), "Say");
+        stub(AccessTools.Method(typeof(Debug), "Log", new[] { typeof(object) }), "Logged");
+        stub(AccessTools.Method(typeof(WorkManager), "AddTask"), "Add");
+        stub(AccessTools.Method(typeof(WorkManager), "UnclaimTask", new[] { typeof(Task2) }), "Unclaim");
+        stub(AccessTools.Method(typeof(WorkManager), "ClaimBatchTask"), "Batch");
+        stub(AccessTools.Method(typeof(WorkManager), "RemoveTask", new[] { typeof(Task2) }), "Remove");
+        stub(AccessTools.Method(typeof(WorkManager), "RemoveTask", new[] { typeof(string), typeof(string), typeof(string) }), "RemoveAll3");
+        stub(AccessTools.Method(typeof(WorkManager), "CompleteTask"), "Complete");
+        stub(AccessTools.Method(typeof(WorkManager), "FailTask", new[] { typeof(Task2), typeof(CondOwner), typeof(CondOwner), typeof(string), typeof(string) }), "Nothing");
+        stub(AccessTools.Method(typeof(WorkManager), "GetTask"), "Find");
+        stub(AccessTools.Method(typeof(WorkManager), "COIDHasTasks"), "Has");
+        stub(AccessTools.Method(typeof(WorkManager), "GetAllTasks"), "All");
+        stub(AccessTools.Method(typeof(WorkManager), "LoadTasksFromSave"), "Load");
+        stub(AccessTools.Method(typeof(WorkManager), "TintTask", new[] { typeof(Task2), typeof(Color) }), "Nothing");
+        world = true;
+    }
+
+    private static WorkManager Aboard()
+    {
+        Fresh();
+        Hauls.Book.Clear();
+        ((Rests)Field(null, typeof(Hauls), "Downs")).Clear();
+        Waiting.Clear(); Claimed.Clear(); Deck.Clear(); Boxes.Clear(); NoWay.Clear(); Barred.Clear(); Drops.Clear();
+        pickUps = 0;
+        Picked.Clear();
+        StarSystem.fEpoch += 100000.0;
+        Plugin.Reserve.Value = true;
+        WorkManager work = Alive<WorkManager>();
+        Set(work, "aNonIdleCrewIDs", new List<CondOwner>());
+        DataHandler.dictInteractions = new Dictionary<string, JsonInteraction> { { Actions.StoreJob, new JsonInteraction { strName = Actions.StoreJob, fTargetPointRange = 1f } }, { Actions.Fetch, new JsonInteraction { strName = Actions.Fetch } } };
+        typeof(Actions).GetField("made", Any).SetValue(null, true);
+        Set(work, "dictTasks2", new Dictionary<string, List<Task2>> { { "Haul", Waiting } });
+        CrewSim sim = Alive<CrewSim>();
+        sim.workManager = work;
+        CrewSim.objInstance = sim;
+        CrewSim.system = (StarSystem)FormatterServices.GetUninitializedObject(typeof(StarSystem));
+        CrewSim.system.dictShips = new Dictionary<string, Ship> { { "T", theShip } };
+        Set(theShip, "nLoadState", Ship.Loaded.Full);
+        theShip.aTiles = new List<Tile>();
+        for (int i = 0; i < Wide * High; i++)
+        {
+            CondOwner props = Alive<CondOwner>();
+            props.aStack = new TrackingCollection<CondOwner>();
+            Set(props, "_objShip", theShip);
+            Set(props, "_strID", "tile" + i);
+            Place(props, i % Wide, i / Wide);
+            Tile t = Alive<Tile>();
+            Set(t, "nIndex", i);
+            Set(t, "_coProps", props);
+            t.tf = props.tf;
+            t.bPassable = true;
+            theShip.aTiles.Add(t);
+            TileAt[new Vector3(i % Wide, i / Wide, 0f)] = t;
+        }
+        return work;
+    }
+
+    private static JsonZone Zone(string name, int[] tiles, params string[] kinds)
+    {
+        JsonZone z = new JsonZone { strName = name, strRegID = "T", aTiles = tiles, aTileConds = new[] { "IsZoneStockpile" }, categoryConds = kinds };
+        foreach (int i in tiles) theShip.aTiles[i].jZone = z;
+        zones.Add(z);
+        return z;
+    }
+
+    private static CondOwner Body(CondOwner co, int x = 0, int y = 0)
+    {
+        co.aQueue = new List<Interaction>();
+        co.bAlive = true;
+        co.mapGUIPropMaps = new Dictionary<string, Dictionary<string, string>>();
+        Set(co, "mapCondRules", new Dictionary<string, CondRule>());
+        Set(co, "_pfComponentReference", Alive<Pathfinder>());
+        Set(co, "bTriedGettingPfRef", true);
+        Place(co, x, y);
+        return co;
+    }
+
+    private static CondOwner Hand(int x = 0, int y = 0, int free = 6)
+    {
+        CondOwner pack;
+        return Body(Hauler(free, out pack), x, y);
+    }
+
+    private static CondOwner LyingAt(string def, int count, int tile, bool job = true)
+    {
+        CondOwner co = Loose(def, count);
+        foreach (CondOwner u in co.StackAsList) { Item it = Alive<Item>(); it.nWidthInTiles = it.nHeightInTiles = 1; Set(u, "_itemComponentReference", it); }
+        Lie(co, new Vector3(tile % Wide, tile / Wide, 0f));
+        if (job) Waiting.Add(Job(co));
+        return co;
+    }
+
+    private static CondOwner Box(string def, int w, int h, int tile, string stocks = null)
+    {
+        Thing t = Make(def);
+        t.Pack = new Pack { W = w, H = h, Used = new bool[w, h], Stacking = true, Owner = t };
+        CondOwner co = Live2(t, new Dictionary<Thing, CondOwner>());
+        co.objContainer.ctAllowed = null;
+        Item it = Alive<Item>();
+        it.nWidthInTiles = it.nHeightInTiles = 1;
+        Set(co, "_itemComponentReference", it);
+        co.mapGUIPropMaps = new Dictionary<string, Dictionary<string, string>>();
+        Place(co, tile % Wide, tile / Wide);
+        Boxes.Add(co);
+        if (stocks != null)
+        {
+            co.mapGUIPropMaps["Quartermaster"] = new Dictionary<string, string> { { "strTypes", stocks }, { "strNames", stocks } };
+            Dictionary<string, List<CondOwner>> wanted = (Dictionary<string, List<CondOwner>>)Field(null, typeof(Jobs), "Wanted");
+            foreach (string s in stocks.Split('|')) { if (!wanted.ContainsKey(s)) wanted[s] = new List<CondOwner>(); wanted[s].Add(co); }
+        }
+        return co;
+    }
+
+    private static int Inside(CondOwner box) { return ((TrackingCollection<CondOwner>)box.objContainer.GetType().GetField("aCOs", Any).GetValue(box.objContainer)).Sum(c => c.StackCount); }
+
+    // ---- running ----
+
+    /// <summary>The game's work hand-out: an open trip first, else the first waiting job this crew member is offered.</summary>
+    /// <param name="told">The player gives them the job, auto-task off or not.</param>
+    private static bool Work(CondOwner crew, bool shift = true, bool told = false)
+    {
+        WorkManager work = CrewSim.objInstance.workManager;
+        AccessTools.Method(typeof(CondOwner), shift ? "GetWork" : "GetMove2").Invoke(crew, null);
+        if (crew.aQueue.Count > 0 || !shift || (!told && crew.HasCond("IsAIManual"))) return crew.aQueue.Count > 0;
+        foreach (Task2 t in Waiting.ToList())
+        {
+            CondOwner co = DataHandler.mapCOs[t.strTargetCOID];
+            if (t.strInteraction == "ACTHaulItem" && !zones.Any(o => theShip.GetHaulDestTile(o, co.coStackHead ?? co) != null)) continue;
+            if (!Offered(work, crew, t) || !Waiting.Contains(t)) continue;
+            Interaction ia = DataHandler.GetInteraction(t.strInteraction);
+            work.ClaimBatchTask(t, ia, co);
+            if (t.strInteraction == Actions.Fetch) { crew.QueueInteraction(co, ia); return true; }
+            t.strTileShip = "T";
+            JsonZone z = zones.First(o => theShip.GetHaulDestTile(o, co.coStackHead ?? co) != null);
+            t.nTile = theShip.GetHaulDestTile(z, co.coStackHead ?? co).Index;
+            bool said = false;
+            Hauls.Plan(crew, t, ref said);
+            return crew.aQueue.Count > 0;
+        }
+        return false;
+    }
+
+    /// <summary>The first action in the queue is done, or cleared if there is no way to it.</summary>
+    private static void Turn(CondOwner crew)
+    {
+        frame++;
+        clock += 1.1f;
+        StarSystem.fEpoch += 10.0;
+        foreach (Interaction ia in crew.aQueue.Where(i => i.bCancel).ToList()) crew.ClearInteraction(ia);
+        if (crew.aQueue.Count > 0)
+        {
+            Interaction ia = crew.aQueue[0];
+            if (!Reachable(crew, ia.objThem)) crew.ClearInteraction(ia);
+            else
+            {
+                Vector3 v = Held(ia.objThem).tf.position;
+                Place(crew, v.x, v.y);
+                if (ia.strName == "Walk" || ia.strName == Actions.StoreJob) AccessTools.Method(typeof(Interaction), "ApplyEffects").Invoke(ia, new object[] { null, false });
+                else ia.ApplyChain(null);
+                if (crew.aQueue.Contains(ia)) crew.ClearInteraction(ia);
+            }
+        }
+        Hauls.Pulse();
+    }
+
+    /// <summary>The crew work until nothing is left to do, or for so many actions. How many it took.</summary>
+    private static int Shift(int most, params CondOwner[] crew)
+    {
+        int n = 0, idle = 0;
+        while (n < most && idle < 2)
+        {
+            bool any = false;
+            foreach (CondOwner c in crew)
+            {
+                if (c.aQueue.Count == 0) Work(c);
+                if (c.aQueue.Count == 0) continue;
+                any = true;
+                n++;
+                Turn(c);
+            }
+            idle = any ? 0 : idle + 1;
+            if (!any) { frame++; clock += 1.1f; StarSystem.fEpoch += 10.0; Hauls.Pulse(); }
+        }
+        return n;
+    }
+
+    private static Hauls.Trip Of(CondOwner crew)
+    {
+        Hauls.Trip t;
+        ((Dictionary<string, Hauls.Trip>)Field(null, typeof(Hauls), "Trips")).TryGetValue(crew.strID, out t);
+        return t;
+    }
+
+    private static string Scene() { return string.Join(", ", Deck.Select(d => d.strCODef.Replace("Itm", "") + " x" + d.StackCount + " @" + On(d)).ToArray()) + "; jobs " + Waiting.Count + "+" + Claimed.Count + "; pick-ups " + pickUps + "; " + string.Join(" / ", Said.Skip(Math.Max(0, Said.Count - 3)).ToArray()); }
+
+    private const string Hyd = "ItmMineral11", Sil = "ItmMineral04";
+
+    /// <summary>Nothing kept, no job held, no note, no trip.</summary>
+    private static bool Clean(params CondOwner[] crew)
+    {
+        return Hauls.Book.Count == 0 && Claimed.Count == 0 && crew.All(c => Of(c) == null && !c.mapGUIPropMaps.ContainsKey("QmTrip"));
+    }
+
+    private static void Reserving()
+    {
+        Trips2();
+        Nowhere();
+        Ends();
+        Interrupted();
+        Restocking();
+        MinersOre();
+        Saves();
+        Off2();
+        Anyhow();
+        world = false;
+    }
+
+    private static void Trips2()
+    {
+        Console.WriteLine("4. Reserve: spots");
+        Aboard();
+        CondOwner a = Hand();
+        int[] yard = { 50, 51, 52, 53 };
+        Zone("yard", yard);
+        CondOwner x = LyingAt(Hyd, 2, 3), y = LyingAt(Sil, 1, 4), z = LyingAt(Ore3, 1, 5);
+        int n = Shift(100, a);
+        Check("one trip: three things to three spots in the zone", yard.Contains(On(x)) && yard.Contains(On(y)) && yard.Contains(On(z)) && pickUps == 3 && Waiting.Count == 0, n + " actions; " + Scene());
+        Check("... and nothing is kept, held or noted after it", Clean(a));
+
+        // Two haulers and one spot each can see.
+        Aboard();
+        a = Hand();
+        CondOwner b = Hand(0, 1);
+        Zone("yard", new[] { 50, 51 });
+        x = LyingAt(Hyd, 1, 3);
+        y = LyingAt(Sil, 1, 27);
+        Plugin.Load.Value = 1;
+        Work(a);
+        Work(b);
+        List<Claim> kept = Hauls.Book.All(Of(a).Id).Concat(Hauls.Book.All(Of(b).Id)).ToList();
+        Check("two haulers, two free tiles: each is sent to one of its own", kept.Count == 2 && kept[0].Tile != kept[1].Tile, string.Join(", ", kept.Select(c => c.Key).ToArray()));
+        CondOwner third = LyingAt(Ore3, 1, 30, false);
+        Check("... and the game's own look finds no spot for a third thing", theShip.GetHaulDestTile(zones[0], third) == null);
+        Check("... but does for more of the same kind", theShip.GetHaulDestTile(zones[0], Loose2(Hyd, 5)) != null && theShip.GetHaulDestTile(zones[0], Loose2(Hyd, 6)) == null);
+        Shift(100, a, b);
+        Check("... both are put down in the zone, on tiles of their own", new[] { 50, 51 }.Contains(On(x)) && new[] { 50, 51 }.Contains(On(y)) && On(x) != On(y) && Clean(a, b), Scene());
+
+        Aboard();
+        a = Hand();
+        b = Hand(0, 1);
+        Zone("yard", new[] { 50 });
+        x = LyingAt(Hyd, 1, 3);
+        y = LyingAt(Sil, 1, 27);
+        n = Shift(300, a, b);
+        Check("two haulers and one spot: one thing is put there, the other is never picked up", pickUps == 1 && Deck.Count(d => On(d) == 50) == 1 && Waiting.Count == 1 && Clean(a, b), n + " actions; " + Scene());
+        Plugin.Load.Value = 8;
+
+        // Taken before they get there.
+        Aboard();
+        a = Hand();
+        Zone("yard", new[] { 50, 51 });
+        x = LyingAt(Hyd, 1, 3);
+        Work(a);
+        Turn(a);
+        int first = Of(a).Loads[0].To.Index;
+        LyingAt(Sil, 1, first, false);
+        n = Shift(100, a);
+        Check("the spot is taken on arrival: the next free one in the same zone", On(x) == (first == 50 ? 51 : 50) && pickUps == 1 && Clean(a), n + " actions; " + Scene());
+
+        Aboard();
+        a = Hand();
+        Zone("yard", new[] { 50 });
+        Zone("hold", new[] { 60, 61 });
+        x = LyingAt(Hyd, 1, 3);
+        Work(a);
+        Turn(a);
+        LyingAt(Sil, 1, Of(a).Loads[0].To.Index, false);
+        n = Shift(100, a);
+        Check("... the zone full: the next zone, and nothing beside the first", new[] { 60, 61 }.Contains(On(x)) && pickUps == 1 && Drops.Count(d => d.StartsWith(Hyd)) == 2 && Clean(a), n + " actions; " + Scene());
+
+        Aboard();
+        a = Hand();
+        Zone("yard", new[] { 50, 51 });
+        CondOwner bin = Box("ItmBackpack01", 2, 1, 51);
+        x = LyingAt(Hyd, 1, 3);
+        Work(a);
+        Turn(a);
+        LyingAt(Sil, 1, 50, false);
+        n = Shift(100, a);
+        Check("... or a container standing in the zone", Inside(bin) == 1 && Hauls.Root(x) == bin && Waiting.Count == 0 && Clean(a), n + " actions; " + Scene());
+
+        Waiting.Add(Job(x));
+        Check("... a haul job on what is in there is off the list at the next look", !Work(a) && Waiting.Count == 0 && pickUps == 1 && Inside(bin) == 1);
+
+        // Only part of it goes in.
+        Aboard();
+        a = Hand();
+        Zone("yard", new[] { 50, 51 });
+        bin = Box("ItmBackpack01", 1, 1, 51);
+        bin.AddCO(Loose(Hyd, 2), false, true, false);
+        x = LyingAt(Hyd, 4, 3);
+        LyingAt(Sil, 1, 50, false);
+        Work(a);
+        Turn(a);
+        bin.AddCO(Loose(Hyd, 2), false, true, false);
+        n = Shift(100, a);
+        Check("... which has filled up a little since: all of the stack goes elsewhere, none of it left without a job", pickUps == 1 && Clean(a) && Waiting.Count == 1 && x.StackAsList.Count + Inside(bin) == 8, n + " actions; in it " + Inside(bin) + "; " + Scene());
+
+        Aboard();
+        a = Hand();
+        Zone("yard", new[] { 50, 51 });
+        bin = Box("ItmBackpack01", 2, 2, 51, Ore3);
+        x = LyingAt(Hyd, 1, 3);
+        Work(a);
+        Turn(a);
+        LyingAt(Sil, 1, 50, false);
+        Shift(100, a);
+        Check("... but not a kept-stocked one", Inside(bin) == 0 && !new[] { 50, 51 }.Contains(On(x)), Scene());
+
+        // The stack at the spot grew.
+        Aboard();
+        a = Hand();
+        Zone("yard", new[] { 50, 51 });
+        CondOwner pile = LyingAt(Hyd, 3, 50, false);
+        x = LyingAt(Hyd, 3, 3);
+        Work(a);
+        Turn(a);
+        LyingAt(Hyd, 2, 20, false);
+        CondOwner more = Loose(Hyd, 2);
+        typeof(Stubs).GetMethod("Join", Any).Invoke(null, new object[] { pile, more, 2 });
+        Deck.Remove(pile);
+        Lie(more, new Vector3(50 % Wide, 50 / Wide, 0f));
+        Shift(100, a);
+        // The game tops up a stack of the kind within reach before it looks for a free tile, whatever tile it is given.
+        Check("the stack there has filled up since: what does not fit on it goes to the free tile, and nothing outside the zone",
+            Deck.Where(d => d.strCODef == Hyd && On(d) != 20).Sum(d => d.StackCount) == 8 && Deck.Count(d => On(d) == 50 || On(d) == 51) == 2 && pickUps == 1 && Clean(a), Scene());
+
+        // Zone taken away.
+        Aboard();
+        a = Hand();
+        JsonZone gone = Zone("yard", new[] { 50 });
+        Zone("hold", new[] { 60 });
+        x = LyingAt(Hyd, 1, 3);
+        Work(a);
+        Turn(a);
+        zones.Remove(gone);
+        theShip.aTiles[50].jZone = null;
+        Shift(100, a);
+        Check("the zone was removed on the way: another", On(x) == 60 && Clean(a), Scene());
+    }
+
+    private static CondOwner Loose2(string def, int count)
+    {
+        CondOwner co = LyingAt(def, count, 71, false);
+        Deck.Remove(co);
+        return co;
+    }
+
+    private static void Nowhere()
+    {
+        Console.WriteLine("5. Reserve: nowhere left");
+        Aboard();
+        CondOwner a = Hand(), b = Hand(0, 1);
+        Zone("yard", new[] { 50 });
+        CondOwner x = LyingAt(Hyd, 1, 3);
+        Work(a);
+        Turn(a);
+        LyingAt(Sil, 1, 50, false);
+        int n = Shift(400, a);
+        Check("a full zone: set down once, on free deck beside it", pickUps == 1 && x.objCOParent == null && theShip.aTiles[On(x)].jZone == null && Math.Abs(On(x) % Wide - 2) + Math.Abs(On(x) / Wide - 4) == 1, n + " actions; " + Scene());
+        Check("... its haul job is left on it, and nothing is kept", Waiting.Count == 1 && Waiting[0].strTargetCOID == x.strID && Waiting[0].strInteraction == "ACTHaulItem" && Clean(a));
+        // Room at once: it still has its five minutes.
+        CondOwner sil = Deck.First(d => d.strCODef == Sil);
+        Deck.Remove(sil);
+        double since = StarSystem.fEpoch;
+        clock += 200f;
+        Check("... nobody picks it straight up again", !Work(a) && !Work(b));
+        StarSystem.fEpoch += 300;
+        n = Shift(100, a);
+        Check("... after five game minutes, with room again, it goes home", On(x) == 50 && pickUps == 2 && Waiting.Count == 0 && Clean(a, b), n + " actions; " + Scene());
+
+        // Set down beside a stack of its kind that has room for some of it: the game puts those there.
+        Aboard();
+        a = Hand();
+        Zone("yard", new[] { 50 });
+        CondOwner pile = LyingAt(Hyd, 2, 50, false);
+        x = LyingAt(Hyd, 3, 3, false);
+        List<CondOwner> pieces = x.StackAsList.ToList();
+        Waiting.Add(Job(pieces[pieces.Count - 1]));      // the top piece, which goes on the other stack
+        Work(a);
+        Turn(a);
+        typeof(Stubs).GetMethod("Join", Any).Invoke(null, new object[] { pile, Loose(Hyd, 2), 2 });
+        Deck.Remove(pile);
+        Lie(pile.coStackHead ?? pile, new Vector3(50 % Wide, 50 / Wide, 0f));
+        Shift(60, a);
+        List<CondOwner> out2 = pieces.Where(u => theShip.aTiles[On(u.coStackHead ?? u)].jZone == null).ToList();
+        Check("set down in two parts, one on a stack in the zone: the haul job is on the part that is not home, whichever piece had it",
+            out2.Count == 1 && Waiting.Count == 1 && Waiting[0].strTargetCOID == out2[0].strID && Clean(a), out2.Count + " outside; " + Scene());
+
+        // Every walk fails though the route check says there is a way.
+        Aboard();
+        a = Hand();
+        int[] yard = { 48, 49, 50, 51, 52, 53, 54, 55 };
+        Zone("yard", yard);
+        foreach (int i in yard) Barred.Add(i);
+        Plugin.Trace.Value = HaulTrace.Trips;
+        x = LyingAt(Hyd, 1, 3);
+        n = Shift(400, a);
+        Plugin.Trace.Value = HaulTrace.Off;
+        Check("walks failing for ever: three more spots, then it is given up and set down", pickUps == 1 && theShip.aTiles[On(x)].jZone == null && x.objCOParent == null && n < 20 && Waiting.Count == 1 && Clean(a), n + " actions; " + Scene());
+        Check("... with every reason", Said.Count(m => m.Contains("gives up on a place for") && m.Split(new[] { "no way there" }, StringSplitOptions.None).Length == 5) == 1, Said.FirstOrDefault(m => m.Contains("gives up")));
+
+        // Nor can the deck be walked to.
+        Aboard();
+        a = Hand();
+        Zone("yard", new[] { 50 });
+        x = LyingAt(Hyd, 1, 3);
+        Work(a);
+        Turn(a);
+        for (int i = 0; i < Wide * High; i++) Barred.Add(i);
+        n = Shift(400, a);
+        Check("... no way anywhere: set down where they stand", pickUps == 1 && x.objCOParent == null && n < 20 && Clean(a), n + " actions; " + Scene());
+
+        // Standing in the full zone itself, with no way out of it.
+        Aboard();
+        a = Hand();
+        Zone("yard", new[] { 50 });
+        x = LyingAt(Hyd, 1, 3);
+        Work(a);
+        for (int i = 0; i < 2; i++) Turn(a);
+        LyingAt(Sil, 1, 50, false);
+        for (int i = 0; i < Wide * High; i++) Barred.Add(i);
+        n = Shift(400, a);
+        Check("... not even from inside the zone: set down beside them, outside it, not handed back to them for ever",
+            pickUps == 1 && x.objCOParent == null && theShip.aTiles[On(x)].jZone == null && n < 20 && Clean(a), n + " actions; " + Scene());
+
+        // In play, left alone with a zone that is full for good.
+        Aboard();
+        a = Hand();
+        b = Hand(0, 1);
+        Zone("yard", new[] { 50 });
+        LyingAt(Sil, 1, 50, false);
+        for (int i = 2; i < 9; i++) LyingAt(Hyd, 1, i);
+        n = Shift(2000, a, b);
+        Check("seven things, a zone that is full, two haulers: nobody picks anything up", pickUps == 0 && n == 0 && Waiting.Count == 7, n + " actions; " + Scene());
+    }
+
+    private static void Ends()
+    {
+        Console.WriteLine("6. Reserve: every way a trip can end lets go of its room and its jobs");
+        Action<string, Action<CondOwner>, int, bool> way = (what, make, game, carries) =>
+        {
+            Aboard();
+            CondOwner a = Hand();
+            Zone("yard", new[] { 50, 51, 52 });
+            CondOwner x = LyingAt(Hyd, 1, 3), y = LyingAt(Sil, 1, 5);
+            Work(a);
+            Turn(a);
+            bool had = Hauls.Book.Count == 2 && Claimed.Count == 2;
+            make(a);
+            for (int i = 0; i < game / 10 + 2; i++)
+            {
+                frame++;
+                clock += 1.1f;
+                StarSystem.fEpoch += 10;
+                foreach (Interaction ia in a.aQueue.Where(q => q.bCancel).ToList()) a.ClearInteraction(ia);
+                Hauls.Pulse();
+            }
+            Check(what, had && Hauls.Book.Count == 0 && Claimed.Count == 0 && Waiting.Count == 2 && (Hauls.Root(x) == a) == carries, Scene());
+        };
+        way("dead", a => a.bAlive = false, 0, true);
+        way("gone from the ship", a => Set(a, "_objShip", null), 0, true);
+        way("taken out of the game, with what they carried", a => Ptr.SetValue(a, IntPtr.Zero), 0, false);
+        way("knocked out: at once, not after ten minutes", a => { a.mapConds["Unconscious"] = a.mapConds["IsHuman"]; a.AICancelAll(); }, 0, true);
+        way("given an order and kept busy for ten game minutes", a => a.AICancelAll(), 600, true);
+        way("never getting anywhere for ten game minutes", a => { }, 600, true);
+        way("a fault in following it", a =>
+        {
+            foreach (Hauls.Load l in Of(a).Loads) foreach (Hauls.Step st in new[] { l.Pick, l.Walk, l.Drop }) if (!st.Done) st.Cut = true;
+            a.aQueue.Clear();
+            a.tf = null;
+        }, 0, true);
+    }
+
+    private static void Interrupted()
+    {
+        Console.WriteLine("7. Reserve: broken off, and finished");
+        Func<bool, CondOwner> half = manual =>
+        {
+            Aboard();
+            CondOwner a = Hand();
+            if (manual) a.mapConds["IsAIManual"] = a.mapConds["IsHuman"];
+            Zone("yard", new[] { 50, 51, 52 });
+            LyingAt(Hyd, 1, 3);
+            LyingAt(Sil, 1, 5);
+            Work(a, true, manual);
+            Turn(a);
+            return a;
+        };
+        Action<CondOwner, int> wait = (who, game) =>
+        {
+            for (int i = 0; i < game / 10; i++) { frame++; clock += 1.1f; StarSystem.fEpoch += 10; Hauls.Pulse(); }
+        };
+        Action<CondOwner> order = who => { who.AICancelAll(); foreach (Interaction ia in who.aQueue.ToList()) who.ClearInteraction(ia); Hauls.Pulse(); };
+        Func<string, bool> home = kind => Deck.Any(d => d.strCODef == kind && new[] { 50, 51, 52 }.Contains(On(d)));
+
+        CondOwner c = half(false);
+        order(c);
+        Check("an order: its room and its job are kept", Hauls.Book.Count == 1 && Claimed.Count == 1 && Of(c).Suspended > 0, Scene());
+        Shift(100, c);
+        Check("... idle again, they put it away, then fetch the other", home(Hyd) && home(Sil) && pickUps == 2 && Clean(c), Scene());
+
+        c = half(false);
+        order(c);
+        wait(c, 30000);
+        Check("asleep for hours: nothing is kept for them", Hauls.Book.Count == 0 && Claimed.Count == 0 && Of(c) != null, Scene());
+        Work(c, false);
+        Check("... awake and off shift, what they carry is put away before anything else", c.aQueue.Count == 2, Scene());
+        for (int i = 0; i < 5; i++) Turn(c);
+        Check("... and it is", home(Hyd) && Clean(c), Scene());
+        Check("... and with nothing on them they are left to their needs", !Work(c, false));
+
+        // Something breaks it off every time it is taken up.
+        c = half(false);
+        int ups = 0, turns = 0;
+        for (int i = 0; i < 60; i++)
+        {
+            order(c);
+            if (Work(c, false)) ups++;
+            turns++;
+            wait(c, 10);
+        }
+        Check("broken off again and again: taken up at most every twenty game seconds, and nothing is dropped or lost", ups <= turns / 2 + 1 && Hauls.Root(Of(c).Loads[0].Item) == c && pickUps == 1, ups + " times in " + turns + " tries");
+
+        // Auto-task.
+        c = half(false);
+        c.mapConds["IsAIManual"] = c.mapConds["IsHuman"];
+        Hauls.Pulse();
+        frame++; clock += 1.1f; Hauls.Pulse();
+        Check("auto-task off mid-trip: the rest is taken off", !c.aQueue.Any(i => i.strName == "DropItemStack") && Hauls.Root(DataHandler.mapCOs[Of(c).Loads[0].ItemId]) == c, string.Join(", ", c.aQueue.Select(i => i.strName).ToArray()));
+        for (int i = 0; i < 4; i++) Turn(c);
+        wait(c, 1000);
+        Check("... said once", Said.Count(m => m.Contains("still carries 2 things from a haul")) == 1, string.Join(" / ", Said.ToArray()));
+        Check("... and not picked up again", !Work(c) && !Work(c, false) && pickUps == 2, Scene());
+        c.mapConds.Remove("IsAIManual");
+        Shift(100, c);
+        Check("... until auto-task is back on", home(Hyd) && home(Sil) && Clean(c), Scene());
+
+        c = half(true);
+        Check("a haul given by hand with auto-task off: that one thing", Of(c).Loads.Count == 1 && Of(c).ByHand);
+        for (int i = 0; i < 4; i++) Turn(c);
+        Check("... is finished", home(Hyd) && pickUps == 1 && Clean(c) && !Said.Any(m => m.Contains("still carries")), Scene());
+
+        // Knocked out just as a put-down has failed: nothing new is planned for them.
+        c = half(false);
+        foreach (int tile in new[] { 50, 51, 52 }) LyingAt(Ore3, 1, tile, false);
+        for (int i = 0; i < 2; i++) Turn(c);
+        c.mapConds["Unconscious"] = c.mapConds["IsHuman"];
+        c.AICancelAll();
+        for (int i = 0; i < 3; i++) Turn(c);
+        Check("knocked out as a put-down fails: nothing more is queued for them, and their jobs are free", c.aQueue.Count == 0 && Hauls.Book.Count == 0 && Claimed.Count == 0, Scene());
+
+        // The piece the job names has gone home without the rest.
+        Aboard();
+        c = Hand();
+        Zone("yard", new[] { 50, 51 });
+        CondOwner x = LyingAt(Hyd, 3, 3, false);
+        Waiting.Add(Job(x));
+        Work(c);
+        Turn(c);
+        x.PopHeadFromStack();
+        Lie(x, new Vector3(50 % Wide, 50 / Wide, 0f));
+        c.mapConds["Unconscious"] = c.mapConds["IsHuman"];
+        order(c);
+        wait(c, 20);
+        Check("knocked out with part of a load put away: the job is on a piece they still have", Claimed.Count == 0 && Waiting.Count == 1
+            && Hauls.Root(DataHandler.mapCOs[Waiting[0].strTargetCOID]) == c, Scene());
+
+        // Walking for ever.
+        c = half(false);
+        Barred.Clear();
+        int gone = 0;
+        for (int i = 0; i < 40 && Of(c) != null; i++)
+        {
+            wait(c, 700);           // the action at the front never ends
+            foreach (Interaction ia in c.aQueue.Where(q => q.bCancel).ToList()) c.ClearInteraction(ia);
+            if (c.aQueue.Count == 0) { Work(c, false); gone++; }
+        }
+        Check("steps that never end: given up after a few goes of ten minutes", Of(c) == null && gone <= 8 && Hauls.Book.Count == 0 && Claimed.Count == 0, gone + " goes; " + Scene());
+    }
+
+    // ---- racks ----
+
+    private static Task2 Wanted2(CondOwner co)
+    {
+        Task2 t = new Task2 { strDuty = "Haul", strInteraction = Actions.Fetch, strTargetCOID = co.strID, strName = "QmJob" + co.strID };
+        CondOwner rack = (CondOwner)typeof(Jobs).GetMethod("Dest", Any).Invoke(null, new object[] { co, null });
+        if (rack == null) return null;              // as Jobs.Look: no job where there is no room
+        Waiting.Add(t);
+        typeof(Jobs).GetMethod("Send", Any).Invoke(null, new object[] { co, rack });
+        return t;
+    }
+
+    private static void Restocking()
+    {
+        Console.WriteLine("8. Reserve: restocking");
+        IDictionary wanted = (IDictionary)Field(null, typeof(Jobs), "Wanted");
+        Action begin = () => { Aboard(); wanted.Clear(); };
+        begin();
+        CondOwner a = Hand(), b = Hand(0, 1);
+        CondOwner rack = Box("ItmBackpack01", 2, 1, 40, Driver);
+        List<CondOwner> tools = Enumerable.Range(3, 5).Select(i => LyingAt(Driver, 1, i, false)).ToList();
+        int limit = tools[0].nStackLimit, jobs = tools.Count(t => Wanted2(t) != null);
+        Check("five things for a rack with room for two: two jobs", limit == 1 && jobs == 2, jobs + " jobs, stack limit " + limit);
+        int n = Shift(200, a, b);
+        Check("... both end in the rack, in one trip", Inside(rack) == 2 && pickUps == 2 && Clean(a, b) && Waiting.Count == 0, n + " actions; " + Scene());
+        Check("... and there is room for no more", tools.All(t => Hauls.Root(t) == rack || Wanted2(t) == null));
+
+        // The rack fills up on the way.
+        begin();
+        a = Hand();
+        rack = Box("ItmBackpack01", 1, 1, 40, Driver);
+        CondOwner other = Box("ItmBackpack01", 1, 1, 60, Driver);
+        CondOwner x = LyingAt(Driver, 1, 3, false);
+        Wanted2(x);
+        Work(a);
+        Turn(a);
+        CondOwner bound = Of(a).Loads[0].To.Box, not = bound == rack ? other : rack;
+        bound.AddCO(Loose(Driver), false, true, false);
+        n = Shift(200, a);
+        Check("the rack is full on arrival: the other one", Hauls.Root(x) == not && pickUps == 1 && Clean(a), n + " actions; " + Scene());
+
+        begin();
+        a = Hand();
+        rack = Box("ItmBackpack01", 1, 1, 40, Driver);
+        x = LyingAt(Driver, 1, 3, false);
+        Wanted2(x);
+        Work(a);
+        Turn(a);
+        rack.AddCO(Loose(Driver), false, true, false);
+        n = Shift(200, a);
+        Check("... with no other, it is set down on the deck, once, and nothing is kept", x.objCOParent == null && Deck.Contains(x) && pickUps == 1 && Inside(rack) == 1 && Clean(a) && n < 10, n + " actions; " + Scene());
+        ((TrackingCollection<CondOwner>)rack.objContainer.GetType().GetField("aCOs", Any).GetValue(rack.objContainer)).Clear();
+        rack.objContainer.gridLayout.gridID[0, 0] = null;
+        Check("... and left alone for five game minutes", Hauls.SetDown(x));
+
+        // Its list was changed on the way.
+        begin();
+        a = Hand();
+        rack = Box("ItmBackpack01", 2, 2, 40, Driver);
+        x = LyingAt(Driver, 1, 3, false);
+        Wanted2(x);
+        Work(a);
+        Turn(a);
+        rack.mapGUIPropMaps.Clear();
+        Shift(200, a);
+        Check("no longer kept stocked with it: not put in", Inside(rack) == 0 && Deck.Contains(x) && Clean(a), Scene());
+
+        // Full pockets.
+        begin();
+        a = Hand(0, 0, 0);
+        a.AddCO(Loose(Ore), false, true, true);         // dragging: hands, pack and drag slot are full
+        rack = Box("ItmBackpack01", 2, 2, 40, Driver);
+        x = LyingAt(Driver, 1, 3, false);
+        Task2 job = Wanted2(x);
+        n = Shift(200, a);
+        Check("no free hand: the job is not even offered to them", n == 0 && pickUps == 0 && Waiting.Contains(job));
+        CrewSim.objInstance.workManager.ClaimBatchTask(job, DataHandler.GetInteraction(Actions.Fetch), x);
+        a.QueueInteraction(x, job.GetIA());
+        n = Shift(200, a);
+        Check("... handed to them all the same, they leave it lying, say why, and the job stays for others", pickUps == 0 && Fell.Count == 0 && Deck.Contains(x) && Waiting.Contains(job) && Said.Any(m => m.Contains("has no free hand to fetch")) && n <= 1, n + " actions; " + Scene());
+        b = Hand(0, 1);
+        Shift(200, a, b);
+        Check("... and somebody with a free hand does it", Hauls.Root(x) == rack && Clean(a, b), Scene());
+
+        // Joining their own.
+        begin();
+        a = Hand();
+        CondOwner own = Loose(Hyd, 2);
+        a.compSlots.GetSlot("heldR").aCOs[0] = null;
+        a.AddCO(own, false, true, true);
+        rack = Box("ItmBackpack01", 2, 2, 40, Hyd);
+        x = LyingAt(Hyd, 2, 3, false);
+        Wanted2(x);
+        Shift(200, a);
+        Check("of a stack that is partly theirs, only what was fetched goes in the rack", Inside(rack) == 2 && Hauls.Root(own) == a && (own.coStackHead ?? own).StackCount == 2 && Clean(a), "in the rack " + Inside(rack) + "; own x" + (own.coStackHead ?? own).StackCount + "; " + Scene());
+
+        // By hand.
+        begin();
+        a = Hand();
+        a.mapConds["IsAIManual"] = a.mapConds["IsHuman"];
+        rack = Box("ItmBackpack01", 2, 2, 40, Driver);
+        for (int i = 3; i < 6; i++) Wanted2(LyingAt(Driver, 1, i, false));
+        Work(a, true, true);
+        for (int i = 0; i < 3; i++) Turn(a);
+        Check("auto-task off: the one thing they were given, and no extras", Inside(rack) == 1 && pickUps == 1 && Of(a) == null && Claimed.Count == 0, Scene());
+
+        // A stockpile zone is a fair place to restock from.
+        begin();
+        a = Hand();
+        Zone("yard", new[] { 3, 4 });
+        rack = Box("ItmBackpack01", 2, 2, 40, Driver);
+        x = LyingAt(Driver, 1, 3, false);
+        Wanted2(x);
+        Shift(200, a);
+        Check("something lying in a haul zone is still fetched for a rack", Hauls.Root(x) == rack, Scene());
+
+        // A rack nobody can walk to.
+        begin();
+        a = Hand();
+        rack = Box("ItmBackpack01", 2, 2, 40, Driver);
+        NoWay.Add(40);
+        x = LyingAt(Driver, 1, 3, false);
+        Wanted2(x);
+        n = Shift(200, a);
+        Check("no way to the rack: nothing is picked up, and it is not tried over and over", pickUps == 0 && n <= 2 && Hauls.Book.All("").Count <= 1 && Claimed.Count == 0, n + " actions; " + Scene());
+        wanted.Clear();
+    }
+
+    // ---- mined ore ----
+
+    private static CondOwner Miner(out CondOwner ore)
+    {
+        Aboard();
+        CondOwner a = Hand();
+        ore = Loose(Hyd, 3);
+        foreach (CondOwner u in ore.StackAsList) { Item it = Alive<Item>(); it.nWidthInTiles = it.nHeightInTiles = 1; Set(u, "_itemComponentReference", it); }
+        a.AddCO(ore, false, true, true);
+        Set(a, "aMyShips", new HashSet<string> { "T" });
+        CrewSim.coPlayer = a;
+        return a;
+    }
+
+    private static string Off(CondOwner a, CondOwner ore)
+    {
+        CondOwner head = ore.coStackHead ?? ore;
+        return Hauls.Unload(a, new List<Mined.Pile> { new Mined.Pile { Head = head, Units = head.StackAsList.Select(u => u.strID).ToList(), Whole = true } }, "full", () => { });
+    }
+
+    private static void MinersOre()
+    {
+        Console.WriteLine("8b. Reserve: mined ore");
+        CondOwner ore, a = Miner(out ore), other = Hand(0, 1);
+        Zone("yard", new[] { 50, 51 });
+        CondOwner sil = LyingAt(Sil, 1, 3);
+        Work(other);
+        string bad = Off(a, ore);
+        Check("their spot is not the one a haul on its way is going to", bad == null && Of(a).Loads[0].To.Index != Of(other).Loads[0].To.Index && Hauls.Book.Count == 2, bad);
+        Shift(100, a, other);
+        Check("... and both get there", On(ore) != On(sil) && new[] { 50, 51 }.Contains(On(ore)) && new[] { 50, 51 }.Contains(On(sil)) && Clean(a, other), Scene());
+
+        a = Miner(out ore);
+        Zone("yard", new[] { 50 });
+        Off(a, ore);
+        LyingAt(Sil, 1, 50, false);
+        int n = Shift(100, a);
+        Check("no room left on arrival: they keep it, say so, and it is not set down anywhere", Said.Any(m => m.Contains("the haul zone has no room for it")) && Hauls.Root(ore) == a && Drops.Count == 1 && Clean(a) && n < 6, n + " actions; " + Scene());
+        Check("... and with nowhere to go they are not sent at all", Off(a, ore) != null && a.aQueue.Count == 0 && Clean(a));
+
+        a = Miner(out ore);
+        Zone("yard", new[] { 50 });
+        Zone("hold", new[] { 60 });
+        Off(a, ore);
+        LyingAt(Sil, 1, Of(a).Loads[0].To.Index, false);
+        Shift(100, a);
+        Check("... or another zone has room", new[] { 50, 60 }.Contains(On(ore)) && ore.objCOParent == null && Clean(a), Scene());
+        CrewSim.coPlayer = null;
+    }
+
+    // ---- saves ----
+
+    private static CondOwner HalfWay(bool manual = false)
+    {
+        Aboard();
+        CondOwner a = Hand();
+        if (manual) a.mapConds["IsAIManual"] = a.mapConds["IsHuman"];
+        Zone("yard", new[] { 50, 51, 52 });
+        LyingAt(Hyd, 2, 3);
+        LyingAt(Sil, 1, 5);
+        Work(a, true, manual);
+        Turn(a);
+        Firm(a);
+        return a;
+    }
+
+    private static void Firm(params CondOwner[] crew)
+    {
+        CrewSim.coPlayer = crew[0];
+        JsonCompany firm = (JsonCompany)FormatterServices.GetUninitializedObject(typeof(JsonCompany));
+        firm.mapRoster = crew.ToDictionary(c => c.strID, c => (JsonCompanyRules)null);
+        Set(crew[0], "objCompany", firm);
+    }
+
+    /// <summary>What a save keeps: claimed jobs are lost; the notes go through the game's own way of writing them.</summary>
+    private static void SaveAndLoad(params CondOwner[] crew)
+    {
+        Claimed.Clear();
+        foreach (CondOwner a in crew)
+        {
+            foreach (string k in a.mapGUIPropMaps.Keys.ToList())
+                a.mapGUIPropMaps[k] = DataHandler.ConvertStringArrayToDict(DataHandler.ConvertDictToStringArray(a.mapGUIPropMaps[k]));
+            List<Interaction> was = a.aQueue;
+            a.aQueue = was.Select(ia => Act(ia.strName, a, ia.objThem)).ToList();
+        }
+        AccessTools.Method(typeof(WorkManager), "LoadTasksFromSave").Invoke(CrewSim.objInstance.workManager, new object[] { null });
+    }
+
+    private static void Saves()
+    {
+        Console.WriteLine("9. Reserve: saves");
+        CondOwner a = HalfWay();
+        CondOwner carried = Of(a).Loads[0].Item, not = Of(a).Loads[1].Item;
+        Check("a trip under way leaves a note on its hauler", a.mapGUIPropMaps.ContainsKey("QmTrip"));
+        SaveAndLoad(a);
+        Check("loaded: what was not picked up is a plain haul job again, and what is carried has its own", Waiting.Count == 2 && Waiting.All(t => t.strInteraction == "ACTHaulItem") && Waiting.Any(t => t.strTargetCOID == not.strID) && Of(a) != null, Scene());
+        Shift(100, a);
+        Check("... and all of it is put away", new[] { 50, 51, 52 }.Contains(On(carried)) && new[] { 50, 51, 52 }.Contains(On(not)) && carried.StackCount == 2 && pickUps == 2 && Waiting.Count == 0 && Clean(a), Scene());
+
+        a = HalfWay();
+        carried = Of(a).Loads[0].Item;
+        a.AICancelAll();
+        foreach (Interaction ia in a.aQueue.ToList()) a.ClearInteraction(ia);
+        Hauls.Pulse();
+        a.aQueue.Add(Act("Sleep", a, a));
+        SaveAndLoad(a);
+        Check("saved while something else has them busy: that is not cancelled", a.aQueue.Count == 1 && !a.aQueue[0].bCancel && Of(a) != null);
+        a.aQueue.Clear();
+        Shift(100, a);
+        Check("... and the load goes on afterwards", new[] { 50, 51, 52 }.Contains(On(carried)) && Clean(a), Scene());
+
+        a = HalfWay();
+        carried = Of(a).Loads[0].Item;
+        foreach (int tile in new[] { 50, 51, 52 }) LyingAt(Ore3, 1, tile, false);
+        while (Of(a).Replans == 0) Turn(a);
+        SaveAndLoad(a);
+        Check("saved just after a re-plan: the steps in the saved queue are taken off, not left to put it down wherever", a.aQueue.Count > 0 && a.aQueue.All(i => i.bCancel), Scene());
+
+        a = HalfWay(true);
+        carried = Of(a).Loads[0].Item;
+        SaveAndLoad(a);
+        Shift(20, a);
+        Check("one given by hand, with auto-task off, is finished and no more", new[] { 50, 51, 52 }.Contains(On(carried)) && pickUps == 1 && Clean(a), Scene());
+
+        a = HalfWay();
+        a.mapGUIPropMaps.Clear();                       // as a save from 0.5.6 has it
+        SaveAndLoad(a);
+        Check("a save from 0.5.6 has no note and starts nothing", Of(a) == null && Hauls.Book.Count == 0 && a.aQueue.All(i => !i.bCancel));
+
+        a = HalfWay();
+        foreach (Hauls.Load l in Of(a).Loads) foreach (string id in l.Units) DataHandler.mapCOs.Remove(id);
+        SaveAndLoad(a);
+        Check("a note for things that no longer exist is dropped", Of(a) == null && !a.mapGUIPropMaps.ContainsKey("QmTrip"));
+
+        a = HalfWay();
+        Plugin.Reserve.Value = false;
+        SaveAndLoad(a);
+        Check("loaded with Reserve off: nothing is taken up", Of(a) == null && !a.mapGUIPropMaps.ContainsKey("QmTrip"));
+        CrewSim.coPlayer = null;
+    }
+
+    /// <summary>
+    /// Ships made up at random, three crew, everything going wrong: spots taken, walks that fail, orders, knock-outs, auto-task
+    /// off and on, zones and racks taken away. Whatever happens, nothing is lost, dropped twice in a row or carried in circles,
+    /// and once things calm down no room is kept and no job is held for anybody.
+    /// </summary>
+    private static void Anyhow()
+    {
+        Console.WriteLine("11. Reserve: at random");
+        string[] kinds = { Hyd, Sil, Ore, Ore3, Driver };
+        IDictionary wanted = (IDictionary)Field(null, typeof(Jobs), "Wanted");
+        HashSet<string> errors = (HashSet<string>)Field(null, typeof(Plugin), "Reported");       // what a hook caught
+        string wrong = null;
+        int runs = 0, all = 0, most = 0, ends = 0, left = 0, from = 1, to2 = 400, off = 0, down = 0, gave = 0, saves = 0;
+        // To look into one: QM_SEEDS=57-57 QM_TRACE=/some/folder, then tools/haul-trace.py on the file it leaves there.
+        string range = Environment.GetEnvironmentVariable("QM_SEEDS"), trace = Environment.GetEnvironmentVariable("QM_TRACE");
+        if (range != null) { from = int.Parse(range.Split('-')[0]); to2 = int.Parse(range.Split('-')[1]); }
+        if (trace != null) AccessTools.Property(typeof(BepInEx.Paths), "BepInExRootPath").GetSetMethod(true).Invoke(null, new object[] { trace });
+        Plugin.Trace.Value = trace != null ? HaulTrace.Steps : HaulTrace.Trips;
+        for (int seed = from; seed <= to2 && wrong == null; seed++, runs++)
+        {
+            System.Random rnd = new System.Random(seed);
+            DataHandler.mapCOs.Clear();
+            Aboard();
+            wanted.Clear();
+            errors.Clear();
+            int before = saves, had = 0;
+            List<CondOwner> crew = new List<CondOwner> { Hand(0, 0), Hand(0, 1, 2), Hand(0, 2, 0) };
+            Firm(crew.ToArray());
+            List<int> tiles = Enumerable.Range(24, 48).OrderBy(q => rnd.Next()).ToList();
+            int zoned = 0;
+            for (int z = rnd.Next(1, 4); z > 0; z--)
+            {
+                int size = rnd.Next(1, 6);
+                Zone("z" + z, tiles.Skip(zoned).Take(size).ToArray(), rnd.Next(3) == 0 ? new[] { "IsNothingLikeIt" } : new string[0]);
+                zoned += size;
+            }
+            for (int b = rnd.Next(0, 3); b > 0; b--) Box("ItmBackpack01", rnd.Next(1, 3), rnd.Next(1, 3), tiles[rnd.Next(2) == 0 ? rnd.Next(zoned) : zoned++], rnd.Next(2) == 0 ? kinds[rnd.Next(kinds.Length)] : null);
+            List<CondOwner> things = new List<CondOwner>();
+            foreach (int at in Enumerable.Range(3, 21).OrderBy(q => rnd.Next()).Take(rnd.Next(2, 12)))
+            {
+                CondOwner x = LyingAt(kinds[rnd.Next(kinds.Length)], rnd.Next(1, 4), at, false);
+                things.AddRange(x.StackAsList);
+                if (Wanted2(x) == null) Waiting.Add(Job(x));
+            }
+            things = things.Distinct().ToList();
+            Func<string> state = () => "seed " + seed + ": " + Scene() + "; room kept: " + string.Join(", ", Hauls.Book.All("").Concat(crew.Where(c => Of(c) != null).SelectMany(c => Hauls.Book.All(Of(c).Id))).Select(c => c.Key).ToArray());
+            try
+            {
+                had = zones.Count;
+                int bad = rnd.Next(0, 90);
+                for (int step = 0; step < 150; step++)
+                {
+                    foreach (CondOwner c in crew)
+                    {
+                        if (c.aQueue.Count == 0) Work(c, rnd.Next(4) != 0);
+                        Turn(c);
+                    }
+                    if (step >= 90 || rnd.Next(100) >= bad) continue;
+                    CondOwner who = crew[rnd.Next(crew.Count)];
+                    switch (rnd.Next(10))
+                    {
+                        case 0: who.AICancelAll(); break;
+                        case 1: who.mapConds["Unconscious"] = who.mapConds["IsHuman"]; who.AICancelAll(); break;
+                        case 2: who.mapConds.Remove("Unconscious"); break;
+                        case 3: who.mapConds["IsAIManual"] = who.mapConds["IsHuman"]; break;
+                        case 4: who.mapConds.Remove("IsAIManual"); break;
+                        case 5:
+                            for (int q = rnd.Next(1, 12); q > 0; q--) { Barred.Add(tiles[rnd.Next(tiles.Count)]); NoWay.Add(tiles[rnd.Next(tiles.Count)]); }
+                            break;
+                        case 6:
+                            int to = tiles[rnd.Next(Math.Max(1, zoned))];
+                            if (Free(to, null)) LyingAt(kinds[rnd.Next(kinds.Length)], 1, to, false);
+                            break;
+                        case 7:
+                            if (zones.Count > 1) { foreach (int q in zones[0].aTiles) theShip.aTiles[q].jZone = null; zones.RemoveAt(0); }
+                            break;
+                        case 8:
+                            StarSystem.fEpoch += 700; clock += 100;
+                            break;
+                        case 9:
+                            // The restocking jobs are dropped by the game, their action not being there yet, and made again (Jobs.Look).
+                            List<CondOwner> fetch = Waiting.Where(t => t.strInteraction == Actions.Fetch).Select(t => DataHandler.mapCOs[t.strTargetCOID]).ToList();
+                            Waiting.RemoveAll(t => t.strInteraction == Actions.Fetch);
+                            SaveAndLoad(crew.ToArray());
+                            foreach (CondOwner x in fetch) Wanted2(x);
+                            saves++;
+                            break;
+                    }
+                }
+                foreach (CondOwner c in crew) { c.mapConds.Remove("Unconscious"); c.mapConds.Remove("IsAIManual"); }
+                all += Shift(3000, crew.ToArray());
+                foreach (CondOwner c in crew) for (int i = 0; i < 80; i++) { frame++; clock += 1.1f; StarSystem.fEpoch += 10; Hauls.Pulse(); }
+                all += Shift(3000, crew.ToArray());
+            }
+            catch (Exception e) { wrong = state() + " " + e; break; }
+            if (errors.Count > 0) wrong = "seed " + seed + ": " + errors.First() + ": " + Said.FirstOrDefault(m => m.StartsWith(errors.First()));
+            else if (Hauls.Book.All("").Count > Waiting.Count(t => t.strInteraction == Actions.Fetch)) wrong = "room kept for no job, " + state();
+            else if (Hauls.Book.Count > Hauls.Book.All("").Count || Claimed.Count > 0) wrong = "not all let go, " + state();
+            else if (crew.Any(c => c.mapGUIPropMaps.ContainsKey("QmTrip") != (Of(c) != null))) wrong = "note, " + state();
+            else if (Waiting.GroupBy(t => t.strTargetCOID + t.strInteraction).Any(g => g.Count() > 1)) wrong = "a job twice, " + state();
+            else if (zones.Count == had && Deck.Any(d => things.Contains(d) && !wanted.Contains(d.strCODef) && !FinishedHauls.Home(crew[0], d) && !d.StackAsList.Any(u => Waiting.Any(t => t.strTargetCOID == u.strID)))) wrong = "lying outside with no job, " + state();
+            else if (Boxes.Any(b => b.objContainer.ContainedCOs.Any(u => Deck.Contains(u) || crew.Any(c => c.GetCOsSafe(true).Contains(u))))) wrong = "in two places, " + state();
+            else if (things.Any(u => { CondOwner root = Held(u); return !crew.Contains(root) && !Boxes.Contains(root) && !Deck.Contains(root); })) wrong = "lost, " + state();
+            int loads = saves - before, top = Picked.Values.DefaultIfEmpty(0).Max();
+            most = Math.Max(most, top);
+            if (wrong == null && top > 6 * (1 + loads)) wrong = "one thing picked up " + top + " times, " + state();
+            off += Said.Count(m => m.Contains("still carried; put away when"));
+            down += Said.Count(m => m.Contains("put down outside a zone"));
+            gave += Said.Count(m => m.Contains("gives up on a place"));
+            left += things.Count(u => crew.Contains(Held(u)));
+            ends += things.Count(u => !crew.Contains(Held(u)));
+        }
+        wanted.Clear();
+        CrewSim.coPlayer = null;
+        HaulLog.Flush();
+        Plugin.Trace.Value = HaulTrace.Off;
+        Check("four hundred ships at random", wrong == null, wrong ?? runs + " runs, " + ends + " things put away or left lying, " + left + " still carried at the end; " + all + " actions after things calmed down; "
+            + off + " trips broken off, " + gave + " times given up, " + saves + " saves loaded, " + down + " trips with something set down outside; one thing picked up at most " + most + " times");
+    }
+
+    private static void Off2()
+    {
+        Console.WriteLine("10. Reserve off: as 0.5.6");
+        Aboard();
+        Plugin.Reserve.Value = false;
+        CondOwner a = Hand();
+        Zone("yard", new[] { 50, 51, 52 });
+        CondOwner x = LyingAt(Hyd, 2, 3), y = LyingAt(Sil, 1, 5);
+        Work(a);
+        Check("a trip keeps no room and leaves no note", Of(a) != null && !Of(a).Reserve && Hauls.Book.Count == 0 && a.mapGUIPropMaps.Count == 0);
+        Tile found = theShip.GetHaulDestTile(zones[0], x);
+        Check("the game's own look for a spot is as it was", found != null && found.Index == 50);
+        Shift(100, a);
+        Check("... and the trip is carried out", new[] { 50, 51, 52 }.Contains(On(x)) && new[] { 50, 51, 52 }.Contains(On(y)) && Waiting.Count == 0 && Of(a) == null, Scene());
+
+        Aboard();
+        Plugin.Reserve.Value = false;
+        a = Hand();
+        CondOwner rack = Box("ItmBackpack01", 2, 1, 40, Driver);
+        List<CondOwner> tools = Enumerable.Range(3, 4).Select(i => LyingAt(Driver, 1, i, false)).ToList();
+        int jobs = tools.Count(t => Wanted2(t) != null);
+        int n = Shift(100, a);
+        Check("restocking the old way still counts what is on its way, and fills the rack", jobs == 2 && Inside(rack) == 2 && Hauls.Book.Count == 0 && Of(a) == null, n + " actions; " + Scene());
+        ((IDictionary)Field(null, typeof(Jobs), "Wanted")).Clear();
+        Plugin.Reserve.Value = true;
+    }
+}
