@@ -3993,7 +3993,7 @@
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Through the hull. NORTH tile outside: white trumpet-horn vent. MIDDLE tile in the wall: flanged stem. SOUTH tile inside: white boiling chamber with brass ammonia bands and a frosted feed stub that meets a canister to the SOUTH. Must not look like a thruster. Switched off: lamp dark."
+   "notes": "Through the hull. A short white pipe rises nine pixels above the wall flange in the north tile. A solid flat cap closes the north end. Three mirrored pairs of dark slots release vapour west and east without thrust. The middle tile holds the flanged stem. The south tile holds the white boiling chamber with brass ammonia bands and a frosted feed stub that meets a canister to the south. Lamp dark."
   },
   {
    "file": "ItmTsEvaporatorOn",
@@ -4011,7 +4011,7 @@
    "form": "installed, on",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Same outline and body as ItmTsEvaporator. Lamp lit and more frost on the chamber."
+   "notes": "Same capped vent and opposed side slots as the off form. Lamp lit and more frost on the chamber."
   },
   {
    "file": "ItmTsEvaporatorDmg",
@@ -4029,7 +4029,7 @@
    "form": "damaged",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Keeps the installed outline; pieces missing."
+   "notes": "Remove pixels from the pipe between the side slots, the wall stem and the chamber. Keep the cap and installed outline intact."
   },
   {
    "file": "ItmTsEvaporatorLoose",
@@ -4047,7 +4047,7 @@
    "form": "loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Packed on the tan board, as stage A."
+   "notes": "Pack the capped vent and body on the full tan board. Leave space above the cap."
   },
   {
    "file": "ItmTsEvaporatorDmgLoose",
@@ -4065,7 +4065,7 @@
    "form": "damaged-loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "The loose picture with pieces missing."
+   "notes": "Keep the full packing frame and remove the same pixels from the vent, stem and chamber as in the damaged installed form."
   },
   {
    "file": "ItmTsEvaporatorn",
@@ -4083,7 +4083,7 @@
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "For installed, running and damaged."
+   "notes": "Shared by the installed, running and damaged forms. Shape the closed cap, pipe and recessed side slots. Keep empty space and damage holes flat."
   },
   {
    "file": "ItmTsEvaporatorLoosen",
@@ -4101,7 +4101,7 @@
    "form": "loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "For loose and damaged-loose."
+   "notes": "Shared by both packed forms. Keep the capped pipe and side slots aligned with the installed map inside the full packing frame."
   },
   {
    "file": "ItmTsSleeve1x1",
