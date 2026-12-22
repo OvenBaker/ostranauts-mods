@@ -2824,6 +2824,1788 @@
    "placeholder": null,
    "art_priority": 1,
    "notes": "Normal map for ItmTsLPumpLLoose and ItmTsLPumpLDmgLoose."
+  },
+  {
+   "file": "ItmTsCoolerSmall",
+   "part": "Small wall cooler (1 kW, crew rooms)",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Set into a wall, so its whole footprint is the wall thickness; the room it cools is to the SOUTH, so the face, air intake and lamp are along the south edge. No visible pipes or ports: they run inside the wall. Same family as the stock cooler room face: cream panel, snowflake badge, lamp seat, dark intake teeth. The compact one. Switched off: lamp dark."
+  },
+  {
+   "file": "ItmTsCoolerSmallOn",
+   "part": "Small wall cooler (1 kW, crew rooms), running",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "installed",
+   "form": "installed, on",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Same outline and body as ItmTsCoolerSmall. Status lamp lit green."
+  },
+  {
+   "file": "ItmTsCoolerSmallDmg",
+   "part": "Small wall cooler (1 kW, crew rooms), damaged",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "installed",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Keeps the installed outline; pieces missing."
+  },
+  {
+   "file": "ItmTsCoolerSmallLoose",
+   "part": "Small wall cooler (1 kW, crew rooms), loose",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Packed on the tan board, as stage A."
+  },
+  {
+   "file": "ItmTsCoolerSmallDmgLoose",
+   "part": "Small wall cooler (1 kW, crew rooms), loose and damaged",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "loose",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The loose picture with pieces missing."
+  },
+  {
+   "file": "ItmTsCoolerSmalln",
+   "part": "Small wall cooler (1 kW, crew rooms), normal map",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For installed, running and damaged."
+  },
+  {
+   "file": "ItmTsCoolerSmallLoosen",
+   "part": "Small wall cooler (1 kW, crew rooms), loose normal map",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For loose and damaged-loose."
+  },
+  {
+   "file": "ItmTsCoolerStd",
+   "part": "Standard wall cooler (3 kW)",
+   "milestone": 5,
+   "footprint_tiles": [
+    2,
+    1
+   ],
+   "pixels": [
+    32,
+    16
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Set into a wall, so its whole footprint is the wall thickness; the room it cools is to the SOUTH, so the face, air intake and lamp are along the south edge. No visible pipes or ports: they run inside the wall. Same family as the stock cooler room face: cream panel, snowflake badge, lamp seat, dark intake teeth. The size of the stock cooler face. Switched off: lamp dark."
+  },
+  {
+   "file": "ItmTsCoolerStdOn",
+   "part": "Standard wall cooler (3 kW), running",
+   "milestone": 5,
+   "footprint_tiles": [
+    2,
+    1
+   ],
+   "pixels": [
+    32,
+    16
+   ],
+   "kind": "installed",
+   "form": "installed, on",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Same outline and body as ItmTsCoolerStd. Status lamp lit green."
+  },
+  {
+   "file": "ItmTsCoolerStdDmg",
+   "part": "Standard wall cooler (3 kW), damaged",
+   "milestone": 5,
+   "footprint_tiles": [
+    2,
+    1
+   ],
+   "pixels": [
+    32,
+    16
+   ],
+   "kind": "installed",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Keeps the installed outline; pieces missing."
+  },
+  {
+   "file": "ItmTsCoolerStdLoose",
+   "part": "Standard wall cooler (3 kW), loose",
+   "milestone": 5,
+   "footprint_tiles": [
+    2,
+    1
+   ],
+   "pixels": [
+    32,
+    16
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Packed on the tan board, as stage A."
+  },
+  {
+   "file": "ItmTsCoolerStdDmgLoose",
+   "part": "Standard wall cooler (3 kW), loose and damaged",
+   "milestone": 5,
+   "footprint_tiles": [
+    2,
+    1
+   ],
+   "pixels": [
+    32,
+    16
+   ],
+   "kind": "loose",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The loose picture with pieces missing."
+  },
+  {
+   "file": "ItmTsCoolerStdn",
+   "part": "Standard wall cooler (3 kW), normal map",
+   "milestone": 5,
+   "footprint_tiles": [
+    2,
+    1
+   ],
+   "pixels": [
+    32,
+    16
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For installed, running and damaged."
+  },
+  {
+   "file": "ItmTsCoolerStdLoosen",
+   "part": "Standard wall cooler (3 kW), loose normal map",
+   "milestone": 5,
+   "footprint_tiles": [
+    2,
+    1
+   ],
+   "pixels": [
+    32,
+    16
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For loose and damaged-loose."
+  },
+  {
+   "file": "ItmTsCoolerLarge",
+   "part": "Large wall cooler (6 kW, engine rooms)",
+   "milestone": 5,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Set into a wall, so its whole footprint is the wall thickness; the room it cools is to the SOUTH, so the face, air intake and lamp are along the south edge. No visible pipes or ports: they run inside the wall. Same family as the stock cooler room face: cream panel, snowflake badge, lamp seat, dark intake teeth. Heavier industrial build with two intakes, clearly the big brother. Switched off: lamp dark."
+  },
+  {
+   "file": "ItmTsCoolerLargeOn",
+   "part": "Large wall cooler (6 kW, engine rooms), running",
+   "milestone": 5,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "installed",
+   "form": "installed, on",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Same outline and body as ItmTsCoolerLarge. Status lamp lit green."
+  },
+  {
+   "file": "ItmTsCoolerLargeDmg",
+   "part": "Large wall cooler (6 kW, engine rooms), damaged",
+   "milestone": 5,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "installed",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Keeps the installed outline; pieces missing."
+  },
+  {
+   "file": "ItmTsCoolerLargeLoose",
+   "part": "Large wall cooler (6 kW, engine rooms), loose",
+   "milestone": 5,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Packed on the tan board, as stage A."
+  },
+  {
+   "file": "ItmTsCoolerLargeDmgLoose",
+   "part": "Large wall cooler (6 kW, engine rooms), loose and damaged",
+   "milestone": 5,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "loose",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The loose picture with pieces missing."
+  },
+  {
+   "file": "ItmTsCoolerLargen",
+   "part": "Large wall cooler (6 kW, engine rooms), normal map",
+   "milestone": 5,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For installed, running and damaged."
+  },
+  {
+   "file": "ItmTsCoolerLargeLoosen",
+   "part": "Large wall cooler (6 kW, engine rooms), loose normal map",
+   "milestone": 5,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For loose and damaged-loose."
+  },
+  {
+   "file": "ItmTsRadiator3w450",
+   "part": "Hull radiator, 3 triangles, 450 K",
+   "milestone": 5,
+   "footprint_tiles": [
+    3,
+    2
+   ],
+   "pixels": [
+    48,
+    32
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Through the hull: the SOUTH row is the root set in the hull wall, the NORTH row is outside in space. In the family of the stock cooler radiator: pale hull-mounted triangles pointing out (north), one per unit of width. Exactly 3 triangles over 3 tiles, evenly spaced."
+  },
+  {
+   "file": "ItmTsRadiator3w450Dmg",
+   "part": "Hull radiator, 3 triangles, 450 K, damaged",
+   "milestone": 5,
+   "footprint_tiles": [
+    3,
+    2
+   ],
+   "pixels": [
+    48,
+    32
+   ],
+   "kind": "installed",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Keeps the installed outline; pieces missing."
+  },
+  {
+   "file": "ItmTsRadiator3w450Loose",
+   "part": "Hull radiator, 3 triangles, 450 K, loose",
+   "milestone": 5,
+   "footprint_tiles": [
+    3,
+    2
+   ],
+   "pixels": [
+    48,
+    32
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Packed on the tan board, as stage A."
+  },
+  {
+   "file": "ItmTsRadiator3w450DmgLoose",
+   "part": "Hull radiator, 3 triangles, 450 K, loose and damaged",
+   "milestone": 5,
+   "footprint_tiles": [
+    3,
+    2
+   ],
+   "pixels": [
+    48,
+    32
+   ],
+   "kind": "loose",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The loose picture with pieces missing."
+  },
+  {
+   "file": "ItmTsRadiator3w450n",
+   "part": "Hull radiator, 3 triangles, 450 K, normal map",
+   "milestone": 5,
+   "footprint_tiles": [
+    3,
+    2
+   ],
+   "pixels": [
+    48,
+    32
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For installed, running and damaged."
+  },
+  {
+   "file": "ItmTsRadiator3w450Loosen",
+   "part": "Hull radiator, 3 triangles, 450 K, loose normal map",
+   "milestone": 5,
+   "footprint_tiles": [
+    3,
+    2
+   ],
+   "pixels": [
+    48,
+    32
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For loose and damaged-loose."
+  },
+  {
+   "file": "ItmTsRadiator3w550",
+   "part": "Hull radiator, 3 triangles, 550 K",
+   "milestone": 5,
+   "footprint_tiles": [
+    3,
+    2
+   ],
+   "pixels": [
+    48,
+    32
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Through the hull: the SOUTH row is the root set in the hull wall, the NORTH row is outside in space. In the family of the stock cooler radiator: pale hull-mounted triangles pointing out (north), one per unit of width. Exactly 3 triangles over 3 tiles; hotter rating shown by a heavier root and an ochre band along the sill, readable at native size."
+  },
+  {
+   "file": "ItmTsRadiator3w550Dmg",
+   "part": "Hull radiator, 3 triangles, 550 K, damaged",
+   "milestone": 5,
+   "footprint_tiles": [
+    3,
+    2
+   ],
+   "pixels": [
+    48,
+    32
+   ],
+   "kind": "installed",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Keeps the installed outline; pieces missing."
+  },
+  {
+   "file": "ItmTsRadiator3w550Loose",
+   "part": "Hull radiator, 3 triangles, 550 K, loose",
+   "milestone": 5,
+   "footprint_tiles": [
+    3,
+    2
+   ],
+   "pixels": [
+    48,
+    32
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Packed on the tan board, as stage A."
+  },
+  {
+   "file": "ItmTsRadiator3w550DmgLoose",
+   "part": "Hull radiator, 3 triangles, 550 K, loose and damaged",
+   "milestone": 5,
+   "footprint_tiles": [
+    3,
+    2
+   ],
+   "pixels": [
+    48,
+    32
+   ],
+   "kind": "loose",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The loose picture with pieces missing."
+  },
+  {
+   "file": "ItmTsRadiator3w550n",
+   "part": "Hull radiator, 3 triangles, 550 K, normal map",
+   "milestone": 5,
+   "footprint_tiles": [
+    3,
+    2
+   ],
+   "pixels": [
+    48,
+    32
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For installed, running and damaged."
+  },
+  {
+   "file": "ItmTsRadiator3w550Loosen",
+   "part": "Hull radiator, 3 triangles, 550 K, loose normal map",
+   "milestone": 5,
+   "footprint_tiles": [
+    3,
+    2
+   ],
+   "pixels": [
+    48,
+    32
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For loose and damaged-loose."
+  },
+  {
+   "file": "ItmTsRadiator5w450",
+   "part": "Hull radiator, 5 triangles, 450 K",
+   "milestone": 5,
+   "footprint_tiles": [
+    4,
+    2
+   ],
+   "pixels": [
+    64,
+    32
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Through the hull: the SOUTH row is the root set in the hull wall, the NORTH row is outside in space. In the family of the stock cooler radiator: pale hull-mounted triangles pointing out (north), one per unit of width. Exactly 5 triangles over 4 tiles, evenly spaced."
+  },
+  {
+   "file": "ItmTsRadiator5w450Dmg",
+   "part": "Hull radiator, 5 triangles, 450 K, damaged",
+   "milestone": 5,
+   "footprint_tiles": [
+    4,
+    2
+   ],
+   "pixels": [
+    64,
+    32
+   ],
+   "kind": "installed",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Keeps the installed outline; pieces missing."
+  },
+  {
+   "file": "ItmTsRadiator5w450Loose",
+   "part": "Hull radiator, 5 triangles, 450 K, loose",
+   "milestone": 5,
+   "footprint_tiles": [
+    4,
+    2
+   ],
+   "pixels": [
+    64,
+    32
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Packed on the tan board, as stage A."
+  },
+  {
+   "file": "ItmTsRadiator5w450DmgLoose",
+   "part": "Hull radiator, 5 triangles, 450 K, loose and damaged",
+   "milestone": 5,
+   "footprint_tiles": [
+    4,
+    2
+   ],
+   "pixels": [
+    64,
+    32
+   ],
+   "kind": "loose",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The loose picture with pieces missing."
+  },
+  {
+   "file": "ItmTsRadiator5w450n",
+   "part": "Hull radiator, 5 triangles, 450 K, normal map",
+   "milestone": 5,
+   "footprint_tiles": [
+    4,
+    2
+   ],
+   "pixels": [
+    64,
+    32
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For installed, running and damaged."
+  },
+  {
+   "file": "ItmTsRadiator5w450Loosen",
+   "part": "Hull radiator, 5 triangles, 450 K, loose normal map",
+   "milestone": 5,
+   "footprint_tiles": [
+    4,
+    2
+   ],
+   "pixels": [
+    64,
+    32
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For loose and damaged-loose."
+  },
+  {
+   "file": "ItmTsRadiator5w550",
+   "part": "Hull radiator, 5 triangles, 550 K",
+   "milestone": 5,
+   "footprint_tiles": [
+    4,
+    2
+   ],
+   "pixels": [
+    64,
+    32
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Through the hull: the SOUTH row is the root set in the hull wall, the NORTH row is outside in space. In the family of the stock cooler radiator: pale hull-mounted triangles pointing out (north), one per unit of width. Exactly 5 triangles over 4 tiles; hotter rating shown by a heavier root and an ochre band along the sill, readable at native size."
+  },
+  {
+   "file": "ItmTsRadiator5w550Dmg",
+   "part": "Hull radiator, 5 triangles, 550 K, damaged",
+   "milestone": 5,
+   "footprint_tiles": [
+    4,
+    2
+   ],
+   "pixels": [
+    64,
+    32
+   ],
+   "kind": "installed",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Keeps the installed outline; pieces missing."
+  },
+  {
+   "file": "ItmTsRadiator5w550Loose",
+   "part": "Hull radiator, 5 triangles, 550 K, loose",
+   "milestone": 5,
+   "footprint_tiles": [
+    4,
+    2
+   ],
+   "pixels": [
+    64,
+    32
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Packed on the tan board, as stage A."
+  },
+  {
+   "file": "ItmTsRadiator5w550DmgLoose",
+   "part": "Hull radiator, 5 triangles, 550 K, loose and damaged",
+   "milestone": 5,
+   "footprint_tiles": [
+    4,
+    2
+   ],
+   "pixels": [
+    64,
+    32
+   ],
+   "kind": "loose",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The loose picture with pieces missing."
+  },
+  {
+   "file": "ItmTsRadiator5w550n",
+   "part": "Hull radiator, 5 triangles, 550 K, normal map",
+   "milestone": 5,
+   "footprint_tiles": [
+    4,
+    2
+   ],
+   "pixels": [
+    64,
+    32
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For installed, running and damaged."
+  },
+  {
+   "file": "ItmTsRadiator5w550Loosen",
+   "part": "Hull radiator, 5 triangles, 550 K, loose normal map",
+   "milestone": 5,
+   "footprint_tiles": [
+    4,
+    2
+   ],
+   "pixels": [
+    64,
+    32
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For loose and damaged-loose."
+  },
+  {
+   "file": "ItmTsRadiator7w450",
+   "part": "Hull radiator, 7 triangles, 450 K",
+   "milestone": 5,
+   "footprint_tiles": [
+    6,
+    2
+   ],
+   "pixels": [
+    96,
+    32
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Through the hull: the SOUTH row is the root set in the hull wall, the NORTH row is outside in space. In the family of the stock cooler radiator: pale hull-mounted triangles pointing out (north), one per unit of width. Exactly 7 triangles over 6 tiles, evenly spaced."
+  },
+  {
+   "file": "ItmTsRadiator7w450Dmg",
+   "part": "Hull radiator, 7 triangles, 450 K, damaged",
+   "milestone": 5,
+   "footprint_tiles": [
+    6,
+    2
+   ],
+   "pixels": [
+    96,
+    32
+   ],
+   "kind": "installed",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Keeps the installed outline; pieces missing."
+  },
+  {
+   "file": "ItmTsRadiator7w450Loose",
+   "part": "Hull radiator, 7 triangles, 450 K, loose",
+   "milestone": 5,
+   "footprint_tiles": [
+    6,
+    2
+   ],
+   "pixels": [
+    96,
+    32
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Packed on the tan board, as stage A."
+  },
+  {
+   "file": "ItmTsRadiator7w450DmgLoose",
+   "part": "Hull radiator, 7 triangles, 450 K, loose and damaged",
+   "milestone": 5,
+   "footprint_tiles": [
+    6,
+    2
+   ],
+   "pixels": [
+    96,
+    32
+   ],
+   "kind": "loose",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The loose picture with pieces missing."
+  },
+  {
+   "file": "ItmTsRadiator7w450n",
+   "part": "Hull radiator, 7 triangles, 450 K, normal map",
+   "milestone": 5,
+   "footprint_tiles": [
+    6,
+    2
+   ],
+   "pixels": [
+    96,
+    32
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For installed, running and damaged."
+  },
+  {
+   "file": "ItmTsRadiator7w450Loosen",
+   "part": "Hull radiator, 7 triangles, 450 K, loose normal map",
+   "milestone": 5,
+   "footprint_tiles": [
+    6,
+    2
+   ],
+   "pixels": [
+    96,
+    32
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For loose and damaged-loose."
+  },
+  {
+   "file": "ItmTsRadiator7w550",
+   "part": "Hull radiator, 7 triangles, 550 K",
+   "milestone": 5,
+   "footprint_tiles": [
+    6,
+    2
+   ],
+   "pixels": [
+    96,
+    32
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Through the hull: the SOUTH row is the root set in the hull wall, the NORTH row is outside in space. In the family of the stock cooler radiator: pale hull-mounted triangles pointing out (north), one per unit of width. Exactly 7 triangles over 6 tiles; hotter rating shown by a heavier root and an ochre band along the sill, readable at native size."
+  },
+  {
+   "file": "ItmTsRadiator7w550Dmg",
+   "part": "Hull radiator, 7 triangles, 550 K, damaged",
+   "milestone": 5,
+   "footprint_tiles": [
+    6,
+    2
+   ],
+   "pixels": [
+    96,
+    32
+   ],
+   "kind": "installed",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Keeps the installed outline; pieces missing."
+  },
+  {
+   "file": "ItmTsRadiator7w550Loose",
+   "part": "Hull radiator, 7 triangles, 550 K, loose",
+   "milestone": 5,
+   "footprint_tiles": [
+    6,
+    2
+   ],
+   "pixels": [
+    96,
+    32
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Packed on the tan board, as stage A."
+  },
+  {
+   "file": "ItmTsRadiator7w550DmgLoose",
+   "part": "Hull radiator, 7 triangles, 550 K, loose and damaged",
+   "milestone": 5,
+   "footprint_tiles": [
+    6,
+    2
+   ],
+   "pixels": [
+    96,
+    32
+   ],
+   "kind": "loose",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The loose picture with pieces missing."
+  },
+  {
+   "file": "ItmTsRadiator7w550n",
+   "part": "Hull radiator, 7 triangles, 550 K, normal map",
+   "milestone": 5,
+   "footprint_tiles": [
+    6,
+    2
+   ],
+   "pixels": [
+    96,
+    32
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For installed, running and damaged."
+  },
+  {
+   "file": "ItmTsRadiator7w550Loosen",
+   "part": "Hull radiator, 7 triangles, 550 K, loose normal map",
+   "milestone": 5,
+   "footprint_tiles": [
+    6,
+    2
+   ],
+   "pixels": [
+    96,
+    32
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For loose and damaged-loose."
+  },
+  {
+   "file": "ItmTsRadPump",
+   "part": "Radiator pump (extends a coolant link)",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "A small circulation pump set into a wall, serviced from the SOUTH: a round pump head and motor behind a cream service panel. Must not be mistaken for the small wall cooler: no snowflake, no intake teeth. Switched off: lamp dark."
+  },
+  {
+   "file": "ItmTsRadPumpOn",
+   "part": "Radiator pump (extends a coolant link), running",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "installed",
+   "form": "installed, on",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Same outline and body as ItmTsRadPump. Status lamp lit green."
+  },
+  {
+   "file": "ItmTsRadPumpDmg",
+   "part": "Radiator pump (extends a coolant link), damaged",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "installed",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Keeps the installed outline; pieces missing."
+  },
+  {
+   "file": "ItmTsRadPumpLoose",
+   "part": "Radiator pump (extends a coolant link), loose",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Packed on the tan board, as stage A."
+  },
+  {
+   "file": "ItmTsRadPumpDmgLoose",
+   "part": "Radiator pump (extends a coolant link), loose and damaged",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "loose",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The loose picture with pieces missing."
+  },
+  {
+   "file": "ItmTsRadPumpn",
+   "part": "Radiator pump (extends a coolant link), normal map",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For installed, running and damaged."
+  },
+  {
+   "file": "ItmTsRadPumpLoosen",
+   "part": "Radiator pump (extends a coolant link), loose normal map",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For loose and damaged-loose."
+  },
+  {
+   "file": "ItmTsEvaporator",
+   "part": "Ammonia evaporator",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    3
+   ],
+   "pixels": [
+    16,
+    48
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Through the hull. NORTH tile outside: white trumpet-horn vent. MIDDLE tile in the wall: flanged stem. SOUTH tile inside: white boiling chamber with brass ammonia bands and a frosted feed stub that meets a canister to the SOUTH. Must not look like a thruster. Switched off: lamp dark."
+  },
+  {
+   "file": "ItmTsEvaporatorOn",
+   "part": "Ammonia evaporator, running",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    3
+   ],
+   "pixels": [
+    16,
+    48
+   ],
+   "kind": "installed",
+   "form": "installed, on",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Same outline and body as ItmTsEvaporator. Lamp lit and more frost on the chamber."
+  },
+  {
+   "file": "ItmTsEvaporatorDmg",
+   "part": "Ammonia evaporator, damaged",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    3
+   ],
+   "pixels": [
+    16,
+    48
+   ],
+   "kind": "installed",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Keeps the installed outline; pieces missing."
+  },
+  {
+   "file": "ItmTsEvaporatorLoose",
+   "part": "Ammonia evaporator, loose",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    3
+   ],
+   "pixels": [
+    16,
+    48
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Packed on the tan board, as stage A."
+  },
+  {
+   "file": "ItmTsEvaporatorDmgLoose",
+   "part": "Ammonia evaporator, loose and damaged",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    3
+   ],
+   "pixels": [
+    16,
+    48
+   ],
+   "kind": "loose",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The loose picture with pieces missing."
+  },
+  {
+   "file": "ItmTsEvaporatorn",
+   "part": "Ammonia evaporator, normal map",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    3
+   ],
+   "pixels": [
+    16,
+    48
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For installed, running and damaged."
+  },
+  {
+   "file": "ItmTsEvaporatorLoosen",
+   "part": "Ammonia evaporator, loose normal map",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    3
+   ],
+   "pixels": [
+    16,
+    48
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For loose and damaged-loose."
+  },
+  {
+   "file": "ItmTsSleeve1x1",
+   "part": "Cooling sleeve for a 1x1 tank",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Drawn OVER the tank of that size (1x1 is the stock canister; the others are our tanks, see ItmTsTank1x1*): a white quilted jacket round the rim with a small chiller head at one corner. The middle is fully transparent so the tank and its gas marking show through. Switched off: lamp dark."
+  },
+  {
+   "file": "ItmTsSleeve1x1On",
+   "part": "Cooling sleeve for a 1x1 tank, running",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "installed",
+   "form": "installed, on",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Same outline and body as ItmTsSleeve1x1. Lamp lit, light frost on the jacket."
+  },
+  {
+   "file": "ItmTsSleeve1x1Dmg",
+   "part": "Cooling sleeve for a 1x1 tank, damaged",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "installed",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Keeps the installed outline; pieces missing."
+  },
+  {
+   "file": "ItmTsSleeve1x1Loose",
+   "part": "Cooling sleeve for a 1x1 tank, loose",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Packed on the tan board, as stage A."
+  },
+  {
+   "file": "ItmTsSleeve1x1DmgLoose",
+   "part": "Cooling sleeve for a 1x1 tank, loose and damaged",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "loose",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The loose picture with pieces missing."
+  },
+  {
+   "file": "ItmTsSleeve1x1n",
+   "part": "Cooling sleeve for a 1x1 tank, normal map",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For installed, running and damaged."
+  },
+  {
+   "file": "ItmTsSleeve1x1Loosen",
+   "part": "Cooling sleeve for a 1x1 tank, loose normal map",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For loose and damaged-loose."
+  },
+  {
+   "file": "ItmTsSleeve1x2",
+   "part": "Cooling sleeve for a 1x2 tank",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    2
+   ],
+   "pixels": [
+    16,
+    32
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Drawn OVER the tank of that size (1x1 is the stock canister; the others are our tanks, see ItmTsTank1x2*): a white quilted jacket round the rim with a small chiller head at one corner. The middle is fully transparent so the tank and its gas marking show through. Switched off: lamp dark."
+  },
+  {
+   "file": "ItmTsSleeve1x2On",
+   "part": "Cooling sleeve for a 1x2 tank, running",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    2
+   ],
+   "pixels": [
+    16,
+    32
+   ],
+   "kind": "installed",
+   "form": "installed, on",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Same outline and body as ItmTsSleeve1x2. Lamp lit, light frost on the jacket."
+  },
+  {
+   "file": "ItmTsSleeve1x2Dmg",
+   "part": "Cooling sleeve for a 1x2 tank, damaged",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    2
+   ],
+   "pixels": [
+    16,
+    32
+   ],
+   "kind": "installed",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Keeps the installed outline; pieces missing."
+  },
+  {
+   "file": "ItmTsSleeve1x2Loose",
+   "part": "Cooling sleeve for a 1x2 tank, loose",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    2
+   ],
+   "pixels": [
+    16,
+    32
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Packed on the tan board, as stage A."
+  },
+  {
+   "file": "ItmTsSleeve1x2DmgLoose",
+   "part": "Cooling sleeve for a 1x2 tank, loose and damaged",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    2
+   ],
+   "pixels": [
+    16,
+    32
+   ],
+   "kind": "loose",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The loose picture with pieces missing."
+  },
+  {
+   "file": "ItmTsSleeve1x2n",
+   "part": "Cooling sleeve for a 1x2 tank, normal map",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    2
+   ],
+   "pixels": [
+    16,
+    32
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For installed, running and damaged."
+  },
+  {
+   "file": "ItmTsSleeve1x2Loosen",
+   "part": "Cooling sleeve for a 1x2 tank, loose normal map",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    2
+   ],
+   "pixels": [
+    16,
+    32
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For loose and damaged-loose."
+  },
+  {
+   "file": "ItmTsSleeve1x3",
+   "part": "Cooling sleeve for a 1x3 tank",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    3
+   ],
+   "pixels": [
+    16,
+    48
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Drawn OVER the tank of that size (1x1 is the stock canister; the others are our tanks, see ItmTsTank1x3*): a white quilted jacket round the rim with a small chiller head at one corner. The middle is fully transparent so the tank and its gas marking show through. Switched off: lamp dark."
+  },
+  {
+   "file": "ItmTsSleeve1x3On",
+   "part": "Cooling sleeve for a 1x3 tank, running",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    3
+   ],
+   "pixels": [
+    16,
+    48
+   ],
+   "kind": "installed",
+   "form": "installed, on",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Same outline and body as ItmTsSleeve1x3. Lamp lit, light frost on the jacket."
+  },
+  {
+   "file": "ItmTsSleeve1x3Dmg",
+   "part": "Cooling sleeve for a 1x3 tank, damaged",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    3
+   ],
+   "pixels": [
+    16,
+    48
+   ],
+   "kind": "installed",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Keeps the installed outline; pieces missing."
+  },
+  {
+   "file": "ItmTsSleeve1x3Loose",
+   "part": "Cooling sleeve for a 1x3 tank, loose",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    3
+   ],
+   "pixels": [
+    16,
+    48
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Packed on the tan board, as stage A."
+  },
+  {
+   "file": "ItmTsSleeve1x3DmgLoose",
+   "part": "Cooling sleeve for a 1x3 tank, loose and damaged",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    3
+   ],
+   "pixels": [
+    16,
+    48
+   ],
+   "kind": "loose",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The loose picture with pieces missing."
+  },
+  {
+   "file": "ItmTsSleeve1x3n",
+   "part": "Cooling sleeve for a 1x3 tank, normal map",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    3
+   ],
+   "pixels": [
+    16,
+    48
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For installed, running and damaged."
+  },
+  {
+   "file": "ItmTsSleeve1x3Loosen",
+   "part": "Cooling sleeve for a 1x3 tank, loose normal map",
+   "milestone": 5,
+   "footprint_tiles": [
+    1,
+    3
+   ],
+   "pixels": [
+    16,
+    48
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For loose and damaged-loose."
+  },
+  {
+   "file": "ItmTsSleeve2x2",
+   "part": "Cooling sleeve for a 2x2 tank",
+   "milestone": 5,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Drawn OVER the tank of that size (1x1 is the stock canister; the others are our tanks, see ItmTsTank2x2*): a white quilted jacket round the rim with a small chiller head at one corner. The middle is fully transparent so the tank and its gas marking show through. Switched off: lamp dark."
+  },
+  {
+   "file": "ItmTsSleeve2x2On",
+   "part": "Cooling sleeve for a 2x2 tank, running",
+   "milestone": 5,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "installed",
+   "form": "installed, on",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Same outline and body as ItmTsSleeve2x2. Lamp lit, light frost on the jacket."
+  },
+  {
+   "file": "ItmTsSleeve2x2Dmg",
+   "part": "Cooling sleeve for a 2x2 tank, damaged",
+   "milestone": 5,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "installed",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Keeps the installed outline; pieces missing."
+  },
+  {
+   "file": "ItmTsSleeve2x2Loose",
+   "part": "Cooling sleeve for a 2x2 tank, loose",
+   "milestone": 5,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Packed on the tan board, as stage A."
+  },
+  {
+   "file": "ItmTsSleeve2x2DmgLoose",
+   "part": "Cooling sleeve for a 2x2 tank, loose and damaged",
+   "milestone": 5,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "loose",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The loose picture with pieces missing."
+  },
+  {
+   "file": "ItmTsSleeve2x2n",
+   "part": "Cooling sleeve for a 2x2 tank, normal map",
+   "milestone": 5,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For installed, running and damaged."
+  },
+  {
+   "file": "ItmTsSleeve2x2Loosen",
+   "part": "Cooling sleeve for a 2x2 tank, loose normal map",
+   "milestone": 5,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For loose and damaged-loose."
   }
  ]
 }
