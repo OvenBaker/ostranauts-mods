@@ -248,8 +248,7 @@ The zone rules are the game's: stockpile zones, category conditions, zones with 
 - Room in a container is worked out by stowing what is on its way into a copy of it (the model of 4.3) and then asking whether the next thing goes in too.
 - It is released when the item is put down or skipped, when the trip ends, when the hauler dies, leaves or is knocked out, or after 10 game minutes in which nothing was picked up or put down.
 - Every planner reads it: hauls, miners' ore, and restocking, where it replaces `Coming` and `Meant`.
-- **The game's own claim** goes through it by a postfix on `Ship.GetHaulDestTile`. If the tile the game found is promised, it gets the first spot in that zone that is not; with none, the game goes on to the next zone, and with no zone left the hauler is not offered the job.
-- That postfix is safe for every caller: there are two, `Task2.AssignHaulZoneTile` and `WorkManager.CollectBatchHaulTasks`, in 1.1.0.4 and 1.1.0.13, and both are looking for haul room [code]; it keeps nothing between calls and leaves out only the asking item's own claim.
+- **The game's own claim** goes through it by a postfix on `Task2.AssignHaulZone`, the one routine that knows both the hauler and the job. If the tile the game found is promised, the job gets the first spot that is not, in the same zone if it has one, then by the game's order of zones; with none, the hauler is not offered the job. The first design had a postfix on `Ship.GetHaulDestTile`. That routine is not told who is asking, and batch gathering calls it only to see whether there is a spot [code, 1.1.0.4 and 1.1.0.13], so it is left alone. Nothing about the hauler is kept between calls.
 - Room is taken once, when the trip has been chosen (`Hauls.Fill`), not for the layouts tried and thrown away on the way there. If laying out a trip fails half-way, its room, its steps and its extra jobs are taken back and the game makes its own trip.
 - **What it cannot stop.** `CondOwner.DropCO` tops up any stack of the same kind in reach before it looks at a tile [code]. Room promised on a stack can be used up that way by someone putting the same kind down close by. Whoever was on the way finds it full and re-plans.
 - A stack goes on a trip only if one place has room for all of it. Part of a stack is not planned.
@@ -288,13 +287,14 @@ Rules in `Torch/Replans.cs`, carried out in `Torch/Game/Reserves.cs`. All rows [
 | Walk failed (no route, a locked door, an airlock refused) | That spot is shut for this thing. Next free spot in the same zone, then another zone or a container that takes it, each looked at for a way there first; then the last resort |
 | Destination taken or full on arrival | The same |
 | Drop retest fails (the item is already down) | Find it. In a zone that takes it: done. Otherwise it is down outside, and its job goes back |
-| A player order, an emergency, sleep, combat | Suspend. Items stay carried and jobs stay claimed ("Carried by X"). Resume when the hauler is idle with auto-task on, on or off shift: the drops are planned afresh from where they stand. One decision for both (`Hauls.Busy`). Not while asleep; not before bed for someone sleepy in their sleep shift, whom the game sends there first; and not on a ship with none of the player's docked to it, where the load would end on a strange deck. At most one resume in 20 game seconds, so whatever interrupts it gets its turn |
+| A player order, an emergency, sleep, combat | Suspend. Items stay carried and jobs stay claimed ("Carried by X"). Resume when the hauler is idle with auto-task on, on or off shift: the drops are planned afresh from where they stand. One decision for both (`Hauls.Busy`). Not while asleep; not before bed for someone sleepy in their sleep shift, whom the game sends there first; and not where there is neither a haul zone nor one of the player's ships, there or docked, as the load would end on a strange deck. At most one resume in 20 game seconds, so whatever interrupts it gets its turn |
 | Auto-task switched off mid-trip | They finish the step in hand and nothing more. Items stay with them; one action-log line, once: "Bryan Owen still carries 3 things from a haul." Resume if auto-task comes back on |
 | Broken off again each time it is resumed, 3 times in a row with nothing picked up or put down | **Let go** (`letgo`, `broken-off`), and no resuming for 10 game minutes. Until then the hauler gets other work as usual, further hauls included |
 | A new trip begins while one is waiting with things still carried | The old one lets go and is set aside; it is the hauler's again when the new one is over. Both are in the note for a save |
+| None of the player's ships is docked to where they are, and there is no haul zone there (`away`) | It waits, whether it was broken off or was under way when the ship left: nothing is set down there. They get other work and see to their needs as usual, and it does not count as a resume. Room and jobs go back after 10 game minutes, and the load is put away once they are home |
 | Hauler knocked out, or no progress for 10 game minutes | **Let go** (`letgo`): room released, jobs back on the list. What is carried is remembered, and put away when the hauler is next idle on auto-task. Of what is queued, only the trip's own steps are called off |
 | Hauler dies or leaves | The trip ends: room released, jobs back; items in hand stay with the body or person. Looked at every second, under way or waiting. Walking from one ship to another is not leaving: the game takes them off one and puts them on the other in one go (`Pathfinder.cs:362`) [code] |
-| **Last resort** | Set it down on the nearest free deck outside every zone and leave its haul job on it ("Set it down, leave the haul job.", the author, 21 Dec). If no deck can be walked to, where they stand, outside the zone's tiles first; if nothing within two tiles is free it stays with them |
+| **Last resort** | Set it down on the nearest free deck outside every zone and leave its haul job on it ("Set it down, leave the haul job.", the author, 21 Dec). Not where the row on being away holds; anywhere else it applies, a ship docked to one of the player's included. If no deck can be walked to, where they stand, outside the zone's tiles first; if nothing within two tiles is free it stays with them |
 | **Give up** | After 3 re-plans for the same item: the last resort, and a `giveup` event with every reason |
 
 **Differences from the first design**, and why:
@@ -424,7 +424,7 @@ The existing `FullLoads`, `Load`, `GatherShare`, `GatherLeast` and `GatherMost` 
 | `giveup` | `item`, `why` (every reason so far) |
 | `end` | `put` (put away), `back` (jobs returned), `carried` (still on the hauler: should be 0), `replans`, `mins` |
 
-**Reason codes:** `no-room-hands`, `no-room-pack`, `would-swap` (no bag takes it), `bag-full` (a bag takes it but is full, and it would swap), `too-heavy`, `trip-full` (`Load`, or 30 pick-ups), `no-zone`, `own-stack`, `came-along` (picked up with another of its kind), `home`, `item-gone`, `item-taken`, `dest-full`, `dest-gone`, `no-route`, `airlock`, `order`, `emergency`, `sleep`, `auto-off`, `model`, `game-widened`, `retest`, `timeout`; since 0.6.0 also `leftover` (some of it stayed with the hauler), `set-down`, `knocked-out`, `dead`, `gone`, `load`, `resume`, `superseded`, `broken-off`. `airlock`, `emergency` and `sleep` are not told apart yet: the first is `no-route`, the others `order`.
+**Reason codes:** `no-room-hands`, `no-room-pack`, `would-swap` (no bag takes it), `bag-full` (a bag takes it but is full, and it would swap), `too-heavy`, `trip-full` (`Load`, or 30 pick-ups), `no-zone`, `own-stack`, `came-along` (picked up with another of its kind), `home`, `item-gone`, `item-taken`, `dest-full`, `dest-gone`, `no-route`, `airlock`, `order`, `emergency`, `sleep`, `auto-off`, `model`, `game-widened`, `retest`, `timeout`; since 0.6.0 also `leftover` (some of it stayed with the hauler), `set-down`, `knocked-out`, `dead`, `gone`, `load`, `resume`, `superseded`, `broken-off`, `away`. `airlock`, `emergency` and `sleep` are not told apart yet: the first is `no-route`, the others `order`.
 
 **One plain line per trip in `LogOutput.log`:**
 
@@ -474,7 +474,7 @@ b7e1  Bryan Owen  15:42  J-SLA
 8. **M2 as rules** (`Tests/LedgerTests.cs`): two haulers and one spot, stacks and containers filled by what is on its way, re-plans counted, rests, the note there and back.
 9. **M2 as trips** (`Tests/ReserveTests.cs`, run by the hook checks with the real Harmony): whole trips on a paper ship of 12 by 6 tiles, one check or more for each row of 4.7, restocking, mined ore, saves and `Reserve` off, then 400 random ships. `QM_SEEDS=57-57` runs one of them and `QM_TRACE=/folder` writes its trace. Offering, resuming and painting jobs (`PrepareTaskCandidate`, `ResumeTask`, `AIIssueOrder`, `PaintOrder`) are the game's own code. What needs the engine is stood in for: `DropCO`, the pathfinder, the zone's tiles, and the fit test (`Places.Fits`), so the game's real drop, its line of sight and its load order are not covered.
 10. **Tools (M3)**: the tool list from `aToolCTsUse` over the data; a container whose filter takes only tools is a rack; a toolbox is not.
-11. **Compatibility**: compiles against 1.1.0.4 and 1.1.0.13. `tools/compat-check.sh` finds the hooks in the source by itself, the new ones (`Ship.GetHaulDestTile`, `CondOwner.GetMove2`, `CondOwner.AIIssueOrder`) included.
+11. **Compatibility**: compiles against 1.1.0.4 and 1.1.0.13. `tools/compat-check.sh` finds the hooks in the source by itself, the new ones (`Task2.AssignHaulZone`, `CondOwner.GetMove2`, `CondOwner.AIIssueOrder`) included.
 
 **In the game** (the author):
 
@@ -509,7 +509,7 @@ Each is a version of its own, behind its own setting.
 
 **M2: room, reservations and re-planning** (`Reserve`). Built as 0.6.0, 22 Dec 2026; not played.
 
-- The Ledger, with the game's own claim going through it (`Ship.GetHaulDestTile`).
+- The Ledger, with the game's own claim going through it (`Task2.AssignHaulZone`).
 - Checks on arrival; no widening outside the zone.
 - The full re-plan table, with suspend and resume and the last resort.
 - Own drops never re-hauled.
