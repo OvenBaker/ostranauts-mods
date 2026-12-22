@@ -16,14 +16,15 @@ namespace Torchship
 {
     /// <summary>
     /// The nav console with several panels, in use. The game keeps one panel object for each kind of module and one layout;
-    /// here the console keeps a layout for each panel (ConsoleModel.LayoutMap) and which one is in view, and each chip keeps
-    /// which panel it is on. All of them are property maps, which the game saves and carries through every change of form.
+    /// here the console keeps a layout for each panel (ConsoleModel.LayoutMap) and its name, and each chip keeps which panel
+    /// it is on. All of them are property maps, which the game saves and carries through every change of form.
     ///
     /// A chip's map names the console it was mounted in, so it means nothing once the chip is anywhere else, and there is
     /// nothing to clear when one is taken out of the rack, moved by a change of the console's form, or sold.
     ///
-    /// A flip hides every module, looks again at the rack through the game's own LoadModules (other mods add their modules
-    /// there), and wakes those now showing. Every method here is for our consoles only: a stock one runs the game's own code.
+    /// The panels stand in a line with the game's Comms screen (ConsoleModel.Step), and its own screen switch goes along it.
+    /// A step from panel to panel hides every module, looks again at the rack through the game's own LoadModules (other mods
+    /// add their modules there), and wakes those now showing. A stock console runs the game's own code throughout.
     /// </summary>
     internal static class Consoles
     {
@@ -37,8 +38,13 @@ namespace Torchship
         private static readonly FieldInfo ModState = AccessTools.Field(typeof(NavModBase), "Modstate");
         private static readonly object Enabled = Enum.Parse(ModState.FieldType, "Enabled");
         private static readonly MethodInfo Start = AccessTools.Method(typeof(NavModBase), "Start"), Init = AccessTools.Method(typeof(NavModBase), "Init"), Unlisten = AccessTools.Method(typeof(NavModBase), "OnDestroy");
+        private static readonly MethodInfo Screws = AccessTools.Method(typeof(GUIOrbitDraw), "ToggleEditMode", new Type[0]);
+        private static readonly FieldInfo ToLeft = AccessTools.Field(typeof(CrewSim), "btnCPLeft"), ToRight = AccessTools.Field(typeof(CrewSim), "btnCPRight");
 
-        private static bool flipping, replot;
+        private static bool stepping, straight, replot;
+
+        /// <summary>The panel in view of the console on the screen. Opening one always starts on the first.</summary>
+        internal static int View = ConsoleModel.First;
 
         // ---------------------------------------------------------------- what is kept, and where
 
@@ -56,8 +62,21 @@ namespace Torchship
             return m;
         }
 
-        /// <summary>The panel this console was left on.</summary>
-        internal static int View(CondOwner nav, ConsoleKind kind) { return ConsoleModel.Panel(Read(nav, ConsoleModel.StateMap, ConsoleModel.ViewKey), kind.Panels, 1); }
+        /// <summary>The kind of console with several panels on this screen; null for a stock one, and for the PDA's nav screen.</summary>
+        internal static ConsoleKind KindOn(GUIOrbitDraw gui) { return gui == null || gui.IsPDANav ? null : ConsoleParts.KindOf(gui.COSelfBase()); }
+
+        internal static string Name(CondOwner nav, int panel)
+        {
+            Dictionary<string, string> state;
+            nav.mapGUIPropMaps.TryGetValue(ConsoleModel.StateMap, out state);
+            return ConsoleModel.Name(state, panel);
+        }
+
+        internal static void Rename(CondOwner nav, int panel, string text)
+        {
+            ConsoleModel.Rename(Map(nav, ConsoleModel.StateMap), panel, text);
+            NavPanels.Changes++;
+        }
 
         private static int PanelOf(CondOwner chip, CondOwner nav, ConsoleKind kind)
         {
@@ -113,12 +132,13 @@ namespace Torchship
         internal static void Load(GUIOrbitDraw gui, CondOwner nav, ConsoleKind kind)
         {
             foreach (NavModBase mod in Modules(gui, false)) Hide(mod);
-            int view = View(nav, kind);
+            if (!stepping) View = ConsoleModel.First;
+            int view = View;
             List<CondOwner> rack;
             if (!OwnSet) rack = nav.GetCOsSafe(true, DataHandler.GetCondTrigger("TIsFitContainerNavMod"));
             else
             {
-                rack = flipping ? MadeSet(gui) : null;
+                rack = stepping ? MadeSet(gui) : null;
                 if (rack == null || rack.Count == 0)
                 {
                     rack = DataHandler.GetLoot("ItmNavStationModsAll").GetCOLoot(nav, false);
@@ -182,7 +202,7 @@ namespace Torchship
         /// <summary>SaveModules for our console, as its edit tray closes: what shows is on the panel in view, and the rest the tray had is loose.</summary>
         internal static void Save(GUIOrbitDraw gui, CondOwner nav, ConsoleKind kind)
         {
-            int view = View(nav, kind);
+            int view = View;
             Dictionary<string, CondOwner> known = NavMods(gui);
             List<Item> items = Chips(known.Values);
             List<Item> showing = items.FindAll(i => { Transform t = gui.transform.Find(i.Name); return t != null && t.gameObject.activeSelf; });
@@ -210,27 +230,100 @@ namespace Torchship
             NavPanels.Changes++;
         }
 
-        // ---------------------------------------------------------------- the flip
+        // ---------------------------------------------------------------- the screen switch
 
         internal static bool Editing(GUIOrbitDraw gui) { EditMenu tray = Tray(gui); return tray != null && tray.gameObject.activeSelf; }
 
-        /// <summary>The next panel comes into view. Nothing but the view changes. Not while modules are being mounted.</summary>
-        internal static void Flip(GUIOrbitDraw gui)
+        /// <summary>
+        /// The game's switch to the screen on the left or right: its edge buttons and keys. True when it was a step between
+        /// panels, which is done here; otherwise it is the game's. No step while modules are being mounted.
+        /// </summary>
+        internal static bool Switch(string way)
         {
-            CondOwner nav = gui == null ? null : gui.COSelfBase();
-            ConsoleKind kind = ConsoleParts.KindOf(nav);
-            if (kind == null || gui.IsPDANav || Editing(gui)) return;
-            flipping = true;
+            bool left = way == IGUIHarness.DIR_LEFT;
+            GameObject screen = CrewSim.goUI;
+            if (screen == null || !left && way != IGUIHarness.DIR_RIGHT) return false;
+            GUIOrbitDraw gui = screen.GetComponent<GUIOrbitDraw>();
+            ConsoleKind kind = KindOn(gui);
+            if (kind == null)
+            {
+                // Back from Comms, which is beside the first panel, however it was reached.
+                GUIOrbitDraw nav = gui == null && left ? OnLeft(screen) : null;
+                kind = KindOn(nav);
+                if (kind == null || View == ConsoleModel.First || !Still(screen)) return false;
+                if (Editing(nav)) Screws.Invoke(nav, null);
+                Show(nav, ConsoleModel.First);
+                return false;
+            }
+            int to = straight ? ConsoleModel.Comms : ConsoleModel.Step(View, left, kind.Panels);
+            if (to == ConsoleModel.Comms) return false;
+            if (to == View || Editing(gui) || !Still(screen)) return true;
+            Show(gui, to);
+            CrewSim.SetUIArrows();
+            AudioManager.am.PlayAudioEmitter("UIPanelSwitch", false);
+            return true;
+        }
+
+        /// <summary>To Comms from any panel: the nav screen's own arrow to it, which means that and not the next panel.</summary>
+        internal static void ToComms()
+        {
+            straight = true;
+            try { CrewSim.SwitchUI(IGUIHarness.DIR_RIGHT); }
+            finally { straight = false; }
+        }
+
+        /// <summary>The game's own test, before it moves off a screen, that it is not on its way in or out (IGUIHarness.GoDir).</summary>
+        private static bool Still(GameObject screen)
+        {
+            int at = screen.GetComponent<Animator>().GetInteger("AnimState");
+            return at == IGUIHarness.ANIM_CENTER || at == IGUIHarness.ANIM_LEFTIN;
+        }
+
+        private static GUIOrbitDraw OnLeft(GameObject screen)
+        {
+            IGUIHarness h = screen.GetComponent<IGUIHarness>();
+            return h == null || h.goUILeft == null ? null : h.goUILeft.GetComponent<GUIOrbitDraw>();
+        }
+
+        /// <summary>Another panel comes into view. Nothing but the view changes.</summary>
+        private static void Show(GUIOrbitDraw gui, int panel)
+        {
+            stepping = true;
             replot = false;
+            View = panel;
             try
             {
-                Map(nav, ConsoleModel.StateMap)[ConsoleModel.ViewKey] = ConsoleModel.Write(ConsoleModel.Next(View(nav, kind), kind.Panels));
                 NavMods(gui).Clear();
-                LoadModules.Invoke(gui, new object[] { nav });
+                LoadModules.Invoke(gui, new object[] { gui.COSelfBase() });
                 WakeAll(gui, false);
             }
-            finally { flipping = false; }
+            finally { stepping = false; }
         }
+
+        /// <summary>After the game has set its edge arrows: those that lead to a panel, with its name.</summary>
+        internal static void Arrows()
+        {
+            GameObject screen = CrewSim.goUI;
+            if (screen == null) return;
+            GUIOrbitDraw gui = screen.GetComponent<GUIOrbitDraw>(), nav = gui == null ? OnLeft(screen) : null;
+            if (KindOn(nav) != null) Arrow(ToLeft, Name(nav.COSelfBase(), ConsoleModel.First));
+            ConsoleKind kind = KindOn(gui);
+            if (kind == null) return;
+            foreach (bool left in new[] { true, false })
+            {
+                int to = ConsoleModel.Step(View, left, kind.Panels);
+                if (to != ConsoleModel.Comms) Arrow(left ? ToLeft : ToRight, to == View || Editing(gui) ? null : Name(gui.COSelfBase(), to));
+            }
+        }
+
+        private static void Arrow(FieldInfo which, string to)
+        {
+            Button arrow = (Button)which.GetValue(null);
+            arrow.gameObject.SetActive(to != null);
+            if (to != null) arrow.transform.Find("RotatedChild/txt").GetComponent<TMP_Text>().text = DataHandler.GetString("GUI_NAV_SWITCH") + to;
+        }
+
+        // ---------------------------------------------------------------- waking and hiding modules
 
         internal static void WakeAll(GUIOrbitDraw gui, bool moved)
         {
@@ -353,80 +446,183 @@ namespace Torchship
     }
 
     /// <summary>
-    /// The flip key on the frame's top edge, beside the edit legend at the top left: the game's own small key and, for each
-    /// panel, its own small lamp with the panel's number, the one in view lit.
+    /// The plate at the top left of the frame, beside the edit legend, with the name of the panel in view. While the edit
+    /// tray is open it can be clicked and typed into.
     /// </summary>
-    internal sealed class FlipKey : MonoBehaviour
+    internal sealed class NamePlate : MonoBehaviour
     {
-        private const string Name = "aaFlipKey", Parts = "GUIShip/GUIOrbitDraw/NavModWarnings", Legend = "pnlEditMenu";
-        private const float Gap = 0.0012f, KeyWide = 0.0185f, LampWide = 0.0105f;
+        private const string Called = "aaPanelName", Legend = "pnlEditMenu";
+        private const float Gap = 0.0012f, Wide = 0.046f;       // the titles of the wider modules below it begin past that
+        private static readonly Color Plain = new Color(0.12f, 0.15f, 0.19f, 1f), Open = new Color(0.02f, 0.03f, 0.04f, 1f), Ink = new Color(0.85f, 0.87f, 0.82f, 1f);
 
         private GUIOrbitDraw gui;
-        private Button key;
-        private readonly List<GUILamp> lamps = new List<GUILamp>();
+        private CondOwner nav;
+        private int panel;
+        private bool typing;
+        private Image back;
+        private TMP_Text words;
+        private TMP_InputField field;
 
-        /// <summary>Fits the key to a console with several panels, and takes it off one without.</summary>
-        internal static void Fit(GUIOrbitDraw gui, CondOwner nav)
+        /// <summary>Fits the plate to a console with several panels, and takes it off one without.</summary>
+        internal static void Fit(GUIOrbitDraw gui)
         {
-            ConsoleKind kind = ConsoleParts.KindOf(nav);
-            Transform had = gui.transform.Find(Name);
-            FlipKey flip = had == null ? null : had.GetComponent<FlipKey>();
-            if (had != null && (kind == null || flip.lamps.Count != kind.Panels)) { DestroyImmediate(had.gameObject); flip = null; }
-            if (kind == null) return;
-            if (flip == null) flip = Make(gui, kind.Panels);
-            if (flip != null) flip.Show(Consoles.View(nav, kind));
-        }
-
-        private static FlipKey Make(GUIOrbitDraw gui, int panels)
-        {
-            GameObject from = Resources.Load<GameObject>(Parts);
-            Transform button = from == null ? null : from.transform.Find("Container/btnProxClear"), lamp = from == null ? null : from.transform.Find("Container/bmpEngageDock");
-            RectTransform legend = gui.transform.Find(Legend) as RectTransform;
-            if (button == null || lamp == null) { Plugin.Log.LogError("The nav console's flip key could not be made: the game's key and lamp are not where they were."); return null; }
-            float x = legend == null ? 0.0423f : legend.anchorMax.x, low = legend == null ? 0.969f : legend.anchorMin.y, high = legend == null ? 0.992f : legend.anchorMax.y;
-            GameObject holder = new GameObject(Name, typeof(RectTransform));
-            holder.transform.SetParent(gui.transform, false);
-            TorchControls.Span(holder.transform, 0f, 0f, 1f, 1f);
-            if (legend != null) holder.transform.SetSiblingIndex(legend.GetSiblingIndex() + 1);
-            FlipKey flip = holder.AddComponent<FlipKey>();
-            flip.gui = gui;
-            x += Gap;
-            flip.key = Copy(button, holder.transform, "FLIP", x, low, x + KeyWide, high).GetComponent<Button>();
-            flip.key.onClick = new Button.ButtonClickedEvent();
-            flip.key.onClick.AddListener(flip.Pressed);
-            x += KeyWide + Gap;
-            for (int p = 1; p <= panels; p++, x += LampWide + Gap / 2f)
-                flip.lamps.Add(Copy(lamp, holder.transform, ConsoleModel.Write(p), x, low, x + LampWide, high).GetComponent<GUILamp>());
-            return flip;
-        }
-
-        private static GameObject Copy(Transform like, Transform parent, string legend, float x0, float y0, float x1, float y1)
-        {
-            GameObject go = Instantiate(like.gameObject, parent, false);
-            go.name = "aa" + legend;
-            TorchControls.Span(go.transform, x0, y0, x1, y1);
-            foreach (TMP_Text label in go.GetComponentsInChildren<TMP_Text>(true))
+            ConsoleKind kind = Consoles.KindOn(gui);
+            Transform had = gui.transform.Find(Called);
+            NamePlate plate = had == null ? null : had.GetComponent<NamePlate>();
+            if (plate != null) plate.Stop();
+            if (kind == null)
             {
-                label.text = legend; label.enableWordWrapping = false;
-                label.enableAutoSizing = true; label.fontSizeMin = 2f;
+                if (had != null) DestroyImmediate(had.gameObject);
+                return;
             }
-            return go;
+            if (plate == null) plate = Make(gui);
+            plate.nav = gui.COSelfBase();
+            plate.panel = Consoles.View;
+            plate.Show();
         }
 
-        private void Show(int panel) { for (int i = 0; i < lamps.Count; i++) lamps[i].State = i + 1 == panel ? GUILamp.STATE_ON : GUILamp.STATE_OFF; }
-
-        private void Pressed()
+        private static NamePlate Make(GUIOrbitDraw gui)
         {
-            try { Consoles.Flip(gui); }
-            catch (Exception e) { Report.Once("Flipping the nav console's panel failed", e); }
+            RectTransform legend = gui.transform.Find(Legend) as RectTransform;
+            float x = (legend == null ? 0.0423f : legend.anchorMax.x) + Gap, low = legend == null ? 0.969f : legend.anchorMin.y, high = legend == null ? 0.992f : legend.anchorMax.y;
+            GameObject holder = new GameObject(Called, typeof(RectTransform)), area = new GameObject("area", typeof(RectTransform)), txt = new GameObject("txt", typeof(RectTransform));
+            holder.SetActive(false);        // the field looks for its text as it wakes
+            holder.transform.SetParent(gui.transform, false);
+            area.transform.SetParent(holder.transform, false);
+            txt.transform.SetParent(area.transform, false);
+            TorchControls.Span(holder.transform, x, low, x + Wide, high);
+            TorchControls.Span(area.transform, 0.04f, 0.04f, 0.96f, 0.96f);
+            TorchControls.Span(txt.transform, 0f, 0f, 1f, 1f);
+            if (legend != null) holder.transform.SetSiblingIndex(legend.GetSiblingIndex() + 1);
+            area.AddComponent<RectMask2D>();
+            NamePlate plate = holder.AddComponent<NamePlate>();
+            plate.gui = gui;
+            plate.back = holder.AddComponent<Image>();
+            TextMeshProUGUI words = txt.AddComponent<TextMeshProUGUI>();
+            TMP_Text like = legend == null ? null : legend.GetComponentInChildren<TMP_Text>(true);
+            if (like != null) { words.font = like.font; words.fontSharedMaterial = like.fontSharedMaterial; }
+            words.color = Ink;
+            words.alignment = TextAlignmentOptions.Center;
+            words.enableWordWrapping = false;
+            words.raycastTarget = false;
+            plate.words = words;
+            TMP_InputField field = plate.field = holder.AddComponent<TMP_InputField>();
+            field.textViewport = (RectTransform)area.transform;
+            field.textComponent = words;
+            field.targetGraphic = plate.back;
+            field.transition = Selectable.Transition.None;
+            field.lineType = TMP_InputField.LineType.SingleLine;
+            field.richText = false;
+            field.characterLimit = ConsoleModel.NameLength;
+            field.customCaretColor = true;
+            field.caretColor = Ink;
+            field.onFocusSelectAll = true;
+            field.interactable = false;
+            field.onValueChanged.AddListener(s => plate.Size());
+            field.onEndEdit.AddListener(plate.Named);
+            plate.back.color = Plain;
+            holder.SetActive(true);
+
+            Transform dock = gui.transform.Find("btnDockArrow");
+            Button toComms = dock == null ? null : dock.GetComponent<Button>();
+            if (toComms != null)
+            {
+                toComms.onClick = new Button.ButtonClickedEvent();
+                toComms.onClick.AddListener(Consoles.ToComms);
+            }
+            return plate;
         }
 
-        /// <summary>The key is dead while the edit tray is open.</summary>
+        private void Show()
+        {
+            field.SetTextWithoutNotify(Consoles.Name(nav, panel));
+            Size();
+        }
+
+        /// <summary>As large as the plate has room for.</summary>
+        private void Size()
+        {
+            Rect room = field.textViewport.rect;
+            if (room.width <= 0f || room.height <= 0f) return;
+            float size = room.height * 0.8f;
+            words.fontSize = size;
+            float wide = words.GetPreferredValues(field.text).x;
+            if (wide > room.width * 0.94f) words.fontSize = size * room.width * 0.94f / wide;
+        }
+
+        private void Named(string text)
+        {
+            Type(false);
+            try
+            {
+                if (ConsoleParts.KindOf(nav) == null) return;
+                Consoles.Rename(nav, panel, text);
+                Show();
+            }
+            catch (Exception e) { Report.Once("Naming the nav console's panel failed", e); }
+        }
+
+        /// <summary>Whether typed letters are the plate's and not the game's keys. Told to the game only when it changes, so as not to speak for another text field.</summary>
+        private void Type(bool on)
+        {
+            if (typing == on) return;
+            typing = on;
+            if (!on) { CrewSim.EndTyping(); return; }
+            CrewSim.StartTyping();
+            SteamManager.OpenOnScreenKeyboard(field.transform);
+        }
+
+        /// <summary>Done with typing, whether or not the player was: what is there is the name.</summary>
+        private void Stop()
+        {
+            if (field.isFocused) field.DeactivateInputField();
+            Type(false);
+        }
+
         private void Update()
         {
-            bool free = !Consoles.Editing(gui);
-            if (key.interactable != free) key.interactable = free;
+            bool open = Consoles.Editing(gui);
+            if (field.interactable != open)
+            {
+                if (!open) Stop();
+                field.interactable = open;
+                back.color = open ? Open : Plain;
+            }
+            Type(field.isFocused);
         }
+
+        private void OnRectTransformDimensionsChange() { if (field != null && field.textViewport != null) Size(); }
+
+        /// <summary>The screen closing, however it came to: never with the keyboard still held.</summary>
+        private void OnDisable() { Type(false); }
+    }
+
+    /// <summary>The game's switch from one screen to the next. On our console some of the steps are from panel to panel.</summary>
+    [HarmonyPatch(typeof(CrewSim), "SwitchUI")]
+    internal static class ConsoleStep
+    {
+        private static bool Prefix(string strDirection)
+        {
+            try { return !Consoles.Switch(strDirection); }
+            catch (Exception e) { Report.Once("Switching the nav console's panel failed", e); return true; }
+        }
+    }
+
+    [HarmonyPatch(typeof(CrewSim), "SetUIArrows")]
+    internal static class ConsoleArrows
+    {
+        private static void Postfix()
+        {
+            try { Consoles.Arrows(); }
+            catch (Exception e) { Report.Once("The arrows to the nav console's panels could not be set", e); }
+        }
+    }
+
+    /// <summary>The edit tray opening and closing, which hides and brings back the arrows to other panels.</summary>
+    [HarmonyPatch(typeof(GUIOrbitDraw), "ToggleEditMode", new Type[0])]
+    internal static class ConsoleScrews
+    {
+        private static void Postfix(GUIOrbitDraw __instance) { if (ConsoleParts.KindOf(__instance.COSelfBase()) != null && CrewSim.goUI == __instance.gameObject) CrewSim.SetUIArrows(); }
     }
 
     /// <summary>
@@ -446,11 +642,11 @@ namespace Torchship
             return false;
         }
 
-        private static void Postfix(GUIOrbitDraw __instance, CondOwner coNav)
+        private static void Postfix(GUIOrbitDraw __instance)
         {
             NavPanels.Changes++;
-            try { FlipKey.Fit(__instance, coNav); }
-            catch (Exception e) { Report.Once("The nav console's flip key could not be fitted", e); }
+            try { NamePlate.Fit(__instance); }
+            catch (Exception e) { Report.Once("The nav console's name plate could not be fitted", e); }
         }
     }
 
@@ -472,16 +668,22 @@ namespace Torchship
 
     /// <summary>
     /// The screen moving from one console to another without closing, as the player changes crew member. The game leaves the
-    /// modules asleep and on the old console; for ours they are woken on the new one.
+    /// modules asleep and on the old console; for ours they are woken on the new one. The arrows are set again if either is ours.
     /// </summary>
     [HarmonyPatch(typeof(GUIOrbitDraw), "CrewSwitch")]
     internal static class ConsoleSwitch
     {
-        private static void Prefix(GUIOrbitDraw __instance, CondOwner coNav, out bool __state) { __state = coNav != __instance.COSelfBase(); }
+        private static void Prefix(GUIOrbitDraw __instance, CondOwner coNav, out bool __state)
+        {
+            CondOwner from = __instance.COSelfBase();
+            __state = coNav != from && (ConsoleParts.KindOf(coNav) != null || ConsoleParts.KindOf(from) != null);
+        }
 
         private static void Postfix(GUIOrbitDraw __instance, CondOwner coNav, bool __state)
         {
-            if (__state && ConsoleParts.KindOf(coNav) != null) Consoles.WakeAll(__instance, true);
+            if (!__state) return;
+            if (ConsoleParts.KindOf(coNav) != null) Consoles.WakeAll(__instance, true);
+            if (CrewSim.goUI != null) CrewSim.SetUIArrows();
         }
     }
 

@@ -8,10 +8,12 @@ Nothing has been released yet.
 
 Test build. Not released.
 
-- **Two-Panel Nav Console.** One station with two full panels, so you can lay one out for torch burns and the other for docking. The FLIP key at the top left of the frame changes panel, and the lamps beside it, 1 and 2, show which you are on. Only the view changes: a burn, a plotted course or station-keeping carries on.
+- **Two-Panel Nav Console.** One station with two full panels, so you can lay one out for torch burns and the other for docking. The screen's left and right arrows, the ones that lead to Comms, change panel. You start on panel 1: left goes to panel 2, right to Comms. Only the view changes: a burn, a plotted course or station-keeping carries on.
+- **Name your panels.** A plate at the top left shows which panel you are on. While the edit tray is open, click it and type a name. The arrows show the names too.
 - **A module is in one place.** It is on panel 1, on panel 2, or loose in the rack. To have the map on both panels you need two map modules. The rack holds 32.
 - **It comes without modules.** New ones wait in the edit tray until you mount them on a panel.
 - **Sold by San Diego's Polaris trader**, for a base price of 38,000. It weighs 650 kg and stands on the same 3x3 tiles as a stock console, with one seat under two display frames. To stop it being sold, turn off `TwoPanelConsole` in the settings.
+- **It draws 2.5 kW**, a quarter more than a stock console.
 - Stock consoles work as they did.
 
 ## 0.8.0

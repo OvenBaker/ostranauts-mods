@@ -88,11 +88,13 @@ A cold canister holds more gas at the same pressure. A cooling sleeve goes over 
 
 A nav console with two full panels at one station, one in view at a time. Untested in play.
 
-- **Flip** with the FLIP key at the top left of the frame. Lamps 1 and 2 beside it show the panel in view. Only the view changes: a burn, a plotted course, station-keeping or held thrust carries on. The key does nothing while the edit tray is open. The console opens on the panel you left it on.
+- **Change panel** with the arrows at the left and right edges of the screen, the ones that lead to Comms, or their keys. From left to right the order is panel 2, panel 1, Comms, and each arrow says where it goes. The console always opens on panel 1. Only the view changes: a burn, a plotted course, station-keeping or held thrust carries on. While the edit tray is open you can go to Comms but not to another panel.
+- **Name each panel.** The plate at the top left of the frame shows which panel you are on. Open the edit tray, click the plate and type up to 16 characters. Leave it blank to go back to "Panel 1". The names show on the arrows too, and are saved with the console.
 - **Mount modules the usual way**: put them in the console's inventory, click a corner screw, and drag them from the tray. The console comes without any, and new ones wait in the tray.
-- **Each module is in one place**: panel 1, panel 2 or loose. The tray shows loose ones only. To move one across, take it off its panel, close the tray, flip, open the tray and mount it. To have a module on both panels you need two of it. A panel takes one of each kind.
+- **Each module is in one place**: panel 1, panel 2 or loose. The tray shows loose ones only. To move one across, take it off its panel, close the tray, go to the other panel, open the tray and mount it. To have a module on both panels you need two of it. A panel takes one of each kind.
 - **32 slots** for modules, where a stock console has 20.
-- **Footprint, power, damage and repairs** are the stock console's. It weighs 650 kg, and its base price is 38,000. San Diego's Polaris trader has one or two at a time. It has its own pictures: one seat under two display frames, lit while it is on.
+- **It draws 2.5 kW**, a quarter more than a stock console's 2.0.
+- **Footprint, damage and repairs** are the stock console's. It weighs 650 kg, and its base price is 38,000. San Diego's Polaris trader has one or two at a time. It has its own pictures: one seat under two display frames, lit while it is on.
 - **Setting**: `TwoPanelConsole` in the `Console` section. Off, it is not sold, and any you have keep working.
 - **Before you remove the mod**, take the modules out and sell the console. A save opened without the mod will not have the console, and may lose what was in it.
 

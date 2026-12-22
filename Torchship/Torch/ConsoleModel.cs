@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Text;
 
 namespace Torchship
 {
@@ -15,12 +16,14 @@ namespace Torchship
         internal readonly string Called, Short, Desc;
         internal readonly int Panels, RackW, RackH;
         internal readonly double Price, Mass;
+        /// <summary>What it draws, as a multiple of the stock console's power.</summary>
+        internal readonly double Power;
         /// <summary>How many a shop that sells them has: the chance, then the number ("1.0x1-2").</summary>
         internal readonly string Stock;
 
-        internal ConsoleKind(string name, string called, string shortly, int panels, int rackW, int rackH, double price, double mass, string stock, string desc)
+        internal ConsoleKind(string name, string called, string shortly, int panels, int rackW, int rackH, double price, double mass, double power, string stock, string desc)
         {
-            Name = name; Called = called; Short = shortly; Panels = panels; RackW = rackW; RackH = rackH; Price = price; Mass = mass; Stock = stock; Desc = desc;
+            Name = name; Called = called; Short = shortly; Panels = panels; RackW = rackW; RackH = rackH; Price = price; Mass = mass; Power = power; Stock = stock; Desc = desc;
         }
 
         /// <summary>The condition every form of it carries, by which stock jobs leave it alone and the game code knows it.</summary>
@@ -36,21 +39,58 @@ namespace Torchship
     /// </summary>
     internal static class ConsoleModel
     {
-        /// <summary>The author's to change: panels, rack, price, mass and shop stock, all here.</summary>
+        /// <summary>The author's to change: panels, rack, price, mass, power and shop stock, all here.</summary>
         internal static readonly ConsoleKind[] Kinds =
         {
-            new ConsoleKind("TsStationNav2", "Two-Panel Nav Console", "2-Panel Nav", panels: 2, rackW: 8, rackH: 4, price: 38000.0, mass: 650.0, stock: "1.0x1-2",
-                desc: "A nav console with two full panels at one station, and one of them in view at a time. The key at the top left of the frame flips between them. "
+            new ConsoleKind("TsStationNav2", "Two-Panel Nav Console", "2-Panel Nav", panels: 2, rackW: 8, rackH: 4, price: 38000.0, mass: 650.0, power: 1.25, stock: "1.0x1-2",
+                desc: "A nav console with two full panels at one station, and one of them in view at a time. The screen's left and right arrows, the ones that lead to comms, go from one to the other. "
                     + "Its rack takes 32 modules. A module is on one panel or the other, or loose in the rack: to have the map on both takes two map modules. "
-                    + "It comes without modules. New ones wait in the edit tray until they are mounted."),
+                    + "It comes without modules. New ones wait in the edit tray until they are mounted. "
+                    + "Each panel can be given a name, on the plate at the top left, while the tray is open. It draws 2.5 kW, a quarter more than a standard nav console."),
         };
 
         internal const string FirstLayout = "NavModConfig";     // the game's own layout map: panel 1
-        internal const string StateMap = "TsConsole", ViewKey = "view";
+        internal const string StateMap = "TsConsole";       // the panels' names
         internal const string ChipMap = "TsPanel", ChipConsole = "console", ChipPanel = "panel";
 
-        /// <summary>The panel after this one, and the first after the last.</summary>
-        internal static int Next(int panel, int panels) { return panel >= 1 && panel < panels ? panel + 1 : 1; }
+        /// <summary>The panel a console opens on, beside Comms.</summary>
+        internal const int First = 1;
+        /// <summary>To the right of the first panel is the game's Comms screen.</summary>
+        internal const int Comms = 0;
+
+        /// <summary>
+        /// Where the game's screen switch leads from a panel. They stand in a line: ... 3, 2, 1, Comms. On the last there is
+        /// nothing further left, and it stays.
+        /// </summary>
+        internal static int Step(int panel, bool left, int panels) { return left ? Math.Min(panel + 1, panels) : panel - 1; }
+
+        internal const int NameLength = 16;
+
+        /// <summary>What a panel is called, from the console's state map.</summary>
+        internal static string Name(IDictionary<string, string> state, int panel)
+        {
+            string n;
+            n = state != null && state.TryGetValue("name" + Write(panel), out n) ? Clean(n) : "";
+            return n.Length > 0 ? n : "Panel " + Write(panel);
+        }
+
+        /// <summary>Names a panel. With nothing left to call it by, or its usual name, it goes back to that.</summary>
+        internal static void Rename(IDictionary<string, string> state, int panel, string text)
+        {
+            string key = "name" + Write(panel), n = Clean(text);
+            state.Remove(key);
+            if (n.Length > 0 && n != Name(state, panel)) state[key] = n;
+        }
+
+        /// <summary>A name as typed, without what the game's labels would read as an instruction (tags, backslash codes) or cannot show.</summary>
+        internal static string Clean(string text)
+        {
+            StringBuilder kept = new StringBuilder();
+            foreach (char c in text ?? "")
+                if (c != '<' && c != '>' && c != '\\' && !char.IsControl(c) && !char.IsSurrogate(c) && char.GetUnicodeCategory(c) != UnicodeCategory.Format) kept.Append(c);
+            string n = kept.ToString().Trim();
+            return n.Length > NameLength ? n.Substring(0, NameLength).TrimEnd() : n;
+        }
 
         /// <summary>A panel number as written, or what to take it for when it is not one of this console's.</summary>
         internal static int Panel(string text, int panels, int otherwise)

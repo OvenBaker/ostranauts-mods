@@ -11,8 +11,8 @@ namespace Torchship
     public static class NavPanels
     {
         /// <summary>
-        /// Goes up whenever what is on view may have changed: a flip, modules rearranged, another console opened or switched
-        /// to. Compare it with the last one seen; it is cheap to read every frame.
+        /// Goes up whenever what is on view may have changed: a step to another panel, modules rearranged, a panel named,
+        /// another console opened or switched to. Compare it with the last one seen; it is cheap to read every frame.
         /// </summary>
         public static int Changes { get; internal set; }
 
@@ -32,7 +32,7 @@ namespace Torchship
                 GUIOrbitDraw gui = Open;
                 if (gui == null) return 0;
                 ConsoleKind kind = ConsoleParts.KindOf(gui.COSelfBase());
-                return kind == null ? 1 : Consoles.View(gui.COSelfBase(), kind);
+                return kind == null ? 1 : Consoles.View;
             }
         }
 
@@ -46,6 +46,14 @@ namespace Torchship
                 ConsoleKind kind = ConsoleParts.KindOf(gui.COSelfBase());
                 return kind == null ? 1 : kind.Panels;
             }
+        }
+
+        /// <summary>What a panel of the open console is called; null when it has no such panel, or none is open.</summary>
+        public static string Name(int panel)
+        {
+            if (panel < 1 || panel > Count) return null;
+            GUIOrbitDraw gui = Open;
+            return ConsoleParts.KindOf(gui.COSelfBase()) == null ? gui.strFriendlyName : Consoles.Name(gui.COSelfBase(), panel);
         }
 
         private static GUIOrbitDraw Open

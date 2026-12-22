@@ -6,7 +6,7 @@ namespace Torchship
     /// <summary>
     /// The definitions of the nav consoles with several panels (ConsoleModel.Kinds), made at load with the fittings and
     /// added with them, all or nothing: each a family copied from the stock nav console's five forms, with a bigger rack
-    /// and our price and mass. A form keeps the condition IsNavStation, which alarms, the PDA link and the ship's own checks
+    /// and our price, mass and power. A form keeps the condition IsNavStation, which alarms, the PDA link and the ship's own checks
     /// go by, and carries a mark of its kind, which the stock console's jobs are made to refuse. What it does in use is in
     /// Consoles.cs.
     /// </summary>
@@ -101,6 +101,7 @@ namespace Torchship
             if (why != null) return why;
             JsonPowerInfo power = Family.Copy(stockPower);
             power.strName = kind.Name;
+            power.fAmount *= kind.Power;
             power.strIntPowerOn = fam.Mine(stockPower.strIntPowerOn);
             power.strIntPowerOff = fam.Mine(stockPower.strIntPowerOff);
             b.Power[power.strName] = power;

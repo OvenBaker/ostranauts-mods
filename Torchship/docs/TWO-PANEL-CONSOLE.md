@@ -6,9 +6,9 @@
 
 | File | What is in it |
 |---|---|
-| `Torch/ConsoleModel.cs` | The figures (`Kinds`: panels, rack, price, mass, shop stock, name, description) and the rules for which chip is on which panel. No game types. |
+| `Torch/ConsoleModel.cs` | The figures (`Kinds`: panels, rack, price, mass, power, shop stock, name, description), the rules for which chip is on which panel, the order of the panels, and their names. No game types. |
 | `Torch/Game/ConsoleParts.cs` | The definitions, copied from the stock console's five forms; the three stock job tests changed to refuse ours; the shop (`Shop`). |
-| `Torch/Game/Consoles.cs` | Loading and saving a panel, the flip, waking modules, the flip key, and the patches. |
+| `Torch/Game/Consoles.cs` | Loading and saving a panel, the screen switch, waking modules, the name plate, and the patches. |
 | `Torch/Game/NavPanels.cs` | What other mods may ask. |
 | `Torch/Tests/ConsoleTests.cs`, `Tests/ConsoleTests.cs` | The rules, with two panels and with three; the definitions against the game's data. |
 
@@ -22,14 +22,28 @@
 
 All in property maps, which the game saves with the item and carries through every change of form.
 
-- **On the console:** a layout for each panel (`NavModConfig` for panel 1, the game's own; `TsNavModConfig2` for panel 2, and so on) and the panel in view (`TsConsole`).
+- **On the console:** a layout for each panel (`NavModConfig` for panel 1, the game's own; `TsNavModConfig2` for panel 2, and so on) and the panels' names (`TsConsole`).
 - **On the chip:** `TsPanel`, which holds the console it was mounted in and the panel. It means nothing in any other console.
 
 When a console is opened, a chip is on a panel only if it says so and that panel has a place for its kind. A place whose chip has gone is given up. Everything else is loose.
 
-## The flip
+## Changing panel
 
-It hides every module, clears `_navMods` and calls the game's `LoadModules`, so other mods' steps before and after that method still run. Ours is the last step before it and replaces it for our consoles only.
+The panels stand in a line with the game's Comms screen: ... panel 3, panel 2, panel 1, Comms (`ConsoleModel.Step`). Opening the console, or switching to it from another as you change crew member, starts on panel 1. The panel in view is not saved.
+
+`CrewSim.SwitchUI` is the game's one way from screen to screen. A prefix takes the steps from panel to panel and leaves the rest to the game. A postfix on `CrewSim.SetUIArrows` sets the edge arrows that lead to a panel, and Comms' arrow back. Everything that calls `SwitchUI`:
+
+| Caller | On our console |
+|---|---|
+| Left and right edge buttons (`btnCPLeft`, `btnCPRight`) and their keys (`CommandUIPanelLeft`, `CommandUIPanelRight`) | A step along the line. Right from panel 1 is the game's own switch to Comms. Left on the last panel does nothing. |
+| `btnDockArrow` on the nav screen | Straight to Comms from any panel (`Consoles.ToComms`). The game keeps this button switched off. |
+| `MFDComms`, the comms screen's switch back; left button and key on Comms | The game's own switch, to panel 1. If Comms was reached from another panel, panel 1 is put in view first, while the nav screen is still out of sight. |
+| Top and bottom buttons and keys | The game's own. The console has nothing there. |
+| `GUIChargenBody`, in character creation | Not a console. The game's own. |
+
+Another mod that calls `SwitchUI` to the right steps like the arrow does.
+
+A step hides every module, clears `_navMods` and calls the game's `LoadModules`, so other mods' steps before and after that method still run. Ours is the last step before it and replaces it for our consoles only. There is no step while the edit tray is open, or when the game's own test (`IGUIHarness.GoDir`) would not let the screen move.
 
 Waking uses the module's own `Start`, as the edit tray does, but for these:
 
@@ -38,12 +52,20 @@ Waking uses the module's own `Start`, as the edit tray does, but for these:
 - **Reserves**: its battery list is emptied first, or it would fill twice.
 - **Fire indicators**: these stop hearing the guns for good the first time they are hidden, so they are joined up again.
 
+## The names
+
+`TsConsole`, a property map on the console, holds `name1`, `name2` and so on; a panel without one is "Panel 1", "Panel 2". `ConsoleModel.Clean` takes out what a label would read as a tag or a code (`<`, `>`, `\`) and anything that does not print. The save itself takes any text.
+
+The plate (`NamePlate`) is a `TMP_InputField`, the text field the game uses, and works only while the edit tray is open. It holds the keyboard (`CrewSim.Typing`) only while it has the focus. That is checked every frame, and it lets go when the plate is switched off or destroyed, however the screen closes.
+
 ## For other mods
 
-`Torchship.NavPanels`: `InView("NavModMap")`, `Panel`, `Count`, and `Changes`, a number that goes up on a flip, a rearrangement, or another console. All of it answers for a stock console too.
+`Torchship.NavPanels`: `InView("NavModMap")`, `Panel`, `Count`, `Name(panel)`, and `Changes`, a number that goes up on a change of panel, a rearrangement, a new name, or another console. All of it answers for a stock console too.
 
 ## Where it differs from the brief
 
+- **The screen switch replaces the flip key**, with names for the panels, and the console opens on panel 1. The author's ruling; it is quoted in the brief.
+- **It draws 1.25 times the stock power**, 2.5 kW. The author asked for slightly more; the lead set the figure. It is `power` in `Kinds`, a multiple of the stock entry. Ad Aspera takes a console's heat from its power entry, so that follows.
 - **The chip's mark is not cleared as it leaves the rack.** It names its console, so it means nothing elsewhere. This needs no hook on the game's containers. Put back before the console is next opened, the chip is where it was, as on a stock console.
 - **The console has no blank `NavModConfig` entries**; it has no `NavModConfig` until it is first opened.
 - **Damaged chips in the tray.** The game's tray always drags out a module's undamaged panel. A stock console hides this, since it mounts chips by itself. On ours a damaged chip brings its own panel.

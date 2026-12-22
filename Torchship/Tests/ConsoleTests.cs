@@ -148,7 +148,10 @@ internal static partial class EquipmentTests
             Check(OurNav + f + ": worn out, it becomes " + OurNav + (f == "Loose" ? "DmgLoose" : "Dmg"), to == OurNav + (f == "Loose" ? "DmgLoose" : "Dmg"), dl + " " + swap + " " + to);
         }
         JsonPowerInfo p = DataHandler.dictPowerInfo["TsStationNav2"], sp = DataHandler.dictPowerInfo["StationNav"];
-        Check("rated as the stock console; power turns it on and lack of it off, to its own forms", p.fAmount == sp.fAmount && Head(loot[ias[p.strIntPowerOn].objLootModeSwitch].aCOs[0]) == OurNav && Head(loot[ias[p.strIntPowerOff].objLootModeSwitch].aCOs[0]) == OurNav + "Off"
+        Check("draws a quarter more than the stock console: 2.5 kW for its 2.0, on every form that draws, and says so", Math.Abs(p.fAmount - 1.25 * sp.fAmount) < 1e-15 && Math.Abs(sp.fAmount * 3600.0 - 2.0) < 0.005 && Math.Abs(p.fAmount * 3600.0 - 2.5) < 0.005
+            && NavForms.All(f => (cos[OurNav + f].jsonPI == null) == (cos[StockNav + f].jsonPI == null)) && cos[OurNav].strDesc.Contains("2.5 kW"), p.fAmount + " for " + sp.fAmount);
+        Check("fed, switched and shut off otherwise as the stock one is", Dump(p).Replace("TsStationNav2", "StationNav").Replace(Dump(p.fAmount), Dump(sp.fAmount)) == Dump(sp), Dump(p));
+        Check("power turns it on and lack of it off, to its own forms", Head(loot[ias[p.strIntPowerOn].objLootModeSwitch].aCOs[0]) == OurNav && Head(loot[ias[p.strIntPowerOff].objLootModeSwitch].aCOs[0]) == OurNav + "Off"
             && ias[p.strIntPowerOn].CTTestUs == ias[sp.strIntPowerOn].CTTestUs && ias[p.strIntPowerOff].CTTestUs == ias[sp.strIntPowerOff].CTTestUs);
         Func<string, string> offers = n => string.Join(",", new[] { "uninstall", "repair", "install" }.Select(j => cos[n].GetJobActions(j).Count.ToString()).ToArray());
         Check("the game's own wiring: every form offers as many jobs of each sort as the stock one; fitted ones Uninstall, damaged ones Repair", NavForms.All(f => offers(OurNav + f) == offers(StockNav + f)) && cos[OurNav].GetJobActions("uninstall").Count > 0 && cos[OurNav + "Dmg"].GetJobActions("repair").Count > 0 && cos[OurNav + "DmgLoose"].GetJobActions("repair").Count > 0,
@@ -161,7 +164,8 @@ internal static partial class EquipmentTests
         Func<string, Type> mod = n => gui.Assembly.GetType("Ostranauts.ShipGUIs.NavStation." + n, true);
         var missing = new List<string>();
         Action<Type, string> has = (t, m) => { if (t.GetMember(m, any).Length == 0) missing.Add(t.Name + "." + m); };
-        foreach (string m in new[] { "_navMods", "aNavModCleanup", "_editMenu", "LoadModules", "SaveModules", "CrewSwitch" }) has(gui, m);
+        foreach (string m in new[] { "_navMods", "aNavModCleanup", "_editMenu", "LoadModules", "SaveModules", "CrewSwitch", "ToggleEditMode" }) has(gui, m);
+        foreach (string m in new[] { "SwitchUI", "SetUIArrows", "goUI", "btnCPLeft", "btnCPRight" }) has(typeof(CrewSim), m);
         foreach (string m in new[] { "COSelf", "dictPropMap", "Modstate", "Start", "Init", "OnDestroy" }) has(nav, m);
         foreach (string m in new[] { "_tripPlanerCoRoutine", "UpdateUI", "OnDriftSliderChanged" }) has(mod("NavModCoursePlot"), m);
         foreach (string m in new[] { "OnShipFired", "_hasAmmoDict" }) has(mod("NavModFireIndicators"), m);
@@ -169,7 +173,17 @@ internal static partial class EquipmentTests
         foreach (string m in new[] { "btnTether", "bmpRedLamp" }) has(mod("NavModMooringControl"), m);
         foreach (string m in new[] { "bDiagStarted", "bLogsStarted" }) has(mod("NavModDiagnostics"), m);
         has(mod("NavModWeaponsControl"), "_lastUpdateTimeStamp"); has(mod("NavModWarnings"), "goEngageDock"); has(mod("NavModTorchDrive"), "bPauseListenersReactor"); has(mod("NavModWrapper"), "_navModName");
-        Check("every part of the game's screen that the flip reaches by name is there", missing.Count == 0, Join(missing));
+        Check("every part of the game's screen that changing panels reaches by name is there", missing.Count == 0, Join(missing));
+
+        // The panels' names: through a save and back by the game's own code, and nothing in a new form's definition to take their place.
+        Type model = dll.GetType("Torchship.ConsoleModel", true);
+        var named = new Dictionary<string, string>();
+        foreach (string n in new[] { "Ops, main", "A|B \"x\" Über" }) model.GetMethod("Rename", any).Invoke(null, new object[] { named, named.Count + 1, n });
+        var saved = LitJson.JsonMapper.ToObject<string[]>(LitJson.JsonMapper.ToJson(DataHandler.ConvertDictToStringArray(named)));
+        var back = DataHandler.ConvertStringArrayToDict(saved);
+        Check("the panels' names come through a save as they were", named.Count == 2 && Enumerable.Range(1, 2).All(i => (string)model.GetMethod("Name", any).Invoke(null, new object[] { back, i }) == new[] { "Ops, main", "A|B \"x\" Über" }[i - 1]), Join(saved));
+        string[] kept = { "TsConsole", "NavModConfig", "TsNavModConfig2" };
+        Check("and a change of form, which hands on every map the new form has not got of its own, keeps them and both layouts", NavForms.All(f => !(cos[OurNav + f].mapGUIPropMaps ?? new string[0]).Any(m => kept.Contains(m))));
 
         // The stock console.
         Dictionary<string, string> after = navAfter;
