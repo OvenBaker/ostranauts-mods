@@ -30,6 +30,68 @@ internal static partial class TorchTests
         internal double Kpa { get { return Mols * FittingModel.R * Gas / Volume; } }
     }
 
+    /// <summary>One nitrogen tank at a refuel kiosk: what is in it, and the sleeve on it (set point 0: none).</summary>
+    private sealed class Berth
+    {
+        internal double Kg, Temp = 293, Set, Volume = 0.787, Bought;
+        internal bool Running;
+        internal int Tier;
+        internal double Mols { get { return Kg / KgN2; } }
+        internal double Kpa { get { return Mols * FittingModel.R * Temp / Volume; } }
+        internal double Fill { get { return Set > 0 ? JacketModel.FillTemperature(Running, Set, Temp, 293) : Temp; } }
+        internal double Room { get { double cap, aboard; SleeveModel.Quote(Volume, 41400, Kpa, Temp, Fill, KgN2, out cap, out aboard); return Math.Max(0, cap - aboard); } }
+    }
+
+    /// <summary>One purchase, as the kiosk's row is quoted and shared out; a tank given gas leaves at its fill temperature.</summary>
+    private static double Buy(double kg, params Berth[] tanks)
+    {
+        double[] give = FillPlan.Share(kg, Array.ConvertAll(tanks, t => t.Room), Array.ConvertAll(tanks, t => t.Tier));
+        double billed = 0;
+        for (int i = 0; i < tanks.Length; i++)
+        {
+            tanks[i].Bought = give[i]; billed += give[i];
+            if (give[i] > 0) { double t = tanks[i].Fill; tanks[i].Kg += give[i]; tanks[i].Temp = t; }
+        }
+        return billed;
+    }
+
+    private static void StationVisits(double warm)
+    {
+        Console.WriteLine("Cooling sleeve: one visit to a station");
+        Berth full = new Berth { Kg = warm, Set = 180, Running = true };
+        Near("a warm, full canister with a running sleeve is quoted 235 kg", full.Room, 235.0, 0.005);
+        Near("  and billed for just that", Buy(full.Room, full), 235.0, 0.005);
+        Near("  leaving with 610 kg", full.Kg, 610.0, 0.002);
+        True("  at 180 K, at its rating, with no more to sell it", full.Temp == 180 && Math.Abs(full.Kpa - 41400) < 0.01 && full.Room < 1e-6);
+        Berth empty = new Berth { Set = 180, Running = true };
+        Near("a warm, empty one buys all 610 kg in one visit", Buy(empty.Room, empty), 610.0, 0.002);
+        True("  at 180 K and its rating", empty.Temp == 180 && Math.Abs(empty.Kpa - 41400) < 0.01);
+        Berth part = new Berth { Kg = warm, Set = 180, Running = true };
+        Near("100 kg of the 235: billed for 100", Buy(100, part), 100.0, 1e-12);
+        True("  still leaving at 180 K, under its rating", part.Temp == 180 && part.Kpa < 41400);
+        Near("  and quoted the other 135 kg next time", part.Room, 135.2, 0.005);
+        Berth deep = new Berth { Kg = warm, Set = 130, Running = true };
+        Near("set to 130 K, the same canister buys 470 kg more", Buy(deep.Room, deep), 470.0, 0.002);
+        True("  leaving with 844 kg at 130 K", Math.Abs(deep.Kg - 844.5) < 0.5 && deep.Temp == 130 && Math.Abs(deep.Kpa - 41400) < 0.01);
+        Berth none = new Berth { Kg = warm, Set = 180, Running = true };
+        True("nothing bought: nothing billed, nothing chilled", Buy(0, none) == 0 && none.Temp == 293 && none.Kg == warm);
+        Berth cold = new Berth { Kg = 700, Temp = 130, Set = 180, Running = true };
+        Near("a tank chilled to 130 K, holding more than it could at 180 K, is sold nothing on 180 K", cold.Room, 0.0, 0);
+
+        Berth sleeved = new Berth { Set = 180, Running = true }, bare = new Berth();
+        double room = sleeved.Room + bare.Room;
+        Near("two empty canisters, one sleeved: quoted 610 and 375 kg", room, 984.6, 0.002);
+        Near("  half the quote is billed as half", Buy(room / 2, sleeved, bare), room / 2, 1e-12);
+        True("  each getting half its own room, the sleeved one at 180 K and the bare one as it was", Math.Abs(sleeved.Bought - 304.9) < 0.5 && Math.Abs(bare.Bought - 187.3) < 0.5 && sleeved.Temp == 180 && bare.Temp == 293);
+        Berth joined = new Berth { Kg = warm, Set = 180, Running = true }, marked = new Berth { Kg = warm, Set = 180, Running = true, Tier = 1 };
+        Buy(200, joined, marked);
+        True("attached before marked: 200 kg all goes to the attached one; the marked one, given nothing, stays warm", joined.Bought == 200 && joined.Temp == 180 && marked.Bought == 0 && marked.Temp == 293);
+        Buy(joined.Room + marked.Room, joined, marked);
+        True("  the rest of the quote fills both, at 180 K", Math.Abs(joined.Kg - 609.9) < 0.5 && Math.Abs(marked.Kg - 609.9) < 0.5 && marked.Temp == 180);
+        Berth stopped = new Berth { Kg = warm, Set = 180, Running = false };
+        Near("sleeve off or without power: a warm fill, so a warm, full one is quoted nothing", stopped.Room, 0.0, 1e-6);
+    }
+
     private static void SleeveChecks()
     {
         const double Hour = 3600.0;
@@ -84,6 +146,7 @@ internal static partial class TorchTests
         SleeveModel.Quote(0.787, 41400, 41400 * 180.0 / 293.0, 180, 293, KgN2, out cap, out aboard);
         Near("  with the sleeve off it is full: nothing is sold that would be let out again", cap - aboard, 0.0, 1e-6);
         SleeveModel.Quote(0.787, 41400, 0, 180, 180, KgO2, out cap, out aboard); Near("oxygen the same way: 697 kg at 180 K", cap, 697.0, 0.002);
+        StationVisits(warm);
         // Unsleeved: to the last bit what the kiosk quoted before there were sleeves.
         bool same = true;
         Random rnd = new Random(5);

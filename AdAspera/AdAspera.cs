@@ -664,7 +664,11 @@ namespace AdAspera
                 {
                     // A station fill: the station delivers conditioned gas, so no compression heating,
                     // and the result is settled once the fill is finished.
-                    if (co.GasChanged && !StationRefuelPatch.Touched.Contains(__instance)) StationRefuelPatch.Touched.Add(__instance);
+                    if (co.GasChanged && !StationRefuelPatch.Touched.Contains(__instance))
+                    {
+                        StationRefuelPatch.Touched.Add(__instance);
+                        TankJackets.ChillAtStation(__instance, co);      // only one with a cooling head running
+                    }
                     return;
                 }
                 if (co.GasChanged) Adiabatic(__instance, co);
@@ -2119,7 +2123,7 @@ namespace AdAspera
             if (!(volume > 0.0) || !(rated > 0.0) || !(temp > 1.0)) return;
 
             double reference = Reference(co);
-            if (temp < reference && !TankJackets.FilledCold(co))       // one with a cooling head running is filled at its own temperature
+            if (temp < reference && !TankJackets.FilledCold(co))       // one with a cooling head running is filled at its set point
             {
                 gc.fDGasTemp += reference - temp;
                 temp = reference;

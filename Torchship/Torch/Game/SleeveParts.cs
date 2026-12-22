@@ -69,7 +69,7 @@ namespace Torchship
                     TankModel.Bordered(s.W, s.H, loose ? "TILItemForbids" : Forbids));
                 co.strNameFriendly = "Cooling Sleeve " + s.Key + (damaged ? (loose ? " (Damaged, Loose)" : " (Damaged)") : loose ? " (Loose)" : on ? "" : " (Off)");
                 co.strNameShort = "Sleeve";
-                co.strDesc = "An insulated jacket with a small cooling head, which goes over " + s.Fits + " where it stands. It chills the gas to 180 K, or 130 K, so the tank holds more at the same pressure, and a refuel kiosk fills the tank at the temperature it is at. "
+                co.strDesc = "An insulated jacket with a small cooling head, which goes over " + s.Fits + " where it stands. It chills the gas to 180 K, or 130 K, so the tank holds more at the same pressure, and a refuel kiosk fills the tank cold, at the sleeve's setting, at no charge for the cold. "
                     + "The heat it takes out goes into the room, with the electricity it uses. Without power the jacket alone keeps a cold tank cold for a day or two; damaged, it does nothing. A tank filled cold is far over its rating once warm: fit it with a pressure valve.";
                 co.aStartingConds = Starting(co.aStartingConds, s, loose, damaged);
                 List<string> acts = new List<string>();

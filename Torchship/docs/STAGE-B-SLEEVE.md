@@ -52,9 +52,11 @@ The bigger tanks take longer with the same 500 W head. Full of nitrogen, from 29
 
 ## 3. Station filling
 
-- **A tank whose sleeve is running is filled at the temperature it is at.** Ad Aspera's step after a station fill no longer warms it to 293 K, and only trims it to its rating at its own temperature.
-- **The fill does not chill the tank.** The gas goes in at the tank's temperature, so a tank already at its set point ends at its set point, holding 610 kg of nitrogen at 180 K or 844 kg at 130 K. A warm tank with a sleeve just switched on takes 375 kg, as an unsleeved one does; the sleeve then pulls it down, and it can be topped up with another 235 kg.
-- **The bill counts kilograms.** The kiosk's rows add up what each tank holds at the temperature the fill leaves it at, so the crew pays for the extra gas and nothing for the cold.
+- **A tank whose sleeve is running leaves the station at the sleeve's set point, full to its rating at that temperature, in one purchase.** The author: "Sleeved tanks are filled cool. They don't even charge you for the cryo!" A warm, full canister takes another 235 kg of nitrogen and leaves with 610 kg at 180 K, or 844 kg at 130 K; the gas already in it and its shell are chilled free. The pull-down of section 2 is only for gas the ship fills itself.
+- **The bill counts kilograms.** The kiosk's rows add up what each tank holds at the temperature the fill leaves it at, so the crew pays for the gas added and nothing for the cold.
+- **Buying part of the quote** still chills every tank that is given any of it. **Buying nothing chills nothing**, and neither does a purchase that runs out before it reaches a tank (marked tanks come after attached ones).
+- A tank colder than its set point (chilled to 130 K, then switched to 180 K) is also filled at the set point, so it is not over its rating once it has warmed to it.
+- The chilling is done as the gas goes in, because the game checks for bursting the moment gas is added [code: `GasContainer.Run`].
 - **A sleeve that is off or without power** means a warm fill: Ad Aspera warms the tank to the room's temperature and lets out what is over its rating. The row counts the tank at that temperature, so no gas is sold that would be let straight out.
 - It covers every vessel on the O2, N2 and RCS rows, attached or marked, whichever gas, because all three rows are built by one routine [ours: `StationFill.Add`]. No row sells CO2.
 - A vessel with no sleeve is quoted to the last bit as before [tested, 20,000 cases].
@@ -120,7 +122,7 @@ To look at in the game: that a sleeve can be placed over a standing tank and bot
 
 Torchship:
 
-- Cooling sleeves for the stock canisters and the 1x2, 1x3 and 2x2 tanks: chill a tank to 180 K or 130 K and it holds more. The heat goes into the room. A tank whose sleeve is running is filled cold at the refuel kiosk; you pay for the gas, not for the cold.
+- Cooling sleeves for the stock canisters and the 1x2, 1x3 and 2x2 tanks: chill a tank to 180 K or 130 K and it holds more. The heat goes into the room. A tank whose sleeve is running leaves the refuel kiosk cold and full, at the sleeve's setting; you pay for the gas, not for the cold.
 - A pressure valve can be fitted to a vent-to-space target to relieve the room.
 - The L-pump and pumps with a regulator no longer overshoot their ceiling.
 

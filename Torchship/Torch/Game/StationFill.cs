@@ -115,7 +115,8 @@ namespace Torchship
             double v = co.GetCondAmount("StatVolume"), pmax = co.GetCondAmount("StatGasPressureMax"), t = co.GetCondAmount("StatGasTemp");
             if (!(v > 0.0) || !(pmax > 0.0) || !(t > 0.0)) return;
             // Counted at the temperature it is at; one with a cooling sleeve, at the temperature the fill leaves it at:
-            // its own while the sleeve runs, the room's if the sleeve is off, as Ad Aspera then warms it and lets the rest out.
+            // its set point while the sleeve runs, the station chilling it free; the room's if the sleeve is off, as Ad
+            // Aspera then warms it and lets the rest out. A tank given no gas is left as it is.
             double cap, aboard;
             SleeveModel.Quote(v, pmax, co.GetCondAmount("StatGasPressure"), t, SleeveHeat.FillTemperature(co, t), molar, out cap, out aboard);
             seen.Add(co);

@@ -25,6 +25,15 @@ namespace AdAspera
             return Cop(share, Math.Max(1.0, outer - PlateDrop), around + PlateDrop);
         }
 
+        /// <summary>
+        /// The temperature a station fill leaves a vessel at: the set point if its head is running, the station doing the
+        /// chilling; otherwise its own, warmed to the room's (reference) if it is colder.
+        /// </summary>
+        public static double FillTemperature(bool running, double setPoint, double now, double reference)
+        {
+            return running ? setPoint : Math.Max(now, reference);
+        }
+
         public struct Result
         {
             /// <summary>Joules into the vessel through the jacket (from what is around it), out of it by the head, and electricity used.</summary>

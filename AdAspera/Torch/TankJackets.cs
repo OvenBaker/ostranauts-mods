@@ -12,7 +12,7 @@ namespace AdAspera
     /// here is saved. Ad Aspera does the rest wherever it works the vessel out, in play and in a time skip:
     /// the jacket's conductance in place of the bare surface; the head's cooling, down to its set point, while the head
     /// is powered; what it takes out goes into the room, and the electricity with it, as any equipment's does; and a
-    /// station fills a vessel whose head is running at the temperature it is at, instead of warming it to the room's.
+    /// station fills a vessel whose head is running at its set point, instead of warming it to the room's temperature.
     ///
     /// Where the heat goes: the room's air; its walls and deck if there is no air; in the open, the hull the vessel
     /// stands on, which is taken to be at the ship's surroundings' temperature and too big to notice.
@@ -120,19 +120,35 @@ namespace AdAspera
         }
 
         /// <summary>
-        /// The temperature a station fill leaves this vessel at: its own while its head runs, otherwise the room's where
-        /// it stands, 293 K at least. A fill to rated pressure at this temperature is one nothing is let out of afterwards.
+        /// The temperature a station fill leaves this vessel at, if it is given any gas: its set point while its head runs,
+        /// otherwise the room's where it stands, 293 K at least. Filled to its rating at this temperature, it is full and
+        /// nothing is let out of it afterwards. With the thermal setting off, a fill leaves every vessel as it is.
         /// </summary>
         public static double FillTemperature(CondOwner vessel)
         {
             double t = vessel.GetCondAmount("StatGasTemp") + (vessel.GasContainer != null ? vessel.GasContainer.fDGasTemp : 0.0);
-            return FilledCold(vessel) ? t : Math.Max(t, StationRefuelPatch.Reference(vessel));
+            if (!Plugin.ThermalEnabled.Value) return t;
+            Jacket j = On(vessel);
+            return JacketModel.FillTemperature(j != null && j.Running, j != null ? j.SetPoint : t, t, StationRefuelPatch.Reference(vessel));
         }
 
         internal static bool FilledCold(CondOwner vessel)
         {
             Jacket j = On(vessel);
             return j != null && j.Running;
+        }
+
+        /// <summary>
+        /// A station is putting gas into this vessel: with its head running, gas and shell go to the set point, free. Done
+        /// as the gas goes in, not once the fill is over: the game checks for bursting as soon as gas is added, and a cold
+        /// fill at the old temperature would be far over the rating.
+        /// </summary>
+        internal static void ChillAtStation(GasContainer gc, CondOwner vessel)
+        {
+            if (!FilledCold(vessel)) return;
+            double set = On(vessel).SetPoint;
+            gc.fDGasTemp = set - vessel.GetCondAmount("StatGasTemp");
+            vessel.SetCondAmount(VesselThermalPatch.ShellStat, set);
         }
 
         /// <summary>
