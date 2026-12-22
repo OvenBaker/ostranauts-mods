@@ -194,7 +194,15 @@ namespace Quartermaster
                     Log.LogError("Part unavailable (" + type.Name + "): the game has changed under it. " + e.Message);
                 }
             }
+            CrewSim.OnGameFinishedLoading.AddListener(Loaded);
             Log.LogInfo("Quartermaster " + Version + " loaded" + (failed > 0 ? " with " + failed + " part(s) unavailable." : "."));
+        }
+
+        /// <summary>A save has loaded or a new game has begun, the last ship included.</summary>
+        private static void Loaded()
+        {
+            try { Hauls.Loaded(); }
+            catch (Exception e) { Once("Taking up saved haul trips failed", e); }
         }
 
         private float looked = -100f;

@@ -14,7 +14,7 @@ using UnityEngine;
 // Hauling/Reserve at work: whole haul and restocking trips, from the job to the last put-down, on a small paper ship.
 // Compiled with the mod's own sources and run by HookTests.cs, on top of what it stands in for.
 //
-// Real: Harmony and every hook of the mod named in Fit(); Interaction.ApplyChain; Ship.GetHaulDestTile; CondOwner.AddCO, Slot and Container room; all of the mod's code.
+// Real: Harmony and every hook of the mod named in Fit(); Interaction.ApplyChain; Task2.AssignHaulZone; CondOwner.AddCO, Slot and Container room; all of the mod's code.
 // Stood in for: the queue (add, clear, and doing the first action, walking included), the job list, the ship's look-ups of
 // tiles and what lies in a zone, the fit test (one thing to a tile, inside the zone asked about), route checks (a list of
 // tiles there is no way to), and CondOwner.DropCO, written after the game's (CondOwner.cs:6699): a stack of the kind nearby,
@@ -62,9 +62,19 @@ internal static partial class HaulTests
             return false;
         }
 
+        internal static bool CancelCurrent(CondOwner __instance, bool __runOriginal)
+        {
+            if (__runOriginal && __instance.aQueue.Count > 0) __instance.aQueue[0].bCancel = true;
+            return false;
+        }
+
+        /// <summary>The walk that is to go wrong, counted down.</summary>
+        internal static int Walks;
+
         internal static bool Get(string __0, ref Interaction __result, bool __runOriginal)
         {
             if (!__runOriginal) return false;
+            if (__0 == "Walk" && Walks > 0 && --Walks == 0) throw new Exception("made up");
             __result = Act(__0, null, null);
             Made.Add(__result);
             return false;
@@ -225,7 +235,8 @@ internal static partial class HaulTests
         internal static bool Add(Task2 task, ref bool __result, bool __runOriginal)
         {
             if (!__runOriginal) return false;
-            __result = !Waiting.Concat(Claimed).Any(t => t.strTargetCOID == task.strTargetCOID && t.strInteraction == task.strInteraction);
+            __result = (DataHandler.mapCOs.ContainsKey(task.strTargetCOID) || (DataHandler.dictCOSaves != null && DataHandler.dictCOSaves.ContainsKey(task.strTargetCOID)))
+                && !Waiting.Concat(Claimed).Any(t => t.strTargetCOID == task.strTargetCOID && t.strInteraction == task.strInteraction);
             if (__result) Waiting.Add(task);
             return false;
         }
@@ -342,7 +353,7 @@ internal static partial class HaulTests
 
     private static void Fit(Harmony mod, Harmony sim)
     {
-        foreach (Type t in new[] { typeof(HaulSteer), typeof(HaulStepCleared), typeof(HaulResumed), typeof(HaulResumedOffShift), typeof(HaulSpots), typeof(HaulsLoaded), typeof(ActionDone), typeof(NoOverflow) })
+        foreach (Type t in new[] { typeof(HaulSteer), typeof(HaulStepCleared), typeof(HaulResumed), typeof(HaulResumedOffShift), typeof(HaulSpots), typeof(ActionDone), typeof(NoOverflow) })
         {
             try { mod.CreateClassProcessor(t).Patch(); }
             catch (Exception e) { while (e.InnerException != null) e = e.InnerException; Console.WriteLine("  FAIL  cannot fit " + t.Name + ": " + e.GetType().Name + " " + e.Message); failed++; }
@@ -358,6 +369,7 @@ internal static partial class HaulTests
         stub(AccessTools.Method(typeof(CondOwner), "QueueInteraction"), "Queue");
         stub(AccessTools.Method(typeof(CondOwner), "ClearInteraction"), "Clear");
         stub(AccessTools.Method(typeof(CondOwner), "AICancelAll"), "CancelAll");
+        stub(AccessTools.Method(typeof(CondOwner), "AICancelCurrent"), "CancelCurrent");
         stub(AccessTools.Method(typeof(DataHandler), "GetInteraction"), "Get");
         stub(AccessTools.Method(typeof(Interaction), "GetReply"), "Reply");
         stub(AccessTools.Method(typeof(Interaction), "ApplyEffects"), "Do");
@@ -429,7 +441,15 @@ internal static partial class HaulTests
             theShip.aTiles.Add(t);
             TileAt[new Vector3(i % Wide, i / Wide, 0f)] = t;
         }
+        CrewSim.coPlayer = Owner(Alive<CondOwner>());
         return work;
+    }
+
+    /// <summary>The ship is theirs.</summary>
+    private static CondOwner Owner(CondOwner co)
+    {
+        Set(co, "aMyShips", new HashSet<string> { "T" });
+        return co;
     }
 
     private static JsonZone Zone(string name, int[] tiles, params string[] kinds)
@@ -502,16 +522,13 @@ internal static partial class HaulTests
         foreach (Task2 t in Waiting.ToList())
         {
             CondOwner co = DataHandler.mapCOs[t.strTargetCOID];
-            if (t.strInteraction == "ACTHaulItem" && !zones.Any(o => theShip.GetHaulDestTile(o, co.coStackHead ?? co) != null)) continue;
+            if (t.strInteraction == "ACTHaulItem" && t.AssignHaulZone(crew, co) == null) continue;
             if (!Offered(work, crew, t) || !Waiting.Contains(t)) continue;
             Interaction ia = DataHandler.GetInteraction(t.strInteraction);
             work.ClaimBatchTask(t, ia, co);
             if (t.strInteraction == Actions.Fetch) { crew.QueueInteraction(co, ia); return true; }
-            t.strTileShip = "T";
-            JsonZone z = zones.First(o => theShip.GetHaulDestTile(o, co.coStackHead ?? co) != null);
-            t.nTile = theShip.GetHaulDestTile(z, co.coStackHead ?? co).Index;
-            bool said = false;
-            Hauls.Plan(crew, t, ref said);
+            // The mod's own hook on the game's routine, as Harmony would call it; the game's own trip is not stood in for.
+            AccessTools.Method(typeof(HaulPlanned), "Prefix").Invoke(null, new object[] { crew, t, false });
             return crew.aQueue.Count > 0;
         }
         return false;
@@ -581,6 +598,7 @@ internal static partial class HaulTests
     private static void Reserving()
     {
         Trips2();
+        Plans();
         Nowhere();
         Ends();
         Interrupted();
@@ -617,8 +635,14 @@ internal static partial class HaulTests
         List<Claim> kept = Hauls.Book.All(Of(a).Id).Concat(Hauls.Book.All(Of(b).Id)).ToList();
         Check("two haulers, two free tiles: each is sent to one of its own", kept.Count == 2 && kept[0].Tile != kept[1].Tile, string.Join(", ", kept.Select(c => c.Key).ToArray()));
         CondOwner third = LyingAt(Ore3, 1, 30, false);
-        Check("... and the game's own look finds no spot for a third thing", theShip.GetHaulDestTile(zones[0], third) == null);
-        Check("... but does for more of the same kind", theShip.GetHaulDestTile(zones[0], Loose2(Hyd, 5)) != null && theShip.GetHaulDestTile(zones[0], Loose2(Hyd, 6)) == null);
+        CondOwner idle = Hand(0, 2), five = Loose2(Hyd, 5), six = Loose2(Hyd, 6);
+        Check("... and a third hauler is offered no spot for a third thing", Job(third).AssignHaulZone(idle, third) == null);
+        Check("... but is for more of the same kind, up to a full stack", Job(five).AssignHaulZone(idle, five) != null && Job(six).AssignHaulZone(idle, six) == null);
+        Check("... a look for a spot that is for no hauler is left as the game has it", theShip.GetHaulDestTile(zones[0], third) != null && new Task2().AssignHaulZoneTile(zones[0], third));
+        Zone("far", new[] { 60 });
+        Task2 on = Job(third);
+        Check("... with a second zone, it is offered that one", on.AssignHaulZone(idle, third) != null && on.nTile == 60 && on.strTileShip == "T", "tile " + on.nTile);
+        zones.RemoveAt(1);
         Shift(100, a, b);
         Check("... both are put down in the zone, on tiles of their own", new[] { 50, 51 }.Contains(On(x)) && new[] { 50, 51 }.Contains(On(y)) && On(x) != On(y) && Clean(a, b), Scene());
 
@@ -726,6 +750,55 @@ internal static partial class HaulTests
         Check("the zone was removed on the way: another", On(x) == 60 && Clean(a), Scene());
     }
 
+    /// <summary>What the trace says of bags, and a plan that goes wrong half-way.</summary>
+    private static void Plans()
+    {
+        Console.WriteLine("4b. Reserve: what the plan says, and one that goes wrong");
+        System.Text.StringBuilder log = (System.Text.StringBuilder)Field(null, typeof(HaulLog), "Buffer");
+        Func<int, Action<CondOwner>, string> plan = (free, make) =>
+        {
+            Aboard();
+            CondOwner c = Hand(0, 0, free);
+            Zone("yard", new[] { 50, 51, 52 });
+            LyingAt(Hyd, 2, 3);
+            if (make != null) make(c);
+            Plugin.Trace.Value = HaulTrace.Steps;
+            log.Length = 0;
+            typeof(HaulLog).GetField("flushed", Any).SetValue(null, clock);       // kept in memory for now
+            Work(c);
+            Turn(c);
+            Plugin.Trace.Value = HaulTrace.Off;
+            string all = log.ToString();
+            log.Length = 0;
+            return all;
+        };
+        Func<string, string, bool> both = (all, why) => all.Split('\n').Count(l => (l.Contains("\"ev\":\"plan\"") || l.Contains("\"ev\":\"pick\"")) && l.Contains("\"nobag\":\"") && l.Contains(why)) == 2;
+        string said = plan(6, null);
+        Check("a bag that is used: nothing said of not using it", said.Contains("\"ev\":\"plan\"") && !said.Contains("nobag"), said);
+        said = plan(6, c => ((CondOwner)Live.Of(c, null).Bags()[0].Source).AddCO(Loose(Hyd, 3), false, true, false));
+        Check("ore of the kind the miner has in the bag (trip 5c55): the plan and the pick-up say it would join their own", both(said, "of their own in"), said);
+        said = plan(0, null);
+        Check("a full bag: both say so", both(said, "has no room for it"), said);
+        Plugin.UseBags.Value = false;
+        said = plan(6, null);
+        Plugin.UseBags.Value = true;
+        Check("UseBags off: both say so", both(said, "UseBags is off"), said);
+
+        Aboard();
+        CondOwner a = Hand();
+        Zone("yard", new[] { 50, 51, 52 });
+        LyingAt(Hyd, 1, 3);
+        LyingAt(Sil, 1, 5);
+        Sim.Walks = 3;                  // one to see that there is such an action, one for each of the two drops
+        HashSet<string> errors = (HashSet<string>)Field(null, typeof(Plugin), "Reported");
+        errors.Clear();
+        Work(a);
+        Check("a plan that goes wrong at its last step leaves nothing behind: no room kept, no step queued, the extra job free, the job itself for the game",
+            Sim.Walks == 0 && errors.Count == 1 && a.aQueue.Count == 0 && Of(a) == null && Hauls.Book.Count == 0 && ((IDictionary)Field(null, typeof(Hauls), "Steps")).Count == 0
+            && Waiting.Count == 1 && Claimed.Count == 1 && Claimed[0].GetIA() != null && Claimed[0].GetIA().strName == "ACTHaulItem", string.Join(", ", errors.ToArray()) + "; " + Scene());
+        errors.Clear();
+    }
+
     private static CondOwner Loose2(string def, int count)
     {
         CondOwner co = LyingAt(def, count, 71, false);
@@ -755,6 +828,34 @@ internal static partial class HaulTests
         StarSystem.fEpoch += 300;
         n = Shift(100, a);
         Check("... after five game minutes, with room again, it goes home", On(x) == 50 && pickUps == 2 && Waiting.Count == 0 && Clean(a, b), n + " actions; " + Scene());
+
+        // Every piece of it rests, and so does the stack that one of them is in, for everybody and as an extra on a trip too.
+        Aboard();
+        a = Hand();
+        b = Hand(0, 1);
+        Zone("yard", new[] { 50 });
+        x = LyingAt(Hyd, 2, 3);
+        Work(a);
+        Turn(a);
+        LyingAt(Sil, 1, 50, false);
+        Shift(400, a);
+        Deck.Remove(Deck.First(d => d.strCODef == Sil));
+        Waiting.Clear();
+        List<CondOwner> both = x.StackAsList.ToList();
+        Check("a stack set down: every piece of it is left alone", both.Count == 2 && both.All(u => Hauls.SetDown(u)));
+        CondOwner late = Loose(Hyd, 2);
+        typeof(Stubs).GetMethod("Join", Any).Invoke(null, new object[] { x, late, 2 });
+        Vector3 there = x.tf.position;
+        Deck.Remove(x);
+        CondOwner top = x.coStackHead ?? x;
+        Lie(top, there);
+        CondOwner fresh = top.StackAsList.First(u => !both.Contains(u));
+        Waiting.Add(Job(fresh));
+        clock += 200f;
+        Check("... and the whole stack others have joined since, whichever piece the job names", top.StackCount == 4 && Hauls.SetDown(fresh) && !Work(a) && !Work(b), Scene());
+        CondOwner near = LyingAt(Hyd, 1, 4);
+        Work(b);
+        Check("... nor is it gathered by a trip for something beside it", Of(b) != null && Of(b).Loads.Count == 1 && Of(b).Loads[0].Item == near, Scene());
 
         // Set down beside a stack of its kind that has room for some of it: the game puts those there.
         Aboard();
@@ -896,6 +997,31 @@ internal static partial class HaulTests
         for (int i = 0; i < 5; i++) Turn(c);
         Check("... and it is", home(Hyd) && Clean(c), Scene());
         Check("... and with nothing on them they are left to their needs", !Work(c, false));
+
+        // Sleep first, and only at home.
+        c = half(false);
+        order(c);
+        Dictionary<string, CondTrigger> cts = DataHandler.dictCTs;
+        DataHandler.dictCTs = Cts;
+        c.jsShiftLast = new JsonShift(1, "sleep", "", Color.white);
+        c.mapConds["StatSleep"] = c.mapConds["DcSleep03"] = c.mapConds["IsHuman"];
+        Check("sleepy, in their sleep shift: bed first", !Work(c, false) && Of(c).Suspended > 0);
+        c.mapConds.Remove("DcSleep03");
+        Check("... not sleepy: what they carry first", Work(c, false) && Of(c).Suspended <= 0);
+        DataHandler.dictCTs = cts;
+        c = half(false);
+        order(c);
+        c.mapConds["Sleeping"] = c.mapConds["IsHuman"];
+        Check("asleep: nothing is taken up", !Work(c, false) && c.aQueue.Count == 0);
+        c.mapConds.Remove("Sleeping");
+        Set(CrewSim.coPlayer, "aMyShips", new HashSet<string> { "elsewhere" });
+        Check("on a ship with none of the player's docked to it: it waits, and is not set down there", !Work(c, false) && Of(c) != null && Hauls.Root(Of(c).Loads[0].Item) == c);
+        Owner(CrewSim.coPlayer);
+        Set(c, "_objShip", null);
+        Set(c, "_objShip", theShip);        // as walking through an airlock: off one ship and on the other in the same instant
+        Hauls.Pulse();
+        Shift(100, c);
+        Check("... home again, it is put away", home(Hyd) && home(Sil) && Clean(c), Scene());
 
         // Something breaks it off every time it is taken up.
         c = half(false);
@@ -1103,8 +1229,7 @@ internal static partial class HaulTests
         ore = Loose(Hyd, 3);
         foreach (CondOwner u in ore.StackAsList) { Item it = Alive<Item>(); it.nWidthInTiles = it.nHeightInTiles = 1; Set(u, "_itemComponentReference", it); }
         a.AddCO(ore, false, true, true);
-        Set(a, "aMyShips", new HashSet<string> { "T" });
-        CrewSim.coPlayer = a;
+        CrewSim.coPlayer = Owner(a);
         return a;
     }
 
@@ -1162,7 +1287,7 @@ internal static partial class HaulTests
 
     private static void Firm(params CondOwner[] crew)
     {
-        CrewSim.coPlayer = crew[0];
+        CrewSim.coPlayer = Owner(crew[0]);
         JsonCompany firm = (JsonCompany)FormatterServices.GetUninitializedObject(typeof(JsonCompany));
         firm.mapRoster = crew.ToDictionary(c => c.strID, c => (JsonCompanyRules)null);
         Set(crew[0], "objCompany", firm);
@@ -1179,7 +1304,7 @@ internal static partial class HaulTests
             List<Interaction> was = a.aQueue;
             a.aQueue = was.Select(ia => Act(ia.strName, a, ia.objThem)).ToList();
         }
-        AccessTools.Method(typeof(WorkManager), "LoadTasksFromSave").Invoke(CrewSim.objInstance.workManager, new object[] { null });
+        AccessTools.Method(typeof(Plugin), "Loaded").Invoke(null, null);
     }
 
     private static void Saves()
@@ -1212,6 +1337,26 @@ internal static partial class HaulTests
         SaveAndLoad(a);
         Check("saved just after a re-plan: the steps in the saved queue are taken off, not left to put it down wherever", a.aQueue.Count > 0 && a.aQueue.All(i => i.bCancel), Scene());
 
+        a = HalfWay();
+        carried = Of(a).Loads[0].Item;
+        Interaction talk = Act("Talk", a, a);
+        a.aQueue.Insert(0, talk);
+        a.aQueue.Add(Act("Walk", a, theShip.aTiles[7].coProps));
+        SaveAndLoad(a);
+        Check("something of their own in the queue is left there, first or last; the trip's steps are not", a.aQueue.Count == 7 && a.aQueue.Count(i => !i.bCancel) == 2 && !a.aQueue[0].bCancel && !a.aQueue[6].bCancel,
+            string.Join(", ", a.aQueue.Select(i => i.strName + (i.bCancel ? " off" : "")).ToArray()));
+
+        a = HalfWay();
+        not = Of(a).Loads[1].Item;
+        DataHandler.mapCOs.Remove(not.strID);
+        DataHandler.dictCOSaves = new Dictionary<string, JsonCondOwnerSave> { { not.strID, null } };
+        SaveAndLoad(a);
+        Check("what was not picked up is on a ship that is not there yet: its haul job waits for it", Waiting.Any(t => t.strTargetCOID == not.strID && t.strInteraction == "ACTHaulItem"), Scene());
+        DataHandler.mapCOs[not.strID] = not;
+        DataHandler.dictCOSaves = null;
+        Shift(100, a);
+        Check("... and is done once it is", new[] { 50, 51, 52 }.Contains(On(not)) && Waiting.Count == 0 && Clean(a), Scene());
+
         a = HalfWay(true);
         carried = Of(a).Loads[0].Item;
         SaveAndLoad(a);
@@ -1226,7 +1371,7 @@ internal static partial class HaulTests
         a = HalfWay();
         foreach (Hauls.Load l in Of(a).Loads) foreach (string id in l.Units) DataHandler.mapCOs.Remove(id);
         SaveAndLoad(a);
-        Check("a note for things that no longer exist is dropped", Of(a) == null && !a.mapGUIPropMaps.ContainsKey("QmTrip"));
+        Check("a note for things that no longer exist is dropped", Of(a) == null && Waiting.Count == 0 && !a.mapGUIPropMaps.ContainsKey("QmTrip"));
 
         a = HalfWay();
         Plugin.Reserve.Value = false;
@@ -1365,8 +1510,10 @@ internal static partial class HaulTests
         CondOwner x = LyingAt(Hyd, 2, 3), y = LyingAt(Sil, 1, 5);
         Work(a);
         Check("a trip keeps no room and leaves no note", Of(a) != null && !Of(a).Reserve && Hauls.Book.Count == 0 && a.mapGUIPropMaps.Count == 0);
-        Tile found = theShip.GetHaulDestTile(zones[0], x);
-        Check("the game's own look for a spot is as it was", found != null && found.Index == 50);
+        Hauls.Book.Take(new Claim { Trip = "x", Item = "x", Reg = "T", Tile = 50, Cells = new List<int> { 50 }, Thing = new Thing { Def = Ore3, Count = 1 } });
+        Task2 job = Job(x);
+        Check("the game's own look for a spot is as it was", job.AssignHaulZone(a, x) != null && job.nTile == 50);
+        Hauls.Book.Clear();
         Shift(100, a);
         Check("... and the trip is carried out", new[] { 50, 51, 52 }.Contains(On(x)) && new[] { 50, 51, 52 }.Contains(On(y)) && Waiting.Count == 0 && Of(a) == null, Scene());
 

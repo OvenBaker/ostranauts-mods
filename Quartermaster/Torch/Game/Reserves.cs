@@ -24,11 +24,15 @@ namespace Quartermaster
 
         internal static bool Reserving { get { return On && Plugin.Reserve.Value; } }
 
-        /// <summary>Set down a short while ago for want of room: nobody is to pick it straight up again.</summary>
+        /// <summary>
+        /// Set down a short while ago for want of room: nobody is to pick it straight up again. Asked of every piece of its
+        /// stack, since the whole stack is what would be picked up, whichever piece the job names.
+        /// </summary>
         internal static bool SetDown(CondOwner item)
         {
-            if (Downs.Has(item.strID, StarSystem.fEpoch)) return true;
-            return item.coStackHead != null && Downs.Has(item.coStackHead.strID, StarSystem.fEpoch);
+            if (Downs.Count == 0) return false;
+            foreach (CondOwner u in (item.coStackHead ?? item).StackAsList) if (u != null && Downs.Has(u.strID, StarSystem.fEpoch)) return true;
+            return false;
         }
 
         /// <summary>The job belongs to a trip under way.</summary>
@@ -84,9 +88,6 @@ namespace Quartermaster
                     }
                 }, Book));
             }
-
-            /// <summary>One zone, for nobody in particular.</summary>
-            internal static Places In(JsonZone z, Ship ship) { return new Places(new Berths(new[] { Ground(z, ship, null) }, Book)); }
 
             /// <summary>
             /// A spot for each stack they would be carrying, not for each thing: single pieces gathered into one stack go down
@@ -549,7 +550,7 @@ namespace Quartermaster
             work.UnclaimTask(l.Job);
             work.RemoveTask(l.Job);
             Task2 old = l.Job;
-            l.Job = Job(piece);
+            l.Job = Job(piece.strID);
             l.Job.aOwnerIDs = old.aOwnerIDs;
             work.AddTask(l.Job);
         }
@@ -619,9 +620,9 @@ namespace Quartermaster
                     near.Add(x);
                 }
             choice = Planning.Choose(start, first, near, Math.Min(Plugin.Load.Value, Planning.Ceiling), stacks => places.For(stacks, d0, ref dests), start.UseBags ? Kilos(crew) : double.MaxValue);
+            Trips[crew.strID] = trip;
             Fill(trip, choice, task, jobs, dests, d0);
             foreach (Load l in trip.Loads) Book.Release("", l.Job.strTargetCOID);       // the piece the job names may not be the top one
-            Trips[crew.strID] = trip;
             foreach (Load l in trip.Loads)
             {
                 if (l.Index == 0) { l.Pick = Add(trip, l, Kind.Pick, ia); continue; }
@@ -656,7 +657,10 @@ namespace Quartermaster
             if (crew != null && crew.mapGUIPropMaps != null) crew.mapGUIPropMaps.Remove(NoteKey);
         }
 
-        /// <summary>A save has been loaded: crew, things and unclaimed jobs are all there. Trips it was made in the middle of are taken up from their notes.</summary>
+        /// <summary>
+        /// A save has been loaded, or a new game begun (CrewSim.OnGameFinishedLoading): crew, ships and jobs are all there, and
+        /// nobody has acted yet. Trips the save was made in the middle of are taken up from their notes.
+        /// </summary>
         internal static void Loaded()
         {
             Trips.Clear();
@@ -683,8 +687,7 @@ namespace Quartermaster
         {
             if (crew.ship == null || !crew.bAlive) return;
             WorkManager work = CrewSim.objInstance.workManager;
-            // The game saves the queue, but the steps in it no longer know their spots.
-            if (note.Active) crew.AICancelAll();
+            if (note.Active) TakeOff(crew, note);
             Trip t = New(crew, Purpose.Haul);
             t.Reserve = true;
             t.ByHand = note.ByHand;
@@ -699,13 +702,19 @@ namespace Quartermaster
                     if (u == null) continue;
                     if (any == null || Root(u) == crew) any = u;
                 }
-                if (any == null) continue;
+                if (any == null)
+                {
+                    // Not there yet, if anywhere: a job by its id waits for it, as the game's own saved jobs do. One for a thing
+                    // no save knows is refused.
+                    if (!i.Restock) work.AddTask(Job(i.Units[i.Units.Count - 1]));
+                    continue;
+                }
                 CondOwner head = any.coStackHead ?? any;
                 if (Root(any) != crew)
                 {
                     // Lying where it was, or put down somewhere before the save: hauled like anything else. Restocking finds its own.
                     if (i.Restock || head.objCOParent != null || FinishedHauls.Home(crew, head) || Tasked(work, head)) continue;
-                    work.AddTask(Job(head));
+                    work.AddTask(Job(head.strID));
                     continue;
                 }
                 if (i.Restock) t.For = Purpose.Restock;
@@ -716,7 +725,7 @@ namespace Quartermaster
                     foreach (string id in i.Units) if (l.Job == null) l.Job = work.GetTask(id, "ACTHaulItem");
                     if (l.Job == null)
                     {
-                        l.Job = Job(any);
+                        l.Job = Job(any.strID);
                         work.AddTask(l.Job);
                     }
                     l.Job.strStatus = "Carried by " + crew.strNameFriendly;
@@ -731,6 +740,25 @@ namespace Quartermaster
             Note(t);
         }
 
+        /// <summary>
+        /// The game saves the queue, so the trip's steps are in it, but no longer know their spots: they are taken off. What
+        /// else is queued stays.
+        /// </summary>
+        private static void TakeOff(CondOwner crew, TripNote note)
+        {
+            HashSet<string> ours = new HashSet<string>();
+            foreach (TripNote.Item i in note.Items) ours.UnionWith(i.Units);
+            for (int i = 0; i < crew.aQueue.Count; i++)
+            {
+                Interaction ia = crew.aQueue[i];
+                if (ia.strName != Actions.StoreJob && (ia.objThem == null || !ours.Contains(ia.objThem.strID)
+                    || Array.IndexOf(new[] { "PickupItemStack", Actions.Fetch, "DropItemStack", "DropItem" }, ia.strName) < 0)) continue;
+                ia.bCancel = true;                      // the game clears it at the crew member's next turn
+                if (i > 0 && ia.strName.StartsWith("Drop", StringComparison.Ordinal) && crew.aQueue[i - 1].strName == "Walk") crew.aQueue[i - 1].bCancel = true;
+            }
+            if (crew.aQueue.Count > 0 && crew.aQueue[0].bCancel) crew.AICancelCurrent();       // it is under way: their turn is now
+        }
+
         private static bool Tasked(WorkManager work, CondOwner head)
         {
             foreach (CondOwner u in head.StackAsList) if (u != null && work.COIDHasTasks(u.strID)) return true;
@@ -738,41 +766,56 @@ namespace Quartermaster
         }
 
         /// <summary>A haul job like the game's own haul tool makes.</summary>
-        private static Task2 Job(CondOwner co)
+        private static Task2 Job(string id)
         {
-            return new Task2 { strDuty = "Haul", strInteraction = "ACTHaulItem", strTargetCOID = co.strID, strName = "HaulJob" + co.strID };
+            return new Task2 { strDuty = "Haul", strInteraction = "ACTHaulItem", strTargetCOID = id, strName = "HaulJob" + id };
         }
 
         // ---- the game's own look for a spot ----
 
         /// <summary>
-        /// The game has found this tile in the zone for a thing somebody may be sent to haul. If it is promised to something
-        /// else, another spot in the zone that is not; null if there is none, and the game goes on to the next zone.
+        /// The game is offering this hauler a haul job and has found a tile for it (Task2.AssignHaulZone), knowing nothing of
+        /// what is on its way there. If the spot is promised to something else, the job gets the first that is not, in the
+        /// same zone if it has one and by the game's own order of zones after that. False if there is none.
         /// </summary>
-        internal static Tile Unpromised(Ship ship, JsonZone z, CondOwner co, Tile found)
+        internal static bool Unpromised(CondOwner crew, Task2 job, CondOwner co)
         {
-            if (!Reserving || found == null || z == null || co == null || co.Item == null || ship.strRegID == null || !Book.On(ship.strRegID)) return found;
-            Thing x = Live.Item(co);
-            string[] own = { co.strID };
-            if (Book.Shared(ship.strRegID, found.Index, Places.Cells(ship, co.Item, Places.Spot(ship, co.Item, found.Index)), x, own) == 0) return found;
-            Places places = Places.In(z, ship);
-            places.Items = own;
+            if (!Reserving || Book.Count == 0 || crew.ship == null || co.Item == null) return true;
+            co = co.coStackHead ?? co;
+            Ship ship = CrewSim.system.GetShipByRegID(job.strTileShip);
+            if (ship == null) return true;
+            List<string> own = new List<string> { co.strID };
+            Trip old;
+            // A broken-off trip of theirs is closed as this job begins, so its room is theirs to use.
+            if (Trips.TryGetValue(crew.strID, out old) && old.Suspended > 0) foreach (Load l in old.Loads) own.Add(l.ItemId);
+            if (Book.Shared(ship.strRegID, job.nTile, Places.Cells(ship, co.Item, Places.Spot(ship, co.Item, job.nTile)), Live.Item(co), own) == 0) return true;
             string no;
-            Dest d = places.Find(co, 0, out no);
-            if (d == null) return null;
-            return d.Box == null ? d.Tile : ship.GetTileAtWorldCoords1(d.At.x, d.At.y, true);
+            Dest d = new Places(crew) { Items = own }.Find(co, 0, out no);
+            if (d == null)
+            {
+                job.strStatus = Name(crew) + " could not find free space for " + Name(co) + " in a haul zone, counting what is on its way there.";
+                return false;
+            }
+            Tile tile = d.Tile ?? d.Ship.GetTileAtWorldCoords1(d.At.x, d.At.y, true);
+            job.nTile = tile.Index;
+            job.strTileShip = d.Ship.strRegID;
+            return true;
         }
     }
 
     // ---- hooks ----
 
-    /// <summary>The game's own claim on a haul job skips spots that are promised to something already on its way.</summary>
-    [HarmonyPatch(typeof(Ship), "GetHaulDestTile")]
+    /// <summary>
+    /// The game's own claim on a haul job skips spots that are promised to something already on its way. Here and not in
+    /// Ship.GetHaulDestTile, which finds the tile: that is not told who is asking, and is also called only to see whether
+    /// there is one.
+    /// </summary>
+    [HarmonyPatch(typeof(Task2), "AssignHaulZone")]
     internal static class HaulSpots
     {
-        private static void Postfix(Ship __instance, JsonZone jz, CondOwner coItem, ref Tile __result)
+        private static void Postfix(Task2 __instance, CondOwner coHauler, CondOwner coTarget, ref Interaction __result)
         {
-            try { __result = Hauls.Unpromised(__instance, jz, coItem, __result); }
+            try { if (__result != null && !Hauls.Unpromised(coHauler, __instance, coTarget)) __result = null; }
             catch (Exception e) { Plugin.Once("Keeping a haul spot free failed", e); }
         }
     }
@@ -797,17 +840,6 @@ namespace Quartermaster
                 Plugin.Once("Picking up an interrupted haul trip failed", e);
                 return true;
             }
-        }
-    }
-
-    /// <summary>The last of a save has been loaded: haul trips it was made in the middle of are taken up again.</summary>
-    [HarmonyPatch(typeof(WorkManager), "LoadTasksFromSave")]
-    internal static class HaulsLoaded
-    {
-        private static void Postfix()
-        {
-            try { Hauls.Loaded(); }
-            catch (Exception e) { Plugin.Once("Taking up saved haul trips failed", e); }
         }
     }
 }

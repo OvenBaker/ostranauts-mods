@@ -108,6 +108,8 @@ def story(t):
                 print(f'         ore they mined themselves: {"no room for another piece" if e["unload"] == "full" else "nothing left to mine"}{kept}')
             for l in e.get("load") or []:
                 print(f'         {l.get("item", ""):<34} {l.get("carry", ""):<22} to {l.get("to", "")}')
+                if l.get("nobag"):
+                    print(f'           not in a bag: {l["nobag"]}')
             for l in e.get("left") or []:
                 print(f'  left   {l.get("item", ""):<34} {reason(l.get("why"))}' + (f' ({l["limit"]})' if l.get("limit") else ""))
         elif ev == "pick":
@@ -116,7 +118,7 @@ def story(t):
                 how = "not picked up"
             extra = f', {e["left"]} left behind' if e.get("left") else ""
             fell = f', dropped {e["fell"]}' if e.get("fell") else ""
-            bag = f', put in {e["bag"]}' if e.get("bag") else ""
+            bag = f', put in {e["bag"]}' if e.get("bag") else f', not in a bag: {e["nobag"]}' if e.get("nobag") else ""
             print(f'  pick   {e.get("item", ""):<34} {e.get("got", ""):<22} {how}{bag}{extra}{fell}')
         elif ev == "model":
             print(f'  model  {e.get("item", "")}: predicted {e.get("want")}, got {e.get("got")}')

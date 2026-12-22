@@ -442,8 +442,8 @@ namespace Quartermaster
             if (!crew.HasCond("IsAIManual") && most > 1) Gather(work, crew, task, item, d0, near, jobs, out reach, out carry);
             Dictionary<int, Dest> dests = new Dictionary<int, Dest>();
             Choice choice = Planning.Choose(start, first, near, most, stacks => places.For(stacks, d0, ref dests), start.UseBags ? Kilos(crew) : double.MaxValue);
-            Fill(trip, choice, task, jobs, dests, d0);
             Trips[crew.strID] = trip;
+            Fill(trip, choice, task, jobs, dests, d0);
 
             foreach (Load l in trip.Loads)
             {
@@ -460,6 +460,25 @@ namespace Quartermaster
             Tally(trip);
             result = false;                                 // as the game's routine: the crew member is busy now
             return true;
+        }
+
+        /// <summary>A trip could not be laid out after all (a fault in it): nothing of it is left behind, and the game makes its own trip of the job.</summary>
+        internal static void Undo(CondOwner crew, Task2 task, Interaction claim)
+        {
+            Trip t;
+            if (crew == null || crew.strID == null || !Trips.TryGetValue(crew.strID, out t)) return;
+            Trips.Remove(crew.strID);
+            Book.Release(t.Id);
+            foreach (Load l in t.Loads)
+            {
+                foreach (Step s in StepsOf(l))
+                {
+                    crew.aQueue.Remove(s.IA);
+                    Steps.Remove(s.IA);
+                }
+                if (l.Job != null && l.Job != task) CrewSim.objInstance.workManager.UnclaimTask(l.Job);
+            }
+            task.SetIA(claim);
         }
 
         private static Trip New(CondOwner crew, Purpose what)
@@ -1587,6 +1606,7 @@ namespace Quartermaster
             {
                 if (t.Suspended > 0 && crew.aQueue.Count == 0 && (!crew.HasCond("IsAIManual") || t.Again))
                 {
+                    if (Asleep(crew, work) || !Homeward(crew)) return false;
                     double since = StarSystem.fEpoch - t.Resumed;
                     if (since >= 0 && since < Pause && t.Resumed > 0)
                     {
@@ -1608,6 +1628,24 @@ namespace Quartermaster
             if (t.Ended || crew.aQueue.Count == 0) return false;
             if (CrewSim.objInstance != null) CrewSim.objInstance.workManager.IdleRemove(crew);
             return true;
+        }
+
+        private static readonly string[] Out = { "Unconscious", "Sleeping", "SleepingComfortable", "SleepingMedical" };
+
+        /// <summary>Out cold or asleep, or about to go to bed: for someone sleepy in their sleep shift the game puts that before everything else (CondOwner.GetMove2).</summary>
+        private static bool Asleep(CondOwner crew, bool work)
+        {
+            foreach (string c in Out) if (crew.HasCond(c)) return true;
+            return !work && crew.jsShiftLast != null && crew.jsShiftLast.nID == 1 && crew.HasCond("StatSleep") && DataHandler.GetCondTrigger("TIsSleepy").Triggered(crew);
+        }
+
+        /// <summary>On one of the player's ships, or a ship docked to one. From anywhere else there is no way to a haul zone, and the load would be set down there: it waits.</summary>
+        private static bool Homeward(CondOwner crew)
+        {
+            if (crew.ship == null) return false;
+            if (Scout.Ours(crew.ship)) return true;
+            foreach (Ship s in crew.ship.GetAllDockedShips()) if (Scout.Ours(s)) return true;
+            return false;
         }
 
         /// <summary>Queues a walk to a spot of its own and a drop for each load still carried. False if there is none.</summary>
@@ -1831,6 +1869,15 @@ namespace Quartermaster
             return key;
         }
 
+        /// <summary>Why a pick-up does not go in a bag though they have one, in words. Null if it does, or they have none.</summary>
+        private static string NoBag(Hauls.Trip t, Fill want)
+        {
+            if (want == null || want.Bag != null) return null;
+            if (want.Bags != null) return want.Bags;
+            if (t.NoBags) return "something missed the bag earlier in this trip";
+            return Bags.Off != null && Live.Of(t.Crew, null).Bags().Count > 0 ? Bags.Off : null;
+        }
+
         internal static void Plan(Hauls.Trip t, Choice c, float reach, float carry, double ms)
         {
             if (!Trips) return;
@@ -1839,7 +1886,10 @@ namespace Quartermaster
             {
                 Hauls.Load l = t.Loads[i];
                 if (i > 0) loads.Append(',');
-                loads.Append("{\"item\":").Append(Q(Item(l))).Append(",\"carry\":").Append(Q(l.Want != null ? l.Want.Want : "?")).Append(",\"to\":").Append(Q(To(l.To))).Append('}');
+                loads.Append("{\"item\":").Append(Q(Item(l))).Append(",\"carry\":").Append(Q(l.Want != null ? l.Want.Want : "?")).Append(",\"to\":").Append(Q(To(l.To)));
+                string no = NoBag(t, l.Want);
+                if (no != null) loads.Append(",\"nobag\":").Append(Q(no));
+                loads.Append('}');
             }
             loads.Append(']');
             StringBuilder left = new StringBuilder("[");
@@ -1889,7 +1939,9 @@ namespace Quartermaster
             if (!Steps) return;
             Line line = new Line(t, "pick").Str("item", Item(l)).Str("want", want != null ? want.Want : null).Str("got", Places(got)).Bool("ok", ok).Bool("planned", planned);
             if (left > 0) line.Int("left", left);
+            string no = NoBag(t, want);
             if (bag != null) line.Str("bag", bag);
+            else if (no != null) line.Str("nobag", no);
             line.Str("fell", fell);
             Write(line);
         }
@@ -2053,10 +2105,12 @@ namespace Quartermaster
     {
         private static bool Prefix(CondOwner __instance, Task2 task, ref bool __result)
         {
+            Interaction claim = task != null ? task.GetIA() : null;
             try { return !Hauls.Plan(__instance, task, ref __result); }
             catch (Exception e)
             {
                 Plugin.Once("Planning a haul trip failed (the game's own trip is used)", e);
+                Hauls.Undo(__instance, task, claim);
                 return true;
             }
         }

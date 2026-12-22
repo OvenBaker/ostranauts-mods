@@ -40,7 +40,18 @@ namespace Quartermaster
         internal static bool Broken { get { return misses >= MostMisses; } }
 
         /// <summary>Whether pick-ups are to be planned for bags at all.</summary>
-        internal static bool On { get { return Plugin.UseBags.Value && !Broken && Plugin.Patched.Contains(typeof(BagHandOver)); } }
+        internal static bool On { get { return Off == null; } }
+
+        /// <summary>Why bags are left out of all trips, or null.</summary>
+        internal static string Off
+        {
+            get
+            {
+                if (!Plugin.UseBags.Value) return "UseBags is off";
+                if (Broken) return "things kept missing the bag: bags are left out until the game is restarted";
+                return Plugin.Patched.Contains(typeof(BagHandOver)) ? null : "the bag hook could not be fitted to the game";
+            }
+        }
 
         internal static void Worked() { misses = 0; }
 

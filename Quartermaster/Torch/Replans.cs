@@ -70,6 +70,8 @@ namespace Quartermaster.Model
             return item != null && stays.TryGetValue(item, out s) && now < s.Until && s.Until - now <= s.Length;
         }
 
+        public int Count { get { return stays.Count; } }
+
         /// <summary>Put away at last.</summary>
         public void Done(string item) { stays.Remove(item); }
 
@@ -91,7 +93,7 @@ namespace Quartermaster.Model
         public readonly List<Item> Items = new List<Item>();
         /// <summary>Given by hand, with auto-task off.</summary>
         public bool ByHand;
-        /// <summary>Under way: everything in the hauler's queue is a step of it.</summary>
+        /// <summary>Under way: its steps are in the hauler's queue.</summary>
         public bool Active;
 
         private const string Things = "things", Hand = "byhand", Queue = "queue";
