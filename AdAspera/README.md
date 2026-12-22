@@ -1,6 +1,6 @@
 # Ad Aspera Per Ostra
 
-**Realistic gas, heat and sunlight for Ostranauts.** Version 0.12.12, for game version 1.1.0.7 (also runs on 1.1.0.4).
+**Realistic gas, heat and sunlight for Ostranauts.** Version 0.13.0, for game version 1.1.0.7 (also runs on 1.1.0.4).
 
 "Per aspera ad astra" turned round: to hardship, through Ostra. Your ship's air, tanks, hull and batteries follow physics, and keeping them alive takes more care.
 
@@ -131,6 +131,7 @@ In the stock game a cooler draws a flat 274 W, its output shrinks as the room ge
 - **The cold plate is a fixed size.** It takes up to 3,000 W out of a room, whatever the room's size. Less in thin air.
 - **The heat has to go somewhere.** What it takes out, plus the electricity it uses, leaves by the hot side.
 - **Hot side facing outside:** it is a radiator, three times the size of the stock one, and it runs as hot as it must to shed the load. Sunlight on it has to be shed too, so in sun it runs hotter. In flight, only a radiator facing the sun with nothing between it and the sun takes any; a wall built to shade it works. Docked at a station on the ground the radiator is taken to be on the upper hull, so every cooler takes a little sun by day whichever side it is on, and walls built on the deck plan do not shade it. The amount is small far from the sun: about 60 W a radiator at Jupiter, against the 3,000 W the cooler moves.
+- **It needs a clear view.** Your own hull, docked ships and other radiators within 10 tiles in front of a radiator take away some of its view of space. Up to a quarter blocked is free; past that it sheds less, down to half its view in a yard walled in all round, where a cooler moves 2.9 of its 3 kW for 3.4 kW of power. Not on the ground, where the radiator is on the upper hull. In an atmosphere only the heat it sheds by glowing is reduced, not what the air carries off. Setting: `RadiatorClearance`.
 - **Power follows the temperature difference.** The hotter the hot side has to run above the cold plate, the more electricity each watt of cooling costs. While working it never draws less than the standard 274 W.
 - **There is a limit.** The radiator cannot run hotter than 177 °C. If that is not enough, the cooler moves less heat.
 - **Hot side in another room:** the heat and the electricity go into that room. The difference is small, so this is cheap.
@@ -306,7 +307,7 @@ Select an item to open the game's info panel, the one that already lists a tank'
 
 - **Battery:** temperature, and state (normal, leaking, venting, burning, or how much charge is trapped in a damaged one).
 - **Canister, bottle or tank:** the game's own gas temperature row, which now changes.
-- **Cooler:** cooling, power drawn, radiator temperature (with how many watts the sun is adding, or "limit", when they apply) and duty.
+- **Cooler:** cooling, power drawn, radiator temperature (with how many watts the sun is adding, or "limit", when they apply), how much of the radiator's view is lost, and duty.
 - **Heater:** heating, or idle, and duty.
 - **Antenna:** role (primary, backup or off) and average power.
 - **Duty** is the share of roughly the last ten minutes the unit spent working. It starts at zero after loading a save.
@@ -426,6 +427,7 @@ This table is generated from the source by `tools/settings_table.py`, so it matc
 | `RadiatorMaxTemp` | 450 | 300 to 700 | Hottest a cooler's outside radiator can run, in kelvin. The radiator runs only as hot as it needs to shed the load; if even this is not enough, the cooler moves less heat. |
 | `RadiatorAbsorb` | 0.2 | 0 to 1 | Share of the sunlight falling on a radiator that it absorbs. The radiator has to run hotter to shed it, which costs power, until it reaches RadiatorMaxTemp. |
 | `RadiatorArea` | 3 | 0.5 to 10 | Size of a cooler's outside radiator, as a multiple of the stock 2 square metres. A bigger radiator sheds the same heat at a lower temperature, which costs less power. |
+| `RadiatorClearance` | on | on / off | A radiator needs a clear view of space. Your own hull, docked ships and other radiators within 10 tiles in front of it take some of that view away. Up to a quarter blocked costs nothing. Past that it sheds less and runs hotter, down to half its view when it faces a wall all round. It does not apply on the ground, where radiators are on the upper hull. Off = every radiator sees all of space. |
 
 ### [Equipment]
 
@@ -580,7 +582,7 @@ So you know what is and is not physics:
 
 - **Reactor parts, other very large loads and the RTG** still use the game's own fixed heat sources.
 - **Cloud.** Sunlight is not dimmed by an atmosphere, and crew and loose tanks outside do not feel the outside air.
-- **Radiators are part of the cooler.** They cannot be placed, sized or damaged separately.
+- **Radiators are part of the cooler.** They cannot be placed, sized or damaged separately, unless you add [Torchship](../Torchship/), whose coolers and radiators are separate parts.
 - **Time skips** leave out batteries, breathing, scrubbers, fires and leaks, and the sun's direction and eclipses stay as they began; see [Time skips](#time-skips). Any other jump in time of more than a minute (outside fast-forward) leaves rooms, tanks and batteries as they were.
 - **Partial shadow.** An eclipse is all or nothing.
 - **Windows** lose heat like any other wall and let no sunlight in.

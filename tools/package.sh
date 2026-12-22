@@ -18,6 +18,7 @@ for mod in AdAspera Signals Quartermaster TinkerTailor; do
   cp "$mod/workshop/mod_info.json" "$mod/workshop/preview.png" "$w/"
   cp "$mod/workshop/data/readme.txt" "$w/data/"
   cp "$mod/$mod.cs" "$w/$mod.cs.txt"
+  for f in "$mod"/Torch/*.cs "$mod"/Torch/Game/*.cs; do if [ -e "$f" ]; then cp "$f" "$w/$(basename "$f").txt"; fi; done
   (cd "$w" && zip -q -r "../../$mod-$ver.zip" BepInEx)
   echo "packaged $mod $ver"
 done

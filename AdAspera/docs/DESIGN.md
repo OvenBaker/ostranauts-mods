@@ -151,9 +151,18 @@ Crew outside on the ground are in sun unless walls or doors close them in on thr
 
 **Consequence wanted.** You cannot easily turn a docked ship, so which side the coolers are on matters.
 
-**Status.** Calculated.
+**Clearance (0.13.0).** The author: "we should probably penalise you putting a radiator directly facing your own ship", and "We can be generous". From each outer tile of a radiator 16 rays go out across the deck plan, spaced so that each carries the same heat (equal steps in the sine of the angle). A ray is blocked by any hull, floor, door or fixture tile, or by another radiator's outer row, within 10 tiles, docked ships included. Half the view lies above and below the plan and never counts; the first quarter blocked is free; with everything blocked the radiator keeps half its view. All of those are placeholders.
 
-**Planned.** Version 2 separates cooling plates from radiator fins, which needs new parts.
+- Rays start at the tile's outer face, so hull or radiators in line with it never count: every stock cooler on a flat flank has its full view and the same figures as before (`tools/cooler-tests.sh` compares them with the old sums bit for bit).
+- **The view scales the glow and what the sky sends back, together.** What a blocked share faces is hull, or another radiator, near its own temperature, which gives back about what it takes.
+- **In an atmosphere** the air still reaches the fins, so what it carries off is not reduced. In thick air the check therefore costs little.
+- **On the ground** it does not apply. Ad Aspera already takes a landed ship's radiators to be on the upper hull under open sky (that is how the sun falls on them), and the deck plan says nothing about what is overhead. A cooler that worked in the yard would otherwise lose heat to a dock wall it is not facing.
+- A radiator's sunlight is worked out as before, by one line to the sun; being blocked does not shade it twice.
+- Worked out once per layout: again only when something is fitted to or taken off the ship or one docked to it, its rooms are rebuilt, its plan is turned, or it docks or undocks.
+
+**Coolers and radiators apart (0.13.0).** The physics stays here and the parts live in Torchship. `AdAspera.Radiators` is the one public class: a mod sets `Detached` to say where a cooler's heat goes (radiator tiles and facing, area, temperature limit, plate rating, and something that boils on the same link), and everything else is this mod's ordinary cooler. A detached cooler has no stock behaviour to fall back on, so it runs with `Coolers/Enabled` off as well. What boils takes only what the radiator cannot shed, and needs no lift, so it costs the standing draw and no more.
+
+**Status.** Calculated.
 
 **Retire when** the game has heat rejection that depends on sun and radiator.
 

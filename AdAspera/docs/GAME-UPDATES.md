@@ -28,6 +28,7 @@ Each part of Ad Aspera has its own on/off switch in the tuning window. If someth
 | Equipment heat, antennas, idle draw, log | `Powered.UsePower(CondOwner coUs, double fAmount)` | Prefix that changes `fAmount` | `fUpdateLast` (to detect time skips); `Powered.UserPowerExt` for a cooler's extra draw |
 | Heaters, coolers | `Heater.Heat(double fTimePassed)` | Prefix that replaces it for the heater and for two-sided units | `coUs`, `strSubPoint`, `strAddPoint`, `strSignalCond`, `strRemoteID` |
 | Sun light | `ParallaxController.Update` | Postfix that turns the sun lights | `aLightsSuns`; `CrewSim.goSun`; `Visibility.bRedraw` |
+| Radiator clearance | `Ship.UpdateTiles(CondOwner, bool, bool)` | Postfix: notes that something was fitted or taken off, so views and links are worked out again | `Item.nWidthInTiles`, `nHeightInTiles`, `Ship.GetTileAtWorldCoords1`, `Tile.IsShipTileOrSub`, `GetICOs1` |
 | Hull survey | `Ship.CreateRooms`, `Ship.RotateCW`, `Ship.Dock(Ship, bool, string, string)`, `Ship.Undock(Ship)` | Mark the hull survey stale | `Ship.aRooms`, `GetAllDockedShips`, `nGridRotation` |
 | Crew | `BodyTemp.Exposure(double fHoursPassed)` | Prefix records body temperature, postfix adjusts it | `coUs` |
 | Info panel rows | `NumberModule.SetData(CondOwner)`, `NumberModule.OnUpdateUI` (in `Ostranauts.UI.MegaToolTip.DataModules`) | Postfixes add and refresh rows | `_tfNumbContainer`, `_numberElement`; `ModuleBase._IsMarkedForDestroy`; `NumbElement.SetData` |

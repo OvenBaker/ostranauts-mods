@@ -60,7 +60,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.12.12";
+        public const string Version = "0.13.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -75,7 +75,7 @@ namespace AdAspera
         internal static ConfigEntry<bool> CrewEnabled, CrewOthers, SuitHeat, GravityAtrophy;
         internal static ConfigEntry<float> AtrophyFreeG;
         internal static ConfigEntry<float> SuitAbsorb, BodyArea, SuitCooling, CoolingPower, BodyHeating;
-        internal static ConfigEntry<bool> CoolersEnabled, HeatersEnabled;
+        internal static ConfigEntry<bool> CoolersEnabled, HeatersEnabled, RadiatorClearance;
         internal static ConfigEntry<float> HeaterOutput;
         internal static ConfigEntry<float> CoolerCapacity, CoolerEfficiency, RadiatorTemp, RadiatorAbsorb;
         internal static ConfigEntry<bool> BatteriesEnabled;
@@ -205,6 +205,8 @@ namespace AdAspera
                 "Share of the sunlight falling on a radiator that it absorbs. The radiator has to run hotter to shed it, which costs power, until it reaches RadiatorMaxTemp.");
             RadiatorArea = Num("Coolers", "RadiatorArea", 3f, 0.5f, 10f,
                 "Size of a cooler's outside radiator, as a multiple of the stock 2 square metres. A bigger radiator sheds the same heat at a lower temperature, which costs less power.");
+            RadiatorClearance = Flag("Coolers", "RadiatorClearance", true,
+                "A radiator needs a clear view of space. Your own hull, docked ships and other radiators within 10 tiles in front of it take some of that view away. Up to a quarter blocked costs nothing. Past that it sheds less and runs hotter, down to half its view when it faces a wall all round. It does not apply on the ground, where radiators are on the upper hull. Off = every radiator sees all of space.");
             EquipmentEnabled = Flag("Equipment", "Enabled", true,
                 "Installed equipment warms the room it sits in by the electricity it draws. In a sealed room with no air the heat goes into the room's walls and deck; equipment open to space or mounted on the outside of the hull warms nothing indoors. Heaters, coolers, batteries and reactor parts are handled separately.");
             EquipmentShare = Num("Equipment", "Share", 1f, 0f, 1f,
@@ -1216,6 +1218,7 @@ namespace AdAspera
         {
             ShipGeo g;
             if (ship != null && Ships.TryGetValue(ship, out g)) g.Dirty = true;
+            Radiators.Changed(ship);
         }
 
         /// <summary>The same, for the ship and everything docked to it, since each can face or shade the others.</summary>
@@ -1976,7 +1979,7 @@ namespace AdAspera
                     if (n++ > 0) B.Append(',');
                     B.Append("{\"kind\":").Append(Q(r.IsHeater ? "heater" : "cooler")).Append(",\"n\":").Append(Q(c.strName)).Append(",\"room\":").Append(Q(RoomOf(c)))
                         .Append(",\"note\":").Append(Q(r.Note)).Append(",\"cooling\":").Append(N(r.Cooling)).Append(",\"shed\":").Append(N(r.Shed))
-                        .Append(",\"elec\":").Append(N(r.Electric)).Append(",\"hot\":").Append(N(r.HotTemp)).Append(",\"sun\":").Append(N(r.SunLoad)).Append('}');
+                        .Append(",\"elec\":").Append(N(r.Electric)).Append(",\"hot\":").Append(N(r.HotTemp)).Append(",\"sun\":").Append(N(r.SunLoad)).Append(",\"view\":").Append(N(r.View)).Append(",\"boiled\":").Append(N(r.Boiled)).Append('}');
                 }
             }
             B.Append("]}\n");
@@ -4019,6 +4022,15 @@ namespace AdAspera
         /// <summary>The rows for one item, or none.</summary>
         private static List<Row> For(CondOwner co)
         {
+            List<Row> rows = Stock(co);
+            IEnumerable<Radiators.Row> more = Radiators.Rows == null ? null : Radiators.Rows(co);
+            if (more != null)
+                foreach (Radiators.Row row in more) rows.Add(new Row { Label = row.Label, Help = row.Help, Value = row.Value });
+            return rows;
+        }
+
+        private static List<Row> Stock(CondOwner co)
+        {
             List<Row> rows = new List<Row>();
             double temp;
             if (Plugin.BatteriesEnabled.Value && BatteryThermal.TryGetTemp(co, out temp))
@@ -4060,6 +4072,9 @@ namespace AdAspera
                     rows.Add(new Row { Label = "Radiator", Help = "How hot the outside radiator is running to shed the heat. Sunlight on it has to be shed too, and the figure says how much that is. Docked on the ground the radiator is on the upper hull, so shades built on the deck do not cover it. At its limit the cooler moves less heat.",
                         Value = () => !hv.Outside || !(hv.Cooling > 0.0) ? "-" : MathUtils.GetTemperatureString(hv.HotTemp)
                             + (hv.Note != null && hv.Note.IndexOf("limit", StringComparison.Ordinal) >= 0 ? " (limit)" : (hv.SunLoad >= 0.5 ? " (sun adds " + Watts(hv.SunLoad) + ")" : "")) });
+                    if (Plugin.RadiatorClearance.Value)
+                        rows.Add(new Row { Label = "View", Help = "How much of its view of space the radiator has lost to your own hull, docked ships and other radiators within 10 tiles in front of it. The more it loses, the hotter it runs and the more power the cooler draws.",
+                            Value = () => !hv.Outside ? "-" : hv.View < 0.995 ? ((1.0 - hv.View) * 100.0).ToString("0") + "% lost" : "clear" });
                 }
                 rows.Add(new Row { Label = "Duty", Help = "Share of roughly the last ten minutes spent working. Near 100% means this unit cannot keep up alone.",
                     Value = () => (hv.Duty * 100.0).ToString("0") + "%" });
@@ -4727,37 +4742,16 @@ namespace AdAspera
         internal class Reading
         {
             public string Note = "";
-            public double Cooling, Electric, Shed, SunLoad, HotTemp, Duty;
-            public bool Outside, IsHeater;
+            public double Cooling, Electric, Shed, SunLoad, HotTemp, Duty, Boiled;
+            public double View = 1.0;       // share of space its radiator can see
+            public bool Outside, IsHeater, AtLimit;
         }
 
         internal static readonly ConditionalWeakTable<CondOwner, Reading> Readings = new ConditionalWeakTable<CondOwner, Reading>();
         internal static readonly List<CondOwner> Known = new List<CondOwner>();
         internal static bool TopUp;       // true while a cooler is charging its extra electricity
         private const string Total = "StatGasMolTotal";
-        private const double Sigma = 5.67e-8, RadiatorEmissivity = 0.9, CoolestAir = 250.0;
-        private const double PlateDrop = 10.0, MinLift = 20.0;
-
-        /// <summary>Heat moved per unit of electricity: a share of the ideal, which falls as the lift grows.</summary>
-        private static double Cop(double share, double cold, double hot)
-        {
-            return Math.Min(12.0, share * cold / Math.Max(MinLift, hot - cold));
-        }
-
-        /// <summary>What a radiator at this temperature can shed beyond what the load needs (watts).</summary>
-        private static double Spare(double k, double th, double sunLoad, double cooling, double share, double cold, double back, double film, double air)
-        {
-            return Sheds(k, th, back, film, air) - sunLoad - cooling * (1.0 + 1.0 / Cop(share, cold, th));
-        }
-
-        /// <summary>
-        /// What a radiator at temperature th gets rid of, in watts: by glowing, less what the sky sends back,
-        /// and into the air around it where there is any. Negative when the air is hotter than the radiator.
-        /// </summary>
-        private static double Sheds(double k, double th, double back, double film, double air)
-        {
-            return k * th * th * th * th - back + film * (th - air);
-        }
+        private const double CoolestAir = 250.0;
 
         /// <summary>Share of recent time spent working: a running average over about ten minutes.</summary>
         private static void Worked(CondOwner co, double dt)
@@ -4778,7 +4772,7 @@ namespace AdAspera
             {
                 if (twoSided)
                 {
-                    if (!Plugin.CoolersEnabled.Value) return true;
+                    if (!Plugin.CoolersEnabled.Value && (Radiators.Detached == null || Radiators.Detached(___coUs) == null)) return true;
                     Step(___coUs, fTimePassed, ___strSubPoint, ___strAddPoint, ___strSignalCond, ___strRemoteID);
                     Worked(___coUs, fTimePassed);
                     return false;
@@ -4871,8 +4865,9 @@ namespace AdAspera
                 Known.RemoveAll(c => c == null);
                 Known.Add(co);
             }
-            r.Cooling = r.Electric = r.Shed = r.SunLoad = r.HotTemp = 0.0;
-            r.Outside = false;
+            r.Cooling = r.Electric = r.Shed = r.SunLoad = r.HotTemp = r.Boiled = 0.0;
+            r.View = 1.0;
+            r.Outside = r.AtLimit = false;
 
             bool on = skip || IsOn(co, signal, remoteId);
             if (co.mapInfo != null) co.mapInfo.Remove("Status");
@@ -4884,7 +4879,16 @@ namespace AdAspera
             }
 
             Ship ship = co.ship;
-            Vector2 coldAt = co.GetPos(coldPoint), hotAt = co.GetPos(hotPoint);
+            // A cooler whose radiator stands apart from it, on a link another mod keeps. Null for the stock kind.
+            Radiators.HotSide apart = Radiators.Detached == null ? null : Radiators.Detached(co);
+            Radiators.Place radiator = apart == null ? null : apart.Radiator;
+            if (apart != null && radiator == null && apart.Boil == null)
+            {
+                r.Note = apart.Missing ?? "no radiator";
+                if (co.mapInfo != null) co.mapInfo["Status"] = r.Note;
+                return;
+            }
+            Vector2 coldAt = co.GetPos(coldPoint), hotAt = radiator != null ? radiator.Middle : co.GetPos(hotPoint);
             Room cold = ship.GetRoomAtWorldCoords1(coldAt, false);
             if (cold == null || cold.Void || cold.CO == null || cold.CO.GasContainer == null)
             {
@@ -4902,14 +4906,18 @@ namespace AdAspera
                 return;
             }
             double airCapacity = n * Heat.Cv;
-            double want = Plugin.CoolerCapacity.Value * Math.Min(1.0, pressure / Heat.Atmosphere);
+            bool dump = apart != null && apart.Dump && apart.Boil != null;
+            double rating = apart == null ? Plugin.CoolerCapacity.Value : dump ? 2.0 * apart.Plate : apart.Plate;
+            double want = rating * Math.Min(1.0, pressure / Heat.Atmosphere);
             want = Math.Min(want, (airT - CoolestAir) * airCapacity / dt);          // never drag the air below the plate
             if (skip) want = Math.Min(want, Math.Max(0.0, most) / dt);
             double share = Math.Min(1.0, Math.Max(0.05, Plugin.CoolerEfficiency.Value));
-            double plate = Math.Max(200.0, airT - PlateDrop);        // the cold plate runs a little below the air
+            double plate = HeatPump.Plate(airT);        // the cold plate runs a little below the air
             double cop;
 
-            Room hot = ship.GetRoomAtWorldCoords1(hotAt, false);
+            // Boiling needs no radiator, and one that is there stands idle in a dump.
+            bool boilOnly = dump || apart != null && radiator == null;
+            Room hot = boilOnly ? null : ship.GetRoomAtWorldCoords1(hotAt, false);
             double standardWatts = co.Pwr != null && co.Pwr.jsonPI != null ? co.Pwr.jsonPI.fAmount * 3.6e6 : 0.0;
             if (hot == cold)
             {
@@ -4922,15 +4930,21 @@ namespace AdAspera
             }
             bool indoors = hot != null && !hot.Void && hot.CO != null && hot.CO.GasContainer != null;
             double cooling;
-            if (indoors)
+            if (boilOnly)
+            {
+                cooling = 0.0;
+                cop = 1.0;
+                r.Note = "boiling it off";
+            }
+            else if (indoors)
             {
                 // Room to room: the hot room's air has to be there to take the heat.
                 double hotN;
                 hot.CO.GasContainer.mapGasMols1.TryGetValue(Total, out hotN);
                 double hotPressure = hot.CO.GetCondAmount("StatGasPressure");
                 cooling = hotN > 1e-6 ? want * Math.Min(1.0, hotPressure / Heat.Atmosphere) : 0.0;
-                double hotSide = hot.CO.GetCondAmount("StatGasTemp") + PlateDrop;      // the hot plate runs a little above that room's air
-                cop = Cop(share, plate, hotSide);
+                double hotSide = hot.CO.GetCondAmount("StatGasTemp") + HeatPump.PlateDrop;      // the hot plate runs a little above that room's air
+                cop = HeatPump.Cop(share, plate, hotSide);
                 r.HotTemp = hotSide;
                 double shed = cooling * (1.0 + 1.0 / cop);
                 if (cooling > 0.0) hot.CO.GasContainer.fDGasTemp += shed * dt / (hotN * Heat.Cv);
@@ -4941,8 +4955,8 @@ namespace AdAspera
             {
                 // Outside: a radiator. What it sheds, less the sunlight it soaks up, is all it can pass on.
                 r.Outside = true;
-                double area = co.GetCondAmount("StatHeatArea");
-                if (!(area > 0.0)) area = 2.0;
+                double area = apart != null ? apart.Area : co.GetCondAmount("StatHeatArea");
+                if (apart == null && !(area > 0.0)) area = 2.0;
                 area *= Plugin.RadiatorArea.Value;
                 double sunLoad = 0.0;
                 string note = "radiator in shade";
@@ -4963,7 +4977,7 @@ namespace AdAspera
                         }
                         else
                         {
-                            double nx = hotAt.x - coldAt.x, ny = hotAt.y - coldAt.y;
+                            double nx = radiator != null ? radiator.Facing.x : hotAt.x - coldAt.x, ny = radiator != null ? radiator.Facing.y : hotAt.y - coldAt.y;
                             double len = Math.Sqrt(nx * nx + ny * ny);
                             double facing = len > 1e-6 ? (nx * wx + ny * wy) / len : 0.0;
                             if (facing > 0.01 && Sun.Exposed(ship, new Vector3(hotAt.x, hotAt.y, 0f), wx, wy))
@@ -4974,41 +4988,42 @@ namespace AdAspera
                         }
                     }
                 }
-                // The radiator runs as hot as it must to shed the heat taken, the electricity used and the
-                // sunlight soaked up. Hotter means a bigger lift and more electricity, so solve for the
-                // coolest temperature that balances; at the limit, move less heat instead.
-                double k = RadiatorEmissivity * Sigma * area;
+                r.View = Radiators.View(ship, radiator ?? Radiators.Of(co, coldAt, hotAt));
+                if (r.View < 1.0) note += ", " + ((1.0 - r.View) * 100.0).ToString("0") + "% of its view blocked";
                 // In an atmosphere the radiator also sheds into the air, by how fast that air is moving past,
                 // and the sky it glows at is no colder than that air. Air hotter than the radiator heats it.
                 Outside.State sky = Outside.For(ship);
-                double back = 0.0, film = 0.0, outT = 0.0;
+                double sink = 0.0, film = 0.0, outT = 0.0;
                 if (sky.Any)
                 {
-                    back = k * sky.Sink * sky.Sink * sky.Sink * sky.Sink;
+                    sink = sky.Sink;
                     film = sky.Film * area;
                     outT = sky.Driving;
                     note += ", in " + sky.Temp.ToString("0") + " K air";
                 }
-                double top = Math.Max(plate + MinLift, Plugin.RadiatorTemp.Value);
-                double lo = plate + MinLift, hi = top, th;
-                if (Spare(k, lo, sunLoad, want, share, plate, back, film, outT) >= 0.0) th = lo;
-                else if (Spare(k, hi, sunLoad, want, share, plate, back, film, outT) < 0.0) th = hi;
-                else
-                {
-                    for (int i = 0; i < 40; i++)
-                    {
-                        double mid = 0.5 * (lo + hi);
-                        if (Spare(k, mid, sunLoad, want, share, plate, back, film, outT) >= 0.0) hi = mid; else lo = mid;
-                    }
-                    th = hi;
-                }
-                cop = Cop(share, plate, th);
-                double net = Math.Max(0.0, Sheds(k, th, back, film, outT) - sunLoad);
-                cooling = Math.Min(want, net / (1.0 + 1.0 / cop));
+                HeatPump.Balance b = HeatPump.Solve(want, share, plate, apart != null ? apart.Limit : Plugin.RadiatorTemp.Value, area, r.View, sunLoad, sink, film, outT);
+                cop = b.Cop;
+                cooling = b.Cooling;
+                double net = b.Net, th = b.Hot;
                 r.Shed = cooling * (1.0 + 1.0 / cop);
                 r.SunLoad = sunLoad;
                 r.HotTemp = th;
                 r.Note = net <= 0.0 ? (sky.Any && outT >= th ? "air outside too hot for the radiator" : "radiator swamped by the sun") : (cooling < want - 1.0 ? note + ", at its limit" : note);
+                r.AtLimit = cooling < want - 1.0;
+            }
+
+            // What the radiator cannot take is boiled away, with the standard draw's heat where the work done does not use
+            // it. The boiling liquid is colder than the plate, so this needs no lift and no more electricity.
+            double needed = cooling / cop;
+            if (apart != null && apart.Boil != null && cooling < want - 1.0)
+            {
+                double load = want - cooling, idle = Math.Max(0.0, standardWatts - needed);
+                double took = apart.Boil((load + idle) * dt) / ((load + idle) * dt);
+                if (took > 0.0)
+                {
+                    cooling += load * took;
+                    r.Boiled = (load + idle) * took;
+                }
             }
 
             if (cooling > 0.0) coldGas.fDGasTemp -= cooling * dt / airCapacity;
@@ -5016,7 +5031,6 @@ namespace AdAspera
 
             // Electricity: the game already charges the standard draw; add what the work needs beyond it.
             double standard = standardWatts;
-            double needed = cooling / cop;
             r.Electric = Math.Max(standard, needed);
             if (needed > standard && co.Pwr != null && !skip)
             {
@@ -5396,7 +5410,7 @@ namespace AdAspera
             {
                 string sub = HeaterSub(heater), add = HeaterAdd(heater);
                 bool cooler = !string.IsNullOrEmpty(sub) && !string.IsNullOrEmpty(add) && sub != "ignore" && add != "ignore";
-                if (cooler ? Plugin.CoolersEnabled.Value : Plugin.HeatersEnabled.Value && co.HasCond("IsHeater"))
+                if (cooler ? Plugin.CoolersEnabled.Value || Radiators.Detached != null && Radiators.Detached(co) != null : Plugin.HeatersEnabled.Value && co.HasCond("IsHeater"))
                 {
                     if (co.HasCond("IsOverrideOff")) return;
                     Hvac v = new Hvac { Co = co, Cooler = cooler, Signal = HeaterSignal(heater), Remote = HeaterRemote(heater), Cold = sub, Hot = add };

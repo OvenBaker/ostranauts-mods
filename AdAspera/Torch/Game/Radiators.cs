@@ -1,0 +1,200 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+using HarmonyLib;
+using UnityEngine;
+
+namespace AdAspera
+{
+    /// <summary>
+    /// What a cooler's outside radiator sees, and the way in for a mod whose radiators stand apart from their coolers
+    /// (Torchship). This class is Ad Aspera's one public entry point: the members marked public keep their meaning, and
+    /// everything else in the mod may change.
+    ///
+    /// Such a mod sets Detached, and Others and Rows if it has anything to give them, once, at load. A cooler is a thing
+    /// with the game's own Heater part working on two points, as the stock cooler has; Detached only says where its heat
+    /// goes. Each is called on the game's main thread, at most once a second for a cooler (more often in a time skip).
+    /// With none of them set nothing here does anything but the clearance check.
+    /// </summary>
+    public static class Radiators
+    {
+        /// <summary>A radiator's outer row: the centres of its tiles in the world, in order along the hull, and which way it faces (one of the four deck directions).</summary>
+        public sealed class Place
+        {
+            public readonly Vector2[] Tiles;
+            public readonly Vector2 Facing;
+            internal int Key = int.MinValue;        // the layout the view was worked out for
+            internal double Open = 1.0;
+
+            public Place(Vector2[] tiles, Vector2 facing) { Tiles = tiles; Facing = facing; }
+
+            internal Vector2 Middle { get { return (Tiles[0] + Tiles[Tiles.Length - 1]) * 0.5f; } }
+        }
+
+        /// <summary>Where a cooler with no radiator of its own sends its heat.</summary>
+        public sealed class HotSide
+        {
+            /// <summary>The cold plate's rating in watts at one atmosphere, in place of Ad Aspera's PlateCapacity.</summary>
+            public double Plate;
+            /// <summary>The radiator, or null for none. Keep one Place for as long as the radiator stands: its view is remembered on it.</summary>
+            public Place Radiator;
+            /// <summary>The radiator's area as the stock cooler's StatHeatArea gives it (2 for the stock five triangles; Ad Aspera's RadiatorArea multiplies it), less whatever damage has taken.</summary>
+            public double Area;
+            /// <summary>The hottest the radiator can run, in kelvin, in place of Ad Aspera's RadiatorMaxTemp.</summary>
+            public double Limit;
+            /// <summary>What to say when there is nowhere for the heat to go: no radiator and nothing to boil.</summary>
+            public string Missing;
+            /// <summary>
+            /// Something that boils on the same link, or null. Asked to take this many joules, it uses up what that needs and
+            /// answers with the joules it took. It is only asked for what the radiator cannot shed.
+            /// </summary>
+            public Func<double, double> Boil;
+            /// <summary>True to boil away all the heat, leave the radiator alone and run the plate at twice its rating.</summary>
+            public bool Dump;
+        }
+
+        /// <summary>One line on the item info panel.</summary>
+        public sealed class Row
+        {
+            public string Label, Help;
+            public Func<string> Value;
+        }
+
+        /// <summary>What a cooler is doing: watts out of the room, electricity, watts boiled away, and its radiator's temperature (0 when it is not in use).</summary>
+        public struct Work
+        {
+            public double Cooling, Electric, Boiling, HotTemp;
+            public bool AtLimit;
+        }
+
+        /// <summary>For a cooler whose radiator stands apart: where its heat goes. Null for any other thing, which keeps the stock arrangement.</summary>
+        public static Func<CondOwner, HotSide> Detached;
+        /// <summary>The radiators on this ship that are not part of a cooler. They block each other's view and other radiators'.</summary>
+        public static Func<Ship, IEnumerable<Place>> Others;
+        /// <summary>More lines for the item info panel, or null.</summary>
+        public static Func<CondOwner, IEnumerable<Row>> Rows;
+
+        private sealed class Known
+        {
+            internal int Layout;
+            internal int RadiatorsKey = int.MinValue;
+            internal readonly HashSet<long> Cells = new HashSet<long>();        // tiles under a radiator's outer row, here and on docked ships
+        }
+
+        private static readonly ConditionalWeakTable<Ship, Known> Ships = new ConditionalWeakTable<Ship, Known>();
+        private static readonly ConditionalWeakTable<CondOwner, Place> Own = new ConditionalWeakTable<CondOwner, Place>();
+
+        /// <summary>A number that changes whenever something is fitted to or taken off this ship, its rooms are rebuilt, its plan is turned, or it docks or undocks.</summary>
+        public static int Layout(Ship ship) { return ship == null ? 0 : Ships.GetOrCreateValue(ship).Layout; }
+
+        internal static void Changed(Ship ship) { if (ship != null) unchecked { Ships.GetOrCreateValue(ship).Layout++; } }
+
+        /// <summary>What a cooler did in its last step. False if it has not run.</summary>
+        public static bool Read(CondOwner cooler, out Work work)
+        {
+            work = new Work();
+            CoolerPatch.Reading r;
+            if (cooler == null || !CoolerPatch.Readings.TryGetValue(cooler, out r) || r.IsHeater) return false;
+            work.Cooling = r.Cooling; work.Electric = r.Electric; work.Boiling = r.Boiled; work.HotTemp = r.HotTemp; work.AtLimit = r.AtLimit;
+            return true;
+        }
+
+        /// <summary>The share of its view of space a radiator keeps, 0.5 to 1. Always 1 with the check switched off or on the ground.</summary>
+        public static double View(Ship ship, Place place)
+        {
+            if (!Plugin.RadiatorClearance.Value || ship == null || place == null) return 1.0;
+            Refresh(ship, place);
+            if (place.Open >= 1.0) return 1.0;
+            // Landed, Ad Aspera takes a radiator to be on the upper hull, facing the open sky (see the sunlight on it), and
+            // the deck plan says nothing about what stands above it.
+            double up;
+            string ground;
+            return Sun.Grounded(ship, out up, out ground) ? 1.0 : place.Open;
+        }
+
+        /// <summary>The outer row of a radiator that is part of its cooler: the row of the cooler's own tiles its hot side is on.</summary>
+        internal static Place Of(CondOwner co, Vector2 cold, Vector2 hot)
+        {
+            Vector2 facing = Mathf.Abs(hot.x - cold.x) > Mathf.Abs(hot.y - cold.y) ? new Vector2(Mathf.Sign(hot.x - cold.x), 0f) : new Vector2(0f, Mathf.Sign(hot.y - cold.y));
+            Item item = co.Item;
+            int wide = item == null ? 1 : Math.Max(1, facing.x != 0f ? item.nHeightInTiles : item.nWidthInTiles);
+            Vector2 along = Along(facing), first = hot - along * ((wide - 1) * 0.5f);
+            Place place;
+            if (Own.TryGetValue(co, out place) && place.Tiles.Length == wide && place.Facing == facing && (place.Tiles[0] - first).sqrMagnitude < 0.01f) return place;
+            Vector2[] tiles = new Vector2[wide];
+            for (int i = 0; i < wide; i++) tiles[i] = first + along * i;
+            place = new Place(tiles, facing);
+            Own.Remove(co);
+            Own.Add(co, place);
+            return place;
+        }
+
+        private static Vector2 Along(Vector2 facing) { return new Vector2(Mathf.Abs(facing.y), Mathf.Abs(facing.x)); }
+
+        private static long Cell(float x, float y) { return ((long)Mathf.RoundToInt(x) << 32) ^ (uint)Mathf.RoundToInt(y); }
+
+        /// <summary>Works the view out again if this ship, or one docked to it, has changed since it was last worked out.</summary>
+        private static void Refresh(Ship ship, Place place)
+        {
+            IReadOnlyList<Ship> docked = ship.GetAllDockedShips();
+            Known known = Ships.GetOrCreateValue(ship);
+            int key;
+            unchecked
+            {
+                key = known.Layout * 31 + 17;
+                if (docked != null)
+                    for (int i = 0; i < docked.Count; i++)
+                        if (docked[i] != null)
+                            key = ((key * 31 + Layout(docked[i])) * 31 + Mathf.RoundToInt(docked[i].vShipPos.x)) * 31 + Mathf.RoundToInt(docked[i].vShipPos.y);
+            }
+            if (place.Key == key) return;
+            place.Key = key;
+            if (known.RadiatorsKey != key)
+            {
+                known.RadiatorsKey = key;
+                known.Cells.Clear();
+                Gather(ship, known.Cells);
+                if (docked != null) for (int i = 0; i < docked.Count; i++) Gather(docked[i], known.Cells);
+            }
+            Vector2 outward = place.Facing, along = Along(outward), first = place.Tiles[0];
+            place.Open = Clearance.View(Clearance.Blocked(place.Tiles.Length, (side, away) =>
+            {
+                Vector2 at = first + along * side + outward * away;
+                Tile tile = ship.GetTileAtWorldCoords1(at.x, at.y, true);
+                return tile != null && tile.IsShipTileOrSub || known.Cells.Contains(Cell(at.x, at.y));
+            }));
+        }
+
+        private static CondTrigger _coolers;
+
+        private static void Gather(Ship ship, HashSet<long> cells)
+        {
+            if (ship == null) return;
+            if (_coolers == null) _coolers = new CondTrigger("TIsAdAsperaCooler", new[] { "IsCooler", "IsInstalled" }, new string[0], new string[0], new string[0]);
+            foreach (CondOwner co in ship.GetICOs1(_coolers, false, false, false))
+            {
+                if (co == null || co.Item == null || Detached != null && Detached(co) != null) continue;
+                // A cooler's radiator is the row it holds furthest from the room: its top row before it is turned.
+                bool turned = Mathf.Abs(co.tf.up.x) > 0.5f;
+                int deep = turned ? co.Item.nWidthInTiles : co.Item.nHeightInTiles;
+                if (deep < 2) continue;
+                Vector2 middle = co.tf.position, up = co.tf.up;
+                foreach (Vector2 t in Of(co, middle, middle + up * ((deep - 1) * 0.5f)).Tiles) cells.Add(Cell(t.x, t.y));
+            }
+            IEnumerable<Place> others = Others == null ? null : Others(ship);
+            if (others == null) return;
+            foreach (Place p in others)
+                foreach (Vector2 t in p.Tiles) cells.Add(Cell(t.x, t.y));
+        }
+    }
+
+    /// <summary>Something fitted or taken off can open or block a radiator's view.</summary>
+    [HarmonyPatch(typeof(Ship), "UpdateTiles")]
+    internal static class LayoutChangedPatch
+    {
+        private static void Postfix(Ship __instance, CondOwner objICO)
+        {
+            if (objICO != null && objICO.HasCond("IsInstalled")) Radiators.Changed(__instance);
+        }
+    }
+}
