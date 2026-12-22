@@ -216,6 +216,8 @@ namespace Quartermaster.Model
         public int Count;
         /// <summary>The loads in it, by load number, with how many of each.</summary>
         public Dictionary<int, int> Loads;
+        /// <summary>The things picked up that are in it (Planning.Choose fills this in).</summary>
+        public List<Thing> From;
     }
 
     /// <summary>
@@ -400,6 +402,29 @@ namespace Quartermaster.Model
             room = false;
             return bag.Name + " has no room for it (" + p.Free + " of " + p.W * p.H + " squares free"
                 + (x.W * x.H > 1 ? ", it takes " + x.W + " by " + x.H : "") + ")";
+        }
+
+        /// <summary>
+        /// Whether the whole of this goes into the container's own squares, or onto a stack in them, once everything already
+        /// on its way there is in. If that does not all fit, there is no room for more. Changes none of them.
+        /// </summary>
+        public static bool Stows(Thing box, IEnumerable<Thing> coming, Thing x)
+        {
+            if (box.Pack == null || box.Pack.Locked) return false;
+            Loadout l = new Loadout(Fresh(box));
+            foreach (Thing c in coming) if (!l.PutIn(Fresh(c))) return false;
+            return l.PutIn(Fresh(x));
+        }
+
+        private bool PutIn(Thing x)
+        {
+            bool room;
+            if (NotIn(Crew, x, true, out room) != null) return false;
+            fill = new Fill();
+            load = -1;
+            Thing left = PackAdd(Crew.Pack, x, 0);
+            fill = null;
+            return left == null;
         }
 
         /// <summary>Each thing picked up in turn from a copy of this loadout; the fills in the same order.</summary>
@@ -849,8 +874,9 @@ namespace Quartermaster.Model
             Choice c = new Choice();
             List<Thing> hands = new List<Thing>(), drags = new List<Thing>();
             Loadout after;
-            c.Fills = start.Run(Order(first, hands, drags, null, false), out after);
-            c.Stacks = after.Trip();
+            List<Thing> order = Order(first, hands, drags, null, false);
+            c.Fills = start.Run(order, out after);
+            c.Stacks = Trip(after, order);
             place(c.Stacks);
             double mass = first.Mass;
             foreach (Thing cand in nearest)
@@ -865,7 +891,8 @@ namespace Quartermaster.Model
                 List<Carried> stacks = null;
                 if (why == null)
                 {
-                    fills = start.Run(Order(first, hands, drags, cand, d), out after);
+                    order = Order(first, hands, drags, cand, d);
+                    fills = start.Run(order, out after);
                     foreach (Fill f in fills)
                     {
                         why = f.Why;
@@ -876,7 +903,7 @@ namespace Quartermaster.Model
                 }
                 if (why == null)
                 {
-                    stacks = after.Trip();
+                    stacks = Trip(after, order);
                     if (start.UseBags && stacks.Count > most && stacks.Count > c.Stacks.Count) { why = "trip-full"; limit = "Load under Trips: " + most + " stacks"; }
                     else why = place(stacks);
                 }
@@ -893,6 +920,17 @@ namespace Quartermaster.Model
             }
             c.Picks.AddRange(Order(first, hands, drags, null, false));
             return c;
+        }
+
+        private static List<Carried> Trip(Loadout after, List<Thing> order)
+        {
+            List<Carried> all = after.Trip();
+            foreach (Carried c in all)
+            {
+                c.From = new List<Thing>();
+                foreach (int l in c.Loads.Keys) c.From.Add(order[l]);
+            }
+            return all;
         }
 
         private static List<Thing> Order(Thing first, List<Thing> hands, List<Thing> drags, Thing cand, bool candDragged)
