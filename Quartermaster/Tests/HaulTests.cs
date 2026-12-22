@@ -21,6 +21,9 @@ using Quartermaster.Model;
 //   5 Against the game: its slot order for a crew member (Slots.GetSlotsHeldFirst), and Slot.OpenSpaces and
 //     Slot.CanFit over every slot of the paper loadouts.
 //   6 A sweep over every kind of thing that can be carried.
+//   7 Miners taking their ore to the haul zone (Torch/Unloading.cs): when they are full, with the game's own drills,
+//     suits and packs; when they set out; which pieces of a stack are put down; the game's mining data.
+//     Not run here: the noting of mined pieces and the trip itself (Torch/Game/Mined.cs, Hauls.cs), which need the live game.
 internal static class HaulTests
 {
     private static int passed, failed;
@@ -625,7 +628,137 @@ internal static class HaulTests
         Check("the model runs over every kind without an error", errors.Count == 0, errors.Count == 0 ? null : string.Join("; ", errors.Take(5).ToArray()));
         Check("every kind with a hand key or a drag key fits a bare crew member", notBare.Count == 0, notBare.Count == 0 ? null : notBare.Count + ": " + string.Join("; ", notBare.Take(8).ToArray()));
         Check("every kind that can only be dragged would swap with ore already dragged", noSwap.Count == 0, noSwap.Count == 0 ? dragOnly + " kinds" : string.Join("; ", noSwap.Take(8).ToArray()));
+        Miners(data);
         return Finish();
+    }
+
+    // ---- 7 ----
+
+    private const string Drill = "ItmToolDrillMining01", Drill2 = "ItmToolDrillMining02", Ice = "ItmIce01";
+
+    private static void Room(string name, Thing crew, Thing ore, string want)
+    {
+        string before = new Loadout(crew).Describe(), why = Unloading.NoRoom(new Loadout(crew), ore);
+        Check(name, why == want && new Loadout(crew).Describe() == before, (why ?? "room") + "; " + before);
+    }
+
+    private static void Miners(string data)
+    {
+        Console.WriteLine("7. Miners and their ore");
+        if (!Cos.ContainsKey(Drill)) { Console.WriteLine("  skip  this copy of the data has no mining items"); return; }
+        Thing some = Make(Ore);
+
+        // Bingham-12, the back taken, no pack: a drill in one hand.
+        Thing m = Crew();
+        Put(m, Make(Bingham), "shirt_out");
+        Put(m, Make(Drill), "heldR");
+        Room("EVA suit and drill: room for a first piece", m, some, null);
+        Put(m, Make(Ore, 3), "heldL");
+        Room("... ore in the other hand: room, in the drag slot", m, some, null);
+        Put(m, Make(Ore2, 1), "drag");
+        Room("... and another kind dragged: full, the next kind would knock it onto the rock", m, some, "would-swap");
+        Check("... the drill is never what is put down: only pieces noted as mined are", Unloading.OnTop(new[] { "drill" }, new HashSet<string> { "a", "b" }) == 0);
+        Fill same = Take(new Loadout(m).Clone(), Make(Ore, 1));
+        Check("(more of the same kind would still have joined the stack in hand)", same.Ok && same.Places[0].Joined, Show(same));
+
+        Thing bagged = Bryan(out Thing bag);
+        Put(bagged, Make(Drill2), "heldR");
+        Room("EVA suit, pack in one hand, drill in the other: room for one kind, dragged", bagged, some, null);
+        Put(bagged, Make(Ore, 1), "drag");
+        Room("... full with one stack dragged, however empty the pack: the game tries the drag slot before bags", bagged, some, "would-swap");
+        Check("... the pack is empty and would take ore", new Loadout(bagged).Describe().Contains(": 16 of 16 free") && bag.Pack.Allows(some));
+
+        Thing light = Crew();
+        Put(light, Make(Pack), "back");
+        Put(light, Make(Drill), "heldR");
+        Put(light, Make(Ore, 6), "heldL");
+        Room("no EVA suit, pack on the back, a hand full of ore: room, dragged", light, some, null);
+        Put(light, Make(Ice, 1), "drag");
+        Room("... and ice dragged: full", light, some, "would-swap");
+
+        Thing dolly = Crew();
+        Put(dolly, Make(Drill), "heldR");
+        Put(dolly, Make(Ore, 6), "heldL");
+        Thing cart = Put(dolly, Make(Dolly), "drag");
+        bool takes = cart.Pack != null && cart.Pack.Allows(some);
+        Room(takes ? "dragging a dolly that takes ore: room in it" : "dragging a dolly that refuses ore: full", dolly, some, takes ? null : "would-swap");
+
+        Console.WriteLine("   When they set out");
+        Func<int, Next, bool, bool, int, Unload> go = (mined, next, full, more, empties) => Unloading.Decide(true, mined, next, full, more, empties);
+        Check("full, a mining job next: they go", go(3, Next.Mining, true, true, 0) == Unload.Full);
+        Check("room for more, a mining job next: they mine", go(3, Next.Mining, false, true, 0) == Unload.No);
+        Check("full, but none of it mined: they mine, as in the stock game", go(0, Next.Mining, true, true, 0) == Unload.No);
+        Check("other work next and no mining left: they go first", go(1, Next.Other, false, false, 0) == Unload.RunOut);
+        Check("other work next, mining still listed: not yet", go(1, Next.Other, true, true, 0) == Unload.No);
+        Check("nothing to do and no mining left: they go", go(1, Next.Nothing, false, false, 0) == Unload.RunOut);
+        Check("nothing found this time, mining jobs not yet tried: not yet, but not for ever",
+            go(1, Next.Nothing, false, true, 1) == Unload.No && go(1, Next.Nothing, false, true, Unloading.Empties) == Unload.RunOut);
+        Check("nothing mined, nothing to do: no trip", go(0, Next.Nothing, false, false, 9) == Unload.No);
+        bool never = true, waits = true;
+        foreach (Next next in Enum.GetValues(typeof(Next)))
+            foreach (bool full in new[] { false, true })
+                foreach (bool more in new[] { false, true })
+                    for (int e = 0; e < 5; e++)
+                    {
+                        if (Unloading.Decide(false, 6, next, full, more, e) != Unload.No) never = false;
+                        if ((next == Next.Urgent || next == Next.Waiting) && go(6, next, full, more, e) != Unload.No) waits = false;
+                    }
+        Check("auto-task or the setting off: never", never);
+        Check("a job given by name, a fire, reloading, or the game still choosing: never before that", waits);
+
+        Console.WriteLine("   Nowhere to put it");
+        Patience p = new Patience();
+        Check("not waiting before anything went wrong", !p.Waiting("bryan", 100f));
+        Check("no haul zone: said the first time", p.Kept("bryan", "no-zone", 100f));
+        Check("... left alone for a minute, then looked at again", p.Waiting("bryan", 101f) && p.Waiting("bryan", 159f) && !p.Waiting("bryan", 160f));
+        Check("... still none: not said again, and another minute", !p.Kept("bryan", "no-zone", 160f) && p.Waiting("bryan", 200f));
+        Check("a full zone is another reason: said once too", p.Kept("bryan", "dest-full", 230f) && !p.Kept("bryan", "dest-full", 300f));
+        Check("someone else is told for themselves", !p.Waiting("ada", 301f) && p.Kept("ada", "dest-full", 301f));
+        p.PutAway("bryan");
+        Check("some put away since: said again if the zone fills again", p.Kept("bryan", "dest-full", 900f));
+        Check("a clock that has gone back does not hold anyone up", !p.Waiting("bryan", 3f));
+        Check("several stacks, several reasons: the nearest to working is given", Unloading.Worst("no-zone", "dest-full") == "dest-full" && Unloading.Worst("no-route", "dest-full") == "no-route" && Unloading.Worst("no-zone", "no-zone") == "no-zone");
+
+        Console.WriteLine("   Which pieces");
+        HashSet<string> noted = new HashSet<string> { "m1", "m2", "m3" };
+        Check("a stack all mined goes down whole", Unloading.OnTop(new[] { "m1", "m2", "m3" }, noted) == 3);
+        Check("mined pieces on top of one of their own: those come off, theirs stays", Unloading.OnTop(new[] { "own", "m1", "m2" }, noted) == 2);
+        Check("their own on top: the stack stays with them", Unloading.OnTop(new[] { "m1", "m2", "own" }, noted) == 0);
+        Check("their own in the middle: only what is above it", Unloading.OnTop(new[] { "m1", "own", "m2" }, noted) == 1);
+        Check("a stack with nothing mined in it stays", Unloading.OnTop(new[] { "x", "y" }, noted) == 0);
+
+        Console.WriteLine("   The game's mining data");
+        Dictionary<string, JsonInteraction> ias = new Dictionary<string, JsonInteraction>();
+        Dictionary<string, Loot> loots = new Dictionary<string, Loot>();
+        Read(Path.Combine(data, "interactions"), ias);
+        Read(Path.Combine(data, "loot"), loots);
+        List<string> gives = new List<string>(), other = new List<string>();
+        HashSet<string> pools = new HashSet<string>();
+        foreach (JsonInteraction i in ias.Values)
+            if (i != null && i.aLootItms != null)
+                foreach (string l in i.aLootItms)
+                {
+                    if (l == null || !l.StartsWith("addus,", StringComparison.OrdinalIgnoreCase) || l.IndexOf("Mine", StringComparison.Ordinal) < 0) continue;
+                    (i.strName.Contains("ACTMine") ? gives : other).Add(i.strName);
+                    pools.Add(l.Split(',')[1]);
+                }
+        if (gives.Count == 0 || !pools.All(loots.ContainsKey)) { Console.WriteLine("  skip  this copy of the data has no mining actions"); return; }
+        Check("every action that hands over ore is one the game's Mine tool would name", other.Count == 0, gives.Count + " actions, " + pools.Count + " sorts of deposit");
+        HashSet<string> kinds = new HashSet<string>();
+        foreach (string pool in pools) Kinds(pool, loots, kinds, 0);
+        Check("all they hand over is a mineral or ice, for the hands or the drag slot, in the same order as the piece used to judge room",
+            kinds.Count > 0 && kinds.All(k => Cos.ContainsKey(k) && (Has(Cos[k], "IsMineral") || Has(Cos[k], "IsIce")) && Make(k).Keys.SequenceEqual(some.Keys)),
+            string.Join(" ", kinds.OrderBy(k => k, StringComparer.Ordinal).ToArray()));
+        Check("no mining drill is either", new[] { Drill, Drill2 }.All(k => !Has(Cos[k], "IsMineral") && !Has(Cos[k], "IsIce")));
+    }
+
+    /// <summary>The kinds of thing a loot table can give.</summary>
+    private static void Kinds(string loot, Dictionary<string, Loot> loots, HashSet<string> into, int depth)
+    {
+        Loot l;
+        if (depth > 8 || !loots.TryGetValue(loot, out l) || l == null) return;
+        foreach (string part in (l.aCOs ?? new string[0]).SelectMany(x => x.Split('|'))) into.Add(part.Split('=')[0]);
+        foreach (string part in (l.aLoots ?? new string[0]).SelectMany(x => x.Split('|'))) Kinds(part.Split('=')[0], loots, into, depth + 1);
     }
 
     private static int Finish()

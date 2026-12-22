@@ -2,9 +2,9 @@
 
 A BepInEx mod for Ostranauts. Tell a container what to hold, and your crew keep it stocked.
 
-Version 0.5.3, for game version 1.1.0.7 (also runs on 1.1.0.4).
+Version 0.5.4, for game version 1.1.0.7 (also runs on 1.1.0.4).
 
-> **Early version.** Keep Stocked and restocking have been played. Mark for Salvage being limited to derelicts is new in 0.4.6 and has not been played. Salvage Parts, the contents list and Put Away by crew you have not selected have had little play. Moving the primary airlock is new in 0.4.10 and has not been played. Planned haul trips are new in 0.5.0 and have not been played. Mining jobs from inside the ship are new in 0.5.1 and have not been played. Haul Valuables is new in 0.5.2 and has not been played. Reports welcome.
+> **Early version.** Keep Stocked and restocking have been played. Mark for Salvage being limited to derelicts is new in 0.4.6 and has not been played. Salvage Parts, the contents list and Put Away by crew you have not selected have had little play. Moving the primary airlock is new in 0.4.10 and has not been played. Planned haul trips are new in 0.5.0 and have not been played. Mining jobs from inside the ship are new in 0.5.1 and have not been played. Haul Valuables is new in 0.5.2 and has not been played. Miners bringing in their ore is new in 0.5.4 and has not been played. Reports welcome.
 
 ## What it does
 
@@ -12,6 +12,7 @@ Version 0.5.3, for game version 1.1.0.7 (also runs on 1.1.0.4).
 - **Salvage parts for your builds.** With a wreck docked, choose "Salvage Parts" on anything you have ordered built. It counts what all your ordered builds still need, takes off loose parts you already have, and orders the rest uninstalled from the wreck: the same kind of thing you are building, the soundest and nearest first, in any condition, 75%+ or 90%+. A fourth choice, pristine parts only, appears if you turn on `PristineChoice` under Salvage in the settings.
 - **Mark for Salvage.** On a derelict, right-click anything installed and choose Mark for Salvage: it gets an ordinary uninstall job and, as soon as it is loose, an ordinary haul job, so it ends up in your haul zone without a second pass. Mark things as you walk a wreck and the crew follow behind. As a job tool for painting over many at once: Ctrl+U, or the SALV button next to Uninstall in the PDA's job tools. The key steps through equipment, conduits, everything. Cancelling the uninstall cancels the haul with it. Derelicts only: it is not offered on your own ships or on a station, and the tool painted over them orders nothing. Settings under Salvage: `Tool`, `Key`.
 - **Haul Valuables.** Right-click loose ore, ice, regolith or gangue on an asteroid or a derelict: every ore and all the water ice lying loose there gets an ordinary haul job, and the waste is left. See [Haul Valuables](#haul-valuables).
+- **Miners bring in their ore.** Crew on auto-task who mine take the ore they mined to your haul zone when they have no room for more, and when the mining runs out. See [Miners bring in their ore](#miners-bring-in-their-ore).
 - **Wreck containers.** When one of your crew walks into a compartment on a ship that is not yours, the unlocked containers in it are looked into, once. After that, whatever is inside that one of your kept-stocked containers wants is fetched like a loose item. Locked containers show nothing until they are unlocked, and containers on your own ships are never emptied. Settings under Wrecks: `CheckContainers`, `CheckReach`.
 - **Keep Stocked.** A new action on storage you can open and put general goods in: racks, lockers, crates, fridges. Things with an inside for one purpose only, such as battery chargers, launchers and bottles, do not get it. It remembers the kinds of item inside the container at that moment. That list is the container's stock list.
 - **Restocking jobs.** A loose item of a listed kind, lying on your ship or on a ship docked to it, gets a job on the Haul duty. A crew member picks it up, carries it to the nearest listed container with room, and puts it inside.
@@ -126,6 +127,28 @@ Mining leaves ore lying among gangue and broken regolith. Right-click any loose 
 
 The crew member's log says what was done, such as "Marked 14 to haul: 8 x Ore: Silicates, 6 x Hydrates. 23 left as waste.", and the same line goes to `BepInEx\LogOutput.log`.
 
+## Miners bring in their ore
+
+Breaking up ordinary rock leaves its pieces on the ground. Drilling a deposit is different: the game puts each piece of ore in the miner's own hands and bags, and nothing makes them put it down again. They go on mining with their hands full, and what they cannot hold falls on the rock.
+
+With `UnloadOre` on, crew on auto-task take the ore they mined to your haul zone:
+
+- **When they are full.** Before starting the next mining job, if they have no room for another piece. Room is counted the way the game really fills hands and bags, as for [planned haul trips](#planned-haul-trips), and the next piece is taken to be a kind they are not carrying yet, since what a deposit gives is chance. The game puts ore in a free hand, then the drag slot, and drags the next kind in place of the last rather than using a bag, so a miner with a drill and an EVA suit is full after one or two kinds.
+- **When the mining runs out.** When there is no mining job left that they can do, before they go to other work or stand idle.
+
+They are never called off a deposit half-way. A job you gave them by name, a fire and weapons to reload come first.
+
+- **Which ore.** Only pieces they got by mining, loose regolith and water ice included. The drill, other tools and anything you put in their bags stay with them. If mined pieces land on top of ore of the same kind that they already had, the mined ones are put down one at a time and theirs stays. If theirs is on top, the whole stack stays.
+- **Where.** A spot of its own for each stack in a haul zone on one of your ships that takes it, or a container standing in the zone if the floor is full. Then they go back to mining.
+- **Who.** Crew with the Haul duty on, at any level, since carrying things to a zone is always Haul work in the game. Someone who should only mine and never carry: turn their Haul duty off. With auto-task off, never.
+- **No zone, no room or no way there.** They keep the ore and carry on as in the stock game. It is said once in their log, with no red jobs, and looked at again quietly every minute.
+- **Interruptions.** An order or an emergency ends the trip, and the ore stays with them until the next time it is due.
+- **Saved.** Which pieces were mined is saved with the crew member. Ore mined before 0.5.4, or with the setting off, is not known to be mined and stays with them.
+
+**Most of a deposit still ends up on the rock.** One deposit gives many pieces, of several kinds, and a miner can hold only a few. Use [Haul Valuables](#haul-valuables) for the rest. A miner dragging an equipment truck keeps far more of it, because the ore goes in the truck.
+
+Each trip is one line in `BepInEx\LogOutput.log`, such as `Haul 3f0a, Bryan Owen (mined ore, no room for more): 2 of 2 put away (Stockpile 1, J-SLA); ...`. It also works with `Planner` off, or when another job mod batches the hauling.
+
 ## A stock fault with mining
 
 Before walking to any job, the game picks one place to stand: the one nearest the crew member in a straight line, and it tries only that one. While it looks, it passes over every compartment that is not the crew member's own and has no door, unless both are open to space. An asteroid has no doors. So for anyone inside the ship the game finds nowhere to stand by a rock face, and the mining job goes red: "Unable to comply. Cannot reach Dark Regolith." Crew already out on the rock were not affected, unless the place picked was one they could not walk to, such as a sealed pocket in the rock.
@@ -168,6 +191,7 @@ The game fits the Primary Exterior Airlock for good. With Quartermaster it comes
 | `Trace` (Hauling) | Steps | What is written about haul trips. `Off`: nothing. `Trips`: one line per trip in LogOutput.log, and each trip's plan and end in `QuartermasterHauls.jsonl`. `Steps`: every pick-up, walk and drop in that file as well. |
 | `OtherSides` (Mining) | on | When the place the game picks to stand by a rock face cannot be walked to, or there is none (crew inside the ship, by an asteroid), the rock is worked from another side the crew member can walk to, the shortest walk first. Off: the game's pick only. |
 | `HaulValuables` (Mining) | on | Haul Valuables is offered on loose ore, ice, regolith and gangue on asteroids and derelicts. Off: not offered. |
+| `UnloadOre` (Mining) | on | Crew on auto-task, with the Haul duty, take the ore they mined to your haul zone when they have no room for another piece or no mining job is left for them. Off: they keep it, as in the game. |
 | `ValuablesMinPrice` (Mining) | 50 | What one piece has to be worth, at the game's base price, for Haul Valuables to take it. 0 = everything, gangue included. |
 | `PrimaryRemovable` (Airlocks) | on | The Primary Exterior Airlock can be uninstalled and installed, as long as its ship keeps another exterior airlock. Off: fitted for good, as in the game. Read when the game starts. |
 | `InstalledEquipment` (Find) | on | Find aboard shows the "fitted equipment too" tick (itself off each time the box opens). Off: no tick, only things you can pick up. |
@@ -182,7 +206,7 @@ The game fits the Primary Exterior Airlock for good. With Quartermaster it comes
 
 ## Saves
 
-Code only, with one new item: the loose Primary Exterior Airlock. The stock list is stored on the container and saved with the game. If you remove the mod, the lists are ignored and nothing else changes. Install any loose primary airlock before removing the mod, because the game does not know the loose form without it.
+Code only, with one new item: the loose Primary Exterior Airlock. The stock list is stored on the container and saved with the game. Which ore a miner mined is stored on the miner in the same way. If you remove the mod, the lists are ignored and nothing else changes. Install any loose primary airlock before removing the mod, because the game does not know the loose form without it.
 
 ## Install
 

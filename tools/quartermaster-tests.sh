@@ -4,6 +4,8 @@
 #   the built DLL, and the game's own wiring of jobs into actions.
 #   Hauling: the planner's fill-order model (Quartermaster/Torch/Loadout.cs) built from the game's own data, and compared
 #   with the game's own slot routines run on stand-in game objects.
+#   Mined ore: when a miner is full, when they take their ore to the haul zone and which pieces
+#   (Quartermaster/Torch/Unloading.cs), with the game's own drills, suits, packs and mining actions (in the haul checks).
 #   Mining: the choice of a side to work a rock face from (Quartermaster/Torch/Sides.cs) on drawn grids, beside a copy of
 #   the game's own pick of a place to stand.
 #   Haul Valuables: which kinds in the game's own data the order takes and leaves (Quartermaster/Torch/Valuables.cs).
@@ -28,7 +30,7 @@ dotnet "$CSC" -nologo -nostdlib -noconfig -target:exe -optimize+ -langversion:7.
 dotnet "$CSC" -nologo -nostdlib -noconfig -target:exe -optimize+ -langversion:7.3 -out:"$T/haul-tests.exe" \
   -r:$L/mscorlib.dll -r:$L/System.dll -r:$L/System.Core.dll -r:$L/System.Runtime.Serialization.dll -r:"$M/netstandard.dll" \
   -r:"$M/Assembly-CSharp.dll" -r:"$M/UnityEngine.CoreModule.dll" \
-  Quartermaster/Tests/HaulTests.cs Quartermaster/Torch/Loadout.cs
+  Quartermaster/Tests/HaulTests.cs Quartermaster/Torch/Loadout.cs Quartermaster/Torch/Unloading.cs
 dotnet "$CSC" -nologo -nostdlib -noconfig -target:exe -optimize+ -langversion:7.3 -out:"$T/sides-tests.exe" \
   -r:$L/mscorlib.dll -r:$L/System.dll -r:$L/System.Core.dll \
   Quartermaster/Tests/SidesTests.cs Quartermaster/Torch/Sides.cs
