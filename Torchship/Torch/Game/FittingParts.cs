@@ -99,6 +99,7 @@ namespace Torchship
             internal readonly Dictionary<string, Loot> Loot = new Dictionary<string, Loot>(StringComparer.Ordinal);
             internal readonly Dictionary<string, JsonGasRespire> Respires = new Dictionary<string, JsonGasRespire>(StringComparer.Ordinal);
             internal readonly Dictionary<string, JsonPowerInfo> Power = new Dictionary<string, JsonPowerInfo>(StringComparer.Ordinal);
+            internal readonly Dictionary<string, JsonLight> Lights = new Dictionary<string, JsonLight>(StringComparer.Ordinal);
             /// <summary>Stock definitions given more actions: name to the whole new list.</summary>
             internal readonly Dictionary<string, string[]> StockActs = new Dictionary<string, string[]>(StringComparer.Ordinal);
             /// <summary>Stock tests changed to refuse something of ours: name to the new test.</summary>
@@ -277,6 +278,7 @@ namespace Torchship
             foreach (string l in b.Loot.Keys) if (loot.ContainsKey(l)) return "the loot " + l + " is already in the game's data";
             foreach (string r in b.Respires.Keys) if (DataHandler.dictGasRespires.ContainsKey(r)) return "the gas pump " + r + " is already in the game's data";
             foreach (string p in b.Power.Keys) if (DataHandler.dictPowerInfo.ContainsKey(p)) return "the power entry " + p + " is already in the game's data";
+            foreach (string l in b.Lights.Keys) if (DataHandler.dictLights.ContainsKey(l)) return "the light " + l + " is already in the game's data";
             return null;
         }
 
@@ -291,6 +293,7 @@ namespace Torchship
             foreach (KeyValuePair<string, Loot> l in b.Loot) DataHandler.dictLoot[l.Key] = l.Value;
             foreach (KeyValuePair<string, JsonGasRespire> r in b.Respires) DataHandler.dictGasRespires[r.Key] = r.Value;
             foreach (KeyValuePair<string, JsonPowerInfo> p in b.Power) DataHandler.dictPowerInfo[p.Key] = p.Value;
+            foreach (KeyValuePair<string, JsonLight> l in b.Lights) DataHandler.dictLights[l.Key] = l.Value;
             foreach (Family fam in b.Families)
             {
                 foreach (JsonCondOwner c in fam.Cos) { DataHandler.dictCOs[c.strName] = c; Made++; }

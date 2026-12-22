@@ -92,7 +92,7 @@ A nav console with two full panels at one station, one in view at a time. Untest
 - **Mount modules the usual way**: put them in the console's inventory, click a corner screw, and drag them from the tray. The console comes without any, and new ones wait in the tray.
 - **Each module is in one place**: panel 1, panel 2 or loose. The tray shows loose ones only. To move one across, take it off its panel, close the tray, flip, open the tray and mount it. To have a module on both panels you need two of it. A panel takes one of each kind.
 - **32 slots** for modules, where a stock console has 20.
-- **Footprint, power, damage and repairs** are the stock console's. It weighs 650 kg, and its base price is 38,000. San Diego's Polaris trader has one or two at a time. It wears the stock console's pictures for now.
+- **Footprint, power, damage and repairs** are the stock console's. It weighs 650 kg, and its base price is 38,000. San Diego's Polaris trader has one or two at a time. It has its own pictures: one seat under two display frames, lit while it is on.
 - **Setting**: `TwoPanelConsole` in the `Console` section. Off, it is not sold, and any you have keep working.
 - **Before you remove the mod**, take the modules out and sell the console. A save opened without the mod will not have the console, and may lose what was in it.
 

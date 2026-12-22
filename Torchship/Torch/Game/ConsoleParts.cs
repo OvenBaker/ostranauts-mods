@@ -13,7 +13,7 @@ namespace Torchship
     internal static class ConsoleParts
     {
         internal const string Shop = "ItmTraderSanDiegoPolarisInv";     // San Diego's Polaris trader: the one shop that sells them
-        private const string Theirs = "StationNav", StockMark = "IsNavStation", StockPicture = "ItmStationNav01";
+        private const string Theirs = "StationNav", StockMark = "IsNavStation", StockPicture = "ItmStationNav01", StockLight = "StationNav01";
         internal static readonly string[] Forms = { "", "Off", "Loose", "Dmg", "DmgLoose" };
 
         /// <summary>
@@ -71,6 +71,7 @@ namespace Torchship
                 string shape = (damaged ? "Dmg" : "") + (loose ? "Loose" : "");
                 JsonCondOwner co = fam.Form(f, si.nCols, si.aSocketAdds.Length / si.nCols, Picture(b, kind, shape), Picture(b, kind, shape + "n"), Picture(b, kind, loose ? "DmgLoose" : "Dmg"),
                     Same(si.aSocketAdds), Same(si.aSocketReqs), Same(si.aSocketForbids));
+                fam.Items[fam.Items.Count - 1].aLights = Lights(b, kind, si.aLights);
                 co.strNameFriendly = kind.Called + (damaged ? (loose ? " (Damaged, Loose)" : " (Damaged)") : loose ? " (Loose)" : f == "Off" ? " (Off)" : "");
                 co.strNameShort = kind.Short;
                 co.strDesc = kind.Desc;
@@ -117,6 +118,25 @@ namespace Torchship
             if (Equipment.Art(ours + ".png") == null) return StockPicture + shape;
             b.Pictures.Add(ours + ".png");
             return ours;
+        }
+
+        /// <summary>
+        /// The glow of the screens and keys, laid over the console while it is on: a light of our own like the stock one, with
+        /// our picture (ItmLitTsStationNav2). It lines up with our picture of the console and no other, so without both the
+        /// stock light stays. The stock console's other lights stay too.
+        /// </summary>
+        private static string[] Lights(FittingParts.Batch b, ConsoleKind kind, string[] stock)
+        {
+            JsonLight like;
+            if (stock == null || Array.IndexOf(stock, StockLight) < 0 || !DataHandler.dictLights.TryGetValue(StockLight, out like) || like == null) return stock;
+            string glow = "ItmLit" + kind.Name;
+            if (Equipment.Art(kind.Def("") + ".png") == null || Equipment.Art(glow + ".png") == null) return stock;
+            JsonLight ours = Family.Copy(like);
+            ours.strName = kind.Name;
+            ours.strImg = glow;
+            b.Lights[ours.strName] = ours;
+            b.Pictures.Add(glow + ".png");
+            return Array.ConvertAll(stock, l => l == StockLight ? ours.strName : l);
         }
 
         /// <summary>

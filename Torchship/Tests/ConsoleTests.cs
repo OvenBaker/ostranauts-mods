@@ -98,6 +98,16 @@ internal static partial class EquipmentTests
             Check(n + ": our picture where there is one, otherwise the stock one of the same shape", shows(it.strImg, shape) && shows(it.strImgNorm, shape + "n") && shows(co.strPortraitImg, shape) && (string.IsNullOrEmpty(li.strImgDamaged) ? it.strImgDamaged == li.strImgDamaged : shows(it.strImgDamaged, loose ? "DmgLoose" : "Dmg")), it.strImg + " " + it.strImgNorm + " " + it.strImgDamaged);
         }
 
+        // The glow. The game asks LoadPNG for a light's picture (Item.SetData, DataHandler.GetMaterial), where Equipment.Picture answers for names of ours.
+        JsonLight glow, stockGlow = DataHandler.dictLights["StationNav01"];
+        MethodInfo artOf = equipment.GetMethod("Art", any), answers = equipment.GetMethod("OurPicture", any);
+        Check("lit by a light of its own in place of the stock one, in the same colour and place, on every form the stock one lights, and by the stock notice light", DataHandler.dictLights.TryGetValue("TsStationNav2", out glow)
+            && NavForms.All(f => Join(items[OurNav + f].aLights) == Join(items[StockNav + f].aLights == null ? null : items[StockNav + f].aLights.Select(l => l == "StationNav01" ? "TsStationNav2" : l)))
+            && Join(items[OurNav].aLights) == "[TsStationNav2, NavNotification]" && glow.strImg == "ItmLitTsStationNav2" && glow.strColor == stockGlow.strColor && glow.ptPos.x == stockGlow.ptPos.x && glow.ptPos.y == stockGlow.ptPos.y && glow.fRadius == stockGlow.fRadius && glow.bCanBlink == stockGlow.bCanBlink,
+            string.Join(" ", NavForms.Select(f => Join(items[OurNav + f].aLights)).ToArray()));
+        Check("the stock light is as it was", stockGlow.strName == "StationNav01" && stockGlow.strImg == "ItmLitStationNav01" && Join(items[StockNav].aLights) == "[StationNav01, NavNotification]");
+        Check("the mod answers for its picture, which the game's own folder has not got, and leaves the stock one to the game", artOf.Invoke(null, new object[] { glow.strImg + ".png" }) != null && (bool)answers.Invoke(null, new object[] { glow.strImg + ".png" }) && !(bool)answers.Invoke(null, new object[] { stockGlow.strImg + ".png" }));
+
         // Who takes what. Every test in the game, on every form.
         Dictionary<string, string> now = TakenBy(navTests, StockNav), oursNow = TakenBy(navTests, OurNav);
         Check("all " + navTests.Count + " tests in the game that roll no dice take the stock console's forms just as they did", navTests.All(t => now[t] == navTaken[t]), Join(navTests.Where(t => now[t] != navTaken[t])));
@@ -169,6 +179,27 @@ internal static partial class EquipmentTests
         var sellers = loot.Where(l => (l.Value.aLoots ?? new string[0]).Concat(l.Value.aCOs ?? new string[0]).Any(x => x.Contains("TsStationNav2")) && !l.Key.Contains("TsStationNav2")).Select(l => l.Key).ToList();
         Check("sold by the Polaris trader alone, one or two at a time, beside the stock one", sellers.SequenceEqual(new[] { PolarisShop }) && loot[PolarisShop].aLoots.Count(x => x == OurNav + "Loose=1.0x1-2") == 1 && loot[PolarisShop].aLoots.Any(x => x.StartsWith(StockNav + "Loose=")), Join(sellers));
         Check("the game parses the line", ((List<List<LootUnit>>)parsed.GetValue(loot[PolarisShop])).Any(u => u.Any(x => x.strName == OurNav + "Loose")));
+    }
+
+    /// <summary>On data read afresh, with some of our console's pictures taken away.</summary>
+    private static void ConsoleUndrawn(string[] roots, string torchship)
+    {
+        const BindingFlags any = BindingFlags.Static | BindingFlags.NonPublic;
+        IDictionary art = (IDictionary)equipment.GetField("art", any).GetValue(null);
+        string glow = "ItmLitTsStationNav2.png";
+        string[] all = new[] { "", "Loose", "Dmg", "DmgLoose" }.SelectMany(s => new[] { OurNav + s + ".png", OurNav + s + "n.png" }).Concat(new[] { glow }).ToArray();
+        foreach (string[] gone in new[] { all, new[] { glow }, new[] { OurNav + ".png" } })
+        {
+            foreach (string p in gone) art[p] = null;       // looked for, and not found
+            Load(roots);
+            AdAspera(torchship);
+            string why = Make(true);
+            var items = DataHandler.dictItemDefs;
+            bool stockLit = why == null && Join(items[OurNav].aLights) == "[StationNav01, NavNotification]" && !DataHandler.dictLights.ContainsKey("TsStationNav2");
+            if (gone == all) Check("with none of our pictures, every form has the stock console's pictures and its light", stockLit && NavForms.All(f => items[OurNav + f].strImg == items[StockNav + f].strImg && items[OurNav + f].strImgNorm == items[StockNav + f].strImgNorm && items[OurNav + f].strImgDamaged == items[StockNav + f].strImgDamaged), why);
+            else Check("without " + gone[0] + " alone, the stock light, since ours fits only our own picture; the rest stay ours", stockLit && items[OurNav].strImg == (gone[0] == glow ? OurNav : "ItmStationNav01") && items[OurNav + "Loose"].strImg == OurNav + "Loose", why);
+            foreach (string p in gone) art.Remove(p);
+        }
     }
 
     /// <summary>With the setting off, on data read afresh: made, so a console in a save keeps working, and sold nowhere.</summary>

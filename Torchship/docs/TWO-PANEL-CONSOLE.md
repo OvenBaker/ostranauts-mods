@@ -14,9 +14,9 @@
 
 **Another number of panels** is one more line in `ConsoleModel.Kinds`. Nothing else counts panels. A console on another footprint would need its own item definition as well: the footprint is the stock console's.
 
-**Pictures.** The console wears the stock console's until ours exist. Put any of these in `Torchship/res` and the build uses it, with no code change; list them in `art/ART-MANIFEST.json` too, which the tests check. Each is 48 x 48.
+**Pictures.** Nine files in `Torchship/res`, each 48 x 48: `ItmTsStationNav2`, `...Loose`, `...Dmg` and `...DmgLoose`, the lighting map of each (the same name with an `n` on the end), and the glow, `ItmLitTsStationNav2`. To change one, swap the file; nothing else needs to know. To try one without a build, put it in `BepInEx/plugins/Torchship`. The scripts that draw them are in `art/tools/console` (`build.py` writes to `art/out/console`, `check.py` checks what is there). A form without its picture has the stock console's.
 
-`ItmTsStationNav2`, `ItmTsStationNav2Loose`, `ItmTsStationNav2Dmg`, `ItmTsStationNav2DmgLoose`, and the lighting map of each, named with an `n` on the end.
+**The glow** is a light, `TsStationNav2`, copied from the stock `StationNav01` with our picture in it, and it takes that light's place on the one form that has it, the console switched on. `NavNotification` stays. The glow lines up with our picture of the console only, so if either is missing the console keeps the stock light. The game loads a light's picture through `DataHandler.LoadPNG`, as it does a part's, and the mod answers there.
 
 ## What is kept, and where
 
@@ -47,6 +47,7 @@ Waking uses the module's own `Start`, as the edit tray does, but for these:
 - **The chip's mark is not cleared as it leaves the rack.** It names its console, so it means nothing elsewhere. This needs no hook on the game's containers. Put back before the console is next opened, the chip is where it was, as on a stock console.
 - **The console has no blank `NavModConfig` entries**; it has no `NavModConfig` until it is first opened.
 - **Damaged chips in the tray.** The game's tray always drags out a module's undamaged panel. A stock console hides this, since it mounts chips by itself. On ours a damaged chip brings its own panel.
+- **The glow** was not in the brief; the lead added it.
 - **Signals has no hook on the warnings module**, as the brief says it has. Neither it nor Logbook needed a change.
 
 ## Known limits

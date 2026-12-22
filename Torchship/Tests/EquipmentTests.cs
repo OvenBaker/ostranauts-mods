@@ -65,6 +65,7 @@ internal static partial class EquipmentTests
         DataHandler.dictConds = new Dictionary<string, JsonCond>();
         DataHandler.dictGasRespires = new Dictionary<string, JsonGasRespire>();
         DataHandler.dictPowerInfo = new Dictionary<string, JsonPowerInfo>();
+        DataHandler.dictLights = new Dictionary<string, JsonLight>();
         DataHandler.dictSlots = new Dictionary<string, JsonSlot>();
         DataHandler.dictSlotEffects = new Dictionary<string, JsonSlotEffects>();
         Read(roots, "condowners", DataHandler.dictCOs);
@@ -76,6 +77,7 @@ internal static partial class EquipmentTests
         Read(roots, "conditions", DataHandler.dictConds);
         Read(roots, "gasrespires", DataHandler.dictGasRespires);
         Read(roots, "powerinfos", DataHandler.dictPowerInfo);
+        Read(roots, "lights", DataHandler.dictLights);
         // The simple conditions (IsRTA, IsVesselO2 and the like), turned into conditions by the game's own step.
         Dictionary<string, JsonSimple> simple = new Dictionary<string, JsonSimple>();
         Read(roots, "conditions_simple", simple);
@@ -413,13 +415,16 @@ internal static partial class EquipmentTests
             int w = it.nCols, h = it.aSocketAdds.Length / Math.Max(1, it.nCols);
             foreach (string p in new[] { it.strImg, it.strImgNorm, it.strImgDamaged, cos[n].strPortraitImg }) if (!string.IsNullOrEmpty(p) && !p.StartsWith("ItmStationNav01", StringComparison.Ordinal)) asked[p] = new[] { w, h };
         }
-        string[] built = dll.GetManifestResourceNames().Where(r => r.StartsWith("ItmTs")).OrderBy(r => r, StringComparer.Ordinal).ToArray();
+        foreach (string n in allOurs)       // the glow a light of ours lays over a part
+            foreach (string l in items[cos[n].strItemDef].aLights ?? new string[0])
+                if (l.StartsWith("Ts", StringComparison.Ordinal)) asked[DataHandler.dictLights[l].strImg] = new[] { items[cos[n].strItemDef].nCols, items[cos[n].strItemDef].aSocketAdds.Length / items[cos[n].strItemDef].nCols };
+        string[] built = dll.GetManifestResourceNames().Where(r => r.StartsWith("ItmTs") || r.StartsWith("ItmLitTs")).OrderBy(r => r, StringComparer.Ordinal).ToArray();
         var builtSet = new HashSet<string>(built.Select(r => r.EndsWith(".png") ? r.Substring(0, r.Length - 4) : r));
         // A hose's coil in its colour is made at load from the grey coil (HoseModel.Untint names the file): that file is what must be built in.
         MethodInfo untint = dll.GetType("Torchship.HoseModel", true).GetMethod("Untint", BindingFlags.Static | BindingFlags.NonPublic);
         Func<string, string> fileOf = p => { object[] a = { p, null, null, null }; return (bool)untint.Invoke(null, a) ? (string)a[1] : p; };
         var tinted = asked.Keys.Where(p => fileOf(p) != p).OrderBy(p => p, StringComparer.Ordinal).ToList();
-        var unanswered = asked.Keys.Where(p => !p.StartsWith("ItmTs") || !builtSet.Contains(fileOf(p))).OrderBy(p => p, StringComparer.Ordinal).ToList();
+        var unanswered = asked.Keys.Where(p => !p.StartsWith("ItmTs") && !p.StartsWith("ItmLitTs") || !builtSet.Contains(fileOf(p))).OrderBy(p => p, StringComparer.Ordinal).ToList();
         Check("every picture the game will ask for (" + asked.Count + ", " + tinted.Count + " of them hose coils tinted at load) is ours and built into the DLL from res/: nothing is stretched from stock", unanswered.Count == 0, Join(unanswered.Take(5)));
         Check("the mod has no stock stand-ins left", equipment.GetField("StandIn", BindingFlags.Static | BindingFlags.NonPublic) == null);
         var entries = Regex.Matches(manifest, "\"file\": \"(?<f>[^\"]+)\"[^}]*?\"footprint_tiles\": \\[ ?(?<w>\\d+), (?<h>\\d+) ?\\], \"pixels\": \\[ ?(?<pw>\\d+), (?<ph>\\d+) ?\\]")
@@ -994,6 +999,7 @@ internal static partial class EquipmentTests
         int before = cos.Count, beforeSold = selling.Count;
         why = Make(true);
         Check("making them twice is refused and changes nothing", why != null && cos.Count == before && loot.Count(l => l.Key.EndsWith("Inv") && l.Value.aLoots.Count(x => x.StartsWith("ItmTsTank1x2N2Loose=")) > 1) == 0, why);
+        ConsoleUndrawn(roots, args[0]);
         ConsoleNotSold(dll, roots, args[0]);      // last: it reads the data afresh
         return Finish();
     }

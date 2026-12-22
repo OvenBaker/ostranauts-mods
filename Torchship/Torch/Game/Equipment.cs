@@ -304,7 +304,7 @@ namespace Torchship
     /// </summary>
     internal static class Equipment
     {
-        internal const string Prefix = "ItmTs";
+        internal const string Prefix = "ItmTs", Glow = "ItmLitTs";
         internal const string AnyTank = "IsTsTank";             // on every form of every tank of ours
         internal const string FillMark = "IsTsFillMarked";      // marked for station fill; saved with the vessel, carried through every switch
         internal const string MarkAction = "ACTTsFillMark", UnmarkAction = "ACTTsFillUnmark", Designate = "ACTTsDesignate";
@@ -784,7 +784,7 @@ namespace Torchship
         /// </summary>
         internal static void Picture(string asked, bool norm)
         {
-            if (asked == null || !asked.StartsWith(Prefix, StringComparison.Ordinal) || DataHandler.dictImages == null) return;
+            if (!OurPicture(asked) || DataHandler.dictImages == null) return;
             Texture2D had;
             if (DataHandler.dictImages.TryGetValue(asked, out had) && had != null) return;
             byte[] data = Art(asked);
@@ -810,6 +810,9 @@ namespace Torchship
             tex.name = asked;
             DataHandler.dictImages[asked] = tex;
         }
+
+        /// <summary>A name of ours: a part's picture, or the glow laid over one.</summary>
+        internal static bool OurPicture(string asked) { return asked != null && (asked.StartsWith(Prefix, StringComparison.Ordinal) || asked.StartsWith(Glow, StringComparison.Ordinal)); }
 
         private static readonly Dictionary<string, byte[]> art = new Dictionary<string, byte[]>(StringComparer.Ordinal);
 
