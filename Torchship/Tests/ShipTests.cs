@@ -138,6 +138,10 @@ internal static class ShipTests
         Directory.CreateDirectory(Path.Combine(parts, "loot"));
         File.WriteAllText(Path.Combine(parts, "loot", "torchship.json"), Json(DataHandler.dictLoot.Where(kv => kv.Key.StartsWith("TILTs", StringComparison.Ordinal) || kv.Key.StartsWith("ItmTs", StringComparison.Ordinal))
             .Select(kv => new Dictionary<string, object> { { "strName", kv.Key }, { "strType", kv.Value.strType }, { "aCOs", kv.Value.aCOs ?? new string[0] }, { "aLoots", kv.Value.aLoots ?? new string[0] } }).ToArray()));
+        // Our tests, and the room rules' canister test with our tanks in it, so the tool names rooms as the game will.
+        Directory.CreateDirectory(Path.Combine(parts, "condtrigs"));
+        File.WriteAllText(Path.Combine(parts, "condtrigs", "torchship.json"), Json(DataHandler.dictCTs.Where(kv => kv.Key.StartsWith("TIsTs", StringComparison.Ordinal) || kv.Key == "TIsCanister")
+            .Select(kv => new Dictionary<string, object> { { "strName", kv.Key }, { "aReqs", kv.Value.aReqs }, { "aForbids", kv.Value.aForbids }, { "aTriggers", kv.Value.aTriggers }, { "aTriggersForbid", kv.Value.aTriggersForbid }, { "bAND", kv.Value.bAND }, { "bNOT", kv.Value.bNOT } }).ToArray()));
         // The stock gas vessels as Ad Aspera weighs them, so the tool's masses are the mod's.
         File.WriteAllText(Path.Combine(outDir, "parts", "ad-aspera-weights.json"), Json(weights));
         Console.WriteLine("Wrote the parts as made to " + parts);
@@ -233,6 +237,9 @@ internal static class ShipTests
                 rooms &= to.roomSpec == (string)F(a, "Kind") && to.aTiles.SequenceEqual((int[])F(a, "Tiles")) && (from < 0 ? !to.bVoid && !baseIds.Contains(to.strID) && b.aRooms.All(x => x.strID != to.strID) : to.strID == b.aRooms[from].strID && to.bVoid == b.aRooms[from].bVoid);
             }
             Check(name + ": " + (after.Count == 0 ? "the same rooms, of the same kinds, on the same tiles" : "the rooms the recipe expects (" + after.Count + " changed or new), the others as they were"), rooms);
+            int[] engines = name == "Myna Long-haul Refit" ? new[] { 3 } : name == "Halberd Long-haul Refit" ? new[] { 7, 8 } : new int[0];
+            if (engines.Length > 0) Check(name + ": the engine room" + (engines.Length > 1 ? "s" : "") + " whose stock canister ours replaces stay" + (engines.Length > 1 ? "" : "s") + " Engineering",
+                engines.All(i => b.aRooms[i].roomSpec == "Engineering" && v.aRooms[i].roomSpec == "Engineering"));
             Check(name + ": no tile is in two rooms, and no two rooms share an id", v.aRooms.SelectMany(x => x.aTiles).GroupBy(t => t).All(g => g.Count() == 1) && v.aRooms.Select(x => x.strID).Distinct().Count() == v.aRooms.Length);
             double dm = v.fShallowMass - b.fShallowMass, dv = v.aRooms.Sum(x => x.roomValue) - b.aRooms.Sum(x => x.roomValue);
             double want = add.Cast<object>().Sum(p => (double)Call("Mass", pn(p))) - rem.Cast<object>().Sum(p => (double)Call("Mass", pn(p)));

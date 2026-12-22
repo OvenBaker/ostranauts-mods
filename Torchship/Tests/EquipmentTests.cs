@@ -78,6 +78,9 @@ internal static class EquipmentTests
         Dictionary<string, JsonSimple> simple = new Dictionary<string, JsonSimple>();
         Read(roots, "conditions_simple", simple);
         typeof(DataHandler).GetMethod("ParseConditionsSimple", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, new object[] { simple });
+        // Each test takes copies of the tests it asks, as the game has them do before Torchship's step (DataHandler.AllPostLoadAsync).
+        foreach (CondTrigger t in DataHandler.dictCTs.Values)
+            if ((t.aTriggers ?? new string[0]).Concat(t.aTriggersForbid ?? new string[0]).All(n => DataHandler.dictCTs.ContainsKey(n))) t.PostInit();
     }
 
     /// <summary>
@@ -178,6 +181,10 @@ internal static class EquipmentTests
         Check("our canister weight is its " + weights[Stock] + " kg", (double)model.GetField("CanisterMass", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null) == weights[Stock]);
         Check("our bulk vessel, " + vessel + " kg, less the deck framing's " + deckCredit + " is its " + weights["ItmCanisterN2Big"] + " kg for the 7x7 tank", vessel - deckCredit == weights["ItmCanisterN2Big"]);
 
+        string[] roomTests = { "TIsCanister", "TIsRoomEngineering" };
+        Func<string, List<string>> takes = t => cos.Where(kv => kv.Value != null && cts[t].TriggeredDataCO(new DataCO(kv.Value), false)).Select(kv => kv.Key).OrderBy(k => k, StringComparer.Ordinal).ToList();
+        List<string>[] roomBefore = roomTests.Select(takes).ToArray();
+
         string[] counts = { cos.Count + " " + items.Count + " " + jobs.Count + " " + cts.Count + " " + loot.Count + " " + ias.Count + " " + conds.Count };
         string shops = string.Join(";", loot.Where(l => l.Key.EndsWith("Inv")).Select(l => l.Key + Join(l.Value.aLoots)).ToArray());
         string why = Make(true);
@@ -269,6 +276,18 @@ internal static class EquipmentTests
             string fam = Regex.Match(t, @"TsTank\d+x\d+(O2|N2|CO2|Gas)").Value;
             Check(t + " accepts only " + fam + " forms " + Join(acc), acc.Count > 0 && acc.All(n => n.StartsWith("Itm" + fam, StringComparison.Ordinal) && n.Length - ("Itm" + fam).Length <= 8 && forms.Contains(n.Substring(("Itm" + fam).Length))));
         }
+        // Rooms: a fitted tank of ours counts as a canister for a room's name and value.
+        List<string> sound = ours.Where(n => !n.EndsWith("Loose", StringComparison.Ordinal) && !n.EndsWith("Dmg", StringComparison.Ordinal)).ToList();
+        for (int i = 0; i < roomTests.Length; i++)
+        {
+            List<string> now = takes(roomTests[i]);
+            Check("rooms: " + roomTests[i] + " takes all " + sound.Count + " fitted tanks of ours, none loose or damaged", sound.Count == 16 && now.Where(n => n.StartsWith("ItmTs", StringComparison.Ordinal)).SequenceEqual(sound), Join(now.Where(n => n.StartsWith("ItmTs", StringComparison.Ordinal)).Except(sound)));
+            Check("  and the same stock things as before (" + roomBefore[i].Count + ")", roomBefore[i].Count > 0 && now.Where(n => !n.StartsWith("ItmTs", StringComparison.Ordinal)).SequenceEqual(roomBefore[i]));
+        }
+        List<string> readers = roots.SelectMany(r => Directory.GetDirectories(r)).Where(d => Path.GetFileName(d) != "ships")
+            .SelectMany(d => Directory.GetFiles(d, "*.json", SearchOption.AllDirectories).SelectMany(f => Regex.Matches(File.ReadAllText(f), "\"TIsCanister[\"=|]").Cast<Match>().Select(m => Path.GetFileName(d)))).ToList();
+        Check("  nothing in the game's data reads TIsCanister but the room kinds and TIsRoomEngineering", readers.Count(r => r == "condtrigs") == 2 && readers.All(r => r == "condtrigs" || r == "rooms")
+            && cts.Where(kv => kv.Value.aTriggers.Concat(kv.Value.aTriggersForbid).Contains("TIsCanister")).Select(kv => kv.Key).SequenceEqual(new[] { "TIsRoomEngineering" }), string.Join(", ", readers.Distinct().ToArray()));
         Check("the kiosk's N2 row test (TIsValidRCSTankInstalled) takes our installed N2 tanks, as it takes stock ones",
             sizes.All(s => Accepted("TIsValidRCSTankInstalled").Contains("ItmTsTank" + s + "N2")) && !Accepted("TIsValidRCSTankInstalled").Any(n => ourSet.Contains(n) && !n.Contains("N2")));
         Check("the RCS intake test (TIsRCSValidInput) and the air pump's input test (TIsAirtightShipCan) take every tank of ours", ours.All(n => Accepted("TIsRCSValidInput").Contains(n) && Accepted("TIsAirtightShipCan").Contains(n)));

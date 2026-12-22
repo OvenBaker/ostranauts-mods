@@ -304,6 +304,9 @@ namespace Torchship
         internal const string AnyTank = "IsTsTank";             // on every form of every tank of ours
         internal const string FillMark = "IsTsFillMarked";      // marked for station fill; saved with the vessel, carried through every switch
         internal const string MarkAction = "ACTTsFillMark", UnmarkAction = "ACTTsFillUnmark", Designate = "ACTTsDesignate";
+        // The room rules' test for a canister, and the engineering room's test, which asks it. Nothing else in the game's data
+        // or code reads the first (Tests/EquipmentTests.cs, section 2), so counting our tanks there changes rooms alone.
+        private const string RoomCanister = "TIsCanister", RoomEngineering = "TIsRoomEngineering", RoomTank = "TIsTsCanisterInstalled";
         internal const string MarkableTest = "TIsTsFillMarkable", MarkedTest = "TIsTsFillMarked", DesignatableTest = "TIsTsDesignatable";
         private const string StockFamily = "RTAN2";             // ItmRTAN2 and its forms: what every tank is copied from
         private const string StockMark = "IsRTA";
@@ -422,6 +425,11 @@ namespace Torchship
             newCts[MarkableTest] = Test(MarkableTest, new[] { "IsAirtight" }, new[] { FillMark, "IsDamaged" });
             newCts[MarkedTest] = Test(MarkedTest, new[] { FillMark }, new string[0]);
             newCts[DesignatableTest] = Test(DesignatableTest, new[] { "IsAirtight" }, new[] { "IsDamaged" });
+            // A fitted tank of ours, sound, as the room rules count the stock O2, N2 and CO2 canisters (TIsRTAInstalled).
+            newCts[RoomTank] = Test(RoomTank, new[] { AnyTank, "IsInstalled" }, new[] { "IsDamaged" });
+            CondTrigger roomCanister, roomEngineering;
+            if (!cts.TryGetValue(RoomCanister, out roomCanister) || roomCanister == null) return "the test " + RoomCanister + " is not in the game's data";
+            if (!cts.TryGetValue(RoomEngineering, out roomEngineering) || roomEngineering == null) return "the test " + RoomEngineering + " is not in the game's data";
             foreach (string t in newCts.Keys) if (cts.ContainsKey(t)) return "the test " + t + " is already in the game's data";
 
             // The actions: walk up to the tank and do it, as with any control panel, with nothing opened afterwards.
@@ -512,6 +520,11 @@ namespace Torchship
             // All there: add it.
             foreach (KeyValuePair<string, JsonCond> c in newConds) conds[c.Key] = c.Value;
             foreach (KeyValuePair<string, CondTrigger> t in newCts) cts[t.Key] = t.Value;
+            // Our tanks count as canisters when the game names and prices a room. It reads its room kinds after this step
+            // (DataHandler.PostModLoadMainThread), so they take the changed tests. The engineering room's is made again
+            // because it already holds a copy of the canister test as it was.
+            cts[RoomCanister] = Asking(roomCanister, new List<string>(roomCanister.aTriggers) { RoomTank }.ToArray());
+            cts[RoomEngineering] = Asking(roomEngineering, roomEngineering.aTriggers);
             foreach (KeyValuePair<string, JsonInteraction> ia in newIas) ias[ia.Key] = ia.Value;
             Made = 0;
             foreach (Family fam in families)
@@ -544,6 +557,13 @@ namespace Torchship
             c.nDisplaySelf = shown ? like.nDisplaySelf : 0;
             c.nDisplayOther = shown ? like.nDisplayOther : 0;
             return c;
+        }
+
+        /// <summary>The same test, asking these tests, each looked up afresh.</summary>
+        private static CondTrigger Asking(CondTrigger like, string[] tests)
+        {
+            return new CondTrigger(like.strName, like.aReqs, like.aForbids, tests, like.aTriggersForbid)
+                { strCondName = like.strCondName, bAND = like.bAND, bNOT = like.bNOT, fChance = like.fChance, fCount = like.fCount };
         }
 
         private static CondTrigger Test(string name, string[] reqs, string[] forbids)
