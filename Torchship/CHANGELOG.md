@@ -4,6 +4,19 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
+## 0.7.0
+
+Test build. Not released.
+
+- **Wall coolers.** Three coolers that sit flush in a wall and cool the room on their south side as first placed: small (1x1, 1 kW), standard (2x1, 3 kW) and large (3x1, 6 kW). They have the stock cooler's panel and work with a thermostat.
+- **Hull radiators.** A wall cooler has no radiator of its own. Fit one on the hull: 3, 5 or 7 triangles wide, running at up to 450 K or 550 K. The hotter ones shed more from the same width and cost the cooler more power. They need no power themselves, and damage costs them area.
+- **The coolant runs through the walls by itself.** A cooler finds the nearest free radiator within eight wall tiles. Doors break the run. One radiator serves one cooler, and the pair stays together until one of them goes. With no radiator, the cooler stops and says so.
+- **Radiator pump.** One of these in a wall on the way, with power, takes the reach to 16 tiles.
+- **Ammonia evaporator.** Goes through the hull and boils ammonia from a canister beside it, for when a radiator is not enough or there is none. OFF, AUTO (only what the radiator cannot shed) or DUMP (everything, at twice the cooler's rate). Canisters full of ammonia are sold for it.
+- **The info panel** shows a cooler's radiator and link, and a radiator's size, temperature, link and view.
+- Sold at the supply kiosks and K-Leg's prospector; damaged ones at K-Leg's Scrap Kiosk.
+- Needs Ad Aspera Per Ostra 0.13.0 or later.
+
 ## 0.6.0
 
 Test build. Not released.

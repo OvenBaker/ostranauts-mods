@@ -14,11 +14,11 @@ The Steam main branch is 1.1.0.7 (patch notes: gas mass counts towards ship mass
 
 | Mod | Installed | Published on the Workshop | Notes |
 |---|---|---|---|
-| Ad Aspera Per Ostra | 0.12.12 | 0.12.0 (3851671729) | Orbit work 0.12.5-0.12.9 and Traffic fixes 0.12.10 unplayed; 0.12.12 (7x7 nitrogen tank 4.0 t) installed 22 Dec 2026 |
+| Ad Aspera Per Ostra | 0.12.12 | 0.12.0 (3851671729) | Orbit work 0.12.5-0.12.9 and Traffic fixes 0.12.10 unplayed; 0.12.12 (7x7 nitrogen tank 4.0 t) installed 22 Dec 2026. 0.13.0 (radiator clearance, the way in for detached radiators) built, not installed |
 | Signals | 0.9.4 | 0.7.6 (3851670668) | Light panel (reworked in 0.9.0; SOURCE on the pump's side plate since 0.9.2; APPLY INPUT TO on a plate under it in 0.9.4) and lamps unplayed |
 | Quartermaster | 0.5.5 | 0.4.7 (3852954080) | 0.5.6 built, not installed: install it, 0.5.5 scatters ore and loops. Miners bring in their ore (0.5.4), Haul Valuables, with water ice (0.5.3), Mining from inside the ship (0.5.1), planned haul trips (0.5.0), Find's "fitted equipment too" and the movable primary airlock (0.4.10) unplayed |
 | Tinker & Tailor | 0.11.16 | 0.11.15 (3854356404) | Markings fixes unplayed |
-| Torchship | 0.6.0 | never | Stage A equipment (tanks, fittings, L-pump, hoses) and eight refitted ships, installed 22 Dec 2026, untested in play; needs Ad Aspera. Pilot entry points and avoidance: see below |
+| Torchship | 0.6.0 | never | Stage A equipment (tanks, fittings, L-pump, hoses) and eight refitted ships, installed 22 Dec 2026, untested in play; needs Ad Aspera. 0.7.0 (wall coolers, hull radiators, radiator pump, ammonia evaporator: `Torchship/docs/STAGE-B.md`) built, not installed: it waits for its pictures and the author's check of the figures, and needs Ad Aspera 0.13.0. Pilot entry points and avoidance: see below |
 | Able Spacer | 0.11.23 | never | Much of 0.11.4-0.11.23 unplayed; 0.11.22 (tool rack: 4x2 wall board, 4x1 shelf drawn at 8 px a square, stands like a rack) and 0.11.23 (crew repair and restore things in racks, lockers and bins; nobody restores disposable batteries) installed 21 Dec 2026, untested in play |
 | Fender 0.4.0, Larder 0.3.5, Logbook 0.2.2, Mess Him Up 0.1.0, Paperwork 0.1.1, Take a Seat 0.1.7, Waterboy 0.3.0 | as listed | never | |
 
