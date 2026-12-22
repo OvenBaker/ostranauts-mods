@@ -65,7 +65,7 @@ internal static partial class EquipmentTests
     /// <summary>And straight after, before the game wires the jobs, which changes them.</summary>
     private static void ConsoleAfter() { navAfter = StockConsole(); }
 
-    private static void ConsoleChecks(Assembly dll, FieldInfo parsed)
+    private static void ConsoleChecks(Assembly dll, FieldInfo parsed, string[] roots)
     {
         Console.WriteLine("C. The nav console with two panels");
         var cos = DataHandler.dictCOs; var items = DataHandler.dictItemDefs; var jobs = DataHandler.dictInstallables; var cts = DataHandler.dictCTs; var loot = DataHandler.dictLoot; var ias = DataHandler.dictInteractions; var conds = DataHandler.dictConds;
@@ -167,13 +167,21 @@ internal static partial class EquipmentTests
         foreach (string m in new[] { "_navMods", "aNavModCleanup", "_editMenu", "LoadModules", "SaveModules", "CrewSwitch", "ToggleEditMode" }) has(gui, m);
         foreach (string m in new[] { "SwitchUI", "SetUIArrows", "goUI", "btnCPLeft", "btnCPRight" }) has(typeof(CrewSim), m);
         foreach (string m in new[] { "COSelf", "dictPropMap", "Modstate", "Start", "Init", "OnDestroy" }) has(nav, m);
-        foreach (string m in new[] { "_tripPlanerCoRoutine", "UpdateUI", "OnDriftSliderChanged" }) has(mod("NavModCoursePlot"), m);
+        foreach (string m in new[] { "_tripPlanerCoRoutine", "UpdateUI", "OnDriftSliderChanged", "chkEngage" }) has(mod("NavModCoursePlot"), m);
         foreach (string m in new[] { "OnShipFired", "_hasAmmoDict" }) has(mod("NavModFireIndicators"), m);
         foreach (string m in new[] { "_power", "_rcsDistroCache" }) has(mod("NavModReserves"), m);
-        foreach (string m in new[] { "btnTether", "bmpRedLamp" }) has(mod("NavModMooringControl"), m);
+        foreach (string m in new[] { "btnTether", "bmpRedLamp", "DisengageMooring" }) has(mod("NavModMooringControl"), m);
         foreach (string m in new[] { "bDiagStarted", "bLogsStarted" }) has(mod("NavModDiagnostics"), m);
-        has(mod("NavModWeaponsControl"), "_lastUpdateTimeStamp"); has(mod("NavModWarnings"), "goEngageDock"); has(mod("NavModTorchDrive"), "bPauseListenersReactor"); has(mod("NavModWrapper"), "_navModName");
+        foreach (string m in new[] { "FlashStationWarn", "FlashCycleSafety", "NavModMessageEvent" }) has(gui, m);
+        foreach (string m in new[] { "_lastUpdateTimeStamp", "Start", "Update" }) has(mod("NavModWeaponsControl"), m);
+        has(mod("NavModTorchDrive"), "GetLimiterSafetyMax"); has(mod("NavModWarnings"), "goEngageDock"); has(mod("NavModTorchDrive"), "bPauseListenersReactor"); has(mod("NavModWrapper"), "_navModName");
         Check("every part of the game's screen that changing panels reaches by name is there", missing.Count == 0, Join(missing));
+
+        string[] working = (string[])dll.GetType("Torchship.ConsoleModel", true).GetField("Working", any).GetValue(null);
+        var gpms = new Dictionary<string, JsonGUIPropMap>();
+        Read(roots, "guipropmaps", gpms);
+        var panelsOf = new HashSet<string>(gpms.Values.Select(m => DataHandler.ConvertStringArrayToDict(m.dictGUIPropMap)).Where(m => m.ContainsKey("strGUIPrefab")).Select(m => m["strGUIPrefab"]));
+        Check("the modules that go on working out of view are ones the game has chips for", working.Length == 4 && working.All(panelsOf.Contains), Join(working.Where(w => !panelsOf.Contains(w))));
 
         // The panels' names: through a save and back by the game's own code, and nothing in a new form's definition to take their place.
         Type model = dll.GetType("Torchship.ConsoleModel", true);

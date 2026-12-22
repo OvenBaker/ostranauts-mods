@@ -9,6 +9,7 @@ Nothing has been released yet.
 Test build. Not released.
 
 - **Two-Panel Nav Console.** One station with two full panels, so you can lay one out for torch burns and the other for docking. The screen's left and right arrows, the ones that lead to Comms, change panel. You start on panel 1: left goes to panel 2, right to Comms. Only the view changes: a burn, a plotted course or station-keeping carries on.
+- **Modules on the other panel still work.** Thrust by hand or move the torch lever and a plotted course ends, whichever panel Course Plot is on. Thrust while moored and the moorings let go. Weapons keep aiming, firing on automatic and answering their keys.
 - **Name your panels.** A plate at the top left shows which panel you are on. While the edit tray is open, click it and type a name. The arrows show the names too.
 - **A module is in one place.** It is on panel 1, on panel 2, or loose in the rack. To have the map on both panels you need two map modules. The rack holds 32.
 - **It comes without modules.** New ones wait in the edit tray until you mount them on a panel.

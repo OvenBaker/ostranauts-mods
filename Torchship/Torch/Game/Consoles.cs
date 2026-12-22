@@ -132,6 +132,7 @@ namespace Torchship
         internal static void Load(GUIOrbitDraw gui, CondOwner nav, ConsoleKind kind)
         {
             foreach (NavModBase mod in Modules(gui, false)) Hide(mod);
+            OutOfView.Watch(gui, new List<NavModBase>());
             if (!stepping) View = ConsoleModel.First;
             int view = View;
             List<CondOwner> rack;
@@ -167,8 +168,24 @@ namespace Torchship
                 known[item.Name] = item.Co;
                 Place(gui, item, c.Panel == view ? Read(nav, ConsoleModel.LayoutMap(view), c.Kind) : null, at);
             }
+            OutOfView.Watch(gui, Elsewhere(gui, items, view, at));
             Transform board = gui.transform.Find("pnlPegboardBG");
             if (board != null) board.SetAsFirstSibling();
+        }
+
+        /// <summary>The modules on other panels that go on working there. One not made yet is made, and kept hidden as a loose one is.</summary>
+        private static List<NavModBase> Elsewhere(GUIOrbitDraw gui, List<Item> items, int view, float[] at)
+        {
+            List<NavModBase> away = new List<NavModBase>();
+            foreach (ConsoleModel.Chip c in ConsoleModel.Elsewhere(items.ConvertAll(i => i.Chip), view))
+            {
+                Item item = items.Find(i => ReferenceEquals(i.Chip, c));
+                if (gui.transform.Find(item.Name) == null) Place(gui, item, null, at);
+                Transform t = gui.transform.Find(item.Name);
+                NavModBase mod = t == null ? null : t.GetComponent<NavModBase>();
+                if (mod != null) away.Add(mod);
+            }
+            return away;
         }
 
         /// <summary>A chip's panel object, made if there is none yet: shown at that place, or with no place kept hidden for the tray.</summary>
@@ -388,7 +405,7 @@ namespace Torchship
         {
             Traverse t = Traverse.Create(mod);
             HearShots(mod);
-            if (mod is NavModWeaponsControl) t.Field("_lastUpdateTimeStamp").SetValue(StarSystem.fEpoch);       // time out of view is not time spent aiming
+            if (mod is NavModWeaponsControl) t.Field("_lastUpdateTimeStamp").SetValue(StarSystem.fEpoch);       // time in the rack is not time spent aiming
             if (SelfOf(mod) == null) return;
             if (mod is NavModReserves) ForgetTanks(mod);
             else if (mod is NavModDiagnostics) { t.Field("bDiagStarted").SetValue(false); t.Field("bLogsStarted").SetValue(false); }
@@ -645,6 +662,8 @@ namespace Torchship
         private static void Postfix(GUIOrbitDraw __instance)
         {
             NavPanels.Changes++;
+            try { if (Consoles.KindOn(__instance) == null) OutOfView.Watch(__instance, new List<NavModBase>()); }
+            catch (Exception e) { Report.Once("The nav console's modules on other panels could not be let go", e); }
             try { NamePlate.Fit(__instance); }
             catch (Exception e) { Report.Once("The nav console's name plate could not be fitted", e); }
         }

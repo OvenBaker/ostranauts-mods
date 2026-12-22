@@ -162,6 +162,18 @@ namespace Torchship
             return seen;
         }
 
+        /// <summary>The modules that do something for the ship without being pressed (OutOfView), so are needed on whichever panel they are.</summary>
+        internal static readonly string[] Working = { "NavModCoursePlot", "NavModMooringControl", "NavModWeaponsMFD", "NavModTorchDrive" };
+
+        /// <summary>The working modules mounted on the panels out of view, one of a kind. A damaged one does nothing, wherever it is.</summary>
+        internal static List<Chip> Elsewhere(IList<Chip> chips, int panel)
+        {
+            List<Chip> away = new List<Chip>();
+            foreach (Chip c in chips)
+                if (c.Panel != 0 && c.Panel != panel && !c.Damaged && Array.IndexOf(Working, c.Kind) >= 0 && !away.Exists(o => o.Kind == c.Kind)) away.Add(c);
+            return away;
+        }
+
         /// <summary>
         /// When the edit tray closes: of the chips now showing on the panel, the ones that stay. A whole and a damaged one of
         /// a kind can both have been dropped on it; the whole one stays and the other goes back to the tray.
@@ -174,6 +186,46 @@ namespace Torchship
                 foreach (Chip c in showing)
                     if (c.Damaged == (pass == 1) && kinds.Add(c.Kind)) kept.Add(c);
             return kept;
+        }
+    }
+
+    /// <summary>
+    /// The engage switch of a Course Plot out of view. As the module does at every update, it follows the autopilot; and if
+    /// the console's entry has gone to "off" since it was last seen on, with the course still being flown, the controls have
+    /// been taken by hand. What it finds the first time it looks says nothing, for the entry may be an old one.
+    /// </summary>
+    internal sealed class HiddenCourse
+    {
+        private bool on;
+
+        internal void Forget() { on = false; }
+
+        /// <summary>True, once, when the course is to be given up. Otherwise the entry is to be made to agree with the autopilot.</summary>
+        internal bool Taken(bool? entry, bool flying)
+        {
+            bool taken = on && flying && entry == false;
+            on = flying && !taken;
+            return taken;
+        }
+    }
+
+    /// <summary>What a torch drive module out of view would have warned of: its own tests, on what it last saw.</summary>
+    internal sealed class HiddenTorch
+    {
+        [Flags]
+        internal enum Cut { None = 0, NoWake = 1, Safety = 2 }
+
+        private bool burning, safe;
+
+        internal void Forget() { burning = safe = false; }
+
+        internal Cut See(double cycle, bool safety, bool noWake)
+        {
+            Cut why = Cut.None;
+            if (burning && cycle == 0.0) why = (noWake ? Cut.NoWake : Cut.None) | (safe ? Cut.None : Cut.Safety);
+            if (safe && !safety && noWake) why |= Cut.NoWake;
+            burning = cycle != 0.0; safe = safety;
+            return why;
         }
     }
 }

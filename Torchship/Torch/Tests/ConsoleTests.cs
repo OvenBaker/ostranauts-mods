@@ -103,6 +103,27 @@ internal static partial class TorchTests
             b.Open();
             True(with + "a chip on a panel the console has not got is loose, and a place no chip claims stays empty", lost.Panel == 0 && b.On().Length == 0);
 
+            // What goes on working on the panels out of view.
+            b = new Bench(panels);
+            Func<string> away = () => string.Join(",", ConsoleModel.Elsewhere(b.Rack, b.View).Select(c => c.Kind + c.Panel).OrderBy(n => n, StringComparer.Ordinal).ToArray());
+            ConsoleModel.Chip course = b.Add("NavModCoursePlot"), dock = b.Add("NavModMooringControl"), map = b.Add("NavModMap"), guns = b.Add("NavModWeaponsMFD");
+            b.Open();
+            True(with + "loose, a course plot, mooring or weapons module does nothing, as on a stock console without it", away() == "");
+            b.Close(course, map);
+            b.Turn();
+            True(with + "a course plot left on panel 1 goes on working from panel 2, and the map, which only draws, has nothing to do", away() == "NavModCoursePlot1");
+            b.Close(dock, guns);
+            True(with + "nor has one on the panel in view, which works by itself", away() == "NavModCoursePlot1");
+            for (int i = 1; i < panels; i++) b.Turn();
+            True(with + "back on panel 1 it is the mooring and the weapons", b.View == 1 && away() == "NavModMooringControl2,NavModWeaponsMFD2");
+            dock.Damaged = true;
+            True(with + "a damaged one does nothing from any panel", away() == "NavModWeaponsMFD2");
+            if (panels > 2)
+            {
+                b.View = 3; ConsoleModel.Chip second = b.Add("NavModWeaponsMFD"); b.Close(second); b.View = 1; b.Open();
+                True(with + "two of a kind on two panels out of view work as one", ConsoleModel.Elsewhere(b.Rack, 1).Count(c => c.Kind == "NavModWeaponsMFD") == 1);
+            }
+
             // A full rack, dealt out and shuffled about: never one lost, doubled or on two panels.
             Random rnd = new Random(panels);
             b = new Bench(panels);
@@ -124,6 +145,39 @@ internal static partial class TorchTests
             }
             True(with + "32 chips through 2,000 changes of panel, breakages, bad marks and rearrangements: all there, each in one place, one of a kind a panel", sound);
         }
+
+        // Course Plot out of view. The game writes the entry (thrust, or the torch lever); this looks once a frame.
+        HiddenCourse hidden = new HiddenCourse();
+        string entry = "False"; bool flying = false; int ended = 0;
+        Action look = () => { bool said; if (hidden.Taken(bool.TryParse(entry, out said) ? said : (bool?)null, flying)) { ended++; flying = false; entry = "False"; } else entry = flying.ToString(); };
+        flying = true; look(); look();
+        True("opening or stepping on a course with the entry left at off: it flies on, and the entry is put right", flying && ended == 0 && entry == "True");
+        entry = "False"; look();
+        True("thrusting by hand, or moving the torch lever, then ends it", !flying && ended == 1 && entry == "False");
+        for (int i = 0; i < 5; i++) { entry = "False"; look(); }
+        True("once, however long the thrust is held", ended == 1);
+        entry = "True"; look(); look();
+        True("an entry left at on with no course is put right, and ends nothing", ended == 1 && entry == "False");
+        flying = true; entry = "True"; look(); flying = false; look();
+        True("a course that ends by itself takes the entry with it, so the ship answers the keys as it should", ended == 1 && entry == "False");
+        flying = true; entry = "True"; look(); hidden.Forget(); entry = "False"; look();
+        True("after a step the first look says nothing", flying && ended == 1 && entry == "True");
+        entry = "False"; look();
+        True("and thrust held through the step ends the course on the next", !flying && ended == 2);
+        flying = true; entry = null; look(); entry = null; look();
+        True("no entry at all ends nothing", flying && ended == 2 && entry == "True");
+
+        // The torch drive out of view: why the torch was cut.
+        HiddenTorch torch = new HiddenTorch();
+        True("a torch found standing by, or found burning, warns of nothing", torch.See(0, false, true) == HiddenTorch.Cut.None && torch.See(0.5, true, false) == HiddenTorch.Cut.None);
+        True("cut in a no-wake zone: says so, once", torch.See(0, true, true) == HiddenTorch.Cut.NoWake && torch.See(0, true, true) == HiddenTorch.Cut.None);
+        torch.See(0.5, false, false);
+        True("cut with the cycle safety off: says so", torch.See(0, false, false) == HiddenTorch.Cut.Safety);
+        torch.See(0.5, true, false);
+        True("shut down in the open with the safety on: nothing to say", torch.See(0, true, false) == HiddenTorch.Cut.None);
+        True("the safety dropping out in a no-wake zone: says so", torch.See(0, false, true) == HiddenTorch.Cut.NoWake);
+        torch.See(0.5, true, false); torch.Forget();
+        True("after a step, a torch already out says nothing", torch.See(0, true, true) == HiddenTorch.Cut.None);
 
         Func<string, string, bool> cleans = (typed, name) => ConsoleModel.Clean(typed) == name && ConsoleModel.Clean(name) == name;
         True("a name is trimmed, and cut to 16 without a space left at the end", cleans("  Docking ", "Docking") && cleans("Navigation and the rest", "Navigation and t") && cleans("Fifteen letters and", "Fifteen letters") && cleans(null, "") && cleans(" \t ", ""));
