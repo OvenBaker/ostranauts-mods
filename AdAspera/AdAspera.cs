@@ -60,7 +60,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.12.11";
+        public const string Version = "0.12.12";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -136,7 +136,7 @@ namespace AdAspera
             // 0.11.8 test builds used steel's 490; the tanks are composite now.
             if (Mathf.Approximately(ShellHeat.Value, 490f)) ShellHeat.Value = 950f;
             TankWeights = Flag("Thermal", "TankWeights", true,
-                "Gas bottles and canisters weigh what a composite vessel of their size and rating would: the 3 L oxygen bottle 2 kg (the game says 11), the 787 L canisters 230 kg (70 to 115), the 40 m3 nitrogen tank 6.7 t (1.5 t). Off = the game's weights. Takes effect on the next start.");
+                "Gas bottles and canisters weigh what a composite vessel of their size and rating would: the 3 L oxygen bottle 2 kg (the game says 11), the 787 L canisters 230 kg (70 to 115), the 40 m3 nitrogen tank 4.0 t (1.5 t). That tank is built into the deck: the vessel alone would be 6.7 t, less about 2.7 t of deck framing it stands in for (a first figure, which may change). Off = the game's weights. Takes effect on the next start.");
             ShellCoupling = Num("Thermal", "ShellCoupling", 100f, 1f, 1000f,
                 "Heat transfer between the gas inside a vessel and its shell, in watts per square metre per kelvin. Higher = the gas follows the shell faster after a fill or drain.");
             Emissivity = Num("Thermal", "Emissivity", 0.8f, 0f, 1f,
@@ -880,6 +880,11 @@ namespace AdAspera
     /// much gas at twice the pressure) are replaced with composite weights: today's composite for the
     /// bottle, a midrange figure for the canisters, and better future fibre for the 40 m3 tank. Definitions are changed once the game data is read;
     /// vessels already in a save are corrected when the mod first sees them.
+    /// The 40 m3 tank is built into the deck. As a vessel alone it comes to 6.7 t; about 2.7 t of that (55 kg a tile over its
+    /// 49 tiles) comes off for the deck framing it stands in for. The game has nothing to subtract it from: the tank needs
+    /// floor on all 49 tiles, the floor stays when it is fitted, and floor is only 6.5 kg a tile (318.5 kg). That the hull it
+    /// displaces should count is the author's ruling (22 Dec 2026: "6.7t is too much"); 55 kg a tile, and so 4.0 t, is a
+    /// proposal they have not checked.
     /// </summary>
     internal static class TankWeights
     {
@@ -891,7 +896,7 @@ namespace AdAspera
             foreach (string n in new[] { "ItmCanister01", "ItmCanister01Loose" }) Weights[n] = 230.0;
             foreach (string g in new[] { "O2", "N2", "CO2" })
                 foreach (string v in new[] { "", "Dmg", "DmgLoose", "Loose" }) Weights["ItmRTA" + g + v] = 230.0;
-            foreach (string n in new[] { "ItmCanisterN2Big", "ItmCanisterN2BigLoose" }) Weights[n] = 6700.0;
+            foreach (string n in new[] { "ItmCanisterN2Big", "ItmCanisterN2BigLoose" }) Weights[n] = 4000.0;
         }
 
         internal static void Definitions()
