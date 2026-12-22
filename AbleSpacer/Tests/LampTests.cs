@@ -130,6 +130,7 @@ internal static partial class LampTests
     {
         string root = args[0];
         if (args.Length > 1 && args[1] == "furnace") { subject = "garbage furnace"; FurnaceData(root); FurnaceHooks(); return Finish(); }
+        if (args.Length > 1 && args[1] == "strangers") { subject = "strangers and storage"; Load(root); StrangerHooks(root); return Finish(); }
         Load(root);
         var cos = DataHandler.dictCOs; var cts = DataHandler.dictCTs; var loot = DataHandler.dictLoot; var ias = DataHandler.dictInteractions;
         Dictionary<string, string> before = Snap();
