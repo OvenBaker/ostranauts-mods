@@ -35,6 +35,9 @@ namespace AdAspera
             { "Io", new[] { 0.63, 1, 0.93, 0.62 } }, { "Callisto", new[] { 0.20, 1, 0.94, 0.85 } }, { "Enceladus", new[] { 0.80, 0.97, 0.99, 1 } },
             { "Uranus", new[] { 0.45, 0.75, 0.95, 1 } }, { "Neptune", new[] { 0.42, 0.60, 0.80, 1 } }, { "Ganymede", new[] { 0.43, 1, 0.96, 0.90 } },
             { "Europa", new[] { 0.65, 1, 0.98, 0.95 } }, { "Titan", new[] { 0.22, 1, 0.75, 0.40 } },
+            { "Triton", new[] { 0.72, 1, 0.95, 0.90 } }, { "Pluto", new[] { 0.55, 1, 0.88, 0.72 } }, { "Rhea", new[] { 0.60, 1, 1, 1 } }, { "Iapetus", new[] { 0.25, 1, 0.94, 0.82 } },
+            { "Dione", new[] { 0.65, 1, 1, 1 } }, { "Tethys", new[] { 0.75, 1, 1, 1 } }, { "Mimas", new[] { 0.55, 1, 1, 1 } }, { "Eris", new[] { 0.80, 1, 1, 1 } },
+            { "Haumea", new[] { 0.60, 0.95, 0.97, 1 } }, { "Makemake", new[] { 0.70, 1, 0.86, 0.72 } }, { "Sedna", new[] { 0.32, 1, 0.68, 0.52 } },
         };
         internal static readonly double[] Rock = { 0.12, 1, 0.97, 0.93 };
 

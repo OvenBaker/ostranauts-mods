@@ -29,7 +29,7 @@ internal static class ViewTests
             string images = Path.Combine(Environment.GetEnvironmentVariable("GAME"), "Ostranauts_Data/StreamingAssets/images");
             foreach (string stock in ((string[])of(b, "Clouds")).Concat((string[])of(b, "Rocks")).Concat(new[] { (string)of(b, "Sky") })) check(File.Exists(Path.Combine(images, stock)), name + ": the game should have " + stock);
             JsonSpawnBodyOrbit its = Worlds().FirstOrDefault(x => x.strName == name);
-            check(its != null && Math.Abs(its.fRadiusKM - (double)of(b, "RadiusKm")) < 1 && its.strParallax != null && its.strGravParallax != null, name + ": the game should have this world, at this size, with backdrops of its own");
+            check(its != null && Math.Abs(its.fRadiusKM - (double)of(b, "RadiusKm")) < 1 && (of(b, "Parent") != null ? its.strParallax == null && its.strGravParallax == null && (its.strNameParent ?? "Sol") == (string)of(b, "Parent") && (double)of(b, "Reach") > 5 : its.strParallax != null && its.strGravParallax != null), name + ": the game should have this world, at this size, with backdrops of its own unless it is one we add");
             double LowR = (double)of(b, "LowR"), LowCy = (double)of(b, "LowCy");
             foreach (double aspect in new[] { 16.0 / 9, 16.0 / 10, 4.0 / 3, 21.0 / 9 })
                 foreach (bool real in new[] { false, true })
@@ -37,7 +37,7 @@ internal static class ViewTests
                     string at = name + ", screen " + aspect.ToString("0.00") + (real ? ", real heights" : "") + ": ";
                     double half = 0.5 * Math.Sqrt(1 + 1 / (aspect * aspect)), low = (double)of(b, real ? "RealHazeLow" : "HazeLow");
                     object was = null; int shrink = 0, jump = 0, gap = 0, bad = 0, back = 0;
-                    for (double km = 6e6; km > 1; km *= 0.998)
+                    for (double km = 6e6; km > Math.Min(1, 0.002 * (double)of(b, "RadiusKm")); km *= 0.998)
                     {
                         object s = lay.Invoke(null, new object[] { b, km, aspect, real, 1.0, 0.0, 0.5 });
                         double R = f(s, "R"), Cy = f(s, "Cy"), blend = f(s, "LowBlend"), veil = f(s, "Veil"), cloud = f(s, "Cloud");

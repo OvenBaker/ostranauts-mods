@@ -40,3 +40,21 @@ The same two briefs, with the world's name, its photographs, the game's own glob
 | Ceres | PIA21906, PIA19562 | a small airless world: dark neutral grey, densely cratered, perfectly round, with one tiny very bright white spot | dark neutral grey cratered ground, many craters of all sizes, one tiny bright white spot | `104 104 104` |
 
 **Rings.** Saturn's ring system alone, seen from exactly above the pole, evenly lit all round, no planet and no shadow, plain black round it: the dark C ring, broad bright B ring, black Cassini Division, paler A ring with its Encke gap. `cut.py Saturn-rings` reads colour and thickness off it from the inside out.
+
+## Worlds without a backdrop in the game (0.19.0)
+
+The same briefs. There is no globe of the game's to match, so our Ganymede was attached for its finish only. NASA photographs, public domain. Others borrow these: see `PlanetScene.Bodies`.
+
+| World | Photographs | Globe | Low orbit | `cut.py` |
+|---|---|---|---|---|
+| Io | PIA02308, PIA01667 | pale sulphur yellow with cream-white frost, orange and rust patches, dozens of small dark volcanic pits, one with a broad red ring round it. Muted, natural colours, not lurid | pale sulphur-yellow and cream plains, orange and rust stains, dark volcanic pits with short black lava flows | `150 150 150 0 .62` |
+| Callisto | PIA03456, PIA01298 | very dark brown-grey, evenly covered with countless small bright white craters, one large pale bull's-eye of rings. Muted, natural colours | very dark brown-grey ground evenly peppered with small bright white craters | `150 150 150 0` |
+| Triton | PIA00317, PIA01538 | pale pinkish-white ice in the lower part with dark wind streaks, faintly blue-grey dimpled ground like a melon's skin in the upper part | pale pinkish-white ice with dark wind streaks beside dimpled grey-tan ground like a melon's skin | `150 150 150 0` |
+| Pluto | PIA20291, PIA19952 | tan and peach ground, a great smooth heart-shaped plain of cream-white ice, dark red-brown regions. Natural colours, as in the first photo | smooth cream-white ice plain meeting rugged tan mountains, dark red-brown ground beyond | `150 150 150 0 .68` |
+| Vesta | PIA15678 | grey, slightly warm rock, heavily cratered, long parallel grooves round the middle. Draw it as a perfectly ROUND ball even though the real one is lumpy | grey rock, many craters, long parallel grooves | `150 150 150 0` |
+| Rhea | PIA07763, PIA12648 | pale neutral grey ice, densely cratered, with a few faint white wisps | pale neutral grey ice, densely covered with craters | `150 150 150 0` |
+| Iapetus | PIA08384, PIA11690 | two-toned: half bright cream-white ice, half very dark chocolate brown, meeting in a ragged, speckled border; cratered. The dark half is dark GROUND, not shadow | ragged border between bright cream-white ice and very dark chocolate-brown ground, cratered. The dark part is ground, not shadow | `150 150 150 0` |
+| Dione | PIA12553, PIA07748 | pale grey ice with bright white branching ice cliffs like wisps across one side, cratered | pale grey cratered ice crossed by bright white branching ice cliffs | `150 150 150 0` |
+| Tethys | PIA07738, PIA18317 | very pale, almost white ice, cratered, one enormous shallow crater and a long wide canyon | very pale, almost white cratered ice with one long wide canyon | `150 150 150 0` |
+| Enceladus | PIA06254, PIA11133 | brilliant white, smooth young ice with fine cracks and ridges, and long pale blue-green fractures in the lower part | brilliant white smooth ice crossed by fine cracks and long pale blue-green fractures | `206 212 216 1` |
+| Mimas | PIA12570, PIA12568 | mid grey ice, densely cratered, one huge crater a third as wide as the moon, with a peak in its middle | mid grey ice, densely covered with deep craters | `150 150 150 0` |

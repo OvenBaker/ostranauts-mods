@@ -4,6 +4,12 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 A note on settings: when a version changes a standard value, a config file you already have keeps your old value. Press "std" beside the setting in the tuning window (F8) to pick up the new one.
 
+## 0.19.0
+
+Test build. Not released.
+
+- **Backdrops for worlds that had none.** Io, Callisto, Rhea, Iapetus, Dione, Tethys, Enceladus, Mimas, Triton, Vesta and Pluto have paintings of their own, and ten far dwarf worlds and large asteroids borrow them in their own colours. Before, you saw their planet or empty space. Their reflected light on your ship has their colour too. The mod is about 4 MB larger again.
+
 ## 0.18.0
 
 Test build. Not released.

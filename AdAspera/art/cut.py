@@ -2,7 +2,8 @@
 """Cuts the paintings in AdAspera/art/ to what goes in the DLL (AdAspera/res/): the globe cropped to its disc, both tinted
 towards the game's own globe and saved as JPEG. Prints the figures PlanetScene.Bodies needs. Draws nothing: the pictures are
 painted (BRIEF.md). Usage: cut.py Venus R G B (the lit colour of the game's globe) and, if wanted,
-how far to go towards it (0.75 as standard; less for a world of many colours), or cut.py Saturn-rings, which reads the
+how far to go towards it (0.75 as standard; less for a world of many colours) and how
+much of its colour to keep (1 as standard), or cut.py Saturn-rings, which reads the
 rings' colour and thickness from the inside out off the painting and saves them as a strip."""
 import os, sys
 import numpy as np
@@ -23,8 +24,9 @@ if name.endswith('-rings'):
     strip = np.repeat((np.concatenate([colour, solid[:, None]], 1)[None] * 255 + .5).astype('uint8'), 4, 0); Image.fromarray(strip, 'RGBA').save(out('View' + name.replace('-rings', 'Rings') + '.png')); print('rings: inner edge %.3f of the outer' % (i / o)); sys.exit()
 want = np.array([float(x) for x in sys.argv[2:5]]) / 255
 far = float(sys.argv[5]) if len(sys.argv) > 5 else .75
-def tint(a, m): return np.clip(a * (1 + (want / a[m].mean(0) - 1) * far), 0, 1)
-def save(a, f): Image.fromarray((a * 255 + .5).astype('uint8')).save(out(f), quality=92, subsampling=0)
+keep = float(sys.argv[6]) if len(sys.argv) > 6 else 1
+def tint(a, m): a = np.clip(a * (1 + (want / a[m].mean(0) - 1) * far), 0, 1); grey = a.mean(2, keepdims=True); return grey + (a - grey) * keep
+def save(a, f): Image.fromarray((a * 255 + .5).astype('uint8')).save(out(f), quality=88)
 g = load(name + '-globe.png'); m = body(g); cx, cy, r = disc(m); g = tint(g, m)
 k = int(r * .985); save(g[int(cy) - k:int(cy) + k, int(cx) - k:int(cx) + k], 'View' + name + 'Globe.jpg')
 l = load(name + '-low.png'); n = l.shape[0]; m = body(l); l = tint(l, m); edge = [np.where(m[:, c])[0].max() for c in (5, n // 2, n - 6)]

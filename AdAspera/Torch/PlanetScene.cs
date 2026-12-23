@@ -14,6 +14,9 @@ namespace AdAspera
         {
             internal string Name;
             internal double RadiusKm;
+            internal string Parent;                         // for a world the game has no backdrop for: whose scene it is met in,
+            internal double Reach;                          // and from how many radii it is drawn there
+            internal float[] Tint = White;                  // for a world that borrows another's paintings
             internal double HazeTop, HazeLow;               // km up, in the game's air: where the haze begins, and where only cloud is left
             internal double RealHazeTop, RealHazeLow;       // the same with RealHeights
             internal double AirKm;                          // how high the haze that catches the light round the edge reaches; 0 = no air: no glow, and a sharp end to the day
@@ -116,7 +119,52 @@ namespace AdAspera
                 Ground = true, HazeTop = 20, HazeLow = 5, RealHazeTop = 20, RealHazeLow = 5, Sky = "Plx_Rock_lit.png", SkyTint = new[] { 0.85f, 0.85f, 0.85f }, Clouds = new string[0],
                 Rocks = new[] { "PlxRoidsBlack01.png" }, RocksFrom = 824
             },
+            // No backdrop in the game. Radii are the game's: its Triton is 14 km, where the real one is 1,353.
+            Bare("Io", 1821.6, "Jupiter", "Io", 1f, 0.90f, 0.55f), Bare("Callisto", 2410.3, "Jupiter", "Callisto", 0.70f, 0.62f, 0.54f),
+            Bare("Rhea", 763.8, "Saturn", "Rhea", 1f, 1f, 1f), Bare("Iapetus", 734.5, "Saturn", "Iapetus", 1f, 0.95f, 0.85f), Bare("Dione", 561.4, "Saturn", "Dione", 1f, 1f, 1f),
+            Bare("Tethys", 531.1, "Saturn", "Tethys", 1f, 1f, 1f), Bare("Enceladus", 252.1, "Saturn", "Enceladus", 1f, 1f, 1f), Bare("Mimas", 198.2, "Saturn", "Mimas", 1f, 1f, 1f),
+            Bare("Triton", 14, "Neptune", "Triton", 1f, 0.95f, 0.90f), Bare("Vesta", 262, "Sol", "Vesta", 0.95f, 0.92f, 0.88f), Bare("Pluto", 1184, "Sol", "Pluto", 1f, 0.90f, 0.76f),
+            // Never seen close up: colours as measured from afar, on borrowed paintings.
+            Bare("Pallas", 256, "Sol", "Ceres", 0.85f, 0.87f, 0.90f), Bare("Hygeia", 222, "Sol", "Ceres", 0.75f, 0.73f, 0.72f),
+            Bare("Eris", 1164, "Sol", "Tethys", 1f, 1f, 1f), Bare("Haumea", 620, "Sol", "Tethys", 0.94f, 0.96f, 1f), Bare("Makemake", 716, "Sol", "Rhea", 1f, 0.84f, 0.70f),
+            Bare("Sedna", 996, "Sol", "Rhea", 0.92f, 0.58f, 0.44f), Bare("2007OR10", 1280, "Sol", "Rhea", 0.80f, 0.55f, 0.45f), Bare("Quaoar", 1111, "Sol", "Mimas", 1f, 0.84f, 0.74f),
+            Bare("Orcus", 917, "Sol", "Mimas", 0.95f, 0.98f, 1f), Bare("Bowie", 3637, "Sol", "Rhea", 0.70f, 0.78f, 0.92f),
         };
+
+        // The low-orbit paintings of worlds without a backdrop: radius, and centre from the top (art/cut.py).
+        private static double[] Shape(string picture)
+        {
+            switch (picture)
+            {
+                case "Io": return new[] { 1.0153, -0.4100 };
+                case "Callisto": return new[] { 0.9430, -0.3393 };
+                case "Rhea": return new[] { 0.9104, -0.3099 };
+                case "Iapetus": return new[] { 0.9966, -0.4112 };
+                case "Dione": return new[] { 0.8380, -0.2343 };
+                case "Tethys": return new[] { 0.8430, -0.2345 };
+                case "Enceladus": return new[] { 0.9713, -0.3804 };
+                case "Mimas": return new[] { 0.9362, -0.3294 };
+                case "Triton": return new[] { 0.8282, -0.1966 };
+                case "Vesta": return new[] { 1.0045, -0.3992 };
+                case "Pluto": return new[] { 0.8922, -0.2806 };
+                case "Ceres": return new[] { 1.0045, -0.4239 };
+                default: throw new ArgumentException(picture);
+            }
+        }
+
+        /// <summary>A world of rock or ice, without air, that the game has no backdrop for. The colour is its ground's, close up; on borrowed paintings, theirs too.</summary>
+        private static Body Bare(string name, double radius, string parent, string picture, float r, float g, float b)
+        {
+            double[] shape = Shape(picture);
+            double top = Math.Min(60.0, 0.035 * radius);
+            float[] colour = { r, g, b };
+            return new Body
+            {
+                Name = name, RadiusKm = radius, Parent = parent, Reach = parent == "Sol" ? 100 : 10, LowR = shape[0], LowCy = shape[1],
+                Globe = "View" + picture + "Globe.jpg", Low = "View" + picture + "Low.jpg", Tint = picture == name ? White : colour,
+                Ground = true, HazeTop = top, HazeLow = 0.25 * top, RealHazeTop = top, RealHazeLow = 0.25 * top, Sky = "Plx_Rock_lit.png", SkyTint = colour, Clouds = new string[0]
+            };
+        }
 
         internal static Body For(string name)
         {
@@ -137,7 +185,7 @@ namespace AdAspera
         internal static PlanetScene Lay(Body b, double altKm, double aspect, bool realHeights, double sunX, double sunY, double cosPhase)
         {
             PlanetScene s = new PlanetScene();
-            double alt = Math.Max(altKm, 1.0), top = realHeights ? b.RealHazeTop : b.HazeTop, low = realHeights ? b.RealHazeLow : b.HazeLow;
+            double alt = Math.Max(altKm, Math.Min(1.0, 0.002 * b.RadiusKm)), top = realHeights ? b.RealHazeTop : b.HazeTop, low = realHeights ? b.RealHazeLow : b.HazeLow;
             s.D = 1.0 + alt / b.RadiusKm;
             double high = 2.0 * b.RadiusKm, near = 0.075 * b.RadiusKm;       // from here the planet's edge slides down the screen, to here
             double centre = -(0.5 - 0.5 / aspect);                            // where the game puts its globe

@@ -58,7 +58,14 @@ namespace AdAspera
                 PlanetScene.Body body = null;
                 BodyOrbit bo = null, sol;
                 foreach (PlanetScene.Body b in PlanetScene.Bodies)
-                    if (CrewSim.system.aBOs.TryGetValue(b.Name, out bo) && bo != null && (bo.strParallax == scene || bo.strGravParallax == scene)) { body = b; break; }
+                    if (b.Parent == null && CrewSim.system.aBOs.TryGetValue(b.Name, out bo) && bo != null && (bo.strParallax == scene || bo.strGravParallax == scene)) { body = b; break; }
+                // A world the game has no backdrop for takes over from its planet's, or from deep space, close by.
+                foreach (PlanetScene.Body b in PlanetScene.Bodies)
+                {
+                    BodyOrbit its, over;
+                    if (b.Parent == null || !CrewSim.system.aBOs.TryGetValue(b.Name, out its) || its == null || !(ship.objSS.GetDistance(its.dXReal, its.dYReal) * 149597872.0 < b.Reach * b.RadiusKm)) continue;
+                    if (CrewSim.system.aBOs.TryGetValue(b.Parent, out over) && over != null && (over.strParallax == scene || over.strGravParallax == scene)) { body = b; bo = its; break; }
+                }
                 if (body == null && recent && ship == lastShip && CrewSim.system.aBOs.TryGetValue(lastBody.Name, out bo) && bo != null) { body = lastBody; if (odd == null) odd = "scene " + scene; }
                 double wx, wy, r;
                 if (body == null || !CrewSim.system.aBOs.TryGetValue("Sol", out sol) || sol == null || !Sun.Bearing(ship, out wx, out wy, out r)) return;
@@ -128,8 +135,8 @@ namespace AdAspera
                     Draw(quad, all, Stock("Starfield_Transparent01.png"), Color.white, side, Vector2.zero);
                     Matrix4x4 planet = screen * Matrix4x4.Rotate(Quaternion.AngleAxis((float)(up * 180.0 / Math.PI), Vector3.forward)) * Matrix4x4.Translate(new Vector3(0f, (float)-now.Cy, 0f)) * Matrix4x4.Scale(new Vector3((float)now.R, (float)-now.R, 1f));
                     if (body.Ring != null) Draw(ringBack, planet, Ours(body.Ring), Color.white, 1f, Vector2.zero);
-                    if (now.LowBlend < 1.0) Draw(disc, planet, Ours(body.Globe), Color.white, 1f, Vector2.zero);
-                    if (now.LowBlend > 0.0) Draw(lowDisc, planet, Ours(body.Low), new Color(1f, 1f, 1f, (float)now.LowBlend), 1f, Vector2.zero);
+                    if (now.LowBlend < 1.0) Draw(disc, planet, Ours(body.Globe), new Color(body.Tint[0], body.Tint[1], body.Tint[2], 1f), 1f, Vector2.zero);
+                    if (now.LowBlend > 0.0) Draw(lowDisc, planet, Ours(body.Low), new Color(body.Tint[0], body.Tint[1], body.Tint[2], (float)now.LowBlend), 1f, Vector2.zero);
                     if (body.AirKm > 0) Draw(halo, planet, Texture2D.whiteTexture, Color.white, 1f, Vector2.zero);
                     if (body.Ring != null) Draw(ringFront, planet, Ours(body.Ring), new Color(1f, 1f, 1f, 1f - (float)now.LowBlend), 1f, Vector2.zero);
                     float rocks = (float)PlanetScene.Smooth(0.8 * body.RocksFrom, 1.2 * body.RocksFrom, d * 149597872.0 - body.RadiusKm);
