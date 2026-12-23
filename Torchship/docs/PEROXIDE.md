@@ -9,7 +9,7 @@ Each statement is marked:
 - **[tested]**: what our code does, tested outside the game.
 - **[untested]**: what our code should do; needs a running game.
 
-Nothing here was seen in a running game.
+Installed 23 Dec 2026, untested in play: nothing here has been seen in a running game yet.
 
 ## 1. Who decided what
 
