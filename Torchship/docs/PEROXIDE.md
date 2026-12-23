@@ -112,15 +112,15 @@ What we do [tested with the game's own `Powered` code and our patches, in `Tests
 
 ## 8. Placeholders for the author
 
-One rule: each takes every figure of the nearest part.
+One rule: each takes every figure of the nearest part. The jet's and the intake's mass and price are the exception: ours, and as much placeholders as the rest. The author has only said that the jet should be the big one of the two.
 
 | Part | Taken from | kg | $ | Damaged $ | Install | Repair | Toughness | Shop chance | Scrap Kiosk |
 |---|---|---|---|---|---|---|---|---|---|
 | Generator | stock cooler, whose wall and floor rows are the same 2x2 tiles | 130 | 7,360 | 1,340 | 700 | 2,100 | 3 | 0.15 | 0.06 |
 | Tank, empty | stock gas canister of the same 787 L | 115 | 410 | 75 | 150 | 250 | 4 | 0.35 | 0.12 |
 | Condenser | our small wall cooler | 30 | 1,900 | 346 | 180 | 540 | 3 | 0.15 | 0.06 |
-| Jet | mass and price the author's; the rest the stock CL-03 | 50 | 8,140 | 1,482 | 1,200 | 4,500 | 15 | 0.25, two at a time | 0.1 |
-| Intake | mass and price the author's; the rest the stock Kang | 28 | 2,500 | 455 | 500 | 1,500 | 5 | 0.2 | 0.06 |
+| Jet | mass and price are our own guesses; the rest the stock CL-03 | 50 | 8,140 | 1,482 | 1,200 | 4,500 | 15 | 0.25, two at a time | 0.1 |
+| Intake | mass and price are our own guesses; the rest the stock Kang | 28 | 2,500 | 455 | 500 | 1,500 | 5 | 0.2 | 0.06 |
 
 - **To compare** [data]: the 2x2 battery it stands in for is 45 kg, $2,623, install 1,000, toughness 10, and holds 80.96 kWh. The RTG is 45 kg, $112,430 and 15 kW.
 - The canister's 115 kg is the game's weight for it. Ad Aspera makes it 230 kg, for the pressure; a liquid tank holds none.
@@ -172,7 +172,7 @@ Freezing; bleeding oxygen when hot; spills and fire; a control panel for the gen
 
 ## 13. The jets and their intake
 
-**The author** (23 Dec): the shapes, masses, prices, strength 1 and exhaust factor 1.8, 50 W for the intake. On a ship with both kinds: "I don't think it matters if you have two systems. You use them both." The rest is ours.
+**The author** (23 Dec): the jet is the big one of the two and the intake keeps the Kang's shape. Strength 1, exhaust factor 1.8 and 50 W for the intake are from the spec; masses and prices are ours (section 8). On a ship with both kinds: "I don't think it matters if you have two systems. You use them both." The rest is ours.
 
 > **Balance concern, marked by the author ("Mark this as a balance concern on RCS pricing").** For the same push, at base prices, peroxide costs $1.33, nitrogen $4.10 and carbon dioxide $1.30. The equipment is dear for now, and the fuel stays at $2.40 a kilogram.
 >
@@ -206,7 +206,7 @@ Ours [tested in the game's own `Maneuver`, `RemoveGasMass`, `GetRCSRemain`, `Get
 - Our parts are in the game's own lists. On a ship that has one, the strength and the mean factor are kept at what can fire now: a kind counts if it has jets, an intake that is on, and more than 0.01 kg. The mean is weighted by strength, so strength times mean is the true thrust. So everything that reads them sees the weaker figure as soon as one kind stops.
 - Each kind takes its own share from its own tanks, and gives thrust for what it got. If one runs out in the middle of a step, the other does not make up for it.
 - With every tank dry the ship shows all its jets and no propellant, as a stock ship does.
-- **A ship with none of our parts is not touched.** 60 stock ships flown at random through 1,800 orders gave the same numbers to the last bit with our hooks and without [tested]. A ship whose last part of ours is taken off is stock again [tested].
+- **A ship with none of our parts, and no Chimera ([ELECTROJET.md](ELECTROJET.md)), is not touched.** 60 stock ships flown at random through 1,800 orders gave the same numbers to the last bit with our hooks and without [tested]. A ship whose last part of ours is taken off is stock again [tested].
 
 ### Where the game shows one number
 

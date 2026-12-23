@@ -35,9 +35,9 @@ namespace Torchship
         internal static readonly PartFigures Condenser = new PartFigures("PeroxideCond", "Peroxide Recovery Condenser", 30, 1900, 180, 540, 3,
             "placeholder: our small wall cooler, in every figure");
         internal static readonly PartFigures Jet = new PartFigures("PeroxideJet", "Peroxide Jet", 50, 8140, 1200, 4500, 15,
-            "placeholder: mass and price are the author's; the rest is the stock CL-03's");
+            "placeholder: mass and price are guesses of ours; the rest is the stock CL-03's");
         internal static readonly PartFigures Intake = new PartFigures("PeroxideIntake", "Peroxide Intake", 28, 2500, 500, 1500, 5,
-            "placeholder: mass and price are the author's; the rest is the stock Kang's");
+            "placeholder: mass and price are guesses of ours; the rest is the stock Kang's");
         internal const double JetExhaust = 1.8;             // exhaust factor, a stock jet's being 1; its strength is 1, as a stock jet's
         internal const double IntakeWatts = 50.0;           // while it feeds a burn
         internal const double IntakeIdle = 0.1;             // between burns: the game has to ask for something to find out whether there is power
