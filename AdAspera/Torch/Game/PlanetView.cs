@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -88,6 +89,7 @@ namespace AdAspera
                 double up = Math.Atan2(by, bx) - 0.5 * Math.PI, fx = wx * Math.Cos(up) + wy * Math.Sin(up), fy = -wx * Math.Sin(up) + wy * Math.Cos(up);
                 PlanetScene now = PlanetScene.Lay(body, d * 149597872.0 - body.RadiusKm, aspect, RealAirPatch.On, fx, -fy, (px * sx + py * sy) / (d * s));
                 Drift(ship, bo);
+                if (d * 149597872.0 - body.RadiusKm < 5.0 * body.RadiusKm) Ready(body);
 
                 if (paint == null) paint = new Material(Graphic.defaultGraphicMaterial) { hideFlags = HideFlags.HideAndDontSave };
                 if (quad == null) quad = Quad();
@@ -134,9 +136,9 @@ namespace AdAspera
                 if (now.Cloud > 0.0)
                 {
                     Color c = new Color(sky[0], sky[1], sky[2], (float)now.Cloud);
-                    Draw(quad, all, Stock(body.Sky), c, side, drift * 0.25f);
+                    Draw(quad, all, Soft(body.Sky), c, side, drift * 0.25f);
                     for (int i = 0; i < body.Clouds.Length; i++)                      // nearer layers go by faster, and each starts somewhere else
-                        Draw(quad, all, Stock(body.Clouds[i]), c, side, drift * (0.5f + 0.5f * i) + new Vector2(0.37f * i, 0.61f * i));
+                        Draw(quad, all, Soft(body.Clouds[i]), c, side, drift * (0.5f + 0.5f * i) + new Vector2(0.37f * i, 0.61f * i));
                 }
                 if (way == 0) { list.SetGlobalFloat(ZTest, ztest); Graphics.ExecuteCommandBuffer(list); }
                 else Shader.SetGlobalFloat(ZTest, ztest);
@@ -270,6 +272,57 @@ namespace AdAspera
             Texture2D t = DataHandler.LoadPNG(name, false);
             if (t != null && t.wrapMode != TextureWrapMode.Repeat) t.wrapMode = TextureWrapMode.Repeat;
             return t;
+        }
+
+        // The game's cloud pictures are 640 pixels wide and are stretched over the whole screen. These are larger, softened copies,
+        // worked out beside the game and handed over one a frame. Until one is ready the game's own is drawn.
+        private const int Times = 3;
+        private sealed class Copy { internal int W, H; internal volatile byte[] Done; internal Texture2D Picture; }
+        private static readonly Dictionary<string, Copy> soft = new Dictionary<string, Copy>();
+        private static int handed;
+
+        private static void Ready(PlanetScene.Body body)
+        {
+            Ask(body.Sky);
+            foreach (string c in body.Clouds) Ask(c);
+            if (handed == soft.Count) return;
+            foreach (KeyValuePair<string, Copy> k in soft)
+            {
+                Copy c = k.Value;
+                if (c.Done == null || c.Picture != null) continue;
+                Texture2D t = new Texture2D(c.W * Times, c.H * Times, TextureFormat.RGBA32, false) { name = "AdAspera" + k.Key, hideFlags = HideFlags.HideAndDontSave, filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Repeat };
+                t.LoadRawTextureData(c.Done);
+                t.Apply(false, true);
+                c.Picture = t; c.Done = null; handed++;
+                return;
+            }
+        }
+
+        private static void Ask(string name)
+        {
+            if (soft.ContainsKey(name)) return;
+            Copy c = new Copy();
+            soft[name] = c;
+            Texture2D t = Stock(name);
+            if (t == null || !t.isReadable || t.width * Times > 4096 || t.height * Times > 4096) { handed++; return; }      // another mod's larger picture is used as it is
+            Color32[] p = t.GetPixels32();
+            c.W = t.width; c.H = t.height;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    byte[] b = new byte[p.Length * 4];
+                    for (int i = 0; i < p.Length; i++) { b[4 * i] = p[i].r; b[4 * i + 1] = p[i].g; b[4 * i + 2] = p[i].b; b[4 * i + 3] = p[i].a; }
+                    c.Done = Enlarge.Repeating(b, c.W, c.H, Times);
+                }
+                catch (Exception e) { Report.Once("A cloud picture could not be softened, the game's own is used", e); }
+            });
+        }
+
+        private static Texture2D Soft(string name)
+        {
+            Copy c;
+            return soft.TryGetValue(name, out c) && c.Picture != null ? c.Picture : Stock(name);
         }
 
         private static Texture2D Ours(string name)

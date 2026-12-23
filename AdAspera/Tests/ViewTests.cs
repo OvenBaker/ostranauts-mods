@@ -152,6 +152,17 @@ internal static class ViewTests
         check((double)of(moonless, "SunStrength") == 1 && (double)of(moonless, "Thick") == 0 && ((double[])of(moonless, "Sun")).All(v => v == 1), "a world without air should leave sunlight alone");
         check((double)of(at.Invoke(null, new object[] { null, 1737.0, 100.0, -0.6, null }), "SunStrength") == 0, "and cast a full shadow");
 
+        // 15.6 The softened cloud pictures.
+        var enlarge = (Func<byte[], int, int, int, byte[]>)Delegate.CreateDelegate(typeof(Func<byte[], int, int, int, byte[]>), mod.GetType("AdAspera.Enlarge", true).GetMethod("Repeating", any));
+        byte[] flat = new byte[8 * 6 * 4], dot = new byte[8 * 6 * 4];
+        for (int i = 0; i < 48; i++) { flat[4 * i] = 200; flat[4 * i + 1] = 100; flat[4 * i + 2] = 50; flat[4 * i + 3] = 180; }
+        dot[0] = 200; dot[1] = 100; dot[2] = 50; dot[3] = 255;                         // one solid point in the corner of clear, black nothing
+        byte[] bigFlat = enlarge(flat, 8, 6, 3), bigDot = enlarge(dot, 8, 6, 3);
+        check(bigFlat.Length == 24 * 18 * 4 && Enumerable.Range(0, 24 * 18).All(i => Math.Abs(bigFlat[4 * i] - 200) <= 1 && Math.Abs(bigFlat[4 * i + 2] - 50) <= 1 && Math.Abs(bigFlat[4 * i + 3] - 180) <= 1), "an even picture should stay even when enlarged");
+        check(Enumerable.Range(0, 24 * 18).All(i => bigDot[4 * i + 3] < 3 || Math.Abs(bigDot[4 * i] - 200) <= 2), "cloud should keep its colour where it thins, with no dark rim");
+        Func<int, int, int> solid = (x, y) => bigDot[4 * ((y + 18) % 18 * 24 + (x + 24) % 24) + 3];
+        check(solid(1, 1) > 150 && Enumerable.Range(1, 5).All(i => solid(1 + i, 1) == solid(1 - i, 1) && solid(1, 1 + i) == solid(1, 1 - i)) && solid(-1, 1) > 0, "it should spread evenly, and over the edge to the other side");
+
         // 15.5
         check(shine(0.76, 1 + 448 / 6052.0, 1) > 0.4 && shine(0.76, 1 + 448 / 6052.0, 1) < 0.7, "Venus from low over noon should throw back about half of sunlight");
         check(shine(0.76, 1.07, -1) < 1e-9 && shine(0.12, 384400 / 1737.0, 1) < 1e-4, "nothing from a dark side, nor from the Moon seen from Earth");
