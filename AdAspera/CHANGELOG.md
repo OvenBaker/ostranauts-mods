@@ -4,6 +4,12 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 A note on settings: when a version changes a standard value, a config file you already have keeps your old value. Press "std" beside the setting in the tuning window (F8) to pick up the new one.
 
+## 0.18.0
+
+Test build. Not released.
+
+- **True views of every world.** Mercury, Earth, Luna, Mars, Ceres, Jupiter, Europa, Ganymede, Saturn, Titan, Uranus and Neptune are now drawn as Venus is: they grow as you come closer, are lit from where the sun really is, and have a view of their own from low orbit. Saturn has rings that pass in front of it and behind it, with its shadow across them. Moons without air have no glow, and coming down over them you see the ground. The mod is about 8 MB larger for the paintings.
+
 ## 0.17.3
 
 Test build. Not released.

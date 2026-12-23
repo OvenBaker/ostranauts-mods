@@ -20,7 +20,7 @@ namespace AdAspera
     {
         private static readonly Dictionary<string, Texture2D> pictures = new Dictionary<string, Texture2D>();
         private static Material paint;
-        private static Mesh disc, lowDisc, halo, quad;
+        private static Mesh disc, lowDisc, halo, quad, ringBack, ringFront;
         private static PlanetScene drawn;
         private static PlanetScene.Body drawnBody;
         private static double drawnPixel;
@@ -127,11 +127,16 @@ namespace AdAspera
                 {
                     Draw(quad, all, Stock("Starfield_Transparent01.png"), Color.white, side, Vector2.zero);
                     Matrix4x4 planet = screen * Matrix4x4.Rotate(Quaternion.AngleAxis((float)(up * 180.0 / Math.PI), Vector3.forward)) * Matrix4x4.Translate(new Vector3(0f, (float)-now.Cy, 0f)) * Matrix4x4.Scale(new Vector3((float)now.R, (float)-now.R, 1f));
+                    if (body.Ring != null) Draw(ringBack, planet, Ours(body.Ring), Color.white, 1f, Vector2.zero);
                     if (now.LowBlend < 1.0) Draw(disc, planet, Ours(body.Globe), Color.white, 1f, Vector2.zero);
                     if (now.LowBlend > 0.0) Draw(lowDisc, planet, Ours(body.Low), new Color(1f, 1f, 1f, (float)now.LowBlend), 1f, Vector2.zero);
-                    Draw(halo, planet, Texture2D.whiteTexture, Color.white, 1f, Vector2.zero);
+                    if (body.AirKm > 0) Draw(halo, planet, Texture2D.whiteTexture, Color.white, 1f, Vector2.zero);
+                    if (body.Ring != null) Draw(ringFront, planet, Ours(body.Ring), new Color(1f, 1f, 1f, 1f - (float)now.LowBlend), 1f, Vector2.zero);
+                    float rocks = (float)PlanetScene.Smooth(0.8 * body.RocksFrom, 1.2 * body.RocksFrom, d * 149597872.0 - body.RadiusKm);
+                    for (int i = 0; i < body.Rocks.Length; i++)
+                        Draw(quad, all, Soft(body.Rocks[i]), new Color(1f, 1f, 1f, rocks), side, drift * (0.5f + 0.5f * i) + new Vector2(0.37f * i, 0.61f * i));
                 }
-                if (now.Veil > 0.0 && now.Cloud < 1.0)
+                if (!body.Ground && now.Veil > 0.0 && now.Cloud < 1.0)
                     Draw(quad, all, Texture2D.whiteTexture, new Color(body.Haze[0] * sky[0], body.Haze[1] * sky[1], body.Haze[2] * sky[2], (float)now.Veil), 1f, Vector2.zero);
                 if (now.Cloud > 0.0)
                 {
@@ -171,7 +176,7 @@ namespace AdAspera
             double vx = (ship.objSS.vVelX - bo.dVelX) * 149597872.0, vy = (ship.objSS.vVelY - bo.dVelY) * 149597872.0, v = Math.Sqrt(vx * vx + vy * vy);   // km/s
             double pace = v > 0 ? 0.08 / (v + 0.5) : 0.0;
             drift += new Vector2((float)(vx * pace) + 0.0025f, (float)(vy * pace) + 0.0006f) * dt;
-            drift = new Vector2(Mathf.Repeat(drift.x, 4f), Mathf.Repeat(drift.y, 4f));       // every layer's share of 4 is a whole picture
+            drift = new Vector2(Mathf.Repeat(drift.x, 8f), Mathf.Repeat(drift.y, 8f));       // every layer's share of 8 is a whole picture, or a whole picture and its mirror image
         }
 
         private static void Draw(Mesh mesh, Matrix4x4 at, Texture picture, Color colour, float scale, Vector2 offset)
@@ -250,6 +255,26 @@ namespace AdAspera
             Fill(ref disc, "AdAsperaGlobe", at, globe, lit, edge, n);
             Fill(ref lowDisc, "AdAsperaLowOrbit", at, low, lit, edge, n);
             Fill(ref halo, "AdAsperaHaze", at, globe, glow, rings.Length - 1, n);
+            if (b.Ring != null) { Rings(b, s, ref ringFront, 0); Rings(b, s, ref ringBack, Math.PI); }
+        }
+
+        private static void Rings(PlanetScene.Body b, PlanetScene s, ref Mesh m, double from)
+        {
+            const int n = PlanetScene.RingSpokes / 2 + 1, steps = PlanetScene.RingSteps;
+            Vector3[] at = new Vector3[(steps + 1) * n];
+            Vector2[] uv = new Vector2[at.Length];
+            Color[] lit = new Color[at.Length];
+            for (int i = 0; i <= steps; i++)
+                for (int j = 0; j < n; j++)
+                {
+                    double x, y, light, out01 = (double)i / steps;
+                    s.RingAt(b, b.RingIn + (b.RingOut - b.RingIn) * out01, from + Math.PI * j / (n - 1), out x, out y, out light);
+                    int k = i * n + j;
+                    at[k] = new Vector3((float)x, (float)y, 0f);
+                    uv[k] = new Vector2((float)(0.002 + 0.996 * out01), 0.5f);
+                    lit[k] = new Color((float)light, (float)light, (float)light, 1f);
+                }
+            Fill(ref m, "AdAsperaRings", at, uv, lit, steps, n);
         }
 
         private static void Fill(ref Mesh m, string name, Vector3[] at, Vector2[] uv, Color[] colours, int bands, int n)
@@ -275,22 +300,23 @@ namespace AdAspera
         }
 
         // The game's cloud pictures are 640 pixels wide and are stretched over the whole screen. These are larger, softened copies,
-        // worked out beside the game and handed over one a frame. Until one is ready the game's own is drawn.
-        private const int Times = 3;
-        private sealed class Copy { internal int W, H; internal volatile byte[] Done; internal Texture2D Picture; }
+        // worked out beside the game and handed over one a frame. Until one is ready the game's own is drawn. Its larger ones
+        // (ground, the giants' clouds) are copied at their own size, to be drawn smoothly; the game's are never changed.
+        private sealed class Copy { internal int W, H, Times; internal bool Mirror; internal volatile byte[] Done; internal Texture2D Picture; }
         private static readonly Dictionary<string, Copy> soft = new Dictionary<string, Copy>();
         private static int handed;
 
         private static void Ready(PlanetScene.Body body)
         {
-            Ask(body.Sky);
-            foreach (string c in body.Clouds) Ask(c);
+            Ask(body.Sky, body.Mirror);
+            foreach (string c in body.Clouds) Ask(c, false);
+            foreach (string c in body.Rocks) Ask(c, false);
             if (handed == soft.Count) return;
             foreach (KeyValuePair<string, Copy> k in soft)
             {
                 Copy c = k.Value;
                 if (c.Done == null || c.Picture != null) continue;
-                Texture2D t = new Texture2D(c.W * Times, c.H * Times, TextureFormat.RGBA32, false) { name = "AdAspera" + k.Key, hideFlags = HideFlags.HideAndDontSave, filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Repeat };
+                Texture2D t = new Texture2D(c.W * c.Times, c.H * c.Times, TextureFormat.RGBA32, false) { name = "AdAspera" + k.Key, hideFlags = HideFlags.HideAndDontSave, filterMode = FilterMode.Bilinear, wrapMode = c.Mirror ? TextureWrapMode.Mirror : TextureWrapMode.Repeat };
                 t.LoadRawTextureData(c.Done);
                 t.Apply(false, true);
                 c.Picture = t; c.Done = null; handed++;
@@ -298,22 +324,22 @@ namespace AdAspera
             }
         }
 
-        private static void Ask(string name)
+        private static void Ask(string name, bool mirror)
         {
             if (soft.ContainsKey(name)) return;
             Copy c = new Copy();
             soft[name] = c;
             Texture2D t = Stock(name);
-            if (t == null || !t.isReadable || t.width * Times > 4096 || t.height * Times > 4096) { handed++; return; }      // another mod's larger picture is used as it is
+            if (t == null || !t.isReadable || t.width > 4096 || t.height > 4096) { handed++; return; }      // another mod's larger picture is used as it is
             Color32[] p = t.GetPixels32();
-            c.W = t.width; c.H = t.height;
+            c.W = t.width; c.H = t.height; c.Mirror = mirror; c.Times = Math.Max(c.W, c.H) <= 1024 ? 3 : 1;
             ThreadPool.QueueUserWorkItem(delegate
             {
                 try
                 {
                     byte[] b = new byte[p.Length * 4];
                     for (int i = 0; i < p.Length; i++) { b[4 * i] = p[i].r; b[4 * i + 1] = p[i].g; b[4 * i + 2] = p[i].b; b[4 * i + 3] = p[i].a; }
-                    c.Done = Enlarge.Repeating(b, c.W, c.H, Times);
+                    c.Done = c.Times == 1 ? b : Enlarge.Repeating(b, c.W, c.H, c.Times);
                 }
                 catch (Exception e) { Report.Once("A cloud picture could not be softened, the game's own is used", e); }
             });

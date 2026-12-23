@@ -1,6 +1,6 @@
 # Ad Aspera Per Ostra
 
-**Realistic gas, heat and sunlight for Ostranauts.** Version 0.17.3, for game version 1.1.0.7 (also runs on 1.1.0.4).
+**Realistic gas, heat and sunlight for Ostranauts.** Version 0.18.0, for game version 1.1.0.7 (also runs on 1.1.0.4).
 
 "Per aspera ad astra" turned round: to hardship, through Ostra. Your ship's air, tanks, hull and batteries follow physics, and keeping them alive takes more care.
 
@@ -107,21 +107,23 @@ The game's own sun lighting is also moved to match: light now arrives from the t
 
 Caves, tunnels and surface stations with pale lights of their own keep them.
 
- Venus is drawn to match (below). Other backdrops are the game's own, so a painted sun or shadow may not line up with the light.
+ The planets are drawn to match (below). Backdrops of asteroid fields, cities and caves are the game's own, so a painted sun or shadow there may not line up with the light.
 
 ### Planet views
 
-New in 0.16.0. Not yet played: the picture has been checked from the mod's own figures, outside the game.
+Venus since 0.16.0, seen in play. The others are new in 0.18.0 and not yet played: their pictures have been checked from the mod's own figures, outside the game.
 
-Venus only, so far. The game shows a globe of one size at any distance, with its shadow painted on, and cuts to clouds 170 km up. With `TrueViews` on:
+Mercury, Venus, Earth, Luna, Mars, Ceres, Jupiter, Europa, Ganymede, Saturn, Titan, Uranus and Neptune. The game shows a globe of one size at any distance, with its shadow painted on, and cuts to clouds or ground at a set height (170 km over Venus). With `TrueViews` on:
 
 - **Place.** It is drawn in the direction it really lies in, so it moves round the screen as the ship goes round it.
 - **Size.** The planet is as large as it would look from where the ship is, a little larger close in.
-- **Light.** Day and night come from where the sun really is, the same direction as the light on the deck. With the sun behind it the planet wears a ring of lit haze, which fades low over the night side to a faint airglow.
-- **Low orbit.** From about 500 km the view is of the cloud tops, which slide off the screen as the ship goes down.
-- **Haze and cloud.** Haze closes in from 175 km and has cleared into cloud by 90 km (100 and 62 km with `RealHeights`). The clouds are the game's own, smoothed for large screens. They drift, faster with the ship's speed, and are dark at night. They do not change shape.
+- **Light.** Day and night come from where the sun really is, the same direction as the light on the deck. With the sun behind it a planet with air wears a ring of lit haze, which fades low over the night side to a faint airglow. Worlds without air have no glow, and their day ends sharply.
+- **Low orbit.** Close in (about 500 km over Venus or Earth, 130 over Luna, 5,000 over Jupiter) the view is of the cloud tops or ground below, which slide off the screen as the ship goes down.
+- **Saturn's rings.** They pass in front of the planet and behind it, and its shadow falls across them. They fade out as the low-orbit view takes over.
+- **Ground.** Over Mercury, Luna, Mars, Ceres, Europa and Ganymede the last stretch (60 km; 90 over Mars, 20 over Ceres) gives way to the game's own picture of the ground, passing below.
+- **Haze and cloud.** Over the others haze closes in. Over Venus that is from 175 km and has cleared into cloud by 90 km (100 and 62 km with `RealHeights`). The clouds are the game's own, smoothed for large screens. They drift, faster with the ship's speed, and are dark at night. They do not change shape.
 
-Only the picture changes. Ships and stations that set a backdrop of their own keep it, unless it is one of Venus's two. The paintings were made with Codex from NASA/JPL-Caltech's Mariner 10 picture (PIA23791) and the game's globe: [art/BRIEF.md](art/BRIEF.md).
+Only the picture changes. Ships and stations that set a backdrop of their own keep it, unless it is one of these worlds' own. So Port Shajiang on Luna, which has none, now shows the ground. The paintings were made with Codex from NASA photographs and the game's own globes: [art/BRIEF.md](art/BRIEF.md).
 
 ### Outside air
 
@@ -415,7 +417,7 @@ This table is generated from the source by `tools/settings_table.py`, so it matc
 
 | Setting | Standard | Range | What it does |
 |---|---|---|---|
-| `TrueViews` | on | on / off | Venus is drawn as it would look from where you are. Off = the game's own pictures. |
+| `TrueViews` | on | on / off | Planets and large moons are drawn as they would look from where you are. Off = the game's own pictures. |
 
 ### [Atmosphere]
 

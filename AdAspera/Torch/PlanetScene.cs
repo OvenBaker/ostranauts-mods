@@ -9,19 +9,28 @@ namespace AdAspera
     /// </summary>
     internal sealed class PlanetScene
     {
-        /// <summary>A planet with pictures of its own.</summary>
+        /// <summary>A world with pictures of its own.</summary>
         internal sealed class Body
         {
             internal string Name;
             internal double RadiusKm;
             internal double HazeTop, HazeLow;               // km up, in the game's air: where the haze begins, and where only cloud is left
             internal double RealHazeTop, RealHazeLow;       // the same with RealHeights
-            internal double AirKm;                          // how high the haze that catches the light round the edge reaches
+            internal double AirKm;                          // how high the haze that catches the light round the edge reaches; 0 = no air: no glow, and a sharp end to the day
+            internal bool Ground;                           // coming down, the low-orbit picture gives way to the ground itself, not to haze and cloud
             internal double LowR, LowCy;                    // the low-orbit picture: the planet's radius, and its centre from the top, in picture sides
             internal string Globe, Low, Sky;                // our pictures, and the game's cloud backdrop
             internal string[] Clouds;                       // the game's cloud layers over it, far to near
-            internal float[] Haze, Glow, Dusk;              // the haze by day; the lit edge; the same where the sun is low
+            internal bool Mirror;                           // the backdrop does not repeat: its far side is its mirror image
+            internal string[] Rocks = new string[0];        // rocks adrift round it, and how many km up they begin
+            internal double RocksFrom;
+            internal string Ring;                           // Saturn's rings: colour and thickness from the inner edge to the outer
+            internal double RingIn, RingOut, RingTilt, RingRoll;    // the edges in radii; how open they are seen, as a sine; degrees the far side is turned
+            internal float[] Haze = White, Glow = White, Dusk = White;      // the haze by day; the lit edge; the same where the sun is low
+            internal float[] SkyTint = White;               // what the game's cloud pictures are multiplied by
         }
+
+        private static readonly float[] White = { 1f, 1f, 1f };      // before Bodies, which uses it
 
         internal static readonly Body[] Bodies =
         {
@@ -31,6 +40,81 @@ namespace AdAspera
                 LowR = 1.0103, LowCy = -0.4076, Globe = "ViewVenusGlobe.jpg", Low = "ViewVenusLow.jpg", Sky = "VenusAtmosphere_Transparent01.png",
                 Clouds = new[] { "PlxVenusCloud03.png", "PlxVenusCloud01.png", "PlxVenusCloud02.png", "PlxVenusCloud03.png" },
                 Haze = new[] { 0.68f, 0.64f, 0.54f }, Glow = new[] { 1f, 0.93f, 0.76f }, Dusk = new[] { 1f, 0.62f, 0.32f }
+            },
+            new Body
+            {
+                Name = "Mercury", RadiusKm = 2440, LowR = 0.9452, LowCy = -0.3376, Globe = "ViewMercuryGlobe.jpg", Low = "ViewMercuryLow.jpg",
+                Ground = true, HazeTop = 60, HazeLow = 15, RealHazeTop = 60, RealHazeLow = 15, Sky = "Plx_Rock_lit.png", SkyTint = new[] { 0.85f, 0.82f, 0.78f }, Clouds = new string[0]
+            },
+            new Body
+            {
+                Name = "Earth", RadiusKm = 6371, LowR = 0.9688, LowCy = -0.3564, Globe = "ViewEarthGlobe.jpg", Low = "ViewEarthLow.jpg",
+                HazeTop = 90, HazeLow = 25, RealHazeTop = 60, RealHazeLow = 12, AirKm = 70, Sky = "PlxAtmosphereEarth_Transparent01.png",
+                Clouds = new[] { "PlxEarthCloud03.png", "PlxEarthCloud02.png", "PlxEarthCloud03.png", "PlxEarthCloud02.png" },
+                Haze = new[] { 0.58f, 0.72f, 0.88f }, Glow = new[] { 0.50f, 0.74f, 1f }, Dusk = new[] { 1f, 0.60f, 0.36f }
+            },
+            new Body
+            {
+                Name = "Luna", RadiusKm = 1737, LowR = 1.0099, LowCy = -0.4046, Globe = "ViewLunaGlobe.jpg", Low = "ViewLunaLow.jpg",
+                Ground = true, HazeTop = 60, HazeLow = 15, RealHazeTop = 60, RealHazeLow = 15, Sky = "Plx_Rock_lit.png", Clouds = new string[0]
+            },
+            new Body
+            {
+                Name = "Mars", RadiusKm = 3390, LowR = 0.8568, LowCy = -0.2459, Globe = "ViewMarsGlobe.jpg", Low = "ViewMarsLow.jpg",
+                Ground = true, HazeTop = 90, HazeLow = 20, RealHazeTop = 90, RealHazeLow = 20, AirKm = 45, Sky = "Plx_Mars_lit.png", SkyTint = new[] { 0.95f, 0.72f, 0.66f }, Clouds = new string[0],
+                Glow = new[] { 1f, 0.84f, 0.70f }, Dusk = new[] { 0.72f, 0.82f, 1f }
+            },
+            new Body
+            {
+                Name = "Jupiter", RadiusKm = 69812, LowR = 1.0153, LowCy = -0.4108, Globe = "ViewJupiterGlobe.jpg", Low = "ViewJupiterLow.jpg",
+                HazeTop = 320, HazeLow = 170, RealHazeTop = 320, RealHazeLow = 170, AirKm = 250, Sky = "Plx_Jupiter_lit.png", Mirror = true,
+                Clouds = new[] { "PlxCloud03.png", "PlxCloud02.png", "PlxCloud01.png" },
+                Haze = new[] { 0.76f, 0.70f, 0.62f }, Glow = new[] { 1f, 0.92f, 0.80f }, Dusk = new[] { 1f, 0.68f, 0.44f }
+            },
+            new Body
+            {
+                Name = "Europa", RadiusKm = 1560.8, LowR = 0.9362, LowCy = -0.3214, Globe = "ViewEuropaGlobe.jpg", Low = "ViewEuropaLow.jpg",
+                Ground = true, HazeTop = 60, HazeLow = 15, RealHazeTop = 60, RealHazeLow = 15, Sky = "PlxMoon_Europa02_lit.png", Clouds = new string[0]
+            },
+            new Body
+            {
+                Name = "Ganymede", RadiusKm = 2634.1, LowR = 0.9083, LowCy = -0.2943, Globe = "ViewGanymedeGlobe.jpg", Low = "ViewGanymedeLow.jpg",
+                Ground = true, HazeTop = 60, HazeLow = 15, RealHazeTop = 60, RealHazeLow = 15, Sky = "Plx_Rock_lit.png", SkyTint = new[] { 1f, 0.88f, 0.74f }, Clouds = new string[0]
+            },
+            new Body
+            {
+                Name = "Saturn", RadiusKm = 58133, LowR = 0.9888, LowCy = -0.3851, Globe = "ViewSaturnGlobe.jpg", Low = "ViewSaturnLow.jpg",
+                HazeTop = 320, HazeLow = 210, RealHazeTop = 320, RealHazeLow = 210, AirKm = 250, Sky = "Plx_Saturn_lit.png", Mirror = true,
+                Clouds = new[] { "PlxCloud02.png", "PlxCloud01.png" },
+                Haze = new[] { 0.80f, 0.71f, 0.55f }, Glow = new[] { 1f, 0.91f, 0.72f }, Dusk = new[] { 1f, 0.68f, 0.42f },
+                Ring = "ViewSaturnRings.png", RingIn = 1.29, RingOut = 2.27, RingTilt = 0.24, RingRoll = 11
+            },
+            new Body
+            {
+                Name = "Titan", RadiusKm = 2575, LowR = 1.0320, LowCy = -0.4260, Globe = "ViewTitanGlobe.jpg", Low = "ViewTitanLow.jpg",
+                HazeTop = 220, HazeLow = 80, RealHazeTop = 220, RealHazeLow = 80, AirKm = 130, Sky = "PlxAtmosphereSaturn_Transparent01.png", SkyTint = new[] { 1f, 0.70f, 0.32f },
+                Clouds = new[] { "PlxCloud02.png", "PlxCloud01.png" },
+                Haze = new[] { 0.72f, 0.50f, 0.22f }, Glow = new[] { 1f, 0.76f, 0.40f }, Dusk = new[] { 1f, 0.60f, 0.30f }
+            },
+            new Body
+            {
+                Name = "Uranus", RadiusKm = 25263, LowR = 1.0153, LowCy = -0.4076, Globe = "ViewUranusGlobe.jpg", Low = "ViewUranusLow.jpg",
+                HazeTop = 320, HazeLow = 210, RealHazeTop = 320, RealHazeLow = 210, AirKm = 250, Sky = "Plx_Uranus_lit.png", Mirror = true,
+                Clouds = new[] { "PlxNeptuneCloud02.png", "PlxNeptuneCloud01.png" },
+                Haze = new[] { 0.58f, 0.74f, 0.76f }, Glow = new[] { 0.78f, 0.96f, 1f }, Dusk = new[] { 0.66f, 0.86f, 1f }
+            },
+            new Body
+            {
+                Name = "Neptune", RadiusKm = 24522, LowR = 0.8844, LowCy = -0.2792, Globe = "ViewNeptuneGlobe.jpg", Low = "ViewNeptuneLow.jpg",
+                HazeTop = 320, HazeLow = 210, RealHazeTop = 320, RealHazeLow = 210, AirKm = 250, Sky = "Plx_Neptune_lit.png", Mirror = true,
+                Clouds = new[] { "PlxNeptuneCloud03.png", "PlxNeptuneCloud02.png", "PlxNeptuneCloud01.png" },
+                Haze = new[] { 0.30f, 0.44f, 0.68f }, Glow = new[] { 0.60f, 0.80f, 1f }, Dusk = new[] { 0.50f, 0.68f, 1f }
+            },
+            new Body
+            {
+                Name = "Ceres", RadiusKm = 476, LowR = 1.0045, LowCy = -0.4239, Globe = "ViewCeresGlobe.jpg", Low = "ViewCeresLow.jpg",
+                Ground = true, HazeTop = 20, HazeLow = 5, RealHazeTop = 20, RealHazeLow = 5, Sky = "Plx_Rock_lit.png", SkyTint = new[] { 0.85f, 0.85f, 0.85f }, Clouds = new string[0],
+                Rocks = new[] { "PlxRoidsBlack01.png" }, RocksFrom = 824
             },
         };
 
@@ -69,8 +153,8 @@ namespace AdAspera
             double wide = 1.02 * b.LowR * Math.Sqrt(1.0 + 1.0 / (aspect * aspect));      // only once the picture is wider than the screen from corner to corner
             s.LowBlend = Smooth(wide, wide + 0.2, s.R);
             double h = Smooth(top, low, alt);
-            s.Veil = Math.Min(1.0, 1.6 * h);
-            s.Cloud = Smooth(0.35, 1.0, h);
+            s.Veil = b.Ground ? h : Math.Min(1.0, 1.6 * h);
+            s.Cloud = b.Ground ? h : Smooth(0.35, 1.0, h);
             double l = Math.Sqrt(sunX * sunX + sunY * sunY);
             s.SunX = l > 0 ? sunX / l : 1; s.SunY = l > 0 ? sunY / l : 0;
             s.CosPhase = Math.Max(-1.0, Math.Min(1.0, cosPhase));
@@ -124,15 +208,31 @@ namespace AdAspera
             double lit = Smooth(-0.5, 0.2, edgeSun), g;
             double inside = Math.Min(1.0, rho), angle = Math.Asin(inside) - Math.Asin(inside / D);
             double sun = Math.Cos(angle) * CosPhase + Math.Sin(angle) * sinA * towards;
-            double day = sun > -0.16 ? Math.Pow(Math.Min(1.0, (sun + 0.16) / 1.0), 0.7) : 0.0;
+            double past = b.AirKm > 0 ? 0.16 : 0.02;                     // how far past the day's end light reaches: air carries it, bare ground does not
+            double day = sun > -past ? Math.Pow(Math.Min(1.0, sun + past), b.AirKm > 0 ? 0.7 : 0.85) : 0.0;
             double low = Smooth(0.45, 0.0, sun);                         // sunlight that has come a long way through haze is warmer
             for (int c = 0; c < 3; c++) shade[c] = (float)(Night[c] + (1.0 - Night[c]) * day * (1.0 - 0.45 * low * (1.0 - b.Dusk[c])));
             if (rho >= 1.0) g = Math.Exp(-(rho - 1.0) / rim) * (Airglow + (1.0 - Airglow) * lit * (0.55 + 0.45 * behind));
             else g = Math.Exp(-(1.0 - rho) / (2.5 * rim)) * (Airglow + (1.0 - Airglow) * lit * (0.25 + 0.75 * behind));
-            if (rho > 1.0 + 5.4 * rim) g = 0.0;
+            if (rho > 1.0 + 5.4 * rim || !(b.AirKm > 0)) g = 0.0;
             double dusk = Smooth(0.3, -0.15, edgeSun);
             for (int c = 0; c < 3; c++) glow[c] = (float)(b.Glow[c] + (b.Dusk[c] - b.Glow[c]) * dusk);
             glow[3] = (float)Math.Min(0.95, g);
+        }
+
+        internal const int RingSpokes = 720, RingSteps = 14;
+
+        /// <summary>A point of the rings, rho radii out and t round from the right-hand end: where it is drawn, and how lit. From t = 0 to pi it is in front of the planet.</summary>
+        internal void RingAt(Body b, double rho, double t, out double x, out double y, out double light)
+        {
+            double roll = b.RingRoll * Math.PI / 180, cr = Math.Cos(roll), sr = Math.Sin(roll), k = b.RingTilt, deep = Math.Sqrt(1 - k * k);
+            double c = rho * Math.Cos(t), s = rho * Math.Sin(t), z = s * deep;                // z towards the ship
+            x = c * cr - s * k * sr; y = c * sr + s * k * cr;
+            double sinA = Math.Sqrt(1 - CosPhase * CosPhase), ux = sinA * SunX, uy = sinA * SunY;
+            double faces = deep * (sr * ux - cr * uy) + k * CosPhase;                         // does the sun shine on the face the ship sees?
+            double along = x * ux + y * uy + z * CosPhase, beside = Math.Sqrt(Math.Max(0.0, rho * rho - along * along));
+            double open = along < 0 ? Smooth(0.975, 1.025, beside) : 1.0;                     // the planet's shadow falls across them
+            light = Night[1] + (1.0 - Night[1]) * open * (0.65 + 0.35 * Smooth(-0.12, 0.12, faces));      // some comes through from the far face
         }
 
         private const double Airglow = 0.2;                                  // the upper air shines faintly by itself all night: the edge never quite goes out
@@ -142,7 +242,7 @@ namespace AdAspera
         internal void Sky(Body b, float[] tint)
         {
             double low = 0.6 * Smooth(0.5, 0.0, CosPhase);                // the low sun's colour, as on the ship
-            for (int c = 0; c < 3; c++) tint[c] = (float)(1.3 * Night[c] + (1.0 - 1.3 * Night[c]) * Day * (1.0 - low * (1.0 - b.Dusk[c])));
+            for (int c = 0; c < 3; c++) tint[c] = b.SkyTint[c] * (float)(1.3 * Night[c] + (1.0 - 1.3 * Night[c]) * Day * (1.0 - low * (1.0 - b.Dusk[c])));
         }
 
         /// <summary>Whether the light must be worked out again. Growth and movement alone are followed by stretching the drawing.</summary>

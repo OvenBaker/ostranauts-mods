@@ -25,6 +25,11 @@ internal static class ViewTests
             string name = (string)of(b, "Name");
             foreach (string picture in new[] { "Globe", "Low" })
                 using (var s = mod.GetManifestResourceStream((string)of(b, picture))) check(s != null && s.Length > 20000, name + ": the picture should be in the DLL: " + picture);
+            bool air = (double)of(b, "AirKm") > 0, ground = (bool)of(b, "Ground");
+            string images = Path.Combine(Environment.GetEnvironmentVariable("GAME"), "Ostranauts_Data/StreamingAssets/images");
+            foreach (string stock in ((string[])of(b, "Clouds")).Concat((string[])of(b, "Rocks")).Concat(new[] { (string)of(b, "Sky") })) check(File.Exists(Path.Combine(images, stock)), name + ": the game should have " + stock);
+            JsonSpawnBodyOrbit its = Worlds().FirstOrDefault(x => x.strName == name);
+            check(its != null && Math.Abs(its.fRadiusKM - (double)of(b, "RadiusKm")) < 1 && its.strParallax != null && its.strGravParallax != null, name + ": the game should have this world, at this size, with backdrops of its own");
             double LowR = (double)of(b, "LowR"), LowCy = (double)of(b, "LowCy");
             foreach (double aspect in new[] { 16.0 / 9, 16.0 / 10, 4.0 / 3, 21.0 / 9 })
                 foreach (bool real in new[] { false, true })
@@ -57,7 +62,7 @@ internal static class ViewTests
                 }
             float[] shade = new float[3], glow = new float[4];
             Func<object, double, double, double, double[]> see = (s, rho, x, y) => { light.Invoke(s, new object[] { b, pixel, rho, x, y, shade, glow }); return new double[] { shade[1], glow[3], shade[0], shade[2] }; };
-            foreach (double km in new[] { 100000.0, 11300, 1200, 448 })
+            foreach (double km in new[] { 100000.0, 11300, 1200, 448 }.Select(v => v * (double)of(b, "RadiusKm") / 6052))
             {
                 object side = lay.Invoke(null, new object[] { b, km, 1.78, false, 1.0, 0.0, 0.0 }), noon = lay.Invoke(null, new object[] { b, km, 1.78, false, 1.0, 0.0, 1.0 }), night = lay.Invoke(null, new object[] { b, km, 1.78, false, 1.0, 0.0, -1.0 });
                 string at = name + " from " + km + " km: ";
@@ -69,15 +74,44 @@ internal static class ViewTests
                 for (int i = 1; i < r.Length; i++) if (!(r[i] > r[i - 1])) order++;
                 check(order == 0 && r[0] == 0 && r[r.Length - 1] > 1, at + "the rings should go outwards");
                 check(see(noon, r[r.Length - 1], 1, 0)[1] == 0, at + "the glow should end before the drawing does");
-                double ring = km > 50000 ? 0.6 : km > 5000 ? 0.25 : 0.15;        // close in, the planet hides more of the lit haze
+                if (!air) check(see(noon, 1.0, 1, 0)[1] == 0 && see(night, 1.0, 1, 0)[1] == 0, at + "a world without air should have no glow round it");
+                else {
+                double alt = km * 6052 / (double)of(b, "RadiusKm"), ring = alt > 50000 ? 0.6 : alt > 5000 ? 0.25 : 0.15;        // close in, the planet hides more of the lit haze
                 check(see(night, 1.0, 1, 0)[1] > ring && see(night, 1.0, -1, 0)[1] > ring, at + "with the sun behind it the planet should wear a whole ring");
+                }
                 int steps = 0; double before = -1;
                 for (double a = 0; a <= Math.PI; a += 0.01) { double v = see(side, 0.95, Math.Cos(a), Math.Sin(a))[0]; if (before >= 0 && (v > before + 1e-6 || before - v > 0.03)) steps++; before = v; }
                 check(steps == 0, at + "day should fade into night without a step (" + steps + ")");
                 check(!(bool)stale.Invoke(side, new[] { side }) && (bool)stale.Invoke(side, new[] { noon }) && (bool)stale.Invoke(side, new object[] { null }), at + "the light should be worked out again when the sun has moved, and only then");
             }
         }
+        SaturnsRings(scene, lay, check, any);
         Lights(mod, check);
+    }
+
+    private static JsonSpawnBodyOrbit[] Worlds()
+    {
+        string data = Path.Combine(Environment.GetEnvironmentVariable("GAME"), "Ostranauts_Data/StreamingAssets/data/star_systems/star_system.json");
+        return LitJson.JsonMapper.ToObject<JsonStarSystemSave[]>(File.ReadAllText(data))[0].aSpawnBodies;
+    }
+
+    // 15.7 Saturn's rings: whole, in front below and behind above, lit, and crossed by the planet's shadow only on the far side from the sun.
+    private static void SaturnsRings(Type scene, MethodInfo lay, Action<bool, string> check, BindingFlags any)
+    {
+        object b = scene.GetMethod("For", any).Invoke(null, new object[] { "Saturn" });
+        MethodInfo at = scene.GetMethod("RingAt", any);
+        Func<object, double, double, double[]> see = (s, rho, t) => { object[] a = { b, rho, t, 0.0, 0.0, 0.0 }; at.Invoke(s, a); return new[] { (double)a[3], (double)a[4], (double)a[5] }; };
+        Func<double, double, double, object> sun = (x, y, phase) => lay.Invoke(null, new object[] { b, 200000.0, 1.78, false, x, y, phase });
+        object noon = sun(1, 0, 0.98), side = sun(1, 0, 0.0), behind = sun(1, 0, -0.98);
+        check(Math.Abs(see(noon, 2, 0)[0] - see(noon, 2, 2 * Math.PI)[0]) < 1e-9 && Enumerable.Range(0, 360).All(i => { double[] p = see(noon, 2, i * Math.PI / 180); double r = Math.Sqrt(p[0] * p[0] + p[1] * p[1]); return r <= 2.0001 && r > 0.4; }), "the rings should be a closed oval");
+        check(Enumerable.Range(0, 180).All(i => see(noon, 1.3, i * Math.PI / 180)[2] > 0.9), "with the sun behind the ship the near half of the rings should be bright");
+        Func<object, double> dark = s => Enumerable.Range(0, 720).Count(i => see(s, 1.5, i * Math.PI / 360)[2] < 0.15) / 720.0;
+        check(dark(side) > 0.1 && dark(side) < 0.35 && dark(noon) < 0.35, "the planet should throw its shadow on part of the rings, and only part");
+        check(see(side, 1.5, 0)[2] > 0.35, "but not on the side towards the sun");
+        int step = 0; double was = -1;
+        for (double c = 1; c >= -1; c -= 0.002) { double v = see(sun(0.3, 0.95, c), 2.0, 0.4)[2]; if (was >= 0 && Math.Abs(v - was) > 0.08) step++; was = v; }
+        check(step == 0, "the rings' light should change smoothly as the ship goes round (" + step + ")");
+        check(see(behind, 2.2, 0)[2] > 0.3, "some light should come through them from behind");
     }
 
     private static void Lights(Assembly mod, Action<bool, string> check)
@@ -93,12 +127,10 @@ internal static class ViewTests
         Type table = typeof(Func<BodyOrbit, double, JsonAtmosphere, JsonAtmosphere>);
         var tables = new[] { (Func<BodyOrbit, double, JsonAtmosphere, JsonAtmosphere>)Delegate.CreateDelegate(table, mod.GetType("AdAspera.SmoothAir", true).GetMethod("At", any)),
             (Func<BodyOrbit, double, JsonAtmosphere, JsonAtmosphere>)Delegate.CreateDelegate(table, mod.GetType("AdAspera.RealAirPatch", true).GetMethod("Real", any)) };
-        string data = Path.Combine(Environment.GetEnvironmentVariable("GAME"), "Ostranauts_Data/StreamingAssets/data/star_systems/star_system.json");
-        JsonStarSystemSave sys = LitJson.JsonMapper.ToObject<JsonStarSystemSave[]>(File.ReadAllText(data))[0];
         foreach (string name in airs.Keys)
             for (int real = 0; real < 2; real++)
             {
-                JsonSpawnBodyOrbit b = sys.aSpawnBodies.First(x => x.strName == name);
+                JsonSpawnBodyOrbit b = Worlds().First(x => x.strName == name);
                 BodyOrbit bo = new BodyOrbit(b.strName, 0, 0, 0, 0, 1, b.fRadiusKM, b.fMassKG, 0, null) { aAtmospheres = b.aAtmosphericValues };
                 var how = tables[real];
                 Func<double, double> kPa = h => { double d = (bo.fRadiusKM + h) / 149597872.0; JsonAtmosphere a = how(bo, d, bo.GetAtmosphereAtDistance(d)); return a == null ? 0 : a.GetTotalKPA(); };
