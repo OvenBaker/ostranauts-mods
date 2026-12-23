@@ -126,6 +126,37 @@ internal static partial class EquipmentTests
         return a * Math.Pow(volume / v, Math.Log(Amount(big, stat) / a) / Math.Log(Amount(big, "StatVolume") / v));
     }
     private static string Head(string line) { int eq = line == null ? -1 : line.IndexOf('='); return eq >= 0 ? line.Substring(0, eq) : line; }
+    /// <summary>
+    /// The game reads its data without asking whether a field is there, so whatever stock parts always have, ours have too.
+    /// (0.7.0 to 0.9.0 had no list of lights on a cooler, where stock parts have an empty one, and Item.SetData failed on each.)
+    /// </summary>
+    private static void NothingBlank()
+    {
+        Blank("picture definitions", DataHandler.dictItemDefs);
+        Blank("parts", DataHandler.dictCOs);
+        Blank("power definitions", DataHandler.dictPowerInfo);
+        Blank("jobs", DataHandler.dictInstallables);
+        Blank("actions", DataHandler.dictInteractions);
+        Blank("tests", DataHandler.dictCTs);
+        Blank("conditions", DataHandler.dictConds);
+        Blank("lights", DataHandler.dictLights);
+    }
+
+    private static void Blank<T>(string what, Dictionary<string, T> all) where T : class
+    {
+        Func<string, bool> mine = k => Regex.IsMatch(k, "Ts[A-Z]");
+        List<string> bad = new List<string>();
+        int ours = all.Keys.Count(mine);
+        foreach (PropertyInfo p in typeof(T).GetProperties().Where(p => p.CanRead && !p.PropertyType.IsValueType && p.GetIndexParameters().Length == 0))
+        {
+            Func<T, bool> blank = o => { object v = p.GetValue(o, null); return v == null || v is string[] && ((string[])v).Contains(null); };
+            if (all.Where(e => !mine(e.Key)).Any(e => blank(e.Value))) continue;
+            List<string> without = all.Where(e => mine(e.Key) && blank(e.Value)).Select(e => e.Key).ToList();
+            if (without.Count > 0) bad.Add(p.Name + " on " + without.Count + ", such as " + without[0]);
+        }
+        Check("our " + ours + " " + what + " have everything that every stock one has", bad.Count == 0, Join(bad));
+    }
+
     private static string Join(IEnumerable<string> s) { return s == null ? "(none)" : "[" + string.Join(", ", s.ToArray()) + "]"; }
 
     private static readonly Dictionary<string, List<string>> accepted = new Dictionary<string, List<string>>();
@@ -225,6 +256,7 @@ internal static partial class EquipmentTests
         List<string> ours = cos.Keys.Where(k => k.StartsWith("ItmTsTank", StringComparison.Ordinal)).OrderBy(k => k, StringComparer.Ordinal).ToList();
         HashSet<string> ourSet = new HashSet<string>(ours);
         List<string> allOurs = cos.Keys.Where(k => k.StartsWith("ItmTs", StringComparison.Ordinal)).OrderBy(k => k, StringComparer.Ordinal).ToList();
+        NothingBlank();
         List<string> fitOurs = allOurs.Where(k => !ourSet.Contains(k) && !k.StartsWith("ItmTsHose", StringComparison.Ordinal) && !k.StartsWith("ItmTsSleeve", StringComparison.Ordinal) && !k.StartsWith("ItmTsStationNav", StringComparison.Ordinal) && !Coolant.IsMatch(k)).ToList();
         List<string> coolOurs = allOurs.Where(k => Coolant.IsMatch(k)).ToList();
         List<string> hoseOurs = allOurs.Where(k => k.StartsWith("ItmTsHose", StringComparison.Ordinal)).ToList();
@@ -900,7 +932,7 @@ internal static partial class EquipmentTests
                 var undefined = Conds(co).Select(Head).Where(c => !conds.ContainsKey(c)).ToList();
                 var cmds = (co.aUpdateCommands ?? new string[0]).Select(c => c.Split(',')[0]).ToList();
                 Check(n + ": every condition defined, named and described, no gas moved, " + (cooler && on ? "the game's own Heater runs it" : "nothing runs in it"), undefined.Count == 0 && co.strNameFriendly.StartsWith(k.Called) && !string.IsNullOrEmpty(co.strDesc)
-                    && !cmds.Contains("GasPump") && !cmds.Contains("GasExchange") && cmds.Contains("Heater") == (cooler && on) && (it.aLights == null || it.aLights.Length == 0), Join(undefined) + " " + co.strNameFriendly + " " + Join(co.aUpdateCommands));
+                    && !cmds.Contains("GasPump") && !cmds.Contains("GasExchange") && cmds.Contains("Heater") == (cooler && on) && it.aLights != null && it.aLights.Length == 0, Join(undefined) + " " + co.strNameFriendly + " " + Join(co.aUpdateCommands));
                 string at = cooler ? (k.W == 2 ? "8" : "0") + ",-16" : (k.W % 2 == 1 ? "0" : "8") + ",-24", ends = k.W == 1 ? "PowerA,0,0, PowerB,0,0" : k.W == 2 ? "PowerA,-8,0, PowerB,8,0" : "PowerA,-16,0, PowerB,16,0";
                 string pts = loose ? "[use,0,0]" : cooler ? "[use," + at + ", LOS," + at + (dmg ? "" : ", " + ends + (on ? ", Cool," + at + ", Heat," + at.Replace("-", "") : "")) + "]" : radiator ? "[use," + at + ", LOS," + at + "]"
                     : boils ? (dmg ? "[use,0,-16]" : "[use,0,-16, PowerA,0,0, TsVent,0,16, TsFeed,0,-32]") : dmg ? "[use,0,0]" : "[use,0,0, PowerA,0,0]";

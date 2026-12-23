@@ -4,6 +4,18 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
+## 0.10.2
+
+Test build. Not released.
+
+- **Wall coolers, hull radiators, their pump, the ammonia evaporator and cooling sleeves can be made at all.** Since 0.7.0 the game failed each time it tried to make one. Stock coolers were left unswapped, a trader due to stock one could end up with nothing to sell, and the three refits that carry them could not load properly. Stock coolers are now swapped the next time each ship is loaded.
+
+## 0.10.1
+
+Test build. Not released.
+
+- **For other mods: the torch lever can be set from outside** (`TorchLever`), which Flight Plan uses for its torch burns. Nothing changes without a mod that uses it.
+
 ## 0.10.0
 
 Test build. Not released.
