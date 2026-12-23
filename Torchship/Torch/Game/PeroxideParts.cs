@@ -135,7 +135,7 @@ namespace Torchship
                 // On the floor as the stock canister is: its own tile rules.
                 JsonCondOwner co = CoolantParts.Form(b, fam, f, 1, 1, pic + f, pic, loose ? null : new[] { "TILFixtureAdds" }, loose ? null : CoolantParts.Bordered(1, "TILFloor"), loose ? null : CoolantParts.Bordered(1, "TILObstruction"));
                 Made++;
-                CoolantParts.Describe(co, fig, loose, damaged, "Holds 1,094 kg of 90% peroxide, a liquid. Stand it right against a peroxide generator, inboard of its left half, or in the open corner of a peroxide intake, or both at once: no hose or coupler carries a liquid. Sold empty; a refuel kiosk fills it while it is fitted.");
+                CoolantParts.Describe(co, fig, loose, damaged, "Holds 1,094 kg of 90% peroxide, a liquid. The HTP on its side stands for high-test peroxide. Stand it right against a peroxide generator, inboard of its left half, or in the open corner of a peroxide intake, or both at once: no hose or coupler carries a liquid. Sold empty; a refuel kiosk fills it while it is fitted.");
                 co.aStartingConds = CoolantParts.Starting(co.aStartingConds, fig, 0.0, damaged, loose ? new string[0] : new[] { AnyPart });
                 co.aStartingCondRules = null;           // the canister's gas gauges
                 co.aUpdateCommands = FittingParts.NoLeak(co.aUpdateCommands);

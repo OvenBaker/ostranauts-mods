@@ -4695,7 +4695,7 @@
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "A yellow canister from above, marked H2O2. No connector: it stands beside a generator or in an intake."
+   "notes": "A yellow canister from above, marked HTP, for high-test peroxide. No connector: it stands beside a generator or in an intake."
   },
   {
    "file": "ItmTsPeroxideTankDmg",
@@ -4929,7 +4929,7 @@
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Through the hull. North row: hot nozzles round a hub. Middle row: the silver catalyst pack, in the wall, which the game draws over it. South row: the inboard end with two small red marks; no plug, it needs no power."
+   "notes": "Through the hull. North row, outside: a closed housing with three slight bumps over the catalyst tubes, and three nozzles. Middle row: the housing, in the wall, which the game draws over it. South row, inside: the ends of the three catalyst tubes and a valve, with yellow arrows at its service ring; no plug, it needs no power. The outside right third is empty on purpose; the footprint is still 2x3."
   },
   {
    "file": "ItmTsPeroxideJetDmg",
