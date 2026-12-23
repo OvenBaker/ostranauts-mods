@@ -8,7 +8,8 @@ Nothing has been released yet.
 
 Test build. Not released. Needs Ad Aspera 0.15.0.
 
-- **Electrojets.** Three new gas jets with electric heaters: compact, standard and large. They burn the same gas as your stock jets, from the same intakes, and get 1.5 or 1.75 times the thrust out of it for 139, 277 or 686 kW, drawn only while they fire. Without the power they fire cold, like any gas jet. They never take a battery below a tenth.
+- **Electrojets.** Three new gas jets with electric heaters: compact, standard and large. They burn the same gas as your stock jets, from the same intakes, and get 1.5 or 1.75 times the thrust out of it for 139, 277 or 686 kW, drawn only while they fire. Without the power they fire cold, like any gas jet. They never take a battery below a tenth. These heads are samples for the test build.
+- **Heating Intake, and a jet that needs one.** The Piped Electrojet has no heater of its own: it is small and cheap, and gets 1.6 times the thrust out of gas from a Heating Intake, which draws the power for up to three of them.
 - **The stock Chimera is now an electrojet, the simplest of them.** It gives 1.35 times the thrust of plain gas, not twice, needs 228 kW at full thrust for that, and costs $5,500, not $12,370. This applies to every Chimera in the game, those already on your ship too. A ship with Chimeras and no battery to speak of has half the delta-v it had. Without the mod they are stock again.
 
 ## 0.13.0

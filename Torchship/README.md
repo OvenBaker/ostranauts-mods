@@ -125,15 +125,20 @@ Gas jets with an electric heater on the way out: more thrust from the same gas, 
 | Compact | an S-Lift's place, 1x3 | 0.75 / 0.5 | 1.5 times | 139 kW |
 | Standard | a CL-03's place, 2x3 | 1.5 / 1.0 | 1.5 times | 277 kW |
 | Large | a straight stretch of wall, 3x3 | 2.63 / 1.5 | 1.75 times | 686 kW |
+| Piped | a Washburne's place, 1x3 | 1.6 / 1.0 | 1.6 times | 346 kW, at its intake |
+
+The last four are samples for this test build. Others will take their places.
+
+- **The Piped one has no heater of its own.** A Heating Intake heats its gas. That stands as a Kang does and feeds every gas jet, but only heads made for it get the heat, and only on gas from the canisters on it. They burn that gas first and your other jets leave it till last. One intake has heat for three such heads; more share it, and a second intake adds its own.
 
 - **The stock Chimera is now one of them.** It gave twice the thrust of plain gas for 28 W. Now it gives 1.35 times, needs the power above, and costs $5,500 where it was $12,370. This changes every Chimera in the game, those on your ship too. Without the mod it is the stock part again.
 - **Power** comes from whatever their conduit is joined to: the reactor first, then batteries. They draw it only while they fire, in proportion to the thrust. A full 81 kWh battery heats about 1,050 kg of gas in a Chimera, 690 kg in a compact or standard one, 420 kg in a large one. A forward burn with a sideways push and a turn at once draws up to three times the figure in the table.
 - **Without enough power they fire cold,** like any gas jet. They leave each battery's last tenth alone, so a burn never puts your lights out, and come back on by themselves once there is power for five seconds of them all.
 - **What the console shows** is what you have now: acceleration and delta-v drop when the heaters go cold.
 - **A course plotted on the jets** counts on the heaters that were hot when you plotted it. If the power runs out on the way, the course ends with the autopilot alarm.
-- **Computer pilots** always get a Chimera's 1.35, and only cold thrust from the other three.
-- **Info panel.** Whether the heater is hot, cold for want of power, or off, and what it drew at its last burn.
-- **Sold** where the stock jet of the same size is, damaged ones at K-Leg's Scrap Kiosk. Masses, prices, work and shop chances are placeholders for tuning.
+- **Computer pilots** always get a Chimera's 1.35, and only cold thrust from the others.
+- **Info panel.** Whether the heater is hot, or cold or off and why, what it drew at its last burn, and for the Heating Intake how many heads it is heating for.
+- **Sold** where the stock jet of the same size is, the Heating Intake with the Piped one, damaged ones at K-Leg's Scrap Kiosk. Masses, prices, work and shop chances are placeholders for tuning.
 
 ## Two-Panel Nav Console
 

@@ -15,29 +15,41 @@ Test build, not installed. The pictures are plain stand-ins.
 
 **Ours:** everything else, every other figure below included.
 
-## 2. The figures: placeholders
+## 2. The table
 
-All in one table in the code, `Torch/ElectrojetModel.cs`. Only the Chimera's 1.35 is the author's.
+One line for each part, in `Torch/ElectrojetModel.cs`. **Ours are samples**: the author will choose four heads from different makers, some with an intake to match, and they take these lines' places. Every figure is a placeholder but the Chimera's 1.35.
 
-| Head | Key | Tiles | Strength | Exhaust hot / cold | kW at full thrust | kg | $ | Damaged $ | Install | Repair | Toughness | Valves, W |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Chimera, stock | `ItmRCSCluster04` | stock 3x3, corner | 1.25 | **1.35** / 1.0 | 228 | 16.5 (stock) | 5,500 (stock 12,370) | 1,100 | stock | stock | stock | 28 (stock) |
-| Compact | `ItmTsElectrojetCompact` | 1x3 | 0.5 | 1.5 / 1.0 | 139 | 25 | 6,500 | 1,183 | 750 | 2,000 | 6 | 10 |
-| Standard | `ItmTsElectrojetStd` | 2x3 | 1 | 1.5 / 1.0 | 277 | 60 | 14,500 | 2,640 | 1,200 | 4,500 | 15 | 15 |
-| Large | `ItmTsElectrojetLarge` | 3x3, straight wall | 1.5 | 1.75 / 1.0 | 686 | 110 | 27,000 | 4,916 | 1,800 | 6,750 | 15 | 28 |
+| Head | Key | Tiles of | Strength | Hot / cold | Heated | kW at full thrust | kg | $ | Shop chance |
+|---|---|---|---|---|---|---|---|---|---|
+| Chimera, stock | `RCSCluster04` | itself, 3x3 corner | 1.25 | **1.35** / 1.0 | in the head | 228 | 16.5 (stock) | 5,500 (stock 12,370) | stock |
+| Compact | `ElectrojetCompact` | S-Lift, 1x3 | 0.5 | 1.5 / 1.0 | in the head | 139 | 25 | 6,500 | 0.5, two |
+| Standard | `ElectrojetStd` | CL-03, 2x3 | 1 | 1.5 / 1.0 | in the head | 277 | 60 | 14,500 | 0.4, two |
+| Large | `ElectrojetLarge` | CL-03, one wider, 3x3 | 1.5 | 1.75 / 1.0 | in the head | 686 | 110 | 27,000 | 0.15, one |
+| Piped | `ElectrojetPiped` | Washburne, 1x3 | 1 | 1.6 / 1.0 | Heating Intake | 346, at the intake | 20 | 4,000 | 0.4, two |
 
-- **Power** = strength x 0.728 kg/s x 1.04 kJ/kg K x 293 K x (factor squared - 1), worked out in one place, so a new factor moves the power, the texts and the panel [tested].
-- Work, toughness and valve power are the S-Lift's for the compact, the CL-03's for the standard; the large has half as much work again and the Chimera's valve power.
+| Intake | Key | Tiles of | Has heat for | kW at most | kg | $ | Shop chance |
+|---|---|---|---|---|---|---|---|
+| Heating Intake | `ElectrojetIntake` | Kang, 2x2 | strength 3 | 1,049 | 70 | 16,000 | 0.3, one |
+
+**To add or change one:**
+
+1. Its line. A head: key, stock part whose tiles it takes, name, description, strength, hot factor, cold factor, kg, $, chance, how many. Then only if wanted: `from`, the key of the intake that heats its gas; `wider`, for tiles wider than the CL-03; `socket`, where power comes in, "x,y" in pixels from its middle, if the picture shows it elsewhere than the stock part has it. An intake: the same with the strength it has heat for in place of the strength and factors.
+2. Six pictures in `res/`, `ItmTs<key>` with nothing, `Dmg`, `Loose`, `DmgLoose`, `n` and `Loosen`, and their entries in the art manifest.
+
+Nothing else: jobs, conditions, work, toughness, valve power, texts, shops and scrap follow, and the parts tests read the table [tested]. The stock parts it knows are the four jets, the Kang and the Hydra. No sample takes the Chimera's or the Hydra's tiles; both were tried once and the parts came out right. Keys must not be changed once a save has the part in it.
+
+- **Power** = strength x 0.728 kg/s x 1.04 kJ/kg K x 293 K x ((hot / cold) squared - 1), worked out in one place, so a new factor moves the power, the texts and the panel [tested]. With a cold factor of 1 it is the spec's formula.
+- **Work, toughness and valve power** are the stock part's, and half as much again for the Large, which is half as wide again.
 - **Full thrust** is a full order on one axis. The game adds the size of a forward, a sideways and a turning order [code], so all three at once burn three times the gas and draw three times the power.
-- **Electricity for each kilogram of gas:** Chimera 0.070 kWh, compact and standard 0.106, large 0.175. A full 81 kWh battery, less the tenth it keeps, heats 1,047, 689 or 417 kg. A stock canister holds about 375 kg of nitrogen.
-- **Shops.** Compact where the S-Lift is sold (0.5, two at a time), standard where the CL-03 is (0.4, two at a time), large where the CL-03 is (0.15) and where the Chimera is (0.5). Damaged ones at K-Leg's Scrap Kiosk: 0.1, 0.06, 0.03 [tested].
+- **Electricity for each kilogram of gas:** 0.070 kWh at 1.35, 0.106 at 1.5, 0.132 at 1.6, 0.175 at 1.75. A full 81 kWh battery, less the tenth it keeps, heats 1,047, 689, 552 or 417 kg. A stock canister holds about 375 kg of nitrogen.
+- **Shops.** A head is sold wherever the stock jet whose tiles it takes is, and a heating intake wherever a head for it is. Damaged ones at K-Leg's Scrap Kiosk at a fifth of the chance [tested].
 
 ## 3. The parts
 
-Made in `Torch/Game/ElectrojetParts.cs`: 15 forms, in one batch with the tanks and fittings. If any of it cannot be made none of it is added, the Chimera is left stock, and the log says why.
+Made in `Torch/Game/ElectrojetParts.cs`, five forms for each line, in one batch with the tanks and fittings. If any of it cannot be made none of it is added, the Chimera is left stock, and the log says why.
 
-- Compact from the S-Lift, standard and large from the CL-03: their tile lists, jobs, sockets and switching by power, under our own marks [tested]. The large one has the CL-03's lists with one more column like the first; its sockets are in the wall row at its two ends and it is worked from the middle, inside [tested; how it goes in on a real wall untested].
-- To the game each is a jet at factor 1.0. Only our code makes it hot.
+- Each has its stock part's tile lists, jobs, sockets and switching by power, under a mark of its own [tested]. The Large has the CL-03's lists with one more column like the first, is worked from the middle inside, and takes its power in at the bottom middle [tested; how it goes in on a real wall untested].
+- To the game a head is a jet at its cold factor. Only our code makes it hot. A heating intake is an intake like any other.
 - No stock job takes one for a part of its own [tested].
 
 **The Chimera** is a stock part and changes for everyone. When the data loads its factor, price and description are changed in memory, on all five forms. A save keeps each fitted part's own figures [code], so ours are put in when a Chimera is read, and the game's own 2.0 and $12,370 are written back when it is saved, on the part and in the ship's own sum [tested]. So with the mod off it is the stock part again, and a ship built before the mod gets the new one.
@@ -68,17 +80,32 @@ Made in `Torch/Game/ElectrojetParts.cs`: 15 forms, in one batch with the tanks a
 - **The mean factor is the game's own plain mean over the gas jets,** whatever their strengths. A cold head in a bank of CL-03s pulls their mean down.
 - With peroxide jets aboard each kind has its own thrust, propellant and power [tested].
 
-## 6. A plotted course, and fast-forward
+## 6. Heated at an intake
+
+For a head with `from` in its line the heater, its draw and its heat are at the intake [all tested in the game's own flying code, but for what a real room does with the heat].
+
+- **To the game the heating intake is an ordinary one** and feeds every gas jet. Only its own heads get heat from it.
+- **Its heads burn from it first,** and that gas alone is hot. On gas from any other intake they are cold. Every other jet leaves its gas till last.
+- **It has heat for so much strength.** With more heads than that, they share: five heads on an intake for three get three fifths of the gain each. A second intake adds its own, and the two split the draw.
+- **It heats only what its heads burn,** and draws nothing between burns. A hundredth of its draw, on top, goes into the room it stands in (placeholder).
+- Without power, off, without gas, or on a computer pilot's ship, its heads are cold. Section 5's five seconds and one second hold for it too.
+
+**Why it fits the game's one mean factor.** The factor is right for the moment, as for any other head. Delta-v would be wrong whenever the hot intake runs dry first, so it is worked out in stretches: hot while that gas lasts, cold after. Flown to the last kilogram, what comes is what it said [tested].
+
+**What it costs the player.** Only the canisters on that intake count. A ship with a big tank on a Kang and one canister on the heating intake is hot for that one canister. To heat all its gas the main tank has to feed the heating intake.
+
+## 7. A plotted course, and fast-forward
 
 A course flown on RCS has its thrust worked out when it is plotted, and the game then takes the propellant step by step, however long the steps [code].
 
-- **One rule:** each step pays for the heat in the gas it burnt, for the heads that were hot when the course was plotted.
+- **One rule:** each step pays for the heat in the gas it burnt, as hot as each head was when the course was plotted.
 - **If it cannot,** the extra gas a cold jet would have needed is taken for that step, and the course ends with the game's own alarm. So there is no free thrust, at any speed of time [tested with steps of 0.1 to 68 s].
 - Heads that were cold when it was plotted stay cold for it and pay nothing.
-- A course read from a save does not say which were hot, so all are charged.
+- A course read from a save does not say which were hot, so all are charged as hot as they can be.
+- If a heating intake runs dry on the way its heads can no longer be paid for, so the course ends there. The delta-v on the console allows for that; the plot does not.
 - A course with the reactor running flies on the torch and uses no jet propellant.
 
-## 7. Computer pilots
+## 8. Computer pilots
 
 They never look at a battery. **On a ship one of them flies the Chimera is always hot, at 1.35, and free; our heads are always cold.** A ship the player owns, or is aboard, goes by its power. A ship held only as a record uses the same rule [sum tested].
 
@@ -94,12 +121,14 @@ Worked out from the game's own formula at the dry mass, which has the jets' gas 
 
 **If you own one:** the Volatile Blue's two batteries heat all its gas. The Station Tug's one battery heats about half. The Yoke's two heat about a tenth. **The Sat Miura has four RTGs and no battery, so its Chimeras are always cold** until one is fitted.
 
-## 8. Info panel
+## 9. Info panel
 
 - **Heater:** hot; cold: not enough power; cold: a computer pilot has the ship; off.
+- **Gas**, on a head heated at an intake: hot, hot in part for too few intakes, or cold and why.
+- **Heats for**, on the intake: the strength of its heads aboard, and how much it has heat for.
 - **Last burn:** the kilowatts it drew the last time it fired, or "none yet".
 
-## 9. Does the family make sense
+## 10. Does the family make sense
 
 Push hot, an S-Lift's being 1; the CL-03 and the peroxide jet beside them.
 
@@ -111,27 +140,31 @@ Push hot, an S-Lift's being 1; the CL-03 and the peroxide jet beside them.
 | Compact | 0.75 | 0.75 | 0.12 | 0.83 |
 | Standard | 1.5 | 0.75 | 0.10 | 0.83 |
 | Large | 2.63 | 0.88 | 0.10 | 0.71 |
+| Piped | 1.6 | 1.6 | 0.40; 0.17 with three on one intake | 0.78 |
 
+- These are the sample heads; the points hold for whatever takes their places.
 - **The standard one is two compacts** in thrust, power, gas and tiles, for $14,500 against $13,000 and 60 kg against 50. There is no reason to buy it.
+- **A head heated at an intake is far smaller for its push:** 1.6 for each tile of hull, more than any stock jet. That is what the dear intake, its floor and its own canisters pay for. If it is too good, turn the strength its intake has heat for.
 - **An electrojet buys range, not push.** Against a CL-03 the standard one saves 0.2 kg of gas for each it burns, 82 cents of nitrogen at base price. The extra $6,360 comes back after about 7,800 kg, 21 canisters.
 - **On a reactor ship the power is free** (section 4), so there the large one is simply better than a CL-03 wherever three tiles of wall can be spared.
 - **The plain mean favours small heads.** Four compacts beside four CL-03s give 5% more thrust than the eight would separately, and large ones beside S-Lifts give less.
 
-## 10. Checks
+## 11. Checks
 
 - `tools/torch-tests.sh`: the power from the factor, what a battery lends, when a heater comes on.
 - `tools/torchship-tests.sh`: every form, tile, job, power entry and shop line, and the Chimera's changed lines (`Tests/ElectrojetTests.cs`); the heads in the game's own flying, power and plotted-course code (`Tests/ElectrojetRun.cs`). Stock ships without a Chimera fly to the last bit as before (`Tests/PeroxideJetRun.cs`).
 - Not checked: anything that needs the running game.
 
-## 11. Play test
+## 12. Play test
 
 1. The log at load says the electrojets were made and has no error that names Torchship.
 2. Look at a Chimera in a shop: $5,500 before the region's factor, and it says it is electric.
 3. Fit one of each beside a conduit with a charged battery on it. Does the large one go in on a straight wall, and not across a corner?
-4. Info panel before a burn: "hot", "none yet". Fire: about 139, 277 and 686 kW on a full order, and the battery goes down.
-5. Nav console: note acceleration and delta-v. Cut the conduit: both drop within a second, the panel says "cold: not enough power", and with its valves dead as well the head turns off. Join it again.
-6. Run the battery down with burns: the jets go cold at a tenth of its charge, the lights stay on, and the readout changes once.
-7. Fly with them beside CL-03s, then beside peroxide jets.
-8. Reactor off, plot a course on RCS of more than 5,000 km and fast-forward: does the battery go down with the gas? Cut the power on the way: does the course end with the autopilot alarm?
-9. Save, load, and look again: same gas, same charge, Chimera still 1.35. Then load the save without the mod: the Chimera is stock.
-10. Watch a Volatile Blue or a Station Tug at work: does it still get about?
+4. Fit a Piped one and a Heating Intake with a canister on it, and a Kang with another. Does the heating intake's canister go down first for that head, does its panel show about 350 kW, and does the head go cold when that canister is dry?
+5. Info panel before a burn: "hot", "none yet". Fire: about 139, 277 and 686 kW on a full order, and the battery goes down.
+6. Nav console: note acceleration and delta-v. Cut the conduit: both drop within a second, the panel says "cold: not enough power", and with its valves dead as well the head turns off. Join it again.
+7. Run the battery down with burns: the jets go cold at a tenth of its charge, the lights stay on, and the readout changes once.
+8. Fly with them beside CL-03s, then beside peroxide jets.
+9. Reactor off, plot a course on RCS of more than 5,000 km and fast-forward: does the battery go down with the gas? Cut the power on the way: does the course end with the autopilot alarm?
+10. Save, load, and look again: same gas, same charge, Chimera still 1.35. Then load the save without the mod: the Chimera is stock.
+11. Watch a Volatile Blue or a Station Tug at work: does it still get about?
