@@ -2,7 +2,7 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.7 (also runs on 1.1.0.4).
 
-## 0.11.27
+## 0.11.28
 
 Test build. Not released.
 
@@ -10,6 +10,9 @@ Test build. Not released.
 - **Shoulder lamps.** A stub of power tool battery with a cluster of LEDs on the end, clipped to the shoulder of any space suit: a wide beam ahead, a glow at your feet, both hands free. Gott's is the small one (24 hours, 8 tiles); Halvorson's is bigger, lasts 48 hours and reaches 10. The cell is sealed; the whole lamp charges in its maker's battery charger. It stays on the suit when the suit is hung up. Crew on auto-task switch it on as the helmet is sealed and off as it comes off. Sold at supply kiosks beside the Phoebus work lamp. Settings: Lamps, ShoulderLampsSold, ShoulderLampAuto and ShoulderLampReach.
 - **Halvorson work lamp.** The work lamp on a rechargeable battery: it runs about 256 hours on a Halvorson welder's. Sold beside the Phoebus with a battery in it. Setting: Lamps, HalvorsonWorkLampsSold.
 - **No restore jobs for hand-held batteries.** Crew on auto-task no longer work the wear off hand-held batteries. They still repair broken ones, and you can still order it. A worn battery holds less, so if you want crew to step in, set how worn it must be: Upkeep, RestoreBatteriesBelow (0: never).
+- **Crew know themselves.** Act as one of your crew and look at them, and you see all their own skills, traits and training, not "???". Setting: Crew, KnowThemselves.
+- **Training you can follow.** Your own character always sees how your crew's training is coming along. Before, each step had to be told to you and was forgotten at the next. Skills and traits they have not told you about stay their secret. Setting: Crew, SeeTraining.
+- **Lines that never showed.** Progress in piloting from standing watch, and "Worn Out", "Physically Spent", "Mentally Tired" and "Frazzled", are now on the character sheet. They were missing from the game's list of what it shows, for everyone.
 - **Strangers bring their own tools.** People who are not your crew no longer walk aboard while you are docked and take your tools for a job on their station, and your crew are no longer given deliveries of parts for the station's repairs. The stock game lets anyone use what is on any docked ship. Pirates, robbers and shakedowns are as they were, and tools already taken do not come back. Setting: Upkeep, StrangersBringTheirOwn.
 - **Repairs in storage.** Your crew now repair and restore things kept in racks, lockers and bins on your own ships, where they are. Before, the game only worked on things lying loose or fitted, so a damaged battery or a worn suit put away stayed that way until someone took it out. Never things someone is carrying or wearing (or in a bag they carry), and never stackable things in storage (loose conduit, floor grates, thin walls, cargo webs, disposable batteries), where one job would fix one of the stack. (In the test builds from 0.11.23 station staff did this too, to the broken goods in their kiosks, and your crew got the deliveries. Those are struck off when you load the game.) Setting: Upkeep, RepairInStorage.
 - **Disposable batteries left alone.** Nobody restores wear on a disposable battery any more. Setting: Upkeep, SkipDisposableBatteries.

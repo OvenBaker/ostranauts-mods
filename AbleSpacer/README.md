@@ -1,6 +1,6 @@
 # Able Spacer
 
-**Daily life aboard, for Ostranauts.** Version 0.11.27, for game version 1.1.0.7 (also runs on 1.1.0.4). Needs BepInEx 5. Was called Busywork, and since 0.11.0 includes Night School.
+**Daily life aboard, for Ostranauts.** Version 0.11.28, for game version 1.1.0.7 (also runs on 1.1.0.4). Needs BepInEx 5. Was called Busywork, and since 0.11.0 includes Night School.
 
 Crew find something sensible to do when the work runs out: exercise, a watch at the nav console, study. Long rests are planned hour by hour by the roster, with meals, naps, maintenance and study paid for the time spent. And people have a body and a mind to spend in a day: hard labour wears out one, study the other, and each comes back its own way. Works best with Take a Seat. When a crew member is treated at a station's medical kiosk, the captain pays, so crew can at last have a chronic ailment or scar removed.
 
@@ -143,6 +143,14 @@ Left alone: anything someone carries or wears, or keeps in a bag they carry; and
 Settings, section Upkeep: RepairInStorage (on; off: as stock) and SkipDisposableBatteries (on; off: as stock), which take effect when the game starts, and RestoreBatteriesBelow (percent, 0 to 95; 0, the default, is never; 95 is as stock). Changed in data only: the game's tests `TIsRepairableNotContained` and `TIsUndamageableNotContained` drop `IsInContainer` and gain `IsCarried` and the test `TAsStackedInStorage` (an item both `IsInContainer` and `IsStacking` fails it); the restore test also forbids `IsBatteryDisp01`. RestoreBatteriesBelow is a prefix on `CondOwner.InsertUndamage`, and so is the rule on whose storage it is, since the tests above are the same for everyone.
 
 In 0.11.23 to 0.11.26 station staff did take on the broken goods in their kiosks, and your crew were given the deliveries. Any such deliveries still listed are struck off within seconds of loading the game, and looked for again every 10 seconds while it runs, as a station comes back when you dock.
+
+## Crew know themselves
+
+In the stock game only the character you began with knows themself. Act as one of your crew and look at them, and the panel and the social screen show only what they have been told about themselves, which is nothing: their own skills are "???". Now a crew member you act as sees all their own skills, traits, training and condition, as your own character does.
+
+And your own character always sees how your crew's training is coming along, "Training: Mech. Engineering 25%" and the like. In the stock game each step is a secret of its own: told once, it is forgotten again as soon as the next step is reached. Everything else stays as it was: a skill, trait or worry a crew member has not told your character about is still "???" to your character, one crew member knows of another only what they were told, and strangers keep their training to themselves. Nothing is written to a save.
+
+Settings, section Crew: KnowThemselves and SeeTraining (both on; off: as stock). Hooks round `StatusModule.GetConditions` and `GUISocialStatus.SetData`.
 
 ## Strangers bring their own tools
 

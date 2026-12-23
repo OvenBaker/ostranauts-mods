@@ -28,7 +28,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.11.27";
+        public const string Version = "0.11.28";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, UniformSheet, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
@@ -45,7 +45,7 @@ namespace AbleSpacer
         internal static ConfigEntry<bool> BurnAlarm, BurnSafePlaces, BurnOnSkip;
         internal static ConfigEntry<float> BurnAlarmLead, BurnDressLead;
         internal static ConfigEntry<bool> EvaLockers, AirlockSuitUp, ToolRacks, FurnacesSold, ShowToolsOnRack, ToolRackKeepsPlaces;
-        internal static ConfigEntry<bool> RepairInStorage, SkipDisposables, StrangersBringTheirOwn;
+        internal static ConfigEntry<bool> RepairInStorage, SkipDisposables, StrangersBringTheirOwn, KnowThemselves, SeeTraining;
         internal static ConfigEntry<float> EvaChangeMinutes, RestoreBatteriesBelow, ShoulderLampReach, FurnaceEnergyPerKg;
         internal static ConfigEntry<bool> ShoulderLampsSold, ShoulderLampAuto, HalvorsonWorkLampsSold;
         private static readonly HashSet<string> Reported = new HashSet<string>();
@@ -106,6 +106,8 @@ namespace AbleSpacer
             Shoes = Config.Bind("Outfits", "Shoes", true, "Shoes follow gravity: on and worn while the ship has weight underfoot (a surface station, or a long burn), off and stowed on the float. Never with a suit.");
             ExerciseAtGear = Config.Bind("Duties", "ExerciseAtMachine", true, "Anyone exercising walks to the machine first. The stock game lets a workout start from up to 2.5 tiles away, even through a wall.");
             RepairInStorage = Config.Bind("Upkeep", "RepairInStorage", true, "Your crew repair and restore things kept in racks, lockers and bins on your own ships, where they are. The stock game only works on things lying loose or fitted, so anything put away stays broken or worn until it is taken out. Never things someone is carrying or wearing (or in a bag they carry), and never stackable things in storage (loose conduit, floor grates, thin walls, cargo webs, disposable batteries), where one job would fix one of the stack. Takes effect when the game starts. Off: as stock.");
+            KnowThemselves = Config.Bind("Crew", "KnowThemselves", true, "Act as one of your crew and look at them, and you see all their own skills, traits and training. In the stock game only the character you began with knows themself; everyone else's own skills are \"???\" to them. What others have not told your character stays hidden from your character. Off: as stock.");
+            SeeTraining = Config.Bind("Crew", "SeeTraining", true, "Your own character always sees how your crew's training is coming along. In the stock game each step (5%, 10%, 25% ...) is a secret of its own, forgotten again at the next step. Off: as stock.");
             StrangersBringTheirOwn = Config.Bind("Upkeep", "StrangersBringTheirOwn", true, "People who are not your crew no longer take tools or parts lying about or stowed on your ships for work elsewhere, and your crew are no longer given deliveries of parts for their repairs. In the stock game station staff take what they need from any docked ship. Robbery, shakedowns and trade are as before, and so is anyone working on something aboard your ship. Off: as stock.");
             SkipDisposables = Config.Bind("Upkeep", "SkipDisposableBatteries", true, "Nobody restores wear on disposable batteries, wherever they are. Off: as stock. Takes effect when the game starts.");
             RestoreBatteriesBelow = Config.Bind("Upkeep", "RestoreBatteriesBelow", 0f, new ConfigDescription(
@@ -2103,7 +2105,7 @@ namespace AbleSpacer
                     t.Property("strTrackCond").SetValue(Stat);
                     lines.Add(new KeyValuePair<string, JsonCond>(Band + step, c));
                 }
-                foreach (KeyValuePair<string, JsonCond> kv in lines) { DataHandler.dictConds[kv.Key] = kv.Value; Words.Parse(kv.Value, kv.Value.strDesc); }
+                foreach (KeyValuePair<string, JsonCond> kv in lines) { DataHandler.dictConds[kv.Key] = kv.Value; Words.Parse(kv.Value, kv.Value.strDesc); Known.Show("DcTraining" + Like + kv.Key.Substring(Band.Length), kv.Key); }
                 Hidden(stat, Stat, "Training: Spaceship Piloting", "The amount of training progress [us] [has] made to learn spaceship piloting.");
                 Hidden(stat, Taught, "Watch Hours Under Instruction", "Hours [us] [has] stood watch with a pilot on duty to teach [us].");
                 Hidden(stat, Sim, "Watch Hours on the Simulator", "Hours [us] [has] stood watch practising on the nav console's simulator.");
@@ -3473,6 +3475,7 @@ namespace AbleSpacer
         private const string Key = "AbleSpacer";
         private const string Tired = "BwBodyTired", Spent = "BwBodySpent", Drained = "BwMindTired", Frazzled = "BwMindSpent";
         private static bool made;
+        internal static readonly string[] Lines = { Tired, Spent, Drained, Frazzled };
         private static readonly string[] LabourDuties = { "Repair", "Construct", "Demolish", "Patch", "Restore", "Haul", "Firefight", "Priority" };
 
         internal static void Make()
@@ -3502,6 +3505,7 @@ namespace AbleSpacer
             t.Property("nDisplayOther").SetValue(1);
             t.Property("bRemoveAll").SetValue(true);
             DataHandler.dictConds[name] = c;
+            Known.Show(null, name);
             Words.Parse(c, desc);
         }
 
