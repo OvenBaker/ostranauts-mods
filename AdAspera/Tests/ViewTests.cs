@@ -103,8 +103,9 @@ internal static class ViewTests
             object back = lay.Invoke(null, new object[] { planet, orbit - reach - big, 1.33, false, 1.0, 0.0, 0.5 });
             check(f(back, "LowBlend") == 0 && f(back, "Veil") == 0 && f(back, "R") < 0.35, its.strName + ": the planet behind should be a whole globe");
         }
-        check(moons >= 13, "there should be moons (" + moons + ")");
+        check(moons >= 25, "there should be moons (" + moons + ")");
         SaturnsRings(scene, lay, check, any);
+        Lumps(scene, lay, check, any);
         Lights(mod, check);
     }
 
@@ -112,6 +113,37 @@ internal static class ViewTests
     {
         string data = Path.Combine(Environment.GetEnvironmentVariable("GAME"), "Ostranauts_Data/StreamingAssets/data/star_systems/star_system.json");
         return LitJson.JsonMapper.ToObject<JsonStarSystemSave[]>(File.ReadAllText(data))[0].aSpawnBodies;
+    }
+
+    // 15.9 Lumpy moons: the outline follows the mask and covers it, and evens out into ground without a jump before the close-up view shows.
+    private static void Lumps(Type scene, MethodInfo lay, Action<bool, string> check, BindingFlags any)
+    {
+        MethodInfo outline = scene.GetMethod("Outline", any), swell = scene.GetMethod("Swell", any);
+        Func<Func<double, double, double>, double[]> of = m => (double[])outline.Invoke(null, new object[] { m });
+        double[] ball = of((x, y) => x * x + y * y < 0.64 ? 1 : 0), bean = of((x, y) => x * x / 0.81 + y * y / 0.25 < 1 ? 1 : 0), low = of((x, y) => y > 0 && x * x + y * y < 0.81 || x * x + y * y < 0.09 ? 1 : 0);
+        check(ball.All(o => o >= 0.8 && o < 0.82) && Math.Abs((double)swell.Invoke(null, new object[] { ball }) - 1.235) < 0.02, "a ball should have a ball's outline, at its true size");
+        check(Math.Abs(bean[0] - 0.91) < 0.01 && Math.Abs(bean[bean.Length / 4] - 0.51) < 0.01, "an oval should be long one way and short the other");
+        check(low[low.Length / 4] > 0.89 && low[3 * low.Length / 4] < 0.33, "down in the picture should be down in the outline");
+        int lumps = 0;
+        foreach (object b in (Array)scene.GetField("Bodies", any).GetValue(null))
+        {
+            string shape = (string)b.GetType().GetField("Shape", any).GetValue(b), name = (string)b.GetType().GetField("Name", any).GetValue(b);
+            if (shape == null) continue;
+            lumps++;
+            using (var s = scene.Assembly.GetManifestResourceStream(shape)) check(s != null && s.Length > 5000, name + ": its mask should be in the DLL");
+            double was = 0, r = (double)b.GetType().GetField("RadiusKm", any).GetValue(b); int back = 0, jump = 0, early = 0;
+            for (double km = 100 * r; km > 0.002 * r; km *= 0.998)
+            {
+                object s = lay.Invoke(null, new object[] { b, km, 1.33, false, 1.0, 0.0, 0.5 });
+                double even = (double)scene.GetProperty("Even", any).GetValue(s, null);
+                if (even < was) back++;
+                if (even - was > 0.01) jump++;
+                if ((double)scene.GetField("LowBlend", any).GetValue(s) > 0 && even < 1) early++;
+                was = even;
+            }
+            check(back == 0 && jump == 0 && early == 0 && was == 1, name + ": it should even out smoothly, and be done before the close-up view (" + back + ", " + jump + ", " + early + ")");
+        }
+        check(lumps == 15, "there should be lumpy moons (" + lumps + ")");
     }
 
     // 15.7 Saturn's rings: whole, in front below and behind above, lit, and crossed by the planet's shadow only on the far side from the sun.

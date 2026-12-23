@@ -37,6 +37,9 @@ namespace AdAspera
         // Two ways of drawing the same thing. The first look at each that ought to show something is read back: if it is black the next is tried, and after that the game's own picture is left alone.
         private static int way;
         private static bool seen;
+        private static readonly HashSet<string> visited = new HashSet<string>();        // worlds the log has a line about
+        private static float looked;                // and once a minute after that, whether it has gone black
+        private static int blacks;
         // A single odd frame, as in a fast time skip, must not blink the planet away: the last good view stands in for a moment.
         private const int Patience = 6;             // frames
         private static PlanetScene.Body lastBody;
@@ -120,7 +123,8 @@ namespace AdAspera
                 if (then != null) Build(far, planet, then, pixel);
 
                 // Something large should show: the disc, or haze and cloud all over.
-                bool look = !seen && (now.R > 0.08 || now.Veil > 0.5);
+                bool large = now.R > 0.08 || now.Veil > 0.5, again = seen && now.R > 0.05 && blacks < 3 && Mathf.Abs(Time.unscaledTime - looked) > 60f;
+                bool look = large && (!seen || !visited.Contains(body.Name)) || again;
                 string had = look ? Look(to) : null;
                 float ztest = Shader.GetGlobalFloat(ZTest);
                 GL.PushMatrix(); pushed = true;
@@ -170,13 +174,15 @@ namespace AdAspera
                 if (look)
                 {
                     string got = Look(to);
-                    bool black = got.StartsWith("0 ");
-                    Plugin.Log.LogInfo("Planet view, way " + (way + 1) + ": " + (black ? "nothing was drawn" : "drawn") + ". Lit points of 576: the game's " + had + ", ours " + got + ". " + scene + ", "
+                    bool black = got.StartsWith("0 "), known = seen;
+                    looked = Time.unscaledTime;
+                    if (black && known) blacks++;
+                    if (black || visited.Add(body.Name)) Plugin.Log.LogInfo("Planet view of " + body.Name + ", way " + (way + 1) + ": " + (black ? "nothing was drawn" : "drawn") + ". Lit points of 576: the game's " + had + ", ours " + got + ". " + scene + ", "
                         + (d * 149597872.0 - body.RadiusKm).ToString("0") + " km up, radius " + now.R.ToString("0.000") + ", centre " + now.Cy.ToString("0.000") + ", phase " + now.CosPhase.ToString("0.00") + ", low " + now.LowBlend.ToString("0.00")
                         + ", haze " + now.Veil.ToString("0.00") + "/" + now.Cloud.ToString("0.00") + ", screen " + to.width + "x" + to.height + ", " + SystemInfo.graphicsDeviceType + ", " + QualitySettings.activeColorSpace
                         + ", shader " + paint.shader.name + " (" + paint.passCount + "), depth test " + ztest + ", globe " + Ours(body.Globe).width + ", points " + near.Disc.vertexCount + (then != null ? ", " + planet.Name + " behind, radius " + then.R.ToString("0.000") : "") + ".");
                     if (!black) seen = true;
-                    else if (++way > 1) { broken = true; Plugin.Log.LogWarning("Planet view: neither way of drawing shows anything here, so the game's own pictures are used."); }
+                    else if (!known && ++way > 1) { broken = true; Plugin.Log.LogWarning("Planet view: neither way of drawing shows anything here, so the game's own pictures are used."); }
                 }
             }
             catch (Exception e) { broken = true; Report.Once("The planet view could not be drawn, the game's own is used", e); }
@@ -213,8 +219,8 @@ namespace AdAspera
         {
             Matrix4x4 at = screen * Matrix4x4.Rotate(Quaternion.AngleAxis((float)(up * 180.0 / Math.PI), Vector3.forward)) * Matrix4x4.Translate(new Vector3(0f, (float)-now.Cy, 0f)) * Matrix4x4.Scale(new Vector3((float)now.R, (float)-now.R, 1f));
             if (body.Ring != null) Draw(m.RingBack, at, Ours(body.Ring), Color.white, 1f, Vector2.zero);
-            if (now.LowBlend < 1.0) Draw(m.Disc, at, Ours(body.Globe), new Color(body.Tint[0], body.Tint[1], body.Tint[2], 1f), 1f, Vector2.zero);
-            if (now.LowBlend > 0.0) Draw(m.LowDisc, at, Ours(body.Low), new Color(body.Tint[0], body.Tint[1], body.Tint[2], (float)now.LowBlend), 1f, Vector2.zero);
+            if (now.LowBlend < 1.0) Draw(m.Disc, at, body.Shape != null ? Cut(body) : Ours(body.Globe), new Color(body.Tint[0], body.Tint[1], body.Tint[2], 1f), 1f, Vector2.zero);
+            if (now.LowBlend > 0.0) Draw(m.LowDisc, at, Ours(body.Low), new Color((body.LowTint ?? body.Tint)[0], (body.LowTint ?? body.Tint)[1], (body.LowTint ?? body.Tint)[2], (float)now.LowBlend), 1f, Vector2.zero);
             if (body.AirKm > 0) Draw(m.Halo, at, Texture2D.whiteTexture, Color.white, 1f, Vector2.zero);
             if (body.Ring != null) Draw(m.RingFront, at, Ours(body.Ring), new Color(1f, 1f, 1f, 1f - (float)now.LowBlend), 1f, Vector2.zero);
         }
@@ -271,7 +277,10 @@ namespace AdAspera
         /// <summary>The planet as rings of points, in radii, y down: the light goes on the points, so its edge is sharp at any size.</summary>
         private static void Build(Shapes m, PlanetScene.Body b, PlanetScene s, double pixel)
         {
-            if (m.Disc != null && m.Body == b && m.Pixel == pixel && !s.Stale(m.Scene)) return;
+            if (m.Disc != null && m.Body == b && m.Pixel == pixel && !s.Stale(m.Scene) && !(b.Shape != null && Math.Abs(s.R / m.Scene.R - 1) > 0.004 && s.Even > 0 && m.Scene.Even < 1)) return;
+            double[] outline = null;
+            double swell = 1, even = 0;
+            if (b.Shape != null) { Cut(b); outline = outlines[b.Globe]; swell = PlanetScene.Swell(outline); even = s.Even; }
             m.Scene = s; m.Body = b; m.Pixel = pixel;
             double[] rings = s.Rings(b, pixel);
             int n = PlanetScene.Spokes + 1, count = rings.Length * n;
@@ -286,9 +295,9 @@ namespace AdAspera
                 {
                     double a = 2 * Math.PI * (j % PlanetScene.Spokes) / PlanetScene.Spokes, dx = Math.Cos(a), dy = Math.Sin(a), rho = rings[i];
                     int k = i * n + j;
-                    at[k] = new Vector3((float)(rho * dx), (float)(rho * dy), 0f);
-                    double inner = Math.Min(rho, 1.0);
-                    globe[k] = new Vector2((float)(0.5 + 0.5 * inner * dx), (float)(0.5 - 0.5 * inner * dy));
+                    double inner = Math.Min(rho, 1.0), lump = outline == null ? 1.0 : outline[j % PlanetScene.Spokes], reach = outline == null ? 1.0 : lump * swell + (1.0 - lump * swell) * even;
+                    at[k] = new Vector3((float)(rho * reach * dx), (float)(rho * reach * dy), 0f);
+                    globe[k] = new Vector2((float)(0.5 + 0.5 * inner * lump * dx), (float)(0.5 - 0.5 * inner * lump * dy));
                     low[k] = new Vector2((float)(0.5 + b.LowR * inner * dx), (float)(1.0 - (b.LowCy + b.LowR * inner * dy)));
                     s.Light(b, pixel, rho, dx, dy, shade, g);
                     lit[k] = new Color(shade[0], shade[1], shade[2], i < edge ? 1f : 0f);
@@ -393,10 +402,42 @@ namespace AdAspera
             return soft.TryGetValue(name, out c) && c.Picture != null ? c.Picture : Stock(name);
         }
 
+        private static readonly Dictionary<string, double[]> outlines = new Dictionary<string, double[]>();
+
+        /// <summary>A lumpy moon's picture, cut out by its mask.</summary>
+        private static Texture2D Cut(PlanetScene.Body b)
+        {
+            Texture2D t;
+            string name = b.Shape;
+            if (pictures.TryGetValue(name, out t) && t != null && outlines.ContainsKey(b.Globe)) return t;
+            Texture2D colour = Load(b.Globe, false), mask = Load(name, false);
+            try
+            {
+                int w = colour.width, h = colour.height;
+                if (mask.width != w || mask.height != h) throw new InvalidDataException(name);
+                Color32[] p = colour.GetPixels32(), m = mask.GetPixels32();
+                for (int i = 0; i < p.Length; i++) p[i].a = m[i].r;
+                outlines[b.Globe] = PlanetScene.Outline((x, y) => m[Mathf.Clamp((int)((0.5 - 0.5 * y) * h), 0, h - 1) * w + Mathf.Clamp((int)((0.5 + 0.5 * x) * w), 0, w - 1)].r / 255.0);
+                t = new Texture2D(w, h, TextureFormat.RGBA32, true) { name = name, hideFlags = HideFlags.HideAndDontSave, filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp };
+                t.SetPixels32(p);
+                t.Apply(true, true);
+            }
+            finally { UnityEngine.Object.Destroy(colour); UnityEngine.Object.Destroy(mask); }
+            pictures[name] = t;
+            return t;
+        }
+
         private static Texture2D Ours(string name)
         {
             Texture2D t;
             if (pictures.TryGetValue(name, out t) && t != null) return t;
+            t = Load(name, true);
+            pictures[name] = t;
+            return t;
+        }
+
+        private static Texture2D Load(string name, bool mips)
+        {
             byte[] data;
             using (Stream s = typeof(PlanetView).Assembly.GetManifestResourceStream(name))
             {
@@ -405,11 +446,10 @@ namespace AdAspera
                 int got = 0, more;
                 while (got < data.Length && (more = s.Read(data, got, data.Length - got)) > 0) got += more;
             }
-            t = new Texture2D(2, 2, TextureFormat.RGB24, true) { name = name, hideFlags = HideFlags.HideAndDontSave };
+            Texture2D t = new Texture2D(2, 2, TextureFormat.RGB24, mips) { name = name, hideFlags = HideFlags.HideAndDontSave };
             if (!t.LoadImage(data)) throw new InvalidDataException(name);
             t.filterMode = FilterMode.Trilinear;
             t.wrapMode = TextureWrapMode.Mirror;
-            pictures[name] = t;
             return t;
         }
     }
