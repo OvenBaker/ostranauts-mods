@@ -9,6 +9,7 @@
 # nothing runs the game. Ad Aspera, which Torchship requires, reweighs the stock gas vessels first, as in the game.
 # Usage: GAME="/path/to/Ostranauts" ./tools/torchship-tests.sh   (after ./build.sh, which makes out/Torchship.dll, out/AdAspera.dll and out/AbleSpacer.dll)
 #        DATA=/one/data:/another/data to read each kind of data from the first of those folders that has it.
+#        The parts that do not need each other run at the same time, each to its own log, and are printed in order at the end.
 #        EXPECT=refuse for data the parts cannot be made from (1.1.0.4): checks the mod refuses and changes nothing.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -18,48 +19,84 @@ B="$GAME/BepInEx/core"
 DATA="${DATA:-$GAME/Ostranauts_Data/StreamingAssets/data}"
 CSC="${CSC:-$(ls -d "$(dirname "$(readlink -f "$(command -v dotnet)")")"/sdk/*/Roslyn/bincore/csc.dll | tail -1)}"
 L=/usr/lib/mono/4.5
-T="out/torchship-tests/$(printf %s "$GAME" | md5sum | cut -c1-8)"
+H="$(printf %s "$GAME" | md5sum | cut -c1-8)"
+T="out/torchship-tests/$H"
 rm -rf "$T"
-mkdir -p "$T"
-dotnet "$CSC" -nologo -nostdlib -noconfig -target:exe -optimize+ -langversion:7.3 -out:"$T/equipment-tests.exe" \
-  -r:$L/mscorlib.dll -r:$L/System.dll -r:$L/System.Core.dll -r:"$M/netstandard.dll" \
-  -r:"$M/Assembly-CSharp.dll" -r:"$M/UnityEngine.CoreModule.dll" \
-  Torchship/Tests/EquipmentTests.cs Torchship/Tests/SleeveTests.cs Torchship/Tests/ConsoleTests.cs Torchship/Tests/ScanTests.cs \
-  Torchship/Torch/MigrationModel.cs Torchship/Torch/CoolantModel.cs Torchship/Torch/FittingModel.cs Torchship/Torch/TankModel.cs
-dotnet "$CSC" -nologo -nostdlib -noconfig -target:exe -optimize+ -langversion:7.3 -out:"$T/ship-tests.exe" -main:ShipTests \
-  -r:$L/mscorlib.dll -r:$L/System.dll -r:$L/System.Core.dll -r:"$M/netstandard.dll" \
-  -r:"$M/Assembly-CSharp.dll" -r:"$M/UnityEngine.CoreModule.dll" \
-  Torchship/Tests/ShipTests.cs Torchship/Tests/CoolantCases.cs Torchship/Tests/EquipmentTests.cs Torchship/Tests/SleeveTests.cs Torchship/Tests/ConsoleTests.cs Torchship/Tests/ScanTests.cs \
-  Torchship/Torch/MigrationModel.cs Torchship/Torch/CoolantModel.cs Torchship/Torch/FittingModel.cs Torchship/Torch/TankModel.cs AdAspera/Torch/HeatPump.cs
-dotnet "$CSC" -nologo -nostdlib -noconfig -target:exe -optimize+ -langversion:7.3 -out:"$T/migration-tests.exe" \
-  -r:$L/mscorlib.dll -r:$L/System.dll -r:$L/System.Core.dll -r:"$M/netstandard.dll" -r:"$M/Assembly-CSharp.dll" \
-  Torchship/Tests/MigrationTests.cs Torchship/Torch/MigrationModel.cs Torchship/Torch/CoolantModel.cs Torchship/Torch/FittingModel.cs Torchship/Torch/TankModel.cs
+mkdir -p "$T/logs"
+# A game folder on another computer is slow to read, and the tests read its data several times: they read a copy, brought up to date first.
+SA="$GAME"
+if [ "$DATA" = "$GAME/Ostranauts_Data/StreamingAssets/data" ] && [[ "$(stat -f -c %T "$DATA")" == fuse* ]] && command -v rsync >/dev/null; then
+  SA="$PWD/out/game-data/$H"
+  mkdir -p "$SA/Ostranauts_Data/StreamingAssets"
+  rsync -a --delete "$DATA/" "$SA/Ostranauts_Data/StreamingAssets/data/"
+  DATA="$SA/Ostranauts_Data/StreamingAssets/data"
+fi
+
+STARTED=()
+# start NAME COMMAND...: runs it beside the others. Its output goes to its own log, and how it ended to NAME.exit.
+start() {
+  local n="$1"; shift
+  STARTED+=("$n")
+  ( rc=0; "$@" > "$T/logs/$n.log" 2>&1 || rc=$?; echo "$rc" > "$T/logs/$n.exit" ) &
+}
+ended() { [ "$(cat "$T/logs/$1.exit" 2>/dev/null)" = 0 ]; }
+# finish: waits for all, prints each one's output in the order they were started, and stops the script if any failed.
+finish() {
+  wait
+  local n bad=()
+  for n in "${STARTED[@]}"; do
+    [ ! -s "$T/logs/$n.log" ] || { cat "$T/logs/$n.log"; echo; }
+    ended "$n" || bad+=("$n (exit $(cat "$T/logs/$n.exit" 2>/dev/null || echo unknown))")
+  done
+  STARTED=()
+  [ ${#bad[@]} = 0 ] || { echo "FAILED: ${bad[*]}"; exit 1; }
+}
+
+compile() {
+  local out="$1"; shift
+  dotnet "$CSC" -nologo -nostdlib -noconfig -target:exe -optimize+ -langversion:7.3 -out:"$T/$out.exe" "$@"
+}
+SYS=(-r:$L/mscorlib.dll -r:$L/System.dll -r:$L/System.Core.dll)
+ENGINE=("${SYS[@]}" -r:"$M/netstandard.dll" -r:"$M/Assembly-CSharp.dll" -r:"$M/UnityEngine.CoreModule.dll")
+MODELS=(Torchship/Torch/MigrationModel.cs Torchship/Torch/CoolantModel.cs Torchship/Torch/FittingModel.cs Torchship/Torch/TankModel.cs)
+PARTS=(Torchship/Tests/EquipmentTests.cs Torchship/Tests/SleeveTests.cs Torchship/Tests/ConsoleTests.cs Torchship/Tests/ScanTests.cs)
 refs=()
 for f in "$M"/*.dll; do case "$(basename "$f")" in Mono.*.dll) ;; *) refs+=("-r:$f") ;; esac; done
-dotnet "$CSC" -nologo -nostdlib -noconfig -target:exe -optimize+ -langversion:7.3 -nowarn:0618 -out:"$T/watch-tests.exe" \
-  "${refs[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/WatchTests.cs
+start build-equipment compile equipment-tests "${ENGINE[@]}" "${PARTS[@]}" "${MODELS[@]}"
+start build-ship compile ship-tests -main:ShipTests "${ENGINE[@]}" Torchship/Tests/ShipTests.cs Torchship/Tests/CoolantCases.cs "${PARTS[@]}" "${MODELS[@]}" AdAspera/Torch/HeatPump.cs
+start build-migration compile migration-tests "${SYS[@]}" -r:"$M/netstandard.dll" -r:"$M/Assembly-CSharp.dll" Torchship/Tests/MigrationTests.cs "${MODELS[@]}"
+start build-watch compile watch-tests -nowarn:0618 "${refs[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/WatchTests.cs
+start build-no-engine compile no-engine "${SYS[@]}" -r:"$B/Mono.Cecil.dll" Torchship/Tests/NoEngine.cs
 cp out/Torchship.dll out/AdAspera.dll out/AbleSpacer.dll "$B"/*.dll "$T"/
 for f in "$M"/*.dll; do
   case "$(basename "$f")" in mscorlib.dll|System.dll|System.*.dll|Mono.*.dll) ;; *) cp --update=none "$f" "$T"/ ;; esac
 done
+finish
 # A copy, never the game's own file: without this the tests cannot handle the game's objects.
-dotnet "$CSC" -nologo -nostdlib -noconfig -target:exe -optimize+ -langversion:7.3 -out:"$T/no-engine.exe" \
-  -r:$L/mscorlib.dll -r:$L/System.dll -r:$L/System.Core.dll -r:"$B/Mono.Cecil.dll" Torchship/Tests/NoEngine.cs
 mono "$T/no-engine.exe" "$T/UnityEngine.CoreModule.dll"
-mono "$T/equipment-tests.exe" "$T/Torchship.dll" "$DATA" Torchship/art/ART-MANIFEST.json ${EXPECT:-}
-echo
-mono "$T/ship-tests.exe" "$T/Torchship.dll" "$DATA" "$T/ships" ${EXPECT:-}
+
+# mono grumbles about engine calls it cannot find while Harmony reads the routines; nothing here calls them.
+watching() { mono "$T/watch-tests.exe" "$T/Torchship.dll" "$T/AbleSpacer.dll" 2>"$T/watch.err" || { tail -20 "$T/watch.err"; return 1; }; }
+# The swap of stock coolers when a ship is spawned, over every stock ship that has one.
+swapping() {
+  python3 tools/migration_check.py lay-out --game "$SA" --parts "$T/ships/parts" --to "$T/ships/migration-ships.json" &&
+  mono "$T/migration-tests.exe" "$T/ships/migration-ships.json" "$T/ships/migration-answers.json" &&
+  python3 tools/migration_check.py check --game "$SA" --parts "$T/ships/parts" --answers "$T/ships/migration-answers.json"
+}
+start equipment mono "$T/equipment-tests.exe" "$T/Torchship.dll" "$DATA" Torchship/art/ART-MANIFEST.json ${EXPECT:-}
+start ship mono "$T/ship-tests.exe" "$T/Torchship.dll" "$DATA" "$T/ships" ${EXPECT:-}
 if [ -z "${EXPECT:-}" ]; then
-  echo
-  # mono grumbles about engine calls it cannot find while Harmony reads the routines; nothing here calls them.
-  mono "$T/watch-tests.exe" "$T/Torchship.dll" "$T/AbleSpacer.dll" 2>"$T/watch.err" || { tail -20 "$T/watch.err"; exit 1; }
-  echo
-  # The swap of stock coolers when a ship is spawned, over every stock ship that has one.
-  python3 tools/migration_check.py lay-out --game "$GAME" --parts "$T/ships/parts" --to "$T/ships/migration-ships.json"
-  mono "$T/migration-tests.exe" "$T/ships/migration-ships.json" "$T/ships/migration-answers.json"
-  python3 tools/migration_check.py check --game "$GAME" --parts "$T/ships/parts" --answers "$T/ships/migration-answers.json"
-  echo
-  python3 tools/ship-variations.py check --game "$GAME" --parts "$T/ships/parts" --compare "$T/ships/variations"
-  # Layouts with deliberate mistakes, among them refits as first drawn: the tool must refuse each for the right reason.
-  python3 tools/ship-variations.py check --game "$GAME" --parts "$T/ships/parts" --recipe Torchship/Tests/refused-variations.json --expect-refused --no-pictures
+  start watch watching
+  # The rest read the parts, and the last of them the variations too, that ship-tests writes.
+  until [ -e "$T/ships/parts.ready" ] || [ -e "$T/logs/ship.exit" ]; do sleep 0.2; done
+  if [ -e "$T/ships/parts.ready" ]; then
+    start swap swapping
+    # Layouts with deliberate mistakes, among them refits as first drawn: the tool must refuse each for the right reason.
+    start refused python3 tools/ship-variations.py check --game "$GAME" --parts "$T/ships/parts" --recipe Torchship/Tests/refused-variations.json --expect-refused --no-pictures
+  fi
+  until [ -e "$T/logs/ship.exit" ]; do sleep 0.2; done
+  if ended ship; then
+    start variations python3 tools/ship-variations.py check --game "$GAME" --parts "$T/ships/parts" --compare "$T/ships/variations"
+  fi
 fi
+finish

@@ -191,19 +191,26 @@ internal static partial class CarryTests
         return Math.Sqrt(dx * dx + dy * dy) * AU;
     }
 
+    // The sections of 8 (OrbitTests.Sections), each on a solar system of its own so that they can run in separate processes.
     internal static void Run(Assembly mod, Action<bool, string> chk)
     {
         Sys sys = Bind(mod, chk);
         Console.WriteLine("Carried gravity (CarriedGravity): free ships carried along with the body that pulls them.");
         Push(sys);
         Derivative();
-        Cancellation(sys);
-        CoOrbit(sys);
+    }
+
+    internal static void RunCancellation(Assembly mod, Action<bool, string> chk) { Cancellation(Bind(mod, chk)); }
+
+    internal static void RunCoOrbit(Assembly mod, Action<bool, string> chk) { CoOrbit(Bind(mod, chk)); }
+
+    internal static void RunBounds(Assembly mod, Action<bool, string> chk)
+    {
+        Sys sys = Bind(mod, chk);
         Boundary(sys);
         Cost(sys);
         Invariants(mod, sys);
         FitRelease(mod, sys);
-        AccurateRun(mod, sys);
     }
 
     // The mod's orbit code bound to the harness, and a solar system for it (Carry looks bodies up in it).
@@ -371,59 +378,85 @@ internal static partial class CarryTests
 
     // 8.3 Co-orbiting: a ship on a circular orbit round a body, starting at a point on rails on the same orbit with its
     //     exact velocity (as a clean undock leaves it). Separation stock against carried.
+    private sealed class Apart { public double M10, H1, Orbit; public double At(int k) { return k == 0 ? M10 : k == 1 ? H1 : Orbit; } }
+
     private static void CoOrbit(Sys sys)
     {
-        Console.WriteLine();
-        Console.WriteLine("Co-orbiting with a point on rails on the same circular orbit (period from the gravity that pulls ships), separation in metres.");
-        Console.WriteLine("Stock; fixed (carried); and, not the game, carried with the pull taken from the body's place at the start of the step, which shows");
-        Console.WriteLine("what is left in the fixed case is the game's own sampling of the pull at the body's end-of-step place (it moves v*dt in the sun's frame).");
-        Console.WriteLine(string.Format("{0,-24} {1,-6} | {2,9} {3,9} {4,9} | {5,9} {6,9} {7,9} | {8,9} {9,9}", "orbit", "speed", "stock 10m", "1 h", "1 orbit", "fixed 10m", "1 h", "1 orbit", "start 1 h", "1 orbit"));
         var cases = new[]
         {
             new KeyValuePair<string, double>("Earth", 6771.0), new KeyValuePair<string, double>("Venus", 6600.0),
             new KeyValuePair<string, double>("Luna", 1837.0), new KeyValuePair<string, double>("Titan", 3350.0),
             new KeyValuePair<string, double>("Ganymede", 3160.0),
         };
+        var cfgs = new[] { new[] { 1.0, 60.0 }, new[] { 16.0, 30.0 } };
+        // Three flights a row of the table: stock, carried, carried with the pull from the start of the step.
+        Apart[][] flown = Rows.All(cases.Length * cfgs.Length * 3, i =>
+        {
+            var c = cases[i / 6];
+            double[] cfg = cfgs[i / 3 % 2];
+            BodyOrbit rail = sys.Rail("rail " + c.Key, c.Key, c.Value, 21.0);
+            Drop(sys, rail);
+            return Math.Max(3600.0, rail.fPeriod) * cfg[1] / cfg[0];
+        }, i => new[] { CoOrbitFlight(sys, cases[i / 6].Key, cases[i / 6].Value, cfgs[i / 3 % 2], i % 3) });
+
+        Console.WriteLine();
+        Console.WriteLine("Co-orbiting with a point on rails on the same circular orbit (period from the gravity that pulls ships), separation in metres.");
+        Console.WriteLine("Stock; fixed (carried); and, not the game, carried with the pull taken from the body's place at the start of the step, which shows");
+        Console.WriteLine("what is left in the fixed case is the game's own sampling of the pull at the body's end-of-step place (it moves v*dt in the sun's frame).");
+        Console.WriteLine(string.Format("{0,-24} {1,-6} | {2,9} {3,9} {4,9} | {5,9} {6,9} {7,9} | {8,9} {9,9}", "orbit", "speed", "stock 10m", "1 h", "1 orbit", "fixed 10m", "1 h", "1 orbit", "start 1 h", "1 orbit"));
         int bad = 0;
-        foreach (var c in cases)
-            foreach (double[] cfg in new[] { new[] { 1.0, 60.0 }, new[] { 16.0, 30.0 } })
+        for (int row = 0; row < cases.Length * cfgs.Length; row++)
+        {
+            var c = cases[row / 2];
+            double[] cfg = cfgs[row % 2];
+            BodyOrbit body = sys.All[c.Key];
+            BodyOrbit rail = sys.Rail("rail " + c.Key, c.Key, c.Value, 21.0);
+            double period = rail.fPeriod;
+            var sep = new double[3, 3];
+            for (int pass = 0; pass < 3; pass++)
             {
-                BodyOrbit body = sys.All[c.Key];
-                BodyOrbit rail = sys.Rail("rail " + c.Key, c.Key, c.Value, 21.0);
-                double period = rail.fPeriod;
-                double[] marks = { 600.0, 3600.0, period };
-                var sep = new double[3, 3];
-                for (int pass = 0; pass < 3; pass++)
-                {
-                    bool carried = pass >= 1;
-                    var clock = new Clock(cfg[0], cfg[1], 11);
-                    Place(sys, clock.T);
-                    var s = new ShipSitu(false);
-                    double vx, vy;
-                    velocityAt(rail, clock.T, true, out vx, out vy);
-                    s.vPosx = rail.dXReal; s.vPosy = rail.dYReal; s.vVelX = vx; s.vVelY = vy;
-                    s.strBOPORShip = c.Key;
-                    // The body must be the one that pulls hardest there, as GetGreatestGravBOFast would find.
-                    foreach (BodyOrbit other in sys.Chain(body)) if (other != body) check(Scalar(other, s.vPosx, s.vPosy) < Scalar(body, s.vPosx, s.vPosy), c.Key + " is not the strongest pull at the test orbit");
-                    var ships = new[] { s };
-                    int m = 0;
-                    double end = Math.Max(3600.0, period) + 1;
-                    while (clock.T - Epoch < end)
-                    {
-                        Frame(sys, clock, ships, body, true, carried, pass == 2);
-                        while (m < 3 && clock.T - Epoch >= marks[m]) { sep[pass, m] = Dist(s, rail); m++; }
-                    }
-                }
-                sys.Order.Remove(rail); sys.All.Remove(rail.strName);
-                Console.WriteLine(string.Format("{0,-24} {1,-6} | {2,9:G3} {3,9:G3} {4,9:G3} | {5,9:G3} {6,9:G3} {7,9:G3} | {8,9:G3} {9,9:G3}",
-                    c.Key + " " + c.Value + " km (" + (period / 3600).ToString("F1") + " h)", cfg[0] + "x" + cfg[1], sep[0, 0], sep[0, 1], sep[0, 2], sep[1, 0], sep[1, 1], sep[1, 2], sep[2, 1], sep[2, 2]));
-                // At 1x the carried ship must stay at least five times closer than the stock one past ten minutes. At 16x the
-                // game's own step error dominates near fast-moving planets (its sampling of the pull at the body's end-of-step
-                // place, and its first-order velocity step), so only no worse after an hour is asked there.
-                if (cfg[0] == 1.0) { for (int k = 1; k < 3; k++) if (!(sep[1, k] < sep[0, k] * 0.2)) bad++; }
-                else if (!(sep[1, 1] < sep[0, 1])) bad++;
+                for (int k = 0; k < 3; k++) sep[pass, k] = flown[row * 3 + pass][0].At(k);
+                // The body must be the one that pulls hardest where the flight starts, as GetGreatestGravBOFast would find.
+                Place(sys, Epoch);
+                foreach (BodyOrbit other in sys.Chain(body)) if (other != body) check(Scalar(other, rail.dXReal, rail.dYReal) < Scalar(body, rail.dXReal, rail.dYReal), c.Key + " is not the strongest pull at the test orbit");
             }
+            Drop(sys, rail);
+            Console.WriteLine(string.Format("{0,-24} {1,-6} | {2,9:G3} {3,9:G3} {4,9:G3} | {5,9:G3} {6,9:G3} {7,9:G3} | {8,9:G3} {9,9:G3}",
+                c.Key + " " + c.Value + " km (" + (period / 3600).ToString("F1") + " h)", cfg[0] + "x" + cfg[1], sep[0, 0], sep[0, 1], sep[0, 2], sep[1, 0], sep[1, 1], sep[1, 2], sep[2, 1], sep[2, 2]));
+            // At 1x the carried ship must stay at least five times closer than the stock one past ten minutes. At 16x the
+            // game's own step error dominates near fast-moving planets (its sampling of the pull at the body's end-of-step
+            // place, and its first-order velocity step), so only no worse after an hour is asked there.
+            if (cfg[0] == 1.0) { for (int k = 1; k < 3; k++) if (!(sep[1, k] < sep[0, k] * 0.2)) bad++; }
+            else if (!(sep[1, 1] < sep[0, 1])) bad++;
+        }
         check(bad == 0, "carried gravity did not cut the co-orbit separation enough in " + bad + " cases");
+    }
+
+    private static Apart CoOrbitFlight(Sys sys, string name, double km, double[] cfg, int pass)
+    {
+        BodyOrbit body = sys.All[name];
+        BodyOrbit rail = sys.Rail("rail " + name, name, km, 21.0);
+        double period = rail.fPeriod;
+        double[] marks = { 600.0, 3600.0, period };
+        var sep = new double[3];
+        bool carried = pass >= 1;
+        var clock = new Clock(cfg[0], cfg[1], 11);
+        Place(sys, clock.T);
+        var s = new ShipSitu(false);
+        double vx, vy;
+        velocityAt(rail, clock.T, true, out vx, out vy);
+        s.vPosx = rail.dXReal; s.vPosy = rail.dYReal; s.vVelX = vx; s.vVelY = vy;
+        s.strBOPORShip = name;
+        var ships = new[] { s };
+        int m = 0;
+        double end = Math.Max(3600.0, period) + 1;
+        while (clock.T - Epoch < end)
+        {
+            Frame(sys, clock, ships, body, true, carried, pass == 2);
+            while (m < 3 && clock.T - Epoch >= marks[m]) { sep[m] = Dist(s, rail); m++; }
+        }
+        Drop(sys, rail);
+        return new Apart { M10 = sep[0], H1 = sep[1], Orbit = sep[2] };
     }
 
     // The step in pull where the strongest body changes hands (Earth to the Sun), stock and with the carry.

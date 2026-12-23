@@ -271,10 +271,34 @@ internal static class HoldTests
         return r;
     }
 
+    private const double Hour = 3600.0;
+    private static readonly KeyValuePair<string, double>[] orbits = { new KeyValuePair<string, double>("low", 6771.0), new KeyValuePair<string, double>("high", 42164.0) };
+
+    private sealed class Case { public KeyValuePair<string, double> O; public double Ts, Fps, Off, V; public bool Shown { get { return O.Key == "low" && Off == 500.0; } } }
+
+    // The grid all three tables fly, in the order they print it.
+    private static List<Case> Cases()
+    {
+        var all = new List<Case>();
+        foreach (var o in orbits)
+            foreach (double ts in new[] { 1.0, 16.0 })
+                foreach (double fps in new[] { 30.0, 144.0 })
+                    foreach (double off in new[] { 50.0, 500.0, 5000.0 })
+                        foreach (double v in new[] { 0.0, 5.0, 50.0 })
+                            all.Add(new Case { O = o, Ts = ts, Fps = fps, Off = off, V = v });
+        return all;
+    }
+
+    // 6.1 The game's hold and the mod's over the grid.
     internal static void Run(Assembly mod, Action<bool, string> check)
     {
         Type law = mod.GetType("AdAspera.HoldLaw", true);
-        const double Hour = 3600.0;
+        List<Case> cases = Cases();
+        Result[][] rows = Rows.All(cases.Count, i => cases[i].Fps / cases[i].Ts, i =>
+        {
+            Case c = cases[i];
+            return new[] { Stock(c.O.Value, c.Ts, c.Fps, c.Off, c.V, Hour), Mod(law, c.O.Value, c.Ts, c.Fps, c.Off, c.V, Hour) };
+        });
         Console.WriteLine("Hold station: 85 t ship, 12 RCS clusters, throttle at the game's 0.25 (" + (Cap(0.25f) * 100).ToString("F1")
             + "% of " + AFull.ToString("F2") + " m/s2 = " + (Cap(0.25f) * AFull).ToString("F2") + " m/s2 a side), tank "
             + Tank.ToString("F0") + " kg, one hour each.");
@@ -282,67 +306,76 @@ internal static class HoldTests
         Console.WriteLine("Floor: the least gas that could hold against the push measured (with the ship turned as the game turns it); push: its mean, mm/s2.");
         Console.WriteLine(string.Format("{0,-5} {1,3} {2,4} {3,6} {4,5} | {5,8} {6,9} {7,7} | {8,7} {9,6} {10,7} {11,6} {12,7} {13,6}",
             "orbit", "x", "fps", "offset", "m/s", "stock s", "drift m", "gas kg", "mod s", "err m", "gas kg", "max v", "floor", "push"));
-        var orbits = new[] { new KeyValuePair<string, double>("low", 6771.0), new KeyValuePair<string, double>("high", 42164.0) };
         int unsettled = 0, wide = 0, resets = 0, nan = 0;
         double worstErr = 0, worstSettle = 0;
-        foreach (var o in orbits)
-            foreach (double ts in new[] { 1.0, 16.0 })
-                foreach (double fps in new[] { 30.0, 144.0 })
-                    foreach (double off in new[] { 50.0, 500.0, 5000.0 })
-                        foreach (double v in new[] { 0.0, 5.0, 50.0 })
-                        {
-                            Result a = Stock(o.Value, ts, fps, off, v, Hour);
-                            Result b = Mod(law, o.Value, ts, fps, off, v, Hour);
-                            Console.WriteLine(string.Format("{0,-5} {1,3} {2,4} {3,6} {4,5} | {5,8:F0} {6,9:F0} {7,7:F1} | {8,7:F0} {9,6:F2} {10,7:F1} {11,6:F3} {12,7:F1} {13,6:F1}",
-                                o.Key, ts, fps, off, v, a.SettleTime, a.MaxErr, a.Gas, b.SettleTime, b.MaxErr, b.Gas, b.MaxV, b.Ideal, b.MeanD * 1000));
-                            if (!b.Settled) unsettled++;
-                            if (b.MaxErr > 3.0) wide++;
-                            resets += (int)b.Resets;
-                            if (b.Nan || b.Diverged) nan++;
-                            worstErr = Math.Max(worstErr, b.MaxErr);
-                            if (b.Settled) worstSettle = Math.Max(worstSettle, b.SettleTime);
-                        }
+        for (int i = 0; i < cases.Count; i++)
+        {
+            Case c = cases[i];
+            Result a = rows[i][0], b = rows[i][1];
+            Console.WriteLine(string.Format("{0,-5} {1,3} {2,4} {3,6} {4,5} | {5,8:F0} {6,9:F0} {7,7:F1} | {8,7:F0} {9,6:F2} {10,7:F1} {11,6:F3} {12,7:F1} {13,6:F1}",
+                c.O.Key, c.Ts, c.Fps, c.Off, c.V, a.SettleTime, a.MaxErr, a.Gas, b.SettleTime, b.MaxErr, b.Gas, b.MaxV, b.Ideal, b.MeanD * 1000));
+            if (!b.Settled) unsettled++;
+            if (b.MaxErr > 3.0) wide++;
+            resets += (int)b.Resets;
+            if (b.Nan || b.Diverged) nan++;
+            worstErr = Math.Max(worstErr, b.MaxErr);
+            if (b.Settled) worstSettle = Math.Max(worstSettle, b.SettleTime);
+        }
         Console.WriteLine("Mod: worst settle " + worstSettle.ToString("F0") + " s, worst error after settling " + worstErr.ToString("F2") + " m.");
         check(unsettled == 0, "hold station did not settle in " + unsettled + " cases");
         check(wide == 0, "hold station strayed more than 3 m after settling in " + wide + " cases");
         check(resets == 0, "hold station started over " + resets + " times after settling");
         check(nan == 0, "hold station went wild in " + nan + " cases");
+    }
 
-        // With CarriedGravity (0.12.8) the sun's share of the push is gone: what is left is the tide over the gap and the
-        // game's own step error. The same grid, all of it held to the same standard; the low-orbit 500 m rows shown.
+    // 6.2 With CarriedGravity (0.12.8) the sun's share of the push is gone: what is left is the tide over the gap and the
+    // game's own step error. The same grid, all of it held to the same standard; the low-orbit 500 m rows shown.
+    internal static void RunCarried(Assembly mod, Action<bool, string> check)
+    {
+        Type law = mod.GetType("AdAspera.HoldLaw", true);
+        List<Case> cases = Cases();
+        Result[][] rows = Rows.All(cases.Count, i => cases[i].Fps / cases[i].Ts * (cases[i].Shown ? 3 : 1), i =>
+        {
+            Case c = cases[i];
+            Result b = Mod(law, c.O.Value, c.Ts, c.Fps, c.Off, c.V, Hour, carried: true);
+            if (!c.Shown) return new[] { b };
+            Result a = Mod(law, c.O.Value, c.Ts, c.Fps, c.Off, c.V, Hour);
+            return new[] { b, a, Stock(c.O.Value, c.Ts, c.Fps, c.Off, c.V, Hour), Stock(c.O.Value, c.Ts, c.Fps, c.Off, c.V, Hour, true) };
+        });
         Console.WriteLine("With CarriedGravity (0.12.8), low orbit, 500 m off: the mod's hold, before and after (gas kg, error m after settling, push mm/s2).");
         Console.WriteLine(string.Format("{0,3} {1,4} {2,5} | {3,8} {4,7} {5,6} | {6,8} {7,7} {8,6} | {9,8} {10,8}",
             "x", "fps", "m/s", "gas", "err", "push", "gas", "err", "push", "stock gas", "carried"));
         int cUnsettled = 0, cWide = 0, cResets = 0, cNan = 0;
         double cWorst = 0, gasBefore = 0, gasAfter = 0;
-        foreach (var o in orbits)
-            foreach (double ts in new[] { 1.0, 16.0 })
-                foreach (double fps in new[] { 30.0, 144.0 })
-                    foreach (double off in new[] { 50.0, 500.0, 5000.0 })
-                        foreach (double v in new[] { 0.0, 5.0, 50.0 })
-                        {
-                            Result b = Mod(law, o.Value, ts, fps, off, v, Hour, carried: true);
-                            if (!b.Settled) cUnsettled++;
-                            if (b.MaxErr > 3.0) cWide++;
-                            cResets += (int)b.Resets;
-                            if (b.Nan || b.Diverged) cNan++;
-                            cWorst = Math.Max(cWorst, b.MaxErr);
-                            if (o.Key == "low" && off == 500.0)
-                            {
-                                Result a = Mod(law, o.Value, ts, fps, off, v, Hour);
-                                Result sa = Stock(o.Value, ts, fps, off, v, Hour), sb = Stock(o.Value, ts, fps, off, v, Hour, true);
-                                gasBefore += a.Gas; gasAfter += b.Gas;
-                                Console.WriteLine(string.Format("{0,3} {1,4} {2,5} | {3,8:F1} {4,7:F2} {5,6:F1} | {6,8:F1} {7,7:F2} {8,6:F1} | {9,8:F1} {10,8:F1}",
-                                    ts, fps, v, a.Gas, a.MaxErr, a.MeanD * 1000, b.Gas, b.MaxErr, b.MeanD * 1000, sa.Gas, sb.Gas));
-                            }
-                        }
+        for (int i = 0; i < cases.Count; i++)
+        {
+            Case c = cases[i];
+            Result b = rows[i][0];
+            if (!b.Settled) cUnsettled++;
+            if (b.MaxErr > 3.0) cWide++;
+            cResets += (int)b.Resets;
+            if (b.Nan || b.Diverged) cNan++;
+            cWorst = Math.Max(cWorst, b.MaxErr);
+            if (c.Shown)
+            {
+                Result a = rows[i][1], sa = rows[i][2], sb = rows[i][3];
+                gasBefore += a.Gas; gasAfter += b.Gas;
+                Console.WriteLine(string.Format("{0,3} {1,4} {2,5} | {3,8:F1} {4,7:F2} {5,6:F1} | {6,8:F1} {7,7:F2} {8,6:F1} | {9,8:F1} {10,8:F1}",
+                    c.Ts, c.Fps, c.V, a.Gas, a.MaxErr, a.MeanD * 1000, b.Gas, b.MaxErr, b.MeanD * 1000, sa.Gas, sb.Gas));
+            }
+        }
         Console.WriteLine("Carried, whole grid: worst error after settling " + cWorst.ToString("F2") + " m; low orbit 500 m rows, gas " + gasBefore.ToString("F1") + " kg before, " + gasAfter.ToString("F1") + " kg after.");
         check(cUnsettled == 0, "carried: hold station did not settle in " + cUnsettled + " cases");
         check(cWide == 0, "carried: hold station strayed more than 3 m after settling in " + cWide + " cases");
         check(cResets == 0, "carried: hold station started over " + cResets + " times after settling");
         check(cNan == 0, "carried: hold station went wild in " + cNan + " cases");
         check(gasAfter < gasBefore, "carried: hold station used no less gas");
+    }
 
+    // 6.3 The hold at its limits: long frames, too little thrust, no gas, full throttle.
+    internal static void RunLimits(Assembly mod, Action<bool, string> check)
+    {
+        Type law = mod.GetType("AdAspera.HoldLaw", true);
         // A long frame: 16x with the frame held at Unity's 1/3 s ceiling, 5.3 s steps.
         foreach (var o in orbits)
             foreach (double v in new[] { 0.0, 50.0 })
@@ -375,41 +408,44 @@ internal static class HoldTests
             check(b.Settled && !b.Nan && b.MaxErr < 3.0, "hold station at full throttle");
         }
     }
-    // With AccurateStep (0.12.9) as well: the game's step error is gone, so the push left is the tide over the gap. The whole grid
+
+    // 6.4 With AccurateStep (0.12.9) as well: the game's step error is gone, so the push left is the tide over the gap. The whole grid
     // held to the same standard; the low-orbit 500 m rows shown, 0.12.8 against 0.12.9.
     internal static void RunAccurate(Assembly mod, Action<bool, string> check)
     {
         Type law = mod.GetType("AdAspera.HoldLaw", true);
-        const double Hour = 3600.0;
+        List<Case> cases = Cases();
+        Result[][] rows = Rows.All(cases.Count, i => cases[i].Fps / cases[i].Ts * (cases[i].Shown ? 2 : 1), i =>
+        {
+            Case c = cases[i];
+            Result b = Mod(law, c.O.Value, c.Ts, c.Fps, c.Off, c.V, Hour, carried: true, accurate: true);
+            return c.Shown ? new[] { b, Mod(law, c.O.Value, c.Ts, c.Fps, c.Off, c.V, Hour, carried: true) } : new[] { b };
+        });
         Console.WriteLine();
         Console.WriteLine("Hold station with AccurateStep (0.12.9), low orbit, 500 m off: gas kg, error m after settling, push mm/s2; 0.12.8 against 0.12.9.");
         Console.WriteLine(string.Format("{0,3} {1,4} {2,5} | {3,8} {4,7} {5,6} | {6,8} {7,7} {8,6}", "x", "fps", "m/s", "0.12.8", "err", "push", "0.12.9", "err", "push"));
-        var orbits = new[] { new KeyValuePair<string, double>("low", 6771.0), new KeyValuePair<string, double>("high", 42164.0) };
         int un = 0, wide = 0, resets = 0, nan = 0;
         double worst = 0;
         var before = new Dictionary<double, double>(); var after = new Dictionary<double, double>();
-        foreach (var o in orbits)
-            foreach (double ts in new[] { 1.0, 16.0 })
-                foreach (double fps in new[] { 30.0, 144.0 })
-                    foreach (double off in new[] { 50.0, 500.0, 5000.0 })
-                        foreach (double v in new[] { 0.0, 5.0, 50.0 })
-                        {
-                            Result b = Mod(law, o.Value, ts, fps, off, v, Hour, carried: true, accurate: true);
-                            if (!b.Settled) un++;
-                            if (b.MaxErr > 3.0) wide++;
-                            resets += (int)b.Resets;
-                            if (b.Nan || b.Diverged) nan++;
-                            worst = Math.Max(worst, b.MaxErr);
-                            if (o.Key == "low" && off == 500.0)
-                            {
-                                Result a = Mod(law, o.Value, ts, fps, off, v, Hour, carried: true);
-                                double key = ts;
-                                before[key] = (before.ContainsKey(key) ? before[key] : 0) + a.Gas;
-                                after[key] = (after.ContainsKey(key) ? after[key] : 0) + b.Gas;
-                                Console.WriteLine(string.Format("{0,3} {1,4} {2,5} | {3,8:F1} {4,7:F2} {5,6:F1} | {6,8:F1} {7,7:F2} {8,6:F1}",
-                                    ts, fps, v, a.Gas, a.MaxErr, a.MeanD * 1000, b.Gas, b.MaxErr, b.MeanD * 1000));
-                            }
-                        }
+        for (int i = 0; i < cases.Count; i++)
+        {
+            Case c = cases[i];
+            Result b = rows[i][0];
+            if (!b.Settled) un++;
+            if (b.MaxErr > 3.0) wide++;
+            resets += (int)b.Resets;
+            if (b.Nan || b.Diverged) nan++;
+            worst = Math.Max(worst, b.MaxErr);
+            if (c.Shown)
+            {
+                Result a = rows[i][1];
+                double key = c.Ts;
+                before[key] = (before.ContainsKey(key) ? before[key] : 0) + a.Gas;
+                after[key] = (after.ContainsKey(key) ? after[key] : 0) + b.Gas;
+                Console.WriteLine(string.Format("{0,3} {1,4} {2,5} | {3,8:F1} {4,7:F2} {5,6:F1} | {6,8:F1} {7,7:F2} {8,6:F1}",
+                    c.Ts, c.Fps, c.V, a.Gas, a.MaxErr, a.MeanD * 1000, b.Gas, b.MaxErr, b.MeanD * 1000));
+            }
+        }
         Console.WriteLine("Accurate, whole grid: worst error after settling " + worst.ToString("F2") + " m; low orbit 500 m rows, gas at 1x "
             + before[1.0].ToString("F1") + " kg before, " + after[1.0].ToString("F1") + " after; at 16x " + before[16.0].ToString("F1") + " before, " + after[16.0].ToString("F1") + " after.");
         check(un == 0, "accurate: hold station did not settle in " + un + " cases");
