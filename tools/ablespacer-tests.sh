@@ -2,7 +2,7 @@
 # Builds and runs Able Spacer's checks on its new fittings, the EVA suit locker and the tool rack: the game's own data
 # files, read with the game's own loader, each fitting made from them by the built DLL, and the game's own wiring of jobs
 # into actions. And on its lamps, battery rule, garbage furnace and rules on strangers, storage and what is known about whom, compiled together with the mod's sources, with their
-# hooks fitted by the real Harmony to the game's own routines (AbleSpacer/Tests/LampTests.cs, FurnaceTests.cs, StrangerTests.cs and KnownTests.cs say what
+# hooks fitted by the real Harmony to the game's own routines (AbleSpacer/Tests/LampTests.cs, FurnaceTests.cs, StrangerTests.cs, KnownTests.cs, SightTests.cs and PickTests.cs say what
 # is stood in for). No Unity needed.
 # Usage: GAME="/path/to/Ostranauts" ./tools/ablespacer-tests.sh   (after ./build.sh, which makes out/AbleSpacer.dll)
 #        CORE=/other/BepInEx/core if the one in GAME lacks MonoMod.Utils.dll (the lamp checks need it).
@@ -31,7 +31,7 @@ done
 refs=()
 for f in "$M"/*.dll; do case "$(basename "$f")" in Mono.*.dll) ;; *) refs+=("-r:$f") ;; esac; done
 dotnet "$CSC" -nologo -nostdlib -noconfig -target:exe -main:LampTests -optimize+ -langversion:7.3 -nowarn:0618 -out:"$T/lamp-tests.exe" \
-  "${refs[@]}" -r:"$CORE/BepInEx.dll" -r:"$CORE/0Harmony.dll" AbleSpacer/Tests/LampTests.cs AbleSpacer/Tests/FurnaceTests.cs AbleSpacer/Tests/StrangerTests.cs AbleSpacer/Tests/KnownTests.cs AbleSpacer/Tests/SightTests.cs AbleSpacer/AbleSpacer.cs AbleSpacer/Torch/Game/*.cs &
+  "${refs[@]}" -r:"$CORE/BepInEx.dll" -r:"$CORE/0Harmony.dll" AbleSpacer/Tests/LampTests.cs AbleSpacer/Tests/FurnaceTests.cs AbleSpacer/Tests/StrangerTests.cs AbleSpacer/Tests/KnownTests.cs AbleSpacer/Tests/SightTests.cs AbleSpacer/Tests/PickTests.cs AbleSpacer/AbleSpacer.cs AbleSpacer/Torch/Game/*.cs &
 jobs+=($!)
 cp out/AbleSpacer.dll "$CORE"/*.dll "$T"/
 for f in "$M"/*.dll; do
@@ -47,6 +47,7 @@ mono "$T/lamp-tests.exe" "${DATA%%:*}" furnace 2>/dev/null > "$T/4.log" & four=$
 mono "$T/lamp-tests.exe" "${DATA%%:*}" strangers 2>/dev/null > "$T/5.log" & five=$!
 mono "$T/lamp-tests.exe" "${DATA%%:*}" known 2>/dev/null > "$T/6.log" & six=$!
 mono "$T/lamp-tests.exe" "${DATA%%:*}" sights 2>/dev/null > "$T/7.log" & seven=$!
+mono "$T/lamp-tests.exe" "${DATA%%:*}" picks 2>/dev/null > "$T/8.log" & eight=$!
 wait $one || status=1; cat "$T/1.log"
 wait $two || status=1; cat "$T/2.log"
 wait $three || status=1; cat "$T/3.log"
@@ -54,4 +55,5 @@ wait $four || status=1; cat "$T/4.log"
 wait $five || status=1; cat "$T/5.log"
 wait $six || status=1; cat "$T/6.log"
 wait $seven || status=1; cat "$T/7.log"
+wait $eight || status=1; cat "$T/8.log"
 exit $status

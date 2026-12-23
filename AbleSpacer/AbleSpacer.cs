@@ -28,7 +28,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.11.29";
+        public const string Version = "0.11.30";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, UniformSheet, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
@@ -40,7 +40,7 @@ namespace AbleSpacer
         internal static ConfigEntry<int> RestBlock;
         internal static ConfigEntry<bool> GLoad, CaptainPaysMedical, InterruptsSkip, RestToilet, RestTiredness;
         internal static ConfigEntry<float> GLoadStrength, GLoadFood;
-        internal static ConfigEntry<bool> TeachesPiloting, WatchSeated, SkipRefusedStudy;
+        internal static ConfigEntry<bool> TeachesPiloting, WatchSeated, SkipRefusedStudy, KeepGamePicksOut;
         internal static ConfigEntry<float> PilotingHours, SimulatorRate;
         internal static ConfigEntry<bool> BurnAlarm, BurnSafePlaces, BurnOnSkip;
         internal static ConfigEntry<float> BurnAlarmLead, BurnDressLead;
@@ -59,6 +59,7 @@ namespace AbleSpacer
             Watch = Config.Bind("Duties", "Watch", true, "One idle crew member sits a watch at a powered nav console, and trouble is noticed while they do.");
             Study = Config.Bind("Duties", "Study", true, "Idle crew study at a terminal or from a textbook aboard.");
             SkipRefusedStudy = Config.Bind("Duties", "SkipRefusedStudy", true, "The game's own idle choices often send someone low on meaning or contact to a terminal or textbook, only for the game to refuse them there (\"Wants Meaning\"), and then choose the same again a minute later. With this on, the game's own idle choices leave study out while it would refuse it, for crew of yours on auto-task, so they choose something else. Your own orders to study are untouched. Off: as stock.");
+            KeepGamePicksOut = Config.Bind("Duties", "KeepGamePicksOut", true, "Study and exercise are handed out by this mod only, by the routine sheet and their ambition. The game's own idle choices leave both out, for crew of yours on auto-task aboard your ships (and your own character, with Duties, Player on), so nobody studies another subject or works out on top of what the sheet says. Television, games, chatting and the rest stay the game's. With Study or Exercise above off, that one goes back to the game. Your own orders are untouched. Off: the game picks both as well, as stock.");
             Exercise = Config.Bind("Duties", "Exercise", true, "Crew take their daily exercise on a free treadmill or FLEX trainer without being told.");
             Ambitions = Config.Bind("Duties", "Ambitions", true, "Everyone has one private ambition: a skill to learn, or to get Fit or Strong. They pursue it in their own time, and on shift once the ship's needs are seen to. Off: nobody has one.");
             Fitness = Config.Bind("Duties", "FitnessTraining", true, "Getting Fit or Strong can be someone's ambition, worked at inside the same daily exercise hours. Off: ambitions are skills only, and exercise is only against atrophy.");
@@ -370,8 +371,8 @@ namespace AbleSpacer
 
         /// <summary>
         /// On shift with nothing to do, the ship comes first: exercise if their muscles are wasting, a watch,
-        /// then whatever the captain has told them to work at, then a skill nobody aboard has. Their own
-        /// ambition fills what is left, and now and then jumps the queue.
+        /// then what the routine sheet says, then a skill nobody aboard has. Their own ambition fills what is
+        /// left, and now and then jumps the queue. An order of yours is done once and leaves nothing behind.
         /// </summary>
         private static void Pick(CondOwner co)
         {
@@ -385,16 +386,15 @@ namespace AbleSpacer
             }
             // The routine sheet's three settings each change one step and leave the order alone: WATCH NO skips the
             // watch (in TryWatch), FIT or STRONG adds training on its machine, STUDY sets or stops the study.
-            string want = Ambition.Get(co), told = Ambition.Directive(co);
+            string want = Ambition.Get(co);
             string track = Routine.TrackMachine(co);
-            string machine = track ?? Ambition.Machine(told) ?? Ambition.Machine(want);
+            string machine = track ?? Ambition.Machine(want);
             bool can = Plugin.Exercise.Value && Reserves.CanExercise(co) && Exercised.Allowed(co);
             if (can && Exercised.Needed(co, false) && TryExercise(co, machine, false)) return;
             if (Plugin.Watch.Value && Reserves.CanWatch(co) && TryWatch(co)) return;
             // The uniform sheet asks for something else on duty: they change before anything else is handed them.
             if (Outfits.ChangeFirst(co)) return;
             if (Sights.Go(co, true)) return;                     // a few minutes, once: something they have never seen
-            if (told != null && Pursue(co, told)) return;
             if (track != null && TrainTrack(co, track)) return;
             bool train = Ambition.Machine(want) != null;
             if (train && Dice.NextDouble() < 0.25 && Pursue(co, want)) return;
@@ -451,12 +451,12 @@ namespace AbleSpacer
         }
 
         /// <summary>
-        /// Off shift and at a loose end. The time is theirs: their own ambition, or what the captain asked for,
-        /// depending on what they make of the captain and the kind of person they are. Nothing else is asked of them.
+        /// Off shift and at a loose end. The time is theirs: what the routine sheet says, then their own ambition.
+        /// Nothing else is asked of them.
         /// </summary>
         private static void OwnTime(CondOwner co)
         {
-            string want = Ambition.Get(co), told = Ambition.Directive(co);
+            string want = Ambition.Get(co);
             if (Burns.Holds(co) || Burns.Moving(co.ship)) return;    // a burn: their place is a seat
             if (Outfits.ChangeFirst(co)) return;                 // the uniform sheet asks for a change first
             if (!Routine.Fresh(co))
@@ -472,15 +472,9 @@ namespace AbleSpacer
                 }
                 finally { ownTime = false; }
             }
-            if (want == null && told == null) return;
-            double heed = Ambition.Heed(co);
-            bool orders = told != null && Dice.NextDouble() < heed;
+            if (want == null) return;
             ownTime = true;
-            try
-            {
-                if (Pursue(co, orders ? told : want)) return;
-                if (orders || heed > 0.0) Pursue(co, orders ? want : told);
-            }
+            try { Pursue(co, want); }
             finally { ownTime = false; }
         }
 
@@ -506,6 +500,9 @@ namespace AbleSpacer
             }
         }
 
+        /// <summary>This mod is asking whether somebody may do what it is about to hand them.</summary>
+        internal static bool Handing;
+
         internal static bool Queue(CondOwner co, CondOwner target, string name)
         {
             string cat = Category(name);
@@ -520,7 +517,11 @@ namespace AbleSpacer
             // Already in the seat from the stint before: the next one starts from there, with no walk round to the back of it.
             bool settled = name == WatchIa && Plugin.WatchSeated.Value && SeatedAt(co, target);
             if (name == WatchIa && !Plugin.WatchSeated.Value && Seated(co, target)) ia.fTargetPointRange = Math.Max(ia.fTargetPointRange, 2f);
-            if (!ia.Triggered(co, target, false, false, true, false, null)) return false;
+            bool may;
+            Handing = true;                                    // this one is ours, not a choice of the game's (GamePicks)
+            try { may = ia.Triggered(co, target, false, false, true, false, null); }
+            finally { Handing = false; }
+            if (!may) return false;
             if (settled) Settle(ia);
             if (!co.QueueInteraction(target, ia, false, false)) return false;
             queued = true;
@@ -533,7 +534,7 @@ namespace AbleSpacer
         //
         // Categories of idle-time activity this mod hands out, every one in exactly one:
         //   Study    - ACTStudySkill<subject> (any subject, at any terminal or textbook), and the game's study stages after it
-        //   Exercise - ACTExcercise... on any treadmill or FLEX trainer (need, training, or an order taken as standing)
+        //   Exercise - ACTExcercise... on any treadmill or FLEX trainer (need or training)
         //   Watch    - BWStandWatch at a nav station
         //   View     - BWGazeOut at a window with open space outside
         // Other leisure (television, wandering, admiring things) is the game's own, never handed out by this mod.
@@ -546,9 +547,9 @@ namespace AbleSpacer
         //   5. a change of dress you have just asked for on the uniform sheet (once per click)
         //   6. what they are already doing, if this mod handed it to them: left alone until it ends by itself
         //   7. for anyone idle: exercise against wasting, the watch, a change of dress the sheet asks for, a sight
-        //      they have never seen, your standing order, their ambition, study, the view; skipping any category backed off for them; if all are, the game's own idle.
+        //      they have never seen, their ambition, study, the view; skipping any category backed off for them; if all are, the game's own idle.
         //      The routine sheet changes single steps, never the order: WATCH NO skips the watch, FIT or STRONG adds
-        //      training after your standing order, STUDY NONE drops study, a STUDY subject is studied first.
+        //      training before their ambition, STUDY NONE drops study, a STUDY subject is studied first.
         internal const string Study = "Study", Exercise = "Exercise", Watch = "Watch", View = "View";
         private const double QuickEnd = 90.0;                   // game seconds: ended sooner than this by itself, it failed
 
@@ -1224,7 +1225,11 @@ namespace AbleSpacer
             if (co == null || !Plugin.Ambitions.Value) return null;
             Dictionary<string, string> map = null;
             string want = null;
-            if (co.mapGUIPropMaps != null && co.mapGUIPropMaps.TryGetValue(Key, out map) && map != null) map.TryGetValue(Field, out want);
+            if (co.mapGUIPropMaps != null && co.mapGUIPropMaps.TryGetValue(Key, out map) && map != null)
+            {
+                map.TryGetValue(Field, out want);
+                map.Remove("directive");                // up to 0.11.29 an order to study or train was kept here as a standing one
+            }
             if (!string.IsNullOrEmpty(want) && !Achieved(co, want)) return want;
             string next = Choose(co);
             if (next == null) return null;
@@ -1232,61 +1237,6 @@ namespace AbleSpacer
             if (map == null) co.mapGUIPropMaps[Key] = map = new Dictionary<string, string>();
             map[Field] = next;
             return next;
-        }
-
-        /// <summary>What the captain last set them to work at, until it is achieved. It sits beside the ambition and does not replace it.</summary>
-        internal static string Directive(CondOwner co)
-        {
-            if (co == null || !Plugin.Ambitions.Value || co.mapGUIPropMaps == null) return null;
-            Dictionary<string, string> map; string told;
-            if (!co.mapGUIPropMaps.TryGetValue(Key, out map) || map == null || !map.TryGetValue("directive", out told) || string.IsNullOrEmpty(told)) return null;
-            if (!Achieved(co, told)) return told;
-            map.Remove("directive");
-            return null;
-        }
-
-        /// <summary>An order from you to study a subject or use a machine becomes standing: they come back to it unasked.</summary>
-        internal static void Told(CondOwner co, string want)
-        {
-            if (co == null || want == null || !Plugin.Ambitions.Value || Achieved(co, want) || Directive(co) == want) return;
-            if (co.mapGUIPropMaps == null) co.mapGUIPropMaps = new Dictionary<string, Dictionary<string, string>>();
-            Dictionary<string, string> map;
-            if (!co.mapGUIPropMaps.TryGetValue(Key, out map) || map == null) co.mapGUIPropMaps[Key] = map = new Dictionary<string, string>();
-            map["directive"] = want;
-            try { co.LogMessage(co.strName + " takes that as standing orders.", "Neutral", co.strName); }
-            catch (Exception) { }
-        }
-
-        private static readonly string[] Warm = { "RELFriend", "RELClose", "RELLover", "RELPartner" }, Cold = { "RELEnemy", "RELNemesis" };
-
-        /// <summary>
-        /// How likely they are to spend their own time on the captain's orders over their own ambition: what
-        /// they make of the captain, and the kind of person they are. Your own character always does.
-        /// </summary>
-        internal static double Heed(CondOwner co)
-        {
-            CondOwner captain = CrewSim.coPlayer;
-            if (co == null || captain == null) return 0.0;
-            if (co == captain) return 1.0;
-            double heed = 0.35;
-            Relationship rel = co.socUs != null ? co.socUs.GetRelationship(captain.strName) : null;
-            if (rel != null && rel.aRelationships != null)
-            {
-                bool warm = false, cold = false;
-                foreach (string r in rel.aRelationships)
-                {
-                    if (Array.IndexOf(Warm, r) >= 0) warm = true;
-                    if (Array.IndexOf(Cold, r) >= 0) cold = true;
-                }
-                if (cold) heed -= 0.35; else if (warm) heed += 0.25;
-            }
-            if (co.HasCond("IsLoyal")) heed += 0.2;
-            if (co.HasCond("IsDiligent")) heed += 0.15;
-            if (co.HasCond("IsAmbitious")) heed -= 0.1;
-            if (co.HasCond("IsStubborn")) heed -= 0.1;
-            if (co.HasCond("IsSelfish")) heed -= 0.2;
-            if (co.HasCond("IsTreacherous")) heed -= 0.3;
-            return Math.Max(0.0, Math.Min(0.9, heed));
         }
 
         /// <summary>Whatever they are furthest along with; a little of the person decides between equals.</summary>
@@ -1315,40 +1265,15 @@ namespace AbleSpacer
     }
 
     /// <summary>
-    /// Your order to study a subject, or to use the treadmill or the trainer, is also noted as a standing one.
     /// The game sends someone with nothing to do for a wander. Off shift, that is the moment for their own pursuit.</summary>
     [HarmonyPatch(typeof(CondOwner), "QueueInteraction", new[] { typeof(CondOwner), typeof(Interaction), typeof(bool), typeof(bool) })]
     internal static class AtALooseEnd
     {
-        private static void Ordered(CondOwner co, Interaction ia, string n)
-        {
-            CondOwner captain = CrewSim.coPlayer;
-            if (captain == null || (co != captain && (co.Company == null || co.Company != captain.Company))) return;
-            if (n.StartsWith("ACTStudySkill", StringComparison.Ordinal))
-            {
-                string subject = n.Substring("ACTStudySkill".Length);
-                if (Array.IndexOf(Duties.Subjects, subject) >= 0) Ambition.Told(co, "Skill:" + subject);
-            }
-            else if (Plugin.Fitness.Value && (n == "ACTExcerciseSimple" || n == "ACTExcerciseTreadmillStart" || n == "ACTExcerciseStrengthTrainerStart"))
-            {
-                string def = ia.objThem != null ? ia.objThem.strCODef : null;
-                if (def == null) return;
-                if (def.IndexOf("Treadmill", StringComparison.Ordinal) >= 0) Ambition.Told(co, "Fit");
-                else if (def.IndexOf("StrengthTrainer", StringComparison.Ordinal) >= 0) Ambition.Told(co, "Strong");
-            }
-        }
-
         private static void Postfix(CondOwner __instance, Interaction objInteraction)
         {
             if (objInteraction == null || __instance == null || !Plugin.Enabled.Value || !Plugin.Ambitions.Value) return;
             string n = objInteraction.strName;
             if (n == null) return;
-            if (objInteraction.bManual && n.StartsWith("ACT", StringComparison.Ordinal))
-            {
-                try { Ordered(__instance, objInteraction, n); }
-                catch (Exception e) { Plugin.Once("Noting an order failed", e); }
-                return;
-            }
             if (n.Length != 6 || n != "Wander") return;
             if (__instance.HasCond("IsShiftWork") || Duties.Loose.ContainsKey(__instance)) return;
             Duties.Loose[__instance] = Time.unscaledTime;
@@ -1484,15 +1409,14 @@ namespace AbleSpacer
         /// <summary>Their muscles call for it: the game's own atrophy figure.</summary>
         internal static bool Needed(CondOwner co, bool going) { return Atrophy(co) >= (going ? NeedDone : NeedStart); }
 
-        /// <summary>Training is their FITNESS choice, their ambition, or what they were told to work at, and this machine serves it. Never a need.</summary>
+        /// <summary>Training is their FITNESS choice or their ambition, and this machine serves it. Never a need.</summary>
         internal static bool Training(CondOwner co, string kind)
         {
             if (co == null || !Reserves.CanTrain(co)) return false;
             string track = Routine.TrackMachine(co);          // FIT or STRONG on the routine sheet
             if (track != null && (kind == null || kind == track)) return true;
-            string own = Ambition.Machine(Ambition.Get(co)), told = Ambition.Machine(Ambition.Directive(co));
-            if (own == null && told == null) return false;
-            return kind == null || kind == own || kind == told;
+            string own = Ambition.Machine(Ambition.Get(co));
+            return own != null && (kind == null || kind == own);
         }
 
         /// <summary>After a long rest: what the last day of it held.</summary>
@@ -1697,20 +1621,46 @@ namespace AbleSpacer
     }
 
     /// <summary>
-    /// The game's own idle choice of study, left out while the game would only refuse it at the terminal (its "Wants
+    /// Each idle activity has one owner. Study and exercise are this mod's: the routine sheet, need and ambition say who
+    /// does which, and the game's own idle choices leave them out (KeepGamePicksOut). The game picks what made somebody
+    /// feel better before, orders of yours included, so it would go back to an old subject whatever the sheet says, and
+    /// spend the mind and the day's exercise on it. All other pastimes are the game's. What is in somebody's queue
+    /// already has been chosen, and is never touched here.
+    /// With that off: the game's own idle choice of study, left out while the game would only refuse it at the terminal (its "Wants
     /// Meaning" and contact refusals): it then chooses its next best, as if it had known. Only in the person's own
     /// turn, which is where the game makes that choice (never a menu or an order of yours), and only for crew of
     /// yours on auto-task. This mod's own study hand-outs check the same first.
     /// </summary>
     [HarmonyPatch(typeof(Interaction), "Triggered", new[] { typeof(CondOwner), typeof(CondOwner), typeof(bool), typeof(bool), typeof(bool), typeof(bool), typeof(List<string>) })]
-    internal static class StockStudyRefused
+    internal static class GamePicks
     {
         private static readonly FieldInfo InTurn = AccessTools.Field(typeof(CondOwner), "_assigningEndTurnWork");
-        private static readonly Dictionary<CondOwner, double> Said = new Dictionary<CondOwner, double>();
+        private static readonly Dictionary<string, double> Said = new Dictionary<string, double>();
+
+        /// <summary>The category, if this activity is for this mod to hand to this person and not for the game to pick; else null.</summary>
+        internal static string Ours(CondOwner co, string name)
+        {
+            string cat = Duties.Category(name);
+            if (cat == Duties.Study ? !Plugin.Study.Value : cat != Duties.Exercise || !Plugin.Exercise.Value) return null;
+            if (!Plugin.Enabled.Value || !Plugin.KeepGamePicksOut.Value || co.HasCond("IsAIManual")) return null;
+            if (Duties.Ours(co)) return cat;
+            bool you = co == CrewSim.coPlayer && Plugin.Player.Value && co.ship != null && co.ship.strRegID != null && co.OwnsShip(co.ship.strRegID);
+            return you ? cat : null;
+        }
+
+        private static void Say(CondOwner co, string about, double seconds, string line)
+        {
+            string key = co.strID + "|" + about;
+            double at;
+            if (Said.TryGetValue(key, out at) && StarSystem.fEpoch - at < seconds && StarSystem.fEpoch >= at) return;
+            if (Said.Count > 200) Said.Clear();
+            Said[key] = StarSystem.fEpoch;
+            Plugin.Log.LogInfo(line);
+        }
 
         private static bool Prepare()
         {
-            if (InTurn == null) Plugin.Log.LogWarning("CondOwner._assigningEndTurnWork unavailable: the game's own choice of study is left as stock.");
+            if (InTurn == null) Plugin.Log.LogWarning("CondOwner._assigningEndTurnWork unavailable: the game's own choices of study and exercise are left as stock.");
             return InTurn != null;
         }
 
@@ -1718,21 +1668,26 @@ namespace AbleSpacer
         {
             if (!__result || __instance == null || !__instance.bOpener || __instance.bManual || objUs == null) return;
             string n = __instance.strName;
-            if (n == null || !n.StartsWith("ACTStudySkill", StringComparison.Ordinal)) return;
+            if (n == null || Duties.Handing || !(n.StartsWith("ACTStudySkill", StringComparison.Ordinal) || n.StartsWith("ACTExcercise", StringComparison.Ordinal))) return;
             try
             {
-                if (!Plugin.Enabled.Value || !Plugin.SkipRefusedStudy.Value || objUs.HasCond("IsAIManual") || !Duties.Ours(objUs)) return;
+                if (objUs.aQueue != null && objUs.aQueue.Contains(__instance)) return;
+                string cat = Ours(objUs, n);
+                if (cat != null)
+                {
+                    if (!(bool)InTurn.GetValue(objUs)) return;
+                    __result = false;
+                    Say(objUs, cat, 3600.0, "Duties: the game's own idle choices leave out " + (cat == Duties.Study ? "study" : "exercise") + " for " + objUs.strName + " (" + n + "): that is handed out by the routine sheet, need and ambition (said once an hour)");
+                    return;
+                }
+                if (Duties.Category(n) != Duties.Study || !Plugin.Enabled.Value || !Plugin.SkipRefusedStudy.Value || objUs.HasCond("IsAIManual") || !Duties.Ours(objUs)) return;
                 if (!(bool)InTurn.GetValue(objUs)) return;
                 string why = Duties.StudyRefusal(objUs);
                 if (why == null) return;
                 __result = false;
-                double at;
-                if (Said.TryGetValue(objUs, out at) && StarSystem.fEpoch - at < 600.0 && StarSystem.fEpoch >= at) return;
-                if (Said.Count > 100) Said.Clear();
-                Said[objUs] = StarSystem.fEpoch;
-                Plugin.Log.LogInfo("Study: the game's own idle choices leave out study for " + objUs.strName + " while it would refuse them (" + why + ")" + (objThem != null ? ", at " + (objThem.strNameFriendly ?? objThem.strName) : "") + " (said once in 10 game minutes)");
+                Say(objUs, "refused", 600.0, "Study: the game's own idle choices leave out study for " + objUs.strName + " while it would refuse them (" + why + ")" + (objThem != null ? ", at " + (objThem.strNameFriendly ?? objThem.strName) : "") + " (said once in 10 game minutes)");
             }
-            catch (Exception e) { Plugin.Once("Leaving out study the game would refuse failed", e); }
+            catch (Exception e) { Plugin.Once("Leaving study and exercise out of the game's own choices failed", e); }
         }
     }
 
@@ -2559,19 +2514,16 @@ namespace AbleSpacer
             atroRate *= Weight.Wasting(plan.G);
             double offLoad = Weight.RecoverPerG * Weight.Over(plan.G);
             bool training = Exercised.Training(co, plan.Gear);
-            string told = Ambition.Directive(co);
             // FIT or STRONG trains in work hours too, as in play, where idle duty time is handed it.
-            bool ordered = plan.Gear != null && (Ambition.Machine(told) == plan.Gear || track != null);
+            bool ordered = track != null;
             if (Plugin.Study.Value)
             {
-                // Orders come first on shift. Their own time goes to their ambition, or to the orders if they are the sort to.
-                string own = Ambition.Skill(Ambition.Get(co)), toldSkill = Ambition.Skill(told);
-                bool canTold = toldSkill != null && Duties.Material(co, toldSkill), canOwn = own != null && Duties.Material(co, own);
-                if (canTold) plan.Subject = toldSkill;
-                plan.OwnSubject = canTold && (Ambition.Heed(co) >= 0.5 || !canOwn) ? toldSkill : canOwn ? own : null;
+                // Their own time goes to their ambition.
+                string own = Ambition.Skill(Ambition.Get(co));
+                plan.OwnSubject = own != null && Duties.Material(co, own) ? own : null;
                 // The routine sheet: STUDY NONE plans no study of the mod's choosing (a subject they were already
                 // studying as the rest began carries on through work hours); a STUDY subject with material aboard is
-                // studied on shift and in their own time, ahead of ambition and standing orders.
+                // studied on shift and in their own time, ahead of ambition.
                 if (Routine.NoStudy(co)) { if (plan.Subject != already) plan.Subject = null; plan.OwnSubject = null; }
                 else
                 {
