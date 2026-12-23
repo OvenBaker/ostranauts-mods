@@ -223,8 +223,8 @@ internal static partial class EquipmentTests
                     must(form + ": the lists ask nothing else", it.aSocketAdds.Count(l => l == "Blank") == 2 && it.aSocketReqs.Count(l => l != "Blank") == 4 && it.aSocketForbids.Count(l => l != "Blank") == 5);
                     Func<string, string> point = n => { double[] a = pos(gen, n, x, y, q); return Tile(a[0], a[1]); };
                     must(form + ": worked from the tile in from its right one", point("use") == t(1, -2) && point("LOS") == t(1, -2));
+                    if (form != "Dmg") must(form + ": its power goes to its right wall tile, which it does not claim, and which a conduit may lie in", point("PowerOutput") == t(1, 0) && item("ItmConduit00").aSocketReqs.All(l => l == "Blank") && item("ItmConduit00").aSocketForbids.All(l => l == "Blank" || l == "TILPowerConduitOff"));
                     if (form != "Dmg") must(form + ": vent and tank where they should be", point("TsVent") == t(0, 1) && point("TsFeed") == t(0, -2));
-                    if (form == "On") must("its power goes to its left wall tile", point("PowerOutput") == t(0, 0));
                     must(form + ": Ship.UpdateTiles leaves its middle where it is", Stays(x, q % 2 == 0 ? 2 : 3) && Stays(y, q % 2 == 0 ? 3 : 2));
                 }
                 double[] wx = new double[2], wy = new double[2], fx = new double[2], fy = new double[2];

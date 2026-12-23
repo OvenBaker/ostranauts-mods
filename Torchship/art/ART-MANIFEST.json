@@ -4569,7 +4569,7 @@
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Through the hull, two tiles wide. North row: the capped vent with side slots over the west tile, nothing over the east. Middle row: in the wall, which the game draws over it. South row: catalyst pot and pump on the west tile, alternator on the east. The steam pipe's flange is on the west edge, where a condenser joins it."
+   "notes": "Through the hull, two tiles wide. North row: the capped vent with side slots over the west tile, nothing over the east. Middle row: in the wall, which the game draws over it. South row: catalyst pot and pump on the west tile, alternator on the east, with the cable box and, on the north edge of that tile, a plug with a dark red arrow as on the stock battery: the power goes into the conduit in the wall tile behind it. The steam pipe's flange is on the west edge, where a condenser joins it."
   },
   {
    "file": "ItmTsPeroxideGenOn",

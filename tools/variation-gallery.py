@@ -336,7 +336,7 @@ class Variation:
                 does.append(self.cooling_words(p))
             elif "IsTsPeroxideGen" in s:
                 where = "through the hull wall at %s%s" % (at(p), TURNS.get(sv.turn(e.get("rot", 0)), ""))
-                does.append("Makes 3.6 kW from 36 kg of peroxide an hour, for the conduit in its left wall tile. Stopped until a crew member starts it by hand.")
+                does.append("Makes 3.6 kW from 36 kg of peroxide an hour, for the conduit in the wall behind its cable box, at its right end. Stopped until a crew member starts it by hand.")
             elif "IsTsPeroxideTank" in s:
                 does.append("Holds %s kg of peroxide for the generator it stands against." % num((e.get("conds") or {}).get("StatTsPeroxide", 0)))
             elif "StatVolume" in s:

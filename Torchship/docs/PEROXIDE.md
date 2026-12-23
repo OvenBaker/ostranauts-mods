@@ -42,11 +42,11 @@ Made in `Torch/Game/PeroxideParts.cs`, 14 forms, in one batch with the tanks and
 Left and right are as seen with the outside at the top. They turn with the part.
 
 - **Generator, outside row:** a capped vent with side slots over the left tile, as the ammonia evaporator's. The right tile is blank: it claims, asks and forbids nothing.
-- **Generator, wall row:** both tiles must be wall. Only the left is claimed.
+- **Generator, wall row:** both tiles must be wall. Only the left is claimed; the right is left for the conduit.
 - **Generator, room row:** both tiles are its own.
 - **In from the left room tile** stands the tank (point `TsFeed`). **In from the right one** is where it is worked, kept clear of walls and fixtures.
 - **Condenser:** where a small wall cooler goes, but it asks nothing of the tile in front, because its oxygen vessel may stand there already.
-- The power comes out at the left wall tile (`PowerOutput`), on the running form only. A conduit has to be on that tile.
+- **The power leaves at the right wall tile**, behind the cable box in the picture (`PowerOutput`, the game's own point for it). That tile is not claimed, so an ordinary conduit lies in it; a conduit in the left tile alone gets nothing [tested at all four turns with the game's own search along the conduits]. The stopped form has the point too, as a stock reactor's has [data], so the game marks the tile while the generator is being placed [code, untested].
 - Tiles, points and rules are tested at all four turns [tested].
 - Neither of the two has the stock cooler's panel, wiring, heat pump or ticker. Their lights lists are empty, not null: the game cannot make a part whose list is null [code, tested].
 
@@ -63,6 +63,7 @@ How the game does it [code, data]:
 
 What we do [tested with the game's own `Powered` code and our patches, in `Tests/PeroxideRun.cs`]:
 
+- With no conduit at the outlet it runs and burns all the same, everything it makes is lost, and its Conduit row says "no conduit behind the cable box".
 - The running form is a producer copied from the RTG's entry. Just before the game runs it, we burn the peroxide for the time gone by and put exactly that power in.
 - If a consumer draws first after a gap, the generator is brought up to date first.
 - Two seconds of output may wait in it. Anything more that nothing took is lost.
@@ -147,15 +148,16 @@ Freezing; bleeding oxygen when hot; spills and fire; a control panel for the gen
 ## 12. First play test
 
 1. The log at load says the peroxide forms were made, and has no error that names Torchship.
-2. Fit generator, tank and condenser. Do the pictures line up: vent outside, body against the wall, steam pipe across the join, tank against the generator?
+2. Fit generator, tank and condenser. Do the pictures line up: vent outside, body against the wall, steam pipe across the join, tank against the generator, plug and arrow at the cable box? While placing it, does the game mark the wall tile behind the cable box as the power outlet?
 3. At a refuel kiosk: is the peroxide row under ammonia, does the list scroll, does buying fill the tank and take the right money? Does the ship get heavier?
 4. Start it with every battery flat. Does the crew member walk to the tile beside the tank, and does the ship wake?
-5. Watch a battery for an hour of game time: 3.6 kWh more, less what the ship used; 36 kg less in the tank.
-6. Info panel: output, peroxide in kilograms and hours, share recovered and the reason. Put the radiator in the sun and in shade: about 9% and 17%.
-7. Put an oxygen canister in front of the condenser: does it fill?
-8. Take the condenser one tile away, then to the right side: does it say it is not joined?
-9. Sleep eight hours with it running: fuel, battery and room temperature as expected?
-10. Save and load while it runs: still running, same fuel, same radiator?
-11. Let the tank run dry: it stops and says so.
-12. Break, repair, uninstall and refit each part.
-13. Find a wrecked TU-76a Breaker Refit: its tank is nearly empty.
+5. Take the conduit from behind the cable box: the panel says so, and the battery stops filling. Put it back.
+6. Watch a battery for an hour of game time: 3.6 kWh more, less what the ship used; 36 kg less in the tank.
+7. Info panel: output, peroxide in kilograms and hours, share recovered and the reason. Put the radiator in the sun and in shade: about 9% and 17%.
+8. Put an oxygen canister in front of the condenser: does it fill?
+9. Take the condenser one tile away, then to the right side: does it say it is not joined?
+10. Sleep eight hours with it running: fuel, battery and room temperature as expected?
+11. Save and load while it runs: still running, same fuel, same radiator?
+12. Let the tank run dry: it stops and says so.
+13. Break, repair, uninstall and refit each part.
+14. Find a wrecked TU-76a Breaker Refit: its tank is nearly empty.

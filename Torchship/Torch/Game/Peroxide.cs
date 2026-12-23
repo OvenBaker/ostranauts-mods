@@ -53,6 +53,14 @@ namespace Torchship
             return here.Find(c => c != null && c.HasCond("IsInstalled"));
         }
 
+        /// <summary>Whether a conduit lies at the generator's power outlet, by the mark the game follows from tile to tile.</summary>
+        private static bool Wired(CondOwner generator)
+        {
+            Vector2 at = generator.GetPos(PeroxideParts.Outlet);
+            Tile tile = generator.ship.GetTileAtWorldCoords1(at.x, at.y, true);
+            return tile != null && tile.coProps != null && tile.coProps.HasCond("IsPowerPath");
+        }
+
         /// <summary>Why the generator cannot run, or null.</summary>
         private static string Fault(CondOwner generator, out CondOwner tank)
         {
@@ -300,6 +308,7 @@ namespace Torchship
             {
                 Row("Generator", "Whether it runs, and if it cannot, why. Its lever is in its menu.", () => { string why = Fault(co, out tank); return why ?? (Runs(co) ? "running" : "ready"); }),
                 Row("Output", "What it makes, and how much of that the network takes. With its batteries full the rest is lost, and it burns the same.", () => { State s = At(co); return s == null ? "0 W" : PeroxideModel.FullWatts.ToString("#,0") + " W, " + Math.Min(PeroxideModel.FullWatts, s.Taken).ToString("#,0") + " W taken"; }),
+                Row("Conduit", "Its power goes into a conduit in the wall tile behind its cable box, at its right end, seen with the wall at the top. Without one it runs, and all of its power is lost.", () => Wired(co) ? "connected" : "no conduit behind the cable box"),
                 Row("Peroxide", "What is left in the tank against it, and how long that lasts.", () => { CondOwner t = Tank(co); return t == null ? "no tank" : Left(t); }),
                 Row("Recovered", RecoveredHelp, () => Recovered(At(co))),
                 Row("Oxygen", OxygenHelp, () => OxygenGoes(At(co))),

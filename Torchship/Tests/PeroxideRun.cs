@@ -33,6 +33,7 @@ internal static class PeroxideRun
     private static readonly HashSet<string> Built = new HashSet<string>();         // tiles with something in the way
     private static readonly List<Powered> Network = new List<Powered>();
     private static Tile conduit, wall, space;
+    private static Dictionary<string, Tile> grid;                                   // real tiles, for the scene that lays its own conduits; else null
     private static string socket;                                                   // the tile the conduit runs to
     private static Room room;
     private static Ship ship;
@@ -47,7 +48,7 @@ internal static class PeroxideRun
     {
         internal static bool Here(Vector2 __0, CondTrigger __1, List<CondOwner> __4) { List<CondOwner> at; if (Deck.TryGetValue(Key(__0.x, __0.y), out at)) __4.AddRange(at.Where(c => Meets(c, __1))); return false; }
         internal static bool RoomAt(Vector2 __0, ref Room __result) { __result = Inside.Contains(Key(__0.x, __0.y)) ? room : null; return false; }
-        internal static bool TileAt(float __0, float __1, ref Tile __result) { string k = Key(__0, __1); __result = Built.Contains(k) ? wall : k == socket ? conduit : null; return false; }
+        internal static bool TileAt(float __0, float __1, ref Tile __result) { string k = Key(__0, __1); if (grid != null) { grid.TryGetValue(k, out __result); return false; } __result = Built.Contains(k) ? wall : k == socket ? conduit : null; return false; }
         internal static bool Index(Vector2 __0, ref int __result) { __result = (100 - (int)Math.Round(__0.y)) * 100 + (int)Math.Round(__0.x); return false; }
         internal static bool Listed(object __instance, ref List<CondOwner> __result) { CondTrigger t = (CondTrigger)__instance.GetType().GetField("test", Any).GetValue(__instance); __result = Aboard().Where(c => Meets(c, t)).ToList(); return false; }
         internal static bool Every(CondTrigger __0, ref List<CondOwner> __result) { __result = Aboard().Where(c => Meets(c, __0)).ToList(); return false; }
@@ -75,6 +76,48 @@ internal static class PeroxideRun
         c.strName = name; c.fCount = amount; c.fClampMax = float.MaxValue;
         foreach (FieldInfo f in typeof(Condition).GetFields(Any)) if (!f.IsStatic && f.GetValue(c) == null && f.FieldType == typeof(List<string>)) f.SetValue(c, new List<string>());
         return c;
+    }
+
+    /// <summary>A tile whose properties are these marks, for the game's own search along the conduits.</summary>
+    private static Tile Laid(params string[] marks)
+    {
+        Tile t = WatchTests.Alive<Tile>();
+        CondOwner props = WatchTests.Alive<CondOwner>();
+        props.mapConds = marks.ToDictionary(m => m, m => Cond(m, 1.0));
+        props.mapInfo = new Dictionary<string, string>();
+        WatchTests.Set(props, "_objShip", ship);
+        t.aConnectedPowerCOs = new List<Powered>();
+        t.coProps = props;
+        return t;
+    }
+
+    /// <summary>Lays conduits on these tiles, counted from the generator's left wall tile to its right and outwards, stands the battery at the last of them, and has the game work out what is connected.</summary>
+    private static void Lay(int quarter, params int[][] path)
+    {
+        int rx = quarter == 0 ? 1 : quarter == 2 ? -1 : 0, ry = quarter == 1 ? 1 : quarter == 3 ? -1 : 0;
+        Func<int, int, int[]> at = (right, up) => new[] { 50 + rx * right - ry * up, 50 + ry * right + rx * up };
+        HashSet<string> conduits = new HashSet<string>(path.Select(p => at(p[0], p[1])).Select(p => Key(p[0], p[1])));
+        HashSet<string> walls = new HashSet<string>(Enumerable.Range(-3, 8).Select(x => at(x, 0)).Select(p => Key(p[0], p[1])));
+        grid = new Dictionary<string, Tile>();
+        Tile empty = Laid();
+        ship.nRows = 100;
+        ship.aTiles = Enumerable.Repeat(empty, 100 * 100).ToList();
+        ship.aPwrTiles = new List<Tile>(); ship.aPwrTilesOff = new List<Tile>();
+        for (int x = 40; x <= 60; x++)
+            for (int y = 40; y <= 60; y++)
+            {
+                string k = Key(x, y);
+                Tile t = Laid((walls.Contains(k) ? new[] { "IsWall" } : new string[0]).Concat(conduits.Contains(k) ? DataHandler.dictLoot["TILPowerConduit"].GetAllLootNames().ToArray() : new string[0]).ToArray());
+                t.Index = (100 - y) * 100 + x;
+                ship.aTiles[t.Index] = grid[k] = t;
+            }
+        int[] end = at(path[path.Length - 1][0], path[path.Length - 1][1]);
+        battery.tf.position = new Vector3(0f, 0f, 0f);
+        Vector2 outlet = battery.GetPos("PowerOutput");
+        battery.tf.position = new Vector3(end[0] - outlet.x, end[1] - outlet.y, 0f);
+        Stand(battery, new Vector2(80, 80));                                // aboard, off the deck looked at here
+        foreach (CondOwner co in Aboard()) if (co != gen) co.mapConds.Remove("IsPowerGen");
+        TileUtils.GetPoweredTiles(ship);
     }
 
     private static int ids;
@@ -257,7 +300,8 @@ internal static class PeroxideRun
 
         clock = (Condowner.Utils.Clock)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Condowner.Utils.Clock));
         WatchTests.Set(clock, "_isDisposed", true);        // it then gives the time it was last set to
-        conduit = WatchTests.Alive<Tile>(); wall = WatchTests.Alive<Tile>(); space = WatchTests.Alive<Tile>();
+        wall = WatchTests.Alive<Tile>(); space = WatchTests.Alive<Tile>();
+        conduit = Laid("IsPowerPath");
         conduit.bPassable = space.bPassable = true;
         foreach (string p in new[] { "IsWall", "IsShipTileOrSub" }) WatchTests.Set(wall, "<" + p + ">k__BackingField", true);
         room = (Room)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Room));
@@ -298,6 +342,23 @@ internal static class PeroxideRun
         Console.WriteLine("      the generator shows: " + string.Join("; ", Shown(gen).ToArray()));
         Console.WriteLine("      the condenser shows: " + string.Join("; ", Shown(condenser).ToArray()));
         Console.WriteLine("      the tank shows: " + string.Join("; ", Shown(tank).ToArray()));
+
+        // ---- where its power leaves: the game's own search along the conduits
+        for (int q = 0; q < 4; q++)
+            foreach (string run in new[] { "behind the cable box", "in the left wall tile alone", "along the wall, through both" })
+            {
+                Set(q, full, flat, 0.0, 0.0, false);
+                Lay(q, run[0] == 'b' ? new[] { new[] { 1, 0 }, new[] { 1, 1 }, new[] { 1, 2 }, new[] { 1, 3 } } : run[0] == 'i' ? new[] { new[] { 0, 0 }, new[] { 0, 1 }, new[] { 0, 2 }, new[] { 0, 3 } }
+                    : new[] { new[] { 2, 0 }, new[] { 1, 0 }, new[] { 0, 0 }, new[] { -1, 0 }, new[] { -2, 0 }, new[] { -3, 0 } });
+                Gap(1.0);
+                double from = battery.GetCondAmount(Stored), fuel = tank.GetCondAmount(Fuel);
+                for (int i = 0; i < 600; i++) Gap(1.0);
+                double got = battery.GetCondAmount(Stored) - from;
+                bool none = run[0] == 'i';
+                Check("turned " + 90 * q + ", a conduit " + run + ": " + (none ? "the battery gets nothing, it says there is no conduit, and it burns the same" : "ten minutes put 0.6 kWh into the battery"),
+                    Near(got, none ? 0.0 : 0.6, 1e-6) && Near(fuel - tank.GetCondAmount(Fuel), 6.0, 1e-6) && On && Row(gen, "Generator") == "running" && Row(gen, "Conduit") == (none ? "no conduit behind the cable box" : "connected"), got + " kWh, " + Row(gen, "Generator") + ", " + Row(gen, "Conduit"));
+                grid = null;
+            }
 
         // ---- one long gap, in either order
         foreach (double gap in new[] { 90.0, 1200.0, 1800.0, 3600.0, 36000.0 })

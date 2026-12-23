@@ -89,7 +89,7 @@ A cold canister holds more gas at the same pressure. A cooling sleeve goes over 
 
 Power without a reactor. It breaks strong hydrogen peroxide into steam and oxygen, spins a small turbine with it and blows the rest overboard. It starts by hand with no electricity, so it can wake a ship whose batteries are flat. Like the tanks, it is part of the mod in every save. Untested in play.
 
-- **Generator.** 3.6 kW for 36 kg of peroxide an hour. Two tiles wide, through the hull wall: a capped vent with side slots outside on the left, one row in the wall, the machine on the floor inside. Left and right are as seen with the outside at the top. Its power goes to the conduit in its **left** wall tile, so run a conduit there that has your batteries on it.
+- **Generator.** 3.6 kW for 36 kg of peroxide an hour. Two tiles wide, through the hull wall: a capped vent with side slots outside on the left, one row in the wall, the machine on the floor inside. Left and right are as seen with the outside at the top. Its power leaves by the cable box at its **right** end: run a conduit with your batteries on it through the wall tile behind the box. With no conduit there it still runs and burns, and the power is lost.
 - **Start and stop** it from its menu; a crew member pulls the lever. It burns the same whether anything uses the power or not. With the batteries full, the rest is wasted. It leaks 260 W of heat into the room.
 - **Tank.** One tile, 1,094 kg, 30 hours. It has to stand right against the generator, inboard of its left half: a liquid never goes through a hose or coupler. Keep the tile beside the tank clear, since the generator is worked from there. Tanks are sold empty. Every station's refuel kiosk has a peroxide row, which fills every fitted peroxide tank: $2.40 a kilogram, times the region's factor, cheapest at K-Leg, Luna and Mars and dearest at the Venus aerostats. What is in the tank counts in the ship's mass.
 - **It stops by itself** when the tank runs dry, is broken or is taken away, or when something blocks the vent, such as a wall or a sealed room round it. Its info panel says which.
@@ -97,7 +97,7 @@ Power without a reactor. It breaks strong hydrogen peroxide into steam and oxyge
 - **The oxygen** goes into the vessel on the tile in front of the condenser, if that is empty or holds oxygen: up to 3 kg an hour. A hose end or coupler there works too. With none, or once it is full, it goes overboard. So does the water, since nothing aboard can take it.
 - **Radiators.** Wall coolers choose first, and a condenser never takes one a cooler has. One the condenser already has stays its own, unless you give it to a cooler from that cooler's menu.
 - **In wrecks** the tank is empty or nearly so.
-- **Info panel.** Output and how much of it is used, peroxide left in kilograms and hours, the share recovered and what keeps it from being more, and where the oxygen goes.
+- **Info panel.** Output and how much of it is used, whether there is a conduit behind the cable box, peroxide left in kilograms and hours, the share recovered and what keeps it from being more, and where the oxygen goes.
 - **Sold** where the fittings are, damaged ones at K-Leg's Scrap Kiosk. Masses, prices, work and shop chances are placeholders for tuning.
 - **Settings:** `PricePeroxide` (`Economy`, 2.40) is the price of a kilogram; `PricesPeroxide` (`RegionalPrices`) the factor for each region. Below about $1.76 the oxygen and water got back are worth more than the peroxide.
 

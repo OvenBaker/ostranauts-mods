@@ -471,8 +471,9 @@ class Grid:
         return [(int(round(x)), int(round(y))) for n, x, y in self.points(p, "Power") if n != "PowerOutput"]
 
     def powered(self):
-        """The conduit tiles a generator, a battery or a charging container reaches (TileUtils.GetPoweredTiles)."""
-        todo = [self.point(p, "PowerOutput") for p in self.placed]
+        """The conduit tiles a generator, a battery or a charging container reaches (TileUtils.GetPoweredTiles). One that is stopped has no such mark."""
+        gives = ("IsPowerGen", "IsPowerStorage", "IsRechargingContainer", "IsPowerPortable")
+        todo = [self.point(p, "PowerOutput") for p in self.placed if any(m in self.w.starting(p.kind.name) for m in gives)]
         todo = [t for t in todo if t and self.has(t, "IsPowerPath")]
         live = set(todo)
         while todo:
@@ -1123,8 +1124,8 @@ def check_peroxide(world, a, res):
         tank = next((q for q in grid.at(feed) if "IsTsPeroxideTank" in world.starting(q.kind.name)), None)
         kg = (tank.entry.get("conds") or {}).get("StatTsPeroxide", 0.0) if tank and tank.added else 0.0
         res.check(kg > 0, "%s has peroxide in a tank against it" % at, "the tank holds none" if tank else "there is no tank at %d,%d" % feed)
-        left = Coolant.row(p, 1)[0]                    # where its power comes out once it runs
-        res.check(left in live, "%s feeds the conduit the batteries are on" % at, "its left wall tile, %d,%d, is on none" % left)
+        out = grid.point(p, "PowerOutput")
+        res.check(out in live, "%s feeds the conduit the batteries are on" % at, "the wall tile behind its cable box, %d,%d, is on none" % out)
         stored = sum(world.starting(q.kind.name).get("StatPowerMax", 0.0) for q in grid.placed if "IsPowerStorage" in world.starting(q.kind.name))
         work.append("%s at %g,%g has %.0f kg of peroxide: %.1f hours, %.1f kWh; the ship's batteries hold %.2f kWh" % (p.kind.name, p.x, p.y, kg, kg / 36.0, kg / 10.0, stored))
     return work

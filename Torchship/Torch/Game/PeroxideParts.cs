@@ -20,6 +20,7 @@ namespace Torchship
         internal const string Fuel = "StatTsPeroxide";
         internal const string Action = "ACTTsPerox";                    // + Start, Stop
         internal const string Vent = "TsVent", Feed = "TsFeed";         // the generator's capped vent outside, and the tile its tank stands on
+        internal const string Outlet = "PowerOutput";                   // the game's own name for where a producer's power goes; on the stopped form too, as a stock reactor's, so that the game shows the tile while it is being placed
         internal const string Power = "TsPeroxideGen";                  // the running generator's power entry
         /// <summary>
         /// The power entry's own amount, kWh a second. The game needs one above nothing to share the generator's power out,
@@ -86,7 +87,7 @@ namespace Torchship
             {
                 bool loose = f.EndsWith("Loose", StringComparison.Ordinal), damaged = f.StartsWith("Dmg", StringComparison.Ordinal), on = f == "On";
                 // Two wide, through the wall. Outside, the vent over the left tile and nothing over the right. In the wall, the decomposer
-                // in the left tile; the right has to be wall too, so it stands flat, but is not claimed. On the floor, the alternator, both tiles.
+                // in the left tile; the right has to be wall too, so it stands flat, but is not claimed: the conduit its power goes to lies there. On the floor, the alternator, both tiles.
                 // The tank goes on the tile in from the left one; the tile in from the right one is where it is worked, and is kept clear.
                 string[] forbids = CoolantParts.Bordered(2, "Blank", "Blank", "TILObstruction");
                 forbids[4 + 1] = "TILWallAndDeco"; forbids[2 * 4 + 1] = "TILFixture"; forbids[4 * 4 + 2] = "TILObstruction";
@@ -95,10 +96,10 @@ namespace Torchship
                     loose ? null : CoolantParts.Bordered(2, "Blank", "TILWall", "TILFloor"), loose ? null : forbids);
                 Made++;
                 CoolantParts.Describe(co, fig, loose, damaged, "Breaks 90% peroxide into steam and oxygen, spins a small turbine with it and blows the rest overboard: 3.6 kW for 36 kg an hour, 30 hours from a full tank. It goes through the hull, two tiles wide: a capped vent with side slots outside on the left, decomposer in the wall, alternator inside. "
-                    + "Its peroxide tank stands right against it on the left; keep the tile beside the tank clear to work it. Its power goes to the conduit in its left wall tile. A spring lever starts it with no electricity at all, so it can wake a dead ship. It burns the same whether or not anything takes the power, and leaks 260 W into the room.");
+                    + "Its peroxide tank stands right against it on the left; keep the tile beside the tank clear to work it. Its power leaves by the cable box at its right end, into a conduit in the wall tile behind it. A spring lever starts it with no electricity at all, so it can wake a dead ship. It burns the same whether or not anything takes the power, and leaks 260 W into the room.");
                 co.aStartingConds = CoolantParts.Starting(Without(co.aStartingConds, Works), fig, 700.0, damaged,
                     loose ? new string[0] : on ? new[] { AnyPart, "IsPowerGen", "IsReadyRecharge", "IsPowerRecalc" } : new[] { AnyPart });
-                co.mapPoints = loose ? new[] { "use,0,0" } : damaged ? new[] { "use,8,-32", "LOS,8,-32" } : on ? new[] { "use,8,-32", "LOS,8,-32", "PowerOutput,-8,0", Vent + ",-8,16", Feed + ",-8,-32" } : new[] { "use,8,-32", "LOS,8,-32", Vent + ",-8,16", Feed + ",-8,-32" };
+                co.mapPoints = loose ? new[] { "use,0,0" } : damaged ? new[] { "use,8,-32", "LOS,8,-32" } : new[] { "use,8,-32", "LOS,8,-32", Outlet + ",8,0", Vent + ",-8,16", Feed + ",-8,-32" };
                 Plain(co, loose || damaged ? null : on ? stop : start);
                 co.jsonPI = on ? Power : null;
             }
