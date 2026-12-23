@@ -124,10 +124,10 @@ def check(job):
         ux, uy = [round(v) for v in sv.sr.turn(0, 1, p.angle)]
         if not near((new.x, new.y, new.angle), (p.x - ux * .5, p.y - uy * .5, p.angle)) or not near((rad.x, rad.y, rad.angle), (p.x + ux * .5, p.y + uy * .5, p.angle)):
             say("the new parts do not stand where it stood")
-        # Tile by tile: the stock cooler's fixtures are the new cooler's, its fins' tiles the radiator's, and the only tiles over are the root's ends.
+        # Tile by tile: the stock cooler's fixtures are the new cooler's, its fins' tiles the radiator's, the radiator's root the cooler's wall tiles, and none is over.
         root = set(sv.Coolant.row(rad, 1))
-        if fixed(new) != fixed(p) or held(new) | held(rad) != held(p) | root or len(root - held(p)) != 2 or held(rad) - root != held(p) - fixed(p) or fixed(new) & fixed(rad) != set(sv.Coolant.row(new, 0)):
-            say("the two do not cover just the stock cooler's tiles and the radiator's root")
+        if fixed(new) != fixed(p) or held(new) | held(rad) != held(p) or root != set(sv.Coolant.row(new, 0)) or held(rad) - root != held(p) - fixed(p) or fixed(new) & fixed(rad) != set(sv.Coolant.row(new, 0)):
+            say("the two do not cover just the stock cooler's tiles")
         spots = lambda q: sorted((n, x, y) for n, x, y in g.points(q) if n in ("use", "LOS", "PowerA", "PowerB", "Cool", "Heat"))
         if [n for n, x, y in spots(new)] != [n for n, x, y in spots(p)] or not all(near(a[1:], b[1:]) for a, b in zip(spots(new), spots(p))):
             say("its points are not where the stock cooler's are: %r and %r" % (spots(new), spots(p)))
@@ -174,7 +174,8 @@ def check(job):
             say("it took and drew %r, and now %r" % (had, now))
     # What overlaps the new radiators, and each of them taken out in turn.
     for new, rad, say in pairs:
-        others = [q for q in g.placed if q is not rad and q is not new and fixed(q) & fixed(rad)]
+        fins = held(rad) - fixed(rad)
+        others = [q for q in g.placed if q is not rad and q is not new and "IsInstalled" in W.starting(q.kind.name) and (fixed(q) & fixed(rad) or any(t in fins and marks & set(sv.FIXINGS) for t, marks in adds(q)))]
         if not others:
             continue
         done["overlapping another fitting"] += 1

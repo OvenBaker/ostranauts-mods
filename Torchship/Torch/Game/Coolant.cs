@@ -155,14 +155,15 @@ namespace Torchship
         /// <summary>Two new parts that belong together: the cooler starts as if it had run on that radiator before.</summary>
         internal static void Pair(CondOwner cooler, CondOwner radiator) { Remember(cooler, MemoryRadiator, radiator.strID); }
 
-        /// <summary>A row of the part's tiles in the world, from the top of its picture, however it is turned.</summary>
+        /// <summary>A row of the part's tiles in the world, from the top of its picture, however it is turned. Of its wall row, those it claims.</summary>
         internal static Vector2[] Row(CondOwner co, CoolantParts.Kind kind, int row)
         {
-            double[] x = new double[kind.W], y = new double[kind.W];
+            int w = row == kind.WallRow ? kind.WallW : kind.W;
+            double[] x = new double[w], y = new double[w];
             Vector3 at = co.tf.position, right = co.tf.right;
-            CoolantModel.Tiles(at.x, at.y, Mathf.RoundToInt(right.x), Mathf.RoundToInt(right.y), kind.W, kind.H, row, x, y);
-            Vector2[] tiles = new Vector2[kind.W];
-            for (int i = 0; i < kind.W; i++) tiles[i] = new Vector2((float)x[i], (float)y[i]);
+            CoolantModel.Tiles(at.x, at.y, Mathf.RoundToInt(right.x), Mathf.RoundToInt(right.y), w, kind.H, row, x, y);
+            Vector2[] tiles = new Vector2[w];
+            for (int i = 0; i < w; i++) tiles[i] = new Vector2((float)x[i], (float)y[i]);
             return tiles;
         }
 

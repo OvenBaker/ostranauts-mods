@@ -317,7 +317,7 @@
       ],
       "add": [
         {"name": "ItmTsCoolerLargeOn", "x": -6, "y": -37.5, "rot": 180, "panel": {"strInput01": "@ItmAlarmTempOnW", "nKnobBus": "1", "bTurbo": "false", "bReverse": "false"}},
-        {"name": "ItmTsRadiator7w450", "x": 0.5, "y": -43.5, "rot": 180},
+        {"name": "ItmTsRadiator7w450", "x": -0.5, "y": -43.5, "rot": 180},
         {"name": "ItmAlarmTempOnW", "x": -4, "y": -39, "rot": 90}
       ],
       "sold": [
@@ -330,7 +330,7 @@
       "wrecks": [
         {"list": "RandomDerelictBig", "share": 0.2}
       ],
-      "shape": {"cols": 33, "rows": 56, "origin": [-16.0, 11.0], "rooms": "2bb5d08f", "region": "a65c04b2", "rects": [[-7, -38, -5, -36], [-5, -39, -3, -37], [-8, -39, -4, -36], [-3, -45, 4, -42], [-5, -40, -3, -38]]}
+      "shape": {"cols": 33, "rows": 56, "origin": [-16.0, 11.0], "rooms": "2bb5d08f", "region": "a65c04b2", "rects": [[-7, -38, -5, -36], [-5, -39, -3, -37], [-8, -39, -4, -36], [-4, -45, 3, -42], [-5, -40, -3, -38]]}
     }
   ]
 }

@@ -45,6 +45,31 @@ internal static partial class TorchTests
         Same("eight wall tiles are in reach", Links("A#######R"), "A-R 8");
         Same("nine are not", Links("A########R"), "");
         Same("the nearest tiles of a wide cooler and radiator count", Links("AAA#######RRRR"), "A-R 8");
+        // The root is what a radiator claims, the middle of its width: one tile of three, two of four, four of six.
+        foreach (int root in new[] { 1, 2, 4 })
+        {
+            string r = new string('R', root);
+            Same("a root of " + root + ": eight tiles to its nearest claimed tile is in reach, nine is not, sixteen is with a pump and seventeen is not",
+                Links("A#######" + r) + " | " + Links("A########" + r) + " | " + Links("A#######P#######" + r) + " | " + Links("A#######P########" + r), "A-R 8 |  | A-R 16 P | ");
+            foreach (int cooler in new[] { 1, 2, 3 })
+            {
+                // Slid along the wall past the root: as many tiles off as lie between the two, and none while they share one.
+                string plan = "##########" + r + "##########", got = "", want = "";
+                int back = 0;
+                for (int at = 6; at <= 10 + root + 3; at++)
+                {
+                    List<CoolantModel.Link> l = Linked(new[] { plan, "A" + new string('.', plan.Length - 1) }, p => p['A'].Tiles = Enumerable.Range(at, cooler).Select(t => new CoolantModel.Cell(t, 0)).ToArray());
+                    int off = Math.Max(0, Math.Max(10 - (at + cooler - 1), at - (10 + root - 1)));
+                    got += l.Count == 1 ? l[0].Length + " " : "none ";
+                    want += off + " ";
+                    if (off == 0) back++;
+                }
+                True("  a cooler " + cooler + " wide slid past it: its length is the tiles between, and it is back to back in " + back + " places", got == want && back == cooler + root - 1);
+            }
+        }
+        Same("the picker offers every root in reach, back to back first", string.Join(" ", CoolantModel.InReach(new CoolantModel.Part { Id = "A", Tiles = new[] { new CoolantModel.Cell(4, 0), new CoolantModel.Cell(5, 0) } },
+            new[] { new CoolantModel.Part { Id = "far", Tiles = new[] { new CoolantModel.Cell(14, 0) } }, new CoolantModel.Part { Id = "six", Tiles = Enumerable.Range(9, 4).Select(t => new CoolantModel.Cell(t, 0)).ToArray() },
+                new CoolantModel.Part { Id = "three", Tiles = new[] { new CoolantModel.Cell(5, 0) } } }, new CoolantModel.Part[0], c => c.Y == 0 && c.X >= 0 && c.X < 20).Select(l => l.To.Id + " " + l.Length).ToArray()), "three 0 six 4");
         Same("round a corner, tile by tile", Links("A##", "..#", "RR#"), "A-R 5");
         Same("not across a corner", Links("A.", ".R"), "");
         Same("a door breaks it", Links("A#D#R"), "");

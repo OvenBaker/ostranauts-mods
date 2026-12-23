@@ -6,6 +6,7 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.Serialization;
 using System.Text.RegularExpressions;
+using Torchship;
 
 // How often a ship is searched for the parts the mods look after, whether the lists they keep are right, and what one search costs: the game's own
 // search (Ship.GetICOs1) and the mods' own bookkeeping, over a ship made here from the parts of the game's biggest station
@@ -194,15 +195,244 @@ internal static partial class EquipmentTests
                     Func<string, double[]> to = f => { object o = model.GetMethod(f, any).Invoke(null, new[] { at }); return new[] { (double)spot.GetField("X", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(o), (double)spot.GetField("Y", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(o) }; };
                     double[] cooler = to("Inward"), rad = to("Outward");
                     must("the swap puts it there", cooler[0] == x && cooler[1] == y);
-                    must("the swap's radiator holds the stock cooler's outer row", text(on(radiator, "TILWallDecoAdds", item(radiator).aSocketAdds, false, rad[0], rad[1], q)) == text(on(stock, "TILWallDecoAdds", item(stock).aSocketAdds, false, ox, oy, q)));
+                    must("the swap's radiator holds the stock cooler's outer row", text(on(radiator, "TILTsFinAdds", item(radiator).aSocketAdds, false, rad[0], rad[1], q)) == text(on(stock, "TILWallDecoAdds", item(stock).aSocketAdds, false, ox, oy, q)));
                     List<string> root = on(radiator, "TILTsRootAdds", item(radiator).aSocketAdds, false, rad[0], rad[1], q);
-                    must("and its root the cooler's wall tiles and one more at each end", root.Count == 4 && row(0).All(root.Contains) && root.Contains(Tile(s[0] - rx, s[1] - ry)) && root.Contains(Tile(s[0] + 2 * rx, s[1] + 2 * ry)));
+                    must("and its root just the cooler's wall tiles", text(root) == text(row(0)));
+                    must("which is all it asks to be wall", text(on(radiator, "TILWall", item(radiator).aSocketReqs, true, rad[0], rad[1], q)) == text(row(0)));
                 }
             Check(part + ": " + w + "x2, turned 0, 90, 180 and 270 at four places: tiles, asks, forbids, link and points where they should be" + (size == "Std" ? ", and the stock cooler's; with the swap's radiator, its tiles" : ""), wrong.Count == 0, string.Join("; ", wrong.Take(6).ToArray()));
         }
         Func<string, List<string>> marks = l => DataHandler.dictLoot[l].GetAllLootNames();
         Check("nothing shares its floor row: a radiator's root, another cooler and any other fixture are kept off it, and it off them", new[] { "TILTsRootAdds", "TILTsCoolerAdds", "TILFixtureAdds" }.All(l => marks("TILObstruction").Any(marks(l).Contains)) && marks("TILFixtureAdds").All(m => !m.StartsWith("IsTs", StringComparison.Ordinal)));
         Check("the stock rule for the floor in front keeps a wall off its face", marks("TILObstruction").Any(marks("TILWallAdds").Contains) && item("ItmWall1x1").aSocketAdds.All(l => l == "TILWallAdds"));
+    }
+
+    /// <summary>
+    /// Every fitted part in the game's data, and ours, against every radiator, turned all four ways each, wherever the two
+    /// touch, in both orders. A part goes on by the game's lists (Item.CheckFit) and by the mod's rule for a radiator's fins
+    /// (CoolantParts.Fit, whose answers come from the mod's own code here). Then what was let onto the fins until 0.10.2.
+    /// </summary>
+    private static void FinChecks(Assembly dll)
+    {
+        Console.WriteLine("What goes onto a radiator's fins and beside its root");
+        const BindingFlags any = BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
+        Type parts = dll.GetType("Torchship.CoolantParts", true), model = dll.GetType("Torchship.CoolantModel", true);
+        MethodInfo turn = typeof(TileUtils).GetMethod("RotateTilesCW", any).MakeGenericMethod(typeof(string)), fixesTile = parts.GetMethod("Fixes", any), clear = model.GetMethod("Clear", any);
+        // A list's marks as bits.
+        List<string> known = new List<string>();
+        Dictionary<string, ulong> bits = new Dictionary<string, ulong>();
+        Dictionary<string, bool> fixing = new Dictionary<string, bool>();
+        Func<string, ulong> mark = m => { int i = known.IndexOf(m); if (i < 0) { i = known.Count; known.Add(m); if (i > 63) throw new Exception("more than 64 marks"); } return 1UL << i; };
+        Func<string, ulong> of = l =>
+        {
+            ulong b;
+            if (l == null) return 0;
+            if (!bits.TryGetValue(l, out b))
+            {
+                Loot loot;
+                if (DataHandler.dictLoot.TryGetValue(l, out loot) && loot != null) foreach (string m in loot.GetAllLootNames()) b |= mark(m);
+                bits[l] = b;
+                fixing[l] = loot != null && (bool)fixesTile.Invoke(null, new object[] { loot });
+            }
+            return b;
+        };
+        ulong fixture = mark("IsFixture"), wall = mark("IsWall"), blocked = mark("IsObstruction"), floor = mark("IsFloor") | mark("IsFloorSealed"), root = mark("IsTsRootTile"), fin = mark("IsTsFinTile"), cooler = mark("IsTsCoolerTile"), deco = mark("IsWallDeco");
+        Func<string, int, Shape> shape = (n, quarter) =>
+        {
+            JsonItemDef it = DataHandler.dictItemDefs[DataHandler.dictCOs[n].strItemDef];
+            int w = it.nCols, h = it.aSocketAdds.Length / w;
+            List<string> a = it.aSocketAdds.ToList(), r = (it.aSocketReqs ?? new string[0]).ToList(), f = (it.aSocketForbids ?? new string[0]).ToList();
+            for (int i = 0; i < (4 - quarter) % 4; i++)
+            {
+                a = (List<string>)turn.Invoke(null, new object[] { a, w });
+                if (r.Count > 0) r = (List<string>)turn.Invoke(null, new object[] { r, w + 2 });
+                if (f.Count > 0) f = (List<string>)turn.Invoke(null, new object[] { f, w + 2 });
+                int s = w; w = h; h = s;
+            }
+            Shape made = new Shape { W = w, H = h, Adds = a.Select(of).ToArray(), Fixes = a.Select(l => fixing[l]).ToArray(), Reqs = r.Select(of).ToArray(), Forbids = f.Select(of).ToArray(), Names = f.ToArray() };
+            return made;
+        };
+        // Whether b goes on where a stands, on a plain hull: the wall runs along the radiator's root, with floor inside, and outside too if so asked. Alone, if there is no a.
+        Func<Shape, int, int, Shape, int, int, int, bool, bool, bool> goes = (b, bx, by, a, ax, ay, quarter, deck, stockFins) =>
+        {
+            int ux = -Sin(quarter), uy = Cos(quarter);
+            for (int y = -1; y <= b.H; y++)
+                for (int x = -1; x <= b.W; x++)
+                {
+                    int n = (y + 1) * (b.W + 2) + x + 1, tx = bx + x, ty = by - y, away = tx * ux + ty * uy;
+                    ulong tile = away == 0 ? wall | blocked | floor : away < 0 || deck ? floor : 0;
+                    ulong on = 0;
+                    if (a != null && tx >= ax && tx < ax + a.W && ty <= ay && ty > ay - a.H) on = a.Adds[(ay - ty) * a.W + tx - ax];
+                    if (stockFins) on &= ~fin;
+                    tile |= on;
+                    if (n < b.Reqs.Length && (b.Reqs[n] & ~tile) != 0 || n < b.Forbids.Length && (b.Forbids[n] & tile) != 0) return false;
+                    if (x < 0 || y < 0 || x == b.W || y == b.H) continue;
+                    string kept = n < b.Names.Length ? b.Names[n] : null;
+                    ulong other = kept == "TILTsCoolerForbids" ? root : kept == "TILTsRootForbids" ? cooler : 0;
+                    if (other != 0 && !(bool)clear.Invoke(null, new object[] { (on & fixture) != 0 ? 1.0 : 0.0, (on & other) != 0 ? 1.0 : 0.0 })) return false;
+                    if (b.Fixes[y * b.W + x] && (tile & fin) != 0) return false;
+                }
+            return true;
+        };
+        var fitted = DataHandler.dictCOs.Where(c => c.Value.strItemDef != null && DataHandler.dictItemDefs.ContainsKey(c.Value.strItemDef) && Has(c.Value, "IsInstalled")).Select(c => c.Key).OrderBy(n => n, StringComparer.Ordinal).ToList();
+        SortedDictionary<string, bool> newly = new SortedDictionary<string, bool>(StringComparer.Ordinal), stay = new SortedDictionary<string, bool>(StringComparer.Ordinal);
+        List<string> wrong = new List<string>();
+        int places = 0, refusedAt = 0, besideAt = 0, freeAt = 0;
+        string[] widths = { "ItmTsRadiator3w450", "ItmTsRadiator5w450", "ItmTsRadiator7w450", "ItmTsRadiator3w550", "ItmTsRadiator5w550", "ItmTsRadiator7w550" };
+        var shapes = fitted.ToDictionary(n => n, n => Enumerable.Range(0, 4).Select(q => shape(n, q)).ToArray());
+        Check("the 450 K and 550 K radiators of a width, whole or damaged, stand alike", Enumerable.Range(0, 3).All(i => new[] { widths[i], widths[i] + "Dmg", widths[i + 3], widths[i + 3] + "Dmg" }.All(n => Same(shapes[n][0], shapes[widths[i]][0]))));
+        for (int size = 0; size < 3; size++)
+            for (int q = 0; q < 4; q++)
+            {
+                Shape rad = shapes[widths[size]][q];
+                // Its root on the wall through 0,0: the way out is up from there.
+                int ux = -Sin(q), uy = Cos(q), rx = Cos(q), ry = Sin(q), wide = Math.Max(rad.W, rad.H);
+                int left = Math.Min(0, Math.Min(ux, Math.Min(rx * (wide - 1), rx * (wide - 1) + ux))), top = Math.Max(0, Math.Max(uy, Math.Max(ry * (wide - 1), ry * (wide - 1) + uy)));
+                if (!goes(rad, left, top, null, 0, 0, q, false, false)) wrong.Add(widths[size] + " turned " + 90 * q + " does not stand on a plain hull");
+                foreach (string n in fitted)
+                    for (int turned = 0; turned < 4; turned++)
+                    {
+                        Shape it = shapes[n][turned];
+                        for (int y = top - rad.H; y <= top + it.H; y++)
+                            for (int x = left - it.W; x <= left + rad.W; x++)
+                                foreach (bool deck in new[] { false, true })
+                                {
+                                    bool touches = false, onFin = false, light = false, ends = false;
+                                    for (int j = 0; j < it.H; j++)
+                                        for (int i = 0; i < it.W; i++)
+                                        {
+                                            int tx = x + i - left, ty = top - (y - j);
+                                            if (tx < 0 || ty < 0 || tx >= rad.W || ty >= rad.H) continue;
+                                            ulong mine = it.Adds[j * it.W + i], its = rad.Adds[ty * rad.W + tx];
+                                            if (mine == 0) continue;
+                                            if ((its & fin) != 0) { if ((mine & (fixture | blocked | wall | deco)) != 0) onFin = true; else light = true; }
+                                            else if (its == 0) ends = true;
+                                            else touches = true;
+                                        }
+                                    if (!touches && !onFin && !light && !ends) continue;
+                                    if (!goes(it, x, y, null, 0, 0, q, deck, false)) continue;       // it cannot stand there without the radiator either
+                                    places++;
+                                    bool after = goes(it, x, y, rad, left, top, q, deck, false), before = goes(rad, left, top, it, x, y, q, deck, false);
+                                    string where = n + " turned " + 90 * turned + " at " + x + "," + y + " by " + widths[size] + " turned " + 90 * q;
+                                    if (onFin)
+                                    {
+                                        refusedAt++;
+                                        if (after || before) wrong.Add(where + ": let onto the fins" + (after ? ", last" : "") + (before ? ", first" : ""));
+                                        if (goes(it, x, y, StockFins(rad, fin), left, top, q, deck, true)) newly[n] = true;
+                                    }
+                                    else if (light && !touches)
+                                    {
+                                        freeAt++;
+                                        stay[n] = true;
+                                        if (before != after || !after) { if (!BlockedNearby(it, x, y, rad, left, top, fin, deco)) wrong.Add(where + ": a lamp, conduit or the like, and refused"); }
+                                    }
+                                    else if (ends && !touches)
+                                    {
+                                        besideAt++;
+                                        if ((!after || !before) && !BlockedNearby(it, x, y, rad, left, top, fin, deco)) wrong.Add(where + ": only over the end of its wall row, and refused" + (after ? "" : " last") + (before ? "" : " first"));
+                                    }
+                                }
+                    }
+            }
+        Console.WriteLine("  " + fitted.Count + " fitted forms, three widths of radiator, four turns of each: " + places + " places they touch, " + refusedAt + " with something fixed on the fins, " + besideAt + " over the end wall tiles alone, " + freeAt + " with nothing fixed on the fins");
+        Check("every part that would fix something on the fins is refused, whichever is fitted first; over the end wall tiles alone, and with lamps and conduit, none is", wrong.Count == 0 && refusedAt > 10000 && besideAt > 1000 && freeAt > 1000, wrong.Count + ": " + string.Join("; ", wrong.Take(8).ToArray()));
+        Func<IEnumerable<string>, string> kinds = l => string.Join(", ", l.Select(n => new Regex("(Off|On|OnG|OnR|OnY|Dmg|Dmg0\\d|Closed|Open|Locked|Custom|Batt|Ignition|Stuck)+$").Replace(n.Substring(3), "")).Distinct().ToArray());
+        Console.WriteLine("  Let onto the fins until now by its own lists, and refused now: " + kinds(newly.Keys));
+        Console.WriteLine("  Let onto them still: " + kinds(stay.Keys));
+        Check("the guns, thruster clusters and air pumps that stock lets onto a radiator's fins are among those refused now, no lamp or conduit is", new[] { "ItmShipWeaponPDC02", "ItmAirPump02OnG", "ItmRCSCluster01" }.All(newly.ContainsKey) && !newly.Keys.Any(n => n.StartsWith("ItmLit") || n.StartsWith("ItmConduit")) && stay.Keys.Any(n => n.StartsWith("ItmLit")) && stay.ContainsKey("ItmConduit00"));
+
+        // The link starts from what a part claims in the wall: the mod's own figures for that against the lists.
+        var kinds2 = (System.Collections.IDictionary)parts.GetField("Fitted", any).GetValue(null);
+        List<string> off = new List<string>();
+        foreach (System.Collections.DictionaryEntry k in kinds2)
+        {
+            Func<string, int> num = f => (int)k.Value.GetType().GetField(f, BindingFlags.Instance | BindingFlags.NonPublic).GetValue(k.Value);
+            Shape s = shapes[(string)k.Key][0];
+            int w = num("W"), row = num("WallRow"), claims = num("WallW");
+            for (int i = 0; i < w; i++) if ((s.Adds[row * w + i] & fixture) != 0 != (i >= (w - claims) / 2 && i < (w + claims) / 2)) off.Add(k.Key + " " + i);
+        }
+        Check("a link starts from just the wall tiles a part claims: " + kinds2.Count + " fitted forms", off.Count == 0 && kinds2.Count > 20, string.Join(", ", off.ToArray()));
+
+        // Back to back: each cooler slid along the wall under each radiator, its wall row on the root's.
+        List<string> pairs = new List<string>();
+        bool pair = true;
+        for (int size = 0; size < 3; size++)
+            foreach (string c in new[] { "Small", "Std", "Large" })
+                for (int q = 0; q < 4; q++)
+                {
+                    int ux = -Sin(q), uy = Cos(q), rx = Cos(q), ry = Sin(q), shared = 0, lean = int.MaxValue;
+                    Shape rad = shapes[widths[size]][q], it = shapes["ItmTsCooler" + c + "On"][q];
+                    int wide = Math.Max(rad.W, rad.H), cw = c == "Small" ? 1 : c == "Std" ? 2 : 3;
+                    // The corner of a part whose first wall tile is at that place along the wall, reaching out (or in) by one.
+                    Func<int, int, int, int[]> corner = (first, width, way) => new[] { Math.Min(0, way * ux) + Math.Min(rx * first, rx * (first + width - 1)), Math.Max(0, way * uy) + Math.Max(ry * first, ry * (first + width - 1)) };
+                    int[] r = corner(0, wide, 1);
+                    for (int first = -cw; first <= wide; first++)
+                    {
+                        int[] k = corner(first, cw, -1);
+                        int on = Enumerable.Range(first, cw).Count(t => t >= 1 && t <= wide - 2);
+                        bool last = goes(it, k[0], k[1], rad, r[0], r[1], q, false, false), before = goes(rad, r[0], r[1], it, k[0], k[1], q, false, false);
+                        pair &= last && before;
+                        if (on > 0) { shared++; lean = Math.Min(lean, Math.Abs(2 * first + cw - wide)); }
+                    }
+                    pair &= shared == cw + wide - 3;
+                    if (q == 0) pairs.Add(c + " with " + wide + " wide: " + shared + " places, " + (lean == 0 ? "in line" : "half a tile off"));
+                }
+        Check("every cooler goes behind every radiator anywhere along it, whichever is first, and can be back to back with it", pair, string.Join("; ", pairs.ToArray()));
+        Console.WriteLine("  " + string.Join("; ", pairs.ToArray()));
+
+        // On a ship: a stock cooler turned 90 at -27,-25.5, with a CIWS turned 90 at -28,-23.5 whose plain column stands on its end fin.
+        Shape gun = shapes["ItmShipWeaponPDC02"][1], five = shapes["ItmTsRadiator5w450"][1], two = shapes["ItmTsCoolerStdOn"][1];
+        MigrationModel.Spot was = new MigrationModel.Spot { X = -27, Y = -25.5, RightX = 0, RightY = 1 }, rs = MigrationModel.Outward(was), cs = MigrationModel.Inward(was);
+        Func<Shape, double, double, int, int, ulong> lays = (s, x, y, tx, ty) =>
+        {
+            int i = (int)Math.Round(tx - (x - (s.W / 2.0 - 0.5))), j = (int)Math.Round(y + (s.H / 2.0 - 0.5) - ty);
+            return i < 0 || j < 0 || i >= s.W || j >= s.H ? 0 : s.Adds[j * s.W + i];
+        };
+        Func<ulong, List<string>> text = b => known.Where((m, i) => (b & 1UL << i) != 0).ToList();
+        List<MigrationModel.Under> under = new List<MigrationModel.Under>();
+        List<string> clash = new List<string>();
+        foreach (int tx in new[] { -28, -27 })
+            foreach (int ty in tx == -28 ? new[] { -27, -26, -25, -24 } : new[] { -26, -25 })
+            {
+                ulong g = lays(gun, -28, -23.5, tx, ty), r = lays(five, rs.X, rs.Y, tx, ty), c = lays(two, cs.X, cs.Y, tx, ty);
+                Func<ulong, double> count = m => ((g & m) != 0 ? 1 : 0) + ((r & m) != 0 ? 1 : 0) + ((c & m) != 0 ? 1 : 0);
+                MigrationModel.Under u = new MigrationModel.Under { Fin = tx == -28 };
+                u.Crowded = u.Fin ? MigrationModel.OnFin(count(fixture), count(blocked), count(wall), count(deco)) : MigrationModel.Others(count(fixture), count(cooler), count(root)) > 0;
+                if (u.Crowded) clash.Add(tx + "," + ty);
+                if (g != 0) u.Here.Add(new KeyValuePair<string, List<string>>("the gun", text(g)));
+                if (c != 0) u.Here.Add(new KeyValuePair<string, List<string>>("the cooler", text(c)));
+                if (((r & fin) != 0) != u.Fin || ((r & root) != 0) == u.Fin) clash.Add("not the radiator's " + tx + "," + ty);
+                under.Add(u);
+            }
+        Check("a CIWS with its plain column on a swapped cooler's end fin: the clash is on that fin alone, and the log names the CIWS once and nothing else", string.Join(" ", clash.ToArray()) == "-28,-24" && MigrationModel.Overlaps(under, "IsTsCoolerTile") == "the gun" && lays(gun, -28, -23.5, -27, -24) != 0, string.Join(" ", clash.ToArray()) + " " + MigrationModel.Overlaps(under, "IsTsCoolerTile"));
+        under.ForEach(u => u.Here.Clear());
+        Check("and if nothing can be found there, it says another fitting; with nothing fixed there, nothing", MigrationModel.Overlaps(under, "IsTsCoolerTile") == "another fitting" && MigrationModel.Overlaps(under.Where(u => !u.Crowded), "IsTsCoolerTile") == null);
+    }
+
+    private sealed class Shape { internal int W, H; internal ulong[] Adds, Reqs, Forbids; internal bool[] Fixes; internal string[] Names; }
+
+    private static bool Same(Shape a, Shape b) { return a.W == b.W && a.Adds.SequenceEqual(b.Adds) && a.Reqs.SequenceEqual(b.Reqs) && a.Forbids.SequenceEqual(b.Forbids); }
+
+    /// <summary>The same radiator with fins marked as the stock cooler's.</summary>
+    private static Shape StockFins(Shape r, ulong fin) { return new Shape { W = r.W, H = r.H, Adds = r.Adds.Select(a => a & ~fin).ToArray() }; }
+
+    /// <summary>
+    /// Whether one of the two keeps a tile clear that the other marks, by the game's lists alone: an antenna's border, or the
+    /// clear floor in front of a cabinet. The stock cooler is refused there in the same way.
+    /// </summary>
+    private static bool BlockedNearby(Shape it, int x, int y, Shape rad, int left, int top, ulong fin, ulong deco)
+    {
+        Func<Shape, int, int, Shape, int, int, bool> hits = (b, bx, by, a, ax, ay) =>
+        {
+            for (int j = -1; j <= b.H; j++)
+                for (int i = -1; i <= b.W; i++)
+                {
+                    int n = (j + 1) * (b.W + 2) + i + 1, tx = bx + i - ax, ty = ay - (by - j);
+                    if (tx >= 0 && ty >= 0 && tx < a.W && ty < a.H && n < b.Forbids.Length && (b.Forbids[n] & a.Adds[ty * a.W + tx] & ~fin) != 0) return true;
+                }
+            return false;
+        };
+        return hits(it, x, y, rad, left, top) || hits(rad, left, top, it, x, y);
     }
 
     private static int Cos(int quarter) { return quarter == 0 ? 1 : quarter == 2 ? -1 : 0; }

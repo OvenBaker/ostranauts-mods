@@ -71,6 +71,8 @@ ART = os.path.join(REPO, "Torchship", "res")
 
 # A wall cooler and a radiator may share wall tiles, one of each: the forbids of one, and the tile mark of the other.
 BACK_TO_BACK = {"TILTsCoolerForbids": "IsTsRootTile", "TILTsRootForbids": "IsTsCoolerTile"}
+# No fitting goes onto a radiator's fins: what a fitting marks a tile with (CoolantModel.Fixings), and the fins' own mark.
+FIXINGS, FIN = ("IsFixture", "IsObstruction", "IsWallDeco", "IsWall"), "IsTsFinTile"
 
 # GasContainer.GetGasMass: kg a mole.
 MOLAR = {"H2": 0.0020158999999999997, "He2": 0.008005204, "CH4": 0.016042999999999998, "NH3": 0.017030999999999998,
@@ -418,6 +420,10 @@ class Grid:
                     hit.append("IsFixture")
                 if miss or hit:
                     bad.append("%d,%d %s" % (t[0], t[1], "; ".join((["lacks " + "+".join(miss)] if miss else []) + (["has " + "+".join(hit)] if hit else []))))
+        if "IsInstalled" in self.w.starting(p.kind.name):                               # CoolantParts.Fit
+            for tx, ty, loot in p.tiles:
+                if self.has((tx, ty), FIN) and any(self.w.data.loot_conds(loot, {}).get(c, 0) > 0 for c in FIXINGS):
+                    bad.append("%d,%d is under a radiator's fins" % (tx, ty))
         return bad
 
     def points(self, p, name_prefix=None):
@@ -571,11 +577,13 @@ class Coolant:
 
     @staticmethod
     def row(p, n):
-        """A row of a part's tiles from the top of its picture, however it is turned (CoolantModel.Tiles)."""
+        """A row of a part's tiles from the top of its picture, however it is turned (CoolantModel.Tiles). Of a radiator's
+        wall row, those it claims: all but the two at the ends."""
         up = (p.kind.h - 1) / 2.0 - n
         out = []
-        for i in range(p.kind.w):
-            x, y = sr.turn(i - (p.kind.w - 1) / 2.0, up, p.angle)
+        w = p.kind.w - (2 if n == 1 and p.kind.name.strip().startswith("ItmTsRadiator") else 0)
+        for i in range(w):
+            x, y = sr.turn(i - (w - 1) / 2.0, up, p.angle)
             out.append((int(round(p.x + x)), int(round(p.y + y))))
         return out
 

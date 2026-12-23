@@ -156,10 +156,10 @@
       "why": "A wall cooler for the bathroom with its radiator round the corner, one wall tile further than coolant goes without a pump.",
       "add": [
         {"name": "ItmTsCoolerStdOn", "x": -21.5, "y": -3.5, "rot": 90, "panel": {"strInput01": "@ItmAlarmTempOnW@-12,-12", "nKnobBus": "1", "bTurbo": "false", "bReverse": "false"}},
-        {"name": "ItmTsRadiator5w450", "x": -14.5, "y": 0.5, "rot": 0}
+        {"name": "ItmTsRadiator5w450", "x": -15.5, "y": 0.5, "rot": 0}
       ],
       "refused": ["can send its heat to a radiator", "serves a cooler"],
-      "shape": {"cols": 62, "rows": 58, "origin": [-28.0, 5.0], "rooms": "d3012c1c", "region": "e3575ec4", "rects": [[-23, -5, -20, -2], [-17, -1, -12, 2]]}
+      "shape": {"cols": 62, "rows": 58, "origin": [-28.0, 5.0], "rooms": "d3012c1c", "region": "2aeae906", "rects": [[-23, -5, -20, -2], [-18, -1, -13, 2]]}
     },
     {
       "name": "Cooler without power",

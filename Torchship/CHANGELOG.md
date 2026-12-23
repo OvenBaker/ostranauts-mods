@@ -8,9 +8,11 @@ Nothing has been released yet.
 
 Test build. Not released.
 
-- **Wall coolers stand in the room against the wall, as the stock cooler does.** They were set flush into the wall. Now each has one row in the wall and one on the floor, and needs clear floor in front. The small one is one tile wide, the standard two and the large three. A stock cooler that is swapped leaves its new cooler exactly where its own body stood, with the radiator behind it.
+- **Wall coolers stand in the room against the wall, as the stock cooler does.** They were set flush into the wall. Now each has one row in the wall and one on the floor, and needs clear floor in front. The small one is one tile wide, the standard two and the large three. A stock cooler that is swapped leaves its new cooler exactly where its own body stood, with the radiator behind it, and the two cover just the tiles it did.
+- **Radiators claim only the middle of the wall they hang on, as the stock cooler does**, and leave the wall tile at each end free. One, two or four wall tiles for the three, four and six wide ones. A link now counts from those tiles, so a radiator beside a cooler can be one tile further off than before.
+- **Nothing can be fitted over a radiator's fins any more**, or fins over something already there, whichever comes first. The stock cooler lets a CIWS, a thruster cluster, an air pump, a vent or a sensor stand on its fins. Lights, conduits and struts can still go there. What already overlaps a radiator on your ship stays and works.
 - **New pictures for the three wall coolers**, to match the stock cooler's cabinet.
-- **Halberd Full-crew Refit:** its large cooler has moved from the stern corner, where there is no room for it on the floor, to the wall just to port.
+- **Halberd Full-crew Refit:** its large cooler has moved from the stern corner, where there is no room for it on the floor, to the wall just to port. Its radiator is one tile further to port as well.
 
 ## 0.10.2
 

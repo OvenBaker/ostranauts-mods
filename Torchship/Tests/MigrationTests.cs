@@ -119,11 +119,11 @@ internal static class MigrationTests
     private static void AllOrNothing()
     {
         Console.WriteLine("A swap that fails half way");
-        // The wall tiles 0 to 3, a stock cooler in the middle two and another fitting overlapping its end; what each part marks.
+        // The wall tiles 0 to 3 and the fins' outside them, a stock cooler in the middle two and another fitting over its end fin; what each part marks.
         Dictionary<string, string[]> marks = new Dictionary<string, string[]>
         {
-            { "old", new[] { "1 IsFixture", "2 IsFixture" } }, { "other", new[] { "3 IsFixture", "4 IsFixture" } }, { "cooler", new[] { "1 IsFixture", "2 IsFixture", "1 cooler", "2 cooler" } },
-            { "radiator", new[] { "0 IsFixture", "1 IsFixture", "2 IsFixture", "3 IsFixture", "0 root", "1 root", "2 root", "3 root" } },
+            { "old", new[] { "1 IsFixture", "2 IsFixture", "fin 0", "fin 1", "fin 2", "fin 3" } }, { "other", new[] { "3 IsFixture", "fin 3 IsFixture" } }, { "cooler", new[] { "1 IsFixture", "2 IsFixture", "1 cooler", "2 cooler" } },
+            { "radiator", new[] { "1 IsFixture", "2 IsFixture", "1 root", "2 root", "fin 0", "fin 1", "fin 2", "fin 3" } },
         };
         // The four steps of Migration.Swap on a ship on paper. Each step fails in turn, before and after it has done its work.
         for (int step = -1; step < 4; step++)
@@ -156,12 +156,13 @@ internal static class MigrationTests
                 catch (Exception e) { came = e; }
                 if (step >= 0) { Check("step " + (step + 1) + " fails " + (late == 0 ? "before" : "after") + " its work: the old cooler, whole, every tile as it was, and nothing new", came != null && came.Message == "forced" && now() == before && id == "old" && undoTrouble == 0 && begun == step + 1, now()); continue; }
                 Check("nothing fails: the new parts, one id", came == null && string.Join(",", ship.OrderBy(s => s).ToArray()) == "cooler,other,radiator" && id == "cooler", now());
-                Check("only the tile the other fitting shares counts as overlapped", MigrationModel.Others(tiles["3 IsFixture"], 0, 1) == 1 && MigrationModel.Others(tiles["1 IsFixture"], 1, 1) == 0 && MigrationModel.Others(tiles["0 IsFixture"], 0, 1) == 0);
+                Check("only the fin the other fitting stands on counts as overlapped", MigrationModel.OnFin(tiles["fin 3 IsFixture"], 0, 0, tiles["fin 3"]) && !MigrationModel.OnFin(0, 0, 0, tiles["fin 0"]) && MigrationModel.Others(tiles["1 IsFixture"], 1, 1) == 0 && MigrationModel.Others(tiles["2 IsFixture"], 1, 1) == 0);
+                Check("a second part hung on a fin's tile, a wall there or anything that blocks it counts too", MigrationModel.OnFin(0, 0, 0, 2) && MigrationModel.OnFin(0, 0, 1, 1) && MigrationModel.OnFin(0, 1, 0, 1));
                 put("other", -1);
-                bool stand = new[] { 0, 1, 2, 3 }.All(i => tiles[i + " IsFixture"] == (i == 1 || i == 2 ? 2 : 1) && tiles[i + " root"] == 1);
+                bool stand = new[] { 0, 1, 2, 3 }.All(i => tiles["fin " + i] == 1) && new[] { 1, 2 }.All(i => tiles[i + " IsFixture"] == 2 && tiles[i + " root"] == 1) && tiles["3 IsFixture"] == 0 && tiles["fin 3 IsFixture"] == 0;
                 put("other", 1);
                 put("radiator", -1);
-                Check("taking the other fitting out leaves the radiator's marks; taking the radiator out leaves its", stand && tiles["3 IsFixture"] == 1 && tiles["1 IsFixture"] == 1 && tiles["0 IsFixture"] == 0);
+                Check("taking the other fitting out leaves the radiator's marks; taking the radiator out leaves its", stand && tiles["3 IsFixture"] == 1 && tiles["fin 3 IsFixture"] == 1 && tiles["1 IsFixture"] == 1 && tiles["fin 3"] == 0);
             }
         List<string> done = new List<string>();
         int trouble = 0;

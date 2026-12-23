@@ -37,6 +37,12 @@ namespace Torchship
         /// </summary>
         internal const string CoolerTile = "IsTsCoolerTile", RootTile = "IsTsRootTile";
         internal const string CoolerAdds = "TILTsCoolerAdds", CoolerForbids = "TILTsCoolerForbids", RootAdds = "TILTsRootAdds", RootForbids = "TILTsRootForbids";
+        /// <summary>
+        /// A radiator claims the middle of its wall row, as the stock cooler does, and its fins keep every other fitting off
+        /// (the author, 23 December 2026: "Yes, middle tiles"). The fins mark their tiles as the stock ones do, and as ours,
+        /// which nothing in the game reads. The game's own marks could not do it: the outer tile of an air pump is refused by none.
+        /// </summary>
+        internal const string FinTile = "IsTsFinTile", FinAdds = "TILTsFinAdds", FinForbids = "TILTsFinForbids";
         private const string StockCanister = "ItmCanister01Loose";
 
         internal enum Does { Cool, Radiate, Pump, Boil }
@@ -47,7 +53,7 @@ namespace Torchship
             internal Does Does;
             internal CoolerSize Cooler;
             internal RadiatorSize Radiator;
-            internal int W, H, WallRow;     // its size, and which row of it (from the top) is set in the wall
+            internal int W, H, WallRow, WallW;      // its size, which row of it (from the top) is set in the wall, and how many tiles of that it claims, in the middle
             internal bool Damaged, On;      // On: the form it has while it is powered
         }
         internal static readonly Dictionary<string, Kind> Fitted = new Dictionary<string, Kind>(StringComparer.Ordinal);
@@ -74,10 +80,13 @@ namespace Torchship
             hidden(EvaporatorMark, CoolantModel.Evaporator.Called);
             hidden(CoolerTile, "Wall Cooler Tile");
             hidden(RootTile, "Radiator Root Tile");
+            hidden(FinTile, "Radiator Fin Tile");
             b.Loot[CoolerAdds] = FittingParts.Tiles(CoolerAdds, "IsFixture", "IsObstruction", CoolerTile);
             b.Loot[CoolerForbids] = FittingParts.Tiles(CoolerForbids, "IsFloorFlex", CoolerTile);
             b.Loot[RootAdds] = FittingParts.Tiles(RootAdds, "IsFixture", "IsObstruction", RootTile);
             b.Loot[RootForbids] = FittingParts.Tiles(RootForbids, "IsFloorFlex", RootTile);
+            b.Loot[FinAdds] = FittingParts.Tiles(FinAdds, "IsWallDeco", FinTile);
+            b.Loot[FinForbids] = FittingParts.Tiles(FinForbids, CoolantModel.Fixings);
             FittingParts.Shown(b, shown, DumpMark, "Set to DUMP", "The evaporator boils ammonia for all of the cooler's heat, at twice its rate.", true);
             mine.Add(DumpMark);
             foreach (string c in mine) if (conds.ContainsKey(c)) return "the condition " + c + " is already in the game's data";
@@ -126,7 +135,7 @@ namespace Torchship
                 co.mapPoints = loose ? new[] { "use,0,0" } : damaged ? new[] { use, los }
                     : f == "Off" ? new[] { use, los, a, z } : new[] { use, los, a, z, "Cool,0,-8", "Heat,0,24" };
                 if (co.jsonPI != null) co.jsonPI = ours;
-                if (!loose) Fitted[co.strName] = new Kind { Does = Does.Cool, Cooler = size, W = size.W, H = 2, WallRow = 0, Damaged = damaged, On = f == "On" };
+                if (!loose) Fitted[co.strName] = new Kind { Does = Does.Cool, Cooler = size, W = size.W, H = 2, WallRow = 0, WallW = size.W, Damaged = damaged, On = f == "On" };
             }
             return Finish(b, fam, stockPower, size.Watts);
         }
@@ -147,9 +156,9 @@ namespace Torchship
             foreach (string f in Family.Forms)
             {
                 bool loose = f.EndsWith("Loose", StringComparison.Ordinal), damaged = f.StartsWith("Dmg", StringComparison.Ordinal);
-                // As the stock cooler's own radiator: the root is a fixture in the wall, the fins are hung on the outside.
-                JsonCondOwner co = Form(b, fam, f, size.W, 2, pic + Suffix(f), pic, loose ? null : Rows(size.W, "TILWallDecoAdds", RootAdds),
-                    loose ? null : Bordered(size.W, "Blank", "TILWall"), loose ? null : Bordered(size.W, "TILWallAndDeco", RootForbids));
+                // As the stock cooler's own radiator: the root is a fixture in the wall, all but its end tiles, and the fins are hung on the outside.
+                JsonCondOwner co = Form(b, fam, f, size.W, 2, pic + Suffix(f), pic, loose ? null : Middle(size.W, 0, Rows(size.W, FinAdds, RootAdds)),
+                    loose ? null : Middle(size.W, 1, Bordered(size.W, "Blank", "TILWall")), loose ? null : Middle(size.W, 1, Bordered(size.W, FinForbids, RootForbids)));
                 if (!loose) fam.Items[fam.Items.Count - 1].fZScale = stockCooler.fZScale;
                 Describe(co, fig, loose, damaged, "A hull radiator of " + size.Triangles + " triangles, for a wall cooler: root in the hull wall, fins outside. The cooler can stand elsewhere, or back to back with it on the inside of the same wall. It serves coolers within eight wall tiles, or sixteen with a radiator pump on the way, and needs no power. Several coolers can share it: it then runs hotter, and each draws more. It runs at up to "
                     + size.Limit.ToString("0") + " K" + (size.Limit > 450 ? ", hotter than the usual 450 K, so it sheds more from the same width and the cooler pays for it in power" : "") + ". It needs a clear view: hull, docked ships and other radiators facing it take some away. Damage costs it area.");
@@ -159,7 +168,7 @@ namespace Torchship
                 co.strAudioEmitter = null;
                 string at = (size.W % 2 == 1 ? "0" : "8") + ",-24";                     // worked on from inside the hull
                 co.mapPoints = loose ? new[] { "use,0,0" } : new[] { "use," + at, "LOS," + at };
-                if (!loose) Fitted[co.strName] = new Kind { Does = Does.Radiate, Radiator = size, W = size.W, H = 2, WallRow = 1, Damaged = damaged };
+                if (!loose) Fitted[co.strName] = new Kind { Does = Does.Radiate, Radiator = size, W = size.W, H = 2, WallRow = 1, WallW = size.W - 2, Damaged = damaged };
             }
             why = Finish(b, fam, null, 0.0);
             if (why != null) return why;
@@ -203,7 +212,7 @@ namespace Torchship
                 if (co.mapGUIPropMaps != null) co.mapGUIPropMaps = Array.FindAll(co.mapGUIPropMaps, m => m == "Electrical");      // no pressure panel
                 if (boils) co.strAudioEmitter = null;
                 if (co.jsonPI != null) co.jsonPI = ours;
-                if (!loose) Fitted[co.strName] = new Kind { Does = does, W = 1, H = h, WallRow = boils ? 1 : 0, Damaged = damaged, On = f == "OnG" };
+                if (!loose) Fitted[co.strName] = new Kind { Does = does, W = 1, H = h, WallRow = boils ? 1 : 0, WallW = 1, Damaged = damaged, On = f == "OnG" };
             }
             return Finish(b, fam, stockPower, watts);
         }
@@ -321,23 +330,40 @@ namespace Torchship
 
         /// <summary>
         /// After the game's Item.CheckFit: a wall cooler or a radiator's root is refused on a tile with any fixture that is
-        /// not one of the other. The part is known by its own forbids, which the game turns with it.
+        /// not one of the other, and every fitting is refused where a tile of it that fixes something would lie on a
+        /// radiator's fins. The part is known by its own lists, which the game turns with it.
         /// </summary>
         internal static void Fit(Item item, Vector3 vCenter, Ship ship, List<Tile> grid, ref bool result)
         {
             if (!result || item == null || ship == null || Made == 0) return;
             int w = item.nWidthInTiles, h = item.nHeightInTiles;
+            CondOwner co = item.GetComponent<CondOwner>();
+            bool fitted = co != null && co.HasCond("IsInstalled");      // the form a job puts in. Loose things lie where they did
             for (int j = 1; j <= h; j++)
                 for (int k = 1; k <= w; k++)
                 {
                     int i = j * (w + 2) + k;
                     string kept = i < item.aSocketForbids.Count ? item.aSocketForbids[i].strName : null, other = kept == CoolerForbids ? RootTile : kept == RootForbids ? CoolerTile : null;
-                    if (other == null) continue;
+                    int n = (j - 1) * w + k - 1;
+                    bool fixes = fitted && n < item.aSocketAdds.Count && Fixes(item.aSocketAdds[n]);
+                    if (other == null && !fixes) continue;
                     Tile t = ship.GetTileAtWorldCoords1(vCenter.x - (w / 2f - 0.5f) + (k - 1), vCenter.y + (h / 2f - 0.5f) - (j - 1), true);
-                    if (t == null || t.coProps == null || CoolantModel.Clear(t.coProps.GetCondAmount("IsFixture"), t.coProps.GetCondAmount(other))) continue;
+                    if (t == null || t.coProps == null) continue;
+                    if ((other == null || CoolantModel.Clear(t.coProps.GetCondAmount("IsFixture"), t.coProps.GetCondAmount(other))) && !(fixes && t.coProps.HasCond(FinTile))) continue;
                     result = false;
                     Hoses.Unfit(grid, i);
                 }
+        }
+
+        private static readonly Dictionary<string, bool> fixing = new Dictionary<string, bool>(StringComparer.Ordinal);
+
+        /// <summary>Whether what a part puts on a tile fixes something there. Asked for every tile, every frame a part is held.</summary>
+        private static bool Fixes(Loot adds)
+        {
+            bool yes;
+            if (adds == null || adds.strName == null) return false;
+            if (!fixing.TryGetValue(adds.strName, out yes)) fixing[adds.strName] = yes = CoolantModel.Fixes(adds.GetAllLootNames());
+            return yes;
         }
 
         [HarmonyPatch(typeof(Item), "CheckFit")]
@@ -439,6 +465,14 @@ namespace Torchship
             List<string> all = new List<string>();
             foreach (string r in rows) for (int i = 0; i < w; i++) all.Add(r);
             return all.ToArray();
+        }
+
+        /// <summary>A radiator's list with the end tiles of its second row left blank. border: how wide a border the list has.</summary>
+        private static string[] Middle(int w, int border, string[] all)
+        {
+            int first = (1 + border) * (w + 2 * border) + border;
+            all[first] = all[first + w - 1] = "Blank";
+            return all;
         }
 
         /// <summary>The same with the blank border the game's requirements and forbids have.</summary>

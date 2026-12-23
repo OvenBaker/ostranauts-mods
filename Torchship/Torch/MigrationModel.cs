@@ -42,6 +42,38 @@ namespace Torchship
         /// <summary>How many fixtures on a wall tile are neither the new cooler nor the new radiator.</summary>
         internal static double Others(double fixtures, double coolers, double roots) { return fixtures - Math.Min(1.0, coolers) - Math.Min(1.0, roots); }
 
+        /// <summary>Whether something besides one radiator's fins is fixed on a tile of them.</summary>
+        internal static bool OnFin(double fixtures, double obstructions, double walls, double decos) { return fixtures > 0.0 || obstructions > 0.0 || walls > 0.0 || decos > 1.0; }
+
+        /// <summary>One tile of a new radiator, once everything is in place, and the other parts with a tile of theirs there.</summary>
+        internal sealed class Under
+        {
+            internal bool Fin;              // a tile of the fins; if not, one of the root's
+            internal bool Crowded;          // by the marks on it, something else is fixed there
+            internal readonly List<KeyValuePair<string, List<string>>> Here = new List<KeyValuePair<string, List<string>>>();       // each one's name, and what it marks the tile with
+        }
+
+        /// <summary>
+        /// What overlaps a new radiator, each named once, or null. On the fins that is any fitting; in the wall any fixture
+        /// but the cooler back to back with it, which is known by its mark. Nothing is refused for it: it overlapped the stock cooler too.
+        /// </summary>
+        internal static string Overlaps(IEnumerable<Under> tiles, string coolerTile)
+        {
+            List<string> names = new List<string>();
+            foreach (Under t in tiles)
+            {
+                bool named = false;
+                foreach (KeyValuePair<string, List<string>> c in t.Here)
+                {
+                    if (c.Value == null || !(t.Fin ? CoolantModel.Fixes(c.Value) : c.Value.Contains("IsFixture") && !c.Value.Contains(coolerTile))) continue;
+                    named = true;
+                    if (!names.Contains(c.Key)) names.Add(c.Key);
+                }
+                if (t.Crowded && !named && !names.Contains("another fitting")) names.Add("another fitting");
+            }
+            return names.Count == 0 ? null : string.Join(" and ", names.ToArray());
+        }
+
         // ---------------------------------------------------------------- which ships, and when
 
         /// <summary>
