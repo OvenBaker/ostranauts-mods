@@ -1,6 +1,6 @@
 # Logbook
 
-**Small corrections and notes for the nav console.** Version 0.2.3, for game version 1.1.0.7 (also runs on 1.1.0.4). Needs BepInEx 5. Not on the Workshop.
+**Small corrections and notes for the nav console.** Version 0.2.4, for game version 1.1.0.7 (also runs on 1.1.0.4). Needs BepInEx 5. Not on the Workshop.
 
 ## Tracking Mode holds its target when the map looks ahead
 
@@ -12,7 +12,9 @@ Shelved as a feature, still in the build: the game already marks docked ships wi
 
 Select an identified ship or station on the nav console and the target readout notes beside its ID when you were last aboard, or that you docked but never went aboard. The game already records this for every ship; nothing showed it.
 
-It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Logbook 0.2.3 loaded".
+A fix for another (seen in 1.1.0.13). With the DUHRT tomographer module fitted, targeting a distant wreck or station gave an error; it now shows the module's blank page.
+
+It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Logbook 0.2.4 loaded".
 
 ## Settings
 

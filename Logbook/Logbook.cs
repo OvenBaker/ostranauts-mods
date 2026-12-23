@@ -6,6 +6,7 @@
 //
 // It also carries corrections to the nav console's own behaviour:
 //  - Tracking Mode holds what it is tracking while the map looks ahead in time (stock 1.1.0.4 loses it).
+//  - The DUHRT tomographer module no longer throws when a wreck or station is targeted (stock 1.1.0.13).
 using System;
 using System.Reflection;
 using BepInEx;
@@ -21,7 +22,7 @@ namespace Logbook
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.logbook";
-        public const string Version = "0.2.3";
+        public const string Version = "0.2.4";
         private const string OldTraceDefault = "Backpack,ItmTV,WristPDA";
 
         internal static ManualLogSource Log;
@@ -115,6 +116,35 @@ namespace Logbook
             }
             if (last < 0.0 || first > 0.0) return "[docked]";
             return null;
+        }
+    }
+
+    /// <summary>
+    /// Stock bug, read in 1.1.0.13. The DUHRT tomographer module reads the target's make-up as an asteroid's, but the map
+    /// holds distant wrecks and stations in the same way. Those have no asteroid blueprint, and it throws, once for each one
+    /// targeted, leaving the last asteroid's figures up and the rest of that update undone. Here it shows its blank page instead.
+    /// </summary>
+    [HarmonyPatch(typeof(NavModDuhrt), "UpdateUI")]
+    internal static class TomographerGuard
+    {
+        private static readonly MethodInfo Blank = AccessTools.Method(typeof(NavModDuhrt), "Reset");
+
+        private static bool Prefix(NavModDuhrt __instance)
+        {
+            try
+            {
+                var target = GUIOrbitDraw.CrossHairTarget;
+                if (Blank == null || target == null || target.stellarObj == null || HasMakeUp(target.stellarObj.strLoot)) return true;
+                Blank.Invoke(__instance, null);
+                return false;
+            }
+            catch (Exception e) { Plugin.Once("Guarding the tomographer failed", e); return true; }
+        }
+
+        internal static bool HasMakeUp(string blueprint)
+        {
+            JsonAsteroidClusterBlueprint found;
+            return blueprint != null && DataHandler.dictAsteroidClusterBlueprints != null && DataHandler.dictAsteroidClusterBlueprints.TryGetValue(blueprint, out found) && found != null;
         }
     }
 

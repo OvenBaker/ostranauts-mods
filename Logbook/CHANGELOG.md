@@ -2,6 +2,12 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.7 (also runs on 1.1.0.4).
 
+## 0.2.4
+
+Test build. Not released.
+
+- Fixes a stock bug: with the DUHRT tomographer module fitted to the nav console, targeting a distant wreck or station gave an error and left the last asteroid's figures on its screen. It now shows its blank page.
+
 ## 0.2.3
 
 Test build. Not released.
