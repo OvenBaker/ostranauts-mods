@@ -68,6 +68,7 @@ class Data:
                             if isinstance(e, dict) and "strName" in e:
                                 self.t[f][e["strName"]] = e
         self._img, self._kind, self._dirs = {}, {}, {}
+        self._conds = {}
 
     @staticmethod
     def _json(path):
@@ -112,6 +113,14 @@ class Data:
         return np.array([c.get("nR", 0), c.get("nG", 0), c.get("nB", 0)]) / 255.0, c.get("nA", 255) / 255.0
 
     def loot_conds(self, name, out, depth=0):
+        if not out and not depth:           # asked for the same few lists over and over: worked out once
+            if name not in self._conds:
+                self._conds[name] = self._loot_conds(name, {}, 0)
+            out.update(self._conds[name])
+            return out
+        return self._loot_conds(name, out, depth)
+
+    def _loot_conds(self, name, out, depth):
         lo = self.t["loot"].get(name)
         if not lo or depth > 5:
             return out
@@ -120,7 +129,7 @@ class Data:
             if m and float(m.group(3)) > 0:
                 out[m.group(1)] = out.get(m.group(1), 0) + float(m.group(3))
         for s in lo.get("aLoots", []):
-            self.loot_conds(s.split("=")[0], out, depth + 1)
+            self._loot_conds(s.split("=")[0], out, depth + 1)
         return out
 
     def triggered(self, ct_name, conds, depth=0):

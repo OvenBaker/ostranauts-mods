@@ -16,9 +16,12 @@ using System.Reflection;
 //  7. Fit and release (super fast-forward, docked groups), in ReleaseTests.cs.
 //  8. Carried gravity (free ships carried along with their body), in CarryTests.cs.
 //  9. Accurate step, in AccurateTests.cs.
-// 10. Traffic (ships on lift rotors alone; ships out of play at a station), in TrafficTests.cs. Alone: orbit-tests.sh traffic
-// 11. Suit scrubbers (the game's search of a suit's contents; the scrubber's sum), in ScrubberTests.cs. Alone: orbit-tests.sh scrubber
-// 13. The refuel kiosk's gas rows, in KioskTests.cs. Alone: orbit-tests.sh kiosk
+// 10. Traffic (ships on lift rotors alone; ships out of play at a station), in TrafficTests.cs.
+// 11. Suit scrubbers (the game's search of a suit's contents; the scrubber's sum), in ScrubberTests.cs.
+// 12. Weights of gas vessels, below.
+// 13. The refuel kiosk's gas rows, in KioskTests.cs.
+// The test classes and the mod keep their state in statics, so the work is shared between processes, not threads: see
+// Sections, and Rows.cs for the long tables. One section alone: orbit-tests.sh traffic
 internal static class OrbitTests
 {
     private const double AU = 149597870700.0;
@@ -33,6 +36,7 @@ internal static class OrbitTests
 
     private static void Check(bool ok, string what)
     {
+        if (Rows.Flying) throw new InvalidOperationException("a check before the shared rows: " + what);
         if (ok) passes++; else { failures++; Console.WriteLine("FAIL: " + what); }
     }
 
@@ -123,31 +127,89 @@ internal static class OrbitTests
         return all;
     }
 
+    /// <summary>
+    /// A part of the tests that stands alone: its own process can run it, and every check belongs to exactly one.
+    /// Shares: how many processes fly its table's rows between them (Rows); 1 for a section run whole.
+    /// Alone: it checks a time on the clock, so nothing else of ours may be running beside it.
+    /// </summary>
+    private sealed class Section
+    {
+        public string Name; public int Shares = 1; public bool Gap, Alone; public Action<Assembly, Action<bool, string>> Run;
+    }
+
+    // In the order they print. Keep each process under about 25 s: raise Shares, or split the section.
+    private static readonly Section[] Sections =
+    {
+        new Section { Name = "rails", Run = RailsRun },
+        // 6. Hold station: the mod's HoldLaw against the game's HoldStationAutoPilot, in the game's flight model.
+        new Section { Name = "hold", Gap = true, Shares = 3, Run = HoldTests.Run },
+        new Section { Name = "hold-carried", Shares = 3, Run = HoldTests.RunCarried },
+        new Section { Name = "hold-limits", Run = HoldTests.RunLimits },
+        // 7. Fit an orbit to a coasting ship and let it go: single ships and docked groups.
+        new Section { Name = "release", Gap = true, Run = (mod, check) => ReleaseTests.Run(mod, check, Build) },
+        // 8. Carried gravity: free ships carried along with the body that pulls them.
+        new Section { Name = "carry", Gap = true, Run = CarryTests.Run },
+        new Section { Name = "carry-rest", Run = CarryTests.RunCancellation },
+        new Section { Name = "carry-orbit", Shares = 3, Run = CarryTests.RunCoOrbit },
+        new Section { Name = "carry-bounds", Run = CarryTests.RunBounds },
+        // 9. The accurate step.
+        new Section { Name = "accurate", Run = CarryTests.RunAccurate },
+        new Section { Name = "accurate-cost", Alone = true, Run = CarryTests.RunAccurateCost },
+        new Section { Name = "accurate-hold", Shares = 3, Run = CarryTests.RunHoldAccurate },
+        new Section { Name = "accurate-flight", Shares = 18, Run = CarryTests.RunAIFlight },
+        // 10. Traffic: ships on lift rotors alone, and ships out of play at a station.
+        new Section { Name = "traffic", Gap = true, Run = CarryTests.RunTraffic },
+        // 11. Suit scrubbers.
+        new Section { Name = "scrubber", Gap = true, Run = ScrubberTests.Run },
+        // 13. The refuel kiosk's gas rows.
+        new Section { Name = "kiosk", Gap = true, Run = KioskTests.Run },
+        // 12. Weights of gas vessels.
+        new Section { Name = "weights", Gap = true, Run = Weights },
+    };
+
+    // orbit-tests.exe <AdAspera.dll>                      every section, one after another
+    // orbit-tests.exe <AdAspera.dll> plan                 the sections: name, shares, and whether to run it alone
+    // orbit-tests.exe <AdAspera.dll> <section>            one section, whole
+    // orbit-tests.exe <AdAspera.dll> <section> 2/3 <dir>  fly the second third of its rows into the folder; no checks
+    // orbit-tests.exe <AdAspera.dll> <section> rows <dir> print and check it from the rows in the folder
     private static int Main(string[] args)
     {
+        if (args.Length == 2 && args[1] == "plan")
+        {
+            foreach (Section s in Sections) Console.WriteLine(s.Name + " " + s.Shares + " " + (s.Alone ? "alone" : "beside"));
+            return 0;
+        }
         Assembly mod = Assembly.LoadFrom(args[0]);
-        // A section on its own, for quick work on it: orbit-tests.sh traffic
-        if (args.Length > 1 && args[1] == "traffic")
+        Section[] run = args.Length > 1 ? Sections.Where(s => s.Name == args[1]).ToArray() : Sections;
+        if (run.Length == 0 || args.Length == 3 || args.Length > 4)
         {
-            CarryTests.RunTraffic(mod, Check);
-            Console.WriteLine();
-            Console.WriteLine(passes + " passed, " + failures + " failed.");
-            return failures == 0 ? 0 : 1;
+            Console.WriteLine("No such section, or not its arguments: " + string.Join(" ", args.Skip(1)) + ". Sections: " + string.Join(", ", Sections.Select(s => s.Name)) + ".");
+            return 2;
         }
-        if (args.Length > 1 && args[1] == "kiosk")
+        if (args.Length == 4)
         {
-            KioskTests.Run(mod, Check);
-            Console.WriteLine();
-            Console.WriteLine(passes + " passed, " + failures + " failed.");
-            return failures == 0 ? 0 : 1;
+            string[] part = args[2].Split('/');
+            if (part.Length == 2) Rows.Fly(args[1], int.Parse(part[0]), int.Parse(part[1]), args[3]);
+            else Rows.Collect(args[1], args[3]);
         }
-        if (args.Length > 1 && args[1] == "scrubber")
+        try
         {
-            ScrubberTests.Run(mod, Check);
-            Console.WriteLine();
-            Console.WriteLine(passes + " passed, " + failures + " failed.");
-            return failures == 0 ? 0 : 1;
+            foreach (Section s in run)
+            {
+                if (s.Gap) Console.WriteLine();
+                s.Run(mod, Check);
+            }
+            Rows.Finished();
         }
+        catch (Rows.Done) { return 0; }
+        Console.WriteLine();
+        Console.WriteLine(passes + " passed, " + failures + " failed.");
+        return failures == 0 ? 0 : 1;
+    }
+
+    /// <summary>Checks 0 to 5: the orbits themselves, their cost, and the gravity figures.</summary>
+    private static void RailsRun(Assembly mod, Action<bool, string> check)
+    {
         Type rails = mod.GetType("AdAspera.Rails", true);
         const BindingFlags any = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static;
         railsUpdate = (Func<BodyOrbit, double, bool, bool, bool>)Delegate.CreateDelegate(typeof(Func<BodyOrbit, double, bool, bool, bool>), rails.GetMethod("Update", any));
@@ -381,43 +443,13 @@ internal static class OrbitTests
         double exact = (double)1.961818E-44f * 149597863936.0 * 149597863936.0 * 149597863936.0;
         Console.WriteLine("Gravity that pulls ships: " + gGame.ToString("G6") + " m3/kg/s2, " + ((1 - gGame / 6.6740800386266841E-11) * 100).ToString("F2") + "% under the true constant.");
         Check(gGame == exact, "the game's gravity figure is not what ships feel");
-
-        // 6. Hold station: the mod's HoldLaw against the game's HoldStationAutoPilot, in the game's flight model.
-        Console.WriteLine();
-        HoldTests.Run(mod, Check);
-
-        // 7. Fit an orbit to a coasting ship and let it go: single ships and docked groups.
-        Console.WriteLine();
-        ReleaseTests.Run(mod, Check, Build);
-
-        // 8. Carried gravity: free ships carried along with the body that pulls them.
-        Console.WriteLine();
-        CarryTests.Run(mod, Check);
-
-        // 10. Traffic: ships on lift rotors alone, and ships out of play at a station.
-        Console.WriteLine();
-        CarryTests.RunTraffic(mod, Check);
-
-        // 11. Suit scrubbers.
-        Console.WriteLine();
-        ScrubberTests.Run(mod, Check);
-        Console.WriteLine();
-        KioskTests.Run(mod, Check);
-
-        // 12. Weights of gas vessels.
-        Console.WriteLine();
-        Weights(mod);
-
-        Console.WriteLine();
-        Console.WriteLine(passes + " passed, " + failures + " failed.");
-        return failures == 0 ? 0 : 1;
     }
 
     /// <summary>
     /// 12. Tank weights: the mod's own routine run on definitions as the game has them (1.1.0.13), with its setting on.
     /// Vessels in a save are set to the same table by difference (TankWeights.Apply), which needs the running game.
     /// </summary>
-    private static void Weights(Assembly mod)
+    private static void Weights(Assembly mod, Action<bool, string> check)
     {
         const BindingFlags any = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static | BindingFlags.Instance;
         Type plugin = mod.GetType("AdAspera.Plugin", true);

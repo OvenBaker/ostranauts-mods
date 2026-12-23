@@ -155,6 +155,7 @@ class World:
 
     def __init__(self, game, parts):
         self.data = sr.Data(game, [parts] if parts else [])
+        self._starting = {}
         self.parts = parts
         self.sa = self.data.roots[0]
         self.loot = self.data.t["loot"]
@@ -195,12 +196,15 @@ class World:
         return k.co if k else None
 
     def starting(self, name):
+        if name in self._starting:
+            return dict(self._starting[name])
         out = {}
         for line in (self.co(name) or {}).get("aStartingConds") or []:
             if "=" in line:
                 much = line[line.rfind("x") + 1:] if "x" in line else "0"
                 out[line.split("=")[0]] = float(re.sub(r"(?<=\d)-[\d.]+$", "", much))      # "1-30" is rolled at spawn: its least
-        return out
+        self._starting[name] = out
+        return dict(out)
 
     def mass(self, name):
         """A part's empty weight in the game with Ad Aspera, as ShipVariations.Mass reads it."""
