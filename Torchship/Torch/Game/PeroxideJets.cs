@@ -35,7 +35,7 @@ namespace Torchship
         private static double step;             // and for how long, s
 
         private static bool Has(Ship ship) { return Ours.Count > 0 && ship != null && Ours.Contains(ship) && ship.LoadState > Ship.Loaded.Shallow; }
-        private static bool Is(CondOwner co) { return co.HasCond(PeroxideParts.JetMark) || co.HasCond(PeroxideParts.IntakeMark) || Electrojets.Is(co); }
+        private static bool Is(CondOwner co) { return co.HasCond(PeroxideParts.JetMark) || co.HasCond(PeroxideParts.IntakeMark) || Electrojets.Is(co) || Electrojets.IsIntake(co); }
 
         /// <summary>The electrojets that can fire on this ship, or null for a ship not kept here.</summary>
         internal static List<CondOwner> Heads(Ship ship) { return Has(ship) ? thrusters(ship).FindAll(j => j != null && Electrojets.Is(j)) : null; }
@@ -48,6 +48,7 @@ namespace Torchship
             internal PeroxideModel.Jets Jets;
             internal readonly List<Source> Sources = new List<Source>();        // each tank once, in the order of the intakes
             internal readonly List<CondOwner> Heads = new List<CondOwner>();    // the electrojets among the gas jets
+            internal List<Electrojets.Bank> Banks;                              // and those of them on hot intakes of their own
         }
 
         // ---------------------------------------------------------------- what there is
@@ -55,11 +56,11 @@ namespace Torchship
         /// <summary>The ship's jets of both kinds and what is in their tanks, or with most what the tanks hold when full. gas: the game's own figure for the gas, if it is known.</summary>
         private static Reading Read(Ship ship, bool most = false, double gas = double.NaN)
         {
-            Reading r = new Reading();
+            Reading r = new Reading { Banks = Electrojets.Banks(ship, thrusters(ship) ?? new List<CondOwner>(), most) };
             foreach (CondOwner jet in thrusters(ship) ?? new List<CondOwner>())
             {
                 if (jet == null) continue;
-                if (jet.HasCond(PeroxideParts.JetMark)) Add(ref r.Jets.Peroxide, jet); else Add(ref r.Jets.Gas, jet);
+                if (jet.HasCond(PeroxideParts.JetMark)) Add(ref r.Jets.Peroxide, jet, r.Banks); else Add(ref r.Jets.Gas, jet, r.Banks);
                 if (Electrojets.Is(jet)) r.Heads.Add(jet);
             }
             if (r.Jets.Gas.Count > 0) r.Jets.Gas.Exhaust /= r.Jets.Gas.Count;
@@ -71,6 +72,12 @@ namespace Torchship
                 finally { gasOnly--; }
             }
             r.Jets.Gas.Fuel = gas;
+            if (r.Banks.Count > 0)
+            {
+                double open = gas, others = r.Jets.Gas.Strength;
+                ElectrojetModel.Pool[] pools = r.Banks.ConvertAll(b => { open -= b.Gas; others -= b.Strength; return new ElectrojetModel.Pool { Gas = b.Gas, Strength = b.Strength, Adds = b.Adds }; }).ToArray();
+                r.Jets.Gas.Later = ElectrojetModel.Push(Math.Max(0.0, open), Math.Max(0.0, others), r.Jets.Gas.Count, r.Jets.Gas.Exhaust, pools) - gas * r.Jets.Gas.Exhaust;
+            }
             foreach (CondOwner intake in ship.aRCSDistros ?? new List<CondOwner>())
             {
                 if (intake == null || !intake.HasCond(PeroxideParts.IntakeMark)) continue;
@@ -83,11 +90,11 @@ namespace Torchship
         }
 
         /// <summary>As the game counts a jet, 1 for a figure it does not have.</summary>
-        private static void Add(ref PeroxideModel.Kind kind, CondOwner jet)
+        private static void Add(ref PeroxideModel.Kind kind, CondOwner jet, List<Electrojets.Bank> banks = null)
         {
             kind.Count++;
             kind.Strength += jet.HasCond("StatThrustStrength") ? jet.GetCondAmount("StatThrustStrength") : 1.0;
-            kind.Exhaust += Electrojets.Is(jet) ? Electrojets.Factor(jet) : jet.HasCond("StatThrustExhaustV") ? jet.GetCondAmount("StatThrustExhaustV") : 1.0;
+            kind.Exhaust += Electrojets.Is(jet) ? Electrojets.Factor(jet, banks) : jet.HasCond("StatThrustExhaustV") ? jet.GetCondAmount("StatThrustExhaustV") : 1.0;
         }
 
         /// <summary>Gives the game the ship's strength and mean exhaust factor. It divides the second by its own count of jets.</summary>
@@ -131,9 +138,15 @@ namespace Torchship
             gasGot = peroxideGot = 0.0;
             if (gas > 0.0)
             {
-                gasOnly++;
-                try { gasGot = ship.RemoveGasMass((float)gas); }
-                finally { gasOnly--; }
+                List<CondOwner> rest = ship.aRCSDistros, hot = new List<CondOwner>();
+                foreach (Electrojets.Bank b in r.Banks)
+                {
+                    b.Got = Feed(ship, b.Hot, gas * b.Strength / r.Jets.Gas.Strength, false);
+                    gasGot += b.Got;
+                    hot.AddRange(b.Hot);
+                }
+                if (hot.Count > 0) { rest = rest.FindAll(i => !hot.Contains(i)); rest.AddRange(hot); }         // the others leave the hot intakes' gas till last
+                if (gas - gasGot > 1e-6 * gas) gasGot += Feed(ship, rest, gas - gasGot, false);
             }
             foreach (Source s in r.Sources)
             {
@@ -148,6 +161,19 @@ namespace Torchship
             r.Jets.Peroxide.Fuel -= peroxideGot;
             Write(ship, r.Jets);
         }
+
+        /// <summary>So much gas from these intakes alone, by the game's own routine; or, to look, what is on them.</summary>
+        private static double Feed(Ship ship, List<CondOwner> intakes, double kg, bool most, bool look = false)
+        {
+            List<CondOwner> all = ship.aRCSDistros;
+            gasOnly++;
+            ship.aRCSDistros = intakes;
+            try { return look ? most ? ship.GetRCSMax() : ship.GetRCSRemain() : ship.RemoveGasMass((float)kg); }
+            finally { ship.aRCSDistros = all; gasOnly--; }
+        }
+
+        /// <summary>The gas on these intakes, kg, or with most what their canisters hold when full.</summary>
+        internal static double On(Ship ship, List<CondOwner> intakes, bool most) { return Feed(ship, intakes, 0.0, most, true); }
 
         /// <summary>
         /// This many kilograms for the ship's jets, or as much as there is. The answer is the kilograms; but to a burn it is
@@ -164,7 +190,7 @@ namespace Torchship
             {
                 if (burn)
                 {
-                    r.Jets.Gas.Exhaust = push -= Electrojets.Pay(ship, r.Heads, gas, r.Jets.Gas.Strength, step, null) / r.Jets.Gas.Count;
+                    r.Jets.Gas.Exhaust = push -= Electrojets.Pay(ship, r.Heads, r.Banks, gas, r.Jets.Gas.Strength, step, null) / r.Jets.Gas.Count;
                     Write(ship, r.Jets);
                 }
                 else if (Electrojets.Coursing(ship) && Unpaid(ship, r, gas)) return 0.0;        // less than the course asked for, which ends it with the game's own alarm
@@ -177,12 +203,12 @@ namespace Torchship
         /// <summary>A step along a plotted course: pays for the heat it counted on. For what cannot be paid the gas a cold jet would have needed goes too, and the answer is true.</summary>
         private static bool Unpaid(Ship ship, Reading r, double gas)
         {
-            ICollection<CondOwner> meant = Electrojets.Meant(r.Heads);
+            Dictionary<CondOwner, double> meant = Electrojets.Meant(ship, r.Heads);
             double hot = 0.0;               // the mean the course was worked out at
             foreach (CondOwner jet in thrusters(ship))
-                if (jet != null && !jet.HasCond(PeroxideParts.JetMark)) hot += Electrojets.Is(jet) ? meant.Contains(jet) ? Electrojets.Heated(jet) : 1.0 : jet.HasCond("StatThrustExhaustV") ? jet.GetCondAmount("StatThrustExhaustV") : 1.0;
-            double lost = Electrojets.Pay(ship, r.Heads, gas, r.Jets.Gas.Strength, Electrojets.Step, meant);
-            if (!(lost > 0.0)) return false;
+                if (jet != null && !jet.HasCond(PeroxideParts.JetMark)) hot += Electrojets.Is(jet) ? meant[jet] : jet.HasCond("StatThrustExhaustV") ? jet.GetCondAmount("StatThrustExhaustV") : 1.0;
+            double lost = Electrojets.Pay(ship, r.Heads, r.Banks, gas, r.Jets.Gas.Strength, Electrojets.Step, meant);
+            if (!(lost > 1e-4)) return false;               // rounding is no shortage
             gasOnly++;
             try { ship.RemoveGasMass((float)(gas * lost / (hot - lost))); }
             finally { gasOnly--; }

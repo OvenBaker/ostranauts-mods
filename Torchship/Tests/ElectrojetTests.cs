@@ -4,7 +4,7 @@ using System.Linq;
 using System.Reflection;
 using Ostranauts.Trading;
 
-// The three electrojets as made, and the stock Chimera as changed: forms, marks, figures, tiles, jobs, power, shops. What they do is in ElectrojetRun.cs. Part of EquipmentTests.
+// The electrojets and their heating intake as made, line by line of ElectrojetModel's table, and the stock Chimera as changed: forms, marks, figures, tiles, jobs, power, shops. What they do is in ElectrojetRun.cs. Part of EquipmentTests.
 internal static partial class EquipmentTests
 {
     /// <summary>The Chimera's forms as the game has them, line by line. Taken before anything of ours is made.</summary>
@@ -14,60 +14,54 @@ internal static partial class EquipmentTests
 
     private static void ElectrojetChecks(Assembly dll, Dictionary<string, JsonCond> conds, List<string> asked)
     {
-        Console.WriteLine("Electrojets, and the stock Chimera");
+        Console.WriteLine("Electrojets, their heating intake, and the stock Chimera: each line of the table");
         const BindingFlags any = BindingFlags.Static | BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
         Dictionary<string, JsonCondOwner> cos = DataHandler.dictCOs;
         Dictionary<string, Loot> loot = DataHandler.dictLoot;
         Type model = dll.GetType("Torchship.ElectrojetModel", true), parts = dll.GetType("Torchship.ElectrojetParts", true);
         Func<string, JsonItemDef> laid = n => DataHandler.dictItemDefs[cos[n].strItemDef];
-        var kinds = new[]
+        Dictionary<string, string> marks = new Dictionary<string, string> { { "RCSCluster01", "IsTSDO" }, { "RCSCluster02", "IsHalvorson" }, { "RCSCluster03", "IsRYO" }, { "RCSCluster04", "IsMiura" }, { "RCSDistro01", "IsMiura" }, { "RCSDistro02", "IsKang" } };
+        Func<object, string, object> get = (o, f) => { FieldInfo x = o.GetType().GetField(f, any); return x == null ? null : x.GetValue(o); };
+        Func<object, string, double> num = (o, f) => Convert.ToDouble(get(o, f) ?? 0.0);
+        object[] heads = ((Array)model.GetField("Ours", any).GetValue(null)).Cast<object>().ToArray(), intakes = ((Array)model.GetField("Intakes", any).GetValue(null)).Cast<object>().ToArray();
+        List<string> all = heads.Concat(intakes).SelectMany(k => JetForms.Select(f => "ItmTs" + get(k, "Key") + f)).OrderBy(n => n, StringComparer.Ordinal).ToList();
+        Check("the forms are five for each line, " + all.Count + ", and no others", all.SequenceEqual(cos.Keys.Where(n => n.StartsWith("ItmTsElectrojet", StringComparison.Ordinal)).OrderBy(n => n, StringComparer.Ordinal)) && Field<int>(parts, "Made") == all.Count);
+        foreach (object k in heads.Concat(intakes))
         {
-            new { Name = "Compact", Stem = "ItmTsElectrojetCompact", From = "ItmRCSCluster01", Mark = "IsTSDO", W = 1, Packed = 1, Kw = 138.65, Strength = 0.5 },
-            new { Name = "Standard", Stem = "ItmTsElectrojetStd", From = "ItmRCSCluster03", Mark = "IsRYO", W = 2, Packed = 2, Kw = 277.30, Strength = 1.0 },
-            new { Name = "Large", Stem = "ItmTsElectrojetLarge", From = "ItmRCSCluster03", Mark = "IsRYO", W = 3, Packed = 3, Kw = 686.31, Strength = 1.5 },
-        };
-        List<string> all = kinds.SelectMany(k => JetForms.Select(f => k.Stem + f)).OrderBy(n => n, StringComparer.Ordinal).ToList();
-        Check("the forms are these " + all.Count + " and no others", all.SequenceEqual(cos.Keys.Where(n => n.StartsWith("ItmTsElectrojet", StringComparison.Ordinal)).OrderBy(n => n, StringComparer.Ordinal)) && Field<int>(parts, "Made") == all.Count);
-        Console.WriteLine("      figures (placeholders): part, kg, $, $ damaged, install/uninstall work, repair work, toughness; strength, exhaust factor hot, kW, W between burns; source");
-        foreach (var k in kinds.Select(k => new { k.Name, k.Stem }).Concat(new[] { new { Name = "Chimera", Stem = "ItmRCSCluster04" } }))
-        {
-            object head = model.GetField(k.Name, any).GetValue(null), fig = head.GetType().GetField("Figures", any).GetValue(head);
-            Func<string, double> of = n => Convert.ToDouble(head.GetType().GetField(n, any).GetValue(head)), figure = n => Convert.ToDouble(fig.GetType().GetField(n, any).GetValue(fig));
-            Console.WriteLine("      " + fig.GetType().GetField("Called", any).GetValue(fig) + ": " + string.Join(" / ", new[] { figure("Mass"), figure("Price"), Amount(cos[k.Stem + "Dmg"], "StatBasePrice"), figure("Install"), figure("Repair"), figure("Damage") }.Select(v => v.ToString("0.##")).ToArray())
-                + "; " + of("Strength") + " / " + of("Hot") + " / " + ((double)head.GetType().GetProperty("Power", any).GetValue(head, null)).ToString("0.0") + " / " + of("Valve") + "; " + fig.GetType().GetField("Source", any).GetValue(fig));
-            Check(k.Stem + ": the table's own mass, price, work, toughness and strength are the part's", new[] { "", "Off", "Loose" }.All(f => Amount(cos[k.Stem + f], "StatMass") == figure("Mass") && Amount(cos[k.Stem + f], "StatBasePrice") == figure("Price") && Amount(cos[k.Stem + f], "StatInstallProgressMax") == figure("Install")
-                && Amount(cos[k.Stem + f], "StatDamageMax") == figure("Damage") && Amount(cos[k.Stem + f], "StatThrustStrength") == of("Strength")));
-            Check("  and a fitted one draws its " + of("Valve") + " W by its power entry, no more", Math.Abs(DataHandler.dictPowerInfo[cos[k.Stem].jsonPI].fAmount * 3.6e6 - of("Valve")) < 0.02, (DataHandler.dictPowerInfo[cos[k.Stem].jsonPI].fAmount * 3.6e6).ToString());
-        }
-        foreach (var k in kinds)
-        {
-            object head = model.GetField(k.Name, any).GetValue(null);
-            Check(k.Stem + ": " + k.Kw + " kW", Math.Abs((double)head.GetType().GetProperty("Power", any).GetValue(head, null) - k.Kw) < 0.01);
+            bool head = heads.Contains(k);
+            string stem = "ItmTs" + get(k, "Key"), stockKey = (string)get(k, "Stock"), from = "Itm" + stockKey, socket = (string)get(k, "Socket");
+            int more = (int)num(k, "Wider");
+            double bigger = 1.0 + (double)more / laid(from).nCols;
             foreach (string f in JetForms)
             {
-                JsonCondOwner co = cos[k.Stem + f], stock = cos[k.From + f];
-                JsonItemDef it = laid(k.Stem + f), si = laid(k.From + f);
+                JsonCondOwner co = cos[stem + f], stock = cos[from + f];
+                JsonItemDef it = laid(stem + f), si = laid(from + f);
                 bool loose = f.EndsWith("Loose"), dmg = f.StartsWith("Dmg"), live = !loose && !dmg;
-                bool marked = Has(co, k.Stem.Replace("Itm", "Is")) && !Has(co, k.Mark) && Has(co, "IsTsElectrojet") == !loose && Has(co, "IsRCSCluster") && Has(co, "IsInstalled") == !loose && Has(co, "IsDamaged") == dmg && Has(co, "IsOff") == Has(stock, "IsOff") && Has(co, "IsPowered") == (f == "") && Conds(co).Select(Head).All(conds.ContainsKey) && Conds(co).Select(Head).Distinct().Count() == Conds(co).Length;
-                bool jet = Has(co, "StatThrustStrength") == !dmg && (dmg ? !Has(co, "StatThrustExhaustV") : Amount(co, "StatThrustExhaustV") == 1);        // cold, to a game without our code
-                bool works = (co.jsonPI != null) == live && (co.jsonPI ?? k.Stem.Substring(3)) == k.Stem.Substring(3) && Join(co.aUpdateCommands).Contains("Electrical") == live;
-                int w = loose ? k.Packed : k.W, h = loose ? 2 : 3;
-                bool looks = it.nCols == w && it.aSocketAdds.Length == w * h && it.aSocketReqs.Length == (w + 2) * (h + 2) && it.aSocketForbids.Length == it.aSocketReqs.Length && it.aLights != null && it.aLights.Length == 0 && it.strImg == k.Stem + (f == "Off" ? "" : f) && it.strImgNorm == k.Stem + (loose ? "Loosen" : "n") && co.strPortraitImg == it.strImg;
-                // The same tiles as the stock jet, the large one with one more like the CL-03's first.
-                Func<string[], int, int, List<string>> cols = (l, wide, b) => Enumerable.Range(0, l.Length / wide).SelectMany(r => Enumerable.Range(0, w + 2 * b).Select(c => l[r * wide + (c < b ? c : c < w + b ? b : wide - 1)])).ToList();
+                bool marked = Has(co, stem.Replace("Itm", "Is")) && !Has(co, marks[stockKey]) && Has(co, "IsTsElectrojet") == !loose && Has(co, "IsRCSCluster") == head && Has(co, "IsRCSReg") == !head && Has(co, "IsInstalled") == !loose && Has(co, "IsDamaged") == dmg && Has(co, "IsOff") == Has(stock, "IsOff") && Has(co, "IsPowered") == (f == "") && Conds(co).Select(Head).All(conds.ContainsKey) && Conds(co).Select(Head).Distinct().Count() == Conds(co).Length;
+                bool figures = Amount(co, "StatMass") == num(k, "Mass") && (dmg ? Amount(co, "StatBasePrice") < 0.25 * num(k, "Price") : Amount(co, "StatBasePrice") == num(k, "Price")) && Amount(co, "StatInstallProgressMax") == bigger * Amount(stock, "StatInstallProgressMax") && Amount(co, "StatDamageMax") == Amount(stock, "StatDamageMax");
+                bool jet = !head || dmg ? !Has(co, "StatThrustStrength") && !Has(co, "StatThrustExhaustV") : Amount(co, "StatThrustStrength") == num(k, "Strength") && Amount(co, "StatThrustExhaustV") == num(k, "Cold");        // cold, to a game without our code
+                bool works = (co.jsonPI != null) == live && (co.jsonPI ?? stem.Substring(3)) == stem.Substring(3) && Join(co.aUpdateCommands) == Join(stock.aUpdateCommands).Replace(stockKey, stem.Substring(3));
+                int w = si.nCols + more, h = si.aSocketAdds.Length / si.nCols;
+                bool looks = it.nCols == w && it.aSocketAdds.Length == w * h && it.aSocketReqs.Length == (w + 2) * (h + 2) && it.aSocketForbids.Length == it.aSocketReqs.Length && it.aLights != null && it.aLights.Length == 0 && it.strImg == stem + (f == "Off" ? "" : f) && it.strImgNorm == stem + (loose ? "Loosen" : "n") && co.strPortraitImg == it.strImg;
+                // The stock part's tiles, with its first column again for each one it is wider.
+                Func<string[], int, int, List<string>> cols = (l, wide, b) => Enumerable.Range(0, l.Length / wide).SelectMany(r => Enumerable.Range(0, wide + more).Select(c => l[r * wide + (c <= b ? c : c <= b + more ? b : c - more)])).ToList();
                 bool same = it.aSocketAdds.SequenceEqual(cols(si.aSocketAdds, si.nCols, 0)) && it.aSocketReqs.SequenceEqual(cols(si.aSocketReqs, si.nCols + 2, 1)) && it.aSocketForbids.SequenceEqual(cols(si.aSocketForbids, si.nCols + 2, 1));
-                Check(k.Stem + f + ": " + w + "x" + h + ", marked, wired and placed as the stock jet of its size, cold as the game sees it", marked && jet && works && looks && same, marked + " " + jet + " " + works + " " + looks + " " + same + " " + Join(Conds(co)) + co.jsonPI);
+                string[] points = co.mapPoints ?? new string[0], theirs = stock.mapPoints ?? new string[0];
+                bool placed = more == 0 && socket == null ? points.SequenceEqual(theirs) : points.Length == theirs.Length && points.All(p => { double x = double.Parse(p.Split(',')[1]); return p.StartsWith("Power") && socket != null ? p.EndsWith("," + socket) : Math.Abs(x) <= w * 8 - 8 && (x + w * 8 - 8) % 16 == 0; });
+                Check(stem + f + ": " + w + "x" + h + ", marked, weighed, wired and placed as " + from + f + (more > 0 ? ", " + more + " wider" : "") + (head ? ", cold as the game sees it" : ""), marked && figures && jet && works && looks && same && placed, marked + " " + figures + " " + jet + " " + works + " " + looks + " " + same + " " + placed + " " + Join(Conds(co)) + Join(points));
             }
-            string says = cos[k.Stem].strDesc;
-            Check("  it says its power and what it does without", says.Contains(k.Kw.ToString("0") + " kW") && says.Contains("cold") && !says.Contains("  "), says);
-            Check("  its sockets are in the wall row and it is worked from inside", Join(cos[k.Stem].mapPoints) == (k.W == 1 ? "[Power,0,0]" : k.W == 2 ? "[use,8,-32, PowerA,-8,0, PowerB,8,0]" : "[use,0,-32, PowerA,-16,0, PowerB,16,0]") && Join(cos[k.Stem].mapPoints) == Join(cos[k.Stem + "Off"].mapPoints) && Join(DataHandler.dictPowerInfo[k.Stem.Substring(3)].aInputPts) == Join(DataHandler.dictPowerInfo[k.From.Substring(3)].aInputPts), Join(cos[k.Stem].mapPoints));
-            JsonPowerInfo pi = DataHandler.dictPowerInfo[k.Stem.Substring(3)];
-            Check("  power switches its own forms", new[] { pi.strIntPowerOn, pi.strIntPowerOff }.All(n => n.Contains(k.Stem.Substring(3)) && Head(loot[DataHandler.dictInteractions[n].objLootModeSwitch].aCOs[0]).StartsWith(k.Stem, StringComparison.Ordinal)));
-            var jobs = DataHandler.dictInstallables.Values.Where(j => j.strActionCO != null && JetForms.Any(f => j.strActionCO == k.Stem + f)).ToList();
-            int theirs = DataHandler.dictInstallables.Values.Count(j => j.strActionCO != null && JetForms.Any(f => j.strActionCO == k.From + f));
-            Check("  the stock jet's " + theirs + " jobs, all giving its own forms", jobs.Count == theirs && jobs.All(j => (j.aLootCOs ?? new string[0]).All(c => c.StartsWith(k.Stem, StringComparison.Ordinal) && cos.ContainsKey(c))) && jobs.All(j => j.CTThem == null || DataHandler.dictCTs.ContainsKey(j.CTThem)), jobs.Count.ToString());
+            JsonPowerInfo pi = DataHandler.dictPowerInfo[stem.Substring(3)], spi = DataHandler.dictPowerInfo[stockKey];
+            Check("  its power entry is the stock part's" + (more > 0 ? ", for its width" : "") + ", and switches its own forms", Math.Abs(pi.fAmount / spi.fAmount - bigger) < 1e-3 && Join(pi.aInputPts) == Join(spi.aInputPts) && new[] { pi.strIntPowerOn, pi.strIntPowerOff }.All(n => n.Contains(stem.Substring(3)) && Head(loot[DataHandler.dictInteractions[n].objLootModeSwitch].aCOs[0]).StartsWith(stem, StringComparison.Ordinal)));
+            var jobs = DataHandler.dictInstallables.Values.Where(j => j.strActionCO != null && JetForms.Any(f => j.strActionCO == stem + f)).ToList();
+            int count = DataHandler.dictInstallables.Values.Count(j => j.strActionCO != null && JetForms.Any(f => j.strActionCO == from + f));
+            Check("  the stock part's " + count + " jobs, all giving its own forms", jobs.Count == count && jobs.All(j => (j.aLootCOs ?? new string[0]).All(c => c.StartsWith(stem, StringComparison.Ordinal) && cos.ContainsKey(c))) && jobs.All(j => j.CTThem == null || DataHandler.dictCTs.ContainsKey(j.CTThem)), jobs.Count.ToString());
+            string says = cos[stem].strDesc;
+            string kw = head ? ((double)k.GetType().GetProperty("Power", any).GetValue(k, null)).ToString("0") + " kW" : " kW";
+            Check("  it says its power and what it does without: " + says, says.Contains(kw) && says.Contains("cold") && !says.Contains("  "));
         }
-        Check("the game counts the fitted ones that are on as jets, and no other form", Accepted("TIsRCSClusterAudioEmitter").Where(n => n.StartsWith("ItmTsElectrojet")).SequenceEqual(kinds.Select(k => k.Stem).OrderBy(n => n, StringComparer.Ordinal)));
+        string[] on = heads.Select(h => "ItmTs" + get(h, "Key")).OrderBy(n => n, StringComparer.Ordinal).ToArray();
+        Check("the game counts the fitted heads that are on as jets, and no other form", Accepted("TIsRCSClusterAudioEmitter").Where(n => n.StartsWith("ItmTsElectrojet")).SequenceEqual(on));
+        Check("  and the heating intakes that are on as intakes, with the gas points of the stock ones", Accepted("TIsRCSDistroInstalledOn").Where(n => n.StartsWith("ItmTsElectrojet")).SequenceEqual(intakes.Select(i => "ItmTs" + get(i, "Key"))) && intakes.All(i => cos["ItmTs" + get(i, "Key")].mapPoints.Any(p => p.StartsWith("GasInput"))));
         List<string> taken = asked.Where(c => Accepted(c).Any(n => n.StartsWith("ItmTsElectrojet", StringComparison.Ordinal))).ToList();
         Check("no stock job's part test takes one of them", taken.Count == 0, Join(taken));
 
@@ -84,8 +78,11 @@ internal static partial class EquipmentTests
 
         // ---- shops
         Func<string, List<string>> sells = n => loot.Where(l => l.Key.EndsWith("Inv", StringComparison.Ordinal) && (l.Value.aCOs ?? new string[0]).Concat(l.Value.aLoots ?? new string[0]).Any(x => x.Split('|').Any(p => Head(p) == n))).Select(l => l.Key).OrderBy(n2 => n2, StringComparer.Ordinal).ToList();
-        List<string> small = sells("ItmTsElectrojetCompactLoose"), mid = sells("ItmTsElectrojetStdLoose"), big = sells("ItmTsElectrojetLargeLoose");
-        Check("the compact one is sold where the S-Lift is (" + small.Count + " lists), the standard one where the CL-03 is (" + mid.Count + "), the large one there and with the Chimera (" + big.Count + ")", small.Count > 10 && small.SequenceEqual(sells("ItmRCSCluster01Loose")) && mid.Count > 8 && mid.SequenceEqual(sells("ItmRCSCluster03Loose")) && big.SequenceEqual(mid.Concat(sells("ItmRCSCluster04Loose")).Distinct().OrderBy(n => n, StringComparer.Ordinal)), Join(small) + Join(mid) + Join(big));
+        foreach (object h in heads)
+        {
+            List<string> at = sells("ItmTs" + get(h, "Key") + "Loose");
+            Check(get(h, "Key") + " is sold where the stock jet whose tiles it takes is (" + at.Count + " lists)" + (get(h, "From") == null ? "" : ", and its intake with it"), at.Count > 0 && at.SequenceEqual(sells("Itm" + get(h, "Stock") + "Loose")) && (get(h, "From") == null || at.All(sells("ItmTs" + get(h, "From") + "Loose").Contains)), Join(at));
+        }
         string[] scrap = (string[])parts.GetMethod("ScrapLines", any).Invoke(null, null);
         Check("K-Leg's Scrap Kiosk gets the damaged ones and no working one", scrap.SelectMany(x => x.Split('|')).Select(Head).OrderBy(n => n, StringComparer.Ordinal).SequenceEqual(all.Where(n => n.EndsWith("DmgLoose"))), Join(scrap));
     }

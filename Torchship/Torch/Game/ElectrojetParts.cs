@@ -4,9 +4,9 @@ using System.Collections.Generic;
 namespace Torchship
 {
     /// <summary>
-    /// The definitions of the three electrojets, made at load with the other parts: the compact one from the S-Lift's
-    /// family, the other two from the CL-03's; and the change to the stock Chimera, the family's bottom tier. What they do
-    /// is in Electrojets.cs, the figures in ElectrojetModel.cs, the notes in docs/ELECTROJET.md.
+    /// The definitions of the electrojets and their heating intake, made at load with the other parts from the lines of
+    /// ElectrojetModel's table, each from the stock part whose tiles it takes; and the change to the stock Chimera, the
+    /// family's bottom tier. What they do is in Electrojets.cs, the notes in docs/ELECTROJET.md.
     /// </summary>
     internal static class ElectrojetParts
     {
@@ -14,19 +14,26 @@ namespace Torchship
         internal const string Miura = "ItmRCSCluster04";                // the stock Chimera
         private const string Push = "StatThrustStrength", Exhaust = "StatThrustExhaustV", Price = "StatBasePrice";
         private static readonly string[] Forms = { "", "Off", "Loose", "Dmg", "DmgLoose" };
+        /// <summary>The stock parts a line can take its tiles from, with the mark each one's jobs know it by.</summary>
+        private static readonly Dictionary<string, string> Marks = new Dictionary<string, string>
+            { { "RCSCluster01", "IsTSDO" }, { "RCSCluster02", "IsHalvorson" }, { "RCSCluster03", "IsRYO" }, { "RCSCluster04", "IsMiura" }, { "RCSDistro01", "IsMiura" }, { "RCSDistro02", "IsKang" } };
 
-        /// <summary>The fitted working heads, on and off, by definition.</summary>
+        /// <summary>The fitted working heads, on and off, by definition, the Chimera's too.</summary>
         internal static readonly Dictionary<string, ElectrojetModel.Head> Heads = new Dictionary<string, ElectrojetModel.Head>(StringComparer.Ordinal);
+        /// <summary>The fitted working heating intakes, on and off.</summary>
+        internal static readonly Dictionary<string, ElectrojetModel.Intake> Intakes = new Dictionary<string, ElectrojetModel.Intake>(StringComparer.Ordinal);
         /// <summary>The Chimera's lines that are changed: for each of its forms, as the game has them and as they are now.</summary>
         internal static readonly Dictionary<string, KeyValuePair<string, string>[]> Changed = new Dictionary<string, KeyValuePair<string, string>[]>(StringComparer.Ordinal);
         internal static int Made, Sold;
 
-        internal static string Name(ElectrojetModel.Head h, string form) { return Equipment.Prefix + h.Figures.Key + form; }
+        internal static string Name(ElectrojetModel.Part p, string form) { return Equipment.Prefix + p.Key + form; }
+
+        internal static void Clear() { Made = Sold = 0; Heads.Clear(); Intakes.Clear(); Changed.Clear(); }
 
         /// <summary>Makes ours into the batch. Null when all of it can be made, and the Chimera changed; otherwise why not.</summary>
         internal static string Prepare(FittingParts.Batch b)
         {
-            Made = 0; Heads.Clear(); Changed.Clear();
+            Clear();
             JsonCond simple;
             if (!DataHandler.dictConds.TryGetValue("IsRTA", out simple) || simple == null) return "the condition IsRTA is not in the game's data";
             if (DataHandler.dictConds.ContainsKey(AnyPart)) return "the condition " + AnyPart + " is already in the game's data";
@@ -36,49 +43,79 @@ namespace Torchship
                 JsonCondOwner co;
                 if (!DataHandler.dictCOs.TryGetValue(Miura + f, out co) || co == null || co.aStartingConds == null) return Miura + f + " is not in the game's data";
             }
-            string why = Make(b, simple, ElectrojetModel.Compact, "RCSCluster01", "IsTSDO", 1, 1, 750.0, "It goes through the hull where an S-Lift would, and burns half as much gas.");
-            if (why == null) why = Make(b, simple, ElectrojetModel.Standard, "RCSCluster03", "IsRYO", 2, 2, 1200.0, "It goes through the hull where a CL-03 would.");
-            if (why == null) why = Make(b, simple, ElectrojetModel.Large, "RCSCluster03", "IsRYO", 3, 3, 1200.0, "It goes through a straight stretch of hull, three tiles wide. For ships with a reactor.");
-            return why;
+            foreach (ElectrojetModel.Head h in ElectrojetModel.Ours)
+            {
+                if (h.From != null && ElectrojetModel.Feeds(h) == null) return h.Key + " names an intake that is not in the table, " + h.From;
+                string why = Make(b, simple, h, h.Wider, Heater(h));
+                if (why != null) return why;
+            }
+            foreach (ElectrojetModel.Intake i in ElectrojetModel.Intakes)
+            {
+                string why = Make(b, simple, i, 0, Heats(i));
+                if (why != null) return why;
+            }
+            return null;
         }
 
-        /// <summary>What every one of them says about its heater.</summary>
+        /// <summary>What every head says about its heat.</summary>
         internal static string Heater(ElectrojetModel.Head h)
         {
-            return "It burns ordinary gas from the ship's stock intakes and heats it on the way out. Hot, it gets " + PartFigures.Text(h.Hot) + " times the push out of each kilogram that an S-Lift does, for "
-                + h.Power.ToString("0") + " kW at full thrust and in proportion below it. Nothing is drawn between burns. Without that power it fires cold, like any gas jet.";
+            string gets = "it gets " + PartFigures.Text(h.Hot) + " times the push out of each kilogram that an S-Lift does", kw = h.Power.ToString("0") + " kW at full thrust and in proportion below it";
+            ElectrojetModel.Intake i = ElectrojetModel.Feeds(h);
+            return i == null ? "It burns ordinary gas from the ship's stock intakes and heats it on the way out. Hot, " + gets + ", for " + kw + ". Nothing is drawn between burns. Without that power it fires cold, like any gas jet."
+                : "It has no heater of its own. On gas from a working " + i.Called + " " + gets + ", and the intake draws the " + kw + ". On gas from any other intake it fires cold, like any gas jet.";
         }
 
-        private static string Make(FittingParts.Batch b, JsonCond simple, ElectrojetModel.Head head, string theirs, string theirMark, int w, int packed, double stockInstall, string where)
+        private static string Heats(ElectrojetModel.Intake i)
         {
-            PartFigures fig = head.Figures;
-            string pic = Name(head, ""), mark = "IsTs" + fig.Key;
+            List<string> heads = new List<string>();
+            double kw = 0.0;
+            foreach (ElectrojetModel.Head h in ElectrojetModel.Ours) if (h.From == i.Key) { heads.Add(h.Called + "s, " + PartFigures.Text(Math.Floor(i.Heats / h.Strength)) + " at full heat"); kw = Math.Max(kw, h.Power / h.Strength * i.Heats * (1.0 + ElectrojetModel.Leak)); }
+            return "It feeds every gas jet aboard like any other intake, and heats what the heads made for it burn: " + string.Join("; ", heads.ToArray()) + ". More than that share the heat, and a second intake adds its own. "
+                + "It draws up to " + kw.ToString("0") + " kW while they burn, and warms the room a little. Without that power it feeds them cold gas.";
+        }
+
+        private static string Make(FittingParts.Batch b, JsonCond simple, ElectrojetModel.Part part, int more, string works)
+        {
+            string pic = Name(part, ""), mark = "IsTs" + part.Key, theirMark;
+            ElectrojetModel.Head head = part as ElectrojetModel.Head;
             JsonPowerInfo stockPower;
-            if (!DataHandler.dictPowerInfo.TryGetValue(theirs, out stockPower) || stockPower == null) return "the stock power entry " + theirs + " is not in the game's data";
+            if (!Marks.TryGetValue(part.Stock, out theirMark)) return part.Key + " takes its tiles from " + part.Stock + ", which is not a jet or an intake we know";
+            if (more > 0 && part.Stock != "RCSCluster03") return part.Key + ": only the CL-03 can be made wider";
+            if (!DataHandler.dictPowerInfo.TryGetValue(part.Stock, out stockPower) || stockPower == null) return "the stock power entry " + part.Stock + " is not in the game's data";
             if (DataHandler.dictConds.ContainsKey(mark)) return "the condition " + mark + " is already in the game's data";
-            FittingParts.Hidden(b, simple, mark, fig.Called, "[us] [is] an electrojet.");
-            Family fam = new Family(theirs, "Ts" + fig.Key, Forms);
+            FittingParts.Hidden(b, simple, mark, part.Called, head != null ? "[us] [is] an electrojet." : "[us] [is] a heating intake.");
+            Family fam = new Family(part.Stock, "Ts" + part.Key, Forms);
             string why = fam.Read();
             if (why != null) return why;
             fam.Marks[theirMark] = mark;
+            // The stock part's own work, toughness and valve power, and as much again for each part of its width that is added.
+            double bigger = 1.0 + (double)more / fam.LikeItem[""].nCols, install = Stock(fam, "", "StatInstallProgressMax");
+            PartFigures fig = new PartFigures(part.Key, part.Called, part.Mass, part.Price, install * bigger, Stock(fam, "Dmg", "StatRepairProgressMax") * bigger, Stock(fam, "", "StatDamageMax"), "the " + part.Stock + "'s work and toughness");
             foreach (string f in Forms)
             {
                 bool loose = f.EndsWith("Loose", StringComparison.Ordinal), damaged = f.StartsWith("Dmg", StringComparison.Ordinal);
                 JsonItemDef stock = fam.LikeItem[f];
-                int more = w - stock.nCols;                 // the large one: the CL-03's own tiles, with one more column like them
-                JsonCondOwner co = CoolantParts.Form(b, fam, f, loose ? packed : w, loose ? 2 : 3, pic + (f == "Off" ? "" : f), pic,
-                    Wider(stock.aSocketAdds, stock.nCols, 0, more), Wider(stock.aSocketReqs, stock.nCols + 2, 1, more), Wider(stock.aSocketForbids, stock.nCols + 2, 1, more));
-                CoolantParts.Describe(co, fig, loose, damaged, "An electric manoeuvring jet. " + where + " " + Heater(head));
+                int w = stock.nCols;
+                JsonCondOwner co = CoolantParts.Form(b, fam, f, w + more, stock.aSocketAdds.Length / w, pic + (f == "Off" ? "" : f), pic,
+                    Wider(stock.aSocketAdds, w, 0, more), Wider(stock.aSocketReqs, w + 2, 1, more), Wider(stock.aSocketForbids, w + 2, 1, more));
+                CoolantParts.Describe(co, fig, loose, damaged, part.Says + " " + works);
                 if (f == "Off") co.strNameFriendly = fig.Called + " (Off)";
-                co.aStartingConds = CoolantParts.Starting(PeroxideParts.Without(co.aStartingConds, Push, Exhaust), fig, stockInstall, damaged, loose ? new string[0] : new[] { AnyPart });
-                // To the game it is a cold jet, which is what it is with nobody to work out its power.
-                if (!damaged) co.aStartingConds = PeroxideParts.Plus(co.aStartingConds, TankModel.Line(Push, head.Strength), TankModel.Line(Exhaust, 1.0));
-                if (more > 0 && co.mapPoints != null) co.mapPoints = loose ? new[] { "use,0,8" } : damaged ? new[] { "use,0,-32" } : new[] { "use,0,-32", "PowerA,-16,0", "PowerB,16,0" };
+                co.aStartingConds = CoolantParts.Starting(PeroxideParts.Without(co.aStartingConds, Push, Exhaust), fig, install, damaged, loose ? new string[0] : new[] { AnyPart });
+                // To the game a head is a cold jet, which is what it is with nobody to work out its power.
+                if (head != null && !damaged) co.aStartingConds = PeroxideParts.Plus(co.aStartingConds, TankModel.Line(Push, head.Strength), TankModel.Line(Exhaust, head.Cold));
+                co.mapPoints = Points(co.mapPoints, more, head != null ? head.Socket : null);
                 if (co.jsonPI != null) co.jsonPI = fam.Ours;
-                if (!loose && !damaged) Heads[co.strName] = head;
+                if (!loose && !damaged) { if (head != null) Heads[co.strName] = head; else Intakes[co.strName] = (ElectrojetModel.Intake)part; }
                 Made++;
             }
-            return CoolantParts.Finish(b, fam, stockPower, head.Valve);
+            return CoolantParts.Finish(b, fam, stockPower, stockPower.fAmount * 3.6e6 * bigger);
+        }
+
+        private static double Stock(Family fam, string form, string cond)
+        {
+            foreach (string line in fam.Like[form].aStartingConds) if (TankModel.Head(line) == cond) return TankModel.Amount(line);
+            return 0.0;
         }
 
         /// <summary>A tile list with its first column (after the border) given again this many times.</summary>
@@ -87,6 +124,20 @@ namespace Torchship
             List<string> all = new List<string>();
             for (int i = 0; i < tiles.Length; i++) { all.Add(tiles[i]); if (i % w == border) for (int n = 0; n < more; n++) all.Add(tiles[i]); }
             return all.ToArray();
+        }
+
+        /// <summary>The stock part's points: for each column added the ends move out half a tile and the place it is worked from half a tile in; and the power at the socket, if it has a place of its own.</summary>
+        private static string[] Points(string[] points, int more, string socket)
+        {
+            if (points == null || more == 0 && socket == null) return points;
+            return Array.ConvertAll(points, p =>
+            {
+                string[] s = p.Split(',');
+                bool power = s[0].StartsWith("Power", StringComparison.Ordinal);
+                if (power && socket != null) return s[0] + "," + socket;
+                double x = double.Parse(s[1], System.Globalization.CultureInfo.InvariantCulture) + (s[0] == "PowerA" ? -8 : s[0] == "PowerB" ? 8 : -8) * more;
+                return s[0] + "," + PartFigures.Text(x) + "," + s[2];
+            });
         }
 
         // ---------------------------------------------------------------- the Chimera
@@ -109,13 +160,13 @@ namespace Torchship
                 for (int i = 0; i < lines.Length; i++)
                 {
                     string head = TankModel.Head(lines[i]), now = head == Exhaust ? TankModel.Line(Exhaust, h.Hot)
-                        : head == Price ? TankModel.Line(Price, was > 0.0 ? Math.Round(TankModel.Amount(lines[i]) * h.Figures.Price / was) : h.Figures.Price) : null;       // a damaged one keeps its share
+                        : head == Price ? TankModel.Line(Price, was > 0.0 ? Math.Round(TankModel.Amount(lines[i]) * h.Price / was) : h.Price) : null;       // a damaged one keeps its share
                     if (now == null) continue;
                     changed.Add(new KeyValuePair<string, string>(lines[i], now));
                     lines[i] = now;
                 }
                 co.aStartingConds = lines;
-                co.strDesc = "An electric manoeuvring jet by Miura LLC, now gone, and the simplest of the electrojets. It sits across a corner of the hull, and it is light, frail and slow to mend. " + Heater(h);
+                co.strDesc = h.Says + " " + Heater(h);
                 Changed[co.strName] = changed.ToArray();
                 if (f == "" || f == "Off") Heads[co.strName] = h;
             }
@@ -123,30 +174,30 @@ namespace Torchship
 
         // ---------------------------------------------------------------- shops
 
-        /// <summary>Each is sold where the stock jet of its size is: the compact one with the S-Lift, the standard one with the CL-03, the large one with the Chimera and, seldom, with the CL-03. Placeholder odds. Returns how many lists.</summary>
+        /// <summary>A head is sold where the stock jet whose tiles it takes is, and a heating intake wherever heads for it are. Returns how many lists.</summary>
         internal static int Sell()
         {
             Dictionary<string, Loot> loot = DataHandler.dictLoot;
-            string small = Name(ElectrojetModel.Compact, "Loose"), mid = Name(ElectrojetModel.Standard, "Loose"), big = Name(ElectrojetModel.Large, "Loose");
             int sold = 0;
             foreach (KeyValuePair<string, Loot> l in loot)
             {
                 if (l.Value == null || l.Key == null || !l.Key.EndsWith("Inv", StringComparison.Ordinal)) continue;
-                List<string> lines = new List<string>();
-                if (Equipment.Gives(loot, l.Value, "ItmRCSCluster01Loose", 0)) lines.Add(small + "=0.5x2");
-                if (Equipment.Gives(loot, l.Value, "ItmRCSCluster03Loose", 0)) { lines.Add(mid + "=0.4x2"); lines.Add(big + "=0.15x1"); }
-                if (Equipment.Gives(loot, l.Value, Miura + "Loose", 0)) lines.Add(big + "=0.5x1");
-                if (lines.Count == 0 || Equipment.Gives(loot, l.Value, small, 3) || Equipment.Gives(loot, l.Value, big, 3)) continue;
-                l.Value.aLoots = PeroxideParts.Plus(l.Value.aLoots ?? new string[0], lines.ToArray());
+                List<ElectrojetModel.Part> here = new List<ElectrojetModel.Part>(Array.FindAll(ElectrojetModel.Ours, h => Equipment.Gives(loot, l.Value, "Itm" + h.Stock + "Loose", 0)));
+                foreach (ElectrojetModel.Intake i in ElectrojetModel.Intakes) if (here.Exists(p => p is ElectrojetModel.Head && ((ElectrojetModel.Head)p).From == i.Key)) here.Add(i);
+                if (here.Count == 0 || here.Exists(p => Equipment.Gives(loot, l.Value, Name(p, "Loose"), 3))) continue;
+                l.Value.aLoots = PeroxideParts.Plus(l.Value.aLoots ?? new string[0], here.ConvertAll(p => Name(p, "Loose") + "=" + PartFigures.Text(p.Odds) + "x" + p.Most).ToArray());
                 sold++;
             }
             return sold;
         }
 
-        /// <summary>Damaged ones, for K-Leg's Scrap Kiosk. Placeholder odds.</summary>
+        /// <summary>Damaged ones, for K-Leg's Scrap Kiosk, each at a fifth of its chance in the shops.</summary>
         internal static string[] ScrapLines()
         {
-            return new[] { Name(ElectrojetModel.Compact, "DmgLoose") + "=0.1x1|" + Name(ElectrojetModel.Standard, "DmgLoose") + "=0.06x1|" + Name(ElectrojetModel.Large, "DmgLoose") + "=0.03x1" };
+            List<string> all = new List<string>();
+            foreach (ElectrojetModel.Part[] some in new ElectrojetModel.Part[][] { ElectrojetModel.Ours, ElectrojetModel.Intakes })
+                foreach (ElectrojetModel.Part p in some) all.Add(Name(p, "DmgLoose") + "=" + PartFigures.Text(p.Odds / 5.0) + "x1");
+            return new[] { string.Join("|", all.ToArray()) };
         }
     }
 }

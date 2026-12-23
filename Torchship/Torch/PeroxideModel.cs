@@ -175,6 +175,7 @@ namespace Torchship
         {
             internal int Count;
             internal double Strength, Exhaust, Fuel;        // summed; the plain mean, as the game has it; kg
+            internal double Later;                          // what Push is out by for its exhaust factor changing before the fuel is gone (electrojets)
             internal bool Fires { get { return Strength > 0.0 && Fuel > Dregs; } }
         }
 
@@ -196,7 +197,7 @@ namespace Torchship
             /// <summary>Propellant that has jets to burn it, kg.</summary>
             internal double Fuel { get { return (Gas.Strength > 0.0 ? Gas.Fuel : 0.0) + (Peroxide.Strength > 0.0 ? Peroxide.Fuel : 0.0); } }
             /// <summary>What that can give: each kind's kilograms times its own exhaust factor.</summary>
-            internal double Push { get { return (Gas.Strength > 0.0 ? Gas.Fuel * Gas.Exhaust : 0.0) + (Peroxide.Strength > 0.0 ? Peroxide.Fuel * Peroxide.Exhaust : 0.0); } }
+            internal double Push { get { return (Gas.Strength > 0.0 ? Gas.Fuel * Gas.Exhaust + Gas.Later : 0.0) + (Peroxide.Strength > 0.0 ? Peroxide.Fuel * Peroxide.Exhaust : 0.0); } }
 
             /// <summary>What each kind burns of an order for this many kilograms in all: its share by strength, as far as its tanks go.</summary>
             internal void Share(double kg, out double gas, out double peroxide)
