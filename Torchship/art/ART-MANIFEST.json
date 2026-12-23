@@ -2831,17 +2831,17 @@
    "milestone": 5,
    "footprint_tiles": [
     1,
-    1
+    2
    ],
    "pixels": [
     16,
-    16
+    32
    ],
    "kind": "installed",
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Set into a wall, so its whole footprint is the wall thickness; the room it cools is to the SOUTH, so the face, air intake and lamp are along the south edge. No visible pipes or ports: they run inside the wall. Same family as the stock cooler room face: cream panel, snowflake badge, lamp seat, dark intake teeth. The compact one. Switched off: lamp dark."
+   "notes": "The lower two rows of the stock cooler: the NORTH row is in the wall, empty but for the flange on its lower edge (the game draws the wall over it, and a radiator's root may be under it); the SOUTH row is the cabinet standing on the room's floor. No visible pipes or ports. The stock cabinet: grey flange against the wall, cream body, snowflake badge, lamp seat, vent teeth on the room edge. The stock cabinet narrowed to one tile. Switched off: lamp dark."
   },
   {
    "file": "ItmTsCoolerSmallOn",
@@ -2849,11 +2849,11 @@
    "milestone": 5,
    "footprint_tiles": [
     1,
-    1
+    2
    ],
    "pixels": [
     16,
-    16
+    32
    ],
    "kind": "installed",
    "form": "installed, on",
@@ -2867,11 +2867,11 @@
    "milestone": 5,
    "footprint_tiles": [
     1,
-    1
+    2
    ],
    "pixels": [
     16,
-    16
+    32
    ],
    "kind": "installed",
    "form": "damaged",
@@ -2885,11 +2885,11 @@
    "milestone": 5,
    "footprint_tiles": [
     1,
-    1
+    2
    ],
    "pixels": [
     16,
-    16
+    32
    ],
    "kind": "loose",
    "form": "loose",
@@ -2903,11 +2903,11 @@
    "milestone": 5,
    "footprint_tiles": [
     1,
-    1
+    2
    ],
    "pixels": [
     16,
-    16
+    32
    ],
    "kind": "loose",
    "form": "damaged-loose",
@@ -2921,11 +2921,11 @@
    "milestone": 5,
    "footprint_tiles": [
     1,
-    1
+    2
    ],
    "pixels": [
     16,
-    16
+    32
    ],
    "kind": "normal",
    "form": "installed",
@@ -2939,11 +2939,11 @@
    "milestone": 5,
    "footprint_tiles": [
     1,
-    1
+    2
    ],
    "pixels": [
     16,
-    16
+    32
    ],
    "kind": "normal",
    "form": "loose",
@@ -2957,17 +2957,17 @@
    "milestone": 5,
    "footprint_tiles": [
     2,
-    1
+    2
    ],
    "pixels": [
     32,
-    16
+    32
    ],
    "kind": "installed",
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Set into a wall, so its whole footprint is the wall thickness; the room it cools is to the SOUTH, so the face, air intake and lamp are along the south edge. No visible pipes or ports: they run inside the wall. Same family as the stock cooler room face: cream panel, snowflake badge, lamp seat, dark intake teeth. The size of the stock cooler face. Switched off: lamp dark."
+   "notes": "The lower two rows of the stock cooler: the NORTH row is in the wall, empty but for the flange on its lower edge (the game draws the wall over it, and a radiator's root may be under it); the SOUTH row is the cabinet standing on the room's floor. No visible pipes or ports. The stock cabinet: grey flange against the wall, cream body, snowflake badge, lamp seat, vent teeth on the room edge. The size of the stock cabinet. Switched off: lamp dark."
   },
   {
    "file": "ItmTsCoolerStdOn",
@@ -2975,11 +2975,11 @@
    "milestone": 5,
    "footprint_tiles": [
     2,
-    1
+    2
    ],
    "pixels": [
     32,
-    16
+    32
    ],
    "kind": "installed",
    "form": "installed, on",
@@ -2993,11 +2993,11 @@
    "milestone": 5,
    "footprint_tiles": [
     2,
-    1
+    2
    ],
    "pixels": [
     32,
-    16
+    32
    ],
    "kind": "installed",
    "form": "damaged",
@@ -3011,11 +3011,11 @@
    "milestone": 5,
    "footprint_tiles": [
     2,
-    1
+    2
    ],
    "pixels": [
     32,
-    16
+    32
    ],
    "kind": "loose",
    "form": "loose",
@@ -3029,11 +3029,11 @@
    "milestone": 5,
    "footprint_tiles": [
     2,
-    1
+    2
    ],
    "pixels": [
     32,
-    16
+    32
    ],
    "kind": "loose",
    "form": "damaged-loose",
@@ -3047,11 +3047,11 @@
    "milestone": 5,
    "footprint_tiles": [
     2,
-    1
+    2
    ],
    "pixels": [
     32,
-    16
+    32
    ],
    "kind": "normal",
    "form": "installed",
@@ -3065,11 +3065,11 @@
    "milestone": 5,
    "footprint_tiles": [
     2,
-    1
+    2
    ],
    "pixels": [
     32,
-    16
+    32
    ],
    "kind": "normal",
    "form": "loose",
@@ -3083,17 +3083,17 @@
    "milestone": 5,
    "footprint_tiles": [
     3,
-    1
+    2
    ],
    "pixels": [
     48,
-    16
+    32
    ],
    "kind": "installed",
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Set into a wall, so its whole footprint is the wall thickness; the room it cools is to the SOUTH, so the face, air intake and lamp are along the south edge. No visible pipes or ports: they run inside the wall. Same family as the stock cooler room face: cream panel, snowflake badge, lamp seat, dark intake teeth. Heavier industrial build with two intakes, clearly the big brother. Switched off: lamp dark."
+   "notes": "The lower two rows of the stock cooler: the NORTH row is in the wall, empty but for the flange on its lower edge (the game draws the wall over it, and a radiator's root may be under it); the SOUTH row is the cabinet standing on the room's floor. No visible pipes or ports. The stock cabinet: grey flange against the wall, cream body, snowflake badge, lamp seat, vent teeth on the room edge. The stock cabinet widened to three tiles, with two seams. Switched off: lamp dark."
   },
   {
    "file": "ItmTsCoolerLargeOn",
@@ -3101,11 +3101,11 @@
    "milestone": 5,
    "footprint_tiles": [
     3,
-    1
+    2
    ],
    "pixels": [
     48,
-    16
+    32
    ],
    "kind": "installed",
    "form": "installed, on",
@@ -3119,11 +3119,11 @@
    "milestone": 5,
    "footprint_tiles": [
     3,
-    1
+    2
    ],
    "pixels": [
     48,
-    16
+    32
    ],
    "kind": "installed",
    "form": "damaged",
@@ -3137,11 +3137,11 @@
    "milestone": 5,
    "footprint_tiles": [
     3,
-    1
+    2
    ],
    "pixels": [
     48,
-    16
+    32
    ],
    "kind": "loose",
    "form": "loose",
@@ -3155,11 +3155,11 @@
    "milestone": 5,
    "footprint_tiles": [
     3,
-    1
+    2
    ],
    "pixels": [
     48,
-    16
+    32
    ],
    "kind": "loose",
    "form": "damaged-loose",
@@ -3173,11 +3173,11 @@
    "milestone": 5,
    "footprint_tiles": [
     3,
-    1
+    2
    ],
    "pixels": [
     48,
-    16
+    32
    ],
    "kind": "normal",
    "form": "installed",
@@ -3191,11 +3191,11 @@
    "milestone": 5,
    "footprint_tiles": [
     3,
-    1
+    2
    ],
    "pixels": [
     48,
-    16
+    32
    ],
    "kind": "normal",
    "form": "loose",

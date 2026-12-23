@@ -156,7 +156,7 @@ namespace Torchship
         internal static void Pair(CondOwner cooler, CondOwner radiator) { Remember(cooler, MemoryRadiator, radiator.strID); }
 
         /// <summary>A row of the part's tiles in the world, from the top of its picture, however it is turned.</summary>
-        private static Vector2[] Row(CondOwner co, CoolantParts.Kind kind, int row)
+        internal static Vector2[] Row(CondOwner co, CoolantParts.Kind kind, int row)
         {
             double[] x = new double[kind.W], y = new double[kind.W];
             Vector3 at = co.tf.position, right = co.tf.right;

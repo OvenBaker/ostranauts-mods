@@ -890,13 +890,13 @@ internal static partial class EquipmentTests
         Console.WriteLine("14. Coolers and radiators");
         Type cm = dll.GetType("Torchship.CoolantModel", true), cp = dll.GetType("Torchship.CoolantParts", true);
         string[] coolerForms = { "Off", "On", "OffLoose", "Dmg", "DmgLoose" };
-        var ckinds = ((Array)member(cm, null, "Coolers")).Cast<object>().Select(o => new { Fig = member(o.GetType(), o, "Figures"), W = (int)member(o.GetType(), o, "W"), H = 1, Forms = coolerForms, From = "Cooler01", Watts = (double)member(o.GetType(), o, "Watts"), StockWork = 700.0 })
+        var ckinds = ((Array)member(cm, null, "Coolers")).Cast<object>().Select(o => new { Fig = member(o.GetType(), o, "Figures"), W = (int)member(o.GetType(), o, "W"), H = 2, Forms = coolerForms, From = "Cooler01", Watts = (double)member(o.GetType(), o, "Watts"), StockWork = 700.0 })
             .Concat(((Array)member(cm, null, "Radiators")).Cast<object>().Select(o => new { Fig = member(o.GetType(), o, "Figures"), W = (int)member(o.GetType(), o, "W"), H = 2, Forms = forms, From = "RTAN2", Watts = 0.0, StockWork = 0.0 }))
             .Concat(new[] { new { Fig = member(cm, null, "Pump"), W = 1, H = 1, Forms = lpForms, From = "AirPump02", Watts = 120.0, StockWork = 500.0 }, new { Fig = member(cm, null, "Evaporator"), W = 1, H = 3, Forms = lpForms, From = "AirPump02", Watts = 20.0, StockWork = 500.0 } })
             .Select(k => new { Key = (string)member(k.Fig.GetType(), k.Fig, "Key"), Called = (string)member(k.Fig.GetType(), k.Fig, "Called"), k.Fig, k.W, k.H, k.Forms, k.From, k.Watts, k.StockWork }).ToList();
         var coolNames = ckinds.SelectMany(k => k.Forms.Select(f => "ItmTs" + k.Key + f)).Concat(new[] { "ItmTsCanisterNH3Loose" }).OrderBy(n => n, StringComparer.Ordinal).ToList();
         Check(coolNames.Count + " forms: three coolers, six radiators, the radiator pump, the evaporator and the ammonia canister, and no others", coolOurs.SequenceEqual(coolNames) && Field<int>(cp, "Made") == coolNames.Count, Join(coolOurs.Except(coolNames).Concat(coolNames.Except(coolOurs).Select(n => "missing " + n))));
-        Check("the sizes are the page's and the pictures': coolers 1x1, 2x1, 3x1; radiators 3x2, 4x2, 6x2 twice; pump 1x1; evaporator 1x3", string.Join(" ", ckinds.Select(k => k.W + "x" + k.H).ToArray()) == "1x1 2x1 3x1 3x2 4x2 6x2 3x2 4x2 6x2 1x1 1x3", string.Join(" ", ckinds.Select(k => k.W + "x" + k.H).ToArray()));
+        Check("the sizes are the page's and the pictures': coolers 1x2, 2x2, 3x2; radiators 3x2, 4x2, 6x2 twice; pump 1x1; evaporator 1x3", string.Join(" ", ckinds.Select(k => k.W + "x" + k.H).ToArray()) == "1x2 2x2 3x2 3x2 4x2 6x2 3x2 4x2 6x2 1x1 1x3", string.Join(" ", ckinds.Select(k => k.W + "x" + k.H).ToArray()));
         var fittedKinds = (System.Collections.IDictionary)member(cp, null, "Fitted");
         Check("every fitted form, and no loose one, is known to the link", coolNames.All(n => fittedKinds.Contains(n) == !n.EndsWith("Loose")) && fittedKinds.Count == coolNames.Count(n => !n.EndsWith("Loose")));
         foreach (var k in ckinds)
@@ -911,13 +911,13 @@ internal static partial class EquipmentTests
                 bool loose = f.EndsWith("Loose"), dmg = f.StartsWith("Dmg"), on = f.StartsWith("On");
                 int wide = k.W + 2;
                 // Row by row from the top: what the tiles become, what must be there, what must not.
-                string[] adds = loose ? Enumerable.Repeat("TILItemAdds", k.H).ToArray() : radiator ? new[] { "TILWallDecoAdds", "TILTsRootAdds" } : boils ? new[] { "TILWallDecoAdds", "TILFixtureAdds", "TILFixtureAdds" } : new[] { cooler ? "TILTsCoolerAdds" : "TILFixtureAdds" };
-                string[] reqs = loose ? Enumerable.Repeat("Blank", k.H).ToArray() : radiator ? new[] { "Blank", "TILWall" } : boils ? new[] { "Blank", "TILWall", "TILFloor" } : new[] { "TILWall" };
-                string[] nots = loose ? Enumerable.Repeat("TILItemForbids", k.H).ToArray() : radiator ? new[] { "TILWallAndDeco", "TILTsRootForbids" } : boils ? new[] { "TILWallAndDeco", "TILFixture", "TILObstruction" } : new[] { cooler ? "TILTsCoolerForbids" : "TILFixture" };
+                string[] adds = loose ? Enumerable.Repeat("TILItemAdds", k.H).ToArray() : radiator ? new[] { "TILWallDecoAdds", "TILTsRootAdds" } : boils ? new[] { "TILWallDecoAdds", "TILFixtureAdds", "TILFixtureAdds" } : cooler ? new[] { "TILTsCoolerAdds", "TILFixtureAdds" } : new[] { "TILFixtureAdds" };
+                string[] reqs = loose ? Enumerable.Repeat("Blank", k.H).ToArray() : radiator ? new[] { "Blank", "TILWall" } : boils ? new[] { "Blank", "TILWall", "TILFloor" } : cooler ? new[] { "TILWall", "Blank" } : new[] { "TILWall" };
+                string[] nots = loose ? Enumerable.Repeat("TILItemForbids", k.H).ToArray() : radiator ? new[] { "TILWallAndDeco", "TILTsRootForbids" } : boils ? new[] { "TILWallAndDeco", "TILFixture", "TILObstruction" } : cooler ? new[] { "TILTsCoolerForbids", "TILObstruction" } : new[] { "TILFixture" };
                 Func<string[], string[], bool> bordered = (have, want) => have.Length == wide * (k.H + 2) && have.Select((x, i) => new { x, c = i % wide, r = i / wide }).All(x =>
-                    x.r == 0 || x.r == k.H + 1 || x.c == 0 || x.c == wide - 1 ? x.x == "Blank" || cooler && !loose && have == it.aSocketForbids && x.r == k.H + 1 && x.c == 1 + k.W / 2 && x.x == "TILWall" : x.x == want[x.r - 1]);
-                Check(n + ": " + k.W + "x" + k.H + ", " + (loose ? "loose on the floor" : radiator ? "its root in the wall, its fins outside" : boils ? "vent outside, stem in the wall, chamber on the floor" : "all in the wall" + (cooler ? ", with no wall over its face" : "")),
-                    it.nCols == k.W && it.aSocketAdds.SequenceEqual(adds.SelectMany(a => Enumerable.Repeat(a, k.W))) && bordered(it.aSocketReqs, reqs) && bordered(it.aSocketForbids, nots) && (!cooler || loose || it.aSocketForbids.Count(x => x == "TILWall") == 1),
+                    x.r == 0 || x.r == k.H + 1 || x.c == 0 || x.c == wide - 1 ? x.x == (cooler && !loose && have == it.aSocketForbids && x.r == k.H + 1 && x.c > 0 && x.c < wide - 1 ? "TILObstruction" : "Blank") : x.x == want[x.r - 1]);
+                Check(n + ": " + k.W + "x" + k.H + ", " + (loose ? "loose on the floor" : radiator ? "its root in the wall, its fins outside" : boils ? "vent outside, stem in the wall, chamber on the floor" : cooler ? "a row in the wall, a row on the floor and clear floor in front" : "all in the wall"),
+                    it.nCols == k.W && it.aSocketAdds.SequenceEqual(adds.SelectMany(a => Enumerable.Repeat(a, k.W))) && bordered(it.aSocketReqs, reqs) && bordered(it.aSocketForbids, nots),
                     Join(it.aSocketAdds) + " " + Join(it.aSocketReqs) + " " + Join(it.aSocketForbids));
                 bool marked = Has(co, "IsTs" + k.Key) && Has(co, "IsTsCoolant") == !loose && Has(co, "IsInstalled") == !loose && Has(co, "IsDamaged") == dmg && Has(co, "IsCooler") == (cooler && !loose) && Has(co, "IsPowered") == on
                     && Has(co, "IsMechanical") && Has(co, "IsCategoryHVAC") && !Has(co, "IsCategoryLifeSupport") && Conds(co).Select(Head).Distinct().Count() == Conds(co).Length
@@ -933,8 +933,8 @@ internal static partial class EquipmentTests
                 var cmds = (co.aUpdateCommands ?? new string[0]).Select(c => c.Split(',')[0]).ToList();
                 Check(n + ": every condition defined, named and described, no gas moved, " + (cooler && on ? "the game's own Heater runs it" : "nothing runs in it"), undefined.Count == 0 && co.strNameFriendly.StartsWith(k.Called) && !string.IsNullOrEmpty(co.strDesc)
                     && !cmds.Contains("GasPump") && !cmds.Contains("GasExchange") && cmds.Contains("Heater") == (cooler && on) && it.aLights != null && it.aLights.Length == 0, Join(undefined) + " " + co.strNameFriendly + " " + Join(co.aUpdateCommands));
-                string at = cooler ? (k.W == 2 ? "8" : "0") + ",-16" : (k.W % 2 == 1 ? "0" : "8") + ",-24", ends = k.W == 1 ? "PowerA,0,0, PowerB,0,0" : k.W == 2 ? "PowerA,-8,0, PowerB,8,0" : "PowerA,-16,0, PowerB,16,0";
-                string pts = loose ? "[use,0,0]" : cooler ? "[use," + at + ", LOS," + at + (dmg ? "" : ", " + ends + (on ? ", Cool," + at + ", Heat," + at.Replace("-", "") : "")) + "]" : radiator ? "[use," + at + ", LOS," + at + "]"
+                string at = (k.W % 2 == 1 ? "0" : "8") + ",-24", ends = k.W == 1 ? "PowerA,0,8, PowerB,0,8" : k.W == 2 ? "PowerA,-8,8, PowerB,8,8" : "PowerA,-16,8, PowerB,16,8";
+                string pts = loose ? "[use,0,0]" : cooler ? "[use," + at + ", LOS," + at + (dmg ? "" : ", " + ends + (on ? ", Cool,0,-8, Heat,0,24" : "")) + "]" : radiator ? "[use," + at + ", LOS," + at + "]"
                     : boils ? (dmg ? "[use,0,-16]" : "[use,0,-16, PowerA,0,0, TsVent,0,16, TsFeed,0,-32]") : dmg ? "[use,0,0]" : "[use,0,0, PowerA,0,0]";
                 Check(n + ": its points " + pts, Join(co.mapPoints) == pts, Join(co.mapPoints));
                 string pic = stem + (f == "Off" ? "" : on ? "On" : f == "OffLoose" ? "Loose" : f);
@@ -972,9 +972,11 @@ internal static partial class EquipmentTests
                 && (cooler ? cos[onForm].mapGUIPropMaps.Contains("Cooler") && cos[onForm].aInteractions.Contains("GUICooler") : !cos[onForm].aInteractions.Contains("GUIAirPump")), Join(cos[onForm].mapGUIPropMaps) + Join(cos[onForm].aInteractions));
         }
         BackToBackChecks(dll);
-        // Item sets a part's place in the drawing order from its depth: a part all in the wall under the wall's depth is never seen.
+        StandChecks(dll);
+        // Item sets a part's place in the drawing order from its depth: a row in the wall under the wall's depth is never seen.
         Func<string, double> depth = n => { JsonItemDef d; return items.TryGetValue(cos[n].strItemDef, out d) ? d.fZScale : double.NaN; };
-        Check("a cooler back to back with a radiator is drawn over its root", ckinds.Where(k => k.From == "Cooler01").All(c => ckinds.Where(k => k.From == "RTAN2").All(o => c.Forms.Where(f => !f.EndsWith("Loose")).All(f => o.Forms.Where(g => !g.EndsWith("Loose")).All(g => depth("ItmTs" + c.Key + f) > depth("ItmTs" + o.Key + g))))));
+        Check("a wall cooler, as a radiator, is drawn at the stock cooler's depth, so the wall covers its wall row", ckinds.Where(k => k.From == "Cooler01" || k.From == "RTAN2").All(k => k.Forms.Where(f => !f.EndsWith("Loose")).All(f => depth("ItmTs" + k.Key + f) == depth("ItmCooler01On")))
+            && Math.Abs(depth("ItmCooler01On") - 0.9) < 1e-6 && ckinds.Where(k => k.From == "Cooler01").All(k => depth("ItmTs" + k.Key + "OffLoose") == depth("ItmCooler01OffLoose")));
         foreach (var k in ckinds.Where(x => x.H == 1))
             Check(k.Key + ": all in the wall, it is drawn over the wall and the conduit in it", k.Forms.Where(f => !f.EndsWith("Loose")).All(f => depth("ItmTs" + k.Key + f) > Math.Max(items["ItmConduit00"].fZScale, items["ItmWall1x1"].fZScale)),
                 depth("ItmTs" + k.Key + "Off") + " against " + items["ItmWall1x1"].fZScale + " and " + items["ItmConduit00"].fZScale);

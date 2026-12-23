@@ -4,6 +4,14 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
+## 0.10.3
+
+Test build. Not released.
+
+- **Wall coolers stand in the room against the wall, as the stock cooler does.** They were set flush into the wall. Now each has one row in the wall and one on the floor, and needs clear floor in front. The small one is one tile wide, the standard two and the large three. A stock cooler that is swapped leaves its new cooler exactly where its own body stood, with the radiator behind it.
+- **New pictures for the three wall coolers**, to match the stock cooler's cabinet.
+- **Halberd Full-crew Refit:** its large cooler has moved from the stern corner, where there is no room for it on the floor, to the wall just to port.
+
 ## 0.10.2
 
 Test build. Not released.

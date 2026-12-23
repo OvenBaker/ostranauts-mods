@@ -38,8 +38,8 @@ internal static class MigrationTests
             for (int i = 0; i < ships[s]["coolers"].Count; i++)
             {
                 JsonData old = ships[s]["coolers"][i];
-                MigrationModel.Spot at = Spot(Num(old["x"]), Num(old["y"]), (int)old["turn"]), radiator = MigrationModel.Outward(at);
-                answers.Add(new Dictionary<string, object> { { "ship", (string)ships[s]["name"] }, { "n", (int)old["n"] }, { "cooler", new[] { at.X, at.Y, at.Turn } }, { "radiator", new[] { radiator.X, radiator.Y, radiator.Turn } } });
+                MigrationModel.Spot at = Spot(Num(old["x"]), Num(old["y"]), (int)old["turn"]), cooler = MigrationModel.Inward(at), radiator = MigrationModel.Outward(at);
+                answers.Add(new Dictionary<string, object> { { "ship", (string)ships[s]["name"] }, { "n", (int)old["n"] }, { "cooler", new[] { cooler.X, cooler.Y, cooler.Turn } }, { "radiator", new[] { radiator.X, radiator.Y, radiator.Turn } } });
             }
         File.WriteAllText(to, JsonMapper.ToJson(answers));
         Check("every template's stock coolers placed", answers.Count > 300, answers.Count.ToString());

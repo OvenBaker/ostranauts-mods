@@ -7,7 +7,7 @@ namespace Torchship
 {
     /// <summary>
     /// Each time a ship, station or wreck is spawned whole, whoever owns it, each stock wall cooler fitted on it is swapped
-    /// for a Standard Wall Cooler and a five-triangle 450 K hull radiator, back to back exactly where it stood. Together
+    /// for a Standard Wall Cooler and a five-triangle 450 K hull radiator, back to back on the tiles it stood on. Together
     /// they weigh, cost, cool and draw what it did. The new cooler has the old one's id, settings, wear and name, so
     /// whatever is wired to it stays wired. A broken one, one with a job waiting on it, and one whose swap fails stay as
     /// they were and work as before. No fit is asked of the game: whatever overlapped the stock cooler overlaps its
@@ -115,7 +115,7 @@ namespace Torchship
                     new MigrationModel.Step(() => cooler.strID = id, () => { cooler.strID = fresh; DataHandler.mapCOs[id] = old; }),
                     new MigrationModel.Step(() =>
                     {
-                        Stand(cooler, at);
+                        Stand(cooler, MigrationModel.Inward(at));
                         coolerOn = true;
                         ship.AddCO(cooler, true);
                     }, () => { if (coolerOn) ship.RemoveCO(cooler); }),
@@ -187,7 +187,7 @@ namespace Torchship
                 {
                     CoolantParts.Kind kind;
                     if (c == null || c == radiator || c.Item == null || !c.Item.aSocketAdds.Exists(l => l.GetAllLootNames().Contains("IsFixture"))) continue;
-                    if (c.strCODef != null && CoolantParts.Fitted.TryGetValue(c.strCODef, out kind) && kind.Does == CoolantParts.Does.Cool) continue;
+                    if (c.strCODef != null && CoolantParts.Fitted.TryGetValue(c.strCODef, out kind) && kind.Does == CoolantParts.Does.Cool && Array.Exists(Coolant.Row(c, kind, kind.WallRow), w => (w - p).sqrMagnitude < 0.1f)) continue;        // back to back with it
                     named = true;
                     if (!names.Contains(c.strNameFriendly)) names.Add(c.strNameFriendly);
                 }

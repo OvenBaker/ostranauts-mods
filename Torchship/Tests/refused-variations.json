@@ -142,25 +142,24 @@
         {"name": "ItmLitWall1x0", "x": 1.192093e-07, "y": -15, "rot": 90, "to": [1, -18, 180]}
       ],
       "add": [
-        {"name": "ItmTsCoolerStdOn", "x": -1, "y": -15.5, "rot": 90, "panel": {"strInput01": "@ItmAlarmTempOnW", "nKnobBus": "1", "bTurbo": "false", "bReverse": "false"}},
+        {"name": "ItmTsCoolerStdOn", "x": -0.5, "y": -15.5, "rot": 90, "panel": {"strInput01": "@ItmAlarmTempOnW", "nKnobBus": "1", "bTurbo": "false", "bReverse": "false"}},
         {"name": "ItmAlarmTempOnW", "x": 9, "y": -12, "rot": 270}
       ],
       "refused": ["can send its heat to a radiator"],
-      "shape": {"cols": 23, "rows": 31, "origin": [-7.0, -2.0], "rooms": "13f5819c", "region": "7060cdbe", "rects": [[-1, -16, 1, -14], [0, -19, 2, -17], [-2, -17, 0, -14], [8, -13, 10, -11]]}
+      "shape": {"cols": 23, "rows": 31, "origin": [-7.0, -2.0], "rooms": "13f5819c", "region": "7060cdbe", "rects": [[-1, -16, 1, -14], [0, -19, 2, -17], [-2, -17, 1, -14], [8, -13, 10, -11]]}
     },
     {
       "name": "Radiator out of reach",
       "base": "CR-53b",
       "model": "Radiator out of reach",
       "job": "a mistake",
-      "why": "A wall cooler for the bridge with its radiator over the bathroom, one wall tile further than coolant goes without a pump.",
+      "why": "A wall cooler for the bathroom with its radiator round the corner, one wall tile further than coolant goes without a pump.",
       "add": [
-        {"name": "ItmTsCoolerStdOn", "x": -5.5, "y": -3, "rot": 0, "panel": {"strInput01": "@ItmAlarmTempOnW", "nKnobBus": "1", "bTurbo": "false", "bReverse": "false"}},
-        {"name": "ItmTsRadiator5w450", "x": -13.5, "y": 0.5, "rot": 0},
-        {"name": "ItmAlarmTempOnW", "x": -6, "y": -5, "rot": 90}
+        {"name": "ItmTsCoolerStdOn", "x": -21.5, "y": -3.5, "rot": 90, "panel": {"strInput01": "@ItmAlarmTempOnW@-12,-12", "nKnobBus": "1", "bTurbo": "false", "bReverse": "false"}},
+        {"name": "ItmTsRadiator5w450", "x": -14.5, "y": 0.5, "rot": 0}
       ],
       "refused": ["can send its heat to a radiator", "serves a cooler"],
-      "shape": {"cols": 62, "rows": 58, "origin": [-28.0, 5.0], "rooms": "d3012c1c", "region": "a9f4cc70", "rects": [[-7, -4, -4, -2], [-16, -1, -11, 2], [-7, -6, -5, -4]]}
+      "shape": {"cols": 62, "rows": 58, "origin": [-28.0, 5.0], "rooms": "d3012c1c", "region": "e3575ec4", "rects": [[-23, -5, -20, -2], [-17, -1, -12, 2]]}
     },
     {
       "name": "Cooler without power",
@@ -169,27 +168,27 @@
       "job": "a mistake",
       "why": "A wall cooler for the bathroom in a stretch of wall with no conduit.",
       "add": [
-        {"name": "ItmTsCoolerStdOn", "x": -19.5, "y": -6, "rot": 0, "panel": {"strInput01": "@ItmAlarmTempOnW@-12,-12", "nKnobBus": "1", "bTurbo": "false", "bReverse": "false"}},
-        {"name": "ItmTsRadiator3w450", "x": -22.5, "y": -8, "rot": 90}
+        {"name": "ItmTsCoolerStdOn", "x": -7.5, "y": -8.5, "rot": 270, "panel": {"strInput01": "@ItmAlarmTempOnW@-12,-12", "nKnobBus": "1", "bTurbo": "false", "bReverse": "false"}},
+        {"name": "ItmTsRadiator3w450", "x": -5, "y": -2.5, "rot": 0}
       ],
       "refused": ["put in or moved that needs power"],
-      "shape": {"cols": 62, "rows": 58, "origin": [-28.0, 5.0], "rooms": "d3012c1c", "region": "9dab76e4", "rects": [[-21, -7, -18, -5], [-24, -10, -21, -6]]}
+      "shape": {"cols": 62, "rows": 58, "origin": [-28.0, 5.0], "rooms": "d3012c1c", "region": "da7a918c", "rects": [[-9, -10, -6, -7], [-7, -4, -3, -1]]}
     },
     {
       "name": "Cooler behind a machine",
       "base": "Myna",
       "model": "Cooler behind a machine",
       "job": "a mistake",
-      "why": "A wall cooler blowing into the back of the transponder.",
+      "why": "A wall cooler with a machine standing on the floor in front of it, which the game's own rules for the stock cooler forbid.",
       "remove": [
         {"name": "ItmCooler01On", "x": 3.5, "y": -9, "rot": 180}
       ],
       "add": [
-        {"name": "ItmTsCoolerStdOn", "x": 1.5, "y": -8, "rot": 180, "panel": {"strInput01": "@ItmAlarmTempOnW@0,-1", "nKnobBus": "1", "bTurbo": "false", "bReverse": "false"}},
+        {"name": "ItmTsCoolerStdOn", "x": -0.5, "y": -4.5, "rot": 180, "panel": {"strInput01": "@ItmAlarmTempOnW@0,-1", "nKnobBus": "1", "bTurbo": "false", "bReverse": "false"}},
         {"name": "ItmTsRadiator5w450", "x": 3.5, "y": -9.5, "rot": 180}
       ],
-      "refused": ["has a clear face"],
-      "shape": {"cols": 27, "rows": 31, "origin": [-9.0, 19.0], "rooms": "92a3fb33", "region": "b63370f1", "rects": [[1, -11, 6, -7], [0, -9, 3, -7], [1, -11, 6, -8]]}
+      "refused": ["fits by the game's own placing rules", "has a clear face"],
+      "shape": {"cols": 27, "rows": 31, "origin": [-9.0, 19.0], "rooms": "92a3fb33", "region": "36651465", "rects": [[1, -11, 6, -7], [-2, -6, 1, -3], [1, -11, 6, -8]]}
     },
     {
       "name": "Cooler with no thermostat",
@@ -201,11 +200,11 @@
         {"name": "ItmLitWall1x0", "x": 1.192093e-07, "y": -15, "rot": 90, "to": [1, -18, 180]}
       ],
       "add": [
-        {"name": "ItmTsCoolerStdOn", "x": -1, "y": -15.5, "rot": 90},
+        {"name": "ItmTsCoolerStdOn", "x": -0.5, "y": -15.5, "rot": 90},
         {"name": "ItmTsRadiator3w450", "x": -1.5, "y": -18, "rot": 90}
       ],
       "refused": ["follows a thermostat"],
-      "shape": {"cols": 23, "rows": 31, "origin": [-7.0, -2.0], "rooms": "13f5819c", "region": "6c30ec01", "rects": [[-1, -16, 1, -14], [0, -19, 2, -17], [-2, -17, 0, -14], [-3, -20, 0, -16]]}
+      "shape": {"cols": 23, "rows": 31, "origin": [-7.0, -2.0], "rooms": "13f5819c", "region": "6c30ec01", "rects": [[-1, -16, 1, -14], [0, -19, 2, -17], [-2, -17, 1, -14], [-3, -20, 0, -16]]}
     },
     {
       "name": "Radiator facing indoors",
@@ -214,12 +213,12 @@
       "job": "a mistake",
       "why": "A hull radiator turned the wrong way round, into the cabin.",
       "add": [
-        {"name": "ItmTsCoolerStdOn", "x": 9.5, "y": -18, "rot": 180, "panel": {"strInput01": "@ItmAlarmTempOnW", "nKnobBus": "1", "bTurbo": "false", "bReverse": "false"}},
+        {"name": "ItmTsCoolerStdOn", "x": 9.5, "y": -11.5, "rot": 270, "panel": {"strInput01": "@ItmAlarmTempOnW", "nKnobBus": "1", "bTurbo": "false", "bReverse": "false"}},
         {"name": "ItmTsRadiator3w450", "x": 9.5, "y": -16, "rot": 90},
-        {"name": "ItmAlarmTempOnW", "x": 9, "y": -12, "rot": 270}
+        {"name": "ItmAlarmTempOnW", "x": 9, "y": -9, "rot": 270}
       ],
       "refused": ["has clear hull tiles outside", "covers a light or an alarm", "can be reached from the helm"],
-      "shape": {"cols": 23, "rows": 31, "origin": [-7.0, -2.0], "rooms": "13f5819c", "region": "d7db5cd4", "rects": [[8, -19, 11, -17], [8, -18, 11, -14], [8, -13, 10, -11]]}
+      "shape": {"cols": 23, "rows": 31, "origin": [-7.0, -2.0], "rooms": "13f5819c", "region": "341d02c3", "rects": [[8, -13, 11, -10], [8, -18, 11, -14], [8, -10, 10, -8]]}
     },
     {
       "name": "Pump on no link",
@@ -231,13 +230,13 @@
         {"name": "ItmLitWall1x0", "x": 1.192093e-07, "y": -15, "rot": 90, "to": [1, -18, 180]}
       ],
       "add": [
-        {"name": "ItmTsCoolerStdOn", "x": -1, "y": -15.5, "rot": 90, "panel": {"strInput01": "@ItmAlarmTempOnW", "nKnobBus": "1", "bTurbo": "false", "bReverse": "false"}},
+        {"name": "ItmTsCoolerStdOn", "x": -0.5, "y": -15.5, "rot": 90, "panel": {"strInput01": "@ItmAlarmTempOnW", "nKnobBus": "1", "bTurbo": "false", "bReverse": "false"}},
         {"name": "ItmTsRadiator3w450", "x": -1.5, "y": -18, "rot": 90},
         {"name": "ItmAlarmTempOnW", "x": 9, "y": -12, "rot": 270},
         {"name": "ItmTsRadPumpOnG", "x": 10, "y": -14, "rot": 0}
       ],
       "refused": ["is on the link it serves"],
-      "shape": {"cols": 23, "rows": 31, "origin": [-7.0, -2.0], "rooms": "13f5819c", "region": "ca4bb58b", "rects": [[-1, -16, 1, -14], [0, -19, 2, -17], [-2, -17, 0, -14], [-3, -20, 0, -16], [8, -13, 10, -11], [9, -15, 11, -13]]}
+      "shape": {"cols": 23, "rows": 31, "origin": [-7.0, -2.0], "rooms": "13f5819c", "region": "ca4bb58b", "rects": [[-1, -16, 1, -14], [0, -19, 2, -17], [-2, -17, 1, -14], [-3, -20, 0, -16], [8, -13, 10, -11], [9, -15, 11, -13]]}
     },
     {
       "name": "Evaporator with an empty canister",
@@ -246,13 +245,13 @@
       "job": "a mistake",
       "why": "An ammonia evaporator fed from a canister with nothing in it.",
       "add": [
-        {"name": "ItmTsCoolerStdOn", "x": 10, "y": -11.5, "rot": 270, "panel": {"strInput01": "@ItmAlarmTempOnW", "nKnobBus": "1", "bTurbo": "false", "bReverse": "false"}},
+        {"name": "ItmTsCoolerStdOn", "x": 9.5, "y": -11.5, "rot": 270, "panel": {"strInput01": "@ItmAlarmTempOnW", "nKnobBus": "1", "bTurbo": "false", "bReverse": "false"}},
         {"name": "ItmTsEvaporatorOnG", "x": 10, "y": -14, "rot": 270},
         {"name": "ItmCanister01", "x": 8, "y": -14, "rot": 0},
         {"name": "ItmAlarmTempOnW", "x": 9, "y": -9, "rot": 270}
       ],
       "refused": ["has ammonia on its feed tile", "can send its heat to a radiator"],
-      "shape": {"cols": 23, "rows": 31, "origin": [-7.0, -2.0], "rooms": "13f5819c", "region": "f9224cbe", "rects": [[9, -13, 11, -10], [8, -15, 12, -13], [7, -15, 9, -13], [8, -10, 10, -8]]}
+      "shape": {"cols": 23, "rows": 31, "origin": [-7.0, -2.0], "rooms": "13f5819c", "region": "3bfc0efa", "rects": [[8, -13, 11, -10], [8, -15, 12, -13], [7, -15, 9, -13], [8, -10, 10, -8]]}
     },
     {
       "name": "Cooler not replaced",

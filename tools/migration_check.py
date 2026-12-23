@@ -5,8 +5,9 @@
     migration_check.py check --game DIR --parts DIR --answers answers.json  each answer of the mod's own code, gone over again
 
 The mod's rules (Torchship/Torch/MigrationModel.cs) are run on the first by tools/torchship-tests.sh. The second makes each
-swap on ship-variations.py's own copy of the game's ship, which knows nothing of the mod's, and checks that both parts stand
-where the stock cooler did, with the same rooms on both sides, the same sockets and the same sky; that they are linked, and
+swap on ship-variations.py's own copy of the game's ship, which knows nothing of the mod's, and checks that the two
+parts hold just the tiles the stock cooler did and the radiator's two end root tiles, with the same rooms on both sides,
+the same points in the world and the same sky; that they are linked, and
 cool and draw just what the stock cooler did, in shade and in sun; that they weigh and cost the same; that no room changes;
 and that whatever overlaps them can be taken out, as they can, without harm to the marks of the rest. Broken ones are left.
 Reads the game's files only: the wear and looting the game does as it spawns a wreck is not in them.
@@ -82,6 +83,16 @@ def fixed(p):
     return {t for t, marks in adds(p) if "IsFixture" in marks}
 
 
+def near(a, b):
+    """The same place, but for the last digits a template's coordinates and a turn have lost."""
+    return all(abs(x - y) < 1e-3 for x, y in zip(a, b))
+
+
+def held(p):
+    """The tiles a part puts any mark on."""
+    return {t for t, marks in adds(p) if marks}
+
+
 def side(g, rooms, p, name):
     """The room a cooler's cold or hot point is in: the nearest tile, as the game rounds."""
     if not name:
@@ -111,8 +122,15 @@ def check(job):
         g.take(p)
         rad, new = part(RADIATOR, *a["radiator"]), part(COOLER + form, *a["cooler"])
         ux, uy = [round(v) for v in sv.sr.turn(0, 1, p.angle)]
-        if (new.x, new.y, new.angle) != (p.x, p.y, p.angle) or (rad.x, rad.y, rad.angle) != (p.x + ux * .5, p.y + uy * .5, p.angle):
+        if not near((new.x, new.y, new.angle), (p.x - ux * .5, p.y - uy * .5, p.angle)) or not near((rad.x, rad.y, rad.angle), (p.x + ux * .5, p.y + uy * .5, p.angle)):
             say("the new parts do not stand where it stood")
+        # Tile by tile: the stock cooler's fixtures are the new cooler's, its fins' tiles the radiator's, and the only tiles over are the root's ends.
+        root = set(sv.Coolant.row(rad, 1))
+        if fixed(new) != fixed(p) or held(new) | held(rad) != held(p) | root or len(root - held(p)) != 2 or held(rad) - root != held(p) - fixed(p) or fixed(new) & fixed(rad) != set(sv.Coolant.row(new, 0)):
+            say("the two do not cover just the stock cooler's tiles and the radiator's root")
+        spots = lambda q: sorted((n, x, y) for n, x, y in g.points(q) if n in ("use", "LOS", "PowerA", "PowerB", "Cool", "Heat"))
+        if [n for n, x, y in spots(new)] != [n for n, x, y in spots(p)] or not all(near(a[1:], b[1:]) for a, b in zip(spots(new), spots(p))):
+            say("its points are not where the stock cooler's are: %r and %r" % (spots(new), spots(p)))
         # Would the game let a player fit the two here by hand, in either order?
         orders = []
         for first, second in ((rad, new), (new, rad)):
@@ -202,7 +220,7 @@ def main():
     for b in bad:
         print("  FAIL  " + b)
     if not bad:
-        print("  pass  every swap stands where the stock cooler stood: the same rooms, sockets, view, mass and price, linked, and cooling and drawing just what it did")
+        print("  pass  every swap stands where the stock cooler stood: the same tiles, rooms, points, view, mass and price, linked, and cooling and drawing just what it did")
         print("  pass  whatever overlaps a new radiator, and the new parts, can each be taken out and put back without harm to the others' marks")
     sys.exit(1 if bad else 0)
 

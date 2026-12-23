@@ -107,6 +107,116 @@ internal static partial class EquipmentTests
         Check("the patch asks Item.CheckFit for things it has", mine.Where(p => !p.Name.StartsWith("__")).All(p => fit.GetParameters().Any(q => q.Name == p.Name && q.ParameterType == p.ParameterType)));
     }
 
+    /// <summary>
+    /// Where a cooler's tiles and points come to stand on the deck, turned all four ways, with one, two and three columns. A
+    /// part two tiles deep has its middle on a tile's edge, which is where a sign or a rounding would go wrong. The lists are
+    /// turned by the game's own RotateTilesCW; the sums of Item.CheckFit, Item.RotateCW, CondOwner.TLTileCoords, CondOwner.GetPos
+    /// and Ship.UpdateTiles need Unity and are written out again here, as read in 1.1.0.13. The stock cooler goes through the same sums.
+    /// </summary>
+    private static void StandChecks(Assembly dll)
+    {
+        Console.WriteLine("Where a wall cooler stands, turned all four ways");
+        const BindingFlags any = BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
+        MethodInfo turn = typeof(TileUtils).GetMethod("RotateTilesCW", any).MakeGenericMethod(typeof(string)), rows = dll.GetType("Torchship.CoolantModel", true).GetMethod("Tiles", any);
+        Type model = dll.GetType("Torchship.MigrationModel", true), spot = dll.GetType("Torchship.MigrationModel+Spot", true);
+        Func<string, JsonItemDef> item = n => DataHandler.dictItemDefs[DataHandler.dictCOs[n].strItemDef];
+        // A list turned with its part: turns anticlockwise by a quarter, as the deck counts them, made of the game's clockwise ones.
+        Func<string[], int, int, List<string>> turned = (list, wide, quarter) =>
+        {
+            List<string> l = list.ToList();
+            for (int i = 0; i < (4 - quarter) % 4; i++) { int deep = l.Count / wide; l = (List<string>)turn.Invoke(null, new object[] { l, wide }); wide = deep; }
+            return l;
+        };
+        // Every tile a part lays that mark on, or (border) asks or forbids it on.
+        Func<string, string, string[], bool, double, double, int, List<string>> on = (part, mark, list, border, x, y, quarter) =>
+        {
+            int w = item(part).nCols, h = item(part).aSocketAdds.Length / w, b = border ? 1 : 0;
+            List<string> l = turned(list, w + 2 * b, quarter), at = new List<string>();
+            if (quarter % 2 == 1) { int s = w; w = h; h = s; }
+            for (int i = 0; i < h + 2 * b; i++)
+                for (int j = 0; j < w + 2 * b; j++)
+                    if (l[i * (w + 2 * b) + j] == mark) at.Add(Tile(x - (w / 2f - 0.5f) - b + j, y + (h / 2f - 0.5f) + b - i));
+            return at.OrderBy(s => s, StringComparer.Ordinal).ToList();
+        };
+        // CondOwner.GetPos, before it is rounded to a tile.
+        Func<string, string, double, double, int, double[]> pos = (part, name, x, y, quarter) =>
+        {
+            string line = DataHandler.dictCOs[part].mapPoints.First(p => p.StartsWith(name + ",", StringComparison.Ordinal));
+            double px = double.Parse(line.Split(',')[1]), py = double.Parse(line.Split(',')[2]);
+            int rx = Cos(quarter), ry = Sin(quarter);
+            return new[] { x + (rx * px - ry * py) / 16, y + (ry * px + rx * py) / 16 };
+        };
+        Func<IEnumerable<string>, string> text = l => string.Join(" ", l.OrderBy(s => s, StringComparer.Ordinal).ToArray());
+        var starts = new[] { new[] { 10, 7 }, new[] { -12, -5 }, new[] { 0, 0 }, new[] { -1, 1 } };
+        foreach (string size in new[] { "Small", "Std", "Large" })
+        {
+            string part = "ItmTsCooler" + size + "On";
+            int w = item(part).nCols;
+            List<string> wrong = new List<string>();
+            for (int q = 0; q < 4; q++)
+                foreach (int[] s in starts)
+                {
+                    int rx = Cos(q), ry = Sin(q), ux = -ry, uy = rx;
+                    Action<string, bool> must = (what, ok) => { if (!ok) wrong.Add("turned " + 90 * q + " at " + s[0] + "," + s[1] + ": " + what); };
+                    // The wall tiles from its left end to its right, and the row so many tiles into the room (outside if negative).
+                    Func<int, IEnumerable<string>> row = into => Enumerable.Range(0, w).Select(i => Tile(s[0] + rx * i - ux * into, s[1] + ry * i - uy * into));
+                    double x = s[0] + rx * (w - 1) / 2.0 - ux * 0.5, y = s[1] + ry * (w - 1) / 2.0 - uy * 0.5;
+                    JsonItemDef it = item(part);
+                    must("its wall row is marked in the wall", text(on(part, "TILTsCoolerAdds", it.aSocketAdds, false, x, y, q)) == text(row(0)));
+                    must("its body is marked on the floor against it", text(on(part, "TILFixtureAdds", it.aSocketAdds, false, x, y, q)) == text(row(1)));
+                    must("it asks for wall under its wall row alone", text(on(part, "TILWall", it.aSocketReqs, true, x, y, q)) == text(row(0)));
+                    must("only its wall row may be shared", text(on(part, "TILTsCoolerForbids", it.aSocketForbids, true, x, y, q)) == text(row(0)));
+                    must("clear floor under its body and in front", text(on(part, "TILObstruction", it.aSocketForbids, true, x, y, q)) == text(row(1).Concat(row(2))));
+                    double[] tx = new double[w], ty = new double[w];
+                    rows.Invoke(null, new object[] { x, y, rx, ry, w, 2, 0, tx, ty });
+                    must("the link starts from its wall row", text(tx.Select((v, i) => Tile(v, ty[i]))) == text(row(0)));
+                    int across = q % 2 == 0 ? w : 2, down = q % 2 == 0 ? 2 : w;
+                    must("Ship.UpdateTiles leaves its middle where it is", Stays(x, across) && Stays(y, down));
+                    double[] a = pos(part, "PowerA", x, y, q), z = pos(part, "PowerB", x, y, q), use = pos(part, "use", x, y, q), los = pos(part, "LOS", x, y, q), cold = pos(part, "Cool", x, y, q), hot = pos(part, "Heat", x, y, q);
+                    must("its sockets are in the wall, at its ends", Tile(a[0], a[1]) == row(0).First() && Tile(z[0], z[1]) == row(0).Last());
+                    must("it is worked from the clear floor in front of it", Tile(use[0], use[1]) == row(2).ElementAt(w / 2) && Tile(los[0], los[1]) == row(2).ElementAt(w / 2));
+                    must("it cools the air its body stands in", row(1).Contains(Near(cold, 3000, 3000)));
+                    must("its hot side points outside", row(-1).Contains(Near(hot, 3000, 3000)));
+                    if (size != "Std") continue;
+                    // Against the stock cooler it takes the place of, whose middle is in the wall, and with the radiator behind it.
+                    const string stock = "ItmCooler01On", radiator = "ItmTsRadiator5w450";
+                    double ox = x + ux * 0.5, oy = y + uy * 0.5;
+                    foreach (string p in new[] { "use", "LOS", "PowerA", "PowerB", "Cool", "Heat" })
+                    {
+                        double[] ours = pos(part, p, x, y, q), theirs = pos(stock, p, ox, oy, q);
+                        must(p + " is where the stock cooler's is", ours[0] == theirs[0] && ours[1] == theirs[1]);
+                    }
+                    must("it holds the stock cooler's wall and floor tiles", text(on(stock, "TILFixtureAdds", item(stock).aSocketAdds, false, ox, oy, q)) == text(row(0).Concat(row(1))));
+                    must("it wants clear just what the stock cooler does", text(on(stock, "TILObstruction", item(stock).aSocketForbids, true, ox, oy, q)) == text(row(1).Concat(row(2))) && text(on(stock, "TILWall", item(stock).aSocketReqs, true, ox, oy, q)) == text(row(0)));
+                    object at = Activator.CreateInstance(spot);
+                    Action<string, object> set = (f, v) => spot.GetField(f, BindingFlags.Instance | BindingFlags.NonPublic).SetValue(at, v);
+                    set("X", ox); set("Y", oy); set("RightX", rx); set("RightY", ry);
+                    Func<string, double[]> to = f => { object o = model.GetMethod(f, any).Invoke(null, new[] { at }); return new[] { (double)spot.GetField("X", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(o), (double)spot.GetField("Y", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(o) }; };
+                    double[] cooler = to("Inward"), rad = to("Outward");
+                    must("the swap puts it there", cooler[0] == x && cooler[1] == y);
+                    must("the swap's radiator holds the stock cooler's outer row", text(on(radiator, "TILWallDecoAdds", item(radiator).aSocketAdds, false, rad[0], rad[1], q)) == text(on(stock, "TILWallDecoAdds", item(stock).aSocketAdds, false, ox, oy, q)));
+                    List<string> root = on(radiator, "TILTsRootAdds", item(radiator).aSocketAdds, false, rad[0], rad[1], q);
+                    must("and its root the cooler's wall tiles and one more at each end", root.Count == 4 && row(0).All(root.Contains) && root.Contains(Tile(s[0] - rx, s[1] - ry)) && root.Contains(Tile(s[0] + 2 * rx, s[1] + 2 * ry)));
+                }
+            Check(part + ": " + w + "x2, turned 0, 90, 180 and 270 at four places: tiles, asks, forbids, link and points where they should be" + (size == "Std" ? ", and the stock cooler's; with the swap's radiator, its tiles" : ""), wrong.Count == 0, string.Join("; ", wrong.Take(6).ToArray()));
+        }
+        Func<string, List<string>> marks = l => DataHandler.dictLoot[l].GetAllLootNames();
+        Check("nothing shares its floor row: a radiator's root, another cooler and any other fixture are kept off it, and it off them", new[] { "TILTsRootAdds", "TILTsCoolerAdds", "TILFixtureAdds" }.All(l => marks("TILObstruction").Any(marks(l).Contains)) && marks("TILFixtureAdds").All(m => !m.StartsWith("IsTs", StringComparison.Ordinal)));
+        Check("the stock rule for the floor in front keeps a wall off its face", marks("TILObstruction").Any(marks("TILWallAdds").Contains) && item("ItmWall1x1").aSocketAdds.All(l => l == "TILWallAdds"));
+    }
+
+    private static int Cos(int quarter) { return quarter == 0 ? 1 : quarter == 2 ? -1 : 0; }
+    private static int Sin(int quarter) { return quarter == 1 ? 1 : quarter == 3 ? -1 : 0; }
+
+    /// <summary>A tile by its middle; a place that is not one says so by its fraction.</summary>
+    private static string Tile(double x, double y) { return x.ToString("0.###") + "," + y.ToString("0.###"); }
+
+    /// <summary>Ship.GetTileIndexAtWorldCoords: the nearest tile, counted from the ship's top left corner. Half way it goes away from that corner.</summary>
+    private static string Near(double[] at, double left, double top) { return Tile(MathUtils.RoundToInt((float)(at[0] + left)) - left, top - MathUtils.RoundToInt((float)(top - at[1]))); }
+
+    /// <summary>Ship.UpdateTiles moves an odd side's middle to a whole number, and an even side's off one.</summary>
+    private static bool Stays(double middle, int side) { return side % 2 != 0 ? MathUtils.RoundToInt((float)middle) == middle : middle % 1 != 0; }
+
     private static Ship Station(IEnumerable<string> kinds)
     {
         const BindingFlags inside = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;

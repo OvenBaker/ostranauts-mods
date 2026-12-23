@@ -5,7 +5,7 @@ namespace Torchship
 {
     /// <summary>
     /// The pure rules of swapping a stock wall cooler for a Standard Wall Cooler and a five-triangle 450 K hull radiator,
-    /// back to back where the stock cooler stood: where each goes, which ships are gone over and when, and how a swap that
+    /// back to back on the tiles the stock cooler stood on: where each goes, which ships are gone over and when, and how a swap that
     /// fails half way is undone.
     /// </summary>
     internal static class MigrationModel
@@ -21,13 +21,21 @@ namespace Torchship
         }
 
         /// <summary>
-        /// Where the radiator goes; the new cooler goes exactly where the old one was. The radiator is one tile less deep
-        /// than the stock cooler, on the room's side, so its centre is half a tile further out.
+        /// Where the radiator goes. The stock cooler is three tiles deep: outside, in the wall and on the room's floor. The
+        /// radiator has the outer two, so its centre is half a tile further out.
         /// </summary>
         internal static Spot Outward(Spot at)
         {
             at.X -= at.RightY * 0.5;
             at.Y += at.RightX * 0.5;
+            return at;
+        }
+
+        /// <summary>Where the new cooler goes: it has the inner two, the wall and the floor, so its centre is half a tile nearer the room.</summary>
+        internal static Spot Inward(Spot at)
+        {
+            at.X += at.RightY * 0.5;
+            at.Y -= at.RightX * 0.5;
             return at;
         }
 

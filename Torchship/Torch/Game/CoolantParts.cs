@@ -25,14 +25,15 @@ namespace Torchship
         internal const string Vent = "TsVent";                  // where its vapour goes
         internal const string AmmoniaCanister = "ItmTsCanisterNH3Loose";
         /// <summary>
-        /// The drawing depth of a part that is all in the wall: over the wall (1) and its conduit (1.02), as the stock wall
-        /// switches are over the wall. The stock cooler's own depth is under the wall, which hides whatever stands in it.
+        /// The drawing depth of the radiator pump, which is all in the wall: over the wall (1) and its conduit (1.02), as the
+        /// stock wall switches are. A cooler and a radiator have the stock cooler's, under the wall, which hides the row of
+        /// each that is in it.
         /// </summary>
         internal const float OverWall = 1.03f;
         /// <summary>
-        /// A wall cooler and a radiator may stand back to back in the same wall, the cooler drawn over the radiator's root.
-        /// Each marks its wall tiles as its own besides the fixture every other part keeps clear of, and BackToBack lets
-        /// each onto a tile whose only fixture is one of the other.
+        /// A wall cooler and a radiator may stand back to back, the cooler's wall row and the radiator's root in the same
+        /// wall tiles. Each marks its wall tiles as its own besides the fixture every other part keeps clear of, and
+        /// BackToBack lets each onto a tile whose only fixture is one of the other. A cooler's floor row is shared with nothing.
         /// </summary>
         internal const string CoolerTile = "IsTsCoolerTile", RootTile = "IsTsRootTile";
         internal const string CoolerAdds = "TILTsCoolerAdds", CoolerForbids = "TILTsCoolerForbids", RootAdds = "TILTsRootAdds", RootForbids = "TILTsRootForbids";
@@ -108,24 +109,24 @@ namespace Torchship
             string why = fam.Read();
             if (why != null) return why;
             fam.Marks["IsCooler"] = "Is" + ours;
-            // The tile its face is over, and its sockets, in the game's 16 units a tile; the wide ones have one at each end.
+            // The stock cooler without the radiator row outside: a row in the wall, a row on the room's floor, and clear floor
+            // in front. Its middle is half a tile nearer the room than the stock one's, so each point is half a tile (8 of
+            // the game's 16 units) further out from it: the same places in the world. A socket in the wall at each end.
             int face = size.W == 2 ? 8 : 0, end = (size.W - 1) * 8;
-            string use = "use," + face + ",-16", los = "LOS," + face + ",-16";
+            string use = "use," + face + ",-24", los = "LOS," + face + ",-24", a = "PowerA," + -end + ",8", z = "PowerB," + end + ",8";
             foreach (string f in CoolerForms)
             {
                 bool loose = f.EndsWith("Loose", StringComparison.Ordinal), damaged = f.StartsWith("Dmg", StringComparison.Ordinal);
-                string[] forbids = Bordered(size.W, CoolerForbids);
-                forbids[(size.W + 2) * 2 + 1 + size.W / 2] = "TILWall";         // the tile its face is over is the room it cools, not more wall
-                JsonCondOwner co = Form(b, fam, f, size.W, 1, pic + Suffix(f), pic, loose ? null : Rows(size.W, CoolerAdds), loose ? null : Bordered(size.W, "TILWall"), loose ? null : forbids);
-                Describe(co, fig, loose, damaged, "A cooler set flush into a wall, for the room on its south side as it is first placed. It moves up to " + PartFigures.Text(size.Plate / 1000.0)
-                    + " kW at one atmosphere. It has no radiator of its own: its coolant runs hidden through the walls to a hull radiator within eight wall tiles, or sixteen with a radiator pump on the way. The radiator can also go right behind it, in the same wall. Doors break the run. It takes the nearest free one, or shares one, and its menu lets you pick another. With no radiator it stops. Can be linked to a thermostat.");
-                if (!loose) fam.Items[fam.Items.Count - 1].fZScale = OverWall;
+                string[] forbids = Bordered(size.W, CoolerForbids, "TILObstruction");
+                for (int i = 1; i <= size.W; i++) forbids[(size.W + 2) * 3 + i] = "TILObstruction";       // the floor in front of it
+                JsonCondOwner co = Form(b, fam, f, size.W, 2, pic + Suffix(f), pic, loose ? null : Rows(size.W, CoolerAdds, "TILFixtureAdds"), loose ? null : Bordered(size.W, "TILWall", "Blank"), loose ? null : forbids);
+                Describe(co, fig, loose, damaged, "A cooler that stands in the room against a wall, facing south as it is first placed. It moves up to " + PartFigures.Text(size.Plate / 1000.0)
+                    + " kW at one atmosphere. It has no radiator of its own: its coolant runs hidden through the walls to a hull radiator within eight wall tiles, or sixteen with a radiator pump on the way. The radiator can also go right behind it, on the outside of the same wall. Doors break the run. It takes the nearest free one, or shares one, and its menu lets you pick another. With no radiator it stops. Can be linked to a thermostat.");
                 co.aStartingConds = Starting(co.aStartingConds, fig, 700.0, damaged, loose, loose ? null : "IsCooler");      // fitted, the stock panel knows it as a cooler
                 co.mapPoints = loose ? new[] { "use,0,0" } : damaged ? new[] { use, los }
-                    : f == "Off" ? new[] { use, los, "PowerA," + -end + ",0", "PowerB," + end + ",0" }
-                    : new[] { use, los, "PowerA," + -end + ",0", "PowerB," + end + ",0", "Cool," + face + ",-16", "Heat," + face + ",16" };
+                    : f == "Off" ? new[] { use, los, a, z } : new[] { use, los, a, z, "Cool,0,-8", "Heat,0,24" };
                 if (co.jsonPI != null) co.jsonPI = ours;
-                if (!loose) Fitted[co.strName] = new Kind { Does = Does.Cool, Cooler = size, W = size.W, H = 1, WallRow = 0, Damaged = damaged, On = f == "On" };
+                if (!loose) Fitted[co.strName] = new Kind { Does = Does.Cool, Cooler = size, W = size.W, H = 2, WallRow = 0, Damaged = damaged, On = f == "On" };
             }
             return Finish(b, fam, stockPower, size.Watts);
         }
@@ -150,7 +151,7 @@ namespace Torchship
                 JsonCondOwner co = Form(b, fam, f, size.W, 2, pic + Suffix(f), pic, loose ? null : Rows(size.W, "TILWallDecoAdds", RootAdds),
                     loose ? null : Bordered(size.W, "Blank", "TILWall"), loose ? null : Bordered(size.W, "TILWallAndDeco", RootForbids));
                 if (!loose) fam.Items[fam.Items.Count - 1].fZScale = stockCooler.fZScale;
-                Describe(co, fig, loose, damaged, "A hull radiator of " + size.Triangles + " triangles, for a wall cooler: root in the hull wall, fins outside. The cooler can stand elsewhere, or back to back with it in the same wall. It serves coolers within eight wall tiles, or sixteen with a radiator pump on the way, and needs no power. Several coolers can share it: it then runs hotter, and each draws more. It runs at up to "
+                Describe(co, fig, loose, damaged, "A hull radiator of " + size.Triangles + " triangles, for a wall cooler: root in the hull wall, fins outside. The cooler can stand elsewhere, or back to back with it on the inside of the same wall. It serves coolers within eight wall tiles, or sixteen with a radiator pump on the way, and needs no power. Several coolers can share it: it then runs hotter, and each draws more. It runs at up to "
                     + size.Limit.ToString("0") + " K" + (size.Limit > 450 ? ", hotter than the usual 450 K, so it sheds more from the same width and the cooler pays for it in power" : "") + ". It needs a clear view: hull, docked ships and other radiators facing it take some away. Damage costs it area.");
                 co.aStartingConds = Starting(co.aStartingConds, fig, 0.0, damaged, loose, null);
                 co.aStartingCondRules = null;       // the canister's gas gauges
