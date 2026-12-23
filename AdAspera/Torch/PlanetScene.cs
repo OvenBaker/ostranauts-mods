@@ -17,6 +17,8 @@ namespace AdAspera
             internal string Parent;                         // a moon's planet, which is drawn behind it (or Sol, for a world the game has no backdrop for):
             internal double Reach = 100;                    // in its scene the moon is drawn from this many radii, as a dot at first
             internal float[] Tint = White;                  // for a world that borrows another's paintings
+            internal float[] LowTint;                       // the same for its low-orbit picture, where that is borrowed from someone else
+            internal string Shape;                          // a lumpy moon: the mask that cuts its globe out
             internal double HazeTop, HazeLow;               // km up, in the game's air: where the haze begins, and where only cloud is left
             internal double RealHazeTop, RealHazeLow;       // the same with RealHeights
             internal double AirKm;                          // how high the haze that catches the light round the edge reaches; 0 = no air: no glow, and a sharp end to the day
@@ -129,6 +131,16 @@ namespace AdAspera
             Bare("Eris", 1164, "Sol", "Tethys", 1f, 1f, 1f), Bare("Haumea", 620, "Sol", "Tethys", 0.94f, 0.96f, 1f), Bare("Makemake", 716, "Sol", "Rhea", 1f, 0.84f, 0.70f),
             Bare("Sedna", 996, "Sol", "Rhea", 0.92f, 0.58f, 0.44f), Bare("2007OR10", 1280, "Sol", "Rhea", 0.80f, 0.55f, 0.45f), Bare("Quaoar", 1111, "Sol", "Mimas", 1f, 0.84f, 0.74f),
             Bare("Orcus", 917, "Sol", "Mimas", 0.95f, 0.98f, 1f), Bare("Bowie", 3637, "Sol", "Rhea", 0.70f, 0.78f, 0.92f),
+            // Too small to have pulled themselves round.
+            Lump("Phobos", 11.267, "Mars", "Phobos", null, "Phobos", 0.86f, 0.76f, 0.68f), Lump("Deimos", 6.2, "Mars", "Deimos", null, "Deimos", 0.92f, 0.84f, 0.74f),
+            Lump("Amalthea", 83.5, "Jupiter", "Amalthea", null, "Moonlet", 0.95f, 0.62f, 0.54f), Lump("Thebe", 49.3, "Jupiter", "Amalthea", new[] { 0.80f, 0.84f, 0.82f }, "Moonlet", 0.82f, 0.62f, 0.56f),
+            Lump("Metis", 21.5, "Jupiter", "Amalthea", new[] { 0.90f, 0.98f, 0.96f }, "Moonlet", 0.86f, 0.68f, 0.62f),
+            Lump("Himalia", 75, "Jupiter", "Moonlet", new[] { 0.92f, 0.90f, 0.88f }, "Moonlet", 0.92f, 0.90f, 0.88f), Lump("Elara", 43, "Jupiter", "Moonlet", new[] { 0.86f, 0.84f, 0.82f }, "Moonlet", 0.86f, 0.84f, 0.82f),
+            Lump("Pasiphae", 20, "Jupiter", "Moonlet", new[] { 0.88f, 0.86f, 0.86f }, "Moonlet", 0.88f, 0.86f, 0.86f), Lump("Carme", 23, "Jupiter", "Moonlet", new[] { 0.95f, 0.78f, 0.68f }, "Moonlet", 0.95f, 0.78f, 0.68f),
+            Lump("Sinope", 19, "Jupiter", "Moonlet", new[] { 0.95f, 0.74f, 0.64f }, "Moonlet", 0.95f, 0.74f, 0.64f), Lump("Lysithea", 18, "Jupiter", "Moonlet", new[] { 0.90f, 0.88f, 0.86f }, "Moonlet", 0.90f, 0.88f, 0.86f),
+            Lump("Ananke", 14, "Jupiter", "Moonlet", new[] { 0.94f, 0.84f, 0.76f }, "Moonlet", 0.94f, 0.84f, 0.76f),
+            Lump("588 Achilles", 65, "Sol", "Moonlet", new[] { 0.88f, 0.76f, 0.68f }, "Moonlet", 0.88f, 0.76f, 0.68f), Lump("617 Patroclus", 70, "Sol", "Moonlet", new[] { 0.84f, 0.78f, 0.74f }, "Moonlet", 0.84f, 0.78f, 0.74f),
+            Lump("Ultima Thule", 16, "Sol", "Arrokoth", null, "Deimos", 0.80f, 0.50f, 0.36f),
         };
 
         // The low-orbit paintings of worlds without a backdrop: radius, and centre from the top (art/cut.py).
@@ -147,6 +159,9 @@ namespace AdAspera
                 case "Triton": return new[] { 0.8282, -0.1966 };
                 case "Vesta": return new[] { 1.0045, -0.3992 };
                 case "Pluto": return new[] { 0.8922, -0.2806 };
+                case "Phobos": return new[] { 0.9042, -0.3061 };
+                case "Deimos": return new[] { 0.9063, -0.3002 };
+                case "Moonlet": return new[] { 1.0180, -0.4120 };
                 case "Ceres": return new[] { 1.0045, -0.4239 };
                 default: throw new ArgumentException(picture);
             }
@@ -155,13 +170,28 @@ namespace AdAspera
         /// <summary>A world of rock or ice, without air, that the game has no backdrop for. The colour is its ground's, close up; on borrowed paintings, theirs too.</summary>
         private static Body Bare(string name, double radius, string parent, string picture, float r, float g, float b)
         {
-            double[] shape = Shape(picture);
+            return Bare(name, radius, parent, picture, picture, r, g, b);
+        }
+
+        /// <summary>One that is no ball: its globe is cut out by a mask. Its close-up view may be another's, in its own colour.</summary>
+        private static Body Lump(string name, double radius, string parent, string picture, float[] tint, string low, float r, float g, float b)
+        {
+            Body l = Bare(name, radius, parent, picture, low, r, g, b);
+            l.Shape = "View" + picture + "Shape.png";
+            l.Tint = tint ?? White;
+            l.LowTint = low == picture ? l.Tint : new[] { r, g, b };
+            return l;
+        }
+
+        private static Body Bare(string name, double radius, string parent, string picture, string ground, float r, float g, float b)
+        {
+            double[] shape = Shape(ground);
             double top = Math.Min(60.0, 0.035 * radius);
             float[] colour = { r, g, b };
             return new Body
             {
                 Name = name, RadiusKm = radius, Parent = parent, LowR = shape[0], LowCy = shape[1],
-                Globe = "View" + picture + "Globe.jpg", Low = "View" + picture + "Low.jpg", Tint = picture == name ? White : colour,
+                Globe = "View" + picture + "Globe.jpg", Low = "View" + ground + "Low.jpg", Tint = picture == name ? White : colour,
                 Ground = true, HazeTop = top, HazeLow = 0.25 * top, RealHazeTop = top, RealHazeLow = 0.25 * top, Sky = "Plx_Rock_lit.png", SkyTint = colour, Clouds = new string[0]
             };
         }
@@ -229,6 +259,34 @@ namespace AdAspera
         }
 
         internal const int Spokes = 192;
+
+        /// <summary>
+        /// A lumpy moon's outline, spoke by spoke, as a share of half its picture: how far out its mask still has something, and a
+        /// little over, since the mask itself makes the edge. solid: 0 to 1 at a point of the picture, from its middle, y down.
+        /// </summary>
+        internal static double[] Outline(Func<double, double, double> solid)
+        {
+            double[] far = new double[Spokes], o = new double[Spokes];
+            for (int j = 0; j < Spokes; j++)
+            {
+                double a = 2 * Math.PI * j / Spokes, r = 1.0;
+                while (r > 0.05 && !(solid(r * Math.Cos(a), r * Math.Sin(a)) > 0.1)) r -= 0.004;
+                far[j] = r;
+            }
+            for (int j = 0; j < Spokes; j++) o[j] = Math.Min(1.0, 0.012 + Math.Max(far[j], Math.Max(far[(j + 1) % Spokes], far[(j + Spokes - 1) % Spokes])));
+            return o;
+        }
+
+        /// <summary>What an outline is enlarged by, so that the lump covers as much sky as the ball the game has.</summary>
+        internal static double Swell(double[] outline)
+        {
+            double sum = 0;
+            foreach (double o in outline) sum += o * o;
+            return 1.0 / Math.Sqrt(sum / outline.Length);
+        }
+
+        /// <summary>How far a lump has turned into ground: from afar it has its own outline; close in, where its edge is the horizon, that evens out.</summary>
+        internal double Even { get { return Smooth(Math.Log(0.2), Math.Log(0.95), Math.Log(R)); } }
 
         /// <summary>How far out the points of the drawing lie, in radii: evenly over the disc, closer together at its edge, and on through the glow outside.</summary>
         internal double[] Rings(Body b, double pixel)

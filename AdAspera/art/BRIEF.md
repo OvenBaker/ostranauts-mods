@@ -58,3 +58,15 @@ The same briefs. There is no globe of the game's to match, so our Ganymede was a
 | Tethys | PIA07738, PIA18317 | very pale, almost white ice, cratered, one enormous shallow crater and a long wide canyon | very pale, almost white cratered ice with one long wide canyon | `150 150 150 0` |
 | Enceladus | PIA06254, PIA11133 | brilliant white, smooth young ice with fine cracks and ridges, and long pale blue-green fractures in the lower part | brilliant white smooth ice crossed by fine cracks and long pale blue-green fractures | `206 212 216 1` |
 | Mimas | PIA12570, PIA12568 | mid grey ice, densely cratered, one huge crater a third as wide as the moon, with a peak in its middle | mid grey ice, densely covered with deep craters | `150 150 150 0` |
+
+## Lumpy moons (0.21.0)
+
+The globe brief, with "Its outline is IRREGULAR and lumpy, not a ball" and Ganymede for finish only. `cut.py Phobos-lump` cuts the globe and its mask (`Arrokoth-lump .552 .505`: its waist, which has to be the middle); `cut.py Phobos-low 150 150 150 0` the close-up. Moonlet is nobody in particular and serves many. NASA photographs, public domain.
+
+| Moon | Photographs | Globe | Low orbit |
+|---|---|---|---|
+| Phobos | PIA10368 | potato-shaped grey-brown rock, 5 to 4, one enormous crater near one end, long parallel grooves | grey-brown cratered dusty rock with long parallel shallow grooves |
+| Deimos | PIA11826 | blunt, angular lump of dull grey-tan dust, 6 to 5, small soft-edged craters, a broad shallow hollow | smooth tan-grey dust, few shallow half-buried craters, small boulders |
+| Amalthea | PIA01074, PIA02532 | dull dark red, elongated, knobbly, 5 to 3, two huge shallow craters, pale greenish-grey patches on its ridges | Moonlet's |
+| Arrokoth | none | two rounded lobes touching at a short bright neck, dark red-brown, mottled | Deimos's |
+| Moonlet | PIA06062, PIA00119 | dark neutral-grey, chunky, angular, heavily cratered | dark neutral-grey rugged ground, heavily cratered, boulders |
