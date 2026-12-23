@@ -29,6 +29,12 @@ namespace AdAspera
         // Two ways of drawing the same thing. The first look at each that ought to show something is read back: if it is black the next is tried, and after that the game's own picture is left alone.
         private static int way;
         private static bool seen;
+        // A single odd frame, as in a fast time skip, must not blink the planet away: the last good view stands in for a moment.
+        private const int Patience = 6;             // frames
+        private static PlanetScene.Body lastBody;
+        private static Ship lastShip;
+        private static double lastX, lastY;         // the ship from the body's centre, AU
+        private static int lastFrame = -100, held, told;
         private static CommandBuffer list;
         private static MaterialPropertyBlock block;
         private static readonly int MainTex = Shader.PropertyToID("_MainTex"), MainTexST = Shader.PropertyToID("_MainTex_ST"), Tint = Shader.PropertyToID("_Color"), ZTest = Shader.PropertyToID("unity_GUIZTestMode");
@@ -43,17 +49,36 @@ namespace AdAspera
                 string scene = ParallaxController.ActiveParallax;
                 CondOwner crew = CrewSim.GetSelectedCrew();
                 Ship ship = crew != null ? crew.ship : null;
-                if (string.IsNullOrEmpty(scene) || ship == null || ship.objSS == null || CrewSim.system == null || CrewSim.system.aBOs == null) return;
+                bool recent = lastBody != null && Time.frameCount - lastFrame <= 2 && held < Patience;       // drawn just now, and not already standing in for too long
+                string odd = null;
+                if (recent && (ship == null || ship.objSS == null) && lastShip != null && lastShip.objSS != null) { odd = "no crew ship"; ship = lastShip; }
+                if (string.IsNullOrEmpty(scene) && recent) { odd = "no scene"; scene = ""; }
+                if (scene == null || ship == null || ship.objSS == null || CrewSim.system == null || CrewSim.system.aBOs == null) return;
                 PlanetScene.Body body = null;
                 BodyOrbit bo = null, sol;
                 foreach (PlanetScene.Body b in PlanetScene.Bodies)
                     if (CrewSim.system.aBOs.TryGetValue(b.Name, out bo) && bo != null && (bo.strParallax == scene || bo.strGravParallax == scene)) { body = b; break; }
+                if (body == null && recent && ship == lastShip && CrewSim.system.aBOs.TryGetValue(lastBody.Name, out bo) && bo != null) { body = lastBody; if (odd == null) odd = "scene " + scene; }
                 double wx, wy, r;
                 if (body == null || !CrewSim.system.aBOs.TryGetValue("Sol", out sol) || sol == null || !Sun.Bearing(ship, out wx, out wy, out r)) return;
 
                 double px = ship.objSS.vPosx - bo.dXReal, py = ship.objSS.vPosy - bo.dYReal, sx = sol.dXReal - bo.dXReal, sy = sol.dYReal - bo.dYReal;
                 double d = Math.Sqrt(px * px + py * py), s = Math.Sqrt(sx * sx + sy * sy);
+                // A place it cannot have reached in a frame: more than a tenth nearer, further or round.
+                double leap = Math.Sqrt((px - lastX) * (px - lastX) + (py - lastY) * (py - lastY));
+                if (recent && body == lastBody && ship == lastShip && !(leap < 0.1 * Math.Sqrt(lastX * lastX + lastY * lastY)))
+                {
+                    odd = "place moved " + (leap * 149597872.0).ToString("0") + " km";
+                    px = lastX; py = lastY; d = Math.Sqrt(px * px + py * py);
+                }
                 if (!(d > 0) || !(s > 0)) return;
+                if (odd == null) held = 0;
+                else
+                {
+                    held++;
+                    if (told < 8) { told++; Plugin.Log.LogInfo("Planet view: kept through an odd frame (" + odd + "), " + (d * 149597872.0 - body.RadiusKm).ToString("0") + " km up, frame of " + Time.deltaTime.ToString("0.000") + " s, time x" + Time.timeScale.ToString("0") + "."); }
+                }
+                lastBody = body; lastShip = ship; lastX = px; lastY = py; lastFrame = Time.frameCount;
                 RenderTexture to = GameRenderer.RTParallax;
                 double aspect = (double)to.width / to.height, pixel = 1.0 / to.width;
                 float turn = ParallaxController.fRotationWorld;                      // degrees the backdrop is turned against the ship
