@@ -26,7 +26,7 @@ namespace Fender
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.fender";
-        public const string Version = "0.4.0";
+        public const string Version = "0.4.1";
         internal const double MetresPerAU = 1.0 / 6.6845869117759804E-12;
 
         internal static ManualLogSource Log;
@@ -134,9 +134,13 @@ namespace Fender
             foreach (string reg in new List<string>(clearing.Keys))
             {
                 Ship them = CrewSim.system.GetShipByRegID(reg);
-                bool gone = them == null || them.bDestroyed || them.objSS == null || Time.unscaledTime - clearing[reg] > Longest;
+                bool gone = Time.unscaledTime - clearing[reg] > Longest;
+                // The game unloads a station and loads it afresh as you leave: missing for a moment is not clear of it.
+                if (them == null || them.bDestroyed || them.objSS == null) { if (gone) clearing.Remove(reg); continue; }
                 // Clear once the two circles no longer overlap, with a little to spare.
                 if (!gone) gone = me.objSS.GetRangeTo(them.objSS) > CollisionManager.GetCollisionDistanceAU(me, them) * 1.05;
+                // With both outlines known and the hulls apart, the hull test can take over: flying back into the station is a collision.
+                if (!gone && Plugin.Hulls.Value && Hull.Both(me, them)) gone = Hull.Clear(me, them);
                 if (gone) clearing.Remove(reg);
             }
         }
@@ -291,8 +295,26 @@ namespace Fender
 
         private static long Key(int x, int y) { return ((long)x << 32) ^ (uint)y; }
 
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Ship, object> Asked = new System.Runtime.CompilerServices.ConditionalWeakTable<Ship, object>();
+
+        /// <summary>
+        /// The game leaves a station without a floor plan when it loads it from a save, so there is no outline to test or draw.
+        /// This makes the plan from the station's saved parts, as the game does for every other ship (and in its own ship-sale list).
+        /// </summary>
+        internal static void Plan(Ship ship)
+        {
+            object asked;
+            if (ship == null || ship.bDestroyed || (ship.FloorPlan != null && ship.FloorPlan.Count > 0) || Asked.TryGetValue(ship, out asked)) return;
+            Asked.Add(ship, ship.strRegID ?? "");
+            JsonShip saved = ship.json;
+            if (saved == null || saved.aItems == null || saved.nGridRotation != ship.nGridRotation) return;
+            List<Vector2> plan = Ostranauts.ShipGUIs.Utilities.SilhouetteUtility.GetFloorVectors(saved.aItems);
+            if (plan != null && plan.Count >= 3) { ship.FloorPlan = plan; ship.SilhouettePoints = null; }
+        }
+
         private static Hull Of(Ship ship)
         {
+            Plan(ship);
             if (ship == null || ship.strRegID == null || ship.objSS == null || ship.FloorPlan == null || ship.FloorPlan.Count < 3) return null;
             Hull h;
             if (Known.TryGetValue(ship.strRegID, out h) && h != null && h.count == ship.FloorPlan.Count && h.size == ship.objSS.Size && h.margin == Plugin.Margin.Value) return h;
@@ -466,10 +488,11 @@ namespace Fender
                         if (Plugin.Report.Value) Plugin.Log.LogInfo(reg + " is inside proximity alarm range: identified on the nav display.");
                     }
                     Ostranauts.ShipGUIs.Utilities.ShipDraw draw = nav.FindShipDraw(reg);
-                    if (draw == null || draw.lineBody == null) continue;
+                    if (draw == null || draw.lineBody == null || draw.ship != them) continue;      // a marker can outlast its ship, when the game loads that afresh
                     draw.DoNotRotate = them.IsStation();
                     if (draw.lineBodySilhouette != null) continue;
                     if (draw.lineBodySymbol == null) draw.lineBodySymbol = draw.lineBody;
+                    Hull.Plan(them);
                     if (draw.silhouetteDrawPoints == null || draw.silhouetteDrawPoints.Count == 0)
                         draw.silhouetteDrawPoints = Ostranauts.ShipGUIs.NavStation.NavIcon.GetSilhouette(them, draw.fRadiusM);
                     GameObject panel = Panel != null ? Panel.GetValue(nav) as GameObject : null;

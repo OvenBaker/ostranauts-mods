@@ -1,5 +1,13 @@
 # Fender changelog
 
+## 0.4.1
+
+Test build. Not released.
+
+- Stations are now tested on their real hull outline. The game loads a station from a save without one, so a pass near a station could stop your ship dead though the hulls never met. The outline can be drawn on the nav display too.
+- The grace after undocking from a station no longer ends the moment the game reloads that station. It lasts until the hulls are apart; from then on, flying back into the station is a collision.
+- Fixes an error when a nav marker outlasted the ship it stood for.
+
 ## 0.4.0
 
 - Collision damage where the hulls met, driven inward along the line of the hit and growing with the square of the closing speed, counting each ship's turning. The game's own rule does nothing below 200 m/s.
