@@ -4,6 +4,12 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 A note on settings: when a version changes a standard value, a config file you already have keeps your old value. Press "std" beside the setting in the tuning window (F8) to pick up the new one.
 
+## 0.17.1
+
+Test build. Not released.
+
+- **Fix: black sky at Venus.** With `TrueViews` on, the stars and Venus could be missing altogether. Venus is now drawn in a sturdier way, and if nothing shows, the game's own picture comes back by itself.
+
 ## 0.17.0
 
 Test build. Not released.

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using HarmonyLib;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.UI;
 
 namespace AdAspera
@@ -25,6 +26,12 @@ namespace AdAspera
         private static bool broken;
         private static Vector2 drift;
         private static int driftFrame;
+        // Two ways of drawing the same thing. The first look at each that ought to show something is read back: if it is black the next is tried, and after that the game's own picture is left alone.
+        private static int way;
+        private static bool seen;
+        private static CommandBuffer list;
+        private static MaterialPropertyBlock block;
+        private static readonly int MainTex = Shader.PropertyToID("_MainTex"), MainTexST = Shader.PropertyToID("_MainTex_ST"), Tint = Shader.PropertyToID("_Color"), ZTest = Shader.PropertyToID("unity_GUIZTestMode");
 
         private static void Postfix(GameRenderer __instance)
         {
@@ -61,10 +68,27 @@ namespace AdAspera
                 if (quad == null) quad = Quad();
                 if (disc == null || drawnBody != body || drawnPixel != pixel || now.Stale(drawn)) { Build(body, now, pixel); drawn = now; drawnBody = body; drawnPixel = pixel; }
 
-                Graphics.SetRenderTarget(to);
+                // Something large should show: the disc, or haze and cloud all over.
+                bool look = !seen && (now.R > 0.08 || now.Veil > 0.5);
+                string had = look ? Look(to) : null;
+                float ztest = Shader.GetGlobalFloat(ZTest);
                 GL.PushMatrix(); pushed = true;
-                GL.LoadOrtho();
-                GL.Clear(true, true, new Color(0f, 0f, 0f, 1f));
+                if (way == 0)
+                {
+                    if (list == null) { list = new CommandBuffer { name = "Ad Aspera planet view" }; block = new MaterialPropertyBlock(); }
+                    list.Clear();
+                    list.SetRenderTarget(to);
+                    list.ClearRenderTarget(true, true, new Color(0f, 0f, 0f, 1f));
+                    list.SetViewProjectionMatrices(Matrix4x4.identity, Matrix4x4.Ortho(0f, 1f, 0f, 1f, -1f, 1f));
+                    list.SetGlobalFloat(ZTest, (float)CompareFunction.Always);
+                }
+                else
+                {
+                    Shader.SetGlobalFloat(ZTest, (float)CompareFunction.Always);
+                    Graphics.SetRenderTarget(to);
+                    GL.LoadOrtho();
+                    GL.Clear(true, true, new Color(0f, 0f, 0f, 1f));
+                }
                 // Lengths in screen widths from the middle, turned with the backdrop, to LoadOrtho's 0 to 1.
                 Matrix4x4 screen = Matrix4x4.Translate(new Vector3(0.5f, 0.5f, 0f)) * Matrix4x4.Scale(new Vector3(1f, (float)aspect, 1f));
                 Matrix4x4 frame = screen * Matrix4x4.Rotate(Quaternion.AngleAxis(turn, Vector3.forward));
@@ -89,6 +113,19 @@ namespace AdAspera
                     for (int i = 0; i < body.Clouds.Length; i++)                      // nearer layers go by faster, and each starts somewhere else
                         Draw(quad, all, Stock(body.Clouds[i]), c, side, drift * (0.5f + 0.5f * i) + new Vector2(0.37f * i, 0.61f * i));
                 }
+                if (way == 0) { list.SetGlobalFloat(ZTest, ztest); Graphics.ExecuteCommandBuffer(list); }
+                else Shader.SetGlobalFloat(ZTest, ztest);
+                if (look)
+                {
+                    string got = Look(to);
+                    bool black = got.StartsWith("0 ");
+                    Plugin.Log.LogInfo("Planet view, way " + (way + 1) + ": " + (black ? "nothing was drawn" : "drawn") + ". Lit points of 576: the game's " + had + ", ours " + got + ". " + scene + ", "
+                        + (d * 149597872.0 - body.RadiusKm).ToString("0") + " km up, radius " + now.R.ToString("0.000") + ", centre " + now.Cy.ToString("0.000") + ", phase " + now.CosPhase.ToString("0.00") + ", low " + now.LowBlend.ToString("0.00")
+                        + ", haze " + now.Veil.ToString("0.00") + "/" + now.Cloud.ToString("0.00") + ", screen " + to.width + "x" + to.height + ", " + SystemInfo.graphicsDeviceType + ", " + QualitySettings.activeColorSpace
+                        + ", shader " + paint.shader.name + " (" + paint.passCount + "), depth test " + ztest + ", globe " + Ours(body.Globe).width + ", points " + disc.vertexCount + ".");
+                    if (!black) seen = true;
+                    else if (++way > 1) { broken = true; Plugin.Log.LogWarning("Planet view: neither way of drawing shows anything here, so the game's own pictures are used."); }
+                }
             }
             catch (Exception e) { broken = true; Report.Once("The planet view could not be drawn, the game's own is used", e); }
             finally
@@ -112,11 +149,41 @@ namespace AdAspera
 
         private static void Draw(Mesh mesh, Matrix4x4 at, Texture picture, Color colour, float scale, Vector2 offset)
         {
+            if (way == 0)
+            {
+                block.SetTexture(MainTex, picture);
+                block.SetVector(MainTexST, new Vector4(scale, scale, offset.x, offset.y));
+                block.SetColor(Tint, colour);
+                list.DrawMesh(mesh, at, paint, 0, 0, block);
+                return;
+            }
             paint.mainTexture = picture;
             paint.mainTextureScale = new Vector2(scale, scale);
             paint.mainTextureOffset = offset;
             paint.color = colour;
             if (paint.SetPass(0)) Graphics.DrawMeshNow(mesh, at);
+        }
+
+        /// <summary>How many of 32 by 18 points of the picture are not black, and how bright the brightest is.</summary>
+        private static string Look(RenderTexture at)
+        {
+            RenderTexture was = RenderTexture.active, small = RenderTexture.GetTemporary(32, 18, 0, RenderTextureFormat.ARGB32);
+            Texture2D t = new Texture2D(32, 18, TextureFormat.RGBA32, false);
+            try
+            {
+                Graphics.Blit(at, small);
+                RenderTexture.active = small;
+                t.ReadPixels(new Rect(0, 0, 32, 18), 0, 0);
+                int lit = 0, most = 0;
+                foreach (Color32 c in t.GetPixels32()) { int v = Math.Max(c.r, Math.Max(c.g, c.b)); if (v > 5) lit++; if (v > most) most = v; }
+                return lit + " (brightest " + most + ")";
+            }
+            finally
+            {
+                RenderTexture.active = was;
+                RenderTexture.ReleaseTemporary(small);
+                UnityEngine.Object.Destroy(t);
+            }
         }
 
         private static Mesh Quad()
