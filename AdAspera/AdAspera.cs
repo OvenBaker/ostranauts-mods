@@ -60,7 +60,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.14.1";
+        public const string Version = "0.15.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -71,7 +71,8 @@ namespace AdAspera
         internal static ConfigEntry<bool> SunEnabled, SunLight;
         internal static ConfigEntry<float> SolarRatio;
         internal static ConfigEntry<bool> AtmoEnabled;
-        internal static ConfigEntry<float> HullAirU, BrakingHeat;
+        internal static ConfigEntry<float> HullAirU, BrakingHeat, RotorThinAir;
+        internal static ConfigEntry<bool> RealAir;
         internal static ConfigEntry<bool> CrewEnabled, CrewOthers, SuitHeat, GravityAtrophy;
         internal static ConfigEntry<float> AtrophyFreeG;
         internal static ConfigEntry<float> SuitAbsorb, BodyArea, SuitCooling, CoolingPower, BodyHeating;
@@ -163,6 +164,10 @@ namespace AdAspera
                 "The game's own sun lighting comes from where the sun really is, and goes out in a planet's shadow. Off = the game's fixed sun direction.");
             AtmoEnabled = Flag("Atmosphere", "Enabled", true,
                 "A ship inside a planet's atmosphere trades heat with the air outside: through its hull, and off its radiators, which also stop radiating to cold space. Moving fast through air heats both. Off = every ship is treated as being in vacuum. Stations are not affected.");
+            RealAir = Flag("Atmosphere", "RealAir", true,
+                "The air of Venus, Earth, Mars, Titan and the giant planets thins with height as measured, by a constant factor every few km. The game draws straight lines between a few heights, which leaves air hundreds of times too thick high up and a hard edge at the top: a ship at orbital speed goes from no drag to a wall. On = drag and heating come on gently and build, so a pass through the top of the air is possible. Pressure, temperature, density, drag, lift, hull heating and the console's readings all follow. The mix of gases is the game's. Off = the game's own.");
+            RotorThinAir = Num("Atmosphere", "RotorThinAir", 0.3f, 0.2f, 1f,
+                "How well lift rotors hold up in air thinner than 100 kPa, while RealAir is on: efficiency is the pressure over 100 kPa raised to this power. Lower = more lift high up. At 0.3 rotor ships reach roughly 100 km above Venus. 1 = the game's own rule, which in real air stops them at about 70 km.");
             HullAirU = Num("Atmosphere", "HullAirU", 2f, 0f, 20f,
                 "How much heat the hull passes to or from outside air, in watts per square metre per kelvin at one atmosphere. Hull insulation is made for vacuum and works poorly with gas in it, so this is far more than the hull loses to space. It scales down with outside pressure. Higher = the ship follows the outside temperature faster.");
             BrakingHeat = Num("Atmosphere", "BrakingHeat", 1f, 0f, 5f,
@@ -1079,7 +1084,7 @@ namespace AdAspera
                 JsonAtmosphere air = body.GetAtmosphereAtDistance(distance);
                 if (air == null) return s;
                 double pressure = air.GetTotalKPA();
-                if (!(pressure > 0.05) || !(air.fTemp > 1f)) return s;
+                if (!(pressure > (RealAirPatch.On ? 1e-6 : 0.05)) || !(air.fTemp > 1f)) return s;     // real air this thin still heats a fast ship
                 s.Any = true;
                 s.Pressure = pressure;
                 s.Temp = air.fTemp;
@@ -1115,6 +1120,105 @@ namespace AdAspera
                 Report.Once("Outside air could not be read", e);
             }
             return s;
+        }
+    }
+
+    /// <summary>What RealAir hands the game in place of its own reading: the density is the measured one, whatever the gas mix.</summary>
+    internal sealed class RealAirSample : JsonAtmosphere { internal double Density; }
+
+    /// <summary>
+    /// RealAir. BodyOrbit.GetAtmosphereAtDistance is where drag, open rooms, rotors, the AI and the console all read the air.
+    /// Its answer is replaced with the measured pressure and temperature at that height (AirModel), shared out among the
+    /// gases as the game mixes them there, or as in its topmost layer with gas above that. Bodies AirModel does not know
+    /// (another mod's) keep their own tables. Nothing is written to the bodies, so nothing goes into a save.
+    /// </summary>
+    [HarmonyPatch(typeof(BodyOrbit), "GetAtmosphereAtDistance")]
+    internal static class RealAirPatch
+    {
+        private const double Breathable = 1e-7;      // kPa: below this open rooms are in vacuum, and only the density counts
+
+        internal static bool On { get { return Plugin.RealAir != null && Plugin.RealAir.Value; } }
+
+        private static void Postfix(BodyOrbit __instance, double distance, ref JsonAtmosphere __result)
+        {
+            if (!On) return;
+            try { __result = Real(__instance, distance, __result); }
+            catch (Exception e) { Report.Once("Real air could not be worked out, the game's own is used", e); }
+        }
+
+        internal static JsonAtmosphere Real(BodyOrbit bo, double distance, JsonAtmosphere stock)
+        {
+            JsonAtmosphere[] layers = bo == null ? null : bo.aAtmospheres;
+            if (layers == null || layers.Length == 0 || stock == null) return stock;
+            AirModel model = AirModel.For(bo.strName);
+            if (model == null) return stock;
+            AirModel.Sample s = model.At(distance * 149597872.0 - bo.fRadiusKM);
+            RealAirSample air = new RealAirSample { fTemp = stock.fTemp, fMicrometeoroidChance = stock.fMicrometeoroidChance, Density = s.Density };
+            if (!(s.Pressure > Breathable)) { air.fTemp = 2.72548f; return air; }
+            JsonAtmosphere mix = stock;
+            float total = mix.GetTotalKPA();
+            for (int i = layers.Length - 1; i >= 0 && !(total > 0f); i--)
+            {
+                mix = layers[i];
+                total = mix == null ? 0f : mix.GetTotalKPA();
+            }
+            if (!(total > 0f)) return stock;
+            float k = (float)(s.Pressure / total);
+            air.fTemp = (float)s.Temp;
+            air.fCO2 = mix.fCO2 * k; air.fCH4 = mix.fCH4 * k; air.fNH3 = mix.fNH3 * k; air.fN2 = mix.fN2 * k;
+            air.fH2SO4 = mix.fH2SO4 * k; air.fO2 = mix.fO2 * k; air.fH2O = mix.fH2O * k; air.fH2 = mix.fH2 * k;
+            air.fHe2 = mix.fHe2 * k; air.fCO = mix.fCO * k; air.fSmoke = mix.fSmoke * k;
+            return air;
+        }
+    }
+
+    /// <summary>RealAir: the measured density, for drag and lift.</summary>
+    [HarmonyPatch(typeof(GasContainer), "GetGasDensity", new Type[] { typeof(JsonAtmosphere) })]
+    internal static class RealDensityPatch
+    {
+        private static bool Prefix(JsonAtmosphere jAtmo, ref double __result)
+        {
+            RealAirSample air = jAtmo as RealAirSample;
+            if (air == null) return true;
+            __result = air.Density;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// RealAir: where a coasting ship comes off its fixed orbit, and the lowest one it is given. The game takes 0.05 kPa,
+    /// which in real air is far below where a ship at orbital speed is already slowing, and a ship held to an orbit feels
+    /// no drag. So the edge is where the air first counts.
+    /// </summary>
+    [HarmonyPatch(typeof(BodyOrbit), "RadiusAtmo", MethodType.Getter)]
+    internal static class RealAirEdgePatch
+    {
+        private static readonly Dictionary<string, double> Edges = new Dictionary<string, double>();
+
+        private static void Postfix(BodyOrbit __instance, ref double __result)
+        {
+            if (RealAirPatch.On) __result = Edge(__instance, __result);
+        }
+
+        internal static double Edge(BodyOrbit bo, double stock)
+        {
+            if (bo.strName == null || bo.aAtmospheres == null || bo.aAtmospheres.Length == 0) return stock;
+            AirModel model = AirModel.For(bo.strName);
+            if (model == null) return stock;
+            double km;
+            lock (Edges)
+                if (!Edges.TryGetValue(bo.strName, out km)) Edges[bo.strName] = km = model.FeltBelow();
+            return (bo.fRadiusKM + km) / 149597872.0;
+        }
+    }
+
+    /// <summary>RealAir: rotors in thin air (RotorThinAir). The game's figure is the outside pressure over 100 kPa, from 0 to 1.5.</summary>
+    [HarmonyPatch(typeof(Ship), "CurrentRotorEfficiency", MethodType.Getter)]
+    internal static class RotorThinAirPatch
+    {
+        private static void Postfix(ref float __result)
+        {
+            if (RealAirPatch.On) __result = (float)AirModel.Rotor(__result, Plugin.RotorThinAir.Value);
         }
     }
 
@@ -7160,7 +7264,8 @@ namespace AdAspera
         /// <summary>Lift rotor efficiency in outside air of this pressure, as Ship.CurrentRotorEfficiency works it out.</summary>
         internal static float Efficiency(double kPa)
         {
-            return Mathf.Clamp((float)kPa / 100f, 0f, 1.5f);
+            float raw = Mathf.Clamp((float)kPa / 100f, 0f, 1.5f);
+            return RealAirPatch.On ? (float)AirModel.Rotor(raw, Plugin.RotorThinAir.Value) : raw;
         }
 
         /// <summary>Acceleration at full throttle (AU/s2), as Ship.Maneuver gives it in ROTOR mode.</summary>

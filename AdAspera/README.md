@@ -1,6 +1,6 @@
 # Ad Aspera Per Ostra
 
-**Realistic gas, heat and sunlight for Ostranauts.** Version 0.14.1, for game version 1.1.0.7 (also runs on 1.1.0.4).
+**Realistic gas, heat and sunlight for Ostranauts.** Version 0.15.0, for game version 1.1.0.7 (also runs on 1.1.0.4).
 
 "Per aspera ad astra" turned round: to hardship, through Ostra. Your ship's air, tanks, hull and batteries follow physics, and keeping them alive takes more care.
 
@@ -105,7 +105,10 @@ The game's own sun lighting is also moved to match: light now arrives from the t
 
 New in 0.12.0. Not yet played: the figures are from the model.
 
-A ship inside a planet's atmosphere trades heat with the air outside. The air's pressure, temperature and density come from the game's own altitude tables, the same ones it uses for drag.
+A ship inside a planet's atmosphere trades heat with the air outside. The air's pressure, temperature and density are the same ones the game uses for drag.
+
+- **Real air** (`RealAir`, new in 0.15.0, not yet played). The air of Venus, Earth, Mars, Titan and the giant planets thins with height as measured by probes and spacecraft. The game draws straight lines between a few heights, which leaves the upper air far too thick and ends it at a hard edge. Now drag and heating come on gently and build, so a ship can skim the top of the air. Above that, torching out of the clouds costs far less. Sources: [docs/AIR.md](docs/AIR.md).
+- **Rotors in thin air** (`RotorThinAir`). Real air alone would stop rotor ships about 70 km above Venus. They now hold up better in thin air and reach roughly 100 km, where the game's own let them reach about 190. Above that you need thrusters or a torch.
 
 - **The hull.** Insulation made for vacuum works poorly with gas in it. The hull passes `HullAirU` (2 W per square metre per kelvin at one atmosphere, scaled by the outside pressure) to or from the air, far more than it loses to space. A ship at a Venus cloud city drifts towards the outside temperature over some hours, and its heaters or coolers have to carry the difference.
 - **The sky.** Under a thick atmosphere the hull glows at the air's own temperature, not at deep space.
@@ -386,6 +389,8 @@ This table is generated from the source by `tools/settings_table.py`, so it matc
 | Setting | Standard | Range | What it does |
 |---|---|---|---|
 | `Enabled` | on | on / off | A ship inside a planet's atmosphere trades heat with the air outside: through its hull, and off its radiators, which also stop radiating to cold space. Moving fast through air heats both. Off = every ship is treated as being in vacuum. Stations are not affected. |
+| `RealAir` | on | on / off | Air that thins with height as measured, for drag, lift, heating, rotors and the console's readings. Off = the game's own tables. |
+| `RotorThinAir` | 0.3 | 0.2 to 1 | How well lift rotors hold up below 100 kPa, while `RealAir` is on. Lower = more lift high up. 1 = the game's own rule, which stops them about 70 km above Venus. |
 | `HullAirU` | 2 | 0 to 20 | How much heat the hull passes to or from outside air, in watts per square metre per kelvin at one atmosphere. Hull insulation is made for vacuum and works poorly with gas in it, so this is far more than the hull loses to space. It scales down with outside pressure. Higher = the ship follows the outside temperature faster. |
 | `BrakingHeat` | 1 | 0 to 5 | Air heating from speed. Air brought to rest against the hull is hotter than the air around it, by about 0.4 K at 30 m/s, 425 K at 1 km/s and far more above that. 1 = as worked out, 0 = speed does not heat anything, higher = harsher. |
 

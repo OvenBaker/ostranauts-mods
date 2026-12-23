@@ -4,6 +4,13 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 A note on settings: when a version changes a standard value, a config file you already have keeps your old value. Press "std" beside the setting in the tuning window (F8) to pick up the new one.
 
+## 0.15.0
+
+Test build. Not released.
+
+- **Real air.** The air of Venus, Earth, Mars, Titan and the giant planets now thins with height as it really does. The game's upper air was far too thick and stopped at a hard edge, so a fast ship hit a wall. Now drag and heating start faintly and build, and you can skim the top of the air to slow down. Torching up out of the Venus clouds takes far less. Setting: Atmosphere, `RealAir`.
+- **Rotors reach about 100 km above Venus.** The game's thick air let them reach about 190 km. They work better in thin air than the real figures would allow, so the clouds stay flyable, but the last stretch to orbit needs thrusters or a torch. At the cloud stations every rotor ship still has lift to spare. Setting: Atmosphere, `RotorThinAir`.
+
 ## 0.14.1
 
 Test build. Not released.
