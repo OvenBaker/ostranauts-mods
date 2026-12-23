@@ -132,6 +132,7 @@ internal static partial class LampTests
         if (args.Length > 1 && args[1] == "furnace") { subject = "garbage furnace"; FurnaceData(root); FurnaceHooks(); return Finish(); }
         if (args.Length > 1 && args[1] == "strangers") { subject = "strangers and storage"; Load(root); StrangerHooks(root); return Finish(); }
         if (args.Length > 1 && args[1] == "sights") { subject = "sights"; Load(root); SightHooks(root); return Finish(); }
+        if (args.Length > 1 && args[1] == "picks") { subject = "who hands out study and exercise"; Load(root); PickHooks(); return Finish(); }
         if (args.Length > 1 && args[1] == "known") { subject = "what is known about whom"; Load(root); KnownHooks(); return Finish(); }
         Load(root);
         var cos = DataHandler.dictCOs; var cts = DataHandler.dictCTs; var loot = DataHandler.dictLoot; var ias = DataHandler.dictInteractions;
