@@ -141,6 +141,13 @@ internal static class OrbitTests
             Console.WriteLine(passes + " passed, " + failures + " failed.");
             return failures == 0 ? 0 : 1;
         }
+        if (args.Length > 1 && args[1] == "views")
+        {
+            ViewTests.Run(mod, Check);
+            Console.WriteLine();
+            Console.WriteLine(passes + " passed, " + failures + " failed.");
+            return failures == 0 ? 0 : 1;
+        }
         if (args.Length > 1 && args[1] == "kiosk")
         {
             KioskTests.Run(mod, Check);
@@ -424,6 +431,7 @@ internal static class OrbitTests
         KioskTests.Run(mod, Check);
         Console.WriteLine();
         AirTests.Run(mod, Check);
+        ViewTests.Run(mod, Check);
 
         // 12. Weights of gas vessels.
         Console.WriteLine();

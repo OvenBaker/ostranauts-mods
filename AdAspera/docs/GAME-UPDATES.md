@@ -100,6 +100,7 @@ If a patch note or the code shows any of these, the matching part should be swit
 | Velocities for bodies on rails worked out from their orbits, one gravity figure throughout, or free ships pulled by more than their strongest body (the body's own acceleration, or every body) | `Orbits` (each setting on its own; `CarriedGravity` for the last) |
 | AI ships on lift rotors alone launched, given jobs or flown by hand by what their rotors can do in the air; AI ships out of play held at their station | `Traffic` (each setting on its own) |
 | Suit scrubbers that keep what they take, or that find somewhere to put it wherever the wearer stands. (If only `GetCOsEarlyOut` is mended, the game's fallback becomes the suit's O2 bottle: keep ours) | `Crew.SuitScrubber` |
+| Planets drawn at their true size, lit from the true direction, or blended from orbit to cloud | `Planets` |
 | Battery heat | `Batteries` |
 | Suit cooling that matters, or solar heating of crew | `Crew` |
 | Adjustable alarm thresholds, hysteresis or thermostat settings | Signals |

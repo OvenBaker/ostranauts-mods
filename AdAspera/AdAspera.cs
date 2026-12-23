@@ -60,7 +60,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.15.0";
+        public const string Version = "0.16.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -73,6 +73,7 @@ namespace AdAspera
         internal static ConfigEntry<bool> AtmoEnabled;
         internal static ConfigEntry<float> HullAirU, BrakingHeat, RotorThinAir;
         internal static ConfigEntry<bool> RealHeights;
+        internal static ConfigEntry<bool> PlanetViews;
         internal static ConfigEntry<bool> CrewEnabled, CrewOthers, SuitHeat, GravityAtrophy;
         internal static ConfigEntry<float> AtrophyFreeG;
         internal static ConfigEntry<float> SuitAbsorb, BodyArea, SuitCooling, CoolingPower, BodyHeating;
@@ -168,6 +169,8 @@ namespace AdAspera
                 "How deep each planet's air is. Off = as deep as the game has it (350 km over Venus). On = as deep as measured, which is far less for Venus (about 118 km), Earth, Mars and Titan: ships start to brake much lower and much harder, rotor ships cannot climb as high, and a drop from high up can kill the crew. Venus, Earth, Mars, Titan and the giant planets are covered. The nav map's band of air follows. Either way the air thins smoothly with height. Best changed before a game is loaded.");
             RotorThinAir = Num("Atmosphere", "RotorThinAir", 0.3f, 0.2f, 1f,
                 "How well lift rotors hold up in air thinner than 100 kPa, while RealHeights is on: efficiency is the pressure over 100 kPa raised to this power. Lower = more lift high up. At 0.3 rotor ships reach roughly 100 km above Venus. 1 = the game's own rule, which at real heights stops them at about 70 km.");
+            PlanetViews = Flag("Planets", "TrueViews", true,
+                "Planets are drawn as they would look from where you are: growing as you come closer, lit from where the sun really is, with a lit ring of haze on the night side, a view of the cloud tops from low orbit, and haze that closes in as you go down into drifting clouds. Venus only, so far. Only the picture changes. Off = the game's own pictures.");
             HullAirU = Num("Atmosphere", "HullAirU", 2f, 0f, 20f,
                 "How much heat the hull passes to or from outside air, in watts per square metre per kelvin at one atmosphere. Hull insulation is made for vacuum and works poorly with gas in it, so this is far more than the hull loses to space. It scales down with outside pressure. Higher = the ship follows the outside temperature faster.");
             BrakingHeat = Num("Atmosphere", "BrakingHeat", 1f, 0f, 5f,

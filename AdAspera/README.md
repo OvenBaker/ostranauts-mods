@@ -1,6 +1,6 @@
 # Ad Aspera Per Ostra
 
-**Realistic gas, heat and sunlight for Ostranauts.** Version 0.15.0, for game version 1.1.0.7 (also runs on 1.1.0.4).
+**Realistic gas, heat and sunlight for Ostranauts.** Version 0.16.0, for game version 1.1.0.7 (also runs on 1.1.0.4).
 
 "Per aspera ad astra" turned round: to hardship, through Ostra. Your ship's air, tanks, hull and batteries follow physics, and keeping them alive takes more care.
 
@@ -99,7 +99,20 @@ So near Earth the sun roughly halves the heating a lit room needs, at Venus it a
 
 For a 185-tile room at OKLG's start distance, that is about 360 W with the sun overhead, about 180 W with it 30 degrees up, and none at night.
 
-The game's own sun lighting is also moved to match: light now arrives from the true direction and goes out in a planet's shadow. (The stock game always lights ships from the same side.) The backdrop art is not changed, so a painted sun may not line up with the light.
+The game's own sun lighting is also moved to match: light now arrives from the true direction and goes out in a planet's shadow. (The stock game always lights ships from the same side.) Venus is drawn to match (below). Other backdrops are the game's own, so a painted sun or shadow may not line up with the light.
+
+### Planet views
+
+New in 0.16.0. Not yet played: the picture has been checked from the mod's own figures, outside the game.
+
+Venus only, so far. The game shows a globe of one size at any distance, with its shadow painted on, and cuts to clouds 170 km up. With `TrueViews` on:
+
+- **Size.** The planet is as large as it would look from where the ship is, a little larger close in.
+- **Light.** Day and night come from where the sun really is, the same direction as the light on the deck. With the sun behind it the planet wears a ring of lit haze, which fades low over the night side to a faint airglow.
+- **Low orbit.** From about 500 km the view is of the cloud tops, which slide off the screen as the ship goes down.
+- **Haze and cloud.** Haze closes in from 175 km and has cleared into cloud by 90 km (100 and 62 km with `RealHeights`). The clouds are the game's own. They drift, faster with the ship's speed, and are dark at night. They do not change shape.
+
+Only the picture changes: the game still switches its own scene, and with it the colour of the light on the ship, at 170 km. Ships and stations that set a backdrop of their own keep it, unless it is one of Venus's two. The paintings were made with Codex from NASA/JPL-Caltech's Mariner 10 picture (PIA23791) and the game's globe: [art/BRIEF.md](art/BRIEF.md).
 
 ### Outside air
 
@@ -384,6 +397,12 @@ This table is generated from the source by `tools/settings_table.py`, so it matc
 |---|---|---|---|
 | `Enabled` | on | on / off | Sunlight warms outer walls that face the sun and are not in shadow. Off = the hull only ever loses heat. |
 | `MatchLight` | on | on / off | The game's own sun lighting comes from where the sun really is, and goes out in a planet's shadow. Off = the game's fixed sun direction. |
+
+### [Planets]
+
+| Setting | Standard | Range | What it does |
+|---|---|---|---|
+| `TrueViews` | on | on / off | Venus is drawn as it would look from where you are. Off = the game's own pictures. |
 
 ### [Atmosphere]
 

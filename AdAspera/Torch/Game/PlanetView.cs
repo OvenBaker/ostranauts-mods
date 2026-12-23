@@ -1,0 +1,200 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using HarmonyLib;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace AdAspera
+{
+    /// <summary>
+    /// Planets/TrueViews. The game finishes its backdrop picture (GameRenderer.RTParallax) before each frame is put together
+    /// with the ship over it. When that backdrop is one of a planet's two scenes, this draws the planet over it instead:
+    /// stars, globe, low-orbit view, light, haze and clouds, all from where the ship is (PlanetScene). Which scene the game
+    /// has picked, its lights and its distances are left alone, so nothing but the picture changes and nothing is saved.
+    /// </summary>
+    [HarmonyPatch(typeof(GameRenderer), "OnPreRender")]
+    internal static class PlanetView
+    {
+        private static readonly Dictionary<string, Texture2D> pictures = new Dictionary<string, Texture2D>();
+        private static Material paint;
+        private static Mesh disc, lowDisc, halo, quad;
+        private static PlanetScene drawn;
+        private static PlanetScene.Body drawnBody;
+        private static double drawnPixel;
+        private static bool broken;
+        private static Vector2 drift;
+        private static int driftFrame;
+
+        private static void Postfix(GameRenderer __instance)
+        {
+            if (broken || Plugin.PlanetViews == null || !Plugin.PlanetViews.Value || !__instance.ShowParallax || GameRenderer.RTParallax == null) return;
+            RenderTexture before = RenderTexture.active;
+            bool pushed = false;
+            try
+            {
+                string scene = ParallaxController.ActiveParallax;
+                CondOwner crew = CrewSim.GetSelectedCrew();
+                Ship ship = crew != null ? crew.ship : null;
+                if (string.IsNullOrEmpty(scene) || ship == null || ship.objSS == null || CrewSim.system == null || CrewSim.system.aBOs == null) return;
+                PlanetScene.Body body = null;
+                BodyOrbit bo = null, sol;
+                foreach (PlanetScene.Body b in PlanetScene.Bodies)
+                    if (CrewSim.system.aBOs.TryGetValue(b.Name, out bo) && bo != null && (bo.strParallax == scene || bo.strGravParallax == scene)) { body = b; break; }
+                double wx, wy, r;
+                if (body == null || !CrewSim.system.aBOs.TryGetValue("Sol", out sol) || sol == null || !Sun.Bearing(ship, out wx, out wy, out r)) return;
+
+                double px = ship.objSS.vPosx - bo.dXReal, py = ship.objSS.vPosy - bo.dYReal, sx = sol.dXReal - bo.dXReal, sy = sol.dYReal - bo.dYReal;
+                double d = Math.Sqrt(px * px + py * py), s = Math.Sqrt(sx * sx + sy * sy);
+                if (!(d > 0) || !(s > 0)) return;
+                RenderTexture to = GameRenderer.RTParallax;
+                double aspect = (double)to.width / to.height, pixel = 1.0 / to.width;
+                float turn = ParallaxController.fRotationWorld;                      // degrees the backdrop is turned against the ship
+                double t = -turn * Math.PI / 180.0, fx = wx * Math.Cos(t) - wy * Math.Sin(t), fy = wx * Math.Sin(t) + wy * Math.Cos(t);
+                PlanetScene now = PlanetScene.Lay(body, d * 149597872.0 - body.RadiusKm, aspect, RealAirPatch.On, fx, -fy, (px * sx + py * sy) / (d * s));
+                Drift(ship, bo);
+
+                if (paint == null) paint = new Material(Graphic.defaultGraphicMaterial) { hideFlags = HideFlags.HideAndDontSave };
+                if (quad == null) quad = Quad();
+                if (disc == null || drawnBody != body || drawnPixel != pixel || now.Stale(drawn)) { Build(body, now, pixel); drawn = now; drawnBody = body; drawnPixel = pixel; }
+
+                Graphics.SetRenderTarget(to);
+                GL.PushMatrix(); pushed = true;
+                GL.LoadOrtho();
+                GL.Clear(true, true, new Color(0f, 0f, 0f, 1f));
+                // Lengths in screen widths from the middle, turned with the backdrop, to LoadOrtho's 0 to 1.
+                Matrix4x4 frame = Matrix4x4.Translate(new Vector3(0.5f, 0.5f, 0f)) * Matrix4x4.Scale(new Vector3(1f, (float)aspect, 1f))
+                    * Matrix4x4.Rotate(Quaternion.AngleAxis(turn, Vector3.forward));
+                float side = 1.01f * (float)Math.Sqrt(1.0 + 1.0 / (aspect * aspect));
+                Matrix4x4 all = frame * Matrix4x4.Scale(new Vector3(side, side, 1f));
+                float[] sky = new float[3];
+                now.Sky(sky);
+                if (now.Veil < 1.0)
+                {
+                    Draw(quad, all, Stock("Starfield_Transparent01.png"), Color.white, side, Vector2.zero);
+                    Matrix4x4 planet = frame * Matrix4x4.Translate(new Vector3(0f, (float)-now.Cy, 0f)) * Matrix4x4.Scale(new Vector3((float)now.R, (float)-now.R, 1f));
+                    if (now.LowBlend < 1.0) Draw(disc, planet, Ours(body.Globe), Color.white, 1f, Vector2.zero);
+                    if (now.LowBlend > 0.0) Draw(lowDisc, planet, Ours(body.Low), new Color(1f, 1f, 1f, (float)now.LowBlend), 1f, Vector2.zero);
+                    Draw(halo, planet, Texture2D.whiteTexture, Color.white, 1f, Vector2.zero);
+                }
+                if (now.Veil > 0.0 && now.Cloud < 1.0)
+                    Draw(quad, all, Texture2D.whiteTexture, new Color(body.Haze[0] * sky[0], body.Haze[1] * sky[1], body.Haze[2] * sky[2], (float)now.Veil), 1f, Vector2.zero);
+                if (now.Cloud > 0.0)
+                {
+                    Color c = new Color(sky[0], sky[1], sky[2], (float)now.Cloud);
+                    Draw(quad, all, Stock(body.Sky), c, side, drift * 0.25f);
+                    for (int i = 0; i < body.Clouds.Length; i++)                      // nearer layers go by faster, and each starts somewhere else
+                        Draw(quad, all, Stock(body.Clouds[i]), c, side, drift * (0.5f + 0.5f * i) + new Vector2(0.37f * i, 0.61f * i));
+                }
+            }
+            catch (Exception e) { broken = true; Report.Once("The planet view could not be drawn, the game's own is used", e); }
+            finally
+            {
+                if (pushed) GL.PopMatrix();
+                RenderTexture.active = before;
+            }
+        }
+
+        /// <summary>How far the clouds have gone by, in screen widths: a slow wind, and the ship's own speed through them, held down so that they never blur.</summary>
+        private static void Drift(Ship ship, BodyOrbit bo)
+        {
+            if (driftFrame == Time.frameCount) return;
+            driftFrame = Time.frameCount;
+            float dt = Mathf.Clamp(CrewSim.TimeElapsedScaled(), 0f, 0.1f);
+            double vx = (ship.objSS.vVelX - bo.dVelX) * 149597872.0, vy = (ship.objSS.vVelY - bo.dVelY) * 149597872.0, v = Math.Sqrt(vx * vx + vy * vy);   // km/s
+            double pace = v > 0 ? 0.08 / (v + 0.5) : 0.0;
+            drift += new Vector2((float)(vx * pace) + 0.0025f, (float)(vy * pace) + 0.0006f) * dt;
+            drift = new Vector2(Mathf.Repeat(drift.x, 4f), Mathf.Repeat(drift.y, 4f));       // every layer's share of 4 is a whole picture
+        }
+
+        private static void Draw(Mesh mesh, Matrix4x4 at, Texture picture, Color colour, float scale, Vector2 offset)
+        {
+            paint.mainTexture = picture;
+            paint.mainTextureScale = new Vector2(scale, scale);
+            paint.mainTextureOffset = offset;
+            paint.color = colour;
+            if (paint.SetPass(0)) Graphics.DrawMeshNow(mesh, at);
+        }
+
+        private static Mesh Quad()
+        {
+            Mesh m = new Mesh { name = "AdAsperaSky", hideFlags = HideFlags.HideAndDontSave };
+            m.vertices = new[] { new Vector3(-0.5f, -0.5f), new Vector3(-0.5f, 0.5f), new Vector3(0.5f, 0.5f), new Vector3(0.5f, -0.5f) };
+            m.uv = new[] { new Vector2(0, 0), new Vector2(0, 1), new Vector2(1, 1), new Vector2(1, 0) };
+            m.colors = new[] { Color.white, Color.white, Color.white, Color.white };
+            m.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+            return m;
+        }
+
+        /// <summary>The planet as rings of points, in radii, y down: the light goes on the points, so its edge is sharp at any size.</summary>
+        private static void Build(PlanetScene.Body b, PlanetScene s, double pixel)
+        {
+            double[] rings = s.Rings(b, pixel);
+            int n = PlanetScene.Spokes + 1, count = rings.Length * n;
+            int edge = 0;
+            while (rings[edge] < 1.0) edge++;                                   // the first ring outside: the disc's picture has faded out there
+            Vector3[] at = new Vector3[count];
+            Vector2[] globe = new Vector2[count], low = new Vector2[count];
+            Color[] lit = new Color[count], glow = new Color[count];
+            float[] shade = new float[3], g = new float[4];
+            for (int i = 0; i < rings.Length; i++)
+                for (int j = 0; j < n; j++)
+                {
+                    double a = 2 * Math.PI * (j % PlanetScene.Spokes) / PlanetScene.Spokes, dx = Math.Cos(a), dy = Math.Sin(a), rho = rings[i];
+                    int k = i * n + j;
+                    at[k] = new Vector3((float)(rho * dx), (float)(rho * dy), 0f);
+                    double inner = Math.Min(rho, 1.0);
+                    globe[k] = new Vector2((float)(0.5 + 0.5 * inner * dx), (float)(0.5 - 0.5 * inner * dy));
+                    low[k] = new Vector2((float)(0.5 + b.LowR * inner * dx), (float)(1.0 - (b.LowCy + b.LowR * inner * dy)));
+                    s.Light(b, pixel, rho, dx, dy, shade, g);
+                    lit[k] = new Color(shade[0], shade[1], shade[2], i < edge ? 1f : 0f);
+                    glow[k] = new Color(g[0], g[1], g[2], g[3]);
+                }
+            Fill(ref disc, "AdAsperaGlobe", at, globe, lit, edge, n);
+            Fill(ref lowDisc, "AdAsperaLowOrbit", at, low, lit, edge, n);
+            Fill(ref halo, "AdAsperaHaze", at, globe, glow, rings.Length - 1, n);
+        }
+
+        private static void Fill(ref Mesh m, string name, Vector3[] at, Vector2[] uv, Color[] colours, int bands, int n)
+        {
+            if (m == null) m = new Mesh { name = name, hideFlags = HideFlags.HideAndDontSave };
+            else m.Clear();
+            int[] t = new int[bands * (n - 1) * 6];
+            int k = 0;
+            for (int i = 0; i < bands; i++)
+                for (int j = 0; j < n - 1; j++)
+                {
+                    int a = i * n + j, c = a + n;
+                    t[k++] = a; t[k++] = c; t[k++] = a + 1; t[k++] = a + 1; t[k++] = c; t[k++] = c + 1;
+                }
+            m.vertices = at; m.uv = uv; m.colors = colours; m.triangles = t;
+        }
+
+        private static Texture2D Stock(string name)
+        {
+            Texture2D t = DataHandler.LoadPNG(name, false);
+            if (t != null && t.wrapMode != TextureWrapMode.Repeat) t.wrapMode = TextureWrapMode.Repeat;
+            return t;
+        }
+
+        private static Texture2D Ours(string name)
+        {
+            Texture2D t;
+            if (pictures.TryGetValue(name, out t) && t != null) return t;
+            byte[] data;
+            using (Stream s = typeof(PlanetView).Assembly.GetManifestResourceStream(name))
+            {
+                if (s == null) throw new FileNotFoundException(name);
+                data = new byte[s.Length];
+                int got = 0, more;
+                while (got < data.Length && (more = s.Read(data, got, data.Length - got)) > 0) got += more;
+            }
+            t = new Texture2D(2, 2, TextureFormat.RGB24, true) { name = name, hideFlags = HideFlags.HideAndDontSave };
+            if (!t.LoadImage(data)) throw new InvalidDataException(name);
+            t.filterMode = FilterMode.Trilinear;
+            t.wrapMode = TextureWrapMode.Mirror;
+            pictures[name] = t;
+            return t;
+        }
+    }
+}

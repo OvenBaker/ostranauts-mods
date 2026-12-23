@@ -1,0 +1,77 @@
+using System;
+using System.Reflection;
+
+// 15. Planet views (Ad Aspera 0.16.0). Alone: orbit-tests.sh views
+//     The arithmetic behind the picture, from the DLL. What the game draws with it can only be seen in the game.
+//     15.1 The pictures are in the DLL. 15.2 Coming down: the planet only grows, nothing jumps, each view gives way to the next
+//     where neither shows an edge. 15.3 The light: from the sun's side, dark on the other, and a lit ring with the sun behind.
+internal static class ViewTests
+{
+    internal static void Run(Assembly mod, Action<bool, string> check)
+    {
+        const BindingFlags any = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static | BindingFlags.Instance;
+        Console.WriteLine("Planet views: size, hand-over and light.");
+        Type scene = mod.GetType("AdAspera.PlanetScene", true), bodyType = scene.GetNestedType("Body", any);
+        MethodInfo lay = scene.GetMethod("Lay", any), light = scene.GetMethod("Light", any), rings = scene.GetMethod("Rings", any), stale = scene.GetMethod("Stale", any);
+        Func<object, string, double> f = (s, n) => (double)scene.GetField(n, any).GetValue(s);
+        Func<object, string, object> of = (b, n) => bodyType.GetField(n, any).GetValue(b);
+        const double pixel = 1.0 / 1920;
+        foreach (object b in (Array)scene.GetField("Bodies", any).GetValue(null))
+        {
+            string name = (string)of(b, "Name");
+            foreach (string picture in new[] { "Globe", "Low" })
+                using (var s = mod.GetManifestResourceStream((string)of(b, picture))) check(s != null && s.Length > 20000, name + ": the picture should be in the DLL: " + picture);
+            double LowR = (double)of(b, "LowR"), LowCy = (double)of(b, "LowCy");
+            foreach (double aspect in new[] { 16.0 / 9, 16.0 / 10, 4.0 / 3, 21.0 / 9 })
+                foreach (bool real in new[] { false, true })
+                {
+                    string at = name + ", screen " + aspect.ToString("0.00") + (real ? ", real heights" : "") + ": ";
+                    double half = 0.5 * Math.Sqrt(1 + 1 / (aspect * aspect)), low = (double)of(b, real ? "RealHazeLow" : "HazeLow");
+                    object was = null; int shrink = 0, jump = 0, gap = 0, bad = 0, back = 0;
+                    for (double km = 6e6; km > 1; km *= 0.998)
+                    {
+                        object s = lay.Invoke(null, new object[] { b, km, aspect, real, 1.0, 0.0, 0.5 });
+                        double R = f(s, "R"), Cy = f(s, "Cy"), blend = f(s, "LowBlend"), veil = f(s, "Veil"), cloud = f(s, "Cloud");
+                        if (double.IsNaN(R + Cy + blend + veil + cloud)) bad++;
+                        if (was != null)
+                        {
+                            if (R < f(was, "R") - 1e-12) shrink++;
+                            if (Math.Abs((Cy + R) - (f(was, "Cy") + f(was, "R"))) > 0.01 || Math.Abs(blend - f(was, "LowBlend")) > 0.05 || Math.Abs(veil - f(was, "Veil")) > 0.05 || Math.Abs(cloud - f(was, "Cloud")) > 0.05) jump++;
+                            if (blend < f(was, "LowBlend") - 1e-9 || veil < f(was, "Veil") - 1e-9 || cloud < f(was, "Cloud") - 1e-9) back++;
+                        }
+                        // The low-orbit picture has sides: they must be off the screen at every heading for as long as it can be seen.
+                        if (blend > 0 && veil < 0.9 && 0.5 / LowR * R < half - 0.02) gap++;
+                        if (cloud > 0 && blend < 1) bad++;
+                        if (km <= low && (cloud < 1 || veil < 1)) bad++;
+                        was = s;
+                    }
+                    check(shrink == 0, at + "the planet should only grow on the way down (" + shrink + ")");
+                    check(jump == 0, at + "nothing should jump (" + jump + ")");
+                    check(back == 0, at + "no view should come back once left (" + back + ")");
+                    check(gap == 0, at + "the low-orbit picture's sides should never show (" + gap + ")");
+                    check(bad == 0, at + "each view should have taken over in time (" + bad + ")");
+                }
+            float[] shade = new float[3], glow = new float[4];
+            Func<object, double, double, double, double[]> see = (s, rho, x, y) => { light.Invoke(s, new object[] { b, pixel, rho, x, y, shade, glow }); return new double[] { shade[1], glow[3], shade[0], shade[2] }; };
+            foreach (double km in new[] { 100000.0, 11300, 1200, 448 })
+            {
+                object side = lay.Invoke(null, new object[] { b, km, 1.78, false, 1.0, 0.0, 0.0 }), noon = lay.Invoke(null, new object[] { b, km, 1.78, false, 1.0, 0.0, 1.0 }), night = lay.Invoke(null, new object[] { b, km, 1.78, false, 1.0, 0.0, -1.0 });
+                string at = name + " from " + km + " km: ";
+                check(see(side, 0.9, 1, 0)[0] > 1.8 * see(side, 0.9, -1, 0)[0], at + "the side towards the sun should be the bright one");
+                check(see(noon, 0.3, 0, 1)[0] > 0.9, at + "it should be bright with the sun behind the ship");
+                check(see(night, 0.3, 0, 1)[0] < 0.15 && see(night, 0.3, 0, 1)[0] > 0.06, at + "night should be dark, but not black");
+                double[] r = (double[])rings.Invoke(side, new object[] { b, pixel });
+                int order = 0;
+                for (int i = 1; i < r.Length; i++) if (!(r[i] > r[i - 1])) order++;
+                check(order == 0 && r[0] == 0 && r[r.Length - 1] > 1, at + "the rings should go outwards");
+                check(see(noon, r[r.Length - 1], 1, 0)[1] == 0, at + "the glow should end before the drawing does");
+                double ring = km > 50000 ? 0.6 : km > 5000 ? 0.25 : 0.15;        // close in, the planet hides more of the lit haze
+                check(see(night, 1.0, 1, 0)[1] > ring && see(night, 1.0, -1, 0)[1] > ring, at + "with the sun behind it the planet should wear a whole ring");
+                int steps = 0; double before = -1;
+                for (double a = 0; a <= Math.PI; a += 0.01) { double v = see(side, 0.95, Math.Cos(a), Math.Sin(a))[0]; if (before >= 0 && (v > before + 1e-6 || before - v > 0.03)) steps++; before = v; }
+                check(steps == 0, at + "day should fade into night without a step (" + steps + ")");
+                check(!(bool)stale.Invoke(side, new[] { side }) && (bool)stale.Invoke(side, new[] { noon }) && (bool)stale.Invoke(side, new object[] { null }), at + "the light should be worked out again when the sun has moved, and only then");
+            }
+        }
+    }
+}

@@ -4,6 +4,12 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 A note on settings: when a version changes a standard value, a config file you already have keeps your old value. Press "std" beside the setting in the tuning window (F8) to pick up the new one.
 
+## 0.16.0
+
+Test build. Not released.
+
+- **Venus as you would really see it.** The game shows a globe of one size at every distance and then cuts to clouds. Now Venus grows as you come closer, and is lit from where the sun really is: full by day, half-lit at the day-night line, and with a thin glowing ring of haze when the sun is behind it. From low orbit you look down on the cloud tops. Going down, haze closes in and clears into the clouds round the stations, which now drift, and stream past faster the faster you fly. By night the clouds are dark. Only the picture changes. Setting: Planets, `TrueViews`, on as standard. The other planets still have the game's own pictures.
+
 ## 0.15.0
 
 Test build. Not released.
