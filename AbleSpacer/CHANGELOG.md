@@ -2,10 +2,11 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.7 (also runs on 1.1.0.4).
 
-## 0.11.28
+## 0.11.29
 
 Test build. Not released.
 
+- **Looking out of windows.** Right-click a window wall with open space outside it and choose Gaze Out: a few minutes at it lifts the mood as admiring a planter does. The first time someone sees a sight (Venus from orbit, the Boneyard, open space) it does three times as much. Everyone remembers what they have seen, and has always seen the world they come from. Crew on auto-task go and look by themselves when nothing better needs doing. Settings: Sights, GazeOut, GazeWhenIdle and FirstSightBonus.
 - **Garbage furnace.** A shredder and electric furnace for an outer wall. Put rubbish in, then right-click it and choose Burn: the crew member you have selected starts it, the load is shredded and burned to gas, and the gas goes out through the hull. Nothing solid is left outside to hit. It runs on ship power, 4.8 kWh for a full stack of gangue and next to nothing for packaging; if the power fails it waits and carries on, and it never takes the last tenth of a battery. It only burns on your order, and never quest items. Sold wherever the Bulkhead Bin 2x is. Settings: Furniture, GarbageFurnacesSold and FurnaceEnergyPerKg.
 - **Shoulder lamps.** A stub of power tool battery with a cluster of LEDs on the end, clipped to the shoulder of any space suit: a wide beam ahead, a glow at your feet, both hands free. Gott's is the small one (24 hours, 8 tiles); Halvorson's is bigger, lasts 48 hours and reaches 10. The cell is sealed; the whole lamp charges in its maker's battery charger. It stays on the suit when the suit is hung up. Crew on auto-task switch it on as the helmet is sealed and off as it comes off. Sold at supply kiosks beside the Phoebus work lamp. Settings: Lamps, ShoulderLampsSold, ShoulderLampAuto and ShoulderLampReach.
 - **Halvorson work lamp.** The work lamp on a rechargeable battery: it runs about 256 hours on a Halvorson welder's. Sold beside the Phoebus with a battery in it. Setting: Lamps, HalvorsonWorkLampsSold.

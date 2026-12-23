@@ -28,7 +28,7 @@ namespace AbleSpacer
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.ablespacer";
-        public const string Version = "0.11.28";
+        public const string Version = "0.11.29";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Watch, Study, Exercise, RestMeals, RestPlan, Player, Naps, RestPlaces, ReservesOn, OutfitsOn, Shoes, UniformSheet, ExerciseAtGear, ManualMark, RestShowers, Fitness, Ambitions;
@@ -45,7 +45,8 @@ namespace AbleSpacer
         internal static ConfigEntry<bool> BurnAlarm, BurnSafePlaces, BurnOnSkip;
         internal static ConfigEntry<float> BurnAlarmLead, BurnDressLead;
         internal static ConfigEntry<bool> EvaLockers, AirlockSuitUp, ToolRacks, FurnacesSold, ShowToolsOnRack, ToolRackKeepsPlaces;
-        internal static ConfigEntry<bool> RepairInStorage, SkipDisposables, StrangersBringTheirOwn, KnowThemselves, SeeTraining;
+        internal static ConfigEntry<bool> RepairInStorage, SkipDisposables, StrangersBringTheirOwn, KnowThemselves, SeeTraining, GazeOut, GazeWhenIdle;
+        internal static ConfigEntry<float> FirstSightBonus;
         internal static ConfigEntry<float> EvaChangeMinutes, RestoreBatteriesBelow, ShoulderLampReach, FurnaceEnergyPerKg;
         internal static ConfigEntry<bool> ShoulderLampsSold, ShoulderLampAuto, HalvorsonWorkLampsSold;
         private static readonly HashSet<string> Reported = new HashSet<string>();
@@ -106,6 +107,9 @@ namespace AbleSpacer
             Shoes = Config.Bind("Outfits", "Shoes", true, "Shoes follow gravity: on and worn while the ship has weight underfoot (a surface station, or a long burn), off and stowed on the float. Never with a suit.");
             ExerciseAtGear = Config.Bind("Duties", "ExerciseAtMachine", true, "Anyone exercising walks to the machine first. The stock game lets a workout start from up to 2.5 tiles away, even through a wall.");
             RepairInStorage = Config.Bind("Upkeep", "RepairInStorage", true, "Your crew repair and restore things kept in racks, lockers and bins on your own ships, where they are. The stock game only works on things lying loose or fitted, so anything put away stays broken or worn until it is taken out. Never things someone is carrying or wearing (or in a bag they carry), and never stackable things in storage (loose conduit, floor grates, thin walls, cargo webs, disposable batteries), where one job would fix one of the stack. Takes effect when the game starts. Off: as stock.");
+            GazeOut = Config.Bind("Sights", "GazeOut", true, "A whole window wall with open space outside it has a Gaze Out action: three minutes at it lifts the mood as much as admiring a planter does, with the same half hour before either works again. The first time someone sees a sight (a world from orbit or up close, the Boneyard, an asteroid field, open space) counts for more, and does not wait for the half hour. Each person remembers what they have seen, and has always seen the world they come from. Off: as stock. Turning it on takes effect when the game starts.");
+            GazeWhenIdle = Config.Bind("Sights", "GazeWhenIdle", true, "Crew on auto-task with nothing better to do go to a window by themselves: to see something new, or, last of all, for the view. Never instead of a job, a watch or the exercise they need, nor during a burn or an emergency. Off: only when you tell them to.");
+            FirstSightBonus = Config.Bind("Sights", "FirstSightBonus", 3f, new ConfigDescription("How many times as much the first look at a sight does for the mood as an ordinary view.", new AcceptableValueRange<float>(1f, 10f)));
             KnowThemselves = Config.Bind("Crew", "KnowThemselves", true, "Act as one of your crew and look at them, and you see all their own skills, traits and training. In the stock game only the character you began with knows themself; everyone else's own skills are \"???\" to them. What others have not told your character stays hidden from your character. Off: as stock.");
             SeeTraining = Config.Bind("Crew", "SeeTraining", true, "Your own character always sees how your crew's training is coming along. In the stock game each step (5%, 10%, 25% ...) is a secret of its own, forgotten again at the next step. Off: as stock.");
             StrangersBringTheirOwn = Config.Bind("Upkeep", "StrangersBringTheirOwn", true, "People who are not your crew no longer take tools or parts lying about or stowed on your ships for work elsewhere, and your crew are no longer given deliveries of parts for their repairs. In the stock game station staff take what they need from any docked ship. Robbery, shakedowns and trade are as before, and so is anyone working on something aboard your ship. Off: as stock.");
@@ -389,12 +393,14 @@ namespace AbleSpacer
             if (Plugin.Watch.Value && Reserves.CanWatch(co) && TryWatch(co)) return;
             // The uniform sheet asks for something else on duty: they change before anything else is handed them.
             if (Outfits.ChangeFirst(co)) return;
+            if (Sights.Go(co, true)) return;                     // a few minutes, once: something they have never seen
             if (told != null && Pursue(co, told)) return;
             if (track != null && TrainTrack(co, track)) return;
             bool train = Ambition.Machine(want) != null;
             if (train && Dice.NextDouble() < 0.25 && Pursue(co, want)) return;
             if (StudyNow(co, want)) return;
-            if (train) Pursue(co, want);
+            if (train && Pursue(co, want)) return;
+            Sights.Go(co, false);
         }
 
         /// <summary>Work at one thing, a skill or a kind of training, if they are up to it and the ship has the means.</summary>
@@ -494,11 +500,13 @@ namespace AbleSpacer
                 double last;
                 if (Asked.TryGetValue(co, out last) && StarSystem.fEpoch - last < 900.0 && StarSystem.fEpoch >= last) continue;     // not every stroll
                 Asked[co] = StarSystem.fEpoch;
+                if (Sights.Go(co, true)) continue;
                 OwnTime(co);
+                if (!AtLeisure(co) && (!Busy(co) || OnlyWandering(co))) Sights.Go(co, false);
             }
         }
 
-        private static bool Queue(CondOwner co, CondOwner target, string name)
+        internal static bool Queue(CondOwner co, CondOwner target, string name)
         {
             string cat = Category(name);
             if (cat != null && BackedOff(co, cat)) return false;
@@ -527,7 +535,8 @@ namespace AbleSpacer
         //   Study    - ACTStudySkill<subject> (any subject, at any terminal or textbook), and the game's study stages after it
         //   Exercise - ACTExcercise... on any treadmill or FLEX trainer (need, training, or an order taken as standing)
         //   Watch    - BWStandWatch at a nav station
-        // Leisure (television, wandering, admiring things) is the game's own, never handed out by this mod.
+        //   View     - BWGazeOut at a window with open space outside
+        // Other leisure (television, wandering, admiring things) is the game's own, never handed out by this mod.
         //
         // One decision per person per second, in this order; nothing lower ever undoes what is above it:
         //   1. your direct orders (a "Change:" order, auto-task off: left alone)
@@ -536,11 +545,11 @@ namespace AbleSpacer
         //   4. real work they can actually reach (the job list, less anything on a wreck not docked, or outside under thrust)
         //   5. a change of dress you have just asked for on the uniform sheet (once per click)
         //   6. what they are already doing, if this mod handed it to them: left alone until it ends by itself
-        //   7. for anyone idle: exercise against wasting, the watch, a change of dress the sheet asks for, your standing
-        //      order, their ambition, study; skipping any category backed off for them; if all are, the game's own idle.
+        //   7. for anyone idle: exercise against wasting, the watch, a change of dress the sheet asks for, a sight
+        //      they have never seen, your standing order, their ambition, study, the view; skipping any category backed off for them; if all are, the game's own idle.
         //      The routine sheet changes single steps, never the order: WATCH NO skips the watch, FIT or STRONG adds
         //      training after your standing order, STUDY NONE drops study, a STUDY subject is studied first.
-        internal const string Study = "Study", Exercise = "Exercise", Watch = "Watch";
+        internal const string Study = "Study", Exercise = "Exercise", Watch = "Watch", View = "View";
         private const double QuickEnd = 90.0;                   // game seconds: ended sooner than this by itself, it failed
 
         private class Hand { public string Cat, Name, Why; public CondOwner Target; public double At; public float Missing = -1f; public bool Ours, Object; }
@@ -556,6 +565,7 @@ namespace AbleSpacer
         {
             if (name == null) return null;
             if (name == WatchIa) return Watch;
+            if (name == Sights.GazeIa) return View;
             if (name.StartsWith("ACTExcercise", StringComparison.Ordinal)) return Exercise;
             if (name.StartsWith("ACTStudySkill", StringComparison.Ordinal)) return Study;
             return null;
@@ -741,7 +751,7 @@ namespace AbleSpacer
         {
             if (ia == null || ia.strName == null) return false;
             string n = ia.strName;
-            return n == WatchIa || n.StartsWith("ACTExcercise", StringComparison.Ordinal) || n.StartsWith("ACTStudySkill", StringComparison.Ordinal);
+            return n == WatchIa || n == Sights.GazeIa || n.StartsWith("ACTExcercise", StringComparison.Ordinal) || n.StartsWith("ACTStudySkill", StringComparison.Ordinal);
         }
 
         /// <summary>
@@ -1566,7 +1576,7 @@ namespace AbleSpacer
     [HarmonyPatch(typeof(DataHandler), "PrepareInteractionInflections")]
     internal static class DataRead
     {
-        private static void Postfix() { StorageRepair.Make(); Duties.Make(); Reserves.Make(); Reserves.Refusal.Make(); Lamps.Define(); EvaLocker.Define(); ToolRack.Define(); Furnace.Define(); Outfits.Make(); Piloting.Make(); School.Make(); Reading.Make(); }
+        private static void Postfix() { StorageRepair.Make(); Duties.Make(); Reserves.Make(); Reserves.Refusal.Make(); Lamps.Define(); EvaLocker.Define(); ToolRack.Define(); Furnace.Define(); Outfits.Make(); Piloting.Make(); School.Make(); Reading.Make(); Sights.Make(); }
     }
 
     /// <summary>
@@ -1580,7 +1590,7 @@ namespace AbleSpacer
         private static readonly string[][] Verbs =
         {
             new[] { "changes", "change" }, new[] { "keeps", "keep" }, new[] { "claims", "claim" },
-            new[] { "gives", "give" }, new[] { "swaps", "swap" }, new[] { "needs", "need" }, new[] { "finishes", "finish" }, new[] { "has", "have" }, new[] { "is", "are" }, new[] { "fetches", "fetch" }, new[] { "works", "work" },
+            new[] { "gives", "give" }, new[] { "swaps", "swap" }, new[] { "needs", "need" }, new[] { "finishes", "finish" }, new[] { "has", "have" }, new[] { "is", "are" }, new[] { "fetches", "fetch" }, new[] { "works", "work" }, new[] { "gazes", "gaze" },
         };
 
         internal static void Parse(object owner, string text)

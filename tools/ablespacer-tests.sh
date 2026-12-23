@@ -31,7 +31,7 @@ done
 refs=()
 for f in "$M"/*.dll; do case "$(basename "$f")" in Mono.*.dll) ;; *) refs+=("-r:$f") ;; esac; done
 dotnet "$CSC" -nologo -nostdlib -noconfig -target:exe -main:LampTests -optimize+ -langversion:7.3 -nowarn:0618 -out:"$T/lamp-tests.exe" \
-  "${refs[@]}" -r:"$CORE/BepInEx.dll" -r:"$CORE/0Harmony.dll" AbleSpacer/Tests/LampTests.cs AbleSpacer/Tests/FurnaceTests.cs AbleSpacer/Tests/StrangerTests.cs AbleSpacer/Tests/KnownTests.cs AbleSpacer/AbleSpacer.cs AbleSpacer/Torch/Game/*.cs &
+  "${refs[@]}" -r:"$CORE/BepInEx.dll" -r:"$CORE/0Harmony.dll" AbleSpacer/Tests/LampTests.cs AbleSpacer/Tests/FurnaceTests.cs AbleSpacer/Tests/StrangerTests.cs AbleSpacer/Tests/KnownTests.cs AbleSpacer/Tests/SightTests.cs AbleSpacer/AbleSpacer.cs AbleSpacer/Torch/Game/*.cs &
 jobs+=($!)
 cp out/AbleSpacer.dll "$CORE"/*.dll "$T"/
 for f in "$M"/*.dll; do
@@ -46,10 +46,12 @@ mono "$T/lamp-tests.exe" "${DATA%%:*}" 2>/dev/null > "$T/3.log" & three=$!
 mono "$T/lamp-tests.exe" "${DATA%%:*}" furnace 2>/dev/null > "$T/4.log" & four=$!
 mono "$T/lamp-tests.exe" "${DATA%%:*}" strangers 2>/dev/null > "$T/5.log" & five=$!
 mono "$T/lamp-tests.exe" "${DATA%%:*}" known 2>/dev/null > "$T/6.log" & six=$!
+mono "$T/lamp-tests.exe" "${DATA%%:*}" sights 2>/dev/null > "$T/7.log" & seven=$!
 wait $one || status=1; cat "$T/1.log"
 wait $two || status=1; cat "$T/2.log"
 wait $three || status=1; cat "$T/3.log"
 wait $four || status=1; cat "$T/4.log"
 wait $five || status=1; cat "$T/5.log"
 wait $six || status=1; cat "$T/6.log"
+wait $seven || status=1; cat "$T/7.log"
 exit $status

@@ -1,6 +1,6 @@
 # Able Spacer
 
-**Daily life aboard, for Ostranauts.** Version 0.11.28, for game version 1.1.0.7 (also runs on 1.1.0.4). Needs BepInEx 5. Was called Busywork, and since 0.11.0 includes Night School.
+**Daily life aboard, for Ostranauts.** Version 0.11.29, for game version 1.1.0.7 (also runs on 1.1.0.4). Needs BepInEx 5. Was called Busywork, and since 0.11.0 includes Night School.
 
 Crew find something sensible to do when the work runs out: exercise, a watch at the nav console, study. Long rests are planned hour by hour by the roster, with meals, naps, maintenance and study paid for the time spent. And people have a body and a mind to spend in a day: hard labour wears out one, study the other, and each comes back its own way. Works best with Take a Seat. When a crew member is treated at a station's medical kiosk, the captain pays, so crew can at last have a chronic ailment or scar removed.
 
@@ -151,6 +151,20 @@ In the stock game only the character you began with knows themself. Act as one o
 And your own character always sees how your crew's training is coming along, "Training: Mech. Engineering 25%" and the like. In the stock game each step is a secret of its own: told once, it is forgotten again as soon as the next step is reached. Everything else stays as it was: a skill, trait or worry a crew member has not told your character about is still "???" to your character, one crew member knows of another only what they were told, and strangers keep their training to themselves. Nothing is written to a save.
 
 Settings, section Crew: KnowThemselves and SeeTraining (both on; off: as stock). Hooks round `StatusModule.GetConditions` and `GUISocialStatus.SetData`.
+
+## Looking out of windows
+
+Right-click a window wall with open space outside it and choose Gaze Out. The crew member you have selected goes and stands at it for three minutes, and their mood lifts by as much as admiring a planter lifts it. The two share the game's half hour ("Witnessed Beauty Recently") before either does any good again.
+
+The first time someone sees a sight, it does three times as much, does not wait for the half hour, and leaves a line in the log ("Skylar sees Venus from orbit for the first time.") and "Saw Something New" on their character sheet for a day. The sights are each planet, Ceres, Luna, Europa, Ganymede and Titan from orbit; the planets, Ceres and Europa up close as well; the ground on Mars and Ganymede; the ocean under Europa; the Boneyard; the asteroid fields; and open space.
+
+Each person remembers their own sights, and that is kept in the save. They also remember where they come from: someone from Venus has already seen Venus, from orbit and up close, people from K-Leg and the Flotilla know the Boneyard, people from Europa and Ganymede know Jupiter too, and anyone born aboard a vessel has seen open space. Crew you already have count as having seen only what their homeworld shows; where they have been with you before this version is not known.
+
+Crew on auto-task go by themselves when nothing better needs doing: early if there is something they have never seen, otherwise last of all, for the view, and not if they lack nothing. A job, a watch, the exercise they need, a burn or an emergency comes first, and a job turning up fetches them back.
+
+Broken and patched windows show nothing, nor does a window between two rooms or with a docked ship against it. While docked at K-Leg or Port Mojave the game draws nothing outside, so there is nothing to look at. The inside of Hangzhou or Suzhou Orbital is an ordinary view, never a first.
+
+Settings, section Sights: GazeOut (on; off: as stock), GazeWhenIdle (on; off: only when you tell them to), FirstSightBonus (3 times an ordinary view).
 
 ## Strangers bring their own tools
 
