@@ -18,7 +18,8 @@ namespace Torchship
     /// fill and regional kiosk prices, gas fittings (couplers, priority couplers, the splitter, the switching
     /// connector, the pressure valve, the vent target, the suit-bottle refiller) and the L-pump, and refits of stock
     /// ships fitted with them, built at load from the player's own templates. Stage B adds wall coolers, hull radiators
-    /// joined to them through the walls, the radiator pump and the ammonia evaporator. The two-panel nav console (0.9.0)
+    /// joined to them through the walls, the radiator pump and the ammonia evaporator, and (0.12.0) the peroxide
+    /// generator with its tank and recovery condenser. The two-panel nav console (0.9.0)
     /// and the tandem one, with two seats (0.10.0), are made the same way, from the stock console.
     ///
     /// It needs Ad Aspera Per Ostra (the author, 22 Dec 2026: "AdAspera is a dependency"): its tanks' weights are set
@@ -32,17 +33,17 @@ namespace Torchship
     {
         public const string Guid = "com.badmojo.ostranauts.torchship";
         public const string Title = "Torchship";
-        public const string Version = "0.11.0";
+        public const string Version = "0.12.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> TraceTorch, NewTorch, TorchPanelOn, TorchLiner, TorchRates, TorchNoWake;
         internal static ConfigEntry<float> TorchIdle, TorchThrust, TorchTopG, TubeGlow;
         internal static ConfigEntry<string> LimiterList;
         internal static ConfigEntry<bool> FuelPrices, WreckHelium, TwoPanel, Tandem;
-        internal static ConfigEntry<float> PriceHe3, PriceHeavyWater, SealedOdds, VentedMost, SealedLeast, FuelBuyback;
+        internal static ConfigEntry<float> PriceHe3, PriceHeavyWater, PricePeroxide, SealedOdds, VentedMost, SealedLeast, FuelBuyback;
         internal static ConfigEntry<bool> PilotEntry, PilotAvoid;
         internal static ConfigEntry<float> PilotEntryKm, PilotEntryRealKm, PilotMargin, PilotSunAU;
-        internal static ConfigEntry<string> PricesO2, PricesN2, PricesNH3, PricesHe3, PricesHeavyWater;
+        internal static ConfigEntry<string> PricesO2, PricesN2, PricesNH3, PricesPeroxide, PricesHe3, PricesHeavyWater;
 
         private bool live;
 
@@ -92,6 +93,8 @@ namespace Torchship
                 "Price of helium-3 fuel per kg, at the refuel kiosk and in what a tank's contents are worth.");
             PriceHeavyWater = Num("Economy", "PriceHeavyWater", 0.55f, 0.01f, 100f,
                 "Price of heavy water per kg. The game prices it as hydrogen, so this also sets the hydrogen price.");
+            PricePeroxide = Num("Economy", "PricePeroxide", (float)PeroxideModel.Price, 0.01f, 100f,
+                "Price of 90% peroxide per kg at the refuel kiosk, before the region's factor (PricesPeroxide). Below about 1.76 the oxygen and water a recovery condenser gets back are worth more than the peroxide.");
             FuelBuyback = Num("Economy", "FuelBuyback", 0.8f, 0f, 1f,
                 "A station's refuel kiosk buys helium-3 and heavy water back out of your tanks at this share of its selling price. Drag the row's slider below what you have aboard to sell. 0 = stations do not buy fuel back.");
             WreckHelium = Flag("Economy", "WreckHelium", false,
@@ -128,6 +131,8 @@ namespace Torchship
                 "Nitrogen price factor by region, for both the N2 and the RCS rows. Same form as PricesO2. Placeholders for play tuning.");
             PricesNH3 = Config.Bind("RegionalPrices", "PricesNH3", RegionPrice.DefaultNH3,
                 "Ammonia price factor by region, for the kiosk's ammonia row. Same form as PricesO2. Placeholders for play tuning.");
+            PricesPeroxide = Config.Bind("RegionalPrices", "PricesPeroxide", RegionPrice.DefaultH2O2,
+                "Peroxide price factor by region, for the kiosk's peroxide row: times PricePeroxide. Same form as PricesO2. Placeholders for play tuning.");
             PricesHe3 = Config.Bind("RegionalPrices", "PricesHe3", RegionPrice.DefaultHe3,
                 "Helium-3 price factor by region. Same form as PricesO2. Empty = one price everywhere (the game's, or PriceHe3 above).");
             PricesHeavyWater = Config.Bind("RegionalPrices", "PricesHeavyWater", RegionPrice.DefaultD2O,
@@ -159,6 +164,7 @@ namespace Torchship
             try { TorchSwitch.Tick(); } catch (Exception e) { Report.Once("New game drive choice failed", e); }
             try { Fittings.Tick(); } catch (Exception e) { Report.Once("Torchship's fittings failed", e); }
             try { Migration.Tick(); } catch (Exception e) { Report.Once("Swapping stock coolers failed", e); }
+            try { Peroxide.Tick(); } catch (Exception e) { Report.Once("Torchship's peroxide parts failed", e); }
             try { CoolantPick.Tick(); } catch (Exception e) { Report.Once("Lighting a cooler's radiator failed", e); }
             try { Hoses.Update(); } catch (Exception e) { Report.Once("Torchship's hoses failed", e); }
         }

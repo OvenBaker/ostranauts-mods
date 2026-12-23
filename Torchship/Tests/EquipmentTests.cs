@@ -257,7 +257,7 @@ internal static partial class EquipmentTests
         HashSet<string> ourSet = new HashSet<string>(ours);
         List<string> allOurs = cos.Keys.Where(k => k.StartsWith("ItmTs", StringComparison.Ordinal)).OrderBy(k => k, StringComparer.Ordinal).ToList();
         NothingBlank();
-        List<string> fitOurs = allOurs.Where(k => !ourSet.Contains(k) && !k.StartsWith("ItmTsHose", StringComparison.Ordinal) && !k.StartsWith("ItmTsSleeve", StringComparison.Ordinal) && !k.StartsWith("ItmTsStationNav", StringComparison.Ordinal) && !Coolant.IsMatch(k)).ToList();
+        List<string> fitOurs = allOurs.Where(k => !ourSet.Contains(k) && !k.StartsWith("ItmTsHose", StringComparison.Ordinal) && !k.StartsWith("ItmTsSleeve", StringComparison.Ordinal) && !k.StartsWith("ItmTsStationNav", StringComparison.Ordinal) && !Coolant.IsMatch(k) && !k.StartsWith("ItmTsPeroxide", StringComparison.Ordinal)).ToList();
         List<string> coolOurs = allOurs.Where(k => Coolant.IsMatch(k)).ToList();
         List<string> hoseOurs = allOurs.Where(k => k.StartsWith("ItmTsHose", StringComparison.Ordinal)).ToList();
 
@@ -522,8 +522,8 @@ internal static partial class EquipmentTests
         HashSet<string> fitSet = new HashSet<string>(fitOurs);
 
         Console.WriteLine("9. Fittings: the forms");
-        Check(fittingNames.Count + " fitting, valve and L-pump forms, and nothing else of ours besides the tanks, hoses, sleeves and coolant parts", fitOurs.SequenceEqual(fittingNames), Join(fitOurs.Except(fittingNames).Concat(fittingNames.Except(fitOurs).Select(n => "missing " + n))));
-        Check("FittingParts.Made counts them, with the hoses, sleeves, coolers, radiators and nav consoles made in the same batch", Field<int>(fp, "Made") == fittingNames.Count + hoseOurs.Count + coolOurs.Count + allOurs.Count(k => k.StartsWith("ItmTsSleeve", StringComparison.Ordinal) || k.StartsWith("ItmTsStationNav", StringComparison.Ordinal)), Field<int>(fp, "Made").ToString());
+        Check(fittingNames.Count + " fitting, valve and L-pump forms, and nothing else of ours besides the tanks, hoses, sleeves, coolant and peroxide parts", fitOurs.SequenceEqual(fittingNames), Join(fitOurs.Except(fittingNames).Concat(fittingNames.Except(fitOurs).Select(n => "missing " + n))));
+        Check("FittingParts.Made counts them, with the hoses, sleeves, coolers, radiators and nav consoles made in the same batch", Field<int>(fp, "Made") == fittingNames.Count + hoseOurs.Count + coolOurs.Count + allOurs.Count(k => k.StartsWith("ItmTsPeroxide", StringComparison.Ordinal) || k.StartsWith("ItmTsSleeve", StringComparison.Ordinal) || k.StartsWith("ItmTsStationNav", StringComparison.Ordinal)), Field<int>(fp, "Made").ToString());
         HashSet<string> obstruction = tileConds("TILObstruction"), fixtureAdds = tileConds("TILFixtureAdds"), headAdds = tileConds("TILTsHeadAdds"), ventAdds = tileConds("TILTsVentAdds");
         JsonItemDef can = items[cos[Stock].strItemDef];
         HashSet<string> canForbids = tileConds(can.aSocketForbids[4]);
@@ -898,7 +898,7 @@ internal static partial class EquipmentTests
         Check(coolNames.Count + " forms: three coolers, six radiators, the radiator pump, the evaporator and the ammonia canister, and no others", coolOurs.SequenceEqual(coolNames) && Field<int>(cp, "Made") == coolNames.Count, Join(coolOurs.Except(coolNames).Concat(coolNames.Except(coolOurs).Select(n => "missing " + n))));
         Check("the sizes are the page's and the pictures': coolers 1x2, 2x2, 3x2; radiators 3x2, 4x2, 6x2 twice; pump 1x1; evaporator 1x3", string.Join(" ", ckinds.Select(k => k.W + "x" + k.H).ToArray()) == "1x2 2x2 3x2 3x2 4x2 6x2 3x2 4x2 6x2 1x1 1x3", string.Join(" ", ckinds.Select(k => k.W + "x" + k.H).ToArray()));
         var fittedKinds = (System.Collections.IDictionary)member(cp, null, "Fitted");
-        Check("every fitted form, and no loose one, is known to the link", coolNames.All(n => fittedKinds.Contains(n) == !n.EndsWith("Loose")) && fittedKinds.Count == coolNames.Count(n => !n.EndsWith("Loose")));
+        Check("every fitted form, and no loose one, is known to the link, and the peroxide condenser's", coolNames.All(n => fittedKinds.Contains(n) == !n.EndsWith("Loose")) && fittedKinds.Count == coolNames.Count(n => !n.EndsWith("Loose")) + 3);
         foreach (var k in ckinds)
         {
             string stem = "ItmTs" + k.Key;
@@ -1026,6 +1026,7 @@ internal static partial class EquipmentTests
                 .Select(v => v.ToString("0.###", CultureInfo.InvariantCulture)).ToArray()) + "; " + member(k.Fig.GetType(), k.Fig, "Source"));
         }
 
+        PeroxideChecks(dll, fitShops, conds, stockInputs.Select(x => x.Ct).Distinct().ToList());
         Console.WriteLine("15. Regions, and making twice");
         MethodInfo regionOf = prices.GetMethod("RegionOfStation", BindingFlags.Static | BindingFlags.NonPublic);
         Func<string, string> region = st => (string)regionOf.Invoke(null, new object[] { st });

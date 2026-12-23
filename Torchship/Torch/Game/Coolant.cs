@@ -71,7 +71,7 @@ namespace Torchship
         private static Plan Build(Ship ship, List<CondOwner> cos)
         {
             Plan plan = new Plan();
-            List<CoolantModel.Part> coolers = new List<CoolantModel.Part>(), radiators = new List<CoolantModel.Part>(), evaporators = new List<CoolantModel.Part>(), pumps = new List<CoolantModel.Part>();
+            List<CoolantModel.Part> coolers = new List<CoolantModel.Part>(), radiators = new List<CoolantModel.Part>(), evaporators = new List<CoolantModel.Part>(), pumps = new List<CoolantModel.Part>(), condensers = new List<CoolantModel.Part>();
             foreach (CondOwner co in cos)
             {
                 CoolantParts.Kind kind;
@@ -105,13 +105,18 @@ namespace Torchship
                     case CoolantParts.Does.Radiate: radiators.Add(fit.Part); break;
                     case CoolantParts.Does.Boil: evaporators.Add(fit.Part); break;
                     case CoolantParts.Does.Pump: fit.Part.Working = Runs(fit); pumps.Add(fit.Part); break;
+                    case CoolantParts.Does.Condense: fit.Part.Radiator = Recall(co, MemoryRadiator); condensers.Add(fit.Part); break;
                 }
                 plan.Fits[co.strID] = fit;
             }
             plan.Radiators = radiators;
             plan.Pumps = pumps;
-            if (coolers.Count == 0) return plan;
-            foreach (CoolantModel.Link l in CoolantModel.Solve(coolers, radiators, evaporators, pumps, c => Wall(ship, c)))
+            if (coolers.Count == 0 && condensers.Count == 0) return plan;
+            // Peroxide condensers come after the coolers and never share; the coolers are only not offered a radiator that is a condenser's already.
+            List<CoolantModel.Part> offered = condensers.Count == 0 ? radiators : PeroxideModel.ForCoolers(coolers, condensers, radiators, pumps, c => Wall(ship, c));
+            List<CoolantModel.Link> links = CoolantModel.Solve(coolers, offered, evaporators, pumps, c => Wall(ship, c));
+            if (condensers.Count > 0) links.AddRange(PeroxideModel.Links(condensers, radiators, pumps, links, c => Wall(ship, c)));
+            foreach (CoolantModel.Link l in links)
             {
                 Fit cooler = plan.Fits[l.Cooler.Id], to = plan.Fits[l.To.Id];
                 to.Serves.Add(l);
@@ -247,6 +252,24 @@ namespace Torchship
             return all;
         }
 
+        /// <summary>The radiator a peroxide condenser has: its place and its area as Ad Aspera counts it, less damage. Null, and why, if its heat has nowhere to go.</summary>
+        internal static Radiators.Place Condensing(CondOwner condenser, out double area, out string missing)
+        {
+            area = 0.0;
+            Fit me = Find(condenser), radiator = me == null ? null : To(condenser, me.Radiator);
+            missing = radiator == null ? "no radiator in reach" : me.Radiator.Flows ? null : "radiator pump off";
+            if (missing != null) return null;
+            area = radiator.Kind.Radiator.Area * Health(radiator.Co);
+            return radiator.Place;
+        }
+
+        /// <summary>The peroxide condenser that has this radiator, or null. It never shares one, so it is then the only one on it.</summary>
+        private static CondOwner Condenser(CondOwner radiator)
+        {
+            foreach (Fit f in Coolers(Find(radiator))) if (f.Kind.Does == CoolantParts.Does.Condense) return f.Co;
+            return null;
+        }
+
         private static double Health(CondOwner co) { return Math.Max(0.0, Math.Min(1.0, co.GetDamageState())); }
 
         private static IEnumerable<Radiators.Place> Others(Ship ship)
@@ -345,11 +368,11 @@ namespace Torchship
             Plans.Remove(co.ship);
         }
 
-        /// <summary>The radiator a cooler runs on, or null.</summary>
+        /// <summary>The radiator a cooler or a peroxide condenser runs on, or null.</summary>
         internal static CondOwner Linked(CondOwner co)
         {
             CoolantParts.Kind kind;
-            if (co == null || co.strCODef == null || !CoolantParts.Fitted.TryGetValue(co.strCODef, out kind) || kind.Does != CoolantParts.Does.Cool) return null;
+            if (co == null || co.strCODef == null || !CoolantParts.Fitted.TryGetValue(co.strCODef, out kind) || kind.Does != CoolantParts.Does.Cool && kind.Does != CoolantParts.Does.Condense) return null;
             Fit r = To(co, Link(co, false));
             return r == null ? null : r.Co;
         }
@@ -393,7 +416,8 @@ namespace Torchship
         private static IEnumerable<Radiators.Row> Rows(CondOwner co)
         {
             CoolantParts.Kind kind;
-            if (co == null || co.strCODef == null || !CoolantParts.Fitted.TryGetValue(co.strCODef, out kind) || kind.Damaged) return null;
+            if (co == null || co.strCODef == null || !CoolantParts.Fitted.TryGetValue(co.strCODef, out kind)) return Peroxide.Rows(co);
+            if (kind.Damaged) return null;
             switch (kind.Does)
             {
                 case CoolantParts.Does.Cool:
@@ -405,13 +429,20 @@ namespace Torchship
                         Row("Shared with", "Other coolers on the same radiator. It has one temperature, so with more heat to shed it runs hotter and each cooler draws more; at its limit they all move the same share of what they want.", () => Shared(co)),
                         Row("Link", LinkHelp, () => Length(Link(co, false))),
                     };
+                case CoolantParts.Does.Condense:
+                    return new List<Radiators.Row>(Peroxide.Rows(co))
+                    {
+                        Row("Hull radiator", "The radiator this condenser has to itself. Coolers choose first; a radiator it already has stays its own unless a cooler is given it by hand. It lights up while the condenser is selected.", () => { Fit r = To(co, Link(co, false)); return r == null ? "none" : r.Kind.Radiator.Label; }),
+                        Row("Stands", "Where that radiator is from here, in tiles. North is up.", () => { Fit r = To(co, Link(co, false)); return r == null ? "-" : Where(co, r); }),
+                        Row("Link", LinkHelp, () => Length(Link(co, false))),
+                    };
                 case CoolantParts.Does.Radiate:
                     return new[]
                     {
                         Row("Size", "How many triangles wide, and the hottest it runs.", () => kind.Radiator.Label),
-                        Row("Coolers", "How many coolers run on it, and how many of them are putting heat into it now.", () => { Fit f = Find(co); int busy; Work(co, out busy); return f == null || f.Serves.Count == 0 ? "none" : f.Serves.Count + " (" + busy + " running)"; }),
-                        Row("Heat", "What they put into it now, together: the heat they take from their rooms and the electricity that takes. It sheds that and any sunlight on it.", () => Work(co).Shed.ToString("#,0") + " W"),
-                        Row("Radiator temperature", "What its coolers are running it at. Hotter sheds more and costs them more power.", () => { Radiators.Work w = Work(co); return w.HotTemp > 0.0 ? MathUtils.GetTemperatureString(w.HotTemp) : "-"; }),
+                        Row("Coolers", "How many coolers run on it, and how many of them are putting heat into it now.", () => { Fit f = Find(co); int busy; Work(co, out busy); return Condenser(co) != null ? "none: a peroxide condenser has it" : f == null || f.Serves.Count == 0 ? "none" : f.Serves.Count + " (" + busy + " running)"; }),
+                        Row("Heat", "What they put into it now, together: the heat they take from their rooms and the electricity that takes. It sheds that and any sunlight on it.", () => { CondOwner c = Condenser(co); return (c != null ? Peroxide.Heat(c) : Work(co).Shed).ToString("#,0") + " W"; }),
+                        Row("Radiator temperature", "What its coolers are running it at. Hotter sheds more and costs them more power.", () => { CondOwner c = Condenser(co); double hot = c == null ? Work(co).HotTemp : Peroxide.Heat(c) > 0.0 ? PeroxideModel.CondenserTemp : 0.0; return hot > 0.0 ? MathUtils.GetTemperatureString(hot) : "-"; }),
                         Row("Link", LinkHelp, () => Served(co)),
                         Row("View", ViewHelp, () => { Fit f = Find(co); return f == null ? "-" : Lost(Radiators.View(co.ship, f.Place)); }),
                     };

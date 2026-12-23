@@ -1,6 +1,6 @@
 {
   "game": "1.1.0.13",
-  "about": "One entry per hull for Torchship's ship framework (vault Concepts/05-implementation-order.md, the ship framework): what the game makes of the hull, where it turns up and where equipment can go. The six are the five stock reference ships of the thrust and mass study plus the Ryokka LB-77a labour barge, as milestone 4 suggests. What a list means (which station, which pilots) is from the study and its verification; the place names of wreck lists are the study's. 'Free floor' here is walkable floor with nothing fixed on it, so it counts differently from the study's plan notes, which leave out tiles under loose items too.",
+  "about": "One entry per hull for Torchship's ship framework (vault Concepts/05-implementation-order.md, the ship framework): what the game makes of the hull, where it turns up and where equipment can go. The first six are the five stock reference ships of the thrust and mass study plus the Ryokka LB-77a labour barge, as milestone 4 suggests; the Ryokka TU-76a salvage tug was added for the peroxide generator, as a small working hull with no reactor. What a list means (which station, which pilots) is from the study and its verification; the place names of wreck lists are the study's. 'Free floor' here is walkable floor with nothing fixed on it, so it counts differently from the study's plan notes, which leave out tiles under loose items too.",
   "lists": {
     "RandomShipBrokerOKLG": [
       "sold",
@@ -22,6 +22,10 @@
       "flown",
       "Venus Orbital's scavenger pilots"
     ],
+    "RandomPirateShip": [
+      "flown",
+      "pirates"
+    ],
     "RandomCivilianShipCCRE": [
       "flown",
       "civilian ships of the Coalition of Ceres Resource Extraction"
@@ -33,6 +37,10 @@
     "RandomDerelictBig": [
       "wrecked",
       "big wrecks in K-Leg's band at asteroid 1036 Ganymed; the tow tug's draw (RandomShip) takes from it too"
+    ],
+    "RandomDerelictSmall": [
+      "wrecked",
+      "small wrecks in the same band, and in the tow tug's draw"
     ],
     "RandomDerelictEJDR_GEO": [
       "wrecked",
@@ -416,6 +424,63 @@
         }
       ],
       "sources": "the ship file `data/ships/LB-77a.json` (maker, model, designation, year, description, rooms and parts); `data/loot/loot.json` (the lists); the study's register row (vault Concepts/Ships/01-ships-in-use.md), plan notes (03-floor-plans.md) and its verification (05-verification.md)"
+    },
+    {
+      "template": "SalvagePodEndurance",
+      "job": "a salvage tug, the game's designation: a salvage pod with a bed and a washroom, built for longer salvage jobs, with four large batteries as standard (its description, in short). The game flies it as a scavenger and a pirate and sells it at the general brokers.",
+      "sold": "at the three general broker lists.",
+      "flown": "scavenger pilots and pirates.",
+      "wrecked": "K-Leg's band among the small wrecks, Luna, Phobos, Port Independence and Cassini; Venus through its nested lists (study).",
+      "life": "a 2057 design still flown and sold; its description says it had little success, because the TU-77a came out soon after.",
+      "fit": [
+        {
+          "what": "Power",
+          "text": "no reactor and nothing else that makes power: four batteries only, three of 80.96 kWh and one of 40.48 kWh, 283.36 kWh in all. Two stand against the port wall at (-9.5,-4.5) and (-9.5,-6.5), two against the starboard one. A conduit runs down each side wall.",
+          "checks": [
+            {
+              "kind": "part",
+              "name": "ItmBattery02",
+              "x": -9.5,
+              "y": -4.5
+            },
+            {
+              "kind": "part",
+              "name": "ItmBattery02",
+              "x": -9.5,
+              "y": -6.5
+            },
+            {
+              "kind": "part",
+              "name": "ItmBattery02",
+              "x": -2.5,
+              "y": -4.5
+            },
+            {
+              "kind": "part",
+              "name": "ItmBattery02b",
+              "x": -2.5,
+              "y": -7
+            }
+          ]
+        },
+        {
+          "what": "The one main room",
+          "text": "helm, bed, washroom, jet regulators and batteries share one room (the game calls it a bridge area), with the lock below it.",
+          "checks": [
+            {
+              "kind": "room",
+              "room": "BridgeArea",
+              "tiles": 124,
+              "free": 63
+            }
+          ]
+        },
+        {
+          "what": "Side walls",
+          "text": "the port wall at x -11 has a thruster cluster through it at y -3 and at y -8, with the two port batteries against it between them. A peroxide generator fits there in one place, at (-11,-6.5), once the lower battery is out."
+        }
+      ],
+      "sources": "the ship file `data/ships/SalvagePodEndurance.json` (maker, model, designation, year, description, rooms and parts); `data/loot/loot.json` (the lists); the study's register row (vault Concepts/Ships/01-ships-in-use.md)"
     }
   ]
 }

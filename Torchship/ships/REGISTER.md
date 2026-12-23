@@ -2,7 +2,7 @@
 
 Written by `tools/ship-variations.py register` from [register.json](register.json); edit that, not this. Lines marked *read in data* are worked out again from the game's own files each time this is written (game 1.1.0.13); the tool stops if a figure the hand-written text rests on no longer matches.
 
-One entry per hull for Torchship's ship framework (vault Concepts/05-implementation-order.md, the ship framework): what the game makes of the hull, where it turns up and where equipment can go. The six are the five stock reference ships of the thrust and mass study plus the Ryokka LB-77a labour barge, as milestone 4 suggests. What a list means (which station, which pilots) is from the study and its verification; the place names of wreck lists are the study's. 'Free floor' here is walkable floor with nothing fixed on it, so it counts differently from the study's plan notes, which leave out tiles under loose items too.
+One entry per hull for Torchship's ship framework (vault Concepts/05-implementation-order.md, the ship framework): what the game makes of the hull, where it turns up and where equipment can go. The first six are the five stock reference ships of the thrust and mass study plus the Ryokka LB-77a labour barge, as milestone 4 suggests; the Ryokka TU-76a salvage tug was added for the peroxide generator, as a small working hull with no reactor. What a list means (which station, which pilots) is from the study and its verification; the place names of wreck lists are the study's. 'Free floor' here is walkable floor with nothing fixed on it, so it counts differently from the study's plan notes, which leave out tiles under loose items too.
 
 ## Testudo Myna Mk. I (`Myna.json`)
 
@@ -149,3 +149,26 @@ One entry per hull for Torchship's ship framework (vault Concepts/05-implementat
   - LB-77a Prospector Refit (prospector's fit): A prospector flies from rock to rock on its jets: a five-canister nitrogen tank on the left jet intake and a coupler on the right one with two 1x2 canisters behind it give the barge nearly five times the stock jet gas, and the coupler's third port is left free for a bottle brought along.
   - LB-77a Foreman Refit (foreman's fit): A barge that carries a gang to a site and leaves again never notices that its cabin has no cooler. One that stays on site as the gang's office, with the console lit all shift, does: the console alone puts two kilowatts into the cabin. A standard wall cooler in the cabin's left wall, with a three-wide radiator on the hull beside it, holds the cabin at room temperature and leaves the deck to the cargo.
 - **Sources:** the ship file `data/ships/LB-77a.json` (maker, model, designation, year, description, rooms and parts); `data/loot/loot.json` (the lists); the study's register row (vault Concepts/Ships/01-ships-in-use.md), plan notes (03-floor-plans.md) and its verification (05-verification.md)
+
+## Ryokka TU-76a (`SalvagePodEndurance.json`)
+
+- **Maker and model** (read in data): Ryokka TU-76a, designation "Salvage Tug  ", built 2057.
+- **Its job:** a salvage tug, the game's designation: a salvage pod with a bed and a washroom, built for longer salvage jobs, with four large batteries as standard (its description, in short). The game flies it as a scavenger and a pirate and sells it at the general brokers.
+- **Sold:** at the three general broker lists.
+  - *Read in data* (lists naming it, with its chance there): `RandomShipBrokerBCER` 0.024 (Port Mojave's ship broker); `RandomShipBrokerBCRS` 0.024 (the third general broker list, Zhonghuamen Terminal's by the study); `RandomShipBrokerOKLG` 0.024 (K-Leg's ship broker; the brokers of Port Shajiang, Qincheng, Port Independence, Porto Nuevo, Qiantangmen, Panmen, Upsilon Docking and Cassini draw on it, and Venus Orbital in part)
+- **Flown by:** scavenger pilots and pirates.
+  - *Read in data* (lists naming it, with its chance there): `RandomPirateShip` 0.125 (pirates); `RandomScavShip` 0.0685 (scavenger pilots, K-Leg's and the default)
+- **Wrecked:** K-Leg's band among the small wrecks, Luna, Phobos, Port Independence and Cassini; Venus through its nested lists (study).
+  - *Read in data* (lists naming it, with its chance there): `RandomDerelictEJDR_GEO` 0.015625 (Luna, the Mare Imbrium elevator); `RandomDerelictJFTS` 0.015625 (Port Independence); `RandomDerelictMTRS_Phobos` 0.015625 (Phobos, Port Yangshan); `RandomDerelictSVIR` 0.015625 (Cassini); `RandomDerelictSmall` 0.05 (small wrecks in the same band, and in the tow tug's draw)
+- **Place in a working life:** a 2057 design still flown and sold; its description says it had little success, because the TU-77a came out soon after.
+- **Fit map.** Tile x, y as in the ship file; free floor is walkable floor with nothing fixed on it.
+  - *Rooms* (read in data): Blank (open to space) 209 tiles (0 free), x -13..1, y -19..8; BridgeArea 124 tiles (63 free), x -10..-2, y -14..5; Airlock 12 tiles (11 free), x -8..-4, y -18..-15.
+  - *Helm* (read in data): the nav station is worked from -4, -13; the reach checks start there.
+  - *Gas intakes* (read in data): ItmAirPump03OnG at -4, -14 draws at -4, -15 in Airlock from ItmRTAO2; ItmRCSDistro02 at -5.5, -4.5 draws at -6, -5 in BridgeArea from ItmRTAN2; ItmRCSDistro02 at -5.5, -6.5 draws at -6, -6 in BridgeArea from ItmRTAN2; ItmRCSDistro02 at -6.5, -6.5 draws at -6, -7 in BridgeArea from ItmRTAN2.
+  - *Clear outer wall*, runs of 3 or more with space beyond and floor inside, longest first (read in data): none.
+  - **Power:** no reactor and nothing else that makes power: four batteries only, three of 80.96 kWh and one of 40.48 kWh, 283.36 kWh in all. Two stand against the port wall at (-9.5,-4.5) and (-9.5,-6.5), two against the starboard one. A conduit runs down each side wall.
+  - **The one main room:** helm, bed, washroom, jet regulators and batteries share one room (the game calls it a bridge area), with the lock below it.
+  - **Side walls:** the port wall at x -11 has a thruster cluster through it at y -3 and at y -8, with the two port batteries against it between them. A peroxide generator fits there in one place, at (-11,-6.5), once the lower battery is out.
+- **Torchship's variations of it:**
+  - TU-76a Breaker Refit (breaker's fit): A shipbreaker who camps on a wreck for days has nowhere to charge a battery, and the TU-76a has no reactor. A peroxide generator on the port side takes the place of one of the four batteries and its switch: a full tank gives 109 kWh, more than the battery held, and it starts by hand with everything else flat. The other three batteries, 202.4 kWh, stay on the same conduit to run the pod while the generator is off. There is no recovery condenser: a thruster cluster stands where it would have to go.
+- **Sources:** the ship file `data/ships/SalvagePodEndurance.json` (maker, model, designation, year, description, rooms and parts); `data/loot/loot.json` (the lists); the study's register row (vault Concepts/Ships/01-ships-in-use.md)

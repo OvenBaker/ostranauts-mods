@@ -607,7 +607,7 @@ namespace Torchship
             if (stop >= 0) co.AddCondAmount(role(stop), 1.0 - co.GetCondAmount(role(stop)));
         }
 
-        private static void Say(CondOwner us, string what)
+        internal static void Say(CondOwner us, string what)
         {
             if (us != null) us.LogMessage(what, "Neutral", us.strID);
         }
@@ -665,13 +665,18 @@ namespace Torchship
         /// The refiller's source: the vessel standing on its tile, or one a presenting fitting (a splitter's outlet, a
         /// hose end) puts on that tile.
         /// </summary>
-        internal static CondOwner SourceOf(CondOwner refiller)
+        internal static CondOwner SourceOf(CondOwner refiller) { return Reached(refiller.ship, refiller.GetPos(FittingLayout.Source), FittingModel.Side.Draw); }
+
+        /// <summary>The vessel that something putting gas out on this tile fills: the one standing there, or one a fitting or hose end there leads to.</summary>
+        internal static CondOwner Filled(Ship ship, Vector2 at) { return Reached(ship, at, FittingModel.Side.Fill); }
+
+        private static CondOwner Reached(Ship ship, Vector2 at, FittingModel.Side side)
         {
-            Vector2 at = refiller.GetPos(FittingLayout.Source);
-            CondOwner v = VesselAt(refiller.ship, at);
+            CondOwner v = VesselAt(ship, at);
             if (v != null) return v;
             List<CondOwner> found = new List<CondOwner>();
-            Answer(refiller.ship, at, port, true, found, FittingModel.Side.Draw);
+            if (!Ready()) return null;
+            Answer(ship, at, port, true, found, side);
             foreach (CondOwner c in found) if (c != null && c.GasContainer != null && !c.HasCond("IsRoom")) return c;
             return null;
         }

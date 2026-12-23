@@ -4552,6 +4552,366 @@
    "placeholder": null,
    "art_priority": 1,
    "notes": "Laid over the installed picture while the console is on, in place of the stock console's. Soft alpha: light only, lined up with its screens and keys. Used only together with the installed picture."
+  },
+  {
+   "file": "ItmTsPeroxideGen",
+   "part": "Peroxide generator",
+   "milestone": 7,
+   "footprint_tiles": [
+    2,
+    3
+   ],
+   "pixels": [
+    32,
+    48
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Through the hull, two tiles wide. North row: the capped vent with side slots over the west tile, nothing over the east. Middle row: in the wall, which the game draws over it. South row: catalyst pot and pump on the west tile, alternator on the east. The steam pipe's flange is on the west edge, where a condenser joins it."
+  },
+  {
+   "file": "ItmTsPeroxideGenOn",
+   "part": "Peroxide generator, running",
+   "milestone": 7,
+   "footprint_tiles": [
+    2,
+    3
+   ],
+   "pixels": [
+    32,
+    48
+   ],
+   "kind": "installed",
+   "form": "installed, on",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Same outline. Lamp lit."
+  },
+  {
+   "file": "ItmTsPeroxideGenDmg",
+   "part": "Peroxide generator, damaged",
+   "milestone": 7,
+   "footprint_tiles": [
+    2,
+    3
+   ],
+   "pixels": [
+    32,
+    48
+   ],
+   "kind": "installed",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Keeps the installed outline; pieces missing."
+  },
+  {
+   "file": "ItmTsPeroxideGenLoose",
+   "part": "Peroxide generator, loose",
+   "milestone": 7,
+   "footprint_tiles": [
+    2,
+    3
+   ],
+   "pixels": [
+    32,
+    48
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Packed on the tan board."
+  },
+  {
+   "file": "ItmTsPeroxideGenDmgLoose",
+   "part": "Peroxide generator, loose and damaged",
+   "milestone": 7,
+   "footprint_tiles": [
+    2,
+    3
+   ],
+   "pixels": [
+    32,
+    48
+   ],
+   "kind": "loose",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The loose picture with pieces missing."
+  },
+  {
+   "file": "ItmTsPeroxideGenn",
+   "part": "Peroxide generator, normal map",
+   "milestone": 7,
+   "footprint_tiles": [
+    2,
+    3
+   ],
+   "pixels": [
+    32,
+    48
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For every fitted form."
+  },
+  {
+   "file": "ItmTsPeroxideGenLoosen",
+   "part": "Peroxide generator, loose normal map",
+   "milestone": 7,
+   "footprint_tiles": [
+    2,
+    3
+   ],
+   "pixels": [
+    32,
+    48
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For loose and damaged-loose."
+  },
+  {
+   "file": "ItmTsPeroxideTank",
+   "part": "Peroxide tank",
+   "milestone": 7,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Stands against the pump end of the generator, to the north."
+  },
+  {
+   "file": "ItmTsPeroxideTankDmg",
+   "part": "Peroxide tank, damaged",
+   "milestone": 7,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "installed",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Keeps the installed outline; pieces missing."
+  },
+  {
+   "file": "ItmTsPeroxideTankLoose",
+   "part": "Peroxide tank, loose",
+   "milestone": 7,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Packed on the tan board."
+  },
+  {
+   "file": "ItmTsPeroxideTankDmgLoose",
+   "part": "Peroxide tank, loose and damaged",
+   "milestone": 7,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "loose",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The loose picture with pieces missing."
+  },
+  {
+   "file": "ItmTsPeroxideTankn",
+   "part": "Peroxide tank, normal map",
+   "milestone": 7,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For every fitted form."
+  },
+  {
+   "file": "ItmTsPeroxideTankLoosen",
+   "part": "Peroxide tank, loose normal map",
+   "milestone": 7,
+   "footprint_tiles": [
+    1,
+    1
+   ],
+   "pixels": [
+    16,
+    16
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For loose and damaged-loose."
+  },
+  {
+   "file": "ItmTsPeroxideCond",
+   "part": "Peroxide recovery condenser",
+   "milestone": 7,
+   "footprint_tiles": [
+    1,
+    2
+   ],
+   "pixels": [
+    16,
+    32
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "North row in the wall, which the game draws over it; south row on the floor. The steam pipe leaves its east edge to meet the generator's; the oxygen socket is on the south edge."
+  },
+  {
+   "file": "ItmTsPeroxideCondOn",
+   "part": "Peroxide recovery condenser, running",
+   "milestone": 7,
+   "footprint_tiles": [
+    1,
+    2
+   ],
+   "pixels": [
+    16,
+    32
+   ],
+   "kind": "installed",
+   "form": "installed, on",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Same outline. Lamp lit."
+  },
+  {
+   "file": "ItmTsPeroxideCondDmg",
+   "part": "Peroxide recovery condenser, damaged",
+   "milestone": 7,
+   "footprint_tiles": [
+    1,
+    2
+   ],
+   "pixels": [
+    16,
+    32
+   ],
+   "kind": "installed",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Keeps the installed outline; pieces missing."
+  },
+  {
+   "file": "ItmTsPeroxideCondLoose",
+   "part": "Peroxide recovery condenser, loose",
+   "milestone": 7,
+   "footprint_tiles": [
+    1,
+    2
+   ],
+   "pixels": [
+    16,
+    32
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Packed on the tan board."
+  },
+  {
+   "file": "ItmTsPeroxideCondDmgLoose",
+   "part": "Peroxide recovery condenser, loose and damaged",
+   "milestone": 7,
+   "footprint_tiles": [
+    1,
+    2
+   ],
+   "pixels": [
+    16,
+    32
+   ],
+   "kind": "loose",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The loose picture with pieces missing."
+  },
+  {
+   "file": "ItmTsPeroxideCondn",
+   "part": "Peroxide recovery condenser, normal map",
+   "milestone": 7,
+   "footprint_tiles": [
+    1,
+    2
+   ],
+   "pixels": [
+    16,
+    32
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For every fitted form."
+  },
+  {
+   "file": "ItmTsPeroxideCondLoosen",
+   "part": "Peroxide recovery condenser, loose normal map",
+   "milestone": 7,
+   "footprint_tiles": [
+    1,
+    2
+   ],
+   "pixels": [
+    16,
+    32
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For loose and damaged-loose."
   }
  ]
 }

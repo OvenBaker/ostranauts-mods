@@ -30,7 +30,7 @@ internal static class WatchTests
 
     // ---------------------------------------------------------------- the engine's part
 
-    [DllImport("__Internal")] private static extern void mono_add_internal_call(string name, IntPtr method);
+    [DllImport("__Internal")] internal static extern void mono_add_internal_call(string name, IntPtr method);
     private delegate int IntFn();
     private delegate float FloatFn();
     private delegate void VecFn(IntPtr self, IntPtr v);
@@ -46,7 +46,7 @@ internal static class WatchTests
     private static int ids;
 
     private static T Bare<T>() { return (T)FormatterServices.GetUninitializedObject(typeof(T)); }
-    private static T Alive<T>()
+    internal static T Alive<T>()
     {
         T o = Bare<T>();
         IntPtr p = Marshal.AllocHGlobal(64);
@@ -56,7 +56,7 @@ internal static class WatchTests
         Ptr.SetValue(o, p);
         return o;
     }
-    private static void Set(object o, string field, object v)
+    internal static void Set(object o, string field, object v)
     {
         FieldInfo f = null;
         for (Type t = o.GetType(); t != null && f == null; t = t.BaseType) f = t.GetField(field, Any | BindingFlags.DeclaredOnly);
@@ -156,11 +156,9 @@ internal static class WatchTests
     private static void SitDown() { if (!At(keeper, nav, "sit")) Put(keeper, nav, "use"); Now(keeper).Teleport(null); }
     private static bool Unremembered() { return ((IDictionary)Field("Backs")).Count == 0 && ((IDictionary)Field("Avoid")).Count == 0; }
 
-    private static int Main(string[] args)
+    /// <summary>The few calls into the engine that these tests need, answered here.</summary>
+    internal static void Engine()
     {
-        torch = Assembly.LoadFrom(args[0]); able = Assembly.LoadFrom(args[1]);
-        duties = able.GetType("AbleSpacer.Duties", true);
-        Console.WriteLine("The watch at a tandem console: Torchship and Able Spacer " + able.GetType("AbleSpacer.Plugin").GetField("Version", Any).GetRawConstantValue() + " together");
         var calls = new Dictionary<string, Delegate>
         {
             { "Object::GetOffsetOfInstanceIDInCPlusPlusObject", Zero }, { "Time::get_unscaledTime", Clock }, { "Time::get_frameCount", Zero },
@@ -168,7 +166,14 @@ internal static class WatchTests
             { "Quaternion::Internal_ToEulerRad_Injected", ToEuler }, { "Quaternion::Internal_FromEulerRad_Injected", FromEuler },
         };
         foreach (var c in calls) mono_add_internal_call("UnityEngine." + c.Key, Marshal.GetFunctionPointerForDelegate(c.Value));
+    }
 
+    private static int Main(string[] args)
+    {
+        torch = Assembly.LoadFrom(args[0]); able = Assembly.LoadFrom(args[1]);
+        duties = able.GetType("AbleSpacer.Duties", true);
+        Console.WriteLine("The watch at a tandem console: Torchship and Able Spacer " + able.GetType("AbleSpacer.Plugin").GetField("Version", Any).GetRawConstantValue() + " together");
+        Engine();
         string home = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "ts-watch-tests");
         System.IO.Directory.CreateDirectory(home);
         foreach (string f in new[] { "BepInExConfigPath", "BepInExRootPath" }) AccessTools.Property(typeof(BepInEx.Paths), f).GetSetMethod(true).Invoke(null, new object[] { f == "BepInExRootPath" ? home : System.IO.Path.Combine(home, "BepInEx.cfg") });

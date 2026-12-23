@@ -56,7 +56,7 @@ STOCK = (("ItmCooler01", "stock cooler"), ("ItmAlarmTemp", "thermostat"), ("ItmA
 LISTS = {"RandomShipBrokerOKLG": "K-Leg broker list", "RandomShipBrokerBCER": "Port Mojave broker",
          "RandomShipBrokerBCRS": "third broker list", "RandomScavShip": "scavengers", "RandomScavShipVORB": "Venus scavengers",
          "RandomCivilianShipCCRE": "Ceres civilians", "RandomCivilianShipGalileanConfederacy": "Galilean civilians",
-         "RandomDerelictBig": "K-Leg wrecks", "RandomDerelictEJDR_GEO": "Luna wrecks", "RandomDerelictMTRS_Phobos": "Phobos wrecks",
+         "RandomDerelictBig": "K-Leg wrecks", "RandomDerelictSmall": "K-Leg small wrecks", "RandomDerelictEJDR_GEO": "Luna wrecks", "RandomDerelictMTRS_Phobos": "Phobos wrecks",
          "RandomDerelictMSUZ": "Panmen wrecks", "RandomDerelictJFTS": "Independence wrecks", "RandomDerelictSVIR": "Cassini wrecks",
          "RandomDerelictHQCH": "Qincheng wrecks"}
 TURNS = {0: "", 90: ", turned a quarter anticlockwise", 180: ", turned half round", 270: ", turned a quarter clockwise"}
@@ -334,6 +334,11 @@ class Variation:
             elif "IsTsCoolant" in s:
                 where = "set in the wall at %s%s" % (at(p), TURNS.get(sv.turn(e.get("rot", 0)), ""))
                 does.append(self.cooling_words(p))
+            elif "IsTsPeroxideGen" in s:
+                where = "through the hull wall at %s%s" % (at(p), TURNS.get(sv.turn(e.get("rot", 0)), ""))
+                does.append("Makes 3.6 kW from 36 kg of peroxide an hour, for the conduit in its left wall tile. Stopped until a crew member starts it by hand.")
+            elif "IsTsPeroxideTank" in s:
+                does.append("Holds %s kg of peroxide for the generator it stands against." % num((e.get("conds") or {}).get("StatTsPeroxide", 0)))
             elif "StatVolume" in s:
                 held = gas_words(w, nm, e.get("conds"))
                 if (e.get("conds") or {}).get("StatGasMolNH3"):
@@ -638,7 +643,7 @@ summary: Floor plans of Torchship's {count} proposed ship variations beside thei
 
 **Reading the pictures.** Each pair shows the same tiles at the same scale. Open either picture and step with the arrows (or the arrow keys) to flip between stock and refit; the picture gallery's Compare sets any two side by side. Coordinates are game tiles, x to the right and y up, as in the ship files; close-ups have every tile numbered round the edge. On the marked pictures, green outlines with numbers are parts put in (the numbers match the lists), red outlines with letters are parts taken out, walls too (dashed on the refit, where they are gone), violet outlines with m1, m2 and so on are stock parts moved (on the refit, dashed where they were and solid where they are now), and blue boxes on the whole ship show where the close-ups are. Unmarked copies are linked under each refit.
 
-**Masses are those of a game with Ad Aspera Per Ostra**, which Torchship requires. It gives every stock gas canister 230 kg empty (the game says 70 or 115). A stock ship's mass here is the game's own figure for the ship plus what those weights add to the canisters and bottles aboard; a refit's is that, less the parts taken out, plus the parts put in. That is the dry mass. The wet mass adds the reactor fuel the plant can use: helium-3 and heavy water at 30 g to 100 g, as much as the ship's tanks allow. Gas for the jets and the cabin is not counted.
+**Masses are those of a game with Ad Aspera Per Ostra**, which Torchship requires. It gives every stock gas canister 230 kg empty (the game says 70 or 115). A stock ship's mass here is the game's own figure for the ship plus what those weights add to the canisters and bottles aboard; a refit's is that, less the parts taken out, plus the parts put in. That is the dry mass. The wet mass adds the reactor fuel the plant can use: helium-3 and heavy water at 30 g to 100 g, as much as the ship's tanks allow, and a peroxide generator's peroxide. Gas for the jets and the cabin is not counted.
 
 **Regenerate** after a recipe change (on the branch, with the test parts written by `tools/torchship-tests.sh`): `GAME=<game folder> tools/variation-gallery.py {out} --page {page}{notes}`
 
@@ -721,8 +726,8 @@ def fuel(ship):
 
 
 def dry_wet(dry, ship):
-    """'12,697 kg dry, 18,511 kg wet'."""
-    f = fuel(ship)
+    """'12,697 kg dry, 18,511 kg wet': wet has the reactor fuel the plant can use, and the peroxide in the tanks."""
+    f = fuel(ship) + sum(float(c["Amount"]) for it in ship["aItems"] for c in it.get("aCondOverrides") or [] if c["CondName"] == "StatTsPeroxide")
     return "%s kg dry, %s" % (num(dry), "%s kg wet" % num(dry + f) if f else "the same wet with no reactor fuel aboard")
 
 

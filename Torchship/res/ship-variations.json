@@ -331,6 +331,32 @@
         {"list": "RandomDerelictBig", "share": 0.2}
       ],
       "shape": {"cols": 33, "rows": 56, "origin": [-16.0, 11.0], "rooms": "2bb5d08f", "region": "64bc5a39", "rects": [[-7, -38, -5, -36], [-5, -39, -3, -37], [-8, -39, -4, -36], [-13, -39, -10, -32], [-5, -40, -3, -38]]}
+    },
+    {
+      "name": "TU-76a Breaker Refit",
+      "base": "SalvagePodEndurance",
+      "model": "TU-76a Breaker Refit",
+      "job": "breaker's fit",
+      "why": "A shipbreaker who camps on a wreck for days has nowhere to charge a battery, and the TU-76a has no reactor. A peroxide generator on the port side takes the place of one of the four batteries and its switch: a full tank gives 109 kWh, more than the battery held, and it starts by hand with everything else flat. The other three batteries, 202.4 kWh, stay on the same conduit to run the pod while the generator is off. There is no recovery condenser: a thruster cluster stands where it would have to go.",
+      "description": "A shipbreaker's refit of the Ryokka TU-76a salvage pod. A peroxide generator in the port side, with a full tank against it, takes the place of one of the four large batteries, so a crew can stay on a wreck for days without going back to a station to charge.",
+      "remove": [
+        {"name": "ItmBattery02", "x": -9.5, "y": -6.5, "rot": 270},
+        {"name": "ItmSwitch01On", "x": -8, "y": -6, "rot": 180}
+      ],
+      "add": [
+        {"name": "ItmTsPeroxideGenOff", "x": -11, "y": -6.5, "rot": 90},
+        {"name": "ItmTsPeroxideTank", "x": -9, "y": -7, "rot": 90, "conds": {"StatTsPeroxide": 1094}}
+      ],
+      "sold": [
+        {"list": "RandomShipBrokerOKLG", "share": 0.2}
+      ],
+      "flown": [
+        {"list": "RandomScavShip", "share": 0.2}
+      ],
+      "wrecks": [
+        {"list": "RandomDerelictSmall", "share": 0.2}
+      ],
+      "shape": {"cols": 15, "rows": 28, "origin": [-13.0, 8.0], "rooms": "3ea00674", "region": "4af3c661", "rects": [[-11, -8, -8, -5], [-9, -7, -7, -5], [-13, -8, -9, -5], [-10, -8, -8, -6]]}
     }
   ]
 }

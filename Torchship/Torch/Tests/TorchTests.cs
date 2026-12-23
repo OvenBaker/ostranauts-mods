@@ -624,6 +624,7 @@ internal static partial class TorchTests
         SleeveChecks();
         HoseModelChecks();
         CoolantModelChecks();
+        PeroxideChecks();
         Console.WriteLine(passed + " passed, " + failed + " failed");
         Environment.Exit(failed == 0 ? 0 : 1);
     }

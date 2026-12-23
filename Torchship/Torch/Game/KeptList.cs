@@ -48,7 +48,7 @@ namespace Torchship
         internal static void Watch()
         {
             HashSet<string> marks = AdAspera.Radiators.Watched;
-            marks.Add(CoolantParts.AnyPart); marks.Add(SleeveParts.AnySleeve); marks.Add(FittingParts.AnyFitting); marks.Add(HoseParts.LaidMark);
+            marks.Add(CoolantParts.AnyPart); marks.Add(PeroxideParts.AnyPart); marks.Add(SleeveParts.AnySleeve); marks.Add(FittingParts.AnyFitting); marks.Add(HoseParts.LaidMark);
             for (int i = 0; i < FittingModel.Stops.Length; i++) marks.Add(FittingParts.Relief(i));
         }
 

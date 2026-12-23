@@ -345,7 +345,7 @@ namespace Torchship
                 JsonCondOwner have;
                 if (first != null && DataHandler.dictCOs.TryGetValue(first.strName, out have) && ReferenceEquals(have, first)) return;
                 string why = Make(true);
-                if (why != null) { Made = 0; Sold = 0; HoseParts.Made = 0; CoolantParts.Made = 0; ConsoleParts.Made = ConsoleParts.Sold = 0; Plugin.Log.LogWarning("Torchship's tanks are unavailable, and station fill is the game's own: " + why); return; }
+                if (why != null) { Made = 0; Sold = 0; HoseParts.Made = 0; CoolantParts.Made = 0; PeroxideParts.Made = 0; ConsoleParts.Made = ConsoleParts.Sold = 0; Plugin.Log.LogWarning("Torchship's tanks are unavailable, and station fill is the game's own: " + why); return; }
                 first = DataHandler.dictCOs[Name(TankModel.Sizes[0], TankModel.Designations[0], "")];
                 foreach (string c in NewConds) Words(DataHandler.dictConds[c]);
                 foreach (string ia in new[] { MarkAction, UnmarkAction }) Words(DataHandler.dictInteractions[ia]);
@@ -354,6 +354,7 @@ namespace Torchship
                 Plugin.Log.LogInfo("Tanks: " + Made + " made from the stock N2 canister's definitions; fittings, L-pumps, hoses, coolers and radiators: " + FittingParts.Made
                     + " made from the stock N2 canister's, N2 alarm's, air pump's and cooler's (" + HoseParts.Made + " of them hoses, " + CoolantParts.Made + " coolers, radiators and their parts); sold by " + Sold + " traders.");
                 Plugin.Log.LogInfo("Nav consoles with more than one panel: " + ConsoleParts.Made + " forms made from the stock console's; sold by " + ConsoleParts.Sold + " trader" + (ConsoleParts.Sold == 1 ? "." : "s."));
+                Plugin.Log.LogInfo("Peroxide generator, tank and condenser: " + PeroxideParts.Made + " forms made from the stock cooler's and N2 canister's.");
                 ShipVariations.Define();
             }
             catch (Exception e) { Report.Once("Making Torchship's tanks failed", e); }
@@ -871,6 +872,7 @@ namespace Torchship
                     Equipment.Done(__instance);
                 else if (name.StartsWith(CoolantParts.EvapAction, StringComparison.Ordinal)) Coolant.Done(__instance);
                 else if (name.StartsWith(CoolantParts.PickAction, StringComparison.Ordinal)) CoolantPick.Done(__instance);
+                else if (name.StartsWith(PeroxideParts.Action, StringComparison.Ordinal)) Peroxide.Done(__instance);
                 else Fittings.Done(__instance);
             }
             catch (Exception e) { Report.Once("One of Torchship's tank actions failed", e); }

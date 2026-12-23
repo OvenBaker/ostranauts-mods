@@ -246,6 +246,8 @@ namespace Torchship
         // Ammonia is nitrogen and hydrogen: cheapest where both are at hand in the ice (Ceres, Titan), dearest at Mercury,
         // where neither is and where an evaporator is wanted most.
         internal const string DefaultNH3 = "OKLG=1, EJDR=2, HQCH=4, VNCA=2, MTRS=2, MHNG=2, MSUZ=2, MVOL=2, BCER=1, JFTS=1.25, JPTN=1.25, SVIR=1";
+        // Peroxide is cheapest where it is made (K-Leg, Luna, Mars) and dearest at the Venus aerostats.
+        internal const string DefaultH2O2 = "OKLG=1, EJDR=1, HQCH=3, VNCA=4, MTRS=1, MHNG=2, MSUZ=2, MVOL=1.25, BCER=1.5, JFTS=1.5, JPTN=1.5, SVIR=2";
         // Helium-3 and heavy water keep one price everywhere until the author rules on the open question.
         internal const string DefaultHe3 = "", DefaultD2O = "";
 

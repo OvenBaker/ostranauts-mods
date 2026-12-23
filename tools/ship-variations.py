@@ -33,7 +33,8 @@ Commands
           every cooler can send its heat to a radiator or a fuelled evaporator by the mod's own link rules, has a clear face
           and a thermostat in its room; every radiator has clear hull outside and a cooler to serve (its share of its
           view of space is reported); a radiator pump is on the link it serves; an evaporator has ammonia on its feed
-          tile; a room that had a cooler keeps one; and the heat of each room they change, before and after.
+          tile; a room that had a cooler keeps one; and the heat of each room they change, before and after;
+          a peroxide generator vents into space, has a filled tank against it and feeds the batteries' conduit.
         The coolant rules are tools/coolant_rules.py; check first makes sure it agrees with the mods' own code, on cases
         tools/torchship-tests.sh works out with it.
   heat SHIP [SHIP ...]
@@ -1106,6 +1107,29 @@ def check_cooling(world, a, res, v):
     return work
 
 
+def check_peroxide(world, a, res):
+    """The peroxide generators put in: an open vent, a tank of peroxide on the feed tile, and their power into a conduit that has a
+    battery on it. A refit with a recovery condenser would need Coolant to know it first. Returns a line for each."""
+    grid, work = a.grid, []
+    void = {t for r in a.rooms if r["void"] for t in r["tiles"]}
+    live = grid.powered()                              # what the batteries reach: a stopped generator counts for nothing
+    for p in a.new:
+        if "IsTsPeroxideGen" not in world.starting(p.kind.name):
+            continue
+        at = where(p)
+        bad = outside(grid, void, [grid.point(p, "TsVent")])
+        res.check(not bad, "%s vents into clear space" % at, "; ".join(bad))
+        feed = grid.point(p, "TsFeed")
+        tank = next((q for q in grid.at(feed) if "IsTsPeroxideTank" in world.starting(q.kind.name)), None)
+        kg = (tank.entry.get("conds") or {}).get("StatTsPeroxide", 0.0) if tank and tank.added else 0.0
+        res.check(kg > 0, "%s has peroxide in a tank against it" % at, "the tank holds none" if tank else "there is no tank at %d,%d" % feed)
+        left = Coolant.row(p, 1)[0]                    # where its power comes out once it runs
+        res.check(left in live, "%s feeds the conduit the batteries are on" % at, "its left wall tile, %d,%d, is on none" % left)
+        stored = sum(world.starting(q.kind.name).get("StatPowerMax", 0.0) for q in grid.placed if "IsPowerStorage" in world.starting(q.kind.name))
+        work.append("%s at %g,%g has %.0f kg of peroxide: %.1f hours, %.1f kWh; the ship's batteries hold %.2f kWh" % (p.kind.name, p.x, p.y, kg, kg / 36.0, kg / 10.0, stored))
+    return work
+
+
 def panel_of(p, a, v):
     """A part's own panel keys: as the recipe lays them for a part put in, else as its ship file has them."""
     if p.added:
@@ -1245,7 +1269,7 @@ def build(world, v, res):
         print("      clear tiles closed in by the refit: " + " ".join("%d,%d" % t for t in sorted(cut)))
 
     # what each fitting does here
-    work = check_cooling(world, a, res, v)
+    work = check_cooling(world, a, res, v) + check_peroxide(world, a, res)
     def inputs_on(t, out_too=False):
         got = []
         for q in grid.placed:

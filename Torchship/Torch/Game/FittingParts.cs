@@ -237,6 +237,9 @@ namespace Torchship
             // The coolers, radiators, radiator pump and evaporator, from the stock cooler, canister and air pump.
             string notCoolant = CoolantParts.Prepare(b);
             if (notCoolant != null) return notCoolant;
+            // The peroxide generator, its tank and its condenser, from the stock cooler and canister.
+            string notPeroxide = PeroxideParts.Prepare(b);
+            if (notPeroxide != null) return notPeroxide;
             // The cooling sleeve, from the stock air pump.
             string notSleeves = SleeveParts.Prepare(b);
             if (notSleeves != null) return notSleeves;
@@ -736,7 +739,7 @@ namespace Torchship
                 if (!cans && !pumps) continue;
                 if (Equipment.Gives(loot, l.Value, CouplerCross.Def("Loose"), 3) || Equipment.Gives(loot, l.Value, LPump(true, "OffLoose"), 3)) continue;
                 List<string> stock = new List<string>(l.Value.aLoots ?? new string[0]);
-                if (cans) { stock.AddRange(canisterLines); stock.AddRange(HoseParts.ShopLines()); stock.AddRange(CoolantParts.ShopLines()); stock.AddRange(SleeveParts.ShopLines()); }
+                if (cans) { stock.AddRange(canisterLines); stock.AddRange(HoseParts.ShopLines()); stock.AddRange(CoolantParts.ShopLines()); stock.AddRange(PeroxideParts.ShopLines()); stock.AddRange(SleeveParts.ShopLines()); }
                 if (pumps) stock.Add(pumpLine);
                 l.Value.aLoots = stock.ToArray();
                 sold++;

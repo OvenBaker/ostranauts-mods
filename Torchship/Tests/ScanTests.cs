@@ -30,7 +30,7 @@ internal static partial class EquipmentTests
     }
 
     /// <summary>A bare thing that can also be given conditions: with the lists and maps a real one starts with.</summary>
-    private static CondOwner Live(string kind, string id)
+    internal static CondOwner Live(string kind, string id)
     {
         const BindingFlags all = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
         CondOwner co = Thing(kind);
@@ -202,6 +202,42 @@ internal static partial class EquipmentTests
                 }
             Check(part + ": " + w + "x2, turned 0, 90, 180 and 270 at four places: tiles, asks, forbids, link and points where they should be" + (size == "Std" ? ", and the stock cooler's; with the swap's radiator, its tiles" : ""), wrong.Count == 0, string.Join("; ", wrong.Take(6).ToArray()));
         }
+        List<string> off = new List<string>();
+        for (int q = 0; q < 4; q++)
+            foreach (int[] s in starts)
+            {
+                // The peroxide generator, by its left wall tile, with a condenser to its left; then the condenser. No middle on a tile's edge across the wall, one along it.
+                int rx = Cos(q), ry = Sin(q), ux = -ry, uy = rx;
+                Action<string, bool> must = (what, ok) => { if (!ok) off.Add("turned " + 90 * q + " at " + s[0] + "," + s[1] + ": " + what); };
+                Func<int, int, string> t = (right, up) => Tile(s[0] + rx * right + ux * up, s[1] + ry * right + uy * up);
+                Func<string, string[], bool, string, double, double, string> laid = (mark, list, border, p, px, py) => text(on(p, mark, list, border, px, py, q));
+                foreach (string form in new[] { "On", "Off", "Dmg" })
+                {
+                    string gen = "ItmTsPeroxideGen" + form;
+                    double x = s[0] + rx * 0.5, y = s[1] + ry * 0.5;
+                    JsonItemDef it = item(gen);
+                    must(form + ": the vent over the left tile alone, nothing over the right", laid("TILWallDecoAdds", it.aSocketAdds, false, gen, x, y) == t(0, 1) && laid("TILWallAndDeco", it.aSocketForbids, true, gen, x, y) == t(0, 1));
+                    must(form + ": it holds the left wall tile and both floor tiles, not the right wall tile", laid("TILFixtureAdds", it.aSocketAdds, false, gen, x, y) == text(new[] { t(0, 0), t(0, -1), t(1, -1) }) && laid("TILFixture", it.aSocketForbids, true, gen, x, y) == t(0, 0));
+                    must(form + ": it asks for wall under both, and floor under its body", laid("TILWall", it.aSocketReqs, true, gen, x, y) == text(new[] { t(0, 0), t(1, 0) }) && laid("TILFloor", it.aSocketReqs, true, gen, x, y) == text(new[] { t(0, -1), t(1, -1) }));
+                    must(form + ": clear floor under its body and where it is worked; the tank's tile is left to the tank", laid("TILObstruction", it.aSocketForbids, true, gen, x, y) == text(new[] { t(0, -1), t(1, -1), t(1, -2) }));
+                    must(form + ": the lists ask nothing else", it.aSocketAdds.Count(l => l == "Blank") == 2 && it.aSocketReqs.Count(l => l != "Blank") == 4 && it.aSocketForbids.Count(l => l != "Blank") == 5);
+                    Func<string, string> point = n => { double[] a = pos(gen, n, x, y, q); return Tile(a[0], a[1]); };
+                    must(form + ": worked from the tile in from its right one", point("use") == t(1, -2) && point("LOS") == t(1, -2));
+                    if (form != "Dmg") must(form + ": vent and tank where they should be", point("TsVent") == t(0, 1) && point("TsFeed") == t(0, -2));
+                    if (form == "On") must("its power goes to its left wall tile", point("PowerOutput") == t(0, 0));
+                    must(form + ": Ship.UpdateTiles leaves its middle where it is", Stays(x, q % 2 == 0 ? 2 : 3) && Stays(y, q % 2 == 0 ? 3 : 2));
+                }
+                double[] wx = new double[2], wy = new double[2], fx = new double[2], fy = new double[2];
+                rows.Invoke(null, new object[] { s[0] + rx * 0.5, s[1] + ry * 0.5, rx, ry, 2, 3, 1, wx, wy });
+                rows.Invoke(null, new object[] { s[0] + rx * 0.5, s[1] + ry * 0.5, rx, ry, 2, 3, 2, fx, fy });
+                must("its rows are counted from its left", Tile(wx[0], wy[0]) == t(0, 0) && Tile(wx[1], wy[1]) == t(1, 0) && Tile(fx[0], fy[0]) == t(0, -1) && Tile(fx[1], fy[1]) == t(1, -1));
+                const string cond = "ItmTsPeroxideCondOn", cooler = "ItmTsCoolerSmallOn";
+                double cx = s[0] - rx - ux * 0.5, cy = s[1] - ry - uy * 0.5;
+                must("a condenser goes where a small wall cooler goes, but asks nothing of the tile in front, where its oxygen vessel may stand", item(cond).aSocketAdds.SequenceEqual(item(cooler).aSocketAdds) && item(cond).aSocketReqs.SequenceEqual(item(cooler).aSocketReqs) && item(cond).aSocketForbids.Take(9).SequenceEqual(item(cooler).aSocketForbids.Take(9)) && item(cond).aSocketForbids.Skip(9).All(l => l == "Blank"));
+                double[] front = pos(cond, "use", cx, cy, q);
+                must("its oxygen goes to the tile in front of it, beside the tank", Tile(front[0], front[1]) == t(-1, -2));
+            }
+        Check("the peroxide generator, 2x3, and a condenser at its left, turned 0, 90, 180 and 270 at four places: tiles, asks, forbids and points where they should be", off.Count == 0, string.Join("; ", off.Take(6).ToArray()));
         Func<string, List<string>> marks = l => DataHandler.dictLoot[l].GetAllLootNames();
         Check("nothing shares its floor row: a radiator's root, another cooler and any other fixture are kept off it, and it off them", new[] { "TILTsRootAdds", "TILTsCoolerAdds", "TILFixtureAdds" }.All(l => marks("TILObstruction").Any(marks(l).Contains)) && marks("TILFixtureAdds").All(m => !m.StartsWith("IsTs", StringComparison.Ordinal)));
         Check("the stock rule for the floor in front keeps a wall off its face", marks("TILObstruction").Any(marks("TILWallAdds").Contains) && item("ItmWall1x1").aSocketAdds.All(l => l == "TILWallAdds"));
@@ -501,7 +537,7 @@ internal static partial class EquipmentTests
         Func<Ship, int> layout = s => (int)radiators.GetMethod("Layout", any).Invoke(null, new object[] { s }), parts = s => (int)radiators.GetMethod("Parts", any).Invoke(null, new object[] { s });
         kept.GetMethod("Watch", any).Invoke(null, null);
         HashSet<string> watched = (HashSet<string>)radiators.GetField("Watched", any).GetValue(null);
-        Check("the marks the lists go by: " + watched.Count, new[] { "IsCooler", "IsTsCoolant", "IsTsSleeve", "IsTsFitting", "IsTsHoseLaid" }.All(watched.Contains) && DataHandler.dictCTs["TIsTsReliefFitted"].aReqs.All(watched.Contains), Join(watched));
+        Check("the marks the lists go by: " + watched.Count, new[] { "IsCooler", "IsTsCoolant", "IsTsPeroxide", "IsTsSleeve", "IsTsFitting", "IsTsHoseLaid" }.All(watched.Contains) && DataHandler.dictCTs["TIsTsReliefFitted"].aReqs.All(watched.Contains), Join(watched));
         fittings.GetMethod("Ready", any).Invoke(null, null);
         var lists = new Dictionary<string, object> {
             { "sleeves", dll.GetType("Torchship.Sleeves", true).GetField("fitted", any).GetValue(null) }, { "coolant parts", dll.GetType("Torchship.Coolant", true).GetField("parts", any).GetValue(null) },

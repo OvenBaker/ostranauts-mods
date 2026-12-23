@@ -199,6 +199,8 @@ namespace Torchship
         {
             try
             {
+                MethodInfo addFluid = AccessTools.Method(typeof(Ship), "AddFluidMass");        // for the peroxide aboard too, whichever torch flies the ship
+                if (addFluid != null) _addFluidMass = (Action<Ship, double>)Delegate.CreateDelegate(typeof(Action<Ship, double>), addFluid);
                 if (!Plugin.NewTorch.Value) return;
                 _reactantD = AccessTools.FieldRefAccess<FusionIC, double>("fReactantD");
                 _reactantHe3 = AccessTools.FieldRefAccess<FusionIC, double>("fReactantHe3");
@@ -214,9 +216,7 @@ namespace Torchship
                 MethodInfo maxThrust = AccessTools.Method(typeof(Ship), "GetMaxTorchThrust") ?? AccessTools.Method(typeof(Ship), "GetMaxTorchAccel");
                 MethodInfo thrustForce = AccessTools.Method(typeof(Ship), "GetTorchThrustForce");
                 MethodInfo massDocked = AccessTools.PropertyGetter(typeof(Ship), "MassWithDockedShips");
-                MethodInfo addFluid = AccessTools.Method(typeof(Ship), "AddFluidMass");
                 if (massDocked != null) _massDocked = (Func<Ship, double>)Delegate.CreateDelegate(typeof(Func<Ship, double>), massDocked);
-                if (addFluid != null) _addFluidMass = (Action<Ship, double>)Delegate.CreateDelegate(typeof(Action<Ship, double>), addFluid);
                 _noGasMass = AccessTools.Field(typeof(CrewSim), "DoNotAddGasMass");
                 MethodInfo setThrust = AccessTools.Method(typeof(Ship), "SetThrust");
                 MethodInfo remaining = AccessTools.Method(typeof(Ship), "DeltaVRemainingFusion");

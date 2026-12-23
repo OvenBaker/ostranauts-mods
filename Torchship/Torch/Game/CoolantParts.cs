@@ -45,7 +45,7 @@ namespace Torchship
         internal const string FinTile = "IsTsFinTile", FinAdds = "TILTsFinAdds", FinForbids = "TILTsFinForbids";
         private const string StockCanister = "ItmCanister01Loose";
 
-        internal enum Does { Cool, Radiate, Pump, Boil }
+        internal enum Does { Cool, Radiate, Pump, Boil, Condense }        // Condense: the peroxide condenser (PeroxideParts)
 
         /// <summary>What a fitted form is, by its definition's name.</summary>
         internal sealed class Kind
@@ -129,9 +129,10 @@ namespace Torchship
                 string[] forbids = Bordered(size.W, CoolerForbids, "TILObstruction");
                 for (int i = 1; i <= size.W; i++) forbids[(size.W + 2) * 3 + i] = "TILObstruction";       // the floor in front of it
                 JsonCondOwner co = Form(b, fam, f, size.W, 2, pic + Suffix(f), pic, loose ? null : Rows(size.W, CoolerAdds, "TILFixtureAdds"), loose ? null : Bordered(size.W, "TILWall", "Blank"), loose ? null : forbids);
+                Made++;
                 Describe(co, fig, loose, damaged, "A cooler that stands in the room against a wall, facing south as it is first placed. It moves up to " + PartFigures.Text(size.Plate / 1000.0)
                     + " kW at one atmosphere. It has no radiator of its own: its coolant runs hidden through the walls to a hull radiator within eight wall tiles, or sixteen with a radiator pump on the way. The radiator can also go right behind it, on the outside of the same wall. Doors break the run. It takes the nearest free one, or shares one, and its menu lets you pick another. With no radiator it stops. Can be linked to a thermostat.");
-                co.aStartingConds = Starting(co.aStartingConds, fig, 700.0, damaged, loose, loose ? null : "IsCooler");      // fitted, the stock panel knows it as a cooler
+                co.aStartingConds = Starting(co.aStartingConds, fig, 700.0, damaged, loose ? new string[0] : new[] { AnyPart, "IsCooler" });      // fitted, the stock panel knows it as a cooler
                 co.mapPoints = loose ? new[] { "use,0,0" } : damaged ? new[] { use, los }
                     : f == "Off" ? new[] { use, los, a, z } : new[] { use, los, a, z, "Cool,0,-8", "Heat,0,24" };
                 if (co.jsonPI != null) co.jsonPI = ours;
@@ -160,9 +161,10 @@ namespace Torchship
                 JsonCondOwner co = Form(b, fam, f, size.W, 2, pic + Suffix(f), pic, loose ? null : Middle(size.W, 0, Rows(size.W, FinAdds, RootAdds)),
                     loose ? null : Middle(size.W, 1, Bordered(size.W, "Blank", "TILWall")), loose ? null : Middle(size.W, 1, Bordered(size.W, FinForbids, RootForbids)));
                 if (!loose) fam.Items[fam.Items.Count - 1].fZScale = stockCooler.fZScale;
+                Made++;
                 Describe(co, fig, loose, damaged, "A hull radiator of " + size.Triangles + " triangles, for a wall cooler: root in the hull wall, fins outside. The cooler can stand elsewhere, or back to back with it on the inside of the same wall. It serves coolers within eight wall tiles, or sixteen with a radiator pump on the way, and needs no power. Several coolers can share it: it then runs hotter, and each draws more. It runs at up to "
                     + size.Limit.ToString("0") + " K" + (size.Limit > 450 ? ", hotter than the usual 450 K, so it sheds more from the same width and the cooler pays for it in power" : "") + ". It needs a clear view: hull, docked ships and other radiators facing it take some away. Damage costs it area.");
-                co.aStartingConds = Starting(co.aStartingConds, fig, 0.0, damaged, loose, null);
+                co.aStartingConds = Starting(co.aStartingConds, fig, 0.0, damaged, loose ? new string[0] : new[] { AnyPart });
                 co.aStartingCondRules = null;       // the canister's gas gauges
                 co.aUpdateCommands = FittingParts.NoLeak(co.aUpdateCommands);
                 co.strAudioEmitter = null;
@@ -198,9 +200,10 @@ namespace Torchship
                     loose ? null : boils ? Rows(1, "TILWallDecoAdds", "TILFixtureAdds", "TILFixtureAdds") : Rows(1, "TILFixtureAdds"),
                     loose ? null : boils ? Bordered(1, "Blank", "TILWall", "TILFloor") : Bordered(1, "TILWall"),
                     loose ? null : boils ? Bordered(1, "TILWallAndDeco", "TILFixture", "TILObstruction") : Bordered(1, "TILFixture"));
+                Made++;
                 Describe(co, fig, loose, damaged, desc);
                 if (!loose && !boils) fam.Items[fam.Items.Count - 1].fZScale = OverWall;
-                co.aStartingConds = Starting(co.aStartingConds, fig, 500.0, damaged, loose, null);
+                co.aStartingConds = Starting(co.aStartingConds, fig, 500.0, damaged, loose ? new string[0] : new[] { AnyPart });
                 co.mapPoints = loose ? new[] { "use,0,0" } : damaged ? new[] { boils ? "use,0,-16" : "use,0,0" } : boils ? new[] { "use,0,-16", "PowerA,0,0", Vent + ",0,16", Feed + ",0,-32" } : new[] { "use,0,0", "PowerA,0,0" };
                 List<string> cmds = new List<string>();
                 foreach (string c in co.aUpdateCommands ?? new string[0]) if (c != null && !c.StartsWith("GasPump,", StringComparison.Ordinal)) cmds.Add(c);
@@ -379,9 +382,9 @@ namespace Torchship
         // ---------------------------------------------------------------- what they share
 
         /// <summary>The picture of a form: our pictures are named off, On, Dmg, Loose and DmgLoose whatever the stock family calls its forms.</summary>
-        private static string Suffix(string form) { return form == "Off" ? "" : form == "On" || form == "OnG" ? "On" : form == "OffLoose" ? "Loose" : form; }
+        internal static string Suffix(string form) { return form == "Off" ? "" : form == "On" || form == "OnG" ? "On" : form == "OffLoose" ? "Loose" : form; }
 
-        private static JsonCondOwner Form(FittingParts.Batch b, Family fam, string f, int w, int h, string picture, string pic, string[] adds, string[] reqs, string[] forbids)
+        internal static JsonCondOwner Form(FittingParts.Batch b, Family fam, string f, int w, int h, string picture, string pic, string[] adds, string[] reqs, string[] forbids)
         {
             bool loose = f.EndsWith("Loose", StringComparison.Ordinal);
             string normal = pic + (loose ? "Loosen" : "n"), worn = pic + (loose ? "DmgLoose" : "Dmg");
@@ -392,11 +395,10 @@ namespace Torchship
             item.aLights = new string[0];       // empty, never null: Item.SetData walks it unasked. The stock lamp is placed for the stock picture; ours is lit in the picture
             b.Pictures.Add(picture + ".png"); b.Pictures.Add(normal + ".png");
             if (!string.IsNullOrEmpty(item.strImgDamaged)) b.Pictures.Add(worn + ".png");
-            Made++;
             return co;
         }
 
-        private static void Describe(JsonCondOwner co, PartFigures fig, bool loose, bool damaged, string desc)
+        internal static void Describe(JsonCondOwner co, PartFigures fig, bool loose, bool damaged, string desc)
         {
             co.strNameFriendly = FittingParts.Called(fig.Called, loose, damaged);
             co.strNameShort = fig.Called;
@@ -404,7 +406,7 @@ namespace Torchship
         }
 
         /// <summary>The family's jobs, damage and, for a powered part, its switches and a power entry of its own.</summary>
-        private static string Finish(FittingParts.Batch b, Family fam, JsonPowerInfo stockPower, double watts)
+        internal static string Finish(FittingParts.Batch b, Family fam, JsonPowerInfo stockPower, double watts)
         {
             string why = fam.CopyJobs();
             if (why == null) why = fam.CopyDamage();
@@ -428,9 +430,9 @@ namespace Torchship
 
         /// <summary>
         /// A form's starting conditions: the stock form's with our mass, price and toughness, and its work scaled from the
-        /// stock part's install work (0: taken from the figures alone). A damaged form keeps the stock family's toughness.
+        /// stock part's install work (0: taken from the figures alone), and the marks in also. A damaged form keeps the stock family's toughness.
         /// </summary>
-        private static string[] Starting(string[] stock, PartFigures fig, double stockInstall, bool damaged, bool loose, string also)
+        internal static string[] Starting(string[] stock, PartFigures fig, double stockInstall, bool damaged, string[] also)
         {
             List<string> mine = new List<string>();
             HashSet<string> seen = new HashSet<string>(StringComparer.Ordinal);
@@ -454,13 +456,12 @@ namespace Torchship
                     default: if (!head.StartsWith("StatGas", StringComparison.Ordinal)) mine.Add(line); break;
                 }
             }
-            if (!loose) mine.Add(TankModel.Line(AnyPart, 1));
-            if (also != null) mine.Add(TankModel.Line(also, 1));
+            foreach (string mark in also) mine.Add(TankModel.Line(mark, 1));
             return mine.ToArray();
         }
 
         /// <summary>A tile list, a row at a time from the top, each row alike.</summary>
-        private static string[] Rows(int w, params string[] rows)
+        internal static string[] Rows(int w, params string[] rows)
         {
             List<string> all = new List<string>();
             foreach (string r in rows) for (int i = 0; i < w; i++) all.Add(r);
@@ -476,7 +477,7 @@ namespace Torchship
         }
 
         /// <summary>The same with the blank border the game's requirements and forbids have.</summary>
-        private static string[] Bordered(int w, params string[] rows)
+        internal static string[] Bordered(int w, params string[] rows)
         {
             List<string> all = new List<string>(Rows(w + 2, "Blank"));
             foreach (string r in rows) { all.Add("Blank"); all.AddRange(Rows(w, r)); all.Add("Blank"); }

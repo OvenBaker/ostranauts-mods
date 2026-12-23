@@ -2,7 +2,7 @@
 
 A fusion drive for Ostranauts that runs at four fixed firing rates and reads its performance from the parts fitted. Fuel has weight. Not yet released.
 
-Version 0.10.3, for game version 1.1.0.7 (also runs on 1.1.0.4). The new gas tanks, fittings, L-pump, hoses, coolers, radiators, two-panel and tandem nav consoles and refitted ships were built and checked against 1.1.0.13; on 1.1.0.4 the game's data lacks parts of the stock canister they are copied from, so they are all left out, the refitted ships with them, and the rest of the mod runs as before.
+Version 0.12.0, for game version 1.1.0.7 (also runs on 1.1.0.4). The new gas tanks, fittings, L-pump, hoses, coolers, radiators, peroxide generator, two-panel and tandem nav consoles and refitted ships were built and checked against 1.1.0.13; on 1.1.0.4 the game's data lacks parts of the stock canister they are copied from, so they are all left out, the refitted ships with them, and the rest of the mod runs as before.
 
 The nav console's course limiter is a lever with a scale engraved in g (marks at 1, 1.5, 2, 3, 4, 5, 6 and 8 as standard, evenly spaced; the setting `LimiterPositions` takes 2 to 10 values from 0.1 to 20 g). It moves smoothly and stays wherever it is put; between two marks the limit runs straight from one to the next, so halfway from 6 to 8 is 7 g. A course is plotted to stay within the limit it stands at, and the torch safety holds it to 2 g whatever the lever says. With the reactor off, for an RCS course, the game's own slider is shown instead. `ThrottleTopG` now only sets the continuous drive's throttle (FixedRates off) and carries limiter settings from before 0.1.6 over to the lever.
 
@@ -21,8 +21,8 @@ The first of the new equipment. It is part of the mod in every save, with no set
 
 - **Four tank sizes.** A 1x2 canister (1.75 m3), a 2x2 standing tank (3.9 m3), a 1x3 long tank (2.5 m3) and a 3x5 broad tank (12.4 m3), all rated to 41.4 MPa like the stock canister. Each is fitted and removed like the stock canister, comes loose, breaks and is mended the same way. The 1x2 and 1x3 grew from the stock canister and the 2x2 and 3x5 from the stock tanks built into the deck, so they come in two families: empty they weigh 511 kg (1x2), 731 kg (1x3), 647 kg (2x2) and 2,056 kg (3x5), and the 2x2 weighs less than the 1x3 though it holds more. Prices, fitting work and toughness go the same way. These figures are a first fit and may change. Tanks never merge: two side by side stay two tanks. A fitted tank counts as a canister when the game names and prices a room: it makes an engineering room, and a cabin with one in it is no longer quarters.
 - **Designations.** Each tank is designated for one gas: O2, N2, CO2 or any gas, and named for it. From a canister's or tank's menu a crew member can change its designation to another, and the stock canisters take the same change; the gas inside stays as it was. With Tinker & Tailor installed they need a T-Inker surface printer in hand to repaint the markings.
-- **Station fill.** At a station's refuel kiosk the O2, N2 and RCS rows fill by designation. First the tanks attached to the ship (installed O2 canisters and tanks, and tanks on the air pumps' and RCS intakes' inputs), sharing what you buy in proportion to the room in each. Then, once those are full, the tanks you marked from their menu with *Mark for Station Fill*. An O2 tank gets oxygen wherever it stands; a CO2 tank is never filled. A row for ammonia fills fitted stock gas canisters: first those an evaporator feeds from, holding ammonia or empty, then any other that already holds ammonia. An empty canister anywhere else is left alone, since it could be meant for any gas. Untested in play.
-- **Regional prices.** The kiosk's O2, N2, RCS, ammonia, helium-3 and heavy water prices depend on the station's region: the game's price times a factor for that region, from 1 to 4 times by default for O2, N2 and ammonia, one price everywhere for the fuels. The factors are placeholders for tuning in play, in the `RegionalPrices` settings: `PricesO2`, `PricesN2`, `PricesNH3`, `PricesHe3` and `PricesHeavyWater`.
+- **Station fill.** At a station's refuel kiosk the O2, N2 and RCS rows fill by designation. First the tanks attached to the ship (installed O2 canisters and tanks, and tanks on the air pumps' and RCS intakes' inputs), sharing what you buy in proportion to the room in each. Then, once those are full, the tanks you marked from their menu with *Mark for Station Fill*. An O2 tank gets oxygen wherever it stands; a CO2 tank is never filled. A row for ammonia fills fitted stock gas canisters: first those an evaporator feeds from, holding ammonia or empty, then any other that already holds ammonia. An empty canister anywhere else is left alone, since it could be meant for any gas. A row for peroxide fills fitted peroxide tanks, those a generator feeds from first. Untested in play.
+- **Regional prices.** The kiosk's O2, N2, RCS, ammonia, peroxide, helium-3 and heavy water prices depend on the station's region: the game's price times a factor for that region, from 1 to 4 times by default for O2, N2, ammonia and peroxide, one price everywhere for the fuels. The factors are placeholders for tuning in play, in the `RegionalPrices` settings: `PricesO2`, `PricesN2`, `PricesNH3`, `PricesPeroxide`, `PricesHe3` and `PricesHeavyWater`.
 - **Sold by traders**, empty: the 1x2 and 1x3 where loose O2 and N2 canisters are sold, the 2x2 and 3x5 where the big N2 tank is.
 
 Each tank has its own pictures in every form and designation. The ship's O2 readout does not yet count the new O2 tanks. A save made before this version loads with the tanks added; removing the mod from a save loses the tanks and the gas in them.
@@ -85,6 +85,22 @@ A cold canister holds more gas at the same pressure. A cooling sleeve goes over 
 - **The manoeuvring-gas gauge** counts a cold canister as full when it is full at its own temperature.
 - **Sold** where the fittings are, damaged ones at K-Leg's Scrap Kiosk. Figures are placeholders for tuning.
 
+## Peroxide Generator
+
+Power without a reactor. It breaks strong hydrogen peroxide into steam and oxygen, spins a small turbine with it and blows the rest overboard. It starts by hand with no electricity, so it can wake a ship whose batteries are flat. Like the tanks, it is part of the mod in every save. Untested in play.
+
+- **Generator.** 3.6 kW for 36 kg of peroxide an hour. Two tiles wide, through the hull wall: the exhaust vent outside on the left, one row in the wall, the machine on the floor inside. Left and right are as seen with the outside at the top. Its power goes to the conduit in its **left** wall tile, so run a conduit there that has your batteries on it.
+- **Start and stop** it from its menu; a crew member pulls the lever. It burns the same whether anything uses the power or not. With the batteries full, the rest is wasted. It leaks 260 W of heat into the room.
+- **Tank.** One tile, 1,094 kg, 30 hours. It has to stand right against the generator, inboard of its left half: a liquid never goes through a hose or coupler. Keep the tile beside the tank clear, since the generator is worked from there. Tanks are sold empty. Every station's refuel kiosk has a peroxide row, which fills every fitted peroxide tank: $2.40 a kilogram, times the region's factor, cheapest at K-Leg, Luna and Mars and dearest at the Venus aerostats. What is in the tank counts in the ship's mass.
+- **It stops by itself** when the tank runs dry, is broken or is taken away, or when something blocks the vent, such as a wall or a sealed room round it. Its info panel says which.
+- **Recovery condenser.** Gets some oxygen back out of the exhaust. One tile wide, one row in the wall and one on the floor, directly at the generator's left side, on the same wall and turned the same way, where the steam pipe joins them. It works nowhere else, and there is one place for one at each generator. It needs a hull radiator to itself, within eight wall tiles, or sixteen with a radiator pump. It takes as much as the radiator can cool, a fifth of the exhaust at most: about 17% on a five-wide radiator in shade, about 9% with that radiator facing the sun at Earth's distance. There is nothing to set, and it needs no power.
+- **The oxygen** goes into the vessel on the tile in front of the condenser, if that is empty or holds oxygen: up to 3 kg an hour. A hose end or coupler there works too. With none, or once it is full, it goes overboard. So does the water, since nothing aboard can take it.
+- **Radiators.** Wall coolers choose first, and a condenser never takes one a cooler has. One the condenser already has stays its own, unless you give it to a cooler from that cooler's menu.
+- **In wrecks** the tank is empty or nearly so.
+- **Info panel.** Output and how much of it is used, peroxide left in kilograms and hours, the share recovered and what keeps it from being more, and where the oxygen goes.
+- **Sold** where the fittings are, damaged ones at K-Leg's Scrap Kiosk. Masses, prices, work and shop chances are placeholders for tuning.
+- **Settings:** `PricePeroxide` (`Economy`, 2.40) is the price of a kilogram; `PricesPeroxide` (`RegionalPrices`) the factor for each region. Below about $1.76 the oxygen and water got back are worth more than the peroxide.
+
 ## Two-Panel Nav Console
 
 A nav console with two full panels at one station, one in view at a time. Untested in play.
@@ -117,7 +133,7 @@ Stock consoles are unchanged.
 
 ## Refitted ships and K-Leg's Scrap Kiosk
 
-Stock ships as particular operators run them, fitted with the new tanks, fittings, coolers and radiators. Each keeps its stock hull and drive, has its own name in the stock refit pattern (such as *LB-77a Prospector Refit*) and its own description, and turns up the game's own ways: for sale at the ship brokers, flown by pilots, and as wrecks. Like the equipment, they are part of the mod in every save, with no setting.
+Stock ships as particular operators run them, fitted with the new tanks, fittings, coolers, radiators and peroxide generator. Each keeps its stock hull and drive, has its own name in the stock refit pattern (such as *LB-77a Prospector Refit*) and its own description, and turns up the game's own ways: for sale at the ship brokers, flown by pilots, and as wrecks. Like the equipment, they are part of the mod in every save, with no setting.
 
 | Refit | Stock ship | What is fitted | Why the operator pays |
 |---|---|---|---|
@@ -132,8 +148,9 @@ Stock ships as particular operators run them, fitted with the new tanks, fitting
 | LB-77a Foreman Refit | Ryokka LB-77a labour barge | A standard wall cooler for the bridge, on a three-wide 450 K radiator, with its thermostat | A foreman runs the shift from the helm all day, and the stock bridge has no cooler. |
 | Myna Sunward Refit | Testudo Myna Mk. I courier | A standard wall cooler on a five-wide 550 K radiator in place of the stock cooler; the cabin heater moved to make room | On the Mercury run the stock cooler's radiator soaks up more sun than it can glow away. This one still cools at 0.31 AU. |
 | Halberd Full-crew Refit | Testudo Halberd | A large wall cooler for the aft engine room, on a seven-wide 450 K radiator, with its thermostat | The room with the CO2 scrubber has no cooler, and the scrubber heats it as long as it runs. |
+| TU-76a Breaker Refit | Ryokka TU-76a salvage tug | A peroxide generator through the port wall, with a full tank, in place of one of the four batteries and its switch | A shipbreaker camps on a wreck for days with nowhere to charge. A full tank makes 109 kWh; the other three batteries hold 202 kWh and stay on the same conduit. |
 
-Mass of each, in kg, without and with its reactor fuel (the LB-77a carries none), by `tools/variation-gallery.py`:
+Mass of each, in kg, without and with its reactor fuel (the LB-77a and TU-76a carry none; the Breaker Refit's wet mass has its full peroxide tank), by `tools/variation-gallery.py`:
 
 | Ship | Dry | Wet |
 |---|---|---|
@@ -152,6 +169,8 @@ Mass of each, in kg, without and with its reactor fuel (the LB-77a carries none)
 | CR-53b, stock | 39,173 | 56,615 |
 | CR-53b Long-haul Refit | 39,735 | 57,177 |
 | CR-53b Salvage Refit | 39,187 | 56,629 |
+| TU-76a, stock | 6,548 | 6,548 |
+| TU-76a Breaker Refit | 6,736 | 7,830 |
 
 - **Where they turn up.** Each takes a share of its stock ship's own chance in a few of the lists that already name that ship, so the stock ship turns up a little less often and nothing else changes: K-Leg's ship broker list (which most stations' brokers draw on), the scavenger or civilian pilots' lists, and one wreck list each, at K-Leg's wreck band or a region's (Luna, Panmen, Phobos). The game breaks a wreck in its own way, so a wrecked refit has its new parts worn, damaged or missing like any other. None goes on the old-ship list K-Leg's tow tug draws on, and the starting ships and special offers are left alone. The shares are placeholders.
 - **Built from your own game.** Each refit is made when the game loads, from the stock ship in your game's data and a short recipe in the mod (the parts taken out, moved and put in, with their places and settings). If the stock ship is missing or has changed shape (after a game update, or another mod), that refit is left out whole and the log says why; the stock ship is never changed.
@@ -163,6 +182,7 @@ Mass of each, in kg, without and with its reactor fuel (the LB-77a carries none)
 - The model: [docs/FUSION-PLANT-R19.md](docs/FUSION-PLANT-R19.md)
 - Brief for designing new equipment: [docs/EQUIPMENT-BRIEF.md](docs/EQUIPMENT-BRIEF.md)
 - Building the coolers, radiators and cooling sleeve: [docs/STAGE-B.md](docs/STAGE-B.md)
+- Building the peroxide generator: [docs/PEROXIDE.md](docs/PEROXIDE.md)
 - Compared with the stock game and its beta: [docs/FUSION-STOCK-VS-R19.md](docs/FUSION-STOCK-VS-R19.md)
 
-Needs the BepInEx Mod Loader and [Ad Aspera Per Ostra](../AdAspera/) (0.14.0 or later). Without it, BepInEx leaves Torchship out and says so in its log. The weights of the new tanks and of the refitted ships are worked out beside the ones Ad Aspera gives the game's own gas vessels, and the wall coolers are run by its cooler.
+Needs the BepInEx Mod Loader and [Ad Aspera Per Ostra](../AdAspera/) (0.15.0 or later). Without it, BepInEx leaves Torchship out and says so in its log. The weights of the new tanks and of the refitted ships are worked out beside the ones Ad Aspera gives the game's own gas vessels, and the wall coolers are run by its cooler.

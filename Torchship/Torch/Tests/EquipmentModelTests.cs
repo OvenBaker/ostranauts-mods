@@ -108,15 +108,17 @@ internal static partial class TorchTests
             Dictionary<string, double> o2 = RegionPrice.Parse(RegionPrice.DefaultO2, problems);
             Dictionary<string, double> n2 = RegionPrice.Parse(RegionPrice.DefaultN2, problems);
             Dictionary<string, double> nh3 = RegionPrice.Parse(RegionPrice.DefaultNH3, problems);
+            Dictionary<string, double> h2o2 = RegionPrice.Parse(RegionPrice.DefaultH2O2, problems);
             True("the placeholder tables read cleanly", problems.Count == 0);
             string[] regions = { "OKLG", "EJDR", "HQCH", "VNCA", "MTRS", "MHNG", "MSUZ", "MVOL", "BCER", "JFTS", "JPTN", "SVIR" };
             bool all = true;
-            foreach (string r in regions) all &= o2.ContainsKey(r) && n2.ContainsKey(r) && nh3.ContainsKey(r);
+            foreach (string r in regions) all &= o2.ContainsKey(r) && n2.ContainsKey(r) && nh3.ContainsKey(r) && h2o2.ContainsKey(r);
             True("every ATC region is priced", all);
             Near("K-Leg pays the game's price for O2", RegionPrice.Factor(o2, "OKLG"), 1, 0);
             Near("  and for N2", RegionPrice.Factor(n2, "OKLG"), 1, 0);
             Near("  and for ammonia", RegionPrice.Factor(nh3, "OKLG"), 1, 0);
-            foreach (Dictionary<string, double> t in new[] { o2, n2, nh3 })
+            True("  and for peroxide, as at Luna and Mars; the Venus aerostats pay the most", RegionPrice.Factor(h2o2, "OKLG") == 1 && RegionPrice.Factor(h2o2, "EJDR") == 1 && RegionPrice.Factor(h2o2, "MTRS") == 1 && RegionPrice.Factor(h2o2, "VNCA") == 4);
+            foreach (Dictionary<string, double> t in new[] { o2, n2, nh3, h2o2 })
             {
                 double lo = double.MaxValue, hi = 0;
                 foreach (double f in t.Values) { lo = Math.Min(lo, f); hi = Math.Max(hi, f); }
