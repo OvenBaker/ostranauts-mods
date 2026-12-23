@@ -21,7 +21,8 @@ Commands
           nothing of ours is on a door's opening, its frame or the step either side; no L-pump stands beside a stock
           pump doing its job, and no collection canister is left without its pump; nothing stands loose in a deck;
           nothing covers a light or an alarm; everything that had power has it, and so has what is put in or moved;
-          every part put in or moved can be reached by the crew, and nothing stock that could be reached no longer can;
+          every part put in or moved can be reached by the crew, and nothing stock, no room and no bunk that could be
+          reached no longer can;
           every fitting has what it needs (a consumer on its outlet, bottles on its ports, an outer wall behind a
           vent target, oxygen under a refiller); mass and price against the base, as the mod works them out.
         --shape writes each variation's shape block into the recipe (after a change to the recipe or the game).
@@ -1227,6 +1228,18 @@ def build(world, v, res):
     lost = [q for q in grid.placed if not q.added and q.index in stock_reach and not reachable(grid, live, q)]
     res.check(not lost, "nothing stock that the crew could reach before is out of reach now (%d stock parts checked)" % len(stock_reach), ", ".join(where(q) for q in lost[:6]))
 
+    inside = lambda r, tiles: any(grid.index(*t) in set(r["tiles"]) for t in tiles)
+    halls = [r for r in a.rooms if not r["void"] and inside(r, live0)]
+    shut = [r["kind"] for r in halls if not inside(r, live)]
+    beside = lambda q, tiles: any(abs(t[0] - x) + abs(t[1] - y) == 1 for x, y in sr.footprint(q) for t in tiles)       # a bunk is an obstruction: got into from any side of it
+    bunks = [q for q in grid.placed if q.kind.name.startswith("ItmBed") and beside(q, live0)]
+    lone = [where(q) for q in bunks if not beside(q, live)]
+    res.check(not shut and not lone, "every airtight room and every bunk the crew could walk to before can still be walked to (rooms: %d of %d, bunks: %d of %d)" % (
+        len(halls), sum(1 for r in a.rooms if not r["void"]), len(bunks), sum(1 for q in grid.placed if q.kind.name.startswith("ItmBed"))), ", ".join(shut + lone))
+    cut = {t for t in live0 if grid.walkable(t)} - live
+    if cut:
+        print("      clear tiles closed in by the refit: " + " ".join("%d,%d" % t for t in sorted(cut)))
+
     # what each fitting does here
     work = check_cooling(world, a, res, v)
     def inputs_on(t, out_too=False):
@@ -1649,7 +1662,7 @@ def links(world, name, parts, room, removes, most):
         dark = sum(t not in live for t in grid.power_points(p))
         for q, tiles, seen in away:
             d = min((spread[t] for t in tiles if t in spread), default=99)
-            if d <= cool.PUMPED_REACH and not set(tiles) & set(none.row(p, 0)):
+            if d <= cool.PUMPED_REACH:
                 found.append((d > cool.REACH, dark, -seen, d, p, q))
     found.sort(key=lambda f: f[:4])
     print("%d pairs in reach" % len(found))

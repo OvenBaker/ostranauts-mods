@@ -6,7 +6,7 @@
 
 The mod's rules (Torchship/Torch/MigrationModel.cs) are run on the first by tools/torchship-tests.sh. The second makes each
 swap on ship-variations.py's own copy of the game's ship, which knows nothing of the mod's, and checks that the two
-parts hold just the tiles the stock cooler did and the radiator's two end root tiles, with the same rooms on both sides,
+parts hold just the tiles the stock cooler did, row by row, with the same rooms on both sides,
 the same points in the world and the same sky; that they are linked, and
 cool and draw just what the stock cooler did, in shade and in sun; that they weigh and cost the same; that no room changes;
 and that whatever overlaps them can be taken out, as they can, without harm to the marks of the rest. Broken ones are left.
@@ -31,6 +31,9 @@ _spec.loader.exec_module(sv)
 STOCK, COOLER, RADIATOR = "ItmCooler01", "ItmTsCoolerStd", "ItmTsRadiator5w450"
 SUNS = (None, 1.0, 0.3)          # shade, and square to the sun at these distances in AU
 W = None
+# Made-up places for a stock cooler, besides the ships': every turn, on both sides of zero. The first is on the author's ship.
+TURNED = "every turn"
+PLACES = [(-27, -25.5, 90)] + [(x + (0.5 if t % 180 == 0 else 0), y + (0.5 if t % 180 else 0), t) for t in (0, 90, 180, 270) for x, y in ((0, 0), (-1, 1), (12, -7), (-31, -18))]
 
 
 def start(game, parts):
@@ -83,6 +86,56 @@ def fixed(p):
     return {t for t, marks in adds(p) if "IsFixture" in marks}
 
 
+def lies(*parts):
+    """
+    The world tiles parts mark, by their real lists: for each row, how far out it is (the way the first part's top points)
+    and where along it the tiles are. Not rounded to the grid, as the game does it, so half a tile is seen.
+    """
+    up, right = [[round(v) for v in sv.sr.turn(x, y, parts[0].angle)] for x, y in ((0, 1), (1, 0))]
+    rows = {}
+    for p in parts:
+        left, top = p.x - (p.w / 2.0 - 0.5), p.y + (p.h / 2.0 - 0.5)         # CondOwner.TLTileCoords
+        for i, (_, _, loot) in enumerate(p.tiles):
+            if any(v > 0 for v in W.data.loot_conds(loot, {}).values()):
+                x, y = left + i % p.w, top - i // p.w
+                rows.setdefault(round(x * up[0] + y * up[1], 3) + 0.0, set()).add(round(x * right[0] + y * right[1], 3) + 0.0)
+    return rows
+
+
+def misplaced(old, cooler, radiator):
+    """What is wrong with where a swap puts its two parts, or None: together just the stock cooler's tiles, each its own rows of them."""
+    want = lies(old)
+    rows = sorted(want, reverse=True)
+    if len(rows) != 3:
+        return "the stock cooler has not three rows"
+    for what, have, of in (("the radiator", lies(radiator), rows[:2]), ("the cooler", lies(cooler), rows[1:]), ("the two together", lies(cooler, radiator), rows)):
+        if have != {r: want[r] for r in of}:
+            return "%s lies on %r, and the stock cooler's rows are %r" % (what, have, {r: want[r] for r in of})
+    return None
+
+
+def turned(answers):
+    """The mod's answers for the made-up places, and each of its parts then pushed half a tile and a tile every way: that has to be seen."""
+    bad, pushed = [], 0
+    if len(answers) != len(PLACES):
+        return ["%d made-up places and %d answers" % (len(PLACES), len(answers))], 0
+    for at, a in zip(PLACES, answers):
+        for form in ("On", "Off"):
+            old = part(STOCK + form, *at)
+            two = lambda c=(0, 0), r=(0, 0): (part(COOLER + form, a["cooler"][0] + c[0], a["cooler"][1] + c[1], a["cooler"][2]), part(RADIATOR, a["radiator"][0] + r[0], a["radiator"][1] + r[1], a["radiator"][2]))
+            wrong = misplaced(old, *two())
+            if wrong:
+                bad.append("stock cooler at %g,%g turned %d: %s" % (at + (wrong,)))
+                continue
+            for far in (0.5, 1.0):
+                for push in ((far, 0), (-far, 0), (0, far), (0, -far)):
+                    for which in ("c", "r"):
+                        pushed += 1
+                        if not misplaced(old, *two(**{which: push})):
+                            bad.append("stock cooler at %g,%g turned %d: a part pushed by %r is not noticed" % (at + (push,)))
+    return bad, pushed
+
+
 def near(a, b):
     """The same place, but for the last digits a template's coordinates and a turn have lost."""
     return all(abs(x - y) < 1e-3 for x, y in zip(a, b))
@@ -121,6 +174,9 @@ def check(job):
         sky = rows()
         g.take(p)
         rad, new = part(RADIATOR, *a["radiator"]), part(COOLER + form, *a["cooler"])
+        wrong = misplaced(p, new, rad)
+        if wrong:
+            say(wrong)
         ux, uy = [round(v) for v in sv.sr.turn(0, 1, p.angle)]
         if not near((new.x, new.y, new.angle), (p.x - ux * .5, p.y - uy * .5, p.angle)) or not near((rad.x, rad.y, rad.angle), (p.x + ux * .5, p.y + uy * .5, p.angle)):
             say("the new parts do not stand where it stood")
@@ -203,12 +259,17 @@ def main():
     o = ap.parse_args()
     with Pool(min(12, os.cpu_count() or 1), start, (o.game, o.parts)) as pool:
         if o.mode == "lay-out":
-            json.dump(pool.map(lay_out, names(o.game), 1), open(o.to, "w"))
+            json.dump(pool.map(lay_out, names(o.game), 1) + [{"name": TURNED, "coolers": [{"n": n, "x": x, "y": y, "turn": t} for n, (x, y, t) in enumerate(PLACES)]}], open(o.to, "w"))
             return
-        by_ship = collections.OrderedDict((n, []) for n in names(o.game))
+        by_ship = collections.OrderedDict((n, []) for n in names(o.game) + [TURNED])
         for a in json.load(open(o.answers)):
             by_ship[a["ship"]].append(a)
-        total, bad, notes, most = collections.Counter(), [], [], (0, "")
+        start(o.game, o.parts)
+        bad, pushed = turned(by_ship.pop(TURNED))
+        if not bad:
+            print("  pass  at every turn the cooler and the radiator lie on just the stock cooler's tiles, row by row, by the parts' own lists: %d places" % len(PLACES))
+            print("  pass  either of them half a tile or a tile off, any way, is seen: %d tries" % pushed)
+        total, notes, most = collections.Counter(), [], (0, "")
         for name, done, wrong, more in pool.imap_unordered(check, by_ship.items(), 1):
             total.update(done)
             bad += wrong
