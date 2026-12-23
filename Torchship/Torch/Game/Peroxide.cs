@@ -300,6 +300,7 @@ namespace Torchship
 
         internal static IEnumerable<Radiators.Row> Rows(CondOwner co)
         {
+            if (co != null && Electrojets.Is(co)) return Electrojets.Rows(co);
             if (co == null || !co.HasCond(PeroxideParts.AnyPart) || co.HasCond("IsDamaged")) return null;
             if (co.HasCond(PeroxideParts.CondenserMark))
                 return new[]

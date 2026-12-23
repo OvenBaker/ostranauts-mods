@@ -8,8 +8,8 @@ using UnityEngine;
 namespace Torchship
 {
     /// <summary>
-    /// The peroxide jets at work. They and their intakes are in the game's own lists of jets and intakes, beside the stock
-    /// ones, and all of them fire on every order. The game keeps one strength and one mean exhaust factor for a ship, and
+    /// The peroxide jets at work, and the sums of every ship with one, or with an electrojet. They and their intakes are in
+    /// the game's own lists of jets and intakes, beside the stock ones, and all of them fire on every order. The game keeps one strength and one mean exhaust factor for a ship, and
     /// everything that flies it reads those (the autopilots, Ad Aspera and Flight Plan too), so on a ship with a part of
     /// ours they are kept at what can really fire now (PeroxideModel.Jets). Each kind burns from its own tanks: gas by the
     /// game's own routine, which finds nothing at our intakes, and peroxide here.
@@ -17,11 +17,13 @@ namespace Torchship
     /// A ship held only as a record has one amount of propellant. It is stored as what the pair can give at the ship's mean
     /// exhaust factor, so its thrust, its delta-v and what a course costs it come out right.
     ///
-    /// A ship with no part of ours is never touched.
+    /// An electrojet, the stock Chimera too, is a gas jet whose exhaust factor depends on its heater: see Electrojets.
+    ///
+    /// A ship with none of these is never touched.
     /// </summary>
     internal static class PeroxideJets
     {
-        private static readonly HashSet<Ship> Ours = new HashSet<Ship>();       // ships with a jet or an intake of ours
+        private static readonly HashSet<Ship> Ours = new HashSet<Ship>();       // ships with a jet or an intake of ours, or an electrojet
         private static readonly HashSet<Ship> Changed = new HashSet<Ship>();    // whose jets or intakes have changed this frame
         private static readonly HashSet<CondOwner> Drawn = new HashSet<CondOwner>();        // intakes that have fed a burn since the game last ran their power
         private static readonly AccessTools.FieldRef<Ship, List<CondOwner>> thrusters = AccessTools.FieldRefAccess<Ship, List<CondOwner>>("aRCSThrusters");
@@ -30,9 +32,13 @@ namespace Torchship
         private static int gasOnly;             // above 0: the game's own answers are wanted, about gas alone
         private static Ship flying;             // the ship whose Maneuver is running, and what it has to burn
         private static Reading now;
+        private static double step;             // and for how long, s
 
         private static bool Has(Ship ship) { return Ours.Count > 0 && ship != null && Ours.Contains(ship) && ship.LoadState > Ship.Loaded.Shallow; }
-        private static bool Is(CondOwner co) { return co.HasCond(PeroxideParts.JetMark) || co.HasCond(PeroxideParts.IntakeMark); }
+        private static bool Is(CondOwner co) { return co.HasCond(PeroxideParts.JetMark) || co.HasCond(PeroxideParts.IntakeMark) || Electrojets.Is(co); }
+
+        /// <summary>The electrojets that can fire on this ship, or null for a ship not kept here.</summary>
+        internal static List<CondOwner> Heads(Ship ship) { return Has(ship) ? thrusters(ship).FindAll(j => j != null && Electrojets.Is(j)) : null; }
 
         /// <summary>A tank and the intake that feeds from it.</summary>
         private struct Source { internal CondOwner Intake, Tank; }
@@ -41,6 +47,7 @@ namespace Torchship
         {
             internal PeroxideModel.Jets Jets;
             internal readonly List<Source> Sources = new List<Source>();        // each tank once, in the order of the intakes
+            internal readonly List<CondOwner> Heads = new List<CondOwner>();    // the electrojets among the gas jets
         }
 
         // ---------------------------------------------------------------- what there is
@@ -53,6 +60,7 @@ namespace Torchship
             {
                 if (jet == null) continue;
                 if (jet.HasCond(PeroxideParts.JetMark)) Add(ref r.Jets.Peroxide, jet); else Add(ref r.Jets.Gas, jet);
+                if (Electrojets.Is(jet)) r.Heads.Add(jet);
             }
             if (r.Jets.Gas.Count > 0) r.Jets.Gas.Exhaust /= r.Jets.Gas.Count;
             if (r.Jets.Peroxide.Count > 0) r.Jets.Peroxide.Exhaust /= r.Jets.Peroxide.Count;
@@ -79,7 +87,7 @@ namespace Torchship
         {
             kind.Count++;
             kind.Strength += jet.HasCond("StatThrustStrength") ? jet.GetCondAmount("StatThrustStrength") : 1.0;
-            kind.Exhaust += jet.HasCond("StatThrustExhaustV") ? jet.GetCondAmount("StatThrustExhaustV") : 1.0;
+            kind.Exhaust += Electrojets.Is(jet) ? Electrojets.Factor(jet) : jet.HasCond("StatThrustExhaustV") ? jet.GetCondAmount("StatThrustExhaustV") : 1.0;
         }
 
         /// <summary>Gives the game the ship's strength and mean exhaust factor. It divides the second by its own count of jets.</summary>
@@ -96,7 +104,7 @@ namespace Torchship
         {
             if (each) { Ours.RemoveWhere(s => s == null || s.bDestroyed); Drawn.RemoveWhere(c => c == null || c.bDestroyed); Changed.UnionWith(Ours); }
             if (Changed.Count == 0) return;
-            foreach (Ship ship in Changed) if (Has(ship)) Refresh(ship);
+            foreach (Ship ship in Changed) if (Has(ship)) { Electrojets.Look(ship, thrusters(ship)); Refresh(ship); }
             Changed.Clear();
         }
 
@@ -152,9 +160,34 @@ namespace Torchship
             double gas, peroxide, push = r.Jets.Gas.Exhaust, pushPeroxide = r.Jets.Peroxide.Exhaust;
             r.Jets.Share(kg, out gas, out peroxide);
             Burn(ship, r, gas, peroxide, out gas, out peroxide);
+            if (r.Heads.Count > 0 && gas > 0.0)
+            {
+                if (burn)
+                {
+                    r.Jets.Gas.Exhaust = push -= Electrojets.Pay(ship, r.Heads, gas, r.Jets.Gas.Strength, step, null) / r.Jets.Gas.Count;
+                    Write(ship, r.Jets);
+                }
+                else if (Electrojets.Coursing(ship) && Unpaid(ship, r, gas)) return 0.0;        // less than the course asked for, which ends it with the game's own alarm
+            }
             if (!burn) return gas + peroxide;
             double mean = r.Jets.Exhaust;
             return mean > 0.0 ? (gas * push + peroxide * pushPeroxide) / mean : 0.0;
+        }
+
+        /// <summary>A step along a plotted course: pays for the heat it counted on. For what cannot be paid the gas a cold jet would have needed goes too, and the answer is true.</summary>
+        private static bool Unpaid(Ship ship, Reading r, double gas)
+        {
+            ICollection<CondOwner> meant = Electrojets.Meant(r.Heads);
+            double hot = 0.0;               // the mean the course was worked out at
+            foreach (CondOwner jet in thrusters(ship))
+                if (jet != null && !jet.HasCond(PeroxideParts.JetMark)) hot += Electrojets.Is(jet) ? meant.Contains(jet) ? Electrojets.Heated(jet) : 1.0 : jet.HasCond("StatThrustExhaustV") ? jet.GetCondAmount("StatThrustExhaustV") : 1.0;
+            double lost = Electrojets.Pay(ship, r.Heads, gas, r.Jets.Gas.Strength, Electrojets.Step, meant);
+            if (!(lost > 0.0)) return false;
+            gasOnly++;
+            try { ship.RemoveGasMass((float)(gas * lost / (hot - lost))); }
+            finally { gasOnly--; }
+            Refresh(ship);
+            return true;
         }
 
         // ---------------------------------------------------------------- the info panel
@@ -226,11 +259,11 @@ namespace Torchship
         internal static class ManeuverPatch
         {
             [HarmonyPriority(Priority.Last)]            // after any that drops the order
-            private static void Prefix(Ship __instance, float fX, float fY, float fR, int nNoiseOnly, out bool __state)
+            private static void Prefix(Ship __instance, float fX, float fY, float fR, int nNoiseOnly, float fDeltaTime, out bool __state)
             {
                 __state = false;
                 if (!Has(__instance) || fX == 0f && fY == 0f && fR == 0f && nNoiseOnly == 0) return;
-                try { now = Refresh(__instance); flying = __instance; __state = true; }
+                try { now = Refresh(__instance); step = fDeltaTime; flying = __instance; __state = true; }
                 catch (Exception e) { Failed(e); }
             }
             private static Exception Finalizer(bool __state, Exception __exception) { if (__state) { flying = null; now = null; } return __exception; }
@@ -315,19 +348,41 @@ namespace Torchship
         [HarmonyPatch(typeof(Ship), "GetJSON")]
         internal static class SavePatch
         {
-            private static void Prefix(Ship __instance) { if (Has(__instance)) try { Refresh(__instance); } catch (Exception e) { Failed(e); } }
+            // With the heaters taken as off, here and in SyncPatch, so that what is written is what is read back.
+            private static void Prefix(Ship __instance, out bool __state) { Electrojets.Cold++; __state = true; if (Has(__instance)) try { Refresh(__instance); } catch (Exception e) { Failed(e); } }
             private static void Postfix(Ship __instance, JsonShip __result)
             {
-                if (__result == null || !Has(__instance)) return;
+                if (__result == null) return;
                 try
                 {
+                    double sum = Electrojets.Summed(__result, true);
+                    if (!double.IsNaN(sum)) __result.nRCSExhaustV = (float)sum;
+                    if (!Has(__instance)) return;
                     PeroxideModel.Jets jets = Read(__instance).Jets;
+                    if (jets.Peroxide.Count == 0 && jets.Peroxide.Fuel == 0.0) return;      // gas alone: the game's own figures are right
                     double mean = jets.Exhaust;
                     if (!(mean > 0.0)) return;
                     __result.fShallowRCSRemass = jets.Push / mean;
                     __result.fShallowRCSRemassMax = Read(__instance, true).Jets.Push / mean;
                 }
                 catch (Exception e) { Failed(e); }
+            }
+            private static Exception Finalizer(Ship __instance, bool __state, Exception __exception)
+            {
+                if (__state) Electrojets.Cold--;
+                if (Has(__instance)) try { Refresh(__instance); } catch (Exception e) { Failed(e); }
+                return __exception;
+            }
+        }
+
+        /// <summary>A ship held only as a record, from the game's data or a save: its file has the game's own figure for a Chimera.</summary>
+        [HarmonyPatch(typeof(Ship), "InitShip")]
+        internal static class RecordPatch
+        {
+            private static void Postfix(Ship __instance)
+            {
+                if (__instance.LoadState != Ship.Loaded.Shallow) return;
+                try { double sum = Electrojets.Summed(__instance.json, false); if (!double.IsNaN(sum)) exhaust(__instance) = (float)sum; } catch (Exception e) { Failed(e); }
             }
         }
 
@@ -338,6 +393,7 @@ namespace Torchship
             private static bool Prefix(Ship __instance)
             {
                 if (!Has(__instance)) return true;
+                Electrojets.Cold++;
                 try
                 {
                     Reading r = Refresh(__instance);
@@ -346,6 +402,8 @@ namespace Torchship
                     Burn(__instance, r, gas, peroxide, out gas, out peroxide);
                 }
                 catch (Exception e) { Failed(e); }
+                finally { Electrojets.Cold--; }
+                try { Refresh(__instance); } catch (Exception e) { Failed(e); }
                 return false;
             }
         }

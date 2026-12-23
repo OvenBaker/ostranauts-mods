@@ -247,12 +247,12 @@ namespace Torchship
             co.aTickers = new string[0];
         }
 
-        private static string[] Without(string[] lines, params string[] heads)
+        internal static string[] Without(string[] lines, params string[] heads)
         {
             return Array.FindAll(lines ?? new string[0], l => Array.IndexOf(heads, TankModel.Head(l)) < 0);
         }
 
-        private static string[] Plus(string[] lines, params string[] more) { List<string> all = new List<string>(lines); all.AddRange(more); return all.ToArray(); }
+        internal static string[] Plus(string[] lines, params string[] more) { List<string> all = new List<string>(lines); all.AddRange(more); return all.ToArray(); }
 
         // ---------------------------------------------------------------- shops
 

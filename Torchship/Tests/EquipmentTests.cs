@@ -112,6 +112,7 @@ internal static partial class EquipmentTests
 
     private static string[] Conds(JsonCondOwner co) { return co == null || co.aStartingConds == null ? new string[0] : co.aStartingConds; }
     private static bool Has(JsonCondOwner co, string cond) { return Conds(co).Any(c => c.StartsWith(cond + "=", StringComparison.Ordinal)); }
+    internal static double AmountIn(string[] lines, string cond) { return lines.Where(l => Head(l) == cond).Select(l => double.Parse(l.Substring(l.LastIndexOf((char)120) + 1), System.Globalization.CultureInfo.InvariantCulture)).DefaultIfEmpty(double.NaN).First(); }
     private static double Amount(JsonCondOwner co, string cond)
     {
         string line = Conds(co).FirstOrDefault(c => c.StartsWith(cond + "=", StringComparison.Ordinal));
@@ -231,7 +232,7 @@ internal static partial class EquipmentTests
         string[] counts = { cos.Count + " " + items.Count + " " + jobs.Count + " " + cts.Count + " " + loot.Count + " " + ias.Count + " " + conds.Count };
         string shops = string.Join(";", loot.Where(l => l.Key.EndsWith("Inv")).Select(l => l.Key + Join(l.Value.aLoots)).ToArray());
         bool refuse = args.Length > 3 && args[3] == "refuse";
-        if (!refuse) ConsoleBefore();
+        if (!refuse) { ConsoleBefore(); ElectrojetBefore(); }
         string why = Make(true);
         if (refuse)
         {
@@ -257,7 +258,7 @@ internal static partial class EquipmentTests
         HashSet<string> ourSet = new HashSet<string>(ours);
         List<string> allOurs = cos.Keys.Where(k => k.StartsWith("ItmTs", StringComparison.Ordinal)).OrderBy(k => k, StringComparer.Ordinal).ToList();
         NothingBlank();
-        List<string> fitOurs = allOurs.Where(k => !ourSet.Contains(k) && !k.StartsWith("ItmTsHose", StringComparison.Ordinal) && !k.StartsWith("ItmTsSleeve", StringComparison.Ordinal) && !k.StartsWith("ItmTsStationNav", StringComparison.Ordinal) && !Coolant.IsMatch(k) && !k.StartsWith("ItmTsPeroxide", StringComparison.Ordinal)).ToList();
+        List<string> fitOurs = allOurs.Where(k => !ourSet.Contains(k) && !k.StartsWith("ItmTsHose", StringComparison.Ordinal) && !k.StartsWith("ItmTsSleeve", StringComparison.Ordinal) && !k.StartsWith("ItmTsStationNav", StringComparison.Ordinal) && !Coolant.IsMatch(k) && !k.StartsWith("ItmTsPeroxide", StringComparison.Ordinal) && !k.StartsWith("ItmTsElectrojet", StringComparison.Ordinal)).ToList();
         List<string> coolOurs = allOurs.Where(k => Coolant.IsMatch(k)).ToList();
         List<string> hoseOurs = allOurs.Where(k => k.StartsWith("ItmTsHose", StringComparison.Ordinal)).ToList();
 
@@ -525,8 +526,8 @@ internal static partial class EquipmentTests
         HashSet<string> fitSet = new HashSet<string>(fitOurs);
 
         Console.WriteLine("9. Fittings: the forms");
-        Check(fittingNames.Count + " fitting, valve and L-pump forms, and nothing else of ours besides the tanks, hoses, sleeves, coolant and peroxide parts", fitOurs.SequenceEqual(fittingNames), Join(fitOurs.Except(fittingNames).Concat(fittingNames.Except(fitOurs).Select(n => "missing " + n))));
-        Check("FittingParts.Made counts them, with the hoses, sleeves, coolers, radiators and nav consoles made in the same batch", Field<int>(fp, "Made") == fittingNames.Count + hoseOurs.Count + coolOurs.Count + allOurs.Count(k => k.StartsWith("ItmTsPeroxide", StringComparison.Ordinal) || k.StartsWith("ItmTsSleeve", StringComparison.Ordinal) || k.StartsWith("ItmTsStationNav", StringComparison.Ordinal)), Field<int>(fp, "Made").ToString());
+        Check(fittingNames.Count + " fitting, valve and L-pump forms, and nothing else of ours besides the tanks, hoses, sleeves, coolant and peroxide parts and electrojets", fitOurs.SequenceEqual(fittingNames), Join(fitOurs.Except(fittingNames).Concat(fittingNames.Except(fitOurs).Select(n => "missing " + n))));
+        Check("FittingParts.Made counts them, with the hoses, sleeves, coolers, radiators and nav consoles made in the same batch", Field<int>(fp, "Made") == fittingNames.Count + hoseOurs.Count + coolOurs.Count + allOurs.Count(k => k.StartsWith("ItmTsPeroxide", StringComparison.Ordinal) || k.StartsWith("ItmTsElectrojet", StringComparison.Ordinal) || k.StartsWith("ItmTsSleeve", StringComparison.Ordinal) || k.StartsWith("ItmTsStationNav", StringComparison.Ordinal)), Field<int>(fp, "Made").ToString());
         HashSet<string> obstruction = tileConds("TILObstruction"), fixtureAdds = tileConds("TILFixtureAdds"), headAdds = tileConds("TILTsHeadAdds"), ventAdds = tileConds("TILTsVentAdds");
         JsonItemDef can = items[cos[Stock].strItemDef];
         HashSet<string> canForbids = tileConds(can.aSocketForbids[4]);
@@ -1030,6 +1031,7 @@ internal static partial class EquipmentTests
         }
 
         PeroxideChecks(dll, fitShops, conds, stockInputs.Select(x => x.Ct).Distinct().ToList());
+        ElectrojetChecks(dll, conds, stockInputs.Select(x => x.Ct).Distinct().ToList());
         Console.WriteLine("15. Regions, and making twice");
         MethodInfo regionOf = prices.GetMethod("RegionOfStation", BindingFlags.Static | BindingFlags.NonPublic);
         Func<string, string> region = st => (string)regionOf.Invoke(null, new object[] { st });

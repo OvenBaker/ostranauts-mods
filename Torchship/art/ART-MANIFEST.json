@@ -5146,6 +5146,330 @@
    "placeholder": null,
    "art_priority": 1,
    "notes": "For loose and damaged-loose. Approved by the author, 23 December 2026."
+  },
+  {
+   "file": "ItmTsElectrojetCompact",
+   "part": "Compact electrojet",
+   "milestone": 8,
+   "footprint_tiles": [
+    1,
+    3
+   ],
+   "pixels": [
+    16,
+    48
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": "plain stand-in",
+   "art_priority": 1,
+   "notes": "Plain stand-in until the picture is ready."
+  },
+  {
+   "file": "ItmTsElectrojetCompactDmg",
+   "part": "Compact electrojet, damaged",
+   "milestone": 8,
+   "footprint_tiles": [
+    1,
+    3
+   ],
+   "pixels": [
+    16,
+    48
+   ],
+   "kind": "installed",
+   "form": "damaged",
+   "placeholder": "plain stand-in",
+   "art_priority": 1,
+   "notes": "Plain stand-in until the picture is ready."
+  },
+  {
+   "file": "ItmTsElectrojetCompactLoose",
+   "part": "Compact electrojet, loose",
+   "milestone": 8,
+   "footprint_tiles": [
+    1,
+    2
+   ],
+   "pixels": [
+    16,
+    32
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": "plain stand-in",
+   "art_priority": 1,
+   "notes": "Plain stand-in until the picture is ready."
+  },
+  {
+   "file": "ItmTsElectrojetCompactDmgLoose",
+   "part": "Compact electrojet, loose and damaged",
+   "milestone": 8,
+   "footprint_tiles": [
+    1,
+    2
+   ],
+   "pixels": [
+    16,
+    32
+   ],
+   "kind": "loose",
+   "form": "damaged-loose",
+   "placeholder": "plain stand-in",
+   "art_priority": 1,
+   "notes": "Plain stand-in until the picture is ready."
+  },
+  {
+   "file": "ItmTsElectrojetCompactn",
+   "part": "Compact electrojet, normal map",
+   "milestone": 8,
+   "footprint_tiles": [
+    1,
+    3
+   ],
+   "pixels": [
+    16,
+    48
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": "plain stand-in",
+   "art_priority": 1,
+   "notes": "Plain stand-in until the picture is ready."
+  },
+  {
+   "file": "ItmTsElectrojetCompactLoosen",
+   "part": "Compact electrojet, loose normal map",
+   "milestone": 8,
+   "footprint_tiles": [
+    1,
+    2
+   ],
+   "pixels": [
+    16,
+    32
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": "plain stand-in",
+   "art_priority": 1,
+   "notes": "Plain stand-in until the picture is ready."
+  },
+  {
+   "file": "ItmTsElectrojetStd",
+   "part": "Standard electrojet",
+   "milestone": 8,
+   "footprint_tiles": [
+    2,
+    3
+   ],
+   "pixels": [
+    32,
+    48
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": "plain stand-in",
+   "art_priority": 1,
+   "notes": "Plain stand-in until the picture is ready."
+  },
+  {
+   "file": "ItmTsElectrojetStdDmg",
+   "part": "Standard electrojet, damaged",
+   "milestone": 8,
+   "footprint_tiles": [
+    2,
+    3
+   ],
+   "pixels": [
+    32,
+    48
+   ],
+   "kind": "installed",
+   "form": "damaged",
+   "placeholder": "plain stand-in",
+   "art_priority": 1,
+   "notes": "Plain stand-in until the picture is ready."
+  },
+  {
+   "file": "ItmTsElectrojetStdLoose",
+   "part": "Standard electrojet, loose",
+   "milestone": 8,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": "plain stand-in",
+   "art_priority": 1,
+   "notes": "Plain stand-in until the picture is ready."
+  },
+  {
+   "file": "ItmTsElectrojetStdDmgLoose",
+   "part": "Standard electrojet, loose and damaged",
+   "milestone": 8,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "loose",
+   "form": "damaged-loose",
+   "placeholder": "plain stand-in",
+   "art_priority": 1,
+   "notes": "Plain stand-in until the picture is ready."
+  },
+  {
+   "file": "ItmTsElectrojetStdn",
+   "part": "Standard electrojet, normal map",
+   "milestone": 8,
+   "footprint_tiles": [
+    2,
+    3
+   ],
+   "pixels": [
+    32,
+    48
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": "plain stand-in",
+   "art_priority": 1,
+   "notes": "Plain stand-in until the picture is ready."
+  },
+  {
+   "file": "ItmTsElectrojetStdLoosen",
+   "part": "Standard electrojet, loose normal map",
+   "milestone": 8,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": "plain stand-in",
+   "art_priority": 1,
+   "notes": "Plain stand-in until the picture is ready."
+  },
+  {
+   "file": "ItmTsElectrojetLarge",
+   "part": "Large electrojet",
+   "milestone": 8,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": "plain stand-in",
+   "art_priority": 1,
+   "notes": "Plain stand-in until the picture is ready."
+  },
+  {
+   "file": "ItmTsElectrojetLargeDmg",
+   "part": "Large electrojet, damaged",
+   "milestone": 8,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "installed",
+   "form": "damaged",
+   "placeholder": "plain stand-in",
+   "art_priority": 1,
+   "notes": "Plain stand-in until the picture is ready."
+  },
+  {
+   "file": "ItmTsElectrojetLargeLoose",
+   "part": "Large electrojet, loose",
+   "milestone": 8,
+   "footprint_tiles": [
+    3,
+    2
+   ],
+   "pixels": [
+    48,
+    32
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": "plain stand-in",
+   "art_priority": 1,
+   "notes": "Plain stand-in until the picture is ready."
+  },
+  {
+   "file": "ItmTsElectrojetLargeDmgLoose",
+   "part": "Large electrojet, loose and damaged",
+   "milestone": 8,
+   "footprint_tiles": [
+    3,
+    2
+   ],
+   "pixels": [
+    48,
+    32
+   ],
+   "kind": "loose",
+   "form": "damaged-loose",
+   "placeholder": "plain stand-in",
+   "art_priority": 1,
+   "notes": "Plain stand-in until the picture is ready."
+  },
+  {
+   "file": "ItmTsElectrojetLargen",
+   "part": "Large electrojet, normal map",
+   "milestone": 8,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": "plain stand-in",
+   "art_priority": 1,
+   "notes": "Plain stand-in until the picture is ready."
+  },
+  {
+   "file": "ItmTsElectrojetLargeLoosen",
+   "part": "Large electrojet, loose normal map",
+   "milestone": 8,
+   "footprint_tiles": [
+    3,
+    2
+   ],
+   "pixels": [
+    48,
+    32
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": "plain stand-in",
+   "art_priority": 1,
+   "notes": "Plain stand-in until the picture is ready."
   }
  ]
 }

@@ -168,7 +168,7 @@ internal static partial class PeroxideRun
 
         List<string> before = StockFlights();
         Harmony mods = new Harmony("test.jets");
-        string[] hooks = { "AddPatch", "RemovePatch", "ManeuverPatch", "DrawPatch", "RemainPatch", "MaxPatch", "DeltaVPatch", "DeltaVMaxPatch", "PanelRemain", "PanelDeltaV", "SavePatch", "SyncPatch", "KioskPatch", "TakePatch", "StealPatch", "PowerPatch" };
+        string[] hooks = { "AddPatch", "RemovePatch", "ManeuverPatch", "DrawPatch", "RemainPatch", "MaxPatch", "DeltaVPatch", "DeltaVMaxPatch", "PanelRemain", "PanelDeltaV", "SavePatch", "SyncPatch", "RecordPatch", "KioskPatch", "TakePatch", "StealPatch", "PowerPatch" };
         Check("every hook of the jets is listed here", new HashSet<string>(jets.GetNestedTypes(Any).Where(t => t.GetCustomAttributes(typeof(HarmonyPatch), false).Length > 0).Select(t => t.Name)).SetEquals(hooks));
         foreach (string h in hooks)
         {
@@ -176,11 +176,21 @@ internal static partial class PeroxideRun
             try { n = mods.CreateClassProcessor(jets.GetNestedType(h, Any)).Patch().Count; } catch (Exception e) { bad = (e.InnerException ?? e).Message; }
             Check("Harmony fits " + h + " to its routine", bad == null && n == 1, bad ?? n.ToString());
         }
+        Type electro = torch.GetType("Torchship.Electrojets", true);
+        string[] more = { "PlotPatch", "CoursePatch", "ReadPatch", "WritePatch" };
+        Check("every hook of the electrojets is listed here", new HashSet<string>(electro.GetNestedTypes(Any).Where(t => t.GetCustomAttributes(typeof(HarmonyPatch), false).Length > 0).Select(t => t.Name)).SetEquals(more));
+        foreach (string h in more)
+        {
+            string bad = null; int n = 0;
+            try { n = mods.CreateClassProcessor(electro.GetNestedType(h, Any)).Patch().Count; } catch (Exception e) { bad = (e.InnerException ?? e).Message; }
+            Check("Harmony fits " + h + " to its routine", bad == null && n == 1, bad ?? n.ToString());
+        }
         hooked = true;
         List<string> after = StockFlights();
         int apart = before.Zip(after, (a, b) => a == b ? 0 : 1).Sum();
         Check("60 stock ships flown at random, " + before.Count + " orders, without our hooks and with them: every number the game gives is the same to the last bit", before.Count == 1800 && before.Count == after.Count && apart == 0, apart + " differ");
         JetScenes();
+        Electros(electro);
     }
 
     private static double Strength { get { return ship.RCSCount; } }
@@ -301,9 +311,10 @@ internal static partial class PeroxideRun
     private static void PutAway()
     {
         JsonShip file = (JsonShip)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(JsonShip));
-        jets.GetNestedType("SavePatch", Any).GetMethod("Prefix", Any).Invoke(null, new object[] { ship });
+        jets.GetNestedType("SavePatch", Any).GetMethod("Prefix", Any).Invoke(null, new object[] { ship, false });
         file.fShallowMass = ship.Mass; file.fShallowRCSRemass = ship.GetRCSRemain(); file.fShallowRCSRemassMax = ship.GetRCSMax();
         jets.GetNestedType("SavePatch", Any).GetMethod("Postfix", Any).Invoke(null, new object[] { ship, file });
+        jets.GetNestedType("SavePatch", Any).GetMethod("Finalizer", Any).Invoke(null, new object[] { ship, true, null });
         ship.fShallowRCSRemass = file.fShallowRCSRemass; ship.fShallowRCSRemassMax = file.fShallowRCSRemassMax;
     }
 
