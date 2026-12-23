@@ -2,6 +2,8 @@
 
 22 December 2026, Torchship 0.9.0. What was built from [the brief](TWO-PANEL-CONSOLE-BRIEF.md), and where it differs. Not yet seen in play.
 
+Since 0.15.0 it is also found on ordinary ships, with its panels laid out: see [Where our parts turn up](AVAILABILITY.md).
+
 ## Where things are
 
 | File | What is in it |
