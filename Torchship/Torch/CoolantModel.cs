@@ -217,6 +217,18 @@ namespace Torchship
             return best;
         }
 
+        /// <summary>
+        /// What a fitting marks a tile with: a fixture, something that blocks it, something hung on a wall, a wall. A lamp, a
+        /// conduit, a label, a floor and what lies under one mark none of these.
+        /// </summary>
+        internal static readonly string[] Fixings = { "IsFixture", "IsObstruction", "IsWallDeco", "IsWall" };
+
+        internal static bool Fixes(IEnumerable<string> marks)
+        {
+            if (marks != null) foreach (string m in marks) if (Array.IndexOf(Fixings, m) >= 0) return true;
+            return false;
+        }
+
         /// <summary>Whether a wall tile is clear for a cooler or a radiator's root: every fixture on it is the other of the two.</summary>
         internal static bool Clear(double fixtures, double theOther) { return fixtures - theOther <= 0.0; }
 

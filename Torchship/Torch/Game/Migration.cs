@@ -7,7 +7,7 @@ namespace Torchship
 {
     /// <summary>
     /// Each time a ship, station or wreck is spawned whole, whoever owns it, each stock wall cooler fitted on it is swapped
-    /// for a Standard Wall Cooler and a five-triangle 450 K hull radiator, back to back exactly where it stood. Together
+    /// for a Standard Wall Cooler and a five-triangle 450 K hull radiator, back to back on the tiles it stood on. Together
     /// they weigh, cost, cool and draw what it did. The new cooler has the old one's id, settings, wear and name, so
     /// whatever is wired to it stays wired. A broken one, one with a job waiting on it, and one whose swap fails stay as
     /// they were and work as before. No fit is asked of the game: whatever overlapped the stock cooler overlaps its
@@ -115,7 +115,7 @@ namespace Torchship
                     new MigrationModel.Step(() => cooler.strID = id, () => { cooler.strID = fresh; DataHandler.mapCOs[id] = old; }),
                     new MigrationModel.Step(() =>
                     {
-                        Stand(cooler, at);
+                        Stand(cooler, MigrationModel.Inward(at));
                         coolerOn = true;
                         ship.AddCO(cooler, true);
                     }, () => { if (coolerOn) ship.RemoveCO(cooler); }),
@@ -169,31 +169,36 @@ namespace Torchship
             co.tf.position = new Vector3((float)at.X, (float)at.Y, co.Item.GetZPos());
         }
 
-        /// <summary>What else is fixed in the wall tiles of a new radiator, or null. The stock cooler claimed only the middle two of its four.</summary>
+        /// <summary>What else is fixed on the tiles of a new radiator, or null: whatever stands over its fins or in its root's wall tiles.</summary>
         private static string Overlapped(Ship ship, CondOwner radiator)
         {
-            List<string> names = new List<string>();
-            MigrationModel.Spot at = Where(radiator);
-            for (int i = 0; i < 4; i++)
-            {
-                double along = i - 1.5;
-                Vector2 p = new Vector2((float)(at.X + along * at.RightX + 0.5 * at.RightY), (float)(at.Y + along * at.RightY - 0.5 * at.RightX));
-                Tile t = ship.GetTileAtWorldCoords1(p.x, p.y, true);
-                if (t == null || t.coProps == null || MigrationModel.Others(t.coProps.GetCondAmount("IsFixture"), t.coProps.GetCondAmount(CoolantParts.CoolerTile), t.coProps.GetCondAmount(CoolantParts.RootTile)) <= 0.0) continue;
-                List<CondOwner> here = new List<CondOwner>();
-                ship.GetCOsAtWorldCoords1(p, null, true, false, here);
-                bool named = false;
-                foreach (CondOwner c in here)
+            CoolantParts.Kind kind = CoolantParts.Fitted[radiator.strCODef];
+            List<MigrationModel.Under> tiles = new List<MigrationModel.Under>();
+            for (int row = 0; row < 2; row++)
+                foreach (Vector2 p in Coolant.Row(radiator, kind, row))
                 {
-                    CoolantParts.Kind kind;
-                    if (c == null || c == radiator || c.Item == null || !c.Item.aSocketAdds.Exists(l => l.GetAllLootNames().Contains("IsFixture"))) continue;
-                    if (c.strCODef != null && CoolantParts.Fitted.TryGetValue(c.strCODef, out kind) && kind.Does == CoolantParts.Does.Cool) continue;
-                    named = true;
-                    if (!names.Contains(c.strNameFriendly)) names.Add(c.strNameFriendly);
+                    Tile t = ship.GetTileAtWorldCoords1(p.x, p.y, true);
+                    if (t == null || t.coProps == null) continue;
+                    MigrationModel.Under under = new MigrationModel.Under { Fin = row == 0 };
+                    Func<string, double> count = c => t.coProps.GetCondAmount(c);
+                    under.Crowded = under.Fin ? MigrationModel.OnFin(count("IsFixture"), count("IsObstruction"), count("IsWall"), count("IsWallDeco"))
+                        : MigrationModel.Others(count("IsFixture"), count(CoolantParts.CoolerTile), count(CoolantParts.RootTile)) > 0.0;
+                    List<CondOwner> here = new List<CondOwner>();
+                    ship.GetCOsAtWorldCoords1(p, null, true, false, here);
+                    foreach (CondOwner c in here)
+                        if (c != null && c != radiator && c.Item != null && c.HasCond("IsInstalled")) under.Here.Add(new KeyValuePair<string, List<string>>(c.strNameFriendly, Marks(c, p)));
+                    tiles.Add(under);
                 }
-                if (!named && !names.Contains("another fitting")) names.Add("another fitting");
-            }
-            return names.Count == 0 ? null : string.Join(" and ", names.ToArray());
+            return MigrationModel.Overlaps(tiles, CoolantParts.CoolerTile);
+        }
+
+        /// <summary>What a part marks one of its tiles with, or null if the tile is not one of its own.</summary>
+        private static List<string> Marks(CondOwner co, Vector2 p)
+        {
+            Vector2 first = co.TLTileCoords;
+            int x = Mathf.RoundToInt(p.x - first.x), y = Mathf.RoundToInt(first.y - p.y), w = co.Item.nWidthInTiles;
+            if (x < 0 || y < 0 || x >= w || y >= co.Item.nHeightInTiles || y * w + x >= co.Item.aSocketAdds.Count) return null;
+            return co.Item.aSocketAdds[y * w + x].GetAllLootNames();
         }
 
         /// <summary>Destroys a part that is on no ship, without telling what is wired to its id that it has gone.</summary>

@@ -21,7 +21,8 @@ Commands
           nothing of ours is on a door's opening, its frame or the step either side; no L-pump stands beside a stock
           pump doing its job, and no collection canister is left without its pump; nothing stands loose in a deck;
           nothing covers a light or an alarm; everything that had power has it, and so has what is put in or moved;
-          every part put in or moved can be reached by the crew, and nothing stock that could be reached no longer can;
+          every part put in or moved can be reached by the crew, and nothing stock, no room and no bunk that could be
+          reached no longer can;
           every fitting has what it needs (a consumer on its outlet, bottles on its ports, an outer wall behind a
           vent target, oxygen under a refiller); mass and price against the base, as the mod works them out.
         --shape writes each variation's shape block into the recipe (after a change to the recipe or the game).
@@ -71,6 +72,8 @@ ART = os.path.join(REPO, "Torchship", "res")
 
 # A wall cooler and a radiator may share wall tiles, one of each: the forbids of one, and the tile mark of the other.
 BACK_TO_BACK = {"TILTsCoolerForbids": "IsTsRootTile", "TILTsRootForbids": "IsTsCoolerTile"}
+# No fitting goes onto a radiator's fins: what a fitting marks a tile with (CoolantModel.Fixings), and the fins' own mark.
+FIXINGS, FIN = ("IsFixture", "IsObstruction", "IsWallDeco", "IsWall"), "IsTsFinTile"
 
 # GasContainer.GetGasMass: kg a mole.
 MOLAR = {"H2": 0.0020158999999999997, "He2": 0.008005204, "CH4": 0.016042999999999998, "NH3": 0.017030999999999998,
@@ -418,6 +421,10 @@ class Grid:
                     hit.append("IsFixture")
                 if miss or hit:
                     bad.append("%d,%d %s" % (t[0], t[1], "; ".join((["lacks " + "+".join(miss)] if miss else []) + (["has " + "+".join(hit)] if hit else []))))
+        if "IsInstalled" in self.w.starting(p.kind.name):                               # CoolantParts.Fit
+            for tx, ty, loot in p.tiles:
+                if self.has((tx, ty), FIN) and any(self.w.data.loot_conds(loot, {}).get(c, 0) > 0 for c in FIXINGS):
+                    bad.append("%d,%d is under a radiator's fins" % (tx, ty))
         return bad
 
     def points(self, p, name_prefix=None):
@@ -571,11 +578,13 @@ class Coolant:
 
     @staticmethod
     def row(p, n):
-        """A row of a part's tiles from the top of its picture, however it is turned (CoolantModel.Tiles)."""
+        """A row of a part's tiles from the top of its picture, however it is turned (CoolantModel.Tiles). Of a radiator's
+        wall row, those it claims: all but the two at the ends."""
         up = (p.kind.h - 1) / 2.0 - n
         out = []
-        for i in range(p.kind.w):
-            x, y = sr.turn(i - (p.kind.w - 1) / 2.0, up, p.angle)
+        w = p.kind.w - (2 if n == 1 and p.kind.name.strip().startswith("ItmTsRadiator") else 0)
+        for i in range(w):
+            x, y = sr.turn(i - (w - 1) / 2.0, up, p.angle)
             out.append((int(round(p.x + x)), int(round(p.y + y))))
         return out
 
@@ -1219,6 +1228,18 @@ def build(world, v, res):
     lost = [q for q in grid.placed if not q.added and q.index in stock_reach and not reachable(grid, live, q)]
     res.check(not lost, "nothing stock that the crew could reach before is out of reach now (%d stock parts checked)" % len(stock_reach), ", ".join(where(q) for q in lost[:6]))
 
+    inside = lambda r, tiles: any(grid.index(*t) in set(r["tiles"]) for t in tiles)
+    halls = [r for r in a.rooms if not r["void"] and inside(r, live0)]
+    shut = [r["kind"] for r in halls if not inside(r, live)]
+    beside = lambda q, tiles: any(abs(t[0] - x) + abs(t[1] - y) == 1 for x, y in sr.footprint(q) for t in tiles)       # a bunk is an obstruction: got into from any side of it
+    bunks = [q for q in grid.placed if q.kind.name.startswith("ItmBed") and beside(q, live0)]
+    lone = [where(q) for q in bunks if not beside(q, live)]
+    res.check(not shut and not lone, "every airtight room and every bunk the crew could walk to before can still be walked to (rooms: %d of %d, bunks: %d of %d)" % (
+        len(halls), sum(1 for r in a.rooms if not r["void"]), len(bunks), sum(1 for q in grid.placed if q.kind.name.startswith("ItmBed"))), ", ".join(shut + lone))
+    cut = {t for t in live0 if grid.walkable(t)} - live
+    if cut:
+        print("      clear tiles closed in by the refit: " + " ".join("%d,%d" % t for t in sorted(cut)))
+
     # what each fitting does here
     work = check_cooling(world, a, res, v)
     def inputs_on(t, out_too=False):
@@ -1641,7 +1662,7 @@ def links(world, name, parts, room, removes, most):
         dark = sum(t not in live for t in grid.power_points(p))
         for q, tiles, seen in away:
             d = min((spread[t] for t in tiles if t in spread), default=99)
-            if d <= cool.PUMPED_REACH and not set(tiles) & set(none.row(p, 0)):
+            if d <= cool.PUMPED_REACH:
                 found.append((d > cool.REACH, dark, -seen, d, p, q))
     found.sort(key=lambda f: f[:4])
     print("%d pairs in reach" % len(found))

@@ -5,8 +5,9 @@
     migration_check.py check --game DIR --parts DIR --answers answers.json  each answer of the mod's own code, gone over again
 
 The mod's rules (Torchship/Torch/MigrationModel.cs) are run on the first by tools/torchship-tests.sh. The second makes each
-swap on ship-variations.py's own copy of the game's ship, which knows nothing of the mod's, and checks that both parts stand
-where the stock cooler did, with the same rooms on both sides, the same sockets and the same sky; that they are linked, and
+swap on ship-variations.py's own copy of the game's ship, which knows nothing of the mod's, and checks that the two
+parts hold just the tiles the stock cooler did, row by row, with the same rooms on both sides,
+the same points in the world and the same sky; that they are linked, and
 cool and draw just what the stock cooler did, in shade and in sun; that they weigh and cost the same; that no room changes;
 and that whatever overlaps them can be taken out, as they can, without harm to the marks of the rest. Broken ones are left.
 Reads the game's files only: the wear and looting the game does as it spawns a wreck is not in them.
@@ -30,6 +31,9 @@ _spec.loader.exec_module(sv)
 STOCK, COOLER, RADIATOR = "ItmCooler01", "ItmTsCoolerStd", "ItmTsRadiator5w450"
 SUNS = (None, 1.0, 0.3)          # shade, and square to the sun at these distances in AU
 W = None
+# Made-up places for a stock cooler, besides the ships': every turn, on both sides of zero. The first is on the author's ship.
+TURNED = "every turn"
+PLACES = [(-27, -25.5, 90)] + [(x + (0.5 if t % 180 == 0 else 0), y + (0.5 if t % 180 else 0), t) for t in (0, 90, 180, 270) for x, y in ((0, 0), (-1, 1), (12, -7), (-31, -18))]
 
 
 def start(game, parts):
@@ -82,6 +86,66 @@ def fixed(p):
     return {t for t, marks in adds(p) if "IsFixture" in marks}
 
 
+def lies(*parts):
+    """
+    The world tiles parts mark, by their real lists: for each row, how far out it is (the way the first part's top points)
+    and where along it the tiles are. Not rounded to the grid, as the game does it, so half a tile is seen.
+    """
+    up, right = [[round(v) for v in sv.sr.turn(x, y, parts[0].angle)] for x, y in ((0, 1), (1, 0))]
+    rows = {}
+    for p in parts:
+        left, top = p.x - (p.w / 2.0 - 0.5), p.y + (p.h / 2.0 - 0.5)         # CondOwner.TLTileCoords
+        for i, (_, _, loot) in enumerate(p.tiles):
+            if any(v > 0 for v in W.data.loot_conds(loot, {}).values()):
+                x, y = left + i % p.w, top - i // p.w
+                rows.setdefault(round(x * up[0] + y * up[1], 3) + 0.0, set()).add(round(x * right[0] + y * right[1], 3) + 0.0)
+    return rows
+
+
+def misplaced(old, cooler, radiator):
+    """What is wrong with where a swap puts its two parts, or None: together just the stock cooler's tiles, each its own rows of them."""
+    want = lies(old)
+    rows = sorted(want, reverse=True)
+    if len(rows) != 3:
+        return "the stock cooler has not three rows"
+    for what, have, of in (("the radiator", lies(radiator), rows[:2]), ("the cooler", lies(cooler), rows[1:]), ("the two together", lies(cooler, radiator), rows)):
+        if have != {r: want[r] for r in of}:
+            return "%s lies on %r, and the stock cooler's rows are %r" % (what, have, {r: want[r] for r in of})
+    return None
+
+
+def turned(answers):
+    """The mod's answers for the made-up places, and each of its parts then pushed half a tile and a tile every way: that has to be seen."""
+    bad, pushed = [], 0
+    if len(answers) != len(PLACES):
+        return ["%d made-up places and %d answers" % (len(PLACES), len(answers))], 0
+    for at, a in zip(PLACES, answers):
+        for form in ("On", "Off"):
+            old = part(STOCK + form, *at)
+            two = lambda c=(0, 0), r=(0, 0): (part(COOLER + form, a["cooler"][0] + c[0], a["cooler"][1] + c[1], a["cooler"][2]), part(RADIATOR, a["radiator"][0] + r[0], a["radiator"][1] + r[1], a["radiator"][2]))
+            wrong = misplaced(old, *two())
+            if wrong:
+                bad.append("stock cooler at %g,%g turned %d: %s" % (at + (wrong,)))
+                continue
+            for far in (0.5, 1.0):
+                for push in ((far, 0), (-far, 0), (0, far), (0, -far)):
+                    for which in ("c", "r"):
+                        pushed += 1
+                        if not misplaced(old, *two(**{which: push})):
+                            bad.append("stock cooler at %g,%g turned %d: a part pushed by %r is not noticed" % (at + (push,)))
+    return bad, pushed
+
+
+def near(a, b):
+    """The same place, but for the last digits a template's coordinates and a turn have lost."""
+    return all(abs(x - y) < 1e-3 for x, y in zip(a, b))
+
+
+def held(p):
+    """The tiles a part puts any mark on."""
+    return {t for t, marks in adds(p) if marks}
+
+
 def side(g, rooms, p, name):
     """The room a cooler's cold or hot point is in: the nearest tile, as the game rounds."""
     if not name:
@@ -110,9 +174,19 @@ def check(job):
         sky = rows()
         g.take(p)
         rad, new = part(RADIATOR, *a["radiator"]), part(COOLER + form, *a["cooler"])
+        wrong = misplaced(p, new, rad)
+        if wrong:
+            say(wrong)
         ux, uy = [round(v) for v in sv.sr.turn(0, 1, p.angle)]
-        if (new.x, new.y, new.angle) != (p.x, p.y, p.angle) or (rad.x, rad.y, rad.angle) != (p.x + ux * .5, p.y + uy * .5, p.angle):
+        if not near((new.x, new.y, new.angle), (p.x - ux * .5, p.y - uy * .5, p.angle)) or not near((rad.x, rad.y, rad.angle), (p.x + ux * .5, p.y + uy * .5, p.angle)):
             say("the new parts do not stand where it stood")
+        # Tile by tile: the stock cooler's fixtures are the new cooler's, its fins' tiles the radiator's, the radiator's root the cooler's wall tiles, and none is over.
+        root = set(sv.Coolant.row(rad, 1))
+        if fixed(new) != fixed(p) or held(new) | held(rad) != held(p) or root != set(sv.Coolant.row(new, 0)) or held(rad) - root != held(p) - fixed(p) or fixed(new) & fixed(rad) != set(sv.Coolant.row(new, 0)):
+            say("the two do not cover just the stock cooler's tiles")
+        spots = lambda q: sorted((n, x, y) for n, x, y in g.points(q) if n in ("use", "LOS", "PowerA", "PowerB", "Cool", "Heat"))
+        if [n for n, x, y in spots(new)] != [n for n, x, y in spots(p)] or not all(near(a[1:], b[1:]) for a, b in zip(spots(new), spots(p))):
+            say("its points are not where the stock cooler's are: %r and %r" % (spots(new), spots(p)))
         # Would the game let a player fit the two here by hand, in either order?
         orders = []
         for first, second in ((rad, new), (new, rad)):
@@ -156,7 +230,8 @@ def check(job):
             say("it took and drew %r, and now %r" % (had, now))
     # What overlaps the new radiators, and each of them taken out in turn.
     for new, rad, say in pairs:
-        others = [q for q in g.placed if q is not rad and q is not new and fixed(q) & fixed(rad)]
+        fins = held(rad) - fixed(rad)
+        others = [q for q in g.placed if q is not rad and q is not new and "IsInstalled" in W.starting(q.kind.name) and (fixed(q) & fixed(rad) or any(t in fins and marks & set(sv.FIXINGS) for t, marks in adds(q)))]
         if not others:
             continue
         done["overlapping another fitting"] += 1
@@ -184,12 +259,17 @@ def main():
     o = ap.parse_args()
     with Pool(min(12, os.cpu_count() or 1), start, (o.game, o.parts)) as pool:
         if o.mode == "lay-out":
-            json.dump(pool.map(lay_out, names(o.game), 1), open(o.to, "w"))
+            json.dump(pool.map(lay_out, names(o.game), 1) + [{"name": TURNED, "coolers": [{"n": n, "x": x, "y": y, "turn": t} for n, (x, y, t) in enumerate(PLACES)]}], open(o.to, "w"))
             return
-        by_ship = collections.OrderedDict((n, []) for n in names(o.game))
+        by_ship = collections.OrderedDict((n, []) for n in names(o.game) + [TURNED])
         for a in json.load(open(o.answers)):
             by_ship[a["ship"]].append(a)
-        total, bad, notes, most = collections.Counter(), [], [], (0, "")
+        start(o.game, o.parts)
+        bad, pushed = turned(by_ship.pop(TURNED))
+        if not bad:
+            print("  pass  at every turn the cooler and the radiator lie on just the stock cooler's tiles, row by row, by the parts' own lists: %d places" % len(PLACES))
+            print("  pass  either of them half a tile or a tile off, any way, is seen: %d tries" % pushed)
+        total, notes, most = collections.Counter(), [], (0, "")
         for name, done, wrong, more in pool.imap_unordered(check, by_ship.items(), 1):
             total.update(done)
             bad += wrong
@@ -202,7 +282,7 @@ def main():
     for b in bad:
         print("  FAIL  " + b)
     if not bad:
-        print("  pass  every swap stands where the stock cooler stood: the same rooms, sockets, view, mass and price, linked, and cooling and drawing just what it did")
+        print("  pass  every swap stands where the stock cooler stood: the same tiles, rooms, points, view, mass and price, linked, and cooling and drawing just what it did")
         print("  pass  whatever overlaps a new radiator, and the new parts, can each be taken out and put back without harm to the others' marks")
     sys.exit(1 if bad else 0)
 
