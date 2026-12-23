@@ -359,6 +359,7 @@ namespace Torchship
                 Plugin.Log.LogInfo("Nav consoles with more than one panel: " + ConsoleParts.Made + " forms made from the stock console's; sold by " + ConsoleParts.Sold + " trader" + (ConsoleParts.Sold == 1 ? "." : "s."));
                 Plugin.Log.LogInfo("Peroxide generator, tank, condenser, jet and intake: " + PeroxideParts.Made + " forms made from the stock cooler's, N2 canister's, CL-03's and Kang's.");
                 ShipVariations.Define();
+                Availability.Define();
             }
             catch (Exception e) { Report.Once("Making Torchship's tanks failed", e); }
         }

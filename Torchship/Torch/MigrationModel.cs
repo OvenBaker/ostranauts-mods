@@ -10,7 +10,10 @@ namespace Torchship
     /// </summary>
     internal static class MigrationModel
     {
-        internal const string JobWaiting = "a job on it is waiting", Broken = "it is broken";
+        internal const string JobWaiting = "a job on it is waiting", Carried = "it is being carried or sold", NoRoom = "there is no room for the radiator beside it";
+
+        /// <summary>The form of the radiator that goes with a form of the cooler: it has no on and off.</summary>
+        internal static string RadiatorForm(string cooler) { return cooler == "DmgLoose" || cooler == "Dmg" ? cooler : cooler == "OffLoose" ? "Loose" : ""; }
 
         /// <summary>Where a part stands: its centre in the world, and the way its right side points.</summary>
         internal struct Spot

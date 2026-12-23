@@ -9,9 +9,10 @@ namespace Torchship
     /// Each time a ship, station or wreck is spawned whole, whoever owns it, each stock wall cooler fitted on it is swapped
     /// for a Standard Wall Cooler and a five-triangle 450 K hull radiator, back to back on the tiles it stood on. Together
     /// they weigh, cost, cool and draw what it did. The new cooler has the old one's id, settings, wear and name, so
-    /// whatever is wired to it stays wired. A broken one, one with a job waiting on it, and one whose swap fails stay as
-    /// they were and work as before. No fit is asked of the game: whatever overlapped the stock cooler overlaps its
-    /// radiator, and the log says so.
+    /// whatever is wired to it stays wired. A broken one becomes a broken pair. A loose one, on the floor or packed away,
+    /// becomes a loose pair in the same place, the radiator beside it. One with a job waiting on it, one that is carried or
+    /// has no room beside it, and one whose swap fails stay as they were and work as before. No fit is asked of the game for
+    /// a fitted one: whatever overlapped the stock cooler overlaps its radiator, and the log says so.
     ///
     /// The game spawns every ship through Ship.InitShip: a save's, one that arrives or is travelled to, a bought one, a new
     /// game's. When that returns, the random wear and looting are done and the rooms and power worked out.
@@ -64,19 +65,24 @@ namespace Torchship
         {
             List<CondOwner> old = new List<CondOwner>();
             foreach (CondOwner c in ship.GetMappedCos().Values)
-                if (c != null && c.strCODef != null && c.strCODef.StartsWith(Stock, StringComparison.Ordinal) && !c.bDestroyed && c.ship == ship && c.objCOParent == null && c.HasCond("IsInstalled")) old.Add(c);
+                if (c != null && c.strCODef != null && c.strCODef.StartsWith(Stock, StringComparison.Ordinal) && !c.bDestroyed && c.ship == ship) old.Add(c);
             if (old.Count == 0) return;
             List<CondOwner> fresh = new List<CondOwner>();
+            int loose = 0;
             foreach (CondOwner co in old)
             {
                 Vector3 at = co.tf.position;
                 string which = "The stock cooler " + co.strID + " on " + ship.strRegID + " at " + at.x.ToString("0.#") + ", " + at.y.ToString("0.#") + " was left as it was: ";
-                try { fresh.Add(Swap(ship, co)); }
+                try
+                {
+                    if (co.strCODef.EndsWith("Loose", StringComparison.Ordinal)) { SwapLoose(ship, co); loose++; }
+                    else fresh.Add(Swap(ship, co));
+                }
                 catch (Refused e) { left++; Plugin.Log.LogInfo(which + e.Message + "."); }
                 catch (Exception e) { left++; Plugin.Log.LogError(which + "the swap failed and was undone. " + e); }
             }
-            swapped += fresh.Count;
-            Plugin.Log.LogInfo(ship.strRegID + ": " + fresh.Count + " of " + old.Count + " stock wall coolers swapped for a Standard Wall Cooler and a hull radiator, back to back in the same place.");
+            swapped += fresh.Count + loose;
+            Plugin.Log.LogInfo(ship.strRegID + ": " + (fresh.Count + loose) + " of " + old.Count + " stock wall coolers swapped for a Standard Wall Cooler and a hull radiator: " + fresh.Count + " fitted, back to back in the same place, and " + loose + " loose.");
             foreach (CondOwner radiator in fresh)
             {
                 string others = Overlapped(ship, radiator);
@@ -87,9 +93,9 @@ namespace Torchship
         /// <summary>Swaps one, whole, or throws and leaves it as it was. Answers with the new radiator.</summary>
         private static CondOwner Swap(Ship ship, CondOwner old)
         {
-            if (old.strCODef != Stock + "On" && old.strCODef != Stock + "Off") throw new Refused(MigrationModel.Broken);
-            if (Busy(old)) throw new Refused(MigrationModel.JobWaiting);
             string form = old.strCODef.Substring(Stock.Length);
+            if (old.objCOParent != null) throw new Refused(MigrationModel.Carried);
+            if (Busy(old)) throw new Refused(MigrationModel.JobWaiting);
             MigrationModel.Spot at = Where(old);
 
             string id = old.strID, fresh = null;
@@ -98,7 +104,7 @@ namespace Torchship
             try
             {
                 cooler = DataHandler.GetCondOwner(Cooler + form);
-                radiator = DataHandler.GetCondOwner(Radiator);
+                radiator = DataHandler.GetCondOwner(Radiator + MigrationModel.RadiatorForm(form));
                 if (cooler == null || radiator == null) throw new InvalidOperationException("the new parts could not be made");
                 fresh = cooler.strID;
                 CarryOver(old, cooler, radiator);
@@ -129,6 +135,52 @@ namespace Torchship
             }
             Discard(old);
             return radiator;
+        }
+
+        /// <summary>
+        /// Swaps a loose one, whole, or throws and leaves it: the new cooler where it lay and the radiator beside it, or both
+        /// in what it was packed in.
+        /// </summary>
+        private static void SwapLoose(Ship ship, CondOwner old)
+        {
+            CondOwner box = old.objCOParent;
+            if (old.slotNow != null || box != null && (box.objContainer == null || box.aLot.Contains(old))) throw new Refused(MigrationModel.Carried);
+            if (Busy(old)) throw new Refused(MigrationModel.JobWaiting);
+            MigrationModel.Spot at = Where(old);
+            CondOwner cooler = null, radiator = null;
+            bool oldOut = false, coolerIn = false, radiatorIn = false;
+            Action<CondOwner> put = co =>
+            {
+                if (box != null) { if (box.objContainer.AddCO(co) != null) throw new Refused(MigrationModel.NoRoom); return; }
+                Stand(co, at);
+                ship.AddCO(co, true);
+            };
+            try
+            {
+                string form = old.strCODef.Substring(Stock.Length);
+                cooler = DataHandler.GetCondOwner(Cooler + form);
+                radiator = DataHandler.GetCondOwner(Radiator + MigrationModel.RadiatorForm(form));
+                if (cooler == null || radiator == null) throw new InvalidOperationException("the new parts could not be made");
+                MigrationModel.Run(new[]
+                {
+                    new MigrationModel.Step(() => { oldOut = true; old.RemoveFromCurrentHome(); }, () => { if (oldOut) put(old); }),
+                    // Once it is out, so that nothing the box marks its contents with is carried over.
+                    new MigrationModel.Step(() => { CarryOver(old, cooler, radiator); coolerIn = true; put(cooler); }, () => { if (coolerIn) cooler.RemoveFromCurrentHome(); }),
+                    new MigrationModel.Step(() =>
+                    {
+                        radiatorIn = true;
+                        if (box != null) put(radiator);
+                        else if (cooler.DropCO(radiator, false, ship) != null) throw new Refused(MigrationModel.NoRoom);
+                    }, () => { if (radiatorIn) radiator.RemoveFromCurrentHome(); }),
+                }, e => Plugin.Log.LogError("Putting the loose stock cooler " + old.strID + " back: " + e));
+            }
+            catch (Exception)
+            {
+                Discard(cooler);
+                Discard(radiator);
+                throw;
+            }
+            Discard(old);
         }
 
         private static MigrationModel.Spot Where(CondOwner co)
@@ -228,9 +280,9 @@ namespace Torchship
             bool told = save != null && save.Contains(Told);
             if (swapped == 0 && (left == 0 || told)) return;
             if (save != null && !told) save.Add(Told);
-            string said = swapped == 0 ? "" : swapped == 1 ? "A stock wall cooler on your ship is now a Standard Wall Cooler with a hull radiator behind it. It cools as before. "
-                : swapped + " stock wall coolers on your ships are now Standard Wall Coolers, each with a hull radiator behind it. They cool as before. ";
-            if (left > 0) said += (left == 1 ? "One stock wall cooler was" : left + " stock wall coolers were") + " left in place, broken or with a job waiting. Mended, or with the job done, it is swapped the next time the ship is loaded.";
+            string said = swapped == 0 ? "" : swapped == 1 ? "A stock wall cooler on your ship is now a Standard Wall Cooler and a hull radiator. The two do what it did. "
+                : swapped + " stock wall coolers on your ships are now Standard Wall Coolers, each with its own hull radiator. Each pair does what one stock cooler did. ";
+            if (left > 0) said += (left == 1 ? "One stock wall cooler was" : left + " stock wall coolers were") + " left as it was, with a job waiting or no room for the radiator. It works as before, and is tried again the next time the ship is loaded.";
             CrewSim.coPlayer.LogMessage("Torchship: " + said.Trim(), "Neutral", CrewSim.coPlayer.strID);
         }
     }
