@@ -34,8 +34,8 @@ namespace Torchship
             "placeholder: the stock gas canister of the same 787 L, in every figure");
         internal static readonly PartFigures Condenser = new PartFigures("PeroxideCond", "Peroxide Recovery Condenser", 30, 1900, 180, 540, 3,
             "placeholder: our small wall cooler, in every figure");
-        internal static readonly PartFigures Jet = new PartFigures("PeroxideJet", "Peroxide Jet", 28, 8140, 750, 2000, 6,
-            "placeholder: mass and price are the author's; the rest is the stock S-Lift's");
+        internal static readonly PartFigures Jet = new PartFigures("PeroxideJet", "Peroxide Jet", 50, 8140, 1200, 4500, 15,
+            "placeholder: mass and price are the author's; the rest is the stock CL-03's");
         internal static readonly PartFigures Intake = new PartFigures("PeroxideIntake", "Peroxide Intake", 28, 2500, 500, 1500, 5,
             "placeholder: mass and price are the author's; the rest is the stock Kang's");
         internal const double JetExhaust = 1.8;             // exhaust factor, a stock jet's being 1; its strength is 1, as a stock jet's

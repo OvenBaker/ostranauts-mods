@@ -6,7 +6,7 @@ namespace Torchship
     /// <summary>
     /// The definitions of the peroxide generator, its tank, its recovery condenser, and the peroxide jet and its intake, made
     /// at load with the tanks and fittings and added with them, all or nothing: the generator and the condenser from the stock
-    /// cooler's family, the tank from the stock N2 canister's with the gas taken out, the jet from the S-Lift's and the intake
+    /// cooler's family, the tank from the stock N2 canister's with the gas taken out, the jet from the CL-03's and the intake
     /// from the Kang's. What they do is in Peroxide.cs and, for the last two, PeroxideJets.cs, the sums and figures in PeroxideModel.cs, the notes in docs/PEROXIDE.md.
     /// </summary>
     internal static class PeroxideParts
@@ -180,22 +180,22 @@ namespace Torchship
         {
             PartFigures fig = PeroxideModel.Jet;
             string pic = Jet("");
-            Family fam = new Family("RCSCluster01", "Ts" + fig.Key) { Never = "Off" };      // it needs no power, so it is never off
+            Family fam = new Family("RCSCluster03", "Ts" + fig.Key) { Never = "Off" };      // it needs no power, so it is never off
             string why = fam.Read();
             if (why != null) return why;
-            fam.Marks["IsTSDO"] = JetMark;
+            fam.Marks["IsRYO"] = JetMark;
             foreach (string f in Family.Forms)
             {
                 bool loose = f.EndsWith("Loose", StringComparison.Ordinal), damaged = f.StartsWith("Dmg", StringComparison.Ordinal);
-                JsonItemDef stock = fam.LikeItem[f];        // through the hull as the S-Lift is, by its own tile lists; packed, two tiles
-                JsonCondOwner co = CoolantParts.Form(b, fam, f, 1, loose ? 2 : 3, pic + f, pic, stock.aSocketAdds, stock.aSocketReqs, stock.aSocketForbids);
+                JsonItemDef stock = fam.LikeItem[f];        // through the hull as the CL-03 is, by its own tile lists; packed, two by two
+                JsonCondOwner co = CoolantParts.Form(b, fam, f, 2, loose ? 2 : 3, pic + f, pic, stock.aSocketAdds, stock.aSocketReqs, stock.aSocketForbids);
                 Made++;
-                CoolantParts.Describe(co, fig, loose, damaged, "A manoeuvring jet that burns 90% peroxide: the thrust of 1.8 S-Lifts for the same kilograms a second. It goes through the hull where an S-Lift would and needs no power. "
+                CoolantParts.Describe(co, fig, loose, damaged, "A manoeuvring jet that burns 90% peroxide: the thrust of 1.8 S-Lifts for the same kilograms a second. It goes through the hull, two tiles wide, where a CL-03 would, and needs no power. "
                     + "It burns only what a peroxide intake feeds it, from any peroxide intake on the ship. Stock jets fire along with it, on their own gas.");
-                co.aStartingConds = CoolantParts.Starting(Without(co.aStartingConds, "IsPowered", "IsSignalable", "StatThrustExhaustV"), fig, 750.0, damaged, loose ? new string[0] : new[] { AnyPart });
-                if (!damaged) co.aStartingConds = Plus(co.aStartingConds, TankModel.Line("StatThrustExhaustV", PeroxideModel.JetExhaust));
+                co.aStartingConds = CoolantParts.Starting(Without(co.aStartingConds, "IsPowered", "IsSignalable", "StatThrustStrength", "StatThrustExhaustV"), fig, 1200.0, damaged, loose ? new string[0] : new[] { AnyPart });
+                if (!damaged) co.aStartingConds = Plus(co.aStartingConds, TankModel.Line("StatThrustStrength", 1.0), TankModel.Line("StatThrustExhaustV", PeroxideModel.JetExhaust));
                 Plain(co, null);
-                co.mapPoints = null;
+                co.mapPoints = Array.FindAll(co.mapPoints ?? new string[0], p => !p.StartsWith("Power", StringComparison.Ordinal));
                 co.jsonPI = null;
             }
             return CoolantParts.Finish(b, fam, null, 0.0);
@@ -252,7 +252,7 @@ namespace Torchship
             return Array.FindAll(lines ?? new string[0], l => Array.IndexOf(heads, TankModel.Head(l)) < 0);
         }
 
-        private static string[] Plus(string[] lines, string line) { List<string> all = new List<string>(lines); all.Add(line); return all.ToArray(); }
+        private static string[] Plus(string[] lines, params string[] more) { List<string> all = new List<string>(lines); all.AddRange(more); return all.ToArray(); }
 
         // ---------------------------------------------------------------- shops
 

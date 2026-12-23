@@ -119,7 +119,7 @@ One rule: each takes every figure of the nearest part.
 | Generator | stock cooler, whose wall and floor rows are the same 2x2 tiles | 130 | 7,360 | 1,340 | 700 | 2,100 | 3 | 0.15 | 0.06 |
 | Tank, empty | stock gas canister of the same 787 L | 115 | 410 | 75 | 150 | 250 | 4 | 0.35 | 0.12 |
 | Condenser | our small wall cooler | 30 | 1,900 | 346 | 180 | 540 | 3 | 0.15 | 0.06 |
-| Jet | mass and price the author's; the rest the stock S-Lift | 28 | 8,140 | 1,482 | 750 | 2,000 | 6 | 0.25, two at a time | 0.1 |
+| Jet | mass and price the author's; the rest the stock CL-03 | 50 | 8,140 | 1,482 | 1,200 | 4,500 | 15 | 0.25, two at a time | 0.1 |
 | Intake | mass and price the author's; the rest the stock Kang | 28 | 2,500 | 455 | 500 | 1,500 | 5 | 0.2 | 0.06 |
 
 - **To compare** [data]: the 2x2 battery it stands in for is 45 kg, $2,623, install 1,000, toughness 10, and holds 80.96 kWh. The RTG is 45 kg, $112,430 and 15 kW.
@@ -175,12 +175,24 @@ Freezing; bleeding oxygen when hot; spills and fire; a control panel for the gen
 **The author** (23 Dec): the shapes, masses, prices, strength 1 and exhaust factor 1.8, 50 W for the intake. On a ship with both kinds: "I don't think it matters if you have two systems. You use them both." The rest is ours.
 
 > **Balance concern, marked by the author ("Mark this as a balance concern on RCS pricing").** For the same push, at base prices, peroxide costs $1.33, nitrogen $4.10 and carbon dioxide $1.30. The equipment is dear for now, and the fuel stays at $2.40 a kilogram.
+>
+> **And on size.** The author, on a jet as narrow as the S-Lift: "Intake is as compact as a kang, delivers more thrust per tank and the jets are as compact". On making both bigger: "Either the intake is big; or the jet is big. Not both." So the jet is two tiles wide and the intake keeps the Kang's shape.
+>
+> | Jet | Push for each tile of hull width, an S-Lift's being 1 |
+> |---|---|
+> | S-Lift | 1.0 |
+> | Washburne | 1.35 |
+> | CL-03 | 1.1 |
+> | Peroxide jet, one wide (rejected) | 1.8 |
+> | Peroxide jet, two wide | 0.9 |
+>
+> If it is still too good, turn these next: the exhaust factor, from 1.8 towards 1.5; then freezing.
 
 ### The parts
 
 Both are in `PeroxideParts.cs`, what they do is in `Torch/Game/PeroxideJets.cs`, and the sums are `PeroxideModel.Jets`.
 
-- **Jet**, `ItmTsPeroxideJet`, from the S-Lift `ItmRCSCluster01`: its own tile lists in every form [tested]. No power point, power entry, wiring or off form, so nothing can switch it off; the stock job that would fit it switched off fits it ready [tested].
+- **Jet**, `ItmTsPeroxideJet`, from the CL-03 `ItmRCSCluster03`, 2 wide and 3 deep: its tile lists and its working point in every form [tested]. No power point, power entry, wiring or off form, so nothing can switch it off; the stock job that would fit it switched off fits it ready [tested].
 - **Intake**, `ItmTsPeroxideIntake`, from the Kang `ItmRCSDistro02`: its tile lists, its power point, and its switching by power [tested]. The tank's place is the Kang's `GasInput01` under our own name, `TsFeed`. The game looks for a jet's gas at every point with "GasInput" in its name [code], so ours is never looked at.
 - Wall, generator, tank, intake in a line, the intake turned as the generator is: the tiles fit and both draw on the one tank, at all four turns [tested].
 - **Power.** 50 W for each second in which it fed a burn, 0.1 W otherwise. It cannot be nothing: the game finds out whether a part has power by drawing some [code, tested].
@@ -234,7 +246,7 @@ Ours [tested in the game's own `Maneuver`, `RemoveGasMass`, `GetRCSRemain`, `Get
 
 ### Play test
 
-1. Fit a jet beside an S-Lift, and an intake with a tank in its open corner. Do the pictures line up, does the tank go in before and after the intake, and does the game mark the power inlet?
+1. Fit a jet beside a CL-03, and an intake with a tank in its open corner. Do the pictures line up, does the tank go in before and after the intake, and does the game mark the power inlet?
 2. Put an intake on the generator's tank: does each work alone, and both together?
 3. At a refuel kiosk with both kinds aboard: does the RCS row show only the gas, and the peroxide row each tank once?
 4. Fly with both. Do both kinds light and sound? Do both tanks go down, and does the ship get lighter?

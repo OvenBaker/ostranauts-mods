@@ -104,9 +104,9 @@ Power without a reactor. It breaks strong hydrogen peroxide into steam and oxyge
 
 ## Peroxide Jets
 
-Manoeuvring jets that burn the generator's peroxide instead of gas. Test build: untested in play, and the pictures are stand-ins.
+Manoeuvring jets that burn the generator's peroxide instead of gas. Test build: untested in play, and the jet's picture is a stand-in.
 
-- **Peroxide jet.** One tile wide and three deep through the hull, wherever a stock S-Lift goes. It gives 1.8 times an S-Lift's thrust for the same kilograms a second, and needs no power.
+- **Peroxide jet.** Two tiles wide and three deep through the hull, wherever a stock CL-03 goes; 50 kg. It gives 1.8 times an S-Lift's thrust for the same kilograms a second, and needs no power.
 - **Peroxide intake.** Two tiles by two, laid out as the stock Kang: the machine takes the front two tiles, and the peroxide tank stands on the back one where a Kang's canister would. It draws 50 W while the jets burn and next to nothing between burns. Without power, or switched off, it feeds nothing. Any working intake feeds every peroxide jet on the ship.
 - **One tank can serve a generator and an intake at once:** wall, generator, tank, intake, in a line.
 - **They fly together with your stock jets.** Both kinds fire on every order, each from its own tanks: stock intakes feed only stock jets, peroxide intakes only peroxide jets. If one kind runs dry or loses its intake, the other flies on alone and the ship is weaker. A plotted course then ends with the usual autopilot alarm, so watch both tanks before a long burn.
