@@ -213,14 +213,17 @@ Ours [tested in the game's own `Maneuver`, `RemoveGasMass`, `GetRCSRemain`, `Get
 | Number | What it means on a ship with both |
 |---|---|
 | Propellant left, and its maximum (nav console, ship status) | kilograms of both, added. Gas on a ship with no stock jets is not counted, since nothing can burn it |
-| Delta-v | what each kind gives from its own tanks, added |
-| A plotted course's fuel | kilograms of both, in the proportion they burn. The check before the start looks only at the sum, so a course can start with too little of one kind |
+| Delta-v | what each kind gives from its own tanks, added [tested]. **The figure to go by**, before any long burn |
+| A plotted course's RCS fuel | nothing with the reactor running: such a course flies on the torch and leaves this propellant alone [code]. Only a course on RCS (below) uses it, as kilograms of both in the proportion they burn |
 | Strength, acceleration | what can fire now |
 | A ship held as a record | see below |
 
 ### When one kind runs out while braking
 
-- **A plotted course** (the player's autopilot): the game ends it with its own alarm when it gets less than nine tenths of the propellant it planned, or the ship's strength is under the plan's [code; both conditions tested, the alarm not]. The ship then coasts, still moving, and has to be plotted again with what is left. A stock ship that runs out does the same, but has nothing left to plot with.
+- **By hand:** the other kind flies on alone, and the ship is weaker [tested]. The delta-v shown before the burn already adds what each kind can give, so it says whether the burn can be finished [tested].
+- **A plotted course** (the player's autopilot) with the reactor running burns no jet propellant, so neither kind can run out on it: `FlyToPath.PlotBurnLoop` keeps `FuelLevel` as it was on every torch leg, and the game checks jet propellant and strength only on legs that lower it [code]. To engage one, the game asks only that there is some propellant aboard [code].
+- **A plotted course on RCS** is planned only with the reactor off or absent, and only over the game's least distance of 5,000 km [code]. The game ends that one with its own alarm when it gets less than nine tenths of the propellant it planned, or the ship's strength is under the plan's [code; both conditions tested, the alarm not]. The ship then coasts, still moving, and has to be plotted again with what is left.
+- **No check of ours is added** for a course with too little of one kind. The author (23 Dec): "Autopilot only uses torch. And why not just run calcs on dV?"
 - **The game's hand-flying law** (`AIIntercept2`, computer pilots only) works out its stop from the acceleration it sees each moment, at half power, and doubles it if it is late. If less than half the thrust is left, it goes past, turns back and stops. Flown with the game's own routine at a point 20 km off, two S-Lifts and two peroxide jets, one kind gone halfway through braking [tested]:
 
 | Mass | Both to the end | Gas gone (64% left) | Peroxide gone (36% left) |
@@ -251,6 +254,6 @@ Ours [tested in the game's own `Maneuver`, `RemoveGasMass`, `GetRCSRemain`, `Get
 3. At a refuel kiosk with both kinds aboard: does the RCS row show only the gas, and the peroxide row each tank once?
 4. Fly with both. Do both kinds light and sound? Do both tanks go down, and does the ship get lighter?
 5. Nav console: kilograms are the sum. Switch the peroxide intake off: strength, kilograms and delta-v drop, and its panel says "switched off". Cut its power: "no power".
-6. Run one kind dry by hand: the ship flies on, weaker. Then on a plotted course: does the alarm sound, and is what is left enough to plot again?
+6. Note the delta-v, then run one kind dry by hand: does the ship fly on, weaker, and does the delta-v still agree with what it can do? A plotted course does not test this: with the reactor running it leaves the jets' propellant alone.
 7. Save and load, then leave the ship and come back: same fuel in both tanks.
 8. Break, repair, uninstall and refit both parts.

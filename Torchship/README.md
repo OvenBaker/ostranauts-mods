@@ -104,13 +104,13 @@ Power without a reactor. It breaks strong hydrogen peroxide into steam and oxyge
 
 ## Peroxide Jets
 
-Manoeuvring jets that burn the generator's peroxide instead of gas. Test build: untested in play, and the pictures may still change.
+Manoeuvring jets that burn the generator's peroxide instead of gas. Test build: untested in play.
 
 - **Peroxide jet.** Two tiles wide and three deep through the hull, wherever a stock CL-03 goes; 50 kg. It gives 1.8 times an S-Lift's thrust for the same kilograms a second, and needs no power.
 - **Peroxide intake.** Two tiles by two, laid out as the stock Kang: the machine takes the front two tiles, and the peroxide tank stands on the back one where a Kang's canister would. It draws 50 W while the jets burn and next to nothing between burns. Without power, or switched off, it feeds nothing. Any working intake feeds every peroxide jet on the ship.
 - **One tank can serve a generator and an intake at once:** wall, generator, tank, intake, in a line.
-- **They fly together with your stock jets.** Both kinds fire on every order, each from its own tanks: stock intakes feed only stock jets, peroxide intakes only peroxide jets. If one kind runs dry or loses its intake, the other flies on alone and the ship is weaker. A plotted course then ends with the usual autopilot alarm, so watch both tanks before a long burn.
-- **What the console shows.** Propellant is the kilograms of both kinds together. Delta-v is what each kind can really give, added up.
+- **They fly together with your stock jets.** Both kinds fire on every order, each from its own tanks: stock intakes feed only stock jets, peroxide intakes only peroxide jets. If one kind runs dry or loses its intake, the other flies on alone and the ship is weaker. A course plotted with the reactor running flies on the torch and uses neither.
+- **What the console shows.** Propellant is the kilograms of both kinds together. Delta-v is what each kind can really give, added up, so go by that before a long burn.
 - **Fuel** comes from the peroxide row at the refuel kiosk. The RCS row sells only gas, and never counts, charges for or fills a peroxide tank. What is in the tank counts in the ship's mass, and leaves it as you burn.
 - **Info panel.** The intake says what it feeds and how much is left, or why it feeds nothing: no tank on its inlet, tank empty or broken, no peroxide jets fitted, no power, switched off. The jet says "ready" or why not.
 - **Sold** where the fittings are, damaged ones at K-Leg's Scrap Kiosk. $8,140 a jet and $2,500 an intake; prices, work and shop chances are placeholders for tuning.

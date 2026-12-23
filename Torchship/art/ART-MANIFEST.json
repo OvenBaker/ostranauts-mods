@@ -4695,7 +4695,7 @@
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "A yellow canister from above, marked HTP, for high-test peroxide. No connector: it stands beside a generator or in an intake."
+   "notes": "A yellow canister from above, marked HTP, for high-test peroxide. No connector: it stands beside a generator or in an intake. Approved by the author, 23 December 2026."
   },
   {
    "file": "ItmTsPeroxideTankDmg",
@@ -4713,7 +4713,7 @@
    "form": "damaged",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Keeps the installed outline; pieces missing."
+   "notes": "Keeps the installed outline; pieces missing. Approved by the author, 23 December 2026."
   },
   {
    "file": "ItmTsPeroxideTankLoose",
@@ -4731,7 +4731,7 @@
    "form": "loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Packed on the tan board."
+   "notes": "Packed on the tan board. Approved by the author, 23 December 2026."
   },
   {
    "file": "ItmTsPeroxideTankDmgLoose",
@@ -4749,7 +4749,7 @@
    "form": "damaged-loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "The loose picture with pieces missing."
+   "notes": "The loose picture with pieces missing. Approved by the author, 23 December 2026."
   },
   {
    "file": "ItmTsPeroxideTankn",
@@ -4767,7 +4767,7 @@
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "For every fitted form."
+   "notes": "For every fitted form. Approved by the author, 23 December 2026."
   },
   {
    "file": "ItmTsPeroxideTankLoosen",
@@ -4785,7 +4785,7 @@
    "form": "loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "For loose and damaged-loose."
+   "notes": "For loose and damaged-loose. Approved by the author, 23 December 2026."
   },
   {
    "file": "ItmTsPeroxideCond",
@@ -4929,7 +4929,7 @@
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Through the hull. North row, outside: a closed housing with three slight bumps over the catalyst tubes, and three nozzles. Middle row: the housing, in the wall, which the game draws over it. South row, inside: the ends of the three catalyst tubes and a valve, with yellow arrows at its service ring; no plug, it needs no power. The outside right third is empty on purpose; the footprint is still 2x3."
+   "notes": "Through the hull. North row, outside: a closed housing with three slight bumps over the catalyst tubes, and three nozzles. Middle row: the housing, in the wall, which the game draws over it. South row, inside: the ends of the three catalyst tubes and a valve, with yellow arrows at its service ring; no plug, it needs no power. The outside right third is empty on purpose; the footprint is still 2x3. Approved by the author, 23 December 2026."
   },
   {
    "file": "ItmTsPeroxideJetDmg",
@@ -4947,7 +4947,7 @@
    "form": "damaged",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Keeps the installed outline; pieces missing."
+   "notes": "Keeps the installed outline; pieces missing. Approved by the author, 23 December 2026."
   },
   {
    "file": "ItmTsPeroxideJetLoose",
@@ -4965,7 +4965,7 @@
    "form": "loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Packed on the tan board."
+   "notes": "Packed on the tan board. Approved by the author, 23 December 2026."
   },
   {
    "file": "ItmTsPeroxideJetDmgLoose",
@@ -4983,7 +4983,7 @@
    "form": "damaged-loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "The loose picture with pieces missing."
+   "notes": "The loose picture with pieces missing. Approved by the author, 23 December 2026."
   },
   {
    "file": "ItmTsPeroxideJetn",
@@ -5001,7 +5001,7 @@
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "For every fitted form."
+   "notes": "For every fitted form. Approved by the author, 23 December 2026."
   },
   {
    "file": "ItmTsPeroxideJetLoosen",
@@ -5019,7 +5019,7 @@
    "form": "loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "For loose and damaged-loose."
+   "notes": "For loose and damaged-loose. Approved by the author, 23 December 2026."
   },
   {
    "file": "ItmTsPeroxideIntake",
@@ -5037,7 +5037,7 @@
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "The machine is the lower two tiles. The upper left is empty; on the upper right, only the end of the feed pipe, over the peroxide tank that stands there. Power inlet at the lower left."
+   "notes": "The machine is the lower two tiles. The upper left is empty; on the upper right, only the end of the feed pipe, over the peroxide tank that stands there. Power inlet at the lower left. Approved by the author, 23 December 2026."
   },
   {
    "file": "ItmTsPeroxideIntakeOn",
@@ -5055,7 +5055,7 @@
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "The same picture with its lamp lit."
+   "notes": "The same picture with its lamp lit. Approved by the author, 23 December 2026."
   },
   {
    "file": "ItmTsPeroxideIntakeDmg",
@@ -5073,7 +5073,7 @@
    "form": "damaged",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Keeps the installed outline; pieces missing."
+   "notes": "Keeps the installed outline; pieces missing. Approved by the author, 23 December 2026."
   },
   {
    "file": "ItmTsPeroxideIntakeLoose",
@@ -5091,7 +5091,7 @@
    "form": "loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Packed on the tan board."
+   "notes": "Packed on the tan board. Approved by the author, 23 December 2026."
   },
   {
    "file": "ItmTsPeroxideIntakeDmgLoose",
@@ -5109,7 +5109,7 @@
    "form": "damaged-loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "The loose picture with pieces missing."
+   "notes": "The loose picture with pieces missing. Approved by the author, 23 December 2026."
   },
   {
    "file": "ItmTsPeroxideIntaken",
@@ -5127,7 +5127,7 @@
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "For every fitted form."
+   "notes": "For every fitted form. Approved by the author, 23 December 2026."
   },
   {
    "file": "ItmTsPeroxideIntakeLoosen",
@@ -5145,7 +5145,7 @@
    "form": "loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "For loose and damaged-loose."
+   "notes": "For loose and damaged-loose. Approved by the author, 23 December 2026."
   }
  ]
 }
