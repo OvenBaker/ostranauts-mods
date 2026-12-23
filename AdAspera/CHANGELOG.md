@@ -4,6 +4,12 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 A note on settings: when a version changes a standard value, a config file you already have keeps your old value. Press "std" beside the setting in the tuning window (F8) to pick up the new one.
 
+## 0.14.1
+
+Test build. Not released.
+
+- **For other mods: a ship's orbit can be stepped from outside** (`OrbitFrame`), which Flight Plan uses when time is skipped. Nothing changes without a mod that uses it.
+
 ## 0.14.0
 
 Test build. Not released.

@@ -17,7 +17,7 @@ for r in mscorlib System System.Core netstandard UnityEngine UnityEngine.CoreMod
   refs+=("-r:$M/$r.dll")
 done
 mkdir -p out
-for mod in Signals AdAspera Quartermaster MessHimUp Waterboy TinkerTailor Fender Larder NightSchool Logbook TakeASeat Paperwork Busywork AbleSpacer Torchship; do
+for mod in Signals AdAspera Quartermaster MessHimUp Waterboy TinkerTailor Fender Larder NightSchool Logbook TakeASeat Paperwork Busywork AbleSpacer Torchship FlightPlan; do
   # Anything in a mod's res/ folder is built into its DLL.
   res=()
   if [ -d "$mod/res" ]; then
@@ -28,6 +28,8 @@ for mod in Signals AdAspera Quartermaster MessHimUp Waterboy TinkerTailor Fender
   for f in "$mod"/Torch/*.cs "$mod"/Torch/Game/*.cs; do if [ -e "$f" ]; then extra+=("$f"); fi; done
   # Torchship requires Ad Aspera and calls it for its wall coolers' radiators and its cooling sleeve: built first, above.
   with=(); if [ "$mod" = Torchship ]; then with=(-r:out/AdAspera.dll); fi
+  # Flight Plan requires both, and sets the torch and steps the orbit through them.
+  if [ "$mod" = FlightPlan ]; then with=(-r:out/AdAspera.dll -r:out/Torchship.dll); fi
   dotnet "$CSC" -nologo -nostdlib -noconfig -target:library -optimize+ -langversion:7.3 \
     -out:"out/$mod.dll" "${refs[@]}" "${res[@]}" "${with[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" "$mod/$mod.cs" "${extra[@]}"
   echo "built out/$mod.dll"
