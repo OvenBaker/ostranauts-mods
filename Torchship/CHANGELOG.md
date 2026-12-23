@@ -4,6 +4,13 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
+## 0.14.0
+
+Test build. Not released. Needs Ad Aspera 0.15.0.
+
+- **Electrojets.** Three new gas jets with electric heaters: compact, standard and large. They burn the same gas as your stock jets, from the same intakes, and get 1.5 or 1.75 times the thrust out of it for 139, 277 or 686 kW, drawn only while they fire. Without the power they fire cold, like any gas jet. They never take a battery below a tenth.
+- **The stock Chimera is now an electrojet, the simplest of them.** It gives 1.35 times the thrust of plain gas, not twice, needs 228 kW at full thrust for that, and costs $5,500, not $12,370. This applies to every Chimera in the game, those already on your ship too. A ship with Chimeras and no battery to speak of has half the delta-v it had. Without the mod they are stock again.
+
 ## 0.13.0
 
 Test build. Not released. Needs Ad Aspera 0.15.0.

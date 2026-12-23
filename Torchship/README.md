@@ -2,7 +2,7 @@
 
 A fusion drive for Ostranauts that runs at four fixed firing rates and reads its performance from the parts fitted. Fuel has weight. Not yet released.
 
-Version 0.13.0, for game version 1.1.0.7 (also runs on 1.1.0.4). The new gas tanks, fittings, L-pump, hoses, coolers, radiators, peroxide generator, peroxide jets, two-panel and tandem nav consoles and refitted ships were built and checked against 1.1.0.13; on 1.1.0.4 the game's data lacks parts of the stock canister they are copied from, so they are all left out, the refitted ships with them, and the rest of the mod runs as before.
+Version 0.14.0, for game version 1.1.0.7 (also runs on 1.1.0.4). The new gas tanks, fittings, L-pump, hoses, coolers, radiators, peroxide generator, peroxide jets, electrojets, two-panel and tandem nav consoles and refitted ships were built and checked against 1.1.0.13; on 1.1.0.4 the game's data lacks parts of the stock canister they are copied from, so they are all left out, the refitted ships with them, and the rest of the mod runs as before.
 
 The nav console's course limiter is a lever with a scale engraved in g (marks at 1, 1.5, 2, 3, 4, 5, 6 and 8 as standard, evenly spaced; the setting `LimiterPositions` takes 2 to 10 values from 0.1 to 20 g). It moves smoothly and stays wherever it is put; between two marks the limit runs straight from one to the next, so halfway from 6 to 8 is 7 g. A course is plotted to stay within the limit it stands at, and the torch safety holds it to 2 g whatever the lever says. With the reactor off, for an RCS course, the game's own slider is shown instead. `ThrottleTopG` now only sets the continuous drive's throttle (FixedRates off) and carries limiter settings from before 0.1.6 over to the lever.
 
@@ -115,6 +115,26 @@ Manoeuvring jets that burn the generator's peroxide instead of gas. Test build: 
 - **Info panel.** The intake says what it feeds and how much is left, or why it feeds nothing: no tank on its inlet, tank empty or broken, no peroxide jets fitted, no power, switched off. The jet says "ready" or why not.
 - **Sold** where the fittings are, damaged ones at K-Leg's Scrap Kiosk. $8,140 a jet and $2,500 an intake; prices, work and shop chances are placeholders for tuning.
 
+## Electrojets
+
+Gas jets with an electric heater on the way out: more thrust from the same gas, for a lot of power while they fire. They burn ordinary gas from your stock intakes, in one bank with your stock jets. Test build: untested in play.
+
+| Head | Goes where | Thrust hot / cold, an S-Lift's being 1 | Out of each kilogram, hot | Power at full thrust |
+|---|---|---|---|---|
+| Chimera (stock) | across a corner, 3x3 | 1.69 / 1.25 | 1.35 times | 228 kW |
+| Compact | an S-Lift's place, 1x3 | 0.75 / 0.5 | 1.5 times | 139 kW |
+| Standard | a CL-03's place, 2x3 | 1.5 / 1.0 | 1.5 times | 277 kW |
+| Large | a straight stretch of wall, 3x3 | 2.63 / 1.5 | 1.75 times | 686 kW |
+
+- **The stock Chimera is now one of them.** It gave twice the thrust of plain gas for 28 W. Now it gives 1.35 times, needs the power above, and costs $5,500 where it was $12,370. This changes every Chimera in the game, those on your ship too. Without the mod it is the stock part again.
+- **Power** comes from whatever their conduit is joined to: the reactor first, then batteries. They draw it only while they fire, in proportion to the thrust. A full 81 kWh battery heats about 1,050 kg of gas in a Chimera, 690 kg in a compact or standard one, 420 kg in a large one. A forward burn with a sideways push and a turn at once draws up to three times the figure in the table.
+- **Without enough power they fire cold,** like any gas jet. They leave each battery's last tenth alone, so a burn never puts your lights out, and come back on by themselves once there is power for five seconds of them all.
+- **What the console shows** is what you have now: acceleration and delta-v drop when the heaters go cold.
+- **A course plotted on the jets** counts on the heaters that were hot when you plotted it. If the power runs out on the way, the course ends with the autopilot alarm.
+- **Computer pilots** always get a Chimera's 1.35, and only cold thrust from the other three.
+- **Info panel.** Whether the heater is hot, cold for want of power, or off, and what it drew at its last burn.
+- **Sold** where the stock jet of the same size is, damaged ones at K-Leg's Scrap Kiosk. Masses, prices, work and shop chances are placeholders for tuning.
+
 ## Two-Panel Nav Console
 
 A nav console with two full panels at one station, one in view at a time. Untested in play.
@@ -197,6 +217,7 @@ Mass of each, in kg, without and with its reactor fuel (the LB-77a and TU-76a ca
 - Brief for designing new equipment: [docs/EQUIPMENT-BRIEF.md](docs/EQUIPMENT-BRIEF.md)
 - Building the coolers, radiators and cooling sleeve: [docs/STAGE-B.md](docs/STAGE-B.md)
 - Building the peroxide generator: [docs/PEROXIDE.md](docs/PEROXIDE.md)
+- Building the electrojets: [docs/ELECTROJET.md](docs/ELECTROJET.md)
 - Compared with the stock game and its beta: [docs/FUSION-STOCK-VS-R19.md](docs/FUSION-STOCK-VS-R19.md)
 
 Needs the BepInEx Mod Loader and [Ad Aspera Per Ostra](../AdAspera/) (0.15.0 or later). Without it, BepInEx leaves Torchship out and says so in its log. The weights of the new tanks and of the refitted ships are worked out beside the ones Ad Aspera gives the game's own gas vessels, and the wall coolers are run by its cooler.
