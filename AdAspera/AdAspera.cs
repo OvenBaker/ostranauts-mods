@@ -60,7 +60,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.16.0";
+        public const string Version = "0.17.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -68,7 +68,8 @@ namespace AdAspera
         internal static ConfigEntry<bool> TankWeights;
         internal static ConfigEntry<bool> WallsEnabled, DecksRadiate, HeatView;
         internal static ConfigEntry<float> HullEmittance, InteriorWallU, StructureHeat;
-        internal static ConfigEntry<bool> SunEnabled, SunLight;
+        internal static ConfigEntry<bool> SunEnabled, SunLight, SunAirLight;
+        internal static ConfigEntry<float> SpaceSunWarmth, SpaceSunBrightness, Moonlight;
         internal static ConfigEntry<float> SolarRatio;
         internal static ConfigEntry<bool> AtmoEnabled;
         internal static ConfigEntry<float> HullAirU, BrakingHeat, RotorThinAir;
@@ -163,6 +164,14 @@ namespace AdAspera
                 "Sunlight warms outer walls that face the sun and are not in shadow. Off = the hull only ever loses heat.");
             SunLight = Flag("Sun", "MatchLight", true,
                 "The game's own sun lighting comes from where the sun really is, and goes out in a planet's shadow. Off = the game's fixed sun direction.");
+            SunAirLight = Flag("Sun", "AirLight", true,
+                "Air colours the sunlight on your ship: warm yellow in the clouds of Venus, orange when the sun is low, and so on for each world. The light changes smoothly on the way down, and fades at sunset. Off = the game's own light colours, with a sudden change where its scene changes. Needs MatchLight on.");
+            SpaceSunWarmth = Num("Sun", "SpaceSunWarmth", 0.35f, 0f, 1.5f,
+                "The colour of bare sunlight in space. 0 = pure white, 1 = the game's yellow, more = yellower still. The brightness stays the same. The light under a planet's air starts from this colour too. Needs AirLight on.");
+            SpaceSunBrightness = Num("Sun", "SpaceSunBrightness", 1f, 0.25f, 2.5f,
+                "How bright sunlight on your ship is, in space and under air. 1 = as bright as the game's. Only the picture: it does not change how much sunlight heats the hull. Needs AirLight on.");
+            Moonlight = Num("Sun", "Moonlight", 1f, 0f, 3f,
+                "Sunlight thrown back onto your ship by a planet or moon close by, in its own colour. 1 = roughly as strong as it would be, 0 = none. Needs MatchLight on.");
             AtmoEnabled = Flag("Atmosphere", "Enabled", true,
                 "A ship inside a planet's atmosphere trades heat with the air outside: through its hull, and off its radiators, which also stop radiating to cold space. Moving fast through air heats both. Off = every ship is treated as being in vacuum. Stations are not affected.");
             RealHeights = Flag("Atmosphere", "RealHeights", false,
@@ -3165,10 +3174,16 @@ namespace AdAspera
             // In a time skip the distance is where the ship will be at that moment of the skip; the direction stays.
             if (TimeSkip.Active && SkipDistance > 1e-6) r = SkipDistance;
             // Into the deck plan: undo the ship's heading, then the turn (in degrees) its plan has been given.
-            double turn = -ship.objSS.fRot - ship.nGridRotation * Math.PI / 180.0;
-            wx = ux * Math.Cos(turn) - uy * Math.Sin(turn);
-            wy = ux * Math.Sin(turn) + uy * Math.Cos(turn);
+            Deck(ship, ux, uy, out wx, out wy);
             return true;
+        }
+
+        /// <summary>A direction in space, as it lies on the ship's deck plan.</summary>
+        internal static void Deck(Ship ship, double x, double y, out double wx, out double wy)
+        {
+            double turn = -ship.objSS.fRot - ship.nGridRotation * Math.PI / 180.0;
+            wx = x * Math.Cos(turn) - y * Math.Sin(turn);
+            wy = x * Math.Sin(turn) + y * Math.Cos(turn);
         }
 
         /// <summary>
@@ -4092,7 +4107,7 @@ namespace AdAspera
     {
         private const float StockBearing = 135f;        // the game's sun lights sit at (-250, 250)
         private static float lastAngle = 1000f;
-        private static bool lastDark, wasOn, shaded;
+        private static bool lastDark, wasOn, shaded, tinted;
         internal static Color Colour = new Color(1f, 0.95f, 0.85f, 1f);
         private static int lastBlocking = -1;
         private static float shadeChecked = -10f;
@@ -4105,13 +4120,13 @@ namespace AdAspera
                 if (___aLightsSuns == null || CrewSim.goSun == null) return;
                 foreach (Visibility first in ___aLightsSuns)
                 {
-                    if (first != null) Colour = first.LightColor;       // what the bounce lamps reflect
+                    if (first != null && !tinted) Colour = first.LightColor;       // what the bounce lamps reflect
                     break;
                 }
                 bool on = Plugin.SunEnabled.Value && Plugin.SunLight.Value;
                 if (!on)
                 {
-                    if (wasOn) Apply(___aLightsSuns, false, true);      // hand the lights back as the game had them
+                    if (wasOn) { SunColour.Restore(___aLightsSuns); SunColour.Moon(null, false, false); Apply(___aLightsSuns, false, true); tinted = false; }      // hand the lights back as the game had them
                     wasOn = false;
                     return;
                 }
@@ -4144,7 +4159,15 @@ namespace AdAspera
                     lastAngle = angle;
                     lastDark = dark;
                 }
-                Apply(___aLightsSuns, dark, changed);       // every frame, so lights made for a new backdrop follow too
+                // Every frame, so lights made for a new backdrop follow too.
+                if (Plugin.SunAirLight.Value && SunColour.Suns(___aLightsSuns)) { tinted = true; SunColour.Step(ship, ___aLightsSuns, turned || opened); }
+                else
+                {
+                    if (tinted) { SunColour.Restore(___aLightsSuns); tinted = false; changed = true; }
+                    SunColour.WorkNow(ship);
+                    Apply(___aLightsSuns, dark, changed);
+                }
+                SunColour.Moon(ship, SunColour.Suns(___aLightsSuns), opened);
             }
             catch (Exception e)
             {

@@ -50,7 +50,10 @@ namespace AdAspera
                 RenderTexture to = GameRenderer.RTParallax;
                 double aspect = (double)to.width / to.height, pixel = 1.0 / to.width;
                 float turn = ParallaxController.fRotationWorld;                      // degrees the backdrop is turned against the ship
-                double t = -turn * Math.PI / 180.0, fx = wx * Math.Cos(t) - wy * Math.Sin(t), fy = wx * Math.Sin(t) + wy * Math.Cos(t);
+                // The planet is drawn in the direction it really lies in: "up" in its own frame, which turns with the ship and as the ship goes round it.
+                double bx, by;
+                Sun.Deck(ship, -px / d, -py / d, out bx, out by);
+                double up = Math.Atan2(by, bx) - 0.5 * Math.PI, fx = wx * Math.Cos(up) + wy * Math.Sin(up), fy = -wx * Math.Sin(up) + wy * Math.Cos(up);
                 PlanetScene now = PlanetScene.Lay(body, d * 149597872.0 - body.RadiusKm, aspect, RealAirPatch.On, fx, -fy, (px * sx + py * sy) / (d * s));
                 Drift(ship, bo);
 
@@ -63,16 +66,16 @@ namespace AdAspera
                 GL.LoadOrtho();
                 GL.Clear(true, true, new Color(0f, 0f, 0f, 1f));
                 // Lengths in screen widths from the middle, turned with the backdrop, to LoadOrtho's 0 to 1.
-                Matrix4x4 frame = Matrix4x4.Translate(new Vector3(0.5f, 0.5f, 0f)) * Matrix4x4.Scale(new Vector3(1f, (float)aspect, 1f))
-                    * Matrix4x4.Rotate(Quaternion.AngleAxis(turn, Vector3.forward));
+                Matrix4x4 screen = Matrix4x4.Translate(new Vector3(0.5f, 0.5f, 0f)) * Matrix4x4.Scale(new Vector3(1f, (float)aspect, 1f));
+                Matrix4x4 frame = screen * Matrix4x4.Rotate(Quaternion.AngleAxis(turn, Vector3.forward));
                 float side = 1.01f * (float)Math.Sqrt(1.0 + 1.0 / (aspect * aspect));
                 Matrix4x4 all = frame * Matrix4x4.Scale(new Vector3(side, side, 1f));
                 float[] sky = new float[3];
-                now.Sky(sky);
+                now.Sky(body, sky);
                 if (now.Veil < 1.0)
                 {
                     Draw(quad, all, Stock("Starfield_Transparent01.png"), Color.white, side, Vector2.zero);
-                    Matrix4x4 planet = frame * Matrix4x4.Translate(new Vector3(0f, (float)-now.Cy, 0f)) * Matrix4x4.Scale(new Vector3((float)now.R, (float)-now.R, 1f));
+                    Matrix4x4 planet = screen * Matrix4x4.Rotate(Quaternion.AngleAxis((float)(up * 180.0 / Math.PI), Vector3.forward)) * Matrix4x4.Translate(new Vector3(0f, (float)-now.Cy, 0f)) * Matrix4x4.Scale(new Vector3((float)now.R, (float)-now.R, 1f));
                     if (now.LowBlend < 1.0) Draw(disc, planet, Ours(body.Globe), Color.white, 1f, Vector2.zero);
                     if (now.LowBlend > 0.0) Draw(lowDisc, planet, Ours(body.Low), new Color(1f, 1f, 1f, (float)now.LowBlend), 1f, Vector2.zero);
                     Draw(halo, planet, Texture2D.whiteTexture, Color.white, 1f, Vector2.zero);

@@ -4,6 +4,15 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 A note on settings: when a version changes a standard value, a config file you already have keeps your old value. Press "std" beside the setting in the tuning window (F8) to pick up the new one.
 
+## 0.17.0
+
+Test build. Not released.
+
+- **Air colours the sunlight on your ship.** Warm yellow in the clouds of Venus, orange when the sun is low, and other colours for the other worlds: Mars has blue sunsets. The light changes smoothly on the way down, where the game changes it all at once, and fades at sunset. The Venus stations look warmer, without the game's blue shadows. Setting: Sun, `AirLight`.
+- **Whiter sunlight in space, and yours to choose.** `SpaceSunWarmth` runs from pure white (0) to the game's yellow (1) and beyond. `SpaceSunBrightness` sets how bright it is.
+- **Moonlight.** A planet or moon close by throws sunlight back onto your ship, in its own colour: strong low over the day side of Venus, faint from Jupiter, nothing from a dark side. Setting: Sun, `Moonlight`.
+- **Venus is drawn where it really is.** It moves round the screen as you go round it, so its lit side, the sun and the moonlight agree.
+
 ## 0.16.0
 
 Test build. Not released.

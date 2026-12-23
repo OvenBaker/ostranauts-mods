@@ -5,7 +5,7 @@ namespace AdAspera
     /// <summary>
     /// What the backdrop shows of a planet from where the ship is: how large, how lit, how deep in haze. Pure arithmetic, and
     /// the light on each part of it. Lengths are in screen widths, from the middle of the screen, x right and y down,
-    /// in the backdrop's own frame: the planet is always "up", as the game has it, and the whole is turned by the ship's heading.
+    /// in the planet's own frame: the planet is always "up", and the whole is turned to where it really lies from the ship.
     /// </summary>
     internal sealed class PlanetScene
     {
@@ -139,7 +139,11 @@ namespace AdAspera
         private static readonly double[] Night = { 0.100, 0.103, 0.120 };    // starlight: enough to tell planet from space
 
         /// <summary>What haze and cloud are multiplied by for the time of day.</summary>
-        internal void Sky(float[] tint) { for (int c = 0; c < 3; c++) tint[c] = (float)(1.3 * Night[c] + (1.0 - 1.3 * Night[c]) * Day); }
+        internal void Sky(Body b, float[] tint)
+        {
+            double low = 0.6 * Smooth(0.5, 0.0, CosPhase);                // the low sun's colour, as on the ship
+            for (int c = 0; c < 3; c++) tint[c] = (float)(1.3 * Night[c] + (1.0 - 1.3 * Night[c]) * Day * (1.0 - low * (1.0 - b.Dusk[c])));
+        }
 
         /// <summary>Whether the light must be worked out again. Growth and movement alone are followed by stretching the drawing.</summary>
         internal bool Stale(PlanetScene o)

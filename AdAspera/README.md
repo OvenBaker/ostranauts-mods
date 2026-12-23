@@ -1,6 +1,6 @@
 # Ad Aspera Per Ostra
 
-**Realistic gas, heat and sunlight for Ostranauts.** Version 0.16.0, for game version 1.1.0.7 (also runs on 1.1.0.4).
+**Realistic gas, heat and sunlight for Ostranauts.** Version 0.17.0, for game version 1.1.0.7 (also runs on 1.1.0.4).
 
 "Per aspera ad astra" turned round: to hardship, through Ostra. Your ship's air, tanks, hull and batteries follow physics, and keeping them alive takes more care.
 
@@ -99,7 +99,15 @@ So near Earth the sun roughly halves the heating a lit room needs, at Venus it a
 
 For a 185-tile room at OKLG's start distance, that is about 360 W with the sun overhead, about 180 W with it 30 degrees up, and none at night.
 
-The game's own sun lighting is also moved to match: light now arrives from the true direction and goes out in a planet's shadow. (The stock game always lights ships from the same side.) Venus is drawn to match (below). Other backdrops are the game's own, so a painted sun or shadow may not line up with the light.
+The game's own sun lighting is also moved to match: light now arrives from the true direction and goes out in a planet's shadow. (The stock game always lights ships from the same side.) New in 0.17.0, not yet played:
+
+- **Bare sunlight** is whiter than the game's. `SpaceSunWarmth` runs from white to the game's yellow and past it, `SpaceSunBrightness` sets how bright.
+- **Air colours it** (`AirLight`): by how much air the light has crossed, from the pressure at the ship's height and how high the sun stands. Warm yellow in the clouds of Venus, orange as the sun sets, butterscotch on Mars with blue sunsets, dim orange on Titan, blue-green on Uranus and Neptune. Light scattered into the shadows takes the colour of the sky. The colours are chosen by eye, not measured. The change of light at the height where the game swaps scenes is gone, and the sun fades as it sets.
+- **Moonlight** (`Moonlight`): the planet or moon that throws most sunlight back at the ship lights it too, from where it is, in its own colour. About half of sunlight low over noon on Venus, nothing from a dark side. In thick air the light of the sky takes over.
+
+Caves, tunnels and surface stations with pale lights of their own keep them.
+
+ Venus is drawn to match (below). Other backdrops are the game's own, so a painted sun or shadow may not line up with the light.
 
 ### Planet views
 
@@ -107,12 +115,13 @@ New in 0.16.0. Not yet played: the picture has been checked from the mod's own f
 
 Venus only, so far. The game shows a globe of one size at any distance, with its shadow painted on, and cuts to clouds 170 km up. With `TrueViews` on:
 
+- **Place.** It is drawn in the direction it really lies in, so it moves round the screen as the ship goes round it.
 - **Size.** The planet is as large as it would look from where the ship is, a little larger close in.
 - **Light.** Day and night come from where the sun really is, the same direction as the light on the deck. With the sun behind it the planet wears a ring of lit haze, which fades low over the night side to a faint airglow.
 - **Low orbit.** From about 500 km the view is of the cloud tops, which slide off the screen as the ship goes down.
 - **Haze and cloud.** Haze closes in from 175 km and has cleared into cloud by 90 km (100 and 62 km with `RealHeights`). The clouds are the game's own. They drift, faster with the ship's speed, and are dark at night. They do not change shape.
 
-Only the picture changes: the game still switches its own scene, and with it the colour of the light on the ship, at 170 km. Ships and stations that set a backdrop of their own keep it, unless it is one of Venus's two. The paintings were made with Codex from NASA/JPL-Caltech's Mariner 10 picture (PIA23791) and the game's globe: [art/BRIEF.md](art/BRIEF.md).
+Only the picture changes. Ships and stations that set a backdrop of their own keep it, unless it is one of Venus's two. The paintings were made with Codex from NASA/JPL-Caltech's Mariner 10 picture (PIA23791) and the game's globe: [art/BRIEF.md](art/BRIEF.md).
 
 ### Outside air
 
@@ -397,6 +406,10 @@ This table is generated from the source by `tools/settings_table.py`, so it matc
 |---|---|---|---|
 | `Enabled` | on | on / off | Sunlight warms outer walls that face the sun and are not in shadow. Off = the hull only ever loses heat. |
 | `MatchLight` | on | on / off | The game's own sun lighting comes from where the sun really is, and goes out in a planet's shadow. Off = the game's fixed sun direction. |
+| `AirLight` | on | on / off | Air colours the sunlight on your ship, and it fades at sunset. Off = the game's own light colours. Needs MatchLight on. |
+| `SpaceSunWarmth` | 0.35 | 0 to 1.5 | The colour of bare sunlight. 0 = white, 1 = the game's yellow. The brightness stays the same. Needs AirLight on. |
+| `SpaceSunBrightness` | 1 | 0.25 to 2.5 | How bright sunlight on your ship is. 1 = the game's. Does not change how much it heats the hull. Needs AirLight on. |
+| `Moonlight` | 1 | 0 to 3 | Sunlight thrown back onto your ship by a planet or moon close by. 1 = roughly as strong as it would be, 0 = none. Needs MatchLight on. |
 
 ### [Planets]
 

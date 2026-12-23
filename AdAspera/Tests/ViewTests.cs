@@ -1,10 +1,14 @@
 using System;
+using System.IO;
+using System.Linq;
 using System.Reflection;
 
 // 15. Planet views (Ad Aspera 0.16.0). Alone: orbit-tests.sh views
 //     The arithmetic behind the picture, from the DLL. What the game draws with it can only be seen in the game.
 //     15.1 The pictures are in the DLL. 15.2 Coming down: the planet only grows, nothing jumps, each view gives way to the next
 //     where neither shows an edge. 15.3 The light: from the sun's side, dark on the other, and a lit ring with the sun behind.
+//     15.4 Air and light (0.17.0), on the game's own bodies and air: no jump at any height or hour, no change at the height
+//     where the game swaps its lights, each world's own colours. 15.5 Moonlight and bare sunlight.
 internal static class ViewTests
 {
     internal static void Run(Assembly mod, Action<bool, string> check)
@@ -73,5 +77,86 @@ internal static class ViewTests
                 check(!(bool)stale.Invoke(side, new[] { side }) && (bool)stale.Invoke(side, new[] { noon }) && (bool)stale.Invoke(side, new object[] { null }), at + "the light should be worked out again when the sun has moved, and only then");
             }
         }
+        Lights(mod, check);
+    }
+
+    private static void Lights(Assembly mod, Action<bool, string> check)
+    {
+        const BindingFlags any = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static | BindingFlags.Instance;
+        Console.WriteLine("Air and light: tint, sunset, moonlight.");
+        Type air = mod.GetType("AdAspera.AirLight", true), light = air.GetNestedType("Light", any);
+        MethodInfo at = air.GetMethod("At", any);
+        var airs = (System.Collections.IDictionary)air.GetField("Airs", any).GetValue(null);
+        Func<object, string, object> of = (l, n) => light.GetField(n, any).GetValue(l);
+        var shine = (Func<double, double, double, double>)Delegate.CreateDelegate(typeof(Func<double, double, double, double>), air.GetMethod("Shine", any));
+        var bare = (Func<double, double[]>)Delegate.CreateDelegate(typeof(Func<double, double[]>), air.GetMethod("Bare", any));
+        Type table = typeof(Func<BodyOrbit, double, JsonAtmosphere, JsonAtmosphere>);
+        var tables = new[] { (Func<BodyOrbit, double, JsonAtmosphere, JsonAtmosphere>)Delegate.CreateDelegate(table, mod.GetType("AdAspera.SmoothAir", true).GetMethod("At", any)),
+            (Func<BodyOrbit, double, JsonAtmosphere, JsonAtmosphere>)Delegate.CreateDelegate(table, mod.GetType("AdAspera.RealAirPatch", true).GetMethod("Real", any)) };
+        string data = Path.Combine(Environment.GetEnvironmentVariable("GAME"), "Ostranauts_Data/StreamingAssets/data/star_systems/star_system.json");
+        JsonStarSystemSave sys = LitJson.JsonMapper.ToObject<JsonStarSystemSave[]>(File.ReadAllText(data))[0];
+        foreach (string name in airs.Keys)
+            for (int real = 0; real < 2; real++)
+            {
+                JsonSpawnBodyOrbit b = sys.aSpawnBodies.First(x => x.strName == name);
+                BodyOrbit bo = new BodyOrbit(b.strName, 0, 0, 0, 0, 1, b.fRadiusKM, b.fMassKG, 0, null) { aAtmospheres = b.aAtmosphericValues };
+                var how = tables[real];
+                Func<double, double> kPa = h => { double d = (bo.fRadiusKM + h) / 149597872.0; JsonAtmosphere a = how(bo, d, bo.GetAtmosphereAtDistance(d)); return a == null ? 0 : a.GetTotalKPA(); };
+                Func<double, double, double[]> see = (km, sine) =>
+                {
+                    object l = at.Invoke(null, new object[] { airs[name], bo.fRadiusKM, km, sine, kPa });
+                    double[] sun = (double[])of(l, "Sun"), fill = (double[])of(l, "Fill"); double s = (double)of(l, "SunStrength"), f = (double)of(l, "FillStrength") * (double)of(l, "Thick");
+                    return new[] { s * sun[0], s * sun[1], s * sun[2], f * fill[0], f * fill[1], f * fill[2], (double)of(l, "Thick"), s };
+                };
+                string where = name + (real == 1 ? ", real heights: " : ": ");
+                double top = b.fParallaxRadiusKM - bo.fRadiusKM, step = bo.fRadiusKM * 2e-5;
+                int jump = 0, bad = 0;
+                foreach (double sine in new[] { 1.0, 0.5, 0.2, 0.05, 0.0, -0.05, -0.15, -0.3 })
+                {
+                    double[] was = null;
+                    for (double km = Math.Min(3 * top, 1500); km > 1; km -= Math.Max(0.1, step))
+                    {
+                        double[] now = see(km, sine);
+                        if (now.Any(v => double.IsNaN(v) || v < 0 || v > 3)) bad++;
+                        if (was != null) for (int i = 0; i < 7; i++) if (Math.Abs(now[i] - was[i]) > 0.12) { jump++; break; }
+                        was = now;
+                    }
+                }
+                check(jump == 0, where + "the light should not jump on the way down (" + jump + ")");
+                check(bad == 0, where + "the light should always be a colour (" + bad + ")");
+                int flick = 0;
+                foreach (double km in new[] { top * 2, top, top * 0.3 })
+                {
+                    double[] was = null;
+                    for (double sine = 1; sine >= -1; sine -= 0.0005)
+                    {
+                        double[] now = see(km, sine);
+                        if (was != null && Enumerable.Range(0, 6).Any(i => Math.Abs(now[i] - was[i]) > 0.12)) flick++;
+                        if (was != null && now[7] > was[7] + 1e-9) flick++;
+                        was = now;
+                    }
+                    check(was[7] < 1e-6 && was[3] < 1e-6, where + "midnight should be dark at " + km + " km");
+                }
+                check(flick == 0, where + "the sun should set smoothly, and only once (" + flick + ")");
+                double[] swap = see(top, 0.5);
+                if (name == "Venus" || name == "Earth" || name == "Mars")          // the others have one light throughout
+                    check(swap[6] < 0.01, where + "where the game swaps its lights the ones for thick air should still be out (" + top + " km, " + swap[6].ToString("0.000") + ")");
+                double level = 1; for (double km = 1; km < top; km += 0.25) if (kPa(km) <= (double)air.GetField("Ref", any).GetValue(airs[name])) { level = km; break; }
+                double[] noon = see(level, 1.0), late = see(level, 0.1);
+                bool cold = name == "Uranus" || name == "Neptune";
+                check(cold ? noon[2] > noon[0] : noon[0] > noon[2], where + "overhead sun should have the world's colour");
+                check(name == "Mars" || cold ? late[2] > late[0] : late[0] / late[2] > 1.5 * noon[0] / noon[2], where + "a low sun should be deeper in colour, and blue on Mars");
+                check(noon[7] > (name == "Titan" ? 0.55 : 0.9), where + "the midday sun should be about as bright as the game's");
+            }
+        object moonless = at.Invoke(null, new object[] { null, 1737.0, 100.0, 0.3, null });
+        check((double)of(moonless, "SunStrength") == 1 && (double)of(moonless, "Thick") == 0 && ((double[])of(moonless, "Sun")).All(v => v == 1), "a world without air should leave sunlight alone");
+        check((double)of(at.Invoke(null, new object[] { null, 1737.0, 100.0, -0.6, null }), "SunStrength") == 0, "and cast a full shadow");
+
+        // 15.5
+        check(shine(0.76, 1 + 448 / 6052.0, 1) > 0.4 && shine(0.76, 1 + 448 / 6052.0, 1) < 0.7, "Venus from low over noon should throw back about half of sunlight");
+        check(shine(0.76, 1.07, -1) < 1e-9 && shine(0.12, 384400 / 1737.0, 1) < 1e-4, "nothing from a dark side, nor from the Moon seen from Earth");
+        check(shine(0.5, 1070400 / 69812.0, 1) > 0.0015 && shine(0.5, 421700 / 69812.0, 1) > 0.008, "a little from Jupiter at Ganymede, more at Io");
+        double[] white = bare(0), stock = bare(1);
+        check(Math.Abs(white[0] - white[2]) < 1e-9 && Math.Abs(stock[2] / stock[0] - 80 / 127.0) < 0.001 && Math.Abs(stock[1] / stock[0] - 1) < 1e-9, "bare sunlight should run from white to the game's yellow");
     }
 }
