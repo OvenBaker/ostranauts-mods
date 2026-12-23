@@ -1,6 +1,6 @@
 # Ad Aspera Per Ostra
 
-**Realistic gas, heat and sunlight for Ostranauts.** Version 0.19.0, for game version 1.1.0.7 (also runs on 1.1.0.4).
+**Realistic gas, heat and sunlight for Ostranauts.** Version 0.20.0, for game version 1.1.0.7 (also runs on 1.1.0.4).
 
 "Per aspera ad astra" turned round: to hardship, through Ostra. Your ship's air, tanks, hull and batteries follow physics, and keeping them alive takes more care.
 
@@ -113,12 +113,13 @@ Caves, tunnels and surface stations with pale lights of their own keep them.
 
 Venus since 0.16.0, seen in play. The others are new in 0.18.0 and not yet played: their pictures have been checked from the mod's own figures, outside the game.
 
-Mercury, Venus, Earth, Luna, Mars, Ceres, Jupiter, Europa, Ganymede, Saturn, Titan, Uranus and Neptune. New in 0.19.0 are worlds the game has no backdrop for at all, drawn once you are close (within 10 of its radii for a moon, 100 for a world that goes round the sun): Io, Callisto, Rhea, Iapetus, Dione, Tethys, Enceladus, Mimas, Triton, Vesta and Pluto; and, borrowing others' paintings in the colours measured from afar, Pallas, Hygeia, Eris, Haumea, Makemake, Sedna, 2007 OR10, Quaoar, Orcus and the game's own Bowie. Phobos, Deimos and other rocks under 100 km are too lumpy for it and keep their planet's backdrop. The game shows a globe of one size at any distance, with its shadow painted on, and cuts to clouds or ground at a set height (170 km over Venus). With `TrueViews` on:
+Mercury, Venus, Earth, Luna, Mars, Ceres, Jupiter, Europa, Ganymede, Saturn, Titan, Uranus and Neptune. New in 0.19.0 are worlds the game has no backdrop for at all, drawn from 100 of their radii away, as a dot at first: Io, Callisto, Rhea, Iapetus, Dione, Tethys, Enceladus, Mimas, Triton, Vesta and Pluto; and, borrowing others' paintings in the colours measured from afar, Pallas, Hygeia, Eris, Haumea, Makemake, Sedna, 2007 OR10, Quaoar, Orcus and the game's own Bowie. Phobos, Deimos and other rocks under 100 km are too lumpy for it and keep their planet's backdrop. The game shows a globe of one size at any distance, with its shadow painted on, and cuts to clouds or ground at a set height (170 km over Venus). With `TrueViews` on:
 
 - **Place.** It is drawn in the direction it really lies in, so it moves round the screen as the ship goes round it.
 - **Size.** The planet is as large as it would look from where the ship is, a little larger close in.
 - **Light.** Day and night come from where the sun really is, the same direction as the light on the deck. With the sun behind it a planet with air wears a ring of lit haze, which fades low over the night side to a faint airglow. Worlds without air have no glow, and their day ends sharply.
 - **Low orbit.** Close in (about 500 km over Venus or Earth, 130 over Luna, 5,000 over Jupiter) the view is of the cloud tops or ground below, which slide off the screen as the ship goes down.
+- **Moons.** Near a moon its planet is drawn behind it, where it really is and as large as it really looks: Jupiter from Io, Saturn and its rings from Titan, Earth from Luna. One moon is shown at a time, the one that looks largest.
 - **Saturn's rings.** They pass in front of the planet and behind it, and its shadow falls across them. They fade out as the low-orbit view takes over.
 - **Ground.** Over worlds without cloud the last stretch (60 km over the large moons; 90 over Mars; less over small worlds) gives way to the game's own picture of the ground, passing below.
 - **Haze and cloud.** Over the others haze closes in. Over Venus that is from 175 km and has cleared into cloud by 90 km (100 and 62 km with `RealHeights`). The clouds are the game's own, smoothed for large screens. They drift, faster with the ship's speed, and are dark at night. They do not change shape.

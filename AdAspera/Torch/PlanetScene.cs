@@ -14,8 +14,8 @@ namespace AdAspera
         {
             internal string Name;
             internal double RadiusKm;
-            internal string Parent;                         // for a world the game has no backdrop for: whose scene it is met in,
-            internal double Reach;                          // and from how many radii it is drawn there
+            internal string Parent;                         // a moon's planet, which is drawn behind it (or Sol, for a world the game has no backdrop for):
+            internal double Reach = 100;                    // in its scene the moon is drawn from this many radii, as a dot at first
             internal float[] Tint = White;                  // for a world that borrows another's paintings
             internal double HazeTop, HazeLow;               // km up, in the game's air: where the haze begins, and where only cloud is left
             internal double RealHazeTop, RealHazeLow;       // the same with RealHeights
@@ -58,7 +58,7 @@ namespace AdAspera
             },
             new Body
             {
-                Name = "Luna", RadiusKm = 1737, LowR = 1.0099, LowCy = -0.4046, Globe = "ViewLunaGlobe.jpg", Low = "ViewLunaLow.jpg",
+                Name = "Luna", RadiusKm = 1737, Parent = "Earth", LowR = 1.0099, LowCy = -0.4046, Globe = "ViewLunaGlobe.jpg", Low = "ViewLunaLow.jpg",
                 Ground = true, HazeTop = 60, HazeLow = 15, RealHazeTop = 60, RealHazeLow = 15, Sky = "Plx_Rock_lit.png", Clouds = new string[0]
             },
             new Body
@@ -76,12 +76,12 @@ namespace AdAspera
             },
             new Body
             {
-                Name = "Europa", RadiusKm = 1560.8, LowR = 0.9362, LowCy = -0.3214, Globe = "ViewEuropaGlobe.jpg", Low = "ViewEuropaLow.jpg",
+                Name = "Europa", RadiusKm = 1560.8, Parent = "Jupiter", LowR = 0.9362, LowCy = -0.3214, Globe = "ViewEuropaGlobe.jpg", Low = "ViewEuropaLow.jpg",
                 Ground = true, HazeTop = 60, HazeLow = 15, RealHazeTop = 60, RealHazeLow = 15, Sky = "PlxMoon_Europa02_lit.png", Clouds = new string[0]
             },
             new Body
             {
-                Name = "Ganymede", RadiusKm = 2634.1, LowR = 0.9083, LowCy = -0.2943, Globe = "ViewGanymedeGlobe.jpg", Low = "ViewGanymedeLow.jpg",
+                Name = "Ganymede", RadiusKm = 2634.1, Parent = "Jupiter", LowR = 0.9083, LowCy = -0.2943, Globe = "ViewGanymedeGlobe.jpg", Low = "ViewGanymedeLow.jpg",
                 Ground = true, HazeTop = 60, HazeLow = 15, RealHazeTop = 60, RealHazeLow = 15, Sky = "Plx_Rock_lit.png", SkyTint = new[] { 1f, 0.88f, 0.74f }, Clouds = new string[0]
             },
             new Body
@@ -94,7 +94,7 @@ namespace AdAspera
             },
             new Body
             {
-                Name = "Titan", RadiusKm = 2575, LowR = 1.0320, LowCy = -0.4260, Globe = "ViewTitanGlobe.jpg", Low = "ViewTitanLow.jpg",
+                Name = "Titan", RadiusKm = 2575, Parent = "Saturn", LowR = 1.0320, LowCy = -0.4260, Globe = "ViewTitanGlobe.jpg", Low = "ViewTitanLow.jpg",
                 HazeTop = 220, HazeLow = 80, RealHazeTop = 220, RealHazeLow = 80, AirKm = 130, Sky = "PlxAtmosphereSaturn_Transparent01.png", SkyTint = new[] { 1f, 0.70f, 0.32f },
                 Clouds = new[] { "PlxCloud02.png", "PlxCloud01.png" },
                 Haze = new[] { 0.72f, 0.50f, 0.22f }, Glow = new[] { 1f, 0.76f, 0.40f }, Dusk = new[] { 1f, 0.60f, 0.30f }
@@ -160,11 +160,14 @@ namespace AdAspera
             float[] colour = { r, g, b };
             return new Body
             {
-                Name = name, RadiusKm = radius, Parent = parent, Reach = parent == "Sol" ? 100 : 10, LowR = shape[0], LowCy = shape[1],
+                Name = name, RadiusKm = radius, Parent = parent, LowR = shape[0], LowCy = shape[1],
                 Globe = "View" + picture + "Globe.jpg", Low = "View" + picture + "Low.jpg", Tint = picture == name ? White : colour,
                 Ground = true, HazeTop = top, HazeLow = 0.25 * top, RealHazeTop = top, RealHazeLow = 0.25 * top, Sky = "Plx_Rock_lit.png", SkyTint = colour, Clouds = new string[0]
             };
         }
+
+        /// <summary>The planet to draw behind a moon, or null.</summary>
+        internal static Body Behind(Body b) { return b.Parent == null || b.Parent == "Sol" ? null : For(b.Parent); }
 
         internal static Body For(string name)
         {

@@ -20,10 +20,17 @@ namespace AdAspera
     {
         private static readonly Dictionary<string, Texture2D> pictures = new Dictionary<string, Texture2D>();
         private static Material paint;
-        private static Mesh disc, lowDisc, halo, quad, ringBack, ringFront;
-        private static PlanetScene drawn;
-        private static PlanetScene.Body drawnBody;
-        private static double drawnPixel;
+        private static Mesh quad;
+
+        /// <summary>One world as it was last lit: the shapes it is drawn with, and what they were worked out for.</summary>
+        private sealed class Shapes
+        {
+            internal Mesh Disc, LowDisc, Halo, RingBack, RingFront;
+            internal PlanetScene Scene;
+            internal PlanetScene.Body Body;
+            internal double Pixel;
+        }
+        private static readonly Shapes near = new Shapes(), far = new Shapes();     // the world the ship is at, and a moon's planet behind it
         private static bool broken;
         private static Vector2 drift;
         private static int driftFrame;
@@ -58,13 +65,17 @@ namespace AdAspera
                 PlanetScene.Body body = null;
                 BodyOrbit bo = null, sol;
                 foreach (PlanetScene.Body b in PlanetScene.Bodies)
-                    if (b.Parent == null && CrewSim.system.aBOs.TryGetValue(b.Name, out bo) && bo != null && (bo.strParallax == scene || bo.strGravParallax == scene)) { body = b; break; }
-                // A world the game has no backdrop for takes over from its planet's, or from deep space, close by.
+                    if (CrewSim.system.aBOs.TryGetValue(b.Name, out bo) && bo != null && (bo.strParallax == scene || bo.strGravParallax == scene)) { body = b; break; }
+                // In its planet's scene, or deep space, a moon or other world near by is the one the ship is at. The planet is still drawn, behind it, so nothing is lost as it takes over.
+                // Of several, the one that looks largest.
+                double most = double.MaxValue;
                 foreach (PlanetScene.Body b in PlanetScene.Bodies)
                 {
                     BodyOrbit its, over;
-                    if (b.Parent == null || !CrewSim.system.aBOs.TryGetValue(b.Name, out its) || its == null || !(ship.objSS.GetDistance(its.dXReal, its.dYReal) * 149597872.0 < b.Reach * b.RadiusKm)) continue;
-                    if (CrewSim.system.aBOs.TryGetValue(b.Parent, out over) && over != null && (over.strParallax == scene || over.strGravParallax == scene)) { body = b; bo = its; break; }
+                    if (b.Parent == null || !CrewSim.system.aBOs.TryGetValue(b.Name, out its) || its == null) continue;
+                    double radii = ship.objSS.GetDistance(its.dXReal, its.dYReal) * 149597872.0 / b.RadiusKm;
+                    if (!(radii < Math.Min(b.Reach, most))) continue;
+                    if (CrewSim.system.aBOs.TryGetValue(b.Parent, out over) && over != null && (over.strParallax == scene || over.strGravParallax == scene)) { body = b; bo = its; most = radii; }
                 }
                 if (body == null && recent && ship == lastShip && CrewSim.system.aBOs.TryGetValue(lastBody.Name, out bo) && bo != null) { body = lastBody; if (odd == null) odd = "scene " + scene; }
                 double wx, wy, r;
@@ -91,16 +102,22 @@ namespace AdAspera
                 double aspect = (double)to.width / to.height, pixel = 1.0 / to.width;
                 float turn = ParallaxController.fRotationWorld;                      // degrees the backdrop is turned against the ship
                 // The planet is drawn in the direction it really lies in: "up" in its own frame, which turns with the ship and as the ship goes round it.
-                double bx, by;
-                Sun.Deck(ship, -px / d, -py / d, out bx, out by);
-                double up = Math.Atan2(by, bx) - 0.5 * Math.PI, fx = wx * Math.Cos(up) + wy * Math.Sin(up), fy = -wx * Math.Sin(up) + wy * Math.Cos(up);
-                PlanetScene now = PlanetScene.Lay(body, d * 149597872.0 - body.RadiusKm, aspect, RealAirPatch.On, fx, -fy, (px * sx + py * sy) / (d * s));
+                double up, upBehind = 0;
+                PlanetScene now = Place(body, ship, px, py, sx, sy, wx, wy, aspect, out up), then = null;
+                PlanetScene.Body planet = now.Veil < 1.0 ? PlanetScene.Behind(body) : null;
+                BodyOrbit po;
+                if (planet != null && CrewSim.system.aBOs.TryGetValue(planet.Name, out po) && po != null)
+                {
+                    then = Place(planet, ship, px + bo.dXReal - po.dXReal, py + bo.dYReal - po.dYReal, sol.dXReal - po.dXReal, sol.dYReal - po.dYReal, wx, wy, aspect, out upBehind);
+                    if (!(then.R > 0)) then = null;
+                }
                 Drift(ship, bo);
                 if (d * 149597872.0 - body.RadiusKm < 5.0 * body.RadiusKm) Ready(body);
 
                 if (paint == null) paint = new Material(Graphic.defaultGraphicMaterial) { hideFlags = HideFlags.HideAndDontSave };
                 if (quad == null) quad = Quad();
-                if (disc == null || drawnBody != body || drawnPixel != pixel || now.Stale(drawn)) { Build(body, now, pixel); drawn = now; drawnBody = body; drawnPixel = pixel; }
+                Build(near, body, now, pixel);
+                if (then != null) Build(far, planet, then, pixel);
 
                 // Something large should show: the disc, or haze and cloud all over.
                 bool look = !seen && (now.R > 0.08 || now.Veil > 0.5);
@@ -133,12 +150,8 @@ namespace AdAspera
                 if (now.Veil < 1.0)
                 {
                     Draw(quad, all, Stock("Starfield_Transparent01.png"), Color.white, side, Vector2.zero);
-                    Matrix4x4 planet = screen * Matrix4x4.Rotate(Quaternion.AngleAxis((float)(up * 180.0 / Math.PI), Vector3.forward)) * Matrix4x4.Translate(new Vector3(0f, (float)-now.Cy, 0f)) * Matrix4x4.Scale(new Vector3((float)now.R, (float)-now.R, 1f));
-                    if (body.Ring != null) Draw(ringBack, planet, Ours(body.Ring), Color.white, 1f, Vector2.zero);
-                    if (now.LowBlend < 1.0) Draw(disc, planet, Ours(body.Globe), new Color(body.Tint[0], body.Tint[1], body.Tint[2], 1f), 1f, Vector2.zero);
-                    if (now.LowBlend > 0.0) Draw(lowDisc, planet, Ours(body.Low), new Color(body.Tint[0], body.Tint[1], body.Tint[2], (float)now.LowBlend), 1f, Vector2.zero);
-                    if (body.AirKm > 0) Draw(halo, planet, Texture2D.whiteTexture, Color.white, 1f, Vector2.zero);
-                    if (body.Ring != null) Draw(ringFront, planet, Ours(body.Ring), new Color(1f, 1f, 1f, 1f - (float)now.LowBlend), 1f, Vector2.zero);
+                    if (then != null) World(far, planet, then, screen, upBehind);
+                    World(near, body, now, screen, up);
                     float rocks = (float)PlanetScene.Smooth(0.8 * body.RocksFrom, 1.2 * body.RocksFrom, d * 149597872.0 - body.RadiusKm);
                     for (int i = 0; i < body.Rocks.Length; i++)
                         Draw(quad, all, Soft(body.Rocks[i]), new Color(1f, 1f, 1f, rocks), side, drift * (0.5f + 0.5f * i) + new Vector2(0.37f * i, 0.61f * i));
@@ -161,7 +174,7 @@ namespace AdAspera
                     Plugin.Log.LogInfo("Planet view, way " + (way + 1) + ": " + (black ? "nothing was drawn" : "drawn") + ". Lit points of 576: the game's " + had + ", ours " + got + ". " + scene + ", "
                         + (d * 149597872.0 - body.RadiusKm).ToString("0") + " km up, radius " + now.R.ToString("0.000") + ", centre " + now.Cy.ToString("0.000") + ", phase " + now.CosPhase.ToString("0.00") + ", low " + now.LowBlend.ToString("0.00")
                         + ", haze " + now.Veil.ToString("0.00") + "/" + now.Cloud.ToString("0.00") + ", screen " + to.width + "x" + to.height + ", " + SystemInfo.graphicsDeviceType + ", " + QualitySettings.activeColorSpace
-                        + ", shader " + paint.shader.name + " (" + paint.passCount + "), depth test " + ztest + ", globe " + Ours(body.Globe).width + ", points " + disc.vertexCount + ".");
+                        + ", shader " + paint.shader.name + " (" + paint.passCount + "), depth test " + ztest + ", globe " + Ours(body.Globe).width + ", points " + near.Disc.vertexCount + (then != null ? ", " + planet.Name + " behind, radius " + then.R.ToString("0.000") : "") + ".");
                     if (!black) seen = true;
                     else if (++way > 1) { broken = true; Plugin.Log.LogWarning("Planet view: neither way of drawing shows anything here, so the game's own pictures are used."); }
                 }
@@ -184,6 +197,26 @@ namespace AdAspera
             double pace = v > 0 ? 0.08 / (v + 0.5) : 0.0;
             drift += new Vector2((float)(vx * pace) + 0.0025f, (float)(vy * pace) + 0.0006f) * dt;
             drift = new Vector2(Mathf.Repeat(drift.x, 8f), Mathf.Repeat(drift.y, 8f));       // every layer's share of 8 is a whole picture, or a whole picture and its mirror image
+        }
+
+        /// <summary>A world as it lies from the ship. px, py: the ship from its centre; sx, sy: the sun from its centre; wx, wy: the sun's bearing on the deck. up: how far its frame is turned, in radians.</summary>
+        private static PlanetScene Place(PlanetScene.Body body, Ship ship, double px, double py, double sx, double sy, double wx, double wy, double aspect, out double up)
+        {
+            double d = Math.Sqrt(px * px + py * py), s = Math.Sqrt(sx * sx + sy * sy), bx, by;
+            Sun.Deck(ship, -px / d, -py / d, out bx, out by);
+            up = Math.Atan2(by, bx) - 0.5 * Math.PI;
+            double fx = wx * Math.Cos(up) + wy * Math.Sin(up), fy = -wx * Math.Sin(up) + wy * Math.Cos(up);
+            return PlanetScene.Lay(body, d * 149597872.0 - body.RadiusKm, aspect, RealAirPatch.On, fx, -fy, (px * sx + py * sy) / (d * s));
+        }
+
+        private static void World(Shapes m, PlanetScene.Body body, PlanetScene now, Matrix4x4 screen, double up)
+        {
+            Matrix4x4 at = screen * Matrix4x4.Rotate(Quaternion.AngleAxis((float)(up * 180.0 / Math.PI), Vector3.forward)) * Matrix4x4.Translate(new Vector3(0f, (float)-now.Cy, 0f)) * Matrix4x4.Scale(new Vector3((float)now.R, (float)-now.R, 1f));
+            if (body.Ring != null) Draw(m.RingBack, at, Ours(body.Ring), Color.white, 1f, Vector2.zero);
+            if (now.LowBlend < 1.0) Draw(m.Disc, at, Ours(body.Globe), new Color(body.Tint[0], body.Tint[1], body.Tint[2], 1f), 1f, Vector2.zero);
+            if (now.LowBlend > 0.0) Draw(m.LowDisc, at, Ours(body.Low), new Color(body.Tint[0], body.Tint[1], body.Tint[2], (float)now.LowBlend), 1f, Vector2.zero);
+            if (body.AirKm > 0) Draw(m.Halo, at, Texture2D.whiteTexture, Color.white, 1f, Vector2.zero);
+            if (body.Ring != null) Draw(m.RingFront, at, Ours(body.Ring), new Color(1f, 1f, 1f, 1f - (float)now.LowBlend), 1f, Vector2.zero);
         }
 
         private static void Draw(Mesh mesh, Matrix4x4 at, Texture picture, Color colour, float scale, Vector2 offset)
@@ -236,8 +269,10 @@ namespace AdAspera
         }
 
         /// <summary>The planet as rings of points, in radii, y down: the light goes on the points, so its edge is sharp at any size.</summary>
-        private static void Build(PlanetScene.Body b, PlanetScene s, double pixel)
+        private static void Build(Shapes m, PlanetScene.Body b, PlanetScene s, double pixel)
         {
+            if (m.Disc != null && m.Body == b && m.Pixel == pixel && !s.Stale(m.Scene)) return;
+            m.Scene = s; m.Body = b; m.Pixel = pixel;
             double[] rings = s.Rings(b, pixel);
             int n = PlanetScene.Spokes + 1, count = rings.Length * n;
             int edge = 0;
@@ -259,10 +294,10 @@ namespace AdAspera
                     lit[k] = new Color(shade[0], shade[1], shade[2], i < edge ? 1f : 0f);
                     glow[k] = new Color(g[0], g[1], g[2], g[3]);
                 }
-            Fill(ref disc, "AdAsperaGlobe", at, globe, lit, edge, n);
-            Fill(ref lowDisc, "AdAsperaLowOrbit", at, low, lit, edge, n);
-            Fill(ref halo, "AdAsperaHaze", at, globe, glow, rings.Length - 1, n);
-            if (b.Ring != null) { Rings(b, s, ref ringFront, 0); Rings(b, s, ref ringBack, Math.PI); }
+            Fill(ref m.Disc, "AdAsperaGlobe", at, globe, lit, edge, n);
+            Fill(ref m.LowDisc, "AdAsperaLowOrbit", at, low, lit, edge, n);
+            Fill(ref m.Halo, "AdAsperaHaze", at, globe, glow, rings.Length - 1, n);
+            if (b.Ring != null) { Rings(b, s, ref m.RingFront, 0); Rings(b, s, ref m.RingBack, Math.PI); }
         }
 
         private static void Rings(PlanetScene.Body b, PlanetScene s, ref Mesh m, double from)

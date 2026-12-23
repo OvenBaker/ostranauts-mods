@@ -4,6 +4,12 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 A note on settings: when a version changes a standard value, a config file you already have keeps your old value. Press "std" beside the setting in the tuning window (F8) to pick up the new one.
 
+## 0.20.0
+
+Test build. Not released.
+
+- **Planets behind their moons.** Near a moon you now see its planet too, where it really is and as large as it really looks: Jupiter behind Io, Saturn and its rings behind Titan, Earth behind Luna. Moons come into view as a small dot from far out, where Europa, Ganymede, Titan and Luna used to appear suddenly in their planet's place.
+
 ## 0.19.0
 
 Test build. Not released.

@@ -29,7 +29,7 @@ internal static class ViewTests
             string images = Path.Combine(Environment.GetEnvironmentVariable("GAME"), "Ostranauts_Data/StreamingAssets/images");
             foreach (string stock in ((string[])of(b, "Clouds")).Concat((string[])of(b, "Rocks")).Concat(new[] { (string)of(b, "Sky") })) check(File.Exists(Path.Combine(images, stock)), name + ": the game should have " + stock);
             JsonSpawnBodyOrbit its = Worlds().FirstOrDefault(x => x.strName == name);
-            check(its != null && Math.Abs(its.fRadiusKM - (double)of(b, "RadiusKm")) < 1 && (of(b, "Parent") != null ? its.strParallax == null && its.strGravParallax == null && (its.strNameParent ?? "Sol") == (string)of(b, "Parent") && (double)of(b, "Reach") > 5 : its.strParallax != null && its.strGravParallax != null), name + ": the game should have this world, at this size, with backdrops of its own unless it is one we add");
+            check(its != null && Math.Abs(its.fRadiusKM - (double)of(b, "RadiusKm")) < 1 && (of(b, "Parent") == null || (its.strNameParent ?? "Sol") == (string)of(b, "Parent")) && (its.strParallax != null && its.strGravParallax != null || of(b, "Parent") != null), name + ": the game should have this world, at this size, with backdrops of its own unless it is one we add");
             double LowR = (double)of(b, "LowR"), LowCy = (double)of(b, "LowCy");
             foreach (double aspect in new[] { 16.0 / 9, 16.0 / 10, 4.0 / 3, 21.0 / 9 })
                 foreach (bool real in new[] { false, true })
@@ -85,6 +85,25 @@ internal static class ViewTests
                 check(!(bool)stale.Invoke(side, new[] { side }) && (bool)stale.Invoke(side, new[] { noon }) && (bool)stale.Invoke(side, new object[] { null }), at + "the light should be worked out again when the sun has moved, and only then");
             }
         }
+        // 15.8 A moon's planet behind it: every moon has one, and is met as a dot, far enough from the planet for that to be a whole globe.
+        int moons = 0;
+        foreach (object b in (Array)scene.GetField("Bodies", any).GetValue(null))
+        {
+            object planet = scene.GetMethod("Behind", any).Invoke(null, new[] { b });
+            JsonSpawnBodyOrbit its = Worlds().First(x => x.strName == (string)of(b, "Name"));
+            string parent = its.strNameParent ?? "Sol";
+            check((planet != null) == (parent != "Sol") && (planet == null || (string)of(planet, "Name") == parent), its.strName + ": its planet, and only a planet, should be drawn behind it");
+            if (planet == null) continue;
+            moons++;
+            JsonSpawnBodyOrbit over = Worlds().First(x => x.strName == parent);
+            double r = (double)of(b, "RadiusKm"), reach = (double)of(b, "Reach") * r, big = (double)of(planet, "RadiusKm");
+            double orbit = Math.Pow(6.674e-11 * over.fMassKG * Math.Pow(its.fOrbitalPeriodYears * 31557600.0 / (2 * Math.PI), 2), 1 / 3.0) / 1000;      // km
+            check(reach < 0.8 * orbit, its.strName + ": it should not take over right across to its planet (" + reach.ToString("0") + " of " + orbit.ToString("0") + " km)");
+            check(f(lay.Invoke(null, new object[] { b, reach, 2.39, false, 1.0, 0.0, 0.5 }), "R") < 0.006, its.strName + ": it should come into view as a dot");
+            object back = lay.Invoke(null, new object[] { planet, orbit - reach - big, 1.33, false, 1.0, 0.0, 0.5 });
+            check(f(back, "LowBlend") == 0 && f(back, "Veil") == 0 && f(back, "R") < 0.35, its.strName + ": the planet behind should be a whole globe");
+        }
+        check(moons >= 13, "there should be moons (" + moons + ")");
         SaturnsRings(scene, lay, check, any);
         Lights(mod, check);
     }
