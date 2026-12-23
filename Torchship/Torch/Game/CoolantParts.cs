@@ -362,7 +362,7 @@ namespace Torchship
             for (int i = 0; i < h; i++) { blank[i] = "Blank"; floor[i] = "TILItemForbids"; }
             JsonCondOwner co = fam.Form(f, w, h, picture, normal, worn, adds ?? TankModel.Footprint(w, h, "TILItemAdds"), reqs ?? Bordered(w, blank), forbids ?? Bordered(w, floor));
             JsonItemDef item = fam.Items[fam.Items.Count - 1];
-            item.aLights = null;                // the stock lamp is placed for the stock picture; ours is lit in the picture
+            item.aLights = new string[0];       // empty, never null: Item.SetData walks it unasked. The stock lamp is placed for the stock picture; ours is lit in the picture
             b.Pictures.Add(picture + ".png"); b.Pictures.Add(normal + ".png");
             if (!string.IsNullOrEmpty(item.strImgDamaged)) b.Pictures.Add(worn + ".png");
             Made++;

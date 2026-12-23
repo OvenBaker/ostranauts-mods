@@ -80,7 +80,7 @@ namespace Torchship
                 co.mapPoints = !loose && !damaged ? new[] { "use,0,0", "PowerA,0,0" } : new[] { "use,0,0" };
                 if (co.jsonPI != null) co.jsonPI = Name;
                 JsonItemDef item = fam.Items[fam.Items.Count - 1];
-                item.aLights = null;                                // the pump's green lamp; the sleeve's is in its picture
+                item.aLights = new string[0];                       // empty, never null: Item.SetData walks it unasked. The pump's green lamp; the sleeve's is in its picture
                 if (!loose) item.fZScale = 0.55f;                   // over the canister (0.5), under a fitting's head (0.6)
                 b.Pictures.Add(picture + ".png"); b.Pictures.Add(normal + ".png");
                 if (!string.IsNullOrEmpty(fam.LikeItem[f].strImgDamaged)) b.Pictures.Add(dmgPic + ".png");
