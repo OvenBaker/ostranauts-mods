@@ -168,5 +168,37 @@ internal static partial class TorchTests
         // Without a condenser aboard nothing is held back, so the coolers' own sum is asked the same question.
         CoolantModel.Part[] all = { Set("r1", 1, 0), Set("r2", 2, 0) };
         True("no condenser: every radiator is left to the coolers, in the same order", PeroxideModel.ForCoolers(new[] { had }, none, all, none, along).SequenceEqual(all));
+
+        Console.WriteLine("Peroxide: the jets");
+        Func<double, double, double, double, PeroxideModel.Jets> pair = (stock, gas, ours, peroxide) => new PeroxideModel.Jets
+        {
+            Gas = new PeroxideModel.Kind { Count = (int)stock, Strength = stock, Exhaust = stock > 0 ? 1.0 : 0.0, Fuel = gas },
+            Peroxide = new PeroxideModel.Kind { Count = (int)ours, Strength = ours, Exhaust = ours > 0 ? PeroxideModel.JetExhaust : 0.0, Fuel = peroxide },
+        };
+        PeroxideModel.Jets both = pair(3, 50, 2, 500);
+        double kgGas, kgPer;
+        Near("three stock jets and two of ours: strength 5", both.Strength, 5.0, 1e-12);
+        Near("  thrust 6.6", both.Strength * both.Exhaust, 6.6, 1e-12);
+        both.Share(10.0, out kgGas, out kgPer);
+        Same("  10 kg is 6 of gas and 4 of peroxide", kgGas.ToString("0.000") + " " + kgPer.ToString("0.000"), "6.000 4.000");
+        both.Share(100.0, out kgGas, out kgPer);
+        Same("  100 kg is the 50 of gas there are and 40 of peroxide: the other makes up for nothing", kgGas.ToString("0.000") + " " + kgPer.ToString("0.000"), "50.000 40.000");
+        Same("one kind dry: the other's strength and factor alone", pair(3, 0, 2, 500).Strength + " " + pair(3, 0, 2, 500).Exhaust + ", " + pair(3, 50, 2, 0).Strength + " " + pair(3, 50, 2, 0).Exhaust, "2 1.8, 3 1");
+        Same("both dry: every jet, as the game has a stock ship", pair(3, 0, 2, 0).Strength.ToString(), "5");
+        Near("gas with no stock jet to burn it is not counted", pair(0, 50, 2, 500).Fuel, 500.0, 1e-12);
+        // Spending all at once is the same as spending it bit by bit.
+        System.Random r2 = new System.Random(3);
+        bool steady = true, all2 = true;
+        for (int i = 0; i < 500; i++)
+        {
+            PeroxideModel.Jets j = pair(1 + r2.Next(4), r2.NextDouble() * 50, 1 + r2.Next(4), r2.NextDouble() * 50), step = j;
+            double push = j.Push * r2.NextDouble(), g0 = 0, p0 = 0;
+            j.Spend(push, out kgGas, out kgPer);
+            for (int k = 0; k < 200; k++) { double a, b; step.Spend(push / 200, out a, out b); g0 += a; p0 += b; step.Gas.Fuel -= a; step.Peroxide.Fuel -= b; }
+            steady &= Math.Abs(kgGas - g0) < 0.05 && Math.Abs(kgPer - p0) < 0.05;
+            all2 &= Math.Abs(kgGas + kgPer * PeroxideModel.JetExhaust - push) < 0.05 && kgGas <= j.Gas.Fuel && kgPer <= j.Peroxide.Fuel;
+        }
+        True("a record's use taken out at once: what was given, and the same from each tank as bit by bit (500 ships)", steady && all2);
+        Near("a kilogram of push costs $1.33 on peroxide", PeroxideModel.Price / PeroxideModel.JetExhaust, 1.33, 0.004);
     }
 }

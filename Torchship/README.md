@@ -2,7 +2,7 @@
 
 A fusion drive for Ostranauts that runs at four fixed firing rates and reads its performance from the parts fitted. Fuel has weight. Not yet released.
 
-Version 0.12.1, for game version 1.1.0.7 (also runs on 1.1.0.4). The new gas tanks, fittings, L-pump, hoses, coolers, radiators, peroxide generator, two-panel and tandem nav consoles and refitted ships were built and checked against 1.1.0.13; on 1.1.0.4 the game's data lacks parts of the stock canister they are copied from, so they are all left out, the refitted ships with them, and the rest of the mod runs as before.
+Version 0.13.0, for game version 1.1.0.7 (also runs on 1.1.0.4). The new gas tanks, fittings, L-pump, hoses, coolers, radiators, peroxide generator, peroxide jets, two-panel and tandem nav consoles and refitted ships were built and checked against 1.1.0.13; on 1.1.0.4 the game's data lacks parts of the stock canister they are copied from, so they are all left out, the refitted ships with them, and the rest of the mod runs as before.
 
 The nav console's course limiter is a lever with a scale engraved in g (marks at 1, 1.5, 2, 3, 4, 5, 6 and 8 as standard, evenly spaced; the setting `LimiterPositions` takes 2 to 10 values from 0.1 to 20 g). It moves smoothly and stays wherever it is put; between two marks the limit runs straight from one to the next, so halfway from 6 to 8 is 7 g. A course is plotted to stay within the limit it stands at, and the torch safety holds it to 2 g whatever the lever says. With the reactor off, for an RCS course, the game's own slider is shown instead. `ThrottleTopG` now only sets the continuous drive's throttle (FixedRates off) and carries limiter settings from before 0.1.6 over to the lever.
 
@@ -101,6 +101,19 @@ Power without a reactor. It breaks strong hydrogen peroxide into steam and oxyge
 - **Info panel.** Output and how much of it is used, whether there is a conduit behind the cable box, peroxide left in kilograms and hours, the share recovered and what keeps it from being more, and where the oxygen and the water go.
 - **Sold** where the fittings are, damaged ones at K-Leg's Scrap Kiosk. Masses, prices, work and shop chances are placeholders for tuning.
 - **Settings:** `PricePeroxide` (`Economy`, 2.40) is the price of a kilogram; `PricesPeroxide` (`RegionalPrices`) the factor for each region. Below about $1.76 the oxygen and water got back are worth more than the peroxide; with Ship's Water, at its standard price for water, below about $2.08.
+
+## Peroxide Jets
+
+Manoeuvring jets that burn the generator's peroxide instead of gas. Test build: untested in play, and the pictures are stand-ins.
+
+- **Peroxide jet.** One tile wide and three deep through the hull, wherever a stock S-Lift goes. It gives 1.8 times an S-Lift's thrust for the same kilograms a second, and needs no power.
+- **Peroxide intake.** Two tiles by two, laid out as the stock Kang: the machine takes the front two tiles, and the peroxide tank stands on the back one where a Kang's canister would. It draws 50 W while the jets burn and next to nothing between burns. Without power, or switched off, it feeds nothing. Any working intake feeds every peroxide jet on the ship.
+- **One tank can serve a generator and an intake at once:** wall, generator, tank, intake, in a line.
+- **They fly together with your stock jets.** Both kinds fire on every order, each from its own tanks: stock intakes feed only stock jets, peroxide intakes only peroxide jets. If one kind runs dry or loses its intake, the other flies on alone and the ship is weaker. A plotted course then ends with the usual autopilot alarm, so watch both tanks before a long burn.
+- **What the console shows.** Propellant is the kilograms of both kinds together. Delta-v is what each kind can really give, added up.
+- **Fuel** comes from the peroxide row at the refuel kiosk. The RCS row sells only gas, and never counts, charges for or fills a peroxide tank. What is in the tank counts in the ship's mass, and leaves it as you burn.
+- **Info panel.** The intake says what it feeds and how much is left, or why it feeds nothing: no tank on its inlet, tank empty or broken, no peroxide jets fitted, no power, switched off. The jet says "ready" or why not.
+- **Sold** where the fittings are, damaged ones at K-Leg's Scrap Kiosk. $8,140 a jet and $2,500 an intake; prices, work and shop chances are placeholders for tuning.
 
 ## Two-Panel Nav Console
 

@@ -4,8 +4,9 @@ using System.Collections.Generic;
 namespace Torchship
 {
     /// <summary>
-    /// The peroxide generator, its tank and its recovery condenser: the pure sums and rules, and the parts' figures.
-    /// Checked by tools/torch-tests.sh. What the game sees is in Game/PeroxideParts.cs and Game/Peroxide.cs.
+    /// The peroxide generator, its tank, its recovery condenser, and the peroxide jet and its intake: the pure sums and
+    /// rules, and the parts' figures. Checked by tools/torch-tests.sh. What the game sees is in Game/PeroxideParts.cs,
+    /// Game/Peroxide.cs and Game/PeroxideJets.cs.
     /// </summary>
     internal static class PeroxideModel
     {
@@ -33,6 +34,13 @@ namespace Torchship
             "placeholder: the stock gas canister of the same 787 L, in every figure");
         internal static readonly PartFigures Condenser = new PartFigures("PeroxideCond", "Peroxide Recovery Condenser", 30, 1900, 180, 540, 3,
             "placeholder: our small wall cooler, in every figure");
+        internal static readonly PartFigures Jet = new PartFigures("PeroxideJet", "Peroxide Jet", 28, 8140, 750, 2000, 6,
+            "placeholder: mass and price are the author's; the rest is the stock S-Lift's");
+        internal static readonly PartFigures Intake = new PartFigures("PeroxideIntake", "Peroxide Intake", 28, 2500, 500, 1500, 5,
+            "placeholder: mass and price are the author's; the rest is the stock Kang's");
+        internal const double JetExhaust = 1.8;             // exhaust factor, a stock jet's being 1; its strength is 1, as a stock jet's
+        internal const double IntakeWatts = 50.0;           // while it feeds a burn
+        internal const double IntakeIdle = 0.1;             // between burns: the game has to ask for something to find out whether there is power
 
         // ---------------------------------------------------------------- running
 
@@ -153,6 +161,67 @@ namespace Torchship
             List<CoolantModel.Link> made = CoolantModel.Solve(condensers, free, new CoolantModel.Part[0], through, wall);
             made.RemoveAll(l => l.Spare);
             return made;
+        }
+
+        // ---------------------------------------------------------------- the jets
+
+        /// <summary>Propellant a jet uses, kg/s for each unit of strength: the game's own, for every jet.</summary>
+        internal const double JetRate = 0.728f;
+        /// <summary>Less than this in all a kind's tanks (kg) is as good as empty.</summary>
+        internal const double Dregs = 0.01;
+
+        /// <summary>The ship's jets of one kind, stock or peroxide, with what is in the tanks its own intakes feed from.</summary>
+        internal struct Kind
+        {
+            internal int Count;
+            internal double Strength, Exhaust, Fuel;        // summed; the plain mean, as the game has it; kg
+            internal bool Fires { get { return Strength > 0.0 && Fuel > Dregs; } }
+        }
+
+        /// <summary>
+        /// Both kinds together. They fire on every order, each from its own tanks and at its own exhaust factor; one with
+        /// nothing to burn gives nothing, and the ship is weaker by it. The game knows one strength, one mean exhaust
+        /// factor and one amount of propellant for a ship: these are the ones that make its own sums come out right.
+        /// </summary>
+        internal struct Jets
+        {
+            internal Kind Gas, Peroxide;
+
+            /// <summary>What fires now. With nothing to burn anywhere it is every jet, as the game has a stock ship with dry tanks.</summary>
+            internal double Strength { get { return Of(Gas) + Of(Peroxide); } }
+            /// <summary>The mean exhaust factor by strength, so that strength times this is the thrust.</summary>
+            internal double Exhaust { get { double s = Strength; return s > 0.0 ? (Of(Gas) * Gas.Exhaust + Of(Peroxide) * Peroxide.Exhaust) / s : 0.0; } }
+            private double Of(Kind k) { return k.Fires || !Gas.Fires && !Peroxide.Fires ? k.Strength : 0.0; }
+
+            /// <summary>Propellant that has jets to burn it, kg.</summary>
+            internal double Fuel { get { return (Gas.Strength > 0.0 ? Gas.Fuel : 0.0) + (Peroxide.Strength > 0.0 ? Peroxide.Fuel : 0.0); } }
+            /// <summary>What that can give: each kind's kilograms times its own exhaust factor.</summary>
+            internal double Push { get { return (Gas.Strength > 0.0 ? Gas.Fuel * Gas.Exhaust : 0.0) + (Peroxide.Strength > 0.0 ? Peroxide.Fuel * Peroxide.Exhaust : 0.0); } }
+
+            /// <summary>What each kind burns of an order for this many kilograms in all: its share by strength, as far as its tanks go.</summary>
+            internal void Share(double kg, out double gas, out double peroxide)
+            {
+                double s = Strength;
+                gas = Gas.Fires ? Math.Min(Gas.Fuel, kg * Gas.Strength / s) : 0.0;
+                peroxide = Peroxide.Fires ? Math.Min(Peroxide.Fuel, kg * Peroxide.Strength / s) : 0.0;
+            }
+
+            /// <summary>What each kind has burnt once this much push (Push) is used up, both firing for as long as both can, then the other alone.</summary>
+            internal void Spend(double push, out double gas, out double peroxide)
+            {
+                gas = peroxide = 0.0;
+                Jets left = this;
+                for (int i = 0; i < 2 && push > 0.0 && (left.Gas.Fires || left.Peroxide.Fires); i++)
+                {
+                    double kg = push / left.Exhaust, g, p;
+                    if (left.Gas.Fires) kg = Math.Min(kg, left.Gas.Fuel * left.Strength / left.Gas.Strength);
+                    if (left.Peroxide.Fires) kg = Math.Min(kg, left.Peroxide.Fuel * left.Strength / left.Peroxide.Strength);
+                    left.Share(kg, out g, out p);
+                    gas += g; peroxide += p;
+                    push -= g * Gas.Exhaust + p * Peroxide.Exhaust;
+                    left.Gas.Fuel -= g; left.Peroxide.Fuel -= p;
+                }
+            }
         }
     }
 }

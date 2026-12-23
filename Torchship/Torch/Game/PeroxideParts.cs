@@ -4,22 +4,22 @@ using System.Collections.Generic;
 namespace Torchship
 {
     /// <summary>
-    /// The definitions of the peroxide generator, its tank and its recovery condenser, made at load with the tanks and
-    /// fittings and added with them, all or nothing: the generator and the condenser from the stock cooler's family, the tank from
-    /// the stock N2 canister's with the gas taken out. What they do is in Peroxide.cs, the sums and figures in PeroxideModel.cs, the notes in docs/PEROXIDE.md.
+    /// The definitions of the peroxide generator, its tank, its recovery condenser, and the peroxide jet and its intake, made
+    /// at load with the tanks and fittings and added with them, all or nothing: the generator and the condenser from the stock
+    /// cooler's family, the tank from the stock N2 canister's with the gas taken out, the jet from the S-Lift's and the intake
+    /// from the Kang's. What they do is in Peroxide.cs and, for the last two, PeroxideJets.cs, the sums and figures in PeroxideModel.cs, the notes in docs/PEROXIDE.md.
     /// </summary>
     internal static class PeroxideParts
     {
-        internal const string AnyPart = "IsTsPeroxide";                 // every fitted form of the three
-        internal const string GeneratorMark = "IsTsPeroxideGen", TankMark = "IsTsPeroxideTank", CondenserMark = "IsTsPeroxideCond";       // every form
+        internal const string AnyPart = "IsTsPeroxide";                 // every fitted form of all of them
+        internal const string GeneratorMark = "IsTsPeroxideGen", TankMark = "IsTsPeroxideTank", CondenserMark = "IsTsPeroxideCond", JetMark = "IsTsPeroxideJet", IntakeMark = "IsTsPeroxideIntake";       // every form
         /// <summary>
         /// Peroxide in a tank, kg. A stored liquid as the game's heavy water is (StatLiqD2O): a condition of the tank's that
-        /// is saved with it. It is no gas, so nothing that mixes, breathes or weighs gas sees it. The peroxide jets are to
-        /// draw on the same one.
+        /// is saved with it. It is no gas, so nothing that mixes, breathes, weighs or sells gas sees it. The generator and the jets draw on the same one.
         /// </summary>
         internal const string Fuel = "StatTsPeroxide";
         internal const string Action = "ACTTsPerox";                    // + Start, Stop
-        internal const string Vent = "TsVent", Feed = "TsFeed";         // the generator's capped vent outside, and the tile its tank stands on
+        internal const string Vent = "TsVent", Feed = "TsFeed";         // the generator's capped vent outside; the tile a generator's or an intake's tank stands on. Never a name with GasInput in it, which the game's jets would look for gas at
         internal const string Outlet = "PowerOutput";                   // the game's own name for where a producer's power goes; on the stopped form too, as a stock reactor's, so that the game shows the tile while it is being placed
         internal const string Power = "TsPeroxideGen";                  // the running generator's power entry
         /// <summary>
@@ -37,6 +37,10 @@ namespace Torchship
         internal static string Tank(string form) { return Equipment.Prefix + PeroxideModel.Tank.Key + form; }
         internal static string Condenser(string form) { return Equipment.Prefix + PeroxideModel.Condenser.Key + form; }
 
+        internal static string Jet(string form) { return Equipment.Prefix + PeroxideModel.Jet.Key + form; }
+        internal static string Intake(string form) { return Equipment.Prefix + PeroxideModel.Intake.Key + form; }
+        internal static string IntakePower { get { return "Ts" + PeroxideModel.Intake.Key; } }       // the intake's power entry
+
         private static readonly string[] MachineForms = { "Off", "On", "OffLoose", "Dmg", "DmgLoose" };
 
         /// <summary>Makes them all into the batch. After CoolantParts.Prepare, whose tile lists the condenser uses. Null when all of it can be made; otherwise why not.</summary>
@@ -53,12 +57,14 @@ namespace Torchship
             if (!DataHandler.dictInteractions.TryGetValue("GUISensor", out panel) || panel == null) return "the action GUISensor is not in the game's data";
             foreach (string c in new[] { "IsPowerGen", "IsReadyRecharge", "IsPowerRecalc" }) if (!conds.ContainsKey(c)) return "the condition " + c + " is not in the game's data";
 
-            string[] mine = { AnyPart, GeneratorMark, TankMark, CondenserMark, Fuel };
+            string[] mine = { AnyPart, GeneratorMark, TankMark, CondenserMark, JetMark, IntakeMark, Fuel };
             foreach (string c in mine) if (conds.ContainsKey(c)) return "the condition " + c + " is already in the game's data";
             FittingParts.Hidden(b, simple, AnyPart, "Peroxide Part", "[us] [is] a peroxide part.");
             FittingParts.Hidden(b, simple, GeneratorMark, PeroxideModel.Generator.Called, "[us] [is] a peroxide generator.");
             FittingParts.Hidden(b, simple, TankMark, PeroxideModel.Tank.Called, "[us] [is] a peroxide tank.");
             FittingParts.Hidden(b, simple, CondenserMark, PeroxideModel.Condenser.Called, "[us] [is] a peroxide recovery condenser.");
+            FittingParts.Hidden(b, simple, JetMark, PeroxideModel.Jet.Called, "[us] [is] a peroxide jet.");
+            FittingParts.Hidden(b, simple, IntakeMark, PeroxideModel.Intake.Called, "[us] [is] a peroxide intake.");
             FittingParts.Shown(b, liquid, Fuel, "Peroxide (Liquid)", "[us]'s liquid peroxide in kg.", true);
 
             string start = Action + "Start", stop = Action + "Stop", canStart = "TIsTsPeroxideStopped", canStop = "TIsTsPeroxideRunning";
@@ -72,6 +78,8 @@ namespace Torchship
             string why = MakeGenerator(b, stockPower, start, stop);
             if (why == null) why = MakeTank(b);
             if (why == null) why = MakeCondenser(b);
+            if (why == null) why = MakeJet(b);
+            if (why == null) why = MakeIntake(b);
             return why;
         }
 
@@ -127,7 +135,7 @@ namespace Torchship
                 // On the floor as the stock canister is: its own tile rules.
                 JsonCondOwner co = CoolantParts.Form(b, fam, f, 1, 1, pic + f, pic, loose ? null : new[] { "TILFixtureAdds" }, loose ? null : CoolantParts.Bordered(1, "TILFloor"), loose ? null : CoolantParts.Bordered(1, "TILObstruction"));
                 Made++;
-                CoolantParts.Describe(co, fig, loose, damaged, "Holds 1,094 kg of 90% peroxide, a liquid. Stand it right against a peroxide generator, inboard of its left half: no hose or coupler carries a liquid. Sold empty; a refuel kiosk fills it while it is fitted.");
+                CoolantParts.Describe(co, fig, loose, damaged, "Holds 1,094 kg of 90% peroxide, a liquid. Stand it right against a peroxide generator, inboard of its left half, or in the open corner of a peroxide intake, or both at once: no hose or coupler carries a liquid. Sold empty; a refuel kiosk fills it while it is fitted.");
                 co.aStartingConds = CoolantParts.Starting(co.aStartingConds, fig, 0.0, damaged, loose ? new string[0] : new[] { AnyPart });
                 co.aStartingCondRules = null;           // the canister's gas gauges
                 co.aUpdateCommands = FittingParts.NoLeak(co.aUpdateCommands);
@@ -168,6 +176,59 @@ namespace Torchship
             return null;
         }
 
+        private static string MakeJet(FittingParts.Batch b)
+        {
+            PartFigures fig = PeroxideModel.Jet;
+            string pic = Jet("");
+            Family fam = new Family("RCSCluster01", "Ts" + fig.Key) { Never = "Off" };      // it needs no power, so it is never off
+            string why = fam.Read();
+            if (why != null) return why;
+            fam.Marks["IsTSDO"] = JetMark;
+            foreach (string f in Family.Forms)
+            {
+                bool loose = f.EndsWith("Loose", StringComparison.Ordinal), damaged = f.StartsWith("Dmg", StringComparison.Ordinal);
+                JsonItemDef stock = fam.LikeItem[f];        // through the hull as the S-Lift is, by its own tile lists; packed, two tiles
+                JsonCondOwner co = CoolantParts.Form(b, fam, f, 1, loose ? 2 : 3, pic + f, pic, stock.aSocketAdds, stock.aSocketReqs, stock.aSocketForbids);
+                Made++;
+                CoolantParts.Describe(co, fig, loose, damaged, "A manoeuvring jet that burns 90% peroxide: the thrust of 1.8 S-Lifts for the same kilograms a second. It goes through the hull where an S-Lift would and needs no power. "
+                    + "It burns only what a peroxide intake feeds it, from any peroxide intake on the ship. Stock jets fire along with it, on their own gas.");
+                co.aStartingConds = CoolantParts.Starting(Without(co.aStartingConds, "IsPowered", "IsSignalable", "StatThrustExhaustV"), fig, 750.0, damaged, loose ? new string[0] : new[] { AnyPart });
+                if (!damaged) co.aStartingConds = Plus(co.aStartingConds, TankModel.Line("StatThrustExhaustV", PeroxideModel.JetExhaust));
+                Plain(co, null);
+                co.mapPoints = null;
+                co.jsonPI = null;
+            }
+            return CoolantParts.Finish(b, fam, null, 0.0);
+        }
+
+        private static readonly string[] SwitchedForms = { "", "Off", "Loose", "Dmg", "DmgLoose" };
+
+        private static string MakeIntake(FittingParts.Batch b)
+        {
+            PartFigures fig = PeroxideModel.Intake;
+            string pic = Intake("");
+            JsonPowerInfo stockPower;
+            if (!DataHandler.dictPowerInfo.TryGetValue("RCSDistro02", out stockPower) || stockPower == null) return "the stock Kang's power entry RCSDistro02 is not in the game's data";
+            Family fam = new Family("RCSDistro02", "Ts" + fig.Key, SwitchedForms);
+            string why = fam.Read();
+            if (why != null) return why;
+            fam.Marks["IsKang"] = IntakeMark;
+            foreach (string f in SwitchedForms)
+            {
+                bool loose = f.EndsWith("Loose", StringComparison.Ordinal), damaged = f.StartsWith("Dmg", StringComparison.Ordinal);
+                JsonItemDef stock = fam.LikeItem[f];        // on the floor as the Kang is, by its own tile lists: its two front tiles are claimed, and the tank stands on one behind
+                JsonCondOwner co = CoolantParts.Form(b, fam, f, 2, loose ? 1 : 2, pic + (f == "" ? "On" : f == "Off" ? "" : f), pic, stock.aSocketAdds, stock.aSocketReqs, stock.aSocketForbids);
+                Made++;
+                CoolantParts.Describe(co, fig, loose, damaged, "Feeds the ship's peroxide jets from the peroxide tank standing in its open back corner, where a Kang's gas canister would stand. A generator's tank can serve it too. "
+                    + "Draws 50 W while the jets burn and next to nothing between burns; without power it feeds nothing.");
+                if (f == "Off") co.strNameFriendly = fig.Called + " (Off)";
+                co.aStartingConds = CoolantParts.Starting(co.aStartingConds, fig, 500.0, damaged, loose ? new string[0] : new[] { AnyPart });
+                co.mapPoints = loose || damaged ? null : new[] { "Power,-8,-8", Feed + ",8,8" };
+                if (co.jsonPI != null) co.jsonPI = fam.Ours;
+            }
+            return CoolantParts.Finish(b, fam, stockPower, PeroxideModel.IntakeWatts);
+        }
+
         /// <summary>What a stock cooler starts with for its heat pump, its power and its thermostat.</summary>
         private static readonly string[] Works = { "IsPowered", "IsSignalable", "IsReadyHeat", "StatHeatArea", "StatHeatVol", "StatSolidTemp" };
 
@@ -191,18 +252,20 @@ namespace Torchship
             return Array.FindAll(lines ?? new string[0], l => Array.IndexOf(heads, TankModel.Head(l)) < 0);
         }
 
+        private static string[] Plus(string[] lines, string line) { List<string> all = new List<string>(lines); all.Add(line); return all.ToArray(); }
+
         // ---------------------------------------------------------------- shops
 
         /// <summary>Working parts, the tank empty, for the lists that are given the fittings' lines. Placeholder odds.</summary>
         internal static string[] ShopLines()
         {
-            return new[] { Generator("OffLoose") + "=0.15x1|" + Condenser("OffLoose") + "=0.15x1", Tank("Loose") + "=0.35x1" };
+            return new[] { Generator("OffLoose") + "=0.15x1|" + Condenser("OffLoose") + "=0.15x1", Tank("Loose") + "=0.35x1", Jet("Loose") + "=0.25x2", Intake("Loose") + "=0.2x1" };
         }
 
         /// <summary>Damaged ones, for K-Leg's Scrap Kiosk. Placeholder odds.</summary>
         internal static string[] ScrapLines()
         {
-            return new[] { Generator("DmgLoose") + "=0.06x1|" + Condenser("DmgLoose") + "=0.06x1|" + Tank("DmgLoose") + "=0.12x1" };
+            return new[] { Generator("DmgLoose") + "=0.06x1|" + Condenser("DmgLoose") + "=0.06x1|" + Tank("DmgLoose") + "=0.12x1", Jet("DmgLoose") + "=0.1x1|" + Intake("DmgLoose") + "=0.06x1" };
         }
     }
 }

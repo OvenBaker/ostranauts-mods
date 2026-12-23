@@ -19,7 +19,7 @@ namespace Torchship
     /// connector, the pressure valve, the vent target, the suit-bottle refiller) and the L-pump, and refits of stock
     /// ships fitted with them, built at load from the player's own templates. Stage B adds wall coolers, hull radiators
     /// joined to them through the walls, the radiator pump and the ammonia evaporator, and (0.12.0) the peroxide
-    /// generator with its tank and recovery condenser. The two-panel nav console (0.9.0)
+    /// generator with its tank and recovery condenser, and (0.13.0) the peroxide jets and their intake. The two-panel nav console (0.9.0)
     /// and the tandem one, with two seats (0.10.0), are made the same way, from the stock console.
     ///
     /// It needs Ad Aspera Per Ostra (the author, 22 Dec 2026: "AdAspera is a dependency"): its tanks' weights are set
@@ -33,7 +33,7 @@ namespace Torchship
     {
         public const string Guid = "com.badmojo.ostranauts.torchship";
         public const string Title = "Torchship";
-        public const string Version = "0.12.1";
+        public const string Version = "0.13.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> TraceTorch, NewTorch, TorchPanelOn, TorchLiner, TorchRates, TorchNoWake;

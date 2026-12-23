@@ -45,11 +45,11 @@ namespace Torchship
 
         // ---------------------------------------------------------------- what stands where
 
-        /// <summary>The peroxide tank against the generator, whole or not, or null.</summary>
-        private static CondOwner Tank(CondOwner generator)
+        /// <summary>The peroxide tank a generator or an intake (user) stands against, whole or not, or null.</summary>
+        internal static CondOwner Tank(CondOwner user)
         {
             List<CondOwner> here = new List<CondOwner>();
-            generator.ship.GetCOsAtWorldCoords1(generator.GetPos(PeroxideParts.Feed), tanks, false, false, here);
+            user.ship.GetCOsAtWorldCoords1(user.GetPos(PeroxideParts.Feed), tanks, false, false, here);
             return here.Find(c => c != null && c.HasCond("IsInstalled"));
         }
 
@@ -232,6 +232,7 @@ namespace Torchship
             if (PeroxideParts.Made == 0 || CrewSim.system == null) return;
             foreach (CondOwner co in Stopping) if (co != null && !co.bDestroyed && Runs(co)) Switch(co, false);
             Stopping.Clear();
+            PeroxideJets.Tick(Time.realtimeSinceStartup >= next);
             if (Time.realtimeSinceStartup < next) return;
             next = Time.realtimeSinceStartup + 1f;
             Running.RemoveWhere(c => c == null || c.bDestroyed);
@@ -278,7 +279,7 @@ namespace Torchship
 
         // ---------------------------------------------------------------- the info panel
 
-        private static Radiators.Row Row(string label, string help, Func<string> value) { return new Radiators.Row { Label = label, Help = help, Value = value }; }
+        internal static Radiators.Row Row(string label, string help, Func<string> value) { return new Radiators.Row { Label = label, Help = help, Value = value }; }
 
         private static string Kg(double perSecond) { return (perSecond * 3600.0).ToString("0.0") + " kg/h"; }
 
@@ -308,6 +309,8 @@ namespace Torchship
                     Row("Oxygen", OxygenHelp, () => OxygenGoes(At(GeneratorOf(co)))),
                     Row("Water", WaterHelp, () => WaterGoes(At(GeneratorOf(co)))),
                 };
+            if (co.HasCond(PeroxideParts.JetMark)) return PeroxideJets.JetRows(co);
+            if (co.HasCond(PeroxideParts.IntakeMark)) return PeroxideJets.IntakeRows(co);
             if (co.HasCond(PeroxideParts.TankMark))
                 return new[] { Row("Holds", "What is in it, and how long that runs a generator.", () => Left(co)) };
             CondOwner tank;
@@ -329,11 +332,11 @@ namespace Torchship
 
         private static readonly CondTrigger fittedTanks = new CondTrigger { strName = "TIsTsPeroxideTankFitted", aReqs = new[] { PeroxideParts.TankMark, "IsInstalled" }, aForbids = new[] { "IsDamaged" }, bAND = true };
 
-        /// <summary>Every fitted peroxide tank that is whole, those a generator feeds from first.</summary>
+        /// <summary>Every fitted peroxide tank that is whole, those a generator or an intake feeds from first, each once.</summary>
         internal static void Fillable(Ship ship, List<StationFill.Tank> row)
         {
             HashSet<CondOwner> feeds = new HashSet<CondOwner>();
-            foreach (CondOwner co in parts.On(ship)) if (co.HasCond(PeroxideParts.GeneratorMark)) feeds.Add(Tank(co));
+            foreach (CondOwner co in parts.On(ship)) if (co.HasCond(PeroxideParts.GeneratorMark) || co.HasCond(PeroxideParts.IntakeMark)) feeds.Add(Tank(co));
             foreach (CondOwner co in ship.GetICOs1(fittedTanks, false, false, true))
                 if (co != null) row.Add(new StationFill.Tank { Co = co, Cap = PeroxideModel.TankFull, Aboard = co.GetCondAmount(PeroxideParts.Fuel), Tier = feeds.Contains(co) ? 0 : 1 });
         }
