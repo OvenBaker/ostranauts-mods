@@ -144,8 +144,6 @@ internal static class OrbitTests
         if (args.Length > 1 && args[1] == "kiosk")
         {
             KioskTests.Run(mod, Check);
-        Console.WriteLine();
-        AirTests.Run(mod, Check);
             Console.WriteLine();
             Console.WriteLine(passes + " passed, " + failures + " failed.");
             return failures == 0 ? 0 : 1;
@@ -166,6 +164,18 @@ internal static class OrbitTests
         // Rails counts every orbit solve it makes (the stock copy below shares its position step, so is counted too).
         solvesField = rails.GetField("Solves", any);
         var railsSolve = (SolveFn)Delegate.CreateDelegate(typeof(SolveFn), rails.GetMethod("Solve", any));
+
+        // The slow sections, each on its own; "core" is everything else. tools/orbit-tests.sh runs the four side by side.
+        string part = args.Length > 1 ? args[1] : "";
+        if (part == "hold" || part == "release" || part == "carry")
+        {
+            if (part == "hold") HoldTests.Run(mod, Check);
+            if (part == "release") ReleaseTests.Run(mod, Check, Build);
+            if (part == "carry") CarryTests.Run(mod, Check);
+            Console.WriteLine();
+            Console.WriteLine(passes + " passed, " + failures + " failed.");
+            return failures == 0 ? 0 : 1;
+        }
 
         // 0. Rails' solver is the game's, to the bit, across eccentricities and anomalies (negative ones too).
         {
@@ -393,15 +403,15 @@ internal static class OrbitTests
 
         // 6. Hold station: the mod's HoldLaw against the game's HoldStationAutoPilot, in the game's flight model.
         Console.WriteLine();
-        HoldTests.Run(mod, Check);
+        if (part != "core") HoldTests.Run(mod, Check);
 
         // 7. Fit an orbit to a coasting ship and let it go: single ships and docked groups.
         Console.WriteLine();
-        ReleaseTests.Run(mod, Check, Build);
+        if (part != "core") ReleaseTests.Run(mod, Check, Build);
 
         // 8. Carried gravity: free ships carried along with the body that pulls them.
         Console.WriteLine();
-        CarryTests.Run(mod, Check);
+        if (part != "core") CarryTests.Run(mod, Check);
 
         // 10. Traffic: ships on lift rotors alone, and ships out of play at a station.
         Console.WriteLine();

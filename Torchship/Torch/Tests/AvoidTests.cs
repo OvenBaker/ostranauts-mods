@@ -256,6 +256,7 @@ internal static partial class TorchTests
         Console.WriteLine("  (detour fixtures took " + watch.ElapsedMilliseconds + " ms)");
         AvoidAsFlown();
         VenusFlight();
+        VenusRealAir();
         EntryDiamonds();
         Consoles();
     }

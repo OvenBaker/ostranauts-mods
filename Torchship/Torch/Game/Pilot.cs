@@ -12,7 +12,7 @@ using Vectrosity;
 namespace Torchship
 {
     /// <summary>
-    /// What a qualified pilot at the nav console adds to a torch ship: an entry point above every station that sits inside
+    /// What a qualified pilot at the nav console adds to a torch ship: entry points beside every station that sits inside
     /// a planet's air, to plot to and drop in from, and torch courses that go round the bodies in their way. Without a
     /// pilot at the console (the game's own test: someone at the nav with the Spaceship Operations skill) nothing here
     /// shows or changes anything.
@@ -20,7 +20,7 @@ namespace Torchship
     internal static class Pilot
     {
         private const double AU = TorchDrive.MetresPerAU;
-        internal const string Suffix = " ENTRY";
+        private const double NoWakeM = 2.0053760181326652E-06 * AU;      // the game's no-wake distance, 300 km
 
         internal static bool EntryOn { get { try { return Plugin.PilotEntry.Value; } catch (Exception) { return false; } } }
         internal static bool AvoidOn { get { try { return Plugin.PilotAvoid.Value; } catch (Exception) { return false; } } }
@@ -34,7 +34,7 @@ namespace Torchship
 
         // ================================================================ entry points
 
-        /// <summary>A point a fixed height over the top of a planet's air data, straight above a station inside the air, turning with it.</summary>
+        /// <summary>A point a fixed height over the top of a planet's air, above a station inside the air, or with Ad Aspera's real heights beside it, just outside its no-wake zone (EntrySpots). It turns with the planet.</summary>
         internal sealed class EntryMarker : IStellarObject
         {
             public string strID { get; set; }
@@ -42,8 +42,7 @@ namespace Torchship
             public string strLoot { get; set; }
             public int MapID { get; set; }
             internal ShipSitu Situ;
-            internal string Station, Body;
-            internal double RadiusAU;
+            internal string Body;
             internal VectorLine Line;
         }
 
@@ -52,64 +51,91 @@ namespace Torchship
         private static float _refreshedAt = -999f;
         private static double _heightKm = double.NaN;
 
-        /// <summary>Finds the stations inside air and lays an entry point over each. Cheap enough to run every few seconds; nothing is saved.</summary>
+        /// <summary>A station as seen from the body it circles or stands on, on copies of their orbits; null for one that has none.</summary>
+        private static EntryStation StationAt(Ship station, double epoch, Dictionary<BodyOrbit, BodyOrbit> copies, out BodyOrbit planet)
+        {
+            planet = null;
+            if (station == null || station.bDestroyed || string.IsNullOrEmpty(station.strRegID)) return null;
+            BodyOrbit own = CrewSim.system.GetBO(station.strRegID);
+            planet = own == null ? null : own.boParent;
+            if (planet == null) return null;
+            BodyOrbit oc = own.CreatePredictionCopy(copies), pc = planet.CreatePredictionCopy(copies);
+            oc.UpdateTime(epoch, true, false);
+            double rx = oc.dXReal - pc.dXReal, ry = oc.dYReal - pc.dYReal, r = Math.Sqrt(rx * rx + ry * ry);
+            if (!(r > 0.0)) return null;
+            oc.UpdateTime(epoch + 60.0, true, false);
+            double qx = oc.dXReal - pc.dXReal, qy = oc.dYReal - pc.dYReal;
+            return new EntryStation
+            {
+                Name = station.strRegID, Bearing = Math.Atan2(ry, rx), R = r * AU,
+                W = Math.Atan2(rx * qy - ry * qx, rx * qx + ry * qy) / 60.0, NoWake = !station.IsNotAFullStation
+            };
+        }
+
+        /// <summary>Finds the stations inside air and lays the entry points beside each. Cheap enough to run every few seconds; nothing is saved.</summary>
         private static void Refresh()
         {
             float now = Time.realtimeSinceStartup;
             double height = Math.Max(0.0, Math.Min(5000.0, (double)Plugin.PilotEntryKm.Value));
+            double overReal = Math.Max(0.0, Math.Min(5000.0, (double)Plugin.PilotEntryRealKm.Value));
             if (now - _refreshedAt < 3f && height == _heightKm) return;
             _refreshedAt = now; _heightKm = height;
             if (CrewSim.system == null) return;
             double epoch = StarSystem.fEpoch;
             HashSet<string> live = new HashSet<string>();
             Dictionary<BodyOrbit, BodyOrbit> copies = new Dictionary<BodyOrbit, BodyOrbit>();
+            Dictionary<BodyOrbit, List<EntryStation>> inAir = new Dictionary<BodyOrbit, List<EntryStation>>();
             foreach (Ship station in CrewSim.system.GetStations(false))
             {
                 try
                 {
-                    if (station == null || station.bDestroyed || station.HideFromSystem || string.IsNullOrEmpty(station.strRegID)) continue;
-                    BodyOrbit own = CrewSim.system.GetBO(station.strRegID);
-                    BodyOrbit planet = own == null ? null : own.boParent;
+                    BodyOrbit planet;
+                    EntryStation e = StationAt(station, epoch, copies, out planet);
                     double top = AirTopKm(planet);
-                    if (!(top > 0.0)) continue;
-                    BodyOrbit oc = own.CreatePredictionCopy(copies), pc = planet.CreatePredictionCopy(copies);
-                    oc.UpdateTime(epoch, true, false);
-                    double rx = oc.dXReal - pc.dXReal, ry = oc.dYReal - pc.dYReal, r = Math.Sqrt(rx * rx + ry * ry);
-                    if (!(r > 0.0) || r * AU / 1000.0 >= top) continue;
-                    oc.UpdateTime(epoch + 60.0, true, false);
-                    double qx = oc.dXReal - pc.dXReal, qy = oc.dYReal - pc.dYReal;
-                    double w = Math.Atan2(rx * qy - ry * qx, rx * qx + ry * qy) / 60.0;      // the station's turn about the planet's centre, radians a second
-                    double rm = (top + height) * 1000.0 / AU;
+                    if (e == null || station.HideFromSystem || !(top > 0.0) || e.R / 1000.0 >= top) continue;
+                    List<EntryStation> there;
+                    if (!inAir.TryGetValue(planet, out there)) inAir[planet] = there = new List<EntryStation>();
+                    there.Add(e);
+                }
+                catch (Exception e) { Report.Once("A station could not be given entry points", e); }
+            }
+            foreach (KeyValuePair<BodyOrbit, List<EntryStation>> kv in inAir)
+            {
+                BodyOrbit planet = kv.Key;
+                double r = (AirTopKm(planet) + (AdAspera.AirTop.Km(planet) > 0.0 ? overReal : height)) * 1000.0;
+                foreach (EntrySpot spot in EntrySpots.Place(kv.Value, r, AdAspera.AirTop.Km(planet) > 0.0 ? NoWakeM + 5000.0 : 0.0, 60000.0))
+                {
                     EntryMarker m;
-                    if (!Markers.TryGetValue(station.strRegID, out m))
+                    if (!Markers.TryGetValue(spot.Name, out m))
                     {
-                        m = new EntryMarker { strID = station.strRegID + Suffix, Station = station.strRegID, strLoot = "", MapID = 0 };
+                        m = new EntryMarker { strID = spot.Name, strLoot = "", MapID = 0 };
                         m.Situ = new ShipSitu(false);
-                        Markers[station.strRegID] = m;
+                        Markers[spot.Name] = m;
                     }
                     ShipSitu s = m.Situ;
                     s.bIsBO = false; s.bOrbitLocked = false; s.bBOLocked = true;
                     s.strBOPORShip = planet.strName;
                     s.boReference = null;
-                    s.vBOOffsetx = rx / r * rm; s.vBOOffsety = ry / r * rm;
-                    s.fOrbitW = w; s.fOrbitTimeLast = epoch;
+                    s.vBOOffsetx = Math.Cos(spot.Bearing) * r / AU; s.vBOOffsety = Math.Sin(spot.Bearing) * r / AU;
+                    s.fOrbitW = spot.W; s.fOrbitTimeLast = epoch;
                     s.fRot = 0f; s.fW = 0f; s.fA = 0f;
                     s.Size = 0;
                     s.UpdateTime(epoch, true);
-                    m.Body = planet.strName; m.RadiusAU = rm;
-                    live.Add(station.strRegID);
+                    m.Body = planet.strName;
+                    live.Add(spot.Name);
                 }
-                catch (Exception e) { Report.Once("Entry point for a station could not be laid", e); }
             }
             List<string> gone = new List<string>();
             foreach (string key in Markers.Keys) if (!live.Contains(key)) gone.Add(key);
             foreach (string key in gone) { Drop(Markers[key]); Markers.Remove(key); }
         }
 
-        /// <summary>The top of a body's air data, as a distance from its centre in km; 0 for none.</summary>
+        /// <summary>The top of a body's air, as a distance from its centre in km; 0 for none. Ad Aspera's real air where it has it, else the top of the game's table.</summary>
         internal static double AirTopKm(BodyOrbit bo)
         {
             if (bo == null || bo.aAtmospheres == null) return 0.0;
+            double real = AdAspera.AirTop.Km(bo);
+            if (real > 0.0) return real;
             double top = 0.0;
             foreach (JsonAtmosphere a in bo.aAtmospheres) if (a != null) top = Math.Max(top, a.fMaxAltitude);
             return top;
@@ -269,12 +295,12 @@ namespace Torchship
         {
             try
             {
-                if (string.IsNullOrEmpty(regID) || !regID.EndsWith(Suffix) || _lock == null) return;
+                if (string.IsNullOrEmpty(regID) || regID.IndexOf(EntrySpots.Word, StringComparison.Ordinal) < 0 || _lock == null) return;
                 if (!Showing(NavShip(__instance))) return;
                 _refreshedAt = -999f;
                 Refresh();
                 EntryMarker m;
-                if (Markers.TryGetValue(regID.Substring(0, regID.Length - Suffix.Length), out m)) _lock(__instance, Target(m));
+                if (Markers.TryGetValue(regID, out m)) _lock(__instance, Target(m));
             }
             catch (Exception e) { Report.Once("Entry point could not be put back in the crosshair", e); }
         }
@@ -358,7 +384,7 @@ namespace Torchship
         /// For a torch course to an entry point: the destination is the entry point itself, at the time the plot arrives, not the
         /// game's stopping point 300 km short of it on the line from where the ship started (which, coming from the far side of the
         /// planet, lies inside the air or the planet). Moved straight up, 50 km at a time, if it lies within a station's no-wake zone
-        /// while the no-wake lock is on (Mars's ground stations are 258 km below theirs: those courses end at 3,700 km).
+        /// while the no-wake lock is on: an entry point is laid outside them, but another station may be passing.
         /// Null for any other course.
         /// </summary>
         internal static NavDataPoint EntryEnd(Ship ship, NavDataPoint given, double when)
@@ -372,6 +398,7 @@ namespace Torchship
                 s.UpdateTime(when, true);
                 bool locks = true;
                 try { locks = Plugin.TorchNoWake.Value; } catch (Exception) { }
+                if (locks && _depth > 0 && AdAspera.AirTop.Km(CrewSim.system.GetBO(m.Body)) > 0.0) LayZones(m.Body, when);
                 for (int i = 0; locks && i < 12 && InNoWake(s.vPosx, s.vPosy, when); i++)
                 {
                     double r = Math.Sqrt(s.vBOOffsetx * s.vBOOffsetx + s.vBOOffsety * s.vBOOffsety);
@@ -383,6 +410,27 @@ namespace Torchship
                 return new NavDataPoint(given.ArrivalTime, s);
             }
             catch (Exception e) { Report.Once("Entry point course end failed; the game's stopping point was used", e); return null; }
+        }
+
+        /// <summary>
+        /// For a course to an entry point, with the no-wake lock on: the zones of the stations round that planet become walls. The
+        /// torch would be cut in any of them, and a ship cut off half way through its braking falls on past the point.
+        /// </summary>
+        private static void LayZones(string body, double when)
+        {
+            Obstacle o = null;
+            foreach (Obstacle b in Current().Bodies) if (b.Name == body) o = b;
+            if (o == null) return;
+            List<Zone> zones = new List<Zone>();
+            Dictionary<BodyOrbit, BodyOrbit> copies = new Dictionary<BodyOrbit, BodyOrbit>();
+            foreach (Ship station in CrewSim.system.GetStations(false))
+            {
+                BodyOrbit planet;
+                EntryStation e = StationAt(station, when, copies, out planet);
+                if (e == null || !e.NoWake || planet.strName != body || e.R - NoWakeM > o.KeepOut) continue;
+                zones.Add(new Zone { T = when, Bearing = e.Bearing, W = e.W, R = e.R, Radius = NoWakeM + 1000.0 });
+            }
+            o.Zones = zones.Count > 0 ? zones : null;
         }
 
         /// <summary>
@@ -527,7 +575,7 @@ namespace Torchship
                 {
                     Obstacle o = plot.Bodies[hit.Body];
                     TorchTrace.Note("AVOID no_course id=" + id + " body=" + o.Name + " at_ep=" + F(hit.T) + " distance_km=" + F(hit.Distance / 1000.0)
-                        + " limit_there_km=" + F(o.LimitAt(hit.X - hit.Bx, hit.Y - hit.By) / 1000.0) + " keepout_km=" + F(o.KeepOut / 1000.0)
+                        + " limit_there_km=" + F(o.LimitAt(hit.X - hit.Bx, hit.Y - hit.By, hit.T) / 1000.0) + " keepout_km=" + F(o.KeepOut / 1000.0)
                         + (hit.InAir ? " in_air felt_g=" + F(hit.FeltG) + " speed_kms=" + F(hit.Speed / 1000.0) + " safe_g=" + F(craft.SafeAccel / 9.80665) : "")
                         + " -> the plot is refused", ship);
                 }
@@ -600,7 +648,7 @@ namespace Torchship
                     o.Where(r.T, out bx, out by);
                     double rx = r.X - bx, ry = r.Y - by, d = Math.Sqrt(rx * rx + ry * ry);
                     sb.Append(" | ").Append(o.Name).Append(" bx=").Append(bx.ToString("R", System.Globalization.CultureInfo.InvariantCulture)).Append(" by=").Append(by.ToString("R", System.Globalization.CultureInfo.InvariantCulture))
-                      .Append(" d_km=").Append(F(d / 1000.0)).Append(" clear_km=").Append(F((d - o.LimitAt(rx, ry)) / 1000.0));
+                      .Append(" d_km=").Append(F(d / 1000.0)).Append(" clear_km=").Append(F((d - o.LimitAt(rx, ry, r.T)) / 1000.0));
                 }
                 TorchTrace.Note(sb.ToString(), null);
             }

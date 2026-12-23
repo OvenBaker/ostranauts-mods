@@ -13,6 +13,7 @@ namespace AdAspera
         internal struct Sample { public double Pressure, Temp, Density; }   // kPa, K, kg/m3
 
         private const double Vanishing = 1e-13;     // kg/m3: no air worth the name from here up
+        internal const double Thin = 1e-6;          // kg/m3: the top of the air, for the nav map and torch courses: about 0.003 g even at 10 km/s
         internal const double Felt = 1e-8;          // kg/m3: a ship at orbital speed starts to lose speed worth counting
 
         private readonly double zero;               // km above the game's surface where the table's height 0 lies
@@ -46,13 +47,16 @@ namespace AdAspera
         }
 
         /// <summary>The height (km) below which air is dense enough to slow a ship at orbital speed.</summary>
-        internal double FeltBelow()
+        internal double FeltBelow() { return Below(Felt); }
+
+        /// <summary>The height (km) below which the air is denser than this (kg/m3).</summary>
+        internal double Below(double dense)
         {
             double lo = 0.0, hi = 5000.0;
             for (int i = 0; i < 40; i++)
             {
                 double mid = 0.5 * (lo + hi);
-                if (At(mid).Density > Felt) lo = mid; else hi = mid;
+                if (At(mid).Density > dense) lo = mid; else hi = mid;
             }
             return lo;
         }

@@ -4,6 +4,13 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
+## 0.11.0
+
+Test build. Not released. Needs Ad Aspera 0.15.0.
+
+- **Entry points for realistic air.** With Ad Aspera's `RealHeights` on, each station inside a planet's air has an entry point on both sides, low down and just outside its no-wake zone, instead of one high above. Courses to them keep out of no-wake zones, where the torch would cut out half way through braking. With it off, entry points are where they were. Setting: Pilot, `EntryAboveRealAirKm`.
+- **Long courses round a planet to an entry point settle more often.** The plot could give up because its first guess at the arrival time was far off.
+
 ## 0.10.2
 
 Test build. Not released.

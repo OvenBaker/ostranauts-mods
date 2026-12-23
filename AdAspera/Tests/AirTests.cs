@@ -120,5 +120,85 @@ internal static class AirTests
             Console.WriteLine("  " + s.N + " can hover up to " + high.ToString("0") + " km above Venus");
             check(high > 70 && high < 125, s.N + "'s ceiling over Venus is " + high.ToString("0") + " km");
         }
+
+        // 14.5 The nav map's band, and a drop from Torchship's entry point: 3 km over the top of the air, straight down, no engines.
+        var rings = (Func<string, double, JsonAtmosphere[], JsonAtmosphere[]>)Delegate.CreateDelegate(typeof(Func<string, double, JsonAtmosphere[], JsonAtmosphere[]>), mod.GetType("AdAspera.MapAirPatch", true).GetMethod("Rings", any));
+        MethodInfo below = model.GetMethod("Below", any);
+        Func<string, double> topOf = b => (double)below.Invoke(find.Invoke(null, new object[] { b }), new object[] { 1e-6 });
+        foreach (string name in known)
+        {
+            JsonSpawnBodyOrbit b = sys.aSpawnBodies.First(x => x.strName == name);
+            JsonAtmosphere[] r = rings(name, b.fRadiusKM, b.aAtmosphericValues);
+            var solid = r.Where(x => { object[] a = { x, 0.0 }; ours.Invoke(null, a); return (double)a[1] > 0; }).ToArray();
+            check(Math.Abs(solid.Max(x => x.fMaxAltitude) - b.fRadiusKM - topOf(name)) < 0.1, name + ": the map's band should end at the top of the air");
+            check(r.Zip(r.Skip(1), (x, y) => y.fMaxAltitude > x.fMaxAltitude).All(x => x), name + ": the map's rings should go up in order");
+            check(r.Max(x => x.fMicrometeoroidChance) == b.aAtmosphericValues.Max(x => x.fMicrometeoroidChance), name + ": micrometeoroid rings should stay");
+            Console.WriteLine("  " + name + ": the map's band of air ends " + topOf(name).ToString("0") + " km up (the game's: " + (b.aAtmosphericValues.Where(x => x.GetTotalKPA() > 0).Max(x => x.fMaxAltitude) - b.fRadiusKM).ToString("0") + ")");
+        }
+        foreach (string name in new[] { "Venus", "Mars" })
+            foreach (double dragPerMass in new[] { 33.6 / 55596, 30.0 / 5273 })
+            {
+                JsonSpawnBodyOrbit b = sys.aSpawnBodies.First(x => x.strName == name);
+                double floor = name == "Venus" ? 50.2 : 1.5, km = topOf(name) + 3, v2 = 0, most = 0, fast = 0;
+                while (km > floor)
+                {
+                    double d = Math.Min(2000, 0.5 * air(name, km)[2] * v2 * v2 * dragPerMass), rr = (b.fRadiusKM + km) * 1000;
+                    most = Math.Max(most, d / 9.81); v2 += (G * b.fMassKG / rr / rr - d) * 0.05; km -= v2 * 0.05 / 1000; fast = Math.Max(fast, v2);
+                }
+                Console.WriteLine("  Drop from " + (topOf(name) + 3).ToString("0") + " km over " + name + ", drag " + dragPerMass.ToString("0.0e0") + " m2/kg: top speed " + fast.ToString("0") + " m/s, " + most.ToString("0.0") + " g at most, arrives at " + v2.ToString("0") + " m/s");
+                check(most < 4.2, name + ": a drop from the entry point peaks at " + most.ToString("0.0") + " g");
+            }
+
+        // 14.6 The game's heights (RealHeights off): smooth, the game's own at its own heights, and Torchship's drop from 50 km over the top.
+        var smooth = (Func<BodyOrbit, double, JsonAtmosphere, JsonAtmosphere>)Delegate.CreateDelegate(typeof(Func<BodyOrbit, double, JsonAtmosphere, JsonAtmosphere>), mod.GetType("AdAspera.SmoothAir", true).GetMethod("At", any));
+        var smoothEdge = (Func<BodyOrbit, double, double>)Delegate.CreateDelegate(typeof(Func<BodyOrbit, double, double>), mod.GetType("AdAspera.SmoothAir", true).GetMethod("Edge", any));
+        Func<BodyOrbit, double, JsonAtmosphere> sm = (bo, km) => { double d = (bo.fRadiusKM + km) / KmPerAU; return smooth(bo, d, bo.GetAtmosphereAtDistance(d)); };
+        foreach (string name in known)
+        {
+            BodyOrbit bo = body0(sys.aSpawnBodies.First(b => b.strName == name));
+            JsonAtmosphere[] a = bo.aAtmospheres;
+            int last = Array.FindLastIndex(a, x => x.GetTotalKPA() > 0), rises = 0, steps = 0, thicker = 0;
+            for (int i = 0; i < last; i++)
+                check(Math.Abs(sm(bo, a[i].fMaxAltitude - bo.fRadiusKM).GetTotalKPA() / a[i].GetTotalKPA() - 1) < 0.01, name + ": smooth air should be the game's own at its own height " + i);
+            double end = a[last].fMaxAltitude - bo.fRadiusKM, was = sm(bo, 0).GetTotalKPA();
+            for (double km = 0.25; km < end - 0.3; km += 0.25)
+            {
+                double p = sm(bo, km).GetTotalKPA();
+                if (p > was * 1.0001) rises++;
+                if (p < was * 0.90) steps++;
+                if (p > bo.GetAtmosphereAtDistance((bo.fRadiusKM + km) / KmPerAU).GetTotalKPA() * 1.001) thicker++;
+                was = p;
+            }
+            double left = GasContainer.GetGasDensity(sm(bo, end - 0.01));
+            double from = smoothEdge(bo, 0) * KmPerAU - bo.fRadiusKM;
+            Console.WriteLine("  " + name + ", smooth at the game's heights: ends " + end.ToString("0") + " km up at " + left.ToString("0.0e0") + " kg/m3 (the game: " + GasContainer.GetGasDensity(a[last]).ToString("0.0e0") + "); coasting ships let go at " + from.ToString("0") + " km");
+            check(rises == 0 && steps == 0 && thicker == 0, name + ": smooth air rises " + rises + ", steps " + steps + ", thicker than the game's " + thicker);
+            check(left < 1.1e-5 && sm(bo, end + 1).GetTotalKPA() == 0f, name + ": smooth air should run out to next to nothing at the top");
+            check(from > 0 && from <= end && Math.Abs(sm(bo, from).GetTotalKPA() - 0.05) < 0.002, name + ": the edge for coasting ships should be at 0.05 kPa");
+        }
+        venus = body0(v);
+        foreach (var s in new[] { new { N = "J-SLA (55.6 t)", K = 33.6 / 55596 }, new { N = "Squall", K = 30.0 / 5273 }, new { N = "Sundancer", K = 12.0 / 1073 }, new { N = "Squall + 20 t", K = 30.0 / 25273 } })
+        {
+            double km = 400, vel = 0, most = 0, fast = 0;
+            while (km > 50.2)
+            {
+                double d = Math.Min(2000, 0.5 * GasContainer.GetGasDensity(sm(venus, km)) * vel * vel * s.K), r = (v.fRadiusKM + km) * 1000;
+                most = Math.Max(most, d / 9.81); vel += (G * v.fMassKG / r / r - d) * 0.05; km -= vel * 0.05 / 1000; fast = Math.Max(fast, vel);
+            }
+            Console.WriteLine("  Smooth air, drop from 400 km over Venus, " + s.N + ": top speed " + fast.ToString("0") + " m/s, " + most.ToString("0.0") + " g at most, arrives at " + vel.ToString("0") + " m/s");
+            check(most < 4.0, s.N + ": a drop from 400 km in smooth air peaks at " + most.ToString("0.0") + " g");
+        }
+        foreach (var s in ships)
+        {
+            double high = 0, own = 0;
+            for (double km = 50; km < 350; km += 0.25)
+            {
+                double r = (v.fRadiusKM + km) * 1000.0, need = Math.Max(0.1, G * v.fMassKG / (r * r) / (s.S * 1000.0 / s.M));
+                if (rotor(sm(venus, km).GetTotalKPA() / 100.0, 0.7) >= need) high = km;
+                if (Math.Min(1.5, venus.GetAtmosphereAtDistance((v.fRadiusKM + km) / KmPerAU).GetTotalKPA() / 100.0) >= need) own = km;
+            }
+            Console.WriteLine("  Smooth air, " + s.N + ": rotors in auto hold it up to " + high.ToString("0") + " km above Venus (the game: " + own.ToString("0") + ")");
+            check(Math.Abs(high - own) < 16, s.N + ": ceiling " + high.ToString("0") + " against the game's " + own.ToString("0"));
+        }
     }
 }

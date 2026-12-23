@@ -82,6 +82,17 @@ internal static partial class CarryTests
 
         BodyOrbit venus = sys.All["Venus"];
         venus.aAtmospheres = Air(VenusKm, VenusAir);
+        // As the game reads it with the mod in (0.15.0, SmoothAir): the same table, smooth between its heights, as a layer every 2 km.
+        var smooth = (Func<BodyOrbit, double, JsonAtmosphere, JsonAtmosphere>)Delegate.CreateDelegate(typeof(Func<BodyOrbit, double, JsonAtmosphere, JsonAtmosphere>), mod.GetType("AdAspera.SmoothAir", true).GetMethod("At", any));
+        var fine = new List<JsonAtmosphere>();
+        double airTop = venus.aAtmospheres[venus.aAtmospheres.Length - 1].fMaxAltitude;
+        for (double r = VenusKm + 2; r <= airTop; r += 2)
+        {
+            JsonAtmosphere layer = smooth(venus, r / 149597872.0, venus.GetAtmosphereAtDistance(r / 149597872.0));
+            layer.fMaxAltitude = (float)r;
+            fine.Add(layer);
+        }
+        venus.aAtmospheres = fine.ToArray();
 
         Console.WriteLine("Traffic: ships on lift rotors alone, and ships out of play at a station. Venus with a made-up air table; a Sundancer-like ship");
         Console.WriteLine("(rotors 450, 1,073 kg, no thrusters, 300 m radius); a cloud station on rails 50 km up, round with the clouds in 12 days.");
@@ -98,10 +109,10 @@ internal static partial class CarryTests
     {
         Console.WriteLine();
         int bad = 0;
-        // Efficiency: outside kPa / 100, from 0 to 1.5 (Ship.CurrentRotorEfficiency).
-        var eff = new[] { new[] { -5.0, 0 }, new[] { 0.0, 0 }, new[] { 50.0, 0.5 }, new[] { 100.0, 1 }, new[] { 150.0, 1.5 }, new[] { 9000.0, 1.5 } };
-        foreach (double[] e in eff) if (efficiency(e[0]) != (float)e[1]) bad++;
-        check(bad == 0, "rotor efficiency is not outside kPa / 100 between 0 and 1.5");
+        // Efficiency: outside kPa / 100, from 0 to 1.5 (Ship.CurrentRotorEfficiency); below 1 to the power 0.7 (0.15.0).
+        var eff = new[] { new[] { -5.0, 0 }, new[] { 0.0, 0 }, new[] { 50.0, Math.Pow(0.5, 0.7) }, new[] { 100.0, 1 }, new[] { 150.0, 1.5 }, new[] { 9000.0, 1.5 } };
+        foreach (double[] e in eff) if (Math.Abs(efficiency(e[0]) - (float)e[1]) > 1e-6) bad++;
+        check(bad == 0, "rotor efficiency is not outside kPa / 100 between 0 and 1.5, to the power 0.7 below 1");
         // Acceleration at full throttle, as Ship.Maneuver works it out in ROTOR mode (strength x efficiency / 149597870f / mass).
         double a1 = rotorAccel(Strength, 1f, ShipMass) * MG, want = Strength / (double)149597870f / ShipMass * MG;
         check(Math.Abs(a1 / want - 1) < 1e-9, "rotor acceleration is not strength x efficiency / 149597872 / mass (" + a1 + " against " + want + " m/s2)");
@@ -123,7 +134,7 @@ internal static partial class CarryTests
         Console.WriteLine("  Ceiling for this ship: " + lo.ToString("F1") + " km (the cloud stations are at 50 km).");
         check(holds(50) && holds(1) && holds(150), "rotors cannot hold the ship at 1, 50 or 150 km in thick air");
         check(!holds(300) && !holds(400), "rotors hold the ship at 300 km (thin air) or 400 km (no air)");
-        check(lo > 150 && lo < 220, "the rotor ceiling is not where the air thins to about 2 kPa (" + lo + " km)");
+        check(lo > 195 && lo < 230, "the rotor ceiling is not where the smooth air thins to about 0.5 kPa (" + lo + " km)");
         var bare = new BodyOrbit("Airless", 1, 1, 0, 0, 1, VenusKm, venus.fMass, 1, null);
         check(!canHold(Strength, ShipMass, radius, bare, bare.dXReal + (VenusKm + 50) / 149597872.0, bare.dYReal, k), "rotors hold a ship up over a body with no air");
         check(!canHold(0f, ShipMass, radius, venus, venus.dXReal + (VenusKm + 50) / 149597872.0, venus.dYReal, k), "no rotors hold a ship up");

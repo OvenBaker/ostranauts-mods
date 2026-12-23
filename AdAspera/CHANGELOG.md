@@ -8,8 +8,8 @@ A note on settings: when a version changes a standard value, a config file you a
 
 Test build. Not released.
 
-- **Real air.** The air of Venus, Earth, Mars, Titan and the giant planets now thins with height as it really does. The game's upper air was far too thick and stopped at a hard edge, so a fast ship hit a wall. Now drag and heating start faintly and build, and you can skim the top of the air to slow down. Torching up out of the Venus clouds takes far less. Setting: Atmosphere, `RealAir`.
-- **Rotors reach about 100 km above Venus.** The game's thick air let them reach about 190 km. They work better in thin air than the real figures would allow, so the clouds stay flyable, but the last stretch to orbit needs thrusters or a torch. At the cloud stations every rotor ship still has lift to spare. Setting: Atmosphere, `RotorThinAir`.
+- **Smooth air.** The air of every planet now thins steadily with height. The game keeps the pressure at a few heights and draws straight lines between them, so its air was too thick in between and most planets' air ended in a wall. Each planet's air is still as deep as in the game, and the pressure at the game's own heights is unchanged. Drag and heating now start faintly and build. Rotors hold up a little better in thin air to make up for it: with rotors in auto, ceilings over Venus are within about 12 km of the old ones. The lightest ships flown by hand can hover about 20 km higher than before.
+- **Realistic heights, if you want them.** Setting: Atmosphere, `RealHeights`, off as standard. On, the air of Venus, Earth, Mars, Titan and the giant planets is as deep as measured: about 118 km over Venus, where the game has 350. The nav map's band of air follows. It is harder flying. Ships brake much lower and much harder, a drop from high up can kill the crew, and rotors reach only about 100 km above Venus (`RotorThinAir` sets how far).
 
 ## 0.14.1
 

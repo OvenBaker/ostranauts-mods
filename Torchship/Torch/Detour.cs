@@ -99,6 +99,7 @@ namespace Torchship
         public IList<Obstacle> Bodies;
         public Dictionary<string, double[]> Sides;    // which side each body was passed on before, kept from one pass of the plot to the next
         public int Rounds = 24;
+        public double Arrival = double.NaN;           // the arrival time DestX, DestY were worked out for, if they come from an estimate; NaN = no estimate
         public Craft Craft;                           // for the air rule; null leaves it out
     }
 
@@ -113,6 +114,7 @@ namespace Torchship
     public sealed class DetourPlan
     {
         public bool Ok;
+        public bool Guess;            // arrives at another time than the destination was worked out for, and is not clear there: good only for its arrival time
         public string Why;
         public List<CourseStep> Steps = new List<CourseStep>();
         public List<RailPoint> Rails = new List<RailPoint>();
@@ -164,6 +166,7 @@ namespace Torchship
             TorchState from = q.Start;
             double leadOver = 0.0, cap = q.SpeedLimit;
             int leadBody = -1;
+            DetourPlan guess = null;
             for (int round = 0; round < q.Rounds; round++)
             {
                 plan.Rounds = round + 1;
@@ -184,6 +187,17 @@ namespace Torchship
                     Approach c = KeepOut.Closest(rails, q.Bodies[groups[i].Body]);
                     if (c.Found) groups[i].PassT = c.T;
                 }
+                // A long way round takes far longer than the first guess, and the planet curves away meanwhile, so the point aimed at can
+                // lie in the planet's air. Handing the course back gives the plot its real arrival time to aim for next.
+                // Only when no clear course turns up: the first such course is kept for that.
+                if (hit.Found && guess == null && hit.T > end.Epoch - 600.0 && Math.Abs(end.Epoch - q.Arrival) > 60.0)
+                    guess = new DetourPlan { Ok = true, Guess = true, Steps = all, Rails = rails, End = end, Short = over, Peak = peak, Speed = top, Rounds = round + 1 };
+                if (guess != null && guess.Rounds == round + 1 && q.Sides != null)      // the next pass starts from this shape, or two shapes can take turns for ever
+                    foreach (Group k in groups)
+                    {
+                        q.Sides["wide " + q.Bodies[k.Body].Name] = new[] { k.Pad };
+                        q.Sides[q.Bodies[k.Body].Name] = new[] { k.Nx, k.Ny };
+                    }
                 if (!hit.Found)
                 {
                     plan.Ok = true;
@@ -272,12 +286,13 @@ namespace Torchship
                         double vx = b.X - a.X - q.DestVx * dt, vy = b.Y - a.Y - q.DestVy * dt, vl = Math.Sqrt(vx * vx + vy * vy);
                         if (vl > 0.0) { g.Nx = -vy / vl; g.Ny = vx / vl; } else { g.Nx = 0.0; g.Ny = 1.0; }
                     }
+                    if (q.Sides != null && q.Sides.TryGetValue("wide " + body.Name, out kept) && kept != null && kept.Length == 1) g.Pad = kept[0];
                     groups.Add(g);
                 }
                 groups.Sort((a, b) => a.PassT.CompareTo(b.PassT));
             }
             plan.Why = "no course found round the bodies in the way";
-            return plan;
+            return guess ?? plan;
         }
 
         // ------------------------------------------------------------------ the shape, seen from the destination

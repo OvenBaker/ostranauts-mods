@@ -1,5 +1,7 @@
 # Real air: where the figures come from
 
+These figures are used when `RealHeights` is on. With it off, the standard, the air is the game's own table made smooth: the game's pressure at each of its heights, falling by a constant factor per km between them, and thinning to at most 1e-5 kg/m3 at the game's top. Rotor efficiency is then the pressure over 100 kPa to the power 0.7.
+
 `Torch/AirModel.cs` holds one table per body: height, pressure, temperature, density. Between rows pressure and density fall by a constant factor per km; temperature goes in a straight line.
 
 | Body | Source | Estimated rows |

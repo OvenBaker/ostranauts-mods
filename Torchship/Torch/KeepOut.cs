@@ -10,6 +10,22 @@ namespace Torchship
     /// Something a course must keep clear of: a body and the distance from its centre that a plotted course
     /// stays outside. Distances in metres.
     /// </summary>
+    /// <summary>A station's no-wake zone as seen from the planet's centre: where the torch is locked off.</summary>
+    public sealed class Zone
+    {
+        public double T, Bearing, W;      // the station's bearing from the centre at time T, and its turn (radians a second)
+        public double R, Radius;          // m: the station's distance from the centre, and the zone's radius
+        public bool Off;                  // the course starts inside it: no wall to that course
+
+        /// <summary>How far from the planet's centre the far side of the zone is along this bearing at time t; 0 where the zone does not lie.</summary>
+        public double Top(double bearing, double t)
+        {
+            double a = bearing - Bearing - W * (t - T), side = R * Math.Sin(a), c = Math.Cos(a);
+            if (Off || !(c > 0.0) || Math.Abs(side) >= Radius) return 0.0;
+            return R * c + Math.Sqrt(Radius * Radius - side * side);
+        }
+    }
+
     public sealed class Obstacle
     {
         public string Name;
@@ -31,6 +47,19 @@ namespace Torchship
         public double OriginLimit, DestLimit;
         public double OriginNx, OriginNy, DestNx, DestNy;
 
+        // For a course to an entry point: the no-wake zones round the body, which it may not cross, for it brakes on the torch all the way in. Null for none.
+        public List<Zone> Zones;
+
+        /// <summary>The limit at a point this far (rx, ry) from the body's centre at time t: raised over a no-wake zone to the zone's far side.</summary>
+        public double LimitAt(double rx, double ry, double t)
+        {
+            double k = LimitAt(rx, ry);
+            if (Zones == null) return k;
+            double b = Math.Atan2(ry, rx);
+            foreach (Zone z in Zones) k = Math.Max(k, z.Top(b, t));
+            return k;
+        }
+
         /// <summary>The limit at a point this far (rx, ry) from the body's centre.</summary>
         public double LimitAt(double rx, double ry)
         {
@@ -43,7 +72,15 @@ namespace Torchship
         }
 
         /// <summary>The highest limit anywhere round the body: what the coarse look prunes with.</summary>
-        public double Outer { get { return OriginIn || DestIn ? Math.Max(KeepOut, Limit) : Limit; } }
+        public double Outer
+        {
+            get
+            {
+                double k = OriginIn || DestIn ? Math.Max(KeepOut, Limit) : Limit;
+                if (Zones != null) foreach (Zone z in Zones) if (!z.Off) k = Math.Max(k, z.R + z.Radius);
+                return k;
+            }
+        }
     }
 
     /// <summary>The ship as the air sees it: what the as-flown check needs to work out drag by the game's own law.</summary>
@@ -137,6 +174,12 @@ namespace Torchship
             o.OriginIn = od < o.KeepOut && od > 0.0;
             o.DestIn = dd < o.KeepOut && dd > 0.0;
             o.Limit = o.KeepOut;
+            if (o.Zones != null)
+                foreach (Zone z in o.Zones)
+                {
+                    double a = z.Bearing + z.W * (t0 - z.T), zx = orx - z.R * Math.Cos(a), zy = ory - z.R * Math.Sin(a);
+                    z.Off = zx * zx + zy * zy < z.Radius * z.Radius;
+                }
             if (o.OriginIn) { o.OriginLimit = LoweredFor(o.KeepOut, o.Solid, o.AirTop, od, share); o.OriginNx = orx / od; o.OriginNy = ory / od; o.Limit = Math.Min(o.Limit, o.OriginLimit); }
             if (o.DestIn) { o.DestLimit = LoweredFor(o.KeepOut, o.Solid, o.AirTop, dd, share); o.DestNx = drx / dd; o.DestNy = dry / dd; o.Limit = Math.Min(o.Limit, o.DestLimit); }
         }
@@ -291,7 +334,7 @@ namespace Torchship
                 double rx = rx0 + f * (rx1 - rx0), ry = ry0 + f * (ry1 - ry0);
                 double d = Math.Sqrt(rx * rx + ry * ry);
                 double t = ta + f * piece;
-                double lim = o.LimitAt(rx, ry);
+                double lim = o.LimitAt(rx, ry, t);
                 double badness = lim > 0.0 ? (lim - d) / lim : 0.0;
                 double felt = 0.0, speed = 0.0;
                 if (craft != null && o.Air != null && o.AirTop > 0.0 && d <= o.AirTop)

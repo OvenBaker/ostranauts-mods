@@ -209,13 +209,13 @@ namespace Torchship
                 }
                 DetourRequest q = new DetourRequest();
                 q.Start = s0; q.Hw = hw; q.Limits = limits; q.Cfg = cfg; q.G = g; q.SpeedLimit = limit;
-                q.DestX = startX; q.DestY = startY; q.DestVx = tvx; q.DestVy = tvy;
+                q.DestX = startX; q.DestY = startY; q.DestVx = tvx; q.DestVy = tvy; q.Arrival = destT;
                 q.Bodies = plot.Bodies; q.Sides = plot.Sides; q.Craft = craft;
                 DetourPlan p = Detour.Plan(q);
                 Obstacle first = plot.Bodies[hit.Body];
                 if (!p.Ok)
                 {
-                    plot.Summary = "AVOID no_way_round body=" + first.Name + " distance_km=" + Pilot.F(hit.Distance / 1000.0) + " limit_there_km=" + Pilot.F(first.LimitAt(hit.X - hit.Bx, hit.Y - hit.By) / 1000.0)
+                    plot.Summary = "AVOID no_way_round body=" + first.Name + " distance_km=" + Pilot.F(hit.Distance / 1000.0) + " limit_there_km=" + Pilot.F(first.LimitAt(hit.X - hit.Bx, hit.Y - hit.By, hit.T) / 1000.0)
                         + " keepout_km=" + Pilot.F(first.KeepOut / 1000.0) + (hit.InAir ? " in_air felt_g=" + Pilot.F(hit.FeltG) : "") + " why=\"" + p.Why + "\" rounds=" + p.Rounds + " (the final check refuses the straight course)";
                     plot.SummaryRoute = null;
                     return null;
@@ -253,7 +253,7 @@ namespace Torchship
                     if (o != null && o.AirTop > 0.0) sb.Append(" air_top_km=").Append(Pilot.F(o.AirTop / 1000.0));
                     sb.Append(";");
                 }
-                sb.Append(" first_in_way=").Append(first.Name).Append(" straight_distance_km=").Append(Pilot.F(hit.Distance / 1000.0)).Append(" straight_limit_there_km=").Append(Pilot.F(first.LimitAt(hit.X - hit.Bx, hit.Y - hit.By) / 1000.0));
+                sb.Append(" first_in_way=").Append(first.Name).Append(" straight_distance_km=").Append(Pilot.F(hit.Distance / 1000.0)).Append(" straight_limit_there_km=").Append(Pilot.F(first.LimitAt(hit.X - hit.Bx, hit.Y - hit.By, hit.T) / 1000.0));
                 if (hit.InAir) sb.Append(" straight_in_air_g=").Append(Pilot.F(hit.FeltG));
                 sb.Append(" | engaged: time_s=").Append(Pilot.F(tb)).Append(" he3_kg=").Append(Pilot.F(fb)).Append(" length_km=").Append(Pilot.F(lb / 1000.0))
                   .Append(" top_kms_vs_dest=").Append(Pilot.F(top / 1000.0)).Append(" peak_g=").Append(Pilot.F(d.Peak.Whole)).Append(" points=").Append(flown.Count);

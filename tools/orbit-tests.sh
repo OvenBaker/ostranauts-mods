@@ -4,7 +4,8 @@
 #        GAME=... ./tools/orbit-tests.sh traffic             (the traffic section alone, a few seconds)
 #        GAME=... ./tools/orbit-tests.sh scrubber            (the suit scrubber section alone)
 #        GAME=... ./tools/orbit-tests.sh kiosk               (the refuel kiosk section alone)
-#        GAME=... ./tools/orbit-tests.sh air                 (the real air section alone)
+#        GAME=... ./tools/orbit-tests.sh air                 (the air section alone)
+#        also core, hold, release and carry: the four parts a full run does side by side
 set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${GAME:?Set GAME to your Ostranauts install folder}"
@@ -25,4 +26,9 @@ cp out/AdAspera.dll "$B"/*.dll "$T"/
 for f in "$M"/*.dll; do
   case "$(basename "$f")" in mscorlib.dll|System.dll|System.*.dll|Mono.*.dll) ;; *) cp --update=none "$f" "$T"/ ;; esac
 done
-mono "$T/orbit-tests.exe" "$T/AdAspera.dll" "$@"
+[ $# -eq 0 ] || exec mono "$T/orbit-tests.exe" "$T/AdAspera.dll" "$@"
+# All of it: the slow sections side by side, printed one after another. Every section must pass.
+parts=(core hold release carry); pids=(); bad=0
+for p in "${parts[@]}"; do mono "$T/orbit-tests.exe" "$T/AdAspera.dll" "$p" > "$T/$p.log" 2>&1 & pids+=($!); done
+for i in "${!parts[@]}"; do wait "${pids[$i]}" || bad=1; echo "== ${parts[$i]}"; cat "$T/${parts[$i]}.log"; done
+exit $bad

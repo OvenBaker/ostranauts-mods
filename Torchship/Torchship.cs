@@ -26,13 +26,13 @@ namespace Torchship
     /// Ad Aspera's cooler, through the way in that 0.13.0 added (AdAspera.Radiators).
     /// </summary>
     [BepInPlugin(Guid, Title, Version)]
-    [BepInDependency("com.badmojo.ostranauts.adaspera", "0.14.0")]
+    [BepInDependency("com.badmojo.ostranauts.adaspera", "0.15.0")]
     [BepInDependency(Seats.AbleSpacer, BepInDependency.DependencyFlags.SoftDependency)]     // loads first, so its watch can be found (Seats)
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.torchship";
         public const string Title = "Torchship";
-        public const string Version = "0.10.2";
+        public const string Version = "0.11.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> TraceTorch, NewTorch, TorchPanelOn, TorchLiner, TorchRates, TorchNoWake;
@@ -41,7 +41,7 @@ namespace Torchship
         internal static ConfigEntry<bool> FuelPrices, WreckHelium, TwoPanel, Tandem;
         internal static ConfigEntry<float> PriceHe3, PriceHeavyWater, SealedOdds, VentedMost, SealedLeast, FuelBuyback;
         internal static ConfigEntry<bool> PilotEntry, PilotAvoid;
-        internal static ConfigEntry<float> PilotEntryKm, PilotMargin, PilotSunAU;
+        internal static ConfigEntry<float> PilotEntryKm, PilotEntryRealKm, PilotMargin, PilotSunAU;
         internal static ConfigEntry<string> PricesO2, PricesN2, PricesNH3, PricesHe3, PricesHeavyWater;
 
         private bool live;
@@ -112,7 +112,9 @@ namespace Torchship
             PilotEntry = Flag("Pilot", "EntryPoints", true,
                 "With a qualified pilot at the nav console (Spaceship Operations), a torch ship's nav map shows an entry point straight above every station that lies inside a planet's air: plot to it, arrive at rest above the station, and drop in from there. Without a pilot it is not shown.");
             PilotEntryKm = Num("Pilot", "EntryHeightKm", 50f, 0f, 5000f,
-                "How far above the top of the planet's air data an entry point stands, in km.");
+                "How far above the top of the planet's air data an entry point stands, in km. Used when Ad Aspera's RealHeights is off.");
+            PilotEntryRealKm = Num("Pilot", "EntryAboveRealAirKm", 3f, 0f, 5000f,
+                "The same while Ad Aspera's RealHeights is on, above the band of air the nav map draws. Entry points then stand on both sides of a station, just outside its no-wake zone, not straight above it. Real air starts suddenly, so a drop from higher up arrives faster and brakes harder: over Venus about 4 g from 3 km, 7 from 50 and 19 from 280.");
             PilotAvoid = Flag("Pilot", "AvoidBodies", true,
                 "With a qualified pilot at the nav console, a torch course that would pass too close to a planet, moon or the Sun is plotted round it, in one continuous course that never stops on the way. If no way round can be found, no course is plotted. Without a pilot, courses are plotted straight as before.");
             PilotMargin = Num("Pilot", "KeepOutMargin", 0.10f, 0f, 2f,

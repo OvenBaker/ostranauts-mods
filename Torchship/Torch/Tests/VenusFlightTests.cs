@@ -241,5 +241,96 @@ internal static partial class TorchTests
         True("  and the straight course there fails the final check (" + a4.FeltG.ToString("0.0") + " g in the air)", s4.Ok && a4.Found);
     }
 
+    /// <summary>Where the entry points go, with the game's own stations (star_system.json), and courses to Venus's in Ad Aspera's real air.</summary>
+    private static void VenusRealAir()
+    {
+        Console.WriteLine("Pilot: entry points beside the stations, in real air");
+        const double clear = 305 * Km, zone = 301 * Km, deg = Math.PI / 180.0;
+        Func<string, double, double, double, EntryStation> st = (n, b, r, w) => new EntryStation { Name = n, Bearing = b * deg, R = r * Km, W = w, NoWake = true };
+        double vw = 2 * Math.PI / 1033886.9437676, mw = 2 * Math.PI / 88642.0;
+        List<EntryStation> venusSt = new List<EntryStation> { st("VNCA", 180, 6102, vw), st("VNCA_SD", 180, 6102, vw), st("VLA00", 180.5, 6102, vw), st("VLA01", 180.1, 6102, vw),
+            st("VLA02", 180.1, 6102, vw), st("VCBR", 174.4, 6102, vw), st("VCBR_SCI", 174.4, 6102, vw), st("VENC", 185.6, 6102, vw), st("VENC_SVL", 185.6, 6102, vw), st("VENC_GRN", 185.6, 6102, vw) };
+        List<EntryStation> marsSt = new List<EntryStation> { st("MTRS", 0, 3397, mw), st("MLAB", 12, 3397, mw), st("MTAM_LZ", -12, 3397, mw) };
+        AdAspera.AirModel air = AdAspera.AirModel.For("Venus");
+        double top = (6052 + air.Below(AdAspera.AirModel.Thin)) * Km, entry = top + 3.0 * Km;
+        double marsEntry = (3396 + AdAspera.AirModel.For("Mars").Below(AdAspera.AirModel.Thin) + 3.0) * Km;
+        List<EntrySpot> vs = EntrySpots.Place(venusSt, entry, clear, 60 * Km), ms = EntrySpots.Place(marsSt, marsEntry, clear, 60 * Km);
+        foreach (EntrySpot e in vs) Console.WriteLine("  Venus: " + e.Name + " at " + (e.Bearing / deg).ToString("0.00") + " degrees");
+        foreach (EntrySpot e in ms) Console.WriteLine("  Mars: " + e.Name + " at " + (e.Bearing / deg).ToString("0.00") + " degrees");
+        True("Venus: one each side of the three cloud cities, the middle one shared", vs.Count == 3 && vs.Exists(e => e.Name == "VCBR ENTRY W") && vs.Exists(e => e.Name == "VCBR-VNCA ENTRY") && vs.Exists(e => e.Name == "VENC ENTRY E"));
+        True("Mars: two for each of its three ground stations", ms.Count == 6 && ms.Exists(e => e.Name == "MTRS ENTRY E") && ms.Exists(e => e.Name == "MTRS ENTRY W"));
+        Func<List<EntrySpot>, List<EntryStation>, double, double> nearest = (sp, sts, r) =>
+        {
+            double least = double.PositiveInfinity;
+            foreach (EntrySpot e in sp) foreach (EntryStation s0 in sts)
+                least = Math.Min(least, Dist(r * Math.Cos(e.Bearing) - s0.R * Math.Cos(s0.Bearing), r * Math.Sin(e.Bearing) - s0.R * Math.Sin(s0.Bearing)));
+            return least;
+        };
+        True("  all outside every no-wake zone: the nearest is " + (nearest(vs, venusSt, entry) / Km).ToString("0.0") + " and " + (nearest(ms, marsSt, marsEntry) / Km).ToString("0.0") + " km off", nearest(vs, venusSt, entry) > 304.9 * Km && nearest(ms, marsSt, marsEntry) > 304.9 * Km);
+        List<EntrySpot> one = EntrySpots.Place(new List<EntryStation> { st("LONE", 0.0, 6102, -vw) }, entry, clear, 60 * Km);
+        True("  a lone station across bearing 0 has two; with the planet turning the other way E and W change over", one.Count == 2 && one.Exists(e => e.Name == "LONE ENTRY E" && Math.Sin(e.Bearing) < 0) && one.Exists(e => e.Name == "LONE ENTRY W" && Math.Sin(e.Bearing) > 0));
+        List<EntrySpot> high = EntrySpots.Place(venusSt, 6452 * Km, 0.0, 60 * Km);
+        True("  50 km over the game's own air (400 km up): straight above each station, as before", high.Count == venusSt.Count && high[0].Name == "VNCA ENTRY" && high[0].Bearing == venusSt[0].Bearing);
+        Zone z1 = new Zone { R = 6102 * Km, Radius = zone };
+        Near("  a no-wake zone's far side straight above the station", z1.Top(0.0, 0.0) / Km, 6403, 1e-12);
+        Near("  and none 5 degrees round", z1.Top(5 * deg, 0.0), 0.0, 1e-12);
+
+        // Courses to each from 16 bearings round the planet, two planets' widths and more away, the no-wake lock on.
+        int asked = 0, found = 0, clean = 0, crossed = 0;
+        double low = double.PositiveInfinity;
+        foreach (EntrySpot e in vs)
+            for (int from = 0; from < 16; from++)
+            {
+                asked++;
+                double cx, cy, cx1, cy1, a0 = from * Math.PI / 8.0;
+                VenusAt(FixtureT0, out cx, out cy); VenusAt(FixtureT0 + 1.0, out cx1, out cy1);
+                TorchState s = Ship(83106.92 - 10430.07 - 34917.44, 10430.07, 34917.44);
+                s.Epoch = FixtureT0; s.X = cx + 40000 * Km * Math.Cos(a0); s.Y = cy + 40000 * Km * Math.Sin(a0); s.Vx = cx1 - cx; s.Vy = cy1 - cy;
+                Craft craft = new Craft { DragPerMass = 91.0 / 82594.0, SafeAccel = 2.4 * Cfg.G0 };
+                DetourPlan p = null;
+                Obstacle o = null;
+                double dur = 3000.0;
+                Dictionary<string, double[]> sides = new Dictionary<string, double[]>();
+                for (int pass = 0; pass < 11; pass++)      // the game plots again with each new arrival time, ten times at most
+                {
+                    double te = FixtureT0 + dur, ex, ey, ex1, ey1;
+                    VenusAt(te, out ex, out ey); VenusAt(te + 1.0, out ex1, out ey1);
+                    double b = e.Bearing + vw * dur, dx = ex + entry * Math.Cos(b), dy = ey + entry * Math.Sin(b);
+                    double dvx = ex1 - ex - vw * entry * Math.Sin(b), dvy = ey1 - ey + vw * entry * Math.Cos(b);
+                    o = VenusBody();
+                    o.AirTop = top; o.KeepOut = o.Limit = top * 1.1; o.Air = r => air.At(r / Km - 6052.0).Density;
+                    o.Zones = new List<Zone>();
+                    foreach (EntryStation c in venusSt) o.Zones.Add(new Zone { T = FixtureT0, Bearing = c.Bearing, W = vw, R = c.R, Radius = zone });
+                    KeepOut.Exempt(o, s.X, s.Y, FixtureT0, dx, dy, te, 0.98);
+                    DetourRequest q = Request(s, dx - dvx * dur, dy - dvy * dur, dvx, dvy, o);
+                    q.G = 2.347135; q.Craft = craft; q.Hw = Hw(4, 4, 4); q.Limits = Limits(false, true, 1.0); q.Sides = sides; q.Arrival = te;
+                    p = Detour.Plan(q);
+                    if (!p.Ok) break;
+                    double took = p.End.Epoch - FixtureT0;
+                    if (Math.Abs(took - dur) < 1.0) break;
+                    dur = took;
+                }
+                if (p == null || !p.Ok || p.Guess) { Console.WriteLine("  " + e.Name + " from " + (from * 22.5) + " degrees: no course (" + (p == null ? "" : p.Why) + ")"); continue; }
+                found++;
+                bool bad = false;
+                for (int i = 0; i + 1 < p.Rails.Count; i++)
+                    for (int j = 0; j <= 200; j++)
+                    {
+                        double f = j / 200.0, t = p.Rails[i].T + f * (p.Rails[i + 1].T - p.Rails[i].T), bx, by;
+                        VenusAt(t, out bx, out by);
+                        double rx = p.Rails[i].X + f * (p.Rails[i + 1].X - p.Rails[i].X) - bx, ry = p.Rails[i].Y + f * (p.Rails[i + 1].Y - p.Rails[i].Y) - by;
+                        low = Math.Min(low, Dist(rx, ry));
+                        foreach (EntryStation c in venusSt)
+                            if (Dist(rx - c.R * Math.Cos(c.Bearing + vw * (t - FixtureT0)), ry - c.R * Math.Sin(c.Bearing + vw * (t - FixtureT0))) < 300 * Km) bad = true;
+                    }
+                if (bad) crossed++;
+                if (!KeepOut.First(p.Rails, new[] { o }, craft).Found) clean++;
+            }
+        True("courses to the three from 16 bearings, 40,000 km off: " + found + " of " + asked + " found", found == asked);
+        True("  " + clean + " pass the check as flown", clean == found);
+        True("  " + crossed + " go through a no-wake zone, sampled 200 times a leg", crossed == 0);
+        True("  the lowest any goes is " + (low / Km - 6052).ToString("0.0") + " km up, above the air (" + (top / Km - 6052).ToString("0.0") + ")", low > top);
+    }
+
     private static double dummyOver;
 }
