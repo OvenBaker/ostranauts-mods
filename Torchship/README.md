@@ -2,7 +2,7 @@
 
 A fusion drive for Ostranauts that runs at four fixed firing rates and reads its performance from the parts fitted. Fuel has weight. Not yet released.
 
-Version 0.9.0, for game version 1.1.0.7 (also runs on 1.1.0.4). The new gas tanks, fittings, L-pump, hoses, coolers, radiators, two-panel nav console and refitted ships were built and checked against 1.1.0.13; on 1.1.0.4 the game's data lacks parts of the stock canister they are copied from, so they are all left out, the refitted ships with them, and the rest of the mod runs as before.
+Version 0.10.0, for game version 1.1.0.7 (also runs on 1.1.0.4). The new gas tanks, fittings, L-pump, hoses, coolers, radiators, two-panel and tandem nav consoles and refitted ships were built and checked against 1.1.0.13; on 1.1.0.4 the game's data lacks parts of the stock canister they are copied from, so they are all left out, the refitted ships with them, and the rest of the mod runs as before.
 
 The nav console's course limiter is a lever with a scale engraved in g (marks at 1, 1.5, 2, 3, 4, 5, 6 and 8 as standard, evenly spaced; the setting `LimiterPositions` takes 2 to 10 values from 0.1 to 20 g). It moves smoothly and stays wherever it is put; between two marks the limit runs straight from one to the next, so halfway from 6 to 8 is 7 g. A course is plotted to stay within the limit it stands at, and the torch safety holds it to 2 g whatever the lever says. With the reactor off, for an RCS course, the game's own slider is shown instead. `ThrottleTopG` now only sets the continuous drive's throttle (FixedRates off) and carries limiter settings from before 0.1.6 over to the lever.
 
@@ -98,6 +98,19 @@ A nav console with two full panels at one station, one in view at a time. Untest
 - **Footprint, damage and repairs** are the stock console's. It weighs 650 kg, and its base price is 38,000. San Diego's Polaris trader has one or two at a time. It has its own pictures: one seat under two display frames, lit while it is on.
 - **Setting**: `TwoPanelConsole` in the `Console` section. Off, it is not sold, and any you have keep working.
 - **Before you remove the mod**, take the modules out and sell the console. A save opened without the mod will not have the console, and may lose what was in it.
+
+## Tandem Nav Console
+
+The same, for two people, with four panels. Untested in play.
+
+- **Pick a seat.** The console's menu has "Use Right Seat" and "Use Left Seat". A seat someone else is in says "(Seat Taken)", and the other can still be used. Someone using the console can choose the other seat to move across.
+- **Two people can use it at once**, for example a pilot and a gunner, and both their skills count. It has one screen, which stays open as you change between them.
+- **The watch is kept in the left seat**, by the crew member on Able Spacer's watch. You can take the controls from the right without moving them. Anyone using the left seat when the watchkeeper sits down moves over to the right and carries on. With both seats taken, nobody is given the watch there until one is free.
+- **Four panels**, along the same arrows: panel 4, 3, 2, 1, Comms. Names and modules work as on the two-panel console.
+- **64 slots** for modules. It comes without any.
+- **5x3 tiles**, with the power coming in behind the middle. Leave both seats a way in from the front. It weighs 1,150 kg and draws 4 kW, twice a stock console's.
+- **Sold** by San Diego's Polaris trader, one at a time, for a base price of 72,000. **Setting**: `TandemConsole` in the `Console` section. Off, it is not sold, and any you have keep working.
+- **Before you remove the mod**, do as for the two-panel console.
 
 Stock consoles are unchanged.
 

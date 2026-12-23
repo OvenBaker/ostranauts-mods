@@ -548,7 +548,7 @@ namespace Torchship
             Kinds.Clear(); foreach (KeyValuePair<string, Kind> k in kinds) Kinds[k.Key] = k.Value;
             Defs.Clear(); foreach (KeyValuePair<string, string> k in defs) Defs[k.Key] = k.Value;
             Sold = sell ? Sell() + FittingParts.Sell() : 0;
-            ConsoleParts.Sold = sell && ConsoleParts.Selling ? ConsoleParts.Sell() : 0;
+            ConsoleParts.Sold = sell ? ConsoleParts.Sell() : 0;
             return null;
         }
 

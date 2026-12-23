@@ -5,8 +5,8 @@ namespace Torchship
 {
     /// <summary>
     /// The definitions of the nav consoles with several panels (ConsoleModel.Kinds), made at load with the fittings and
-    /// added with them, all or nothing: each a family copied from the stock nav console's five forms, with a bigger rack
-    /// and our price, mass and power. A form keeps the condition IsNavStation, which alarms, the PDA link and the ship's own checks
+    /// added with them, all or nothing: each a family copied from the stock nav console's five forms, with a bigger rack,
+    /// more room and seats if it has them, and our price, mass and power. A form keeps the condition IsNavStation, which alarms, the PDA link and the ship's own checks
     /// go by, and carries a mark of its kind, which the stock console's jobs are made to refuse. What it does in use is in
     /// Consoles.cs.
     /// </summary>
@@ -14,6 +14,7 @@ namespace Torchship
     {
         internal const string Shop = "ItmTraderSanDiegoPolarisInv";     // San Diego's Polaris trader: the one shop that sells them
         private const string Theirs = "StationNav", StockMark = "IsNavStation", StockPicture = "ItmStationNav01", StockLight = "StationNav01";
+        private const string StockUse = "GUINavStation", StockSit = "GUINavStationSit";
         internal static readonly string[] Forms = { "", "Off", "Loose", "Dmg", "DmgLoose" };
 
         /// <summary>
@@ -23,7 +24,11 @@ namespace Torchship
         internal static readonly string[] JobTests = { "TIsStationNavInstalled", "TIsStationNavInstalledDmg", "TIsStationNavUninstalled" };
 
         internal static int Made, Sold;
-        internal static bool Selling { get { return Plugin.TwoPanel == null || Plugin.TwoPanel.Value; } }
+        private static bool Selling(ConsoleKind kind)
+        {
+            var setting = kind.Seats > 1 ? Plugin.Tandem : Plugin.TwoPanel;
+            return setting == null || setting.Value;
+        }
 
         /// <summary>The kind of console with several panels this is; null for a stock console and everything else.</summary>
         internal static ConsoleKind KindOf(CondOwner co)
@@ -69,8 +74,11 @@ namespace Torchship
                 bool loose = f.EndsWith("Loose", StringComparison.Ordinal), damaged = f.StartsWith("Dmg", StringComparison.Ordinal);
                 JsonItemDef si = fam.LikeItem[f];
                 string shape = (damaged ? "Dmg" : "") + (loose ? "Loose" : "");
-                JsonCondOwner co = fam.Form(f, si.nCols, si.aSocketAdds.Length / si.nCols, Picture(b, kind, shape), Picture(b, kind, shape + "n"), Picture(b, kind, loose ? "DmgLoose" : "Dmg"),
-                    Same(si.aSocketAdds), Same(si.aSocketReqs), Same(si.aSocketForbids));
+                int more = kind.Wide - si.nCols;
+                JsonCondOwner co = fam.Form(f, kind.Wide, si.aSocketAdds.Length / si.nCols, Picture(b, kind, shape), Picture(b, kind, shape + "n"), Picture(b, kind, loose ? "DmgLoose" : "Dmg"),
+                    ConsoleModel.Widen(si.aSocketAdds, si.nCols, more), ConsoleModel.Widen(si.aSocketReqs, si.nCols + 2, more), ConsoleModel.Widen(si.aSocketForbids, si.nCols + 2, more));
+                co.mapPoints = ConsoleModel.Points(co.mapPoints, kind.Seats);
+                if (kind.Seats > 1) co.aInteractions = Uses(co.aInteractions, kind);
                 fam.Items[fam.Items.Count - 1].aLights = Lights(b, kind, si.aLights);
                 co.strNameFriendly = kind.Called + (damaged ? (loose ? " (Damaged, Loose)" : " (Damaged)") : loose ? " (Loose)" : f == "Off" ? " (Off)" : "");
                 co.strNameShort = kind.Short;
@@ -91,7 +99,8 @@ namespace Torchship
                 if (co.jsonPI != null) co.jsonPI = kind.Name;
                 Made++;
             }
-            why = fam.CopyJobs();
+            why = kind.Seats > 1 ? SeatActions(b, kind) : null;
+            if (why == null) why = fam.CopyJobs();
             if (why == null) why = fam.CopyDamage();
             foreach (string act in new[] { stockPower.strIntPowerOn, stockPower.strIntPowerOff })
             {
@@ -107,6 +116,42 @@ namespace Torchship
             b.Power[power.strName] = power;
             b.Families.Add(fam);
             return null;
+        }
+
+        /// <summary>
+        /// Using the console from either seat: the game's Use and Sit once for each, walking up to that seat and sitting down
+        /// in it. From there on it is the game's own (GUINavStationAllow), which its code knows a pilot or gunner by.
+        /// </summary>
+        private static string SeatActions(FittingParts.Batch b, ConsoleKind kind)
+        {
+            JsonInteraction use, sit;
+            if (!DataHandler.dictInteractions.TryGetValue(StockUse, out use) || use == null) return "the action " + StockUse + " is not in the game's data";
+            if (!DataHandler.dictInteractions.TryGetValue(StockSit, out sit) || sit == null) return "the action " + StockSit + " is not in the game's data";
+            if (use.strTargetPoint != ConsoleModel.Stand || sit.strTeleport != ConsoleModel.Sit || use.aInverse == null || use.aInverse.Length != 1 || use.aInverse[0].Split(',')[0] != StockSit)
+                return "the game's way of sitting down at a nav console has changed";
+            for (int seat = 1; seat <= kind.Seats; seat++)
+            {
+                JsonInteraction u = use.Clone(), s = sit.Clone();
+                u.strName = kind.UseAction(seat);
+                u.strTitle = use.strTitle + " " + ConsoleModel.Side(seat) + " Seat";
+                u.strTargetPoint = ConsoleModel.Point(ConsoleModel.Stand, seat);
+                u.aInverse = new[] { use.aInverse[0].Replace(StockSit, kind.SitAction(seat)) };
+                s.strName = kind.SitAction(seat);
+                s.strTeleport = ConsoleModel.Point(ConsoleModel.Sit, seat);
+                b.Ias[u.strName] = u;
+                b.Ias[s.strName] = s;
+            }
+            return null;
+        }
+
+        /// <summary>A form's actions with a Use for each seat, the right first, in place of the game's one.</summary>
+        private static string[] Uses(string[] stock, ConsoleKind kind)
+        {
+            List<string> does = new List<string>();
+            foreach (string a in stock)
+                if (a != StockUse) does.Add(a);
+                else for (int seat = kind.Seats; seat > 0; seat--) does.Add(kind.UseAction(seat));
+            return does.ToArray();
         }
 
         /// <summary>
@@ -153,8 +198,6 @@ namespace Torchship
             return mine.ToArray();
         }
 
-        private static string[] Same(string[] list) { return (string[])list.Clone(); }
-
         private static double Amount(JsonCondOwner co, string cond)
         {
             foreach (string line in co.aStartingConds ?? new string[0]) if (TankModel.Head(line) == cond) return TankModel.Amount(line);
@@ -169,10 +212,15 @@ namespace Torchship
             Loot list;
             if (!DataHandler.dictLoot.TryGetValue(Shop, out list) || list == null) return 0;
             List<string> stock = new List<string>(list.aLoots ?? new string[0]);
+            int kinds = 0;
             foreach (ConsoleKind kind in ConsoleModel.Kinds)
+            {
+                if (!Selling(kind)) continue;
+                kinds++;
                 if (!Equipment.Gives(DataHandler.dictLoot, list, kind.Def("Loose"), 0)) stock.Add(kind.Def("Loose") + "=" + kind.Stock);
+            }
             list.aLoots = stock.ToArray();
-            return 1;
+            return kinds > 0 ? 1 : 0;
         }
     }
 }

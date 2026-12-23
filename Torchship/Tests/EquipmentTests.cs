@@ -174,6 +174,10 @@ internal static partial class EquipmentTests
         var needs = dll.GetType("Torchship.Plugin", true).GetCustomAttributesData().Where(a => a.Constructor.DeclaringType.Name == "BepInDependency").ToList();
         string guid = (string)adAspera.GetType("AdAspera.Plugin", true).GetField("Guid").GetValue(null);
         string version = (string)adAspera.GetType("AdAspera.Plugin", true).GetField("Version").GetValue(null);
+        // Any other it names is there to be loaded first if it is installed, and no more (2 = SoftDependency).
+        Func<CustomAttributeData, bool> soft = a => a.ConstructorArguments[1].Value is int && (int)a.ConstructorArguments[1].Value == 2;
+        Check("and names no other but Able Spacer, which it does without", needs.Where(soft).Select(a => (string)a.ConstructorArguments[0].Value).SequenceEqual(new[] { "com.badmojo.ostranauts.ablespacer" }));
+        needs.RemoveAll(a => soft(a));
         Check("Torchship requires Ad Aspera by its own id (" + guid + "), 0.14.0 or later, and this one is " + version + ": BepInEx loads it first, and Torchship not at all without it",
             needs.Count == 1 && (string)needs[0].ConstructorArguments[0].Value == guid && needs[0].ConstructorArguments[1].Value as string == "0.14.0" && new Version(version) >= new Version("0.14.0"),
             string.Join("; ", needs.Select(a => a.ToString()).ToArray()));

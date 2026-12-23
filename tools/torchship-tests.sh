@@ -7,7 +7,7 @@
 # (placing, rooms, doors, power, reach, what each fitting feeds, what cools each room), compares it with the mod's build and draws it, and
 # refuses a set of deliberate mistakes (Torchship/Tests/refused-variations.json). No Unity needed;
 # nothing runs the game. Ad Aspera, which Torchship requires, reweighs the stock gas vessels first, as in the game.
-# Usage: GAME="/path/to/Ostranauts" ./tools/torchship-tests.sh   (after ./build.sh, which makes out/Torchship.dll and out/AdAspera.dll)
+# Usage: GAME="/path/to/Ostranauts" ./tools/torchship-tests.sh   (after ./build.sh, which makes out/Torchship.dll, out/AdAspera.dll and out/AbleSpacer.dll)
 #        DATA=/one/data:/another/data to read each kind of data from the first of those folders that has it.
 #        EXPECT=refuse for data the parts cannot be made from (1.1.0.4): checks the mod refuses and changes nothing.
 set -euo pipefail
@@ -33,7 +33,11 @@ dotnet "$CSC" -nologo -nostdlib -noconfig -target:exe -optimize+ -langversion:7.
 dotnet "$CSC" -nologo -nostdlib -noconfig -target:exe -optimize+ -langversion:7.3 -out:"$T/migration-tests.exe" \
   -r:$L/mscorlib.dll -r:$L/System.dll -r:$L/System.Core.dll -r:"$M/netstandard.dll" -r:"$M/Assembly-CSharp.dll" \
   Torchship/Tests/MigrationTests.cs Torchship/Torch/MigrationModel.cs Torchship/Torch/CoolantModel.cs Torchship/Torch/FittingModel.cs Torchship/Torch/TankModel.cs
-cp out/Torchship.dll out/AdAspera.dll "$B"/*.dll "$T"/
+refs=()
+for f in "$M"/*.dll; do case "$(basename "$f")" in Mono.*.dll) ;; *) refs+=("-r:$f") ;; esac; done
+dotnet "$CSC" -nologo -nostdlib -noconfig -target:exe -optimize+ -langversion:7.3 -nowarn:0618 -out:"$T/watch-tests.exe" \
+  "${refs[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/WatchTests.cs
+cp out/Torchship.dll out/AdAspera.dll out/AbleSpacer.dll "$B"/*.dll "$T"/
 for f in "$M"/*.dll; do
   case "$(basename "$f")" in mscorlib.dll|System.dll|System.*.dll|Mono.*.dll) ;; *) cp --update=none "$f" "$T"/ ;; esac
 done
@@ -45,6 +49,9 @@ mono "$T/equipment-tests.exe" "$T/Torchship.dll" "$DATA" Torchship/art/ART-MANIF
 echo
 mono "$T/ship-tests.exe" "$T/Torchship.dll" "$DATA" "$T/ships" ${EXPECT:-}
 if [ -z "${EXPECT:-}" ]; then
+  echo
+  # mono grumbles about engine calls it cannot find while Harmony reads the routines; nothing here calls them.
+  mono "$T/watch-tests.exe" "$T/Torchship.dll" "$T/AbleSpacer.dll" 2>"$T/watch.err" || { tail -20 "$T/watch.err"; exit 1; }
   echo
   # The swap of stock coolers when a ship is spawned, over every stock ship that has one.
   python3 tools/migration_check.py lay-out --game "$GAME" --parts "$T/ships/parts" --to "$T/ships/migration-ships.json"

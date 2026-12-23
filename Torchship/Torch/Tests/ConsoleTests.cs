@@ -35,7 +35,7 @@ internal static partial class TorchTests
     private static void Consoles()
     {
         Console.WriteLine("Nav console with several panels");
-        foreach (int panels in new[] { 2, 3 })
+        foreach (int panels in new[] { 2, 3, 4 })
         {
             string with = panels + " panels: ";
             // The line, left to right: ... 3, 2, 1, Comms.
@@ -189,6 +189,60 @@ internal static partial class TorchTests
         float[] r = new float[4];
         True("a place is written as the game writes it, and read back", ConsoleModel.Rect(0.25, 0, 0.65, 0.8) == "0.25|0.00|0.65|0.80" && ConsoleModel.Rect("0.25|0|0.65|0.8", r) && Math.Abs(r[0] - 0.25f) < 1e-6 && r[1] == 0f && Math.Abs(r[2] - 0.65f) < 1e-6 && Math.Abs(r[3] - 0.8f) < 1e-6);
         True("nothing else is taken for one", !ConsoleModel.Rect(null, r) && !ConsoleModel.Rect("", r) && !ConsoleModel.Rect("0|0|1", r) && !ConsoleModel.Rect("0|0|a|1", r));
-        True("one kind is made: two panels, 32 slots, 38,000, 650 kg, a quarter more power than stock", ConsoleModel.Kinds.Length == 1 && ConsoleModel.Kinds[0].Panels == 2 && ConsoleModel.Kinds[0].RackW * ConsoleModel.Kinds[0].RackH == 32 && ConsoleModel.Kinds[0].Price == 38000.0 && ConsoleModel.Kinds[0].Mass == 650.0 && ConsoleModel.Kinds[0].Power == 1.25);
+        ConsoleKind two = ConsoleModel.Kinds[0], tandem = ConsoleModel.Kinds[1];
+        True("two kinds are made, each with a mark of its own", ConsoleModel.Kinds.Length == 2 && two.Mark != tandem.Mark && two.Name == "TsStationNav2" && tandem.Name == "TsStationNavTandem");
+        True("the first: one seat, 3 tiles, two panels, 32 slots, 38,000, 650 kg, a quarter more power than stock", two.Seats == 1 && two.Wide == 3 && two.Panels == 2 && two.RackW * two.RackH == 32 && two.Price == 38000.0 && two.Mass == 650.0 && two.Power == 1.25);
+        True("the tandem: two seats, 5 tiles, four panels, 64 slots, 72,000, 1,150 kg, twice the power", tandem.Seats == 2 && tandem.Wide == 5 && tandem.Panels == 4 && tandem.RackW * tandem.RackH == 64 && tandem.Price == 72000.0 && tandem.Mass == 1150.0 && tandem.Power == 2.0);
+        Seating(tandem);
+    }
+
+    /// <summary>A console's points turned as the game turns them (CondOwner.GetPos), in tiles from its middle.</summary>
+    private static double[] Turned(string[] points, string name, int quarter)
+    {
+        string[] p = points.Single(l => l.StartsWith(name + ",")).Split(',');
+        double x = double.Parse(p[1], System.Globalization.CultureInfo.InvariantCulture) / 16, y = double.Parse(p[2], System.Globalization.CultureInfo.InvariantCulture) / 16;
+        int c = new[] { 1, 0, -1, 0 }[quarter], s = new[] { 0, 1, 0, -1 }[quarter];
+        return new[] { c * x - s * y, s * x + c * y };
+    }
+
+    private static void Seating(ConsoleKind tandem)
+    {
+        string[] stock = { "PowerA,0,32", "use,0,-32", "sit,0,-10" }, pts = ConsoleModel.Points(stock, tandem.Seats);
+        True("a pair of points a seat, the left's the game's own, and the power in the middle", pts.SequenceEqual(new[] { "PowerA,0,32", "use,-16,-32", "use2,16,-32", "sit,-16,-10", "sit2,16,-10" }));
+        string[] loose = { "use,0,-32" };
+        True("one seat, or a form nobody sits at, keeps the stock points", ConsoleModel.Points(stock, 1) == stock && ConsoleModel.Points(loose, 2) == loose && ConsoleModel.Points(null, 2) == null);
+        True("tiles are made wider in the middle, and the edges stay the edges", string.Join("", ConsoleModel.Widen(new[] { "a", "b", "c", "d", "e", "f" }, 3, 2)) == "abbbcdeeef" && ConsoleModel.Widen(new[] { "a", "b", "c" }, 3, 0).SequenceEqual(new[] { "a", "b", "c" }));
+
+        True("each seat has its own Use and Sit", new[] { tandem.UseAction(1), tandem.UseAction(2), tandem.SitAction(1), tandem.SitAction(2) }.SequenceEqual(new[] { "GUITsStationNavTandemLeft", "GUITsStationNavTandemRight", "GUITsStationNavTandemLeftSit", "GUITsStationNavTandemRightSit" }));
+
+        // Who has a seat. Each person is where they are, along a line; the seat is at 0.
+        Dictionary<string, double> where = new Dictionary<string, double> { { "watch", 5 }, { "pilot", 6 }, { "gunner", 7 } };
+        Func<string, string> holder = me => ConsoleModel.Holder(where.Keys, me, p => Math.Abs(where[p]));
+        True("an empty seat is free for anyone", where.Keys.All(p => holder(p) == null));
+        where["watch"] = 0.1;
+        True("someone in it has it, for everyone but themselves", holder("pilot") == "watch" && holder("gunner") == "watch" && holder("watch") == null);
+        where["gunner"] = 0.2;
+        True("whoever is in it already is never told to leave, even with another there", holder("watch") == null && holder("gunner") == null && holder("pilot") != null);
+        where["watch"] = where["gunner"] = 1.375;
+        True("standing behind it is not being in it", holder("pilot") == null);
+
+        Func<bool, bool, bool, string> watch = (taken, uses, right) => ConsoleModel.ForWatch(taken, uses, right).ToString();
+        True("a watch has the left seat when it is free, whatever the right", watch(false, false, false) == "Free" && watch(false, false, true) == "Free");
+        True("someone using the console from the left moves over if the right is free, and there is no watch if it is not", watch(true, true, false) == "MoveOver" && watch(true, true, true) == "Refused");
+        True("someone in the left who is not using it is never moved", watch(true, false, false) == "Refused" && watch(true, false, true) == "Refused");
+
+        for (int q = 0; q < 4; q++)
+        {
+            string with = "turned " + q * 90 + " degrees: ";
+            Func<string, double[]> at = n => Turned(pts, n, q);
+            Func<double[], double[], double> apart = (a, b) => Math.Sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]));
+            double halfX = (q % 2 == 0 ? tandem.Wide : 3) / 2.0, halfY = (q % 2 == 0 ? 3 : tandem.Wide) / 2.0;
+            Func<double[], bool> on = p => Math.Abs(p[0]) < halfX && Math.Abs(p[1]) < halfY, middle = p => Math.Abs(p[0] - Math.Round(p[0])) < 1e-9 && Math.Abs(p[1] - Math.Round(p[1])) < 1e-9;
+            True(with + "both seats are on the console and both places to stand are off it, each in the middle of a tile", new[] { "sit", "sit2" }.All(n => on(at(n))) && new[] { "use", "use2" }.All(n => !on(at(n)) && middle(at(n))) && apart(at("use"), at("use2")) == 2.0);
+            True(with + "each seat is as far from its place to stand as the stock one, within the 1.41 tiles the game lets a person get up over, and the other's is not", new[] { "", "2" }.All(s => Math.Abs(apart(at("sit" + s), at("use" + s)) - 1.375) < 1e-9) && apart(at("sit2"), at("use")) > 1.41);
+            Func<double[], int> seat = p => ConsoleModel.SeatOf(tandem.Seats, n => apart(p, at(n)));
+            True(with + "in a seat or standing behind it, that is the seat they are at", seat(at("sit")) == ConsoleModel.Left && seat(at("use")) == ConsoleModel.Left && seat(at("sit2")) == ConsoleModel.Right && seat(at("use2")) == ConsoleModel.Right);
+            True(with + "the power comes in at the back, a tile behind the middle", middle(at("PowerA")) && !on(at("PowerA")) && apart(at("PowerA"), new[] { 0.0, 0.0 }) == 2.0);
+        }
     }
 }
