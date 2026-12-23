@@ -4,6 +4,12 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
+## 0.10.1
+
+Test build. Not released.
+
+- **For other mods: the torch lever can be set from outside** (`TorchLever`), which Flight Plan uses for its torch burns. Nothing changes without a mod that uses it.
+
 ## 0.10.0
 
 Test build. Not released.

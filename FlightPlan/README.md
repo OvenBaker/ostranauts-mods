@@ -2,7 +2,7 @@
 
 A nav console module that flies a short list of steps by the clock: turn, burn, wait, light the torch. Not yet released.
 
-Version 0.1.0, for game version 1.1.0.13. Needs [Torchship](../Torchship/) 0.9.0 and [Ad Aspera Per Ostra](../AdAspera/) 0.14.0 or later.
+Version 0.1.0, for game version 1.1.0.13. Needs [Torchship](../Torchship/) 0.10.1 and [Ad Aspera Per Ostra](../AdAspera/) 0.14.1 or later.
 
 It is a manual autopilot. It does not know where the ship is, where it is going or what is in the way, and it corrects nothing. If your ship has taken on cargo, the burn does less. If you were pointing the wrong way, you still are.
 

@@ -21,8 +21,8 @@ using HarmonyLib;
 namespace FlightPlan
 {
     [BepInPlugin(Guid, "Flight Plan", Version)]
-    [BepInDependency("com.badmojo.ostranauts.torchship", "0.9.0")]
-    [BepInDependency("com.badmojo.ostranauts.adaspera", "0.14.0")]
+    [BepInDependency("com.badmojo.ostranauts.torchship", "0.10.1")]
+    [BepInDependency("com.badmojo.ostranauts.adaspera", "0.14.1")]
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.flightplan";
