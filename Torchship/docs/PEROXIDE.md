@@ -41,7 +41,7 @@ Made in `Torch/Game/PeroxideParts.cs`, 14 forms, in one batch with the tanks and
 
 Left and right are as seen with the outside at the top. They turn with the part.
 
-- **Generator, outside row:** the vent over the left tile. The right tile is blank: it claims, asks and forbids nothing.
+- **Generator, outside row:** a capped vent with side slots over the left tile, as the ammonia evaporator's. The right tile is blank: it claims, asks and forbids nothing.
 - **Generator, wall row:** both tiles must be wall. Only the left is claimed.
 - **Generator, room row:** both tiles are its own.
 - **In from the left room tile** stands the tank (point `TsFeed`). **In from the right one** is where it is worked, kept clear of walls and fixtures.

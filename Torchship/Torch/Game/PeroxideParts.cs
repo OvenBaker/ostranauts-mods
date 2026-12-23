@@ -19,7 +19,7 @@ namespace Torchship
         /// </summary>
         internal const string Fuel = "StatTsPeroxide";
         internal const string Action = "ACTTsPerox";                    // + Start, Stop
-        internal const string Vent = "TsVent", Feed = "TsFeed";         // the generator's stub outside, and the tile its tank stands on
+        internal const string Vent = "TsVent", Feed = "TsFeed";         // the generator's capped vent outside, and the tile its tank stands on
         internal const string Power = "TsPeroxideGen";                  // the running generator's power entry
         /// <summary>
         /// The power entry's own amount, kWh a second. The game needs one above nothing to share the generator's power out,
@@ -94,7 +94,7 @@ namespace Torchship
                     loose ? null : new[] { "TILWallDecoAdds", "Blank", "TILFixtureAdds", "Blank", "TILFixtureAdds", "TILFixtureAdds" },
                     loose ? null : CoolantParts.Bordered(2, "Blank", "TILWall", "TILFloor"), loose ? null : forbids);
                 Made++;
-                CoolantParts.Describe(co, fig, loose, damaged, "Breaks 90% peroxide into steam and oxygen, spins a small turbine with it and blows the rest overboard: 3.6 kW for 36 kg an hour, 30 hours from a full tank. It goes through the hull, two tiles wide: exhaust vent outside on the left, decomposer in the wall, alternator inside. "
+                CoolantParts.Describe(co, fig, loose, damaged, "Breaks 90% peroxide into steam and oxygen, spins a small turbine with it and blows the rest overboard: 3.6 kW for 36 kg an hour, 30 hours from a full tank. It goes through the hull, two tiles wide: a capped vent with side slots outside on the left, decomposer in the wall, alternator inside. "
                     + "Its peroxide tank stands right against it on the left; keep the tile beside the tank clear to work it. Its power goes to the conduit in its left wall tile. A spring lever starts it with no electricity at all, so it can wake a dead ship. It burns the same whether or not anything takes the power, and leaks 260 W into the room.");
                 co.aStartingConds = CoolantParts.Starting(Without(co.aStartingConds, Works), fig, 700.0, damaged,
                     loose ? new string[0] : on ? new[] { AnyPart, "IsPowerGen", "IsReadyRecharge", "IsPowerRecalc" } : new[] { AnyPart });
