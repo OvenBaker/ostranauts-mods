@@ -1,7 +1,9 @@
 // The peroxide generator running: Torchship's own code as built, hooked by the real Harmony into the game's own Powered (Run,
 // Recharge, UsePower, GatherPower), over steps of any length. Stood in for: the ship and its things are bare objects made from
 // the mod's definitions, placed on a small deck kept here; which form a part is swapped to is only noted; what the condenser's
-// radiator sheds is a number set here (the sum itself is checked in Torch/Tests). Run by tools/torchship-tests.sh.
+// radiator sheds is a number set here (the sum itself is checked in Torch/Tests). The Ship's Water mod is stood in for by the
+// few lines below, written for this; with SHIPSWATER_DLL set to the real one's path, its routine is looked up there too. Run by
+// tools/torchship-tests.sh.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -10,6 +12,17 @@ using System.Runtime.InteropServices;
 using BepInEx.Logging;
 using HarmonyLib;
 using UnityEngine;
+
+namespace ShipsWater
+{
+    internal class Plugin : BepInEx.BaseUnityPlugin { }
+    internal static class Balance
+    {
+        internal const string Holds = "StatTestCapacity";
+        internal static bool Fails;
+        internal static float TankCapacity(CondOwner tank) { if (Fails) throw new Exception("no settings"); return (float)tank.GetCondAmount(Holds); }
+    }
+}
 
 internal static class PeroxideRun
 {
@@ -39,7 +52,8 @@ internal static class PeroxideRun
     private static Ship ship;
     private static Condowner.Utils.Clock clock;
     private static double now, shed, warmth;
-    private static readonly List<string> Said = new List<string>();
+    private static readonly List<string> Said = new List<string>(), Told = new List<string>();
+    private static bool aside;                                                      // the log is kept in Told, not judged
 
     private static string Key(double x, double y) { return Math.Round(x) + "," + Math.Round(y); }
     private static bool Meets(CondOwner co, CondTrigger ct) { return ct == null || ct.aReqs.All(co.HasCond) && !(ct.aForbids ?? new string[0]).Any(co.HasCond); }
@@ -118,6 +132,132 @@ internal static class PeroxideRun
         Stand(battery, new Vector2(80, 80));                                // aboard, off the deck looked at here
         foreach (CondOwner co in Aboard()) if (co != gen) co.mapConds.Remove("IsPowerGen");
         TileUtils.GetPoweredTiles(ship);
+    }
+
+    // ---------------------------------------------------------------- the Ship's Water mod
+
+    private const string Litres = "StatLiqH2O";
+    private static Type waters;
+
+    /// <summary>As when the game has just started, with this mod there or none.</summary>
+    private static void Start(Type mod)
+    {
+        const string guid = "com.ostranauts.shipswater";
+        BepInEx.Bootstrap.Chainloader.PluginInfos.Remove(guid);
+        if (mod != null)
+        {
+            BepInEx.PluginInfo info = (BepInEx.PluginInfo)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(BepInEx.PluginInfo));
+            WatchTests.Set(info, "<Instance>k__BackingField", System.Runtime.Serialization.FormatterServices.GetUninitializedObject(mod));
+            BepInEx.Bootstrap.Chainloader.PluginInfos[guid] = info;
+        }
+        waters.GetField("looked", Any).SetValue(null, false);
+        waters.GetField("capacity", Any).SetValue(null, null);
+        Told.Clear();
+    }
+
+    /// <summary>A tank as that mod makes them, somewhere aboard: what it holds, what it can, and any marks more or less.</summary>
+    private static CondOwner WaterTank(double held, double most, string more = null, string less = null)
+    {
+        CondOwner co = Part("ItmRTAN2", 80 + ids, 80);
+        foreach (string mark in new[] { "IsVesselWater", more }) if (mark != null) co.mapConds[mark] = Cond(mark, 1.0);
+        if (less != null) co.mapConds.Remove(less);
+        co.mapConds[Litres] = Cond(Litres, held);
+        co.mapConds[ShipsWater.Balance.Holds] = Cond(ShipsWater.Balance.Holds, most);
+        Stand(co, co.tf.position);
+        return co;
+    }
+
+    private static void Water(double full, double flat, double most)
+    {
+        waters = torch.GetType("Torchship.WaterTanks", true);
+        const double rate = 0.01 * 0.2 * 0.58;          // litres a second at a fifth
+        string into = "4.2 kg/h into the ship's tanks", over = "4.2 kg/h overboard";
+        Func<string> rows = () => { string a = Row(condenser, "Water"), b = Row(gen, "Water"); return a == b ? a : a + " and " + b; };
+        // The same hour with and without the mod: fuel, power, oxygen and heat must not know the difference.
+        Func<string> hour = () => { for (int i = 0; i < 100; i++) Gap(1.0); Gap(3500.0); return tank.GetCondAmount(Fuel) + " " + Stores + " " + O2 + " " + warmth + " " + Weight; };
+
+        aside = true;
+        Start(null); Set(0, full, flat, 0.0, most); Gap(1.0);
+        CondOwner one = WaterTank(5.0, 200.0);
+        string plain = hour();
+        Check("without the Ship's Water mod: \"" + over + "\", nothing goes into anything, and not a word in the log", rows() == over && one.GetCondAmount(Litres) == 5.0 && Told.Count == 0, rows() + " " + string.Join("; ", Told.ToArray()));
+
+        Start(typeof(ShipsWater.Plugin)); Set(0, full, flat, 0.0, most); Gap(1.0);
+        one = WaterTank(5.0, 200.0);
+        string with = hour();
+        Check("with it: \"" + into + "\", 4.2 L in the hour", rows() == into && Near(one.GetCondAmount(Litres), 5.0 + 3600 * rate, 1e-9) && Told.Count == 0, rows() + " " + one.GetCondAmount(Litres));
+        Check("  and the generator, its fuel, power, oxygen, heat and the ship's mass are the same as without", with == plain, with + " / " + plain);
+
+        // The mod with its routine under another name.
+        var made = AppDomain.CurrentDomain.DefineDynamicAssembly(new AssemblyName("Renamed"), System.Reflection.Emit.AssemblyBuilderAccess.Run).DefineDynamicModule("Renamed");
+        var other = made.DefineType("ShipsWater.Balance", TypeAttributes.Class | TypeAttributes.Public);
+        var il = other.DefineMethod("Capacity", MethodAttributes.Static | MethodAttributes.Public, typeof(float), new[] { typeof(CondOwner) }).GetILGenerator();
+        il.Emit(System.Reflection.Emit.OpCodes.Ldc_R4, 200f); il.Emit(System.Reflection.Emit.OpCodes.Ret);
+        other.CreateType();
+        var plugin = made.DefineType("ShipsWater.Plugin", TypeAttributes.Class | TypeAttributes.Public, typeof(BepInEx.BaseUnityPlugin));
+        Start(plugin.CreateType()); Set(0, full, flat, 0.0, most); Gap(1.0);
+        one = WaterTank(5.0, 200.0);
+        with = hour();
+        Check("with the mod but its TankCapacity renamed: overboard, one line in the log, and all else the same", rows() == over && one.GetCondAmount(Litres) == 5.0 && Told.Count == 1 && Told[0].Contains("TankCapacity") && with == plain, rows() + " " + string.Join("; ", Told.ToArray()));
+
+        Start(typeof(ShipsWater.Plugin)); Set(0, full, flat, 0.0, most); Gap(1.0);
+        one = WaterTank(5.0, 200.0);
+        ShipsWater.Balance.Fails = true;
+        with = hour();
+        ShipsWater.Balance.Fails = false;
+        Check("with TankCapacity failing: the same", rows() == over && one.GetCondAmount(Litres) == 5.0 && Told.Count == 1 && with == plain, rows() + " " + Told.Count);
+        aside = false;
+
+        // Which tanks, and how much.
+        Start(typeof(ShipsWater.Plugin)); Set(0, full, flat, 0.0, most); Gap(1.0); Gap(1.0);
+        Check("no tank aboard: \"" + rows() + "\"", rows() == over + ": no water tank aboard");
+        CondOwner[] not = { WaterTank(0.0, 200.0, "IsDamaged"), WaterTank(0.0, 200.0, null, "IsInstalled"), WaterTank(0.0, 200.0, "IsVesselWasteWater", "IsVesselWater") };
+        Gap(3600.0);
+        Check("a broken tank, a loose one and one for waste water get nothing and do not count", rows() == over + ": no water tank aboard" && not.All(t => t.GetCondAmount(Litres) == 0.0), rows());
+        CondOwner brim = WaterTank(200.0, 200.0), more = WaterTank(300.0, 200.0);
+        Gap(3600.0);
+        Check("a full one, and one with more in it than it holds, are left as they are: \"" + rows() + "\"", rows() == over + ": tanks are full" && brim.GetCondAmount(Litres) == 200.0 && more.GetCondAmount(Litres) == 300.0);
+        CondOwner part = WaterTank(199.5, 200.0), roomy = WaterTank(0.0, 10.0);
+        Gap(1000.0);
+        Check("one with half a litre of room is filled first, and the next takes the rest", Near(part.GetCondAmount(Litres), 200.0, 1e-9) && Near(roomy.GetCondAmount(Litres), 1000 * rate - 0.5, 1e-9) && rows() == into, part.GetCondAmount(Litres) + " " + roomy.GetCondAmount(Litres));
+        double burnt = tank.GetCondAmount(Fuel);
+        Gap(36000.0);
+        Check("a step of ten hours fills the last of them on the way, exactly, and burns the same", Near(roomy.GetCondAmount(Litres), 10.0, 1e-9) && Near(burnt - tank.GetCondAmount(Fuel), 360.0, 1e-9), roomy.GetCondAmount(Litres).ToString());
+        Gap(1.0);
+        Check("  after which they are full", rows() == over + ": tanks are full", rows());
+        roomy.AddCondAmount(Litres, -1.0);
+        for (int i = 0; i < 60; i++) Gap(1.0);
+        Check("  and when someone drinks, it goes in again, a second at a time", rows() == into && Near(roomy.GetCondAmount(Litres), 9.0 + 60 * rate, 1e-9), rows() + " " + roomy.GetCondAmount(Litres));
+        double had = roomy.GetCondAmount(Litres);
+        shed = 0.0; Gap(1000.0);
+        Check("  and with nothing recovered, nothing goes in", rows() == "-" && roomy.GetCondAmount(Litres) == had, rows());
+        shed = most; had = roomy.GetCondAmount(Litres);
+        peroxide.GetNestedType("SkippedShip", Any).GetMethod("Prefix", Any).Invoke(null, new object[] { ship });
+        for (int i = 0; i < 5; i++) peroxide.GetNestedType("SkippedStep", Any).GetMethod("Postfix", Any).Invoke(null, null);
+        peroxide.GetNestedType("SkippedShip", Any).GetMethod("Postfix", Any).Invoke(null, null);
+        Check("in a time skip it goes in with the oxygen", Near(roomy.GetCondAmount(Litres) - had, 300 * rate, 1e-9), (roomy.GetCondAmount(Litres) - had).ToString());
+        double weight = 0.0;
+        { object[] w = { ship, weight }; peroxide.GetNestedType("MassPatch", Any).GetMethod("Postfix", Any).Invoke(null, w); weight = (double)w[1]; }
+        Check("the water in the tanks is left out of the ship's mass, as that mod leaves it", Near(weight, tank.GetCondAmount(Fuel), 1e-9), weight.ToString());
+
+        string real = Environment.GetEnvironmentVariable("SHIPSWATER_DLL");
+        if (string.IsNullOrEmpty(real)) Console.WriteLine("  (SHIPSWATER_DLL is not set: the real Ship's Water not looked at)");
+        else
+        {
+            aside = true; Told.Clear();
+            Func<CondOwner, float> asks = null;
+            string why = null;
+            try { asks = (Func<CondOwner, float>)waters.GetMethod("Find", Any).Invoke(null, new object[] { Assembly.LoadFrom(real) }); } catch (Exception e) { why = (e.InnerException ?? e).ToString(); }
+            aside = false;
+            Check("the real Ship's Water has its TankCapacity where we look", asks != null && Told.Count == 0, why ?? string.Join("; ", Told.ToArray()));
+            float litres = -1f;
+            try { CondOwner plainTank = WaterTank(0.0, 0.0); plainTank.mapConds["StatVolume"] = Cond("StatVolume", 0.2); litres = asks(plainTank); } catch (Exception e) { why = (e.InnerException ?? e).ToString(); }
+            Check("  and it answers: a tank of no size it knows holds its volume, 200 L", litres == 200f, why ?? litres.ToString());
+            Type p = asks == null ? null : asks.Method.DeclaringType.Assembly.GetType("ShipsWater.Plugin", false);
+            object[] ids = p == null ? new object[0] : p.GetCustomAttributes(typeof(BepInEx.BepInPlugin), false);
+            Check("  and its plugin goes by the name we look for", ids.Length == 1 && ((BepInEx.BepInPlugin)ids[0]).GUID == (string)waters.GetField("Mod", Any).GetRawConstantValue());
+        }
+        Start(null);
     }
 
     private static int ids;
@@ -255,13 +395,14 @@ internal static class PeroxideRun
         peroxide = torch.GetType("Torchship.Peroxide", true);
         Console.WriteLine("The peroxide generator running, in the game's own power code");
         WatchTests.Engine();
+        WatchTests.Home("ts-peroxide-run");
         WatchTests.mono_add_internal_call("UnityEngine.Time::get_realtimeSinceStartup", Marshal.GetFunctionPointerForDelegate(Realtime));
         EquipmentTests.Load(args[1].Split(':'));
         EquipmentTests.AdAspera(args[0]);
         string why = (string)torch.GetType("Torchship.Equipment", true).GetMethod("Make", Any).Invoke(null, new object[] { true });
         Check("the mod makes its parts", why == null, why);
         ManualLogSource log = new ManualLogSource("Torchship");
-        log.LogEvent += (o, e) => { if ((e.Level & (LogLevel.Error | LogLevel.Fatal)) != 0) Check("nothing goes wrong inside a hook", false, Convert.ToString(e.Data)); };
+        log.LogEvent += (o, e) => { if (aside) Told.Add(Convert.ToString(e.Data)); else if ((e.Level & (LogLevel.Error | LogLevel.Fatal)) != 0) Check("nothing goes wrong inside a hook", false, Convert.ToString(e.Data)); };
         torch.GetType("Torchship.Plugin", true).GetField("Log", Any).SetValue(null, log);
 
         Harmony mods = new Harmony("test.mods"), stubs = new Harmony("test.stubs");
@@ -409,6 +550,8 @@ internal static class PeroxideRun
         Check("the oxygen vessel fills partway through twenty hours: full to its rating, the rest overboard", Near(O2, VesselSpace, 0.01), O2.ToString());
         Gap(1.0);
         Check("  and says so; the share stays at a fifth however much is shed", Row(condenser, "Oxygen").EndsWith("overboard: the vessel is full") && Row(condenser, "Recovered").StartsWith("20%"), Row(condenser, "Oxygen") + "; " + Row(condenser, "Recovered"));
+
+        Water(full, flat, most);
 
         // ---- why it will not run
         foreach (string trouble in new[] { "exhaust blocked", "exhaust blocked by a room", "no tank", "tank broken", "the right outside tile covered" })

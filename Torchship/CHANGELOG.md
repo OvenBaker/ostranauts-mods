@@ -4,13 +4,13 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
-## 0.12.0
+## 0.12.1
 
 Test build. Not released. Needs Ad Aspera 0.15.0.
 
 - **Peroxide generator.** 3.6 kW without a reactor, from hydrogen peroxide. A crew member starts it by hand with no electricity at all, so it can wake a ship with flat batteries. It goes through the hull wall, two tiles wide, and burns 36 kg an hour whether or not the power is used. Its power goes into a conduit in the wall behind the cable box, at its right end.
 - **Peroxide tank.** Stands right against the generator and holds 1,094 kg, 30 hours of running. Sold empty. The refuel kiosk has a new row for peroxide, at $2.40 a kilogram before the region's factor.
-- **Recovery condenser.** Stands at the generator's left side and gets oxygen back out of the exhaust, into the vessel in front of it. It needs a hull radiator to itself, and gets back a fifth of the exhaust at most.
+- **Recovery condenser.** Stands at the generator's left side and gets oxygen back out of the exhaust, into the vessel in front of it. It needs a hull radiator to itself, and gets back a fifth of the exhaust at most. With the Ship's Water mod (not required) the water it gets back goes into the ship's drinking water tanks; without it, overboard.
 - **One more refitted ship**, the TU-76a Breaker Refit: a salvage tug with a peroxide generator in place of one of its four batteries, for crews who camp on a wreck.
 
 ## 0.11.0

@@ -151,7 +151,7 @@ namespace Torchship
                     loose ? null : CoolantParts.Bordered(1, "TILWall", "Blank"), loose ? null : CoolantParts.Bordered(1, CoolantParts.CoolerForbids, "TILObstruction"));
                 Made++;
                 CoolantParts.Describe(co, fig, loose, damaged, "Takes part of a peroxide generator's exhaust and gets oxygen back out of it. It stands against the same wall, directly at the generator's left side, where the steam pipe joins them, and needs a hull radiator to itself within eight wall tiles, or sixteen with a radiator pump on the way. "
-                    + "It takes as much as that radiator can cool, a fifth of the exhaust at most, by itself. The oxygen goes into the vessel in front of it; without one it goes overboard, as the water does. It needs no power.");
+                    + "It takes as much as that radiator can cool, a fifth of the exhaust at most, by itself. The oxygen goes into the vessel in front of it; without one it goes overboard. So does the water, unless the ship has the Ship's Water mod's drinking water tanks with room in them. It needs no power.");
                 co.aStartingConds = CoolantParts.Starting(Without(co.aStartingConds, Works), fig, 700.0, damaged,
                     loose ? new string[0] : new[] { AnyPart, CoolantParts.AnyPart });
                 co.mapPoints = loose ? new[] { "use,0,0" } : new[] { "use,0,-24", "LOS,0,-24" };

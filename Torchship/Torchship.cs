@@ -33,7 +33,7 @@ namespace Torchship
     {
         public const string Guid = "com.badmojo.ostranauts.torchship";
         public const string Title = "Torchship";
-        public const string Version = "0.12.0";
+        public const string Version = "0.12.1";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> TraceTorch, NewTorch, TorchPanelOn, TorchLiner, TorchRates, TorchNoWake;
@@ -94,7 +94,7 @@ namespace Torchship
             PriceHeavyWater = Num("Economy", "PriceHeavyWater", 0.55f, 0.01f, 100f,
                 "Price of heavy water per kg. The game prices it as hydrogen, so this also sets the hydrogen price.");
             PricePeroxide = Num("Economy", "PricePeroxide", (float)PeroxideModel.Price, 0.01f, 100f,
-                "Price of 90% peroxide per kg at the refuel kiosk, before the region's factor (PricesPeroxide). Below about 1.76 the oxygen and water a recovery condenser gets back are worth more than the peroxide.");
+                "Price of 90% peroxide per kg at the refuel kiosk, before the region's factor (PricesPeroxide). Below about 1.76 the oxygen and water a recovery condenser gets back are worth more than the peroxide (about 2.08 where the Ship's Water mod sells water at its standard price).");
             FuelBuyback = Num("Economy", "FuelBuyback", 0.8f, 0f, 1f,
                 "A station's refuel kiosk buys helium-3 and heavy water back out of your tanks at this share of its selling price. Drag the row's slider below what you have aboard to sell. 0 = stations do not buy fuel back.");
             WreckHelium = Flag("Economy", "WreckHelium", false,

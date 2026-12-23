@@ -1,6 +1,6 @@
 # The peroxide generator, its tank and its recovery condenser
 
-Working notes for Torchship 0.12.0. They carry on from [STAGE-A.md](STAGE-A.md) (how our parts are made at load, how jobs find a part) and [STAGE-B.md](STAGE-B.md) (radiators and the coolant link). The spec is the vault's power page ("Take 1") and its equipment pages for power, tanks and heat; where they differ from this, this is what was built.
+Working notes for Torchship 0.12.1. They carry on from [STAGE-A.md](STAGE-A.md) (how our parts are made at load, how jobs find a part) and [STAGE-B.md](STAGE-B.md) (radiators and the coolant link). The spec is the vault's power page ("Take 1") and its equipment pages for power, tanks and heat; where they differ from this, this is what was built.
 
 Each statement is marked:
 
@@ -18,13 +18,14 @@ Nothing here was seen in a running game.
 - 3.6 kW from 0.01 kg/s (360 kJ/kg). A hand start with no electricity. A tank of 787 L and 1,094 kg, 30 hours, right against the generator: a liquid never goes through a hose or coupler. $2.40 a kilogram before the region's factor.
 - Two floor tiles wide plus the tank: "Generator should probably be bigger than this. It replaces a battery, so 2 tiles for the generator and a tile for the tank is still good."
 - The condenser never gets back more than 20% of a generator's flow, with one condenser to a generator. No switch that turns the equipment off; prices are settings.
+- The condenser's water goes into the Ship's Water mod's tanks if that mod is there, and overboard if not: "Yes, degrades without ships water and dumps".
 - The condenser has to look joined on: "The condensor doesn't 'connect' to the generator in any way." So it stands only at the pump end, with one steam pipe drawn across the two pictures.
 
 **Ours, not the author's:**
 
 - The exact tiles, the working point, and which tile the power comes out of.
 - The condenser takes what its radiator can cool by itself, with no lever. Its radiator runs at 330 K.
-- Water goes overboard. The oxygen receiver takes gas if it is empty or at least 95% oxygen.
+- The oxygen receiver takes gas if it is empty or at least 95% oxygen.
 - With nothing to take the power it burns the same and the rest is lost.
 - Coolers choose radiators before condensers. A condenser never shares one, and cannot be given one by hand.
 - Every figure in section 8.
@@ -86,8 +87,12 @@ What we do [tested with the game's own `Powered` code and our patches, in `Tests
 - **Ad Aspera's sunlight, outside air and room heat are not public**, so they are looked up by name (`Peroxide.Sky`), all or nothing. The test run finds them all in the current build. If one is renamed, the condenser recovers nothing, the log says so, and the generator runs on without warming its room. A public method in Ad Aspera would be better. Ad Aspera was not changed.
 - **Radiators.** Coolers are given theirs first by the rules they always had. Only a radiator that a condenser already had, and that no cooler remembers or was given by hand, is kept out of their way. With no condenser aboard the old sum runs on the old lists [tested].
 - **Oxygen** (0.42 kg from each kg) goes to the vessel on the tile in front, or to one that a hose end or fitting there leads to, up to its rating [tested; the gas arriving in play untested].
-- **Water** (0.58 kg from each kg) goes overboard. Water aboard is quarter-litre ration items kept in sinks and flasks, at $150 each. Stock has no way to refill a sink; Waterboy adds rations to one at the kiosk. The kiosk's blackwater row sells nothing [data, code]. So there is no store of water by the kilogram to put it in, and as rations it would be worth hundreds of dollars a kilogram, far over the fuel's price. If a water tank ever comes, its outlet would have to be on the condenser's left side: the front is the oxygen's and the right is the steam pipe.
-- **Value.** At base prices, what is recovered from a kilogram of peroxide is worth at most $1.76, against $2.40 [tested for any number of radiators and condensers].
+- **Water** (0.58 kg from each kg, a litre to the kilogram) goes into the drinking water tanks of the Ship's Water mod (by someone else, on the Workshop; read at 0.16.13), if the player has it. Without it, or with no room in them, overboard.
+  - *Why there:* stock has only quarter-litre ration items kept in sinks and flasks, at $150 each, and no way to refill a sink [data, code]. Ship's Water keeps litres in fitted tanks, and its plumbing draws from any tank on the ship [code], so the condenser needs no pipe and no place for one.
+  - *Which tanks:* fitted, whole ones on the condenser's own ship, one after another as far as each has room. Broken and loose ones and waste water tanks get nothing. One with more in it than it holds, as after its size is turned down in that mod's settings, is left as it is. A long step fills them exactly and sends the rest overboard, and time skips do the same [tested].
+  - *A loose link.* Torchship does not need that mod, and refers to none of its files. The first time a condenser runs, it is looked up by its plugin name, and its `TankCapacity` by name, since how much a tank holds is a setting of that mod's. So it does not matter which loads first. Without the mod nothing is said. If the routine is missing or fails, the log says so once. In every case the generator, its fuel, power, oxygen and heat are the same [tested with a stand-in; the name was found in the real 0.16.13, and answered].
+  - *Mass.* Water in those tanks does not count in the ship's mass: the game's sum takes gas, heavy water and helium-3, and Ship's Water adds nothing to it [code]. We leave that so. Water that is kept leaves the ship's mass with the peroxide it came from, just as if it had gone overboard [tested].
+- **Value.** At base prices, what is recovered from a kilogram of peroxide is worth at most $1.76 at the game's own price for water, and $2.08 at the $8.40 a kilogram that Ship's Water asks at a kiosk by its standard settings, against $2.40 [tested for any number of radiators and condensers]. A player who sets that mod's water dearer than about $11.13 gets back more than the peroxide costs.
 
 ## 6. Starting, stopping, faults
 
@@ -137,12 +142,12 @@ Weights as in STAGE-B.md, with Ad Aspera's canisters; wet has the full peroxide 
 
 ## 10. Left out
 
-Freezing; bleeding oxygen when hot; spills and fire; a control panel for the generator; the peroxide jets and intakes; a store for the water; picking a condenser's radiator by hand.
+Freezing; bleeding oxygen when hot; spills and fire; a control panel for the generator; the peroxide jets and intakes; a water tank of our own; picking a condenser's radiator by hand.
 
 ## 11. Checks
 
 - `tools/torch-tests.sh`: the sums, long steps, balances, the page's figures, the limit, the value against the fuel's price, which condenser is joined, and radiators with and without condensers.
-- `tools/torchship-tests.sh`: every form, tile, point, job, shop line and the kiosk's shares (`Tests/PeroxideTests.cs`, `Tests/ScanTests.cs`); the game's power code with our patches (`Tests/PeroxideRun.cs`); the refit.
+- `tools/torchship-tests.sh`: every form, tile, point, job, shop line and the kiosk's shares (`Tests/PeroxideTests.cs`, `Tests/ScanTests.cs`); the game's power code with our patches, and the link to Ship's Water (`Tests/PeroxideRun.cs`); the refit. With `SHIPSWATER_DLL` set to the path of the real `ShipsWater.dll` it also looks there for the names we go by; without, it skips that. Run it so when that mod is updated.
 - Not checked: anything that needs the running game.
 
 ## 12. First play test
@@ -160,4 +165,5 @@ Freezing; bleeding oxygen when hot; spills and fire; a control panel for the gen
 11. Save and load while it runs: still running, same fuel, same radiator?
 12. Let the tank run dry: it stops and says so.
 13. Break, repair, uninstall and refit each part.
-14. Find a wrecked TU-76a Breaker Refit: its tank is nearly empty.
+14. With Ship's Water and one of its drinking water tanks fitted: does the condenser's panel say "into the ship's tanks", and does the tank gain about 3.6 L an hour with a five-wide radiator in shade? Take the tank off, then fill it: does the panel give each reason?
+15. Find a wrecked TU-76a Breaker Refit: its tank is nearly empty.

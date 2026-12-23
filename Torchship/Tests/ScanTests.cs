@@ -537,11 +537,12 @@ internal static partial class EquipmentTests
         Func<Ship, int> layout = s => (int)radiators.GetMethod("Layout", any).Invoke(null, new object[] { s }), parts = s => (int)radiators.GetMethod("Parts", any).Invoke(null, new object[] { s });
         kept.GetMethod("Watch", any).Invoke(null, null);
         HashSet<string> watched = (HashSet<string>)radiators.GetField("Watched", any).GetValue(null);
-        Check("the marks the lists go by: " + watched.Count, new[] { "IsCooler", "IsTsCoolant", "IsTsPeroxide", "IsTsSleeve", "IsTsFitting", "IsTsHoseLaid" }.All(watched.Contains) && DataHandler.dictCTs["TIsTsReliefFitted"].aReqs.All(watched.Contains), Join(watched));
+        Check("the marks the lists go by: " + watched.Count, new[] { "IsCooler", "IsTsCoolant", "IsTsPeroxide", "IsTsSleeve", "IsTsFitting", "IsTsHoseLaid", "IsVesselWater" }.All(watched.Contains) && DataHandler.dictCTs["TIsTsReliefFitted"].aReqs.All(watched.Contains), Join(watched));
         fittings.GetMethod("Ready", any).Invoke(null, null);
         var lists = new Dictionary<string, object> {
             { "sleeves", dll.GetType("Torchship.Sleeves", true).GetField("fitted", any).GetValue(null) }, { "coolant parts", dll.GetType("Torchship.Coolant", true).GetField("parts", any).GetValue(null) },
-            { "fittings", fittings.GetField("fitted", any).GetValue(null) }, { "relief valves", fittings.GetField("reliefs", any).GetValue(null) }, { "hoses", dll.GetType("Torchship.Hoses", true).GetField("laid", any).GetValue(null) } };
+            { "fittings", fittings.GetField("fitted", any).GetValue(null) }, { "relief valves", fittings.GetField("reliefs", any).GetValue(null) }, { "hoses", dll.GetType("Torchship.Hoses", true).GetField("laid", any).GetValue(null) },
+            { "water tanks", dll.GetType("Torchship.WaterTanks", true).GetField("fitted", any).GetValue(null) } };
         Func<int> searches = () => lists.Values.Sum(l => (int)kept.GetField("Searches", own).GetValue(l));
         Func<string, Ship, List<CondOwner>> list = (l, s) => (List<CondOwner>)on.Invoke(lists[l], new object[] { s });
         Func<string, CondTrigger> test = l => (CondTrigger)kept.GetField("test", own).GetValue(lists[l]);
@@ -613,7 +614,7 @@ internal static partial class EquipmentTests
             else
             {
                 string id = "n" + n;
-                CondOwner co = rnd.Next(4) == 0 ? Thing(kinds0[rnd.Next(kinds0.Length)], valve) : Thing(kinds0[rnd.Next(kinds0.Length)]);
+                CondOwner co = rnd.Next(4) == 0 ? Thing(kinds0[rnd.Next(kinds0.Length)], rnd.Next(2) == 0 ? valve : "IsVesselWater") : Thing(kinds0[rnd.Next(kinds0.Length)]);
                 Put(ship, id, co, tiled, listed, rnd.Next(2) == 0 ? ask : null);        // asked for in the middle of it, too
                 aboard.Add(new KeyValuePair<string, CondOwner>(id, co)); moves++;
             }

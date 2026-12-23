@@ -168,15 +168,22 @@ internal static class WatchTests
         foreach (var c in calls) mono_add_internal_call("UnityEngine." + c.Key, Marshal.GetFunctionPointerForDelegate(c.Value));
     }
 
+    /// <summary>A folder for BepInEx to call its own, which its list of mods asks for.</summary>
+    internal static string Home(string name)
+    {
+        string home = System.IO.Path.Combine(System.IO.Path.GetTempPath(), name);
+        System.IO.Directory.CreateDirectory(home);
+        foreach (string f in new[] { "BepInExConfigPath", "BepInExRootPath" }) AccessTools.Property(typeof(BepInEx.Paths), f).GetSetMethod(true).Invoke(null, new object[] { f == "BepInExRootPath" ? home : System.IO.Path.Combine(home, "BepInEx.cfg") });
+        return home;
+    }
+
     private static int Main(string[] args)
     {
         torch = Assembly.LoadFrom(args[0]); able = Assembly.LoadFrom(args[1]);
         duties = able.GetType("AbleSpacer.Duties", true);
         Console.WriteLine("The watch at a tandem console: Torchship and Able Spacer " + able.GetType("AbleSpacer.Plugin").GetField("Version", Any).GetRawConstantValue() + " together");
         Engine();
-        string home = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "ts-watch-tests");
-        System.IO.Directory.CreateDirectory(home);
-        foreach (string f in new[] { "BepInExConfigPath", "BepInExRootPath" }) AccessTools.Property(typeof(BepInEx.Paths), f).GetSetMethod(true).Invoke(null, new object[] { f == "BepInExRootPath" ? home : System.IO.Path.Combine(home, "BepInEx.cfg") });
+        string home = Home("ts-watch-tests");
         var file = new BepInEx.Configuration.ConfigFile(System.IO.Path.Combine(home, "ablespacer.cfg"), false) { SaveOnConfigSet = false };
         Type plugin = able.GetType("AbleSpacer.Plugin", true);
         foreach (string s in new[] { "Enabled", "Watch", "WatchSeated" }) plugin.GetField(s, Any).SetValue(null, file.Bind("Test", s, true));

@@ -29,7 +29,7 @@ namespace Torchship
             internal double Offer;                      // until when what it made in a gap stays on offer
             internal string Why;                        // why it cannot run, or null
             internal double Share;                      // of the flow, recovered in the last step
-            internal string Limit, Oxygen;              // why the share is not more; where the oxygen went
+            internal string Limit, Oxygen, Water;       // why the share is not more; where the oxygen and the water went, or null if into a tank
         }
 
         private const double Steady = 60.0;             // s: a longer gap gives no heat to a room (Ad Aspera takes the ship to have been steady through one)
@@ -135,7 +135,8 @@ namespace Torchship
             s.Share = 0.0;
             if (s.Why != null) return;
             CondOwner condenser = CondenserOf(co), receiver = null;
-            double space = 0.0;
+            double space = 0.0, room = 0.0;
+            List<KeyValuePair<CondOwner, double>> tanks = null;
             Room into = null;
             s.Limit = "no condenser joined to it";
             s.Oxygen = "-";
@@ -143,12 +144,15 @@ namespace Torchship
             {
                 s.Share = PeroxideModel.Share(Shed(condenser, out s.Limit, out into));
                 receiver = Receiver(condenser, out space, out s.Oxygen);
+                tanks = WaterTanks.WithRoom(co.ship, out s.Water);
+                foreach (KeyValuePair<CondOwner, double> t in tanks) room += t.Value;
             }
-            PeroxideModel.Run r = PeroxideModel.Step(seconds, tank.GetCondAmount(PeroxideParts.Fuel), s.Share, space);
+            PeroxideModel.Run r = PeroxideModel.Step(seconds, tank.GetCondAmount(PeroxideParts.Fuel), s.Share, space, room);
             tank.AddCondAmount(PeroxideParts.Fuel, -r.Burnt);
             TorchDrive.FuelChanged(co.ship, -r.Burnt);
             s.Banked += r.KWh;
             if (r.OxygenKept > 0.0) receiver.GasContainer.AddGasMols("O2", r.OxygenKept / FittingModel.Molar("O2"));
+            if (r.WaterKept > 0.0) WaterTanks.Fill(tanks, r.WaterKept);
             if (seconds > Steady) return;
             Sky.Give(co.ship.GetRoomAtWorldCoords1(co.GetPos("use"), false), co.ship, r.RoomHeat);
             if (into != null) Sky.Give(into, co.ship, r.RadiatorHeat);
@@ -287,8 +291,11 @@ namespace Torchship
         private static string Recovered(State s) { return s == null ? "-" : (s.Share * 100.0).ToString("0") + "%: " + s.Limit; }
         private static string OxygenGoes(State s) { return s == null || !(s.Share > 0.0) ? "-" : Kg(s.Share * PeroxideModel.Burn * PeroxideModel.Oxygen) + (s.Oxygen == null ? " into the vessel" : " " + s.Oxygen); }
 
+        private static string WaterGoes(State s) { return s == null || !(s.Share > 0.0) ? "-" : Kg(s.Share * PeroxideModel.Burn * PeroxideModel.Water) + " " + (s.Water ?? "into the ship's tanks"); }
+
         private const string RecoveredHelp = "The share of the exhaust the condenser takes, and what keeps it from being more. It takes what its radiator can cool, a fifth at most, and never needs setting.";
         private const string OxygenHelp = "Oxygen the condenser gets back. It fills the vessel in front of it, up to the vessel's rating, if that is empty or holds oxygen.";
+        private const string WaterHelp = "Water the condenser gets back. With the Ship's Water mod it goes into the ship's drinking water tanks, wherever they stand. Without that mod, or with no room in them, it goes overboard.";
 
         internal static IEnumerable<Radiators.Row> Rows(CondOwner co)
         {
@@ -299,7 +306,7 @@ namespace Torchship
                     Row("Generator", "The generator whose steam pipe it is bolted to. The pipe leaves a generator's left side, seen with the wall at the top: the condenser stands directly there, on the same wall and turned the same way.", () => { CondOwner g = GeneratorOf(co); return g == null ? "not joined: it has to stand at a generator's left side" : Runs(g) ? "running" : "stopped"; }),
                     Row("Recovered", RecoveredHelp, () => Recovered(At(GeneratorOf(co)))),
                     Row("Oxygen", OxygenHelp, () => OxygenGoes(At(GeneratorOf(co)))),
-                    Row("Water", "Water the condenser gets back. Nothing aboard can take it, so it goes overboard.", () => { State s = At(GeneratorOf(co)); return s == null || !(s.Share > 0.0) ? "-" : Kg(s.Share * PeroxideModel.Burn * PeroxideModel.Water) + " overboard"; }),
+                    Row("Water", WaterHelp, () => WaterGoes(At(GeneratorOf(co)))),
                 };
             if (co.HasCond(PeroxideParts.TankMark))
                 return new[] { Row("Holds", "What is in it, and how long that runs a generator.", () => Left(co)) };
@@ -312,6 +319,7 @@ namespace Torchship
                 Row("Peroxide", "What is left in the tank against it, and how long that lasts.", () => { CondOwner t = Tank(co); return t == null ? "no tank" : Left(t); }),
                 Row("Recovered", RecoveredHelp, () => Recovered(At(co))),
                 Row("Oxygen", OxygenHelp, () => OxygenGoes(At(co))),
+                Row("Water", WaterHelp, () => WaterGoes(At(co))),
             };
         }
 

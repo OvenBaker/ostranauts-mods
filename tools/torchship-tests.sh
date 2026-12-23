@@ -10,6 +10,7 @@
 # Usage: GAME="/path/to/Ostranauts" ./tools/torchship-tests.sh   (after ./build.sh, which makes out/Torchship.dll, out/AdAspera.dll and out/AbleSpacer.dll)
 #        DATA=/one/data:/another/data to read each kind of data from the first of those folders that has it.
 #        The parts that do not need each other run at the same time, each to its own log, and are printed in order at the end.
+#        SHIPSWATER_DLL=path to the Ship's Water mod's DLL: also checks that the names we look for are in it.
 #        EXPECT=refuse for data the parts cannot be made from (1.1.0.4): checks the mod refuses and changes nothing.
 set -euo pipefail
 cd "$(dirname "$0")/.."

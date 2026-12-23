@@ -41,15 +41,15 @@ namespace Torchship
         {
             internal double Burnt, Seconds;                 // seconds: how long the fuel lasted, up to the whole step
             internal double KWh;
-            internal double Recovered, OxygenKept, OxygenLost, WaterLost, Vented;       // Vented: exhaust the condenser never took
+            internal double Recovered, OxygenKept, OxygenLost, WaterKept, WaterLost, Vented;       // Vented: exhaust the condenser never took
             internal double RoomHeat, RadiatorHeat, PlumeHeat;
         }
 
         /// <summary>
         /// A step of any length. The fuel runs out where it runs out, and everything else is in proportion to what was
-        /// burnt. share: of the flow, to the condenser. space: kg of oxygen the receiver still takes (0 for no receiver).
+        /// burnt. share: of the flow, to the condenser. space: kg of oxygen the receiver still takes (0 for no receiver). room: the same for water, a litre to the kilogram.
         /// </summary>
-        internal static Run Step(double seconds, double fuel, double share, double space)
+        internal static Run Step(double seconds, double fuel, double share, double space, double room = 0.0)
         {
             Run r = new Run();
             r.Burnt = Math.Min(Math.Max(0.0, seconds) * Burn, Math.Max(0.0, fuel));
@@ -59,7 +59,8 @@ namespace Torchship
             r.Vented = r.Burnt - r.Recovered;
             r.OxygenKept = Math.Min(r.Recovered * Oxygen, Math.Max(0.0, space));
             r.OxygenLost = r.Recovered * Oxygen - r.OxygenKept;
-            r.WaterLost = r.Recovered * Water;
+            r.WaterKept = Math.Min(r.Recovered * Water, Math.Max(0.0, room));
+            r.WaterLost = r.Recovered * Water - r.WaterKept;
             r.RoomHeat = r.Seconds * RoomWatts;
             r.RadiatorHeat = r.Recovered * RecoveryHeat;
             r.PlumeHeat = r.Burnt * (Released - Electric) - r.RoomHeat - r.RadiatorHeat;

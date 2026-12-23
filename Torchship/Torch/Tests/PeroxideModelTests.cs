@@ -73,29 +73,33 @@ internal static partial class TorchTests
         PeroxideModel.Run full = PeroxideModel.Step(6 * hour, 1000.0, 0.2, 3.0);
         Near("a receiver with room for 3 kg takes 3 kg", full.OxygenKept, 3.0, 0.0);
         Near("  and the rest goes overboard", full.OxygenLost, 216.0 * 0.2 * 0.42 - 3.0, 1e-9);
+        PeroxideModel.Run wet = PeroxideModel.Step(6 * hour, 1000.0, 0.2, 3.0, 20.0);
+        Near("water tanks with room for 20 L take 20 kg", wet.WaterKept, 20.0, 0.0);
+        Near("  and the rest goes overboard", wet.WaterLost, 216.0 * 0.2 * 0.58 - 20.0, 1e-9);
+        True("  and nothing else about it is different", wet.Burnt == full.Burnt && wet.KWh == full.KWh && wet.OxygenKept == full.OxygenKept && wet.RoomHeat == full.RoomHeat && wet.RadiatorHeat == full.RadiatorHeat && wet.PlumeHeat == full.PlumeHeat && wet.Vented == full.Vented);
         True("an empty tank gives nothing", PeroxideModel.Step(hour, 0.0, 0.2, 10.0).KWh == 0.0 && PeroxideModel.Step(hour, 0.0, 0.2, 10.0).RoomHeat == 0.0);
         True("no time, or time gone backwards: nothing", PeroxideModel.Step(0.0, 10.0, 0.2, 1.0).Burnt == 0.0 && PeroxideModel.Step(-5.0, 10.0, 0.2, 1.0).Burnt == 0.0);
         bool mass = true, energy = true, plume = true, steps = true;
         for (int i = 0; i < 500; i++)
         {
-            double seconds = Math.Pow(10.0, 6.0 * r.NextDouble() - 1.0), fuel = r.Next(4) == 0 ? 0.5 * r.NextDouble() : 1094.0 * r.NextDouble(), share = 0.3 * r.NextDouble(), space = r.Next(3) == 0 ? 0.0 : 20.0 * r.NextDouble();
-            PeroxideModel.Run w = PeroxideModel.Step(seconds, fuel, share, space);
-            mass &= Math.Abs(w.Burnt - (w.OxygenKept + w.OxygenLost + w.WaterLost + w.Vented)) < 1e-9 * Math.Max(1.0, w.Burnt);
+            double seconds = Math.Pow(10.0, 6.0 * r.NextDouble() - 1.0), fuel = r.Next(4) == 0 ? 0.5 * r.NextDouble() : 1094.0 * r.NextDouble(), share = 0.3 * r.NextDouble(), space = r.Next(3) == 0 ? 0.0 : 20.0 * r.NextDouble(), litres = r.Next(3) == 0 ? 0.0 : 30.0 * r.NextDouble();
+            PeroxideModel.Run w = PeroxideModel.Step(seconds, fuel, share, space, litres);
+            mass &= Math.Abs(w.Burnt - (w.OxygenKept + w.OxygenLost + w.WaterKept + w.WaterLost + w.Vented)) < 1e-9 * Math.Max(1.0, w.Burnt);
             energy &= Math.Abs(w.Burnt * PeroxideModel.Released - (w.KWh * 3.6e6 + w.RoomHeat + w.RadiatorHeat + w.PlumeHeat)) < 1e-6 * Math.Max(1.0, w.Burnt * PeroxideModel.Released);
-            plume &= w.PlumeHeat >= 0.0 && w.Burnt <= fuel && w.OxygenKept <= space;
+            plume &= w.PlumeHeat >= 0.0 && w.Burnt <= fuel && w.OxygenKept <= space && w.WaterKept <= litres && w.WaterLost >= 0.0;
             // The same stretch in pieces of any size.
-            double left = fuel, room = space, kwh = 0.0, kept = 0.0, heat = 0.0, gone = 0.0;
+            double left = fuel, room = space, water = litres, kwh = 0.0, kept = 0.0, heat = 0.0, gone = 0.0;
             for (int n = 7; n > 0; n--)
             {
                 double dt = n == 1 ? seconds - gone : (seconds - gone) * r.NextDouble();
-                PeroxideModel.Run s = PeroxideModel.Step(dt, left, share, room);
-                gone += dt; left -= s.Burnt; room -= s.OxygenKept; kwh += s.KWh; kept += s.OxygenKept; heat += s.RoomHeat;
+                PeroxideModel.Run s = PeroxideModel.Step(dt, left, share, room, water);
+                gone += dt; left -= s.Burnt; room -= s.OxygenKept; water -= s.WaterKept; kwh += s.KWh; kept += s.OxygenKept; heat += s.RoomHeat;
             }
-            steps &= Math.Abs(kwh - w.KWh) < 1e-9 * Math.Max(1.0, w.KWh) && Math.Abs(kept - w.OxygenKept) < 1e-9 && Math.Abs(heat - w.RoomHeat) < 1e-6 * Math.Max(1.0, w.RoomHeat);
+            steps &= Math.Abs(kwh - w.KWh) < 1e-9 * Math.Max(1.0, w.KWh) && Math.Abs(kept - w.OxygenKept) < 1e-9 && Math.Abs(litres - water - w.WaterKept) < 1e-9 && Math.Abs(heat - w.RoomHeat) < 1e-6 * Math.Max(1.0, w.RoomHeat);
         }
-        True("500 steps: every kilogram burnt is oxygen kept, oxygen lost, water or exhaust", mass);
+        True("500 steps: every kilogram burnt is oxygen kept, oxygen lost, water kept, water lost or exhaust", mass);
         True("  every joule is electricity, room heat, radiator heat or plume", energy);
-        True("  never more burnt than there was, nor more oxygen kept than there was room for", plume);
+        True("  never more burnt than there was, nor more oxygen or water kept than there was room for", plume);
         True("  and one long step comes to the same as seven short ones", steps);
         True("a battery that is full: what waits is two seconds' worth, the rest is lost", PeroxideModel.Ready(5.0, 0.001, false) == 0.001 + PeroxideModel.Buffer && PeroxideModel.Ready(0.0015, 0.001, false) == 0.0015);
         True("  but nothing made in this step is cut, however long it was", PeroxideModel.Ready(21.6, 21.6, false) == 21.6);
@@ -103,8 +107,10 @@ internal static partial class TorchTests
 
         Console.WriteLine("Peroxide: never a source of cheap oxygen");
         const double o2 = 13.2, h2o = 5.6;      // $ a kilogram, the game's
+        const double sold = 8.4;                // the Ship's Water mod's water at a kiosk, by its standard settings
         Near("the oxygen and water in a kilogram are worth $8.79", PeroxideModel.Oxygen * o2 + PeroxideModel.Water * h2o, 8.79, 0.001);
         True("a fifth of them is worth less than the peroxide", PeroxideModel.Most * (PeroxideModel.Oxygen * o2 + PeroxideModel.Water * h2o) < PeroxideModel.Price);
+        Near("  and with water at the Ship's Water mod's $8.40, $2.08", PeroxideModel.Most * (PeroxideModel.Oxygen * o2 + PeroxideModel.Water * sold), 2.08, 0.01);
         bool under = true, once = true;
         for (int i = 0; i < 300; i++)
         {
@@ -117,9 +123,9 @@ internal static partial class TorchTests
             foreach (CoolantModel.Part g in gens)
             {
                 double share = pairs.ContainsValue(g.Id) ? PeroxideModel.Share(1e5 * r.NextDouble()) : 0.0;
-                PeroxideModel.Run w = PeroxideModel.Step(hour * r.NextDouble() * 10.0, 1094.0, share, 1e9);
+                PeroxideModel.Run w = PeroxideModel.Step(hour * r.NextDouble() * 10.0, 1094.0, share, 1e9, 1e9);
                 burnt += w.Burnt;
-                worth += w.OxygenKept * o2 + w.WaterLost * h2o;
+                worth += w.OxygenKept * o2 + w.WaterKept * sold;
             }
             under &= gens.Count == 0 || worth < burnt * PeroxideModel.Price;
         }
