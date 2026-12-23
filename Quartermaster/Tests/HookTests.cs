@@ -789,5 +789,12 @@ internal static partial class HaulTests
         clock += 61f;
         Check("... after a minute it may be", Offered(work, bryan, Job(stuck)));
         CrewSim.objInstance = null;
+
+        new Harmony("test.finishwork").CreateClassProcessor(typeof(FinishWorkCommand)).Patch();
+        string typed = " FinishWork ", help = "help finishwork", listed = "help", echo = "echo finishwork";
+        Check("console: finishwork is answered, and with no game loaded does nothing", ConsoleResolver.ResolveString(ref typed) && typed.EndsWith("No game is loaded."), typed);
+        Check("... help finishwork explains it", ConsoleResolver.ResolveString(ref help) && help.Contains("save first"), help);
+        Check("... help lists it after the game's own", ConsoleResolver.ResolveString(ref listed) && listed.Contains("addcond") && listed.EndsWith("\nfinishwork"), listed);
+        Check("... every other command is the game's", ConsoleResolver.ResolveString(ref echo) && echo == "echo finishwork\nfinishwork", echo);
     }
 }

@@ -1,9 +1,10 @@
 # Quartermaster changelog
 
-## 0.6.2
+## 0.6.3
 
 Test build. Not released.
 
+- **Finish ordered work at once.** Type `finishwork` in the game's console (F3) and every install and uninstall you have ordered, on your ships and on derelicts docked to them, is finished on the spot. Parts cut out go into the builds waiting for them, then loose parts aboard are used. Builds with no part stay ordered. There is no undo, so save first.
 - **Guns kept loaded.** Keep Stocked is now offered on your ships' guns and launchers. Choose it once, on an empty gun if you like, and crew on Haul keep it loaded from the ammunition aboard, before their other hauling: loose on the deck or in any unlocked storage, a kept-stocked ammunition rack included. They bring a stack at a time, whenever a whole stack has a place in the gun. Nothing is taken out of a gun to fill a rack, or out of one gun for another. Stop Stocking ends it. Setting: `KeepGunsLoaded` under Hauling.
 - **Rubbish goes to the garbage furnace.** With a garbage furnace aboard (Able Spacer has one), crew on Haul take loose rubbish on your own ships to the nearest one with room, once their other hauling is done: scrap trash, gangue, ice gangue, empty meat packaging and cigarette ends, in a haul zone or anywhere else. Quest items are left alone. You still decide when it burns. Gangue sells for 2 each: to keep it, turn the setting off or put it on a container's Keep Stocked list. Setting: `TrashToFurnace` under Hauling.
 - **Room is kept for what is on its way.** Every thing on a haul trip has its spot in the haul zone kept for it until it is put down. Two crew are no longer sent to the same spot, and a nearly full zone is not sent more than it can hold: what has no spot stays where it is, with its job, until there is room. Kept-stocked containers count the same way, square by square and stack by stack.
