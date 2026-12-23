@@ -24,7 +24,7 @@ namespace Torchship
         internal static readonly string[] JobTests = { "TIsStationNavInstalled", "TIsStationNavInstalledDmg", "TIsStationNavUninstalled" };
 
         internal static int Made, Sold;
-        private static bool Selling(ConsoleKind kind)
+        internal static bool Selling(ConsoleKind kind)
         {
             var setting = kind.Seats > 1 ? Plugin.Tandem : Plugin.TwoPanel;
             return setting == null || setting.Value;

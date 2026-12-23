@@ -149,7 +149,9 @@ namespace Torchship
             List<Item> items = Chips(rack);
             foreach (Item i in items) i.Chip.Panel = OwnSet ? view : PanelOf(i.Co, nav, kind);      // a set of the editor's own goes wherever the layout has a place
             float[] at = new float[4];
-            ConsoleModel.Settle(items.ConvertAll(i => i.Chip), kind.Panels, (p, module) => ConsoleModel.Rect(Read(nav, ConsoleModel.LayoutMap(p), module), at));
+            Func<int, string, bool> placed = (p, module) => ConsoleModel.Rect(Read(nav, ConsoleModel.LayoutMap(p), module), at);
+            if (!OwnSet && Map(nav, ConsoleModel.StateMap).Remove(ConsoleModel.Found)) AvailabilityModel.LayOut(items.ConvertAll(i => i.Chip), kind.Panels, placed);
+            ConsoleModel.Settle(items.ConvertAll(i => i.Chip), kind.Panels, placed);
             if (!OwnSet)
             {
                 foreach (Item i in items) if (i.Chip.Panel != PanelOf(i.Co, nav, kind)) Put(i.Co, nav, i.Chip.Panel);

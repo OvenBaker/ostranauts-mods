@@ -33,7 +33,7 @@ namespace Torchship
     {
         public const string Guid = "com.badmojo.ostranauts.torchship";
         public const string Title = "Torchship";
-        public const string Version = "0.13.0";
+        public const string Version = "0.15.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> TraceTorch, NewTorch, TorchPanelOn, TorchLiner, TorchRates, TorchNoWake;
@@ -107,7 +107,7 @@ namespace Torchship
                 "The least a sealed tank still holds, as a share of what it held. Each holds a random amount from this up to all of it.");
 
             TwoPanel = Flag("Console", "TwoPanelConsole", true,
-                "San Diego's Polaris trader sells the Two-Panel Nav Console. Off = it is not sold; one you already have keeps working. Takes effect at the next start.");
+                "The Two-Panel Nav Console is sold, by San Diego's Polaris trader and now and then elsewhere, and found on some newly made ships. Off = neither; one already in your save keeps working. Takes effect at the next start.");
 
             Tandem = Flag("Console", "TandemConsole", true,
                 "San Diego's Polaris trader sells the Tandem Nav Console. Off = it is not sold; one you already have keeps working. Takes effect at the next start.");

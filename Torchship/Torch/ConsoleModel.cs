@@ -64,6 +64,8 @@ namespace Torchship
 
         internal const string FirstLayout = "NavModConfig";     // the game's own layout map: panel 1
         internal const string StateMap = "TsConsole";       // the panels' names
+        /// <summary>In the state map of a console a ship was made with, until it is first opened: its modules are still to be put in their places.</summary>
+        internal const string Found = "found";
         internal const string ChipMap = "TsPanel", ChipConsole = "console", ChipPanel = "panel";
 
         /// <summary>The panel a console opens on, beside Comms.</summary>
