@@ -725,9 +725,14 @@ def fuel(ship):
     return he3 * 1.3 / 0.3
 
 
+def liquids(ship):
+    """What a ship's wet mass adds to its dry, kg: the reactor fuel it can use, and its peroxide."""
+    return fuel(ship) + sum(float(c["Amount"]) for it in ship["aItems"] for c in it.get("aCondOverrides") or [] if c["CondName"] == "StatTsPeroxide")
+
+
 def dry_wet(dry, ship):
     """'12,697 kg dry, 18,511 kg wet': wet has the reactor fuel the plant can use, and the peroxide in the tanks."""
-    f = fuel(ship) + sum(float(c["Amount"]) for it in ship["aItems"] for c in it.get("aCondOverrides") or [] if c["CondName"] == "StatTsPeroxide")
+    f = liquids(ship)
     return "%s kg dry, %s" % (num(dry), "%s kg wet" % num(dry + f) if f else "the same wet with no reactor fuel aboard")
 
 
@@ -847,7 +852,7 @@ def page(world, doc, vars_, pics, path, out_dir, game, failed, notes, notes_path
         L.append("| [%s](%s) | %s | %s | %s | %s | %s | %s | %s | %s kg (%s) | %s | %s | %s | %s |" % (
             v["name"], anchor(v["name"]), v["base"], v.get("job", ""), names(var.added),
             names(var.gone) or "none", names(var.shown) or "none",
-            num(b1), num(b1 + fuel(var.built)), num(b1 - b0, True), pct(b1, b0),
+            num(b1), num(b1 + liquids(var.built)), num(b1 - b0, True), pct(b1, b0),
             pct(res.value1, res.value0), short("sold"), short("flown"), short("wrecks")))
     L.append("")
     with open(path, "w", encoding="utf-8") as fh:
