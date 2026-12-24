@@ -108,31 +108,31 @@ The generator's peroxide can also drive the ship: a peroxide intake turns it int
 
 - **Peroxide intake.** Two tiles by two, laid out as the stock Kang: the machine takes the front two tiles, and the peroxide tank stands on the back one where a Kang's canister would. It draws 50 W while it feeds a burn and next to nothing between burns. Without power, or switched off, it feeds nothing.
 - **Peroxide goes first.** Jets for hot gas burn it before ordinary gas. To save it, choose "Switch Off" on the intake's menu: they then burn ordinary gas only.
-- **What it gives:** 1.8 times the thrust of plain gas for each kilogram, or as much as the jet can stand, with no heater and no power for heat. Each intake has gas for the thrust of two S-Lifts. Jets for hot gas burn that first and take ordinary gas for the rest.
+- **What it gives:** 1.8 times the thrust of plain gas for each kilogram, with no heater and no power for heat. Each intake has gas for the thrust of two S-Lifts. Jets for hot gas burn that first and take ordinary gas for the rest.
 - **Stock jets cannot use it,** the Chimera included. With only stock jets aboard the peroxide just sits there: the console does not count it, and the intake says "nothing: no jet aboard takes hot gas".
 - **One tank can serve a generator and an intake at once:** wall, generator, tank, intake, in a line.
 - **What the console shows.** Propellant is the kilograms of gas and peroxide together. Delta-v is what they can really give, so go by that before a long burn.
 - **Out of gas,** the jets for hot gas fly on alone, as strong as the intakes can feed. **Out of peroxide,** they burn gas, as hot as your heaters make it.
 - **Fuel** comes from the peroxide row at the refuel kiosk. The RCS row sells only gas, and never counts, charges for or fills a peroxide tank. What is in the tank counts in the ship's mass, and leaves it as you burn.
-- **Peroxide jet.** Two tiles wide, through the hull where a CL-03 would go, and it needs no power. It is the only jet that stands all of peroxide's heat: 1.8 times an S-Lift's thrust for the same kilograms. Without peroxide it burns ordinary gas like an S-Lift, or hotter with gas heaters aboard. $8,140, sold where the CL-03 is.
+- **Peroxide jet.** Two tiles wide, through the hull where a CL-03 would go, and it needs no power. On peroxide it has 1.8 times an S-Lift's thrust for the same kilograms. Without peroxide it burns ordinary gas like an S-Lift, or hotter with gas heaters aboard. $8,140, sold where the CL-03 is.
 - **The intake** is sold where the fittings are, damaged ones at K-Leg's Scrap Kiosk. $2,500; price, work and shop chance are placeholders for tuning.
 
 ## Electrojets
 
 Gas jets for hot gas: more thrust from the same gas, for a lot of power while they fire. The heat can come from a heater in the jet, from gas heaters aboard, from peroxide, or from all of them together. They burn ordinary gas from your stock intakes, in one bank with your stock jets. Test build: untested in play.
 
-| Head | Goes where | Thrust hot / cold, an S-Lift's being 1 | Out of each kilogram, on its own heater | At the most, with hotter gas | Its heater |
-|---|---|---|---|---|---|
-| Chimera (stock) | across a corner, 3x3 | 1.69 / 1.25 | 1.35 times | takes none | 228 kW |
-| Compact | an S-Lift's place, 1x3 | 0.75 / 0.5 | 1.5 times | 1.6 times | 140 kW |
-| Standard | a CL-03's place, 2x3 | 1.5 / 1.0 | 1.5 times | 1.75 times | 280 kW |
-| Large | a straight stretch of wall, 3x3 | 2.63 / 1.5 | 1.75 times | 1.75 times | 686 kW |
-| Fed | a Washburne's place, 1x3 | 1.6 / 1.0 | plain gas | 1.6 times | none; it can use 346 kW |
-| Peroxide jet | a CL-03's place, 2x3 | 1.8 / 1.0 | plain gas | 1.8 times | none; it can use 497 kW |
+| Head | Goes where | Thrust hot / cold, an S-Lift's being 1 | Out of each kilogram | Its heater, pushing in one direction |
+|---|---|---|---|---|
+| Chimera (stock) | across a corner, 3x3 | 1.69 / 1.25 | 1.35 times plain gas | 228 kW |
+| Compact | an S-Lift's place, 1x3 | 0.75 / 0.5 | 1.5 times | 139 kW |
+| Standard | a CL-03's place, 2x3 | 1.5 / 1.0 | 1.5 times | 277 kW |
+| Large | a straight stretch of wall, 3x3 | 2.63 / 1.5 | 1.75 times | 686 kW |
+| Fed | a Washburne's place, 1x3 | 1.6 / 1.0 | 1.6 times on gas heaters, 1.8 on peroxide | none; wants 346 kW of gas heaters |
+| Peroxide jet | a CL-03's place, 2x3 | 1.8 / 1.0 | the same | the same |
 
 The Compact, Standard, Large and Fed ones, and the heaters below, are samples for this test build. Others will take their places.
 
-**The Fed one and the peroxide jet have no heater of their own.** Gas heaters aboard, or a peroxide intake, do it, wherever they stand. Gas heaters need only power. The three others heat what arrives further, up to what they can stand.
+**The Fed one and the peroxide jet have no heater of their own.** Gas heaters aboard, or a peroxide intake, do it, wherever they stand. Gas heaters need only power. The Compact, Standard and Large take hot gas too: they give a tenth more than that gas does, when that is more than they give alone.
 
 | Heater | Takes | Heat |
 |---|---|---|
@@ -140,18 +140,18 @@ The Compact, Standard, Large and Fed ones, and the heaters below, are samples fo
 | Large Gas Heater | 2x2 of floor | 1,400 kW, for four |
 | Heating Intake | a Kang's place, and works as one | 350 kW, for one |
 
-- **The harder you burn, the cooler the gas.** A heater gives its kilowatts and no more. A gentle burn is hotter than the console says; pushing forward, sideways and turning at once is less hot.
-- **Match them to your Fed jets.** Each takes 346 kW at full thrust. With too few the jets push less: half the heat gives 1.33 times plain gas, not 1.6. With none they are plain gas jets. More than they need is no use.
+- **The heat is the same however you fly.** Pushing gently, or forward, sideways and turning at once, only takes less or more gas and power.
+- **Match them to your Fed jets.** Each wants 346 kW, and so does a Standard beside them (a Compact half, a Large half as much again). With too few the jets push less: half the heat gives 1.33 times plain gas, not 1.6. With none they are plain gas jets. More than they need is no use.
 - **Your stock jets get nothing from them.** They are not made for hot gas.
-- **Heaters warm the room they stand in** while the jets fire, up to 1.4 kW for the large one: about 15 degrees in the air of a small sealed room.
+- **Heaters warm the room they stand in** while the jets fire, up to 1.4 kW for the large one, more when you push in several directions at once: about 15 degrees in the air of a small sealed room.
 - **The stock Chimera is now an electrojet,** with a heater of its own. It gave twice the thrust of plain gas for 28 W. Now it gives 1.35 times, needs the power above, and costs $5,500 where it was $12,370. This changes every Chimera in the game, those on your ship too. Without the mod it is the stock part again.
 - **Power** comes from whatever their conduit is joined to: the reactor first, then batteries. They draw it only while they fire, and never more than the jets can use. A full 81 kWh battery heats about 1,050 kg of gas in a Chimera, 690 kg in a compact or standard one, 420 kg in a large one.
 - **Without enough power they fire cold,** like any gas jet. They leave each battery's last tenth alone, so a burn never puts your lights out, and come back on by themselves once there is power for five seconds of them all.
-- **What the console shows** is what you have now: acceleration and delta-v drop when the heaters go cold. With a jet for hot gas aboard it also says "jet heat 75%" under your power: three quarters of the heat those jets can stand, wherever it comes from. "jet heat 75%, 1 heater off" means a gas heater is broken, switched off or short of power. "jet heat 75% (last 40%)" adds what your last burn really got. Jets with their own heater show less than 100% alone, because they can stand hotter gas than that.
+- **What the console shows** is what you have now: acceleration and delta-v drop when the heaters go cold. With a jet for hot gas aboard it also says "jet heat 75%" under your power: three quarters of the heat that enough gas heaters would give, wherever it comes from. "jet heat 75%, 1 heater off" means a gas heater is broken, switched off or short of power. Jets on their own heaters show 80% or 132%, and jets on peroxide 143%.
 - **On a ship with one of these jets each jet gives its own thrust.** The game averages all of a ship's jets alike, which would give your stock ones some of the heat. A ship with only Chimeras is as the game has it.
 - **A course plotted on the jets** counts on the heat you had when you plotted it. If the power or the peroxide runs out on the way, the course ends with the autopilot alarm.
 - **Computer pilots** always get a Chimera's 1.35, and only cold thrust from the others.
-- **Info panel.** How hot a jet's gas is against what it can stand, or why it is cold, how hot it was and what its heater drew at its last burn, and on a gas heater what all those aboard can give and what your jets can take.
+- **Info panel.** What a jet gets out of a kilogram now, or why it is cold; on a gas heater what it last drew, what all those aboard are rated for and what your jets need.
 - **Sold** where the stock jet of the same size is, the gas heaters with the Fed one and the peroxide jet, damaged ones at K-Leg's Scrap Kiosk. Masses, prices, work and shop chances are placeholders for tuning.
 
 ## Two-Panel Nav Console
