@@ -139,7 +139,7 @@ The last four, and the heaters below, are samples for this test build. Others wi
 
 - **Match them to your Fed jets.** Each takes 346 kW. With too few the jets push less: half the heat gives 1.33 times plain gas, not 1.6. With none they are plain gas jets. More than they need is no use.
 - **Your stock jets get nothing from them.** They are not made for hot gas.
-- **Heaters warm the room they stand in** while the jets fire, up to 14 kW for the large one. In this test build that is a lot: a small sealed room gets dangerously hot within a minute.
+- **Heaters warm the room they stand in** while the jets fire, up to 1.4 kW for the large one: about 15 degrees in the air of a small sealed room.
 - **The stock Chimera is now an electrojet,** with a heater of its own. It gave twice the thrust of plain gas for 28 W. Now it gives 1.35 times, needs the power above, and costs $5,500 where it was $12,370. This changes every Chimera in the game, those on your ship too. Without the mod it is the stock part again.
 - **Power** comes from whatever their conduit is joined to: the reactor first, then batteries. They draw it only while they fire, in proportion to the thrust. A full 81 kWh battery heats about 1,050 kg of gas in a Chimera, 690 kg in a compact or standard one, 420 kg in a large one. A forward burn with a sideways push and a turn at once draws up to three times the figure in the table.
 - **Without enough power they fire cold,** like any gas jet. They leave each battery's last tenth alone, so a burn never puts your lights out, and come back on by themselves once there is power for five seconds of them all.

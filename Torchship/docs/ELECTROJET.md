@@ -31,9 +31,9 @@ One line for each part, in `Torch/ElectrojetModel.cs`. **Ours are samples**: the
 
 | Heater | Key | Tiles | Capacity, kW into gas | Enough for how many Fed heads | Into its room, kW | kg | $ | Shop chance |
 |---|---|---|---|---|---|---|---|---|
-| Gas Heater | `ElectrojetHeater` | 1x2 of floor | 700 | 2 | 7 | 35 | 6,000 | 0.4, two |
-| Large Gas Heater | `ElectrojetHeaterLarge` | 2x2 of floor | 1,400 | 4 | 14 | 60 | 11,000 | 0.25, one |
-| Heating Intake | `ElectrojetIntake` | the Kang's | 350 | 1 | 3.5 | 45 | 6,500 | 0.3, one |
+| Gas Heater | `ElectrojetHeater` | 1x2 of floor | 700 | 2 | 0.7 | 35 | 6,000 | 0.4, two |
+| Large Gas Heater | `ElectrojetHeaterLarge` | 2x2 of floor | 1,400 | 4 | 1.4 | 60 | 11,000 | 0.25, one |
+| Heating Intake | `ElectrojetIntake` | the Kang's | 350 | 1 | 0.35 | 45 | 6,500 | 0.3, one |
 
 What it draws is its capacity and the room's share over.
 
@@ -46,7 +46,7 @@ Nothing else: jobs, conditions, work, toughness, valve power, texts, shops and s
 
 - **Power** = strength x 0.728 kg/s x 1.04 kJ/kg K x 293 K x ((hot / cold) squared - 1), worked out in one place, so a new factor moves the power, the texts and the panel [tested]. With a cold factor of 1 it is the spec's formula.
 - **Work, toughness and valve power** are the stock part's, and half as much again for the Large, which is half as wide again.
-- **Full thrust** is a full order on one axis. The game adds the size of a forward, a sideways and a turning order [code], so all three at once burn three times the gas and draw three times the power.
+- **Full thrust** is a full order on one axis. The game adds the size of a forward, a sideways and a turning order [code], so all three at once burn three times the gas and draw three times the power. Heaters go along with that, on purpose: how hot the gas gets goes by the fed heads fitted and not by the order, so a 700 kW unit can draw 2,100 for a moment.
 - **Electricity for each kilogram of gas:** 0.070 kWh at 1.35, 0.106 at 1.5, 0.132 at 1.6, 0.175 at 1.75. A full 81 kWh battery, less the tenth it keeps, heats 1,047, 689, 552 or 417 kg. A stock canister holds about 375 kg of nitrogen.
 - **Shops.** A head is sold wherever the stock jet whose tiles it takes is, and the heaters wherever a fed head is. Damaged ones at K-Leg's Scrap Kiosk at a fifth of the chance [tested].
 
@@ -85,7 +85,7 @@ Made in `Torch/Game/ElectrojetParts.cs`, five forms for each line, in one batch 
 - Once a second each heater is looked at. A cold one comes on when there is power for **five seconds of all the ship's heaters** at full thrust; a hot one stays on while there is one second's worth. A burn that cannot be paid for turns it cold at once.
 - The ship's strength and mean exhaust factor are kept at what is true now, so the console's acceleration and delta-v are too. The gap between one second and five keeps the readout from flickering, so it is not averaged: in a minute's burn on a failing battery each head changes over once [tested].
 - **The mean factor.** The game takes the plain mean over a ship's jets, whatever their strengths [code]. That gives some of a hot jet's heat to a stronger cold one beside it. **On a ship with a head of ours that is on, the mean is taken by strength,** so each jet gives its own thrust and no other's: four CL-03s or four Washburnes beside one or four fed heads give what they give alone, whether those are hot, half hot or cold [tested].
-- **Any other ship keeps the game's plain mean,** one with only stock Chimeras or only peroxide jets of ours too [tested]. So the first electrojet on a ship with mixed stock jets also puts those at their own thrust: an S-Lift with a CL-03 goes from 3.09 to 3.19.
+- **Any other ship keeps the game's plain mean,** one with only stock Chimeras or only peroxide jets of ours too [tested]. That is on purpose: the Chimera is a stock part, and a ship with nothing of ours should fly by the game's rule. So the first electrojet on a ship with mixed stock jets also puts those at their own thrust: an S-Lift with a CL-03 goes from 3.09 to 3.19.
 - With peroxide jets aboard each kind has its own thrust, propellant and power [tested].
 
 ## 6. Fed heads and the ship's heaters
@@ -96,7 +96,7 @@ For a head with `fed` in its line the heaters, their draw and their warmth are e
 - **The need is what the fed heads that are on take at full thrust,** 346 kW for each sample one; a hotter head would need more. Share = capacity / need, 1 at most. Every fed head gets the same share.
 - **Too few heaters give less thrust, never none.** The factor is the square root of cold squared + (hot squared - cold squared) x share: a quarter of the heat gives 1.18, half 1.33, three quarters 1.47, all of it 1.6.
 - **Why not in a straight line.** The energy in a kilogram of exhaust goes with the square of its speed. Half the heat in a straight line would give 1.3 and throw away part of what was paid for. This way the draw is the heat in the gas and no more: 60 random ships, worked back from their thrust, agree [tested].
-- **The draw is shared among the heaters by their capacity,** and is for the gas the fed heads burn, not for what the ship burns. A hundredth on top goes into each heater's room (placeholder).
+- **The draw is shared among the heaters by their capacity,** and is for the gas the fed heads burn, not for what the ship burns. A thousandth on top goes into each heater's room (placeholder, one figure in each heater's line; why so little is in section 10). Heat from a long step, on a plotted course or a skip, is shared between the air and the walls as it would have been had it come evenly, so the room ends up as warm as in real time, and never hotter [tested with Ad Aspera's own room sums, steps of 0.1 to 300 s].
 - **Stock jets are never heated.** With no fed head aboard a heater draws nothing.
 - **A heater without power drops out** and the others carry on with what they have. Section 5's five seconds and one second hold for them too.
 - The heating intake is an ordinary intake for one canister, with a small heater that counts like any other.
@@ -154,11 +154,11 @@ Push hot, an S-Lift's being 1; the CL-03 and the peroxide jet beside them.
 - **The standard one is two compacts** in thrust, power, gas and tiles, for $14,500 against $13,000 and 60 kg against 50. There is no reason to buy it. Two fed heads and a Gas Heater beat it further still: twice its thrust and more for $14,000 and 75 kg. What a head with its own heater saves is floor and the warmth in the room, which at these prices is not enough.
 - **A fed head is far smaller for its push:** 1.6 for each tile of hull, more than any stock jet. Heaters, their floor and their wiring pay for that. If it is too good, turn the heaters' capacity.
 - **The heating intake takes no floor a Kang would not,** so its heat must cost more: about $4,800 over a Kang for 350 kW, against $3,000 in a Gas Heater.
-- **On batteries, a small ship can use them for range.** A Volatile Blue (4,592 kg dry and wet) has 749 kg of gas, which takes 100 kWh in fed heads of the 146 its two batteries can give. At full thrust four fed heads empty one battery in 188 s. Fewer heaters are the lower gear: half the heat keeps 1.334 of the 1.6.
+- **On batteries, a small ship can use them for range.** A Volatile Blue (4,592 kg dry and wet) has 749 kg of gas, which takes 99 kWh in fed heads of the 146 its two batteries can give. At full thrust four fed heads empty one battery in 189 s. Fewer heaters are the lower gear: half the heat keeps 1.334 of the 1.6.
 - **An electrojet buys range, not push.** Against a CL-03 the standard one saves 0.2 kg of gas for each it burns, 82 cents of nitrogen at base price. The extra $6,360 comes back after about 7,800 kg, 21 canisters.
 - **On a reactor ship the power is free** (section 4), so there the large one is simply better than a CL-03 wherever three tiles of wall can be spared.
 
-**The room's share is far too high at 1%.** Worked out with Ad Aspera's own sums and its settings as they come, for a sealed 3x4 room at 20 C and one atmosphere with nothing cooling it [calculated, not flown]. The game gives a floor tile 0.256 cubic metres, so that room's air takes only 2.7 kJ to warm by a degree; its walls and deck take 190 kJ.
+**Why the room gets only 0.1%.** Worked out with Ad Aspera's own sums and its settings as they come, for a sealed 3x4 room at 20 C and one atmosphere with nothing cooling it [calculated, not flown]. The game gives a floor tile 0.256 cubic metres, so that room's air takes only 2.7 kJ to warm by a degree; its walls and deck take 190 kJ.
 
 | Into the room | Four fed heads until one battery is down to its last tenth, 188 s | A load of 1,498 kg of gas, as many stock reactor ships carry, 514 s |
 |---|---|---|
@@ -166,7 +166,7 @@ Push hot, an S-Lift's being 1; the CL-03 and the peroxide jet beside them.
 | 0.3%, 4 kW | air 41, walls 4 | air 47, walls 10 |
 | 0.1%, 1.4 kW | air 14, walls 1 | air 16, walls 3 |
 
-At 1% the air passes 35 C in 3 seconds and 85 C, where Ad Aspera shuts equipment down, in 18. The heater itself is too small a user of power to be shut down by that. A minute after the burn the air is 22 K up, later as warm as the walls. In a course flown in steps of 60 s each step's heat would come at once, more than 300 K at 1%.
+At 1% the air passes 35 C in 3 seconds and 85 C, where Ad Aspera shuts equipment down, in 18. The heater itself is too small a user of power to be shut down by that. A minute after the burn the air is 22 K up, later as warm as the walls.
 
 ## 11. Checks
 
