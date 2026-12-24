@@ -27,47 +27,43 @@ namespace Torchship
         internal sealed class Head : Part
         {
             internal readonly double Strength;                      // a stock jet's thrust being 1
-            internal readonly double Own;                           // its own heater, kW for each unit of strength; 0 for none
-            internal readonly double Hottest;                       // the highest exhaust factor it can stand, a stock jet's being 1
+            internal readonly double Own;                           // the exhaust factor its own heater gives, a stock jet's being 1; 1 for none
             internal readonly bool Takes;                           // hot gas, from the ship's heater units and peroxide intakes
             internal readonly int Wider;                            // tiles wider than the stock part (from the CL-03 only)
             internal readonly string Socket;                        // where power comes in, "x,y" in pixels from its middle; null: where the stock part has it
             internal readonly bool Wired;                           // its valves are electric, as the stock part's; if not it needs no power and is never off
-            internal Head(string key, string stock, string called, string says, double strength, double own, double hottest, bool takes, double mass, double price, double odds, int most, int wider = 0, string socket = null, bool wired = true)
-                : base(key, stock, called, says, mass, price, odds, most) { Strength = strength; Own = own; Hottest = hottest; Takes = takes; Wider = wider; Socket = socket; Wired = wired; }
+            internal Head(string key, string stock, string called, string says, double strength, double own, bool takes, double mass, double price, double odds, int most, int wider = 0, string socket = null, bool wired = true)
+                : base(key, stock, called, says, mass, price, odds, most) { Strength = strength; Own = own; Takes = takes; Wider = wider; Socket = socket; Wired = wired; }
 
-            /// <summary>The most heat it can stand, kJ in a kilogram of gas.</summary>
-            internal double Limit { get { return JetStream.Heat(Hottest); } }
-            /// <summary>What it takes to heat its gas that far at full thrust, kW.</summary>
-            internal double Need { get { return Limit * Strength * JetStream.Rate; } }
-            /// <summary>What its own heater draws at full thrust, on gas that comes in cold, kW; and the exhaust factor that gives.</summary>
-            internal double Power { get { return Math.Min(Need, Own * Strength); } }
-            internal double Alone { get { return JetStream.Factor(Power / (Strength * JetStream.Rate)); } }
+            /// <summary>What its own heater draws at full thrust on one axis, on gas that comes in cold, kW.</summary>
+            internal double Power { get { return JetStream.Heat(Own) * Strength * JetStream.Rate; } }
+            /// <summary>What the ship's gas heaters must have for it, kW.</summary>
+            internal double Need { get { return JetStream.Heat(JetStream.Heated) * Strength * JetStream.Rate; } }
         }
 
         /// <summary>A heater unit, or an intake with a small one in it. Those that work make one capacity for the ship, whatever they are joined to.</summary>
         internal sealed class Heater : Part
         {
             internal readonly int Wide, Deep;           // tiles of floor; 0 for one that takes the stock part's, and is the intake that is
-            internal readonly double Kw, Leak;          // the heat it puts into gas at the most; of its draw for the gas, what the room it stands in gets on top
+            internal readonly double Kw, Leak;          // its rating, for full thrust on one axis; of its draw for the gas, what the room it stands in gets on top
             internal Heater(string key, string stock, string called, string says, int wide, int deep, double kw, double leak, double mass, double price, double odds, int most)
                 : base(key, stock, called, says, mass, price, odds, most) { Wide = wide; Deep = deep; Kw = kw; Leak = leak; }
         }
 
         // THE TABLE. A new part is one line here and its pictures in res/ (docs/ELECTROJET.md, section 2). All of it is
-        // placeholders, but for the Chimera's exhaust factor and the peroxide jet's strength and heat, which are the author's; the rest of ours are samples until the author has chosen.
+        // placeholders, but for the Chimera's exhaust factor and the peroxide jet's strength, which are the author's; the rest of ours are samples until the author has chosen.
         /// <summary>The stock Chimera, whose exhaust factor, price and description are changed; the rest of its line is what it is.</summary>
         internal static readonly Head Chimera = new Head("RCSCluster04", "RCSCluster04", "Chimera",
-            "An electric manoeuvring jet by Miura LLC, now gone, and the simplest of the electrojets. It sits across a corner of the hull, and it is light, frail and slow to mend.", 1.25, 183, 1.35, false, 16.5, 5500, 0, 0);
+            "An electric manoeuvring jet by Miura LLC, now gone, and the simplest of the electrojets. It sits across a corner of the hull, and it is light, frail and slow to mend.", 1.25, 1.35, false, 16.5, 5500, 0, 0);
 
         internal static readonly Head[] Ours =
         {
-            //       key                  tiles of        name                    description                                                                              strength kW  hottest hot gas  kg     $  chance most
-            new Head("ElectrojetCompact", "RCSCluster01", "Compact Electrojet",  "An electric manoeuvring jet. It goes through the hull where an S-Lift would, and burns half as much gas.", 0.5, 280, 1.6, true, 25, 6500, 0.5, 2),
-            new Head("ElectrojetStd",     "RCSCluster03", "Standard Electrojet", "An electric manoeuvring jet. It goes through the hull where a CL-03 would.",                             1.0, 280, 1.75, true, 60, 14500, 0.4, 2),
-            new Head("ElectrojetLarge",   "RCSCluster03", "Large Electrojet",    "An electric manoeuvring jet. It goes through a straight stretch of hull, three tiles wide. For ships with a reactor.", 1.5, 460, 1.75, true, 110, 27000, 0.15, 1, wider: 1, socket: "0,-16"),
-            new Head("ElectrojetFed",     "RCSCluster02", "Fed Electrojet",      "A manoeuvring jet for hot gas. It goes through the hull where a Washburne would.",                       1.0, 0, 1.6, true, 20, 4000, 0.4, 2),
-            new Head("PeroxideJet",       "RCSCluster03", "Peroxide Jet",        "A manoeuvring jet for hot gas, and the only one that stands it as hot as peroxide makes it. It goes through the hull where a CL-03 would, and needs no power.", 1.0, 0, 1.8, true, 50, 8140, 0.25, 2, wired: false),
+            //       key                  tiles of        name                    description                                                                              strength own  hot gas  kg     $  chance most
+            new Head("ElectrojetCompact", "RCSCluster01", "Compact Electrojet",  "An electric manoeuvring jet. It goes through the hull where an S-Lift would, and burns half as much gas.", 0.5, 1.5, true, 25, 6500, 0.5, 2),
+            new Head("ElectrojetStd",     "RCSCluster03", "Standard Electrojet", "An electric manoeuvring jet. It goes through the hull where a CL-03 would.",                             1.0, 1.5, true, 60, 14500, 0.4, 2),
+            new Head("ElectrojetLarge",   "RCSCluster03", "Large Electrojet",    "An electric manoeuvring jet. It goes through a straight stretch of hull, three tiles wide. For ships with a reactor.", 1.5, 1.75, true, 110, 27000, 0.15, 1, wider: 1, socket: "0,-16"),
+            new Head("ElectrojetFed",     "RCSCluster02", "Fed Electrojet",      "A manoeuvring jet for hot gas. It goes through the hull where a Washburne would.",                       1.0, 1.0, true, 20, 4000, 0.4, 2),
+            new Head("PeroxideJet",       "RCSCluster03", "Peroxide Jet",        "A manoeuvring jet for hot gas, made for peroxide. It goes through the hull where a CL-03 would, and needs no power.", 1.0, 1.0, true, 50, 8140, 0.25, 2, wired: false),
         };
 
         internal static readonly Heater[] Heaters =
@@ -84,7 +80,7 @@ namespace Torchship
         /// <summary>Whether heaters of this power in all (kW) are on, with this much to draw on (kWh).</summary>
         internal static bool On(bool was, double kWh, double power) { return kWh >= power * (was ? Stay : Start) / 3600.0; }
 
-        /// <summary>A share of full heat as the console has it, rounded down, so that 100 means enough.</summary>
+        /// <summary>The jets' heat as the console has it, rounded down, so that 100 means enough.</summary>
         internal static string Percent(double share) { return Math.Floor(100.0 * share + 1e-6).ToString("0") + "%"; }
 
         /// <summary>

@@ -1,4 +1,4 @@
-// Peroxide in the gas stream of jets that take hot gas (peroxide jets here, which stand all of its heat): the game's own Ship.Maneuver, RemoveGasMass, GetRCSRemain, GetRCSMax, RefuelRCS, GetRCSCans,
+// Peroxide in the gas stream of jets that take hot gas (peroxide jets here): the game's own Ship.Maneuver, RemoveGasMass, GetRCSRemain, GetRCSMax, RefuelRCS, GetRCSCans,
 // SyncFuel, delta-v sums and hand-flying autopilot (AIShipManager.AIIntercept2), hooked by the real Harmony. Stood in for: adding
 // a part to a ship (its few lines about jets and intakes are copied here), what a gas canister holds, sound, wear and chance.
 // Part of PeroxideRun, on its deck.
@@ -261,11 +261,11 @@ internal static partial class PeroxideRun
         thrust = Push(1.0);
         double mixed = Math.Sqrt(1.0 + 2.24 / 2);
         Check("four jets for hot gas on one intake, with gas: the peroxide of two, gas for the rest, and all four at " + mixed.ToString("0.000"), Near(thrust, 4 * mixed, 1e-4) && Near(500.0 - In(p), 2 * Rate, 1e-5) && Near(200.0 - In(g), 2 * Rate, 1e-5), thrust.ToString());
-        Check("  the panel and the console: \"" + Row(Thrusters[0], "Heat") + "\", \"" + Words() + "\"", Row(Thrusters[0], "Heat") == "50% of full: too little hot gas" && Words() == "jet heat 50%");
+        Check("  the panel and the console: \"" + Row(Thrusters[0], "Heat") + "\", \"" + Words() + "\"", Row(Thrusters[0], "Heat") == mixed.ToString("0.00") + " times plain gas: too little hot gas" && Words() == "jet heat 71%");
         thrust = Push(1.0, 0.0, 0.5);
-        Check("  at half thrust: peroxide alone, 1.8", Near(thrust, 2 * 1.8, 1e-4) && Near(500.0 - In(p), 4 * Rate, 1e-5) && Near(200.0 - In(g), 2 * Rate, 1e-5), thrust.ToString());
+        Check("  at half thrust: the same mixture, half of each", Near(thrust, 2 * mixed, 1e-4) && Near(500.0 - In(p), 3 * Rate, 1e-5) && Near(200.0 - In(g), 3 * Rate, 1e-5), thrust.ToString());
         thrust = Push(1.0, 1.0, 1.0) / Math.Sqrt(2);
-        Check("  forward and sideways at once: the peroxide of two in the gas of eight", Near(thrust, 4 * Math.Sqrt(1.0 + 2.24 / 4), 1e-4), thrust.ToString());
+        Check("  forward and sideways at once: the same, twice of each", Near(thrust, 4 * mixed, 1e-4) && Near(500.0 - In(p), 7 * Rate, 1e-5) && Near(200.0 - In(g), 7 * Rate, 1e-5), thrust.ToString());
         Count(g, false); Time(1.0); Frame();
         Check("  no gas: strength 2 of the 4, which is what the intake can feed", Near(Strength, 2.0, 1e-5) && Near(Push(1.0), 3.6, 1e-4) && Near(ship.GetRCSRemain(), In(p), 1e-9), Strength.ToString());
         Intake(100.0, false); Frame();
@@ -304,7 +304,7 @@ internal static partial class PeroxideRun
         CondOwner g1 = Intake(1.0, true), g2 = Intake(50.0, true), p1 = Intake(1.5, false), p2 = Intake(0.0, false), p3 = Intake(300.0, false);
         Frame();
         thrust = Push(1.0);
-        Check("several of each: stock jets of two sorts, each its own thrust, three for hot gas, five intakes, each peroxide one at its own rate at most", Near(thrust, 2 + 6 * 1.3 + 5.4, 1e-4) && In(g1) < 1e-6 && Near(In(g2), 51.0 - 8 * Rate, 1e-5) && Near(In(p1), 1.5 - 2 * Rate, 1e-5) && Near(In(p3), 300.0 - Rate, 1e-5), thrust + " " + In(g2) + " " + In(p1) + " " + In(p3));
+        Check("several of each: stock jets of two sorts, each its own thrust, three for hot gas, five intakes, the two that have peroxide giving half each", Near(thrust, 2 + 6 * 1.3 + 5.4, 1e-4) && In(g1) < 1e-6 && Near(In(g2), 51.0 - 8 * Rate, 1e-5) && Near(In(p1), 1.5 - 1.5 * Rate, 1e-5) && Near(In(p3), 300.0 - 1.5 * Rate, 1e-5), thrust + " " + In(g2) + " " + In(p1) + " " + In(p3));
         CondOwner second = Part("ItmTsPeroxideIntake", 0, 0);
         second.tf.position = p3.tf.position; Count(second, true); Frame();
         Check("  two intakes on one tank count it once", Near(ship.GetRCSRemain(), In(g2) + In(p1) + In(p3), 1e-5) && Near(ship.GetRCSMax() - 3 * 1094.0, 2 * GasMax(tankOf[g1]), 1e-6), ship.GetRCSRemain() + " " + ship.GetRCSMax());
@@ -403,7 +403,7 @@ internal static partial class PeroxideRun
             if (q > 0) continue;
             Console.WriteLine("      the intake shows: " + string.Join("; ", Shown(intake).ToArray()));
             Console.WriteLine("      the jet shows: " + string.Join("; ", Shown(jet).ToArray()));
-            Check("the intake says what it feeds and what is left, the jet that it has all the heat it can stand", Row(intake, "Feeding") == "1 jet, before ordinary gas" && Row(intake, "Peroxide") == tank.GetCondAmount(Fuel).ToString("#,0") + " kg" && Row(jet, "Heat") == "full");
+            Check("the intake says what it feeds and what is left, the jet what that gives it", Row(intake, "Feeding") == "1 jet, before ordinary gas" && Row(intake, "Peroxide") == tank.GetCondAmount(Fuel).ToString("#,0") + " kg" && Row(jet, "Heat") == "1.80 times plain gas");
             Action<string> both = why => Check("  or why not: \"" + why + "\"", Row(intake, "Feeding") == why && (why == "no power" || why == "switched off" || Row(jet, "Heat") == "cold: nothing aboard makes hot gas"), Row(intake, "Feeding") + " / " + Row(jet, "Heat"));
             double had = tank.GetCondAmount(Fuel);
             tank.mapConds[Fuel].fCount = 0.0; both("tank empty"); tank.mapConds[Fuel].fCount = had;

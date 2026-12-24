@@ -112,32 +112,32 @@ namespace Torchship
 
         /// <summary>
         /// This many kilograms for the ship's jets, or as much as there is. The answer is the kilograms; but to a burn it is
-        /// what they gave at the mean exhaust factor the game is about to multiply it by, which is not that of a burn on more than one axis.
+        /// what they gave at the mean exhaust factor the game is about to multiply it by, which is not theirs if a tank or the power gave out.
         /// </summary>
         private static double Draw(Ship ship, double kg)
         {
             bool burn = flying == ship && now != null, course = !burn && Electrojets.Coursing(ship);
             Reading r = burn ? now : Read(ship, all: course);
             JetStream s = r.Stream;
-            double mean = burn ? s.Exhaust : 0.0, seconds = burn ? step : Math.Max(Electrojets.Step, s.Strength > 0.0 ? kg / (JetStream.Rate * s.Strength) : 0.0);      // a course is planned at full thrust on one axis at the most
+            double mean = burn ? s.Exhaust : 0.0, seconds = burn ? step : Electrojets.Step;
             double[] meant = course ? Electrojets.Meant(r) : null;
-            Func<JetStream.Fired> fire = () => burn || course ? s.Burn(kg, seconds) : s.Spend(kg);
+            Func<JetStream.Fired> fire = () => burn || course ? s.Burn(kg) : s.Spend(kg);
             JetStream.Fired f = fire();
             double gas = Gas(ship, f.Gas);
             if (gas < f.Gas * 0.9999) { s.Gas = gas; f = fire(); }          // the tanks had less than they showed
             double peroxide = f.Peroxide;
-            foreach (KeyValuePair<CondOwner, CondOwner> feed in r.Feeds)
-            {
-                double some = Math.Min(peroxide, feed.Value.GetCondAmount(PeroxideParts.Fuel));
-                if (burn || course) some = Math.Min(some, PeroxideModel.IntakeStrength * JetStream.Rate * seconds);
-                if (!(some > 0.0)) continue;
-                feed.Value.AddCondAmount(PeroxideParts.Fuel, -some);
-                peroxide -= some;
-                Drawn.Add(feed.Key);
-            }
+            foreach (double each in new[] { f.Peroxide / Math.Max(1, r.Feeds.Count), double.MaxValue })      // from each intake alike, and what one could not give from the others
+                foreach (KeyValuePair<CondOwner, CondOwner> feed in r.Feeds)
+                {
+                    double some = Math.Min(Math.Min(peroxide, each), feed.Value.GetCondAmount(PeroxideParts.Fuel));
+                    if (!(some > 0.0)) continue;
+                    feed.Value.AddCondAmount(PeroxideParts.Fuel, -some);
+                    peroxide -= some;
+                    Drawn.Add(feed.Key);
+                }
             TorchDrive.FuelChanged(ship, peroxide - f.Peroxide);
             if (!burn && !course) return f.Kg;
-            f = Electrojets.Pay(ship, r, f, kg, seconds, course);
+            f = Electrojets.Pay(ship, s, r.Parts, f, kg, seconds, course);
             if (burn) return mean > 0.0 ? f.Push / mean : 0.0;
             // A course counted on its heat. For what it did not get the gas goes that a cooler jet would have needed, and it is told that there is none, which ends it with the game's own alarm.
             double want = s.Mean(f, meant), got = s.Mean(f, f.Factors);

@@ -63,16 +63,16 @@ namespace Torchship
         /// <summary>What every head says about its heat.</summary>
         internal static string Heater(ElectrojetModel.Head h)
         {
-            string says = "It burns ordinary gas from the ship's stock intakes", push = " times the push out of each kilogram that an S-Lift does", most = PartFigures.Text(h.Hottest);
-            if (h.Own <= 0.0)
-                return says + " and has no heater of its own: gas heaters and peroxide intakes, anywhere aboard, feed it hot gas. With " + h.Need.ToString("0") + " kW of heat at full thrust it gets " + most + push + ", as hot as it can stand. With less it gets less, and with none it fires cold, like any gas jet.";
-            return says + " and heats it on the way out. It gets " + PartFigures.Text(Math.Round(h.Alone, 2)) + push + ", for " + h.Power.ToString("0") + " kW at full thrust. Pushing forward, sideways and turning at once, its gas is less hot. Nothing is drawn between burns. Without that power it fires cold, like any gas jet."
-                + (h.Takes ? " Gas that comes to it hot, from gas heaters or a peroxide intake anywhere aboard, " + (h.Hottest - h.Alone > 0.01 ? "it heats further, up to " + most + " times." : "leaves its heater less to do.") : "");
+            string says = "It burns ordinary gas from the ship's stock intakes", push = " times the push out of each kilogram that an S-Lift does";
+            if (h.Own <= 1.0)
+                return says + " and has no heater of its own: gas heaters and peroxide intakes, anywhere aboard, feed it hot gas. With " + h.Need.ToString("0") + " kW of gas heaters for it, it gets " + PartFigures.Text(JetStream.Heated) + push + "; on peroxide alone, " + PartFigures.Text(JetStream.Peroxided) + " times. With less it gets less, and with none it fires cold, like any gas jet.";
+            return says + " and heats it on the way out. It gets " + PartFigures.Text(h.Own) + push + ", for " + h.Power.ToString("0") + " kW at full thrust in one direction, and more in several at once. Nothing is drawn between burns. Without that power it fires cold, like any gas jet."
+                + (h.Takes ? " On hot gas, from gas heaters or a peroxide intake anywhere aboard, it gets a tenth more push than that gas gives, if that is more." : "");
         }
 
         private static string Heats(ElectrojetModel.Heater i)
         {
-            return "It puts up to " + i.Kw.ToString("#,0") + " kW of heat into the gas of the jets that take hot gas; stock jets do not. The harder they burn, the less hot it gets them. All the heaters aboard work together, wherever they stand; it needs only power. "
+            return "It has " + i.Kw.ToString("#,0") + " kW of heat for the gas of the jets that take hot gas; stock jets do not. That is rated for full thrust in one direction: in several at once it keeps the gas as hot and draws more. All the heaters aboard work together, wherever they stand; it needs only power. "
                 + "It draws that while those jets fire and nothing between burns, and warms the room it stands in.";
         }
 
@@ -176,7 +176,7 @@ namespace Torchship
                 List<KeyValuePair<string, string>> changed = new List<KeyValuePair<string, string>>();
                 for (int i = 0; i < lines.Length; i++)
                 {
-                    string head = TankModel.Head(lines[i]), now = head == Exhaust ? TankModel.Line(Exhaust, h.Hottest)
+                    string head = TankModel.Head(lines[i]), now = head == Exhaust ? TankModel.Line(Exhaust, h.Own)
                         : head == Price ? TankModel.Line(Price, was > 0.0 ? Math.Round(TankModel.Amount(lines[i]) * h.Price / was) : h.Price) : null;       // a damaged one keeps its share
                     if (now == null) continue;
                     changed.Add(new KeyValuePair<string, string>(lines[i], now));
@@ -200,7 +200,7 @@ namespace Torchship
             {
                 if (l.Value == null || l.Key == null || !l.Key.EndsWith("Inv", StringComparison.Ordinal)) continue;
                 List<ElectrojetModel.Part> here = new List<ElectrojetModel.Part>(Array.FindAll(ElectrojetModel.Ours, h => Equipment.Gives(loot, l.Value, "Itm" + h.Stock + "Loose", 0)));
-                if (here.Exists(p => ((ElectrojetModel.Head)p).Own <= 0.0)) here.AddRange(ElectrojetModel.Heaters);
+                if (here.Exists(p => ((ElectrojetModel.Head)p).Own <= 1.0)) here.AddRange(ElectrojetModel.Heaters);
                 if (here.Count == 0 || here.Exists(p => Equipment.Gives(loot, l.Value, Name(p, "Loose"), 3))) continue;
                 l.Value.aLoots = PeroxideParts.Plus(l.Value.aLoots ?? new string[0], here.ConvertAll(p => Name(p, "Loose") + "=" + PartFigures.Text(p.Odds) + "x" + p.Most).ToArray());
                 sold++;
