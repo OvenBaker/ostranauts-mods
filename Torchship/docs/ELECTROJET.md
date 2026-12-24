@@ -1,10 +1,10 @@
-# The electrojets, and the stock Chimera
+# The electrojets, the peroxide jet, and the stock Chimera
 
 Working notes for Torchship 0.14.0. The peroxide intake, whose hot gas these jets can burn, is in [PEROXIDE.md](PEROXIDE.md) section 13. The spec is the vault's page on what is in the bottle ("Take 3") and its thruster page ("The electrojet family"); where they differ from this, this is what was built.
 
 Marks: **[code]** read in the game's code (decompiled 1.1.0.13), or Ad Aspera's where it says so. **[data]** read in the game's data. **[tested]** what our code does, tested outside the game. **[untested]** needs a running game.
 
-Test build, not installed. The pictures are plain stand-ins.
+Test build, not installed. The pictures are plain stand-ins, but for the peroxide jet's, which are the ones approved for 0.13.0.
 
 ## 1. Who decided what
 
@@ -15,22 +15,24 @@ Test build, not installed. The pictures are plain stand-ins.
 
 - "Normal intakes for the input gases, then heater units, then the hot exhaust. Like reactors, you need heaters to RCS ratios or you get limited thrust." There is "a compact combination intake and heater option", an "engine room with a row of heaters next to each other", and "an option like the chimera for RCS with the heater integrated so it doesn't consume slots" (24 Dec).
 - **One model for all heat** (24 Dec): "Not enough heater? You're pushing cold gas. Heater warms what it can and if you exceed capacity then you get a cooler stream. Direct ratio. Some jet could include a primary OR second stage heater. Marginal additional boost if gas arrives preheated. HTP decomposes into hot gas. Perhaps we should just fold it into this as specific intake + heater combination. The gas is hot like any other."
+- **The peroxide jet stays, as one of these** (24 Dec): "our HTP thrusters can become an option in our hot gas line."
 
 **Ours:** everything else, every other figure below included.
 
 ## 2. The table
 
-One line for each part, in `Torch/ElectrojetModel.cs`. **Ours are samples**: the author will choose the parts and their makers, and they take these lines' places. Every figure is a placeholder but the Chimera's 1.35.
+One line for each part, in `Torch/ElectrojetModel.cs`. **Ours are samples**: the author will choose the parts and their makers, and they take these lines' places. Every figure is a placeholder but the Chimera's 1.35 and the peroxide jet's strength and 1.8.
 
 | Head | Key | Tiles of | Strength | Own heater, kW for each unit of strength | Alone | Highest factor | Takes hot gas | kg | $ | Shop chance |
 |---|---|---|---|---|---|---|---|---|---|---|
 | Chimera, stock | `RCSCluster04` | itself, 3x3 corner | 1.25 | 183 (228 kW) | **1.35** | 1.35 | no | 16.5 (stock) | 5,500 (stock 12,370) | stock |
-| Compact | `ElectrojetCompact` | S-Lift, 1x3 | 0.5 | 280 (140 kW) | 1.50 | 1.65 | yes | 25 | 6,500 | 0.5, two |
-| Standard | `ElectrojetStd` | CL-03, 2x3 | 1 | 280 (280 kW) | 1.50 | 1.8 | yes | 60 | 14,500 | 0.4, two |
-| Large | `ElectrojetLarge` | CL-03, one wider, 3x3 | 1.5 | 460 (690 kW) | 1.75 | 1.9 | yes | 110 | 27,000 | 0.15, one |
+| Compact | `ElectrojetCompact` | S-Lift, 1x3 | 0.5 | 280 (140 kW) | 1.50 | 1.6 | yes | 25 | 6,500 | 0.5, two |
+| Standard | `ElectrojetStd` | CL-03, 2x3 | 1 | 280 (280 kW) | 1.50 | 1.75 | yes | 60 | 14,500 | 0.4, two |
+| Large | `ElectrojetLarge` | CL-03, one wider, 3x3 | 1.5 | 460 (690 kW, of which it can use 686) | 1.75 | 1.75 | yes | 110 | 27,000 | 0.15, one |
 | Fed | `ElectrojetFed` | Washburne, 1x3 | 1 | none | 1.0 | 1.6 (346 kW) | yes | 20 | 4,000 | 0.4, two |
+| Peroxide | `PeroxideJet` | CL-03, 2x3 | 1 | none | 1.0 | **1.8** (497 kW) | yes | 50 | 8,140 | 0.25, two |
 
-"Alone" is worked out from the kilowatts, at full thrust on one axis. The highest factors of ours are new samples: the Standard's is what peroxide gives, so that a peroxide jet of 0.13.0 is worth the same as the Standard it turns into.
+"Alone" is worked out from the kilowatts, at full thrust on one axis. No other jet stands more than 1.75, so the peroxide jet is the one that can use all of peroxide's heat. It takes hot gas from heaters too. Its valves need no power, as in 0.13.0, so it is never off and cannot be switched off.
 
 | Heater | Key | Tiles | Capacity, kW into gas | Enough for how many Fed heads | Into its room, kW | kg | $ | Shop chance |
 |---|---|---|---|---|---|---|---|---|
@@ -42,7 +44,7 @@ What it draws is its capacity and the room's share over.
 
 **To add or change one:**
 
-1. Its line. A head: key, stock part whose tiles it takes, name, description, strength, its own heater in kW for each unit of strength (0 for none), the highest factor it can stand, whether it takes hot gas, kg, $, chance, how many. Then only if wanted: `wider`, for tiles wider than the CL-03; `socket`, where power comes in, "x,y" in pixels from its middle, if the picture shows it elsewhere than the stock part has it. A heater: key, stock part whose work and jobs it takes, name, description, tiles wide and deep, capacity, share into the room, kg, $, chance, how many. With 0 and 0 for its tiles it takes the stock intake's and is an intake too.
+1. Its line. A head: key, stock part whose tiles it takes, name, description, strength, its own heater in kW for each unit of strength (0 for none), the highest factor it can stand, whether it takes hot gas, kg, $, chance, how many. Then only if wanted: `wider`, for tiles wider than the CL-03; `socket`, where power comes in, "x,y" in pixels from its middle, if the picture shows it elsewhere than the stock part has it; `wired: false`, for one that needs no power for its valves. A heater: key, stock part whose work and jobs it takes, name, description, tiles wide and deep, capacity, share into the room, kg, $, chance, how many. With 0 and 0 for its tiles it takes the stock intake's and is an intake too.
 2. Six pictures in `res/`, `ItmTs<key>` with nothing, `Dmg`, `Loose`, `DmgLoose`, `n` and `Loosen`, and their entries in the art manifest.
 
 Nothing else: jobs, conditions, work, toughness, valve power, texts, shops and scrap follow, and the parts tests read the table [tested]. The stock parts it knows are the four jets, the Kang and the Hydra. No sample takes the Chimera's or the Hydra's tiles; both were tried once and the parts came out right. Keys must not be changed once a save has the part in it.
@@ -55,7 +57,7 @@ Nothing else: jobs, conditions, work, toughness, valve power, texts, shops and s
 
 ## 3. The parts
 
-Made in `Torch/Game/ElectrojetParts.cs`, five forms for each line, in one batch with the tanks and fittings. If any of it cannot be made none of it is added, the Chimera is left stock, and the log says why.
+Made in `Torch/Game/ElectrojetParts.cs`, five forms for each line (four for the peroxide jet, which is never off), in one batch with the tanks and fittings. If any of it cannot be made none of it is added, the Chimera is left stock, and the log says why.
 
 - Each has its stock part's tile lists, jobs, sockets and switching by power, under a mark of its own [tested]. The Large has the CL-03's lists with one more column like the first, is worked from the middle inside, and takes its power in at the bottom middle [tested; how it goes in on a real wall untested].
 - To the game a head is a jet at factor 1. Only our code makes it hot.
@@ -88,7 +90,7 @@ Made in `Torch/Game/ElectrojetParts.cs`, five forms for each line, in one batch 
 All heat is counted in kilojoules for a kilogram of gas, whatever it comes from (`Torch/JetStream.cs`) [all of it tested as sums, and in the game's own flying code].
 
 1. **The jets that take hot gas share one stream.** Every other jet, the stock ones and the Chimera, burns ordinary gas as it comes.
-2. **Peroxide first,** as much as the working intakes can turn into gas: strength 2 each, 1.456 kg/s. It brings the heat of factor 1.8 and draws no heating power. Ordinary gas makes up the rest, and heat and mass add up: with half of each the stream is at 1.46.
+2. **Peroxide first,** as much as the working intakes can turn into gas: strength 2 each, 1.456 kg/s. It brings the heat of factor 1.8 and draws no heating power. **To burn ordinary gas only, switch the intake off:** "Switch Off" on its menu, or a wall switch linked to it [tested as sums and marks; the menu untested]. Ordinary gas makes up the rest, and heat and mass add up: with half of each the stream is at 1.46.
 3. **The ship's heaters** warm what there is, their kilowatts over the kilograms a second that flow. A jet at its highest factor takes no more and leaves the rest to the others.
 4. **A jet's own heater** adds to what arrives, up to the jet's limit. Alone it is the only stage; on hot gas it is a second one. The author's example, gas at 1.6 into a jet with a heater of the 1.35 class and a limit of 1.75, gives 1.75, 9% more.
 5. **Heat no jet can use is not made,** and not paid for.
@@ -97,7 +99,7 @@ All heat is counted in kilojoules for a kilogram of gas, whatever it comes from 
 
 | Order | Gas, as full thrust on one axis | Chimera | Standard, its own heater alone | Four Fed on 700 kW |
 |---|---|---|---|---|
-| two fifths, one axis | 0.4 | 1.35 | 1.8 | 1.6 |
+| two fifths, one axis | 0.4 | 1.35 | 1.75 | 1.6 |
 | full, one axis | 1 | 1.35 | 1.50 | 1.34 |
 | full, two axes | 2 | 1.19 | 1.28 | 1.18 |
 | full, forward, sideways and turning | 3 | 1.13 | 1.19 | 1.12 |
@@ -146,13 +148,14 @@ Worked out from the game's own formula at the dry mass, which has the jets' gas 
 
 ## 9. Info panel
 
-- **Heat**, on every electrojet and the Chimera: how hot its gas is at full thrust, against the most it can stand. "full", "56% of full", "75% of full: too few heaters", "50% of full: 1 heater off", or cold and why.
+- **Heat**, on every electrojet and the Chimera: how hot its gas is at full thrust, against the most it can stand. "full", "56% of full", "75% of full: too few heaters", "50% of full: 1 heater off", "50% of full: too little hot gas" for one on peroxide alone, or cold and why.
 - **Heater**, on a gas heater: hot, or cold and why: not enough power, no jet aboard takes hot gas, a computer pilot has the ship.
 - **Ship's heaters**, on a heater: what all those that are on can give, and what the jets that take hot gas can stand, "1,050 kW for jets of 1,384 kW".
-- **Last burn:** the kilowatts it drew the last time it fired, or "none yet".
-- **Feeding**, on a peroxide intake: "2 jets", or why nothing. With only stock jets aboard: "nothing: no jet aboard takes hot gas".
-- **The nav console's reserves panel** says "jet heat 75%" under the ship's power: of the heat the jets that take hot gas can stand, how much they have at full thrust, from heaters, their own or the ship's, and peroxide. Rounded down, so 100% is enough. "jet heat 75%, 1 heater off" when a fitted unit is broken, switched off or short of power. A ship with no such jet has no such line [the words tested; how they sit on the panel untested].
-- Jets with a heater of their own show less than 100% alone, because they can stand more than that heater gives: 73% for the Compact, 56% for the Standard, 79% for the Large.
+- **Last burn**, on a jet: how hot its gas really was the last time it fired, and what its own heater drew, "30% of full, 280 kW". The Chimera shows it too. On a gas heater: what it drew. "none yet" until then.
+- **Feeding**, on a peroxide intake: "2 jets, before ordinary gas", or why nothing: "switched off", "no power", "tank empty". Its help text says how to stop it. With only stock jets aboard: "nothing: no jet aboard takes hot gas".
+- **The nav console's reserves panel** says "jet heat 75%" under the ship's power: of the heat the jets that take hot gas can stand, how much they have at full thrust, from heaters, their own or the ship's, and peroxide. Rounded down, so 100% is enough. "jet heat 75%, 1 heater off" when a fitted unit is broken, switched off or short of power. A ship with no such jet has no such line.
+- **What the last burn really got** follows while every heater is hot: "jet heat 61% (last 30%)" after a burn on two axes. With a heater off it gives way to that, since both together would be a third longer than any line there now. The game's data does not tell how wide the panel is, so this is judged by length [the words tested; how they sit on the panel untested].
+- Jets with a heater of their own show less than 100% alone, because they can stand more than that heater gives: 80% for the Compact, 61% for the Standard. The Large shows 100%: its own heater gives all it can stand.
 
 ## 10. Does the family make sense
 
@@ -166,20 +169,25 @@ Push at full thrust, an S-Lift's being 1, each on its own heater; the CL-03 besi
 | Standard | 1.5 | 0.75 | 0.10 | 0.83 |
 | Large | 2.63 | 0.88 | 0.10 | 0.71 |
 | Fed, two to a Gas Heater | 1.6 | 1.6, and one of floor | 0.23 | 0.78 |
+| Peroxide, two to an intake with its tank | 1.8 | 0.9, and one and a half of floor | 0.19 | 0.69, of peroxide |
 
 - These are the sample heads; the points hold for whatever takes their places.
 - **What a kilogram of push costs,** at base prices [data], the electricity left out (a full 81 kWh battery is good for 400 to 1,000 kg):
 
-| Propellant | $ a kilogram | Cold | At 1.35 | At 1.5 | At 1.6 | At 1.75 | At 1.8 | At 1.9 |
-|---|---|---|---|---|---|---|---|---|
-| Nitrogen | 4.10 | 4.10 | 3.04 | 2.73 | 2.56 | 2.34 | 2.28 | 2.16 |
-| Carbon dioxide | 1.30 | 1.30 | 0.96 | 0.87 | 0.81 | 0.74 | 0.72 | 0.68 |
-| Peroxide | 2.40 | - | - | - | 1.50 | - | 1.33 | 1.26, topped up |
+| Propellant | $ a kilogram | Cold | At 1.35 | At 1.5 | At 1.6 | At 1.75 | At 1.8 |
+|---|---|---|---|---|---|---|---|
+| Nitrogen | 4.10 | 4.10 | 3.04 | 2.73 | 2.56 | 2.34 | 2.28 |
+| Peroxide, at its trial price | 5.00 | - | - | - | 3.13 | 2.86 | 2.78 |
 
-- **Peroxide beats heated nitrogen at any heat, with no heater and no power.** One intake is $2,500 and feeds strength 2; the two Fed heads it can feed need a Gas Heater at $6,000 otherwise. Cold carbon dioxide costs less than either, but the kiosk's thruster row sells only nitrogen [code]. What speaks against peroxide: its price goes up to four times that at the Venus aerostats, its tank must stand at the intake, and each intake feeds only strength 2.
-- **A narrow jet on peroxide is back.** The author turned down a peroxide jet one tile wide, at 1.8 for each tile of hull, with an intake as compact as a Kang ("Either the intake is big; or the jet is big. Not both"). A Fed head is one tile wide and gives 1.6 on that same intake, for $4,000. If that is still too good, a highest factor of 1.35 to 1.4 for the Fed one, or an intake that feeds strength 1, would mend it.
-- **Gentle burns save gas.** Two fifths of the thrust takes a Standard from 1.50 to 1.8 on its own heater. It is what the physics says; a patient pilot gets a fifth more delta-v than the console shows.
-- **The standard one and two compacts** are the same thrust, power, gas and tiles alone, for $14,500 against $13,000. What the standard one has over them is its limit, 1.8 against 1.65, which only pays with hot gas or gentle burns. Two fed heads and a Gas Heater still beat it: twice its thrust and more for $14,000 and 75 kg.
+  Those two are all a player can buy. Carbon dioxide has a price in the game's code ($1.30), but no shop lists a canister of it, the refuel kiosk's RCS row sells only nitrogen, and no market offers it [code, data]. It is found or collected gas.
+
+- **At $5 peroxide costs less than cold nitrogen and more than hot.** A peroxide jet at 1.8 pays $2.78, about what a Standard pays for nitrogen on its own heater at 1.5 ($2.73), and more than a Fed one on gas heaters ($2.56). At $2.40 it was the cheapest of all. What it still has over nitrogen is that it needs no heater and no power: a ship with small batteries can use it. Against it: a price up to four times that at the Venus aerostats, a tank that must stand at the intake, and strength 2 for each intake.
+- **Who buys a peroxide jet?** A ship without power for heat. Two with an intake and a tank are $19,190 and give 3.6; two Standards are $29,000, give 3.0, and need 560 kW. But **two Fed ones on the same intake are $10,910 and give 3.2**, and stand in two tiles of hull, not four. The peroxide jet's own gain over them is an eighth more push out of each kilogram, about 35 cents for the push of a kilogram of cold gas: the extra $8,280 comes back after some 13 tonnes of peroxide, 12 tanks. With the next point, that speaks for a cooler Fed one.
+- **A narrow jet on peroxide is back.** The author turned down a peroxide jet one tile wide, at 1.8 for each tile of hull, with an intake as compact as a Kang ("Either the intake is big; or the jet is big. Not both"). A Fed head is one tile wide and gives 1.6 on that same intake, for $4,000. A highest factor of 1.35 to 1.4 for the Fed one would mend it, and give the peroxide jet its place. So would a Fed one that takes gas from electric heaters only, but then hot gas is no longer all alike.
+- **Gentle burns save gas.** Two fifths of the thrust takes a Standard from 1.50 to 1.75 on its own heater. It is what the physics says; a patient pilot gets a sixth more delta-v than the console shows.
+- **The standard one and two compacts** are the same thrust, power, gas and tiles alone, for $14,500 against $13,000. What the standard one has over them is its limit, 1.75 against 1.6, which only pays with hot gas or gentle burns.
+- **Hot gas does nothing for the large one at full thrust on one axis:** its own heater gives all it can stand there. It saves that heater's power, and helps when the ship pushes on several axes. A highest factor above 1.75 would need the peroxide jet's to go up as well.
+- Two fed heads and a Gas Heater still beat the standard one: twice its thrust and more for $14,000 and 75 kg.
 - **A fed head is far smaller for its push:** 1.6 for each tile of hull, more than any stock jet. Heaters, their floor and their wiring pay for that. If it is too good, turn the heaters' capacity.
 - **The heating intake takes no floor a Kang would not,** so its heat must cost more: about $4,800 over a Kang for 350 kW, against $3,000 in a Gas Heater.
 - **On batteries, a small ship can use them for range.** A Volatile Blue (4,592 kg dry and wet) has 749 kg of gas, which takes 99 kWh in fed heads of the 146 its two batteries can give. At full thrust four fed heads empty one battery in 189 s. Fewer heaters are the lower gear: half the heat keeps 1.334 of the 1.6.
@@ -208,13 +216,14 @@ At 1% the air passes 35 C in 3 seconds and 85 C, where Ad Aspera shuts equipment
 2. Look at a Chimera in a shop: $5,500 before the region's factor, and it says it is electric.
 3. Fit one of each beside a conduit with a charged battery on it. Does the large one go in on a straight wall, and not across a corner?
 4. Fit four Fed ones on a Kang with a canister, and one Gas Heater on the floor beside a conduit. The nav console says "jet heat 50%". Add a second one next to it: "jet heat 100%", and more thrust. Switch one off: "jet heat 50%, 1 heater off". Does each show about 700 kW at a full burn, do they stand in a row, and how warm does the room get? Then a Heating Intake with a canister: does it feed the jets like the Kang?
-5. Info panel before a burn: "73%", "56%" and "79% of full", "none yet". Fire: 140, 280 and 690 kW on a full order, and the battery goes down. Push forward, sideways and turn at once: the same kilowatts, and weaker for the gas.
+5. Info panel before a burn: "80% of full", "61% of full" and "full", "none yet". Fire: 140, 280 and 686 kW on a full order, and the battery goes down. Push forward, sideways and turn at once: about the same kilowatts, weaker for the gas, and "Last burn" and the console's "(last ...)" say how much. Does that line fit the panel?
 6. Nav console: note acceleration and delta-v. Cut the conduit: both drop within a second, the panel says "cold: not enough power", and with its valves dead as well the head turns off. Join it again.
 7. Run the battery down with burns: the jets go cold at a tenth of its charge, the lights stay on, and the readout changes once.
 8. Fly with them beside CL-03s.
-9. Two Fed ones on a peroxide intake, with no heater: "jet heat 100%", nothing drawn, peroxide goes first and the gas stays. Shut the peroxide off: gas, and cold. Four of them: 71% without heaters, more with a Gas Heater.
+9. Two Fed ones on a peroxide intake, with no heater: "jet heat 100%", nothing drawn, peroxide goes first and the gas stays. Choose "Switch Off" on the intake's menu: within a second or two it says "switched off" and the jets burn ordinary gas, cold. "Switch On" again. Four of them: 71% without heaters, more with a Gas Heater.
 10. Peroxide aboard and only stock jets: the intake says "nothing: no jet aboard takes hot gas", and the console does not count the peroxide.
-11. Load a save from 0.13.0 with a peroxide jet: a Standard Electrojet stands in its place. Without a conduit at its sockets it is off; join it, or it will not fire.
+11. Load a save from 0.13.0 with a peroxide jet: it stands where it did, fires with no conduit, "full" on peroxide, and no propellant is gone. With the peroxide off or used up it still fires, on ordinary gas, at 1.0. Then put a Gas Heater aboard: does it get hot from that?
 12. Reactor off, plot a course on RCS of more than 5,000 km and fast-forward: does the battery go down with the gas? Cut the power on the way: does the course end with the autopilot alarm?
 13. Save, load, and look again: same gas, same charge, Chimera still 1.35. Then load the save without the mod: the Chimera is stock.
 14. Watch a Volatile Blue or a Station Tug at work: does it still get about?
+15. **Fly a ship with stock Chimeras by hand,** on two and three axes at once: forward, sideways and turning. Its jets drop from 1.35 to 1.19 and 1.13. Is that too harsh? If so, a jet's own heater could be let off this rule and only the shared heaters keep it; the author may want that.

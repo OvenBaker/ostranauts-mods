@@ -91,7 +91,7 @@ Power without a reactor. It breaks strong hydrogen peroxide into steam and oxyge
 
 - **Generator.** 3.6 kW for 36 kg of peroxide an hour. Two tiles wide, through the hull wall: a capped vent with side slots outside on the left, one row in the wall, the machine on the floor inside. Left and right are as seen with the outside at the top. Its power leaves by the cable box at its **right** end: run a conduit with your batteries on it through the wall tile behind the box. With no conduit there it still runs and burns, and the power is lost.
 - **Start and stop** it from its menu; a crew member pulls the lever. It burns the same whether anything uses the power or not. With the batteries full, the rest is wasted. It leaks 260 W of heat into the room.
-- **Tank.** One tile, 1,094 kg, 30 hours. It has to stand right against the generator, inboard of its left half: a liquid never goes through a hose or coupler. Keep the tile beside the tank clear, since the generator is worked from there. Tanks are sold empty. Every station's refuel kiosk has a peroxide row, which fills every fitted peroxide tank: $2.40 a kilogram, times the region's factor, cheapest at K-Leg, Luna and Mars and dearest at the Venus aerostats. What is in the tank counts in the ship's mass.
+- **Tank.** One tile, 1,094 kg, 30 hours. It has to stand right against the generator, inboard of its left half: a liquid never goes through a hose or coupler. Keep the tile beside the tank clear, since the generator is worked from there. Tanks are sold empty. Every station's refuel kiosk has a peroxide row, which fills every fitted peroxide tank: $5 a kilogram (a trial price; $5,470 for a full tank, $180 for an hour of running), times the region's factor, cheapest at K-Leg, Luna and Mars and dearest at the Venus aerostats. What is in the tank counts in the ship's mass.
 - **It stops by itself** when the tank runs dry, is broken or is taken away, or when something blocks the vent, such as a wall or a sealed room round it. Its info panel says which.
 - **Recovery condenser.** Gets some oxygen back out of the exhaust. One tile wide, one row in the wall and one on the floor, directly at the generator's left side, on the same wall and turned the same way, where the steam pipe joins them. It works nowhere else, and there is one place for one at each generator. It needs a hull radiator to itself, within eight wall tiles, or sixteen with a radiator pump. It takes as much as the radiator can cool, a fifth of the exhaust at most: about 17% on a five-wide radiator in shade, about 9% with that radiator facing the sun at Earth's distance. There is nothing to set, and it needs no power.
 - **The oxygen** goes into the vessel on the tile in front of the condenser, if that is empty or holds oxygen: up to 3 kg an hour. A hose end or coupler there works too. With none, or once it is full, it goes overboard.
@@ -100,21 +100,22 @@ Power without a reactor. It breaks strong hydrogen peroxide into steam and oxyge
 - **In wrecks** the tank is empty or nearly so.
 - **Info panel.** Output and how much of it is used, whether there is a conduit behind the cable box, peroxide left in kilograms and hours, the share recovered and what keeps it from being more, and where the oxygen and the water go.
 - **Sold** where the fittings are, damaged ones at K-Leg's Scrap Kiosk. Masses, prices, work and shop chances are placeholders for tuning.
-- **Settings:** `PricePeroxide` (`Economy`, 2.40) is the price of a kilogram; `PricesPeroxide` (`RegionalPrices`) the factor for each region. Below about $1.76 the oxygen and water got back are worth more than the peroxide; with Ship's Water, at its standard price for water, below about $2.08.
+- **Settings:** `PricePeroxide` (`Economy`, 5.00) is the price of a kilogram; if you had an earlier test build, your settings file still says 2.40; `PricesPeroxide` (`RegionalPrices`) the factor for each region. Below about $1.76 the oxygen and water got back are worth more than the peroxide; with Ship's Water, at its standard price for water, below about $2.08.
 
 ## Peroxide for Jets
 
-The generator's peroxide can also drive the ship: a peroxide intake turns it into hot gas, for any jet that takes hot gas (the four new electrojets below). Test build: untested in play.
+The generator's peroxide can also drive the ship: a peroxide intake turns it into hot gas for the jets that take it: the peroxide jet, and the four new electrojets below. Test build: untested in play.
 
 - **Peroxide intake.** Two tiles by two, laid out as the stock Kang: the machine takes the front two tiles, and the peroxide tank stands on the back one where a Kang's canister would. It draws 50 W while it feeds a burn and next to nothing between burns. Without power, or switched off, it feeds nothing.
+- **Peroxide goes first.** Jets for hot gas burn it before ordinary gas. To save it, choose "Switch Off" on the intake's menu: they then burn ordinary gas only.
 - **What it gives:** 1.8 times the thrust of plain gas for each kilogram, or as much as the jet can stand, with no heater and no power for heat. Each intake has gas for the thrust of two S-Lifts. Jets for hot gas burn that first and take ordinary gas for the rest.
 - **Stock jets cannot use it,** the Chimera included. With only stock jets aboard the peroxide just sits there: the console does not count it, and the intake says "nothing: no jet aboard takes hot gas".
 - **One tank can serve a generator and an intake at once:** wall, generator, tank, intake, in a line.
 - **What the console shows.** Propellant is the kilograms of gas and peroxide together. Delta-v is what they can really give, so go by that before a long burn.
 - **Out of gas,** the jets for hot gas fly on alone, as strong as the intakes can feed. **Out of peroxide,** they burn gas, as hot as your heaters make it.
 - **Fuel** comes from the peroxide row at the refuel kiosk. The RCS row sells only gas, and never counts, charges for or fills a peroxide tank. What is in the tank counts in the ship's mass, and leaves it as you burn.
-- **The peroxide jet of 0.13.0** is gone. One in a save becomes a Standard Electrojet in the same place, just as strong on peroxide. It needs a conduit at its sockets, which the old one did not.
-- **Sold** where the fittings are, damaged ones at K-Leg's Scrap Kiosk. $2,500; price, work and shop chance are placeholders for tuning.
+- **Peroxide jet.** Two tiles wide, through the hull where a CL-03 would go, and it needs no power. It is the only jet that stands all of peroxide's heat: 1.8 times an S-Lift's thrust for the same kilograms. Without peroxide it burns ordinary gas like an S-Lift, or hotter with gas heaters aboard. $8,140, sold where the CL-03 is.
+- **The intake** is sold where the fittings are, damaged ones at K-Leg's Scrap Kiosk. $2,500; price, work and shop chance are placeholders for tuning.
 
 ## Electrojets
 
@@ -123,14 +124,15 @@ Gas jets for hot gas: more thrust from the same gas, for a lot of power while th
 | Head | Goes where | Thrust hot / cold, an S-Lift's being 1 | Out of each kilogram, on its own heater | At the most, with hotter gas | Its heater |
 |---|---|---|---|---|---|
 | Chimera (stock) | across a corner, 3x3 | 1.69 / 1.25 | 1.35 times | takes none | 228 kW |
-| Compact | an S-Lift's place, 1x3 | 0.75 / 0.5 | 1.5 times | 1.65 times | 140 kW |
-| Standard | a CL-03's place, 2x3 | 1.5 / 1.0 | 1.5 times | 1.8 times | 280 kW |
-| Large | a straight stretch of wall, 3x3 | 2.63 / 1.5 | 1.75 times | 1.9 times | 690 kW |
+| Compact | an S-Lift's place, 1x3 | 0.75 / 0.5 | 1.5 times | 1.6 times | 140 kW |
+| Standard | a CL-03's place, 2x3 | 1.5 / 1.0 | 1.5 times | 1.75 times | 280 kW |
+| Large | a straight stretch of wall, 3x3 | 2.63 / 1.5 | 1.75 times | 1.75 times | 686 kW |
 | Fed | a Washburne's place, 1x3 | 1.6 / 1.0 | plain gas | 1.6 times | none; it can use 346 kW |
+| Peroxide jet | a CL-03's place, 2x3 | 1.8 / 1.0 | plain gas | 1.8 times | none; it can use 497 kW |
 
-The last four, and the heaters below, are samples for this test build. Others will take their places.
+The Compact, Standard, Large and Fed ones, and the heaters below, are samples for this test build. Others will take their places.
 
-**The Fed one has no heater of its own.** Gas heaters aboard, or a peroxide intake, do it, wherever they stand. Gas heaters need only power. The three others heat what arrives further, up to what they can stand.
+**The Fed one and the peroxide jet have no heater of their own.** Gas heaters aboard, or a peroxide intake, do it, wherever they stand. Gas heaters need only power. The three others heat what arrives further, up to what they can stand.
 
 | Heater | Takes | Heat |
 |---|---|---|
@@ -145,12 +147,12 @@ The last four, and the heaters below, are samples for this test build. Others wi
 - **The stock Chimera is now an electrojet,** with a heater of its own. It gave twice the thrust of plain gas for 28 W. Now it gives 1.35 times, needs the power above, and costs $5,500 where it was $12,370. This changes every Chimera in the game, those on your ship too. Without the mod it is the stock part again.
 - **Power** comes from whatever their conduit is joined to: the reactor first, then batteries. They draw it only while they fire, and never more than the jets can use. A full 81 kWh battery heats about 1,050 kg of gas in a Chimera, 690 kg in a compact or standard one, 420 kg in a large one.
 - **Without enough power they fire cold,** like any gas jet. They leave each battery's last tenth alone, so a burn never puts your lights out, and come back on by themselves once there is power for five seconds of them all.
-- **What the console shows** is what you have now: acceleration and delta-v drop when the heaters go cold. With a jet for hot gas aboard it also says "jet heat 75%" under your power: three quarters of the heat those jets can stand, wherever it comes from. "jet heat 75%, 1 heater off" means a gas heater is broken, switched off or short of power. Jets with their own heater show less than 100% alone, because they can stand hotter gas than that.
+- **What the console shows** is what you have now: acceleration and delta-v drop when the heaters go cold. With a jet for hot gas aboard it also says "jet heat 75%" under your power: three quarters of the heat those jets can stand, wherever it comes from. "jet heat 75%, 1 heater off" means a gas heater is broken, switched off or short of power. "jet heat 75% (last 40%)" adds what your last burn really got. Jets with their own heater show less than 100% alone, because they can stand hotter gas than that.
 - **On a ship with one of these jets each jet gives its own thrust.** The game averages all of a ship's jets alike, which would give your stock ones some of the heat. A ship with only Chimeras is as the game has it.
 - **A course plotted on the jets** counts on the heat you had when you plotted it. If the power or the peroxide runs out on the way, the course ends with the autopilot alarm.
 - **Computer pilots** always get a Chimera's 1.35, and only cold thrust from the others.
-- **Info panel.** How hot a jet's gas is against what it can stand, or why it is cold, what its heater drew at its last burn, and on a gas heater what all those aboard can give and what your jets can take.
-- **Sold** where the stock jet of the same size is, the gas heaters with the Fed one, damaged ones at K-Leg's Scrap Kiosk. Masses, prices, work and shop chances are placeholders for tuning.
+- **Info panel.** How hot a jet's gas is against what it can stand, or why it is cold, how hot it was and what its heater drew at its last burn, and on a gas heater what all those aboard can give and what your jets can take.
+- **Sold** where the stock jet of the same size is, the gas heaters with the Fed one and the peroxide jet, damaged ones at K-Leg's Scrap Kiosk. Masses, prices, work and shop chances are placeholders for tuning.
 
 ## Two-Panel Nav Console
 

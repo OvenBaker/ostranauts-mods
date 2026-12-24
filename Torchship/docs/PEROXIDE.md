@@ -1,6 +1,6 @@
 # The peroxide generator, its tank, its recovery condenser, and the peroxide intake for jets
 
-Working notes for Torchship 0.13.0. The intake for jets is section 13; the peroxide jet that 0.13.0 had went in 0.14.0. They carry on from [STAGE-A.md](STAGE-A.md) (how our parts are made at load, how jobs find a part) and [STAGE-B.md](STAGE-B.md) (radiators and the coolant link). The spec is the vault's power page ("Take 1") and its equipment pages for power, tanks and heat; where they differ from this, this is what was built.
+Working notes for Torchship 0.13.0. The intake for jets is section 13. Since 0.14.0 the peroxide jet is one of the jets for hot gas, in [ELECTROJET.md](ELECTROJET.md). They carry on from [STAGE-A.md](STAGE-A.md) (how our parts are made at load, how jobs find a part) and [STAGE-B.md](STAGE-B.md) (radiators and the coolant link). The spec is the vault's power page ("Take 1") and its equipment pages for power, tanks and heat; where they differ from this, this is what was built.
 
 Each statement is marked:
 
@@ -15,7 +15,7 @@ Installed 23 Dec 2026, untested in play: nothing here has been seen in a running
 
 **The author:**
 
-- 3.6 kW from 0.01 kg/s (360 kJ/kg). A hand start with no electricity. A tank of 787 L and 1,094 kg, 30 hours, right against the generator: a liquid never goes through a hose or coupler. $2.40 a kilogram before the region's factor.
+- 3.6 kW from 0.01 kg/s (360 kJ/kg). A hand start with no electricity. A tank of 787 L and 1,094 kg, 30 hours, right against the generator: a liquid never goes through a hose or coupler. $2.40 a kilogram before the region's factor. **Since 0.14.0 a trial price of $5** (24 Dec), one figure, `PeroxideModel.Price`.
 - Two floor tiles wide plus the tank: "Generator should probably be bigger than this. It replaces a battery, so 2 tiles for the generator and a tile for the tank is still good."
 - The condenser never gets back more than 20% of a generator's flow, with one condenser to a generator. No switch that turns the equipment off; prices are settings.
 - The condenser's water goes into the Ship's Water mod's tanks if that mod is there, and overboard if not: "Yes, degrades without ships water and dumps".
@@ -92,7 +92,7 @@ What we do [tested with the game's own `Powered` code and our patches, in `Tests
   - *Which tanks:* fitted, whole ones on the condenser's own ship, one after another as far as each has room. Broken and loose ones and waste water tanks get nothing. One with more in it than it holds, as after its size is turned down in that mod's settings, is left as it is. A long step fills them exactly and sends the rest overboard, and time skips do the same [tested].
   - *A loose link.* Torchship does not need that mod, and refers to none of its files. The first time a condenser runs, it is looked up by its plugin name, and its `TankCapacity` by name, since how much a tank holds is a setting of that mod's. So it does not matter which loads first. Without the mod nothing is said. If the routine is missing or fails, the log says so once. In every case the generator, its fuel, power, oxygen and heat are the same [tested with a stand-in; the name was found in the real 0.16.13, and answered].
   - *Mass.* Water in those tanks does not count in the ship's mass: the game's sum takes gas, heavy water and helium-3, and Ship's Water adds nothing to it [code]. We leave that so. Water that is kept leaves the ship's mass with the peroxide it came from, just as if it had gone overboard [tested].
-- **Value.** At base prices, what is recovered from a kilogram of peroxide is worth at most $1.76 at the game's own price for water, and $2.08 at the $8.40 a kilogram that Ship's Water asks at a kiosk by its standard settings, against $2.40 [tested for any number of radiators and condensers]. A player who sets that mod's water dearer than about $11.13 gets back more than the peroxide costs.
+- **Value.** At base prices, what is recovered from a kilogram of peroxide is worth at most $1.76 at the game's own price for water, and $2.08 at the $8.40 a kilogram that Ship's Water asks at a kiosk by its standard settings, against $5 [tested for any number of radiators and condensers]. A player who sets that mod's water dearer than about $33.50 gets back more than the peroxide costs.
 
 ## 6. Starting, stopping, faults
 
@@ -107,7 +107,7 @@ What we do [tested with the game's own `Powered` code and our patches, in `Tests
 
 - `AmmoniaRow` became `OurRow`, with two rows: ammonia, then peroxide under it. The rows are in a scrolling list [code], so three added ones (Waterboy's too) scroll and do not overflow; how it looks is untested.
 - It fills every fitted, whole peroxide tank, those a generator or a jet intake feeds from first, each once [tested].
-- Prices: `PricePeroxide` times `PricesPeroxide`: 1 at K-Leg, Luna and Mars, up to 4 at the Venus aerostats.
+- Prices: `PricePeroxide` (5.00; a settings file written by an earlier version keeps its 2.40 until it is changed [code]) times `PricesPeroxide`: 1 at K-Leg, Luna and Mars, up to 4 at the Venus aerostats.
 - Working parts are on the lists that sell the fittings, damaged ones at K-Leg's Scrap Kiosk [tested].
 
 ## 8. Placeholders for the author
@@ -123,7 +123,7 @@ One rule: each takes every figure of the nearest part. The intake's mass and pri
 
 - **To compare** [data]: the 2x2 battery it stands in for is 45 kg, $2,623, install 1,000, toughness 10, and holds 80.96 kWh. The RTG is 45 kg, $112,430 and 15 kW.
 - The canister's 115 kg is the game's weight for it. Ad Aspera makes it 230 kg, for the pressure; a liquid tank holds none.
-- A full tank costs $2,626 at base price and makes 109 kWh.
+- A full tank costs $5,470 at base price and makes 109 kWh. The generator burns $180 of peroxide an hour, $50 a kWh. At $2.40 it was $2,626, $86 and $24.
 - Also placeholders: the region factors, and the refit's shares of its lists.
 
 ## 9. The refit
@@ -171,12 +171,15 @@ Freezing; bleeding oxygen when hot; spills and fire; a control panel for the gen
 
 ## 13. The intake for jets
 
-**The author** (24 Dec): "HTP decomposes into hot gas. Perhaps we should just fold it into this as specific intake + heater combination. The gas is hot like any other." So there is no peroxide jet any more, and one system in place of two. The intake is intake and catalyst in one, and its gas goes into the stream that every jet that takes hot gas burns from ([ELECTROJET.md](ELECTROJET.md) section 5). Factor 1.8 and 50 W are from the spec; that an intake has gas for strength 2 is a sample.
+**The author** (24 Dec): "HTP decomposes into hot gas. Perhaps we should just fold it into this as specific intake + heater combination. The gas is hot like any other." And: "our HTP thrusters can become an option in our hot gas line." So there is one system in place of two, and the peroxide jet is a jet for hot gas like the others. The intake is intake and catalyst in one, and its gas goes into the stream that every jet that takes hot gas burns from ([ELECTROJET.md](ELECTROJET.md) section 5). Factor 1.8 and 50 W are from the spec; that an intake has gas for strength 2 is a sample.
 
-> **Balance concern, marked by the author ("Mark this as a balance concern on RCS pricing").** For the same push, at base prices, peroxide costs $1.33, nitrogen $4.10 cold and $2.28 at the same heat, and carbon dioxide $1.30 cold. The fuel stays at $2.40 a kilogram. The whole table, and what the change does to a narrow jet on peroxide, are in ELECTROJET.md section 10.
+> **Balance concern, marked by the author ("Mark this as a balance concern on RCS pricing").** At $2.40 a kilogram peroxide cost $1.33 for the push that takes $4.10 of cold nitrogen, or $2.28 of nitrogen at the same heat. At the trial price of $5 it is $2.78: between the two. Nitrogen and peroxide are all a player can buy. The whole table is in ELECTROJET.md section 10, and so is what this does to a narrow jet on peroxide.
+>
+> Carbon dioxide is found or collected gas, not a price to compete with: it has one in the game's code, but no shop, kiosk row or market sells it [code, data].
 
 - **The part**, `ItmTsPeroxideIntake`, is in `PeroxideParts.cs`, from the Kang `ItmRCSDistro02`: its tile lists, its power point, and its switching by power [tested]. The tank's place is the Kang's `GasInput01` under our own name, `TsFeed`. The game looks for a jet's gas at every point with "GasInput" in its name [code], so ours is never looked at.
 - **What it does** is in `Torch/Game/GasStream.cs`, the sums in `Torch/JetStream.cs`. It feeds up to 1.456 kg/s, which is strength 2 at full thrust on one axis, for any jet aboard that takes hot gas, up to what the jet can stand. Those jets burn it before any gas. Two intakes feed twice that; two on one tank feed twice that and count the tank once [tested].
+- **On and off.** Jets for hot gas burn peroxide before ordinary gas, and the intake's panel says so. "Switch Off" on its menu makes them burn ordinary gas only; "Switch On" is there once it is off. It sets the game's own `IsOverrideOff`, on which the game shuts a part down within a second [code], and which is saved. The Kang has no such action, only a link for a wall switch, which works here too [tested up to the mark; the menu untested].
 - **Power.** 50 W for each second in which it fed a burn, 0.1 W otherwise. It cannot be nothing: the game finds out whether a part has power by drawing some [code, tested].
 - Wall, generator, tank, intake in a line, the intake turned as the generator is: the tiles fit and both draw on the one tank, at all four turns [tested].
 
@@ -192,16 +195,15 @@ Freezing; bleeding oxygen when hot; spills and fire; a control panel for the gen
 | A plotted course on RCS | kilograms of both as they burn. It ends with the game's alarm if the peroxide it counted on runs out |
 
 - **Saves and ships held as a record:** the file has the kilograms of both and the jets cold, by the game's own sums. What a record used comes out of both when it is loaded [tested]. Refuelling a record fills only that number, not its tanks: the game's own habit [code].
-- **One of the two running out while braking,** with the game's own routine for hand-flying at a point 20 km off, two S-Lifts and two Standard Electrojets without power, 7,830 to 60,000 kg: 2 to 19 m past the point [tested]. Without peroxide those jets go on cold.
+- **One of the two running out while braking,** with the game's own routine for hand-flying at a point 20 km off, two S-Lifts and two peroxide jets, 7,830 to 60,000 kg: 2 to 19 m past the point [tested]. Without peroxide those jets go on cold.
 - **A ship with no electrojet and no Chimera is not touched,** whatever intakes it has. 60 stock ships flown at random through 1,800 orders gave the same numbers to the last bit with our hooks and without [tested].
 - **The kiosk's RCS row,** a computer pilot that takes fuel from a docked ship, and a pirate that steals it all see and take gas alone [tested]. Otherwise they would pay for, or make nitrogen out of, peroxide.
 
 ### A peroxide jet in a save of 0.13.0
 
-- It becomes a **Standard Electrojet**, on the same tiles, fitted or loose, whole or damaged, with its wear kept and everything else as new [the reading of a part tested; a real save untested]. On peroxide it gives what the old jet did, 1.8 at strength 1.
-- **It now needs power for its valves** at the CL-03's sockets, a few watts. Without a conduit there it is off and does not fire. The old jet needed none.
-- The old names lead to the new part's definitions, so nothing else in a save has to be changed. A job on one that was under way when the game was saved is untested.
-- That version's saves had no true kilograms for the ship, so the first load takes nothing out of the tanks for flying done as a record.
+- It stays a **peroxide jet**: same part, tiles, mass, price and pictures, its wear kept, and it needs no power [the reading of a part tested; a real save untested]. On peroxide it gives what it did, 1.8 at strength 1.
+- New to it: with no peroxide it burns ordinary gas at 1.0, and gas heaters heat it.
+- That version wrote the 1.8 on the jet itself, where it now comes from the gas. It is set to 1.0 when the ship is read. That also marks such a save: the ship's figure for its propellant was no true kilograms then, so that once it is taken as full, and nothing goes out of the tanks for flying done as a record [tested].
 
 ### Play test
 
@@ -209,7 +211,7 @@ Freezing; bleeding oxygen when hot; spills and fire; a control panel for the gen
 2. Put an intake on the generator's tank: does each work alone, and both together?
 3. At a refuel kiosk with both kinds aboard: does the RCS row show only the gas, and the peroxide row each tank once?
 4. Fly: does the peroxide tank go down first, and does the ship get lighter?
-5. Nav console: kilograms are the sum. Switch the intake off: kilograms, jet heat and delta-v drop, and its panel says "switched off". Cut its power: "no power".
+5. Nav console: kilograms are the sum. Choose "Switch Off" on the intake's menu: kilograms, jet heat and delta-v drop, its panel says "switched off", and the jets burn ordinary gas. Does "Switch On" bring it back, and is the setting still there after a save and load? Cut its power: "no power".
 6. Note the delta-v, then run the peroxide dry by hand: does the ship fly on, cooler, and does the delta-v still agree with what it can do?
 7. Save and load, then leave the ship and come back: same fuel in both.
 8. Break, repair, uninstall and refit the intake.
