@@ -2,7 +2,7 @@
 
 A fusion drive for Ostranauts that runs at four fixed firing rates and reads its performance from the parts fitted. Fuel has weight. Not yet released.
 
-Version 0.14.0, for game version 1.1.0.7 (also runs on 1.1.0.4). The new gas tanks, fittings, L-pump, hoses, coolers, radiators, peroxide generator, peroxide jets, electrojets, two-panel and tandem nav consoles and refitted ships were built and checked against 1.1.0.13; on 1.1.0.4 the game's data lacks parts of the stock canister they are copied from, so they are all left out, the refitted ships with them, and the rest of the mod runs as before.
+Version 0.14.0, for game version 1.1.0.7 (also runs on 1.1.0.4). The new gas tanks, fittings, L-pump, hoses, coolers, radiators, peroxide generator, peroxide intake, electrojets, two-panel and tandem nav consoles and refitted ships were built and checked against 1.1.0.13; on 1.1.0.4 the game's data lacks parts of the stock canister they are copied from, so they are all left out, the refitted ships with them, and the rest of the mod runs as before.
 
 The nav console's course limiter is a lever with a scale engraved in g (marks at 1, 1.5, 2, 3, 4, 5, 6 and 8 as standard, evenly spaced; the setting `LimiterPositions` takes 2 to 10 values from 0.1 to 20 g). It moves smoothly and stays wherever it is put; between two marks the limit runs straight from one to the next, so halfway from 6 to 8 is 7 g. A course is plotted to stay within the limit it stands at, and the torch safety holds it to 2 g whatever the lever says. With the reactor off, for an RCS course, the game's own slider is shown instead. `ThrottleTopG` now only sets the continuous drive's throttle (FixedRates off) and carries limiter settings from before 0.1.6 over to the lever.
 
@@ -102,34 +102,35 @@ Power without a reactor. It breaks strong hydrogen peroxide into steam and oxyge
 - **Sold** where the fittings are, damaged ones at K-Leg's Scrap Kiosk. Masses, prices, work and shop chances are placeholders for tuning.
 - **Settings:** `PricePeroxide` (`Economy`, 2.40) is the price of a kilogram; `PricesPeroxide` (`RegionalPrices`) the factor for each region. Below about $1.76 the oxygen and water got back are worth more than the peroxide; with Ship's Water, at its standard price for water, below about $2.08.
 
-## Peroxide Jets
+## Peroxide for Jets
 
-Manoeuvring jets that burn the generator's peroxide instead of gas. Test build: untested in play.
+The generator's peroxide can also drive the ship: a peroxide intake turns it into hot gas, for any jet that takes hot gas (the four new electrojets below). Test build: untested in play.
 
-- **Peroxide jet.** Two tiles wide and three deep through the hull, wherever a stock CL-03 goes; 50 kg. It gives 1.8 times an S-Lift's thrust for the same kilograms a second, and needs no power.
-- **Peroxide intake.** Two tiles by two, laid out as the stock Kang: the machine takes the front two tiles, and the peroxide tank stands on the back one where a Kang's canister would. It draws 50 W while the jets burn and next to nothing between burns. Without power, or switched off, it feeds nothing. Any working intake feeds every peroxide jet on the ship.
+- **Peroxide intake.** Two tiles by two, laid out as the stock Kang: the machine takes the front two tiles, and the peroxide tank stands on the back one where a Kang's canister would. It draws 50 W while it feeds a burn and next to nothing between burns. Without power, or switched off, it feeds nothing.
+- **What it gives:** 1.8 times the thrust of plain gas for each kilogram, or as much as the jet can stand, with no heater and no power for heat. Each intake has gas for the thrust of two S-Lifts. Jets for hot gas burn that first and take ordinary gas for the rest.
+- **Stock jets cannot use it,** the Chimera included. With only stock jets aboard the peroxide just sits there: the console does not count it, and the intake says "nothing: no jet aboard takes hot gas".
 - **One tank can serve a generator and an intake at once:** wall, generator, tank, intake, in a line.
-- **They fly together with your stock jets.** Both kinds fire on every order, each from its own tanks: stock intakes feed only stock jets, peroxide intakes only peroxide jets. If one kind runs dry or loses its intake, the other flies on alone and the ship is weaker. A course plotted with the reactor running flies on the torch and uses neither.
-- **What the console shows.** Propellant is the kilograms of both kinds together. Delta-v is what each kind can really give, added up, so go by that before a long burn.
+- **What the console shows.** Propellant is the kilograms of gas and peroxide together. Delta-v is what they can really give, so go by that before a long burn.
+- **Out of gas,** the jets for hot gas fly on alone, as strong as the intakes can feed. **Out of peroxide,** they burn gas, as hot as your heaters make it.
 - **Fuel** comes from the peroxide row at the refuel kiosk. The RCS row sells only gas, and never counts, charges for or fills a peroxide tank. What is in the tank counts in the ship's mass, and leaves it as you burn.
-- **Info panel.** The intake says what it feeds and how much is left, or why it feeds nothing: no tank on its inlet, tank empty or broken, no peroxide jets fitted, no power, switched off. The jet says "ready" or why not.
-- **Sold** where the fittings are, damaged ones at K-Leg's Scrap Kiosk. $8,140 a jet and $2,500 an intake; prices, work and shop chances are placeholders for tuning.
+- **The peroxide jet of 0.13.0** is gone. One in a save becomes a Standard Electrojet in the same place, just as strong on peroxide. It needs a conduit at its sockets, which the old one did not.
+- **Sold** where the fittings are, damaged ones at K-Leg's Scrap Kiosk. $2,500; price, work and shop chance are placeholders for tuning.
 
 ## Electrojets
 
-Gas jets with an electric heater on the way out: more thrust from the same gas, for a lot of power while they fire. They burn ordinary gas from your stock intakes, in one bank with your stock jets. Test build: untested in play.
+Gas jets for hot gas: more thrust from the same gas, for a lot of power while they fire. The heat can come from a heater in the jet, from gas heaters aboard, from peroxide, or from all of them together. They burn ordinary gas from your stock intakes, in one bank with your stock jets. Test build: untested in play.
 
-| Head | Goes where | Thrust hot / cold, an S-Lift's being 1 | Out of each kilogram, hot | Power at full thrust |
-|---|---|---|---|---|
-| Chimera (stock) | across a corner, 3x3 | 1.69 / 1.25 | 1.35 times | 228 kW |
-| Compact | an S-Lift's place, 1x3 | 0.75 / 0.5 | 1.5 times | 139 kW |
-| Standard | a CL-03's place, 2x3 | 1.5 / 1.0 | 1.5 times | 277 kW |
-| Large | a straight stretch of wall, 3x3 | 2.63 / 1.5 | 1.75 times | 686 kW |
-| Fed | a Washburne's place, 1x3 | 1.6 / 1.0 | 1.6 times | 346 kW, at the ship's gas heaters |
+| Head | Goes where | Thrust hot / cold, an S-Lift's being 1 | Out of each kilogram, on its own heater | At the most, with hotter gas | Its heater |
+|---|---|---|---|---|---|
+| Chimera (stock) | across a corner, 3x3 | 1.69 / 1.25 | 1.35 times | takes none | 228 kW |
+| Compact | an S-Lift's place, 1x3 | 0.75 / 0.5 | 1.5 times | 1.65 times | 140 kW |
+| Standard | a CL-03's place, 2x3 | 1.5 / 1.0 | 1.5 times | 1.8 times | 280 kW |
+| Large | a straight stretch of wall, 3x3 | 2.63 / 1.5 | 1.75 times | 1.9 times | 690 kW |
+| Fed | a Washburne's place, 1x3 | 1.6 / 1.0 | plain gas | 1.6 times | none; it can use 346 kW |
 
 The last four, and the heaters below, are samples for this test build. Others will take their places.
 
-**The Fed one has no heater of its own.** Gas heaters aboard do it, wherever they stand, for gas from any intake. They need only power.
+**The Fed one has no heater of its own.** Gas heaters aboard, or a peroxide intake, do it, wherever they stand. Gas heaters need only power. The three others heat what arrives further, up to what they can stand.
 
 | Heater | Takes | Heat |
 |---|---|---|
@@ -137,17 +138,18 @@ The last four, and the heaters below, are samples for this test build. Others wi
 | Large Gas Heater | 2x2 of floor | 1,400 kW, for four |
 | Heating Intake | a Kang's place, and works as one | 350 kW, for one |
 
-- **Match them to your Fed jets.** Each takes 346 kW. With too few the jets push less: half the heat gives 1.33 times plain gas, not 1.6. With none they are plain gas jets. More than they need is no use.
+- **The harder you burn, the cooler the gas.** A heater gives its kilowatts and no more. A gentle burn is hotter than the console says; pushing forward, sideways and turning at once is less hot.
+- **Match them to your Fed jets.** Each takes 346 kW at full thrust. With too few the jets push less: half the heat gives 1.33 times plain gas, not 1.6. With none they are plain gas jets. More than they need is no use.
 - **Your stock jets get nothing from them.** They are not made for hot gas.
 - **Heaters warm the room they stand in** while the jets fire, up to 1.4 kW for the large one: about 15 degrees in the air of a small sealed room.
 - **The stock Chimera is now an electrojet,** with a heater of its own. It gave twice the thrust of plain gas for 28 W. Now it gives 1.35 times, needs the power above, and costs $5,500 where it was $12,370. This changes every Chimera in the game, those on your ship too. Without the mod it is the stock part again.
-- **Power** comes from whatever their conduit is joined to: the reactor first, then batteries. They draw it only while they fire, in proportion to the thrust. A full 81 kWh battery heats about 1,050 kg of gas in a Chimera, 690 kg in a compact or standard one, 420 kg in a large one. A forward burn with a sideways push and a turn at once draws up to three times the figure in the table.
+- **Power** comes from whatever their conduit is joined to: the reactor first, then batteries. They draw it only while they fire, and never more than the jets can use. A full 81 kWh battery heats about 1,050 kg of gas in a Chimera, 690 kg in a compact or standard one, 420 kg in a large one.
 - **Without enough power they fire cold,** like any gas jet. They leave each battery's last tenth alone, so a burn never puts your lights out, and come back on by themselves once there is power for five seconds of them all.
-- **What the console shows** is what you have now: acceleration and delta-v drop when the heaters go cold. With Fed jets aboard it also says "heaters 75%" under your power: three quarters of the heat your jets could use. "heaters 75%, 1 off" means one is broken, switched off or short of power.
+- **What the console shows** is what you have now: acceleration and delta-v drop when the heaters go cold. With a jet for hot gas aboard it also says "jet heat 75%" under your power: three quarters of the heat those jets can stand, wherever it comes from. "jet heat 75%, 1 heater off" means a gas heater is broken, switched off or short of power. Jets with their own heater show less than 100% alone, because they can stand hotter gas than that.
 - **On a ship with one of these jets each jet gives its own thrust.** The game averages all of a ship's jets alike, which would give your stock ones some of the heat. A ship with only Chimeras is as the game has it.
-- **A course plotted on the jets** counts on the heaters that were hot when you plotted it. If the power runs out on the way, the course ends with the autopilot alarm.
+- **A course plotted on the jets** counts on the heat you had when you plotted it. If the power or the peroxide runs out on the way, the course ends with the autopilot alarm.
 - **Computer pilots** always get a Chimera's 1.35, and only cold thrust from the others.
-- **Info panel.** Whether the heater is hot, or cold or off and why, what it drew at its last burn, and on a gas heater what all those aboard can give and what your jets can take.
+- **Info panel.** How hot a jet's gas is against what it can stand, or why it is cold, what its heater drew at its last burn, and on a gas heater what all those aboard can give and what your jets can take.
 - **Sold** where the stock jet of the same size is, the gas heaters with the Fed one, damaged ones at K-Leg's Scrap Kiosk. Masses, prices, work and shop chances are placeholders for tuning.
 
 ## Two-Panel Nav Console

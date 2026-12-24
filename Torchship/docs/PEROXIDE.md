@@ -1,6 +1,6 @@
-# The peroxide generator, its tank, its recovery condenser, and the peroxide jets
+# The peroxide generator, its tank, its recovery condenser, and the peroxide intake for jets
 
-Working notes for Torchship 0.13.0. The jets and their intake are section 13. They carry on from [STAGE-A.md](STAGE-A.md) (how our parts are made at load, how jobs find a part) and [STAGE-B.md](STAGE-B.md) (radiators and the coolant link). The spec is the vault's power page ("Take 1") and its equipment pages for power, tanks and heat; where they differ from this, this is what was built.
+Working notes for Torchship 0.13.0. The intake for jets is section 13; the peroxide jet that 0.13.0 had went in 0.14.0. They carry on from [STAGE-A.md](STAGE-A.md) (how our parts are made at load, how jobs find a part) and [STAGE-B.md](STAGE-B.md) (radiators and the coolant link). The spec is the vault's power page ("Take 1") and its equipment pages for power, tanks and heat; where they differ from this, this is what was built.
 
 Each statement is marked:
 
@@ -32,7 +32,7 @@ Installed 23 Dec 2026, untested in play: nothing here has been seen in a running
 
 ## 2. The parts
 
-Made in `Torch/Game/PeroxideParts.cs`, 23 forms with the jets of section 13, in one batch with the tanks and fittings: if any of it cannot be made, none of it is added and the log says why [tested]. The sums and figures are in `Torch/PeroxideModel.cs`, the running in `Torch/Game/Peroxide.cs`.
+Made in `Torch/Game/PeroxideParts.cs`, 19 forms with the intake of section 13, in one batch with the tanks and fittings: if any of it cannot be made, none of it is added and the log says why [tested]. The sums and figures are in `Torch/PeroxideModel.cs`, the running in `Torch/Game/Peroxide.cs`.
 
 | Part | Copied from | Tiles |
 |---|---|---|
@@ -51,7 +51,7 @@ Left and right are as seen with the outside at the top. They turn with the part.
 - Tiles, points and rules are tested at all four turns [tested].
 - Neither of the two has the stock cooler's panel, wiring, heat pump or ticker. Their lights lists are empty, not null: the game cannot make a part whose list is null [code, tested].
 
-**What is in the tank** is a condition on it, `StatTsPeroxide`, in kg, made from the game's own for heavy water (`StatLiqD2O`). The tank has no volume or gas conditions, so gas mixing, breathing, room air, the jets and Ad Aspera's vessel sums never see it [data, tested]. The game saves conditions with the item [code]. The peroxide jets draw on the same one.
+**What is in the tank** is a condition on it, `StatTsPeroxide`, in kg, made from the game's own for heavy water (`StatLiqD2O`). The tank has no volume or gas conditions, so gas mixing, breathing, room air, the jets and Ad Aspera's vessel sums never see it [data, tested]. The game saves conditions with the item [code]. The intake for jets draws on the same one.
 
 ## 3. Power
 
@@ -112,14 +112,13 @@ What we do [tested with the game's own `Powered` code and our patches, in `Tests
 
 ## 8. Placeholders for the author
 
-One rule: each takes every figure of the nearest part. The jet's and the intake's mass and price are the exception: ours, and as much placeholders as the rest. The author has only said that the jet should be the big one of the two.
+One rule: each takes every figure of the nearest part. The intake's mass and price are the exception: ours, and as much placeholders as the rest.
 
 | Part | Taken from | kg | $ | Damaged $ | Install | Repair | Toughness | Shop chance | Scrap Kiosk |
 |---|---|---|---|---|---|---|---|---|---|
 | Generator | stock cooler, whose wall and floor rows are the same 2x2 tiles | 130 | 7,360 | 1,340 | 700 | 2,100 | 3 | 0.15 | 0.06 |
 | Tank, empty | stock gas canister of the same 787 L | 115 | 410 | 75 | 150 | 250 | 4 | 0.35 | 0.12 |
 | Condenser | our small wall cooler | 30 | 1,900 | 346 | 180 | 540 | 3 | 0.15 | 0.06 |
-| Jet | mass and price are our own guesses; the rest the stock CL-03 | 50 | 8,140 | 1,482 | 1,200 | 4,500 | 15 | 0.25, two at a time | 0.1 |
 | Intake | mass and price are our own guesses; the rest the stock Kang | 28 | 2,500 | 455 | 500 | 1,500 | 5 | 0.2 | 0.06 |
 
 - **To compare** [data]: the 2x2 battery it stands in for is 45 kg, $2,623, install 1,000, toughness 10, and holds 80.96 kWh. The RTG is 45 kg, $112,430 and 15 kW.
@@ -144,12 +143,12 @@ Weights as in STAGE-B.md, with Ad Aspera's canisters; wet has the full peroxide 
 
 ## 10. Left out
 
-Freezing; bleeding oxygen when hot; spills and fire; a control panel for the generator; a triple intake; a control panel for the jets; a refit with jets; a water tank of our own; picking a condenser's radiator by hand.
+Freezing; bleeding oxygen when hot; spills and fire; a control panel for the generator; a triple intake; a refit with jets; a water tank of our own; picking a condenser's radiator by hand.
 
 ## 11. Checks
 
 - `tools/torch-tests.sh`: the sums, long steps, balances, the page's figures, the limit, the value against the fuel's price, which condenser is joined, and radiators with and without condensers.
-- `tools/torchship-tests.sh`: every form, tile, point, job, shop line and the kiosk's shares (`Tests/PeroxideTests.cs`, `Tests/ScanTests.cs`); the game's power code with our patches, and the link to Ship's Water (`Tests/PeroxideRun.cs`); the jets in the game's own flying code (`Tests/PeroxideJetRun.cs`); the refit. With `SHIPSWATER_DLL` set to the path of the real `ShipsWater.dll` it also looks there for the names we go by; without, it skips that. Run it so when that mod is updated.
+- `tools/torchship-tests.sh`: every form, tile, point, job, shop line and the kiosk's shares (`Tests/PeroxideTests.cs`, `Tests/ScanTests.cs`); the game's power code with our patches, and the link to Ship's Water (`Tests/PeroxideRun.cs`); the gas it gives the jets, in the game's own flying code (`Tests/PeroxideJetRun.cs`); the refit. With `SHIPSWATER_DLL` set to the path of the real `ShipsWater.dll` it also looks there for the names we go by; without, it skips that. Run it so when that mod is updated.
 - Not checked: anything that needs the running game.
 
 ## 12. First play test
@@ -170,90 +169,47 @@ Freezing; bleeding oxygen when hot; spills and fire; a control panel for the gen
 14. With Ship's Water and one of its drinking water tanks fitted: does the condenser's panel say "into the ship's tanks", and does the tank gain about 3.6 L an hour with a five-wide radiator in shade? Take the tank off, then fill it: does the panel give each reason?
 15. Find a wrecked TU-76a Breaker Refit: its tank is nearly empty.
 
-## 13. The jets and their intake
+## 13. The intake for jets
 
-**The author** (23 Dec): the jet is the big one of the two and the intake keeps the Kang's shape. Strength 1, exhaust factor 1.8 and 50 W for the intake are from the spec; masses and prices are ours (section 8). On a ship with both kinds: "I don't think it matters if you have two systems. You use them both." The rest is ours.
+**The author** (24 Dec): "HTP decomposes into hot gas. Perhaps we should just fold it into this as specific intake + heater combination. The gas is hot like any other." So there is no peroxide jet any more, and one system in place of two. The intake is intake and catalyst in one, and its gas goes into the stream that every jet that takes hot gas burns from ([ELECTROJET.md](ELECTROJET.md) section 5). Factor 1.8 and 50 W are from the spec; that an intake has gas for strength 2 is a sample.
 
-> **Balance concern, marked by the author ("Mark this as a balance concern on RCS pricing").** For the same push, at base prices, peroxide costs $1.33, nitrogen $4.10 and carbon dioxide $1.30. The equipment is dear for now, and the fuel stays at $2.40 a kilogram.
->
-> **And on size.** The author, on a jet as narrow as the S-Lift: "Intake is as compact as a kang, delivers more thrust per tank and the jets are as compact". On making both bigger: "Either the intake is big; or the jet is big. Not both." So the jet is two tiles wide and the intake keeps the Kang's shape.
->
-> | Jet | Push for each tile of hull width, an S-Lift's being 1 |
-> |---|---|
-> | S-Lift | 1.0 |
-> | Washburne | 1.35 |
-> | CL-03 | 1.1 |
-> | Peroxide jet, one wide (rejected) | 1.8 |
-> | Peroxide jet, two wide | 0.9 |
->
-> If it is still too good, turn these next: the exhaust factor, from 1.8 towards 1.5; then freezing.
+> **Balance concern, marked by the author ("Mark this as a balance concern on RCS pricing").** For the same push, at base prices, peroxide costs $1.33, nitrogen $4.10 cold and $2.28 at the same heat, and carbon dioxide $1.30 cold. The fuel stays at $2.40 a kilogram. The whole table, and what the change does to a narrow jet on peroxide, are in ELECTROJET.md section 10.
 
-### The parts
-
-Both are in `PeroxideParts.cs`, what they do is in `Torch/Game/PeroxideJets.cs`, and the sums are `PeroxideModel.Jets`.
-
-- **Jet**, `ItmTsPeroxideJet`, from the CL-03 `ItmRCSCluster03`, 2 wide and 3 deep: its tile lists and its working point in every form [tested]. No power point, power entry, wiring or off form, so nothing can switch it off; the stock job that would fit it switched off fits it ready [tested].
-- **Intake**, `ItmTsPeroxideIntake`, from the Kang `ItmRCSDistro02`: its tile lists, its power point, and its switching by power [tested]. The tank's place is the Kang's `GasInput01` under our own name, `TsFeed`. The game looks for a jet's gas at every point with "GasInput" in its name [code], so ours is never looked at.
-- Wall, generator, tank, intake in a line, the intake turned as the generator is: the tiles fit and both draw on the one tank, at all four turns [tested].
+- **The part**, `ItmTsPeroxideIntake`, is in `PeroxideParts.cs`, from the Kang `ItmRCSDistro02`: its tile lists, its power point, and its switching by power [tested]. The tank's place is the Kang's `GasInput01` under our own name, `TsFeed`. The game looks for a jet's gas at every point with "GasInput" in its name [code], so ours is never looked at.
+- **What it does** is in `Torch/Game/GasStream.cs`, the sums in `Torch/JetStream.cs`. It feeds up to 1.456 kg/s, which is strength 2 at full thrust on one axis, for any jet aboard that takes hot gas, up to what the jet can stand. Those jets burn it before any gas. Two intakes feed twice that; two on one tank feed twice that and count the tank once [tested].
 - **Power.** 50 W for each second in which it fed a burn, 0.1 W otherwise. It cannot be nothing: the game finds out whether a part has power by drawing some [code, tested].
+- Wall, generator, tank, intake in a line, the intake turned as the generator is: the tiles fit and both draw on the one tank, at all four turns [tested].
 
-### Both kinds at once
+**With only stock jets aboard** nothing burns the peroxide. The console counts it neither as propellant nor in delta-v, though its mass is aboard, and the intake's panel says "nothing: no jet aboard takes hot gas" [tested]. The Chimera is a stock jet here too.
 
-How the game does it [code]: every fitted jet that is not off adds its strength and its exhaust factor to the ship's sums, and every intake that is not off is in one list. A burn asks for 0.728 kg/s for each unit of strength, takes it from the intakes' canisters in order, and multiplies what it got by the plain mean of the exhaust factors. Acceleration, delta-v, the autopilots, Ad Aspera and Flight Plan all read those same sums.
+### What the console shows
 
-Ours [tested in the game's own `Maneuver`, `RemoveGasMass`, `GetRCSRemain`, `GetRCSMax`, `SyncFuel` and delta-v code]:
-
-- Our parts are in the game's own lists. On a ship that has one, the strength and the mean factor are kept at what can fire now: a kind counts if it has jets, an intake that is on, and more than 0.01 kg. The mean is weighted by strength, so strength times mean is the true thrust. So everything that reads them sees the weaker figure as soon as one kind stops.
-- Each kind takes its own share from its own tanks, and gives thrust for what it got. If one runs out in the middle of a step, the other does not make up for it.
-- With every tank dry the ship shows all its jets and no propellant, as a stock ship does.
-- **A ship with none of our parts, and no Chimera ([ELECTROJET.md](ELECTROJET.md)), is not touched.** 60 stock ships flown at random through 1,800 orders gave the same numbers to the last bit with our hooks and without [tested]. A ship whose last part of ours is taken off is stock again [tested].
-
-### Where the game shows one number
-
-| Number | What it means on a ship with both |
+| Number | With peroxide and a jet for hot gas aboard |
 |---|---|
-| Propellant left, and its maximum (nav console, ship status) | kilograms of both, added. Gas on a ship with no stock jets is not counted, since nothing can burn it |
-| Delta-v | what each kind gives from its own tanks, added [tested]. **The figure to go by**, before any long burn |
-| A plotted course's RCS fuel | nothing with the reactor running: such a course flies on the torch and leaves this propellant alone [code]. Only a course on RCS (below) uses it, as kilograms of both in the proportion they burn |
-| Strength, acceleration | what can fire now |
-| A ship held as a record | see below |
+| Propellant left, and its maximum | kilograms of both, added |
+| Delta-v | what the two give, burnt together and then the one that is left alone [tested]. **The figure to go by** before a long burn |
+| Strength, acceleration | what can fire now: every jet while there is gas; on peroxide alone what the intakes can feed |
+| A plotted course on RCS | kilograms of both as they burn. It ends with the game's alarm if the peroxide it counted on runs out |
 
-### When one kind runs out while braking
+- **Saves and ships held as a record:** the file has the kilograms of both and the jets cold, by the game's own sums. What a record used comes out of both when it is loaded [tested]. Refuelling a record fills only that number, not its tanks: the game's own habit [code].
+- **One of the two running out while braking,** with the game's own routine for hand-flying at a point 20 km off, two S-Lifts and two Standard Electrojets without power, 7,830 to 60,000 kg: 2 to 19 m past the point [tested]. Without peroxide those jets go on cold.
+- **A ship with no electrojet and no Chimera is not touched,** whatever intakes it has. 60 stock ships flown at random through 1,800 orders gave the same numbers to the last bit with our hooks and without [tested].
+- **The kiosk's RCS row,** a computer pilot that takes fuel from a docked ship, and a pirate that steals it all see and take gas alone [tested]. Otherwise they would pay for, or make nitrogen out of, peroxide.
 
-- **By hand:** the other kind flies on alone, and the ship is weaker [tested]. The delta-v shown before the burn already adds what each kind can give, so it says whether the burn can be finished [tested].
-- **A plotted course** (the player's autopilot) with the reactor running burns no jet propellant, so neither kind can run out on it: `FlyToPath.PlotBurnLoop` keeps `FuelLevel` as it was on every torch leg, and the game checks jet propellant and strength only on legs that lower it [code]. To engage one, the game asks only that there is some propellant aboard [code].
-- **A plotted course on RCS** is planned only with the reactor off or absent, and only over the game's least distance of 5,000 km [code]. The game ends that one with its own alarm when it gets less than nine tenths of the propellant it planned, or the ship's strength is under the plan's [code; both conditions tested, the alarm not]. The ship then coasts, still moving, and has to be plotted again with what is left.
-- **No check of ours is added** for a course with too little of one kind. The author (23 Dec): "Autopilot only uses torch. And why not just run calcs on dV?"
-- **The game's hand-flying law** (`AIIntercept2`, computer pilots only) works out its stop from the acceleration it sees each moment, at half power, and doubles it if it is late. If less than half the thrust is left, it goes past, turns back and stops. Flown with the game's own routine at a point 20 km off, two S-Lifts and two peroxide jets, one kind gone halfway through braking [tested]:
+### A peroxide jet in a save of 0.13.0
 
-| Mass | Both to the end | Gas gone (64% left) | Peroxide gone (36% left) |
-|---|---|---|---|
-| 7,830 kg | 3 m past | 4 m past | 6 m past |
-| 15,000 kg | 2 m | 4 m | 1.3 km past, going by at 124 m/s |
-| 30,000 kg | 4 m | 10 m | 1.3 km past, at 88 m/s |
-| 60,000 kg | 14 m | 19 m | 1.3 km past, at 62 m/s |
-
-  No computer pilot's ship has these parts, so nothing was added for it.
-
-### A ship that is only a record, and saves
-
-- A record has one amount of propellant, one strength and one mean factor [code]. We store the amount as what the pair can give at that mean: kilograms of each times its own factor, added, over the mean. So its acceleration, its delta-v and what a course costs come out right [tested]. It is not the true kilograms; the true ones are in the tanks' own saved figures.
-- It keeps the strength of both kinds until all of it is used, where a loaded ship would have dropped to one.
-- When it is loaded, what it used comes out of the tanks as they would have burnt it: both in proportion, then the other alone once one is dry [tested]. Saving and loading takes nothing [tested with the file's figures, not a real save].
-- Refuelling a record fills only that number, not its tanks: the game's own habit [code].
-
-### Money and gas
-
-- The kiosk's RCS row, a computer pilot that takes fuel from a docked ship, and a pirate that steals it all see and take gas alone [tested]. Otherwise they would pay for, or make nitrogen out of, peroxide.
-- `RefuelRCS` and the list of canisters never reach a peroxide tank [tested].
+- It becomes a **Standard Electrojet**, on the same tiles, fitted or loose, whole or damaged, with its wear kept and everything else as new [the reading of a part tested; a real save untested]. On peroxide it gives what the old jet did, 1.8 at strength 1.
+- **It now needs power for its valves** at the CL-03's sockets, a few watts. Without a conduit there it is off and does not fire. The old jet needed none.
+- The old names lead to the new part's definitions, so nothing else in a save has to be changed. A job on one that was under way when the game was saved is untested.
+- That version's saves had no true kilograms for the ship, so the first load takes nothing out of the tanks for flying done as a record.
 
 ### Play test
 
-1. Fit a jet beside a CL-03, and an intake with a tank in its open corner. Do the pictures line up, does the tank go in before and after the intake, and does the game mark the power inlet?
+1. An intake with a tank in its open corner: do the pictures line up, does the tank go in before and after the intake, and does the game mark the power inlet?
 2. Put an intake on the generator's tank: does each work alone, and both together?
 3. At a refuel kiosk with both kinds aboard: does the RCS row show only the gas, and the peroxide row each tank once?
-4. Fly with both. Do both kinds light and sound? Do both tanks go down, and does the ship get lighter?
-5. Nav console: kilograms are the sum. Switch the peroxide intake off: strength, kilograms and delta-v drop, and its panel says "switched off". Cut its power: "no power".
-6. Note the delta-v, then run one kind dry by hand: does the ship fly on, weaker, and does the delta-v still agree with what it can do? A plotted course does not test this: with the reactor running it leaves the jets' propellant alone.
-7. Save and load, then leave the ship and come back: same fuel in both tanks.
-8. Break, repair, uninstall and refit both parts.
+4. Fly: does the peroxide tank go down first, and does the ship get lighter?
+5. Nav console: kilograms are the sum. Switch the intake off: kilograms, jet heat and delta-v drop, and its panel says "switched off". Cut its power: "no power".
+6. Note the delta-v, then run the peroxide dry by hand: does the ship fly on, cooler, and does the delta-v still agree with what it can do?
+7. Save and load, then leave the ship and come back: same fuel in both.
+8. Break, repair, uninstall and refit the intake.

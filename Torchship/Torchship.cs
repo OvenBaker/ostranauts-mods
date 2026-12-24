@@ -19,7 +19,7 @@ namespace Torchship
     /// connector, the pressure valve, the vent target, the suit-bottle refiller) and the L-pump, and refits of stock
     /// ships fitted with them, built at load from the player's own templates. Stage B adds wall coolers, hull radiators
     /// joined to them through the walls, the radiator pump and the ammonia evaporator, and (0.12.0) the peroxide
-    /// generator with its tank and recovery condenser, (0.13.0) the peroxide jets and their intake,
+    /// generator with its tank and recovery condenser, (0.13.0) the peroxide intake for jets,
     /// and (0.14.0) the electrojets, the stock Chimera among them. The two-panel nav console (0.9.0)
     /// and the tandem one, with two seats (0.10.0), are made the same way, from the stock console.
     ///
