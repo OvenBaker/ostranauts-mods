@@ -9,12 +9,15 @@ internal static partial class TorchTests
     {
         Console.WriteLine("Electrojets: the table");
         Func<double, double, bool> near = (a, b) => Math.Abs(a - b) < 0.05;
-        Func<string, ElectrojetModel.Head> of = k => Array.Find(ElectrojetModel.Ours, h => h.Key == "Electrojet" + k);
+        Func<string, ElectrojetModel.Head> of = k => Array.Find(ElectrojetModel.Ours, h => h.Key == k);
         ElectrojetModel.Head old = ElectrojetModel.Chimera;
         True("the Chimera: 228.1 kW at full thrust for 1.35, and no hot gas", near(old.Power, 228.1) && old.Own == 1.35 && !old.Takes);
-        True("alone: compact 139, standard 277, large 686 kW, for 1.5, 1.5 and 1.75", near(of("Compact").Power, 138.6) && near(of("Std").Power, 277.3) && near(of("Large").Power, 686.3) && of("Compact").Own == 1.5 && of("Std").Own == 1.5 && of("Large").Own == 1.75);
-        ElectrojetModel.Head jet = Array.Find(ElectrojetModel.Ours, h => h.Key == "PeroxideJet");
-        True("  each takes hot gas; the peroxide jet has strength 1, no heater, and needs no power", Array.TrueForAll(ElectrojetModel.Ours, h => h.Takes && h.Wired == (h != jet)) && jet.Strength == 1 && jet.Own == 1);
+        double[] draws = { 107.4, 107.4, 346.1, 415.9, 573.2, 547.4 }; string[] keys = { "SaettaNeedle", "SaettaSpike", "Serenade", "Nue", "NuePro", "Shire" };
+        True("alone: the Saettas 107 kW each, Serenade 346, Nue 416, Nue Pro 573 for its 1.65, Shire 547", Array.TrueForAll(keys, k => near(of(k).Power, draws[Array.IndexOf(keys, k)])) && Math.Abs(of("NuePro").Alone - 1.65) < 1e-12 && of("Nue").Alone == 1.5);
+        ElectrojetModel.Head jet = of("PeroxideJet");
+        True("  each takes hot gas; the HTP Thruster has strength 1.75 and needs no power; the Jiko wants 346 kW of gas heaters, the HTP Thruster 606", Array.TrueForAll(ElectrojetModel.Ours, h => h.Takes && h.Wired == (h != jet)) && jet.Strength == 1.75 && jet.Own == 1 && near(of("Jiko").Need, 346.1) && near(jet.Need, 605.6));
+        True("  the two Saettas name each other, are alike in every figure, and nobody else has a pair; the Nue Pro alone has a gain", of("SaettaNeedle").Twin == "SaettaSpike" && of("SaettaSpike").Twin == "SaettaNeedle" && of("SaettaNeedle").Power == of("SaettaSpike").Power && of("SaettaNeedle").Price == of("SaettaSpike").Price && Array.TrueForAll(ElectrojetModel.Ours, h => (h.Twin != null) == h.Key.StartsWith("Saetta", StringComparison.Ordinal) && h.Gain == (h.Key == "NuePro" ? 1.1 : 1.0)));
+        True("  every shape is square-cornered, with its socket and its working tile where they can be", Array.TrueForAll(ElectrojetModel.Ours, h => Array.TrueForAll(h.Rows, row => row.Length == h.Rows[0].Length) && (h.Socket == null || h.Rows[h.Socket[1]][h.Socket[0]] == 'r') && (h.Work[1] == h.Rows.Length || h.Rows[h.Work[1]][h.Work[0]] == '.')));
         True("heat and factor are each other the other way round, 305 kJ/kg to the first unit of factor squared", Math.Abs(JetStream.Heat(Math.Sqrt(2)) - 304.72) < 1e-9 && Math.Abs(JetStream.Factor(JetStream.Heat(1.6)) - 1.6) < 1e-12 && JetStream.Heat(1) == 0);
 
         Console.WriteLine("Electrojets: what they may draw on");
@@ -23,13 +26,13 @@ internal static partial class TorchTests
         True("a cold heater wants five seconds of power, a hot one stays for one", !ElectrojetModel.On(false, 4.9 * second, 277.3) && ElectrojetModel.On(false, 5.1 * second, 277.3) && ElectrojetModel.On(true, 1.1 * second, 277.3) && !ElectrojetModel.On(true, 0.9 * second, 277.3));
         True("with nothing to draw on it is off either way", !ElectrojetModel.On(true, 0.0, 277.3) && !ElectrojetModel.On(false, 0.0, 277.3));
 
-        True("as a percentage heat is rounded down: 100 is enough and nothing less is", ElectrojetModel.Percent(1) == "100%" && ElectrojetModel.Percent(0.9999) == "99%" && ElectrojetModel.Percent(0.75) == "75%" && ElectrojetModel.Percent(0.29) == "29%" && ElectrojetModel.Percent(0) == "0%");
+        True("the gas is shown rounded down: 1.60 is enough and nothing less is", ElectrojetModel.Gas(1.6) == "jet gas x1.60" && ElectrojetModel.Gas(1.5999) == "jet gas x1.59" && ElectrojetModel.Gas(1) == "jet gas x1.00" && ElectrojetModel.Gas(Math.Sqrt(3.24)) == "jet gas x1.80");
         Func<string, ElectrojetModel.Heater> heater = k => Array.Find(ElectrojetModel.Heaters, x => x.Key == k);
-        True("the units have heat for two and four of the sample fed head at full thrust, the intake for one", heater("ElectrojetHeater").Kw > 2 * of("Fed").Need && heater("ElectrojetHeaterLarge").Kw > 4 * of("Fed").Need && heater("ElectrojetIntake").Kw > of("Fed").Need && heater("ElectrojetHeaterLarge").Kw < 5 * of("Fed").Need);
+        True("the units have heat for two and four Jikos at full thrust, the intake for one", heater("ElectrojetHeater").Kw > 2 * of("Jiko").Need && heater("ElectrojetHeaterLarge").Kw > 4 * of("Jiko").Need && heater("ElectrojetIntake").Kw > of("Jiko").Need && heater("ElectrojetHeaterLarge").Kw < 5 * of("Jiko").Need);
 
         Console.WriteLine("The gas stream: heaters");
         const double unit = 1.04 * 293.0, rate = 0.728;
-        Func<double, double, JetStream.Jet> hot = (strong, own) => new JetStream.Jet { Strength = strong, Cold = 1.0, Own = own, Takes = true };
+        Func<double, double, JetStream.Jet> hot = (strong, own) => new JetStream.Jet { Strength = strong, Cold = 1.0, Own = own, Gain = 1.0, Takes = true };
         Func<double, double, JetStream.Jet> cold1 = (strong, factor) => new JetStream.Jet { Strength = strong, Cold = factor };
         Func<double, JetStream.Jet[], JetStream> on = (kw, jets) => new JetStream { Jets = jets, Kw = kw, Gas = 1000 };
         Func<double, double> at = heat => Math.Sqrt(1.0 + heat / unit);
@@ -39,8 +42,8 @@ internal static partial class TorchTests
         JetStream.Fired gentle = few.Burn(0.4 * 3 * rate), three = few.Burn(3 * 3 * rate);
         True("  as hot at two fifths of the thrust, and forward, sideways and turning at once: two fifths of the heat, and three times", gentle.Factors[0] == f.Factors[0] && three.Factors[0] == f.Factors[0] && near(gentle.Common, 0.4 * 350) && near(three.Common, 3 * 350));
         f = on(1400, new[] { hot(1, 1) }).Full();
-        True("more heaters than the jets need: 1.6 and no more, and only that is drawn", Math.Abs(f.Factors[0] - 1.6) < 1e-9 && near(f.Common, of("Fed").Need) && near(of("Fed").Need, 346.1));
-        JetStream chimera = on(1400, new[] { new JetStream.Jet { Strength = 1.25, Cold = 1.0, Own = 1.35 } });
+        True("more heaters than the jets need: 1.6 and no more, and only that is drawn", Math.Abs(f.Factors[0] - 1.6) < 1e-9 && near(f.Common, of("Jiko").Need) && near(of("Jiko").Need, 346.1));
+        JetStream chimera = on(1400, new[] { new JetStream.Jet { Strength = 1.25, Cold = 1.0, Own = 1.35, Gain = 1.0 } });
         f = chimera.Burn(3 * 1.25 * rate);
         True("the Chimera: 1.35 on three axes too, for three times the power, and nothing from the ship's heaters", Math.Abs(f.Factors[0] - 1.35) < 1e-12 && near(f.Own[0], 3 * old.Power) && f.Common == 0);
         Func<double, double, JetStream.Fired> second1 = (kw, own) => on(kw, new[] { hot(1, own) }).Full();
@@ -49,6 +52,13 @@ internal static partial class TorchTests
         f = second1(100, 1.5);
         True("  on gas so cool that a tenth more is less than it gives alone: what it gives alone, and its heater pays for the rest", f.Factors[0] == 1.5 && near(f.Common, 100) && near(f.Common + f.Own[0], rate * unit * 1.25));
         True("  without power for it: the stream as it comes", Math.Abs(second1(346.2, 1).Factors[0] - 1.6) < 1e-9);
+
+        Func<double, double, double, JetStream.Jet> more = (own, gain, strong) => new JetStream.Jet { Strength = strong, Cold = 1.0, Own = own, Gain = gain, Takes = true };
+        f = on(0, new[] { more(1.2, 1.05, 1.1), more(1.2, 1, 1.1), more(1.5, 1.1, 1.5) }).Full();
+        True("a gain on its own heater: 1.26 beside a Saetta's 1.2, 1.65 for a Nue Pro, and the heater pays for it", Math.Abs(f.Factors[0] - 1.26) < 1e-9 && f.Factors[1] == 1.2 && Math.Abs(f.Factors[2] - 1.65) < 1e-9 && near(f.Own[0], 1.1 * rate * unit * (1.26 * 1.26 - 1)) && near(f.Own[2], of("NuePro").Power));
+        f = on(1400, new[] { more(1.2, 1.05, 1.1), more(1.5, 1.1, 1.5) }).Full();
+        True("  on gas at 1.6: 1.848 and 1.936, and the stream itself is still 1.6", Math.Abs(f.Factors[0] - 1.848) < 1e-9 && Math.Abs(f.Factors[1] - 1.936) < 1e-9 && Math.Abs(f.Arrives - 1.6) < 1e-9);
+        True("  a gain without a working heater is none", Math.Abs(on(1400, new[] { more(1, 1.1, 1) }).Full().Factors[0] - 1.6) < 1e-9);
 
         Console.WriteLine("The gas stream: peroxide");
         Func<double, double, double, JetStream.Jet[], JetStream> with = (gas, peroxide, flow, jets) => new JetStream { Jets = jets, Gas = gas, Peroxide = peroxide, Flow = flow * rate };

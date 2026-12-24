@@ -36,7 +36,7 @@ namespace Torchship
             "placeholder: our small wall cooler, in every figure");
         internal static readonly PartFigures Intake = new PartFigures("PeroxideIntake", "Peroxide Intake", 28, 2500, 500, 1500, 5,
             "placeholder: mass and price are guesses of ours; the rest is the stock Kang's");
-        internal const double IntakeStrength = 2.0;         // it turns peroxide into gas for jets of this strength in all
+        internal const double IntakeStrength = 3.5;         // it turns peroxide into gas for jets of this strength in all
         internal const double IntakeWatts = 50.0;           // while it feeds a burn
         internal const double IntakeIdle = 0.1;             // between burns: the game has to ask for something to find out whether there is power
 

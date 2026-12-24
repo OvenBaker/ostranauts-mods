@@ -36,14 +36,14 @@ namespace Torchship
         internal struct Jet
         {
             internal double Strength, Cold;     // Cold: its exhaust factor on ordinary gas
-            internal double Own;                // the factor its own heater gives alone; 1 for none, or no power
+            internal double Own, Gain;          // the factor its own heater gives, 1 for none or no power; and what that heater adds on top of everything
             internal bool Takes;                // hot gas
         }
 
         /// <summary>What came of a burn. For each jet: its kilograms, its factor, and what its own heater gave (kJ).</summary>
         internal sealed class Fired
         {
-            internal double Gas, Peroxide, Push, Common, Warmed;        // kg; kg; kilograms times factor; kJ from the ship's heaters, and for each kilogram of the stream
+            internal double Gas, Peroxide, Push, Common, Warmed, Arrives;        // kg; kg; kilograms times factor; kJ from the ship's heaters, and for each kilogram of the stream; the factor of the stream as it comes to the jets
             internal double[] Each, Factors, Own;
             internal double Kg { get { return Gas + Peroxide; } }
         }
@@ -87,11 +87,12 @@ namespace Torchship
 
             if (stream > 0.0) f.Warmed = Math.Max(0.0, Math.Min(Kw / (Rate * taking), Heat(Heated) - carried));
             f.Common = f.Warmed * stream;
-            double arrives = Factor(carried + f.Warmed), sum = 0.0;
+            double sum = 0.0;
+            f.Arrives = Factor(carried + f.Warmed);
             for (int i = 0; i < Jets.Length; i++)
             {
                 Jet j = Jets[i];
-                double was = j.Takes ? arrives : 1.0, now = j.Own > 1.0 ? Math.Max(j.Own, Second * was) : was;
+                double was = j.Takes ? f.Arrives : 1.0, now = j.Own > 1.0 ? Math.Max(j.Own, Second * was) * j.Gain : was;
                 f.Own[i] = f.Each[i] * (Heat(now) - Heat(was));
                 f.Factors[i] = j.Cold * now;
                 f.Push += f.Each[i] * f.Factors[i];
@@ -107,14 +108,6 @@ namespace Torchship
             double sum = 0.0;
             for (int i = 0; i < factors.Length; i++) sum += Plain ? factors[i] / factors.Length : f.Kg > 0.0 ? f.Each[i] * factors[i] / f.Kg : 0.0;
             return sum;
-        }
-
-        /// <summary>The heat in the gas of the jets that take hot gas, against what enough gas heaters give it. 0 with no such jet.</summary>
-        internal double Share(Fired f)
-        {
-            double had = 0.0, kg = 0.0;
-            for (int i = 0; i < Jets.Length; i++) if (Jets[i].Takes) { had += f.Each[i] * Heat(f.Factors[i]); kg += f.Each[i]; }
-            return kg > 0.0 ? had / (kg * Heat(Heated)) : 0.0;
         }
 
         /// <summary>This much propellant burnt at full thrust on one axis, or all there is: both kinds for as long as there are both, then the other alone.</summary>

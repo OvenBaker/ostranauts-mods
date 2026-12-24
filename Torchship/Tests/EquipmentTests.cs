@@ -258,7 +258,7 @@ internal static partial class EquipmentTests
         HashSet<string> ourSet = new HashSet<string>(ours);
         List<string> allOurs = cos.Keys.Where(k => k.StartsWith("ItmTs", StringComparison.Ordinal)).OrderBy(k => k, StringComparer.Ordinal).ToList();
         NothingBlank();
-        List<string> fitOurs = allOurs.Where(k => !ourSet.Contains(k) && !k.StartsWith("ItmTsHose", StringComparison.Ordinal) && !k.StartsWith("ItmTsSleeve", StringComparison.Ordinal) && !k.StartsWith("ItmTsStationNav", StringComparison.Ordinal) && !Coolant.IsMatch(k) && !k.StartsWith("ItmTsPeroxide", StringComparison.Ordinal) && !k.StartsWith("ItmTsElectrojet", StringComparison.Ordinal)).ToList();
+        List<string> fitOurs = allOurs.Where(k => !ourSet.Contains(k) && !k.StartsWith("ItmTsHose", StringComparison.Ordinal) && !k.StartsWith("ItmTsSleeve", StringComparison.Ordinal) && !k.StartsWith("ItmTsStationNav", StringComparison.Ordinal) && !Coolant.IsMatch(k) && !k.StartsWith("ItmTsPeroxide", StringComparison.Ordinal) && !JetPart(k)).ToList();
         List<string> coolOurs = allOurs.Where(k => Coolant.IsMatch(k)).ToList();
         List<string> hoseOurs = allOurs.Where(k => k.StartsWith("ItmTsHose", StringComparison.Ordinal)).ToList();
 
@@ -529,7 +529,7 @@ internal static partial class EquipmentTests
 
         Console.WriteLine("9. Fittings: the forms");
         Check(fittingNames.Count + " fitting, valve and L-pump forms, and nothing else of ours besides the tanks, hoses, sleeves, coolant and peroxide parts and electrojets", fitOurs.SequenceEqual(fittingNames), Join(fitOurs.Except(fittingNames).Concat(fittingNames.Except(fitOurs).Select(n => "missing " + n))));
-        Check("FittingParts.Made counts them, with the hoses, sleeves, coolers, radiators and nav consoles made in the same batch", Field<int>(fp, "Made") == fittingNames.Count + hoseOurs.Count + coolOurs.Count + allOurs.Count(k => k.StartsWith("ItmTsPeroxide", StringComparison.Ordinal) || k.StartsWith("ItmTsElectrojet", StringComparison.Ordinal) || k.StartsWith("ItmTsSleeve", StringComparison.Ordinal) || k.StartsWith("ItmTsStationNav", StringComparison.Ordinal)), Field<int>(fp, "Made").ToString());
+        Check("FittingParts.Made counts them, with the hoses, sleeves, coolers, radiators and nav consoles made in the same batch", Field<int>(fp, "Made") == fittingNames.Count + hoseOurs.Count + coolOurs.Count + allOurs.Count(k => k.StartsWith("ItmTsPeroxide", StringComparison.Ordinal) || JetPart(k) || k.StartsWith("ItmTsSleeve", StringComparison.Ordinal) || k.StartsWith("ItmTsStationNav", StringComparison.Ordinal)), Field<int>(fp, "Made").ToString());
         HashSet<string> obstruction = tileConds("TILObstruction"), fixtureAdds = tileConds("TILFixtureAdds"), headAdds = tileConds("TILTsHeadAdds"), ventAdds = tileConds("TILTsVentAdds");
         JsonItemDef can = items[cos[Stock].strItemDef];
         HashSet<string> canForbids = tileConds(can.aSocketForbids[4]);

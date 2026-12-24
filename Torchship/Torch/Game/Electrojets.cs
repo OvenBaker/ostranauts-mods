@@ -92,10 +92,27 @@ namespace Torchship
                     Strength = strong,
                     Cold = flown && h == ElectrojetModel.Chimera ? h.Own : 1.0,
                     Own = !cold && !flown && (all || States.GetOrCreateValue(jets[i]).Hot) ? h.Own : 1.0,
+                    Gain = !cold && Pair(jets[i], jets, all) != null ? h.Gain * ElectrojetModel.Paired : h.Gain,
                     Takes = h.Takes,
                 };
             }
             return s;
+        }
+
+        /// <summary>
+        /// The other half of its pair: of the other kind, on and hot, turned the same way and two tiles along the same wall.
+        /// jets: the ship's, which the game keeps without those that are damaged or off. all: with one that is on taken as hot. Null for none.
+        /// </summary>
+        private static CondOwner Pair(CondOwner co, List<CondOwner> jets, bool all)
+        {
+            string twin = Of(co).Twin;
+            if (twin == null) return null;
+            return jets.Find(j =>
+            {
+                if (!Is(j) || Of(j).Key != twin || !all && !States.GetOrCreateValue(j).Hot || UnityEngine.Vector3.Dot(j.tf.right, co.tf.right) < 0.99f) return false;
+                UnityEngine.Vector2 way = j.tf.position - co.tf.position;
+                return Math.Abs(way.magnitude - ElectrojetModel.Apart) < 0.1 && Math.Abs(Math.Abs(UnityEngine.Vector2.Dot(way, co.tf.right)) - ElectrojetModel.Apart) < 0.1;
+            });
         }
 
         // ---------------------------------------------------------------- the power
@@ -225,6 +242,7 @@ namespace Torchship
                     int n = was.Parts.IndexOf(r.Parts[i]);
                     all[i] = n < 0 ? 1.0 : then[n];
                     r.Stream.Jets[i].Own = n < 0 ? 1.0 : Math.Min(r.Stream.Jets[i].Own, was.Stream.Jets[n].Own);
+                    if (n >= 0) r.Stream.Jets[i].Gain = Math.Min(r.Stream.Jets[i].Gain, was.Stream.Jets[n].Gain);
                 }
             return all;
         }
@@ -260,8 +278,13 @@ namespace Torchship
             private static void Postfix(CondOwner __instance, JsonCondOwnerSave jCOSIn)
             {
                 KeyValuePair<string, string>[] lines;
-                if (jCOSIn == null || __instance.strCODef == null || !ElectrojetParts.Changed.TryGetValue(__instance.strCODef, out lines)) return;
-                foreach (KeyValuePair<string, string> l in lines) __instance.SetCondAmount(TankModel.Head(l.Value), TankModel.Amount(l.Value));
+                string[] ours;
+                if (jCOSIn == null || __instance.strCODef == null) return;
+                if (ElectrojetParts.Changed.TryGetValue(__instance.strCODef, out lines))
+                    foreach (KeyValuePair<string, string> l in lines) __instance.SetCondAmount(TankModel.Head(l.Value), TankModel.Amount(l.Value));
+                // One of ours from a save of an earlier build has that build's thrust and price.
+                if (ElectrojetParts.Figures.TryGetValue(__instance.strCODef, out ours))
+                    foreach (string l in ours) __instance.SetCondAmount(TankModel.Head(l), TankModel.Amount(l));
             }
         }
 
@@ -330,7 +353,17 @@ namespace Torchship
 
         internal static IEnumerable<AdAspera.Radiators.Row> Rows(CondOwner co)
         {
-            return new[] { Peroxide.Row("Heat", "The push it gets out of a kilogram of gas now, an S-Lift's being 1, or why it is cold. It is the same on any order: a harder burn only takes more gas and power." + (Of(co).Own > 1.0 ? Room : ""), () => Warmth(co)) };
+            ElectrojetModel.Head h = Of(co);
+            List<AdAspera.Radiators.Row> rows = new List<AdAspera.Radiators.Row> { Peroxide.Row("Heat", "The push it gets out of a kilogram of gas now, an S-Lift's being 1, or why it is cold. It is the same on any order: a harder burn only takes more gas and power." + (h.Own > 1.0 ? Room : ""), () => Warmth(co)) };
+            if (h.Twin != null) rows.Add(Peroxide.Row("Pair", "With one of the other kind two tiles along the same wall, facing the same way and running hot, each pushes " + Math.Round(100.0 * (ElectrojetModel.Paired - 1.0)) + "% harder. One neighbour is enough.", () =>
+            {
+                GasStream.Reading r = GasStream.Read(co.ship);
+                if (r == null || Flown(co.ship)) return "no";
+                if (!States.GetOrCreateValue(co).Hot) return "cold";
+                CondOwner twin = Pair(co, r.Parts, false);
+                return twin == null ? "no" : "yes, with a " + Of(twin).Called;
+            }));
+            return rows;
         }
 
         private static string Warmth(CondOwner co)
@@ -343,19 +376,23 @@ namespace Torchship
             double factor = r.Stream.Full().Factors[i];
             string why = flown ? h == ElectrojetModel.Chimera ? null : "a computer pilot has the ship" : own ? States.GetOrCreateValue(co).Hot ? null : "not enough power" : factor > JetStream.Heated - 1e-6 ? null
                 : Working(co.ship).Count == 0 ? r.Stream.Peroxide > 0.0 ? "too little hot gas" : "nothing aboard makes hot gas" : Hot(co.ship).Count == 0 ? "not enough power for the heaters" : Idle(co.ship) > 0 ? Off(co.ship) : "too few heaters";
-            return (factor > 1.0 + 1e-6 ? factor.ToString("0.00") + " times plain gas" : "cold") + (why == null ? "" : ": " + why);
+            return (factor > 1.0 + 1e-6 ? ElectrojetModel.Shown(factor) + " times plain gas" : "cold") + (why == null ? "" : ": " + why);
         }
 
         /// <summary>How many of the ship's heaters are broken, off or without power.</summary>
         private static int Idle(Ship ship) { return Fitted(ship).Count - Hot(ship).Count; }
         private static string Off(Ship ship) { int n = Idle(ship); return n + (n == 1 ? " heater off" : " heaters off"); }
 
-        /// <summary>How hot the gas of the jets that take hot gas is, 100% being what enough gas heaters give it, wherever the heat comes from; and how many heaters are not hot: "jet heat 75%, 1 heater off". Null with no such jet.</summary>
+        /// <summary>
+        /// The stream of hot gas as the jets get it, and how many heaters are not hot: "jet gas x1.47, 1 heater off". What a
+        /// jet's own heater adds is on its own panel. Null where nothing is meant to heat the stream: no jet that depends on it, no gas heater, no peroxide.
+        /// </summary>
         internal static string Told(Ship ship)
         {
             GasStream.Reading r = GasStream.Read(ship);
             if (r == null || !(r.Stream.Taking > 0.0)) return null;
-            return "jet heat " + ElectrojetModel.Percent(r.Stream.Share(r.Stream.Full())) + (Idle(ship) > 0 ? ", " + Off(ship) : "");
+            if (!(r.Stream.Flow > 0.0) && Fitted(ship).Count == 0 && !r.Parts.Exists(j => Is(j) && Of(j).Takes && !(Of(j).Own > 1.0))) return null;
+            return ElectrojetModel.Gas(r.Stream.Full().Arrives) + (Idle(ship) > 0 ? ", " + Off(ship) : "");
         }
 
         internal static IEnumerable<AdAspera.Radiators.Row> HeaterRows(CondOwner co)

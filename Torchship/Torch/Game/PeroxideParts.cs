@@ -199,18 +199,27 @@ namespace Torchship
             foreach (string f in SwitchedForms)
             {
                 bool loose = f.EndsWith("Loose", StringComparison.Ordinal), damaged = f.StartsWith("Dmg", StringComparison.Ordinal);
-                JsonItemDef stock = fam.LikeItem[f];        // on the floor as the Kang is, by its own tile lists: its two front tiles are claimed, and the tank stands on one behind
-                JsonCondOwner co = CoolantParts.Form(b, fam, f, 2, loose ? 1 : 2, pic + (f == "" ? "On" : f == "Off" ? "" : f), pic, stock.aSocketAdds, stock.aSocketReqs, stock.aSocketForbids);
+                // Three tiles of floor and two behind them; the tank stands in the corner that is left, behind the right-hand one. Packed, it is the Kang's size.
+                JsonCondOwner co = CoolantParts.Form(b, fam, f, loose ? 2 : 3, loose ? 1 : 2, pic + (f == "" ? "On" : f == "Off" ? "" : f), pic,
+                    loose ? null : new[] { "TILFixtureAdds", "TILFixtureAdds", "Blank", "TILFixtureAdds", "TILFixtureAdds", "TILFixtureAdds" }, loose ? null : Floor("TILFloor"), loose ? null : Floor("TILObstruction"));
                 Made++;
                 CoolantParts.Describe(co, fig, loose, damaged, "Turns 90% peroxide into hot gas over a catalyst, for any jet aboard that takes hot gas: " + PartFigures.Text(JetStream.Peroxided) + " times the push out of each kilogram that an S-Lift gets. Stock jets cannot use it. "
-                    + "Its tank stands in its open back corner, where a Kang's gas canister would; a generator's tank can serve it too. It has gas for " + PartFigures.Text(PeroxideModel.IntakeStrength) + " S-Lifts' worth of thrust in one direction. Those jets burn it before ordinary gas; switch the intake off and they burn ordinary gas only. Draws 50 W while it feeds them and next to nothing between burns; without power it feeds nothing.");
+                    + "It takes three tiles by two of floor, and its tank stands in the open corner at its back; a generator's tank can serve it too. It has gas for " + PartFigures.Text(PeroxideModel.IntakeStrength) + " S-Lifts' worth of thrust in one direction. Those jets burn it before ordinary gas; switch the intake off and they burn ordinary gas only. Draws 50 W while it feeds them and next to nothing between burns; without power it feeds nothing.");
                 if (f == "Off") co.strNameFriendly = fig.Called + " (Off)";
                 co.aStartingConds = CoolantParts.Starting(co.aStartingConds, fig, 500.0, damaged, loose ? new string[0] : new[] { AnyPart });
-                co.mapPoints = loose || damaged ? null : new[] { "Power,-8,-8", Feed + ",8,8" };
+                co.mapPoints = loose || damaged ? null : new[] { "Power,16,-8", Feed + ",16,8" };
                 if (!loose && !damaged) co.aInteractions = Plus(co.aInteractions ?? new string[0], Switch + "Off", Switch + "On");
                 if (co.jsonPI != null) co.jsonPI = fam.Ours;
             }
             return CoolantParts.Finish(b, fam, stockPower, PeroxideModel.IntakeWatts);
+        }
+
+        /// <summary>This under each of the intake's own tiles, nothing under the tank's or round them.</summary>
+        private static string[] Floor(string tile)
+        {
+            string[] all = CoolantParts.Bordered(3, tile, tile);
+            all[5 + 3] = "Blank";
+            return all;
         }
 
         /// <summary>What a stock cooler starts with for its heat pump, its power and its thermostat.</summary>

@@ -20,7 +20,7 @@ namespace Torchship
     /// ships fitted with them, built at load from the player's own templates. Stage B adds wall coolers, hull radiators
     /// joined to them through the walls, the radiator pump and the ammonia evaporator, and (0.12.0) the peroxide
     /// generator with its tank and recovery condenser, (0.13.0) the peroxide intake for jets,
-    /// and (0.14.0) the electrojets, the stock Chimera among them. The two-panel nav console (0.9.0)
+    /// and (0.15.0) the electrojets, the stock Chimera among them. The two-panel nav console (0.9.0)
     /// and the tandem one, with two seats (0.10.0), are made the same way, from the stock console.
     ///
     /// It needs Ad Aspera Per Ostra (the author, 22 Dec 2026: "AdAspera is a dependency"): its tanks' weights are set
@@ -34,7 +34,7 @@ namespace Torchship
     {
         public const string Guid = "com.badmojo.ostranauts.torchship";
         public const string Title = "Torchship";
-        public const string Version = "0.14.0";
+        public const string Version = "0.15.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> TraceTorch, NewTorch, TorchPanelOn, TorchLiner, TorchRates, TorchNoWake;
