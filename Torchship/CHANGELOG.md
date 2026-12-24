@@ -4,15 +4,18 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
-## 0.14.0
+## 0.15.0
 
 Test build. Not released. Needs Ad Aspera 0.15.0.
 
-- **Electrojets.** Three new gas jets with electric heaters: compact, standard and large. They burn the same gas as your stock jets, from the same intakes, and get 1.5 or 1.75 times the thrust out of it for 139, 277 or 686 kW, drawn only while they fire, and more when you push in several directions at once. Without the power they fire cold, like any gas jet. They never take a battery below a tenth. These jets are samples for the test build.
-- **Gas heaters, and a jet that needs them.** The Fed Electrojet has no heater of its own: it is small and cheap, and gets up to 1.6 times the thrust out of its gas from heat made elsewhere aboard. There are two heaters that stand on the floor, for two and four such jets, and a Heating Intake that takes a Kang's place and has heat for one. They work together wherever you put them.
-- **One stream of hot gas.** Every new electrojet takes hot gas, and one with a heater of its own makes it a tenth hotter. How hot it is depends on the heaters and intakes you have working, not on how you fly, and the nav console shows it. Stock jets take no hot gas.
-- **Peroxide is hot gas like any other.** The peroxide intake now feeds any jet that takes hot gas, at 1.8 times the thrust of plain gas, with no power for heat. Each has gas for the thrust of two S-Lifts. Those jets burn peroxide before ordinary gas; "Switch Off" on the intake's menu stops that. Stock jets cannot use peroxide, and the intake says so.
-- **The peroxide jet** is one of the jets for hot gas now. Without peroxide it burns ordinary gas, and gas heaters heat it. Those already on your ship stay as they are, and still need no power.
+**If you fitted a peroxide intake with an earlier test build, uninstall it before you update.** The new one is a tile wider, and the old one would come back half a tile off.
+
+- **Seven electrojets.** Gas jets that get more thrust out of the same gas when it is hot, for a lot of power while they fire. The Obuya Jiko is small and cheap and needs hot gas from elsewhere aboard. The Bellandi Saetta N and Saetta S lock together two tiles apart, and each pushes 5% harder while the other works. The Halcyon-Reyes Serenade heats its own gas to 1.6 times the thrust. The Tsukuyo Nue goes across a corner, and the Nue Pro does the same with more. The Osei-Brandt Shire has the thrust of four S-Lifts. Without power they fire cold, like any gas jet, and they never take a battery below a tenth.
+- **Gas heaters.** Two that stand on the floor, for two and four Jikos, and a Heating Intake that takes a Kang's place and has heat for one. They work together wherever you put them.
+- **One stream of hot gas.** Every new jet takes hot gas, and one with a heater of its own gets a tenth more thrust out of it. How hot it is depends on the heaters and intakes you have working, not on how you fly. The nav console shows it: "jet gas x1.60" is all that gas heaters can give. Stock jets take no hot gas.
+- **Peroxide is hot gas like any other.** The peroxide intake now feeds any jet that takes hot gas, at 1.8 times the thrust of plain gas, with no power for heat. Those jets burn peroxide before ordinary gas; "Switch Off" on the intake's menu stops that. Stock jets cannot use peroxide, and the intake says so.
+- **The peroxide intake is bigger and feeds more.** Three tiles by two, with its tank on the back right tile, and gas for two HTP Thrusters. On a generator's tank it leaves no room for a recovery condenser's oxygen vessel.
+- **The peroxide jet is now the HTP Thruster:** 1.75 times the thrust it had, for $12,000, with a new picture. Without peroxide it burns ordinary gas, and gas heaters heat it. It still needs no power. Those already on your ship become the new one.
 - **Peroxide costs $5 a kilogram,** up from $2.40, on trial. A full tank is $5,470 before the region's factor. If you had an earlier test build, your settings file still has the old price (`PricePeroxide`).
 - **The stock Chimera is now an electrojet, the simplest of them.** It gives 1.35 times the thrust of plain gas, not twice, needs 228 kW for that at full thrust in one direction, and costs $5,500, not $12,370. This applies to every Chimera in the game, those already on your ship too. A ship with Chimeras and no battery to speak of has half the delta-v it had. Without the mod they are stock again.
 
