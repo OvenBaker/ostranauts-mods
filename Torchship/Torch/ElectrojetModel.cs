@@ -65,10 +65,10 @@ namespace Torchship
 
         internal static readonly Heater[] Heaters =
         {
-            //         key                       works as a     name                description                                                         tiles  kW   leak  kg     $  chance most
-            new Heater("ElectrojetHeater",      "RCSDistro02", "Gas Heater",       "An electric heater for the gas that manoeuvring jets burn.",       1, 2,  700, 0.01, 35, 6000, 0.4, 2),
-            new Heater("ElectrojetHeaterLarge", "RCSDistro02", "Large Gas Heater", "A large electric heater for the gas that manoeuvring jets burn.",  2, 2, 1400, 0.01, 60, 11000, 0.25, 1),
-            new Heater("ElectrojetIntake",      "RCSDistro02", "Heating Intake",   "A gas intake with a small electric heater in it. It stands as a Kang does, with one canister, and feeds every gas jet like any other.", 0, 0,  350, 0.01, 45, 6500, 0.3, 1),
+            //         key                       works as a     name                description                                                         tiles  kW   leak   kg     $  chance most
+            new Heater("ElectrojetHeater",      "RCSDistro02", "Gas Heater",       "An electric heater for the gas that manoeuvring jets burn.",       1, 2,  700, 0.001, 35, 6000, 0.4, 2),
+            new Heater("ElectrojetHeaterLarge", "RCSDistro02", "Large Gas Heater", "A large electric heater for the gas that manoeuvring jets burn.",  2, 2, 1400, 0.001, 60, 11000, 0.25, 1),
+            new Heater("ElectrojetIntake",      "RCSDistro02", "Heating Intake",   "A gas intake with a small electric heater in it. It stands as a Kang does, with one canister, and feeds every gas jet like any other.", 0, 0,  350, 0.001, 45, 6500, 0.3, 1),
         };
 
         /// <summary>What a store lends the heaters, of what is in it (kWh). A producer lends all it has made.</summary>
@@ -81,6 +81,19 @@ namespace Torchship
         internal static double Share(double kw, double need) { return need > 0.0 ? Math.Min(1.0, kw / need) : 0.0; }
         /// <summary>That share as the console has it, rounded down, so that 100 means enough.</summary>
         internal static string Percent(double share) { return Math.Floor(100.0 * share + 1e-6).ToString("0") + "%"; }
+
+        /// <summary>
+        /// Of heat that came into a room evenly over a step (joules), what its walls have by the end of it, by Ad Aspera's
+        /// own sums for air beside walls: their heat capacities (J/K) and what passes between them (W/K). above: how much
+        /// warmer than the walls the air was (K), if nothing else evens that out over the step.
+        /// </summary>
+        internal static double ToWalls(double joules, double above, double air, double walls, double film, double seconds)
+        {
+            double k = film * (1.0 / air + 1.0 / walls), t = k * seconds;
+            if (!(t > 1e-6)) return 0.0;
+            double gone = 1.0 - Math.Exp(-t);
+            return (joules / air * (1.0 - gone / t) + above * gone) / (1.0 / air + 1.0 / walls);
+        }
 
         /// <summary>
         /// A head's exhaust factor with this share of its full heat in all its gas. Heat goes with the square of the exhaust

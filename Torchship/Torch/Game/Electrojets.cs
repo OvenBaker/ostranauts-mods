@@ -209,14 +209,20 @@ namespace Torchship
             double capacity = Capacity(heaters), got = 0.0;
             want = Math.Min(want, ElectrojetModel.Share(capacity, need));
             if (!(want > 0.0)) return 0.0;
+            Dictionary<Room, double> warmed = new Dictionary<Room, double>();
             foreach (CondOwner c in heaters)
             {
                 ElectrojetModel.Heater h = Heater(c);
                 double part = want * h.Kw / capacity, leak = kWh * part * h.Leak;
                 if (!Paid(c, kWh * part + leak, seconds)) continue;
                 got += part;
-                Peroxide.Sky.Give(c.ship.GetRoomAtWorldCoords1(c.GetPos("Power"), false), c.ship, leak * 3.6e6);
+                Room room = c.ship.GetRoomAtWorldCoords1(c.GetPos("Power"), false);
+                if (room == null) continue;
+                double had;
+                warmed.TryGetValue(room, out had);
+                warmed[room] = had + leak * 3.6e6;
             }
+            foreach (KeyValuePair<Room, double> r in warmed) Peroxide.Sky.Give(r.Key, heaters[0].ship, r.Value, seconds);
             return got;
         }
 

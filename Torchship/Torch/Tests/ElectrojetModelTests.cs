@@ -38,5 +38,14 @@ internal static partial class TorchTests
         }
         True("at any share the gas carries that share of the energy, no more: half the heat gives 1.334, not 1.3", energy && Math.Abs(ElectrojetModel.Factor(fed, 0.5) - 1.33417) < 1e-5);
         True("  and the share can be had back from the factor", back);
+
+        Console.WriteLine("Electrojets: a long step's heat, shared with the walls");
+        const double air = 2657, walls = 190000, film = 102;
+        Func<double, double, double, double> to = (joules, above, seconds) => ElectrojetModel.ToWalls(joules, above, air, walls, film, seconds);
+        double inAir = 0.0, inWalls = 0.0; const int parts = 200000;
+        for (int n = 0; n < parts; n++) { inAir += 1000.0 * 60 / parts / air; double q = film * (inAir - inWalls) * 60 / parts; inAir -= q / air; inWalls += q / walls; }
+        True("60 s of 1 kW: as much in the walls as when it is given a moment at a time", Math.Abs(to(60000, 0, 60) / (inWalls * walls) - 1.0) < 1e-4);
+        True("  nearly none of a frame's, nearly all but the air's share of a day's", to(1000.0 / 60, 0, 1.0 / 60) < 0.02 && Math.Abs(to(1e6, 0, 86400) / (1e6 * walls / (air + walls)) - 1.0) < 1e-3 && to(1000, 0, 0) == 0.0);
+        True("  air that was warmer than the walls has evened out after a long gap", Math.Abs(10.0 - to(0, 10, 1000) * (1 / air + 1 / walls)) < 1e-6);
     }
 }
