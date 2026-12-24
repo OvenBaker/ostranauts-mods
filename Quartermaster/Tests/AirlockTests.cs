@@ -194,6 +194,29 @@ internal static class AirlockTests
             Check(co + ": every progress check the game wired up has its limit (none finishes the moment it looks)", bad.Count == 0, Join(bad));
         }
 
+        Console.WriteLine("6b. finishwork: every install and uninstall in the game leads to its own finishing step");
+        MethodInfo known = airlocks.Assembly.GetType("Quartermaster.FinishWork").GetMethod("Job", BindingFlags.NonPublic | BindingFlags.Static);
+        Func<string, JsonInstallable> behind = a => (JsonInstallable)known.Invoke(null, new object[] { a });
+        var unknown = new List<string>(); var noParts = new List<string>(); var noEnd = new List<string>(); var others = new List<string>();
+        int jobs = 0;
+        foreach (JsonInstallable ji in d.Jobs.Values)
+        {
+            string act = "ACT" + ji.strName;
+            if (!DataHandler.dictInstallables2.ContainsKey(act + "Allow")) continue;
+            if (ji.strJobType != "install" && ji.strJobType != "uninstall") { if (behind(act) != null || behind(act + "Allow") != null) others.Add(ji.strName); continue; }
+            jobs++;
+            if (behind(act) != ji || behind(act + "Allow") != ji) unknown.Add(ji.strName);
+            if (ji.strJobType == "install" && (!d.Loot.ContainsKey("FeedItmCT" + act) || !d.Loot["FeedItmCT" + act].aCOs.SequenceEqual(ji.aInputs))) noParts.Add(ji.strName);
+            JsonCondOwner on;
+            if (!d.Cos.TryGetValue(ji.strActionCO, out on)) continue;           // a make of something: its base is checked
+            string[] full = (on.aUpdateCommands ?? new string[0]).Select(c => c.Split(',')).FirstOrDefault(c => c[0] == "Destructable" && c[1] == ji.strProgressStat);
+            if (full == null || !d.Loot.ContainsKey(full[2]) || !d.Loot[full[2]].aCOs.All(c => d.Ias.ContainsKey(c.Split('=')[0]) && !string.IsNullOrEmpty(d.Ias[c.Split('=')[0]].objLootModeSwitch))) noEnd.Add(ji.strName);
+        }
+        Check(jobs + " jobs: each is known from its first step and from the work itself", jobs > 900 && unknown.Count == 0, Join(unknown));
+        Check("scrap, dismantle, repair and the rest are not", others.Count == 0 && behind("ACTHaulItem") == null && behind(null) == null, Join(others));
+        Check("each install has its list of parts", noParts.Count == 0, Join(noParts));
+        Check("each has a finishing step that turns it into something", noEnd.Count == 0, Join(noEnd));
+
         Console.WriteLine("7. The last-airlock rule");
         var removals = Field<HashSet<string>>("Removals");
         string[] covered = { "DockSys02ClosedUninstall", "DockSys02OpenUninstall", "DockSys03ClosedUninstall", "DockSys03OpenUninstall", "DockSys03ClosedDmgUninstall",

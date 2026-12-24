@@ -2,7 +2,7 @@
 
 A BepInEx mod for Ostranauts. Tell a container what to hold, and your crew keep it stocked.
 
-Version 0.6.2, for game version 1.1.0.7 (also runs on 1.1.0.4).
+Version 0.6.3, for game version 1.1.0.7 (also runs on 1.1.0.4).
 
 > **Early version.** Keep Stocked and restocking have been played. Mark for Salvage being limited to derelicts is new in 0.4.6 and has not been played. Salvage Parts, the contents list and Put Away by crew you have not selected have had little play. Moving the primary airlock is new in 0.4.10 and has not been played. Planned haul trips are new in 0.5.0 and have not been played. Mining jobs from inside the ship are new in 0.5.1 and have not been played. Haul Valuables is new in 0.5.2 and has not been played. Miners bringing in their ore is new in 0.5.4 and has not been played. Planned trips were first played in 0.5.4 and carried one thing at a time; filling the bag did not work in 0.5.5 and is mended in 0.5.6, whose first trips in play were clean. Keeping room for what is on its way, finishing broken-off trips and restocking on the haul planner (`Reserve`) are new in 0.6.0 and have not been played. Rubbish going to the garbage furnace is new in 0.6.1 and has not been played. Reports welcome.
 
@@ -199,6 +199,17 @@ The game fits the Primary Exterior Airlock for good. With Quartermaster it comes
 - **Building forward.** The game will not let you build past the outer face of the ship's primary airlock. With the primary out, that limit is the secondary's outer face instead, which usually faces another way. With the primary back in, its new face is the limit.
 - **Active port.** While the primary is out, the secondary becomes your ship's active docking port. When the primary is back, comms may still show the secondary as the active port. Choose Active Port in comms to switch it back.
 - Setting: `PrimaryRemovable` under Airlocks. Off: the primary is fitted for good, as in the game. A loose one you already have can still be installed. It is read when the game starts.
+
+## Finishing ordered work at once
+
+A console command, for when you would rather not wait. Open the game's console (F3), type `finishwork` and press Enter.
+
+- Every uninstall you have ordered on your own ships, and on derelicts docked to them, is done at once.
+- Each part that comes loose goes straight into a build waiting for that kind. After that, loose parts on those ships are used: on deck, in unlocked storage, and last what your crew carry.
+- No parts are made. A build with no part stays ordered, and the console says how many are left.
+- Parts keep their wear and their make. Crew working on one of these jobs stop. Nobody gains skill, and no tools are needed.
+- Scrap, dismantle, repair and haul jobs are left alone, and nothing is touched on stations or on other people's ships.
+- There is no undo. Save first.
 
 ## Settings
 

@@ -80,7 +80,8 @@ internal static partial class CarryTests
         return 0.5 * (ux * ux + uy * uy) - gm / Math.Sqrt(rx * rx + ry * ry);
     }
 
-    private static void AccurateRun(Assembly mod, Sys sys)
+    // The mod's accurate step bound to the harness as well (and to the station-holding flights), after Bind.
+    private static CorrectFn BindAccurate(Assembly mod)
     {
         const BindingFlags any = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static;
         Type carry = mod.GetType("AdAspera.Carry", true), acc = mod.GetType("AdAspera.Accurate", true);
@@ -94,7 +95,14 @@ internal static partial class CarryTests
         };
         steppedField = acc.GetField("Stepped", any);
         tooLongField = acc.GetField("TooLong", any);
+        return correct;
+    }
 
+    // The sections of 9 (OrbitTests.Sections), each on a solar system of its own so that they can run in separate processes.
+    internal static void RunAccurate(Assembly mod, Action<bool, string> chk)
+    {
+        Sys sys = Bind(mod, chk);
+        BindAccurate(mod);
         Console.WriteLine();
         Console.WriteLine("Accurate step (AccurateStep): velocity Verlet with the game's pull law for free ships.");
         Order(sys);
@@ -103,8 +111,25 @@ internal static partial class CarryTests
         OffIsStock(mod, sys);
         AccurateInvariants(sys);
         LongStep(sys);
-        AccurateCost(sys, correct);
-        HoldTests.RunAccurate(mod, check);
+    }
+
+    internal static void RunAccurateCost(Assembly mod, Action<bool, string> chk)
+    {
+        Sys sys = Bind(mod, chk);
+        AccurateCost(sys, BindAccurate(mod));
+    }
+
+    internal static void RunHoldAccurate(Assembly mod, Action<bool, string> chk)
+    {
+        Bind(mod, chk);
+        BindAccurate(mod);
+        HoldTests.RunAccurate(mod, chk);
+    }
+
+    internal static void RunAIFlight(Assembly mod, Action<bool, string> chk)
+    {
+        Sys sys = Bind(mod, chk);
+        BindAccurate(mod);
         AIFlight(sys);
     }
 
@@ -588,8 +613,29 @@ internal static partial class CarryTests
         return r;
     }
 
+    private sealed class FlightCase { public bool RailTarget; public double[] Start, Cfg; public int Every; }
+
     private static void AIFlight(Sys sys)
     {
+        var starts = new[]
+        {
+            new[] { 0.0, -20e3, 0.0, 0.0 },        // 20 km behind on the same orbit
+            new[] { -30e3, 0.0, 0.0, 34.0 },       // 30 km below, on a circular orbit of its own
+            new[] { 2e3, 5e3, -5.0, 20.0 },        // 5 km ahead, closing fast
+        };
+        var rows = new List<FlightCase>();
+        foreach (bool railTarget in new[] { true, false })
+            foreach (double[] st in starts)
+                foreach (double[] cfg in new[] { new[] { 1.0, 60.0 }, new[] { 16.0, 30.0 } })
+                    foreach (int every in new[] { 1, 8 })
+                        rows.Add(new FlightCase { RailTarget = railTarget, Start = st, Cfg = cfg, Every = every });
+        // Each case is flown three ways, and each way from every start.
+        Flight[][] flown = Rows.All(rows.Count * 3, i => rows[i / 3].Cfg[1] / rows[i / 3].Cfg[0], i =>
+        {
+            FlightCase c = rows[i / 3];
+            return Enumerable.Range(0, Seeds).Select(seed => Fly(sys, (Mode)(i % 3), c.Cfg[0], c.Cfg[1], c.Every, c.RailTarget, c.Start, seed)).ToArray();
+        });
+
         Console.WriteLine();
         Console.WriteLine("AI flight under gravity (AIIntercept2, FlyToManual's law) round low Earth orbit: an 85 t ship flown at a target on the same orbit,");
         Console.WriteLine("deciding every frame (a ship the AI has prioritised, as it does within 15 km) or every 8th (one of several AI ships taking turns).");
@@ -597,50 +643,43 @@ internal static partial class CarryTests
         Console.WriteLine("pursuit or keep-in-range command flies), delta-v and mean range. Means of " + Seeds + " starts each (a few tens of metres and the frame");
         Console.WriteLine("jitter apart; the game's law is bang-bang, so single runs scatter by several per cent either way).");
         Console.WriteLine(string.Format("{0,-26} {1,-6} {2,-4} | {3,-8} | {4,7} {5,8} | {6,8} {7,7}", "start (radial, along km; m/s)", "speed", "AI", "step", "arrive", "dv", "keep dv", "mean m"));
-        var starts = new[]
-        {
-            new[] { 0.0, -20e3, 0.0, 0.0 },        // 20 km behind on the same orbit
-            new[] { -30e3, 0.0, 0.0, 34.0 },       // 30 km below, on a circular orbit of its own
-            new[] { 2e3, 5e3, -5.0, 20.0 },        // 5 km ahead, closing fast
-        };
         int worse = 0, failed = 0, cases = 0, better = 0;
-        foreach (bool railTarget in new[] { true, false })
-            foreach (double[] st in starts)
-                foreach (double[] cfg in new[] { new[] { 1.0, 60.0 }, new[] { 16.0, 30.0 } })
-                    foreach (int every in new[] { 1, 8 })
-                    {
-                        var m = new double[3, 4];
-                        var sd = new double[3, 4];
-                        for (int mode = 0; mode < 3; mode++)
-                        {
-                            var vals = new List<double[]>();
-                            for (int seed = 0; seed < Seeds; seed++)
-                            {
-                                Flight f = Fly(sys, (Mode)mode, cfg[0], cfg[1], every, railTarget, st, seed);
-                                if (!f.Arrived) { failed++; continue; }
-                                vals.Add(new[] { f.ArriveT, f.DvApproach, f.DvKeep, f.MeanKeep });
-                            }
-                            for (int k = 0; k < 4; k++)
-                            {
-                                double mean = vals.Count > 0 ? vals.Average(x => x[k]) : double.NaN;
-                                m[mode, k] = mean;
-                                sd[mode, k] = vals.Count > 1 ? Math.Sqrt(vals.Sum(x => (x[k] - mean) * (x[k] - mean)) / (vals.Count - 1) / vals.Count) : 0;
-                            }
-                        }
-                        string label = (railTarget ? "station " : "ship ") + (st[0] / 1000) + ", " + (st[1] / 1000) + "; " + st[2] + ", " + st[3];
-                        for (int mode = 0; mode < 3; mode++)
-                            Console.WriteLine(string.Format("{0,-26} {1,-6} {2,-4} | {3,-8} | {4,7:F1} {5,8:F1} | {6,8:F0} {7,7:F0}",
-                                label, cfg[0] + "x" + cfg[1], "1/" + every, Name((Mode)mode), m[mode, 0], m[mode, 1], m[mode, 2], m[mode, 3]));
-                        cases++;
-                        // No worse than 0.12.8 beyond the scatter: each mean within twice the combined standard error, and 2% (1 s, 2 m/s, 5 m).
-                        double[] floor = { 1.0, 2.0, 2.0, 5.0 };
-                        for (int k = 0; k < 4; k++)
-                        {
-                            double margin = Math.Max(2 * Math.Sqrt(sd[1, k] * sd[1, k] + sd[2, k] * sd[2, k]), Math.Max(0.02 * m[1, k], floor[k]));
-                            if (m[2, k] > m[1, k] + margin) worse++;
-                            if (m[2, k] < m[1, k] - margin) better++;
-                        }
-                    }
+        for (int row = 0; row < rows.Count; row++)
+        {
+            FlightCase c = rows[row];
+            double[] st = c.Start, cfg = c.Cfg;
+            int every = c.Every;
+            var m = new double[3, 4];
+            var sd = new double[3, 4];
+            for (int mode = 0; mode < 3; mode++)
+            {
+                var vals = new List<double[]>();
+                foreach (Flight f in flown[row * 3 + mode])
+                {
+                    if (!f.Arrived) { failed++; continue; }
+                    vals.Add(new[] { f.ArriveT, f.DvApproach, f.DvKeep, f.MeanKeep });
+                }
+                for (int k = 0; k < 4; k++)
+                {
+                    double mean = vals.Count > 0 ? vals.Average(x => x[k]) : double.NaN;
+                    m[mode, k] = mean;
+                    sd[mode, k] = vals.Count > 1 ? Math.Sqrt(vals.Sum(x => (x[k] - mean) * (x[k] - mean)) / (vals.Count - 1) / vals.Count) : 0;
+                }
+            }
+            string label = (c.RailTarget ? "station " : "ship ") + (st[0] / 1000) + ", " + (st[1] / 1000) + "; " + st[2] + ", " + st[3];
+            for (int mode = 0; mode < 3; mode++)
+                Console.WriteLine(string.Format("{0,-26} {1,-6} {2,-4} | {3,-8} | {4,7:F1} {5,8:F1} | {6,8:F0} {7,7:F0}",
+                    label, cfg[0] + "x" + cfg[1], "1/" + every, Name((Mode)mode), m[mode, 0], m[mode, 1], m[mode, 2], m[mode, 3]));
+            cases++;
+            // No worse than 0.12.8 beyond the scatter: each mean within twice the combined standard error, and 2% (1 s, 2 m/s, 5 m).
+            double[] floor = { 1.0, 2.0, 2.0, 5.0 };
+            for (int k = 0; k < 4; k++)
+            {
+                double margin = Math.Max(2 * Math.Sqrt(sd[1, k] * sd[1, k] + sd[2, k] * sd[2, k]), Math.Max(0.02 * m[1, k], floor[k]));
+                if (m[2, k] > m[1, k] + margin) worse++;
+                if (m[2, k] < m[1, k] - margin) better++;
+            }
+        }
         Console.WriteLine("AI flight: " + cases + " cases of " + Seeds + " runs, " + failed + " runs not arrived; 0.12.9 against 0.12.8, measures worse beyond the scatter: "
             + worse + ", better: " + better + ".");
         check(failed == 0, "AI flight did not arrive in " + failed + " runs");

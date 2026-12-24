@@ -149,6 +149,7 @@ internal static class ShipTests
         Console.WriteLine("Wrote the parts as made to " + parts);
         string cases = CoolantCases.Write(Path.Combine(outDir, "parts", "coolant-cases.json"));
         Check("coolant links, views and heat pump loads worked out for the tool to agree with", cases == null, cases);
+        File.WriteAllText(Path.Combine(outDir, "parts.ready"), "");       // torchship-tests.sh starts what needs only the parts
 
         Console.WriteLine("What a swapped stock cooler hands on, and when a ship is gone over");
         EquipmentTests.CarriedOver(dll, Check);
