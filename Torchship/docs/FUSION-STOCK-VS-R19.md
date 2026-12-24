@@ -1,3 +1,5 @@
+**Dated record. The exhaust speeds, the laser rule and the pump figures changed on 24 December 2026: the current ones are in [SULAIMAN-REBALANCE.md](SULAIMAN-REBALANCE.md).**
+
 # Fusion torch: stock, beta and Ad Aspera R19
 
 **16 December 2026 · Ad Aspera 0.18.18 · stock game 1.1.0.4 · beta of 11 December 2026**

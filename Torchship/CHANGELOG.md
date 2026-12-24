@@ -4,6 +4,19 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
+## 0.13.1
+
+Test build. Not released. Needs Ad Aspera 0.15.0.
+
+- **The torch pushes a fifth harder on the same fuel.** Exhaust leaves at 12,000, 13,200 and 14,400 km/s at QUARTER, HALF and FULL (10,000, 11,000 and 12,000 before). Fuel use and heat with one laser head to a feeder are as they were. Two feeders and two heads give 2.28 MN at FULL.
+- **A ship reaches its g limit sooner.** With the safety on, or a low course limit, some ships drop to a lower rate where they held a higher one before. A fuelled CR-53b with the safety on now flies at HALF, not FULL. Switch the safety off, or raise the limit, to use the higher rate.
+- **A second laser head on a feeder** adds 12% to thrust and exhaust speed, for a quarter more heat. It added 30% before, for well over half as much heat again. Two feeders with four heads now need 3.5 pumps at FULL, and one feeder with two heads needs 1.75.
+- **A third head on a feeder does nothing.** It stays dark. One feeder with three or four heads flies as one with two.
+- **Fuel figures for a plotted course that asks for more than the tanks hold** are put right. The part past empty was counted at FULL's economy, even where the ship would fly at HALF or QUARTER, so the shortfall read too low and the trip too quick.
+- **The rare course the drive could not plot itself**, such as with no cooling pump, is charged at the economy of the rate it is flown at. It was charged at FULL's.
+- **The older continuous drive** (`FixedRates` off) has the same exhaust speed as the new one, so it uses a sixth less fuel for the same thrust.
+- **A course already plotted and saved** flies as it was plotted, at the old thrust and for the fuel it was plotted with. Plot it again for the new figures.
+
 ## 0.13.0
 
 Test build. Not released. Needs Ad Aspera 0.15.0.

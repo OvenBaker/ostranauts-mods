@@ -56,13 +56,15 @@ internal static partial class TorchTests
         Console.WriteLine("Plant: reference table at FULL (MN, km/s, He3 kg/h, cooling needed)");
         object[][] table =
         {
-            new object[] { 1, 1, 0.950, 12000.0, 171.0, 1.40 },
-            new object[] { 1, 2, 1.235, 15600.0, 171.0, 2.20 },
-            new object[] { 1, 3, 1.3775, 17400.0, 171.0, 3.00 },
-            new object[] { 1, 4, 1.44875, 18300.0, 171.0, 3.80 },
-            new object[] { 2, 2, 1.900, 12000.0, 342.0, 2.80 },
-            new object[] { 2, 3, 2.2339, 14108.83, 342.0, 3.60 },
-            new object[] { 2, 4, 2.470, 15600.0, 342.0, 4.40 },
+            // thrust: 95 pellets a minute x 0.05 kg x exhaust speed, per feeder. Speed: 14,400 x sqrt(1 + 0.25 x extra). Pumps, per feeder: 1.40 + 0.35 x extra.
+            new object[] { 1, 1, 1.140, 14400.0, 171.0, 1.40 },
+            new object[] { 1, 2, 1.27456, 16099.69, 171.0, 1.75 },
+            new object[] { 2, 2, 2.280, 14400.0, 342.0, 2.80 },
+            new object[] { 2, 3, 2.41831, 15273.51, 342.0, 3.15 },      // half an extra head each: sqrt(1.125)
+            new object[] { 2, 4, 2.54912, 16099.69, 342.0, 3.50 },
+            new object[] { 3, 3, 3.420, 14400.0, 513.0, 4.20 },          // the Halberd and RF-72m
+            new object[] { 3, 4, 3.55965, 14988.00, 513.0, 4.55 },       // a third of an extra head each: sqrt(1.08333)
+            new object[] { 3, 6, 3.82368, 16099.69, 513.0, 5.25 },
         };
         foreach (object[] row in table)
         {
@@ -74,33 +76,53 @@ internal static partial class TorchTests
             Near(name + " FULL He3 kg/h", full.He3 * 3600.0, (double)row[4], 1e-9);
             Near(name + " FULL cooling needed", full.CryoLoad, (double)row[5], 1e-9);
         }
-        Near("1+1 QUARTER MN", Out(1, 1, 1, TorchRate.Quarter).Thrust / 1e6, 0.198, 0.002);
-        Near("1+1 HALF MN", Out(1, 1, 1, TorchRate.Half).Thrust / 1e6, 0.435, 0.002);
-        Near("2+2 HALF MN", Out(2, 2, 2, TorchRate.Half).Thrust / 1e6, 0.871, 0.002);
+        Near("1+1 QUARTER MN", Out(1, 1, 1, TorchRate.Quarter).Thrust / 1e6, 0.2375, 1e-9);
+        Near("1+1 HALF MN", Out(1, 1, 1, TorchRate.Half).Thrust / 1e6, 0.5225, 1e-9);
+        Near("2+2 HALF MN", Out(2, 2, 2, TorchRate.Half).Thrust / 1e6, 1.045, 1e-9);
+        Near("2+4 HALF MN", Out(2, 4, 2, TorchRate.Half).Thrust / 1e6, 1.045 * 1.118034, 1e-6);
+        Near("QUARTER km/s", Out(1, 1, 1, TorchRate.Quarter).ExhaustSpeed / 1000.0, 12000.0, 1e-12);
+        Near("HALF km/s", Out(1, 1, 1, TorchRate.Half).ExhaustSpeed / 1000.0, 13200.0, 1e-12);
         True("a higher rate burns cleaner", Out(2, 2, 4, TorchRate.Full).ExhaustSpeed > Out(2, 2, 4, TorchRate.Half).ExhaustSpeed && Out(2, 2, 4, TorchRate.Half).ExhaustSpeed > Out(2, 2, 4, TorchRate.Quarter).ExhaustSpeed);
 
-        Console.WriteLine("Plant: more ignition power, less from each step");
+        Console.WriteLine("Plant: a second head, and no third");
         PlantConfig c = PlantConfig.Default;
-        Near("two heads on a feeder: 30% more", c.Burn(2.0), 1.30, 1e-9);
-        True("each head adds less than the last", c.Burn(2) - c.Burn(1) > c.Burn(3) - c.Burn(2) && c.Burn(3) - c.Burn(2) > c.Burn(4) - c.Burn(3));
-        True("no number of heads passes the ceiling", c.Burn(50.0) <= 1.0 + c.IgnitionGain + 1e-12 && c.Burn(50.0) > 1.59);
-        Near("each head adds the same heat", Out(1, 4, 1, TorchRate.Full).CryoLoad - Out(1, 3, 1, TorchRate.Full).CryoLoad, Out(1, 2, 1, TorchRate.Full).CryoLoad - Out(1, 1, 1, TorchRate.Full).CryoLoad, 1e-9);
+        Near("two heads on a feeder: a quarter more energy", c.Burn(2.0) * c.Burn(2.0), 1.25, 1e-12);
+        Near("  for a quarter more heat", Out(1, 2, 1, TorchRate.Full).CryoLoad / Out(1, 1, 1, TorchRate.Full).CryoLoad, 1.25, 1e-12);
+        Near("half an extra head: an eighth more of each", c.Burn(1.5) * c.Burn(1.5), 1.125, 1e-12);
+        Near("  2+3 heat over 2+2", Out(2, 3, 1, TorchRate.Full).CryoLoad / Out(2, 2, 1, TorchRate.Full).CryoLoad, 1.125, 1e-12);
+        True("under one head's worth is not a slower burn", c.Burn(0.5) == 1.0);
+        foreach (int[] b in new[] { new[] { 1, 3, 2 }, new[] { 1, 4, 2 }, new[] { 2, 5, 4 }, new[] { 2, 6, 4 }, new[] { 3, 7, 6 } })
+            for (int m = 0; m < 4; m++)
+            {
+                PlantOutput more = Out(b[0], b[1], 3, (TorchRate)m), two = Out(b[0], b[2], 3, (TorchRate)m);
+                bool order = true;
+                for (int i = 0; i < 8; i++) if (more.Order[i].Feeder != two.Order[i].Feeder || more.Order[i].Heads != two.Order[i].Heads || more.Order[i].Heads > 2) order = false;
+                True(b[0] + "+" + b[1] + " " + (TorchRate)m + " is " + b[0] + "+" + b[2] + ": thrust, fuel, heat, firing order, heads lit", more.Valid && more.Thrust == two.Thrust && more.ExhaustSpeed == two.ExhaustSpeed
+                    && more.He3 == two.He3 && more.HeavyWater == two.HeavyWater && more.CryoLoad == two.CryoLoad && more.Ignition == two.Ignition && order && more.HeadsLit == b[2]);
+            }
+        PlantFit big = PlantFit.Stock(1, 1, 3); big.Lasers[0] = 3.0;
+        PlantOutput bigOut = TorchPlant.Evaluate(big, TorchRate.Full, c), pair = Out(1, 2, 3, TorchRate.Full);
+        True("one head rated 3 counts as 2", bigOut.Thrust == pair.Thrust && bigOut.CryoLoad == pair.CryoLoad);
+        PlantFit odd = PlantFit.Stock(2, 2, 4); odd.Lasers[0] = 3.0;
+        Near("  and the rest is not passed to the other feeder: 3 and 1 fly as 2+3", TorchPlant.Evaluate(odd, TorchRate.Full, c).Thrust, Out(2, 3, 4, TorchRate.Full).Thrust, 1e-12);
 
         Console.WriteLine("Plant: what each installation can hold at FULL");
         True("2+2 with four pumps holds 2+2", Out(2, 2, 4, TorchRate.Full).CryoLoad <= 1.0);
-        True("1+3 with three pumps holds 1+3, just", Out(1, 3, 3, TorchRate.Full).CryoLoad <= 1.0 + 1e-9);
-        True("2+3 with two pumps holds neither 2+3 nor 2+2 nor 1+3", Out(2, 3, 2, TorchRate.Full).CryoLoad > 1.0 && Out(2, 2, 2, TorchRate.Full).CryoLoad > 1.0 && Out(1, 3, 2, TorchRate.Full).CryoLoad > 1.0);
-        True("1+4 with two pumps does not hold", Out(1, 4, 2, TorchRate.Full).CryoLoad > 1.0);
+        True("  and 2+4 as well; three hold neither", Out(2, 4, 4, TorchRate.Full).CryoLoad <= 1.0 && Out(2, 4, 3, TorchRate.Full).CryoLoad > 1.0 && Out(2, 3, 3, TorchRate.Full).CryoLoad > 1.0);
+        True("1+2 needs two pumps, and so do 1+3 and 1+4", Out(1, 2, 2, TorchRate.Full).CryoLoad <= 1.0 && Out(1, 3, 2, TorchRate.Full).CryoLoad <= 1.0 && Out(1, 4, 2, TorchRate.Full).CryoLoad <= 1.0 && Out(1, 2, 1, TorchRate.Full).CryoLoad > 1.0);
+        True("2+3 with two pumps holds neither 2+3 nor 2+2", Out(2, 3, 2, TorchRate.Full).CryoLoad > 1.0 && Out(2, 2, 2, TorchRate.Full).CryoLoad > 1.0);
+        True("1+2 on one pump holds HALF; 2+4 on two does", Out(1, 2, 1, TorchRate.Half).CryoLoad <= 1.0 && Out(2, 4, 2, TorchRate.Half).CryoLoad <= 1.0);
+        Near("3+3 on its one stock pump: QUARTER is a twentieth over", Out(3, 3, 1, TorchRate.Quarter).CryoLoad, 1.05, 1e-12);
         True("no cooling: unavailable, not a division by zero", double.IsPositiveInfinity(Out(2, 2, 0, TorchRate.Half).CryoLoad));
 
         Console.WriteLine("Plant: ratings, not counts");
         PlantFit better = PlantFit.Stock(2, 3, 2); better.Cooling = 2 * 1.5;
         True("two pumps rated 1.5 let a 2+3 chassis hold 2+2 at FULL", TorchPlant.Evaluate(PlantFit.Stock(2, 2, 3), TorchRate.Full, c).CryoLoad <= 1.0 && better.Cooling >= 2.8);
         True("and still not 2+3 at FULL", TorchPlant.Evaluate(better, TorchRate.Full, c).CryoLoad > 1.0);
-        PlantFit bank = PlantFit.Stock(1, 4, 3, 1); 
+        PlantFit bank = PlantFit.Stock(2, 4, 3, 1); 
         True("four heads on one stock bank: two lit", TorchPlant.Evaluate(bank, TorchRate.Full, c).HeadsLit == 2);
         bank.HeadsPowered = 4.0;
-        True("one bank rated for four lights all four", TorchPlant.Evaluate(bank, TorchRate.Full, c).HeadsLit == 4 && Math.Abs(TorchPlant.Evaluate(bank, TorchRate.Full, c).Ignition - 4.0) < 1e-9);
+        True("one bank rated for four lights all four", TorchPlant.Evaluate(bank, TorchRate.Full, c).HeadsLit == 4 && Math.Abs(TorchPlant.Evaluate(bank, TorchRate.Full, c).Ignition - 2.0) < 1e-9);
         PlantFit hot = PlantFit.Stock(1, 1, 5); hot.Lasers[0] = 2.0;
         Near("one head rated 2 burns as two stock heads do", TorchPlant.Evaluate(hot, TorchRate.Full, c).ExhaustSpeed, Out(1, 2, 5, TorchRate.Full).ExhaustSpeed, 1e-12);
         PlantFit fast = PlantFit.Stock(1, 1, 5); fast.Feeders[0] = 1.5;
@@ -119,12 +141,12 @@ internal static partial class TorchTests
         PlantOutput h = Out(2, 3, 2, TorchRate.Half), fl = Out(2, 3, 2, TorchRate.Full);
         True("2+3 HALF fires on beats 1,3,5,7 as A B A B", h.Order[0].Feeder == 0 && h.Order[2].Feeder == 1 && h.Order[4].Feeder == 0 && h.Order[6].Feeder == 1 && h.Order[1].Feeder == -1);
         True("2+3: A's pellets take two heads, B's one", fl.Order[0].Heads == 2 && fl.Order[1].Heads == 1 && fl.Order[2].Heads == 2);
-        True("1+3: every pellet takes three heads", Out(1, 3, 3, TorchRate.Full).Order[5].Heads == 3 && Out(1, 3, 3, TorchRate.Full).Order[5].Feeder == 0);
+        True("1+3: every pellet takes two heads", Out(1, 3, 3, TorchRate.Full).Order[5].Heads == 2 && Out(1, 3, 3, TorchRate.Full).Order[5].Feeder == 0);
         Near("HALF to FULL doubles the He3", fl.He3 / h.He3, 2.0, 1e-9);
         True("two feeders, one powered head: no propulsion, no phantom stream", !Out(2, 1, 2, TorchRate.Full).Valid && Out(2, 1, 2, TorchRate.Full).Thrust == 0.0);
         PlantOutput short1 = Out(2, 3, 2, TorchRate.Full, null, 1);
         True("three heads on one bank: the third is dark, two feeders run", short1.Valid && short1.HeadsLit == 2 && Math.Abs(short1.Ignition - 1.0) < 1e-9);
-        Near("three heads on one bank flies as 2+2", short1.Thrust / 1e6, 1.900, 0.002);
+        Near("three heads on one bank flies as 2+2", short1.Thrust / 1e6, 2.280, 1e-9);
 
         Console.WriteLine("Plant: standby and the ship");
         PlantOutput sb = Out(2, 3, 2, TorchRate.Standby), sb1 = Out(1, 1, 1, TorchRate.Standby);
@@ -135,7 +157,7 @@ internal static partial class TorchTests
         Near("heavy water to He3 by mass", fl.HeavyWater / fl.He3, 10.0 / 3.0, 1e-9);
         Near("mass leaving the ship per pellet, kg", fl.MassLost / fl.PelletRate, 0.130, 1e-9);
         PlantFit p22 = PlantFit.Stock(2, 2, 4);
-        Near("2+2 FULL, 85 t fuelled, g", TorchPlant.Gees(Out(2, 2, 4, TorchRate.Full), 84995.0), 2.2795, 1e-3);
+        Near("2+2 FULL, 85 t fuelled, g", TorchPlant.Gees(Out(2, 2, 4, TorchRate.Full), 84995.0), 2.7354, 1e-4);
         True("safety off, fuelled, a 3 g crew can take FULL", TorchPlant.Allowed(p22, TorchRate.Full, 84995.0, 3.0, false, c) == TorchRate.Full);
         True("near empty, the autopilot has stepped down to HALF", TorchPlant.Allowed(p22, TorchRate.Full, 45000.0, 3.0, false, c) == TorchRate.Half);
         True("it never steps below QUARTER while burning", TorchPlant.Allowed(p22, TorchRate.Full, 1000.0, 3.0, false, c) == TorchRate.Quarter);
@@ -143,8 +165,8 @@ internal static partial class TorchTests
         True("STANDBY stays STANDBY", TorchPlant.Allowed(p22, TorchRate.Standby, 84995.0, 3.0, true, c) == TorchRate.Standby);
 
         Console.WriteLine("Plant: the safety");
-        True("safety on holds a 3 g crew to 2 g: FULL at 85 t (2.28 g) becomes HALF", TorchPlant.Allowed(p22, TorchRate.Full, 84995.0, 3.0, true, c) == TorchRate.Half);
-        True("safety on, a heavier ship under 2 g keeps FULL", TorchPlant.Allowed(p22, TorchRate.Full, 100000.0, 3.0, true, c) == TorchRate.Full);
+        True("safety on holds a 3 g crew to 2 g: FULL at 85 t (2.74 g) becomes HALF", TorchPlant.Allowed(p22, TorchRate.Full, 84995.0, 3.0, true, c) == TorchRate.Half);
+        True("safety on, a heavier ship under 2 g keeps FULL", TorchPlant.Allowed(p22, TorchRate.Full, 120000.0, 3.0, true, c) == TorchRate.Full);
         PlantFit thin = PlantFit.Stock(2, 2, 2);
         True("safety on passes over a rate the cooling cannot hold", TorchPlant.Allowed(thin, TorchRate.Full, 200000.0, 3.0, true, c) == TorchRate.Half && !TorchPlant.Holds(thin, TorchRate.Full, c));
         True("safety off: off is off, heat and all", TorchPlant.Allowed(thin, TorchRate.Full, 200000.0, 3.0, false, c) == TorchRate.Full);
@@ -158,19 +180,86 @@ internal static partial class TorchTests
         StraightCourse b3 = TorchCourse.RestToRest(js, haul, off, 3.0, 0.3 * AU, 1e12, Cfg);
         StraightCourse a5 = TorchCourse.RestToRest(js, sprint, off, 5.0, 0.3 * AU, 1e12, Cfg);
         True("the planner finds all three courses", a3.Ok && b3.Ok && a5.Ok);
-        Near("0.3 AU, 3 g crew, 2+2 with four pumps: hours", (a3.AccelTime + a3.CoastTime + a3.BrakeTime) / 3600.0, 27.2, 0.01);
-        Near("0.3 AU, 3 g crew, 1+3 with three pumps: hours", (b3.AccelTime + b3.CoastTime + b3.BrakeTime) / 3600.0, 27.4, 0.01);
-        Near("0.3 AU, 5 g crew, 2+2 with four pumps: hours", (a5.AccelTime + a5.CoastTime + a5.BrakeTime) / 3600.0, 22.2, 0.01);
+        // Hours worked apart from this code, leg by leg from the figures above. Before 24 December 2026: 27.2, 27.4 and 22.2. The 2+2 gains a
+        // fifth in thrust, but at 3 g leaves FULL at 77.5 t instead of 64.6 t. The 1+3 loses its third head: 1.275 MN, was 1.378.
+        Near("0.3 AU, 3 g crew, 2+2 with four pumps: hours", (a3.AccelTime + a3.CoastTime + a3.BrakeTime) / 3600.0, 26.91, 1e-3);
+        Near("0.3 AU, 3 g crew, 1+3 with three pumps, flying as 1+2: hours", (b3.AccelTime + b3.CoastTime + b3.BrakeTime) / 3600.0, 28.38, 1e-3);
+        Near("0.3 AU, 5 g crew, 2+2 with four pumps: hours", (a5.AccelTime + a5.CoastTime + a5.BrakeTime) / 3600.0, 20.47, 1e-3);
         double unused = 0.0;
         TorchResult leg = TorchCourse.BurnThrough(js, sprint, off, TorchCourse.BurnTo(1.0, 0.0, 3.0, 1e9), Cfg, ref unused);
         True("a 3 g crew on the sprinter is never over 3 g by more than the last step leaves", leg.GEnd <= 3.0 + 1e-6 || leg.XEnd < 0.3);
         TorchLimits on = off; on.TorchSafety = true;
         TorchResult safe = TorchModel.Step(js, sprint, on, TorchCourse.BurnTo(1.0, 0.0, 3.0, 0.0), Cfg);
-        Near("safety on: the sprinter starts at HALF, 85 t", safe.GStart, 0.871e6 / 84995.0 / 9.80665, 0.002);
+        Near("safety on: the sprinter starts at HALF, 85 t", safe.GStart, 1.045e6 / 84995.0 / 9.81, 1e-9);
         True("and is held under 2 g", safe.GEnd <= 2.0 + 1e-9);
 
         PlotPeak(js, sprint, off, on, c);
         Limiter(sprint, off, on, c);
+        StepDown(js, sprint, off, on);
+        OneSource();
+    }
+
+    /// <summary>A ship that steps down as it lightens: the speed change left aboard, and a course the drive model did not plot, against the same burn flown by the planner.</summary>
+    private static void StepDown(TorchState js, TorchHardware sprint, TorchLimits off, TorchLimits on)
+    {
+        Console.WriteLine("Step-down: the speed change left aboard (2+2, 85 t fuelled, 39.79 t dry)");
+        // By hand: exhaust speed over all that leaves the ship is 5/13 of the pellet's. FULL holds 3 g down to 2.28 MN / (3 x 9.81) = 77.47 t; HALF does the rest.
+        double full = 14.4e6 * 5.0 / 13.0, half = 13.2e6 * 5.0 / 13.0, quarter = 12.0e6 * 5.0 / 13.0, wet = js.WetMass, g0 = 9.81;
+        double spent = wet - 1.3 * js.D2O;        // the heavy water runs out first, by a third of a kilogram: 130 g leaves the ship for each 100 g of it
+        double at3 = 2.28e6 / (3.0 * g0), at2 = 1.045e6 / (2.0 * g0);
+        double want3 = full * Math.Log(wet / at3) + half * Math.Log(at3 / spent);
+        double left3 = TorchCourse.DeltaVAboard(js, sprint, off, 3.0, Cfg);
+        Near("limiter at 3 g: FULL, then HALF, km/s", left3 / 1000.0, want3 / 1000.0, 1e-6);
+        double all = full * Math.Log(wet / spent);
+        Near("limiter at 8 g: FULL to the end", TorchCourse.DeltaVAboard(js, sprint, off, 8.0, Cfg), all, 1e-6);
+        True("  which is what the gauge used to say at any setting, 7% over at 3 g", all / left3 > 1.07 && all / left3 < 1.09);
+        Near("safety on: HALF, then QUARTER", TorchCourse.DeltaVAboard(js, sprint, on, 3.0, Cfg), half * Math.Log(wet / at2) + quarter * Math.Log(at2 / spent), 1e-6);
+        TorchState s = js; double flown = 0.0;
+        for (int i = 0; i < 2000 && s.D2O > 1e-6; i++) { TorchResult r = TorchModel.Advance(s, sprint, off, Burn(3.0, 300.0), Cfg); flown += r.DeltaV; s = r.State; }
+        Near("the same course flown in five-minute slices", flown, left3, 1e-6);
+        StraightCourse inside = TorchCourse.RestToRest(js, sprint, off, 3.0, 5.0 * AU, 0.4995 * left3, Cfg), beyond = TorchCourse.RestToRest(js, sprint, off, 3.0, 5.0 * AU, 0.5005 * left3, Cfg);
+        True("a course needing just under it is inside the tanks, one needing just over is short", inside.Ok && inside.He3Short == 0.0 && beyond.Ok && beyond.He3Short > 0.0);
+        Near("no fuel, none left", TorchCourse.DeltaVAboard(Ship(39790.0, 0.0, 0.0), sprint, off, 3.0, Cfg), 0.0, 0.0);
+        TorchHardware old = Hw(2, 2, 2);
+        Near("the continuous drive's is the plain rocket equation, as before", TorchCourse.DeltaVAboard(js, old, off, 3.0, Cfg), TorchLedger.DeltaVAvailable(wet, js.He3, js.D2O, TorchLedger.ExhaustVelocity(old, Cfg), Cfg), 1e-12);
+
+        Console.WriteLine("Step-down: a course the drive model did not plot");
+        double dv = 2.0e6, unused = 0.0;
+        TorchResult plan = TorchCourse.BurnThrough(js, sprint, off, TorchCourse.BurnTo(1.0, 0.0, 3.0, dv), Cfg, ref unused);
+        TorchState b = js; double billed = 0.0;
+        for (int i = 0; i < 10; i++) billed += TorchCourse.HeldStretch(ref b, sprint, off, 3.0 * g0, dv / 10.0, Cfg);
+        Near("ten stretches held at 3 g cost what the planner's 3 g burn does, kg of helium-3", billed, plan.He3Used, 1e-6);
+        double end = at3 * Math.Exp(-(dv - full * Math.Log(wet / at3)) / half);
+        Near("  which is FULL's exhaust to 77.5 t and HALF's from there", billed, (wet - end) * 3.0 / 13.0, 1e-6);
+        True("  and more than FULL's all the way, as it was billed", billed > 1.03 * TorchLedger.MassForDeltaV(wet, dv, full) * 3.0 / 13.0);
+        TorchState heavy = js;
+        Near("a stretch held at 1 g is billed at QUARTER's", TorchCourse.HeldStretch(ref heavy, sprint, off, g0, 1.0e5, Cfg), wet * (1.0 - Math.Exp(-1.0e5 / quarter)) * 3.0 / 13.0, 1e-9);
+        Near("  and leaves the ship that much lighter", wet - heavy.WetMass, wet * (1.0 - Math.Exp(-1.0e5 / quarter)), 1e-9);
+
+        Console.WriteLine("Step-down: a plot that asks for more than the tanks hold");
+        double over = 0.0;
+        TorchResult ghost = TorchCourse.BurnThrough(Ship(39790.0, 0.0, 0.0), sprint, off, TorchCourse.BurnTo(1.0, 0.0, 3.0, 1.0e5), Cfg, ref over);
+        Near("empty at 39.79 t under 3 g it runs at HALF, s", ghost.Elapsed, 1.0e5 * 39790.0 / 1.045e6, 1e-9);
+        Near("  and the shortfall is HALF's helium-3 for that long, kg", over, 0.0475 * 1.0e5 * 39790.0 / 1.045e6, 1e-9);
+        Near("  at the 2.68 g HALF gives there", ghost.GPeak, 1.045e6 / 39790.0 / g0, 1e-9);
+    }
+
+    /// <summary>The pellet is the one source of the fuel split and FULL of the exhaust speed: the older drive's figures must be the plant's.</summary>
+    private static void OneSource()
+    {
+        Console.WriteLine("One source: the fuel split and the exhaust speed");
+        TorchConfig t = new TorchConfig();
+        PlantOutput o = Out(1, 1, 2, TorchRate.Full);
+        Near("helium-3's share of what burns: 30 g of 50", t.He3Fraction, 0.6, 1e-12);
+        Near("heavy water per helium-3: 100 g to 30", t.D2OPerHe3, 10.0 / 3.0, 1e-12);
+        Near("oxygen per helium-3: 80 g to 30", t.OxygenPerHe3, 8.0 / 3.0, 1e-12);
+        Near("mass lost per helium-3: 130 g to 30", t.MassPerHe3, 13.0 / 3.0, 1e-12);
+        Near("the plant draws the same heavy water", o.HeavyWater / o.He3, t.D2OPerHe3, 1e-12);
+        Near("  and loses the same mass", o.MassLost / o.He3, t.MassPerHe3, 1e-12);
+        Near("  and burns the same share", o.He3 * o.ExhaustSpeed / o.Thrust, t.He3Fraction, 1e-12);
+        Near("the older drive's exhaust is the plant's at FULL, m/s", t.DirectedVelocity, 14400000.0, 1e-12);
+        Near("  as the plant runs", o.ExhaustSpeed, t.DirectedVelocity, 1e-12);
+        Near("  and over everything that leaves the ship", TorchLedger.ExhaustVelocity(Hw(1, 1, 2).OnPlant(PlantFit.Stock(1, 1, 2), TorchRate.Full, null), t), TorchLedger.ExhaustVelocity(Hw(1, 1, 2), t), 1e-12);
     }
 
     /// <summary>The course limiter's scale: what the lever reads anywhere on it, old settings carried over, bad lists refused, and plans at the extremes.</summary>
@@ -245,10 +334,10 @@ internal static partial class TorchTests
         True("ten marks lay out evenly too", Math.Abs(LimiterScale.Travel(1, 10) - 1.0 / 9.0) < 1e-12 && Math.Abs(LimiterScale.GAt(ten, LimiterScale.Travel(8, 10)) - 8.0) < 1e-12);
         Near("  and halfway between the 8 and 20 marks reads 14 g", LimiterScale.GAt(ten, 8.5 / 9.0), 14.0, 1e-9);
 
-        Console.WriteLine("Limiter: plans at the top of the scale (2+2 with four pumps on a light ship, 25 t fuelled)");
+        Console.WriteLine("Limiter: plans at the top of the scale (2+2 with four pumps on a light ship, 31 t fuelled)");
         double eight = LimiterScale.Top(p), g0 = Cfg.G0;
         PlantOutput full = Out(2, 2, 4, TorchRate.Full);
-        TorchState light = Ship(12000.0, 3000.0, 10000.0);
+        TorchState light = Ship(18000.0, 3000.0, 10000.0);
         True("  FULL starts under 8 g", TorchPlant.Gees(full, light.WetMass) < eight);
         double burn = 0.8 * 13000.0 / full.MassLost;
         CoursePeak p8 = new CoursePeak();
@@ -260,7 +349,7 @@ internal static partial class TorchTests
         CoursePeak p7 = new CoursePeak();
         PeakBurn(light, sprint, off, seven, burn, 10, p7);
         Near("  the lever halfway between the 6 and 8 marks asks 7 g", seven, 7.0, 1e-9);
-        True("  FULL (7.75 g here) is over it from the start, so the plan opens a rate lower and never passes 7 g", p7.Any && p7.Whole <= seven + 1e-6 && p7.Whole < TorchPlant.Gees(full, light.WetMass));
+        True("  FULL (7.5 g here) is over it from the start, so the plan opens a rate lower and never passes 7 g", p7.Any && p7.Whole <= seven + 1e-6 && p7.Whole < TorchPlant.Gees(full, light.WetMass));
         double unused = 0.0;
         TorchResult leg = TorchCourse.BurnThrough(light, sprint, off, TorchCourse.BurnTo(1.0, 0.0, eight, 1e9), Cfg, ref unused);
         True("a whole 8 g burn ends stepped down, under 8 g or at QUARTER", leg.GEnd <= eight + 1e-6 || leg.XEnd < 0.3);
@@ -275,7 +364,7 @@ internal static partial class TorchTests
         Near("  nor at 6 g: the same plan as at 8 g", s6.Whole, s8.Whole, 1e-12);
         CoursePeak low = new CoursePeak();
         PeakBurn(light, sprint, off, LimiterScale.G(p, 0), burn, 10, low);
-        True("at 1 g the plan runs at QUARTER, which is more than 1 g here: there is no gentler torch", low.Whole > 1.0 && low.Whole <= TorchPlant.Gees(Out(2, 2, 4, TorchRate.Quarter), 12000.0) + 1e-9);
+        True("at 1 g the plan runs at QUARTER, which is more than 1 g here: there is no gentler torch", low.Whole > 1.0 && low.Whole <= TorchPlant.Gees(Out(2, 2, 4, TorchRate.Quarter), 18000.0) + 1e-9);
     }
 
     /// <summary>Flies a burn as the plotter lays it, in slices, noting each slice's peak as the plotter does.</summary>
@@ -324,8 +413,8 @@ internal static partial class TorchTests
         PeakBurn(js, sprint, on, six, 2.0 * (js.WetMass - half.Thrust / (2.0 * g0)) / half.MassLost, 3, p5);
         Near("safety on, a burn that reaches 2 g and steps down: peak is the cap", p5.Whole, 2.0, 1e-6);
         CoursePeak p6 = new CoursePeak();
-        PeakBurn(js, sprint, off, 2.5, longBurn, 10, p6);
-        Near("safety off under a 2.5 g limit: the plan steps down and peaks at the limit", p6.Whole, 2.5, 1e-6);
+        PeakBurn(js, sprint, off, 3.0, longBurn, 10, p6);
+        Near("safety off under a 3 g limit: the plan steps down and peaks at the limit", p6.Whole, 3.0, 1e-6);
         // Burns ahead and behind: the figure for the rest of a course is the most still to come.
         CoursePeak p7 = new CoursePeak();
         p7.Note(100.0, 4.0); p7.Note(200.0, 3.0); p7.Note(300.0, 3.5);
@@ -416,11 +505,12 @@ internal static partial class TorchTests
         TransferPlan v = TorchTransfer.RestToRest(full, h22, od, 1.2 * AU, 3.0, 1500000.0, 0, 0, Cfg);
         True("plots: " + (v.Problem ?? "ok"), v.Ok);
         Near("departure g", v.DepartG, 1.907, 1e-3);
-        Near("accelerating, h", v.AccelTime / 3600.0, 18.90, 1e-3);
-        Near("coasting, h", v.CoastTime / 3600.0, 16.99, 1e-3);
-        Near("braking, h", v.BrakeTime / 3600.0, 14.44, 1e-3);
-        Near("total, h", v.TotalTime / 3600.0, 50.34, 1e-3);
-        Near("helium used, kg", v.He3Used, 9438.0, 1e-3);
+        // Worked apart from this code. At 12,000 km/s it was 18.90, 16.99, 14.44, 50.34 h and 9,438 kg: the same thrust now spends a sixth less, so the ship stays heavier.
+        Near("accelerating, h", v.AccelTime / 3600.0, 19.41, 1e-3);
+        Near("coasting, h", v.CoastTime / 3600.0, 16.29, 1e-3);
+        Near("braking, h", v.BrakeTime / 3600.0, 14.94, 1e-3);
+        Near("total, h", v.TotalTime / 3600.0, 50.64, 1e-3);
+        Near("helium used, kg", v.He3Used, 8306.0, 1e-3);
         Console.WriteLine("       flip at " + v.FlipG.ToString("0.000") + " g, arrive at " + v.ArriveG.ToString("0.000") + " g, liner used " + (v.LinerUsed * 100).ToString("0.00") + "%");
 
         Console.WriteLine("Refusals");
@@ -436,8 +526,8 @@ internal static partial class TorchTests
         {
             double ve = TorchLedger.ExhaustVelocity(h22, Cfg);
             double rate = TorchLedger.He3Rate(h22, Cfg);
-            Near("exhaust velocity, km/s", ve / 1000.0, 12000.0 * (5.0 / 3.0) / (13.0 / 3.0), 1e-9);
-            Near("helium at rated output, kg/s", rate, 2 * 652365.0 / 12000000.0 * 0.6, 1e-9);
+            Near("exhaust velocity, km/s", ve / 1000.0, 14400.0 * (5.0 / 3.0) / (13.0 / 3.0), 1e-9);
+            Near("helium at rated output, kg/s", rate, 2 * 652365.0 / 14400000.0 * 0.6, 1e-9);
             TorchState js = Ship(39790, 10432, 44718);
             // A held 1 g burn for an hour, billed by the ledger and flown by the model.
             TorchResult flown = TorchModel.Advance(js, h22, Limits(false, false, 1.0), Burn(1.0, 3600.0), Cfg);
@@ -587,10 +677,10 @@ internal static partial class TorchTests
             Near("  two lasers on four feeders", TorchLedger.XRayHeat(e24, 0.8, e_cfg) / TorchLedger.StreamPower(e24, 0.8, e_cfg), e_ratio, 1e-12);
             Near("coil heat follows the feed: double the pellets, double the heat", TorchLedger.CoilHeat(e22, 1.0, e_cfg) / TorchLedger.CoilHeat(e22, 0.5, e_cfg), 2.0, 1e-12);
             // Stream power is half thrust times stream speed inside rated.
-            Near("stream power at rated, TW", TorchLedger.StreamPower(e22, 1.0, e_cfg) / 1e12, 0.5 * 2800000.0 * 12000000.0 / 1e12, 1e-12);
-            Near("  which is half thrust times stream speed", TorchLedger.StreamPower(e22, 0.6, e_cfg), 0.5 * TorchModel.RatedThrust(e22, e_cfg) * 0.6 * 12000000.0, 1e-12);
+            Near("stream power at rated, TW", TorchLedger.StreamPower(e22, 1.0, e_cfg) / 1e12, 0.5 * 2800000.0 * 14400000.0 / 1e12, 1e-12);
+            Near("  which is half thrust times stream speed", TorchLedger.StreamPower(e22, 0.6, e_cfg), 0.5 * TorchModel.RatedThrust(e22, e_cfg) * 0.6 * 14400000.0, 1e-12);
             Near("a pellet carries the same energy at 30% as at rated", TorchLedger.PelletEnergy(e22, 0.3, e_cfg), TorchLedger.PelletEnergy(e22, 1.0, e_cfg), 1e-12);
-            Near("  4.2 TJ on the 2/2", TorchLedger.PelletEnergy(e22, 1.0, e_cfg) / 1e12, 4.2, 1e-12);
+            Near("  5.04 TJ on the 2/2", TorchLedger.PelletEnergy(e22, 1.0, e_cfg) / 1e12, 5.04, 1e-12);
             True("  and less in overdrive", TorchLedger.PelletEnergy(e22, 1.4, e_cfg) < TorchLedger.PelletEnergy(e22, 1.0, e_cfg) * 0.8);
             Near("  by the same factor the liner rule uses", TorchLedger.PelletEnergy(e22, 1.4, e_cfg) / TorchLedger.PelletEnergy(e22, 1.0, e_cfg), Math.Pow(1.4 / TorchModel.Feed(1.4, e_cfg), 2), 1e-12);
             True("more lasers per feeder: a harder burn per pellet", TorchLedger.PelletEnergy(e42, 1.0, e_cfg) > TorchLedger.PelletEnergy(e22, 1.0, e_cfg) * 1.3);
@@ -612,11 +702,11 @@ internal static partial class TorchTests
             // The commissioning run in the panel proposal: three lasers, two feeders, two pumps, at rated.
             Near("3/2/2 primary: 2.80 MN", TorchModel.RatedThrust(l322p, l_cfg) / 1e6, 2.80, 1e-9);
             Near("3/2/2 assisted: 3.07 MN", TorchModel.RatedThrust(l322, l_cfg) / 1e6, 3.0672, 1e-4);
-            Near("  5.04 TJ a pellet", TorchLedger.PelletEnergy(l322, 1.0, l_cfg) / 1e12, 5.04, 1e-9);
+            Near("  6.05 TJ a pellet", TorchLedger.PelletEnergy(l322, 1.0, l_cfg) / 1e12, 6.048, 1e-9);
             Near("  X-ray load 75% of cooling", TorchLedger.XRayHeat(l322, 1.0, l_cfg) / TorchLedger.Cooling(l322, 1.0, l_cfg), 0.75, 1e-12);
             Near("  cooling used 95.8%", TorchLedger.HeatLoad(l322, 1.0, l_cfg), 0.958333333, 1e-8);
             Near("  liner wears half again as fast", TorchModel.LinerWear(l322, 1.0, l_cfg) / TorchModel.LinerWear(l322p, 1.0, l_cfg), 1.5, 1e-12);
-            Near("  0.81% of a liner an hour, primary", 100.0 * TorchLedger.He3Rate(l322p, l_cfg) * 3600.0 * TorchModel.LinerWear(l322p, 1.0, l_cfg) / l_cfg.LinerHe3, 0.805, 1e-3);
+            Near("  0.67% of a liner an hour, primary", 100.0 * TorchLedger.He3Rate(l322p, l_cfg) * 3600.0 * TorchModel.LinerWear(l322p, 1.0, l_cfg) / l_cfg.LinerHe3, 0.671, 1e-3);
         }
         Avoid();
         EquipmentModel();

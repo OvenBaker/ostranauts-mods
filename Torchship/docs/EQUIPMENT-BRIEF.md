@@ -8,7 +8,7 @@ Figures come from the R19 model and its scripted trips. The drive has flown in p
 
 ## 1. The plant today
 
-**Rates.** STANDBY, QUARTER, HALF, FULL. The fractions are how often pellets fire. Higher rates burn cleaner: 10,000, 11,000 and 12,000 km/s of exhaust at QUARTER, HALF and FULL.
+**Rates.** STANDBY, QUARTER, HALF, FULL. The fractions are how often pellets fire. Higher rates burn cleaner: 12,000, 13,200 and 14,400 km/s of exhaust at QUARTER, HALF and FULL.
 
 **What each part does**
 
@@ -23,17 +23,16 @@ Figures come from the R19 model and its scripted trips. The drive has flown in p
 
 The MHD generator and the core pump each take a socket and have no rating in the model.
 
-**The laser rule.** Let n be laser heads per running feeder. Exhaust speed is the rate's speed times 1 + 0.60 × (1 − 0.5^(n−1)). Each extra head closes half the remaining gap to a ceiling and adds the same heat as the last one.
+**The laser rule.** Let n be laser heads per running feeder, 2 at most (rulings of 24 December 2026, [SULAIMAN-REBALANCE.md](SULAIMAN-REBALANCE.md)). A second head releases a quarter more energy, so exhaust speed is the rate's speed times the square root of 1 + 0.25 × (n − 1). A third head on a feeder does nothing and stays dark.
 
 | Heads per feeder | Exhaust speed at FULL | Gain from the last head |
 |---:|---:|---:|
-| 1 | 12,000 km/s | |
-| 2 | 15,600 | +3,600 |
-| 3 | 17,400 | +1,800 |
-| 4 | 18,300 | +900 |
-| any number | under 19,200 | |
+| 1 | 14,400 km/s | |
+| 1.5 | 15,274 | +874 |
+| 2 | 16,100 | +1,700 over one |
+| 3 or more | 16,100 | nothing |
 
-**Cooling needed**, in stock pumps' worth: feeders × rate fraction × (1.40 + 0.80 × (n − 1)).
+**Cooling needed**, in stock pumps' worth: feeders × rate fraction × (1.40 + 0.35 × (n − 1)).
 
 **Fuel.** Each pellet is 30 g of He3 and 20 g of deuterium, which costs 100 g of heavy water. One feeder at FULL burns 171 kg of He3 and 570 kg of heavy water an hour. STANDBY costs 4.8 kg of He3 and 16 kg of heavy water a day whatever is fitted.
 
@@ -41,19 +40,18 @@ The MHD generator and the core pump each take a socket and have no rating in the
 
 | Build (feeders + heads) | QUARTER | HALF | FULL | FULL km/s | FULL He3 kg/h | Pumps needed Q / H / F |
 |---|---:|---:|---:|---:|---:|---|
-| 1+1 | 0.198 | 0.435 | 0.950 | 12,000 | 171 | 0.35 / 0.70 / 1.40 |
-| 1+2 | 0.257 | 0.566 | 1.235 | 15,600 | 171 | 0.55 / 1.10 / 2.20 |
-| 1+3 | 0.287 | 0.631 | 1.377 | 17,400 | 171 | 0.75 / 1.50 / 3.00 |
-| 1+4 | 0.302 | 0.664 | 1.449 | 18,300 | 171 | 0.95 / 1.90 / 3.80 |
-| 2+2 | 0.396 | 0.871 | 1.900 | 12,000 | 342 | 0.70 / 1.40 / 2.80 |
-| 2+3 | 0.465 | 1.024 | 2.234 | 14,109 | 342 | 0.90 / 1.80 / 3.60 |
-| 2+4 | 0.515 | 1.132 | 2.470 | 15,600 | 342 | 1.10 / 2.20 / 4.40 |
+| 1+1 | 0.238 | 0.523 | 1.140 | 14,400 | 171 | 0.35 / 0.70 / 1.40 |
+| 1+2, 1+3, 1+4 | 0.266 | 0.584 | 1.275 | 16,100 | 171 | 0.44 / 0.88 / 1.75 |
+| 2+2 | 0.475 | 1.045 | 2.280 | 14,400 | 342 | 0.70 / 1.40 / 2.80 |
+| 2+3 | 0.504 | 1.108 | 2.418 | 15,274 | 342 | 0.79 / 1.58 / 3.15 |
+| 2+4 | 0.531 | 1.168 | 2.549 | 16,100 | 342 | 0.88 / 1.75 / 3.50 |
+| 3+3 | 0.713 | 1.568 | 3.420 | 14,400 | 513 | 1.05 / 2.10 / 4.20 |
 
 ## 2. The limits the balance rests on
 
 - **Twelve sockets.** Every head, capacitor and feeder fitted is a pump that cannot be. This is the main trade-off in the stock game.
 - **Cooling for the whole burn.** No bursts. A rate the pumps cannot hold is not offered with the safety on.
-- **The exhaust ceiling.** No stack of heads passes 19,200 km/s.
+- **The exhaust ceiling.** No stack of heads passes 16,100 km/s.
 - **The safety.** On, it holds plots to 2 g and to what the cooling carries. Off, only the crew's limit applies and overheating is allowed.
 - **The crew.** G-LOC from 4 g, wounds from 9 g. A plotted burn steps down a rate as the ship lightens.
 - **Fuel weight.** 45 t of the J-SLA's 85 t. Acceleration roughly doubles over a full burn.
@@ -65,28 +63,32 @@ The MHD generator and the core pump each take a socket and have no rating in the
 |---|---:|---|---|
 | 1+1 | 5 | 1+1 | |
 | 1+2 | 4 | 1+2, 1+1 | |
-| 1+3 | 3 | 1+3 exactly, 1+2, 1+1 | |
-| 1+4 | 2 | 1+1 | 1+4, 1+3, 1+2 |
+| 1+3 | 3 | 1+2, 1+1 | |
+| 1+4 | 2 | 1+2, 1+1 | |
 | 2+2 | 4 | 2+2, 1+2, 1+1 | |
-| 2+3 | 2 | 1+1 | 2+3, 2+2, 1+3, 1+2 |
+| 2+3 | 2 | 1+2, 1+1 | 2+3, 2+2 |
 | 2+4 | 1 | none | all |
 
 The pump counts come from an earlier layout search and have not been verified against the game's socket and part shapes.
 
 ## 3. Where the stock balance sits
 
-- **Two top builds that cannot copy each other.** 2+2 with four pumps is the sprinter. 1+3 with three pumps is the economical one, and it has no margin: one failed pump drops it to HALF.
-- **Three builds that do not work on the stock core:** 2+3, 2+4 and 1+4. They were left as things better parts or a bigger core unlock.
-- **1+1 and 1+2** are steps on the way up. A 2+2 can run as either by isolating parts in STANDBY.
-- **Crew decides which is better.** With a 3 g crew the 1+3 matches the 2+2's times on a third less fuel. With a 5 g crew the 2+2 is 19% faster to 0.3 AU and 14% faster to 1.2 AU, and uses the whole tank.
+- **Two top builds that cannot copy each other.** 2+2 with four pumps is the sprinter. 1+2 with two pumps or more is the economical one. A 2+2 can still run as a 1+2 by isolating a feeder, so the pair is less far apart than it was.
+- **Two builds that do not work on the stock core:** 2+3 and 2+4, for want of sockets for their pumps. They were left as things better parts or a bigger core unlock.
+- **1+3 and 1+4 are pointless:** the heads past the second do nothing.
+- **1+1** is the step on the way up. A 2+2 can run as it by isolating parts in STANDBY.
+- **Crew decides which is better.** With a 3 g crew the 2+2 is 5% faster to 0.3 AU for an eighth more fuel, and level to 1.2 AU. With a 5 g crew the 2+2 is 28% faster to 0.3 AU and 18% faster to 1.2 AU, and to 1.2 AU it uses the whole tank.
 - **Long trips go to exhaust speed**, whatever the crew, because fuel is the limit.
 
-| Trip, crew limit | 1+3, three pumps | 2+2, four pumps |
+| Trip, crew limit | 1+2, two pumps or more | 2+2, four pumps |
 |---|---|---|
-| 0.3 AU, 3 g | 27.4 h, 4,681 kg He3 | 27.2 h, 7,008 kg |
-| 1.2 AU, 3 g | 51.0 h, 8,724 kg | 51.8 h, all 10,432 kg |
-| 5 AU, 3 g | 121.9 h, all | 125.5 h, all, run as 1+2 |
-| 1.2 AU, 5 g | 51.0 h, 8,724 kg | 43.9 h, all |
+| 0.3 AU, 3 g | 28.4 h, 4,853 kg He3 | 26.9 h, 5,469 kg |
+| 1.2 AU, 3 g | 52.7 h, 9,017 kg | 52.3 h, 9,806 kg |
+| 5 AU, 3 g | 124.5 h, all | 132.8 h, all (124.5 h run as 1+2) |
+| 0.3 AU, 5 g | 28.4 h, 4,853 kg | 20.5 h, 7,002 kg |
+| 1.2 AU, 5 g | 52.7 h, 9,017 kg | 43.3 h, all 10,432 kg |
+
+These hours are worked from the rules by a short script, leg by leg with the safety off; the 0.3 AU ones are also in the tests.
 
 **Stock ships.** Of the 18 stock ship files, most are 2+2 with one cryo pump, which with the safety on holds them to QUARTER. The lightest torch ship is the Myna at 13 t (1+1, one pump). The Pequod has two pumps. The Halberd has three feeders and three lasers with one pump; the plant's switches and dials stop at two feeders.
 
@@ -112,10 +114,10 @@ Things a part cannot change today without new model work: the heat a head adds, 
 
 **Worked examples from R19**
 
-- A pump rated 1.5: two of them let a 2+3 chassis hold 2+2 at FULL (2.8 needed), but still not 2+3 at FULL (3.6).
-- A capacitor powering four heads: frees a socket on any three or four head build. The 1+3 gains a fourth pump and real margin. A 1+4 gets three pumps, still short of 3.8.
-- A core with more sockets: with five pumps, 2+4 holds FULL at 2.47 MN and 15,600 km/s. A late-game prize.
-- A field that cycles 25% faster: a 2+2 gives 2.375 MN and needs 3.5 pumps. Four stock pumps hold it, three do not.
+- A pump rated 1.5: two of them let a 2+3 chassis hold 2+2 at FULL (2.8 needed), but still not 2+3 at FULL (3.15).
+- A capacitor powering four heads: frees a socket on a 2+3 or 2+4. The 2+3 gets three pumps, just short of 3.15.
+- A core with more sockets: with four pumps, 2+4 holds FULL at 2.55 MN and 16,100 km/s. A late-game prize.
+- A field that cycles 25% faster: a 2+2 gives 2.85 MN and needs 3.5 pumps. Four stock pumps hold it, three do not.
 - Field coils 10% better: every setting gains 10% in exhaust speed and thrust for the same fuel and heat. The one rating with no cost built in.
 
 ## 5. What has been decided
@@ -141,9 +143,8 @@ Gareth's rulings and stances that bear on equipment, from the design conversatio
 ## 6. Open questions that equipment touches
 
 - **Stock ships with one pump** are QUARTER-only under the safety. Rebalance them, sell them pumps, or leave it as the reason to upgrade?
-- **The 1+3 has no margin.** Right price for the best economy, or ease the heat figure?
 - **The Halberd's third feeder.** The controls stop at two.
-- **A loaded ship has little fine control near a planet.** QUARTER on the J-SLA's 2+2 at 85 t is 0.47 g and there is nothing below it.
+- **A loaded ship has little fine control near a planet.** QUARTER on the J-SLA's 2+2 at 85 t is 0.57 g and there is nothing below it.
 - **The fit list is unverified** against real socket and part shapes.
 - **The MHD generator and core pump do nothing** in the model. Either could carry a rating.
 - **Part mass is ignored.** If heavy parts are to be a cost, the model needs it.
@@ -155,7 +156,7 @@ Not decided, not designed. Each is a direction with its trade-off named, to argu
 
 1. **High-capacity pump.** More cooling per socket. Cost: price, or power draw from the ship's batteries, which Ad Aspera would turn into heat in the reactor room.
 2. **Wide capacitor bank.** Powers four heads. Clearly superior for laser-heavy builds, useless on a 2+2. Cost: one part to lose instead of two.
-3. **Hot laser head.** Higher ignition power, so more exhaust speed from one socket. Cost: more heat per head than a stock one, which needs a new figure in the model.
+3. **Hot laser head.** Higher ignition power, so more exhaust speed from one socket, up to a rating of 2: a feeder uses no more. Cost: more heat per head than a stock one, which needs a new figure in the model.
 4. **Fast feeder.** More pellets per second. A sprinter's part: thrust and fuel flow both up, economy unchanged. Cost: cooling, and a crew that can take the g.
 5. **Lean feeder.** Fewer pellets per second than stock. Less thrust and less heat, so a one-pump ship can hold HALF or FULL. A part for small ships and the answer to having nothing below QUARTER.
 6. **Third-feeder regulator.** Supplies three. Unlocks 3+3 thrust for a ship that can cool it and a crew that can ride it.

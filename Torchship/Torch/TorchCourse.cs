@@ -31,7 +31,8 @@ namespace Torchship
         /// <summary>
         /// Advance, but a burn does not stop when the tanks run dry. A plot is allowed to ask for more fuel
         /// than is aboard, as the game's own plots are: past empty the burn goes on at the ship's empty
-        /// mass and the shortfall is counted in overHe3 (kg), for the pilot to see and deal with.
+        /// mass, on the plant at the rate it would run at there, and the shortfall is counted in overHe3 (kg),
+        /// for the pilot to see and deal with.
         /// </summary>
         public static TorchResult BurnThrough(TorchState s, TorchHardware h, TorchLimits limits, TorchCommand cmd, TorchConfig cfg, ref double overHe3)
         {
@@ -64,10 +65,17 @@ namespace Torchship
             double want = Math.Max(0.0, cmd.RequestG) * cfg.G0;
             if (limits.TorchSafety) want = Math.Min(want, cfg.SafetyG * cfg.G0);
             double a = m > 0.0 ? Math.Min(want, ceil * rated / m) : 0.0;
+            PlantOutput o = new PlantOutput();
+            if (h.UsePlant && a > 0.0)
+            {
+                PlantConfig pc = h.PlantCfg ?? PlantConfig.Default;
+                o = TorchPlant.Evaluate(h.Plant, TorchPlant.Allowed(h.Plant, h.Rate, m, cmd.RequestG, limits.TorchSafety, pc), pc);
+                a = o.Thrust / m;
+            }
             if (!(a > 0.0)) return r;
             double t = byDeltaV ? left / a : left;
             double x = a * m / rated;
-            overHe3 += TorchModel.MassRate(h, cfg) * TorchModel.Feed(x, cfg) * t / cfg.MassPerHe3;
+            overHe3 += h.UsePlant ? o.He3 * t : TorchModel.MassRate(h, cfg) * TorchModel.Feed(x, cfg) * t / cfg.MassPerHe3;
             double dx = e.Vx * t + 0.5 * a * t * t * ux, dy = e.Vy * t + 0.5 * a * t * t * uy;
             e.X += dx; e.Y += dy; e.Vx += a * t * ux; e.Vy += a * t * uy; e.Epoch += t;
             r.State = e;
@@ -77,6 +85,30 @@ namespace Torchship
             if (r.GStart <= 0.0) { r.GStart = r.GEnd; r.XStart = x; }
             if (byDeltaV) r.Boundary = TorchBoundary.DeltaVReached;
             return r;
+        }
+
+        /// <summary>
+        /// Helium-3 (kg) for a stretch flown on the plant at a held acceleration (m/s2), for a course the drive model did
+        /// not plot. Billed as a plotted burn under that limit is: at each mass, the exhaust speed of the rate the plant
+        /// would run at. The state is moved on past the stretch; fuel wanted beyond what is aboard is counted too.
+        /// </summary>
+        public static double HeldStretch(ref TorchState s, TorchHardware h, TorchLimits limits, double accel, double deltaV, TorchConfig cfg)
+        {
+            if (!(accel > 0.0) || !(deltaV > 0.0)) return 0.0;
+            double over = 0.0;
+            TorchResult r = BurnThrough(s, h, limits, BurnTo(1.0, 0.0, accel / cfg.G0, deltaV), cfg, ref over);
+            s = r.State;
+            return r.He3Used + over;
+        }
+
+        /// <summary>
+        /// Speed change (m/s) the fuel aboard can deliver on a course flown under this limit (g): on the plant, burned from
+        /// here to empty with every step down on the way. A few sums, no search: cheap enough to ask every frame.
+        /// </summary>
+        public static double DeltaVAboard(TorchState s, TorchHardware h, TorchLimits limits, double g, TorchConfig cfg)
+        {
+            if (!h.UsePlant) return TorchLedger.DeltaVAvailable(s.WetMass, s.He3, s.D2O, TorchLedger.ExhaustVelocity(h, cfg), cfg);
+            return TorchModel.Advance(s, h, limits, BurnTo(1.0, 0.0, g, 1e30), cfg).DeltaV;
         }
 
         private static bool Try(TorchState start, TorchHardware h, TorchLimits limits, double g, double distance, double peak, TorchConfig cfg, ref StraightCourse p)
