@@ -269,6 +269,7 @@ namespace Torchship
         {
             CondOwner co = ia.objThem, tank;
             if (co == null || co.ship == null) return;
+            if (ia.strName.StartsWith(PeroxideParts.Switch, StringComparison.Ordinal)) { co.SetCondAmount(CoolantParts.OffMark, ia.strName == PeroxideParts.Switch + "Off" ? 1.0 : 0.0); return; }        // the game shuts it down, or starts it, within a second
             bool start = ia.strName == PeroxideParts.Action + "Start";
             if (start == Runs(co)) return;
             string why = start ? Fault(co, out tank) : null;

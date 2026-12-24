@@ -3,8 +3,8 @@ using System;
 namespace Torchship
 {
     /// <summary>
-    /// The electrojets: gas thrusters whose gas is heated, by a heater of their own, by heater units that serve the whole ship,
-    /// or by a peroxide intake. The family's figures, a line for each part, and the rules for its electricity; what the heat
+    /// The electrojets and the peroxide jet: gas thrusters whose gas is heated, by a heater of their own, by heater units that
+    /// serve the whole ship, or by a peroxide intake. The family's figures, a line for each part, and the rules for its electricity; what the heat
     /// does is JetStream's. Checked by tools/torch-tests.sh. What the game sees is in Game/ElectrojetParts.cs and
     /// Game/Electrojets.cs, the notes in docs/ELECTROJET.md.
     /// </summary>
@@ -32,8 +32,9 @@ namespace Torchship
             internal readonly bool Takes;                           // hot gas, from the ship's heater units and peroxide intakes
             internal readonly int Wider;                            // tiles wider than the stock part (from the CL-03 only)
             internal readonly string Socket;                        // where power comes in, "x,y" in pixels from its middle; null: where the stock part has it
-            internal Head(string key, string stock, string called, string says, double strength, double own, double hottest, bool takes, double mass, double price, double odds, int most, int wider = 0, string socket = null)
-                : base(key, stock, called, says, mass, price, odds, most) { Strength = strength; Own = own; Hottest = hottest; Takes = takes; Wider = wider; Socket = socket; }
+            internal readonly bool Wired;                           // its valves are electric, as the stock part's; if not it needs no power and is never off
+            internal Head(string key, string stock, string called, string says, double strength, double own, double hottest, bool takes, double mass, double price, double odds, int most, int wider = 0, string socket = null, bool wired = true)
+                : base(key, stock, called, says, mass, price, odds, most) { Strength = strength; Own = own; Hottest = hottest; Takes = takes; Wider = wider; Socket = socket; Wired = wired; }
 
             /// <summary>The most heat it can stand, kJ in a kilogram of gas.</summary>
             internal double Limit { get { return JetStream.Heat(Hottest); } }
@@ -54,7 +55,7 @@ namespace Torchship
         }
 
         // THE TABLE. A new part is one line here and its pictures in res/ (docs/ELECTROJET.md, section 2). All of it is
-        // placeholders, but for the Chimera's exhaust factor, which is the author's; ours are samples until the author has chosen four.
+        // placeholders, but for the Chimera's exhaust factor and the peroxide jet's strength and heat, which are the author's; the rest of ours are samples until the author has chosen.
         /// <summary>The stock Chimera, whose exhaust factor, price and description are changed; the rest of its line is what it is.</summary>
         internal static readonly Head Chimera = new Head("RCSCluster04", "RCSCluster04", "Chimera",
             "An electric manoeuvring jet by Miura LLC, now gone, and the simplest of the electrojets. It sits across a corner of the hull, and it is light, frail and slow to mend.", 1.25, 183, 1.35, false, 16.5, 5500, 0, 0);
@@ -62,10 +63,11 @@ namespace Torchship
         internal static readonly Head[] Ours =
         {
             //       key                  tiles of        name                    description                                                                              strength kW  hottest hot gas  kg     $  chance most
-            new Head("ElectrojetCompact", "RCSCluster01", "Compact Electrojet",  "An electric manoeuvring jet. It goes through the hull where an S-Lift would, and burns half as much gas.", 0.5, 280, 1.65, true, 25, 6500, 0.5, 2),
-            new Head("ElectrojetStd",     "RCSCluster03", "Standard Electrojet", "An electric manoeuvring jet. It goes through the hull where a CL-03 would.",                             1.0, 280, 1.8, true, 60, 14500, 0.4, 2),
-            new Head("ElectrojetLarge",   "RCSCluster03", "Large Electrojet",    "An electric manoeuvring jet. It goes through a straight stretch of hull, three tiles wide. For ships with a reactor.", 1.5, 460, 1.9, true, 110, 27000, 0.15, 1, wider: 1, socket: "0,-16"),
+            new Head("ElectrojetCompact", "RCSCluster01", "Compact Electrojet",  "An electric manoeuvring jet. It goes through the hull where an S-Lift would, and burns half as much gas.", 0.5, 280, 1.6, true, 25, 6500, 0.5, 2),
+            new Head("ElectrojetStd",     "RCSCluster03", "Standard Electrojet", "An electric manoeuvring jet. It goes through the hull where a CL-03 would.",                             1.0, 280, 1.75, true, 60, 14500, 0.4, 2),
+            new Head("ElectrojetLarge",   "RCSCluster03", "Large Electrojet",    "An electric manoeuvring jet. It goes through a straight stretch of hull, three tiles wide. For ships with a reactor.", 1.5, 460, 1.75, true, 110, 27000, 0.15, 1, wider: 1, socket: "0,-16"),
             new Head("ElectrojetFed",     "RCSCluster02", "Fed Electrojet",      "A manoeuvring jet for hot gas. It goes through the hull where a Washburne would.",                       1.0, 0, 1.6, true, 20, 4000, 0.4, 2),
+            new Head("PeroxideJet",       "RCSCluster03", "Peroxide Jet",        "A manoeuvring jet for hot gas, and the only one that stands it as hot as peroxide makes it. It goes through the hull where a CL-03 would, and needs no power.", 1.0, 0, 1.8, true, 50, 8140, 0.25, 2, wired: false),
         };
 
         internal static readonly Heater[] Heaters =

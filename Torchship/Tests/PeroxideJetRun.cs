@@ -1,4 +1,4 @@
-// Peroxide in the gas stream of jets that take hot gas (Standard Electrojets here, with no power, so that peroxide is all their heat): the game's own Ship.Maneuver, RemoveGasMass, GetRCSRemain, GetRCSMax, RefuelRCS, GetRCSCans,
+// Peroxide in the gas stream of jets that take hot gas (peroxide jets here, which stand all of its heat): the game's own Ship.Maneuver, RemoveGasMass, GetRCSRemain, GetRCSMax, RefuelRCS, GetRCSCans,
 // SyncFuel, delta-v sums and hand-flying autopilot (AIShipManager.AIIntercept2), hooked by the real Harmony. Stood in for: adding
 // a part to a ship (its few lines about jets and intakes are copied here), what a gas canister holds, sound, wear and chance.
 // Part of PeroxideRun, on its deck.
@@ -82,7 +82,7 @@ internal static partial class PeroxideRun
     }
 
     private static int place;
-    private static CondOwner Jet(string kind = "ItmTsElectrojetStd") { CondOwner co = Part(kind, 10 + place++ % 80, 20); Count(co, true); return co; }
+    private static CondOwner Jet(string kind = "ItmTsPeroxideJet") { CondOwner co = Part(kind, 10 + place++ % 80, 20); Count(co, true); return co; }
 
     /// <summary>An intake with a tank of peroxide on it, or of nitrogen; kg below 0 for none.</summary>
     private static CondOwner Intake(double kg, bool gas, string kind = null)
@@ -261,7 +261,7 @@ internal static partial class PeroxideRun
         thrust = Push(1.0);
         double mixed = Math.Sqrt(1.0 + 2.24 / 2);
         Check("four jets for hot gas on one intake, with gas: the peroxide of two, gas for the rest, and all four at " + mixed.ToString("0.000"), Near(thrust, 4 * mixed, 1e-4) && Near(500.0 - In(p), 2 * Rate, 1e-5) && Near(200.0 - In(g), 2 * Rate, 1e-5), thrust.ToString());
-        Check("  the panel and the console: \"" + Row(Thrusters[0], "Heat") + "\", \"" + Words(true) + "\"", Row(Thrusters[0], "Heat") == "50% of full: not enough power" && Words(true) == "jet heat 50%");
+        Check("  the panel and the console: \"" + Row(Thrusters[0], "Heat") + "\", \"" + Words() + "\"", Row(Thrusters[0], "Heat") == "50% of full: too little hot gas" && Words() == "jet heat 50%");
         thrust = Push(1.0, 0.0, 0.5);
         Check("  at half thrust: peroxide alone, 1.8", Near(thrust, 2 * 1.8, 1e-4) && Near(500.0 - In(p), 4 * Rate, 1e-5) && Near(200.0 - In(g), 2 * Rate, 1e-5), thrust.ToString());
         thrust = Push(1.0, 1.0, 1.0) / Math.Sqrt(2);
@@ -392,7 +392,7 @@ internal static partial class PeroxideRun
             WatchTests.Set(ship, "_mass", 7000.0);
             CondOwner intake = Part("ItmTsPeroxideIntake", at(-0.5, -2.5).x, at(-0.5, -2.5).y, q);
             Stand(intake, at(0, -3)); Stand(intake, at(-1, -3));
-            Count(intake, true); CondOwner jet = Part("ItmTsElectrojetStd", 70, 70, q); Stand(jet, new Vector2(70, 70)); Count(jet, true);
+            Count(intake, true); CondOwner jet = Part("ItmTsPeroxideJet", 70, 70, q); Stand(jet, new Vector2(70, 70)); Count(jet, true);
             Gap(1.0);
             double fuel = tank.GetCondAmount(Fuel), weight = Weight, sum = 0.0;
             for (int i = 0; i < 60; i++) { Gap(1.0); sum += Push(1.0); }
@@ -403,19 +403,31 @@ internal static partial class PeroxideRun
             if (q > 0) continue;
             Console.WriteLine("      the intake shows: " + string.Join("; ", Shown(intake).ToArray()));
             Console.WriteLine("      the jet shows: " + string.Join("; ", Shown(jet).ToArray()));
-            Check("the intake says what it feeds and what is left, the jet that it has all the heat it can stand", Row(intake, "Feeding") == "1 jet" && Row(intake, "Peroxide") == tank.GetCondAmount(Fuel).ToString("#,0") + " kg" && Row(jet, "Heat") == "full");
-            Action<string> both = why => Check("  or why not: \"" + why + "\"", Row(intake, "Feeding") == why && (why == "no power" || why == "switched off" || Row(jet, "Heat") == "cold: not enough power"), Row(intake, "Feeding") + " / " + Row(jet, "Heat"));
+            Check("the intake says what it feeds and what is left, the jet that it has all the heat it can stand", Row(intake, "Feeding") == "1 jet, before ordinary gas" && Row(intake, "Peroxide") == tank.GetCondAmount(Fuel).ToString("#,0") + " kg" && Row(jet, "Heat") == "full");
+            Action<string> both = why => Check("  or why not: \"" + why + "\"", Row(intake, "Feeding") == why && (why == "no power" || why == "switched off" || Row(jet, "Heat") == "cold: nothing aboard makes hot gas"), Row(intake, "Feeding") + " / " + Row(jet, "Heat"));
             double had = tank.GetCondAmount(Fuel);
             tank.mapConds[Fuel].fCount = 0.0; both("tank empty"); tank.mapConds[Fuel].fCount = had;
             tank.mapConds["IsDamaged"] = Cond("IsDamaged", 1.0); both("tank broken"); tank.mapConds.Remove("IsDamaged");
             string under = Key(at(0, -2).x, at(0, -2).y);
             List<CondOwner> here = Deck[under]; Deck.Remove(under); both("no tank on its inlet"); Deck[under] = here;
             intake.mapConds["IsOff"] = Cond("IsOff", 1.0); both("no power");
-            intake.mapConds["IsOverrideOff"] = Cond("IsOverrideOff", 1.0); both("switched off");
-            intake.mapConds.Remove("IsOff"); intake.mapConds.Remove("IsOverrideOff");
+            Action<string> hand = to =>
+            {
+                Interaction ia = (Interaction)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Interaction));
+                ia.strName = "ACTTsPeroxIntake" + to; typeof(Interaction).GetProperty("objThem").SetValue(ia, intake, null);
+                Harmony marks = new Harmony("test.marks");      // the game's own also tells the portraits, which are not here
+                marks.Patch(AccessTools.Method(typeof(CondOwner), "SetCondAmount"), new HarmonyMethod(typeof(PeroxideRun).GetMethod("Mark", Any)));
+                try { peroxide.GetMethod("Done", Any).Invoke(null, new object[] { ia }); } finally { marks.UnpatchSelf(); }
+            };
+            hand("Off"); both("switched off");
+            hand("On"); Check("  switched on again by hand, the game's mark is gone", !intake.HasCond("IsOverrideOff"));
+            intake.mapConds["IsSignalOff"] = Cond("IsSignalOff", 1.0); both("switched off");
+            intake.mapConds.Remove("IsOff"); intake.mapConds.Remove("IsSignalOff");
             Count(jet, false); Check("  or \"" + Row(intake, "Feeding") + "\"", Row(intake, "Feeding") == "nothing: no jet aboard takes hot gas", Row(intake, "Feeding"));
         }
     }
+
+    private static bool Mark(CondOwner __instance, string strName, double dAmount) { if (dAmount > 0.0) __instance.mapConds[strName] = Cond(strName, dAmount); else __instance.mapConds.Remove(strName); return false; }
 
     /// <summary>The intake's electricity, through the game's own Powered.UsePower.</summary>
     private static void Draws()

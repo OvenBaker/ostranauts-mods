@@ -40,7 +40,10 @@ namespace Torchship
 
         internal Family(string theirs, string ours, string[] forms = null) { Theirs = theirs; Ours = ours; FormsOf = forms ?? Forms; }
 
-        internal string Mine(string name) { return name == null ? null : name.Replace(Theirs, Ours); }
+        /// <summary>A stock form this family has no copy of ("Off"): what would give it gives the fitted form ("") instead. Null for none.</summary>
+        internal string Never;
+
+        internal string Mine(string name) { return name == null ? null : Never != null && name == "Itm" + Theirs + Never ? "Itm" + Ours : name.Replace(Theirs, Ours); }
         internal string[] Mine(string[] names)
         {
             if (names == null) return null;

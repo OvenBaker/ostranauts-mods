@@ -4914,6 +4914,114 @@
    "notes": "For loose and damaged-loose."
   },
   {
+   "file": "ItmTsPeroxideJet",
+   "part": "Peroxide jet",
+   "milestone": 7,
+   "footprint_tiles": [
+    2,
+    3
+   ],
+   "pixels": [
+    32,
+    48
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Through the hull. North row, outside: a closed housing with three slight bumps over the catalyst tubes, and three nozzles. Middle row: the housing, in the wall, which the game draws over it. South row, inside: the ends of the three catalyst tubes and a valve, with yellow arrows at its service ring; no plug, it needs no power. The outside right third is empty on purpose; the footprint is still 2x3. Approved by the author, 23 December 2026."
+  },
+  {
+   "file": "ItmTsPeroxideJetDmg",
+   "part": "Peroxide jet, damaged",
+   "milestone": 7,
+   "footprint_tiles": [
+    2,
+    3
+   ],
+   "pixels": [
+    32,
+    48
+   ],
+   "kind": "installed",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Keeps the installed outline; pieces missing. Approved by the author, 23 December 2026."
+  },
+  {
+   "file": "ItmTsPeroxideJetLoose",
+   "part": "Peroxide jet, loose",
+   "milestone": 7,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Packed on the tan board. Approved by the author, 23 December 2026."
+  },
+  {
+   "file": "ItmTsPeroxideJetDmgLoose",
+   "part": "Peroxide jet, loose and damaged",
+   "milestone": 7,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "loose",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The loose picture with pieces missing. Approved by the author, 23 December 2026."
+  },
+  {
+   "file": "ItmTsPeroxideJetn",
+   "part": "Peroxide jet, normal map",
+   "milestone": 7,
+   "footprint_tiles": [
+    2,
+    3
+   ],
+   "pixels": [
+    32,
+    48
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For every fitted form. Approved by the author, 23 December 2026."
+  },
+  {
+   "file": "ItmTsPeroxideJetLoosen",
+   "part": "Peroxide jet, loose normal map",
+   "milestone": 7,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For loose and damaged-loose. Approved by the author, 23 December 2026."
+  },
+  {
    "file": "ItmTsPeroxideIntake",
    "part": "Peroxide intake",
    "milestone": 7,

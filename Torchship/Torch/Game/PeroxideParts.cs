@@ -19,6 +19,7 @@ namespace Torchship
         /// </summary>
         internal const string Fuel = "StatTsPeroxide";
         internal const string Action = "ACTTsPerox";                    // + Start, Stop
+        internal const string Switch = Action + "Intake";               // + Off, On: the intake's, by hand, on the game's own switched-off mark
         internal const string Vent = "TsVent", Feed = "TsFeed";         // the generator's capped vent outside; the tile a generator's or an intake's tank stands on. Never a name with GasInput in it, which the game's jets would look for gas at
         internal const string Outlet = "PowerOutput";                   // the game's own name for where a producer's power goes; on the stopped form too, as a stock reactor's, so that the game shows the tile while it is being placed
         internal const string Power = "TsPeroxideGen";                  // the running generator's power entry
@@ -72,6 +73,16 @@ namespace Torchship
             FittingParts.Ct(b, canStop, new[] { GeneratorMark, "IsInstalled", "IsPowerGen" }, new[] { "IsDamaged" });
             FittingParts.Act(b, panel, start, "Start Generator", "[us] [is] pulling the starting lever on [them].", "Opens the peroxide feed. A spring lever: it needs no electricity.", canStart);
             FittingParts.Act(b, panel, stop, "Stop Generator", "[us] [is] pushing back the lever on [them].", "Shuts the peroxide feed.", canStop);
+
+            foreach (string s in new[] { "Off", "On" })
+            {
+                if (DataHandler.dictInteractions.ContainsKey(Switch + s)) return "the action " + Switch + s + " is already in the game's data";
+                if (DataHandler.dictCTs.ContainsKey("TIsTsPeroxideIntakeNot" + s)) return "the test TIsTsPeroxideIntakeNot" + s + " is already in the game's data";
+            }
+            FittingParts.Ct(b, "TIsTsPeroxideIntakeNotOff", new[] { IntakeMark, "IsInstalled" }, new[] { "IsDamaged", CoolantParts.OffMark });
+            FittingParts.Ct(b, "TIsTsPeroxideIntakeNotOn", new[] { IntakeMark, "IsInstalled", CoolantParts.OffMark }, new[] { "IsDamaged" });
+            FittingParts.Act(b, panel, Switch + "Off", "Switch Off", "[us] [is] turning the switch on [them].", "Shuts the peroxide feed: the jets burn ordinary gas only.", "TIsTsPeroxideIntakeNotOff");
+            FittingParts.Act(b, panel, Switch + "On", "Switch On", "[us] [is] turning the switch on [them].", "Opens the peroxide feed: jets that take hot gas burn peroxide before ordinary gas.", "TIsTsPeroxideIntakeNotOn");
 
             string why = MakeGenerator(b, stockPower, start, stop);
             if (why == null) why = MakeTank(b);
@@ -192,10 +203,11 @@ namespace Torchship
                 JsonCondOwner co = CoolantParts.Form(b, fam, f, 2, loose ? 1 : 2, pic + (f == "" ? "On" : f == "Off" ? "" : f), pic, stock.aSocketAdds, stock.aSocketReqs, stock.aSocketForbids);
                 Made++;
                 CoolantParts.Describe(co, fig, loose, damaged, "Turns 90% peroxide into hot gas over a catalyst, for any jet aboard that takes hot gas: " + PartFigures.Text(JetStream.Peroxided) + " times the push out of each kilogram that an S-Lift gets, or as hot as the jet can stand. Stock jets cannot use it. "
-                    + "Its tank stands in its open back corner, where a Kang's gas canister would; a generator's tank can serve it too. It has gas for " + PartFigures.Text(PeroxideModel.IntakeStrength) + " S-Lifts' worth of thrust, which those jets burn before any other. Draws 50 W while it feeds them and next to nothing between burns; without power it feeds nothing.");
+                    + "Its tank stands in its open back corner, where a Kang's gas canister would; a generator's tank can serve it too. It has gas for " + PartFigures.Text(PeroxideModel.IntakeStrength) + " S-Lifts' worth of thrust. Those jets burn it before ordinary gas; switch the intake off and they burn ordinary gas only. Draws 50 W while it feeds them and next to nothing between burns; without power it feeds nothing.");
                 if (f == "Off") co.strNameFriendly = fig.Called + " (Off)";
                 co.aStartingConds = CoolantParts.Starting(co.aStartingConds, fig, 500.0, damaged, loose ? new string[0] : new[] { AnyPart });
                 co.mapPoints = loose || damaged ? null : new[] { "Power,-8,-8", Feed + ",8,8" };
+                if (!loose && !damaged) co.aInteractions = Plus(co.aInteractions ?? new string[0], Switch + "Off", Switch + "On");
                 if (co.jsonPI != null) co.jsonPI = fam.Ours;
             }
             return CoolantParts.Finish(b, fam, stockPower, PeroxideModel.IntakeWatts);
@@ -208,7 +220,7 @@ namespace Torchship
         /// Takes the stock part's works out: its panel, its wiring, its heat pump, the tick that sets a powered part
         /// going. act: the action it is given instead.
         /// </summary>
-        private static void Plain(JsonCondOwner co, string act)
+        internal static void Plain(JsonCondOwner co, string act)
         {
             List<string> acts = new List<string>();
             foreach (string a in co.aInteractions) if (a != "GUICooler") acts.Add(a);

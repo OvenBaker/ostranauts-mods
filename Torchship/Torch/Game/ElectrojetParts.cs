@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace Torchship
 {
     /// <summary>
-    /// The definitions of the electrojets and their heaters, made at load with the other parts from the lines of
+    /// The definitions of the electrojets, the peroxide jet and the gas heaters, made at load with the other parts from the lines of
     /// ElectrojetModel's table, each from the stock part whose tiles it takes; and the change to the stock Chimera, the
     /// family's bottom tier. What they do is in Electrojets.cs, the notes in docs/ELECTROJET.md.
     /// </summary>
@@ -15,6 +15,7 @@ namespace Torchship
         private const string HeaterMark = "IsTsJetHeater";              // every form of a heater unit, where the Kang it is made from says it is an intake
         private const string Push = "StatThrustStrength", Exhaust = "StatThrustExhaustV", Price = "StatBasePrice";
         private static readonly string[] Forms = { "", "Off", "Loose", "Dmg", "DmgLoose" };
+        internal const string Peroxide = "ItmTsPeroxideJet";
         /// <summary>The stock parts a line can take its tiles from, with the mark each one's jobs know it by.</summary>
         private static readonly Dictionary<string, string> Marks = new Dictionary<string, string>
             { { "RCSCluster01", "IsTSDO" }, { "RCSCluster02", "IsHalvorson" }, { "RCSCluster03", "IsRYO" }, { "RCSCluster04", "IsMiura" }, { "RCSDistro01", "IsMiura" }, { "RCSDistro02", "IsKang" } };
@@ -66,7 +67,7 @@ namespace Torchship
             if (h.Own <= 0.0)
                 return says + " and has no heater of its own: gas heaters and peroxide intakes, anywhere aboard, feed it hot gas. With " + h.Need.ToString("0") + " kW of heat at full thrust it gets " + most + push + ", as hot as it can stand. With less it gets less, and with none it fires cold, like any gas jet.";
             return says + " and heats it on the way out. It gets " + PartFigures.Text(Math.Round(h.Alone, 2)) + push + ", for " + h.Power.ToString("0") + " kW at full thrust. Pushing forward, sideways and turning at once, its gas is less hot. Nothing is drawn between burns. Without that power it fires cold, like any gas jet."
-                + (h.Takes ? " Gas that comes to it hot, from gas heaters or a peroxide intake anywhere aboard, it heats further, up to " + most + " times." : "");
+                + (h.Takes ? " Gas that comes to it hot, from gas heaters or a peroxide intake anywhere aboard, " + (h.Hottest - h.Alone > 0.01 ? "it heats further, up to " + most + " times." : "leaves its heater less to do.") : "");
         }
 
         private static string Heats(ElectrojetModel.Heater i)
@@ -85,7 +86,9 @@ namespace Torchship
             if (!DataHandler.dictPowerInfo.TryGetValue(part.Stock, out stockPower) || stockPower == null) return "the stock power entry " + part.Stock + " is not in the game's data";
             if (DataHandler.dictConds.ContainsKey(mark)) return "the condition " + mark + " is already in the game's data";
             FittingParts.Hidden(b, simple, mark, part.Called, head != null ? "[us] [is] an electrojet." : "[us] [is] a gas heater.");
-            Family fam = new Family(part.Stock, "Ts" + part.Key, Forms);
+            bool wired = head == null || head.Wired;
+            string[] forms = wired ? Forms : Family.Forms;
+            Family fam = new Family(part.Stock, "Ts" + part.Key, forms) { Never = wired ? null : "Off" };
             string why = fam.Read();
             if (why != null) return why;
             fam.Marks[theirMark] = mark;
@@ -95,7 +98,7 @@ namespace Torchship
             // The stock part's own work, toughness and valve power, and as much again for each part of its width that is added.
             double bigger = 1.0 + (double)more / fam.LikeItem[""].nCols, install = Stock(fam, "", "StatInstallProgressMax");
             PartFigures fig = new PartFigures(part.Key, part.Called, part.Mass, part.Price, install * bigger, Stock(fam, "Dmg", "StatRepairProgressMax") * bigger, Stock(fam, "", "StatDamageMax"), "the " + part.Stock + "'s work and toughness");
-            foreach (string f in Forms)
+            foreach (string f in forms)
             {
                 bool loose = f.EndsWith("Loose", StringComparison.Ordinal), damaged = f.StartsWith("Dmg", StringComparison.Ordinal);
                 JsonItemDef stock = fam.LikeItem[f];
@@ -109,11 +112,18 @@ namespace Torchship
                 if (head != null && !damaged) co.aStartingConds = PeroxideParts.Plus(co.aStartingConds, TankModel.Line(Push, head.Strength), TankModel.Line(Exhaust, 1.0));
                 co.mapPoints = !floor ? Points(co.mapPoints, more, head != null ? head.Socket : null) : loose || damaged ? null : new[] { "Power," + -8 * (heater.Wide - 1) + "," + -8 * (heater.Deep - 1) };       // its front left tile, as the Kang's
                 if (co.jsonPI != null) co.jsonPI = fam.Ours;
+                if (!wired)
+                {
+                    PeroxideParts.Plain(co, null);
+                    co.aStartingConds = PeroxideParts.Without(co.aStartingConds, "IsPowered", "IsSignalable");
+                    co.mapPoints = Array.FindAll(co.mapPoints ?? new string[0], p => !p.StartsWith("Power", StringComparison.Ordinal));
+                    co.jsonPI = null;
+                }
                 if (heater != null && !loose) Heaters[co.strName] = heater;
                 if (head != null && !loose && !damaged) Heads[co.strName] = head;
                 Made++;
             }
-            return CoolantParts.Finish(b, fam, stockPower, stockPower.fAmount * 3.6e6 * bigger);
+            return CoolantParts.Finish(b, fam, wired ? stockPower : null, stockPower.fAmount * 3.6e6 * bigger);
         }
 
         /// <summary>This under each of its tiles, nothing round them.</summary>
@@ -177,19 +187,7 @@ namespace Torchship
                 Changed[co.strName] = changed.ToArray();
                 if (f == "" || f == "Off") Heads[co.strName] = h;
             }
-            Rename();
         }
-
-        // ---------------------------------------------------------------- the peroxide jet of 0.13.0
-
-        /// <summary>
-        /// The peroxide jet that 0.13.0 had, by its name in a save, is read as this part, which goes on the same tiles and
-        /// stands its gas. Each old name leads to that part's definition; what the save has on the old jet is Electrojets' to change.
-        /// </summary>
-        private const string Old = "ItmTsPeroxideJet", Instead = "ItmTsElectrojetStd";
-        /// <summary>The name an old jet has now, or null for anything else.</summary>
-        internal static string Renamed(string name) { return name != null && name.StartsWith(Old, StringComparison.Ordinal) && DataHandler.dictCOs.ContainsKey(Instead + name.Substring(Old.Length)) ? Instead + name.Substring(Old.Length) : null; }
-        private static void Rename() { foreach (string f in new[] { "", "Loose", "Dmg", "DmgLoose" }) DataHandler.dictCOs[Old + f] = DataHandler.dictCOs[Instead + f]; }
 
         // ---------------------------------------------------------------- shops
 

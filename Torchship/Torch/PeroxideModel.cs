@@ -20,7 +20,7 @@ namespace Torchship
         internal const double RecoveryHeat = 2.12e6;        // J to shed for each kilogram recovered: 212 W for 1% of the flow
         internal const double Most = 0.20;                  // the largest share of one generator's flow ever recovered
         internal const double CondenserTemp = 330.0;        // K, the condenser's radiator
-        internal const double Price = 2.40;                 // $ a kilogram, before the region's factor
+        internal const double Price = 5.00;                 // a trial price: $ a kilogram, before the region's factor
         /// <summary>The generator's output waiting to be drawn: two seconds of it. More than that, with nothing to take it, is lost.</summary>
         internal const double Buffer = 2.0 * Burn * Electric / 3.6e6;       // kWh
         internal const double OxygenPure = 0.95;            // the condenser fills an empty vessel, or one with at least this share of oxygen

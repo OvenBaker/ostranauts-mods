@@ -162,7 +162,7 @@ namespace Torchship
         private static string Fault(CondOwner intake)
         {
             CondOwner tank = Peroxide.Tank(intake);
-            if (intake.HasCond("IsOff")) return intake.HasCond(CoolantParts.OffMark) ? "switched off" : "no power";
+            if (intake.HasCond("IsOff")) return intake.HasCond(CoolantParts.OffMark) || intake.HasCond("IsSignalOff") ? "switched off" : "no power";
             if (tank == null) return "no tank on its inlet";
             if (tank.HasCond("IsDamaged")) return "tank broken";
             return tank.GetCondAmount(PeroxideParts.Fuel) > 0.0 ? null : "tank empty";
@@ -172,10 +172,10 @@ namespace Torchship
         {
             return new[]
             {
-                Peroxide.Row("Feeding", "The jets it can feed hot gas, or why it feeds none. Stock jets, the Chimera with them, burn ordinary gas only: with no other jet aboard its peroxide is not used, and the ship does not count it as propellant. Its tank stands in its open back corner, where a stock intake has its canister.", () =>
+                Peroxide.Row("Feeding", "The jets it can feed hot gas, or why it feeds none. They burn it before ordinary gas: to burn ordinary gas only, switch this intake off. Stock jets, the Chimera with them, burn ordinary gas only: with no other jet aboard its peroxide is not used, and the ship does not count it as propellant. Its tank stands in its open back corner, where a stock intake has its canister.", () =>
                 {
                     int jets = Electrojets.Takers(thrusters(co.ship));
-                    return jets == 0 ? "nothing: no jet aboard takes hot gas" : Fault(co) ?? (jets == 1 ? "1 jet" : jets + " jets");
+                    return jets == 0 ? "nothing: no jet aboard takes hot gas" : Fault(co) ?? (jets == 1 ? "1 jet" : jets + " jets") + ", before ordinary gas";
                 }),
                 Peroxide.Row("Peroxide", "What is left in the tank it feeds from.", () => { CondOwner t = Peroxide.Tank(co); return t == null ? "no tank" : t.GetCondAmount(PeroxideParts.Fuel).ToString("#,0") + " kg"; }),
             };
@@ -321,17 +321,16 @@ namespace Torchship
         [HarmonyPatch(typeof(Ship), "InitShip")]
         internal static class RecordPatch
         {
-            // A ship last saved by 0.13.0 with a peroxide jet: the jet's new name, and its propellant as full. That version wrote no true kilograms, and what a loaded ship has in its tanks stays as it is.
+            // A ship last saved by 0.13.0 with a peroxide jet, which wrote the peroxide's 1.8 on the jet and no true kilograms in the record. The jet is a cold one to the game now, and the record is taken as full, so that what is in the tanks stays as it is.
             private static void Prefix(Ship __instance)
             {
                 JsonShip file = __instance.json;
-                if (file == null || file.aItems == null) return;
+                if (file == null || file.aCOs == null) return;
                 bool old = false;
-                foreach (JsonItem item in file.aItems)
-                {
-                    string name = item == null ? null : ElectrojetParts.Renamed(item.strName);
-                    if (name != null) { item.strName = name; old = true; }
-                }
+                foreach (JsonCondOwnerSave co in file.aCOs)
+                    if (co != null && co.aConds != null && co.strCODef != null && co.strCODef.StartsWith(ElectrojetParts.Peroxide, StringComparison.Ordinal))
+                        for (int i = 0; i < co.aConds.Length; i++)
+                            if (TankModel.Head(co.aConds[i]) == "StatThrustExhaustV" && TankModel.Amount(co.aConds[i]) != 1.0) { co.aConds[i] = TankModel.Line("StatThrustExhaustV", 1.0); old = true; }
                 if (old) file.fShallowRCSRemass = Math.Max(file.fShallowRCSRemass, file.fShallowRCSRemassMax);
             }
             private static void Postfix(Ship __instance)

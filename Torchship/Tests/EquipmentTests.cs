@@ -161,13 +161,13 @@ internal static partial class EquipmentTests
     private static string Join(IEnumerable<string> s) { return s == null ? "(none)" : "[" + string.Join(", ", s.ToArray()) + "]"; }
 
     private static readonly Dictionary<string, List<string>> accepted = new Dictionary<string, List<string>>();
-    /// <summary>Every kind of thing in the game that a test accepts, judged on what it starts with, as the game's own grids judge kinds. A second name for a part, for old saves, is no kind.</summary>
+    /// <summary>Every kind of thing in the game that a test accepts, judged on what it starts with, as the game's own grids judge kinds.</summary>
     private static List<string> Accepted(string test)
     {
         List<string> got;
         if (accepted.TryGetValue(test, out got)) return got;
         CondTrigger ct = DataHandler.dictCTs[test];
-        got = DataHandler.dictCOs.Where(kv => kv.Value != null && kv.Key == kv.Value.strName && ct.TriggeredDataCO(new DataCO(kv.Value), false)).Select(kv => kv.Key).OrderBy(k => k, StringComparer.Ordinal).ToList();
+        got = DataHandler.dictCOs.Where(kv => kv.Value != null && ct.TriggeredDataCO(new DataCO(kv.Value), false)).Select(kv => kv.Key).OrderBy(k => k, StringComparer.Ordinal).ToList();
         accepted[test] = got;
         return got;
     }
@@ -256,7 +256,7 @@ internal static partial class EquipmentTests
         if (why != null) return Finish();
         List<string> ours = cos.Keys.Where(k => k.StartsWith("ItmTsTank", StringComparison.Ordinal)).OrderBy(k => k, StringComparer.Ordinal).ToList();
         HashSet<string> ourSet = new HashSet<string>(ours);
-        List<string> allOurs = cos.Keys.Where(k => k.StartsWith("ItmTs", StringComparison.Ordinal) && !k.StartsWith("ItmTsPeroxideJet", StringComparison.Ordinal)).OrderBy(k => k, StringComparer.Ordinal).ToList();       // but for the names an old save may have
+        List<string> allOurs = cos.Keys.Where(k => k.StartsWith("ItmTs", StringComparison.Ordinal)).OrderBy(k => k, StringComparer.Ordinal).ToList();
         NothingBlank();
         List<string> fitOurs = allOurs.Where(k => !ourSet.Contains(k) && !k.StartsWith("ItmTsHose", StringComparison.Ordinal) && !k.StartsWith("ItmTsSleeve", StringComparison.Ordinal) && !k.StartsWith("ItmTsStationNav", StringComparison.Ordinal) && !Coolant.IsMatch(k) && !k.StartsWith("ItmTsPeroxide", StringComparison.Ordinal) && !k.StartsWith("ItmTsElectrojet", StringComparison.Ordinal)).ToList();
         List<string> coolOurs = allOurs.Where(k => Coolant.IsMatch(k)).ToList();

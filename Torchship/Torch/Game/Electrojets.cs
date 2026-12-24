@@ -28,7 +28,7 @@ namespace Torchship
     /// </summary>
     internal static class Electrojets
     {
-        private sealed class State { internal bool Hot; internal double Kw = -1.0; }      // Kw: at its last burn; below 0 for none yet
+        private sealed class State { internal bool Hot; internal double Kw = -1.0, Got; }      // at its last burn: what it drew, below 0 for none yet; and, for a jet, how much of the heat it can stand its gas had
         private static readonly ConditionalWeakTable<CondOwner, State> States = new ConditionalWeakTable<CondOwner, State>();
         private static readonly AccessTools.FieldRef<Powered, double> ran = AccessTools.FieldRefAccess<Powered, double>("fUpdateLast");
         private static readonly Func<Powered, double, List<CondOwner>, double> gather = AccessTools.MethodDelegate<Func<Powered, double, List<CondOwner>, double>>(AccessTools.Method(typeof(Powered), "GatherPower"));
@@ -198,9 +198,9 @@ namespace Torchship
                 unpaid |= f.Own[i] > 0.0 && !paid;
                 r.Stream.Jets[i].Own = paid ? f.Own[i] / seconds : 0.0;
             }
-            if (!unpaid) return f;
-            r.Stream.Kw = common / seconds;
-            return r.Stream.Burn(kg, seconds);
+            if (unpaid) { r.Stream.Kw = common / seconds; f = r.Stream.Burn(kg, seconds); }
+            for (int i = 0; i < r.Parts.Count; i++) if (Is(r.Parts[i])) States.GetOrCreateValue(r.Parts[i]).Got = JetStream.Heat(f.Factors[i]) / Of(r.Parts[i]).Limit;
+            return f;
         }
 
         // ---------------------------------------------------------------- a plotted course
@@ -268,17 +268,6 @@ namespace Torchship
         [HarmonyPatch(typeof(CondOwner), "SetData")]
         internal static class ReadPatch
         {
-            // A peroxide jet of 0.13.0: the part it is now, as new but for its wear.
-            private static void Prefix(JsonCondOwnerSave jCOSIn)
-            {
-                string name = jCOSIn == null ? null : ElectrojetParts.Renamed(jCOSIn.strCODef);
-                if (name == null) return;
-                List<string> conds = new List<string> { "DEFAULT" };        // the game's own word for a definition's
-                foreach (string line in jCOSIn.aConds ?? new string[0]) if (TankModel.Head(line) == "StatDamage") conds.Add(line);
-                jCOSIn.strCODef = name;
-                jCOSIn.aConds = conds.ToArray();
-                jCOSIn.aCondReveals = null;
-            }
             private static void Postfix(CondOwner __instance, JsonCondOwnerSave jCOSIn)
             {
                 KeyValuePair<string, string>[] lines;
@@ -352,7 +341,7 @@ namespace Torchship
 
         private static AdAspera.Radiators.Row Drew(CondOwner co)
         {
-            return Peroxide.Row("Last burn", "What its heater drew the last time the jets fired. Between burns it draws nothing.", () => { double kw = States.GetOrCreateValue(co).Kw; return kw < 0.0 ? "none yet" : kw.ToString(kw < 10.0 ? "0.0" : "#,0") + " kW"; });
+            return Peroxide.Row("Last burn", "What its heater drew the last time the jets fired. Between burns it draws nothing.", () => { double kw = States.GetOrCreateValue(co).Kw; return kw < 0.0 ? "none yet" : Kilowatts(kw); });
         }
 
         internal static IEnumerable<AdAspera.Radiators.Row> Rows(CondOwner co)
@@ -362,9 +351,16 @@ namespace Torchship
             {
                 Peroxide.Row("Heat", "How hot its gas is at full thrust now, against the most it can stand, " + h.Need.ToString("0") + " kW. A gentler burn is hotter; pushing forward, sideways and turning at once is less hot." + (h.Own > 0.0 ? Room : ""), () => Warmth(co)),
             };
-            if (h.Own > 0.0) rows.Add(Drew(co));
+            rows.Add(Peroxide.Row("Last burn", "How hot its gas was the last time the jets fired" + (h.Own > 0.0 ? ", and what its own heater drew. Between burns it draws nothing." : "."), () =>
+            {
+                State s = States.GetOrCreateValue(co);
+                return s.Kw < 0.0 ? "none yet" : Warm(s.Got) + (h.Own > 0.0 ? ", " + Kilowatts(s.Kw) : "");
+            }));
             return rows;
         }
+
+        private static string Kilowatts(double kw) { return kw.ToString(kw < 10.0 ? "0.0" : "#,0") + " kW"; }
+        private static string Warm(double share) { return share > 1.0 - 1e-6 ? "full" : share > 1e-6 ? ElectrojetModel.Percent(share) + " of full" : "cold"; }
 
         private static string Warmth(CondOwner co)
         {
@@ -374,21 +370,35 @@ namespace Torchship
             if (i < 0 || co.HasCond("IsOff")) return "off";
             bool flown = Flown(co.ship);
             double share = flown && h == ElectrojetModel.Chimera ? 1.0 : JetStream.Heat(r.Stream.Full().Factors[i]) / h.Limit;
-            if (share > 1.0 - 1e-6) return "full";
-            string why = flown ? "a computer pilot has the ship" : h.Own > 0.0 ? States.GetOrCreateValue(co).Hot ? null : "not enough power" : Working(co.ship).Count == 0 ? "no gas heater working" : Hot(co.ship).Count == 0 ? "not enough power for the heaters" : Idle(co.ship) > 0 ? Off(co.ship) : "too few heaters";
-            return (share > 1e-6 ? ElectrojetModel.Percent(share) + " of full" : "cold") + (why == null ? "" : ": " + why);
+            if (share > 1.0 - 1e-6) return Warm(share);
+            string why = flown ? "a computer pilot has the ship" : h.Own > 0.0 ? States.GetOrCreateValue(co).Hot ? null : "not enough power" : Working(co.ship).Count == 0 ? r.Stream.Peroxide > 0.0 ? "too little hot gas" : "nothing aboard makes hot gas" : Hot(co.ship).Count == 0 ? "not enough power for the heaters" : Idle(co.ship) > 0 ? Off(co.ship) : "too few heaters";
+            return Warm(share) + (why == null ? "" : ": " + why);
         }
 
         /// <summary>How many of the ship's heaters are broken, off or without power.</summary>
         private static int Idle(Ship ship) { return Fitted(ship).Count - Hot(ship).Count; }
         private static string Off(Ship ship) { int n = Idle(ship); return n + (n == 1 ? " heater off" : " heaters off"); }
 
-        /// <summary>Of the heat that the jets that take hot gas can stand, what they have at full thrust, wherever it comes from; and how many heaters are not hot: "jet heat 75%, 1 heater off". Null with no such jet.</summary>
+        /// <summary>
+        /// Of the heat that the jets that take hot gas can stand, what they have at full thrust on one axis, wherever it comes
+        /// from; and how many heaters are not hot, or, with none, what those jets had at their last burn: "jet heat 75%, 1
+        /// heater off", "jet heat 75% (last 40%)". There is no room for both. Null with no such jet.
+        /// </summary>
         internal static string Told(Ship ship)
         {
             GasStream.Reading r = GasStream.Read(ship);
             if (r == null || !(r.Stream.Taking > 0.0)) return null;
-            return "jet heat " + ElectrojetModel.Percent(r.Stream.Share(r.Stream.Full())) + (Idle(ship) > 0 ? ", " + Off(ship) : "");
+            string told = "jet heat " + ElectrojetModel.Percent(r.Stream.Share(r.Stream.Full()));
+            if (Idle(ship) > 0) return told + ", " + Off(ship);
+            double got = 0.0, most = 0.0;
+            foreach (CondOwner j in r.Parts)
+            {
+                if (!Is(j) || !Of(j).Takes) continue;
+                State s = States.GetOrCreateValue(j);
+                if (s.Kw < 0.0) return told;                    // not burnt since it was fitted or loaded
+                got += s.Got * Of(j).Need; most += Of(j).Need;
+            }
+            return told + " (last " + ElectrojetModel.Percent(got / most) + ")";
         }
 
         internal static IEnumerable<AdAspera.Radiators.Row> HeaterRows(CondOwner co)

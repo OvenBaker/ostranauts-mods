@@ -169,6 +169,6 @@ internal static partial class TorchTests
         CoolantModel.Part[] all = { Set("r1", 1, 0), Set("r2", 2, 0) };
         True("no condenser: every radiator is left to the coolers, in the same order", PeroxideModel.ForCoolers(new[] { had }, none, all, none, along).SequenceEqual(all));
 
-        Near("a kilogram of push costs $1.33 on peroxide", PeroxideModel.Price / JetStream.Peroxided, 1.33, 0.004);
+        Near("a kilogram of push costs $2.78 on peroxide at its hottest", PeroxideModel.Price / JetStream.Peroxided, 2.78, 0.004);
     }
 }

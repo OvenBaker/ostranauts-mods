@@ -12,8 +12,10 @@ internal static partial class TorchTests
         Func<string, ElectrojetModel.Head> of = k => Array.Find(ElectrojetModel.Ours, h => h.Key == "Electrojet" + k);
         ElectrojetModel.Head old = ElectrojetModel.Chimera;
         True("the Chimera: 228.1 kW at full thrust, 1.35, no more than that and no hot gas", near(old.Power, 228.1) && Math.Abs(old.Alone - 1.35) < 1e-9 && old.Need == old.Power && !old.Takes);
-        True("alone: compact 140, standard 280, large 690 kW, for 1.50, 1.50 and 1.75", of("Compact").Power == 140 && of("Std").Power == 280 && Math.Abs(of("Large").Power - 690) < 1e-9 && Math.Abs(of("Compact").Alone - 1.504) < 1e-3 && Math.Abs(of("Std").Alone - 1.504) < 1e-3 && Math.Abs(of("Large").Alone - 1.753) < 1e-3);
-        True("  each of those can stand more than its own heater gives, and takes hot gas", Array.TrueForAll(ElectrojetModel.Ours, h => h.Takes && (h.Own == 0 ? h.Alone == 1.0 : h.Hottest > h.Alone)));
+        True("alone: compact 140, standard 280, large 690 kW, for 1.50, 1.50 and 1.75, where the large one draws no more than it can stand", of("Compact").Power == 140 && of("Std").Power == 280 && near(of("Large").Power, 1.5 * 0.728 * 1.04 * 293 * (1.75 * 1.75 - 1)) && Math.Abs(of("Compact").Alone - 1.504) < 1e-3 && Math.Abs(of("Std").Alone - 1.504) < 1e-3 && Math.Abs(of("Large").Alone - 1.75) < 1e-9);
+        True("  each takes hot gas; without a heater of its own it is cold alone", Array.TrueForAll(ElectrojetModel.Ours, h => h.Takes && (h.Own == 0 ? h.Alone == 1.0 : h.Hottest >= h.Alone)));
+        ElectrojetModel.Head jet = Array.Find(ElectrojetModel.Ours, h => h.Key == "PeroxideJet");
+        True("the peroxide jet: strength 1, no heater, needs no power, and the only one that stands all of peroxide's heat", jet.Strength == 1 && jet.Own == 0 && !jet.Wired && jet.Hottest == JetStream.Peroxided && Array.TrueForAll(ElectrojetModel.Ours, h => h == jet || h.Hottest <= 1.75 && h.Wired));
         True("heat and factor are each other the other way round, 305 kJ/kg to the first unit of factor squared", Math.Abs(JetStream.Heat(Math.Sqrt(2)) - 304.72) < 1e-9 && Math.Abs(JetStream.Factor(JetStream.Heat(1.6)) - 1.6) < 1e-12 && JetStream.Heat(1) == 0);
 
         Console.WriteLine("Electrojets: what they may draw on");
