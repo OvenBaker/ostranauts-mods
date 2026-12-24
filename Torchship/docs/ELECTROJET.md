@@ -13,11 +13,13 @@ Test build, not installed. The pictures are plain stand-ins.
 - "I think like RCS, we need a family of parts. Yes, chimera needs to come down. It can go to 1.35; it's still notably better than plain cold gas." It is "the bottom tier of electrojet and works with normal gas feeds" (23 Dec).
 - The electrojet is "the general upgrade to cold gas when the power is there" (20 Dec).
 
+- "Normal intakes for the input gases, then heater units, then the hot exhaust. Like reactors, you need heaters to RCS ratios or you get limited thrust." There is "a compact combination intake and heater option", an "engine room with a row of heaters next to each other", and "an option like the chimera for RCS with the heater integrated so it doesn't consume slots" (24 Dec).
+
 **Ours:** everything else, every other figure below included.
 
 ## 2. The table
 
-One line for each part, in `Torch/ElectrojetModel.cs`. **Ours are samples**: the author will choose four heads from different makers, some with an intake to match, and they take these lines' places. Every figure is a placeholder but the Chimera's 1.35.
+One line for each part, in `Torch/ElectrojetModel.cs`. **Ours are samples**: the author will choose the parts and their makers, and they take these lines' places. Every figure is a placeholder but the Chimera's 1.35.
 
 | Head | Key | Tiles of | Strength | Hot / cold | Heated | kW at full thrust | kg | $ | Shop chance |
 |---|---|---|---|---|---|---|---|---|---|
@@ -25,15 +27,19 @@ One line for each part, in `Torch/ElectrojetModel.cs`. **Ours are samples**: the
 | Compact | `ElectrojetCompact` | S-Lift, 1x3 | 0.5 | 1.5 / 1.0 | in the head | 139 | 25 | 6,500 | 0.5, two |
 | Standard | `ElectrojetStd` | CL-03, 2x3 | 1 | 1.5 / 1.0 | in the head | 277 | 60 | 14,500 | 0.4, two |
 | Large | `ElectrojetLarge` | CL-03, one wider, 3x3 | 1.5 | 1.75 / 1.0 | in the head | 686 | 110 | 27,000 | 0.15, one |
-| Piped | `ElectrojetPiped` | Washburne, 1x3 | 1 | 1.6 / 1.0 | Heating Intake | 346, at the intake | 20 | 4,000 | 0.4, two |
+| Fed | `ElectrojetFed` | Washburne, 1x3 | 1 | 1.6 / 1.0 | by the ship's heaters | 346, at the heaters | 20 | 4,000 | 0.4, two |
 
-| Intake | Key | Tiles of | Has heat for | kW at most | kg | $ | Shop chance |
-|---|---|---|---|---|---|---|---|
-| Heating Intake | `ElectrojetIntake` | Kang, 2x2 | strength 3 | 1,049 | 70 | 16,000 | 0.3, one |
+| Heater | Key | Tiles | Capacity, strength | kW at most | Into its room, kW | kg | $ | Shop chance |
+|---|---|---|---|---|---|---|---|---|
+| Gas Heater | `ElectrojetHeater` | 1x2 of floor | 2 | 699 | 7 | 35 | 6,000 | 0.4, two |
+| Large Gas Heater | `ElectrojetHeaterLarge` | 2x2 of floor | 4 | 1,398 | 14 | 60 | 11,000 | 0.25, one |
+| Heating Intake | `ElectrojetIntake` | the Kang's | 1 | 350 | 3.5 | 45 | 6,500 | 0.3, one |
+
+The kW are for heads at 1.6; a hotter head draws more from the same heater (section 10).
 
 **To add or change one:**
 
-1. Its line. A head: key, stock part whose tiles it takes, name, description, strength, hot factor, cold factor, kg, $, chance, how many. Then only if wanted: `from`, the key of the intake that heats its gas; `wider`, for tiles wider than the CL-03; `socket`, where power comes in, "x,y" in pixels from its middle, if the picture shows it elsewhere than the stock part has it. An intake: the same with the strength it has heat for in place of the strength and factors.
+1. Its line. A head: key, stock part whose tiles it takes, name, description, strength, hot factor, cold factor, kg, $, chance, how many. Then only if wanted: `fed: true`, for one with no heater of its own; `wider`, for tiles wider than the CL-03; `socket`, where power comes in, "x,y" in pixels from its middle, if the picture shows it elsewhere than the stock part has it. A heater: key, stock part whose work and jobs it takes, name, description, tiles wide and deep, capacity, share into the room, kg, $, chance, how many. With 0 and 0 for its tiles it takes the stock intake's and is an intake too.
 2. Six pictures in `res/`, `ItmTs<key>` with nothing, `Dmg`, `Loose`, `DmgLoose`, `n` and `Loosen`, and their entries in the art manifest.
 
 Nothing else: jobs, conditions, work, toughness, valve power, texts, shops and scrap follow, and the parts tests read the table [tested]. The stock parts it knows are the four jets, the Kang and the Hydra. No sample takes the Chimera's or the Hydra's tiles; both were tried once and the parts came out right. Keys must not be changed once a save has the part in it.
@@ -42,14 +48,15 @@ Nothing else: jobs, conditions, work, toughness, valve power, texts, shops and s
 - **Work, toughness and valve power** are the stock part's, and half as much again for the Large, which is half as wide again.
 - **Full thrust** is a full order on one axis. The game adds the size of a forward, a sideways and a turning order [code], so all three at once burn three times the gas and draw three times the power.
 - **Electricity for each kilogram of gas:** 0.070 kWh at 1.35, 0.106 at 1.5, 0.132 at 1.6, 0.175 at 1.75. A full 81 kWh battery, less the tenth it keeps, heats 1,047, 689, 552 or 417 kg. A stock canister holds about 375 kg of nitrogen.
-- **Shops.** A head is sold wherever the stock jet whose tiles it takes is, and a heating intake wherever a head for it is. Damaged ones at K-Leg's Scrap Kiosk at a fifth of the chance [tested].
+- **Shops.** A head is sold wherever the stock jet whose tiles it takes is, and the heaters wherever a fed head is. Damaged ones at K-Leg's Scrap Kiosk at a fifth of the chance [tested].
 
 ## 3. The parts
 
 Made in `Torch/Game/ElectrojetParts.cs`, five forms for each line, in one batch with the tanks and fittings. If any of it cannot be made none of it is added, the Chimera is left stock, and the log says why.
 
 - Each has its stock part's tile lists, jobs, sockets and switching by power, under a mark of its own [tested]. The Large has the CL-03's lists with one more column like the first, is worked from the middle inside, and takes its power in at the bottom middle [tested; how it goes in on a real wall untested].
-- To the game a head is a jet at its cold factor. Only our code makes it hot. A heating intake is an intake like any other.
+- To the game a head is a jet at its cold factor. Only our code makes it hot.
+- **A heater unit** has the Kang's work and jobs, but is no intake to the game and has no place for a canister. It stands on floor alone, needs no wall, and takes its power at its front left tile [tested; how a row of them stands on a real deck untested]. The heating intake is an intake like any other.
 - No stock job takes one for a part of its own [tested].
 
 **The Chimera** is a stock part and changes for everyone. When the data loads its factor, price and description are changed in memory, on all five forms. A save keeps each fitted part's own figures [code], so ours are put in when a Chimera is read, and the game's own 2.0 and $12,370 are written back when it is saved, on the part and in the ship's own sum [tested]. So with the mod off it is the stock part again, and a ship built before the mod gets the new one.
@@ -67,7 +74,7 @@ Made in `Torch/Game/ElectrojetParts.cs`, five forms for each line, in one batch 
 
 **What we built** (`Torch/Game/Electrojets.cs`) [tested in the game's own power code]:
 
-- Each burn is paid for by the kilogram of gas it heats, each head by its share of the strength, straight through `GatherPower`. Nothing is drawn between burns but the valves' few watts.
+- Each burn is paid for by the kilogram of gas it heats, each head's gas being its share by strength, straight through `GatherPower`. Nothing is drawn between burns but the valves' few watts.
 - **The heaters leave a battery's last tenth alone.** Otherwise a burn would put out the valves, the intakes and the lights, and the jets with them.
 - **A burn whose power is not all there fires cold,** at factor 1.0. It never fails to fire for that.
 - With the network quite dead the valves have no power either, and the head is off, as every stock jet and intake is [code].
@@ -80,19 +87,18 @@ Made in `Torch/Game/ElectrojetParts.cs`, five forms for each line, in one batch 
 - **The mean factor is the game's own plain mean over the gas jets,** whatever their strengths. A cold head in a bank of CL-03s pulls their mean down.
 - With peroxide jets aboard each kind has its own thrust, propellant and power [tested].
 
-## 6. Heated at an intake
+## 6. Fed heads and the ship's heaters
 
-For a head with `from` in its line the heater, its draw and its heat are at the intake [all tested in the game's own flying code, but for what a real room does with the heat].
+For a head with `fed` in its line the heaters, their draw and their warmth are elsewhere aboard [all tested in the game's own flying code, but for what a real room does with the heat].
 
-- **To the game the heating intake is an ordinary one** and feeds every gas jet. Only its own heads get heat from it.
-- **Its heads burn from it first,** and that gas alone is hot. On gas from any other intake they are cold. Every other jet leaves its gas till last.
-- **It has heat for so much strength.** With more heads than that, they share: five heads on an intake for three get three fifths of the gain each. A second intake adds its own, and the two split the draw.
-- **It heats only what its heads burn,** and draws nothing between burns. A hundredth of its draw, on top, goes into the room it stands in (placeholder).
-- Without power, off, without gas, or on a computer pilot's ship, its heads are cold. Section 5's five seconds and one second hold for it too.
-
-**Why it fits the game's one mean factor.** The factor is right for the moment, as for any other head. Delta-v would be wrong whenever the hot intake runs dry first, so it is worked out in stretches: hot while that gas lasts, cold after. Flown to the last kilogram, what comes is what it said [tested].
-
-**What it costs the player.** Only the canisters on that intake count. A ship with a big tank on a Kang and one canister on the heating intake is hot for that one canister. To heat all its gas the main tank has to feed the heating intake.
+- **The heaters that are on and have power make one capacity for the ship,** in units of jet strength, wherever they stand and whatever they are joined to. No link to a jet or an intake is needed, and gas from any intake is heated.
+- **The need is the strength of the fed heads that are on.** Share = capacity / need, 1 at most. Every fed head gets the same share.
+- **Too few heaters give less thrust, never none.** The factor is the square root of cold squared + (hot squared - cold squared) x share: a quarter of the heat gives 1.18, half 1.33, three quarters 1.47, all of it 1.6.
+- **Why not in a straight line.** The energy in a kilogram of exhaust goes with the square of its speed. Half the heat in a straight line would give 1.3 and throw away part of what was paid for. This way the draw is the heat in the gas and no more: 60 random ships, worked back from their thrust, agree [tested].
+- **The draw is shared among the heaters by their capacity,** and is for the gas the fed heads burn, not for what the ship burns. A hundredth on top goes into each heater's room (placeholder).
+- **Stock jets are never heated.** With no fed head aboard a heater draws nothing.
+- **A heater without power drops out** and the others carry on with what they have. Section 5's five seconds and one second hold for them too.
+- The heating intake is an ordinary intake for one canister, with a small heater that counts like any other.
 
 ## 7. A plotted course, and fast-forward
 
@@ -101,8 +107,8 @@ A course flown on RCS has its thrust worked out when it is plotted, and the game
 - **One rule:** each step pays for the heat in the gas it burnt, as hot as each head was when the course was plotted.
 - **If it cannot,** the extra gas a cold jet would have needed is taken for that step, and the course ends with the game's own alarm. So there is no free thrust, at any speed of time [tested with steps of 0.1 to 68 s].
 - Heads that were cold when it was plotted stay cold for it and pay nothing.
-- A course read from a save does not say which were hot, so all are charged as hot as they can be.
-- If a heating intake runs dry on the way its heads can no longer be paid for, so the course ends there. The delta-v on the console allows for that; the plot does not.
+- A course read from a save does not say which were hot, so all are charged as hot as the heaters that are on can make them.
+- Fed heads are charged the share of heat they had when it was plotted. A heater fitted on the way changes nothing; one switched off ends the course at its next step [tested].
 - A course with the reactor running flies on the torch and uses no jet propellant.
 
 ## 8. Computer pilots
@@ -124,9 +130,10 @@ Worked out from the game's own formula at the dry mass, which has the jets' gas 
 ## 9. Info panel
 
 - **Heater:** hot; cold: not enough power; cold: a computer pilot has the ship; off.
-- **Gas**, on a head heated at an intake: hot, hot in part for too few intakes, or cold and why.
-- **Heats for**, on the intake: the strength of its heads aboard, and how much it has heat for.
+- **Heat**, on a fed head: full, "75% of full: heaters 3 of 4", or cold and why.
+- **Ship's heaters**, on a heater: what all those that are on have heat for, and the strength of the fed heads aboard, "6 for jets of 4".
 - **Last burn:** the kilowatts it drew the last time it fired, or "none yet".
+- **The nav console's reserves panel** says "heaters 3 of 4" under the ship's power: the capacity of the hot ones against the strength of the fed heads that are on. What there is above the need is left out. A ship with no fed head has no such line [the words tested; how they sit on the panel untested].
 
 ## 10. Does the family make sense
 
@@ -140,18 +147,21 @@ Push hot, an S-Lift's being 1; the CL-03 and the peroxide jet beside them.
 | Compact | 0.75 | 0.75 | 0.12 | 0.83 |
 | Standard | 1.5 | 0.75 | 0.10 | 0.83 |
 | Large | 2.63 | 0.88 | 0.10 | 0.71 |
-| Piped | 1.6 | 1.6 | 0.40; 0.17 with three on one intake | 0.78 |
+| Fed, two to a Gas Heater | 1.6 | 1.6, and one of floor | 0.23 | 0.78 |
 
 - These are the sample heads; the points hold for whatever takes their places.
-- **The standard one is two compacts** in thrust, power, gas and tiles, for $14,500 against $13,000 and 60 kg against 50. There is no reason to buy it.
-- **A head heated at an intake is far smaller for its push:** 1.6 for each tile of hull, more than any stock jet. That is what the dear intake, its floor and its own canisters pay for. If it is too good, turn the strength its intake has heat for.
+- **The standard one is two compacts** in thrust, power, gas and tiles, for $14,500 against $13,000 and 60 kg against 50. There is no reason to buy it. Two fed heads and a Gas Heater beat it further still: twice its thrust and more for $14,000 and 75 kg. What a head with its own heater saves is floor and the warmth in the room, which at these prices is not enough.
+- **A fed head is far smaller for its push:** 1.6 for each tile of hull, more than any stock jet. Heaters, their floor and their wiring pay for that. If it is too good, turn the heaters' capacity.
+- **The heating intake takes no floor a Kang would not,** so its heat must cost more: about $4,800 over a Kang for a capacity of 1, against $3,000 in a Gas Heater.
+- **Capacity is in strength, so a hotter head gets more out of the same heater:** 1.6 takes 346 kW for each strength, 1.75 would take 457. With fed heads of different heat the capacity should be in kilowatts.
+- **On batteries, a small ship can use them for range.** A Volatile Blue (4,592 kg dry and wet) has 749 kg of gas, which takes 100 kWh in fed heads of the 146 its two batteries can give. At full thrust four fed heads empty one battery in 188 s. Fewer heaters are the lower gear: half the heat keeps 1.334 of the 1.6.
 - **An electrojet buys range, not push.** Against a CL-03 the standard one saves 0.2 kg of gas for each it burns, 82 cents of nitrogen at base price. The extra $6,360 comes back after about 7,800 kg, 21 canisters.
 - **On a reactor ship the power is free** (section 4), so there the large one is simply better than a CL-03 wherever three tiles of wall can be spared.
-- **The plain mean favours small heads.** Four compacts beside four CL-03s give 5% more thrust than the eight would separately, and large ones beside S-Lifts give less.
+- **The plain mean favours small heads.** Four compacts beside four CL-03s give 5% more thrust than the eight would separately, and large ones beside S-Lifts give less. Four fed heads beside four CL-03s give 3.5% more, beside four Washburnes 6%. So a little of the heat does reach stock jets, unpaid for, though the rule is that they get none; a mean by strength would end it.
 
 ## 11. Checks
 
-- `tools/torch-tests.sh`: the power from the factor, what a battery lends, when a heater comes on.
+- `tools/torch-tests.sh`: the power from the factor, what a battery lends, when a heater comes on, and that a head at part heat carries that part of the energy.
 - `tools/torchship-tests.sh`: every form, tile, job, power entry and shop line, and the Chimera's changed lines (`Tests/ElectrojetTests.cs`); the heads in the game's own flying, power and plotted-course code (`Tests/ElectrojetRun.cs`). Stock ships without a Chimera fly to the last bit as before (`Tests/PeroxideJetRun.cs`).
 - Not checked: anything that needs the running game.
 
@@ -160,7 +170,7 @@ Push hot, an S-Lift's being 1; the CL-03 and the peroxide jet beside them.
 1. The log at load says the electrojets were made and has no error that names Torchship.
 2. Look at a Chimera in a shop: $5,500 before the region's factor, and it says it is electric.
 3. Fit one of each beside a conduit with a charged battery on it. Does the large one go in on a straight wall, and not across a corner?
-4. Fit a Piped one and a Heating Intake with a canister on it, and a Kang with another. Does the heating intake's canister go down first for that head, does its panel show about 350 kW, and does the head go cold when that canister is dry?
+4. Fit four Fed ones on a Kang with a canister, and one Gas Heater on the floor beside a conduit. The nav console says "heaters 2 of 4". Add a second one next to it: "heaters 4 of 4", and more thrust. Does each show about 700 kW at a full burn, do they stand in a row, and how warm does the room get? Then a Heating Intake with a canister: does it feed the jets like the Kang?
 5. Info panel before a burn: "hot", "none yet". Fire: about 139, 277 and 686 kW on a full order, and the battery goes down.
 6. Nav console: note acceleration and delta-v. Cut the conduit: both drop within a second, the panel says "cold: not enough power", and with its valves dead as well the head turns off. Join it again.
 7. Run the battery down with burns: the jets go cold at a tenth of its charge, the lights stay on, and the readout changes once.
