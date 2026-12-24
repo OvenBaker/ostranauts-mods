@@ -145,6 +145,7 @@ internal static class OrbitTests
         new Section { Name = "hold", Gap = true, Shares = 3, Run = HoldTests.Run },
         new Section { Name = "hold-carried", Shares = 3, Run = HoldTests.RunCarried },
         new Section { Name = "hold-limits", Run = HoldTests.RunLimits },
+        new Section { Name = "hold-hover", Run = HoldTests.RunHover },
         // 7. Fit an orbit to a coasting ship and let it go: single ships and docked groups.
         new Section { Name = "release", Gap = true, Run = (mod, check) => ReleaseTests.Run(mod, check, Build) },
         // 8. Carried gravity: free ships carried along with the body that pulls them.
