@@ -28,17 +28,25 @@ internal static partial class PeroxideRun
         Count(co, true);
         return co;
     }
-    /// <summary>A heating intake with this much nitrogen on it, its socket joined to these.</summary>
-    private static CondOwner Warmer(double kg, params CondOwner[] sources)
+    /// <summary>A heater, its socket joined to these: a unit, or the heating intake with this much nitrogen on it.</summary>
+    private static CondOwner Heats(string kind, double kg, params CondOwner[] sources)
     {
-        CondOwner co = Intake(kg, true, "ItmTsElectrojetIntake");
-        Works(co, "TsElectrojetIntake");
+        bool intake = kind == "Intake"; string name = "ItmTsElectrojet" + kind;
+        CondOwner co = intake ? Intake(kg, true, name) : Part(name, 5 + 3 * (place++ % 25), 12);
+        Works(co, name.Substring(3));
         Tile t = Laid("IsPowerPath");
         t.aConnectedPowerCOs = sources.Select(b => (Powered)typeof(CondOwner).GetField("pwr", Any).GetValue(b)).ToList();
         foreach (string p in co.jsonPIPoints()) { Vector2 at = co.GetPos(p); grid[Key(at.x, at.y)] = t; Inside.Add(Key(at.x, at.y)); }
+        if (!intake) Count(co, true);
         return co;
     }
-    private static CondOwner Piped() { return Jet("ItmTsElectrojetPiped"); }
+    /// <summary>A unit with heat for 2, and the large one's 4.</summary>
+    private static CondOwner Two(params CondOwner[] sources) { return Heats("Heater", 0, sources); }
+    private static CondOwner Four(params CondOwner[] sources) { return Heats("HeaterLarge", 0, sources); }
+    private static CondOwner Fed() { return Jet("ItmTsElectrojetFed"); }
+    private static string Words() { return (string)electro.GetMethod("Told", Any).Invoke(null, new object[] { ship }); }
+    /// <summary>The sample fed head's factor at this share of its heat.</summary>
+    private static double At(double share) { return Math.Sqrt(1.0 + 1.56 * share); }
     private static string[] jsonPIPoints(this CondOwner co) { return DataHandler.dictPowerInfo[co.strCODef.Substring(3)].aInputPts; }
 
     /// <summary>A stock 81 kWh battery with this much in it.</summary>
@@ -170,76 +178,106 @@ internal static partial class PeroxideRun
             Check("  once it is not, both go by their power", Near(Push(1.0), 2.25 * (1.0 + 1.5) / 2, 1e-5));
         }
 
-        Piping();
+        Heaters();
         Files();
         Courses();
     }
 
-    /// <summary>Heads whose gas is heated at an intake. The sample ones: strength 1, 1.6 hot; an intake with heat for 3, and 1% of its draw into the room.</summary>
-    private static void Piping()
+    /// <summary>Heads with no heater of their own, and the ship's heaters. The sample ones: strength 1, 1.6 hot; units with heat for 2 and 4, an intake with heat for 1, each with 1% of its draw into the room.</summary>
+    private static void Heaters()
     {
-        Console.WriteLine("Heads whose gas is heated at an intake");
+        Console.WriteLine("Fed heads, and heaters shared by the ship");
         const double full = 80.96, floor = 8.096;
-        double each = Rate * 1.04 * 293.0 * (1.6 * 1.6 - 1.0), most = 3 * each * 1.01;        // kW a head of strength 1, and an intake at its limit
+        double each = Rate * 1.04 * 293.0 * 1.56, thrust, at;        // kW for strength 1
+        CondOwner b, h, u, i, k;
+        Func<CondOwner, double> drew = c => (full - c.GetCondAmount(Stored)) * 3600.0;
         {
             Sea(8000.0);
-            CondOwner b = Store(full), h = Piped(), i = Warmer(200.0, b);
+            b = Store(full); u = Two(b); h = Fed(); k = Intake(200.0, true);
             Second(); warmth = 0.0;
-            double thrust = Push(1.0), kWh = full - b.GetCondAmount(Stored);
-            Check("one head and its intake: 1.6 S-Lifts' thrust for one's gas, " + (each * 1.01).ToString("0") + " kW at the intake, a hundredth of it into the room", Near(thrust, 1.6, 1e-5) && Near(200.0 - In(i), Rate, 1e-5) && Near(kWh * 3600.0, each * 1.01, 1e-2) && Near(warmth, each * 10.0, 1.0), thrust + " " + kWh * 3600.0 + " " + warmth);
-            Check("  the panels: head \"" + Row(h, "Gas") + "\"; intake \"" + Row(i, "Heater") + "\", \"" + Row(i, "Heats for") + "\", \"" + Row(i, "Last burn") + "\"", Row(h, "Gas") == "hot" && Row(i, "Heater") == "hot" && Row(i, "Heats for") == "1 of 3" && Row(i, "Last burn") == (each * 1.01).ToString("#,0") + " kW");
-            Check("  acceleration and delta-v are the hot ones", Near(ship.RCSAccelMax * ship.Mass / (Unit * Rate), 1.6, 1e-5) && Near(ship.DeltaVRemainingRCS * ship.Mass / Unit / (1.6 * In(i)), 1.0, 1e-6));
-            double at = b.GetCondAmount(Stored); for (int s = 0; s < 60; s++) Second();
+            thrust = Push(1.0);
+            Check("one head, a unit and a Kang: 1.6 S-Lifts' thrust for one's gas, " + (each * 1.01).ToString("0") + " kW at the unit, a hundredth of it into its room", Near(thrust, 1.6, 1e-5) && Near(200.0 - In(k), Rate, 1e-5) && Near(drew(b), each * 1.01, 1e-2) && Near(warmth, each * 10.0, 1.0), thrust + " " + drew(b) + " " + warmth);
+            Check("  the panels: head \"" + Row(h, "Heat") + "\"; unit \"" + Row(u, "Heater") + "\", \"" + Row(u, "Ship's heaters") + "\", \"" + Row(u, "Last burn") + "\"; console \"" + Words() + "\"", Row(h, "Heat") == "full" && Row(u, "Heater") == "hot" && Row(u, "Ship's heaters") == "2 for jets of 1" && Row(u, "Last burn") == (each * 1.01).ToString("#,0") + " kW" && Words() == "heaters 1 of 1");
+            Check("  acceleration and delta-v are the hot ones", Near(ship.RCSAccelMax * ship.Mass / (Unit * Rate), 1.6, 1e-5) && Near(ship.DeltaVRemainingRCS * ship.Mass / Unit / (1.6 * In(k)), 1.0, 1e-6));
+            at = b.GetCondAmount(Stored); Push(0.5, 0.0, 0.4);
+            Check("  two fifths of the thrust for half a second: a fifth of the energy", Near((at - b.GetCondAmount(Stored)) * 3600.0, each * 1.01 * 0.2, 1e-2));
+            at = b.GetCondAmount(Stored); for (int s = 0; s < 60; s++) Second();
             Check("  a minute without a burn: nothing drawn", b.GetCondAmount(Stored) == at);
             b.mapConds[Stored].fCount = floor + 0.001; Second();
             thrust = Push(1.0);
-            Check("  the battery at its last tenth: cold, and both say so", Near(thrust, 1.0, 1e-5) && Row(h, "Gas") == "cold: Heating Intake, not enough power" && Row(i, "Heater") == "cold: not enough power" && Row(i, "Last burn") == "0.0 kW", thrust + " " + Row(h, "Gas") + " " + Row(i, "Last burn"));
-            b.mapConds[Stored].fCount = full; Second(); Count(i, false); Second();
-            CondOwner k = Intake(100.0, true); Second();
-            Check("  its intake off, a Kang feeding it: cold", Near(Push(1.0), 1.0, 1e-5) && Row(h, "Gas") == "cold: no working Heating Intake", Row(h, "Gas"));
+            Check("  the battery at its last tenth: cold, and all say so", Near(thrust, 1.0, 1e-5) && Row(h, "Heat") == "cold: not enough power for the heaters" && Row(u, "Heater") == "cold: not enough power" && Row(u, "Last burn") == "0.0 kW" && Words() == "heaters 0 of 1", thrust + " " + Row(h, "Heat") + " " + Words());
+            b.mapConds[Stored].fCount = full; Second(); bool hot = Near(Push(1.0), 1.6, 1e-5);
+            Count(u, false); Frame();
+            Check("  charged again: hot. The unit switched off: cold", hot && Near(Push(1.0), 1.0, 1e-5) && Row(h, "Heat") == "cold: no gas heater working", Row(h, "Heat"));
+            CondOwner broken = Part("ItmTsElectrojetHeaterDmg", 50, 12), off = Part("ItmTsElectrojetHeaterOff", 53, 12); Count(broken, true); Count(off, true); Second();
+            Check("  a damaged unit and one that is off count for nothing", Near(Push(1.0), 1.0, 1e-5) && Words() == "heaters 0 of 1");
         }
         {
-            // The limit, and a second intake.
+            // Too few, then enough.
             Sea(20000.0);
-            CondOwner b = Store(full); List<CondOwner> hs = new List<CondOwner>(); for (int n = 0; n < 5; n++) hs.Add(Piped());
-            CondOwner i = Warmer(300.0, b); Second();
-            double thrust = Push(1.0), kW = (full - b.GetCondAmount(Stored)) * 3600.0;
-            Check("five heads on one intake: three fifths of the heat each, 5 x 1.36, and it draws its limit, " + most.ToString("0") + " kW", Near(thrust, 5 * 1.36, 1e-4) && Near(kW, most, 0.05) && Row(hs[0], "Gas") == "hot, 60% of it: too few intakes" && Row(i, "Heats for") == "5 of 3", thrust + " " + kW + " " + Row(hs[0], "Gas"));
-            CondOwner j = Warmer(300.0, b); Second(); double at = b.GetCondAmount(Stored);
+            b = Store(full); List<CondOwner> hs = new List<CondOwner>(); for (int n = 0; n < 4; n++) hs.Add(Fed());
+            k = Intake(1000.0, true); u = Two(b); Second();
+            thrust = Push(1.0);
+            Check("four heads on heat for 2: " + At(0.5).ToString("0.000") + " each, and the unit draws its limit, " + (2 * each * 1.01).ToString("0") + " kW", Near(thrust, 4 * At(0.5), 1e-4) && Near(drew(b), 2 * each * 1.01, 0.05) && Words() == "heaters 2 of 4" && Row(hs[0], "Heat") == "50% of full: heaters 2 of 4", thrust + " " + drew(b) + " " + Row(hs[0], "Heat"));
+            i = Heats("Intake", 100.0, b); Second(); at = b.GetCondAmount(Stored);
+            thrust = Push(1.0); double kW = (at - b.GetCondAmount(Stored)) * 3600.0;
+            Check("  with a heating intake as well: \"" + Words() + "\", " + At(0.75).ToString("0.000") + ", the unit doing two thirds of it", Near(thrust, 4 * At(0.75), 1e-4) && Near(kW, 3 * each * 1.01, 0.05) && Words() == "heaters 3 of 4" && Row(u, "Last burn") == (2 * each * 1.01).ToString("#,0") + " kW" && Row(i, "Last burn") == (each * 1.01).ToString("#,0") + " kW", thrust + " " + kW + " " + Words());
+            Four(b); Second(); at = b.GetCondAmount(Stored);
             thrust = Push(1.0); kW = (at - b.GetCondAmount(Stored)) * 3600.0;
-            Check("  with a second intake all of them fully hot, the two sharing the work", Near(thrust, 8.0, 1e-4) && Near(kW, 5 * each * 1.01, 0.05) && Row(i, "Last burn") == Row(j, "Last burn"), thrust + " " + kW);
+            Check("  and a large unit: all fully hot, and no more is drawn than their gas takes", Near(thrust, 6.4, 1e-4) && Near(kW, 4 * each * 1.01, 0.05) && Words() == "heaters 4 of 4", thrust + " " + kW + " " + Words());
+            Check("  the heating intake is an intake like the Kang: the gas on both is the ship's", Near(ship.GetRCSRemain(), In(k) + In(i), 1e-2));
+            Sea(20000.0);
+            b = Store(full); hs.Clear(); for (int n = 0; n < 4; n++) hs.Add(Fed()); Intake(1000.0, true); Two(b); Second();
+            Count(hs[0], false); Count(hs[1], false); Second();
+            Check("two of four switched off: the two left have full heat", Near(Push(1.0), 3.2, 1e-4) && Words() == "heaters 2 of 2", Words());
         }
         {
-            // Beside other jets: whose gas goes where, and what the readout says of it.
-            Sea(20000.0);
-            CondOwner b = Store(full); CondOwner sl = Jet("ItmRCSCluster01"), h = Piped(), h2 = Piped();
-            CondOwner k = Intake(40.0, true), i = Warmer(100.0, b); Second();
-            double thrust = Push(1.0), mean = (1 + 1.6 + 1.6) / 3;
-            Check("with an S-Lift and a Kang: the plain mean of the three, " + mean + "; the two heads burn from their own intake, the S-Lift from the Kang", Near(thrust, 3 * mean, 1e-4) && Near(100.0 - In(i), 2 * Rate, 1e-4) && Near(40.0 - In(k), Rate, 1e-4), thrust + " " + In(i) + " " + In(k));
-            foreach (bool hotFirst in new[] { true, false })
+            // Heat paid for against heat in the gas, worked back from the thrust.
+            System.Random r = new System.Random(7); double worst = 0.0;
+            for (int n = 0; n < 60; n++)
             {
-                Sea(20000.0);
-                b = Store(full); Jet("ItmRCSCluster01"); Piped(); Piped(); k = Intake(hotFirst ? 90.0 : 10.0, true); i = Warmer(60.0, b); Second();
-                double said = ship.DeltaVRemainingRCS * ship.Mass / (Unit * Rate), came = 0.0, all = ship.GetRCSRemain(); int n = 0;
-                List<double> levels = new List<double>();
-                while (n++ < 5000 && ship.GetRCSRemain() > 0.02) { double t = Push(0.25) * 0.25; came += t; if (n % 4 == 0) Second(); if (levels.Count == 0 || Math.Abs(levels[levels.Count - 1] - t * 4) > 1e-3) levels.Add(t * 4); }
-                Check("  " + (hotFirst ? "the hot gas gone first" : "the Kang's gas gone first, the S-Lift then on the hot intake's") + ": burnt to the end, what came is what the delta-v said (" + (all / (3 * Rate)).ToString("0") + " s)", Near(came / said, 1.0, 1e-3) && Near(levels[0], 3 * mean, 1e-3) && (!hotFirst || Near(levels[levels.Count - 2], 3.0, 1e-3)), came + " of " + said + ": " + string.Join(", ", levels.Select(l => l.ToString("0.000")).ToArray()));
+                Sea(20000.0); b = Store(full); int heads = 1 + r.Next(6); for (int j = 0; j < heads; j++) Fed();
+                k = Intake(1000.0, true); for (int j = r.Next(3); j > 0; j--) Two(b); if (r.Next(3) == 0) Four(b); if (r.Next(2) == 0) Heats("Intake", 0.0, b);
+                Second(); double much = 0.1 + 0.9 * r.NextDouble(); thrust = Push(0.5, 0.0, much);
+                double f = thrust / (heads * much), gas = 1000.0 - In(k);
+                worst = Math.Max(worst, Math.Abs(gas * 1.04 * 293.0 * (f * f - 1.0) * 1.01 - drew(b)));
             }
+            Check("60 ships of 1 to 6 heads and any heaters, at any thrust: the energy drawn is what the speed of their gas takes, and the hundredth over (worst " + worst.ToString("0.000") + " kJ)", worst < 0.2);
+        }
+        {
+            // Two units on batteries of their own, one of them flat, then failing in a burn.
             Sea(20000.0);
-            b = Store(full); h = Piped(); Head(2, b); Jet(); i = Warmer(100.0, b); CondOwner p = Intake(300.0, false); Second();
-            thrust = Push(1.0); double kw2 = (full - b.GetCondAmount(Stored)) * 3600.0;
-            Check("with a standard one and a peroxide jet: each its own heat, propellant and thrust", Near(thrust, 1.6 + 1.5 + 1.8, 1e-4) && Near(kw2, each * 1.01 + Kw(2), 0.05) && Near(100.0 - In(i), 2 * Rate, 1e-4) && Near(300.0 - In(p), Rate, 1e-4), thrust + " " + kw2);
+            b = Store(full); CondOwner flat = Store(floor); for (int n = 0; n < 4; n++) Fed(); Intake(1000.0, true); Two(b); u = Two(flat); Second();
+            Check("two units on batteries of their own, one flat: half the heat", Near(Push(1.0), 4 * At(0.5), 1e-4) && flat.GetCondAmount(Stored) == floor && Row(u, "Heater") == "cold: not enough power");
+            flat.mapConds[Stored].fCount = full; Second(); bool all = Near(Push(1.0), 6.4, 1e-4);
+            flat.mapConds[Stored].fCount = floor; thrust = Push(1.0);
+            Check("  charged: all of it. Flat again in the middle of a burn: half at once", all && Near(thrust, 4 * At(0.5), 1e-4) && Words() == "heaters 2 of 4", thrust + " " + Words());
+        }
+        foreach (string stock in new[] { "ItmRCSCluster01", "ItmRCSCluster02", "ItmRCSCluster03" })
+        {
             Sea(8000.0);
-            b = Store(full); i = Warmer(100.0, b); Jet("ItmRCSCluster01"); Second();
-            Check("the intake with no head of its own: an ordinary intake, nothing drawn", Near(Push(1.0), 1.0, 1e-5) && b.GetCondAmount(Stored) == full && Row(i, "Heater") == "cold: no jet aboard is made for it", Row(i, "Heater"));
-            Sea(8000.0);
-            b = Store(full); h = Piped(); i = Warmer(0.0, b); Second();
-            Check("  and with a head but no gas it says so", Row(i, "Heater") == "cold: no gas" && Row(h, "Gas") == "cold: Heating Intake, no gas", Row(i, "Heater"));
-            Sea(8000.0);
-            b = Store(full); h = Piped(); i = Warmer(100.0, b); ship.strRegID = "TEST"; WatchTests.Set(ship, "bAIShip", true); Second();
-            Check("a computer pilot's: cold, nothing drawn", Near(Push(1.0), 1.0, 1e-5) && b.GetCondAmount(Stored) == full && Row(h, "Gas") == "cold: a computer pilot has the ship");
+            b = Store(full); i = Heats("Intake", 100.0, b); u = Four(b); h = Jet(stock); Second();
+            double strong = h.GetCondAmount("StatThrustStrength"), exhaust = h.GetCondAmount("StatThrustExhaustV");
+            thrust = Push(1.0);
+            Check(stock + " with two heaters aboard: its own thrust, nothing drawn, no words on the console", Near(thrust, strong * exhaust, 1e-4) && b.GetCondAmount(Stored) == full && Row(u, "Heater") == "cold: no jet aboard needs it" && Words() == null, thrust + " " + Row(u, "Heater"));
+        }
+        {
             Sea(20000.0);
-            b = Store(full); Piped(); Jet("ItmRCSCluster01"); k = Intake(100.0, true); i = Warmer(100.0, b); Second();
+            b = Store(full); Jet("ItmRCSCluster01"); Fed(); Fed(); k = Intake(100.0, true); Two(b); Second();
+            double mean = (1 + 1.6 + 1.6) / 3, said = ship.DeltaVRemainingRCS * ship.Mass / (Unit * Rate), came = 0.0;
+            thrust = Push(1.0);
+            Check("with an S-Lift: the plain mean of the three, " + mean + ", and heat for the two heads' share of the gas alone", Near(thrust, 3 * mean, 1e-4) && Near(drew(b), 2 * each * 1.01, 0.05) && Near(100.0 - In(k), 3 * Rate, 1e-4), thrust + " " + drew(b));
+            came = thrust; int n = 0; while (n++ < 5000 && ship.GetRCSRemain() > 0.02) { came += Push(0.25) * 0.25; if (n % 4 == 0) Second(); }
+            Check("  burnt to the end, what came is what the delta-v said", Near(came / said, 1.0, 1e-3), came + " of " + said);
+            Sea(20000.0);
+            b = Store(full); Fed(); Head(2, b); Jet(); k = Intake(100.0, true); Two(b); CondOwner p = Intake(300.0, false); Second();
+            thrust = Push(1.0);
+            Check("with a standard one and a peroxide jet: each its own heat, propellant and thrust; the standard one takes none of the ship's heat", Near(thrust, 1.6 + 1.5 + 1.8, 1e-4) && Near(drew(b), each * 1.01 + Kw(2), 0.05) && Near(100.0 - In(k), 2 * Rate, 1e-4) && Near(300.0 - In(p), Rate, 1e-4) && Words() == "heaters 1 of 1", thrust + " " + drew(b));
+            Sea(8000.0);
+            b = Store(full); h = Fed(); Intake(100.0, true); u = Two(b); ship.strRegID = "TEST"; WatchTests.Set(ship, "bAIShip", true); Second();
+            Check("a computer pilot's: cold, nothing drawn", Near(Push(1.0), 1.0, 1e-5) && b.GetCondAmount(Stored) == full && Row(h, "Heat") == "cold: a computer pilot has the ship" && Row(u, "Heater") == Row(h, "Heat"));
+            Sea(20000.0);
+            b = Store(full); Fed(); Fed(); Fed(); Jet("ItmRCSCluster01"); Intake(100.0, true); Heats("Intake", 100.0, b); Second();
             double gas = ship.GetRCSRemain(), accel = ship.RCSAccelMax;
             PutAway(); ship.SyncFuel();
             Check("saved and loaded: no gas is lost, and it is as hot as it was", Near(ship.GetRCSRemain(), gas, 1e-4) && ship.RCSAccelMax == accel, ship.GetRCSRemain() + " " + gas);
@@ -354,25 +392,28 @@ internal static partial class PeroxideRun
         set(8.1);
         string cold = Fly(kg / (2 * Rate), 1.0, kg, out used, g, n => { if (n == 5) { b.mapConds[Stored].fCount = 80.0; Second(); } });
         Check("plotted cold: flown cold to the end, though there is power by then, with nothing drawn", cold == "flown" && Near(used, kg, 0.02) && b.GetCondAmount(Stored) == 80.0, cold + " " + used + " " + b.GetCondAmount(Stored));
-        // Heated at an intake: an S-Lift and a sample head, 50 kg each.
-        double warm = kg / 2 * 1.04 * 293.0 * (1.6 * 1.6 - 1.0) * 1.01 / 3600.0;
-        CondOwner hot = null;
-        Action<double> pipe = held =>
+        // Fed heads: an S-Lift and two of them on heat for one, so half hot.
+        double warm = kg * 2 / 3 * 1.04 * 293.0 * 1.56 * 0.5 * 1.01 / 3600.0, fedMean = (1 + 2 * At(0.5)) / 3;
+        CondOwner unit = null;
+        Action feed = () =>
         {
             Sea(20000.0); ship.aNavs = new List<CondOwner>(); ship.strRegID = "TEST";
-            b = Store(80.96); head = Piped(); Jet("ItmRCSCluster01"); g = Intake(1000.0, true); hot = Warmer(held, b);
+            b = Store(80.96); head = Fed(); Fed(); Jet("ItmRCSCluster01"); g = Intake(1000.0, true); unit = Heats("Intake", 0.0, b);
             Second(); Second();
         };
-        foreach (double each in new[] { 0.1, 1.0, 68.0 })
+        foreach (double each in new[] { 0.1, 1.0, 45.0 })
         {
-            pipe(500.0);
-            string end = Fly(kg / (2 * Rate), each, kg, out used, g);
-            Check("a plotted burn with a head on a hot intake, in steps of " + each + " s: flown, half the gas from each intake, " + warm.ToString("0.00") + " kWh", end == "flown" && Near(used, kg / 2, 0.02) && Near(500.0 - In(hot), kg / 2, 0.02) && Near(80.96 - b.GetCondAmount(Stored), warm, 0.002), end + " " + used + " " + (500.0 - In(hot)) + " " + (80.96 - b.GetCondAmount(Stored)));
+            feed();
+            string end = Fly(kg / (3 * Rate), each, kg, out used, g);
+            Check("a plotted burn with two fed heads at half heat, in steps of " + each + " s: flown, 100 kg gone, " + warm.ToString("0.00") + " kWh", end == "flown" && Near(used, kg, 0.02) && Near(80.96 - b.GetCondAmount(Stored), warm, 0.002), end + " " + used + " " + (80.96 - b.GetCondAmount(Stored)));
         }
-        pipe(20.0);
-        cold = Fly(kg / (2 * Rate), 1.0, kg, out used, g);
-        double heat = 20.0 * 1.04 * 293.0 * (1.6 * 1.6 - 1.0) * 1.01 / 3600.0;
-        Check("  with only 20 kg on the hot intake the course ends there, those 20 paid for", cold == "ended" && In(hot) < 0.01 && Near(80.96 - b.GetCondAmount(Stored), heat, 0.002) && used < 25.0, cold + " " + used + " " + In(hot) + " " + (80.96 - b.GetCondAmount(Stored)) + " " + heat);
+        feed();
+        cold = Fly(kg / (3 * Rate), 1.0, kg, out used, g, n => { if (n == 20) Count(unit, false); });
+        double owed = 20 * 3 * Rate + 3 * Rate * (1 + (fedMean - 1.0) / 1.0);
+        Check("  the heater switched off after 20 s: the course ends at once, its last step costing the gas of cold jets, " + owed.ToString("0.0") + " kg in all", cold == "ended" && Near(used, owed, 0.05), cold + " " + used);
+        feed();
+        cold = Fly(kg / (3 * Rate), 1.0, kg, out used, g, n => { if (n == 0) Two(b); });
+        Check("  a heater added after it was plotted: flown and paid for as plotted", cold == "flown" && Near(used, kg, 0.02) && Near(80.96 - b.GetCondAmount(Stored), warm, 0.002), cold + " " + used + " " + (80.96 - b.GetCondAmount(Stored)));
         // Stock ships.
         Sea(20000.0); ship.aNavs = new List<CondOwner>(); Jet("ItmRCSCluster01"); g = Intake(1000.0, true); Second();
         cold = Fly(kg / Rate, 1.0, kg, out used, g);

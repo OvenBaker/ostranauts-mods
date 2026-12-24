@@ -177,7 +177,7 @@ internal static partial class PeroxideRun
             Check("Harmony fits " + h + " to its routine", bad == null && n == 1, bad ?? n.ToString());
         }
         Type electro = torch.GetType("Torchship.Electrojets", true);
-        string[] more = { "PlotPatch", "CoursePatch", "ReadPatch", "WritePatch" };
+        string[] more = { "PlotPatch", "CoursePatch", "ReadPatch", "WritePatch", "PanelHeaters" };
         Check("every hook of the electrojets is listed here", new HashSet<string>(electro.GetNestedTypes(Any).Where(t => t.GetCustomAttributes(typeof(HarmonyPatch), false).Length > 0).Select(t => t.Name)).SetEquals(more));
         foreach (string h in more)
         {

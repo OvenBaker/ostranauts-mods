@@ -1,11 +1,10 @@
 using System;
-using System.Collections.Generic;
 
 namespace Torchship
 {
     /// <summary>
-    /// The electrojets: gas thrusters whose gas is heated by electricity, in the head itself or in an intake that goes with
-    /// it. The family's figures, a line for each part, and the sums. Checked by tools/torch-tests.sh. What the game sees is
+    /// The electrojets: gas thrusters whose gas is heated by electricity, in the head itself or by heater units that serve the
+    /// whole ship. The family's figures, a line for each part, and the sums. Checked by tools/torch-tests.sh. What the game sees is
     /// in Game/ElectrojetParts.cs and Game/Electrojets.cs, the notes in docs/ELECTROJET.md.
     /// </summary>
     internal static class ElectrojetModel
@@ -15,8 +14,6 @@ namespace Torchship
         internal const double Reserve = 0.10;
         /// <summary>Seconds of every heater at full thrust that must be there for a cold heater to come on, and for a hot one to stay on. The gap keeps it from flickering.</summary>
         internal const double Start = 5.0, Stay = 1.0;
-        /// <summary>Of what a heating intake draws for the gas, the share that ends up in the room it stands in, on top. A head's own heater is in the hull and gives the room nothing.</summary>
-        internal const double Leak = 0.01;
 
         /// <summary>A part of the family, as the table gives it. Its work, toughness and valve power are the stock part's whose tiles it takes.</summary>
         internal abstract class Part
@@ -30,11 +27,11 @@ namespace Torchship
         internal sealed class Head : Part
         {
             internal readonly double Strength, Hot, Cold;           // a stock jet's thrust and exhaust being 1
-            internal readonly string From;                          // the key of the intake that heats its gas; null: it does so itself
+            internal readonly bool Fed;                             // it has no heater, and shares the ship's heater units with the others like it
             internal readonly int Wider;                            // tiles wider than the stock part (from the CL-03 only)
             internal readonly string Socket;                        // where power comes in, "x,y" in pixels from its middle; null: where the stock part has it
-            internal Head(string key, string stock, string called, string says, double strength, double hot, double cold, double mass, double price, double odds, int most, string from = null, int wider = 0, string socket = null)
-                : base(key, stock, called, says, mass, price, odds, most) { Strength = strength; Hot = hot; Cold = cold; From = from; Wider = wider; Socket = socket; }
+            internal Head(string key, string stock, string called, string says, double strength, double hot, double cold, double mass, double price, double odds, int most, bool fed = false, int wider = 0, string socket = null)
+                : base(key, stock, called, says, mass, price, odds, most) { Strength = strength; Hot = hot; Cold = cold; Fed = fed; Wider = wider; Socket = socket; }
 
             /// <summary>Electricity to heat this many kilograms, kWh. An exhaust factor is a speed, and the speed goes with the root of the temperature.</summary>
             internal double Energy(double kg) { return kg * GasHeat * GasTemp * (Hot * Hot / (Cold * Cold) - 1.0) / 3600.0; }
@@ -42,11 +39,13 @@ namespace Torchship
             internal double Power { get { return Energy(Strength * PeroxideModel.JetRate) * 3600.0; } }
         }
 
-        /// <summary>An intake that feeds every gas jet, and heats what the heads that name it burn.</summary>
-        internal sealed class Intake : Part
+        /// <summary>A heater unit, or an intake with a small one in it. Those that work make one capacity for the ship, whatever they are joined to.</summary>
+        internal sealed class Heater : Part
         {
-            internal readonly double Heats;             // the strength of heads it has heat for
-            internal Intake(string key, string stock, string called, string says, double heats, double mass, double price, double odds, int most) : base(key, stock, called, says, mass, price, odds, most) { Heats = heats; }
+            internal readonly int Wide, Deep;           // tiles of floor; 0 for one that takes the stock part's, and is the intake that is
+            internal readonly double Heats, Leak;       // the strength of fed heads it has full heat for; of its draw for the gas, what the room it stands in gets on top
+            internal Heater(string key, string stock, string called, string says, int wide, int deep, double heats, double leak, double mass, double price, double odds, int most)
+                : base(key, stock, called, says, mass, price, odds, most) { Wide = wide; Deep = deep; Heats = heats; Leak = leak; }
         }
 
         // THE TABLE. A new part is one line here and its pictures in res/ (docs/ELECTROJET.md, section 2). All of it is
@@ -61,16 +60,16 @@ namespace Torchship
             new Head("ElectrojetCompact", "RCSCluster01", "Compact Electrojet",  "An electric manoeuvring jet. It goes through the hull where an S-Lift would, and burns half as much gas.", 0.5, 1.5, 1.0, 25, 6500, 0.5, 2),
             new Head("ElectrojetStd",     "RCSCluster03", "Standard Electrojet", "An electric manoeuvring jet. It goes through the hull where a CL-03 would.",                             1.0, 1.5, 1.0, 60, 14500, 0.4, 2),
             new Head("ElectrojetLarge",   "RCSCluster03", "Large Electrojet",    "An electric manoeuvring jet. It goes through a straight stretch of hull, three tiles wide. For ships with a reactor.", 1.5, 1.75, 1.0, 110, 27000, 0.15, 1, wider: 1, socket: "0,-16"),
-            new Head("ElectrojetPiped",   "RCSCluster02", "Piped Electrojet",    "An electric manoeuvring jet. It goes through the hull where a Washburne would.",                         1.0, 1.6, 1.0, 20, 4000, 0.4, 2, from: "ElectrojetIntake"),
+            new Head("ElectrojetFed",     "RCSCluster02", "Fed Electrojet",      "An electric manoeuvring jet. It goes through the hull where a Washburne would.",                         1.0, 1.6, 1.0, 20, 4000, 0.4, 2, fed: true),
         };
 
-        internal static readonly Intake[] Intakes =
+        internal static readonly Heater[] Heaters =
         {
-            //         key                 tiles of       name              description                                                       heats kg    $  chance most
-            new Intake("ElectrojetIntake", "RCSDistro02", "Heating Intake", "A gas intake with a heater in it. It stands as a Kang does.",    3.0, 70, 16000, 0.3, 1),
+            //         key                       works as a     name                description                                                         tiles heats leak  kg     $  chance most
+            new Heater("ElectrojetHeater",      "RCSDistro02", "Gas Heater",       "An electric heater for the gas that manoeuvring jets burn.",       1, 2, 2.0, 0.01, 35, 6000, 0.4, 2),
+            new Heater("ElectrojetHeaterLarge", "RCSDistro02", "Large Gas Heater", "A large electric heater for the gas that manoeuvring jets burn.",  2, 2, 4.0, 0.01, 60, 11000, 0.25, 1),
+            new Heater("ElectrojetIntake",      "RCSDistro02", "Heating Intake",   "A gas intake with a small electric heater in it. It stands as a Kang does, with one canister, and feeds every gas jet like any other.", 0, 0, 1.0, 0.01, 45, 6500, 0.3, 1),
         };
-
-        internal static Intake Feeds(Head h) { return h.From == null ? null : Array.Find(Intakes, i => i.Key == h.From); }
 
         /// <summary>What a store lends the heaters, of what is in it (kWh). A producer lends all it has made.</summary>
         internal static double Lends(double charge, double full, bool producer) { return Math.Max(0.0, producer ? charge : charge - Reserve * full); }
@@ -78,44 +77,15 @@ namespace Torchship
         /// <summary>Whether heaters of this power in all (kW) are on, with this much to draw on (kWh).</summary>
         internal static bool On(bool was, double kWh, double power) { return kWh >= power * (was ? Stay : Start) / 3600.0; }
 
-        /// <summary>The share of its heads' gas that intakes with heat for this much strength in all can heat.</summary>
+        /// <summary>The share of full heat that heaters for this much strength have for fed heads of this much.</summary>
         internal static double Share(double heats, double strength) { return strength > 0.0 ? Math.Min(1.0, heats / strength) : 0.0; }
 
-        /// <summary>A head's exhaust factor with this share of its gas hot.</summary>
-        internal static double Factor(Head h, double share) { return h.Cold + (h.Hot - h.Cold) * share; }
-
-        /// <summary>The gas on hot intakes of one kind, kg; the strength of the heads that take theirs from it first; and what its heat adds to those heads' exhaust factors, summed.</summary>
-        internal struct Pool { internal double Gas, Strength, Adds; }
-
         /// <summary>
-        /// What all the gas gives, kilograms times the mean exhaust factor of the moment, burnt to the end. The heads take
-        /// theirs from their own pool while it lasts and are cold after. The rest take the open gas first (kg), then the
-        /// pools'. mean: with every pool still there; others: the strength of the other gas jets; jets: how many there are in all.
+        /// A head's exhaust factor with this share of its full heat in all its gas. Heat goes with the square of the exhaust
+        /// speed, so half the heat gives more than half the gain.
         /// </summary>
-        internal static double Push(double open, double others, int jets, double mean, params Pool[] pools)
-        {
-            double[] left = new double[pools.Length], rate = new double[pools.Length];
-            double all = others, push = 0.0;
-            for (int i = 0; i < pools.Length; i++) { left[i] = pools[i].Gas; all += pools[i].Strength; }
-            if (!(all > 0.0) || jets == 0) return 0.0;
-            for (int phase = 0; phase < pools.Length + 2; phase++)
-            {
-                double free = others, factor = mean;            // free: the strength that draws on the open gas
-                int first = -1;
-                for (int i = 0; i < pools.Length; i++)
-                {
-                    bool there = left[i] > 1e-9;
-                    rate[i] = there ? pools[i].Strength : 0.0;
-                    if (there) { if (first < 0) first = i; } else { free += pools[i].Strength; factor -= pools[i].Adds / jets; }
-                }
-                if (!(open > 1e-9)) { if (first < 0) break; rate[first] += free; free = 0.0; }
-                double time = free > 0.0 ? open / free : double.MaxValue;
-                for (int i = 0; i < pools.Length; i++) if (rate[i] > 0.0) time = Math.Min(time, left[i] / rate[i]);
-                push += time * all * factor;
-                open -= time * free;
-                for (int i = 0; i < pools.Length; i++) left[i] -= time * rate[i];
-            }
-            return push;
-        }
+        internal static double Factor(Head h, double share) { return Math.Sqrt(h.Cold * h.Cold + (h.Hot * h.Hot - h.Cold * h.Cold) * share); }
+        /// <summary>The share of full heat that this factor takes: Factor the other way round.</summary>
+        internal static double ShareFor(Head h, double factor) { return (factor * factor - h.Cold * h.Cold) / (h.Hot * h.Hot - h.Cold * h.Cold); }
     }
 }

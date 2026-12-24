@@ -22,30 +22,18 @@ internal static partial class TorchTests
         True("a cold heater wants five seconds of power, a hot one stays for one", !ElectrojetModel.On(false, 4.9 * second, 277.3) && ElectrojetModel.On(false, 5.1 * second, 277.3) && ElectrojetModel.On(true, 1.1 * second, 277.3) && !ElectrojetModel.On(true, 0.9 * second, 277.3));
         True("with nothing to draw on it is off either way", !ElectrojetModel.On(true, 0.0, 277.3) && !ElectrojetModel.On(false, 0.0, 277.3));
 
-        Console.WriteLine("Electrojets: heated at an intake");
-        True("an intake with heat for 3 heats all of 2 and 3, and three quarters of 4; a second one the rest", ElectrojetModel.Share(3, 2) == 1 && ElectrojetModel.Share(3, 3) == 1 && ElectrojetModel.Share(3, 4) == 0.75 && ElectrojetModel.Share(6, 4) == 1 && ElectrojetModel.Share(3, 0) == 0);
-        True("  so four heads at 1.6 fly at 1.45", Math.Abs(ElectrojetModel.Factor(head(1.6, 1.0), 0.75) - 1.45) < 1e-12);
-        Func<double, double, double, ElectrojetModel.Pool> pool = (gas, strong, adds) => new ElectrojetModel.Pool { Gas = gas, Strength = strong, Adds = adds };
-        // One hot head (1.6) and one plain jet (1.0), strength 1 each: a mean of 1.3 while the hot gas lasts, 1.0 after.
-        True("what is left, burnt to the end: hot gas outlasting the rest, every kilogram at 1.3", Math.Abs(ElectrojetModel.Push(100, 1, 2, 1.3, pool(300, 1, 0.6)) - 400 * 1.3) < 1e-9);
-        True("  the rest outlasting it: 200 kg at 1.3, then 200 at 1.0", Math.Abs(ElectrojetModel.Push(300, 1, 2, 1.3, pool(100, 1, 0.6)) - (200 * 1.3 + 200)) < 1e-9);
-        True("  hot gas alone, and none at all", Math.Abs(ElectrojetModel.Push(0, 1, 2, 1.3, pool(100, 1, 0.6)) - 130) < 1e-9 && ElectrojetModel.Push(0, 1, 2, 1.3, pool(0, 1, 0.6)) == 0.0 && ElectrojetModel.Push(50, 2, 2, 1.0) == 50.0);
-        // Any mix, against small steps.
-        Random r = new Random(5); double worst = 0.0;
-        for (int n = 0; n < 200; n++)
+        Console.WriteLine("Electrojets: heaters shared by the ship");
+        True("heat for 3 is all that 2 or 3 of strength need, and three quarters of what 4 do", ElectrojetModel.Share(3, 2) == 1 && ElectrojetModel.Share(3, 3) == 1 && ElectrojetModel.Share(3, 4) == 0.75 && ElectrojetModel.Share(0, 4) == 0 && ElectrojetModel.Share(3, 0) == 0);
+        ElectrojetModel.Head fed = head(1.6, 1.0);
+        True("none leaves a head at its cold factor and all of it at its hot one", ElectrojetModel.Factor(fed, 0) == 1.0 && Math.Abs(ElectrojetModel.Factor(fed, 1) - 1.6) < 1e-12);
+        bool energy = true, back = true;
+        for (double s = 0.0; s <= 1.0; s += 0.05)
         {
-            double open = r.Next(5) * 40, others = r.Next(3), a = 1 + r.Next(3) * 40, c = 1 + r.Next(3) * 40, all = others + 3, was = ElectrojetModel.Push(open, others, 6, 1.4, pool(a, 1, 0.6), pool(c, 2, 0.9)), sum = 0.0;
-            while (open + a + c > 1e-6)
-            {
-                const double dt = 0.001; double f = 1.4, free = others, ta = 0, tc = 0;
-                if (a > 1e-9) ta = Math.Min(a, dt); else { free += 1; f -= 0.1; }
-                if (c > 1e-9) tc = Math.Min(c, 2 * dt); else { free += 2; f -= 0.15; }
-                a -= ta; c -= tc; double want = free * dt, x = Math.Min(open, want); open -= x; want -= x; double got = ta + tc + x;
-                x = Math.Min(a, want); a -= x; want -= x; got += x; x = Math.Min(c, want); c -= x; got += x;
-                sum += got * f;
-            }
-            worst = Math.Max(worst, Math.Abs(sum - was) / was);
+            double f = ElectrojetModel.Factor(fed, s);
+            energy &= Math.Abs(1.04 * 293.0 * (f * f - 1.0) - s * fed.Energy(3600.0)) < 1e-9;         // the kilojoules in a kilogram, from the speed it leaves at
+            back &= Math.Abs(ElectrojetModel.ShareFor(fed, f) - s) < 1e-12;
         }
-        True("  200 mixtures with two kinds of hot intake, flown in small steps, give the same (worst " + worst.ToString("0.00000") + ")", worst < 1e-3);
+        True("at any share the gas carries that share of the energy, no more: half the heat gives 1.334, not 1.3", energy && Math.Abs(ElectrojetModel.Factor(fed, 0.5) - 1.33417) < 1e-5);
+        True("  and the share can be had back from the factor", back);
     }
 }
