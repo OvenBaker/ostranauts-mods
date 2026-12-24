@@ -131,22 +131,23 @@ The last four, and the heaters below, are samples for this test build. Others wi
 
 **The Fed one has no heater of its own.** Gas heaters aboard do it, wherever they stand, for gas from any intake. They need only power.
 
-| Heater | Takes | Heat for |
+| Heater | Takes | Heat |
 |---|---|---|
-| Gas Heater | 1x2 of floor | 2 S-Lifts' worth |
-| Large Gas Heater | 2x2 of floor | 4 |
-| Heating Intake | a Kang's place, and works as one | 1 |
+| Gas Heater | 1x2 of floor | 700 kW, for two Fed jets |
+| Large Gas Heater | 2x2 of floor | 1,400 kW, for four |
+| Heating Intake | a Kang's place, and works as one | 350 kW, for one |
 
-- **Match them to your Fed jets,** each of which counts for one S-Lift. With too few the jets push less: half the heat gives 1.33 times plain gas, not 1.6. With none they are plain gas jets. More than they need is no use.
+- **Match them to your Fed jets.** Each takes 346 kW. With too few the jets push less: half the heat gives 1.33 times plain gas, not 1.6. With none they are plain gas jets. More than they need is no use.
 - **Your stock jets get nothing from them.** They are not made for hot gas.
-- **Heaters warm the room they stand in** a little while the jets fire, up to 14 kW for the large one.
+- **Heaters warm the room they stand in** while the jets fire, up to 14 kW for the large one. In this test build that is a lot: a small sealed room gets dangerously hot within a minute.
 - **The stock Chimera is now an electrojet,** with a heater of its own. It gave twice the thrust of plain gas for 28 W. Now it gives 1.35 times, needs the power above, and costs $5,500 where it was $12,370. This changes every Chimera in the game, those on your ship too. Without the mod it is the stock part again.
 - **Power** comes from whatever their conduit is joined to: the reactor first, then batteries. They draw it only while they fire, in proportion to the thrust. A full 81 kWh battery heats about 1,050 kg of gas in a Chimera, 690 kg in a compact or standard one, 420 kg in a large one. A forward burn with a sideways push and a turn at once draws up to three times the figure in the table.
 - **Without enough power they fire cold,** like any gas jet. They leave each battery's last tenth alone, so a burn never puts your lights out, and come back on by themselves once there is power for five seconds of them all.
-- **What the console shows** is what you have now: acceleration and delta-v drop when the heaters go cold. With Fed jets aboard it also says "heaters 3 of 4" under your power: heat for three S-Lifts' worth of the four your jets could use.
+- **What the console shows** is what you have now: acceleration and delta-v drop when the heaters go cold. With Fed jets aboard it also says "heaters 75%" under your power: three quarters of the heat your jets could use. "heaters 75%, 1 off" means one is broken, switched off or short of power.
+- **On a ship with one of these jets each jet gives its own thrust.** The game averages all of a ship's jets alike, which would give your stock ones some of the heat. A ship with only Chimeras is as the game has it.
 - **A course plotted on the jets** counts on the heaters that were hot when you plotted it. If the power runs out on the way, the course ends with the autopilot alarm.
 - **Computer pilots** always get a Chimera's 1.35, and only cold thrust from the others.
-- **Info panel.** Whether the heater is hot, or cold or off and why, what it drew at its last burn, and on a gas heater what all those aboard have heat for and what your jets need.
+- **Info panel.** Whether the heater is hot, or cold or off and why, what it drew at its last burn, and on a gas heater what all those aboard can give and what your jets can take.
 - **Sold** where the stock jet of the same size is, the gas heaters with the Fed one, damaged ones at K-Leg's Scrap Kiosk. Masses, prices, work and shop chances are placeholders for tuning.
 
 ## Two-Panel Nav Console

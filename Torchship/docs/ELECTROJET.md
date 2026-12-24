@@ -29,13 +29,13 @@ One line for each part, in `Torch/ElectrojetModel.cs`. **Ours are samples**: the
 | Large | `ElectrojetLarge` | CL-03, one wider, 3x3 | 1.5 | 1.75 / 1.0 | in the head | 686 | 110 | 27,000 | 0.15, one |
 | Fed | `ElectrojetFed` | Washburne, 1x3 | 1 | 1.6 / 1.0 | by the ship's heaters | 346, at the heaters | 20 | 4,000 | 0.4, two |
 
-| Heater | Key | Tiles | Capacity, strength | kW at most | Into its room, kW | kg | $ | Shop chance |
+| Heater | Key | Tiles | Capacity, kW into gas | Enough for how many Fed heads | Into its room, kW | kg | $ | Shop chance |
 |---|---|---|---|---|---|---|---|---|
-| Gas Heater | `ElectrojetHeater` | 1x2 of floor | 2 | 699 | 7 | 35 | 6,000 | 0.4, two |
-| Large Gas Heater | `ElectrojetHeaterLarge` | 2x2 of floor | 4 | 1,398 | 14 | 60 | 11,000 | 0.25, one |
-| Heating Intake | `ElectrojetIntake` | the Kang's | 1 | 350 | 3.5 | 45 | 6,500 | 0.3, one |
+| Gas Heater | `ElectrojetHeater` | 1x2 of floor | 700 | 2 | 7 | 35 | 6,000 | 0.4, two |
+| Large Gas Heater | `ElectrojetHeaterLarge` | 2x2 of floor | 1,400 | 4 | 14 | 60 | 11,000 | 0.25, one |
+| Heating Intake | `ElectrojetIntake` | the Kang's | 350 | 1 | 3.5 | 45 | 6,500 | 0.3, one |
 
-The kW are for heads at 1.6; a hotter head draws more from the same heater (section 10).
+What it draws is its capacity and the room's share over.
 
 **To add or change one:**
 
@@ -84,15 +84,16 @@ Made in `Torch/Game/ElectrojetParts.cs`, five forms for each line, in one batch 
 
 - Once a second each heater is looked at. A cold one comes on when there is power for **five seconds of all the ship's heaters** at full thrust; a hot one stays on while there is one second's worth. A burn that cannot be paid for turns it cold at once.
 - The ship's strength and mean exhaust factor are kept at what is true now, so the console's acceleration and delta-v are too. The gap between one second and five keeps the readout from flickering, so it is not averaged: in a minute's burn on a failing battery each head changes over once [tested].
-- **The mean factor is the game's own plain mean over the gas jets,** whatever their strengths. A cold head in a bank of CL-03s pulls their mean down.
+- **The mean factor.** The game takes the plain mean over a ship's jets, whatever their strengths [code]. That gives some of a hot jet's heat to a stronger cold one beside it. **On a ship with a head of ours that is on, the mean is taken by strength,** so each jet gives its own thrust and no other's: four CL-03s or four Washburnes beside one or four fed heads give what they give alone, whether those are hot, half hot or cold [tested].
+- **Any other ship keeps the game's plain mean,** one with only stock Chimeras or only peroxide jets of ours too [tested]. So the first electrojet on a ship with mixed stock jets also puts those at their own thrust: an S-Lift with a CL-03 goes from 3.09 to 3.19.
 - With peroxide jets aboard each kind has its own thrust, propellant and power [tested].
 
 ## 6. Fed heads and the ship's heaters
 
 For a head with `fed` in its line the heaters, their draw and their warmth are elsewhere aboard [all tested in the game's own flying code, but for what a real room does with the heat].
 
-- **The heaters that are on and have power make one capacity for the ship,** in units of jet strength, wherever they stand and whatever they are joined to. No link to a jet or an intake is needed, and gas from any intake is heated.
-- **The need is the strength of the fed heads that are on.** Share = capacity / need, 1 at most. Every fed head gets the same share.
+- **The heaters that are on and have power make one capacity for the ship,** in kilowatts, wherever they stand and whatever they are joined to. No link to a jet or an intake is needed, and gas from any intake is heated.
+- **The need is what the fed heads that are on take at full thrust,** 346 kW for each sample one; a hotter head would need more. Share = capacity / need, 1 at most. Every fed head gets the same share.
 - **Too few heaters give less thrust, never none.** The factor is the square root of cold squared + (hot squared - cold squared) x share: a quarter of the heat gives 1.18, half 1.33, three quarters 1.47, all of it 1.6.
 - **Why not in a straight line.** The energy in a kilogram of exhaust goes with the square of its speed. Half the heat in a straight line would give 1.3 and throw away part of what was paid for. This way the draw is the heat in the gas and no more: 60 random ships, worked back from their thrust, agree [tested].
 - **The draw is shared among the heaters by their capacity,** and is for the gas the fed heads burn, not for what the ship burns. A hundredth on top goes into each heater's room (placeholder).
@@ -130,10 +131,10 @@ Worked out from the game's own formula at the dry mass, which has the jets' gas 
 ## 9. Info panel
 
 - **Heater:** hot; cold: not enough power; cold: a computer pilot has the ship; off.
-- **Heat**, on a fed head: full, "75% of full: heaters 3 of 4", or cold and why.
-- **Ship's heaters**, on a heater: what all those that are on have heat for, and the strength of the fed heads aboard, "6 for jets of 4".
+- **Heat**, on a fed head: full, "75% of full: too few heaters", "50% of full: 1 heater off", or cold and why.
+- **Ship's heaters**, on a heater: what all those that are on can give, and what the fed heads aboard can take, "1,050 kW for jets of 1,384 kW".
 - **Last burn:** the kilowatts it drew the last time it fired, or "none yet".
-- **The nav console's reserves panel** says "heaters 3 of 4" under the ship's power: the capacity of the hot ones against the strength of the fed heads that are on. What there is above the need is left out. A ship with no fed head has no such line [the words tested; how they sit on the panel untested].
+- **The nav console's reserves panel** says "heaters 75%" under the ship's power: how much of the heat the fed heads can take the hot heaters can give, rounded down, so 100% is enough. "heaters 75%, 1 off" when a fitted one is broken, switched off or short of power. A ship with no fed head has no such line [the words tested; how they sit on the panel untested].
 
 ## 10. Does the family make sense
 
@@ -152,12 +153,20 @@ Push hot, an S-Lift's being 1; the CL-03 and the peroxide jet beside them.
 - These are the sample heads; the points hold for whatever takes their places.
 - **The standard one is two compacts** in thrust, power, gas and tiles, for $14,500 against $13,000 and 60 kg against 50. There is no reason to buy it. Two fed heads and a Gas Heater beat it further still: twice its thrust and more for $14,000 and 75 kg. What a head with its own heater saves is floor and the warmth in the room, which at these prices is not enough.
 - **A fed head is far smaller for its push:** 1.6 for each tile of hull, more than any stock jet. Heaters, their floor and their wiring pay for that. If it is too good, turn the heaters' capacity.
-- **The heating intake takes no floor a Kang would not,** so its heat must cost more: about $4,800 over a Kang for a capacity of 1, against $3,000 in a Gas Heater.
-- **Capacity is in strength, so a hotter head gets more out of the same heater:** 1.6 takes 346 kW for each strength, 1.75 would take 457. With fed heads of different heat the capacity should be in kilowatts.
+- **The heating intake takes no floor a Kang would not,** so its heat must cost more: about $4,800 over a Kang for 350 kW, against $3,000 in a Gas Heater.
 - **On batteries, a small ship can use them for range.** A Volatile Blue (4,592 kg dry and wet) has 749 kg of gas, which takes 100 kWh in fed heads of the 146 its two batteries can give. At full thrust four fed heads empty one battery in 188 s. Fewer heaters are the lower gear: half the heat keeps 1.334 of the 1.6.
 - **An electrojet buys range, not push.** Against a CL-03 the standard one saves 0.2 kg of gas for each it burns, 82 cents of nitrogen at base price. The extra $6,360 comes back after about 7,800 kg, 21 canisters.
 - **On a reactor ship the power is free** (section 4), so there the large one is simply better than a CL-03 wherever three tiles of wall can be spared.
-- **The plain mean favours small heads.** Four compacts beside four CL-03s give 5% more thrust than the eight would separately, and large ones beside S-Lifts give less. Four fed heads beside four CL-03s give 3.5% more, beside four Washburnes 6%. So a little of the heat does reach stock jets, unpaid for, though the rule is that they get none; a mean by strength would end it.
+
+**The room's share is far too high at 1%.** Worked out with Ad Aspera's own sums and its settings as they come, for a sealed 3x4 room at 20 C and one atmosphere with nothing cooling it [calculated, not flown]. The game gives a floor tile 0.256 cubic metres, so that room's air takes only 2.7 kJ to warm by a degree; its walls and deck take 190 kJ.
+
+| Into the room | Four fed heads until one battery is down to its last tenth, 188 s | A load of 1,498 kg of gas, as many stock reactor ships carry, 514 s |
+|---|---|---|
+| 1%, 14 kW | air 124 K warmer, walls 12 | air 144, walls 35 |
+| 0.3%, 4 kW | air 41, walls 4 | air 47, walls 10 |
+| 0.1%, 1.4 kW | air 14, walls 1 | air 16, walls 3 |
+
+At 1% the air passes 35 C in 3 seconds and 85 C, where Ad Aspera shuts equipment down, in 18. The heater itself is too small a user of power to be shut down by that. A minute after the burn the air is 22 K up, later as warm as the walls. In a course flown in steps of 60 s each step's heat would come at once, more than 300 K at 1%.
 
 ## 11. Checks
 
@@ -170,7 +179,7 @@ Push hot, an S-Lift's being 1; the CL-03 and the peroxide jet beside them.
 1. The log at load says the electrojets were made and has no error that names Torchship.
 2. Look at a Chimera in a shop: $5,500 before the region's factor, and it says it is electric.
 3. Fit one of each beside a conduit with a charged battery on it. Does the large one go in on a straight wall, and not across a corner?
-4. Fit four Fed ones on a Kang with a canister, and one Gas Heater on the floor beside a conduit. The nav console says "heaters 2 of 4". Add a second one next to it: "heaters 4 of 4", and more thrust. Does each show about 700 kW at a full burn, do they stand in a row, and how warm does the room get? Then a Heating Intake with a canister: does it feed the jets like the Kang?
+4. Fit four Fed ones on a Kang with a canister, and one Gas Heater on the floor beside a conduit. The nav console says "heaters 50%". Add a second one next to it: "heaters 100%", and more thrust. Switch one off: "heaters 50%, 1 off". Does each show about 700 kW at a full burn, do they stand in a row, and how warm does the room get? Then a Heating Intake with a canister: does it feed the jets like the Kang?
 5. Info panel before a burn: "hot", "none yet". Fire: about 139, 277 and 686 kW on a full order, and the battery goes down.
 6. Nav console: note acceleration and delta-v. Cut the conduit: both drop within a second, the panel says "cold: not enough power", and with its valves dead as well the head turns off. Join it again.
 7. Run the battery down with burns: the jets go cold at a tenth of its charge, the lights stay on, and the readout changes once.
