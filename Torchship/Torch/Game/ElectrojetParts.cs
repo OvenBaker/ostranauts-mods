@@ -62,14 +62,16 @@ namespace Torchship
         /// <summary>What every head says about its heat.</summary>
         internal static string Heater(ElectrojetModel.Head h)
         {
-            string gets = "it gets " + PartFigures.Text(h.Hot) + " times the push out of each kilogram that an S-Lift does", kw = h.Power.ToString("0") + " kW at full thrust and in proportion below it";
-            return !h.Fed ? "It burns ordinary gas from the ship's stock intakes and heats it on the way out. Hot, " + gets + ", for " + kw + ". Nothing is drawn between burns. Without that power it fires cold, like any gas jet."
-                : "It burns ordinary gas from the ship's stock intakes and has no heater of its own: it needs gas heaters, anywhere aboard. With enough of them " + gets + ", and they draw the " + kw + ". With too few it gets less, and with none it fires cold, like any gas jet.";
+            string says = "It burns ordinary gas from the ship's stock intakes", push = " times the push out of each kilogram that an S-Lift does", most = PartFigures.Text(h.Hottest);
+            if (h.Own <= 0.0)
+                return says + " and has no heater of its own: gas heaters and peroxide intakes, anywhere aboard, feed it hot gas. With " + h.Need.ToString("0") + " kW of heat at full thrust it gets " + most + push + ", as hot as it can stand. With less it gets less, and with none it fires cold, like any gas jet.";
+            return says + " and heats it on the way out. It gets " + PartFigures.Text(Math.Round(h.Alone, 2)) + push + ", for " + h.Power.ToString("0") + " kW at full thrust. Pushing forward, sideways and turning at once, its gas is less hot. Nothing is drawn between burns. Without that power it fires cold, like any gas jet."
+                + (h.Takes ? " Gas that comes to it hot, from gas heaters or a peroxide intake anywhere aboard, it heats further, up to " + most + " times." : "");
         }
 
         private static string Heats(ElectrojetModel.Heater i)
         {
-            return "It puts up to " + i.Kw.ToString("#,0") + " kW of heat into gas for jets that are made for it and have no heater of their own. All the heaters aboard work together, wherever they stand; it needs only power. "
+            return "It puts up to " + i.Kw.ToString("#,0") + " kW of heat into the gas of the jets that take hot gas; stock jets do not. The harder they burn, the less hot it gets them. All the heaters aboard work together, wherever they stand; it needs only power. "
                 + "It draws that while those jets fire and nothing between burns, and warms the room it stands in.";
         }
 
@@ -104,7 +106,7 @@ namespace Torchship
                 if (f == "Off") co.strNameFriendly = fig.Called + " (Off)";
                 co.aStartingConds = CoolantParts.Starting(PeroxideParts.Without(co.aStartingConds, Push, Exhaust), fig, install, damaged, loose ? new string[0] : new[] { AnyPart });
                 // To the game a head is a cold jet, which is what it is with nobody to work out its power.
-                if (head != null && !damaged) co.aStartingConds = PeroxideParts.Plus(co.aStartingConds, TankModel.Line(Push, head.Strength), TankModel.Line(Exhaust, head.Cold));
+                if (head != null && !damaged) co.aStartingConds = PeroxideParts.Plus(co.aStartingConds, TankModel.Line(Push, head.Strength), TankModel.Line(Exhaust, 1.0));
                 co.mapPoints = !floor ? Points(co.mapPoints, more, head != null ? head.Socket : null) : loose || damaged ? null : new[] { "Power," + -8 * (heater.Wide - 1) + "," + -8 * (heater.Deep - 1) };       // its front left tile, as the Kang's
                 if (co.jsonPI != null) co.jsonPI = fam.Ours;
                 if (heater != null && !loose) Heaters[co.strName] = heater;
@@ -164,7 +166,7 @@ namespace Torchship
                 List<KeyValuePair<string, string>> changed = new List<KeyValuePair<string, string>>();
                 for (int i = 0; i < lines.Length; i++)
                 {
-                    string head = TankModel.Head(lines[i]), now = head == Exhaust ? TankModel.Line(Exhaust, h.Hot)
+                    string head = TankModel.Head(lines[i]), now = head == Exhaust ? TankModel.Line(Exhaust, h.Hottest)
                         : head == Price ? TankModel.Line(Price, was > 0.0 ? Math.Round(TankModel.Amount(lines[i]) * h.Price / was) : h.Price) : null;       // a damaged one keeps its share
                     if (now == null) continue;
                     changed.Add(new KeyValuePair<string, string>(lines[i], now));
@@ -175,11 +177,23 @@ namespace Torchship
                 Changed[co.strName] = changed.ToArray();
                 if (f == "" || f == "Off") Heads[co.strName] = h;
             }
+            Rename();
         }
+
+        // ---------------------------------------------------------------- the peroxide jet of 0.13.0
+
+        /// <summary>
+        /// The peroxide jet that 0.13.0 had, by its name in a save, is read as this part, which goes on the same tiles and
+        /// stands its gas. Each old name leads to that part's definition; what the save has on the old jet is Electrojets' to change.
+        /// </summary>
+        private const string Old = "ItmTsPeroxideJet", Instead = "ItmTsElectrojetStd";
+        /// <summary>The name an old jet has now, or null for anything else.</summary>
+        internal static string Renamed(string name) { return name != null && name.StartsWith(Old, StringComparison.Ordinal) && DataHandler.dictCOs.ContainsKey(Instead + name.Substring(Old.Length)) ? Instead + name.Substring(Old.Length) : null; }
+        private static void Rename() { foreach (string f in new[] { "", "Loose", "Dmg", "DmgLoose" }) DataHandler.dictCOs[Old + f] = DataHandler.dictCOs[Instead + f]; }
 
         // ---------------------------------------------------------------- shops
 
-        /// <summary>A head is sold where the stock jet whose tiles it takes is, and the heaters wherever a head that needs them is. Returns how many lists.</summary>
+        /// <summary>A head is sold where the stock jet whose tiles it takes is, and the heaters wherever a head with none of its own is. Returns how many lists.</summary>
         internal static int Sell()
         {
             Dictionary<string, Loot> loot = DataHandler.dictLoot;
@@ -188,7 +202,7 @@ namespace Torchship
             {
                 if (l.Value == null || l.Key == null || !l.Key.EndsWith("Inv", StringComparison.Ordinal)) continue;
                 List<ElectrojetModel.Part> here = new List<ElectrojetModel.Part>(Array.FindAll(ElectrojetModel.Ours, h => Equipment.Gives(loot, l.Value, "Itm" + h.Stock + "Loose", 0)));
-                if (here.Exists(p => ((ElectrojetModel.Head)p).Fed)) here.AddRange(ElectrojetModel.Heaters);
+                if (here.Exists(p => ((ElectrojetModel.Head)p).Own <= 0.0)) here.AddRange(ElectrojetModel.Heaters);
                 if (here.Count == 0 || here.Exists(p => Equipment.Gives(loot, l.Value, Name(p, "Loose"), 3))) continue;
                 l.Value.aLoots = PeroxideParts.Plus(l.Value.aLoots ?? new string[0], here.ConvertAll(p => Name(p, "Loose") + "=" + PartFigures.Text(p.Odds) + "x" + p.Most).ToArray());
                 sold++;

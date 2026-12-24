@@ -39,7 +39,7 @@ internal static partial class EquipmentTests
                 bool loose = f.EndsWith("Loose"), dmg = f.StartsWith("Dmg"), live = !loose && !dmg;
                 bool marked = Has(co, stem.Replace("Itm", "Is")) && !Has(co, marks[stockKey]) && Has(co, "IsTsElectrojet") == !loose && Has(co, "IsRCSCluster") == head && Has(co, "IsRCSReg") == (!head && !floor) && Has(co, "IsTsJetHeater") == floor && Has(co, "IsInstalled") == !loose && Has(co, "IsDamaged") == dmg && Has(co, "IsOff") == Has(stock, "IsOff") && Has(co, "IsPowered") == (f == "") && Conds(co).Select(Head).All(conds.ContainsKey) && Conds(co).Select(Head).Distinct().Count() == Conds(co).Length;
                 bool figures = Amount(co, "StatMass") == num(k, "Mass") && (dmg ? Amount(co, "StatBasePrice") < 0.25 * num(k, "Price") : Amount(co, "StatBasePrice") == num(k, "Price")) && Amount(co, "StatInstallProgressMax") == bigger * Amount(stock, "StatInstallProgressMax") && Amount(co, "StatDamageMax") == Amount(stock, "StatDamageMax");
-                bool jet = !head || dmg ? !Has(co, "StatThrustStrength") && !Has(co, "StatThrustExhaustV") : Amount(co, "StatThrustStrength") == num(k, "Strength") && Amount(co, "StatThrustExhaustV") == num(k, "Cold");        // cold, to a game without our code
+                bool jet = !head || dmg ? !Has(co, "StatThrustStrength") && !Has(co, "StatThrustExhaustV") : Amount(co, "StatThrustStrength") == num(k, "Strength") && Amount(co, "StatThrustExhaustV") == 1;        // cold, to a game without our code
                 bool works = (co.jsonPI != null) == live && (co.jsonPI ?? stem.Substring(3)) == stem.Substring(3) && Join(co.aUpdateCommands) == Join(stock.aUpdateCommands).Replace(stockKey, stem.Substring(3));
                 int w = floor ? (int)num(k, "Wide") : si.nCols + more, h = floor ? (int)num(k, "Deep") : si.aSocketAdds.Length / si.nCols;
                 bool looks = it.nCols == w && it.aSocketAdds.Length == w * h && it.aSocketReqs.Length == (w + 2) * (h + 2) && it.aSocketForbids.Length == it.aSocketReqs.Length && it.aLights != null && it.aLights.Length == 0 && it.strImg == stem + (f == "Off" ? "" : f) && it.strImgNorm == stem + (loose ? "Loosen" : "n") && co.strPortraitImg == it.strImg;
@@ -62,8 +62,8 @@ internal static partial class EquipmentTests
             List<string> tests = DataHandler.dictCTs.Where(c => (c.Value.aReqs ?? new string[0]).Contains(own)).Select(c => c.Key).ToList();
             Check("  its " + tests.Count + " part tests take it and nothing else", tests.Count >= 4 && tests.All(c => { List<string> t = Accepted(c); return t.Count > 0 && t.All(n => JetForms.Any(f => n == stem + f)); }), Join(tests));
             string says = cos[stem].strDesc;
-            string kw = (head ? ((double)k.GetType().GetProperty("Power", any).GetValue(k, null)).ToString("0") : num(k, "Kw").ToString("#,0")) + " kW";
-            Check("  it says its power and what it does without: " + says, says.Contains(kw) && says.Contains(head ? "cold" : "between burns") && !says.Contains("  "));
+            string kw = (head ? ((double)k.GetType().GetProperty(num(k, "Own") > 0 ? "Power" : "Need", any).GetValue(k, null)).ToString("0") : num(k, "Kw").ToString("#,0")) + " kW";
+            Check("  it says its power and what it does without: " + says, says.Contains(kw) && says.Contains(head ? "cold" : "between burns") && (!head || says.Contains(num(k, "Hottest") + " times")) && !says.Contains("  "));
         }
         string[] on = heads.Select(h => "ItmTs" + get(h, "Key")).OrderBy(n => n, StringComparer.Ordinal).ToArray();
         Check("the game counts the fitted heads that are on as jets, and no other form", Accepted("TIsRCSClusterAudioEmitter").Where(n => n.StartsWith("ItmTsElectrojet")).SequenceEqual(on));
@@ -87,7 +87,7 @@ internal static partial class EquipmentTests
         foreach (object h in heads)
         {
             List<string> at = sells("ItmTs" + get(h, "Key") + "Loose");
-            Check(get(h, "Key") + " is sold where the stock jet whose tiles it takes is (" + at.Count + " lists)" + ((bool)get(h, "Fed") ? ", and the heaters with it" : ""), at.Count > 0 && at.SequenceEqual(sells("Itm" + get(h, "Stock") + "Loose")) && (!(bool)get(h, "Fed") || heaters.All(i => at.All(sells("ItmTs" + get(i, "Key") + "Loose").Contains))), Join(at));
+            Check(get(h, "Key") + " is sold where the stock jet whose tiles it takes is (" + at.Count + " lists)" + (num(h, "Own") == 0 ? ", and the heaters with it" : ""), at.Count > 0 && at.SequenceEqual(sells("Itm" + get(h, "Stock") + "Loose")) && (num(h, "Own") > 0 || heaters.All(i => at.All(sells("ItmTs" + get(i, "Key") + "Loose").Contains))), Join(at));
         }
         string[] scrap = (string[])parts.GetMethod("ScrapLines", any).Invoke(null, null);
         Check("K-Leg's Scrap Kiosk gets the damaged ones and no working one", scrap.SelectMany(x => x.Split('|')).Select(Head).OrderBy(n => n, StringComparer.Ordinal).SequenceEqual(all.Where(n => n.EndsWith("DmgLoose"))), Join(scrap));

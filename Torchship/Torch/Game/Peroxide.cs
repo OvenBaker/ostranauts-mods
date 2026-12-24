@@ -232,7 +232,7 @@ namespace Torchship
             if (PeroxideParts.Made == 0 || CrewSim.system == null) return;
             foreach (CondOwner co in Stopping) if (co != null && !co.bDestroyed && Runs(co)) Switch(co, false);
             Stopping.Clear();
-            PeroxideJets.Tick(Time.realtimeSinceStartup >= next);
+            GasStream.Tick(Time.realtimeSinceStartup >= next);
             if (Time.realtimeSinceStartup < next) return;
             next = Time.realtimeSinceStartup + 1f;
             Running.RemoveWhere(c => c == null || c.bDestroyed);
@@ -311,8 +311,7 @@ namespace Torchship
                     Row("Oxygen", OxygenHelp, () => OxygenGoes(At(GeneratorOf(co)))),
                     Row("Water", WaterHelp, () => WaterGoes(At(GeneratorOf(co)))),
                 };
-            if (co.HasCond(PeroxideParts.JetMark)) return PeroxideJets.JetRows(co);
-            if (co.HasCond(PeroxideParts.IntakeMark)) return PeroxideJets.IntakeRows(co);
+            if (co.HasCond(PeroxideParts.IntakeMark)) return GasStream.IntakeRows(co);
             if (co.HasCond(PeroxideParts.TankMark))
                 return new[] { Row("Holds", "What is in it, and how long that runs a generator.", () => Left(co)) };
             CondOwner tank;

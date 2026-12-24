@@ -40,10 +40,7 @@ namespace Torchship
 
         internal Family(string theirs, string ours, string[] forms = null) { Theirs = theirs; Ours = ours; FormsOf = forms ?? Forms; }
 
-        /// <summary>A stock form this family has no copy of ("Off"): what would give it gives the fitted form ("") instead. Null for none.</summary>
-        internal string Never;
-
-        internal string Mine(string name) { return name == null ? null : Never != null && name == "Itm" + Theirs + Never ? "Itm" + Ours : name.Replace(Theirs, Ours); }
+        internal string Mine(string name) { return name == null ? null : name.Replace(Theirs, Ours); }
         internal string[] Mine(string[] names)
         {
             if (names == null) return null;
@@ -357,7 +354,7 @@ namespace Torchship
                 Plugin.Log.LogInfo("Tanks: " + Made + " made from the stock N2 canister's definitions; fittings, L-pumps, hoses, coolers and radiators: " + FittingParts.Made
                     + " made from the stock N2 canister's, N2 alarm's, air pump's and cooler's (" + HoseParts.Made + " of them hoses, " + CoolantParts.Made + " coolers, radiators and their parts); sold by " + Sold + " traders.");
                 Plugin.Log.LogInfo("Nav consoles with more than one panel: " + ConsoleParts.Made + " forms made from the stock console's; sold by " + ConsoleParts.Sold + " trader" + (ConsoleParts.Sold == 1 ? "." : "s."));
-                Plugin.Log.LogInfo("Peroxide generator, tank, condenser, jet and intake: " + PeroxideParts.Made + " forms made from the stock cooler's, N2 canister's, CL-03's and Kang's.");
+                Plugin.Log.LogInfo("Peroxide generator, tank, condenser and intake: " + PeroxideParts.Made + " forms made from the stock cooler's, N2 canister's and Kang's.");
                 Plugin.Log.LogInfo("Electrojets: " + ElectrojetParts.Made + " forms made from the stock jets' and Kang's; sold by " + ElectrojetParts.Sold + " traders. The stock Chimera is one of them now.");
                 ShipVariations.Define();
             }
