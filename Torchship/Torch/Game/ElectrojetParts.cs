@@ -21,7 +21,7 @@ namespace Torchship
 
         /// <summary>The fitted working heads, on and off, by definition, the Chimera's too.</summary>
         internal static readonly Dictionary<string, ElectrojetModel.Head> Heads = new Dictionary<string, ElectrojetModel.Head>(StringComparer.Ordinal);
-        /// <summary>The fitted working heaters, on and off, the heating intake too.</summary>
+        /// <summary>The fitted heaters, on, off and broken, the heating intake too.</summary>
         internal static readonly Dictionary<string, ElectrojetModel.Heater> Heaters = new Dictionary<string, ElectrojetModel.Heater>(StringComparer.Ordinal);
         /// <summary>The Chimera's lines that are changed: for each of its forms, as the game has them and as they are now.</summary>
         internal static readonly Dictionary<string, KeyValuePair<string, string>[]> Changed = new Dictionary<string, KeyValuePair<string, string>[]>(StringComparer.Ordinal);
@@ -69,10 +69,8 @@ namespace Torchship
 
         private static string Heats(ElectrojetModel.Heater i)
         {
-            double kw = 0.0;
-            foreach (ElectrojetModel.Head h in ElectrojetModel.Ours) if (h.Fed) kw = Math.Max(kw, h.Power / h.Strength * i.Heats * (1.0 + i.Leak));
-            return "It has heat for " + PartFigures.Text(i.Heats) + (i.Heats == 1.0 ? " S-Lift's" : " S-Lifts'") + " worth of gas, for jets that are made for hot gas and have no heater of their own. All the heaters aboard work together, wherever they stand; it needs only power. "
-                + "It draws up to " + kw.ToString("0") + " kW while those jets fire and nothing between burns, and warms the room it stands in.";
+            return "It puts up to " + i.Kw.ToString("#,0") + " kW of heat into gas for jets that are made for it and have no heater of their own. All the heaters aboard work together, wherever they stand; it needs only power. "
+                + "It draws that while those jets fire and nothing between burns, and warms the room it stands in.";
         }
 
         private static string Make(FittingParts.Batch b, JsonCond simple, ElectrojetModel.Part part, int more, string works)
@@ -109,7 +107,8 @@ namespace Torchship
                 if (head != null && !damaged) co.aStartingConds = PeroxideParts.Plus(co.aStartingConds, TankModel.Line(Push, head.Strength), TankModel.Line(Exhaust, head.Cold));
                 co.mapPoints = !floor ? Points(co.mapPoints, more, head != null ? head.Socket : null) : loose || damaged ? null : new[] { "Power," + -8 * (heater.Wide - 1) + "," + -8 * (heater.Deep - 1) };       // its front left tile, as the Kang's
                 if (co.jsonPI != null) co.jsonPI = fam.Ours;
-                if (!loose && !damaged) { if (head != null) Heads[co.strName] = head; else Heaters[co.strName] = heater; }
+                if (heater != null && !loose) Heaters[co.strName] = heater;
+                if (head != null && !loose && !damaged) Heads[co.strName] = head;
                 Made++;
             }
             return CoolantParts.Finish(b, fam, stockPower, stockPower.fAmount * 3.6e6 * bigger);

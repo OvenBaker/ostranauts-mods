@@ -174,7 +174,8 @@ namespace Torchship
         internal struct Kind
         {
             internal int Count;
-            internal double Strength, Exhaust, Fuel;        // summed; the plain mean, as the game has it; kg
+            internal double Strength, Exhaust, Fuel;        // summed; the mean; kg
+            internal double Weight;                         // what the mean is taken over: the jets, as the game has it, or their strength (electrojets)
             internal bool Fires { get { return Strength > 0.0 && Fuel > Dregs; } }
         }
 

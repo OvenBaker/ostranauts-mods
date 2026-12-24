@@ -62,7 +62,7 @@ internal static partial class EquipmentTests
             List<string> tests = DataHandler.dictCTs.Where(c => (c.Value.aReqs ?? new string[0]).Contains(own)).Select(c => c.Key).ToList();
             Check("  its " + tests.Count + " part tests take it and nothing else", tests.Count >= 4 && tests.All(c => { List<string> t = Accepted(c); return t.Count > 0 && t.All(n => JetForms.Any(f => n == stem + f)); }), Join(tests));
             string says = cos[stem].strDesc;
-            string kw = head ? ((double)k.GetType().GetProperty("Power", any).GetValue(k, null)).ToString("0") + " kW" : " kW";
+            string kw = (head ? ((double)k.GetType().GetProperty("Power", any).GetValue(k, null)).ToString("0") : num(k, "Kw").ToString("#,0")) + " kW";
             Check("  it says its power and what it does without: " + says, says.Contains(kw) && says.Contains(head ? "cold" : "between burns") && !says.Contains("  "));
         }
         string[] on = heads.Select(h => "ItmTs" + get(h, "Key")).OrderBy(n => n, StringComparer.Ordinal).ToArray();

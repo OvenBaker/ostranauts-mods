@@ -43,9 +43,9 @@ namespace Torchship
         internal sealed class Heater : Part
         {
             internal readonly int Wide, Deep;           // tiles of floor; 0 for one that takes the stock part's, and is the intake that is
-            internal readonly double Heats, Leak;       // the strength of fed heads it has full heat for; of its draw for the gas, what the room it stands in gets on top
-            internal Heater(string key, string stock, string called, string says, int wide, int deep, double heats, double leak, double mass, double price, double odds, int most)
-                : base(key, stock, called, says, mass, price, odds, most) { Wide = wide; Deep = deep; Heats = heats; Leak = leak; }
+            internal readonly double Kw, Leak;          // the heat it puts into gas at the most; of its draw for the gas, what the room it stands in gets on top
+            internal Heater(string key, string stock, string called, string says, int wide, int deep, double kw, double leak, double mass, double price, double odds, int most)
+                : base(key, stock, called, says, mass, price, odds, most) { Wide = wide; Deep = deep; Kw = kw; Leak = leak; }
         }
 
         // THE TABLE. A new part is one line here and its pictures in res/ (docs/ELECTROJET.md, section 2). All of it is
@@ -65,10 +65,10 @@ namespace Torchship
 
         internal static readonly Heater[] Heaters =
         {
-            //         key                       works as a     name                description                                                         tiles heats leak  kg     $  chance most
-            new Heater("ElectrojetHeater",      "RCSDistro02", "Gas Heater",       "An electric heater for the gas that manoeuvring jets burn.",       1, 2, 2.0, 0.01, 35, 6000, 0.4, 2),
-            new Heater("ElectrojetHeaterLarge", "RCSDistro02", "Large Gas Heater", "A large electric heater for the gas that manoeuvring jets burn.",  2, 2, 4.0, 0.01, 60, 11000, 0.25, 1),
-            new Heater("ElectrojetIntake",      "RCSDistro02", "Heating Intake",   "A gas intake with a small electric heater in it. It stands as a Kang does, with one canister, and feeds every gas jet like any other.", 0, 0, 1.0, 0.01, 45, 6500, 0.3, 1),
+            //         key                       works as a     name                description                                                         tiles  kW   leak  kg     $  chance most
+            new Heater("ElectrojetHeater",      "RCSDistro02", "Gas Heater",       "An electric heater for the gas that manoeuvring jets burn.",       1, 2,  700, 0.01, 35, 6000, 0.4, 2),
+            new Heater("ElectrojetHeaterLarge", "RCSDistro02", "Large Gas Heater", "A large electric heater for the gas that manoeuvring jets burn.",  2, 2, 1400, 0.01, 60, 11000, 0.25, 1),
+            new Heater("ElectrojetIntake",      "RCSDistro02", "Heating Intake",   "A gas intake with a small electric heater in it. It stands as a Kang does, with one canister, and feeds every gas jet like any other.", 0, 0,  350, 0.01, 45, 6500, 0.3, 1),
         };
 
         /// <summary>What a store lends the heaters, of what is in it (kWh). A producer lends all it has made.</summary>
@@ -77,8 +77,10 @@ namespace Torchship
         /// <summary>Whether heaters of this power in all (kW) are on, with this much to draw on (kWh).</summary>
         internal static bool On(bool was, double kWh, double power) { return kWh >= power * (was ? Stay : Start) / 3600.0; }
 
-        /// <summary>The share of full heat that heaters for this much strength have for fed heads of this much.</summary>
-        internal static double Share(double heats, double strength) { return strength > 0.0 ? Math.Min(1.0, heats / strength) : 0.0; }
+        /// <summary>The share of full heat that heaters of this many kW give fed heads that take this many at full thrust.</summary>
+        internal static double Share(double kw, double need) { return need > 0.0 ? Math.Min(1.0, kw / need) : 0.0; }
+        /// <summary>That share as the console has it, rounded down, so that 100 means enough.</summary>
+        internal static string Percent(double share) { return Math.Floor(100.0 * share + 1e-6).ToString("0") + "%"; }
 
         /// <summary>
         /// A head's exhaust factor with this share of its full heat in all its gas. Heat goes with the square of the exhaust

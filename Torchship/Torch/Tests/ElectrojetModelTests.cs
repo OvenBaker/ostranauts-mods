@@ -23,7 +23,10 @@ internal static partial class TorchTests
         True("with nothing to draw on it is off either way", !ElectrojetModel.On(true, 0.0, 277.3) && !ElectrojetModel.On(false, 0.0, 277.3));
 
         Console.WriteLine("Electrojets: heaters shared by the ship");
-        True("heat for 3 is all that 2 or 3 of strength need, and three quarters of what 4 do", ElectrojetModel.Share(3, 2) == 1 && ElectrojetModel.Share(3, 3) == 1 && ElectrojetModel.Share(3, 4) == 0.75 && ElectrojetModel.Share(0, 4) == 0 && ElectrojetModel.Share(3, 0) == 0);
+        True("300 kW is all that jets of 200 or 300 take, and three quarters of what those of 400 do", ElectrojetModel.Share(300, 200) == 1 && ElectrojetModel.Share(300, 300) == 1 && ElectrojetModel.Share(300, 400) == 0.75 && ElectrojetModel.Share(0, 400) == 0 && ElectrojetModel.Share(300, 0) == 0);
+        True("  as a percentage it is rounded down: 100 is enough and nothing less is", ElectrojetModel.Percent(1) == "100%" && ElectrojetModel.Percent(0.9999) == "99%" && ElectrojetModel.Percent(0.75) == "75%" && ElectrojetModel.Percent(0.29) == "29%" && ElectrojetModel.Percent(0) == "0%");
+        Func<string, ElectrojetModel.Heater> heater = k => Array.Find(ElectrojetModel.Heaters, x => x.Key == k);
+        True("  the units have heat for two and four of the sample fed head, the intake for one", ElectrojetModel.Share(heater("ElectrojetHeater").Kw, 2 * of("Fed").Power) == 1 && ElectrojetModel.Share(heater("ElectrojetHeaterLarge").Kw, 4 * of("Fed").Power) == 1 && ElectrojetModel.Share(heater("ElectrojetIntake").Kw, of("Fed").Power) == 1);
         ElectrojetModel.Head fed = head(1.6, 1.0);
         True("none leaves a head at its cold factor and all of it at its hot one", ElectrojetModel.Factor(fed, 0) == 1.0 && Math.Abs(ElectrojetModel.Factor(fed, 1) - 1.6) < 1e-12);
         bool energy = true, back = true;

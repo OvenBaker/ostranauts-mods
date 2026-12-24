@@ -57,14 +57,15 @@ namespace Torchship
         private static Reading Read(Ship ship, bool most = false, double gas = double.NaN)
         {
             Reading r = new Reading { Heat = Electrojets.Share(ship, thrusters(ship)) };
+            bool weigh = Electrojets.Weighs(thrusters(ship));
             foreach (CondOwner jet in thrusters(ship) ?? new List<CondOwner>())
             {
                 if (jet == null) continue;
-                if (jet.HasCond(PeroxideParts.JetMark)) Add(ref r.Jets.Peroxide, jet); else Add(ref r.Jets.Gas, jet, r.Heat);
+                if (jet.HasCond(PeroxideParts.JetMark)) Add(ref r.Jets.Peroxide, jet); else Add(ref r.Jets.Gas, jet, r.Heat, weigh);
                 if (Electrojets.Is(jet)) r.Heads.Add(jet);
             }
-            if (r.Jets.Gas.Count > 0) r.Jets.Gas.Exhaust /= r.Jets.Gas.Count;
-            if (r.Jets.Peroxide.Count > 0) r.Jets.Peroxide.Exhaust /= r.Jets.Peroxide.Count;
+            if (r.Jets.Gas.Weight > 0.0) r.Jets.Gas.Exhaust /= r.Jets.Gas.Weight;
+            if (r.Jets.Peroxide.Weight > 0.0) r.Jets.Peroxide.Exhaust /= r.Jets.Peroxide.Weight;
             if (double.IsNaN(gas))
             {
                 gasOnly++;
@@ -84,12 +85,15 @@ namespace Torchship
         }
 
         /// <summary>As the game counts a jet, 1 for a figure it does not have.</summary>
-        private static void Add(ref PeroxideModel.Kind kind, CondOwner jet, double heat = 0.0)
+        private static void Add(ref PeroxideModel.Kind kind, CondOwner jet, double heat = 0.0, bool weigh = false)
         {
+            double strong = Figure(jet, "StatThrustStrength"), weight = weigh ? strong : 1.0;
             kind.Count++;
-            kind.Strength += jet.HasCond("StatThrustStrength") ? jet.GetCondAmount("StatThrustStrength") : 1.0;
-            kind.Exhaust += Electrojets.Is(jet) ? Electrojets.Factor(jet, heat) : jet.HasCond("StatThrustExhaustV") ? jet.GetCondAmount("StatThrustExhaustV") : 1.0;
+            kind.Strength += strong;
+            kind.Weight += weight;
+            kind.Exhaust += weight * (Electrojets.Is(jet) ? Electrojets.Factor(jet, heat) : Figure(jet, "StatThrustExhaustV"));
         }
+        private static double Figure(CondOwner jet, string stat) { return jet.HasCond(stat) ? jet.GetCondAmount(stat) : 1.0; }
 
         /// <summary>Gives the game the ship's strength and mean exhaust factor. It divides the second by its own count of jets.</summary>
         private static void Write(Ship ship, PeroxideModel.Jets jets)
@@ -166,7 +170,7 @@ namespace Torchship
             {
                 if (burn)
                 {
-                    r.Jets.Gas.Exhaust = push -= Electrojets.Pay(ship, r.Heads, r.Heat, gas, r.Jets.Gas.Strength, step, null) / r.Jets.Gas.Count;
+                    r.Jets.Gas.Exhaust = push -= Electrojets.Pay(ship, r.Heads, r.Heat, gas, r.Jets.Gas.Strength, step, null) / r.Jets.Gas.Weight;
                     Write(ship, r.Jets);
                 }
                 else if (Electrojets.Coursing(ship) && Unpaid(ship, r, gas)) return 0.0;        // less than the course asked for, which ends it with the game's own alarm
@@ -180,9 +184,10 @@ namespace Torchship
         private static bool Unpaid(Ship ship, Reading r, double gas)
         {
             Dictionary<CondOwner, double> meant = Electrojets.Meant(ship, r.Heads);
-            double hot = 0.0;               // the mean the course was worked out at
+            bool weigh = Electrojets.Weighs(r.Heads);
+            double hot = 0.0;               // the mean the course was worked out at, summed as Pay sums
             foreach (CondOwner jet in thrusters(ship))
-                if (jet != null && !jet.HasCond(PeroxideParts.JetMark)) hot += Electrojets.Is(jet) ? meant[jet] : jet.HasCond("StatThrustExhaustV") ? jet.GetCondAmount("StatThrustExhaustV") : 1.0;
+                if (jet != null && !jet.HasCond(PeroxideParts.JetMark)) hot += (weigh ? Figure(jet, "StatThrustStrength") : 1.0) * (Electrojets.Is(jet) ? meant[jet] : Figure(jet, "StatThrustExhaustV"));
             double lost = Electrojets.Pay(ship, r.Heads, r.Heat, gas, r.Jets.Gas.Strength, Electrojets.Step, meant);
             if (!(lost > 1e-4)) return false;               // rounding is no shortage
             gasOnly++;
