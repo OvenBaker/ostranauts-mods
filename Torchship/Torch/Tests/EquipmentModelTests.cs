@@ -2,6 +2,7 @@
 // Run with tools/torch-tests.sh. Not part of the mod DLL.
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Torchship;
 
 internal static partial class TorchTests
@@ -124,22 +125,27 @@ internal static partial class TorchTests
             Dictionary<string, double> n2 = RegionPrice.Parse(RegionPrice.DefaultN2, problems);
             Dictionary<string, double> nh3 = RegionPrice.Parse(RegionPrice.DefaultNH3, problems);
             Dictionary<string, double> h2o2 = RegionPrice.Parse(RegionPrice.DefaultH2O2, problems);
+            Dictionary<string, double> he3 = RegionPrice.Parse(RegionPrice.DefaultHe3, problems);
+            Dictionary<string, double> d2o = RegionPrice.Parse(RegionPrice.DefaultD2O, problems);
             True("the placeholder tables read cleanly", problems.Count == 0);
             string[] regions = { "OKLG", "EJDR", "HQCH", "VNCA", "MTRS", "MHNG", "MSUZ", "MVOL", "BCER", "JFTS", "JPTN", "SVIR" };
             bool all = true;
-            foreach (string r in regions) all &= o2.ContainsKey(r) && n2.ContainsKey(r) && nh3.ContainsKey(r) && h2o2.ContainsKey(r);
+            foreach (string r in regions) all &= o2.ContainsKey(r) && n2.ContainsKey(r) && nh3.ContainsKey(r) && h2o2.ContainsKey(r) && he3.ContainsKey(r) && d2o.ContainsKey(r);
             True("every ATC region is priced", all);
             Near("K-Leg pays the game's price for O2", RegionPrice.Factor(o2, "OKLG"), 1, 0);
             Near("  and for N2", RegionPrice.Factor(n2, "OKLG"), 1, 0);
             Near("  and for ammonia", RegionPrice.Factor(nh3, "OKLG"), 1, 0);
             True("  and for peroxide, as at Luna and Mars; the Venus aerostats pay the most", RegionPrice.Factor(h2o2, "OKLG") == 1 && RegionPrice.Factor(h2o2, "EJDR") == 1 && RegionPrice.Factor(h2o2, "MTRS") == 1 && RegionPrice.Factor(h2o2, "VNCA") == 4);
-            foreach (Dictionary<string, double> t in new[] { o2, n2, nh3, h2o2 })
+            foreach (Dictionary<string, double> t in new[] { o2, n2, nh3, h2o2, he3, d2o })
             {
                 double lo = double.MaxValue, hi = 0;
                 foreach (double f in t.Values) { lo = Math.Min(lo, f); hi = Math.Max(hi, f); }
                 True("dearest at most four times the cheapest (" + hi + " / " + lo + ")", hi / lo <= 4.0 + 1e-12);
             }
-            True("He3 and heavy water: one price everywhere", RegionPrice.Parse(RegionPrice.DefaultHe3, null).Count == 0 && RegionPrice.Parse(RegionPrice.DefaultD2O, null).Count == 0);
+            True("K-Leg, Mars and Deimos pay the set price for He3 and heavy water", new[] { "OKLG", "MTRS", "MVOL" }.All(r => RegionPrice.Factor(he3, r) == 1 && RegionPrice.Factor(d2o, r) == 1));
+            Near("  He3 is cheapest at Luna, where it is mined", he3.Values.Min(), RegionPrice.Factor(he3, "EJDR"), 0);
+            Near("  heavy water is cheapest at Europa, where it is made", d2o.Values.Min(), RegionPrice.Factor(d2o, "JPTN"), 0);
+            True("  both are dearest at Mercury and the stations orbiting the Sun", new[] { "HQCH", "MHNG", "MSUZ" }.All(r => RegionPrice.Factor(he3, r) == he3.Values.Max() && RegionPrice.Factor(d2o, r) == d2o.Values.Max()));
             Near("a region not named pays the game's price", RegionPrice.Factor(o2, "ZZZZ"), 1, 0);
             Near("no region known: the game's price", RegionPrice.Factor(o2, null), 1, 0);
             Near("region codes in any case", RegionPrice.Factor(RegionPrice.Parse("vnca=2.5", null), "VNCA"), 2.5, 0);

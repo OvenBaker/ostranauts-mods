@@ -19,6 +19,7 @@ Test build. Not released. Needs Ad Aspera 0.15.0.
 - **The rare course the drive could not plot itself**, such as with no cooling pump, is charged at the economy of the rate it is flown at. It was charged at FULL's.
 - **The older continuous drive** (`FixedRates` off) has the same exhaust speed as the new one, so it uses a sixth less fuel for the same thrust.
 - **A course already plotted and saved** flies as it was plotted, at the old thrust and for the fuel it was plotted with. Plot it again for the new figures.
+- **Fuel prices vary by region.** Helium-3 is cheapest at Luna ($8.00 a kilogram) and Titan ($8.50), $10 at most ports, and dearest at Mercury and the two stations orbiting the Sun ($12). Heavy water is $0.44 at Ceres, the Jovian moons and Titan, $0.55 at K-Leg, Mars and Deimos, and up to $1.10 at Mercury. K-Leg's prices are as before. The settings are `PricesHe3` and `PricesHeavyWater`; a settings file from an earlier build has them empty, which means one price everywhere, so delete those two lines to get the new ones.
 
 ## 0.16.0
 
