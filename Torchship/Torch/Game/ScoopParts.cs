@@ -95,7 +95,7 @@ namespace Torchship
 
         // ---------------------------------------------------------------- shops
 
-        /// <summary>Where the big tanks are sold. Placeholder odds: a big, dear part, now and then.</summary>
-        internal static string[] ShopLines() { return Made == 0 ? new string[0] : new[] { Def("Loose") + "=0.15x1" }; }
+        /// <summary>Where the big tanks are sold (the odds are in AvailabilityModel).</summary>
+        internal static string[] ShopLines() { return Made == 0 ? new string[0] : AvailabilityModel.For(Shop.BigTanks, "scoop"); }
     }
 }

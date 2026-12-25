@@ -869,15 +869,16 @@ internal static partial class EquipmentTests
         var unbuilt = pieceNames.Where(p => fileOf(p) == p || !builtSet.Contains(fileOf(p))).ToList();
         Check("every piece a laid hose is drawn with (" + pieceNames.Count + ": straight, bend, end stub and collar band in each colour) is tinted at load from a grey picture built in, with its normal map",
             unbuilt.Count == 0 && new[] { "ItmTsHoseStraightn", "ItmTsHoseCornern", "ItmTsHoseStubn", "ItmTsHoseEndn" }.All(builtSet.Contains), Join(unbuilt.Take(5)));
-        // Shops: where the fittings are sold, one line a length, any colour.
+        // Shops: where the fittings are sold, one line a length, any colour, each at the figure in AvailabilityModel.HoseEach.
+        var hoseEach = ((System.Collections.IEnumerable)dll.GetType("Torchship.AvailabilityModel", true).GetField("HoseEach", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null)).Cast<KeyValuePair<string, double>>().ToDictionary(k => k.Key, k => k.Value);
         var hoseShops = loot.Where(l => l.Key.EndsWith("Inv", StringComparison.Ordinal) && (l.Value.aLoots ?? new string[0]).Any(x => x.Contains("ItmTsHose"))).Select(l => l.Key).ToList();
         bool hoseLines = hoseShops.Count > 0 && hoseShops.SequenceEqual(fitShops.Where(hoseShops.Contains)) && fitShops.All(hoseShops.Contains);
         foreach (string k in hoseShops)
         {
             var mineLines = loot[k].aLoots.Where(x => x.Contains("ItmTsHose")).ToList();
-            hoseLines &= mineLines.Count == hLens.Count && hLens.All(l => mineLines.Count(x => x.Split('|').All(p => p.StartsWith("ItmTsHose" + l.Key) && p.EndsWith("Loose=0.05x1")) && x.Split('|').Length == hCols.Count) == 1);
+            hoseLines &= mineLines.Count == hLens.Count && hLens.All(l => mineLines.Count(x => x.Split('|').All(p => p.StartsWith("ItmTsHose" + l.Key) && p.EndsWith("Loose=" + hoseEach[l.Key].ToString("0.###", CultureInfo.InvariantCulture) + "x1")) && x.Split('|').Length == hCols.Count) == 1);
         }
-        Check("the hoses are sold, coiled, by every list that sells the fittings (" + hoseShops.Count + "): a line a length, each colour at 0.05", hoseLines, Join(hoseShops.Except(fitShops).Concat(fitShops.Except(hoseShops))));
+        Check("the hoses are sold, coiled, by every list that sells the fittings (" + hoseShops.Count + "): a line a length, each colour at " + string.Join(", ", hoseEach.Select(k => k.Key.ToLowerInvariant() + " " + k.Value.ToString("0.###", CultureInfo.InvariantCulture)).ToArray()), hoseLines, Join(hoseShops.Except(fitShops).Concat(fitShops.Except(hoseShops))));
         Check("the game parses the hose lines", hoseShops.All(k => ((List<List<LootUnit>>)parsed.GetValue(loot[k])).Any(u => u.Any(x => x.strName.StartsWith("ItmTsHose")))));
         Console.WriteLine("      hose figures, as made (for review): length, steps, kg, $, $ damaged, install/uninstall work, repair work, toughness; source");
         foreach (var l in hLens)

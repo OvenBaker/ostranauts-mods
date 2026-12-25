@@ -127,9 +127,9 @@ namespace Torchship
         // ---------------------------------------------------------------- shops
 
         /// <summary>The working sleeve's line, where the stock loose canisters are sold. Placeholder odds: a niche part, not to be common.</summary>
-        internal static string[] ShopLines() { return new[] { Def("OffLoose") + "=0.25x1" }; }
+        internal static string[] ShopLines() { return AvailabilityModel.For(Shop.Canisters, "sleeve"); }
 
         /// <summary>The damaged one's line at K-Leg's Scrap Kiosk (ShipVariations.CounterStock).</summary>
-        internal static string CounterLine() { return Def("DmgLoose") + "=0.1x1"; }
+        internal static string CounterLine() { return AvailabilityModel.For(Shop.KLegScrap, "sleeve")[0]; }
     }
 }

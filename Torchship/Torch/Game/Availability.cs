@@ -191,45 +191,34 @@ namespace Torchship
         // ---------------------------------------------------------------- shops, scrap and finds
 
         /// <summary>
-        /// The two loot lists through which the game gives a loose stock cooler, and what they give now: a cooler and the
-        /// radiator that goes with it. The furnishings kiosks and the damaged parts in the scrap kiosks all name these lists
-        /// and not the part, so a kiosk that sold six coolers sells six pairs.
+        /// The two loot lists through which the game gives a loose stock cooler, and what they give now: a cooler and a
+        /// radiator, each of any size (AvailabilityModel.CoolerEach, RadiatorEach). The furnishings kiosks and the damaged
+        /// parts in the scrap kiosks all name these lists and not the part, so a kiosk that sold six coolers sells six of each.
         /// </summary>
         internal static readonly KeyValuePair<string, string[]>[] CoolerLists =
         {
-            new KeyValuePair<string, string[]>("ItmCooler01OffLoose", new[] { "ItmTsCoolerStdOffLoose=1.0x1", "ItmTsRadiator5w450Loose=1.0x1" }),
-            new KeyValuePair<string, string[]>("ItmCooler01DmgLoose", new[] { "ItmTsCoolerStdDmgLoose=1.0x1", "ItmTsRadiator5w450DmgLoose=1.0x1" }),
+            new KeyValuePair<string, string[]>("ItmCooler01OffLoose", AvailabilityModel.For(Shop.StockCooler, "coolant")),
+            new KeyValuePair<string, string[]>("ItmCooler01DmgLoose", AvailabilityModel.For(Shop.StockCoolerDamaged, "coolant")),
         };
 
-        /// <summary>
-        /// The two-panel console besides Polaris, which always has it (ConsoleParts.Sell): the list, and the line it gets.
-        /// Half as often as the stock console in the first two; at K-Leg's scrap kiosk about half as often as a stock one comes with its damaged parts.
-        /// </summary>
-        internal static readonly KeyValuePair<string, string>[] ConsoleShops =
+        /// <summary>The game's list for each shop that is one list, by name.</summary>
+        internal static string ListOf(Shop shop)
         {
-            new KeyValuePair<string, string>("ItmOKLGFixer", "ItmTsStationNav2Loose=0.1x1"),
-            new KeyValuePair<string, string>("ItmFlotillaBrokerInv", "ItmTsStationNav2DmgLoose=0.25x1"),
-            new KeyValuePair<string, string>("ItmOKLGSupplyKioskInv", "ItmTsStationNav2DmgLoose=0.05x1"),
-        };
+            switch (shop)
+            {
+                case Shop.Fixer: return "ItmOKLGFixer";
+                case Shop.FlotillaBroker: return "ItmFlotillaBrokerInv";
+                case Shop.KLegScrap: return ShipVariations.Counter;
+                default: return null;
+            }
+        }
 
-        /// <summary>
-        /// What now and then lies loose among the rest: small fittings, and heavier things. The lists are the game's: what lies
-        /// about in ships, holds and wrecks, and what is in a locked crate. Placeholder odds.
-        /// </summary>
-        internal const string Small = "ItmTsFindSmall", Big = "ItmTsFindBig";
-        internal static readonly string[] SmallFinds =
+        /// <summary>The consoles' lines besides Polaris, which always has them (ConsoleParts.Sell): the list, and the line it gets.</summary>
+        internal static IEnumerable<KeyValuePair<string, string>> ConsoleShops(string of)
         {
-            "ItmTsCouplerCrossLoose=0.2x1|ItmTsCouplerBarLoose=0.15x1|ItmTsSplitterLoose=0.1x1|ItmTsSwitchConnLoose=0.1x1|ItmTsPressureValveOffLoose=0.2x1|ItmTsHoseShortOrangeLoose=0.15x1|ItmTsHoseMediumBlueLoose=0.1x1",
-        };
-        internal static readonly string[] BigFinds =
-        {
-            "ItmTsTank1x2O2Loose=0.3x1|ItmTsTank1x2N2Loose=0.3x1|ItmTsPeroxideTankLoose=0.15x1|ItmTsPeroxideGenDmgLoose=0.1x1|ItmTsRadiator3w450Loose=0.15x1",
-        };
-        internal static readonly KeyValuePair<string, string>[] FindIn =
-        {
-            new KeyValuePair<string, string>("ItmRandomShip", Small + "=0.04x1|" + Big + "=0.01x1"),
-            new KeyValuePair<string, string>("ItmRandomCrateLockedItem", Small + "=0.03x1"),
-        };
+            foreach (StockLine l in AvailabilityModel.Stock)
+                if (l.Of == of && ListOf(l.Shop) != null) yield return new KeyValuePair<string, string>(ListOf(l.Shop), l.Line);
+        }
 
         /// <summary>Called once the equipment is made.</summary>
         internal static void Define()
@@ -243,11 +232,13 @@ namespace Torchship
                     if (DataHandler.dictLoot.TryGetValue(l.Key, out list) && list != null) list.aCOs = l.Value;
                     else missing.Add(l.Key);
                 }
-                foreach (KeyValuePair<string, string[]> finds in new[] { new KeyValuePair<string, string[]>(Small, SmallFinds), new KeyValuePair<string, string[]>(Big, BigFinds) })
+                foreach (KeyValuePair<string, string[]> finds in new[] { new KeyValuePair<string, string[]>(AvailabilityModel.FindSmall, AvailabilityModel.SmallFinds), new KeyValuePair<string, string[]>(AvailabilityModel.FindBig, AvailabilityModel.BigFinds) })
                     DataHandler.dictLoot[finds.Key] = new Loot { strName = finds.Key, strType = "item", aCOs = finds.Value, aLoots = new string[0] };
-                foreach (KeyValuePair<string, string> l in FindIn) if (!Add(l)) missing.Add(l.Key);
+                foreach (KeyValuePair<string, string> l in AvailabilityModel.FindIn) if (!Add(l)) missing.Add(l.Key);
                 if (ConsoleParts.Selling(ConsoleModel.Kinds[0]))
-                    foreach (KeyValuePair<string, string> l in ConsoleShops) if (!Add(l)) missing.Add(l.Key);
+                    foreach (KeyValuePair<string, string> l in ConsoleShops("console")) if (!Add(l)) missing.Add(l.Key);
+                if (ConsoleParts.Selling(ConsoleModel.Kinds[1]))
+                    foreach (KeyValuePair<string, string> l in ConsoleShops("tandem")) if (!Add(l)) missing.Add(l.Key);
                 if (missing.Count > 0) Plugin.Log.LogWarning("These lists are not in the game's data, so Torchship's equipment is not in them: " + string.Join(", ", missing.ToArray()) + ".");
             }
             catch (Exception e) { Report.Once("Putting Torchship's equipment in the game's lists failed", e); }

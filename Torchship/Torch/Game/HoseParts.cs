@@ -174,19 +174,8 @@ namespace Torchship
 
         /// <summary>
         /// The hoses are sold, coiled, where the fittings are (every list that sells a loose O2 or N2 canister): one line
-        /// for each length, any colour. Placeholder odds. Lines for lists already given the fittings' lines.
+        /// for each length, any colour (AvailabilityModel.HoseEach). Lines for lists already given the fittings' lines.
         /// </summary>
-        internal static string[] ShopLines()
-        {
-            if (Made == 0) return new string[0];
-            List<string> lines = new List<string>();
-            foreach (HoseLength l in HoseModel.Lengths)
-            {
-                List<string> picks = new List<string>();
-                foreach (HoseColour c in HoseModel.Colours) picks.Add(HoseModel.Def(l, c, "Loose") + "=0.05x1");
-                lines.Add(string.Join("|", picks.ToArray()));
-            }
-            return lines.ToArray();
-        }
+        internal static string[] ShopLines() { return Made == 0 ? new string[0] : AvailabilityModel.For(Shop.Canisters, "hoses"); }
     }
 }
