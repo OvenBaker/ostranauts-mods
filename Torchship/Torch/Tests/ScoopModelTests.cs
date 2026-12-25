@@ -87,8 +87,8 @@ internal static partial class TorchTests
 
         Console.WriteLine("Atmosphere scoop: figures (placeholders)");
         True("4 by 5, a 4 m2 mouth", ScoopModel.W == 4 && ScoopModel.H == 5 && ScoopModel.Mouth == 4.0);
-        True("the stock CO2 scrubber's 3,960 W, a trickle when idle", ScoopModel.Watts == 3960.0 && ScoopModel.IdleWatts < ScoopModel.Watts);
-        True("140 kg, $32,266", ScoopModel.Part.Mass == 140 && ScoopModel.Part.Price == 32266);
+        True("the author's 5,500 W, a trickle when idle", ScoopModel.Watts == 5500.0 && ScoopModel.IdleWatts < ScoopModel.Watts);
+        True("1,200 kg, $80,000, damaged $10,341", ScoopModel.Part.Mass == 1200 && ScoopModel.Part.Price == 80000 && ScoopModel.Part.DamagedPrice == 10341);
         True("hot air shuts it above where it opens again", ScoopModel.ReopenK < ScoopModel.HotK);
     }
 }

@@ -40,16 +40,18 @@ namespace Torchship
         /// </summary>
         internal static readonly string[] Left = { "H2SO4", "Smoke" };
 
-        // The draw. The physics wants 15 to 18 MW; in the game it draws the largest stock gas machine's load, the CO2
-        // AtmoScrubber's 3,960 W (the air pump's is 273.6 W, 540 W on turbo), and the megawatts stay inside the machine.
-        // It draws that only in a second in which it bottled something; otherwise a trickle, as Ad Aspera idles a pump.
-        internal const double Watts = 3960.0, IdleWatts = 10.0;
+        // The draw. The physics wants 15 to 18 MW; in the game it draws 5,500 W, the author's figure for a big machine
+        // running a long train of compressors and coolers (the stock CO2 AtmoScrubber draws 3,960 W, the air pump 273.6 W,
+        // 540 W on turbo), and the megawatts stay inside the machine. It draws that only in a second in which it bottled
+        // something; otherwise a trickle, as Ad Aspera idles a pump.
+        internal const double Watts = 5500.0, IdleWatts = 10.0;
 
-        // Figures (placeholders): mass and work from the stock Kang intake by floor area (28 kg and 500 work for four
-        // tiles, so five times that for twenty); the price the stock Miura Hydra's, the dearest stock intake, since a
-        // single fill of a 4x4 tank is worth about as much kiosk nitrogen; toughness twice the Kang's.
-        internal static readonly PartFigures Part = new PartFigures("Scoop", "Atmosphere Scoop", 140, 32266, 2500, 1500, 10,
-            "placeholder: mass and work the stock Kang's by floor area (x5), price the stock Hydra's, toughness twice the Kang's");
+        // Figures. The price and the draw are the author's (25 December 2026: "it's specialist equipment. I'd go to about
+        // 80k"); the mass a placeholder for "a big, heavy piece of equipment", about 60 kg a tile over its twenty tiles.
+        // Work stays the stock Kang intake's by floor area (500 work for four tiles, so five times that for twenty) and
+        // toughness twice the Kang's: neither follows mass or price anywhere in the mod.
+        internal static readonly PartFigures Part = new PartFigures("Scoop", "Atmosphere Scoop", 1200, 80000, 2500, 1500, 10,
+            "price and power the author's; mass a placeholder for a big, heavy machine; work the stock Kang's by floor area (x5), toughness twice the Kang's");
 
         internal const int W = 4, H = 5, PackedH = 3;
 

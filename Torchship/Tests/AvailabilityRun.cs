@@ -233,11 +233,13 @@ internal static class AvailabilityRun
             return n;
         };
         Func<Dictionary<string, double>, string, double> of = (d, k) => { double v; return d.TryGetValue(k, out v) ? v : 0.0; };
-        string[] selling = DataHandler.dictLoot.Values.Where(l => (l.aLoots ?? new string[0]).Any(x => x.StartsWith("ItmCooler01OffLoose="))).Select(l => l.strName).ToArray();
-        var odd = new List<string>();
+        string[] selling = DataHandler.dictLoot.Values.Where(l => (l.aLoots ?? new string[0]).Any(x => x == "ItmTsCoolantKiosk=1.0x2")).Select(l => l.strName).OrderBy(n => n, StringComparer.Ordinal).ToArray();
         Func<Dictionary<string, double>, string, string, double> all = (d, kind, form) => d.Where(k => k.Key.StartsWith("ItmTs" + kind, StringComparison.Ordinal) && k.Key.EndsWith(form, StringComparison.Ordinal) && !(form == "Loose" && k.Key.Contains("Dmg"))).Sum(k => k.Value);
-        foreach (string s in selling) { var d = draw(s, 20); if (Math.Round(all(d, "Cooler", "OffLoose"), 6) != 6 || Math.Round(all(d, "Radiator", "Loose"), 6) != 6) odd.Add(s); }
-        Check(selling.Length + " shops sold six stock coolers: each has six of our coolers and six radiators now", selling.Length > 10 && odd.Count == 0, string.Join(", ", odd.ToArray()));
+        Check(selling.Length + " furnishings kiosk lists, which sold six stock coolers, draw our coolant list twice instead, and no list still sells six",
+            selling.Length == 15 && selling.All(n => n.Contains("FurnishingsKiosk")) && !DataHandler.dictLoot.Values.Any(l => (l.aLoots ?? new string[0]).Any(x => x.StartsWith("ItmCooler01OffLoose="))), string.Join(", ", selling));
+        var kiosk = draw("ItmTsCoolantKiosk", 40000);
+        Check("one draw of it: a cooler about half the time and a radiator about four times in five (" + all(kiosk, "Cooler", "OffLoose").ToString("0.00") + ", " + all(kiosk, "Radiator", "Loose").ToString("0.00") + ")",
+            Math.Abs(all(kiosk, "Cooler", "OffLoose") - 0.49) < 0.02 && Math.Abs(all(kiosk, "Radiator", "Loose") - 0.79) < 0.02);
         var mix = draw("ItmCooler01OffLoose", 40000);
         string[] coolers = { "Small", "Std", "Large" }, radiators = { "3w450", "5w450", "7w450", "3w550", "5w550", "7w550" };
         Check("each is one of any size, the standard cooler and the five-wide 450 K radiator the most often: " + string.Join(", ", coolers.Select(c => c + " " + (100 * of(mix, "ItmTsCooler" + c + "OffLoose")).ToString("0")).Concat(radiators.Select(r => r + " " + (100 * of(mix, "ItmTsRadiator" + r + "Loose")).ToString("0"))).ToArray()) + " in 100",
@@ -252,9 +254,16 @@ internal static class AvailabilityRun
         var fixer = draw("ItmOKLGFixer", 20000);
         Check("K-Leg's fixer has it half as often as the stock one", Math.Abs(of(fixer, Ours + "Loose") - 0.1) < 0.01 && Math.Abs(of(fixer, Stock + "Loose") - 0.2) < 0.012);
         Check("a damaged one: the Flotilla's broker one time in four, K-Leg's scrap kiosk one in twenty", Math.Abs(of(draw("ItmFlotillaBrokerInv", 20000), Ours + "DmgLoose") - 0.25) < 0.015 && Math.Abs(of(draw("ItmOKLGSupplyKioskInv", 20000), Ours + "DmgLoose") - 0.05) < 0.01);
-        Check("no other list has the two-panel console, and none but Polaris the tandem, but for a damaged one now and then at the Flotilla's broker", DataHandler.dictLoot.Values.Where(l => (l.aLoots ?? new string[0]).Any(x => x.Contains(Ours))).Count() == 4
-            && DataHandler.dictLoot.Values.Where(l => (l.aLoots ?? new string[0]).Any(x => x.Contains("ItmTsStationNavTandem"))).Select(l => l.strName).OrderBy(n => n, StringComparer.Ordinal).SequenceEqual(new[] { "ItmFlotillaBrokerInv", "ItmTraderSanDiegoPolarisInv" })
-            && Math.Abs(of(draw("ItmFlotillaBrokerInv", 20000), "ItmTsStationNavTandemDmgLoose") - 0.05) < 0.008);
+        Check("no other list has the two-panel console, and none but Polaris the tandem, whole or damaged (the author: \"I don't think a damaged tandem is for sale in the flotilla\")", DataHandler.dictLoot.Values.Where(l => (l.aLoots ?? new string[0]).Any(x => x.Contains(Ours))).Count() == 4
+            && DataHandler.dictLoot.Values.Where(l => (l.aLoots ?? new string[0]).Any(x => x.Contains("ItmTsStationNavTandem"))).Select(l => l.strName).SequenceEqual(new[] { "ItmTraderSanDiegoPolarisInv" })
+            && of(draw("ItmFlotillaBrokerInv", 20000), "ItmTsStationNavTandemDmgLoose") == 0);
+        // The atmosphere scoop: only at the atmospheric docks (the author: "an item sold in vendors at the atmospheric docks").
+        string[] docks = { "ItmSupplyKioskVCBRInv", "ItmSupplyKioskVENCInv", "ItmSupplyKioskVNCAInv", "ItmTraderSanDiegoKangInv" };
+        Func<string, string[]> listsOf = part => DataHandler.dictLoot.Values.Where(l => (l.aLoots ?? new string[0]).Any(x => x.Split('|').Any(p => p.StartsWith(part + "=", StringComparison.Ordinal)))).Select(l => l.strName).OrderBy(n => n, StringComparer.Ordinal).ToArray();
+        Check("the scoop is sold only by the equipment sellers of the Venus cloud cities: " + string.Join(", ", listsOf("ItmTsScoopLoose")), listsOf("ItmTsScoopLoose").SequenceEqual(docks)
+            && docks.All(d => Math.Abs(of(draw(d, 20000), "ItmTsScoopLoose") - 0.2) < 0.015));
+        Check("and damaged only at their scrap kiosk, three restocks in a hundred: " + string.Join(", ", listsOf("ItmTsScoopDmgLoose")), listsOf("ItmTsScoopDmgLoose").SequenceEqual(new[] { "ItmAerostatScrapKioskInv" })
+            && Math.Abs(of(draw("ItmAerostatScrapKioskInv", 20000), "ItmTsScoopDmgLoose") - 0.03) < 0.006);
         foreach (string find in new[] { "ItmTsFindSmall", "ItmTsFindBig" })
         {
             List<string> names = DataHandler.GetLoot(find).GetAllLootNames();
@@ -379,7 +388,7 @@ internal static class AvailabilityRun
             if (at == null) unsold.Add(n.Substring(3));
         }
         Console.WriteLine("    shops: " + string.Join("; ", shops.Where(s => chance.Values.Any(c => c.ContainsKey(s.List))).Select(s => s.List + " (" + string.Join(", ", s.Where.Take(4).ToArray()) + (s.Where.Count > 4 ? ", ..." : "") + ")").ToArray()));
-        Check("every part of ours that comes loose, whole or damaged, is in the stock of a shop a player reaches", unsold.Count == 0, unsold.Count + ": " + string.Join(", ", unsold.ToArray()));
+        Check("every part of ours that comes loose, whole or damaged, is in the stock of a shop a player reaches, but the damaged tandem console, which no shop sells", unsold.SequenceEqual(new[] { "TsStationNavTandemDmgLoose" }), unsold.Count + ": " + string.Join(", ", unsold.ToArray()));
 
         // The table itself: every part it names is one the mod makes, each in a list of its own where a list names it.
         Type model = torch.GetType("Torchship.AvailabilityModel", true);
@@ -399,13 +408,16 @@ internal static class AvailabilityRun
         Check("every line in the table names parts the mod makes, with chances adding to no more than 1", bad.Count == 0, string.Join(", ", bad.ToArray()));
 
         string[] couplers = chance["ItmTsCouplerCrossLoose"].Keys.Concat(chance["ItmTsCouplerBarLoose"].Keys).Distinct().OrderBy(k => k, StringComparer.Ordinal).ToArray();
-        string[] fewHoses = couplers.Where(k => !anyHose.ContainsKey(k) || anyHose[k] < 0.75).ToArray();
-        Check("every shop that sells couplers (" + couplers.Length + ") has a hose of some kind on at least three restocks in four: " + (100 * couplers.Min(k => anyHose.ContainsKey(k) ? anyHose[k] : 0)).ToString("0") + " to " + (100 * couplers.Max(k => anyHose.ContainsKey(k) ? anyHose[k] : 0)).ToString("0") + " in 100",
+        string[] fewHoses = couplers.Where(k => !anyHose.ContainsKey(k) || anyHose[k] < 0.5 || anyHose[k] > 0.6).ToArray();
+        Check("every shop that sells couplers (" + couplers.Length + ") has a hose of some kind on 50 to 60 restocks in 100: " + (100 * couplers.Min(k => anyHose.ContainsKey(k) ? anyHose[k] : 0)).ToString("0") + " to " + (100 * couplers.Max(k => anyHose.ContainsKey(k) ? anyHose[k] : 0)).ToString("0") + " in 100",
             fewHoses.Length == 0, string.Join(", ", fewHoses.Select(k => k + " " + (anyHose.ContainsKey(k) ? anyHose[k] : 0)).ToArray()));
         string[] furnishings = shops.Select(s => s.List).Where(l => l.Contains("FurnishingsKiosk")).ToArray();
         string[] parts = ours.Where(n => (n.StartsWith("ItmTsCooler", StringComparison.Ordinal) || n.StartsWith("ItmTsRadiator", StringComparison.Ordinal)) && !n.Contains("Dmg")).ToArray();
-        var missing = furnishings.SelectMany(f => parts.Where(n => !chance.ContainsKey(n) || !chance[n].ContainsKey(f)).Select(n => f + ": " + n)).ToList();
-        Check("every furnishings kiosk (" + furnishings.Length + ") sells every cooler and every radiator (" + parts.Length + ")", furnishings.Length >= 8 && parts.Length == 9 && missing.Count == 0, string.Join(", ", missing.Take(8).ToArray()));
+        Func<string, string, double> sold = (n, f) => chance.ContainsKey(n) && chance[n].ContainsKey(f) ? chance[n][f] : 0.0;
+        string[] pair = { "ItmTsCoolerStdOffLoose", "ItmTsRadiator5w450Loose" };
+        var missing = furnishings.SelectMany(f => parts.Where(n => pair.Contains(n) ? sold(n, f) < 0.45 || sold(n, f) > 0.55 : sold(n, f) < 0.15 || sold(n, f) > 0.25).Select(n => f + ": " + n + " " + sold(n, f))).ToList();
+        Check("every furnishings kiosk (" + furnishings.Length + ") has each cooler and radiator (" + parts.Length + ") on some restocks, not all: the standard cooler and the five-wide 450 K radiator on 45 to 55 in 100, each other size on 15 to 25",
+            furnishings.Length >= 8 && parts.Length == 9 && missing.Count == 0, string.Join(", ", missing.Take(8).ToArray()));
         string[] stock = { "ItmCooler01OffLoose", "ItmCooler01DmgLoose", "ItmCooler01Loose" };
         Check("and none sells a stock cooler", !furnishings.Any(f => DataHandler.GetLoot(f).GetAllLootNames().Any(stock.Contains)));
     }

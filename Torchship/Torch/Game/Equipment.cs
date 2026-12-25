@@ -649,9 +649,9 @@ namespace Torchship
         }
 
         /// <summary>
-        /// Puts our loose tanks on traders' stock lists, each size on a line of its own so it gets its own roll: the 1x2
-        /// and 1x3 wherever a stock loose O2 or N2 canister is sold, the 2x2 and 3x5 wherever the big N2 tank is, in every
-        /// designation (AvailabilityModel.TankStock). Returns how many lists.
+        /// Puts our loose tanks on traders' stock lists, each size and designation on a line of its own so it gets its own
+        /// roll: the 1x2 and 1x3 wherever a stock loose O2 or N2 canister is sold, the 2x2, 3x5 and 4x4 wherever the big N2
+        /// tank is (AvailabilityModel.TankStock). Returns how many lists.
         /// </summary>
         internal static int Sell()
         {
@@ -668,10 +668,8 @@ namespace Torchship
                 foreach (TankSize s in TankModel.Sizes)
                 {
                     if (s.Big ? !big : !small) continue;
-                    string line = AvailabilityModel.TankLine(s.Key);     // the odds are in AvailabilityModel.TankStock
-                    if (line != null) stock.Add(line);
+                    stock.AddRange(AvailabilityModel.TankLines(s.Key));     // the odds are in AvailabilityModel.TankStock
                 }
-                if (big) stock.AddRange(ScoopParts.ShopLines());       // the atmosphere scoop, where its partner tank is sold
                 l.Value.aLoots = stock.ToArray();
                 sold++;
             }

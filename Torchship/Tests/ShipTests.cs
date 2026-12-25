@@ -183,7 +183,7 @@ internal static class ShipTests
         Check("each line names loose parts of ours that exist, with chances adding to no more than 1", linesOk);
         Check("the game parses them (the list was re-assigned)", ((List<List<LootUnit>>)otherUnits.GetValue(counter)).Count == counter.aLoots.Length
             && ((List<List<LootUnit>>)otherUnits.GetValue(counter)).Any(u => u.Any(x => x.strName.StartsWith("ItmTsTank"))));
-        Check("most of it is damaged (taken off wrecks), with a few working fittings and hoses", added.Count(l => l.Contains("Dmg")) >= added.Length - 2 && added.Count(l => !l.Contains("Dmg")) == 2);
+        Check("most of it is damaged (taken off wrecks), with a few working fittings and hoses: two lines of fittings, one of hoses a length", added.Count(l => l.Contains("Dmg")) >= added.Length - 5 && added.Count(l => !l.Contains("Dmg")) == 5);
         Check("stocking it twice is refused", (string)Call("StockCounter") != null && counter.aLoots.Length == counterBefore.Length + added.Length);
         lootBefore[counter.strName] = LootText(counter);
 

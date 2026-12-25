@@ -109,10 +109,10 @@ internal static partial class EquipmentTests
         // Shops.
         var shops = loot.Where(l => l.Key.EndsWith("Inv", StringComparison.Ordinal) && (l.Value.aLoots ?? new string[0]).Any(x => x.Contains("ItmTsSleeve1x1OffLoose"))).Select(l => l.Key).ToList();
         Check("working sleeves are sold wherever the fittings are (" + shops.Count + " lists), the supply kiosks among them", shops.Count > 0 && shops.OrderBy(k => k).SequenceEqual(fitShops.OrderBy(k => k)) && shops.Contains("ItmSupplyKioskInv")
-            && shops.All(k => loot[k].aLoots.Count(l => l.Contains("ItmTsSleeve")) == 1 && loot[k].aLoots.Any(l => l.Contains("ItmTsSleeve1x1OffLoose=0.25x1")) && !loot[k].aLoots.Any(l => l.Contains("ItmTsSleeve") && l.Contains("Dmg"))), Join(shops));
+            && shops.All(k => loot[k].aLoots.Count(l => l.Contains("ItmTsSleeve")) == 1 && loot[k].aLoots.Any(l => l.Contains("ItmTsSleeve1x1OffLoose=0.27x1")) && !loot[k].aLoots.Any(l => l.Contains("ItmTsSleeve") && l.Contains("Dmg"))), Join(shops));
         Check("the game parses their lines", shops.All(k => ((List<List<LootUnit>>)parsed.GetValue(loot[k])).Any(u => u.Any(x => x.strName.StartsWith("ItmTsSleeve")))));
         string counter = (string)dll.GetType("Torchship.SleeveParts", true).GetMethod("CounterLine", any).Invoke(null, null);
-        Check("damaged ones, one in ten, on the Scrap Kiosk's line: " + counter, counter == "ItmTsSleeve1x1DmgLoose=0.1x1" && loot.ContainsKey(Head(counter)));
+        Check("damaged ones, about one in eight, on the Scrap Kiosk's line: " + counter, counter == "ItmTsSleeve1x1DmgLoose=0.12x1" && loot.ContainsKey(Head(counter)));
 
         // The doors into Ad Aspera.
         Type jackets = adAspera.GetType("AdAspera.TankJackets"), jm = adAspera.GetType("AdAspera.JacketModel");

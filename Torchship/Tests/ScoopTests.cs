@@ -49,7 +49,7 @@ internal static partial class EquipmentTests
             && jobs.Any(j => j.strActionCO == stem && Join(j.aLootCOs) == "[" + stem + "Loose]") && jobs.Any(j => j.strActionCO == stem + "DmgLoose" && Join(j.aLootCOs) == "[" + stem + "Loose]")
             && jobs.SelectMany(j => new[] { j.strActionCO, j.strStartInstall }.Concat(j.aLootCOs ?? new string[0])).Where(c => !string.IsNullOrEmpty(c)).All(c => c.StartsWith(stem, StringComparison.Ordinal) && cos.ContainsKey(c)), jobs.Count + "");
         JsonPowerInfo pi = DataHandler.dictPowerInfo["TsScoop"], kang = DataHandler.dictPowerInfo["RCSDistro02"];
-        Check("it draws the stock CO2 scrubber's 3,960 W at most, switched on and off by power as the Kang is, no turbo", Math.Abs(pi.fAmount * 3.6e6 - 3960.0) < 1e-6 && pi.strUsePowerCT == kang.strUsePowerCT && Join(pi.aInputPts) == Join(kang.aInputPts) && pi.strOverrideCond == null
+        Check("it draws the author's 5,500 W at most, switched on and off by power as the Kang is, no turbo", Math.Abs(pi.fAmount * 3.6e6 - 5500.0) < 1e-6 && pi.strUsePowerCT == kang.strUsePowerCT && Join(pi.aInputPts) == Join(kang.aInputPts) && pi.strOverrideCond == null
             && new[] { pi.strIntPowerOn, pi.strIntPowerOff }.All(n => n.Contains("TsScoop") && DataHandler.dictInteractions.ContainsKey(n)));
         Func<string, string> them = a => DataHandler.dictInteractions[a].CTTestThem;
         Check("Shut Mouth is offered on a fitted scoop, on or off; Open Mouth on none as made, since none starts shut by hand", them("ACTTsScoopOpen") != null && them("ACTTsScoopShut") != null
@@ -59,8 +59,8 @@ internal static partial class EquipmentTests
         Check("it is in none of the game's lists of thruster intakes, and no stock job's part test takes it", !Accepted("TIsRCSDistroInstalledOn").Any(n => n.StartsWith(stem)) && !asked.Any(c => Accepted(c).Any(n => n.StartsWith(stem, StringComparison.Ordinal))));
         Check("no pump, vessel or kiosk test of the game's takes it", new[] { "TIsRTAO2Installed", "TIsAirtightShipCan", "TIsAirPump02Installed", "TIsRTAN2Installed", "TIsRCSValidInput", "TIsCanister" }.Where(DataHandler.dictCTs.ContainsKey).All(t => !Accepted(t).Any(n => n.StartsWith(stem, StringComparison.Ordinal))));
         List<string> shops = loot.Where(l => l.Value.aLoots != null && l.Value.aLoots.Any(x => x.Split('|').Any(p => Head(p) == "ItmTsTank4x4N2Loose"))).Select(l => l.Key).ToList();
-        Check("sold, loose, in every list that sells the 4x4 tank (" + shops.Count + "), and only there", shops.Count > 0 && shops.All(s => loot[s].aLoots.Count(x => x.Split('|').Any(p => Head(p) == stem + "Loose")) == 1)
-            && loot.Where(l => l.Value.aLoots != null && l.Value.aLoots.Any(x => x.Split('|').Any(p => Head(p) == stem + "Loose"))).All(l => shops.Contains(l.Key)), Join(shops));
+        Check("not sold with the big tanks: no list names it once the parts are made (its shops, the atmospheric docks, come later, and tools/torchship-tests.sh's availability run checks them)",
+            shops.Count > 0 && !loot.Values.Any(l => l.aLoots != null && l.aLoots.Any(x => x.Contains(stem))));
         Check("the 4x4 is sold wherever the 3x5 is", loot.Where(l => l.Value.aLoots != null && l.Value.aLoots.Any(x => x.Split('|').Any(p => Head(p) == "ItmTsTank3x5N2Loose"))).All(l => shops.Contains(l.Key)));
 
         Console.WriteLine("The 4x4 bulk tank, wholly under the deck (the author: \"No head.\")");

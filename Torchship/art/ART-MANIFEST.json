@@ -5487,7 +5487,7 @@
    "form": "installed, on",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "The author's chosen design (studies/scoop-art/take-45b7, 25 Dec 2026), as drawn: the mouth's lip at the top; the output coupling on the back edge over the second tile from the left, running to the bottom edge so it meets a tank on the tile behind; the control box with its amber display beside it. Not yet confirmed by the author: to change it, run scooptank.py with the new picture's path."
+   "notes": "The author's chosen design (studies/scoop-art/take-45b7, 25 Dec 2026), as drawn: the mouth's lip at the top; the output coupling on the back edge over the second tile from the left, running to the bottom edge so it meets a tank on the tile behind; the control box with its amber display beside it. Confirmed by the author (25 Dec 2026: \"4x4 connected works\"). To change it, run scooptank.py with the new picture's path."
   },
   {
    "file": "ItmTsScoop",

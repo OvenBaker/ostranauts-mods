@@ -1,6 +1,6 @@
 # Where our parts turn up
 
-23 December 2026, Torchship 0.15.0; shops widened 25 December 2026 in 0.16.0. Test build, not yet seen in play. The author: "I can't fly to the polaris showroom for a new console. ... It should replace some percentage of kit on normal ships where it makes sense. It's a prize though due to the extra modules". And: "stock coolers should disappear in favour of e.g. our new radiators and coolers."
+23 December 2026, Torchship 0.15.0; shops widened 25 December 2026 in 0.16.0, and their odds set to one scale in 0.17.0 the same day. Test build, not yet seen in play. The author: "I can't fly to the polaris showroom for a new console. ... It should replace some percentage of kit on normal ships where it makes sense. It's a prize though due to the extra modules". And: "stock coolers should disappear in favour of e.g. our new radiators and coolers."
 
 Marks: **[code]** read in the game's code or data, **[tested]** checked outside the game by `tools/torchship-tests.sh`, **[untested]** needs the game.
 
@@ -55,12 +55,27 @@ The part is changed in that copy, before anything aboard exists. The item keeps 
 
 - Fitted ones, working or broken, become a standard cooler and a five-wide radiator in the same place, each time a ship is loaded. Broken become broken.
 - Loose ones, on the floor or packed away, become a loose pair. With a job waiting, in someone's hands, or with no room for the radiator, they stay stock and usable, and are tried again at the next load. Nothing is lost. [tested, with the game's own container]
-- The 15 furnishings kiosk lists that sold six stock coolers sell six coolers and six radiators, each of any size: coolers small 25%, standard 50%, large 25%; radiators 5-wide 450 K 40%, 3- and 7-wide 450 K 15% each, 550 K 3-wide 10%, 5-wide 12%, 7-wide 8%. So a cooler and a radiator can always be bought, and every size is there most restocks. Damaged parts at scrap kiosks give a damaged cooler and radiator, of any size by the same figures. A standard cooler and a five-wide radiator cost and weigh what one stock cooler does. [tested]
+- A loose stock cooler in a wreck or hold gives a cooler and a radiator, each of any size: coolers small 25%, standard 50%, large 25%; radiators 5-wide 450 K 40%, 3- and 7-wide 450 K 15% each, 550 K 3-wide 10%, 5-wide 12%, 7-wide 8%. A damaged one, there and among the scrap kiosks' damaged parts, gives a damaged pair, nearly always the standard ones: standard cooler 80%, small and large 10% each; five-wide 450 K radiator 70%, each other 6%. [tested]
+- The 15 furnishings kiosk lists that sold six stock coolers (`ItmCooler01OffLoose=1.0x6`) draw our own list twice instead (`ItmTsCoolantKiosk`, 0.17.0). Each draw is a chance of a cooler (standard 29%, small and large 10% each) and a chance of a radiator (five-wide 450 K 29%, each other 10%). So the standard pair is there on about half the restocks and each other size on about one in five, not every size nearly every time. A standard cooler and a five-wide radiator cost and weigh what one stock cooler does. [tested]
 - **Still possible:** a stock cooler left behind as above, uninstalled or mended, comes out as a stock loose one until the next load. The ship editor still offers it. No job, plot, blueprint or trade gives a new one. [code]
 
 ## Shops and finds
 
-Every figure is a placeholder for the author, all in `Torch/AvailabilityModel.cs`. Each line of a shop's list is one roll at a restock, and at most one of its parts comes; the chances below are the share of restocks with at least one of the part, from 2,000 restocks of each shop by the game's own `Loot` code [tested]. Every kiosk here restocks once a day (the game's `RestockSupplyKiosk` ticker, 24 hours); K-Leg's fixer every 1.5 hours (`RestockNPCTrader`) [code].
+Every figure is a placeholder for the author, all in `Torch/AvailabilityModel.cs`. In 0.17.0 they follow one scale, the author's (25 December 2026) from the stock game's own chance-based sellers, as the share of restocks with at least one at each of a part's own shops (`Everyday`, `Ordinary`, `Specialist`, `DamagedCommon`, `DamagedRare`):
+
+| Kind | Share of restocks | Parts |
+|---|---|---|
+| Everyday | 40-60% (0.5) | N2 and O2 1x2 and 1x3 tanks, cross and straight couplers, pressure valve, ammonia canister, peroxide tank |
+| Ordinary | 20-35% (0.27, or 0.22 to 0.25 where two share a line) | 2x2 tank, 3x5 and 4x4 N2 tanks, the other fittings, standard cooler, five-wide 450 K radiator, radiator pump, sleeve, peroxide jet and intake |
+| Specialist | 10-15% (0.12) | CO2 and any-gas tanks, 3x5 and 4x4 O2 tanks, the other coolers and radiators at the supply kiosks, 550 K radiators, L-pumps, evaporator, peroxide generator and condenser |
+| Hoses | 3-5% each colour and length | some hose on 50-60% of restocks |
+| Furnishings kiosks | two draws | the standard pair about 50%, each other size 15-25% |
+| Damaged, common | 10-25% | the damaged forms of the everyday and ordinary parts |
+| Damaged, rare | 1-5% | the damaged forms of the specialist parts and the hoses |
+
+The 4x4 O2 tank is not on the author's list; it is put with the 3x5 O2. Each part has a line of its own where its line would otherwise add to more than 1, so the tanks now have a line for each designation, and some parts that shared a line no longer do.
+
+Each line of a shop's list is one roll at a restock, and at most one of its parts comes; the chances below are the share of restocks with at least one of the part, from 2,000 restocks of each shop by the game's own `Loot` code [tested]. Every kiosk here restocks once a day (the game's `RestockSupplyKiosk` ticker, 24 hours); K-Leg's fixer every 1.5 hours (`RestockNPCTrader`) [code].
 
 Which shops a player reaches: a kiosk that stands in a station's ship file, or a trader a person spec gives [code]. That is 16 supply kiosk lists (with K-Leg's prospector, which shares the supply kiosk's stock), 8 furnishings kiosk lists, 12 scrap kiosk lists besides K-Leg's (their damaged parts come from the game's `ItmRandomDamagedParts`), K-Leg's Scrap Kiosk (the game's `ItmOKLGSupplyKioskInv`, "OKLG Scrap Kiosk"), K-Leg's fixer, the Flotilla's broker, San Diego's Polaris and Kang traders. Every part passes each of its shops' own tests for being put down, listed and offered for sale (`TIsLootSpawnOK`, `TIsBarter`, and every sell test the trader may pick) [tested].
 
@@ -74,63 +89,66 @@ Not a fault in the lists. In the author's own log, Torchship 0.13.1 made all 72 
 
 So a player who buys at K-Leg's Scrap Kiosk and the furnishings kiosks, and not at a supply kiosk, sees couplers, the standard cooler and the five-wide 450 K radiator, and nothing else of the kind: what the author saw. Which kiosks the author visited is not known [untested].
 
-### Every part, before and after
+### Every part, 0.16.0 and 0.17.0
 
-"supply x16 33-37%" means each of the 16 supply kiosk lists, from 33% to 37% of restocks. Hoses: each colour of the length has the figure given.
+"supply x16 48-52%" means each of the 16 supply kiosk lists, from 48% to 52% of restocks. Hoses: each colour of the length has the figure given. The 0.15.0 figures, and why no hose was seen then, are above.
 
-| Part | Before (0.15.0) | After (0.16.0) |
+| Part | 0.16.0 | 0.17.0 |
 |---|---|---|
-| 1x2 tank, N2 / O2 | supply x16 34-37% | the same |
-| 1x2 tank, CO2 / any gas | nowhere | supply x16 4-6% |
-| 1x3 tank, N2 / O2 | supply x16 33-37% | the same |
-| 1x3 tank, CO2 / any gas | nowhere | supply x16 4-6% |
-| 2x2 tank, N2 / O2 | supply x16, furnishings x8: 23-27% | the same |
-| 2x2 tank, CO2 / any gas | nowhere | supply x16, furnishings x8: 3-5% |
-| 3x5 tank, N2 | supply x16, furnishings x8: 38-43% | 28-32% at the same |
-| 3x5 tank, O2 | nowhere | supply x16, furnishings x8: 9-12% |
-| 3x5 tank, CO2 / any gas | nowhere | supply x16, furnishings x8: 1-4% |
-| Damaged tanks | K-Leg scrap: 1x2 N2 and O2 28-30%, 2x2 N2 16%, 1x3 any gas 10%; the rest nowhere | the same, and every other size and designation 1-6% |
-| Cross coupler | supply x16 39-41%; K-Leg scrap 27% | the same |
-| Straight coupler | supply x16 23-26% | the same |
-| Priority couplers, cross / straight | supply x16 14-16% / 10-11% | the same |
-| Switching connector, splitter | supply x16 19-23%; splitter also K-Leg scrap 14% | the same |
-| Pressure valve | supply x16 38-43%; K-Leg scrap 14% | the same |
-| Vent target, refiller | supply x16 14-22% | the same |
-| Damaged fittings and valve | K-Leg scrap 10-34%; damaged straight priority coupler nowhere | the same; straight priority coupler 8% |
-| L-pump, right / left | supply x15, Kang trader: 8-11% | the same |
-| Damaged L-pumps | K-Leg scrap 6-8% | the same |
-| Short hose, each colour | supply x16 4-7% | supply x16 7-9%; K-Leg scrap 5-7% |
-| Medium hose, each colour | supply x16 4-6% | supply x16 5-8%; K-Leg scrap 4-6% |
-| Long hose, each colour | supply x16 4-7% | supply x16 4-6%; K-Leg scrap 3-4% |
-| Some hose, any length or colour | supply x16 about 66% | supply x16 and K-Leg scrap: 77-83% |
-| Damaged hoses, each | nowhere | K-Leg scrap 1-2% |
-| Small wall cooler | supply x16 23-27% | the same; furnishings x8 81-85% |
-| Standard wall cooler | supply x16 29-32%; furnishings x8 100% | supply the same; furnishings x8 98-99% |
-| Large wall cooler | supply x16 14-17% | the same; furnishings x8 81-83% |
-| Radiator, 3 wide 450 K | supply x16 18-22% | the same; furnishings x8 61-64% |
-| Radiator, 5 wide 450 K | supply x16 28-32%; furnishings x8 100% | supply the same; furnishings x8 95-96% |
-| Radiator, 7 wide 450 K | supply x16 14-16% | the same; furnishings x8 61-64% |
-| Radiator, 3 wide 550 K | supply x16 9-11% | the same; furnishings x8 45-49% |
-| Radiator, 5 wide 550 K | supply x16 10-14% | the same; furnishings x8 52-56% |
-| Radiator, 7 wide 550 K | supply x16 7-9% | the same; furnishings x8 38-40% |
-| Damaged standard cooler, five-wide 450 K radiator | K-Leg scrap 16-22%; scrap x12 21-26% | K-Leg scrap 10-17%; scrap x12 9-14% |
-| Other damaged coolers and radiators | K-Leg scrap 2-11% | K-Leg scrap 4-14%; scrap x12 2-8% |
-| Radiator pump, evaporator | supply x16 28-32%, 14-16% | the same |
-| Damaged radiator pump, evaporator | K-Leg scrap 12%, 6% | the same |
-| Ammonia canister | supply x16 33-37% | the same |
-| Cooling sleeve | supply x16 23-27% | the same |
-| Damaged cooling sleeve | K-Leg scrap 9% | the same |
-| Peroxide generator, condenser | supply x16 14-17% | the same |
-| Peroxide tank | supply x16 33-36% | the same |
-| Peroxide jet (two at a time) | supply x16 24-26% | the same |
-| Peroxide intake | supply x16 18-21% | the same |
-| Damaged peroxide parts | K-Leg scrap 5-12% | the same |
+| 1x2 and 1x3 tanks, N2 / O2 | supply x16 33-37% | supply x16 48-52% |
+| 1x2 and 1x3 tanks, CO2 / any gas | supply x16 4-6% | supply x16 10-14% |
+| 2x2 tank, N2 / O2 | supply x16, furnishings x8: 22-28% | the same, 24-30% |
+| 2x2 tank, CO2 / any gas | supply x16, furnishings x8: 3-5% | the same, 11-14% |
+| 3x5 tank, N2 | supply x16, furnishings x8: 27-34% | the same, 25-29% |
+| 3x5 tank, O2 | supply x16, furnishings x8: 9-12% | the same, 10-14% |
+| 3x5 tank, CO2 / any gas | supply x16, furnishings x8: 2-4% | the same, 10-14% |
+| 4x4 tank, N2 | supply x16, furnishings x8: 18-22% | the same, 26-29% |
+| 4x4 tank, O2 | supply x16, furnishings x8: 5-7% | the same, 11-14% |
+| 4x4 tank, CO2 / any gas | supply x16, furnishings x8: 1-3% | the same, 11-14% |
+| Damaged tanks, N2 and O2 | K-Leg scrap: 1x2 30-31%, 2x2 N2 15%, the rest 1-6% | K-Leg scrap: N2 and O2 of 1x2, 1x3 and 2x2, and N2 of 3x5 and 4x4, 10-16%; O2 of 3x5 and 4x4 2-3% |
+| Damaged tanks, CO2 / any gas | K-Leg scrap 1-9% | K-Leg scrap 1-3% |
+| Cross coupler | supply x16 38-42%; K-Leg scrap 27% | supply x16 49-53%; K-Leg scrap 46% |
+| Straight coupler | supply x16 23-26% | supply x16 43-47% |
+| Priority couplers, cross / straight | supply x16 14-16% / 8-12% | supply x16 24-26% / 20-24% |
+| Switching connector, splitter | supply x16 18-22%; splitter also K-Leg scrap 15% | supply x16 24-27%; splitter also K-Leg scrap 27% |
+| Pressure valve | supply x16 38-43%; K-Leg scrap 15% | supply x16 49-52%; K-Leg scrap 44% |
+| Vent target, refiller | supply x16 13-22% | supply x16 20-26% |
+| Damaged fittings and valve | K-Leg scrap 8-34% | K-Leg scrap 10-21% |
+| L-pump, right / left | supply x15, Kang trader: 8-12% | supply x15, Kang trader: 10-14% |
+| Damaged L-pumps | K-Leg scrap 7-8% | K-Leg scrap 3-4% |
+| Short hose, each colour | supply x16 7-9%; K-Leg scrap 6% | supply x16 4-6%; K-Leg scrap 4-5% |
+| Medium hose, each colour | supply x16 6-8%; K-Leg scrap 4-5% | supply x16 3-5%; K-Leg scrap 4-5% |
+| Long hose, each colour | supply x16 4-6%; K-Leg scrap 3-4% | supply x16 3-4%; K-Leg scrap 3-4% |
+| Some hose, any length or colour | supply x16 and K-Leg scrap: 77-83% | supply x16 and K-Leg scrap: 54-58% |
+| Damaged hoses, each | K-Leg scrap 1-2% | the same |
+| Standard wall cooler | supply x16 28-32%; furnishings x8 98-99% | supply x16 25-29%; furnishings x8 48-51% |
+| Small and large wall coolers | supply x16 14-27%; furnishings x8 81-84% | supply x16 11-14%; furnishings x8 17-20% |
+| Radiator, 5 wide 450 K | supply x16 28-33%; furnishings x8 95-96% | supply x16 24-29%; furnishings x8 49-52% |
+| Radiators, 3 and 7 wide 450 K | supply x16 14-21%; furnishings x8 60-63% | supply x16 11-13%; furnishings x8 18-21% |
+| Radiators, 550 K | supply x16 7-13%; furnishings x8 39-54% | supply x16 10-14%; furnishings x8 18-20% |
+| Damaged standard cooler, five-wide 450 K radiator | K-Leg scrap 10-18%; scrap x12 10-13% | K-Leg scrap 21-22%; scrap x12 17-21% |
+| Other damaged coolers and radiators | K-Leg scrap 4-14%; scrap x12 2-8% | K-Leg scrap 3-4%; scrap x12 1-4% |
+| Radiator pump | supply x16 28-32% | supply x16 25-28% |
+| Evaporator | supply x16 14-16% | supply x16 12-14% |
+| Damaged radiator pump, evaporator | K-Leg scrap 13%, 6% | K-Leg scrap 15%, 3% |
+| Ammonia canister | supply x16 34-37% | supply x16 48-51% |
+| Cooling sleeve | supply x16 22-27% | supply x16 26-28% |
+| Damaged cooling sleeve | K-Leg scrap 10% | K-Leg scrap 12% |
+| Peroxide generator, condenser | supply x16 13-17% | supply x16 11-13% |
+| Peroxide tank | supply x16 34-37% | supply x16 48-52% |
+| Peroxide jet (two at a time) | supply x16 23-26% | the same |
+| Peroxide intake | supply x16 19-22% | supply x16 23-27% |
+| Damaged peroxide parts | K-Leg scrap 5-12% | generator, condenser 3%; tank, jet, intake 11-15% |
+| Atmosphere scoop | supply x16, furnishings x8: 13-16% | only at the atmospheric docks: the supply kiosks of Long Beach Terminal, Cloudbreak and Porto do Encantado 18-20%, the Kang trader at the San Diego Mall 20% |
+| Damaged atmosphere scoop | K-Leg scrap 5% | only the Aerostat scrap kiosk (Cloudbreak, Porto do Encantado) 3% |
 | Two-panel console | Polaris always, one or two; K-Leg fixer 10% | the same |
-| Damaged two-panel console | Flotilla broker 25%; K-Leg scrap 5% | the same |
+| Damaged two-panel console | Flotilla broker 27%; K-Leg scrap 5% | the same |
 | Tandem console | Polaris always, one | the same |
-| Damaged tandem console | nowhere | Flotilla broker 5% |
+| Damaged tandem console | Flotilla broker 6% | nowhere (the author: "I don't think a damaged tandem is for sale in the flotilla") |
 
-"The same" means within the scatter of 2,000 restocks. With the setting `TwoPanelConsole` (or `TandemConsole`) off, that console is in no shop and on no new ship. A bought console comes empty.
+**The atmospheric docks** (the author: "Scoop I think is an item sold in vendors at the atmospheric docks"): the stations inside a planet's air, read in the game's star system data. These are the Venus cloud cities: Long Beach Terminal, the San Diego Mall, Cloudbreak and Porto do Encantado, and the Los Angeles construction zones, which have no shops. Venus Orbital is above the air. The Mars surface ports (Port Yangshan, the Royal Carriers Launch Facility, Arsia Mons) are in air too, but at 0.6 kPa a scoop takes in next to nothing there, so they are left out; Titan's Cassini Spaceport is in orbit. Their sellers of equipment are the three supply kiosks and the Kang trader, who sells the stock intakes, air pumps and scrubbers; Long Beach's furnishings kiosk keeps the OKLG list, shared with K-Leg, so it is left out. [code]
+
+"The same" means at the same shops, within the scatter of 2,000 restocks. With the setting `TwoPanelConsole` (or `TandemConsole`) off, that console is in no shop and on no new ship. A bought console comes empty.
 
 Not changed: radiator pumps, evaporators and the ammonia stay at the supply kiosks only; the hoses do not go to the furnishings kiosks.
 
@@ -153,11 +171,12 @@ Suggestion: put the peroxide system on ships as one more refit, sold and flown, 
 Use a copy of your save. The BepInEx log has one line for each new ship changed: `New ship <registration>, <file>: a two-panel nav console, ...`.
 
 1. Load the save. No ship you own has a new console. Loose and broken stock coolers aboard are now pairs, and the crew log says so.
-2. Visit any furnishings kiosk. It has six wall coolers and six radiators of mixed sizes, mostly standard coolers and five-wide 450 K radiators, and no stock cooler. A supply kiosk or K-Leg's Scrap Kiosk has a hose on most visits.
-3. Start a new game, or fly on until traffic and wrecks have been renewed. Search the log for `New ship`.
-4. Board a ship it names. The console has one seat under two display frames, stands on the stock tiles, and works.
-5. Open it. Panel 1 is "Flight" and panel 2 "Approach" or "Weapons", laid out, with nothing overlapping.
-6. Move a module, close and open again. It stays where you put it.
-7. Board a named wreck. Its console is worn or broken like the rest, and can be mended or taken.
-8. Watch a named ship under a computer pilot leave a station and dock.
-9. Save and load beside a named ship. Its console is the same.
+2. Visit any furnishings kiosk. It has two or three of our coolers and radiators, the standard cooler and the five-wide 450 K radiator on about every other restock, and no stock cooler. A supply kiosk or K-Leg's Scrap Kiosk has a hose on a little over half the restocks.
+3. At a Venus cloud city (Long Beach, the San Diego Mall's Kang trader, Cloudbreak, Porto do Encantado), the atmosphere scoop is in stock about one restock in five. It is in no other shop.
+4. Start a new game, or fly on until traffic and wrecks have been renewed. Search the log for `New ship`.
+5. Board a ship it names. The console has one seat under two display frames, stands on the stock tiles, and works.
+6. Open it. Panel 1 is "Flight" and panel 2 "Approach" or "Weapons", laid out, with nothing overlapping.
+7. Move a module, close and open again. It stays where you put it.
+8. Board a named wreck. Its console is worn or broken like the rest, and can be mended or taken.
+9. Watch a named ship under a computer pilot leave a station and dock.
+10. Save and load beside a named ship. Its console is the same.

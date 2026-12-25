@@ -192,8 +192,9 @@ namespace Torchship
 
         /// <summary>
         /// The two loot lists through which the game gives a loose stock cooler, and what they give now: a cooler and a
-        /// radiator, each of any size (AvailabilityModel.CoolerEach, RadiatorEach). The furnishings kiosks and the damaged
-        /// parts in the scrap kiosks all name these lists and not the part, so a kiosk that sold six coolers sells six of each.
+        /// radiator, each of any size (AvailabilityModel.CoolerEach, RadiatorEach; damaged, DamagedCoolerEach and
+        /// DamagedRadiatorEach). Wrecks, holds and the damaged parts in the scrap kiosks name these lists and not the part.
+        /// The furnishings kiosks named the first six times over; they draw their own list instead (CoolantKiosk).
         /// </summary>
         internal static readonly KeyValuePair<string, string[]>[] CoolerLists =
         {
@@ -201,23 +202,52 @@ namespace Torchship
             new KeyValuePair<string, string[]>("ItmCooler01DmgLoose", AvailabilityModel.For(Shop.StockCoolerDamaged, "coolant")),
         };
 
-        /// <summary>The game's list for each shop that is one list, by name.</summary>
-        internal static string ListOf(Shop shop)
+        /// <summary>The game's lists for each shop that is named lists, by name; none for a shop found by what it sells.</summary>
+        internal static string[] ListsOf(Shop shop)
         {
             switch (shop)
             {
-                case Shop.Fixer: return "ItmOKLGFixer";
-                case Shop.FlotillaBroker: return "ItmFlotillaBrokerInv";
-                case Shop.KLegScrap: return ShipVariations.Counter;
-                default: return null;
+                case Shop.Fixer: return new[] { "ItmOKLGFixer" };
+                case Shop.FlotillaBroker: return new[] { "ItmFlotillaBrokerInv" };
+                case Shop.KLegScrap: return new[] { ShipVariations.Counter };
+                case Shop.AtmosphericDocks: return AvailabilityModel.AtmosphericDocks;
+                case Shop.AtmosphericScrap: return AvailabilityModel.AtmosphericScrap;
+                default: return new string[0];
             }
         }
 
-        /// <summary>The consoles' lines besides Polaris, which always has them (ConsoleParts.Sell): the list, and the line it gets.</summary>
-        internal static IEnumerable<KeyValuePair<string, string>> ConsoleShops(string of)
+        /// <summary>A family's lines in named lists (the consoles' besides Polaris, which always has them, ConsoleParts.Sell; the scoop's): the list, and the line it gets.</summary>
+        internal static IEnumerable<KeyValuePair<string, string>> NamedShops(string of)
         {
             foreach (StockLine l in AvailabilityModel.Stock)
-                if (l.Of == of && ListOf(l.Shop) != null) yield return new KeyValuePair<string, string>(ListOf(l.Shop), l.Line);
+                if (l.Of == of)
+                    foreach (string list in ListsOf(l.Shop)) yield return new KeyValuePair<string, string>(list, l.Line);
+        }
+
+        /// <summary>
+        /// The furnishings kiosks' six stock coolers become AvailabilityModel.KioskDraws draws on our own list. Only a line
+        /// that is the stock cooler alone, six at a time, is changed, so a second call changes nothing.
+        /// </summary>
+        private static int Furnish()
+        {
+            int changed = 0;
+            foreach (Loot list in new List<Loot>(DataHandler.dictLoot.Values))
+            {
+                if (list == null || list.aLoots == null) continue;
+                string[] lines = (string[])list.aLoots.Clone();
+                bool any = false;
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    string line = lines[i];
+                    if (line == null || line.IndexOf('|') >= 0 || TankModel.Head(line) != "ItmCooler01OffLoose" || !line.EndsWith("x6", StringComparison.Ordinal)) continue;
+                    lines[i] = AvailabilityModel.CoolantKioskList + "=1.0x" + AvailabilityModel.KioskDraws;
+                    any = true;
+                }
+                if (!any) continue;
+                list.aLoots = lines;        // through the setter, which reads the lines again
+                changed++;
+            }
+            return changed;
         }
 
         /// <summary>Called once the equipment is made.</summary>
@@ -232,13 +262,17 @@ namespace Torchship
                     if (DataHandler.dictLoot.TryGetValue(l.Key, out list) && list != null) list.aCOs = l.Value;
                     else missing.Add(l.Key);
                 }
-                foreach (KeyValuePair<string, string[]> finds in new[] { new KeyValuePair<string, string[]>(AvailabilityModel.FindSmall, AvailabilityModel.SmallFinds), new KeyValuePair<string, string[]>(AvailabilityModel.FindBig, AvailabilityModel.BigFinds) })
+                foreach (KeyValuePair<string, string[]> finds in new[] { new KeyValuePair<string, string[]>(AvailabilityModel.FindSmall, AvailabilityModel.SmallFinds), new KeyValuePair<string, string[]>(AvailabilityModel.FindBig, AvailabilityModel.BigFinds),
+                    new KeyValuePair<string, string[]>(AvailabilityModel.CoolantKioskList, AvailabilityModel.For(Shop.CoolantKiosk, "coolant")) })
                     DataHandler.dictLoot[finds.Key] = new Loot { strName = finds.Key, strType = "item", aCOs = finds.Value, aLoots = new string[0] };
+                Furnish();
+                if (ScoopParts.Made > 0)
+                    foreach (KeyValuePair<string, string> l in NamedShops("scoop")) if (!Add(l)) missing.Add(l.Key);
                 foreach (KeyValuePair<string, string> l in AvailabilityModel.FindIn) if (!Add(l)) missing.Add(l.Key);
                 if (ConsoleParts.Selling(ConsoleModel.Kinds[0]))
-                    foreach (KeyValuePair<string, string> l in ConsoleShops("console")) if (!Add(l)) missing.Add(l.Key);
+                    foreach (KeyValuePair<string, string> l in NamedShops("console")) if (!Add(l)) missing.Add(l.Key);
                 if (ConsoleParts.Selling(ConsoleModel.Kinds[1]))
-                    foreach (KeyValuePair<string, string> l in ConsoleShops("tandem")) if (!Add(l)) missing.Add(l.Key);
+                    foreach (KeyValuePair<string, string> l in NamedShops("tandem")) if (!Add(l)) missing.Add(l.Key);
                 if (missing.Count > 0) Plugin.Log.LogWarning("These lists are not in the game's data, so Torchship's equipment is not in them: " + string.Join(", ", missing.ToArray()) + ".");
             }
             catch (Exception e) { Report.Once("Putting Torchship's equipment in the game's lists failed", e); }

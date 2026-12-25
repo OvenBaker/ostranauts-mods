@@ -51,7 +51,7 @@ A hose lets a bottle stand away from what it feeds, within one room. Each hose i
 - **Where it may go.** Open floor in one room, never through a wall, door or docking clamp. Each end stands on free floor or under a bottle, but not both ends under one bottle. The tiles between must be clear of anything fixed. Hoses cross each other, the later one drawn on top; an end never shares a tile with another hose or a fitting head.
 - **While it is down.** Crew walk over it and loose things can be dropped on it. Nothing else can be fitted on its tiles, except a bottle under either end.
 - **What it does.** A bottle under one end is offered on the other end's tile, as a splitter's outlet offers its bottle: an air pump's or L-pump's intake, or an RCS intake such as a Kang, there draws from it, a pump delivering there fills it, and station fill counts it as attached. With a bottle under each end, the two share their gas as on a mixing coupler. A damaged hose joins nothing. A hose joins bottles to things that use them, never to another hose, and never carries liquid.
-- **Ends only.** Select it at either end. Uninstalling takes up the whole hose as its coil. It is fitted, removed, broken and mended like the stock canister, and sold coiled where the fittings are: one length or another at about four restocks in five, in every supply kiosk and at K-Leg's Scrap Kiosk, which has damaged ones too. Masses, prices and shop chances are placeholders.
+- **Ends only.** Select it at either end. Uninstalling takes up the whole hose as its coil. It is fitted, removed, broken and mended like the stock canister, and sold coiled where the fittings are: one length or another at a little over half the restocks, in every supply kiosk and at K-Leg's Scrap Kiosk, which has damaged ones too. Masses, prices and shop chances are placeholders.
 - **Not yet:** a fitting does not reach through a hose (a hose end on a coupler's port does not join that coupler), and taking up the floor under a hose is not stopped.
 
 ## Wall coolers and hull radiators
@@ -71,7 +71,7 @@ The stock cooler is one big unit with its radiator on its back, so it has to sta
 - **Picking the radiator.** The cooler's menu lists the radiators in reach, up to twelve, nearest first: where each stands from the cooler, its size, and whether it is used. Point at one and it lights up. A crew member sets the cooler to it. The choice is saved with the cooler. While that radiator is broken, gone or out of reach the cooler is on automatic, and it goes back to it when it can. "Radiator: Automatic" in the same menu undoes the choice.
 - **Stock coolers are replaced on every ship, station and wreck**, yours or not, each time one is loaded around you: when you load a save, start a game, or a ship arrives or is bought. Each becomes a standard wall cooler and a five-wide 450 K radiator, back to back where it stood, on just the same tiles: 130 kg and $7,360 together, the same room, power points and view, the same cooling for the same power. Settings, wiring, wear, name and owner are kept. A broken one becomes a broken pair, and a loose one, on the floor or packed away, a loose pair. One with a job waiting, or with no room for the radiator, stays as it was and is looked at again the next time its ship is loaded. Shops that sold stock coolers sell our coolers and radiators in equal numbers, of every size and rating, the standard cooler and the five-wide 450 K radiator most often; scrap kiosks the damaged ones. All 396 working ones on the game's own ship plans can be replaced; how many of a wreck's are broken is up to the game's dice. The crew log tells you about your own ships, the BepInEx log about the rest. It cannot be undone, so keep a copy of your save.
 - **Info panel.** A selected cooler lights up its radiator, and shows its size, where it stands, whether you picked it, how many others share it and the length of the link; a radiator shows its size, how many coolers it serves and their heat, its temperature, links and view; an evaporator its setting, the ammonia left and the rate it boils.
-- **Sold** where the fittings are, damaged ones at K-Leg's Scrap Kiosk; coolers and radiators of every size also at the furnishings kiosks, in place of the stock cooler. Masses, prices, power, work and shop chances are placeholders for tuning.
+- **Sold** where the fittings are, damaged ones at K-Leg's Scrap Kiosk; coolers and radiators of every size also at the furnishings kiosks, in place of the stock cooler: the standard cooler and the five-wide 450 K radiator about every other restock there, each other size about one in five. Masses, prices, power, work and shop chances are placeholders for tuning.
 
 ## Cooling Sleeve
 
@@ -117,16 +117,16 @@ Manoeuvring jets that burn the generator's peroxide instead of gas. Test build: 
 
 ## Atmosphere Scoop
 
-Bottles air while the ship flies through a planet's atmosphere. Test build: untested in play; every figure is a placeholder for tuning.
+Bottles air while the ship flies through a planet's atmosphere. Test build: untested in play. Its price and power are the author's; every other figure is a placeholder for tuning.
 
 - **The part.** Four tiles wide and five long, standing on floor anywhere: its duct goes through the deck to a 4 m2 mouth on the hull's underside. The mouth faces the top of its picture. Its one outlet is on the back edge, on the second tile from the left, with the control box beside it; it is worked from the tile behind the control box, which has to be clear. Loose, it packs down to four tiles by three.
 - **Where the gas goes.** Into the vessel behind its outlet, the way a pump delivers: a tank standing there, or the vessel a coupler or hose end there leads to. A 4x4 bulk tank lined up edge to edge behind it takes the outlet on its top row. It stops at that vessel's rating (41.4 MPa for our tanks); with no vessel, or a full one, what it takes in goes back out with the cooling air.
 - **What comes in.** The air outside, as it is, cooled to about room temperature: on Venus mostly carbon dioxide with a little nitrogen. Its sulphuric acid and smoke are knocked out and go overboard. It takes a share of the air crossing its mouth, 3.9% in cold air and 3.1% in warm, so thicker air and more speed bring more: about 43 kg a second at 150 m/s in Venus's 80 kPa layer, 280 kg for every kilometre flown. A 4x4 tank fills in about four minutes there.
 - **When nothing comes in.** Docked, held to a station, hovering or landed: no airspeed. In vacuum: no air. Above about 450 K of ram-heated air, about 726 m/s in the cold cloud layer or 518 m/s near Long Beach, it shuts its mouth by itself (HOT AIR) and opens it again once the air reaching it is below 440 K.
-- **Power.** 3.96 kW while it bottles gas, a trickle otherwise; with no power it takes nothing. Its heat leaves with the cooling air, so it does not warm the room it stands in (it needs Ad Aspera, which Torchship requires, for the air outside).
+- **Power.** 5.5 kW while it bottles gas, a trickle otherwise; with no power it takes nothing. Its heat leaves with the cooling air, so it does not warm the room it stands in (it needs Ad Aspera, which Torchship requires, for the air outside).
 - **The mouth lever** is in its menu: Shut Mouth and Open Mouth. Shut, it draws nothing.
 - **Info panel.** Mouth open or shut; the catch in kg/s, or why nothing is coming in (mouth shut, no power, HOT AIR, no airspeed, no air outside, no vessel on its outlet, vessel full); the airspeed and the temperature of the air reaching it; the vessel's pressure against its rating.
-- **Sold** loose, now and then, where the big tanks are, and damaged at K-Leg's Scrap Kiosk. 140 kg, $32,266. Its running picture is the author's design; the other forms (off, damaged, loose) are made from it by script.
+- **Sold** loose only at the atmospheric docks, the Venus cloud cities: one restock in five at the supply kiosks of Long Beach Terminal, Cloudbreak and Porto do Encantado and at the Kang trader in the San Diego Mall; damaged, about three restocks in a hundred at the Aerostat scrap kiosk (Cloudbreak and Porto do Encantado). 1,200 kg, $80,000 ($10,341 damaged). Its running picture is the author's design; the other forms (off, damaged, loose) are made from it by script.
 
 ## Two-Panel Nav Console
 
@@ -154,7 +154,7 @@ The same, for two people, with four panels. Untested in play.
 - **Four panels**, along the same arrows: panel 4, 3, 2, 1, Comms. Names and modules work as on the two-panel console.
 - **64 slots** for modules. It comes without any.
 - **5x3 tiles**, with the power coming in behind the middle. Leave both seats a way in from the front. It weighs 1,150 kg and draws 4 kW, twice a stock console's.
-- **Sold** by San Diego's Polaris trader, one at a time, for a base price of 72,000; a damaged one now and then at the Flotilla's broker. **Setting**: `TandemConsole` in the `Console` section. Off, it is not sold, and any you have keep working.
+- **Sold** by San Diego's Polaris trader, one at a time, for a base price of 72,000. No shop sells a damaged one. **Setting**: `TandemConsole` in the `Console` section. Off, it is not sold, and any you have keep working.
 - **Before you remove the mod**, do as for the two-panel console.
 
 Stock consoles are unchanged.

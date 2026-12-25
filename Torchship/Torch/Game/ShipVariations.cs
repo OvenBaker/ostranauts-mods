@@ -608,7 +608,7 @@ namespace Torchship
         internal static string[] CounterStock()
         {
             // The odds are in AvailabilityModel; the coolant and peroxide parts' lines are their own (ScrapLines), the console's Availability's.
-            return AvailabilityModel.Stock.Where(l => l.Shop == Shop.KLegScrap && (l.Of == "tanks" || l.Of == "fittings" || l.Of == "pump" || l.Of == "sleeve" || l.Of == "hoses" && HoseParts.Made > 0 || l.Of == "scoop" && ScoopParts.Made > 0))
+            return AvailabilityModel.Stock.Where(l => l.Shop == Shop.KLegScrap && (l.Of == "tanks" || l.Of == "fittings" || l.Of == "pump" || l.Of == "sleeve" || l.Of == "hoses" && HoseParts.Made > 0))
                 .Select(l => l.Line).ToArray();
         }
 
