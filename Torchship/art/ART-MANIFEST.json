@@ -5146,6 +5146,456 @@
    "placeholder": null,
    "art_priority": 1,
    "notes": "For loose and damaged-loose. Approved by the author, 23 December 2026."
+  },
+  {
+   "file": "ItmTsTank4x4O2",
+   "part": "Bulk tank, 4x4 (oxygen)",
+   "milestone": 8,
+   "footprint_tiles": [
+    4,
+    4
+   ],
+   "pixels": [
+    64,
+    64
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is: the outer ring of tiles lies under the floor and is walked over; only the head, the middle 2x2, stands on the deck. Script-made stand-in (Torchship/art/tools/standins.py), clearly a stand-in: a painted deck plate with a black and yellow band along its top edge and a round head in the middle 2x2. Real art to be drawn."
+  },
+  {
+   "file": "ItmTsTank4x4O2Dmg",
+   "part": "Bulk tank, 4x4 (oxygen, damaged)",
+   "milestone": 8,
+   "footprint_tiles": [
+    4,
+    4
+   ],
+   "pixels": [
+    64,
+    64
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is: the outer ring of tiles lies under the floor and is walked over; only the head, the middle 2x2, stands on the deck. Script-made stand-in (Torchship/art/tools/standins.py), clearly a stand-in: a painted deck plate with a black and yellow band along its top edge and a round head in the middle 2x2. Real art to be drawn."
+  },
+  {
+   "file": "ItmTsTank4x4O2Loose",
+   "part": "Bulk tank, 4x4 (oxygen, loose)",
+   "milestone": 8,
+   "footprint_tiles": [
+    4,
+    4
+   ],
+   "pixels": [
+    64,
+    64
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is: the outer ring of tiles lies under the floor and is walked over; only the head, the middle 2x2, stands on the deck. Script-made stand-in (Torchship/art/tools/standins.py), clearly a stand-in: a painted deck plate with a black and yellow band along its top edge and a round head in the middle 2x2. Real art to be drawn."
+  },
+  {
+   "file": "ItmTsTank4x4O2DmgLoose",
+   "part": "Bulk tank, 4x4 (oxygen, loose and damaged)",
+   "milestone": 8,
+   "footprint_tiles": [
+    4,
+    4
+   ],
+   "pixels": [
+    64,
+    64
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is: the outer ring of tiles lies under the floor and is walked over; only the head, the middle 2x2, stands on the deck. Script-made stand-in (Torchship/art/tools/standins.py), clearly a stand-in: a painted deck plate with a black and yellow band along its top edge and a round head in the middle 2x2. Real art to be drawn."
+  },
+  {
+   "file": "ItmTsTank4x4N2",
+   "part": "Bulk tank, 4x4 (nitrogen)",
+   "milestone": 8,
+   "footprint_tiles": [
+    4,
+    4
+   ],
+   "pixels": [
+    64,
+    64
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is: the outer ring of tiles lies under the floor and is walked over; only the head, the middle 2x2, stands on the deck. Script-made stand-in (Torchship/art/tools/standins.py), clearly a stand-in: a painted deck plate with a black and yellow band along its top edge and a round head in the middle 2x2. Real art to be drawn."
+  },
+  {
+   "file": "ItmTsTank4x4N2Dmg",
+   "part": "Bulk tank, 4x4 (nitrogen, damaged)",
+   "milestone": 8,
+   "footprint_tiles": [
+    4,
+    4
+   ],
+   "pixels": [
+    64,
+    64
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is: the outer ring of tiles lies under the floor and is walked over; only the head, the middle 2x2, stands on the deck. Script-made stand-in (Torchship/art/tools/standins.py), clearly a stand-in: a painted deck plate with a black and yellow band along its top edge and a round head in the middle 2x2. Real art to be drawn."
+  },
+  {
+   "file": "ItmTsTank4x4N2Loose",
+   "part": "Bulk tank, 4x4 (nitrogen, loose)",
+   "milestone": 8,
+   "footprint_tiles": [
+    4,
+    4
+   ],
+   "pixels": [
+    64,
+    64
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is: the outer ring of tiles lies under the floor and is walked over; only the head, the middle 2x2, stands on the deck. Script-made stand-in (Torchship/art/tools/standins.py), clearly a stand-in: a painted deck plate with a black and yellow band along its top edge and a round head in the middle 2x2. Real art to be drawn."
+  },
+  {
+   "file": "ItmTsTank4x4N2DmgLoose",
+   "part": "Bulk tank, 4x4 (nitrogen, loose and damaged)",
+   "milestone": 8,
+   "footprint_tiles": [
+    4,
+    4
+   ],
+   "pixels": [
+    64,
+    64
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is: the outer ring of tiles lies under the floor and is walked over; only the head, the middle 2x2, stands on the deck. Script-made stand-in (Torchship/art/tools/standins.py), clearly a stand-in: a painted deck plate with a black and yellow band along its top edge and a round head in the middle 2x2. Real art to be drawn."
+  },
+  {
+   "file": "ItmTsTank4x4CO2",
+   "part": "Bulk tank, 4x4 (carbon dioxide)",
+   "milestone": 8,
+   "footprint_tiles": [
+    4,
+    4
+   ],
+   "pixels": [
+    64,
+    64
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is: the outer ring of tiles lies under the floor and is walked over; only the head, the middle 2x2, stands on the deck. Script-made stand-in (Torchship/art/tools/standins.py), clearly a stand-in: a painted deck plate with a black and yellow band along its top edge and a round head in the middle 2x2. Real art to be drawn."
+  },
+  {
+   "file": "ItmTsTank4x4CO2Dmg",
+   "part": "Bulk tank, 4x4 (carbon dioxide, damaged)",
+   "milestone": 8,
+   "footprint_tiles": [
+    4,
+    4
+   ],
+   "pixels": [
+    64,
+    64
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is: the outer ring of tiles lies under the floor and is walked over; only the head, the middle 2x2, stands on the deck. Script-made stand-in (Torchship/art/tools/standins.py), clearly a stand-in: a painted deck plate with a black and yellow band along its top edge and a round head in the middle 2x2. Real art to be drawn."
+  },
+  {
+   "file": "ItmTsTank4x4CO2Loose",
+   "part": "Bulk tank, 4x4 (carbon dioxide, loose)",
+   "milestone": 8,
+   "footprint_tiles": [
+    4,
+    4
+   ],
+   "pixels": [
+    64,
+    64
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is: the outer ring of tiles lies under the floor and is walked over; only the head, the middle 2x2, stands on the deck. Script-made stand-in (Torchship/art/tools/standins.py), clearly a stand-in: a painted deck plate with a black and yellow band along its top edge and a round head in the middle 2x2. Real art to be drawn."
+  },
+  {
+   "file": "ItmTsTank4x4CO2DmgLoose",
+   "part": "Bulk tank, 4x4 (carbon dioxide, loose and damaged)",
+   "milestone": 8,
+   "footprint_tiles": [
+    4,
+    4
+   ],
+   "pixels": [
+    64,
+    64
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is: the outer ring of tiles lies under the floor and is walked over; only the head, the middle 2x2, stands on the deck. Script-made stand-in (Torchship/art/tools/standins.py), clearly a stand-in: a painted deck plate with a black and yellow band along its top edge and a round head in the middle 2x2. Real art to be drawn."
+  },
+  {
+   "file": "ItmTsTank4x4Gas",
+   "part": "Bulk tank, 4x4 (any gas)",
+   "milestone": 8,
+   "footprint_tiles": [
+    4,
+    4
+   ],
+   "pixels": [
+    64,
+    64
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is: the outer ring of tiles lies under the floor and is walked over; only the head, the middle 2x2, stands on the deck. Script-made stand-in (Torchship/art/tools/standins.py), clearly a stand-in: a painted deck plate with a black and yellow band along its top edge and a round head in the middle 2x2. Real art to be drawn."
+  },
+  {
+   "file": "ItmTsTank4x4GasDmg",
+   "part": "Bulk tank, 4x4 (any gas, damaged)",
+   "milestone": 8,
+   "footprint_tiles": [
+    4,
+    4
+   ],
+   "pixels": [
+    64,
+    64
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is: the outer ring of tiles lies under the floor and is walked over; only the head, the middle 2x2, stands on the deck. Script-made stand-in (Torchship/art/tools/standins.py), clearly a stand-in: a painted deck plate with a black and yellow band along its top edge and a round head in the middle 2x2. Real art to be drawn."
+  },
+  {
+   "file": "ItmTsTank4x4GasLoose",
+   "part": "Bulk tank, 4x4 (any gas, loose)",
+   "milestone": 8,
+   "footprint_tiles": [
+    4,
+    4
+   ],
+   "pixels": [
+    64,
+    64
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is: the outer ring of tiles lies under the floor and is walked over; only the head, the middle 2x2, stands on the deck. Script-made stand-in (Torchship/art/tools/standins.py), clearly a stand-in: a painted deck plate with a black and yellow band along its top edge and a round head in the middle 2x2. Real art to be drawn."
+  },
+  {
+   "file": "ItmTsTank4x4GasDmgLoose",
+   "part": "Bulk tank, 4x4 (any gas, loose and damaged)",
+   "milestone": 8,
+   "footprint_tiles": [
+    4,
+    4
+   ],
+   "pixels": [
+    64,
+    64
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is: the outer ring of tiles lies under the floor and is walked over; only the head, the middle 2x2, stands on the deck. Script-made stand-in (Torchship/art/tools/standins.py), clearly a stand-in: a painted deck plate with a black and yellow band along its top edge and a round head in the middle 2x2. Real art to be drawn."
+  },
+  {
+   "file": "ItmTsTank4x4n",
+   "part": "Bulk tank, 4x4 normal map (installed and damaged, every designation)",
+   "milestone": 8,
+   "footprint_tiles": [
+    4,
+    4
+   ],
+   "pixels": [
+    64,
+    64
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Script-made stand-in (Torchship/art/tools/standins.py), clearly a stand-in: a painted deck plate with a black and yellow band along its top edge and a round head in the middle 2x2. Real art to be drawn."
+  },
+  {
+   "file": "ItmTsTank4x4Loosen",
+   "part": "Bulk tank, 4x4 loose normal map",
+   "milestone": 8,
+   "footprint_tiles": [
+    4,
+    4
+   ],
+   "pixels": [
+    64,
+    64
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Script-made stand-in (Torchship/art/tools/standins.py), clearly a stand-in: a painted deck plate with a black and yellow band along its top edge and a round head in the middle 2x2. Real art to be drawn."
+  },
+  {
+   "file": "ItmTsScoopOn",
+   "part": "Atmosphere scoop, running",
+   "milestone": 8,
+   "footprint_tiles": [
+    4,
+    5
+   ],
+   "pixels": [
+    64,
+    80
+   ],
+   "kind": "installed",
+   "form": "installed, on",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The author's chosen design, as drawn: the mouth's lip at the top, the outlet on the back edge at the second tile from the left, the control box with its amber display beside it."
+  },
+  {
+   "file": "ItmTsScoop",
+   "part": "Atmosphere scoop, off",
+   "milestone": 8,
+   "footprint_tiles": [
+    4,
+    5
+   ],
+   "pixels": [
+    64,
+    80
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Stand-in: the running picture with its amber display dark. Made from the author's chosen design (studies/scoop-art/take-45b/scoop.png) by Torchship/art/tools/standins.py."
+  },
+  {
+   "file": "ItmTsScoopDmg",
+   "part": "Atmosphere scoop, damaged",
+   "milestone": 8,
+   "footprint_tiles": [
+    4,
+    5
+   ],
+   "pixels": [
+    64,
+    80
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Stand-in: the off picture with pieces cut out; keeps the installed outline. Made from the author's chosen design (studies/scoop-art/take-45b/scoop.png) by Torchship/art/tools/standins.py."
+  },
+  {
+   "file": "ItmTsScoopn",
+   "part": "Atmosphere scoop, normal map",
+   "milestone": 8,
+   "footprint_tiles": [
+    4,
+    5
+   ],
+   "pixels": [
+    64,
+    80
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Stand-in: worked out from the picture's own shading. Made from the author's chosen design (studies/scoop-art/take-45b/scoop.png) by Torchship/art/tools/standins.py."
+  },
+  {
+   "file": "ItmTsScoopLoose",
+   "part": "Atmosphere scoop, loose",
+   "milestone": 8,
+   "footprint_tiles": [
+    4,
+    3
+   ],
+   "pixels": [
+    64,
+    48
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Stand-in: packed to its lower three tiles (the lip and duct stowed) on the tan packing board. Made from the author's chosen design (studies/scoop-art/take-45b/scoop.png) by Torchship/art/tools/standins.py."
+  },
+  {
+   "file": "ItmTsScoopDmgLoose",
+   "part": "Atmosphere scoop, loose and damaged",
+   "milestone": 8,
+   "footprint_tiles": [
+    4,
+    3
+   ],
+   "pixels": [
+    64,
+    48
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Stand-in: the loose picture with pieces cut out. Made from the author's chosen design (studies/scoop-art/take-45b/scoop.png) by Torchship/art/tools/standins.py."
+  },
+  {
+   "file": "ItmTsScoopLoosen",
+   "part": "Atmosphere scoop, loose normal map",
+   "milestone": 8,
+   "footprint_tiles": [
+    4,
+    3
+   ],
+   "pixels": [
+    64,
+    48
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Stand-in: worked out from the loose picture's shading. Made from the author's chosen design (studies/scoop-art/take-45b/scoop.png) by Torchship/art/tools/standins.py."
   }
  ]
 }

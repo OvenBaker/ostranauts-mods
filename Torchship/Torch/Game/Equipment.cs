@@ -348,7 +348,7 @@ namespace Torchship
                 JsonCondOwner have;
                 if (first != null && DataHandler.dictCOs.TryGetValue(first.strName, out have) && ReferenceEquals(have, first)) return;
                 string why = Make(true);
-                if (why != null) { Made = 0; Sold = 0; HoseParts.Made = 0; CoolantParts.Made = 0; PeroxideParts.Made = 0; ConsoleParts.Made = ConsoleParts.Sold = 0; Plugin.Log.LogWarning("Torchship's tanks are unavailable, and station fill is the game's own: " + why); return; }
+                if (why != null) { Made = 0; Sold = 0; HoseParts.Made = 0; CoolantParts.Made = 0; PeroxideParts.Made = 0; ScoopParts.Made = 0; ConsoleParts.Made = ConsoleParts.Sold = 0; Plugin.Log.LogWarning("Torchship's tanks are unavailable, and station fill is the game's own: " + why); return; }
                 first = DataHandler.dictCOs[Name(TankModel.Sizes[0], TankModel.Designations[0], "")];
                 foreach (string c in NewConds) Words(DataHandler.dictConds[c]);
                 foreach (string ia in new[] { MarkAction, UnmarkAction }) Words(DataHandler.dictInteractions[ia]);
@@ -358,6 +358,7 @@ namespace Torchship
                     + " made from the stock N2 canister's, N2 alarm's, air pump's and cooler's (" + HoseParts.Made + " of them hoses, " + CoolantParts.Made + " coolers, radiators and their parts); sold by " + Sold + " traders.");
                 Plugin.Log.LogInfo("Nav consoles with more than one panel: " + ConsoleParts.Made + " forms made from the stock console's; sold by " + ConsoleParts.Sold + " trader" + (ConsoleParts.Sold == 1 ? "." : "s."));
                 Plugin.Log.LogInfo("Peroxide generator, tank, condenser, jet and intake: " + PeroxideParts.Made + " forms made from the stock cooler's, N2 canister's, CL-03's and Kang's.");
+                Plugin.Log.LogInfo("Atmosphere scoop: " + ScoopParts.Made + " forms made from the stock Kang's.");
                 ShipVariations.Define();
                 Availability.Define();
             }
@@ -476,7 +477,11 @@ namespace Torchship
                         string pic = Name(s, d, f);
                         string normal = Prefix + "Tank" + s.Key + (loose ? "Loosen" : "n");
                         string dmgPic = Name(s, d, loose ? "DmgLoose" : "Dmg");
-                        JsonCondOwner co = fam.Form(f, s.W, s.H, pic, normal, dmgPic);
+                        // Set into the deck as the stock 7x7 is: its own tile lists, the ring under the floor and the head on it.
+                        JsonCondOwner co = s.UnderFloor && !loose
+                            ? fam.Form(f, s.W, s.H, pic, normal, dmgPic, TankModel.UnderFloor(s.W, s.H, "TILSubfloorAdds", "TIL2DeckAdds"),
+                                TankModel.UnderFloor(s.W, s.H, "TILFloor", "TILFloor", "Blank"), TankModel.UnderFloor(s.W, s.H, "TILSubfloorForbids", "TIL2DeckForbids", "Blank"))
+                            : fam.Form(f, s.W, s.H, pic, normal, dmgPic);
                         co.strNameShort = d.Label + (s.Kind == "Canister" ? " Can" : " Tank");
                         co.strNameFriendly = d.Label + " " + s.Called + (f == "" ? "" : f == "Loose" ? " (Loose)" : f == "Dmg" ? " (Damaged)" : " (Damaged, Loose)");
                         co.strDesc = Describe(s, d);
@@ -598,7 +603,8 @@ namespace Torchship
         private static string Describe(TankSize s, Designation d)
         {
             string what = s.Kind == "Canister" ? "A compressed gas canister" : s.Kind == "Standing Tank" ? "A standing compressed gas tank"
-                : s.Kind == "Long Tank" ? "A long compressed gas tank, lying on its side" : "A broad compressed gas tank, braced inside its casing";
+                : s.Kind == "Long Tank" ? "A long compressed gas tank, lying on its side" : s.UnderFloor ? "A bulk compressed gas tank set into the deck, with only its head above the floor; crew walk over the rest"
+                : "A broad compressed gas tank, braced inside its casing";
             return what + ", " + s.Key + ", holding " + s.Volume.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)
                 + " m3 at 41.4 MPa. Designated for " + d.Called + ". It stands alone: two side by side stay two tanks, joined only by a fitting.";
         }
@@ -665,9 +671,11 @@ namespace Torchship
                     string n2 = Name(s, TankModel.Find("N2"), "Loose"), o2 = Name(s, TankModel.Find("O2"), "Loose");
                     // Placeholder odds: a canister-sized tank is in stock about two visits in three; a big one about half the time.
                     if (s.Key == "3x5") stock.Add(n2 + "=0.4x1");
+                    else if (s.Key == "4x4") stock.Add(n2 + "=0.3x1");
                     else if (s.Big) stock.Add(n2 + "=0.25x1|" + o2 + "=0.25x1");
                     else stock.Add(n2 + "=0.35x1|" + o2 + "=0.35x1");
                 }
+                if (big) stock.AddRange(ScoopParts.ShopLines());       // the atmosphere scoop, where its partner tank is sold
                 l.Value.aLoots = stock.ToArray();
                 sold++;
             }
@@ -877,6 +885,7 @@ namespace Torchship
                 else if (name.StartsWith(CoolantParts.EvapAction, StringComparison.Ordinal)) Coolant.Done(__instance);
                 else if (name.StartsWith(CoolantParts.PickAction, StringComparison.Ordinal)) CoolantPick.Done(__instance);
                 else if (name.StartsWith(PeroxideParts.Action, StringComparison.Ordinal)) Peroxide.Done(__instance);
+                else if (name.StartsWith(ScoopParts.Action, StringComparison.Ordinal)) Scoops.Done(__instance);
                 else Fittings.Done(__instance);
             }
             catch (Exception e) { Report.Once("One of Torchship's tank actions failed", e); }

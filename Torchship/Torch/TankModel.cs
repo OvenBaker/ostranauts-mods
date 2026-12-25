@@ -30,17 +30,22 @@ namespace Torchship
         internal readonly string Kind;      // "Canister", "Standing Tank": the name after the gas
         internal readonly bool Big;         // sold where the big N2 tank is sold, not where canisters are
         internal readonly bool Ruled;       // the volume is the author's ruling, not a proposal
+        /// <summary>Set into the deck, as the stock 7x7 is: only its head stands on the floor, and the deck framing it stands in for comes off its mass.</summary>
+        internal readonly bool UnderFloor;
 
-        internal TankSize(string key, int w, int h, double volume, TankOrigin origin, string kind, bool big, bool ruled)
+        internal TankSize(string key, int w, int h, double volume, TankOrigin origin, string kind, bool big, bool ruled, bool underFloor = false)
         {
-            Key = key; W = w; H = h; Volume = volume; Origin = origin; Kind = kind; Big = big; Ruled = ruled;
+            Key = key; W = w; H = h; Volume = volume; Origin = origin; Kind = kind; Big = big; Ruled = ruled; UnderFloor = underFloor;
         }
 
         /// <summary>How many stock canisters of gas it holds.</summary>
         internal double Scale { get { return Volume / TankModel.CanisterVolume; } }
         private bool Bulk { get { return Origin == TankOrigin.Bulk; } }
-        /// <summary>Empty, by volume within its family: a pressure vessel's wall grows with pressure times volume.</summary>
-        internal double Mass { get { return Math.Round(Bulk ? TankModel.BulkMass * Volume / TankModel.BulkVolume : TankModel.CanisterMass * Scale); } }
+        /// <summary>
+        /// Empty, by volume within its family: a pressure vessel's wall grows with pressure times volume. One set into the
+        /// deck has the framing it stands in for taken off, tile for tile, as Ad Aspera has it for the stock 7x7.
+        /// </summary>
+        internal double Mass { get { return Math.Round((Bulk ? TankModel.BulkMass * Volume / TankModel.BulkVolume : TankModel.CanisterMass * Scale) - (UnderFloor ? W * H * TankModel.DeckPerTile : 0.0)); } }
         private double ExactPrice { get { return Bulk ? TankModel.BulkCurve(Volume, TankModel.ShortPrice, TankModel.BulkPrice) : TankModel.CanisterPrice * Scale; } }
         internal double Price { get { return Math.Round(ExactPrice); } }
         /// <summary>The canister's share of the price ($53 of $410) for both families: the stock bulk tanks have no damaged form.</summary>
@@ -89,6 +94,9 @@ namespace Torchship
         // Built into the deck, the stock tank is given 2.7 t less there, 4.0 t, for the deck framing it stands in for. Ours
         // stand on the deck and displace none, so they are set beside the whole 6.7 t.
         internal const double BulkVolume = 40.4, BulkMass = 6700.0, BulkPrice = 6542.0, BulkInstall = 1400.0, BulkToughness = 40.0;
+        // What Ad Aspera takes off the stock 7x7 for the deck framing it stands in for: 6.7 t as a vessel, 4.0 t in the deck,
+        // over its 49 tiles (Ad Aspera 0.12.12, the author's ruling of 22 Dec). A tank of ours set into the deck has the same taken off.
+        internal const double DeckPerTile = (6700.0 - 4000.0) / 49.0;
         // The stock D2O Short Tank (ItmCanisterLH03), a tenth of its size. Its weight is no guide to ours: it is rated 500 kPa.
         internal const double ShortVolume = 4.04, ShortPrice = 2062.0, ShortInstall = 800.0, ShortToughness = 14.0;
 
@@ -109,6 +117,9 @@ namespace Torchship
             new TankSize("2x2", 2, 2, 3.9, TankOrigin.Bulk, "Standing Tank", true, false),
             new TankSize("1x3", 1, 3, 2.5, TankOrigin.Canister, "Long Tank", false, true),
             new TankSize("3x5", 3, 5, 12.4, TankOrigin.Bulk, "Broad Tank", true, true),
+            // The atmosphere scoop's partner (the author, 25 Dec), set into the deck as the stock 7x7 is. 13.2 m3 is the
+            // stock tank's 0.82 m3 a tile over 16 tiles, the figure in the author's brief.
+            new TankSize("4x4", 4, 4, 13.2, TankOrigin.Bulk, "Bulk Tank", true, true, true),
         };
 
         /// <summary>
@@ -149,6 +160,26 @@ namespace Torchship
             for (int r = 0; r < rows; r++)
                 for (int c = 0; c < cols; c++)
                     a[r * cols + c] = (r == 0 || c == 0 || r == rows - 1 || c == cols - 1) ? border : inside;
+            return a;
+        }
+
+        /// <summary>
+        /// The socket lists of a tank set into the deck, as the stock 7x7's: an outer ring that only goes under the floor
+        /// (walked over; loose things and floor fittings stand on it), and the head in the middle, which stands on the deck
+        /// and is in the way. The ring is a third of the side, rounded down: one tile on a 4x4 (a 2x2 head), two on the 7x7
+        /// (its 3x3 hatch). Each list row by row from the top; adds w by h, requirements and forbids with a one-tile border.
+        /// </summary>
+        internal static string[] UnderFloor(int w, int h, string ring, string head, string border = null)
+        {
+            int t = Math.Max(1, (Math.Min(w, h) - 1) / 3), b = border == null ? 0 : 1, cols = w + 2 * b, rows = h + 2 * b;
+            string[] a = new string[cols * rows];
+            for (int r = 0; r < rows; r++)
+                for (int c = 0; c < cols; c++)
+                {
+                    int x = c - b, y = r - b;
+                    bool edge = x < 0 || y < 0 || x >= w || y >= h;
+                    a[r * cols + c] = edge ? border : Math.Min(Math.Min(x, w - 1 - x), Math.Min(y, h - 1 - y)) < t ? ring : head;
+                }
             return a;
         }
 

@@ -99,7 +99,7 @@ internal static partial class EquipmentTests
         var ourTanks = cos.Keys.Where(k => k.StartsWith("ItmTsTank", StringComparison.Ordinal)).ToList();
         string[] stockTanks = { "ItmCanisterLH02", "ItmCanisterLH03", "ItmCanisterLHe01", "ItmCanisterLHe02", "ItmCanisterN2Big" };
         Check("every larger tank keeps it off, fitted, loose or damaged: all " + ourTanks.Count + " forms of ours, and the stock D2O, He3 and N2 tanks",
-            ourTanks.Count == 64 && larger.SequenceEqual(ourTanks.Concat(stockTanks).Concat(stockTanks.Select(k => k + "Loose")).OrderBy(k => k, StringComparer.Ordinal)) && larger.All(k => off(new[] { k }) && off(new[] { "ItmWall1x1", k })), Join(larger));
+            ourTanks.Count == 80 && larger.SequenceEqual(ourTanks.Concat(stockTanks).Concat(stockTanks.Select(k => k + "Loose")).OrderBy(k => k, StringComparer.Ordinal)) && larger.All(k => off(new[] { k }) && off(new[] { "ItmWall1x1", k })), Join(larger));
         Check("nothing else does: an empty tile, a canister, or any other thing in the game", !off(new string[0]) && !off(new string[] { null }) && cos.Keys.Where(k => !larger.Contains(k)).All(k => !off(new[] { k })));
         Check("a canister standing on the deck over the edge of a stock tank built into it takes one", !off(new[] { "ItmCanisterN2Big", "ItmRTAO2" }) && !off(new[] { "ItmRTAO2", "ItmCanisterN2Big" }));
         MethodInfo fits = typeof(Item).GetMethod("CheckFit"), asked = dll.GetType("Torchship.SleeveFit", true).GetMethod("Postfix", any);

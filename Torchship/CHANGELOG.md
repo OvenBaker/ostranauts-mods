@@ -4,6 +4,13 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
+## 0.17.0
+
+Test build. Not released. Needs Ad Aspera 0.15.0.
+
+- **Atmosphere scoop.** A 4x5 machine that stands on any floor, with a duct through the deck to a mouth under the hull. Flying through air, it bottles part of what crosses its mouth into the vessel behind its outlet, cooled to room temperature: about 43 kg a second at 150 m/s in Venus's cloud layer. Nothing comes in when docked, hovering or in vacuum, and it shuts its own mouth when the rammed air gets too hot. It draws 3.96 kW while it works and does not heat its room. A mouth lever in its menu shuts it. Sold now and then where the big tanks are. Every figure is a placeholder.
+- **4x4 bulk tank.** 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 tank is: only its head stands on the floor and crew walk over the rest. In the same four designations as the other tanks, and sold where the 3x5 is. It lines up behind the scoop. Its pictures are stand-ins.
+
 ## 0.15.0
 
 Test build. Not released. Needs Ad Aspera 0.15.0.

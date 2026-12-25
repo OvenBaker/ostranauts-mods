@@ -9,8 +9,8 @@ internal static partial class TorchTests
     private static void EquipmentModel()
     {
         Console.WriteLine("Equipment: tank sizes");
-        TankSize s12 = TankModel.Sizes[0], s22 = TankModel.Sizes[1], s13 = TankModel.Sizes[2], s35 = TankModel.Sizes[3];
-        True("four sizes, 1x2, 2x2, 1x3, 3x5", TankModel.Sizes.Length == 4 && s12.Key == "1x2" && s22.Key == "2x2" && s13.Key == "1x3" && s35.Key == "3x5");
+        TankSize s12 = TankModel.Sizes[0], s22 = TankModel.Sizes[1], s13 = TankModel.Sizes[2], s35 = TankModel.Sizes[3], s44 = TankModel.Sizes[4];
+        True("five sizes, 1x2, 2x2, 1x3, 3x5, 4x4", TankModel.Sizes.Length == 5 && s12.Key == "1x2" && s22.Key == "2x2" && s13.Key == "1x3" && s35.Key == "3x5" && s44.Key == "4x4");
         True("footprints as named", s12.W == 1 && s12.H == 2 && s22.W == 2 && s22.H == 2 && s13.W == 1 && s13.H == 3 && s35.W == 3 && s35.H == 5);
         Near("1x3 holds 2.5 m3 (ruled)", s13.Volume, 2.5, 0);
         Near("3x5 holds 12.4 m3 (ruled)", s35.Volume, 12.4, 0);
@@ -45,6 +45,21 @@ internal static partial class TorchTests
         True("1x2 and 2x2 a little better per tile than the canister", s12.Volume / 2 > 0.787 && s22.Volume / 4 > 0.787);
         Near("1x3 per tile about the stock big tank's 0.82", s13.Volume / 3, 0.833, 0.02);
         Near("3x5 per tile about the stock big tank's 0.82", s35.Volume / 15, 0.827, 0.02);
+
+        Console.WriteLine("Equipment: the 4x4 bulk tank, set into the deck (the author, 25 Dec)");
+        True("4 by 4, 13.2 m3 (ruled), a bulk tank, only it set into the deck", s44.W == 4 && s44.H == 4 && s44.Volume == 13.2 && s44.Ruled && s44.Origin == TankOrigin.Bulk && s44.Big && s44.UnderFloor
+            && !s12.UnderFloor && !s22.UnderFloor && !s13.UnderFloor && !s35.UnderFloor);
+        Near("  0.82 m3 a tile, the stock big tank's", s44.Volume / 16, 0.825, 0.01);
+        Near("Ad Aspera's deck framing: 2.7 t off the stock 7x7's 6.7 t, over its 49 tiles", TankModel.DeckPerTile, 55.1, 0.001);
+        TankSize big44 = new TankSize("7x7", 7, 7, 40.4, TankOrigin.Bulk, "", true, false, true);
+        Near("  so the 7x7 set into the deck is Ad Aspera's 4.0 t", big44.Mass, 4000, 0);
+        Near("the 4x4 weighs its share of the 7x7 by volume, less its 16 tiles of deck: 1,307 kg", s44.Mass, Math.Round(6700.0 * 13.2 / 40.4 - 16 * TankModel.DeckPerTile), 0);
+        True("  and costs by the bulk curve: $" + s44.Price + ", install " + s44.Work(150) + ", toughness " + s44.Toughness,
+            s44.Price > s35.Price && s44.Price < 6542 && s44.Work(150) > s35.Work(150) && s44.Toughness >= s35.Toughness);
+        string[] ring = TankModel.UnderFloor(4, 4, "R", "H"), ringed = TankModel.UnderFloor(4, 4, "F", "F", "B"), big7 = TankModel.UnderFloor(7, 7, "R", "H");
+        True("the 4x4: a ring of 12 tiles under the floor round a 2x2 head", ring.Length == 16 && Array.FindAll(ring, t => t == "R").Length == 12 && ring[5] == "H" && ring[6] == "H" && ring[9] == "H" && ring[10] == "H");
+        True("  its requirements and forbids with a blank border", ringed.Length == 36 && ringed[0] == "B" && ringed[7] == "F" && ringed[35] == "B" && Array.FindAll(ringed, t => t == "F").Length == 16);
+        True("the stock 7x7's own lists come out the same way: a ring two tiles deep round a 3x3 hatch", Array.FindAll(big7, t => t == "H").Length == 9 && big7[16] == "H" && big7[15] == "R" && big7[24] == "H" && big7[32] == "H");
 
         Console.WriteLine("Equipment: designations");
         True("O2, N2, CO2 and any gas", TankModel.Designations.Length == 4 && TankModel.Find("O2") != null && TankModel.Find("N2") != null && TankModel.Find("CO2") != null && TankModel.Find("Gas") != null);

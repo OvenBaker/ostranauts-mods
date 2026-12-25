@@ -416,7 +416,7 @@ namespace Torchship
         private static IEnumerable<Radiators.Row> Rows(CondOwner co)
         {
             CoolantParts.Kind kind;
-            if (co == null || co.strCODef == null || !CoolantParts.Fitted.TryGetValue(co.strCODef, out kind)) return Peroxide.Rows(co);
+            if (co == null || co.strCODef == null || !CoolantParts.Fitted.TryGetValue(co.strCODef, out kind)) return Peroxide.Rows(co) ?? Scoops.Rows(co);
             if (kind.Damaged) return null;
             switch (kind.Does)
             {

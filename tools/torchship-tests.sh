@@ -60,7 +60,7 @@ compile() {
 SYS=(-r:$L/mscorlib.dll -r:$L/System.dll -r:$L/System.Core.dll)
 ENGINE=("${SYS[@]}" -r:"$M/netstandard.dll" -r:"$M/Assembly-CSharp.dll" -r:"$M/UnityEngine.CoreModule.dll")
 MODELS=(Torchship/Torch/MigrationModel.cs Torchship/Torch/CoolantModel.cs Torchship/Torch/FittingModel.cs Torchship/Torch/TankModel.cs)
-PARTS=(Torchship/Tests/EquipmentTests.cs Torchship/Tests/SleeveTests.cs Torchship/Tests/ConsoleTests.cs Torchship/Tests/ScanTests.cs Torchship/Tests/PeroxideTests.cs)
+PARTS=(Torchship/Tests/EquipmentTests.cs Torchship/Tests/SleeveTests.cs Torchship/Tests/ConsoleTests.cs Torchship/Tests/ScanTests.cs Torchship/Tests/PeroxideTests.cs Torchship/Tests/ScoopTests.cs)
 refs=()
 for f in "$M"/*.dll; do case "$(basename "$f")" in Mono.*.dll) ;; *) refs+=("-r:$f") ;; esac; done
 start build-equipment compile equipment-tests "${ENGINE[@]}" "${PARTS[@]}" "${MODELS[@]}"

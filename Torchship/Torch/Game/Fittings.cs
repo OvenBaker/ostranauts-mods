@@ -351,11 +351,14 @@ namespace Torchship
                 catch (Exception e) { Report.Once("Torchship's hoses failed on a ship", e); }
                 try { Sleeves.Step(ship); }
                 catch (Exception e) { Report.Once("Torchship's cooling sleeves failed on a ship", e); }
+                try { Scoops.Step(ship); }
+                catch (Exception e) { Report.Once("Torchship's atmosphere scoops failed on a ship", e); }
             }
             List<Ship> gone = new List<Ship>();
             foreach (Ship s in Index.Keys) if (!live.Contains(s)) gone.Add(s);
             foreach (Ship s in gone) Index.Remove(s);
             Sleeves.Forget(live);
+            Scoops.Forget();
             List<CondOwner> old = new List<CondOwner>();
             foreach (CondOwner c in Last.Keys) if (c == null || c.bDestroyed) old.Add(c);
             foreach (CondOwner c in old) Last.Remove(c);
@@ -518,6 +521,29 @@ namespace Torchship
             a.Run();
             if (b != null) b.Run();
             return moved;
+        }
+
+        /// <summary>
+        /// Puts gas made from nothing (taken in from outside) into a vessel, as a pump puts it there: pending changes, the
+        /// vessel's temperature blended by moles with the gas's, and the vessel run.
+        /// </summary>
+        internal static void Give(CondOwner to, Dictionary<string, double> mols, double tempK)
+        {
+            GasContainer b = to != null ? to.GasContainer : null;
+            if (b == null || b.IsVoid) return;
+            double moved = 0.0;
+            foreach (KeyValuePair<string, double> g in mols)
+            {
+                if (!(g.Value > 0.0) || DataHandler.GetCond("StatGasMol" + g.Key) == null) continue;
+                Pending(b, "StatGasMol" + g.Key, g.Value);
+                moved += g.Value;
+            }
+            if (!(moved > 0.0)) return;
+            double tb = to.GetCondAmount("StatGasTemp"), nb = 0.0;
+            b.mapGasMols1.TryGetValue("StatGasMolTotal", out nb);
+            b.fDGasTemp += (tb * nb + tempK * moved) / (nb + moved) - tb;
+            to.GasChanged = true;
+            b.Run();
         }
 
         /// <summary>The stop of the valve fitted in that role (relief, regulator, intake), or -1.</summary>

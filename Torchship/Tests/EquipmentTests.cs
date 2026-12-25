@@ -183,9 +183,9 @@ internal static partial class EquipmentTests
         string[] roots = args[1].Split(':');
         string manifest = Regex.Replace(File.ReadAllText(args[2]), @"\s+", " ");
         string[] forms = { "", "Loose", "Dmg", "DmgLoose" };
-        string[] sizes = { "1x2", "2x2", "1x3", "3x5" };
-        int[][] feet = { new[] { 1, 2 }, new[] { 2, 2 }, new[] { 1, 3 }, new[] { 3, 5 } };
-        double[] volumes = { 1.75, 3.9, 2.5, 12.4 };
+        string[] sizes = { "1x2", "2x2", "1x3", "3x5", "4x4" };
+        int[][] feet = { new[] { 1, 2 }, new[] { 2, 2 }, new[] { 1, 3 }, new[] { 3, 5 }, new[] { 4, 4 } };
+        double[] volumes = { 1.75, 3.9, 2.5, 12.4, 13.2 };
         string[] gases = { "O2", "N2", "CO2", "Gas" };
         string[] marks = { "IsVesselO2", "IsVesselN2", "IsVesselCO2", "IsTsVesselGas" };
         const string Stock = "ItmRTAN2";
@@ -257,12 +257,12 @@ internal static partial class EquipmentTests
         HashSet<string> ourSet = new HashSet<string>(ours);
         List<string> allOurs = cos.Keys.Where(k => k.StartsWith("ItmTs", StringComparison.Ordinal)).OrderBy(k => k, StringComparer.Ordinal).ToList();
         NothingBlank();
-        List<string> fitOurs = allOurs.Where(k => !ourSet.Contains(k) && !k.StartsWith("ItmTsHose", StringComparison.Ordinal) && !k.StartsWith("ItmTsSleeve", StringComparison.Ordinal) && !k.StartsWith("ItmTsStationNav", StringComparison.Ordinal) && !Coolant.IsMatch(k) && !k.StartsWith("ItmTsPeroxide", StringComparison.Ordinal)).ToList();
+        List<string> fitOurs = allOurs.Where(k => !ourSet.Contains(k) && !k.StartsWith("ItmTsHose", StringComparison.Ordinal) && !k.StartsWith("ItmTsSleeve", StringComparison.Ordinal) && !k.StartsWith("ItmTsStationNav", StringComparison.Ordinal) && !Coolant.IsMatch(k) && !k.StartsWith("ItmTsPeroxide", StringComparison.Ordinal) && !k.StartsWith("ItmTsScoop", StringComparison.Ordinal)).ToList();
         List<string> coolOurs = allOurs.Where(k => Coolant.IsMatch(k)).ToList();
         List<string> hoseOurs = allOurs.Where(k => k.StartsWith("ItmTsHose", StringComparison.Ordinal)).ToList();
 
         Console.WriteLine("1. The forms");
-        Check("64 forms: four sizes, four designations, four forms each", ours.Count == 64, ours.Count.ToString());
+        Check("80 forms: five sizes, four designations, four forms each", ours.Count == 80, ours.Count.ToString());
         for (int si = 0; si < sizes.Length; si++)
             for (int gi = 0; gi < gases.Length; gi++)
                 foreach (string f in forms)
@@ -278,16 +278,19 @@ internal static partial class EquipmentTests
                         && it.aSocketReqs.Count(r => r == likeIt.aSocketReqs[4]) == (likeIt.aSocketReqs[4] == "Blank" ? (w + 2) * (h + 2) : w * h)
                         && it.aSocketForbids.Count(r => r == likeIt.aSocketForbids[4]) == w * h;
                     bool place = loose ? it.aSocketAdds[0] == "TILItemAdds" && it.aSocketForbids.Contains("TILItemForbids") : it.aSocketAdds[0] == "TILFixtureAdds" && it.aSocketReqs.Contains("TILFloor") && it.aSocketForbids.Contains("TILObstruction");
-                    Check(n + ": " + w + "x" + h + " footprint and the canister's place rules", foot && place, Join(it.aSocketReqs) + " " + Join(it.aSocketForbids));
+                    // The 4x4 is set into the deck: its own lists, checked in ScoopChecks; loose it is as the others.
+                    bool sunk = sizes[si] == "4x4" && !loose;
+                    if (sunk) foot = place = it.nCols == 4 && it.aSocketAdds.Length == 16 && it.aSocketAdds.Contains("TILSubfloorAdds") && it.aSocketAdds.Contains("TIL2DeckAdds");
+                    Check(n + ": " + w + "x" + h + " footprint and " + (sunk ? "the stock 7x7's place rules" : "the canister's place rules"), foot && place, Join(it.aSocketReqs) + " " + Join(it.aSocketForbids));
                     bool marked = Has(co, "IsTsTank") && Has(co, "IsTsTank" + sizes[si]) && Has(co, marks[gi]) && !Has(co, "IsRTA") && !Has(co, "IsVessel01") && !Has(co, "IsOversized")
                         && marks.Where((m, i) => i != gi).All(m => !Has(co, m)) && Has(co, "IsDamaged") == dmg && Has(co, "IsInstalled") == !loose && Has(co, "IsCumbersome") == loose && Has(co, "IsAirtight");
                     Check(n + ": marked as ours, its size and its designation, not as the stock canister", marked, Join(Conds(co)));
                     double scale = volumes[si] / 0.787;
                     // Its figures are its family's: the canister's scaled, or on the stock bulk tanks' curve.
-                    bool bulk = sizes[si] == "2x2" || sizes[si] == "3x5";
+                    bool bulk = sizes[si] == "2x2" || sizes[si] == "3x5" || sizes[si] == "4x4";
                     double price = bulk ? BulkCurve(volumes[si], "StatBasePrice") : 410 * scale, work = bulk ? BulkCurve(volumes[si], "StatInstallProgressMax") / 150 : Math.Sqrt(scale);
                     bool stats = Amount(co, "StatVolume") == volumes[si] && Amount(co, "StatGasPressureMax") == 41400
-                        && Amount(co, "StatMass") == Math.Round(bulk ? vessel * volumes[si] / 40.4 : weights[Stock] * scale)
+                        && Amount(co, "StatMass") == Math.Round(bulk ? vessel * volumes[si] / 40.4 - (sizes[si] == "4x4" ? 16 * (6700.0 - 4000.0) / 49.0 : 0.0) : weights[Stock] * scale)
                         && Amount(co, "StatBasePrice") == Math.Round(dmg ? price * 53 / 410 : price)
                         && new[] { "StatInstallProgressMax", "StatUninstallProgressMax", "StatRepairProgressMax" }.All(j => Amount(co, j) == Math.Round(Amount(like, j) * work))
                         && Amount(co, "StatDamageMax") == Math.Round(bulk ? BulkCurve(volumes[si], "StatDamageMax") : 4 * Math.Sqrt(scale));
@@ -334,7 +337,7 @@ internal static partial class EquipmentTests
             List<string> now = takes(roomTests[i]);
             Check("rooms: " + roomTests[i] + " takes our intake where it takes the Kang", now.Where(n => n.StartsWith(intake, StringComparison.Ordinal)).Select(n => n.Substring(intake.Length)).SequenceEqual(now.Where(n => n.StartsWith("ItmRCSDistro02", StringComparison.Ordinal)).Select(n => n.Substring(14))));
             now.RemoveAll(n => n.StartsWith(intake, StringComparison.Ordinal));
-            Check("rooms: " + roomTests[i] + " takes all " + sound.Count + " fitted tanks of ours, none loose or damaged", sound.Count == 16 && now.Where(n => n.StartsWith("ItmTs", StringComparison.Ordinal)).SequenceEqual(sound), Join(now.Where(n => n.StartsWith("ItmTs", StringComparison.Ordinal)).Except(sound)));
+            Check("rooms: " + roomTests[i] + " takes all " + sound.Count + " fitted tanks of ours, none loose or damaged", sound.Count == 20 && now.Where(n => n.StartsWith("ItmTs", StringComparison.Ordinal)).SequenceEqual(sound), Join(now.Where(n => n.StartsWith("ItmTs", StringComparison.Ordinal)).Except(sound)));
             Check("  and the same stock things as before (" + roomBefore[i].Count + ")", roomBefore[i].Count > 0 && now.Where(n => !n.StartsWith("ItmTs", StringComparison.Ordinal)).SequenceEqual(roomBefore[i]));
         }
         List<string> readers = roots.SelectMany(r => Directory.GetDirectories(r)).Where(d => Path.GetFileName(d) != "ships")
@@ -525,8 +528,8 @@ internal static partial class EquipmentTests
         HashSet<string> fitSet = new HashSet<string>(fitOurs);
 
         Console.WriteLine("9. Fittings: the forms");
-        Check(fittingNames.Count + " fitting, valve and L-pump forms, and nothing else of ours besides the tanks, hoses, sleeves, coolant and peroxide parts", fitOurs.SequenceEqual(fittingNames), Join(fitOurs.Except(fittingNames).Concat(fittingNames.Except(fitOurs).Select(n => "missing " + n))));
-        Check("FittingParts.Made counts them, with the hoses, sleeves, coolers, radiators and nav consoles made in the same batch", Field<int>(fp, "Made") == fittingNames.Count + hoseOurs.Count + coolOurs.Count + allOurs.Count(k => k.StartsWith("ItmTsPeroxide", StringComparison.Ordinal) || k.StartsWith("ItmTsSleeve", StringComparison.Ordinal) || k.StartsWith("ItmTsStationNav", StringComparison.Ordinal)), Field<int>(fp, "Made").ToString());
+        Check(fittingNames.Count + " fitting, valve and L-pump forms, and nothing else of ours besides the tanks, hoses, sleeves, coolant, peroxide parts and scoop", fitOurs.SequenceEqual(fittingNames), Join(fitOurs.Except(fittingNames).Concat(fittingNames.Except(fitOurs).Select(n => "missing " + n))));
+        Check("FittingParts.Made counts them, with the hoses, sleeves, coolers, radiators and nav consoles made in the same batch", Field<int>(fp, "Made") == fittingNames.Count + hoseOurs.Count + coolOurs.Count + allOurs.Count(k => k.StartsWith("ItmTsPeroxide", StringComparison.Ordinal) || k.StartsWith("ItmTsScoop", StringComparison.Ordinal) || k.StartsWith("ItmTsSleeve", StringComparison.Ordinal) || k.StartsWith("ItmTsStationNav", StringComparison.Ordinal)), Field<int>(fp, "Made").ToString());
         HashSet<string> obstruction = tileConds("TILObstruction"), fixtureAdds = tileConds("TILFixtureAdds"), headAdds = tileConds("TILTsHeadAdds"), ventAdds = tileConds("TILTsVentAdds");
         JsonItemDef can = items[cos[Stock].strItemDef];
         HashSet<string> canForbids = tileConds(can.aSocketForbids[4]);
@@ -1030,6 +1033,7 @@ internal static partial class EquipmentTests
         }
 
         PeroxideChecks(dll, fitShops, conds, stockInputs.Select(x => x.Ct).Distinct().ToList());
+        ScoopChecks(dll, conds, stockInputs.Select(x => x.Ct).Distinct().ToList());
         Console.WriteLine("15. Regions, and making twice");
         MethodInfo regionOf = prices.GetMethod("RegionOfStation", BindingFlags.Static | BindingFlags.NonPublic);
         Func<string, string> region = st => (string)regionOf.Invoke(null, new object[] { st });
