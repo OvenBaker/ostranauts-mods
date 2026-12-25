@@ -5,7 +5,6 @@ from random import Random
 
 from pixel import (
     BRASS,
-    BRONZE,
     DARK,
     EDGE,
     IRON,
@@ -13,7 +12,6 @@ from pixel import (
     SEAM,
     STEEL,
     Tile,
-    gauge,
     save,
 )
 
@@ -90,14 +88,6 @@ def shell(p, gas, x0, top, width, bottom):
             p.dot(x, y, PAINT[gas][value], dx * 0.96, dy * 0.96)
 
 
-def boss(p, x, y):
-    p.rect(x - 3, y - 2, x + 3, y + 2, IRON, 0.6, 1)
-    p.disc(x, y, 2.2, EDGE)
-    p.disc(x, y, 1.45, BRONZE)
-    p.rect(x - 2, y - 1, x + 2, y, RED, 0.45)
-    p.dot(x, y, STEEL)
-
-
 def cylinder(gas, long, loose):
     p = Tile(16, 48 if long else 32)
     shell(p, gas, 2 if long else 1, 2, 12 if long else 14, p.h - 1)
@@ -108,10 +98,7 @@ def cylinder(gas, long, loose):
             if not loose:
                 p.dot(x + 1, y, EDGE)
                 p.dot(x + 1, y + 1, SEAM)
-    p.pipe(6, 0, 4, 5, [STEEL, EDGE])
-    boss(p, 7 if long else 6, 4)
-    if not long:
-        gauge(p, 11, 5)
+    # A plain closed end: nothing on it that looks as if it connects (the author, 25 Dec).
     mark(p, gas, 8, 18 if long else 17, True)
     if long:
         p.damage(3, 26, "..#..", "..##.", "####.", ".###.", ".####", "...#.")
@@ -132,9 +119,6 @@ def standing(gas, loose):
                 p.disc(x + 2.5, y + 2.5, 1.6, SEAM)
                 p.disc(x + 2.5, y + 2.5, 1, EDGE)
     shell(p, gas, 0, 0, 32, 31)
-    p.rect(9, 4, 22, 7, STEEL, 0.65, 1)
-    boss(p, 12, 5)
-    gauge(p, 19, 6, True)
     mark(p, gas, 16, 17)
     p.damage(
         4,
@@ -155,17 +139,8 @@ def standing(gas, loose):
 def broad(gas, loose):
     p = Tile(48, 80)
     for x in [1, 17, 33]:
-        shell(p, gas, x, 6, 14, 79)
-        p.pipe(x + 4, 3, 6, 6, [IRON, STEEL, EDGE])
-        p.rect(x + 3, 5, x + 10, 6, IRON, 0.5)
-    # One distribution casting, three unions.
-    p.pipe(5, 1, 4, 38, [IRON, STEEL], False)
-    for x in [5, 21, 37]:
-        p.rect(x, 0, x + 5, 4, STEEL, 0.55, 1)
-        p.rect(x + 1, 1, x + 4, 3, EDGE, 0.4)
-    p.rect(14, 1, 33, 7, IRON, 0.5, 2)
-    boss(p, 19, 4)
-    gauge(p, 28, 4, True)
+        # Plain closed ends: no casting, union, valve or gauge, nothing that looks as if it connects (the author, 25 Dec).
+        shell(p, gas, x, 1, 14, 79)
     # Pressed shell, raised channels and end retainers.
     p.rect(1, 15, 46, 69, IRON, 0.65, 3)
     for a, b in [(2, 14), (17, 30), (33, 45)]:

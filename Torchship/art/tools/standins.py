@@ -4,9 +4,9 @@ Run on its own (python3 Torchship/art/tools/standins.py [scoop.png]); build.py d
 picture. Nothing here reads stock art.
 
 - The 4x4 bulk tank is a plain stand-in, and looks it: a deck plate in the gas's paint with a black and yellow band
-  along its top edge and a round head in the middle 2x2. Real art is to be drawn.
+  along its top edge and a plain domed head in the middle 2x2, with no valve or gauge. Real art is to come from the author.
 - The scoop's installed picture is the author's chosen design (studies/scoop-art/take-45b/scoop.png, 64x80), copied in
-  as the running form. The other forms are made from it here: off (its amber display dark), damaged (pieces cut out),
+  as the running form (its 25 Dec version: one outward red chevron over the delivery tile, no pipe fitting). The other forms are made from it here: off (its amber display dark), damaged (pieces cut out),
   loose (its lower three tiles on the tan packing board), loose damaged, and two normal maps worked out from its shading.
 """
 
@@ -69,20 +69,10 @@ def tank(gas, loose):
     for x in range(2, 62):
         for y in range(2, 6):
             p.dot(x, y, YELLOW if (x + y) // 3 % 2 else DARK)
-    # The head in the middle 2x2: a round hatch with a valve boss and a gauge.
+    # The head in the middle 2x2: a plain closed dome, nothing on it that looks as if it connects (the author, 25 Dec).
     p.rect(14, 14, 49, 49, IRON, 0.5, 4)
     p.disc(31.5, 31.5, 15.5, STEEL, 0.6)
     p.disc(31.5, 31.5, 13.0, c, 0.3)
-    for ang in range(8):
-        import math
-        x = round(31.5 + 14.3 * math.cos(ang * math.pi / 4))
-        y = round(31.5 + 14.3 * math.sin(ang * math.pi / 4))
-        p.dot(x, y, EDGE)
-    p.rect(28, 17, 35, 22, IRON, 0.5, 1)
-    p.rect(30, 18, 33, 21, EDGE, 0.4)
-    p.disc(44, 44, 3.0, "e0ddd1", 0.4)
-    p.dot(44, 44, DARK)
-    p.dot(45, 42, "a00909")
     mark(p, gas, 32, 32, scale=2)
     if loose:
         p.pack()
