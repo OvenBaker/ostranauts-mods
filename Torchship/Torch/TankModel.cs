@@ -30,7 +30,7 @@ namespace Torchship
         internal readonly string Kind;      // "Canister", "Standing Tank": the name after the gas
         internal readonly bool Big;         // sold where the big N2 tank is sold, not where canisters are
         internal readonly bool Ruled;       // the volume is the author's ruling, not a proposal
-        /// <summary>Set into the deck, as the stock 7x7 is: only its head stands on the floor, and the deck framing it stands in for comes off its mass.</summary>
+        /// <summary>Wholly under the deck (the author: "No head."): every tile walkable, and the deck framing it stands in for comes off its mass.</summary>
         internal readonly bool UnderFloor;
 
         internal TankSize(string key, int w, int h, double volume, TankOrigin origin, string kind, bool big, bool ruled, bool underFloor = false)
@@ -160,26 +160,6 @@ namespace Torchship
             for (int r = 0; r < rows; r++)
                 for (int c = 0; c < cols; c++)
                     a[r * cols + c] = (r == 0 || c == 0 || r == rows - 1 || c == cols - 1) ? border : inside;
-            return a;
-        }
-
-        /// <summary>
-        /// The socket lists of a tank set into the deck, as the stock 7x7's: an outer ring that only goes under the floor
-        /// (walked over; loose things and floor fittings stand on it), and the head in the middle, which stands on the deck
-        /// and is in the way. The ring is a third of the side, rounded down: one tile on a 4x4 (a 2x2 head), two on the 7x7
-        /// (its 3x3 hatch). Each list row by row from the top; adds w by h, requirements and forbids with a one-tile border.
-        /// </summary>
-        internal static string[] UnderFloor(int w, int h, string ring, string head, string border = null)
-        {
-            int t = Math.Max(1, (Math.Min(w, h) - 1) / 3), b = border == null ? 0 : 1, cols = w + 2 * b, rows = h + 2 * b;
-            string[] a = new string[cols * rows];
-            for (int r = 0; r < rows; r++)
-                for (int c = 0; c < cols; c++)
-                {
-                    int x = c - b, y = r - b;
-                    bool edge = x < 0 || y < 0 || x >= w || y >= h;
-                    a[r * cols + c] = edge ? border : Math.Min(Math.Min(x, w - 1 - x), Math.Min(y, h - 1 - y)) < t ? ring : head;
-                }
             return a;
         }
 

@@ -5163,7 +5163,7 @@
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is. The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders under a slotted deck grating, a flat jacket across their middles, and a closed dome rising through the centre 2x2 with a small designation plate; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, lying wholly under the deck, every tile walkable (the author, 25 Dec 2026). The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders running unbroken under a slotted deck grating, with a small flat designation plate bolted flush at the centre; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
   },
   {
    "file": "ItmTsTank4x4O2Dmg",
@@ -5181,7 +5181,7 @@
    "form": "damaged",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is. The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders under a slotted deck grating, a flat jacket across their middles, and a closed dome rising through the centre 2x2 with a small designation plate; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, lying wholly under the deck, every tile walkable (the author, 25 Dec 2026). The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders running unbroken under a slotted deck grating, with a small flat designation plate bolted flush at the centre; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
   },
   {
    "file": "ItmTsTank4x4O2Loose",
@@ -5199,7 +5199,7 @@
    "form": "loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is. The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders under a slotted deck grating, a flat jacket across their middles, and a closed dome rising through the centre 2x2 with a small designation plate; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, lying wholly under the deck, every tile walkable (the author, 25 Dec 2026). The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders running unbroken under a slotted deck grating, with a small flat designation plate bolted flush at the centre; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
   },
   {
    "file": "ItmTsTank4x4O2DmgLoose",
@@ -5217,7 +5217,7 @@
    "form": "damaged-loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is. The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders under a slotted deck grating, a flat jacket across their middles, and a closed dome rising through the centre 2x2 with a small designation plate; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, lying wholly under the deck, every tile walkable (the author, 25 Dec 2026). The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders running unbroken under a slotted deck grating, with a small flat designation plate bolted flush at the centre; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
   },
   {
    "file": "ItmTsTank4x4N2",
@@ -5235,7 +5235,7 @@
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is. The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders under a slotted deck grating, a flat jacket across their middles, and a closed dome rising through the centre 2x2 with a small designation plate; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, lying wholly under the deck, every tile walkable (the author, 25 Dec 2026). The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders running unbroken under a slotted deck grating, with a small flat designation plate bolted flush at the centre; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
   },
   {
    "file": "ItmTsTank4x4N2Dmg",
@@ -5253,7 +5253,7 @@
    "form": "damaged",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is. The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders under a slotted deck grating, a flat jacket across their middles, and a closed dome rising through the centre 2x2 with a small designation plate; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, lying wholly under the deck, every tile walkable (the author, 25 Dec 2026). The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders running unbroken under a slotted deck grating, with a small flat designation plate bolted flush at the centre; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
   },
   {
    "file": "ItmTsTank4x4N2Loose",
@@ -5271,7 +5271,7 @@
    "form": "loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is. The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders under a slotted deck grating, a flat jacket across their middles, and a closed dome rising through the centre 2x2 with a small designation plate; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, lying wholly under the deck, every tile walkable (the author, 25 Dec 2026). The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders running unbroken under a slotted deck grating, with a small flat designation plate bolted flush at the centre; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
   },
   {
    "file": "ItmTsTank4x4N2DmgLoose",
@@ -5289,7 +5289,7 @@
    "form": "damaged-loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is. The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders under a slotted deck grating, a flat jacket across their middles, and a closed dome rising through the centre 2x2 with a small designation plate; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, lying wholly under the deck, every tile walkable (the author, 25 Dec 2026). The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders running unbroken under a slotted deck grating, with a small flat designation plate bolted flush at the centre; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
   },
   {
    "file": "ItmTsTank4x4CO2",
@@ -5307,7 +5307,7 @@
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is. The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders under a slotted deck grating, a flat jacket across their middles, and a closed dome rising through the centre 2x2 with a small designation plate; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, lying wholly under the deck, every tile walkable (the author, 25 Dec 2026). The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders running unbroken under a slotted deck grating, with a small flat designation plate bolted flush at the centre; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
   },
   {
    "file": "ItmTsTank4x4CO2Dmg",
@@ -5325,7 +5325,7 @@
    "form": "damaged",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is. The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders under a slotted deck grating, a flat jacket across their middles, and a closed dome rising through the centre 2x2 with a small designation plate; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, lying wholly under the deck, every tile walkable (the author, 25 Dec 2026). The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders running unbroken under a slotted deck grating, with a small flat designation plate bolted flush at the centre; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
   },
   {
    "file": "ItmTsTank4x4CO2Loose",
@@ -5343,7 +5343,7 @@
    "form": "loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is. The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders under a slotted deck grating, a flat jacket across their middles, and a closed dome rising through the centre 2x2 with a small designation plate; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, lying wholly under the deck, every tile walkable (the author, 25 Dec 2026). The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders running unbroken under a slotted deck grating, with a small flat designation plate bolted flush at the centre; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
   },
   {
    "file": "ItmTsTank4x4CO2DmgLoose",
@@ -5361,7 +5361,7 @@
    "form": "damaged-loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is. The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders under a slotted deck grating, a flat jacket across their middles, and a closed dome rising through the centre 2x2 with a small designation plate; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, lying wholly under the deck, every tile walkable (the author, 25 Dec 2026). The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders running unbroken under a slotted deck grating, with a small flat designation plate bolted flush at the centre; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
   },
   {
    "file": "ItmTsTank4x4Gas",
@@ -5379,7 +5379,7 @@
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is. The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders under a slotted deck grating, a flat jacket across their middles, and a closed dome rising through the centre 2x2 with a small designation plate; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, lying wholly under the deck, every tile walkable (the author, 25 Dec 2026). The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders running unbroken under a slotted deck grating, with a small flat designation plate bolted flush at the centre; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
   },
   {
    "file": "ItmTsTank4x4GasDmg",
@@ -5397,7 +5397,7 @@
    "form": "damaged",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is. The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders under a slotted deck grating, a flat jacket across their middles, and a closed dome rising through the centre 2x2 with a small designation plate; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, lying wholly under the deck, every tile walkable (the author, 25 Dec 2026). The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders running unbroken under a slotted deck grating, with a small flat designation plate bolted flush at the centre; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
   },
   {
    "file": "ItmTsTank4x4GasLoose",
@@ -5415,7 +5415,7 @@
    "form": "loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is. The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders under a slotted deck grating, a flat jacket across their middles, and a closed dome rising through the centre 2x2 with a small designation plate; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, lying wholly under the deck, every tile walkable (the author, 25 Dec 2026). The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders running unbroken under a slotted deck grating, with a small flat designation plate bolted flush at the centre; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
   },
   {
    "file": "ItmTsTank4x4GasDmgLoose",
@@ -5433,7 +5433,7 @@
    "form": "damaged-loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is. The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders under a slotted deck grating, a flat jacket across their middles, and a closed dome rising through the centre 2x2 with a small designation plate; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, lying wholly under the deck, every tile walkable (the author, 25 Dec 2026). The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders running unbroken under a slotted deck grating, with a small flat designation plate bolted flush at the centre; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
   },
   {
    "file": "ItmTsTank4x4n",

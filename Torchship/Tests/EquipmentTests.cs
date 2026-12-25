@@ -278,10 +278,10 @@ internal static partial class EquipmentTests
                         && it.aSocketReqs.Count(r => r == likeIt.aSocketReqs[4]) == (likeIt.aSocketReqs[4] == "Blank" ? (w + 2) * (h + 2) : w * h)
                         && it.aSocketForbids.Count(r => r == likeIt.aSocketForbids[4]) == w * h;
                     bool place = loose ? it.aSocketAdds[0] == "TILItemAdds" && it.aSocketForbids.Contains("TILItemForbids") : it.aSocketAdds[0] == "TILFixtureAdds" && it.aSocketReqs.Contains("TILFloor") && it.aSocketForbids.Contains("TILObstruction");
-                    // The 4x4 is set into the deck: its own lists, checked in ScoopChecks; loose it is as the others.
+                    // The 4x4 lies wholly under the deck: its own lists, checked in ScoopChecks; loose it is as the others.
                     bool sunk = sizes[si] == "4x4" && !loose;
-                    if (sunk) foot = place = it.nCols == 4 && it.aSocketAdds.Length == 16 && it.aSocketAdds.Contains("TILSubfloorAdds") && it.aSocketAdds.Contains("TIL2DeckAdds");
-                    Check(n + ": " + w + "x" + h + " footprint and " + (sunk ? "the stock 7x7's place rules" : "the canister's place rules"), foot && place, Join(it.aSocketReqs) + " " + Join(it.aSocketForbids));
+                    if (sunk) foot = place = it.nCols == 4 && it.aSocketAdds.Length == 16 && it.aSocketAdds.All(t => t == "TILSubfloorAdds");
+                    Check(n + ": " + w + "x" + h + " footprint and " + (sunk ? "the stock 7x7's walkable ring rules on every tile" : "the canister's place rules"), foot && place, Join(it.aSocketReqs) + " " + Join(it.aSocketForbids));
                     bool marked = Has(co, "IsTsTank") && Has(co, "IsTsTank" + sizes[si]) && Has(co, marks[gi]) && !Has(co, "IsRTA") && !Has(co, "IsVessel01") && !Has(co, "IsOversized")
                         && marks.Where((m, i) => i != gi).All(m => !Has(co, m)) && Has(co, "IsDamaged") == dmg && Has(co, "IsInstalled") == !loose && Has(co, "IsCumbersome") == loose && Has(co, "IsAirtight");
                     Check(n + ": marked as ours, its size and its designation, not as the stock canister", marked, Join(Conds(co)));

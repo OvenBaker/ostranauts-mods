@@ -1,9 +1,9 @@
-"""The 4x4 bulk tank, set into the deck: the author's chosen picture (studies/tank44-art/take-b, drawn through Codex,
-25 Dec 2026), as its build.py draws it, with the gas's paint and stencil as a parameter.
+"""The 4x4 bulk tank, wholly under the deck: the author's chosen picture (studies/tank44-art/take-b, drawn through Codex,
+25 Dec 2026; the author: "No head."), as its build.py draws it, with the gas's paint and stencil as a parameter.
 
-Three cylinders under a slotted deck grating, a flat jacket across their middles, and a closed dome rising through the
-centre 2x2 with a small designation plate on it. No valve, gauge, neck or port. For "N2" this draws take-b's tank.png
-pixel for pixel (scooptank.py checks that when the original is at hand). Nothing here reads stock art.
+Three cylinders running unbroken under a slotted deck grating, and a small flat designation plate bolted flush at the
+centre. No valve, gauge, neck or port. For "N2" this draws take-b's tank.png pixel for pixel (scooptank.py checks that
+when the original is at hand). Nothing here reads stock art.
 """
 
 from PIL import Image, ImageDraw
@@ -47,10 +47,10 @@ def draw(gas):
     # The well's frame.
     for i, c in enumerate([INK, DEEP, LIP, INK]):
         plate(i, i, 63 - i, 63 - i, 4 - i, c)
-    # Three bottles, banded round their shoulders.
+    # Three bottles, banded round their shoulders, the well's full length.
     for x in (14, 32, 50):
-        for y in range(6, 60):
-            e = min(y - 6, 59 - y)
+        for y in range(4, 60):
+            e = min(y - 4, 59 - y)
             radius = [3, 5, 6, 7, 7, 8, 8, 9][min(7, e)]
             for i in range(radius):
                 t = min([0, 1, 2, 2, 3, 3, 3, 3, 3, 3][radius - i - 1], min(e + 1, 3))
@@ -60,16 +60,7 @@ def draw(gas):
                     t = min(t, 1)
                 for u in (x - i - 1, x + i):
                     bar(u, y, u, y, tone[t])
-    # A flat jacket between the bottles' ends, then the well darkened under the grate.
-    plate(4, 21, 59, 41, 2, INK)
-    for x in (5, 23, 41):
-        bar(x, 22, x + 17, 40, DEEP)
-        bar(x + 1, 22, x + 16, 40, STEEL)
-        for i in (4, 11):
-            bar(x + i, 22, x + i + 2, 40, MID)
-    for y in (21, 40):
-        bar(4, y, 59, y + 1, EDGE)
-    bar(4, 28, 59, 37, tone[2])
+    # The well darkened under the grate.
     for y in range(4, 60):
         for x in range(4, 60):
             rgb = tank.getpixel((x, y))[:3]
@@ -90,20 +81,7 @@ def draw(gas):
     for x in (4, 58):
         for y in (4, 58):
             bar(x, y, x + 1, y + 1, MID)
-    # The closed dome through the centre 2x2.
-    d.ellipse((16, 16, 47, 47), fill=INK)
-    d.ellipse((17, 17, 46, 46), fill=DEEP)
-    d.ellipse((17, 17, 46, 45), fill=STEEL)
-    d.ellipse((18, 18, 45, 45), fill=LIP)
-    for y in range(18, 46):
-        for x in range(18, 46):
-            dx, dy = abs(x - 31.5), abs(y - 31)
-            radius = (dx ** 2 + (dy * 14 / 13.5) ** 2) ** 0.5
-            if radius <= 14:
-                grain = ((int(dx) * 7 + int(dy) * 11) % 13 - 6) / 9
-                r = radius + grain
-                d.point((x, y), tone[0 if r > 13 else 1 if r > 11.6 else 2 if r > 9.6 else 3])
-    # The designation plate on the dome.
+    # The designation plate, flush at the centre.
     plate(20, 27, 43, 35, 2, LIP)
     plate(21, 28, 42, 34, 1, tone[0])
     bar(22, 29, 41, 33, tone[3])

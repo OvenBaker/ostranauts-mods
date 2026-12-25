@@ -477,10 +477,10 @@ namespace Torchship
                         string pic = Name(s, d, f);
                         string normal = Prefix + "Tank" + s.Key + (loose ? "Loosen" : "n");
                         string dmgPic = Name(s, d, loose ? "DmgLoose" : "Dmg");
-                        // Set into the deck as the stock 7x7 is: its own tile lists, the ring under the floor and the head on it.
+                        // Wholly under the deck, every tile as the stock 7x7's walkable ring: under a floor, walked over, and kept off another tank under it.
                         JsonCondOwner co = s.UnderFloor && !loose
-                            ? fam.Form(f, s.W, s.H, pic, normal, dmgPic, TankModel.UnderFloor(s.W, s.H, "TILSubfloorAdds", "TIL2DeckAdds"),
-                                TankModel.UnderFloor(s.W, s.H, "TILFloor", "TILFloor", "Blank"), TankModel.UnderFloor(s.W, s.H, "TILSubfloorForbids", "TIL2DeckForbids", "Blank"))
+                            ? fam.Form(f, s.W, s.H, pic, normal, dmgPic, TankModel.Footprint(s.W, s.H, "TILSubfloorAdds"),
+                                TankModel.Bordered(s.W, s.H, "TILFloor"), TankModel.Bordered(s.W, s.H, "TILSubfloorForbids"))
                             : fam.Form(f, s.W, s.H, pic, normal, dmgPic);
                         co.strNameShort = d.Label + (s.Kind == "Canister" ? " Can" : " Tank");
                         co.strNameFriendly = d.Label + " " + s.Called + (f == "" ? "" : f == "Loose" ? " (Loose)" : f == "Dmg" ? " (Damaged)" : " (Damaged, Loose)");
@@ -603,7 +603,7 @@ namespace Torchship
         private static string Describe(TankSize s, Designation d)
         {
             string what = s.Kind == "Canister" ? "A compressed gas canister" : s.Kind == "Standing Tank" ? "A standing compressed gas tank"
-                : s.Kind == "Long Tank" ? "A long compressed gas tank, lying on its side" : s.UnderFloor ? "A bulk compressed gas tank set into the deck, with only its head above the floor; crew walk over the rest"
+                : s.Kind == "Long Tank" ? "A long compressed gas tank, lying on its side" : s.UnderFloor ? "A bulk compressed gas tank lying wholly under the deck grating; crew walk over it"
                 : "A broad compressed gas tank, braced inside its casing";
             return what + ", " + s.Key + ", holding " + s.Volume.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)
                 + " m3 at 41.4 MPa. Designated for " + d.Called + ". It stands alone: two side by side stay two tanks, joined only by a fitting.";

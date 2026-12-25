@@ -57,10 +57,6 @@ internal static partial class TorchTests
         Near("the 4x4 weighs its share of the 7x7 by volume, less its 16 tiles of deck: 1,307 kg", s44.Mass, Math.Round(6700.0 * 13.2 / 40.4 - 16 * TankModel.DeckPerTile), 0);
         True("  and costs by the bulk curve: $" + s44.Price + ", install " + s44.Work(150) + ", toughness " + s44.Toughness,
             s44.Price > s35.Price && s44.Price < 6542 && s44.Work(150) > s35.Work(150) && s44.Toughness >= s35.Toughness);
-        string[] ring = TankModel.UnderFloor(4, 4, "R", "H"), ringed = TankModel.UnderFloor(4, 4, "F", "F", "B"), big7 = TankModel.UnderFloor(7, 7, "R", "H");
-        True("the 4x4: a ring of 12 tiles under the floor round a 2x2 head", ring.Length == 16 && Array.FindAll(ring, t => t == "R").Length == 12 && ring[5] == "H" && ring[6] == "H" && ring[9] == "H" && ring[10] == "H");
-        True("  its requirements and forbids with a blank border", ringed.Length == 36 && ringed[0] == "B" && ringed[7] == "F" && ringed[35] == "B" && Array.FindAll(ringed, t => t == "F").Length == 16);
-        True("the stock 7x7's own lists come out the same way: a ring two tiles deep round a 3x3 hatch", Array.FindAll(big7, t => t == "H").Length == 9 && big7[16] == "H" && big7[15] == "R" && big7[24] == "H" && big7[32] == "H");
 
         Console.WriteLine("Equipment: designations");
         True("O2, N2, CO2 and any gas", TankModel.Designations.Length == 4 && TankModel.Find("O2") != null && TankModel.Find("N2") != null && TankModel.Find("CO2") != null && TankModel.Find("Gas") != null);

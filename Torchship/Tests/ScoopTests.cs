@@ -63,25 +63,21 @@ internal static partial class EquipmentTests
             && loot.Where(l => l.Value.aLoots != null && l.Value.aLoots.Any(x => x.Split('|').Any(p => Head(p) == stem + "Loose"))).All(l => shops.Contains(l.Key)), Join(shops));
         Check("the 4x4 is sold wherever the 3x5 is", loot.Where(l => l.Value.aLoots != null && l.Value.aLoots.Any(x => x.Split('|').Any(p => Head(p) == "ItmTsTank3x5N2Loose"))).All(l => shops.Contains(l.Key)));
 
-        Console.WriteLine("The 4x4 bulk tank, set into the deck as the stock 7x7 is");
+        Console.WriteLine("The 4x4 bulk tank, wholly under the deck (the author: \"No head.\")");
         JsonItemDef big = DataHandler.dictItemDefs["ItmCanisterN2Big"];
+        Check("the stock 7x7's walkable ring is as read: TILSubfloorAdds adds IsSubTile only, and TILSubfloorForbids keeps off another thing under the floor",
+            big.aSocketAdds.Contains("TILSubfloorAdds") && big.aSocketForbids.Contains("TILSubfloorForbids") && Join(loot["TILSubfloorAdds"].aCOs) == "[IsSubTile=1.0x1]" && Join(loot["TILSubfloorForbids"].aCOs) == "[IsSubTile=1.0x1]");
         foreach (string gas in new[] { "O2", "N2", "CO2", "Gas" })
             foreach (string f in new[] { "", "Dmg", "Loose", "DmgLoose" })
             {
                 string n = "ItmTsTank4x4" + gas + f;
                 JsonItemDef it = laid(n);
                 bool loose = f.EndsWith("Loose");
-                bool ok = it.nCols == 4 && it.aSocketAdds.Length == 16;
+                bool ok = it.nCols == 4 && it.aSocketAdds.Length == 16 && it.aSocketReqs.Length == 36 && it.aSocketForbids.Length == 36;
                 if (loose) ok = ok && it.aSocketAdds.All(t => t == "TILItemAdds");
-                else
-                {
-                    int[] head = { 5, 6, 9, 10 };
-                    ok = ok && Enumerable.Range(0, 16).All(i => it.aSocketAdds[i] == (head.Contains(i) ? "TIL2DeckAdds" : "TILSubfloorAdds"))
-                        && it.aSocketReqs.Length == 36 && it.aSocketReqs.Count(t => t == "TILFloor") == 16
-                        && it.aSocketForbids.Length == 36 && it.aSocketForbids.Count(t => t == "TIL2DeckForbids") == 4 && it.aSocketForbids.Count(t => t == "TILSubfloorForbids") == 12
-                        && big.aSocketAdds.Contains("TILSubfloorAdds") && big.aSocketAdds.Contains("TIL2DeckAdds") && big.aSocketForbids.Contains("TILSubfloorForbids") && big.aSocketForbids.Contains("TIL2DeckForbids");
-                }
-                Check(n + (loose ? ": 4x4 loose" : ": a ring of 12 tiles under the floor round a 2x2 head, as the 7x7's lists"), ok, Join(it.aSocketAdds) + Join(it.aSocketForbids));
+                else ok = ok && it.aSocketAdds.All(t => t == "TILSubfloorAdds") && it.aSocketReqs.Count(t => t == "TILFloor") == 16 && it.aSocketReqs.Count(t => t == "Blank") == 20
+                    && it.aSocketForbids.Count(t => t == "TILSubfloorForbids") == 16 && it.aSocketForbids.Count(t => t == "Blank") == 20;
+                Check(n + (loose ? ": 4x4 loose" : ": all 16 tiles under the floor and walkable, no head, no obstruction"), ok, Join(it.aSocketAdds) + Join(it.aSocketForbids));
             }
         Check("it weighs " + Amount(cos["ItmTsTank4x4N2"], "StatMass") + " kg empty and holds 13.2 m3 at 41.4 MPa", Amount(cos["ItmTsTank4x4N2"], "StatVolume") == 13.2 && Amount(cos["ItmTsTank4x4N2"], "StatGasPressureMax") == 41400.0 && Amount(cos["ItmTsTank4x4N2"], "StatMass") == 1307);
     }
