@@ -4,13 +4,14 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
-## 0.15.0
+## 0.16.0
 
 Test build. Not released. Needs Ad Aspera 0.15.0.
 
 - **Two-panel nav consoles on ordinary ships.** About one in seven ships with a reactor or weapons, and one in twenty others with a bed or a toilet, now has one in place of a stock console. Pods and racers have none. Its panels come named and laid out: Flight, and Approach or Weapons. It has the modules the ship would have had, and usually four or five more. In a wreck it is worn or broken like everything else. Only ships the game makes from now on are affected: yours, and any already in your save, stay as they are.
 - **Also in more shops.** K-Leg's fixer has one now and then, and damaged ones turn up at the Flotilla's broker and K-Leg's scrap kiosk. San Diego's Polaris trader always has one, as before.
-- **Stock wall coolers are gone.** Broken and loose ones aboard any ship are now swapped for our cooler and radiator too, not only the working ones. The furnishings kiosks sell our coolers and radiators in equal numbers in their place, and scrap kiosks the damaged ones.
+- **Stock wall coolers are gone.** Broken and loose ones aboard any ship are now swapped for our cooler and radiator too, not only the working ones. The furnishings kiosks sell our coolers and radiators in equal numbers in their place, of every size and both ratings, the standard cooler and the five-wide 450 K radiator most often. Scrap kiosks have the damaged ones, of every size too.
+- **Every part is in a shop.** Hoses are easier to find: a supply kiosk has one most days, and K-Leg's scrap kiosk now has them too, beside its couplers. Tanks come in every designation, CO2 and any gas as well as O2 and N2, and the broad tank in O2 too. K-Leg's scrap kiosk has damaged hoses and damaged tanks of every kind, and the Flotilla's broker now and then a damaged tandem console.
 - **Loose finds.** Couplers, valves and hoses, and more rarely gas tanks, peroxide tanks and broken peroxide generators, lie among the rest in wrecks, holds and locked crates.
 
 ## 0.13.0

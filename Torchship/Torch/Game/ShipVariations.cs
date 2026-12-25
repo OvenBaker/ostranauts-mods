@@ -607,17 +607,9 @@ namespace Torchship
         /// </summary>
         internal static string[] CounterStock()
         {
-            Func<string, string> tank = k => Equipment.Prefix + "Tank" + k;
-            return new[]
-            {
-                tank("1x2O2DmgLoose") + "=0.3x1|" + tank("1x2N2DmgLoose") + "=0.3x1|" + tank("2x2N2DmgLoose") + "=0.15x1|" + tank("1x3GasDmgLoose") + "=0.1x1",
-                FittingParts.CouplerCross.Def("DmgLoose") + "=0.3x1-2|" + FittingParts.CouplerBar.Def("DmgLoose") + "=0.2x1|" + FittingParts.Splitter.Def("DmgLoose") + "=0.2x1",
-                FittingParts.SwitchConn.Def("DmgLoose") + "=0.15x1|" + FittingParts.PriorityCross.Def("DmgLoose") + "=0.1x1|" + FittingParts.Refiller.Def("DmgLoose") + "=0.15x1|" + FittingParts.VentTarget.Def("DmgLoose") + "=0.1x1",
-                FittingParts.ValveDef(true) + "=0.35x1-2",
-                FittingParts.LPump(true, "DmgLoose") + "=0.08x1|" + FittingParts.LPump(false, "DmgLoose") + "=0.08x1",
-                SleeveParts.CounterLine(),
-                FittingParts.CouplerCross.Def("Loose") + "=0.25x1|" + FittingParts.Splitter.Def("Loose") + "=0.15x1|" + FittingParts.ValveDef(false) + "=0.15x1",
-            };
+            // The odds are in AvailabilityModel; the coolant and peroxide parts' lines are their own (ScrapLines), the console's Availability's.
+            return AvailabilityModel.Stock.Where(l => l.Shop == Shop.KLegScrap && (l.Of == "tanks" || l.Of == "fittings" || l.Of == "pump" || l.Of == "sleeve" || l.Of == "hoses" && HoseParts.Made > 0))
+                .Select(l => l.Line).ToArray();
         }
 
         /// <summary>Adds the counter's lines once; null, or why not (every part named must have its loot list).</summary>

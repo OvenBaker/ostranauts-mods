@@ -256,16 +256,10 @@ namespace Torchship
 
         // ---------------------------------------------------------------- shops
 
-        /// <summary>Working parts, the tank empty, for the lists that are given the fittings' lines. Placeholder odds.</summary>
-        internal static string[] ShopLines()
-        {
-            return new[] { Generator("OffLoose") + "=0.15x1|" + Condenser("OffLoose") + "=0.15x1", Tank("Loose") + "=0.35x1", Jet("Loose") + "=0.25x2", Intake("Loose") + "=0.2x1" };
-        }
+        /// <summary>Working parts, the tank empty, for the lists that are given the fittings' lines. The odds are in AvailabilityModel.</summary>
+        internal static string[] ShopLines() { return AvailabilityModel.For(Shop.Canisters, "peroxide"); }
 
-        /// <summary>Damaged ones, for K-Leg's Scrap Kiosk. Placeholder odds.</summary>
-        internal static string[] ScrapLines()
-        {
-            return new[] { Generator("DmgLoose") + "=0.06x1|" + Condenser("DmgLoose") + "=0.06x1|" + Tank("DmgLoose") + "=0.12x1", Jet("DmgLoose") + "=0.1x1|" + Intake("DmgLoose") + "=0.06x1" };
-        }
+        /// <summary>Damaged ones, for K-Leg's Scrap Kiosk. The odds are in AvailabilityModel.</summary>
+        internal static string[] ScrapLines() { return AvailabilityModel.For(Shop.KLegScrap, "peroxide"); }
     }
 }

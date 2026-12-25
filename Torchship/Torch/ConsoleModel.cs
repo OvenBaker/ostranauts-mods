@@ -50,12 +50,12 @@ namespace Torchship
         /// </summary>
         internal static readonly ConsoleKind[] Kinds =
         {
-            new ConsoleKind("TsStationNav2", "Two-Panel Nav Console", "2-Panel Nav", panels: 2, wide: 3, seats: 1, rackW: 8, rackH: 4, price: 38000.0, mass: 650.0, power: 1.25, stock: "1.0x1-2",
+            new ConsoleKind("TsStationNav2", "Two-Panel Nav Console", "2-Panel Nav", panels: 2, wide: 3, seats: 1, rackW: 8, rackH: 4, price: 38000.0, mass: 650.0, power: 1.25, stock: AvailabilityModel.PolarisTwoPanel,
                 desc: "A nav console with two full panels at one station, and one of them in view at a time. The screen's left and right arrows, the ones that lead to comms, go from one to the other. "
                     + "Its rack takes 32 modules. A module is on one panel or the other, or loose in the rack: to have the map on both takes two map modules. "
                     + "It comes without modules. New ones wait in the edit tray until they are mounted. "
                     + "Each panel can be given a name, on the plate at the top left, while the tray is open. It draws 2.5 kW, a quarter more than a standard nav console."),
-            new ConsoleKind("TsStationNavTandem", "Tandem Nav Console", "Tandem Nav", panels: 4, wide: 5, seats: 2, rackW: 8, rackH: 8, price: 72000.0, mass: 1150.0, power: 2.0, stock: "1.0x1",
+            new ConsoleKind("TsStationNavTandem", "Tandem Nav Console", "Tandem Nav", panels: 4, wide: 5, seats: 2, rackW: 8, rackH: 8, price: 72000.0, mass: 1150.0, power: 2.0, stock: AvailabilityModel.PolarisTandem,
                 desc: "A nav console for two, side by side at one desk with one screen between them. Two people can use it at once, a pilot and a gunner for example, or one can take the controls while the other stands watch in the left seat. "
                     + "It has four full panels, one of them in view at a time. The screen's left and right arrows, the ones that lead to comms, go along them. "
                     + "Its rack takes 64 modules. A module is on one panel, or loose in the rack. It comes without modules. New ones wait in the edit tray until they are mounted. "

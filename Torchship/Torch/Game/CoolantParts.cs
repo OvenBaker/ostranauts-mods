@@ -487,31 +487,10 @@ namespace Torchship
 
         // ---------------------------------------------------------------- shops
 
-        /// <summary>Working parts, for the lists that are given the fittings' lines. Placeholder odds.</summary>
-        internal static string[] ShopLines()
-        {
-            Func<int, string> cooler = i => Equipment.Prefix + CoolantModel.Coolers[i].Figures.Key + "OffLoose", radiator = i => Equipment.Prefix + CoolantModel.Radiators[i].Figures.Key + "Loose";
-            return new[]
-            {
-                cooler(0) + "=0.25x1|" + cooler(1) + "=0.3x1|" + cooler(2) + "=0.15x1",
-                radiator(0) + "=0.2x1|" + radiator(1) + "=0.3x1|" + radiator(2) + "=0.15x1",
-                radiator(3) + "=0.1x1|" + radiator(4) + "=0.12x1|" + radiator(5) + "=0.08x1",
-                Equipment.Prefix + CoolantModel.Pump.Key + "OffLoose=0.3x1|" + Equipment.Prefix + CoolantModel.Evaporator.Key + "OffLoose=0.15x1",
-                AmmoniaCanister + "=0.35x1",
-            };
-        }
+        /// <summary>Working parts, for the lists that are given the fittings' lines. The odds are in AvailabilityModel.</summary>
+        internal static string[] ShopLines() { return AvailabilityModel.For(Shop.Canisters, "coolant"); }
 
-        /// <summary>Damaged ones, for K-Leg's Scrap Kiosk. Placeholder odds.</summary>
-        internal static string[] ScrapLines()
-        {
-            List<string> radiators = new List<string>();
-            foreach (RadiatorSize r in CoolantModel.Radiators) radiators.Add(Equipment.Prefix + r.Figures.Key + "DmgLoose=" + (r.Limit > 450 ? "0.03x1" : "0.07x1"));
-            return new[]
-            {
-                Equipment.Prefix + CoolantModel.Coolers[0].Figures.Key + "DmgLoose=0.12x1|" + Equipment.Prefix + CoolantModel.Coolers[1].Figures.Key + "DmgLoose=0.12x1|" + Equipment.Prefix + CoolantModel.Coolers[2].Figures.Key + "DmgLoose=0.05x1",
-                string.Join("|", radiators.ToArray()),
-                Equipment.Prefix + CoolantModel.Pump.Key + "DmgLoose=0.12x1|" + Equipment.Prefix + CoolantModel.Evaporator.Key + "DmgLoose=0.06x1",
-            };
-        }
+        /// <summary>Damaged ones, for K-Leg's Scrap Kiosk. The odds are in AvailabilityModel.</summary>
+        internal static string[] ScrapLines() { return AvailabilityModel.For(Shop.KLegScrap, "coolant"); }
     }
 }

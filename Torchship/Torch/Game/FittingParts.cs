@@ -722,15 +722,7 @@ namespace Torchship
         {
             Dictionary<string, Loot> loot = DataHandler.dictLoot;
             int sold = 0;
-            string[] canisterLines =
-            {
-                CouplerCross.Def("Loose") + "=0.4x1|" + CouplerBar.Def("Loose") + "=0.25x1",
-                PriorityCross.Def("Loose") + "=0.15x1|" + PriorityBar.Def("Loose") + "=0.1x1",
-                SwitchConn.Def("Loose") + "=0.2x1|" + Splitter.Def("Loose") + "=0.2x1",
-                ValveDef(false) + "=0.4x1",
-                VentTarget.Def("Loose") + "=0.15x1|" + Refiller.Def("Loose") + "=0.2x1",
-            };
-            string pumpLine = LPump(true, "OffLoose") + "=0.1x1|" + LPump(false, "OffLoose") + "=0.1x1";
+            string[] canisterLines = AvailabilityModel.For(Shop.Canisters, "fittings"), pumpLines = AvailabilityModel.For(Shop.AirPumps, "pump");
             foreach (KeyValuePair<string, Loot> l in loot)
             {
                 if (l.Value == null || l.Key == null || !l.Key.EndsWith("Inv", StringComparison.Ordinal)) continue;
@@ -740,7 +732,7 @@ namespace Torchship
                 if (Equipment.Gives(loot, l.Value, CouplerCross.Def("Loose"), 3) || Equipment.Gives(loot, l.Value, LPump(true, "OffLoose"), 3)) continue;
                 List<string> stock = new List<string>(l.Value.aLoots ?? new string[0]);
                 if (cans) { stock.AddRange(canisterLines); stock.AddRange(HoseParts.ShopLines()); stock.AddRange(CoolantParts.ShopLines()); stock.AddRange(PeroxideParts.ShopLines()); stock.AddRange(SleeveParts.ShopLines()); }
-                if (pumps) stock.Add(pumpLine);
+                if (pumps) stock.AddRange(pumpLines);
                 l.Value.aLoots = stock.ToArray();
                 sold++;
             }

@@ -235,17 +235,26 @@ internal static class AvailabilityRun
         Func<Dictionary<string, double>, string, double> of = (d, k) => { double v; return d.TryGetValue(k, out v) ? v : 0.0; };
         string[] selling = DataHandler.dictLoot.Values.Where(l => (l.aLoots ?? new string[0]).Any(x => x.StartsWith("ItmCooler01OffLoose="))).Select(l => l.strName).ToArray();
         var odd = new List<string>();
-        foreach (string s in selling) { var d = draw(s, 20); if (Math.Round(of(d, "ItmTsCoolerStdOffLoose"), 6) != 6 || Math.Round(of(d, "ItmTsRadiator5w450Loose"), 6) != 6) odd.Add(s); }
+        Func<Dictionary<string, double>, string, string, double> all = (d, kind, form) => d.Where(k => k.Key.StartsWith("ItmTs" + kind, StringComparison.Ordinal) && k.Key.EndsWith(form, StringComparison.Ordinal) && !(form == "Loose" && k.Key.Contains("Dmg"))).Sum(k => k.Value);
+        foreach (string s in selling) { var d = draw(s, 20); if (Math.Round(all(d, "Cooler", "OffLoose"), 6) != 6 || Math.Round(all(d, "Radiator", "Loose"), 6) != 6) odd.Add(s); }
         Check(selling.Length + " shops sold six stock coolers: each has six of our coolers and six radiators now", selling.Length > 10 && odd.Count == 0, string.Join(", ", odd.ToArray()));
+        var mix = draw("ItmCooler01OffLoose", 40000);
+        string[] coolers = { "Small", "Std", "Large" }, radiators = { "3w450", "5w450", "7w450", "3w550", "5w550", "7w550" };
+        Check("each is one of any size, the standard cooler and the five-wide 450 K radiator the most often: " + string.Join(", ", coolers.Select(c => c + " " + (100 * of(mix, "ItmTsCooler" + c + "OffLoose")).ToString("0")).Concat(radiators.Select(r => r + " " + (100 * of(mix, "ItmTsRadiator" + r + "Loose")).ToString("0"))).ToArray()) + " in 100",
+            coolers.All(c => of(mix, "ItmTsCooler" + c + "OffLoose") > 0.1) && radiators.All(r => of(mix, "ItmTsRadiator" + r + "Loose") > 0.05)
+            && coolers.All(c => of(mix, "ItmTsCoolerStdOffLoose") >= of(mix, "ItmTsCooler" + c + "OffLoose")) && radiators.All(r => of(mix, "ItmTsRadiator5w450Loose") >= of(mix, "ItmTsRadiator" + r + "Loose")));
         string[] still = DataHandler.dictLoot.Values.Where(l => l.GetAllLootNames().Any(n => n.StartsWith("ItmCooler01")) && !l.strName.StartsWith("ItmCooler01")).Select(l => l.strName).ToArray();
         Check("no list in the game gives a stock cooler any more, but the five that change one into another form of itself", still.Length == 0, string.Join(", ", still));
         var scrap = draw("ItmRandomDamagedParts", 40000);
-        Check("damaged ones come as a pair among the damaged parts", of(scrap, "ItmTsCoolerStdDmgLoose") > 0.005 && of(scrap, "ItmTsCoolerStdDmgLoose") == of(scrap, "ItmTsRadiator5w450DmgLoose"));
+        Check("damaged ones come as a pair among the damaged parts, of every size", coolers.All(c => of(scrap, "ItmTsCooler" + c + "DmgLoose") > 0.0005) && radiators.All(r => of(scrap, "ItmTsRadiator" + r + "DmgLoose") > 0.0002)
+            && Math.Abs(all(scrap, "Cooler", "DmgLoose") - all(scrap, "Radiator", "DmgLoose")) < 1e-9 && all(scrap, "Cooler", "DmgLoose") > 0.005);
         Check("Polaris always has the two-panel console", of(draw("ItmTraderSanDiegoPolarisInv", 200), Ours + "Loose") >= 1);
         var fixer = draw("ItmOKLGFixer", 20000);
         Check("K-Leg's fixer has it half as often as the stock one", Math.Abs(of(fixer, Ours + "Loose") - 0.1) < 0.01 && Math.Abs(of(fixer, Stock + "Loose") - 0.2) < 0.012);
         Check("a damaged one: the Flotilla's broker one time in four, K-Leg's scrap kiosk one in twenty", Math.Abs(of(draw("ItmFlotillaBrokerInv", 20000), Ours + "DmgLoose") - 0.25) < 0.015 && Math.Abs(of(draw("ItmOKLGSupplyKioskInv", 20000), Ours + "DmgLoose") - 0.05) < 0.01);
-        Check("no other list has the two-panel console, and none but Polaris the tandem", DataHandler.dictLoot.Values.Where(l => (l.aLoots ?? new string[0]).Any(x => x.Contains(Ours))).Count() == 4 && DataHandler.dictLoot.Values.Count(l => (l.aLoots ?? new string[0]).Any(x => x.Contains("ItmTsStationNavTandem"))) == 1);
+        Check("no other list has the two-panel console, and none but Polaris the tandem, but for a damaged one now and then at the Flotilla's broker", DataHandler.dictLoot.Values.Where(l => (l.aLoots ?? new string[0]).Any(x => x.Contains(Ours))).Count() == 4
+            && DataHandler.dictLoot.Values.Where(l => (l.aLoots ?? new string[0]).Any(x => x.Contains("ItmTsStationNavTandem"))).Select(l => l.strName).OrderBy(n => n, StringComparer.Ordinal).SequenceEqual(new[] { "ItmFlotillaBrokerInv", "ItmTraderSanDiegoPolarisInv" })
+            && Math.Abs(of(draw("ItmFlotillaBrokerInv", 20000), "ItmTsStationNavTandemDmgLoose") - 0.05) < 0.008);
         foreach (string find in new[] { "ItmTsFindSmall", "ItmTsFindBig" })
         {
             List<string> names = DataHandler.GetLoot(find).GetAllLootNames();
@@ -253,6 +262,178 @@ internal static class AvailabilityRun
         }
         foreach (string where in new[] { "ItmDerelictMediumShip", "ItmLootSpawnBulkCargo", "ItmLootSpawnEngineering", "ItmRandomCrateLockedContents" })
             Console.WriteLine("    " + where + ": one of ours in " + (100 * draw(where, 60000).Where(k => k.Key.StartsWith("ItmTs")).Sum(k => k.Value)).ToString("0.0") + " of 100");
+    }
+
+    // ---------------------------------------------------------------- every part of ours, and the shops that sell it
+
+    /// <summary>A trader's stock list, and who keeps it: kiosks on these station files, or a person.</summary>
+    private sealed class Shop { internal string List; internal SortedSet<string> Traders = new SortedSet<string>(StringComparer.Ordinal), Where = new SortedSet<string>(StringComparer.Ordinal), SellTests = new SortedSet<string>(StringComparer.Ordinal); }
+
+    /// <summary>
+    /// Every list a trader restocks from, by the game's own trader maps (a map with a restock condition names its list),
+    /// and where each is kept: a kiosk is a thing with the map that stands in a ship file, a person one that a person
+    /// spec gives it. A list that nobody keeps is not a shop a player reaches.
+    /// </summary>
+    private static List<Shop> Shops(string[] roots)
+    {
+        var maps = new Dictionary<string, JsonGUIPropMap>();
+        EquipmentTests.Read(roots, "guipropmaps", maps);
+        var lists = new Dictionary<string, string>(StringComparer.Ordinal);
+        var sells = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (JsonGUIPropMap m in maps.Values)
+        {
+            if (m == null || m.dictGUIPropMap == null) continue;
+            Dictionary<string, string> d = DataHandler.ConvertStringArrayToDict(m.dictGUIPropMap);
+            string list, sell;
+            if (d.ContainsKey("strRestockCond") && d.TryGetValue("strLoot", out list) && list != null && DataHandler.dictLoot.ContainsKey(list) && list != "Blank") lists[m.strName] = list;
+            if (d.TryGetValue("strLootCTsSell", out sell) && sell != null) sells[m.strName] = sell;
+        }
+        var keptBy = new Dictionary<string, string>(StringComparer.Ordinal);
+        Action<string, string[]> trader = (co, gpm) =>
+        {
+            if (co == null || gpm == null) return;
+            string t;
+            if (DataHandler.ConvertStringArrayToDict(gpm).TryGetValue("Trader", out t) && t != null) keptBy[co] = t;
+        };
+        foreach (JsonCondOwner co in DataHandler.dictCOs.Values) if (co != null) trader(co.strName, co.mapGUIPropMaps);
+        foreach (JsonCOOverlay co in DataHandler.dictCOOverlays.Values) if (co != null) trader(co.strName, co.mapGUIPropMaps);
+        var where = new Dictionary<string, SortedSet<string>>(StringComparer.Ordinal);
+        Action<string, string> at = (t, w) => { SortedSet<string> s; if (!where.TryGetValue(t, out s)) where[t] = s = new SortedSet<string>(StringComparer.Ordinal); s.Add(w); };
+        foreach (JsonShip ship in DataHandler.dictShips.Values)
+            foreach (JsonItem i in ship.aItems ?? new JsonItem[0])
+            {
+                string t;
+                if (i != null && i.strName != null && keptBy.TryGetValue(i.strName.Trim(), out t)) at(t, ship.strName);
+            }
+        foreach (string root in roots)
+        {
+            string folder = System.IO.Path.Combine(root, "personspecs");
+            if (!System.IO.Directory.Exists(folder)) continue;
+            foreach (string f in System.IO.Directory.GetFiles(folder, "*.json", System.IO.SearchOption.AllDirectories))
+                foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(System.IO.File.ReadAllText(f), "\"Trader\"\\s*,\\s*\"(\\w+)\""))
+                    at(m.Groups[1].Value, "a person");
+            break;
+        }
+        var shops = new Dictionary<string, Shop>(StringComparer.Ordinal);
+        foreach (KeyValuePair<string, string> t in lists)
+        {
+            SortedSet<string> w;
+            if (!where.TryGetValue(t.Key, out w)) continue;
+            Shop s;
+            if (!shops.TryGetValue(t.Value, out s)) shops[t.Value] = s = new Shop { List = t.Value };
+            s.Traders.Add(t.Key);
+            s.Where.UnionWith(w);
+            // What the trader will show and sell: one of these tests, picked at each restock (Trader.UpdateCT).
+            string sell;
+            if (sells.TryGetValue(t.Key, out sell) && DataHandler.dictLoot.ContainsKey(sell)) foreach (string line in DataHandler.GetLoot(sell).aCOs) foreach (string pick in line.Split('|')) s.SellTests.Add(pick.Substring(0, pick.IndexOf('=')));
+        }
+        return shops.Values.OrderBy(s => s.List, StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>What a part is called in the table: its loose name without the "Itm" and the form.</summary>
+    private static string Part(string loose)
+    {
+        string s = loose.Substring(3);
+        foreach (string f in new[] { "DmgLoose", "OffLoose", "Loose" }) if (s.EndsWith(f, StringComparison.Ordinal)) return s.Substring(0, s.Length - f.Length);
+        return s;
+    }
+
+    private static List<Shop> shops;
+    private static readonly Dictionary<string, Dictionary<string, double>> chance = new Dictionary<string, Dictionary<string, double>>(StringComparer.Ordinal);       // part, list: one or more at a restock
+
+    private static void Every(string[] roots, int restocks)
+    {
+        Console.WriteLine("E. Every part of ours that comes loose, and the chance a shop a player reaches has one at a restock (" + restocks + " restocks of each, by the game's own reading of its lists)");
+        shops = Shops(roots);
+        string[] ours = DataHandler.dictCOs.Keys.Where(k => k.StartsWith("ItmTs", StringComparison.Ordinal) && k.EndsWith("Loose", StringComparison.Ordinal) && !k.Contains("Electrojet")).OrderBy(k => k, StringComparer.Ordinal).ToArray();
+        var mine = new HashSet<string>(ours, StringComparer.Ordinal);
+        var anyHose = new Dictionary<string, double>(StringComparer.Ordinal);
+        foreach (Shop s in shops)
+        {
+            Loot list = DataHandler.GetLoot(s.List);
+            if (!list.GetAllLootNames().Any(mine.Contains)) continue;
+            var seen = new Dictionary<string, int>(StringComparer.Ordinal);
+            int hoses = 0;
+            for (int r = 0; r < restocks; r++)
+            {
+                var got = new HashSet<string>(list.GetLootNames(), StringComparer.Ordinal);
+                foreach (string n in got)
+                    if (mine.Contains(n)) { int had; seen.TryGetValue(n, out had); seen[n] = had + 1; }
+                if (got.Any(n => n.StartsWith("ItmTsHose", StringComparison.Ordinal) && !n.Contains("Dmg"))) hoses++;
+            }
+            anyHose[s.List] = (double)hoses / restocks;
+            foreach (KeyValuePair<string, int> n in seen)
+            {
+                Dictionary<string, double> at;
+                if (!chance.TryGetValue(n.Key, out at)) chance[n.Key] = at = new Dictionary<string, double>(StringComparer.Ordinal);
+                at[s.List] = (double)n.Value / restocks;
+            }
+        }
+        var unsold = new List<string>();
+        foreach (string n in ours)
+        {
+            Dictionary<string, double> at;
+            chance.TryGetValue(n, out at);
+            string line = at == null ? "nowhere" : string.Join(", ", at.OrderByDescending(a => a.Value).ThenBy(a => a.Key, StringComparer.Ordinal).Select(a => a.Key.Replace("Inv", "") + " " + (100 * a.Value).ToString("0.#") + "%").ToArray());
+            Console.WriteLine("    " + n.Substring(3).PadRight(34) + line);
+            if (at == null) unsold.Add(n.Substring(3));
+        }
+        Console.WriteLine("    shops: " + string.Join("; ", shops.Where(s => chance.Values.Any(c => c.ContainsKey(s.List))).Select(s => s.List + " (" + string.Join(", ", s.Where.Take(4).ToArray()) + (s.Where.Count > 4 ? ", ..." : "") + ")").ToArray()));
+        Check("every part of ours that comes loose, whole or damaged, is in the stock of a shop a player reaches", unsold.Count == 0, unsold.Count + ": " + string.Join(", ", unsold.ToArray()));
+
+        // The table itself: every part it names is one the mod makes, each in a list of its own where a list names it.
+        Type model = torch.GetType("Torchship.AvailabilityModel", true);
+        var bad = new List<string>();
+        foreach (object row in (Array)model.GetField("Stock", Any).GetValue(null))
+        {
+            string shop = row.GetType().GetField("Shop", Any).GetValue(row).ToString(), text = (string)row.GetType().GetField("Line", Any).GetValue(row);
+            double sum = 0;
+            foreach (string pick in text.Split('|'))
+            {
+                string n = pick.Substring(0, pick.IndexOf('=')), c = pick.Substring(pick.IndexOf('=') + 1);
+                sum += double.Parse(c.Substring(0, c.IndexOf('x')), System.Globalization.CultureInfo.InvariantCulture);
+                if (!DataHandler.dictCOs.ContainsKey(n) || !shop.StartsWith("StockCooler", StringComparison.Ordinal) && !DataHandler.dictLoot.ContainsKey(n)) bad.Add(n);
+            }
+            if (sum > 1.0 + 1e-9) bad.Add(shop + " line adding to " + sum);
+        }
+        Check("every line in the table names parts the mod makes, with chances adding to no more than 1", bad.Count == 0, string.Join(", ", bad.ToArray()));
+
+        string[] couplers = chance["ItmTsCouplerCrossLoose"].Keys.Concat(chance["ItmTsCouplerBarLoose"].Keys).Distinct().OrderBy(k => k, StringComparer.Ordinal).ToArray();
+        string[] fewHoses = couplers.Where(k => !anyHose.ContainsKey(k) || anyHose[k] < 0.75).ToArray();
+        Check("every shop that sells couplers (" + couplers.Length + ") has a hose of some kind on at least three restocks in four: " + (100 * couplers.Min(k => anyHose.ContainsKey(k) ? anyHose[k] : 0)).ToString("0") + " to " + (100 * couplers.Max(k => anyHose.ContainsKey(k) ? anyHose[k] : 0)).ToString("0") + " in 100",
+            fewHoses.Length == 0, string.Join(", ", fewHoses.Select(k => k + " " + (anyHose.ContainsKey(k) ? anyHose[k] : 0)).ToArray()));
+        string[] furnishings = shops.Select(s => s.List).Where(l => l.Contains("FurnishingsKiosk")).ToArray();
+        string[] parts = ours.Where(n => (n.StartsWith("ItmTsCooler", StringComparison.Ordinal) || n.StartsWith("ItmTsRadiator", StringComparison.Ordinal)) && !n.Contains("Dmg")).ToArray();
+        var missing = furnishings.SelectMany(f => parts.Where(n => !chance.ContainsKey(n) || !chance[n].ContainsKey(f)).Select(n => f + ": " + n)).ToList();
+        Check("every furnishings kiosk (" + furnishings.Length + ") sells every cooler and every radiator (" + parts.Length + ")", furnishings.Length >= 8 && parts.Length == 9 && missing.Count == 0, string.Join(", ", missing.Take(8).ToArray()));
+        string[] stock = { "ItmCooler01OffLoose", "ItmCooler01DmgLoose", "ItmCooler01Loose" };
+        Check("and none sells a stock cooler", !furnishings.Any(f => DataHandler.GetLoot(f).GetAllLootNames().Any(stock.Contains)));
+    }
+
+    /// <summary>
+    /// The shops' own tests: what a restock puts down must pass the game's test for loot (TIsLootSpawnOK) and for trade
+    /// goods (TIsBarter, Trader.GetInventory), and to be offered, the trader's sell test (each it may pick at a restock).
+    /// </summary>
+    private static void Shown()
+    {
+        Console.WriteLine("F. Each part in a shop passes that shop's own tests for showing and selling it, by the game's own triggers on the part as made");
+        var refused = new List<string>();
+        int pairs = 0;
+        foreach (KeyValuePair<string, Dictionary<string, double>> part in chance.OrderBy(k => k.Key, StringComparer.Ordinal))
+        {
+            CondOwner co = Thing(part.Key, "shown " + part.Key);
+            foreach (string list in part.Value.Keys)
+            {
+                Shop s = shops.First(x => x.List == list);
+                foreach (string t in new[] { "TIsLootSpawnOK", "TIsBarter" }.Concat(s.SellTests))
+                {
+                    pairs++;
+                    CondTrigger ct = DataHandler.GetCondTrigger(t);
+                    if (ct == null || !ct.Triggered(co, null, false)) refused.Add(part.Key.Substring(3) + " at " + list + " (" + t + ")");
+                }
+            }
+        }
+        Check("every part, in every shop that stocks it, is put down, shown and sold (" + pairs + " part, shop and test)", pairs > 100 && refused.Count == 0, refused.Count + ": " + string.Join("; ", refused.Take(8).ToArray()));
     }
 
     // ---------------------------------------------------------------- a loose cooler
@@ -338,6 +519,7 @@ internal static class AvailabilityRun
         Ships(25);
         Exceptions();
         Lists();
+        Every(roots, 2000);
 
         Type migration = torch.GetType("Torchship.Migration", true);
         stub(AccessTools.PropertyGetter(typeof(Container), "CO"), "Owner");
@@ -358,6 +540,7 @@ internal static class AvailabilityRun
         stub(AccessTools.Method(migration, "Busy"), "No");
         stub(AccessTools.Method(migration, "Stand"), "Skip");
         Loose();
+        Shown();
 
         Console.WriteLine(passed + " passed, " + failed + " failed");
         return failed == 0 ? 0 : 1;
