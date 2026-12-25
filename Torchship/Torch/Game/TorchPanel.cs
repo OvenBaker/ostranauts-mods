@@ -335,7 +335,7 @@ namespace Torchship
             double limitG = safety ? Math.Min(TorchDrive.CrewGees, TorchPlant.SafetyGees) : TorchDrive.CrewGees;
             Lamp(lampSafety, stepped && TorchPlant.Gees(want, mass) > limitG);        // held for acceleration: the safety's 2 g, or the crew's ceiling with it off
             Lamp(lampCooling, hot);
-            Lamp(lampCap, lasersOn > capHeads);               // in a trial: more heads than this ship's capacitors could power
+            Lamp(lampCap, Math.Min(lasersOn, cfg.HeadsPerFeeder * feedersOn) > capHeads);      // heads that have a feeder to strike for and no capacitor; in a trial, more than this ship's capacitors could power
             Lamp(lampReg, feedersOn > regFeeders || !o.Valid);
             Lamp(lampLive, !sim); Lamp(lampSim, sim); Lamp(lampAlarm, alarm);
 
@@ -347,7 +347,7 @@ namespace Torchship
                 {
                     View = view, Trial = sim, Rate = run,
                     Feeders = Math.Max(feedersShown, feedersOn), FeedersOn = feedersOn,
-                    Lasers = Math.Max(lasersShown, lasersOn), LasersLit = Math.Min(lasersOn, (int)Math.Floor(fit.HeadsPowered + 1e-9)),
+                    Lasers = Math.Max(lasersShown, lasersOn), LasersLit = o.HeadsLit,
                     Capacitors = sim ? (posLasers + 1) / 2 : rec.Reading.CapacitorsFitted, Regulators = sim ? 1 : rec.Reading.RegulatorsFitted,
                     Pumps = Math.Max(pumpsShown, pumpsOn), PumpsOn = pumpsOn,
                     Burning = sim || (double.IsNaN(rec.CoreBefore) ? rec.CoreWas : rec.CoreBefore) >= TorchDrive.CoreReady,          // a lit plant turns over even at STANDBY; a cold one stands still

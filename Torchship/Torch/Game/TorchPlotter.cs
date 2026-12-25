@@ -170,9 +170,7 @@ namespace Torchship
             route.InAtmo = bInAtmo;
 
             TorchDrive.Count(ship, rec);
-            TorchState s = new TorchState();
-            s.He3 = rec.He; s.D2O = rec.D2O; s.Liner = 1.0;
-            s.DryMass = Math.Max(1.0, TorchDrive.DriveMass(ship) - rec.He - rec.D2O);      // with anything docked, where the game counts it
+            TorchState s = TorchDrive.Aboard(ship, rec);
             s.Epoch = first.ArrivalTime;
             s.X = first.ObjSS.vPosx * AU; s.Y = first.ObjSS.vPosy * AU;
             s.Vx = first.ObjSS.vVelX * AU; s.Vy = first.ObjSS.vVelY * AU;

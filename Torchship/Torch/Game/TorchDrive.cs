@@ -33,7 +33,7 @@ namespace Torchship
             public bool Ours;
             public float CheckedAt = -999f, FuelAt = -999f;
             public double He, D2O;                 // kg aboard, as last counted
-            public double Rated, HeRate, Ve;       // N, kg/s, m/s for the reactor as fitted and worn
+            public double Rated, HeRate;           // N, kg/s for the reactor as fitted and worn
             public double MassRate;                // kg/s leaving the ship at rated output
             public TorchHardware Hw;
             public double Health = 1.0;            // wear on lasers and feeders, as the game has it
@@ -387,7 +387,6 @@ namespace Torchship
                 rec.SafetyOff = reactor.GetGPMInfo("Panel A", SafetyKey) == "1";
                 rec.Rated = TorchModel.RatedThrust(hw, Cfg) * health;
                 rec.HeRate = TorchLedger.He3Rate(hw, Cfg) * health;
-                rec.Ve = TorchLedger.ExhaustVelocity(hw, Cfg);
                 rec.MassRate = TorchModel.MassRate(hw, Cfg) * health;
                 rec.Hw = hw;
                 double top = Math.Min(rec.SafetyOff ? Cfg.MechanicalX : Cfg.RatedX, rec.MaxOutput);
@@ -710,11 +709,29 @@ namespace Torchship
             if (!(next > 0.0)) held = null;
         }
 
+        /// <summary>The ship as the drive model has it, with the fuel last counted: anything docked is in the dry mass, where the game counts it.</summary>
+        internal static TorchState Aboard(Ship ship, Rec rec)
+        {
+            TorchState s = new TorchState();
+            s.He3 = rec.He; s.D2O = rec.D2O; s.Liner = 1.0;
+            s.DryMass = Math.Max(1.0, DriveMass(ship) - rec.He - rec.D2O);
+            return s;
+        }
+
+        /// <summary>What holds the plant on a course: the torch safety or nothing.</summary>
+        private static TorchLimits PlantLimits(Rec rec)
+        {
+            TorchLimits limits = TorchLimits.Normal;
+            limits.TorchSafety = !rec.SafetyOff;
+            return limits;
+        }
+
+        /// <summary>The speed change left aboard: what a course at the limiter's present setting would get out of the tanks. (No screen of the game's asks for it, 1.1.0.4 to 1.1.0.13.)</summary>
         private static void RemainingPost(Ship __instance, ref double __result)
         {
             Rec rec = For(__instance);
             if (rec == null) return;
-            try { __result = TorchLedger.DeltaVAvailable(DriveMass(__instance), rec.He, rec.D2O, rec.Ve, Cfg) / MetresPerAU; }
+            try { __result = TorchCourse.DeltaVAboard(Aboard(__instance, rec), rec.Hw, PlantLimits(rec), TorchLimiter.LimitFor(__instance), Cfg) / MetresPerAU; }
             catch (Exception) { }
         }
 
@@ -1039,7 +1056,8 @@ namespace Torchship
                     rec.Route = new WeakReference(route);
                     // First reading of this course, or first after a reload. What has been paid is what the tanks show, not
                     // what the course says here: a first reading that comes after a long step has a burn behind it already.
-                    rec.Ledger = Math.Max(fShallowFusionRemain, ship.fShallowFusionRemain);
+                    // The tanks' figure is in seconds at the drive's rate now, the course's at the rate it was plotted at.
+                    rec.Ledger = Math.Max(fShallowFusionRemain, ship.fShallowFusionRemain * (rec.HeRate > 0.0 ? rec.HeRate / rate : 1.0));
                     string sig = Signature(route, rate);
                     if (sig != null && ship.GetReactorGPMValue(RouteKey) != sig) ship.SetReactorGPMValue(RouteKey, sig);
                 }
@@ -1065,7 +1083,8 @@ namespace Torchship
 
         /// <summary>
         /// Re-bills a course the game has just plotted. Its legs are flown at held acceleration, so each
-        /// costs the rocket equation's share of whatever the ship weighs by then.
+        /// costs the rocket equation's share of whatever the ship weighs by then: on the plant, at the exhaust speed
+        /// of the rate it would run at, as our own plots are billed.
         /// </summary>
         private static void PlanPost(object __instance, NavData __result)
         {
@@ -1080,6 +1099,7 @@ namespace Torchship
                 List<NavDataPoint> p = __result.GetNavDataPoints();
                 if (p == null || p.Count < 2) return;
                 Count(ship, rec);
+                TorchState s = Aboard(ship, rec);
                 double mass = DriveMass(ship);
                 double level = TorchLedger.RatedSeconds(rec.He, rec.D2O, rec.HeRate, Cfg);
                 p[0].TorchFuelLevel = level;
@@ -1091,6 +1111,12 @@ namespace Torchship
                         double dx = at.vVelX - from.vVelX, dy = at.vVelY - from.vVelY;
                         double deltaV = Math.Sqrt(dx * dx + dy * dy) * MetresPerAU;
                         double span = p[i].ArrivalTime - p[i - 1].ArrivalTime;
+                        if (rec.Hw.UsePlant)
+                        {
+                            if (span > 0.0) level -= TorchCourse.HeldStretch(ref s, rec.Hw, PlantLimits(rec), deltaV / span, deltaV, Cfg) / rec.HeRate;
+                            p[i].TorchFuelLevel = level;
+                            continue;
+                        }
                         double lost = mass > 0.0 && span > 0.0 ? TorchLedger.MassForHeldBurn(mass, deltaV / span, span, rec.Rated, rec.MassRate, Cfg) : 0.0;
                         mass -= lost;
                         level -= lost / Cfg.MassPerHe3 / rec.HeRate;

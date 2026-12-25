@@ -30,7 +30,7 @@ internal static class Program
     private static void Scene(string dir, float w, float h, string name, int view, int f, int l, int p, TorchRate rate, bool trial, double clock, float bow, bool compare = false)
     {
         PlantFit fit = PlantFit.Stock(f, l, p);
-        TubeScene s = new TubeScene { View = view, Trial = trial, Feeders = f, FeedersOn = f, Lasers = l, LasersLit = l, Capacitors = (l + 1) / 2, Regulators = 1, Pumps = p, PumpsOn = p, Rate = rate, Rows = Rows(fit) };
+        TubeScene s = new TubeScene { View = view, Trial = trial, Feeders = f, FeedersOn = f, Lasers = l, LasersLit = TorchPlant.Evaluate(fit, rate, Cfg).HeadsLit, Capacitors = (l + 1) / 2, Regulators = 1, Pumps = p, PumpsOn = p, Rate = rate, Rows = Rows(fit) };
         if (compare) { s.Ref = Rows(PlantFit.Stock(2, 2, 2)); s.Actual = Rows(PlantFit.Stock(2, 2, 3)); }
         TubeArt art = new TubeArt();
         art.Show(s);

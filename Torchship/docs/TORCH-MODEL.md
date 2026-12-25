@@ -30,7 +30,7 @@ Rulings that shape everything else (Gareth):
 
 ## 2. The model
 
-All of this is the plan's, unchanged. Symbols:
+All of this is the plan's but the stream speed, which has been the fixed-rate plant's at FULL since 24 December 2026 ([SULAIMAN-REBALANCE.md](SULAIMAN-REBALANCE.md)). It describes the continuous drive (`FixedRates` off); the plant's figures are in [EQUIPMENT-BRIEF.md](EQUIPMENT-BRIEF.md). Symbols:
 
 | Symbol | Meaning |
 |---|---|
@@ -45,8 +45,8 @@ All of this is the plan's, unchanged. Symbols:
 | Directed energy | E = 2L / (L + F) |
 | Feed factor | y = x + 1.25 × max(0, x − 1)² |
 | Thrust | T = T₁ × F × √E × x, where T₁ is rated thrust per feeder |
-| Fusion stream speed | 12,000 km/s × √E |
-| Fusion reactants | (T₁ / 12,000,000) × F × y kg/s |
+| Fusion stream speed | 14,400 km/s × √E |
+| Fusion reactants | (T₁ / 14,400,000) × F × y kg/s |
 | Helium-3 | 60% of the fusion reactants |
 | Per kg of helium-3 | 10/3 kg heavy water drawn; 8/3 kg oxygen vented outside the chamber; 13/3 kg leaves the ship |
 | Heat | Q = F × (0.25 y + 0.75 E x² / y) |
@@ -62,6 +62,7 @@ Inside rated output y = x, so fuel is spent in proportion to thrust and the rock
 | Number | Plan | In the game | Why |
 |---|---|---|---|
 | Rated thrust per feeder, T₁ | 652,365 N | 1.40 MN (setting `ThrustPerFeederMN`) | At the plan's figure a two-feeder ship with full tanks could not reach its own 2 g safety limit. Gareth: "It feels very meh." |
+| Stream speed at E = 1 | 12,000 km/s | 14,400 km/s | One exhaust speed for both drives. The model takes it, and the fuel split, from the plant's own figures (`PlantConfig`). |
 | Gravity | 9.81 m/s² per g | the same | |
 
 The model's default stays at the plan's figure so the plan's fixtures keep their meaning. The game passes its own.
@@ -89,7 +90,7 @@ The heat rule is a sum of two terms, and they are two different things:
 
 | Quantity | Formula |
 |---|---|
-| Stream power | ½ × T₁ × 12,000,000 × F × E × x² / y watts |
+| Stream power | ½ × T₁ × 14,400,000 × F × E × x² / y watts |
 | Pellets fired | 2 per second per feeder × y |
 | Energy per pellet | stream power ÷ pellets fired |
 
@@ -155,15 +156,15 @@ Rated thrust per feeder 1.40 MN. Liner wear is the multiple of baseline.
 
 | Lasers / feeders / pumps | E | Rated thrust | Stream power | Pellets | Energy per pellet | Coil | X-ray | Cooling | Heat load at rated | Highest sustained output | Liner wear at rated |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 / 1 / 1 | 1.00 | 1.40 MN | 8.4 TW | 2 /s | 4.2 TJ | 0.25 | 0.75 | 1.20 | 83% | 123% | ×1.0 |
-| 2 / 2 / 1 | 1.00 | 2.80 MN | 16.8 TW | 4 /s | 4.2 TJ | 0.50 | 1.50 | 1.20 | 167% | 60% | ×1.0 |
-| 2 / 2 / 2 | 1.00 | 2.80 MN | 16.8 TW | 4 /s | 4.2 TJ | 0.50 | 1.50 | 2.40 | 83% | 123% | ×1.0 |
-| 2 / 2 / 3 | 1.00 | 2.80 MN | 16.8 TW | 4 /s | 4.2 TJ | 0.50 | 1.50 | 3.00 | 67% | 140% | ×1.0 |
-| 4 / 2 / 2 | 1.33 | 3.23 MN | 22.4 TW | 4 /s | 5.6 TJ | 0.50 | 2.00 | 2.40 | 104% | 96% | ×2.4 |
-| 4 / 2 / 3 | 1.33 | 3.23 MN | 22.4 TW | 4 /s | 5.6 TJ | 0.50 | 2.00 | 3.00 | 83% | 140% | ×2.4 |
-| 2 / 4 / 2 | 0.67 | 4.57 MN | 22.4 TW | 8 /s | 2.8 TJ | 1.00 | 2.00 | 2.40 | 125% | 80% | ×1.0 |
-| 2 / 4 / 3 | 0.67 | 4.57 MN | 22.4 TW | 8 /s | 2.8 TJ | 1.00 | 2.00 | 3.60 | 83% | 122% | ×1.0 |
-| 4 / 4 / 4 | 1.00 | 5.60 MN | 33.6 TW | 8 /s | 4.2 TJ | 1.00 | 3.00 | 4.80 | 83% | 123% | ×1.0 |
+| 1 / 1 / 1 | 1.00 | 1.40 MN | 10.1 TW | 2 /s | 5.0 TJ | 0.25 | 0.75 | 1.20 | 83% | 123% | ×1.0 |
+| 2 / 2 / 1 | 1.00 | 2.80 MN | 20.2 TW | 4 /s | 5.0 TJ | 0.50 | 1.50 | 1.20 | 167% | 60% | ×1.0 |
+| 2 / 2 / 2 | 1.00 | 2.80 MN | 20.2 TW | 4 /s | 5.0 TJ | 0.50 | 1.50 | 2.40 | 83% | 123% | ×1.0 |
+| 2 / 2 / 3 | 1.00 | 2.80 MN | 20.2 TW | 4 /s | 5.0 TJ | 0.50 | 1.50 | 3.00 | 67% | 140% | ×1.0 |
+| 4 / 2 / 2 | 1.33 | 3.23 MN | 26.9 TW | 4 /s | 6.7 TJ | 0.50 | 2.00 | 2.40 | 104% | 96% | ×2.4 |
+| 4 / 2 / 3 | 1.33 | 3.23 MN | 26.9 TW | 4 /s | 6.7 TJ | 0.50 | 2.00 | 3.00 | 83% | 140% | ×2.4 |
+| 2 / 4 / 2 | 0.67 | 4.57 MN | 26.9 TW | 8 /s | 3.4 TJ | 1.00 | 2.00 | 2.40 | 125% | 80% | ×1.0 |
+| 2 / 4 / 3 | 0.67 | 4.57 MN | 26.9 TW | 8 /s | 3.4 TJ | 1.00 | 2.00 | 3.60 | 83% | 122% | ×1.0 |
+| 4 / 4 / 4 | 1.00 | 5.60 MN | 40.3 TW | 8 /s | 5.0 TJ | 1.00 | 3.00 | 4.80 | 83% | 123% | ×1.0 |
 
 What the table says:
 
@@ -172,7 +173,7 @@ What the table says:
 - **Pumps decide whether any of it can be sustained.** One pump on two feeders holds 60%. A matched build needs one pump per feeder to run at rated with margin, and a third on a two-feeder ship to hold full overdrive.
 - For a matched 2 / 2 in overdrive at 140%: coil 0.80, X-ray 1.84 against cooling 2.40, a heat load of 110%.
 
-Gareth's ship (J-SLA): dry 39.79 t, two helium-3 tanks (10,432 kg) and a balanced 34,773 kg of heavy water, 85 t wet. It burns 0.14 kg/s of helium-3 at rated, for an effective exhaust speed over everything that leaves the ship of 4,615 km/s, 3,503 km/s of speed change aboard, and 20.7 hours at rated output.
+Gareth's ship (J-SLA): dry 39.79 t, two helium-3 tanks (10,432 kg) and a balanced 34,773 kg of heavy water, 85 t wet. It burns 0.117 kg/s of helium-3 at rated, for an effective exhaust speed over everything that leaves the ship of 5,538 km/s, 4,204 km/s of speed change aboard, and 24.8 hours at rated output.
 
 
 ## 6. What the game does with it today

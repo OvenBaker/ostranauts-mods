@@ -15,14 +15,15 @@ namespace Torchship
         public int Version = 1;
         public double G0 = 9.81;                         // m/s2 per g
         public double RatedThrustPerFeeder = 652365.0;   // N at x = 1 and E = 1
-        public double DirectedVelocity = 12000000.0;     // m/s of the fusion stream at E = 1
+        public double DirectedVelocity = PlantConfig.Default.SpeedFull;            // m/s of the fusion stream at E = 1: the plant's at FULL
         public double RatedX = 1.0;                      // output fraction without overdrive
         public double MechanicalX = 1.4;                 // output fraction with overdrive permitted
         public double OverdriveFeed = 1.25;              // y = x + this * max(0, x - 1)^2
-        public double He3Fraction = 0.6;                 // of fusion reactants, by mass
-        public double D2OPerHe3 = 10.0 / 3.0;            // kg heavy water drawn per kg helium-3
-        public double OxygenPerHe3 = 8.0 / 3.0;          // kg oxygen vented per kg helium-3, outside the chamber
-        public double MassPerHe3 = 13.0 / 3.0;           // kg leaving the ship per kg helium-3
+        // The fuel split is the plant's pellet, for both drives: change it there.
+        public double He3Fraction = PlantConfig.Default.He3Share;                  // of fusion reactants, by mass
+        public double D2OPerHe3 = PlantConfig.Default.HeavyWaterPerHe3;            // kg heavy water drawn per kg helium-3
+        public double OxygenPerHe3 = PlantConfig.Default.OxygenPerHe3;             // kg oxygen vented per kg helium-3, outside the chamber
+        public double MassPerHe3 = PlantConfig.Default.MassPerHe3;                 // kg leaving the ship per kg helium-3
         public double SafetyG = 2.0;                     // torch safety ceiling
         public double HeatFeed = 0.25;                   // Q = F * (HeatFeed * y + HeatDrive * E * x^2 / y)
         public double HeatDrive = 0.75;

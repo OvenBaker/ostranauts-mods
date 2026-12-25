@@ -1,3 +1,5 @@
+**Dated record. The exhaust speeds, the laser rule and the pump figures changed on 24 December 2026: the current ones are in [SULAIMAN-REBALANCE.md](SULAIMAN-REBALANCE.md).**
+
 # Ad Aspera | Sulaiman fusion drive
 
 **R18 · 15 December 2026 · Design for implementation and playtesting**

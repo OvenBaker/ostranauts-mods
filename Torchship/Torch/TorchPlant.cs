@@ -55,30 +55,35 @@ namespace Torchship
 
     /// <summary>
     /// The figures the plant is built on. The four rates, the pellet and STANDBY are Gareth's design R18.
-    /// The laser rule is his of 2026-12-15: no second pulse; more heads on a feeder are more ignition power
-    /// and a cleaner, hotter burn, with diminishing returns, and each one adds the same heat.
-    /// All of it is tuning.
+    /// The speeds and the laser rule are his of 2026-12-24 (docs/SULAIMAN-REBALANCE.md): a second head on a feeder
+    /// releases a quarter more energy, for a quarter more heat; a third does nothing.
+    /// All of it is tuning. The pellet here is the one source for the fuel split: TorchConfig takes its shares from it.
     /// </summary>
     public sealed class PlantConfig
     {
         public double PelletsPerFeeder = 95.0 / 60.0;      // a second, at FULL, for a feeder rated 1
         public double PelletHe3 = 0.030, PelletDeuterium = 0.020, PelletHeavyWater = 0.100;     // kg; 80 g of each 100 g of heavy water is oxygen, put overboard
-        public double SpeedQuarter = 1.0e7, SpeedHalf = 1.1e7, SpeedFull = 1.2e7;               // m/s at ignition power 1: a higher rate burns cleaner
-        public double IgnitionGain = 0.60;                 // the most that extra ignition power can add to exhaust speed
-        public double IgnitionHalving = 1.0;               // each this much more power closes half of what is left to that ceiling
+        public double SpeedQuarter = 1.20e7, SpeedHalf = 1.32e7, SpeedFull = 1.44e7;            // m/s at ignition power 1: a higher rate burns cleaner
+        public int HeadsPerFeeder = 2;                     // the most heads a feeder takes, and the most ignition power that counts on it
+        public double HeadEnergy = 0.25;                   // how much more energy a pellet releases for each unit of extra ignition power
         public double IgnitionTime = 0.0;                  // how much longer a pellet's cycle takes per unit of extra power. None, as tuned.
-        public double BaseHeat = 1.40, HeadHeat = 0.80;    // cooling a feeder rated 1 needs at FULL, and what each unit of extra ignition power adds
+        public double BaseHeat = 1.40, HeadHeat = 0.35;    // cooling a feeder rated 1 needs at FULL, and what each unit of extra ignition power adds
         public double StandbyInterval = 540.0;             // seconds between cold shots, whatever is fitted
         public double StandbyHeat = 0.04;                  // a placeholder
 
         public static readonly PlantConfig Default = new PlantConfig();
 
-        /// <summary>How much faster the exhaust leaves for this ignition power. 1 at power 1; 1.30 at 2; never more than 1 + IgnitionGain.</summary>
-        public double Burn(double ignition)
-        {
-            if (!(ignition > 1.0)) return 1.0;
-            return 1.0 + IgnitionGain * (1.0 - Math.Pow(0.5, (ignition - 1.0) / IgnitionHalving));
-        }
+        // The fuel split, by mass, as the pellet has it.
+        public double He3Share { get { return PelletHe3 / (PelletHe3 + PelletDeuterium); } }                    // of what burns
+        public double HeavyWaterPerHe3 { get { return PelletHeavyWater / PelletHe3; } }
+        public double OxygenPerHe3 { get { return (PelletHeavyWater - PelletDeuterium) / PelletHe3; } }
+        public double MassPerHe3 { get { return (PelletHe3 + PelletHeavyWater) / PelletHe3; } }                 // leaving the ship
+
+        /// <summary>Ignition power beyond the one head a feeder needs, as far as it counts.</summary>
+        public double Extra(double ignition) { return Math.Max(0.0, Math.Min(ignition, HeadsPerFeeder) - 1.0); }
+
+        /// <summary>How much faster the exhaust leaves for this ignition power: as the square root of the energy released. 1 at power 1; 1.118 at 2 and above.</summary>
+        public double Burn(double ignition) { return Math.Sqrt(1.0 + HeadEnergy * Extra(ignition)); }
     }
 
     /// <summary>
@@ -93,7 +98,7 @@ namespace Torchship
             PlantOutput o = new PlantOutput();
             int m = (int)rate;
             int feeders = fit.Feeders != null ? fit.Feeders.Length : 0, heads = fit.Lasers != null ? fit.Lasers.Length : 0;
-            int lit = Math.Min(heads, (int)Math.Floor(fit.HeadsPowered + 1e-9));
+            int lit = Math.Min(Math.Min(heads, cfg.HeadsPerFeeder * feeders), (int)Math.Floor(fit.HeadsPowered + 1e-9));     // heads beyond two to a feeder stay dark
             int supplied = Math.Min(feeders, (int)Math.Floor(fit.FeedersSupplied + 1e-9));
             o.HeadsLit = Math.Max(0, lit);
             o.FeedersRunning = Math.Max(0, Math.Min(supplied, lit));         // a feeder with no head of its own cannot be lit
@@ -103,7 +108,12 @@ namespace Torchship
             if (!o.Valid) return o;
 
             double power = 0.0, feed = 0.0;
-            for (int i = 0; i < lit; i++) power += Math.Max(0.0, fit.Lasers[i]);
+            for (int a = 0; a < feeders; a++)
+            {
+                double on = 0.0;
+                for (int i = a; i < lit; i += feeders) on += Math.Max(0.0, fit.Lasers[i]);
+                power += Math.Min(on, cfg.HeadsPerFeeder);
+            }
             for (int i = 0; i < feeders; i++) feed += Math.Max(0.0, fit.Feeders[i]);
             o.Ignition = power / feeders;
 
@@ -129,7 +139,7 @@ namespace Torchship
             }
 
             double share = (m == 1 ? 0.25 : (m == 2 ? 0.5 : 1.0)) * (fit.Cycle > 0.0 ? fit.Cycle : 1.0);
-            double extra = Math.Max(0.0, o.Ignition - 1.0), slow = 1.0 / (1.0 + cfg.IgnitionTime * extra);
+            double extra = cfg.Extra(o.Ignition), slow = 1.0 / (1.0 + cfg.IgnitionTime * extra);
             o.PelletRate = feed * share * slow * cfg.PelletsPerFeeder;
             o.He3 = o.PelletRate * cfg.PelletHe3; o.HeavyWater = o.PelletRate * cfg.PelletHeavyWater;
             o.MassLost = o.He3 + o.HeavyWater;
