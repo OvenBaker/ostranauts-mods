@@ -4,6 +4,10 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
+## Next build
+
+- **Fuel prices vary by region.** Helium-3 is cheapest at Luna ($8.00 a kilogram) and Titan ($8.50), $10 at most ports, and dearest at Mercury and the two stations orbiting the Sun ($12). Heavy water is $0.44 at Ceres, the Jovian moons and Titan, $0.55 at K-Leg, Mars and Deimos, and up to $1.10 at Mercury. K-Leg's prices are as before. The settings are `PricesHe3` and `PricesHeavyWater`; a settings file from an earlier build has them empty, which means one price everywhere, so delete those two lines to get the new ones.
+
 ## 0.13.1
 
 Test build. Not released. Needs Ad Aspera 0.15.0.

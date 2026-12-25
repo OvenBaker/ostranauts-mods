@@ -248,8 +248,11 @@ namespace Torchship
         internal const string DefaultNH3 = "OKLG=1, EJDR=2, HQCH=4, VNCA=2, MTRS=2, MHNG=2, MSUZ=2, MVOL=2, BCER=1, JFTS=1.25, JPTN=1.25, SVIR=1";
         // Peroxide is cheapest where it is made (K-Leg, Luna, Mars) and dearest at the Venus aerostats.
         internal const string DefaultH2O2 = "OKLG=1, EJDR=1, HQCH=3, VNCA=4, MTRS=1, MHNG=2, MSUZ=2, MVOL=1.25, BCER=1.5, JFTS=1.5, JPTN=1.5, SVIR=2";
-        // Helium-3 and heavy water keep one price everywhere until the author rules on the open question.
-        internal const string DefaultHe3 = "", DefaultD2O = "";
+        // Helium-3 and heavy water (the author, 25 Dec 2026: "it's like jet fuel"): a modest spread round K-Leg's price. By
+        // the game's lore helium-3 is mined on Luna and at Uranus, Titan being the first big port in from there, and heavy
+        // water comes from Europa, Uranus and Neptune. Both are dearest at Mercury and the stations orbiting the Sun.
+        internal const string DefaultHe3 = "OKLG=1, EJDR=0.8, HQCH=1.2, VNCA=1, MTRS=1, MHNG=1.2, MSUZ=1.2, MVOL=1, BCER=1.1, JFTS=1, JPTN=1, SVIR=0.85";
+        internal const string DefaultD2O = "OKLG=1, EJDR=1.25, HQCH=2, VNCA=1.25, MTRS=1, MHNG=2, MSUZ=2, MVOL=1, BCER=0.8, JFTS=0.8, JPTN=0.8, SVIR=0.8";
 
         /// <summary>A table of factors by region code. What cannot be read is left out and described in problems.</summary>
         internal static Dictionary<string, double> Parse(string text, List<string> problems)
