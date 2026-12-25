@@ -5163,7 +5163,7 @@
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is: the outer ring of tiles lies under the floor and is walked over; only the head, the middle 2x2, stands on the deck. Script-made stand-in (Torchship/art/tools/standins.py), clearly a stand-in: a painted deck plate with a black and yellow band along its top edge and a round head in the middle 2x2. Real art to be drawn."
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is. The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders under a slotted deck grating, a flat jacket across their middles, and a closed dome rising through the centre 2x2 with a small designation plate; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
   },
   {
    "file": "ItmTsTank4x4O2Dmg",
@@ -5181,7 +5181,7 @@
    "form": "damaged",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is: the outer ring of tiles lies under the floor and is walked over; only the head, the middle 2x2, stands on the deck. Script-made stand-in (Torchship/art/tools/standins.py), clearly a stand-in: a painted deck plate with a black and yellow band along its top edge and a round head in the middle 2x2. Real art to be drawn."
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is. The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders under a slotted deck grating, a flat jacket across their middles, and a closed dome rising through the centre 2x2 with a small designation plate; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
   },
   {
    "file": "ItmTsTank4x4O2Loose",
@@ -5199,7 +5199,7 @@
    "form": "loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is: the outer ring of tiles lies under the floor and is walked over; only the head, the middle 2x2, stands on the deck. Script-made stand-in (Torchship/art/tools/standins.py), clearly a stand-in: a painted deck plate with a black and yellow band along its top edge and a round head in the middle 2x2. Real art to be drawn."
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is. The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders under a slotted deck grating, a flat jacket across their middles, and a closed dome rising through the centre 2x2 with a small designation plate; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
   },
   {
    "file": "ItmTsTank4x4O2DmgLoose",
@@ -5217,7 +5217,7 @@
    "form": "damaged-loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is: the outer ring of tiles lies under the floor and is walked over; only the head, the middle 2x2, stands on the deck. Script-made stand-in (Torchship/art/tools/standins.py), clearly a stand-in: a painted deck plate with a black and yellow band along its top edge and a round head in the middle 2x2. Real art to be drawn."
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is. The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders under a slotted deck grating, a flat jacket across their middles, and a closed dome rising through the centre 2x2 with a small designation plate; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
   },
   {
    "file": "ItmTsTank4x4N2",
@@ -5235,7 +5235,7 @@
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is: the outer ring of tiles lies under the floor and is walked over; only the head, the middle 2x2, stands on the deck. Script-made stand-in (Torchship/art/tools/standins.py), clearly a stand-in: a painted deck plate with a black and yellow band along its top edge and a round head in the middle 2x2. Real art to be drawn."
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is. The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders under a slotted deck grating, a flat jacket across their middles, and a closed dome rising through the centre 2x2 with a small designation plate; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
   },
   {
    "file": "ItmTsTank4x4N2Dmg",
@@ -5253,7 +5253,7 @@
    "form": "damaged",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is: the outer ring of tiles lies under the floor and is walked over; only the head, the middle 2x2, stands on the deck. Script-made stand-in (Torchship/art/tools/standins.py), clearly a stand-in: a painted deck plate with a black and yellow band along its top edge and a round head in the middle 2x2. Real art to be drawn."
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is. The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders under a slotted deck grating, a flat jacket across their middles, and a closed dome rising through the centre 2x2 with a small designation plate; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
   },
   {
    "file": "ItmTsTank4x4N2Loose",
@@ -5271,7 +5271,7 @@
    "form": "loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is: the outer ring of tiles lies under the floor and is walked over; only the head, the middle 2x2, stands on the deck. Script-made stand-in (Torchship/art/tools/standins.py), clearly a stand-in: a painted deck plate with a black and yellow band along its top edge and a round head in the middle 2x2. Real art to be drawn."
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is. The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders under a slotted deck grating, a flat jacket across their middles, and a closed dome rising through the centre 2x2 with a small designation plate; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
   },
   {
    "file": "ItmTsTank4x4N2DmgLoose",
@@ -5289,7 +5289,7 @@
    "form": "damaged-loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is: the outer ring of tiles lies under the floor and is walked over; only the head, the middle 2x2, stands on the deck. Script-made stand-in (Torchship/art/tools/standins.py), clearly a stand-in: a painted deck plate with a black and yellow band along its top edge and a round head in the middle 2x2. Real art to be drawn."
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is. The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders under a slotted deck grating, a flat jacket across their middles, and a closed dome rising through the centre 2x2 with a small designation plate; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
   },
   {
    "file": "ItmTsTank4x4CO2",
@@ -5307,7 +5307,7 @@
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is: the outer ring of tiles lies under the floor and is walked over; only the head, the middle 2x2, stands on the deck. Script-made stand-in (Torchship/art/tools/standins.py), clearly a stand-in: a painted deck plate with a black and yellow band along its top edge and a round head in the middle 2x2. Real art to be drawn."
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is. The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders under a slotted deck grating, a flat jacket across their middles, and a closed dome rising through the centre 2x2 with a small designation plate; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
   },
   {
    "file": "ItmTsTank4x4CO2Dmg",
@@ -5325,7 +5325,7 @@
    "form": "damaged",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is: the outer ring of tiles lies under the floor and is walked over; only the head, the middle 2x2, stands on the deck. Script-made stand-in (Torchship/art/tools/standins.py), clearly a stand-in: a painted deck plate with a black and yellow band along its top edge and a round head in the middle 2x2. Real art to be drawn."
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is. The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders under a slotted deck grating, a flat jacket across their middles, and a closed dome rising through the centre 2x2 with a small designation plate; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
   },
   {
    "file": "ItmTsTank4x4CO2Loose",
@@ -5343,7 +5343,7 @@
    "form": "loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is: the outer ring of tiles lies under the floor and is walked over; only the head, the middle 2x2, stands on the deck. Script-made stand-in (Torchship/art/tools/standins.py), clearly a stand-in: a painted deck plate with a black and yellow band along its top edge and a round head in the middle 2x2. Real art to be drawn."
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is. The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders under a slotted deck grating, a flat jacket across their middles, and a closed dome rising through the centre 2x2 with a small designation plate; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
   },
   {
    "file": "ItmTsTank4x4CO2DmgLoose",
@@ -5361,7 +5361,7 @@
    "form": "damaged-loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is: the outer ring of tiles lies under the floor and is walked over; only the head, the middle 2x2, stands on the deck. Script-made stand-in (Torchship/art/tools/standins.py), clearly a stand-in: a painted deck plate with a black and yellow band along its top edge and a round head in the middle 2x2. Real art to be drawn."
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is. The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders under a slotted deck grating, a flat jacket across their middles, and a closed dome rising through the centre 2x2 with a small designation plate; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
   },
   {
    "file": "ItmTsTank4x4Gas",
@@ -5379,7 +5379,7 @@
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is: the outer ring of tiles lies under the floor and is walked over; only the head, the middle 2x2, stands on the deck. Script-made stand-in (Torchship/art/tools/standins.py), clearly a stand-in: a painted deck plate with a black and yellow band along its top edge and a round head in the middle 2x2. Real art to be drawn."
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is. The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders under a slotted deck grating, a flat jacket across their middles, and a closed dome rising through the centre 2x2 with a small designation plate; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
   },
   {
    "file": "ItmTsTank4x4GasDmg",
@@ -5397,7 +5397,7 @@
    "form": "damaged",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is: the outer ring of tiles lies under the floor and is walked over; only the head, the middle 2x2, stands on the deck. Script-made stand-in (Torchship/art/tools/standins.py), clearly a stand-in: a painted deck plate with a black and yellow band along its top edge and a round head in the middle 2x2. Real art to be drawn."
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is. The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders under a slotted deck grating, a flat jacket across their middles, and a closed dome rising through the centre 2x2 with a small designation plate; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
   },
   {
    "file": "ItmTsTank4x4GasLoose",
@@ -5415,7 +5415,7 @@
    "form": "loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is: the outer ring of tiles lies under the floor and is walked over; only the head, the middle 2x2, stands on the deck. Script-made stand-in (Torchship/art/tools/standins.py), clearly a stand-in: a painted deck plate with a black and yellow band along its top edge and a round head in the middle 2x2. Real art to be drawn."
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is. The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders under a slotted deck grating, a flat jacket across their middles, and a closed dome rising through the centre 2x2 with a small designation plate; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
   },
   {
    "file": "ItmTsTank4x4GasDmgLoose",
@@ -5433,7 +5433,7 @@
    "form": "damaged-loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is: the outer ring of tiles lies under the floor and is walked over; only the head, the middle 2x2, stands on the deck. Script-made stand-in (Torchship/art/tools/standins.py), clearly a stand-in: a painted deck plate with a black and yellow band along its top edge and a round head in the middle 2x2. Real art to be drawn."
+   "notes": "Bulk tank, 4x4, 13.2 m3 at 41.4 MPa, set into the deck as the stock 7x7 is. The author's chosen picture (studies/tank44-art/take-b, 25 Dec 2026): three cylinders under a slotted deck grating, a flat jacket across their middles, and a closed dome rising through the centre 2x2 with a small designation plate; no valve, gauge, neck or port. Drawn by Torchship/art/tools/tank44.py, which makes take-b's nitrogen picture pixel for pixel and the other designations in our tanks' paint and stencils; the damaged and loose forms by Torchship/art/tools/scooptank.py (loose: the same picture on the tan packing board)."
   },
   {
    "file": "ItmTsTank4x4n",
@@ -5451,7 +5451,7 @@
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Script-made stand-in (Torchship/art/tools/standins.py), clearly a stand-in: a painted deck plate with a black and yellow band along its top edge and a round head in the middle 2x2. Real art to be drawn."
+   "notes": "Worked out from the nitrogen picture's shading by Torchship/art/tools/scooptank.py, the plate's face flat so one map serves every designation."
   },
   {
    "file": "ItmTsTank4x4Loosen",
@@ -5469,7 +5469,7 @@
    "form": "loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Script-made stand-in (Torchship/art/tools/standins.py), clearly a stand-in: a painted deck plate with a black and yellow band along its top edge and a round head in the middle 2x2. Real art to be drawn."
+   "notes": "Worked out from the nitrogen picture's shading by Torchship/art/tools/scooptank.py, the plate's face flat so one map serves every designation."
   },
   {
    "file": "ItmTsScoopOn",
@@ -5487,7 +5487,7 @@
    "form": "installed, on",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "The author's chosen design, as drawn: the mouth's lip at the top; one red chevron on the cowl over the second tile from the left, pointing down to the delivery tile just beyond the back edge (no pipe fitting or inward arrows: those mark where a part draws gas); the control box with its amber display beside it."
+   "notes": "The author's chosen design (studies/scoop-art/take-45b7, 25 Dec 2026), as drawn: the mouth's lip at the top; the output coupling on the back edge over the second tile from the left, running to the bottom edge so it meets a tank on the tile behind; the control box with its amber display beside it. Not yet confirmed by the author: to change it, run scooptank.py with the new picture's path."
   },
   {
    "file": "ItmTsScoop",
@@ -5505,7 +5505,7 @@
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Stand-in: the running picture with its amber display dark. Made from the author's chosen design (studies/scoop-art/take-45b/scoop.png) by Torchship/art/tools/standins.py."
+   "notes": "The running picture with its amber display dark. Made from the running picture by Torchship/art/tools/scooptank.py."
   },
   {
    "file": "ItmTsScoopDmg",
@@ -5523,7 +5523,7 @@
    "form": "damaged",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Stand-in: the off picture with pieces cut out; keeps the installed outline. Made from the author's chosen design (studies/scoop-art/take-45b/scoop.png) by Torchship/art/tools/standins.py."
+   "notes": "The off picture with pieces cut out; keeps the installed outline. Made from the running picture by Torchship/art/tools/scooptank.py."
   },
   {
    "file": "ItmTsScoopn",
@@ -5541,7 +5541,7 @@
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Stand-in: worked out from the picture's own shading. Made from the author's chosen design (studies/scoop-art/take-45b/scoop.png) by Torchship/art/tools/standins.py."
+   "notes": "Worked out from the picture's own shading. Made from the running picture by Torchship/art/tools/scooptank.py."
   },
   {
    "file": "ItmTsScoopLoose",
@@ -5559,7 +5559,7 @@
    "form": "loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Stand-in: packed to its lower three tiles (the lip and duct stowed) on the tan packing board. Made from the author's chosen design (studies/scoop-art/take-45b/scoop.png) by Torchship/art/tools/standins.py."
+   "notes": "Packed to its lower three tiles (the lip and duct stowed) on the tan packing board. Made from the running picture by Torchship/art/tools/scooptank.py."
   },
   {
    "file": "ItmTsScoopDmgLoose",
@@ -5577,7 +5577,7 @@
    "form": "damaged-loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Stand-in: the loose picture with pieces cut out. Made from the author's chosen design (studies/scoop-art/take-45b/scoop.png) by Torchship/art/tools/standins.py."
+   "notes": "The loose picture with pieces cut out. Made from the running picture by Torchship/art/tools/scooptank.py."
   },
   {
    "file": "ItmTsScoopLoosen",
@@ -5595,7 +5595,7 @@
    "form": "loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Stand-in: worked out from the loose picture's shading. Made from the author's chosen design (studies/scoop-art/take-45b/scoop.png) by Torchship/art/tools/standins.py."
+   "notes": "Worked out from the loose picture's shading. Made from the running picture by Torchship/art/tools/scooptank.py."
   }
  ]
 }

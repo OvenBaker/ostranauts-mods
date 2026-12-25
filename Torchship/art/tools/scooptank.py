@@ -1,13 +1,14 @@
-"""Script-made stand-ins for the atmosphere scoop and the 4x4 bulk tank, written straight into Torchship/res.
+"""The atmosphere scoop's and the 4x4 bulk tank's pictures, every form, written straight into Torchship/res.
 
-Run on its own (python3 Torchship/art/tools/standins.py [scoop.png]); build.py does not call it and it writes no other
+Run on its own: python3 Torchship/art/tools/scooptank.py [scoop.png]. build.py does not call it, and it writes no other
 picture. Nothing here reads stock art.
 
-- The 4x4 bulk tank is a plain stand-in, and looks it: a deck plate in the gas's paint with a black and yellow band
-  along its top edge and a plain domed head in the middle 2x2, with no valve or gauge. Real art is to come from the author.
-- The scoop's installed picture is the author's chosen design (studies/scoop-art/take-45b/scoop.png, 64x80), copied in
-  as the running form (its 25 Dec version: one outward red chevron over the delivery tile, no pipe fitting). The other forms are made from it here: off (its amber display dark), damaged (pieces cut out),
-  loose (its lower three tiles on the tan packing board), loose damaged, and two normal maps worked out from its shading.
+- The 4x4 bulk tank: the author's chosen picture (studies/tank44-art/take-b), drawn by tank44.py in each designation's
+  paint and stencil, then the damaged and loose forms and the two normal maps made from it here.
+- The scoop: its running picture, ItmTsScoopOn.png, is the author's (studies/scoop-art/take-45b7, 25 Dec 2026: the
+  output coupling runs to the bottom edge, no inward arrows). To change it, give the new picture's path (it is copied in
+  as ItmTsScoopOn) or replace ItmTsScoopOn.png and run this with no argument: the off form (its amber display dark),
+  damaged, loose (its lower three tiles on the tan packing board), loose damaged and the two normal maps are made from it.
 """
 
 import sys
@@ -16,12 +17,12 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from pixel import DARK, EDGE, IRON, SEAM, STEEL, TAN, Tile
-from tanks import PAINT, mark
+import tank44
+from pixel import Tile
+from tanks import PAINT
 
 RES = Path(__file__).resolve().parents[2] / "res"
-SCOOP = Path("/home/gareth/workspaces/modding/ostranauts/studies/scoop-art/take-45b/scoop.png")
-YELLOW = "d8b21c"
+SCOOP_ON = RES / "ItmTsScoopOn.png"
 
 
 def write(name, data):
@@ -55,42 +56,33 @@ TANK_CUTS = [
 ]
 
 
-def tank(gas, loose):
-    p = Tile(64, 64)
-    dark, a, b, c, d, ink = PAINT[gas]
-    # The deck plate over the ring that lies under the floor: flat, painted, a seam where the ring meets the head.
-    p.rect(0, 0, 63, 63, SEAM, 0.5, 2)
-    p.rect(1, 1, 62, 62, b, 0.3, 1)
-    for y in range(4, 62, 4):
-        for x in range(3, 61):
-            if (x + y) % 8 < 1:
-                p.dot(x, y, a)
-    # The stand-in band: black and yellow along the top edge.
-    for x in range(2, 62):
-        for y in range(2, 6):
-            p.dot(x, y, YELLOW if (x + y) // 3 % 2 else DARK)
-    # The head in the middle 2x2: a plain closed dome, nothing on it that looks as if it connects (the author, 25 Dec).
-    p.rect(14, 14, 49, 49, IRON, 0.5, 4)
-    p.disc(31.5, 31.5, 15.5, STEEL, 0.6)
-    p.disc(31.5, 31.5, 13.0, c, 0.3)
-    mark(p, gas, 32, 32, scale=2)
-    if loose:
-        p.pack()
-    mask = holes((64, 64), TANK_CUTS)
-    return p, mask
+TAKE_B = Path("/home/gareth/workspaces/modding/ostranauts/studies/tank44-art/take-b/tank.png")
 
 
 def tanks():
+    if TAKE_B.exists():
+        same = np.array_equal(np.array(tank44.draw("N2")), np.array(Image.open(TAKE_B).convert("RGBA")))
+        print("4x4 N2 against the author's take-b:", "the same, pixel for pixel" if same else "DIFFERENT")
+    normal = shading_normal(np.array(tank44.draw("N2")), 1.6)
+    normal[28:35, 23:41, :3] = (127, 127, 255)       # the plate's face flat: one map for every designation, no letters in it
     for loose in (False, True):
         end = "Loose" if loose else ""
         for gas in PAINT:
-            p, mask = tank(gas, loose)
-            write(f"Tank4x4{gas}{end}", p.paint)
-            write(f"Tank4x4{gas}Dmg{end}", damaged(p.paint, p.n, mask))
+            paint = np.array(tank44.draw(gas))
+            n = normal.copy()
+            if loose:
+                p = Tile(64, 64)
+                p.paint[:, :] = paint
+                p.n = n
+                p.pack()
+                paint, n = p.paint, p.n
+            mask = holes((64, 64), TANK_CUTS)
+            write(f"Tank4x4{gas}{end}", paint)
+            write(f"Tank4x4{gas}Dmg{end}", damaged(paint, n, mask))
             if gas == "O2":
-                n = p.n.copy()
-                n[mask & (p.paint[:, :, 3] > 0), :3] = (127, 127, 255)
-                n[p.paint[:, :, 3] == 0] = 0
+                n = n.copy()
+                n[mask & (paint[:, :, 3] > 0), :3] = (127, 127, 255)
+                n[paint[:, :, 3] == 0] = 0
                 write(f"Tank4x4{end}n", n)
 
 
@@ -158,5 +150,5 @@ def scoop(path):
 
 if __name__ == "__main__":
     tanks()
-    scoop(Path(sys.argv[1]) if len(sys.argv) > 1 else SCOOP)
+    scoop(Path(sys.argv[1]) if len(sys.argv) > 1 else SCOOP_ON)
     print("written to", RES)
