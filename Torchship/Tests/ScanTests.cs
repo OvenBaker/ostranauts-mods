@@ -236,17 +236,17 @@ internal static partial class EquipmentTests
                 must("a condenser goes where a small wall cooler goes, but asks nothing of the tile in front, where its oxygen vessel may stand", item(cond).aSocketAdds.SequenceEqual(item(cooler).aSocketAdds) && item(cond).aSocketReqs.SequenceEqual(item(cooler).aSocketReqs) && item(cond).aSocketForbids.Take(9).SequenceEqual(item(cooler).aSocketForbids.Take(9)) && item(cond).aSocketForbids.Skip(9).All(l => l == "Blank"));
                 double[] front = pos(cond, "use", cx, cy, q);
                 must("its oxygen goes to the tile in front of it, beside the tank", Tile(front[0], front[1]) == t(-1, -2));
-                // An intake turned as the generator is, sharing its tank: the tank's tile is the intake's open back corner. Wall, generator, tank, intake.
+                // An intake turned as the generator is, sharing its tank: the tank's tile is the intake's open back corner. Wall, generator, tank, intake. Its back row stands where a condenser's oxygen vessel would.
                 foreach (string intake in new[] { "ItmTsPeroxideIntake", "ItmTsPeroxideIntakeOff" })
                 {
-                    double ix = s[0] - rx * 0.5 - ux * 2.5, iy = s[1] - ry * 0.5 - uy * 2.5;
-                    string own = text(new[] { t(-1, -3), t(0, -3) });
+                    double ix = s[0] - rx - ux * 2.5, iy = s[1] - ry - uy * 2.5;
+                    string own = text(new[] { t(-2, -2), t(-1, -2), t(-2, -3), t(-1, -3), t(0, -3) });
                     must(intake + ": it feeds from the generator's tank", new[] { pos(intake, "TsFeed", ix, iy, q) }.All(a => Tile(a[0], a[1]) == t(0, -2)));
-                    must(intake + ": it holds, and asks clear floor of, only the two tiles beyond the tank", laid("TILFixtureAdds", item(intake).aSocketAdds, false, intake, ix, iy) == own && laid("TILFloor", item(intake).aSocketReqs, true, intake, ix, iy) == own && laid("TILObstruction", item(intake).aSocketForbids, true, intake, ix, iy) == own);
-                    must(intake + ": Ship.UpdateTiles leaves its middle where it is", Stays(ix, 2) && Stays(iy, 2));
+                    must(intake + ": it holds, and asks clear floor of, only its own five tiles, not the tank's", laid("TILFixtureAdds", item(intake).aSocketAdds, false, intake, ix, iy) == own && laid("TILFloor", item(intake).aSocketReqs, true, intake, ix, iy) == own && laid("TILObstruction", item(intake).aSocketForbids, true, intake, ix, iy) == own);
+                    must(intake + ": Ship.UpdateTiles leaves its middle where it is", Stays(ix, q % 2 == 0 ? 3 : 2) && Stays(iy, q % 2 == 0 ? 2 : 3));
                 }
             }
-        Check("the peroxide generator, 2x3, a condenser at its left and an intake sharing its tank, turned 0, 90, 180 and 270 at four places: tiles, asks, forbids and points where they should be", off.Count == 0, string.Join("; ", off.Take(6).ToArray()));
+        Check("the peroxide generator, 2x3, a condenser at its left, or an intake sharing its tank, turned 0, 90, 180 and 270 at four places: tiles, asks, forbids and points where they should be", off.Count == 0, string.Join("; ", off.Take(6).ToArray()));
         Func<string, List<string>> marks = l => DataHandler.dictLoot[l].GetAllLootNames();
         Check("nothing shares its floor row: a radiator's root, another cooler and any other fixture are kept off it, and it off them", new[] { "TILTsRootAdds", "TILTsCoolerAdds", "TILFixtureAdds" }.All(l => marks("TILObstruction").Any(marks(l).Contains)) && marks("TILFixtureAdds").All(m => !m.StartsWith("IsTs", StringComparison.Ordinal)));
         Check("the stock rule for the floor in front keeps a wall off its face", marks("TILObstruction").Any(marks("TILWallAdds").Contains) && item("ItmWall1x1").aSocketAdds.All(l => l == "TILWallAdds"));

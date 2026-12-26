@@ -52,6 +52,7 @@ internal static partial class PeroxideRun
     private static Ship ship;
     private static Condowner.Utils.Clock clock;
     private static double now, shed, warmth;
+    private static bool realHeat;           // Ad Aspera's own Give runs too
     private static readonly List<string> Said = new List<string>(), Told = new List<string>();
     private static bool aside;                                                      // the log is kept in Told, not judged
 
@@ -75,7 +76,7 @@ internal static partial class PeroxideRun
             return false;
         }
         internal static bool Sheds(ref double __result, ref string limit, ref Room room) { __result = shed; limit = "test"; room = null; return false; }
-        internal static bool Warm(double __2) { warmth += __2; return false; }
+        internal static bool Warm(double __2) { warmth += __2; return realHeat; }
         internal static bool Gas(GasContainer __instance, string __0, double __1) { double had; __instance.mapGasMols1.TryGetValue("StatGasMol" + __0, out had); __instance.mapGasMols1["StatGasMol" + __0] = had + __1; return false; }
         internal static bool Gassy(GasContainer ____gasContainerComponentReference, ref GasContainer __result) { __result = ____gasContainerComponentReference; return false; }
         internal static bool Skip() { return false; }

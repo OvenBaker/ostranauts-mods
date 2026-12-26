@@ -240,6 +240,9 @@ namespace Torchship
             // The peroxide generator, its tank and its condenser, from the stock cooler and canister.
             string notPeroxide = PeroxideParts.Prepare(b);
             if (notPeroxide != null) return notPeroxide;
+            // The electrojets and their heaters, from the stock jets and Kang.
+            string notElectrojets = ElectrojetParts.Prepare(b);
+            if (notElectrojets != null) return notElectrojets;
             // The cooling sleeve, from the stock air pump.
             string notSleeves = SleeveParts.Prepare(b);
             if (notSleeves != null) return notSleeves;

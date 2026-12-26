@@ -2,7 +2,7 @@
 
 A fusion drive for Ostranauts that runs at four fixed firing rates and reads its performance from the parts fitted. Fuel has weight. Not yet released.
 
-Version 0.18.0, for game version 1.1.0.7 (also runs on 1.1.0.4). The new gas tanks, fittings, L-pump, hoses, coolers, radiators, peroxide generator, peroxide jets, atmosphere scoop, Great Gong reactor, two-panel and tandem nav consoles and refitted ships were built and checked against 1.1.0.13; on 1.1.0.4 the game's data lacks parts of the stock canister they are copied from, so they are all left out, the refitted ships with them, and the rest of the mod runs as before.
+Version 0.19.0, for game version 1.1.0.7 (also runs on 1.1.0.4). The new gas tanks, fittings, L-pump, hoses, coolers, radiators, peroxide generator, peroxide intake, electrojets, gas heaters, atmosphere scoop, Great Gong reactor, two-panel and tandem nav consoles and refitted ships were built and checked against 1.1.0.13; on 1.1.0.4 the game's data lacks parts of the stock canister they are copied from, so they are all left out, the refitted ships with them, and the rest of the mod runs as before.
 
 The nav console's course limiter is a lever with a scale engraved in g (marks at 1, 1.5, 2, 3, 4, 5, 6 and 8 as standard, evenly spaced; the setting `LimiterPositions` takes 2 to 10 values from 0.1 to 20 g). It moves smoothly and stays wherever it is put; between two marks the limit runs straight from one to the next, so halfway from 6 to 8 is 7 g. A course is plotted to stay within the limit it stands at, and the torch safety holds it to 2 g (3 g on a ship with a Great Gong reactor) whatever the lever says. With the reactor off, for an RCS course, the game's own slider is shown instead. `ThrottleTopG` now only sets the continuous drive's throttle (FixedRates off) and carries limiter settings from before 0.1.6 over to the lever.
 
@@ -91,7 +91,7 @@ Power without a reactor. It breaks strong hydrogen peroxide into steam and oxyge
 
 - **Generator.** 3.6 kW for 36 kg of peroxide an hour. Two tiles wide, through the hull wall: a capped vent with side slots outside on the left, one row in the wall, the machine on the floor inside. Left and right are as seen with the outside at the top. Its power leaves by the cable box at its **right** end: run a conduit with your batteries on it through the wall tile behind the box. With no conduit there it still runs and burns, and the power is lost.
 - **Start and stop** it from its menu; a crew member pulls the lever. It burns the same whether anything uses the power or not. With the batteries full, the rest is wasted. It leaks 260 W of heat into the room.
-- **Tank.** One tile, 1,094 kg, 30 hours. It has to stand right against the generator, inboard of its left half: a liquid never goes through a hose or coupler. Keep the tile beside the tank clear, since the generator is worked from there. Tanks are sold empty. Every station's refuel kiosk has a peroxide row, which fills every fitted peroxide tank: $2.40 a kilogram, times the region's factor, cheapest at K-Leg, Luna and Mars and dearest at the Venus aerostats. What is in the tank counts in the ship's mass.
+- **Tank.** One tile, 1,094 kg, 30 hours. It has to stand right against the generator, inboard of its left half: a liquid never goes through a hose or coupler. Keep the tile beside the tank clear, since the generator is worked from there. Tanks are sold empty. Every station's refuel kiosk has a peroxide row, which fills every fitted peroxide tank: $5 a kilogram (a trial price; $5,470 for a full tank, $180 for an hour of running), times the region's factor, cheapest at K-Leg, Luna and Mars and dearest at the Venus aerostats. What is in the tank counts in the ship's mass.
 - **It stops by itself** when the tank runs dry, is broken or is taken away, or when something blocks the vent, such as a wall or a sealed room round it. Its info panel says which.
 - **Recovery condenser.** Gets some oxygen back out of the exhaust. One tile wide, one row in the wall and one on the floor, directly at the generator's left side, on the same wall and turned the same way, where the steam pipe joins them. It works nowhere else, and there is one place for one at each generator. It needs a hull radiator to itself, within eight wall tiles, or sixteen with a radiator pump. It takes as much as the radiator can cool, a fifth of the exhaust at most: about 17% on a five-wide radiator in shade, about 9% with that radiator facing the sun at Earth's distance. There is nothing to set, and it needs no power.
 - **The oxygen** goes into the vessel on the tile in front of the condenser, if that is empty or holds oxygen: up to 3 kg an hour. A hose end or coupler there works too. With none, or once it is full, it goes overboard.
@@ -100,20 +100,63 @@ Power without a reactor. It breaks strong hydrogen peroxide into steam and oxyge
 - **In wrecks** the tank is empty or nearly so.
 - **Info panel.** Output and how much of it is used, whether there is a conduit behind the cable box, peroxide left in kilograms and hours, the share recovered and what keeps it from being more, and where the oxygen and the water go.
 - **Sold** where the fittings are, damaged ones at K-Leg's Scrap Kiosk. Masses, prices, work and shop chances are placeholders for tuning.
-- **Settings:** `PricePeroxide` (`Economy`, 2.40) is the price of a kilogram; `PricesPeroxide` (`RegionalPrices`) the factor for each region. Below about $1.76 the oxygen and water got back are worth more than the peroxide; with Ship's Water, at its standard price for water, below about $2.08.
+- **Settings:** `PricePeroxide` (`Economy`, 5.00) is the price of a kilogram; if you had an earlier test build, your settings file still says 2.40; `PricesPeroxide` (`RegionalPrices`) the factor for each region. Below about $1.76 the oxygen and water got back are worth more than the peroxide; with Ship's Water, at its standard price for water, below about $2.08.
 
-## Peroxide Jets
+## Peroxide for Jets
 
-Manoeuvring jets that burn the generator's peroxide instead of gas. Test build: untested in play.
+The generator's peroxide can also drive the ship: a peroxide intake turns it into hot gas for the jets that take it: the HTP Thruster and the other new jets below. Test build: untested in play.
 
-- **Peroxide jet.** Two tiles wide and three deep through the hull, wherever a stock CL-03 goes; 50 kg. It gives 1.8 times an S-Lift's thrust for the same kilograms a second, and needs no power.
-- **Peroxide intake.** Two tiles by two, laid out as the stock Kang: the machine takes the front two tiles, and the peroxide tank stands on the back one where a Kang's canister would. It draws 50 W while the jets burn and next to nothing between burns. Without power, or switched off, it feeds nothing. Any working intake feeds every peroxide jet on the ship.
-- **One tank can serve a generator and an intake at once:** wall, generator, tank, intake, in a line.
-- **They fly together with your stock jets.** Both kinds fire on every order, each from its own tanks: stock intakes feed only stock jets, peroxide intakes only peroxide jets. If one kind runs dry or loses its intake, the other flies on alone and the ship is weaker. A course plotted with the reactor running flies on the torch and uses neither.
-- **What the console shows.** Propellant is the kilograms of both kinds together. Delta-v is what each kind can really give, added up, so go by that before a long burn.
+- **Peroxide intake.** Three tiles by two of floor: a row of catalyst tubes that fills five of them, and the peroxide tank stands on the sixth, at the back right. It draws 50 W while it feeds a burn and next to nothing between burns. Without power, or switched off, it feeds nothing. **If you fitted one with an earlier test build, uninstall it before you update:** it was a tile narrower and would come back half a tile off.
+- **Peroxide goes first.** Jets for hot gas burn it before ordinary gas. To save it, choose "Switch Off" on the intake's menu: they then burn ordinary gas only.
+- **What it gives:** 1.8 times the thrust of plain gas for each kilogram, with no heater and no power for heat. Each intake has gas for two HTP Thrusters, or for strength 3.5 in all. Jets for hot gas burn that first and take ordinary gas for the rest.
+- **Stock jets cannot use it,** the Chimera included. With only stock jets aboard the peroxide just sits there: the console does not count it, and the intake says "nothing: no jet aboard takes hot gas".
+- **One tank can serve a generator and an intake at once:** wall, generator, tank, intake, in a line. There is then no room for a recovery condenser's oxygen vessel.
+- **What the console shows.** Propellant is the kilograms of gas and peroxide together. Delta-v is what they can really give, so go by that before a long burn.
+- **Out of gas,** the jets for hot gas fly on alone, as strong as the intakes can feed. **Out of peroxide,** they burn gas, as hot as your heaters make it.
 - **Fuel** comes from the peroxide row at the refuel kiosk. The RCS row sells only gas, and never counts, charges for or fills a peroxide tank. What is in the tank counts in the ship's mass, and leaves it as you burn.
-- **Info panel.** The intake says what it feeds and how much is left, or why it feeds nothing: no tank on its inlet, tank empty or broken, no peroxide jets fitted, no power, switched off. The jet says "ready" or why not.
-- **Sold** where the fittings are, damaged ones at K-Leg's Scrap Kiosk. $8,140 a jet and $2,500 an intake; prices, work and shop chances are placeholders for tuning.
+- **HTP Thruster.** The peroxide jet of earlier test builds, stronger. Two tiles wide, through the hull where a CL-03 would go, and it needs no power. On peroxide it has 3.15 times an S-Lift's thrust. Without peroxide it burns ordinary gas at 1.75, or hotter with gas heaters aboard. $12,000, sold where the CL-03 is.
+- **The intake** is sold where the fittings are, damaged ones at K-Leg's Scrap Kiosk. $2,500; price, work and shop chance are placeholders for tuning.
+
+## Electrojets
+
+Gas jets for hot gas: more thrust from the same gas, for a lot of power while they fire. The heat can come from a heater in the jet, from gas heaters aboard, from peroxide, or from all of them together. They burn ordinary gas from your stock intakes, in one bank with your stock jets. Test build: untested in play.
+
+| Jet | Goes where | Thrust hot / cold, an S-Lift's being 1 | Out of each kilogram, on its own | Its heater, pushing in one direction |
+|---|---|---|---|---|
+| Chimera (stock) | across a corner, 3x3 | 1.69 / 1.25 | 1.35 times plain gas | 228 kW |
+| Obuya Jiko | one tile of wall, 1x3 | 1.6 / 1.0 | plain gas; 1.6 times on gas heaters, 1.8 on peroxide | none; wants 346 kW of gas heaters |
+| Bellandi Saetta N and Saetta S | one tile of wall, 3x4 | 1.32 / 1.1, in a pair 1.39 | 1.2 times, in a pair 1.26 | 107 kW, in a pair 130 |
+| Halcyon-Reyes Serenade | two tiles of wall, 2x5 | 1.6 / 1.0 | 1.6 times | 346 kW |
+| Tsukuyo Nue | across a corner, 4x4 | 2.25 / 1.5 | 1.5 times | 416 kW |
+| Tsukuyo Nue Pro | across a corner, 4x4 | 2.48 / 1.5 | 1.65 times | 573 kW |
+| Osei-Brandt Shire | three tiles of wall, 3x5 | 4.05 / 3.0 | 1.35 times | 547 kW |
+| HTP Thruster | two tiles of wall, 2x3 | 2.8 / 1.75, on peroxide 3.15 | as the Jiko | none; wants 606 kW of gas heaters |
+
+**The Jiko and the HTP Thruster have no heater of their own.** Gas heaters aboard, or a peroxide intake, do it, wherever they stand. Gas heaters need only power. The other new jets take hot gas too: they give a tenth more than that gas does, when that is more than they give alone, and the Nue Pro a tenth on top of that.
+
+**Saettas go in pairs.** Set an N and an S two tiles apart along one wall, facing the same way, and they lock into each other's gaps. Each then pushes 5% harder, as long as the other is working and hot. A row of them in turn works too, but a second neighbour adds nothing. Two of the same kind do not fit that close.
+
+**Free tiles.** The Saettas, Serenade, Nues and Shire do not fill the whole of their outline. You can walk on the rest and put things there.
+
+| Heater | Takes | Heat |
+|---|---|---|
+| Gas Heater | 1x2 of floor | 700 kW, for two Jikos |
+| Large Gas Heater | 2x2 of floor | 1,400 kW, for four |
+| Heating Intake | a Kang's place, and works as one | 350 kW, for one |
+
+- **The heat is the same however you fly.** Pushing gently, or forward, sideways and turning at once, only takes less or more gas and power.
+- **Match them to your jets.** They want 346 kW for each S-Lift's worth of strength, those with a heater of their own beside them too. With too few the jets push less: half the heat gives 1.33 times plain gas, not 1.6. With none they are plain gas jets. More than they need is no use.
+- **Your stock jets get nothing from them.** They are not made for hot gas.
+- **Heaters warm the room they stand in** while the jets fire, up to 1.4 kW for the large one, more when you push in several directions at once: about 15 degrees in the air of a small sealed room.
+- **The stock Chimera is now an electrojet,** with a heater of its own. It gave twice the thrust of plain gas for 28 W. Now it gives 1.35 times, needs the power above, and costs $5,500 where it was $12,370. This changes every Chimera in the game, those on your ship too. Without the mod it is the stock part again.
+- **Power** comes from whatever their conduit is joined to: the reactor first, then batteries. They draw it only while they fire, and never more than the jets can use. A full 81 kWh battery heats about 1,050 kg of gas in a Chimera or a Shire, 690 kg in a Nue, 550 kg in a Serenade.
+- **Without enough power they fire cold,** like any gas jet. They leave each battery's last tenth alone, so a burn never puts your lights out, and come back on by themselves once there is power for five seconds of them all.
+- **What the console shows** is what you have now: acceleration and delta-v drop when the heaters go cold. With gas heaters, peroxide or a jet that needs them aboard it also says "jet gas x1.47" under your power: how hard the ship's hot gas pushes, plain gas being 1. Gas heaters give 1.60 at most and peroxide 1.80. "jet gas x1.47, 1 heater off" means a gas heater is broken, switched off or short of power.
+- **On a ship with one of these jets each jet gives its own thrust.** The game averages all of a ship's jets alike, which would give your stock ones some of the heat. A ship with only Chimeras is as the game has it.
+- **A course plotted on the jets** counts on the heat you had when you plotted it. If the power or the peroxide runs out on the way, the course ends with the autopilot alarm.
+- **Computer pilots** always get a Chimera's 1.35, and only cold thrust from the others.
+- **Info panel.** What a jet gets out of a kilogram now, or why it is cold; on a Saetta whether it is paired; on a gas heater what it last drew, what all those aboard are rated for and what your jets need.
+- **Sold** where the S-Lift is (the Jiko) or the CL-03 (the others), the gas heaters with them, damaged ones at K-Leg's Scrap Kiosk. Masses, prices, work and shop chances are placeholders for tuning.
 
 ## Atmosphere Scoop
 
@@ -242,6 +285,7 @@ Mass of each, in kg, without and with its reactor fuel (the LB-77a and TU-76a ca
 - Brief for designing new equipment: [docs/EQUIPMENT-BRIEF.md](docs/EQUIPMENT-BRIEF.md)
 - Building the coolers, radiators and cooling sleeve: [docs/STAGE-B.md](docs/STAGE-B.md)
 - Building the peroxide generator: [docs/PEROXIDE.md](docs/PEROXIDE.md)
+- Building the electrojets: [docs/ELECTROJET.md](docs/ELECTROJET.md)
 - Compared with the stock game and its beta: [docs/FUSION-STOCK-VS-R19.md](docs/FUSION-STOCK-VS-R19.md)
 
 Needs the BepInEx Mod Loader and [Ad Aspera Per Ostra](../AdAspera/) (0.15.0 or later). Without it, BepInEx leaves Torchship out and says so in its log. The weights of the new tanks and of the refitted ships are worked out beside the ones Ad Aspera gives the game's own gas vessels, and the wall coolers are run by its cooler.

@@ -1,4 +1,4 @@
-// The peroxide jets flying: the game's own Ship.Maneuver, RemoveGasMass, GetRCSRemain, GetRCSMax, RefuelRCS, GetRCSCans,
+// Peroxide in the gas stream of jets that take hot gas (peroxide jets here): the game's own Ship.Maneuver, RemoveGasMass, GetRCSRemain, GetRCSMax, RefuelRCS, GetRCSCans,
 // SyncFuel, delta-v sums and hand-flying autopilot (AIShipManager.AIIntercept2), hooked by the real Harmony. Stood in for: adding
 // a part to a ship (its few lines about jets and intakes are copied here), what a gas canister holds, sound, wear and chance.
 // Part of PeroxideRun, on its deck.
@@ -40,7 +40,7 @@ internal static partial class PeroxideRun
 
     private static readonly FieldInfo fThrusters = typeof(Ship).GetField("aRCSThrusters", Any), fCount = typeof(Ship).GetField("fRCSCount", Any), fExhaust = typeof(Ship).GetField("fRCSExhaustV", Any), fRaw = typeof(Ship).GetField("nRCSCountRaw", Any), fDistros = typeof(Ship).GetField("nRCSDistroCount", Any);
     private static List<CondOwner> Thrusters { get { return (List<CondOwner>)fThrusters.GetValue(ship); } }
-    private static bool hooked;             // our jets' hooks are in
+    private static bool hooked;             // our hooks are in
 
     /// <summary>What the game does with a jet or an intake that is added or taken away (Ship.AddCO, RemoveCO), then our hook.</summary>
     private static void Count(CondOwner co, bool there)
@@ -88,7 +88,7 @@ internal static partial class PeroxideRun
     private static CondOwner Intake(double kg, bool gas, string kind = null)
     {
         int x = 5 + 3 * (place++ % 25), y = 30 + 5 * (place / 25 % 10);
-        CondOwner co = Part(kind ?? (gas ? "ItmRCSDistro02" : "ItmTsPeroxideIntake"), x + 0.5, y + 0.5), t = null;
+        CondOwner co = Part(kind ?? (gas ? "ItmRCSDistro02" : "ItmTsPeroxideIntake"), (kind ?? (gas ? "" : "ItmTsPeroxideIntake")).StartsWith("ItmTsPeroxideIntake") ? x : x + 0.5, y + 0.5), t = null;
         if (kg >= 0.0)
         {
             t = Part(gas ? "ItmRTAN2" : "ItmTsPeroxideTank", x + 1, y + 1);
@@ -147,8 +147,8 @@ internal static partial class PeroxideRun
 
     private static void Jets(Harmony stubs)
     {
-        jets = torch.GetType("Torchship.PeroxideJets", true);
-        Console.WriteLine("The peroxide jets, in the game's own flying code");
+        jets = torch.GetType("Torchship.GasStream", true);
+        Console.WriteLine("Peroxide in the gas stream, in the game's own flying code");
         Action<MethodBase, string> stub = (m, name) => { if (m == null) throw new Exception("no such routine for " + name); stubs.Patch(m, new HarmonyMethod(typeof(JetStubs).GetMethod(name, Any)) { priority = Priority.Last }); };
         stub(typeof(Ship).GetMethods(Any).Single(m => m.Name == "GetAllDockedShips"), "Alone");
         stub(AccessTools.PropertyGetter(typeof(GasContainer), "Mass"), "Mass");
@@ -168,7 +168,7 @@ internal static partial class PeroxideRun
 
         List<string> before = StockFlights();
         Harmony mods = new Harmony("test.jets");
-        string[] hooks = { "AddPatch", "RemovePatch", "ManeuverPatch", "DrawPatch", "RemainPatch", "MaxPatch", "DeltaVPatch", "DeltaVMaxPatch", "PanelRemain", "PanelDeltaV", "SavePatch", "SyncPatch", "KioskPatch", "TakePatch", "StealPatch", "PowerPatch" };
+        string[] hooks = { "AddPatch", "RemovePatch", "ManeuverPatch", "DrawPatch", "RemainPatch", "MaxPatch", "DeltaVPatch", "DeltaVMaxPatch", "PanelRemain", "PanelDeltaV", "SavePatch", "RecordPatch", "KioskPatch", "TakePatch", "StealPatch", "PowerPatch" };
         Check("every hook of the jets is listed here", new HashSet<string>(jets.GetNestedTypes(Any).Where(t => t.GetCustomAttributes(typeof(HarmonyPatch), false).Length > 0).Select(t => t.Name)).SetEquals(hooks));
         foreach (string h in hooks)
         {
@@ -176,11 +176,22 @@ internal static partial class PeroxideRun
             try { n = mods.CreateClassProcessor(jets.GetNestedType(h, Any)).Patch().Count; } catch (Exception e) { bad = (e.InnerException ?? e).Message; }
             Check("Harmony fits " + h + " to its routine", bad == null && n == 1, bad ?? n.ToString());
         }
+        Type electro = torch.GetType("Torchship.Electrojets", true);
+        string[] more = { "PlotPatch", "CoursePatch", "ReadPatch", "WritePatch", "PanelHeaters" };
+        Check("every hook of the electrojets is listed here", new HashSet<string>(electro.GetNestedTypes(Any).Where(t => t.GetCustomAttributes(typeof(HarmonyPatch), false).Length > 0).Select(t => t.Name)).SetEquals(more));
+        foreach (string h in more)
+        {
+            string bad = null; int n = 0;
+            try { n = mods.CreateClassProcessor(electro.GetNestedType(h, Any)).Patch().Count; } catch (Exception e) { bad = (e.InnerException ?? e).Message; }
+            Check("Harmony fits " + h + " to its routine", bad == null && n == 1, bad ?? n.ToString());
+        }
         hooked = true;
         List<string> after = StockFlights();
         int apart = before.Zip(after, (a, b) => a == b ? 0 : 1).Sum();
         Check("60 stock ships flown at random, " + before.Count + " orders, without our hooks and with them: every number the game gives is the same to the last bit", before.Count == 1800 && before.Count == after.Count && apart == 0, apart + " differ");
+        Placing();
         JetScenes();
+        Electros(electro);
     }
 
     private static double Strength { get { return ship.RCSCount; } }
@@ -194,8 +205,8 @@ internal static partial class PeroxideRun
         CondOwner p = Intake(500.0, false);
         Frame();
         double thrust = Push(1.0);
-        Check("two peroxide jets alone: 3.6 S-Lifts' thrust, 1.456 kg/s, off the ship's mass", Near(thrust, 3.6, 1e-5) && Near(In(p), 500.0 - 2 * Rate, 1e-6) && Near(ship.Mass, 7000.0 + In(p), 1e-9), thrust + " " + In(p) + " " + ship.Mass);
-        Check("  the game's own sums agree: acceleration, kilograms, delta-v", Near(ship.RCSAccelMax * ship.Mass / (Unit * Rate), 3.6, 1e-5) && Near(ship.GetRCSRemain(), In(p), 1e-9) && ship.GetRCSMax() == 1094.0 && Near(ship.DeltaVRemainingRCS * ship.Mass / Unit / (1.8 * In(p)), 1.0, 1e-6), ship.GetRCSRemain() + " " + ship.GetRCSMax());
+        Check("two HTP Thrusters on one intake: 6.3 S-Lifts' thrust, 2.548 kg/s, off the ship's mass", Near(thrust, 6.3, 1e-5) && Near(In(p), 500.0 - 3.5 * Rate, 1e-6) && Near(ship.Mass, 7000.0 + In(p), 1e-9), thrust + " " + In(p) + " " + ship.Mass);
+        Check("  the game's own sums agree: acceleration, kilograms, delta-v", Near(ship.RCSAccelMax * ship.Mass / (Unit * Rate), 6.3, 1e-5) && Near(ship.GetRCSRemain(), In(p), 1e-9) && ship.GetRCSMax() == 1094.0 && Near(ship.DeltaVRemainingRCS * ship.Mass / Unit / (1.8 * In(p)), 1.0, 1e-6), ship.GetRCSRemain() + " " + ship.GetRCSMax());
         Check("  no gas canister to the game, and nitrogen for the jets all comes back", ship.GetRCSCans().Count == 0 && ship.RefuelRCS(100f) == 100f && In(p) < 499.0);
 
         // ---- both
@@ -205,18 +216,18 @@ internal static partial class PeroxideRun
         CondOwner g = Intake(50.0, true); p = Intake(500.0, false);
         Frame();
         thrust = Push(1.0);
-        Check("three S-Lifts and two peroxide jets: both fire, 3 + 3.6, each from its own tank at 0.728 kg/s a unit", Near(thrust, 6.6, 1e-5) && Near(In(g), 50.0 - 3 * Rate, 1e-5) && Near(In(p), 500.0 - 2 * Rate, 1e-5), thrust + " " + In(g) + " " + In(p));
-        Check("  strength 5, and an acceleration to match", Strength == 5.0 && Near(ship.RCSAccelMax * ship.Mass / (Unit * Rate), 6.6, 1e-5));
+        Check("three S-Lifts and two HTP Thrusters: 3 + 6.3, the one lot on gas and the other on peroxide, at 0.728 kg/s a unit", Near(thrust, 9.3, 1e-5) && Near(In(g), 50.0 - 3 * Rate, 1e-5) && Near(In(p), 500.0 - 3.5 * Rate, 1e-5), thrust + " " + In(g) + " " + In(p));
+        Check("  strength 6.5, and an acceleration to match", Strength == 6.5 && Near(ship.RCSAccelMax * ship.Mass / (Unit * Rate), 9.3, 1e-5));
         Check("  propellant is the kilograms of both", Near(ship.GetRCSRemain(), In(g) + In(p), 1e-9) && ship.GetRCSMax() > 1094.0);
         double half = Push(0.5, 0.3, 0.2);
-        Check("  a gentler order: the same share", Near(half, 6.6 * Math.Sqrt(0.13), 1e-4), half.ToString());
+        Check("  a gentler order: the same share", Near(half, 9.3 * Math.Sqrt(0.13), 1e-4), half.ToString());
         // To the last drop: what the delta-v said is what came.
         double said = ship.DeltaVRemainingRCS * ship.Mass / (Unit * Rate), came = 0.0, least = 99.0; int steps = 0;
         List<double> levels = new List<double>();
         while (steps++ < 100000) { double t = Push(1.0); if (t < 0.01 && ship.GetRCSRemain() < 0.03) break; came += t; if (levels.Count == 0 || Math.Abs(levels[levels.Count - 1] - t) > 1e-3) levels.Add(t); least = Math.Min(least, t); }
         Check("  flown until both are dry, what came is the delta-v it showed at the start (within the last hundredth of a kilogram)", Near(came / said, 1.0, 1e-3), came + " of " + said);
-        Check("  its thrust on the way: both, one step with the gas running out, then peroxide alone, one step with that running out", levels.Count == 4 && Near(levels[0], 6.6, 1e-4) && Near(levels[2], 3.6, 1e-4), string.Join(", ", levels.Select(l => l.ToString("0.000")).ToArray()));
-        Check("  dry, the ship shows every jet and no propellant, as a stock ship does", Strength == 5.0 && ship.GetRCSRemain() < 0.03);
+        Check("  its thrust on the way: both, one step with the gas running out, then peroxide alone, one step with that running out", levels.Count == 4 && Near(levels[0], 9.3, 1e-4) && Near(levels[2], 6.3, 1e-4), string.Join(", ", levels.Select(l => l.ToString("0.000")).ToArray()));
+        Check("  dry, the ship shows every jet and no propellant, as a stock ship does", Strength == 6.5 && ship.GetRCSRemain() < 0.03);
 
         // ---- one kind runs out in the middle of a step
         foreach (bool gasShort in new[] { true, false })
@@ -227,20 +238,49 @@ internal static partial class PeroxideRun
             g = Intake(gasShort ? 1.0 : 50.0, true); p = Intake(gasShort ? 500.0 : 1.0, false);
             Frame();
             thrust = Push(1.0);
-            double want = gasShort ? (1.0 + 2 * Rate * 1.8) / Rate : (3 * Rate + 1.8) / Rate;
-            Check((gasShort ? "gas" : "peroxide") + " for only part of a step: the thrust of what each kind got, and no more drawn from the other", Near(thrust, want, 1e-4) && In(gasShort ? g : p) < 1e-6 && Near(In(gasShort ? p : g), gasShort ? 500.0 - 2 * Rate : 50.0 - 3 * Rate, 1e-5), thrust + " for " + want);
-            Check("  the strength and acceleration the game sees are the other's alone at once", Strength == (gasShort ? 2.0 : 3.0) && Near(ship.RCSAccelMax * ship.Mass / (Unit * Rate), gasShort ? 3.6 : 3.0, 1e-5));
-            Check("  and it flies on alone", Near(Push(1.0), gasShort ? 3.6 : 3.0, 1e-4));
+            double hot = Math.Sqrt(1.0 + 1.0 / (3.5 * Rate) * 2.24), want = gasShort ? (1.0 + 3.5 * Rate * 1.8) / Rate : 3 + 3.5 * hot;
+            Check((gasShort ? "gas" : "peroxide") + " for only part of a step: " + (gasShort ? "the thrust of what each kind got, and no more drawn from the other" : "gas makes up the rest of the stream, which is the cooler for it"), Near(thrust, want, 1e-4) && In(gasShort ? g : p) < 1e-6 && Near(In(gasShort ? p : g), gasShort ? 500.0 - 3.5 * Rate : 51.0 - 6.5 * Rate, 1e-5), thrust + " for " + want);
+            Time(1.0); Frame();
+            Check("  the strength and acceleration the game sees are the other's alone", Strength == (gasShort ? 3.5 : 6.5) && Near(ship.RCSAccelMax * ship.Mass / (Unit * Rate), gasShort ? 6.3 : 6.5, 1e-5), Strength.ToString());
+            Check("  and it flies on alone", Near(Push(1.0), gasShort ? 6.3 : 6.5, 1e-4));
         }
 
-        // ---- a course the console flies: it takes the kilograms it planned, and drops out with its alarm at under nine tenths of them, or at less strength than it planned with
+        // ---- anything else that draws propellant by the kilogram
         Afloat(20000.0);
         for (int i = 0; i < 3; i++) Jet("ItmRCSCluster01");
         Jet(); Jet();
         g = Intake(10.0, true); p = Intake(500.0, false);
         Frame();
         float whole = ship.RemoveGasMass(10f), some = ship.RemoveGasMass(100f);
-        Check("a plotted course's own draw: 10 kg asked is 6 of gas and 4 of peroxide; with the gas short, 44 of 100, and the strength is down from 5 to 2, either of which ends the course", Near(whole, 10.0, 1e-5) && Near(some, 44.0, 1e-4) && Near(In(p), 456.0, 1e-4) && Strength == 2.0, whole + " " + some + " " + In(p) + " " + Strength);
+        Check("10 kg asked is 4.6 of gas and 5.4 of peroxide; of the next 100 the gas gives its last 5.4 and peroxide the rest", Near(whole, 10.0, 1e-5) && Near(some, 100.0, 1e-4) && In(g) < 0.011 && Near(In(p) + In(g), 400.0, 1e-4), whole + " " + some + " " + In(p));
+
+        // ---- what an intake can feed
+        Afloat(20000.0);
+        for (int i = 0; i < 4; i++) Jet();
+        g = Intake(200.0, true); p = Intake(500.0, false);
+        Frame();
+        thrust = Push(1.0);
+        double mixed = Math.Sqrt(1.0 + 2.24 / 2);
+        Check("four HTP Thrusters on one intake, with gas: the peroxide of two, gas for the rest, and all four at " + mixed.ToString("0.000"), Near(thrust, 7 * mixed, 1e-4) && Near(500.0 - In(p), 3.5 * Rate, 1e-5) && Near(200.0 - In(g), 3.5 * Rate, 1e-5), thrust.ToString());
+        Check("  the panel and the console: \"" + Row(Thrusters[0], "Heat") + "\", \"" + Words() + "\"", Row(Thrusters[0], "Heat") == "1.45 times plain gas: too little hot gas" && Words() == "jet gas x1.45");
+        thrust = Push(1.0, 0.0, 0.5);
+        Check("  at half thrust: the same mixture, half of each", Near(thrust, 3.5 * mixed, 1e-4) && Near(500.0 - In(p), 5.25 * Rate, 1e-5) && Near(200.0 - In(g), 5.25 * Rate, 1e-5), thrust.ToString());
+        thrust = Push(1.0, 1.0, 1.0) / Math.Sqrt(2);
+        Check("  forward and sideways at once: the same, twice of each", Near(thrust, 7 * mixed, 1e-4) && Near(500.0 - In(p), 12.25 * Rate, 1e-5) && Near(200.0 - In(g), 12.25 * Rate, 1e-5), thrust.ToString());
+        Count(g, false); Time(1.0); Frame();
+        Check("  no gas: strength 3.5 of the 7, which is what the intake can feed", Near(Strength, 3.5, 1e-5) && Near(Push(1.0), 6.3, 1e-4) && Near(ship.GetRCSRemain(), In(p), 1e-9), Strength.ToString());
+        Intake(100.0, false); Frame();
+        Check("  a second intake: all four", Near(Push(1.0), 12.6, 1e-4) && Strength == 7.0);
+
+        // ---- peroxide and only stock jets
+        Afloat(20000.0);
+        Jet("ItmRCSCluster01"); Jet("ItmRCSCluster01"); CondOwner miura = Jet("ItmRCSCluster04");
+        g = Intake(50.0, true); p = Intake(500.0, false);
+        Frame();
+        thrust = Push(1.0);
+        Check("only stock jets: they fly on gas alone, the peroxide is no propellant, and its intake says \"" + Row(p, "Feeding") + "\"", Near(thrust, 3.25, 1e-4) && In(p) == 500.0 && Near(ship.GetRCSRemain(), In(g), 1e-9) && ship.GetRCSMax() < 1094.0 && Row(p, "Feeding") == "nothing: no jet aboard takes hot gas", thrust + " " + ship.GetRCSRemain());
+        Count(miura, false); Frame();
+        Check("  without the Chimera the ship is not one of ours at all", Near(Push(1.0), 2.0, 1e-5) && Row(p, "Feeding") == "nothing: no jet aboard takes hot gas" && In(p) == 500.0 && Near(ship.GetRCSRemain(), In(g), 1e-9));
 
         // ---- one kind without an intake, or with it off
         Afloat(20000.0);
@@ -249,10 +289,10 @@ internal static partial class PeroxideRun
         Frame();
         Count(p, false); CondOwner off = Intake(-1.0, false, "ItmTsPeroxideIntakeOff"); Frame();
         thrust = Push(1.0);
-        Check("the peroxide intake off: the S-Lifts alone, nothing from the tank, and its peroxide not counted", Near(thrust, 2.0, 1e-5) && In(p) == 500.0 && Strength == 2.0 && Near(ship.GetRCSRemain(), In(g), 1e-9), thrust + " " + ship.GetRCSRemain());
+        Check("the peroxide intake off: all three on gas, nothing from the tank, and its peroxide not counted", Near(thrust, 3.75, 1e-5) && In(p) == 500.0 && Strength == 3.75 && Near(ship.GetRCSRemain(), In(g), 1e-9), thrust + " " + ship.GetRCSRemain());
         Count(p, true); Count(g, false); Frame();
         thrust = Push(1.0);
-        Check("the gas intake off: the peroxide jet alone", Near(thrust, 1.8, 1e-5) && Strength == 1.0 && Near(ship.GetRCSRemain(), In(p), 1e-9), thrust.ToString());
+        Check("the gas intake off: the jet for hot gas alone", Near(thrust, 3.15, 1e-5) && Strength == 1.75 && Near(ship.GetRCSRemain(), In(p), 1e-9), thrust.ToString());
         Count(p, false);
         Check("no intake at all: nothing", Push(1.0) == 0.0);
         Count(g, true); Count(ours, false); Frame();
@@ -262,14 +302,13 @@ internal static partial class PeroxideRun
         Afloat(40000.0);
         for (int i = 0; i < 4; i++) { CondOwner w = Jet("ItmRCSCluster01"); if (i > 1) { Count(w, false); w.mapConds["StatThrustStrength"].fCount = 3.0; w.mapConds["StatThrustExhaustV"].fCount = 1.3; Count(w, true); } }
         for (int i = 0; i < 3; i++) Jet();
-        CondOwner g1 = Intake(1.0, true), g2 = Intake(50.0, true), p1 = Intake(1.5, false), p2 = Intake(0.0, false), p3 = Intake(300.0, false);
+        CondOwner g1 = Intake(1.0, true), g2 = Intake(50.0, true), p1 = Intake(3.0, false), p2 = Intake(0.0, false), p3 = Intake(300.0, false);
         Frame();
         thrust = Push(1.0);
-        double mean = (1 + 1 + 1.3 + 1.3) / 4;
-        Check("several of each: stock jets of two sorts at their plain mean, as the game has it, three of ours, five intakes emptied in order", Near(thrust, 8 * mean + 5.4, 1e-4) && In(g1) < 1e-6 && Near(In(g2), 51.0 - 8 * Rate, 1e-5) && In(p1) == 0.0 && Near(In(p3), 301.5 - 3 * Rate, 1e-5), thrust + " " + In(g2) + " " + In(p3));
+        Check("several of each: stock jets of two sorts, each its own thrust, three for hot gas, five intakes, the two that have peroxide giving half each", Near(thrust, 2 + 6 * 1.3 + 9.45, 1e-4) && In(g1) < 1e-6 && Near(In(g2), 51.0 - 8 * Rate, 1e-5) && Near(In(p1), 3.0 - 2.625 * Rate, 1e-5) && Near(In(p3), 300.0 - 2.625 * Rate, 1e-5), thrust + " " + In(g2) + " " + In(p1) + " " + In(p3));
         CondOwner second = Part("ItmTsPeroxideIntake", 0, 0);
         second.tf.position = p3.tf.position; Count(second, true); Frame();
-        Check("  two intakes on one tank count it once", Near(ship.GetRCSRemain(), In(g2) + In(p3), 1e-5) && Near(ship.GetRCSMax() - 3 * 1094.0, 2 * GasMax(tankOf[g1]), 1e-6), ship.GetRCSRemain() + " " + ship.GetRCSMax());
+        Check("  two intakes on one tank count it once", Near(ship.GetRCSRemain(), In(g2) + In(p1) + In(p3), 1e-5) && Near(ship.GetRCSMax() - 3 * 1094.0, 2 * GasMax(tankOf[g1]), 1e-6), ship.GetRCSRemain() + " " + ship.GetRCSMax());
 
         // ---- where only gas is meant
         foreach (string hook in new[] { "KioskPatch", "TakePatch", "StealPatch" })
@@ -298,13 +337,15 @@ internal static partial class PeroxideRun
     private static double GasMax(CondOwner can) { return GasContainer.GetGasMass("N2", can.GetCondAmount("StatGasPressureMax") * can.GetCondAmount("StatVolume") / 293.0 / 0.008314000442624092); }
 
     /// <summary>The ship put away as the game does it: the figures in its file (Ship.GetJSON), with our hook on them, then read back (InitShip).</summary>
-    private static void PutAway()
+    private static JsonShip PutAway()
     {
         JsonShip file = (JsonShip)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(JsonShip));
-        jets.GetNestedType("SavePatch", Any).GetMethod("Prefix", Any).Invoke(null, new object[] { ship });
-        file.fShallowMass = ship.Mass; file.fShallowRCSRemass = ship.GetRCSRemain(); file.fShallowRCSRemassMax = ship.GetRCSMax();
+        jets.GetNestedType("SavePatch", Any).GetMethod("Prefix", Any).Invoke(null, new object[] { ship, false });
+        file.fShallowMass = ship.Mass; file.fShallowRCSRemass = ship.GetRCSRemain(); file.fShallowRCSRemassMax = ship.GetRCSMax(); file.nRCSCount = ship.RCSCount; file.nRCSExhaustV = (float)fExhaust.GetValue(ship);
         jets.GetNestedType("SavePatch", Any).GetMethod("Postfix", Any).Invoke(null, new object[] { ship, file });
+        jets.GetNestedType("SavePatch", Any).GetMethod("Finalizer", Any).Invoke(null, new object[] { ship, true, null });
         ship.fShallowRCSRemass = file.fShallowRCSRemass; ship.fShallowRCSRemassMax = file.fShallowRCSRemassMax;
+        return file;
     }
 
     private static void Records()
@@ -317,24 +358,25 @@ internal static partial class PeroxideRun
             if (ours) { Jet(); Jet(); }
             CondOwner g = gas ? Intake(sort.Length > 10 ? 10.0 : 50.0, true) : null, p = ours ? Intake(500.0, false) : null;
             Frame();
-            double accel = ship.RCSAccelMax, deltaV = ship.DeltaVRemainingRCS, gasWas = gas ? In(g) : 0.0, perWas = ours ? In(p) : 0.0;
-            PutAway();
+            double gasWas = gas ? In(g) : 0.0, perWas = ours ? In(p) : 0.0;
+            JsonShip file = PutAway();
             ship.SyncFuel();
             Check("saved and loaded, " + sort + ": nothing is lost", Near(gas ? In(g) : 0.0, gasWas, 1e-5) && Near(ours ? In(p) : 0.0, perWas, 1e-6));
             // As a record: the file's figures are all there is.
-            
             WatchTests.Set(ship, "fShallowMass", ship.Mass);
             WatchTests.Set(ship, "nLoadState", Ship.Loaded.Shallow);
-            bool same = Near(ship.RCSAccelMax / accel, 1.0, 1e-6) && Near(ship.DeltaVRemainingRCS / deltaV, 1.0, 1e-6);
+            fCount.SetValue(ship, file.nRCSCount); fExhaust.SetValue(ship, file.nRCSExhaustV);
+            double jetsOn = (gas ? 3 : 0) + (ours ? 3.5 : 0);
+            bool same = Near(ship.RCSAccelMax * ship.Mass / (Unit * Rate), jetsOn, 1e-5) && Near(ship.DeltaVRemainingRCS * ship.Mass / Unit, gasWas + perWas, 1e-3);
             double came = 0.0;
             for (int i = 0; i < 6; i++) came += Push(1.0);
             double left = ship.fShallowRCSRemass;
             WatchTests.Set(ship, "nLoadState", Ship.Loaded.Full);
             Frame();
             ship.SyncFuel();
-            double used = (gas ? gasWas - In(g) : 0.0) + 1.8 * (ours ? perWas - In(p) : 0.0);
-            Check("  held as a record: the same acceleration and delta-v", same, ship.RCSAccelMax + " " + accel);
-            Check("  six seconds flown as a record come out of its tanks when it is loaded: " + (gas ? (gasWas - In(g)).ToString("0.0") + " kg of gas " : "") + (ours ? (perWas - In(p)).ToString("0.0") + " kg of peroxide" : ""), Near(used, came * Rate, 1e-3) && (gas ? In(g) : 0.0) >= 0.0, used + " for " + came * Rate + ", left " + left);
+            double used = (gas ? gasWas - In(g) : 0.0) + (ours ? perWas - In(p) : 0.0);
+            Check("  held as a record: every jet cold, and the kilograms of both", same, ship.RCSAccelMax.ToString());
+            Check("  six seconds flown as a record come out of its tanks when it is loaded: " + (gas ? (gasWas - In(g)).ToString("0.0") + " kg of gas " : "") + (ours ? (perWas - In(p)).ToString("0.0") + " kg of peroxide" : ""), Near(used, came * Rate, 1e-2) && (gas ? In(g) : 0.0) >= 0.0, used + " for " + came * Rate + ", left " + left);
         }
     }
 
@@ -349,34 +391,44 @@ internal static partial class PeroxideRun
             fThrusters.SetValue(ship, new List<CondOwner>()); ship.aRCSDistros = new List<CondOwner>();
             Flies();
             WatchTests.Set(ship, "_mass", 7000.0);
-            CondOwner intake = Part("ItmTsPeroxideIntake", at(-0.5, -2.5).x, at(-0.5, -2.5).y, q);
-            Stand(intake, at(0, -3)); Stand(intake, at(-1, -3));
+            CondOwner intake = Part("ItmTsPeroxideIntake", at(-1, -2.5).x, at(-1, -2.5).y, q);
+            foreach (int[] on in new[] { new[] { 0, -3 }, new[] { -1, -3 }, new[] { -2, -3 }, new[] { -1, -2 }, new[] { -2, -2 } }) Stand(intake, at(on[0], on[1]));
             Count(intake, true); CondOwner jet = Part("ItmTsPeroxideJet", 70, 70, q); Stand(jet, new Vector2(70, 70)); Count(jet, true);
             Gap(1.0);
             double fuel = tank.GetCondAmount(Fuel), weight = Weight, sum = 0.0;
             for (int i = 0; i < 60; i++) { Gap(1.0); sum += Push(1.0); }
-            Check("turned " + 90 * q + ": wall, generator, tank, intake: a minute of both takes 0.6 kg for the one and 43.7 kg for the other from the one tank, and off the ship's mass", Near(fuel - tank.GetCondAmount(Fuel), 0.6 + 60 * Rate, 1e-3) && Near(weight - Weight, fuel - tank.GetCondAmount(Fuel), 1e-6) && Near(sum, 108.0, 1e-3) && On, (fuel - tank.GetCondAmount(Fuel)) + " " + sum);
+            Check("turned " + 90 * q + ": wall, generator, tank, intake: a minute of both takes 0.6 kg for the one and 76.4 kg for the other from the one tank, and off the ship's mass", Near(fuel - tank.GetCondAmount(Fuel), 0.6 + 60 * 1.75 * Rate, 1e-3) && Near(weight - Weight, fuel - tank.GetCondAmount(Fuel), 1e-6) && Near(sum, 189.0, 1e-3) && On, (fuel - tank.GetCondAmount(Fuel)) + " " + sum);
             System.Collections.IList row = (System.Collections.IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(torch.GetType("Torchship.StationFill+Tank", true)));
             peroxide.GetMethod("Fillable", Any).Invoke(null, new object[] { ship, row });
             Check("  and the station's peroxide row has it once", row.Count == 1);
             if (q > 0) continue;
             Console.WriteLine("      the intake shows: " + string.Join("; ", Shown(intake).ToArray()));
             Console.WriteLine("      the jet shows: " + string.Join("; ", Shown(jet).ToArray()));
-            Check("the intake says what it feeds and what is left, the jet that it is ready", Row(intake, "Feeding") == "1 peroxide jet" && Row(intake, "Peroxide") == tank.GetCondAmount(Fuel).ToString("#,0") + " kg" && Row(jet, "Jet") == "ready");
-            Action<string> both = why => Check("  or why not: \"" + why + "\"", Row(intake, "Feeding") == why && Row(jet, "Jet") == "intake: " + why, Row(intake, "Feeding") + " / " + Row(jet, "Jet"));
+            Check("the intake says what it feeds and what is left, the jet what that gives it", Row(intake, "Feeding") == "1 jet, before ordinary gas" && Row(intake, "Peroxide") == tank.GetCondAmount(Fuel).ToString("#,0") + " kg" && Row(jet, "Heat") == "1.80 times plain gas");
+            Action<string> both = why => Check("  or why not: \"" + why + "\"", Row(intake, "Feeding") == why && (why == "no power" || why == "switched off" || Row(jet, "Heat") == "cold: nothing aboard makes hot gas"), Row(intake, "Feeding") + " / " + Row(jet, "Heat"));
             double had = tank.GetCondAmount(Fuel);
             tank.mapConds[Fuel].fCount = 0.0; both("tank empty"); tank.mapConds[Fuel].fCount = had;
             tank.mapConds["IsDamaged"] = Cond("IsDamaged", 1.0); both("tank broken"); tank.mapConds.Remove("IsDamaged");
             string under = Key(at(0, -2).x, at(0, -2).y);
             List<CondOwner> here = Deck[under]; Deck.Remove(under); both("no tank on its inlet"); Deck[under] = here;
             intake.mapConds["IsOff"] = Cond("IsOff", 1.0); both("no power");
-            intake.mapConds["IsOverrideOff"] = Cond("IsOverrideOff", 1.0); both("switched off");
-            intake.mapConds.Remove("IsOff"); intake.mapConds.Remove("IsOverrideOff");
-            Count(jet, false); Check("  or \"no peroxide jets fitted\"", Row(intake, "Feeding") == "no peroxide jets fitted", Row(intake, "Feeding"));
-            foreach (string k in Deck.Keys.ToArray()) Deck[k].Remove(intake);
-            Check("  and the jet: \"no peroxide intake fitted\"", Row(jet, "Jet") == "no peroxide intake fitted", Row(jet, "Jet"));
+            Action<string> hand = to =>
+            {
+                Interaction ia = (Interaction)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Interaction));
+                ia.strName = "ACTTsPeroxIntake" + to; typeof(Interaction).GetProperty("objThem").SetValue(ia, intake, null);
+                Harmony marks = new Harmony("test.marks");      // the game's own also tells the portraits, which are not here
+                marks.Patch(AccessTools.Method(typeof(CondOwner), "SetCondAmount"), new HarmonyMethod(typeof(PeroxideRun).GetMethod("Mark", Any)));
+                try { peroxide.GetMethod("Done", Any).Invoke(null, new object[] { ia }); } finally { marks.UnpatchSelf(); }
+            };
+            hand("Off"); both("switched off");
+            hand("On"); Check("  switched on again by hand, the game's mark is gone", !intake.HasCond("IsOverrideOff"));
+            intake.mapConds["IsSignalOff"] = Cond("IsSignalOff", 1.0); both("switched off");
+            intake.mapConds.Remove("IsOff"); intake.mapConds.Remove("IsSignalOff");
+            Count(jet, false); Check("  or \"" + Row(intake, "Feeding") + "\"", Row(intake, "Feeding") == "nothing: no jet aboard takes hot gas", Row(intake, "Feeding"));
         }
     }
+
+    private static bool Mark(CondOwner __instance, string strName, double dAmount) { if (dAmount > 0.0) __instance.mapConds[strName] = Cond(strName, dAmount); else __instance.mapConds.Remove(strName); return false; }
 
     /// <summary>The intake's electricity, through the game's own Powered.UsePower.</summary>
     private static void Draws()
@@ -401,7 +453,7 @@ internal static partial class PeroxideRun
     /// </summary>
     private static void Braking()
     {
-        Console.WriteLine("      the game's hand-flying autopilot stopping at a point 20 km off; two S-Lifts and two peroxide jets:");
+        Console.WriteLine("      the game's hand-flying autopilot stopping at a point 20 km off; two S-Lifts and two jets for hot gas:");
         double worst = 0.0;
         foreach (double mass in new[] { 7830.0, 15000.0, 30000.0, 60000.0 })
             foreach (string sort in new[] { "both to the end", "peroxide out halfway through braking", "gas out halfway through braking" })
@@ -432,6 +484,6 @@ internal static partial class PeroxideRun
                 Console.WriteLine("        " + mass.ToString("#,0") + " kg, " + sort + ": top " + top.ToString("0") + " m/s, passes the point at " + by.ToString("0.0") + " m/s, gets " + past.ToString("0") + " m past it");
                 if (sort[0] != 'b') worst = Math.Max(worst, past);
             }
-        Check("it stops and comes back, 1.4 km past the point at worst", worst < 1400.0, worst.ToString());
+        Check("it stops within 20 m of the point at worst", worst < 20.0, worst.ToString());
     }
 }

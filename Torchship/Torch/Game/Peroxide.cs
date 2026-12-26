@@ -232,7 +232,7 @@ namespace Torchship
             if (PeroxideParts.Made == 0 || CrewSim.system == null) return;
             foreach (CondOwner co in Stopping) if (co != null && !co.bDestroyed && Runs(co)) Switch(co, false);
             Stopping.Clear();
-            PeroxideJets.Tick(Time.realtimeSinceStartup >= next);
+            GasStream.Tick(Time.realtimeSinceStartup >= next);
             if (Time.realtimeSinceStartup < next) return;
             next = Time.realtimeSinceStartup + 1f;
             Running.RemoveWhere(c => c == null || c.bDestroyed);
@@ -269,6 +269,7 @@ namespace Torchship
         {
             CondOwner co = ia.objThem, tank;
             if (co == null || co.ship == null) return;
+            if (ia.strName.StartsWith(PeroxideParts.Switch, StringComparison.Ordinal)) { co.SetCondAmount(CoolantParts.OffMark, ia.strName == PeroxideParts.Switch + "Off" ? 1.0 : 0.0); return; }        // the game shuts it down, or starts it, within a second
             bool start = ia.strName == PeroxideParts.Action + "Start";
             if (start == Runs(co)) return;
             string why = start ? Fault(co, out tank) : null;
@@ -300,6 +301,8 @@ namespace Torchship
 
         internal static IEnumerable<Radiators.Row> Rows(CondOwner co)
         {
+            if (co != null && Electrojets.Is(co)) return Electrojets.Rows(co);
+            if (co != null && Electrojets.IsHeater(co)) return Electrojets.HeaterRows(co);
             if (co == null || !co.HasCond(PeroxideParts.AnyPart) || co.HasCond("IsDamaged")) return null;
             if (co.HasCond(PeroxideParts.CondenserMark))
                 return new[]
@@ -309,8 +312,7 @@ namespace Torchship
                     Row("Oxygen", OxygenHelp, () => OxygenGoes(At(GeneratorOf(co)))),
                     Row("Water", WaterHelp, () => WaterGoes(At(GeneratorOf(co)))),
                 };
-            if (co.HasCond(PeroxideParts.JetMark)) return PeroxideJets.JetRows(co);
-            if (co.HasCond(PeroxideParts.IntakeMark)) return PeroxideJets.IntakeRows(co);
+            if (co.HasCond(PeroxideParts.IntakeMark)) return GasStream.IntakeRows(co);
             if (co.HasCond(PeroxideParts.TankMark))
                 return new[] { Row("Holds", "What is in it, and how long that runs a generator.", () => Left(co)) };
             CondOwner tank;
@@ -457,7 +459,13 @@ namespace Torchship
             private static readonly Func<Ship, Vector3, double, double, bool> exposed;
             private static readonly Func<Ship, object> outside;
             private static readonly Action<Room, Ship, double> give;
-            private static readonly FieldInfo any, sink, film, driving;
+            private static readonly FieldInfo any, sink, film, driving, surveyed, boundary;
+            private static readonly Func<Ship, object> geometry;
+            private static readonly Func<CondOwner, double> wallTemp;
+            private static readonly Func<Room, Ship, double> wallHeat;
+            private static readonly Func<double, double> convection;
+            private static readonly ConfigEntry<bool> walled;
+            private static readonly double airHeat, deckArea, wallArea, longest;
             private static readonly ConfigEntry<float> area, absorb;
             private static readonly ConfigEntry<bool> sunny;
             private static readonly double flux;
@@ -482,6 +490,15 @@ namespace Torchship
                     area = (ConfigEntry<float>)Field(plugin, "RadiatorArea").GetValue(null);
                     absorb = (ConfigEntry<float>)Field(plugin, "RadiatorAbsorb").GetValue(null);
                     sunny = (ConfigEntry<bool>)Field(plugin, "SunEnabled").GetValue(null);
+                    Type rooms = aa.GetType("AdAspera.RoomThermal", true), heat = aa.GetType("AdAspera.Heat", true);
+                    geometry = (Func<Ship, object>)Delegate.CreateDelegate(typeof(Func<Ship, object>), rooms, "Geometry");
+                    surveyed = Field(rooms.GetNestedType("ShipGeo", Any), "Geo"); boundary = Field(rooms.GetNestedType("RoomGeo", Any), "Boundary");
+                    wallTemp = (Func<CondOwner, double>)Delegate.CreateDelegate(typeof(Func<CondOwner, double>), rooms, "StructureTemp");
+                    wallHeat = (Func<Room, Ship, double>)Delegate.CreateDelegate(typeof(Func<Room, Ship, double>), rooms, "StructureCapacity");
+                    convection = (Func<double, double>)Delegate.CreateDelegate(typeof(Func<double, double>), heat, "Convection");
+                    walled = (ConfigEntry<bool>)Field(plugin, "WallsEnabled").GetValue(null);
+                    airHeat = (double)Field(heat, "Cv").GetRawConstantValue(); longest = (double)Field(heat, "LongestStep").GetRawConstantValue();
+                    deckArea = (double)Field(rooms, "DeckArea").GetRawConstantValue(); wallArea = (double)Field(rooms, "WallArea").GetRawConstantValue();
                     Known = true;
                 }
                 catch (Exception e)
@@ -524,6 +541,28 @@ namespace Torchship
             }
 
             internal static void Give(Room room, Ship ship, double joules) { if (Known && room != null) give(room, ship, joules); }
+
+            /// <summary>
+            /// The same for heat that came evenly over a step this long. Ad Aspera puts it all into the air at once, which in a
+            /// long step is a spike nobody would have felt; so the walls get what they would have by the end of it. Ad Aspera
+            /// evens out what was there before, but not over a gap it takes for a time skip: then that is done here too.
+            /// </summary>
+            internal static void Give(Room room, Ship ship, double joules, double seconds)
+            {
+                CondOwner co = Known && room != null && !room.Void ? room.CO : null;
+                GasContainer gas = co != null ? co.GasContainer : null;
+                double mols = 0.0, pressure = co != null ? co.GetCondAmount("StatGasPressure") : 0.0, above = 0.0;
+                bool shared = gas != null && walled.Value && gas.mapGasMols1.TryGetValue("StatGasMolTotal", out mols) && mols > 1e-6 && pressure > 1.0;
+                if (shared && seconds > longest) above = co.GetCondAmount("StatGasTemp") + gas.fDGasTemp - wallTemp(co);
+                Give(room, ship, joules);
+                if (!shared) return;
+                System.Collections.IDictionary all = (System.Collections.IDictionary)surveyed.GetValue(geometry(ship));
+                object walls = co.strID != null ? all[co.strID] : null;
+                double film = convection(pressure) * ((room.aTiles != null ? room.aTiles.Count : 0) * deckArea + (walls != null ? (int)boundary.GetValue(walls) : 0) * wallArea);
+                double air = mols * airHeat, structure = wallHeat(room, ship), moved = ElectrojetModel.ToWalls(joules, above, air, structure, film, seconds);
+                gas.fDGasTemp -= moved / air;
+                co.SetCondAmount("StatSolidTemp", wallTemp(co) + moved / structure);
+            }
         }
     }
 }

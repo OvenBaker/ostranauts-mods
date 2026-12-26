@@ -348,7 +348,7 @@ namespace Torchship
                 JsonCondOwner have;
                 if (first != null && DataHandler.dictCOs.TryGetValue(first.strName, out have) && ReferenceEquals(have, first)) return;
                 string why = Make(true);
-                if (why != null) { Made = 0; Sold = 0; HoseParts.Made = 0; CoolantParts.Made = 0; PeroxideParts.Made = 0; ScoopParts.Made = 0; RailParts.Made = 0; ConsoleParts.Made = ConsoleParts.Sold = 0; Plugin.Log.LogWarning("Torchship's tanks are unavailable, and station fill is the game's own: " + why); return; }
+                if (why != null) { Made = 0; Sold = 0; HoseParts.Made = 0; CoolantParts.Made = 0; PeroxideParts.Made = 0; ElectrojetParts.Clear(); ScoopParts.Made = 0; RailParts.Made = 0; ConsoleParts.Made = ConsoleParts.Sold = 0; Plugin.Log.LogWarning("Torchship's tanks are unavailable, and station fill is the game's own: " + why); return; }
                 first = DataHandler.dictCOs[Name(TankModel.Sizes[0], TankModel.Designations[0], "")];
                 foreach (string c in NewConds) Words(DataHandler.dictConds[c]);
                 foreach (string ia in new[] { MarkAction, UnmarkAction }) Words(DataHandler.dictInteractions[ia]);
@@ -357,7 +357,8 @@ namespace Torchship
                 Plugin.Log.LogInfo("Tanks: " + Made + " made from the stock N2 canister's definitions; fittings, L-pumps, hoses, coolers and radiators: " + FittingParts.Made
                     + " made from the stock N2 canister's, N2 alarm's, air pump's and cooler's (" + HoseParts.Made + " of them hoses, " + CoolantParts.Made + " coolers, radiators and their parts); sold by " + Sold + " traders.");
                 Plugin.Log.LogInfo("Nav consoles with more than one panel: " + ConsoleParts.Made + " forms made from the stock console's; sold by " + ConsoleParts.Sold + " trader" + (ConsoleParts.Sold == 1 ? "." : "s."));
-                Plugin.Log.LogInfo("Peroxide generator, tank, condenser, jet and intake: " + PeroxideParts.Made + " forms made from the stock cooler's, N2 canister's, CL-03's and Kang's.");
+                Plugin.Log.LogInfo("Peroxide generator, tank, condenser and intake: " + PeroxideParts.Made + " forms made from the stock cooler's, N2 canister's and Kang's.");
+                Plugin.Log.LogInfo("Electrojets: " + ElectrojetParts.Made + " forms made from the stock jets' and Kang's; sold by " + ElectrojetParts.Sold + " traders. The stock Chimera is one of them now.");
                 Plugin.Log.LogInfo("Atmosphere scoop: " + ScoopParts.Made + " forms made from the stock Kang's.");
                 Plugin.Log.LogInfo("The " + RailName.Full + ": " + RailParts.Made + " forms of its parts made from the stock fusion core's and laser array's.");
                 ShipVariations.Define();
@@ -554,11 +555,13 @@ namespace Torchship
             }
             foreach (KeyValuePair<string, string[]> a in stockActs) cos[a.Key].aInteractions = a.Value;
             FittingParts.Add(fit);
+            ElectrojetParts.Change();
             NewConds.Clear(); NewConds.AddRange(newConds.Keys);
             Pictures.Clear(); foreach (string p in pictures) Pictures.Add(p); foreach (string p in fit.Pictures) Pictures.Add(p);
             Kinds.Clear(); foreach (KeyValuePair<string, Kind> k in kinds) Kinds[k.Key] = k.Value;
             Defs.Clear(); foreach (KeyValuePair<string, string> k in defs) Defs[k.Key] = k.Value;
             Sold = sell ? Sell() + FittingParts.Sell() : 0;
+            ElectrojetParts.Sold = sell ? ElectrojetParts.Sell() : 0;
             ConsoleParts.Sold = sell ? ConsoleParts.Sell() : 0;
             return null;
         }

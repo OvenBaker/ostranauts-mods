@@ -84,8 +84,7 @@ namespace Torchship
     {
         /// <summary>
         /// The table. Placeholders, the author's to change. A part of the same tiles and forms as a stock one is one more
-        /// line; when the electrojet is in:
-        ///     new Swap("electrojets", "RCSCluster03", "TsElectrojet", true, 0.10, 0.0, 0.0, 0.0),
+        /// line. The electrojets' tiles are their own, so none of them can stand in for a stock jet here.
         /// </summary>
         internal static readonly Swap[] Swaps =
         {
@@ -189,7 +188,7 @@ namespace Torchship
 
         private static readonly string[] Colours = HoseModel.Colours.Select(c => c.Key).ToArray();      // before Stock, which uses it
 
-        /// <summary>Every other line, by shop. The hoses come from the tables above.</summary>
+        /// <summary>Every other line, by shop. The hoses come from the tables above; the electrojets and gas heaters have their odds in ElectrojetModel's table, on this scale.</summary>
         internal static readonly StockLine[] Stock = Lines();
 
         private static StockLine[] Lines()
@@ -212,7 +211,6 @@ namespace Torchship
             add(Shop.Canisters, "coolant", "ItmTsCanisterNH3Loose=" + Chance(Everyday) + "x1");
             add(Shop.Canisters, "peroxide", "ItmTsPeroxideGenOffLoose=0.12x1|ItmTsPeroxideCondOffLoose=0.12x1");
             add(Shop.Canisters, "peroxide", "ItmTsPeroxideTankLoose=" + Chance(Everyday) + "x1");
-            add(Shop.Canisters, "peroxide", "ItmTsPeroxideJetLoose=0.25x2");
             add(Shop.Canisters, "peroxide", "ItmTsPeroxideIntakeLoose=0.25x1");
             add(Shop.Canisters, "sleeve", "ItmTsSleeve1x1OffLoose=" + Chance(Ordinary) + "x1");
             // The supply kiosks and the Kang trader, where the stock air pumps are.
@@ -238,7 +236,7 @@ namespace Torchship
             add(Shop.KLegScrap, "coolant", "ItmTsRadiator5w450DmgLoose=" + Chance(DamagedCommon) + "x1|ItmTsRadiator3w450DmgLoose=0.03x1|ItmTsRadiator7w450DmgLoose=0.03x1|ItmTsRadiator3w550DmgLoose=0.02x1|ItmTsRadiator5w550DmgLoose=0.02x1|ItmTsRadiator7w550DmgLoose=0.02x1");
             add(Shop.KLegScrap, "coolant", "ItmTsRadPumpDmgLoose=" + Chance(DamagedCommon) + "x1|ItmTsEvaporatorDmgLoose=0.03x1");
             add(Shop.KLegScrap, "peroxide", "ItmTsPeroxideGenDmgLoose=0.03x1|ItmTsPeroxideCondDmgLoose=0.03x1|ItmTsPeroxideTankDmgLoose=" + Chance(DamagedCommon) + "x1");
-            add(Shop.KLegScrap, "peroxide", "ItmTsPeroxideJetDmgLoose=0.12x1|ItmTsPeroxideIntakeDmgLoose=0.12x1");
+            add(Shop.KLegScrap, "peroxide", "ItmTsPeroxideIntakeDmgLoose=0.12x1");
             // The atmosphere scoop: only at the atmospheric docks, from their sellers of equipment; damaged at their scrap kiosk.
             add(Shop.AtmosphericDocks, "scoop", "ItmTsScoopLoose=0.2x1");
             add(Shop.AtmosphericScrap, "scoop", "ItmTsScoopDmgLoose=" + Chance(DamagedRare) + "x1");

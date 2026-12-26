@@ -209,7 +209,7 @@ internal static class AvailabilityRun
         Check("the starter ship a broker offers, made anew at every look", count(null, "vendor-temp", false) == 0);
         Check("a station", count(null, "scav", true) == 0);
         DataHandler.dictShips[file].objSS.bIsBO = false;        // the game marks the ship file itself, which its copies share
-        // A part that takes the place of every one aboard, as the electrojet will: tried with the peroxide jet, which has the CL-03's forms.
+        // A part that takes the place of every one aboard, tried with the peroxide jet, which has the CL-03's forms.
         Type row = torch.GetType("Torchship.Swap", true);
         Array table = (Array)torch.GetType("Torchship.AvailabilityModel", true).GetField("Swaps", Any).GetValue(null);
         object console = table.GetValue(0);
@@ -363,7 +363,7 @@ internal static class AvailabilityRun
     {
         Console.WriteLine("E. Every part of ours that comes loose, and the chance a shop a player reaches has one at a restock (" + restocks + " restocks of each, by the game's own reading of its lists)");
         shops = Shops(roots);
-        string[] ours = DataHandler.dictCOs.Keys.Where(k => k.StartsWith("ItmTs", StringComparison.Ordinal) && k.EndsWith("Loose", StringComparison.Ordinal) && !k.Contains("Electrojet")).OrderBy(k => k, StringComparer.Ordinal).ToArray();
+        string[] ours = DataHandler.dictCOs.Keys.Where(k => k.StartsWith("ItmTs", StringComparison.Ordinal) && k.EndsWith("Loose", StringComparison.Ordinal)).OrderBy(k => k, StringComparer.Ordinal).ToArray();
         var mine = new HashSet<string>(ours, StringComparer.Ordinal);
         var anyHose = new Dictionary<string, double>(StringComparer.Ordinal);
         foreach (Shop s in shops)

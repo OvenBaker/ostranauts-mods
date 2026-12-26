@@ -4,13 +4,13 @@ using System.Linq;
 using System.Reflection;
 using Ostranauts.Trading;
 
-// The peroxide generator, its tank, its recovery condenser, the peroxide jet and its intake as made: forms, marks, figures, jobs, shops. Where they stand is in
+// The peroxide generator, its tank, its recovery condenser and the peroxide intake as made: forms, marks, figures, jobs, shops. Where they stand is in
 // StandChecks, what they do in PeroxideRun.cs. Part of EquipmentTests.
 internal static partial class EquipmentTests
 {
     private static void PeroxideChecks(Assembly dll, List<string> shops, Dictionary<string, JsonCond> conds, List<string> asked)
     {
-        Console.WriteLine("Peroxide generator, tank, condenser, jet and intake");
+        Console.WriteLine("Peroxide generator, tank, condenser and intake");
         const BindingFlags any = BindingFlags.Static | BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
         Dictionary<string, JsonCondOwner> cos = DataHandler.dictCOs;
         Dictionary<string, Loot> loot = DataHandler.dictLoot;
@@ -20,11 +20,11 @@ internal static partial class EquipmentTests
         var kinds = new[]
         {
             new { Name = "Generator", Mark = "IsTsPeroxideGen", Size = "2x3", Packed = "2x3", Forms = machine, From = "ItmCooler01", Mended = "Off" }, new { Name = "Tank", Mark = "IsTsPeroxideTank", Size = "1x1", Packed = "1x1", Forms = vessel, From = "ItmRTAN2", Mended = "" },
-            new { Name = "Condenser", Mark = "IsTsPeroxideCond", Size = "1x2", Packed = "1x2", Forms = machine, From = "ItmCooler01", Mended = "Off" }, new { Name = "Jet", Mark = "IsTsPeroxideJet", Size = "2x3", Packed = "2x2", Forms = vessel, From = "ItmRCSCluster03", Mended = "" },
-            new { Name = "Intake", Mark = "IsTsPeroxideIntake", Size = "2x2", Packed = "2x1", Forms = switched, From = "ItmRCSDistro02", Mended = "" },
+            new { Name = "Condenser", Mark = "IsTsPeroxideCond", Size = "1x2", Packed = "1x2", Forms = machine, From = "ItmCooler01", Mended = "Off" },
+            new { Name = "Intake", Mark = "IsTsPeroxideIntake", Size = "3x2", Packed = "2x1", Forms = switched, From = "ItmRCSDistro02", Mended = "" },
         };
         List<string> all = kinds.SelectMany(k => k.Forms.Select(f => "Itm" + k.Mark.Substring(2) + f)).OrderBy(n => n, StringComparer.Ordinal).ToList();
-        Check("the forms are these " + all.Count + " and no others", all.SequenceEqual(cos.Keys.Where(n => n.StartsWith("ItmTsPeroxide", StringComparison.Ordinal)).OrderBy(n => n, StringComparer.Ordinal)) && Field<int>(parts, "Made") == all.Count);
+        Check("the forms are these " + all.Count + " and no others", all.SequenceEqual(cos.Keys.Where(n => n.StartsWith("ItmTsPeroxide", StringComparison.Ordinal) && !n.StartsWith("ItmTsPeroxideJet", StringComparison.Ordinal)).OrderBy(n => n, StringComparer.Ordinal)) && Field<int>(parts, "Made") == all.Count);
         Console.WriteLine("      figures (placeholders): part, kg, $, $ damaged, install/uninstall work, repair work, toughness; source");
         foreach (var k in kinds)
         {
@@ -79,20 +79,23 @@ internal static partial class EquipmentTests
         Check("no stock job's part test takes one of them", taken.Count == 0, Join(taken));
         string[] gasTests = { "TIsRTAO2Installed", "TIsAirtightShipCan", "TIsAirPump02Installed", "TIsRTAN2Installed", "TIsRCSValidInput" };
         Check("no pump, thruster or kiosk row of the game's takes one of them for one of its own, the test for a jet's gas canister too", gasTests.Where(DataHandler.dictCTs.ContainsKey).All(t => !Accepted(t).Any(n => n.StartsWith("ItmTsPeroxide", StringComparison.Ordinal))));
-        // The jet and its intake against the stock ones.
+        // The intake against the stock one.
         Func<string, JsonItemDef> laid = n => DataHandler.dictItemDefs[cos[n].strItemDef];
-        foreach (string[] p in new[] { new[] { "ItmTsPeroxideJet", "ItmRCSCluster03" }, new[] { "ItmTsPeroxideIntake", "ItmRCSDistro02" } })
-            Check(p[0] + ": every form asks for, claims and keeps clear the tiles " + p[1] + " does", new[] { "", "Loose", "Dmg", "DmgLoose" }.All(f => laid(p[0] + f).aSocketAdds.SequenceEqual(laid(p[1] + f).aSocketAdds) && laid(p[0] + f).aSocketReqs.SequenceEqual(laid(p[1] + f).aSocketReqs) && laid(p[0] + f).aSocketForbids.SequenceEqual(laid(p[1] + f).aSocketForbids)));
-        Check("the jet: strength 1, exhaust factor 1.8, in the game's own lists of jets, and nothing switches it off", Amount(cos["ItmTsPeroxideJet"], "StatThrustStrength") == 1 && Amount(cos["ItmTsPeroxideJet"], "StatThrustExhaustV") == 1.8 && Amount(cos["ItmRCSCluster01"], "StatThrustExhaustV") == 1
-            && Accepted("TIsRCSClusterAudioEmitter").Contains("ItmTsPeroxideJet") && !Has(cos["ItmTsPeroxideJet"], "IsOff") && cos["ItmTsPeroxideJet"].jsonPI == null && !cos.ContainsKey("ItmTsPeroxideJetOff"));
-        Check("the jet is worked from where the CL-03 is, in every form, and has no other point", new[] { "", "Loose", "Dmg", "DmgLoose" }.All(f => Join(cos["ItmTsPeroxideJet" + f].mapPoints) == Join(cos["ItmRCSCluster03" + f].mapPoints.Where(p => !p.StartsWith("Power")).ToArray()) && cos["ItmTsPeroxideJet" + f].mapPoints.Length == 1), Join(cos["ItmTsPeroxideJet"].mapPoints));
-        Check("the damaged jet and the intake that is off or damaged are in no list of the game's; the intake that is on is", Has(cos["ItmTsPeroxideJetDmg"], "IsOff") && Has(cos["ItmTsPeroxideIntakeDmg"], "IsOff") && Has(cos["ItmTsPeroxideIntakeOff"], "IsOff") && Accepted("TIsRCSDistroInstalledOn").Contains("ItmTsPeroxideIntake") && !Accepted("TIsRCSDistroInstalledOn").Contains("ItmTsPeroxideIntakeOff"));
-        Check("the intake's tank stands where the Kang's canister does, and its power comes in where the Kang's does", Join(cos["ItmTsPeroxideIntake"].mapPoints).Replace("TsFeed", "GasInput01") == Join(cos["ItmRCSDistro02"].mapPoints) && Join(cos["ItmTsPeroxideIntakeOff"].mapPoints) == Join(cos["ItmTsPeroxideIntake"].mapPoints));
+        foreach (string[] p in new[] { new[] { "ItmTsPeroxideIntake", "ItmRCSDistro02" } })
+            Check(p[0] + ": packed, it asks for, claims and keeps clear the tiles " + p[1] + " does", new[] { "Loose", "DmgLoose" }.All(f => laid(p[0] + f).aSocketAdds.SequenceEqual(laid(p[1] + f).aSocketAdds) && laid(p[0] + f).aSocketReqs.SequenceEqual(laid(p[1] + f).aSocketReqs) && laid(p[0] + f).aSocketForbids.SequenceEqual(laid(p[1] + f).aSocketForbids)));
+        JsonCondOwner jet = cos["ItmTsPeroxideJet"];
+        Check("the HTP Thruster is the peroxide jet of 0.13.0 with 1.75 of thrust for $12,000: 50 kg, on the CL-03's tiles", jet.strNameFriendly == "HTP Thruster" && Amount(jet, "StatMass") == 50 && Amount(jet, "StatBasePrice") == 12000 && Amount(jet, "StatInstallProgressMax") == 1200 && Amount(jet, "StatDamageMax") == 15 && Amount(jet, "StatThrustStrength") == 1.75 && Amount(jet, "StatThrustExhaustV") == 1 && new[] { "", "Loose", "Dmg", "DmgLoose" }.All(f => laid("ItmTsPeroxideJet" + f).aSocketAdds.SequenceEqual(laid("ItmRCSCluster03" + f).aSocketAdds)));
+        string[] hand = { "ACTTsPeroxIntakeOff", "ACTTsPeroxIntakeOn" };
+        Func<string, string, bool> offered = (act, off) => { CondTrigger t = DataHandler.dictCTs[DataHandler.dictInteractions[act].CTTestThem]; return t.aReqs.Contains("IsTsPeroxideIntake") && (off == "req" ? t.aReqs : t.aForbids).Contains("IsOverrideOff"); };
+        Check("the intake is switched off and on by hand while it is fitted and whole, on the game's own mark, which is saved", new[] { "", "Off", "Loose", "Dmg", "DmgLoose" }.All(f => hand.All(a => (cos["ItmTsPeroxideIntake" + f].aInteractions ?? new string[0]).Contains(a) == (f == "" || f == "Off"))) && offered(hand[0], "forbid") && offered(hand[1], "req") && conds["IsOverrideOff"].bPersists);
+        Check("  and it says that peroxide goes first, and how to stop that", cos["ItmTsPeroxideIntake"].strDesc.Contains("burn it before ordinary gas; switch the intake off and they burn ordinary gas only"));
+        Check("the intake that is off or damaged is in no list of the game's; the one that is on is", Has(cos["ItmTsPeroxideIntakeDmg"], "IsOff") && Has(cos["ItmTsPeroxideIntakeOff"], "IsOff") && Accepted("TIsRCSDistroInstalledOn").Contains("ItmTsPeroxideIntake") && !Accepted("TIsRCSDistroInstalledOn").Contains("ItmTsPeroxideIntakeOff"));
+        Check("the intake's tank stands on its upper right tile, and its power comes in at the lower right, on or off", new[] { "", "Off" }.All(f => Join(cos["ItmTsPeroxideIntake" + f].mapPoints) == "[Power,16,-8, TsFeed,16,8]"), Join(cos["ItmTsPeroxideIntake"].mapPoints));
         JsonPowerInfo draws = DataHandler.dictPowerInfo["TsPeroxideIntake"], kang = DataHandler.dictPowerInfo["RCSDistro02"];
         Check("it draws 50 W and is switched on and off by power as the Kang is", Math.Abs(draws.fAmount * 3.6e6 - 50.0) < 1e-6 && draws.strUsePowerCT == kang.strUsePowerCT && draws.bAllowExtPower == kang.bAllowExtPower && Join(draws.aInputPts) == Join(kang.aInputPts)
             && new[] { draws.strIntPowerOn, draws.strIntPowerOff }.All(n => n.Contains("TsPeroxideIntake") && DataHandler.dictInteractions.ContainsKey(n)));
         string[] forSale = all.Where(n => n.EndsWith("Loose") && !n.Contains("Dmg")).ToArray();
-        Check("every list that sells the fittings sells all five, working, the tank empty", shops.Count > 0 && shops.All(s => forSale.All(n => loot[s].aLoots.Count(x => x.Split('|').Any(p => Head(p) == n)) == 1)));
+        Check("every list that sells the fittings sells all four, working, the tank empty", shops.Count > 0 && shops.All(s => forSale.All(n => loot[s].aLoots.Count(x => x.Split('|').Any(p => Head(p) == n)) == 1)));
         string[] scrap = (string[])parts.GetMethod("ScrapLines", any).Invoke(null, null);
         Check("K-Leg's Scrap Kiosk gets every damaged one and no working one", scrap.SelectMany(x => x.Split('|')).Select(Head).OrderBy(n => n, StringComparer.Ordinal).SequenceEqual(all.Where(n => n.EndsWith("DmgLoose"))), Join(scrap));
     }
