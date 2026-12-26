@@ -273,6 +273,11 @@ internal static class AvailabilityRun
             Check(whole + " is sold only by the railgun's seller, never at the Sulaiman counter, " + (part == "Section" ? "on half its restocks" : "on about one restock in four") + "; broken nowhere, and nothing of it at K-Leg", listsOf(whole).SequenceEqual(counters) && listsOf(broken).Length == 0
                 && counters.All(c => Math.Abs(of(draw(c, 20000), whole) - each) < (part == "Section" ? 0.05 : 0.02)), string.Join(", ", listsOf(whole).Concat(listsOf(broken)).ToArray()));
         }
+        {
+            var piles = new int[8];
+            for (int i = 0; i < 8000; i++) piles[Math.Min(7, DataHandler.GetLoot(counters[0]).GetLootNames().Count(n => n == "ItmTsRailSectionLoose"))]++;
+            Check("a restock with rail sections has one to four of them, each as often as the next", piles.Skip(1).Take(4).All(n => Math.Abs(n / 8000.0 - 0.125) < 0.02) && piles.Skip(5).Sum() == 0, string.Join(", ", piles.Select(n => n.ToString()).ToArray()));
+        }
         foreach (string find in new[] { "ItmTsFindSmall", "ItmTsFindBig" })
         {
             List<string> names = DataHandler.GetLoot(find).GetAllLootNames();
