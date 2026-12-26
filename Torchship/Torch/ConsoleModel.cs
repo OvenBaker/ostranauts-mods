@@ -20,7 +20,7 @@ namespace Torchship
         internal readonly double Price, Mass;
         /// <summary>What it draws, as a multiple of the stock console's power.</summary>
         internal readonly double Power;
-        /// <summary>How many a shop that sells them has: the chance, then the number ("1.0x1-2").</summary>
+        /// <summary>How many a shop that sells them has: the chance, then the number ("1.0x0-2" is always one or two).</summary>
         internal readonly string Stock;
 
         internal ConsoleKind(string name, string called, string shortly, int panels, int wide, int seats, int rackW, int rackH, double price, double mass, double power, string stock, string desc)

@@ -16,6 +16,7 @@ Test build. Not released. Needs Ad Aspera 0.15.0.
 - **The rail wears** as it burns fuel, ten times as fast as a stock laser. The worst section holds back all the others, so mend that one first. A broken section, or a crossing out of place, puts the reactor out.
 - **Sold in parts**, only at the CCRE faction kiosk that sells Brave New World's railgun, in the CCRE Government Offices at Ceres. It takes dollars or CCRE scrip. Rail sections are there on half its restocks, up to four at a time; each other part on about one in four. Nothing of it is sold at K-Leg. No ship is made with one. Prices and the parts' own weights are placeholders.
 - Every other reactor, and its 2 g safety, works as before.
+- **Shops stock the numbers they were meant to.** The Polaris trader has one or two two-panel consoles, where it always had two. K-Leg's scrap kiosk has damaged cross couplers and pressure valves one or two at a time, where they always came in pairs.
 
 ## 0.17.1
 
