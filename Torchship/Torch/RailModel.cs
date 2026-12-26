@@ -92,18 +92,19 @@ namespace Torchship
         /// <summary>The crossing belongs in the middle; an even rail has two middle places and takes it in either.</summary>
         public static bool Middle(int index, int sections) { return index == (sections - 1) / 2 || index == sections / 2; }
 
-        /// <summary>Works out what is wrong with a line as read. A rail cut short of its breech is not judged on its length or its crossing: they cannot be told.</summary>
+        /// <summary>Works out what is wrong with a line as read. A rail cut short of its breech is not judged on its crossing, nor on being too short: they cannot be told.</summary>
         public static RailLine Judge(double[] condition, bool[] crossing, bool breech)
         {
             RailLine l = new RailLine();
             l.Condition = condition ?? new double[0]; l.Crossing = crossing ?? new bool[0]; l.Breech = breech;
             if (!breech) l.Faults |= RailFault.Breech;
             if (l.Broken >= 0) l.Faults |= RailFault.Section;
+            if (l.Sections > Most) l.Faults |= RailFault.Length;
             if (!breech) return l;
             int n = l.Sections, found = 0;
             bool middle = true;
             for (int i = 0; i < n; i++) if (l.Crossing[i]) { found++; middle &= Middle(i, n); }
-            if (n < Least || n > Most) l.Faults |= RailFault.Length;
+            if (n < Least) l.Faults |= RailFault.Length;
             if (found != 1 || !middle) l.Faults |= RailFault.Crossing;
             return l;
         }

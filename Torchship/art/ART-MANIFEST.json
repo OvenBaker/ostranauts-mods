@@ -5596,6 +5596,618 @@
    "placeholder": null,
    "art_priority": 1,
    "notes": "Worked out from the loose picture's shading. Made from the running picture by Torchship/art/tools/scooptank.py."
+  },
+  {
+   "file": "ItmTsRailBreech",
+   "part": "Gong Breech",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The approved picture (studies/beamline-art on the design site, 25 December 2026). Copied unchanged from studies/beamline-art/production/breech.png on the design site."
+  },
+  {
+   "file": "ItmTsRailBreechn",
+   "part": "Gong Breech, normal map",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Drawn with the picture, not worked out from it. Copied unchanged from studies/beamline-art/production/breechn.png on the design site."
+  },
+  {
+   "file": "ItmTsRailBreechDmg",
+   "part": "Gong Breech, damaged",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The approved picture after a hit: torn holes, soot and one split plate; keeps the installed outline. Copied unchanged from studies/beamline-art/production/breechDmg.png on the design site."
+  },
+  {
+   "file": "ItmTsRailBreechDmgn",
+   "part": "Gong Breech, damaged normal map",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "normal",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The damaged picture's own, its holes shown as pits. Copied unchanged from studies/beamline-art/production/breechDmgn.png on the design site."
+  },
+  {
+   "file": "ItmTsRailBreechLoose",
+   "part": "Gong Breech, loose",
+   "milestone": 9,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "A crop of the part in the stock tan crate frame. Copied unchanged from studies/beamline-art/production/breechLoose.png on the design site."
+  },
+  {
+   "file": "ItmTsRailBreechLoosen",
+   "part": "Gong Breech, loose normal map",
+   "milestone": 9,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Drawn with the packed picture. Copied unchanged from studies/beamline-art/production/breechLoosen.png on the design site."
+  },
+  {
+   "file": "ItmTsRailBreechDmgLoose",
+   "part": "Gong Breech, loose and damaged",
+   "milestone": 9,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The same crop of the damaged part, crated. Copied unchanged from studies/beamline-art/production/breechDmgLoose.png on the design site."
+  },
+  {
+   "file": "ItmLitTsRailBreechOn",
+   "part": "Gong Breech, lamp lit",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "glow",
+   "form": "installed, on",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Only the lamp, clear elsewhere: laid over the installed picture while the part is live. Copied unchanged from studies/beamline-art/production/breechOn.png on the design site."
+  },
+  {
+   "file": "ItmTsRailSection",
+   "part": "Gong Rail Section",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The approved picture (studies/beamline-art on the design site, 25 December 2026). Copied unchanged from studies/beamline-art/production/rail.png on the design site."
+  },
+  {
+   "file": "ItmTsRailSectionn",
+   "part": "Gong Rail Section, normal map",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Drawn with the picture, not worked out from it. Copied unchanged from studies/beamline-art/production/railn.png on the design site."
+  },
+  {
+   "file": "ItmTsRailSectionDmg",
+   "part": "Gong Rail Section, damaged",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The approved picture after a hit: torn holes, soot and one split plate; keeps the installed outline. Copied unchanged from studies/beamline-art/production/railDmg.png on the design site."
+  },
+  {
+   "file": "ItmTsRailSectionDmgn",
+   "part": "Gong Rail Section, damaged normal map",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "normal",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The damaged picture's own, its holes shown as pits. Copied unchanged from studies/beamline-art/production/railDmgn.png on the design site."
+  },
+  {
+   "file": "ItmTsRailSectionLoose",
+   "part": "Gong Rail Section, loose",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "A crop of the part in the stock tan crate frame. Copied unchanged from studies/beamline-art/production/railLoose.png on the design site."
+  },
+  {
+   "file": "ItmTsRailSectionLoosen",
+   "part": "Gong Rail Section, loose normal map",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Drawn with the packed picture. Copied unchanged from studies/beamline-art/production/railLoosen.png on the design site."
+  },
+  {
+   "file": "ItmTsRailSectionDmgLoose",
+   "part": "Gong Rail Section, loose and damaged",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The same crop of the damaged part, crated. Copied unchanged from studies/beamline-art/production/railDmgLoose.png on the design site."
+  },
+  {
+   "file": "ItmLitTsRailSectionOn",
+   "part": "Gong Rail Section, lamp lit",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "glow",
+   "form": "installed, on",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Only the lamp, clear elsewhere: laid over the installed picture while the part is live. Copied unchanged from studies/beamline-art/production/railOn.png on the design site."
+  },
+  {
+   "file": "ItmLitTsRailSectionFault",
+   "part": "Gong Rail Section, lamp red",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "glow",
+   "form": "installed, fault",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Only the lamp, in red: laid over the installed picture when this section is why the rail cannot work. Copied unchanged from studies/beamline-art/production/railFault.png on the design site."
+  },
+  {
+   "file": "ItmTsRailCrossing",
+   "part": "Gong Crossing",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The approved picture (studies/beamline-art on the design site, 25 December 2026). Copied unchanged from studies/beamline-art/production/crossing.png on the design site."
+  },
+  {
+   "file": "ItmTsRailCrossingn",
+   "part": "Gong Crossing, normal map",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Drawn with the picture, not worked out from it. Copied unchanged from studies/beamline-art/production/crossingn.png on the design site."
+  },
+  {
+   "file": "ItmTsRailCrossingDmg",
+   "part": "Gong Crossing, damaged",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The approved picture after a hit: torn holes, soot and one split plate; keeps the installed outline. Copied unchanged from studies/beamline-art/production/crossingDmg.png on the design site."
+  },
+  {
+   "file": "ItmTsRailCrossingDmgn",
+   "part": "Gong Crossing, damaged normal map",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "normal",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The damaged picture's own, its holes shown as pits. Copied unchanged from studies/beamline-art/production/crossingDmgn.png on the design site."
+  },
+  {
+   "file": "ItmTsRailCrossingLoose",
+   "part": "Gong Crossing, loose",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "A crop of the part in the stock tan crate frame. Copied unchanged from studies/beamline-art/production/crossingLoose.png on the design site."
+  },
+  {
+   "file": "ItmTsRailCrossingLoosen",
+   "part": "Gong Crossing, loose normal map",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Drawn with the packed picture. Copied unchanged from studies/beamline-art/production/crossingLoosen.png on the design site."
+  },
+  {
+   "file": "ItmTsRailCrossingDmgLoose",
+   "part": "Gong Crossing, loose and damaged",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The same crop of the damaged part, crated. Copied unchanged from studies/beamline-art/production/crossingDmgLoose.png on the design site."
+  },
+  {
+   "file": "ItmLitTsRailCrossingOn",
+   "part": "Gong Crossing, lamp lit",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "glow",
+   "form": "installed, on",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Only the lamp, clear elsewhere: laid over the installed picture while the part is live. Copied unchanged from studies/beamline-art/production/crossingOn.png on the design site."
+  },
+  {
+   "file": "ItmLitTsRailCrossingFault",
+   "part": "Gong Crossing, lamp red",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "glow",
+   "form": "installed, fault",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Only the lamp, in red: laid over the installed picture when this section is why the rail cannot work. Copied unchanged from studies/beamline-art/production/crossingFault.png on the design site."
+  },
+  {
+   "file": "ItmTsRailChamber",
+   "part": "Gong Chamber",
+   "milestone": 9,
+   "footprint_tiles": [
+    5,
+    3
+   ],
+   "pixels": [
+    80,
+    48
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The approved picture (studies/beamline-art on the design site, 25 December 2026). Copied unchanged from studies/beamline-art/production/chamber.png on the design site."
+  },
+  {
+   "file": "ItmTsRailChambern",
+   "part": "Gong Chamber, normal map",
+   "milestone": 9,
+   "footprint_tiles": [
+    5,
+    3
+   ],
+   "pixels": [
+    80,
+    48
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Drawn with the picture, not worked out from it. Copied unchanged from studies/beamline-art/production/chambern.png on the design site."
+  },
+  {
+   "file": "ItmTsRailChamberDmg",
+   "part": "Gong Chamber, damaged",
+   "milestone": 9,
+   "footprint_tiles": [
+    5,
+    3
+   ],
+   "pixels": [
+    80,
+    48
+   ],
+   "kind": "damaged",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The approved picture after a hit: torn holes, soot and one split plate; keeps the installed outline. Copied unchanged from studies/beamline-art/production/chamberDmg.png on the design site."
+  },
+  {
+   "file": "ItmTsRailChamberDmgn",
+   "part": "Gong Chamber, damaged normal map",
+   "milestone": 9,
+   "footprint_tiles": [
+    5,
+    3
+   ],
+   "pixels": [
+    80,
+    48
+   ],
+   "kind": "normal",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The damaged picture's own, its holes shown as pits. Copied unchanged from studies/beamline-art/production/chamberDmgn.png on the design site."
+  },
+  {
+   "file": "ItmTsRailChamberLoose",
+   "part": "Gong Chamber, loose",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "A crop of the part in the stock tan crate frame. Copied unchanged from studies/beamline-art/production/chamberLoose.png on the design site."
+  },
+  {
+   "file": "ItmTsRailChamberLoosen",
+   "part": "Gong Chamber, loose normal map",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Drawn with the packed picture. Copied unchanged from studies/beamline-art/production/chamberLoosen.png on the design site."
+  },
+  {
+   "file": "ItmTsRailChamberDmgLoose",
+   "part": "Gong Chamber, loose and damaged",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "damaged",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The same crop of the damaged part, crated. Copied unchanged from studies/beamline-art/production/chamberDmgLoose.png on the design site."
+  },
+  {
+   "file": "ItmLitTsRailChamberOn",
+   "part": "Gong Chamber, lamp lit",
+   "milestone": 9,
+   "footprint_tiles": [
+    5,
+    3
+   ],
+   "pixels": [
+    80,
+    48
+   ],
+   "kind": "glow",
+   "form": "installed, on",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Only the lamp, clear elsewhere: laid over the installed picture while the part is live. Copied unchanged from studies/beamline-art/production/chamberOn.png on the design site."
   }
  ]
 }

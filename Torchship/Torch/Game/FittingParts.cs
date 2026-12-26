@@ -246,6 +246,9 @@ namespace Torchship
             // The atmosphere scoop, from the stock Kang intake.
             string notScoop = ScoopParts.Prepare(b);
             if (notScoop != null) return notScoop;
+            // The rail reactor's four parts, from the stock fusion core and laser array.
+            string notRail = RailParts.Prepare(b);
+            if (notRail != null) return notRail;
             // The nav console with several panels, from the stock nav console.
             string notConsoles = ConsoleParts.Prepare(b);
             if (notConsoles != null) return notConsoles;

@@ -212,6 +212,8 @@ namespace Torchship
                 case Shop.KLegScrap: return new[] { ShipVariations.Counter };
                 case Shop.AtmosphericDocks: return AvailabilityModel.AtmosphericDocks;
                 case Shop.AtmosphericScrap: return AvailabilityModel.AtmosphericScrap;
+                case Shop.Railguns: return new[] { "ItmFactionKioskBCRSInv" };
+                case Shop.ReactorCounter: return new[] { "ItmTraderSanDiegoSulaimanInv" };
                 default: return new string[0];
             }
         }
@@ -268,6 +270,8 @@ namespace Torchship
                 Furnish();
                 if (ScoopParts.Made > 0)
                     foreach (KeyValuePair<string, string> l in NamedShops("scoop")) if (!Add(l)) missing.Add(l.Key);
+                if (RailParts.Made > 0)
+                    foreach (KeyValuePair<string, string> l in NamedShops("rail")) if (!Add(l)) missing.Add(l.Key);
                 foreach (KeyValuePair<string, string> l in AvailabilityModel.FindIn) if (!Add(l)) missing.Add(l.Key);
                 if (ConsoleParts.Selling(ConsoleModel.Kinds[0]))
                     foreach (KeyValuePair<string, string> l in NamedShops("console")) if (!Add(l)) missing.Add(l.Key);

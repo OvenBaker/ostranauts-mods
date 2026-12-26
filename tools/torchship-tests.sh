@@ -60,7 +60,7 @@ compile() {
 SYS=(-r:$L/mscorlib.dll -r:$L/System.dll -r:$L/System.Core.dll)
 ENGINE=("${SYS[@]}" -r:"$M/netstandard.dll" -r:"$M/Assembly-CSharp.dll" -r:"$M/UnityEngine.CoreModule.dll")
 MODELS=(Torchship/Torch/MigrationModel.cs Torchship/Torch/CoolantModel.cs Torchship/Torch/FittingModel.cs Torchship/Torch/TankModel.cs)
-PARTS=(Torchship/Tests/EquipmentTests.cs Torchship/Tests/SleeveTests.cs Torchship/Tests/ConsoleTests.cs Torchship/Tests/ScanTests.cs Torchship/Tests/PeroxideTests.cs Torchship/Tests/ScoopTests.cs)
+PARTS=(Torchship/Tests/EquipmentTests.cs Torchship/Tests/SleeveTests.cs Torchship/Tests/ConsoleTests.cs Torchship/Tests/ScanTests.cs Torchship/Tests/PeroxideTests.cs Torchship/Tests/ScoopTests.cs Torchship/Tests/RailTests.cs)
 refs=()
 for f in "$M"/*.dll; do case "$(basename "$f")" in Mono.*.dll) ;; *) refs+=("-r:$f") ;; esac; done
 start build-equipment compile equipment-tests "${ENGINE[@]}" "${PARTS[@]}" "${MODELS[@]}"
@@ -68,6 +68,7 @@ start build-ship compile ship-tests -main:ShipTests "${ENGINE[@]}" Torchship/Tes
 start build-migration compile migration-tests "${SYS[@]}" -r:"$M/netstandard.dll" -r:"$M/Assembly-CSharp.dll" Torchship/Tests/MigrationTests.cs "${MODELS[@]}"
 start build-watch compile watch-tests -nowarn:0618 "${refs[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/WatchTests.cs
 start build-peroxide compile peroxide-run -main:PeroxideRun -nowarn:0618 "${refs[@]}" -r:out/AdAspera.dll -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/PeroxideRun.cs Torchship/Tests/PeroxideJetRun.cs Torchship/Tests/WatchTests.cs "${PARTS[@]}" "${MODELS[@]}"
+start build-rail compile rail-run -main:RailRun -nowarn:0618 "${refs[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/RailRun.cs Torchship/Tests/WatchTests.cs "${PARTS[@]}" "${MODELS[@]}"
 start build-availability compile availability-run -main:AvailabilityRun -nowarn:0618 "${refs[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/AvailabilityRun.cs Torchship/Tests/WatchTests.cs "${PARTS[@]}" "${MODELS[@]}"
 start build-no-engine compile no-engine "${SYS[@]}" -r:"$B/Mono.Cecil.dll" Torchship/Tests/NoEngine.cs
 cp out/Torchship.dll out/AdAspera.dll out/AbleSpacer.dll "$B"/*.dll "$T"/
@@ -81,6 +82,7 @@ mono "$T/no-engine.exe" "$T/UnityEngine.CoreModule.dll"
 # mono grumbles about engine calls it cannot find while Harmony reads the routines; nothing here calls them.
 watching() { mono "$T/watch-tests.exe" "$T/Torchship.dll" "$T/AbleSpacer.dll" 2>"$T/watch.err" || { tail -20 "$T/watch.err"; return 1; }; }
 running() { mono "$T/peroxide-run.exe" "$T/Torchship.dll" "$DATA" 2>"$T/peroxide.err" || { tail -20 "$T/peroxide.err"; return 1; }; }
+lighting() { mono "$T/rail-run.exe" "$T/Torchship.dll" "$DATA" 2>"$T/rail.err" || { tail -20 "$T/rail.err"; return 1; }; }
 finding() { mono "$T/availability-run.exe" "$T/Torchship.dll" "$DATA" 2>"$T/availability.err" || { tail -20 "$T/availability.err"; return 1; }; }
 # The swap of stock coolers when a ship is spawned, over every stock ship that has one.
 swapping() {
@@ -93,6 +95,7 @@ start ship mono "$T/ship-tests.exe" "$T/Torchship.dll" "$DATA" "$T/ships" ${EXPE
 if [ -z "${EXPECT:-}" ]; then
   start watch watching
   start peroxide running
+  start rail lighting
   start availability finding
   # The rest read the parts, and the last of them the variations too, that ship-tests writes.
   until [ -e "$T/ships/parts.ready" ] || [ -e "$T/logs/ship.exit" ]; do sleep 0.2; done

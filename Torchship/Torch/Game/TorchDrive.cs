@@ -901,6 +901,7 @@ namespace Torchship
                     Wear(ship, rec, burned, rec.Thrust / rec.Rated);
                 }
                 Warm(ship, rec, route, fDeltaTime);
+                if (rec.Plant.OnRail && FixedRates && route == null && rec.Thrust > 0.0) Rail.Wear(co, he);
                 if (he > 0.0)
                 {
                     double shortHe = Draw(ship, true, he);
@@ -1081,6 +1082,7 @@ namespace Torchship
                     Draw(ship, true, he);
                     Draw(ship, false, he * Cfg.D2OPerHe3);
                     Wear(ship, rec, he, LiveOutput(ship, rec));
+                    if (rec.Plant.OnRail) Rail.Wear(co, he);
                     Publish(ship, rec, before);
                 }
                 return false;

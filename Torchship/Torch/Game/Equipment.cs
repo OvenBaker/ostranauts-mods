@@ -348,7 +348,7 @@ namespace Torchship
                 JsonCondOwner have;
                 if (first != null && DataHandler.dictCOs.TryGetValue(first.strName, out have) && ReferenceEquals(have, first)) return;
                 string why = Make(true);
-                if (why != null) { Made = 0; Sold = 0; HoseParts.Made = 0; CoolantParts.Made = 0; PeroxideParts.Made = 0; ScoopParts.Made = 0; ConsoleParts.Made = ConsoleParts.Sold = 0; Plugin.Log.LogWarning("Torchship's tanks are unavailable, and station fill is the game's own: " + why); return; }
+                if (why != null) { Made = 0; Sold = 0; HoseParts.Made = 0; CoolantParts.Made = 0; PeroxideParts.Made = 0; ScoopParts.Made = 0; RailParts.Made = 0; ConsoleParts.Made = ConsoleParts.Sold = 0; Plugin.Log.LogWarning("Torchship's tanks are unavailable, and station fill is the game's own: " + why); return; }
                 first = DataHandler.dictCOs[Name(TankModel.Sizes[0], TankModel.Designations[0], "")];
                 foreach (string c in NewConds) Words(DataHandler.dictConds[c]);
                 foreach (string ia in new[] { MarkAction, UnmarkAction }) Words(DataHandler.dictInteractions[ia]);
@@ -359,6 +359,7 @@ namespace Torchship
                 Plugin.Log.LogInfo("Nav consoles with more than one panel: " + ConsoleParts.Made + " forms made from the stock console's; sold by " + ConsoleParts.Sold + " trader" + (ConsoleParts.Sold == 1 ? "." : "s."));
                 Plugin.Log.LogInfo("Peroxide generator, tank, condenser, jet and intake: " + PeroxideParts.Made + " forms made from the stock cooler's, N2 canister's, CL-03's and Kang's.");
                 Plugin.Log.LogInfo("Atmosphere scoop: " + ScoopParts.Made + " forms made from the stock Kang's.");
+                Plugin.Log.LogInfo("The " + RailName.Full + ": " + RailParts.Made + " forms of its parts made from the stock fusion core's and laser array's.");
                 ShipVariations.Define();
                 Availability.Define();
             }

@@ -121,5 +121,20 @@ internal static partial class TorchTests
         True("a limiter at 1 g refuses it too: no gentler thrust", slow != null && slow.Contains("limit of 1 g"));
         True("short cooling refuses with the safety on, not off", hot != null && hot.Contains("3.7") && RailModel.Refusal(warm, 1.0, 3.0, false, c) == null);
         True("safety off at 8 g: 3.4 g flies", RailModel.Refusal(rail, 3.4, 8.0, false, c) == null);
+
+        Console.WriteLine("Rail plant: pumping out, charging and the test shot");
+        double at = 0.0; while (RailStart.Pressure(1.0, true, true, at) >= RailStart.Ready) at += 0.1;
+        True("the bore is down to the red's edge in half a minute, the chamber sooner", at > 25.0 && at < 40.0 && RailStart.Pressure(1.0, true, false, at) < RailStart.Ready);
+        Near("  the same however the time is cut up", RailStart.Pressure(RailStart.Pressure(1.0, true, true, 10.0), true, true, 20.0), RailStart.Pressure(1.0, true, true, 30.0), 1e-9);
+        True("  never below what the pumps can hold, and never above the air it stands in", RailStart.Pressure(1.0, true, false, 1e9) >= RailStart.ChamberFloor && RailStart.Pressure(0.1, false, false, 1e9) <= 1.0);
+        double c0 = 0.0, took = 0.0; while (c0 < 1.0 && took < 100.0) { c0 = RailStart.Charge(c0, 1.0, 0.27); took += 0.27; }
+        True("a flat rail charges in some twenty seconds", took > 10.0 && took < 25.0);
+        Near("  and past a skip is full and no more", RailStart.Charge(0.0, 1.0, 3600.0), 1.0, 1e-12);
+        True("the sections fill in order from the breech", RailStart.Cell(0.5, 2, 7) == 1.0 && RailStart.Cell(0.5, 3, 7) > 0.4 && RailStart.Cell(0.5, 3, 7) < 0.6 && RailStart.Cell(0.5, 4, 7) == 0.0);
+        Near("a rail broken at S4 charges its first three", RailStart.Limit(Line(7, 3, true, 3)), 3.0 / 7.0, 1e-12);
+        True("  and with no breech none", RailStart.Limit(Line(7, 3, false)) == 0.0);
+        Near("the slug is a quarter of the way at half its time", RailStart.Passed(8, 1.0, RailModel.Transit(8, 1.0) * RailModel.Slowed / 2.0), 2.0, 1e-9);
+        True("  and out at the end of it, for good", RailStart.Passed(8, 1.0, 1e9) == 8.0 && RailStart.Passed(8, 0.0, 10.0) == 0.0);
+        True("a line past ten sections is too long, breech or no breech; one with no breech is not called too short", (Line(11, 5, false).Faults & RailFault.Length) != 0 && (Line(3, 1, false).Faults & RailFault.Length) == 0);
     }
 }

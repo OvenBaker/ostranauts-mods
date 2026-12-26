@@ -97,6 +97,11 @@ namespace Torchship
             foreach (CondOwner p in pumps) if (p != null) fit.Cooling += Rating(p, "StatICCooling", 1.0) * Health(p);
             if (reactor != null) { fit.Cycle = Rating(reactor, "StatICCycle", 1.0); fit.Coils = Rating(reactor, "StatICCoils", 1.0); }
             fit.OnRail = OnRail(reactor);
+            if (fit.OnRail)
+            {
+                Rail.State rail = Rail.StateOf(core);
+                if (rail != null) { fit.RailSections = rail.Line.Sections; fit.RailWorst = rail.Line.Sound ? rail.Line.Worst : 0.0; }
+            }
             r.Fit = fit;
             return r;
         }
