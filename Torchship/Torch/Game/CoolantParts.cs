@@ -158,7 +158,7 @@ namespace Torchship
             {
                 bool loose = f.EndsWith("Loose", StringComparison.Ordinal), damaged = f.StartsWith("Dmg", StringComparison.Ordinal);
                 // As the stock cooler's own radiator: the root is a fixture in the wall, all but its end tiles, and the fins are hung on the outside.
-                JsonCondOwner co = Form(b, fam, f, size.W, 2, pic + Suffix(f), pic, loose ? null : Middle(size.W, 0, Rows(size.W, FinAdds, RootAdds)),
+                JsonCondOwner co = Form(b, fam, f, loose ? size.PackedW : size.W, 2, pic + Suffix(f), pic, loose ? null : Middle(size.W, 0, Rows(size.W, FinAdds, RootAdds)),
                     loose ? null : Middle(size.W, 1, Bordered(size.W, "Blank", "TILWall")), loose ? null : Middle(size.W, 1, Bordered(size.W, FinForbids, RootForbids)));
                 if (!loose) fam.Items[fam.Items.Count - 1].fZScale = stockCooler.fZScale;
                 Made++;

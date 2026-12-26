@@ -3244,11 +3244,11 @@
    "part": "Hull radiator, 3 triangles, 450 K, loose",
    "milestone": 5,
    "footprint_tiles": [
-    3,
+    1,
     2
    ],
    "pixels": [
-    48,
+    16,
     32
    ],
    "kind": "loose",
@@ -3262,11 +3262,11 @@
    "part": "Hull radiator, 3 triangles, 450 K, loose and damaged",
    "milestone": 5,
    "footprint_tiles": [
-    3,
+    1,
     2
    ],
    "pixels": [
-    48,
+    16,
     32
    ],
    "kind": "loose",
@@ -3298,11 +3298,11 @@
    "part": "Hull radiator, 3 triangles, 450 K, loose normal map",
    "milestone": 5,
    "footprint_tiles": [
-    3,
+    1,
     2
    ],
    "pixels": [
-    48,
+    16,
     32
    ],
    "kind": "normal",
@@ -3352,11 +3352,11 @@
    "part": "Hull radiator, 3 triangles, 550 K, loose",
    "milestone": 5,
    "footprint_tiles": [
-    3,
+    1,
     2
    ],
    "pixels": [
-    48,
+    16,
     32
    ],
    "kind": "loose",
@@ -3370,11 +3370,11 @@
    "part": "Hull radiator, 3 triangles, 550 K, loose and damaged",
    "milestone": 5,
    "footprint_tiles": [
-    3,
+    1,
     2
    ],
    "pixels": [
-    48,
+    16,
     32
    ],
    "kind": "loose",
@@ -3406,11 +3406,11 @@
    "part": "Hull radiator, 3 triangles, 550 K, loose normal map",
    "milestone": 5,
    "footprint_tiles": [
-    3,
+    1,
     2
    ],
    "pixels": [
-    48,
+    16,
     32
    ],
    "kind": "normal",
@@ -3460,11 +3460,11 @@
    "part": "Hull radiator, 5 triangles, 450 K, loose",
    "milestone": 5,
    "footprint_tiles": [
-    4,
+    2,
     2
    ],
    "pixels": [
-    64,
+    32,
     32
    ],
    "kind": "loose",
@@ -3478,11 +3478,11 @@
    "part": "Hull radiator, 5 triangles, 450 K, loose and damaged",
    "milestone": 5,
    "footprint_tiles": [
-    4,
+    2,
     2
    ],
    "pixels": [
-    64,
+    32,
     32
    ],
    "kind": "loose",
@@ -3514,11 +3514,11 @@
    "part": "Hull radiator, 5 triangles, 450 K, loose normal map",
    "milestone": 5,
    "footprint_tiles": [
-    4,
+    2,
     2
    ],
    "pixels": [
-    64,
+    32,
     32
    ],
    "kind": "normal",
@@ -3568,11 +3568,11 @@
    "part": "Hull radiator, 5 triangles, 550 K, loose",
    "milestone": 5,
    "footprint_tiles": [
-    4,
+    2,
     2
    ],
    "pixels": [
-    64,
+    32,
     32
    ],
    "kind": "loose",
@@ -3586,11 +3586,11 @@
    "part": "Hull radiator, 5 triangles, 550 K, loose and damaged",
    "milestone": 5,
    "footprint_tiles": [
-    4,
+    2,
     2
    ],
    "pixels": [
-    64,
+    32,
     32
    ],
    "kind": "loose",
@@ -3622,11 +3622,11 @@
    "part": "Hull radiator, 5 triangles, 550 K, loose normal map",
    "milestone": 5,
    "footprint_tiles": [
-    4,
+    2,
     2
    ],
    "pixels": [
-    64,
+    32,
     32
    ],
    "kind": "normal",
@@ -3676,11 +3676,11 @@
    "part": "Hull radiator, 7 triangles, 450 K, loose",
    "milestone": 5,
    "footprint_tiles": [
-    6,
+    3,
     2
    ],
    "pixels": [
-    96,
+    48,
     32
    ],
    "kind": "loose",
@@ -3694,11 +3694,11 @@
    "part": "Hull radiator, 7 triangles, 450 K, loose and damaged",
    "milestone": 5,
    "footprint_tiles": [
-    6,
+    3,
     2
    ],
    "pixels": [
-    96,
+    48,
     32
    ],
    "kind": "loose",
@@ -3730,11 +3730,11 @@
    "part": "Hull radiator, 7 triangles, 450 K, loose normal map",
    "milestone": 5,
    "footprint_tiles": [
-    6,
+    3,
     2
    ],
    "pixels": [
-    96,
+    48,
     32
    ],
    "kind": "normal",
@@ -3784,11 +3784,11 @@
    "part": "Hull radiator, 7 triangles, 550 K, loose",
    "milestone": 5,
    "footprint_tiles": [
-    6,
+    3,
     2
    ],
    "pixels": [
-    96,
+    48,
     32
    ],
    "kind": "loose",
@@ -3802,11 +3802,11 @@
    "part": "Hull radiator, 7 triangles, 550 K, loose and damaged",
    "milestone": 5,
    "footprint_tiles": [
-    6,
+    3,
     2
    ],
    "pixels": [
-    96,
+    48,
     32
    ],
    "kind": "loose",
@@ -3838,11 +3838,11 @@
    "part": "Hull radiator, 7 triangles, 550 K, loose normal map",
    "milestone": 5,
    "footprint_tiles": [
-    6,
+    3,
     2
    ],
    "pixels": [
-    96,
+    48,
     32
    ],
    "kind": "normal",

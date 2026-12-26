@@ -23,6 +23,8 @@ namespace Torchship
 
         /// <summary>Its area as the stock cooler's StatHeatArea counts it: 2 for the stock five triangles.</summary>
         internal double Area { get { return CoolantModel.StockArea * Triangles / 5.0; } }
+        /// <summary>Tiles wide when packed: half its fitted width, as the stock cooler's 4x3 packs to 2x3 (Gareth, 26 December: "Packed radiators are too big. They should be narrower than unpacked.").</summary>
+        internal int PackedW { get { return W / 2; } }
         internal string Label { get { return Triangles + " wide, " + Limit.ToString("0", CultureInfo.InvariantCulture) + " K"; } }
     }
 

@@ -4,6 +4,12 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
+## 0.17.1
+
+Test build. Not released. Needs Ad Aspera 0.15.0.
+
+- **Packed radiators are half as wide as fitted ones**, as the game's own cooler is: one tile, two and three for the 3, 5 and 7 wide, all two deep. They were as big packed as fitted. Ones you already own take the new size when you load. A packed 7 wide one may sit half a tile off its old spot until it is moved.
+
 ## 0.17.0
 
 Test build. Not released. Needs Ad Aspera 0.15.0.

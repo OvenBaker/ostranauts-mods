@@ -916,15 +916,15 @@ internal static partial class EquipmentTests
                 JsonCondOwner co; JsonItemDef it;
                 if (!cos.TryGetValue(n, out co) || !items.TryGetValue(co.strItemDef ?? "", out it)) { Check(n + " exists with its picture definition", false); continue; }
                 bool loose = f.EndsWith("Loose"), dmg = f.StartsWith("Dmg"), on = f.StartsWith("On");
-                int wide = k.W + 2;
+                int w = radiator && loose ? k.W / 2 : k.W, wide = w + 2;       // a packed radiator is half as wide, as the stock cooler is
                 // Row by row from the top: what the tiles become, what must be there, what must not.
                 string[] adds = loose ? Enumerable.Repeat("TILItemAdds", k.H).ToArray() : radiator ? new[] { "TILTsFinAdds", "TILTsRootAdds" } : boils ? new[] { "TILWallDecoAdds", "TILFixtureAdds", "TILFixtureAdds" } : cooler ? new[] { "TILTsCoolerAdds", "TILFixtureAdds" } : new[] { "TILFixtureAdds" };
                 string[] reqs = loose ? Enumerable.Repeat("Blank", k.H).ToArray() : radiator ? new[] { "Blank", "TILWall" } : boils ? new[] { "Blank", "TILWall", "TILFloor" } : cooler ? new[] { "TILWall", "Blank" } : new[] { "TILWall" };
                 string[] nots = loose ? Enumerable.Repeat("TILItemForbids", k.H).ToArray() : radiator ? new[] { "TILTsFinForbids", "TILTsRootForbids" } : boils ? new[] { "TILWallAndDeco", "TILFixture", "TILObstruction" } : cooler ? new[] { "TILTsCoolerForbids", "TILObstruction" } : new[] { "TILFixture" };
                 Func<string[], string[], bool> bordered = (have, want) => have.Length == wide * (k.H + 2) && have.Select((x, i) => new { x, c = i % wide, r = i / wide }).All(x =>
                     x.r == 0 || x.r == k.H + 1 || x.c == 0 || x.c == wide - 1 ? x.x == (cooler && !loose && have == it.aSocketForbids && x.r == k.H + 1 && x.c > 0 && x.c < wide - 1 ? "TILObstruction" : "Blank") : x.x == (radiator && !loose && x.r == 2 && (x.c == 1 || x.c == wide - 2) ? "Blank" : want[x.r - 1]));
-                Check(n + ": " + k.W + "x" + k.H + ", " + (loose ? "loose on the floor" : radiator ? "its root in the middle " + (k.W - 2) + " wall tiles, its fins outside all " + k.W : boils ? "vent outside, stem in the wall, chamber on the floor" : cooler ? "a row in the wall, a row on the floor and clear floor in front" : "all in the wall"),
-                    it.nCols == k.W && it.aSocketAdds.SequenceEqual(adds.SelectMany((a, r) => Enumerable.Range(0, k.W).Select(c => radiator && !loose && r == 1 && (c == 0 || c == k.W - 1) ? "Blank" : a))) && bordered(it.aSocketReqs, reqs) && bordered(it.aSocketForbids, nots),
+                Check(n + ": " + w + "x" + k.H + ", " + (loose ? "loose on the floor" : radiator ? "its root in the middle " + (k.W - 2) + " wall tiles, its fins outside all " + k.W : boils ? "vent outside, stem in the wall, chamber on the floor" : cooler ? "a row in the wall, a row on the floor and clear floor in front" : "all in the wall"),
+                    it.nCols == w && it.aSocketAdds.SequenceEqual(adds.SelectMany((a, r) => Enumerable.Range(0, w).Select(c => radiator && !loose && r == 1 && (c == 0 || c == k.W - 1) ? "Blank" : a))) && bordered(it.aSocketReqs, reqs) && bordered(it.aSocketForbids, nots),
                     Join(it.aSocketAdds) + " " + Join(it.aSocketReqs) + " " + Join(it.aSocketForbids));
                 bool marked = Has(co, "IsTs" + k.Key) && Has(co, "IsTsCoolant") == !loose && Has(co, "IsInstalled") == !loose && Has(co, "IsDamaged") == dmg && Has(co, "IsCooler") == (cooler && !loose) && Has(co, "IsPowered") == on
                     && Has(co, "IsMechanical") && Has(co, "IsCategoryHVAC") && !Has(co, "IsCategoryLifeSupport") && Conds(co).Select(Head).Distinct().Count() == Conds(co).Length
@@ -947,6 +947,8 @@ internal static partial class EquipmentTests
                 string pic = stem + (f == "Off" ? "" : on ? "On" : f == "OffLoose" ? "Loose" : f);
                 Check(n + ": shows " + pic, it.strImg == pic && co.strPortraitImg == pic && it.strImgNorm == stem + (loose ? "Loosen" : "n") && entries.ContainsKey(pic) && entries.ContainsKey(it.strImgNorm) && (string.IsNullOrEmpty(it.strImgDamaged) || entries.ContainsKey(it.strImgDamaged)), it.strImg + " " + it.strImgNorm + " " + it.strImgDamaged);
             }
+            if (radiator) Check(stem + ": packed, half as wide as fitted, as the stock cooler is", items[cos[stem + "Loose"].strItemDef].nCols == k.W / 2 && items[cos[stem + "DmgLoose"].strItemDef].nCols == k.W / 2
+                && items[cos["ItmCooler01OffLoose"].strItemDef].nCols * 2 == items[cos["ItmCooler01Off"].strItemDef].nCols);
             // Jobs, as the other families: every stock job, every name existing, nothing stock given back.
             var mine = jobs.Values.Where(j => j.strActionCO != null && k.Forms.Any(f => j.strActionCO == stem + f)).ToList();
             int theirs = jobs.Values.Count(j => j.strActionCO != null && k.Forms.Any(f => j.strActionCO == "Itm" + k.From + f));
