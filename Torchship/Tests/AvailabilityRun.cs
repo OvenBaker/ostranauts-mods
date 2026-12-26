@@ -264,14 +264,14 @@ internal static class AvailabilityRun
             && docks.All(d => Math.Abs(of(draw(d, 20000), "ItmTsScoopLoose") - 0.2) < 0.015));
         Check("and damaged only at their scrap kiosk, three restocks in a hundred: " + string.Join(", ", listsOf("ItmTsScoopDmgLoose")), listsOf("ItmTsScoopDmgLoose").SequenceEqual(new[] { "ItmAerostatScrapKioskInv" })
             && Math.Abs(of(draw("ItmAerostatScrapKioskInv", 20000), "ItmTsScoopDmgLoose") - 0.03) < 0.006);
-        // The rail reactor: only where the railgun is sold, sections at the odds of anything everyday and the rest ordinary, and broken only at K-Leg.
+        // The rail reactor: only where the railgun is sold, sections at the odds of anything everyday and the rest ordinary, and broken nowhere (the author: "It won't be at OKLG").
         string[] counters = { "ItmFactionKioskBCRSInv" };
         foreach (string part in new[] { "Breech", "Section", "Crossing", "Chamber" })
         {
             string whole = "ItmTsRail" + part + "Loose", broken = "ItmTsRail" + part + "DmgLoose";
             double each = part == "Section" ? 1.25 : 0.27;
-            Check(whole + " is sold only by the railgun's seller, never at the Sulaiman counter, " + (part == "Section" ? "on half its restocks" : "on about one restock in four") + "; broken only at K-Leg's scrap kiosk", listsOf(whole).SequenceEqual(counters) && listsOf(broken).SequenceEqual(new[] { "ItmOKLGSupplyKioskInv" })
-                && counters.All(c => Math.Abs(of(draw(c, 20000), whole) - each) < (part == "Section" ? 0.05 : 0.02)) && Math.Abs(of(draw("ItmOKLGSupplyKioskInv", 20000), broken) - 0.03) < 0.006, string.Join(", ", listsOf(whole).Concat(listsOf(broken)).ToArray()));
+            Check(whole + " is sold only by the railgun's seller, never at the Sulaiman counter, " + (part == "Section" ? "on half its restocks" : "on about one restock in four") + "; broken nowhere, and nothing of it at K-Leg", listsOf(whole).SequenceEqual(counters) && listsOf(broken).Length == 0
+                && counters.All(c => Math.Abs(of(draw(c, 20000), whole) - each) < (part == "Section" ? 0.05 : 0.02)), string.Join(", ", listsOf(whole).Concat(listsOf(broken)).ToArray()));
         }
         foreach (string find in new[] { "ItmTsFindSmall", "ItmTsFindBig" })
         {

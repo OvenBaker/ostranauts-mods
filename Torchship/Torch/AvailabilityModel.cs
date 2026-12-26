@@ -243,12 +243,12 @@ namespace Torchship
 
             // The rail reactor's parts, only where the maker's railgun is sold, never at the Sulaiman counter (the author: "Their
             // reactor counter won't be selling a competitors gear"). Each has a line of its own: a whole one is too much for one
-            // shelf. A rail wants six sections, so they come a few at a time. Damaged, one line of all four at K-Leg's Scrap Kiosk.
+            // shelf. A rail wants six sections, so they come a few at a time. Nothing of it at K-Leg, whole or damaged
+            // (the author: "It won't be at OKLG"); damaged ones will come from wrecks of ships that fly it.
             add(Shop.Railguns, "rail", "ItmTsRailBreechLoose=" + Chance(Ordinary) + "x1");
             add(Shop.Railguns, "rail", "ItmTsRailSectionLoose=" + Chance(Everyday) + "x1-4");
             add(Shop.Railguns, "rail", "ItmTsRailCrossingLoose=" + Chance(Ordinary) + "x1");
             add(Shop.Railguns, "rail", "ItmTsRailChamberLoose=" + Chance(Ordinary) + "x1");
-            add(Shop.KLegScrap, "rail", Each(k => "ItmTsRail" + k + "DmgLoose", new[] { "Breech", "Section", "Crossing", "Chamber" }, DamagedRare));
 
             // In place of the stock cooler, loose and damaged: one cooler and one radiator each time.
             add(Shop.StockCooler, "coolant", Each(k => "ItmTs" + k + "OffLoose", CoolerEach));
