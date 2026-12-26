@@ -264,14 +264,35 @@ internal static class AvailabilityRun
             && docks.All(d => Math.Abs(of(draw(d, 20000), "ItmTsScoopLoose") - 0.2) < 0.015));
         Check("and damaged only at their scrap kiosk, three restocks in a hundred: " + string.Join(", ", listsOf("ItmTsScoopDmgLoose")), listsOf("ItmTsScoopDmgLoose").SequenceEqual(new[] { "ItmAerostatScrapKioskInv" })
             && Math.Abs(of(draw("ItmAerostatScrapKioskInv", 20000), "ItmTsScoopDmgLoose") - 0.03) < 0.006);
-        // The rail reactor: where the railgun and the stock reactor are sold, each part at the odds of anything specialist, and broken only at K-Leg.
-        string[] counters = { "ItmFactionKioskBCRSInv", "ItmTraderSanDiegoSulaimanInv" };
+        // The rail reactor: only where the railgun is sold, sections at the odds of anything everyday and the rest ordinary, and broken nowhere (the author: "It won't be at OKLG").
+        string[] counters = { "ItmFactionKioskBCRSInv" };
         foreach (string part in new[] { "Breech", "Section", "Crossing", "Chamber" })
         {
             string whole = "ItmTsRail" + part + "Loose", broken = "ItmTsRail" + part + "DmgLoose";
-            double each = part == "Section" ? 0.36 : 0.12;
-            Check(whole + " is sold only by the railgun's seller and the reactor counter, about one restock in eight; broken only at K-Leg's scrap kiosk", listsOf(whole).SequenceEqual(counters) && listsOf(broken).SequenceEqual(new[] { "ItmOKLGSupplyKioskInv" })
-                && counters.All(c => Math.Abs(of(draw(c, 20000), whole) - each) < 0.02) && Math.Abs(of(draw("ItmOKLGSupplyKioskInv", 20000), broken) - 0.03) < 0.006, string.Join(", ", listsOf(whole).Concat(listsOf(broken)).ToArray()));
+            double each = part == "Section" ? 1.25 : 0.27;
+            Check(whole + " is sold only by the railgun's seller, never at the Sulaiman counter, " + (part == "Section" ? "on half its restocks" : "on about one restock in four") + "; broken nowhere, and nothing of it at K-Leg", listsOf(whole).SequenceEqual(counters) && listsOf(broken).Length == 0
+                && counters.All(c => Math.Abs(of(draw(c, 20000), whole) - each) < (part == "Section" ? 0.05 : 0.02)), string.Join(", ", listsOf(whole).Concat(listsOf(broken)).ToArray()));
+        }
+        foreach (object[] pile in new[] { new object[] { counters[0], "ItmTsRailSectionLoose", 0.5, 4 }, new object[] { "ItmTraderSanDiegoPolarisInv", Ours + "Loose", 1.0, 2 }, new object[] { "ItmOKLGSupplyKioskInv", "ItmTsCouplerCrossDmgLoose", 0.2, 2 }, new object[] { "ItmOKLGSupplyKioskInv", "ItmTsPressureValveDmgLoose", 0.2, 2 } })
+        {
+            var piles = new int[8];
+            int most = (int)pile[3];
+            for (int i = 0; i < 8000; i++) piles[Math.Min(7, DataHandler.GetLoot((string)pile[0]).GetLootNames().Count(n => n == (string)pile[1]))]++;
+            Check((string)pile[0] + ": a restock with any " + (string)pile[1] + " has one to " + most + " of them, each number as often as the next", piles.Skip(1).Take(most).All(n => Math.Abs(n / 8000.0 - (double)pile[2] / most) < 0.02) && piles.Skip(1 + most).Sum() == 0, string.Join(", ", piles.Select(n => n.ToString()).ToArray()));
+        }
+        // The jets for hot gas and the heaters: only at the furnishings kiosks, which sell every maker's goods, never at one maker's own counter (the author, of Sulaiman's: "Their reactor counter won't be selling a competitors gear").
+        string[] small = { "Jiko" }, strong = { "SaettaNeedle", "SaettaSpike", "Serenade", "Nue", "NuePro", "Shire", "PeroxideJet" }, warm = { "HeaterBarrel", "HeaterModule", "HeaterKiln", "HeaterOrochi", "HeaterCompressore" };
+        string[] twos = { "Jiko", "SaettaNeedle", "SaettaSpike", "PeroxideJet", "HeaterBarrel", "HeaterModule" }, usual = twos.Concat(new[] { "HeaterCompressore" }).ToArray();
+        string[] all13 = listsOf("ItmTsJikoLoose"), ten = listsOf("ItmTsNueLoose");
+        Check("the Jiko and the five heaters are at the " + all13.Length + " furnishings kiosks that have the S-Lift, the other jets at the " + ten.Length + " of them that have the CL-03, and none at a maker's own counter",
+            all13.Length == 13 && ten.Length == 10 && all13.Concat(ten).All(l => l.Contains("FurnishingsKiosk")) && small.Concat(warm).All(k => listsOf("ItmTs" + k + "Loose").SequenceEqual(all13)) && strong.All(k => listsOf("ItmTs" + k + "Loose").SequenceEqual(ten)), string.Join(", ", all13.Concat(ten).Distinct().ToArray()));
+        Check("  damaged only at K-Leg's scrap kiosk", small.Concat(strong).Concat(warm).All(k => listsOf("ItmTs" + k + "DmgLoose").SequenceEqual(new[] { "ItmOKLGSupplyKioskInv" })));
+        var counted = small.Concat(strong).Concat(warm).ToDictionary(k => "ItmTs" + k + "Loose", k => new int[8]);
+        for (int i = 0; i < 8000; i++) { var got = DataHandler.GetLoot(ten[0]).GetLootNames().GroupBy(n => n).ToDictionary(g => g.Key, g => g.Count()); foreach (var c in counted) { int n; got.TryGetValue(c.Key, out n); c.Value[Math.Min(7, n)]++; } }
+        foreach (string k in small.Concat(strong).Concat(warm))
+        {
+            int most = twos.Contains(k) ? 2 : 1; double each = (usual.Contains(k) ? 0.27 : 0.12) / most; int[] n = counted["ItmTs" + k + "Loose"];
+            Check("  " + k + ": " + (most == 2 ? "one or two, each as often" : "one") + ", on " + Math.Round(100 * each * most) + "% of restocks", n.Skip(1).Take(most).All(x => Math.Abs(x / 8000.0 - each) < 0.02) && n.Skip(1 + most).Sum() == 0, string.Join(", ", n.Select(x => x.ToString()).ToArray()));
         }
         foreach (string find in new[] { "ItmTsFindSmall", "ItmTsFindBig" })
         {
@@ -397,7 +418,7 @@ internal static class AvailabilityRun
             if (at == null) unsold.Add(n.Substring(3));
         }
         Console.WriteLine("    shops: " + string.Join("; ", shops.Where(s => chance.Values.Any(c => c.ContainsKey(s.List))).Select(s => s.List + " (" + string.Join(", ", s.Where.Take(4).ToArray()) + (s.Where.Count > 4 ? ", ..." : "") + ")").ToArray()));
-        Check("every part of ours that comes loose, whole or damaged, is in the stock of a shop a player reaches, but the damaged tandem console, which no shop sells", unsold.SequenceEqual(new[] { "TsStationNavTandemDmgLoose" }), unsold.Count + ": " + string.Join(", ", unsold.ToArray()));
+        Check("every part of ours that comes loose, whole or damaged, is in the stock of a shop a player reaches, but the damaged tandem console and the damaged Gong parts, which no shop sells", unsold.OrderBy(n => n, StringComparer.Ordinal).SequenceEqual(new[] { "TsRailBreechDmgLoose", "TsRailChamberDmgLoose", "TsRailCrossingDmgLoose", "TsRailSectionDmgLoose", "TsStationNavTandemDmgLoose" }), unsold.Count + ": " + string.Join(", ", unsold.ToArray()));
 
         // The table itself: every part it names is one the mod makes, each in a list of its own where a list names it.
         Type model = torch.GetType("Torchship.AvailabilityModel", true);

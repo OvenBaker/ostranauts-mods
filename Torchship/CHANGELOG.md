@@ -21,7 +21,7 @@ Test build. Not released. Needs Ad Aspera 0.15.0.
 - **Peroxide costs $5 a kilogram,** up from $2.40, on trial. A full tank is $5,470 before the region's factor. If you had an earlier test build, your settings file still has the old price (`PricePeroxide`).
 - **The stock Chimera is now an electrojet, the simplest of them.** It gives 1.35 times the thrust of plain gas, not twice, needs 228 kW for that at full thrust in one direction, and costs $7,000, not $12,370. This applies to every Chimera in the game, those already on your ship too. A ship with Chimeras and no battery to speak of has half the delta-v it had. Without the mod they are stock again.
 
-## 0.18.0
+## 0.18.1
 
 Test build. Not released. Needs Ad Aspera 0.15.0.
 
@@ -31,8 +31,9 @@ Test build. Not released. Needs Ad Aspera 0.15.0.
 - **Its own start-up panel**, ten steps from left to right, with a cut-out of the rail as you built it: which section is charged, which is worn and which is broken. A shot is played back 100,000 times slower than life, as the plate beside it says.
 - **Its own engineering panel**, to the right of the first, with a green tube: the slug, the rail, performance and cooling, for the ship as it is or for one you set up yourself.
 - **The rail wears** as it burns fuel, ten times as fast as a stock laser. The worst section holds back all the others, so mend that one first. A broken section, or a crossing out of place, puts the reactor out.
-- **Sold in parts**, each about one restock in eight, at the kiosk that sells Brave New World's railgun and at the reactor counter in the San Diego Mall. Rail sections come up to four at a time. Damaged parts turn up now and then at K-Leg's Scrap Kiosk. No ship is made with one. Prices and the parts' own weights are placeholders.
+- **Sold in parts**, only at the CCRE faction kiosk that sells Brave New World's railgun, in the CCRE Government Offices at Ceres. It takes dollars or CCRE scrip. Rail sections are there on half its restocks, up to four at a time; each other part on about one in four. Nothing of it is sold at K-Leg. No ship is made with one. Prices and the parts' own weights are placeholders.
 - Every other reactor, and its 2 g safety, works as before.
+- **Shops stock the numbers they were meant to.** The Polaris trader has one or two two-panel consoles, where it always had two. K-Leg's scrap kiosk has damaged cross couplers and pressure valves one or two at a time, where they always came in pairs.
 
 ## 0.17.1
 

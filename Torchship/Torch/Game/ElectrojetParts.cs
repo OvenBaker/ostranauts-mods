@@ -256,7 +256,7 @@ namespace Torchship
                 List<ElectrojetModel.Part> here = new List<ElectrojetModel.Part>(Array.FindAll(ElectrojetModel.Ours, h => Equipment.Gives(loot, l.Value, "Itm" + h.Stock + "Loose", 0)));
                 if (here.Exists(p => ((ElectrojetModel.Head)p).Own <= 1.0)) here.AddRange(ElectrojetModel.Heaters);
                 if (here.Count == 0 || here.Exists(p => Equipment.Gives(loot, l.Value, Name(p, "Loose"), 3))) continue;
-                l.Value.aLoots = PeroxideParts.Plus(l.Value.aLoots ?? new string[0], here.ConvertAll(p => Name(p, "Loose") + "=" + PartFigures.Text(p.Odds) + "x" + p.Most).ToArray());
+                l.Value.aLoots = PeroxideParts.Plus(l.Value.aLoots ?? new string[0], here.ConvertAll(p => Name(p, "Loose") + "=" + PartFigures.Text(p.Odds) + (p.Most > 1 ? "x0-" + p.Most : "x1")).ToArray());       // the game rounds up: x0-2 is one or two
                 sold++;
             }
             return sold;

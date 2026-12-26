@@ -24,7 +24,7 @@ internal static partial class EquipmentTests
     }
     private static readonly NavKind[] NavKinds =
     {
-        new NavKind { Mark = "TsStationNav2", Called = "Two-Panel Nav Console", Says = "2.5 kW", Stock = "1.0x1-2", Setting = "TwoPanel", Wide = 3, Seats = 1, RackW = 8, RackH = 4, Price = 38000.0, Mass = 650.0, Power = 1.25 },
+        new NavKind { Mark = "TsStationNav2", Called = "Two-Panel Nav Console", Says = "2.5 kW", Stock = "1.0x0-2", Setting = "TwoPanel", Wide = 3, Seats = 1, RackW = 8, RackH = 4, Price = 38000.0, Mass = 650.0, Power = 1.25 },
         new NavKind { Mark = "TsStationNavTandem", Called = "Tandem Nav Console", Says = "4 kW", Stock = "1.0x1", Setting = "Tandem", Wide = 5, Seats = 2, RackW = 8, RackH = 8, Price = 72000.0, Mass = 1150.0, Power = 2.0 },
     };
 

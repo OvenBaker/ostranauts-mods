@@ -213,7 +213,6 @@ namespace Torchship
                 case Shop.AtmosphericDocks: return AvailabilityModel.AtmosphericDocks;
                 case Shop.AtmosphericScrap: return AvailabilityModel.AtmosphericScrap;
                 case Shop.Railguns: return new[] { "ItmFactionKioskBCRSInv" };
-                case Shop.ReactorCounter: return new[] { "ItmTraderSanDiegoSulaimanInv" };
                 default: return new string[0];
             }
         }

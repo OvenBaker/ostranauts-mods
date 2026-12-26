@@ -59,8 +59,6 @@ namespace Torchship
         AtmosphericScrap,
         /// <summary>The faction kiosk that sells Brave New World's railgun (the game's ItmFactionKioskBCRSInv).</summary>
         Railguns,
-        /// <summary>The reactor counter at the San Diego Mall (the game's ItmTraderSanDiegoSulaimanInv).</summary>
-        ReactorCounter,
     }
 
     /// <summary>
@@ -184,7 +182,7 @@ namespace Torchship
         internal static readonly string[] AtmosphericScrap = { "ItmAerostatScrapKioskInv" };
 
         /// <summary>The Polaris trader's stock of each console (it is the only seller of new ones), as ConsoleModel.Kinds takes it: the chance, then the number.</summary>
-        internal const string PolarisTwoPanel = "1.0x1-2", PolarisTandem = "1.0x1";
+        internal const string PolarisTwoPanel = "1.0x0-2", PolarisTandem = "1.0x1";
 
         private static readonly string[] Colours = HoseModel.Colours.Select(c => c.Key).ToArray();      // before Stock, which uses it
 
@@ -196,6 +194,7 @@ namespace Torchship
             var s = new List<StockLine>();
             Action<Shop, string, string> add = (shop, of, line) => s.Add(new StockLine(shop, of, line));
 
+            // A shop rounds a count here up to a whole number: x0-2 is one or two, x0-4 is one to four, and x1-2 would always be two.
             // The supply kiosks, where the stock canisters are.
             add(Shop.Canisters, "fittings", "ItmTsCouplerCrossLoose=" + Chance(Everyday) + "x1");
             add(Shop.Canisters, "fittings", "ItmTsCouplerBarLoose=0.45x1");
@@ -223,9 +222,9 @@ namespace Torchship
             add(Shop.KLegScrap, "tanks", "ItmTsTank3x5O2DmgLoose=0.03x1|ItmTsTank4x4O2DmgLoose=0.02x1"
                 + "|ItmTsTank1x2CO2DmgLoose=0.03x1|ItmTsTank1x3CO2DmgLoose=0.02x1|ItmTsTank2x2CO2DmgLoose=0.02x1|ItmTsTank3x5CO2DmgLoose=0.01x1|ItmTsTank4x4CO2DmgLoose=0.01x1"
                 + "|ItmTsTank1x2GasDmgLoose=0.03x1|ItmTsTank1x3GasDmgLoose=0.02x1|ItmTsTank2x2GasDmgLoose=0.02x1|ItmTsTank3x5GasDmgLoose=0.01x1|ItmTsTank4x4GasDmgLoose=0.01x1");
-            add(Shop.KLegScrap, "fittings", "ItmTsCouplerCrossDmgLoose=0.2x1-2|ItmTsCouplerBarDmgLoose=0.15x1|ItmTsSplitterDmgLoose=0.12x1");
+            add(Shop.KLegScrap, "fittings", "ItmTsCouplerCrossDmgLoose=0.2x0-2|ItmTsCouplerBarDmgLoose=0.15x1|ItmTsSplitterDmgLoose=0.12x1");
             add(Shop.KLegScrap, "fittings", "ItmTsSwitchConnDmgLoose=0.12x1|ItmTsPriorityCrossDmgLoose=0.1x1|ItmTsPriorityBarDmgLoose=0.1x1|ItmTsRefillerDmgLoose=0.12x1|ItmTsVentTargetDmgLoose=0.1x1");
-            add(Shop.KLegScrap, "fittings", "ItmTsPressureValveDmgLoose=0.2x1-2");
+            add(Shop.KLegScrap, "fittings", "ItmTsPressureValveDmgLoose=0.2x0-2");
             add(Shop.KLegScrap, "pump", "ItmTsLPumpRDmgLoose=" + Chance(DamagedRare) + "x1|ItmTsLPumpLDmgLoose=" + Chance(DamagedRare) + "x1");
             add(Shop.KLegScrap, "sleeve", "ItmTsSleeve1x1DmgLoose=0.12x1");
             add(Shop.KLegScrap, "fittings", "ItmTsCouplerCrossLoose=0.45x1|ItmTsSplitterLoose=0.25x1");
@@ -241,16 +240,14 @@ namespace Torchship
             add(Shop.AtmosphericDocks, "scoop", "ItmTsScoopLoose=0.2x1");
             add(Shop.AtmosphericScrap, "scoop", "ItmTsScoopDmgLoose=" + Chance(DamagedRare) + "x1");
 
-            // The rail reactor's parts, each on a line of its own at each shop: a whole one is too much for one shelf. A rail wants
-            // six sections, so they come a few at a time. Damaged, one line of all four at K-Leg's Scrap Kiosk.
-            foreach (Shop shop in new[] { Shop.Railguns, Shop.ReactorCounter })
-            {
-                add(shop, "rail", "ItmTsRailBreechLoose=" + Chance(Specialist) + "x1");
-                add(shop, "rail", "ItmTsRailSectionLoose=" + Chance(Specialist) + "x1-4");
-                add(shop, "rail", "ItmTsRailCrossingLoose=" + Chance(Specialist) + "x1");
-                add(shop, "rail", "ItmTsRailChamberLoose=" + Chance(Specialist) + "x1");
-            }
-            add(Shop.KLegScrap, "rail", Each(k => "ItmTsRail" + k + "DmgLoose", new[] { "Breech", "Section", "Crossing", "Chamber" }, DamagedRare));
+            // The rail reactor's parts, only where the maker's railgun is sold, never at the Sulaiman counter (the author: "Their
+            // reactor counter won't be selling a competitors gear"). Each has a line of its own: a whole one is too much for one
+            // shelf. A rail wants six sections, so they come a few at a time. Nothing of it at K-Leg, whole or damaged
+            // (the author: "It won't be at OKLG"); damaged ones will come from wrecks of ships that fly it.
+            add(Shop.Railguns, "rail", "ItmTsRailBreechLoose=" + Chance(Ordinary) + "x1");
+            add(Shop.Railguns, "rail", "ItmTsRailSectionLoose=" + Chance(Everyday) + "x0-4");
+            add(Shop.Railguns, "rail", "ItmTsRailCrossingLoose=" + Chance(Ordinary) + "x1");
+            add(Shop.Railguns, "rail", "ItmTsRailChamberLoose=" + Chance(Ordinary) + "x1");
 
             // In place of the stock cooler, loose and damaged: one cooler and one radiator each time.
             add(Shop.StockCooler, "coolant", Each(k => "ItmTs" + k + "OffLoose", CoolerEach));

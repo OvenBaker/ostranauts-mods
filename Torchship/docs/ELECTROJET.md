@@ -73,7 +73,7 @@ The Orochi is made from the stock Hydra and the Compressore from the stock Kang.
 
 **Figures we chose** because the author's table has none:
 
-- *Shop odds,* on the scale in [AVAILABILITY.md](AVAILABILITY.md). Ordinary (27% of restocks): Jiko, both Saettas, Cob, Barrel Heater, Heater Module, Compressore. Specialist (12%): Serenade, both Nues, Shire, Kiln, Orochi. Up to two at a time of the Jiko, the Saettas, the Cob, the barrel and the module, one of the others. Damaged at K-Leg's Scrap Kiosk: 10% and 3%.
+- *Shop odds,* on the scale in [AVAILABILITY.md](AVAILABILITY.md). Ordinary (27% of restocks): Jiko, both Saettas, Cob, Barrel Heater, Heater Module, Compressore. Specialist (12%): Serenade, both Nues, Shire, Kiln, Orochi. One or two at a time, each as often, of the Jiko, the Saettas, the Cob, the barrel and the module; one of the others [tested]. Which shops: [AVAILABILITY.md](AVAILABILITY.md). Damaged at K-Leg's Scrap Kiosk: 10% and 3%.
 - *Work, toughness and valve power* are the stock part's.
 - *The socket* is on the tile where the picture has it: barrel and module at the bottom, kiln bottom right, Orochi in the middle, Compressore on its right body tile.
 
