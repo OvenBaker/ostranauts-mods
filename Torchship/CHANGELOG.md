@@ -4,6 +4,19 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
+## 0.18.0
+
+Test build. Not released. Needs Ad Aspera 0.15.0.
+
+- **Brave New World 'Great Gong 大锣' Reactor.** A second kind of fusion torch, for heavy ships. It lights each target with a slug thrown down a rail, in place of lasers. You build it on the deck from four parts: a Gong Breech at one end, a Gong Chamber at the other, and between them five to ten sections in one straight line, touching. One of the sections, in the middle, must be a Gong Crossing, which crew can walk over. The rest are Gong Rail Sections. It takes the cryo pumps, fuel regulator, pellet feeder and MHD generator you already know; the coils and vacuum pumps are built in.
+- **3.15 MN at 17,000 km/s with seven sections**, on 400 kg of helium-3 an hour. More sections give a little more of both for the same fuel. It needs four sound cryo pumps, and the chamber takes five. With everything fitted it weighs 800 kg.
+- **On or on standby.** It has no quarter or half rate. Its torch safety holds 3 g, where every other torch is held to 2 g, so a ship under 107.1 t with seven sections gets no thrust from it with the safety on. A course that would go over the limit is refused, and the console says the lightest ship that may fly it.
+- **Its own start-up panel**, ten steps from left to right, with a cut-out of the rail as you built it: which section is charged, which is worn and which is broken. A shot is played back 100,000 times slower than life, as the plate beside it says.
+- **Its own engineering panel**, to the right of the first, with a green tube: the slug, the rail, performance and cooling, for the ship as it is or for one you set up yourself.
+- **The rail wears** as it burns fuel, ten times as fast as a stock laser. The worst section holds back all the others, so mend that one first. A broken section, or a crossing out of place, puts the reactor out.
+- **Sold in parts**, each about one restock in eight, at the kiosk that sells Brave New World's railgun and at the reactor counter in the San Diego Mall. Rail sections come up to four at a time. Damaged parts turn up now and then at K-Leg's Scrap Kiosk. No ship is made with one. Prices and the parts' own weights are placeholders.
+- Every other reactor, and its 2 g safety, works as before.
+
 ## 0.17.1
 
 Test build. Not released. Needs Ad Aspera 0.15.0.
