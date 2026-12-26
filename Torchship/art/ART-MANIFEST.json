@@ -7755,7 +7755,7 @@
    "form": "installed, on",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Its lamp green: shown while gas moves. Drawn by studies/extractor-art/oxy4 (26 Dec 2026), as drawn."
+   "notes": "Its lamp green: shown while gas moves. Drawn by studies/extractor-art/oxy4, the nozzle shortened in oxy5 at the author's word (26 Dec 2026)."
   },
   {
    "file": "ItmTsOxygen",
@@ -7773,7 +7773,7 @@
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Its lamp dark: off, without power, or with nothing to move. Drawn by studies/extractor-art/oxy4 (26 Dec 2026), as drawn."
+   "notes": "Its lamp dark: off, without power, or with nothing to move. Drawn by studies/extractor-art/oxy4, the nozzle shortened in oxy5 at the author's word (26 Dec 2026)."
   },
   {
    "file": "ItmTsOxygenStop",
@@ -7791,7 +7791,7 @@
    "form": "installed, fault",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Its lamp amber: the pressure valve has stopped it. Drawn by studies/extractor-art/oxy4 (26 Dec 2026), as drawn."
+   "notes": "Its lamp amber: the pressure valve has stopped it. Drawn by studies/extractor-art/oxy4, the nozzle shortened in oxy5 at the author's word (26 Dec 2026)."
   },
   {
    "file": "ItmTsOxygenDmg",
@@ -7809,7 +7809,7 @@
    "form": "damaged",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Keeps the installed outline. Drawn by studies/extractor-art/oxy4 (26 Dec 2026), as drawn."
+   "notes": "Keeps the installed outline. Drawn by studies/extractor-art/oxy4, the nozzle shortened in oxy5 at the author's word (26 Dec 2026)."
   },
   {
    "file": "ItmTsOxygenLoose",
@@ -7827,7 +7827,7 @@
    "form": "loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Packed. Drawn by studies/extractor-art/oxy4 (26 Dec 2026), as drawn."
+   "notes": "Packed. Drawn by studies/extractor-art/oxy4, the nozzle shortened in oxy5 at the author's word (26 Dec 2026)."
   },
   {
    "file": "ItmTsOxygenDmgLoose",
@@ -7845,7 +7845,7 @@
    "form": "damaged-loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Packed, with the damaged picture's damage. Drawn by studies/extractor-art/oxy4 (26 Dec 2026), as drawn."
+   "notes": "Packed, with the damaged picture's damage. Drawn by studies/extractor-art/oxy4, the nozzle shortened in oxy5 at the author's word (26 Dec 2026)."
   },
   {
    "file": "ItmTsOxygenn",
@@ -7863,7 +7863,7 @@
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "The yellow and red floor marks are flat. Drawn by studies/extractor-art/oxy4 (26 Dec 2026), as drawn."
+   "notes": "The yellow and red floor marks are flat. Drawn by studies/extractor-art/oxy4, the nozzle shortened in oxy5 at the author's word (26 Dec 2026)."
   },
   {
    "file": "ItmTsOxygenLoosen",
@@ -7881,7 +7881,7 @@
    "form": "loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Drawn by studies/extractor-art/oxy4 (26 Dec 2026), as drawn."
+   "notes": "Drawn by studies/extractor-art/oxy4, the nozzle shortened in oxy5 at the author's word (26 Dec 2026)."
   },
   {
    "file": "ItmTsExtractorOn",
