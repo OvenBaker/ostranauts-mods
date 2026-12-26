@@ -38,7 +38,7 @@ namespace Torchship
         internal static int Cold;               // above 0: every jet is taken as cold, for a ship's file
 
         private static ElectrojetModel.Head Of(CondOwner co) { ElectrojetModel.Head h; return co.strCODef != null && ElectrojetParts.Heads.TryGetValue(co.strCODef, out h) ? h : null; }
-        private static ElectrojetModel.Heater Heater(CondOwner co) { ElectrojetModel.Heater h; return co != null && co.strCODef != null && ElectrojetParts.Heaters.TryGetValue(co.strCODef, out h) ? h : null; }
+        internal static ElectrojetModel.Heater Heater(CondOwner co) { ElectrojetModel.Heater h; return co != null && co.strCODef != null && ElectrojetParts.Heaters.TryGetValue(co.strCODef, out h) ? h : null; }
         internal static bool Is(CondOwner co) { return Of(co) != null; }
         internal static bool IsHeater(CondOwner co) { return Heater(co) != null; }
 
@@ -74,9 +74,11 @@ namespace Torchship
             List<CondOwner> all = Aboard.GetOrCreateValue(ship);
             all.Remove(co);
             if (there) all.Add(co);
+            HeaterPipes.Change(ship, there);
         }
 
-        private static List<CondOwner> Fitted(Ship ship)
+        /// <summary>The ship's heaters, broken and switched off ones too.</summary>
+        internal static List<CondOwner> Fitted(Ship ship)
         {
             List<CondOwner> all = Aboard.GetOrCreateValue(ship);
             all.RemoveAll(c => c == null || c.bDestroyed);

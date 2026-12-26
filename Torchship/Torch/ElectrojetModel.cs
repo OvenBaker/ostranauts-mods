@@ -59,11 +59,12 @@ namespace Torchship
         {
             internal readonly string Shape;             // its tiles as first placed, with its outlet at the top: r solid, "." not its own, where people walk and a bottle stands
             internal readonly int[] Socket;             // the tile its power comes in at
+            internal readonly int Outlet;               // the column its gas leaves by, at the top
             internal readonly int[][] Bottles;          // the tiles an intake's bottles stand on; none for a heater that is no intake
             internal readonly int[] Packed;             // the loose form's columns and rows
             internal readonly double Kw, Leak;          // its rating, for full thrust on one axis; of its draw for the gas, what the room it stands in gets on top
-            internal Heater(string key, string stock, string called, string says, string shape, int[] socket, int[][] bottles, int[] packed, double kw, double leak, double mass, double price, double odds, int most)
-                : base(key, stock, called, says, mass, price, odds, most) { Shape = shape; Socket = socket; Bottles = bottles; Packed = packed; Kw = kw; Leak = leak; }
+            internal Heater(string key, string stock, string called, string says, string shape, int outlet, int[] socket, int[][] bottles, int[] packed, double kw, double leak, double mass, double price, double odds, int most)
+                : base(key, stock, called, says, mass, price, odds, most) { Shape = shape; Outlet = outlet; Socket = socket; Bottles = bottles; Packed = packed; Kw = kw; Leak = leak; }
             internal bool Intake { get { return Bottles.Length > 0; } }
             internal string[] Rows { get { return Shape.Split('/'); } }
         }
@@ -113,12 +114,12 @@ namespace Torchship
 
         internal static readonly Heater[] Heaters =
         {
-            //         key                    works as a     name                       description                                                                     tiles        power from       bottles                                                       packed            kW    leak    kg  $      chance                       most
-            new Heater("HeaterBarrel",       "RCSDistro02", "Bellandi Barrel Heater",  "A plain electric heater by Bellandi for the gas that manoeuvring jets burn.",   "r/r/r",     new[] { 0, 2 }, new int[0][],                                                  new[] { 1, 2 },   700, 0.005,  35,  6000, AvailabilityModel.Ordinary, 2),
-            new Heater("HeaterModule",       "RCSDistro02", "Tsukuyo Heater Module",   "A strong electric heater by Tsukuyo Works for the gas that manoeuvring jets burn, no bigger than a barrel.", "r/r/r", new[] { 0, 2 }, new int[0][],                         new[] { 1, 2 },   900, 0.005,  45, 10000, AvailabilityModel.Ordinary, 2),
-            new Heater("HeaterKiln",         "RCSDistro02", "Obuya Kiln",              "A large electric heater by Obuya Electric for the gas that manoeuvring jets burn: the most heat for the money.", "rr/rr/rr", new[] { 1, 2 }, new int[0][],                  new[] { 2, 2 },  1700, 0.0033, 80, 11000, AvailabilityModel.Specialist, 1),
-            new Heater("HeaterOrochi",       "RCSDistro01", "Tsukuyo Orochi",          "A gas intake by Tsukuyo Works with an electric heater in it. It has room for three canisters round it and feeds every gas jet like any other intake.", ".../.r./...", new[] { 1, 1 }, new[] { new[] { 0, 1 }, new[] { 2, 1 }, new[] { 1, 2 } }, new[] { 2, 2 }, 1050, 0.005, 80, 42000, AvailabilityModel.Specialist, 1),
-            new Heater("HeaterCompressore",  "RCSDistro02", "Bellandi Compressore",    "A gas intake by Bellandi with a small electric heater in it. It has room for one canister and feeds every gas jet like any other intake.", "../rr/..", new[] { 1, 1 }, new[] { new[] { 1, 2 } },  new[] { 2, 1 }, 350, 0.005, 45, 6500, AvailabilityModel.Ordinary, 1),
+            //         key                    works as a     name                       description                                                                     tiles        outlet, power from  bottles                                                       packed            kW    leak    kg  $      chance                       most
+            new Heater("HeaterBarrel",       "RCSDistro02", "Bellandi Barrel Heater",  "A plain electric heater by Bellandi for the gas that manoeuvring jets burn.",   "r/r/r",     0, new[] { 0, 2 }, new int[0][],                                                  new[] { 1, 2 },   700, 0.005,  35,  6000, AvailabilityModel.Ordinary, 2),
+            new Heater("HeaterModule",       "RCSDistro02", "Tsukuyo Heater Module",   "A strong electric heater by Tsukuyo Works for the gas that manoeuvring jets burn, no bigger than a barrel.", "r/r/r", 0, new[] { 0, 2 }, new int[0][],                         new[] { 1, 2 },   900, 0.005,  45, 10000, AvailabilityModel.Ordinary, 2),
+            new Heater("HeaterKiln",         "RCSDistro02", "Obuya Kiln",              "A large electric heater by Obuya Electric for the gas that manoeuvring jets burn: the most heat for the money.", "rr/rr/rr", 0, new[] { 1, 2 }, new int[0][],                  new[] { 2, 2 },  1700, 0.0033, 80, 11000, AvailabilityModel.Specialist, 1),
+            new Heater("HeaterOrochi",       "RCSDistro01", "Tsukuyo Orochi",          "A gas intake by Tsukuyo Works with an electric heater in it. It has room for three canisters round it and feeds every gas jet like any other intake.", ".../.r./...", 1, new[] { 1, 1 }, new[] { new[] { 0, 1 }, new[] { 2, 1 }, new[] { 1, 2 } }, new[] { 2, 2 }, 1050, 0.005, 80, 42000, AvailabilityModel.Specialist, 1),
+            new Heater("HeaterCompressore",  "RCSDistro02", "Bellandi Compressore",    "A gas intake by Bellandi with a small electric heater in it. It has room for one canister and feeds every gas jet like any other intake.", "../rr/..", 0, new[] { 1, 1 }, new[] { new[] { 1, 2 } },  new[] { 2, 1 }, 350, 0.005, 45, 6500, AvailabilityModel.Ordinary, 1),
         };
 
         /// <summary>What a store lends the heaters, of what is in it (kWh). A producer lends all it has made.</summary>

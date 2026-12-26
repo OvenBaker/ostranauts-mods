@@ -719,6 +719,7 @@ internal static partial class TorchTests
         ScoopChecks();
         ElectrojetChecks();
         RigChecks();
+        PipeChecks();
         Console.WriteLine(passed + " passed, " + failed + " failed");
         Environment.Exit(failed == 0 ? 0 : 1);
     }

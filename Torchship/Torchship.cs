@@ -167,6 +167,7 @@ namespace Torchship
             try { Fittings.Tick(); } catch (Exception e) { Report.Once("Torchship's fittings failed", e); }
             try { Migration.Tick(); } catch (Exception e) { Report.Once("Swapping stock coolers failed", e); }
             try { Peroxide.Tick(); } catch (Exception e) { Report.Once("Torchship's peroxide parts failed", e); }
+            try { HeaterPipes.Tick(); } catch (Exception e) { Report.Once("Drawing the pipes between heaters failed", e); }
             try { CoolantPick.Tick(); } catch (Exception e) { Report.Once("Lighting a cooler's radiator failed", e); }
             try { Hoses.Update(); } catch (Exception e) { Report.Once("Torchship's hoses failed", e); }
         }

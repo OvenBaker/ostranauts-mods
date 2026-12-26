@@ -192,6 +192,7 @@ internal static partial class PeroxideRun
         int apart = before.Zip(after, (a, b) => a == b ? 0 : 1).Sum();
         Check("60 stock ships flown at random, " + before.Count + " orders, without our hooks and with them: every number the game gives is the same to the last bit", before.Count == 1800 && before.Count == after.Count && apart == 0, apart + " differ");
         Placing();
+        Piped();
         JetScenes();
         Electros(electro);
     }

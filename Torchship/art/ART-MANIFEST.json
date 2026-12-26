@@ -7089,7 +7089,7 @@
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "As the author chose it on 26 December 2026. Alone: the pipes of a heater with neighbours are put together in the game from this and the pipe columns."
+   "notes": "The author's choice of 26 December 2026, standing alone. Beside or facing other heaters the game lays other pipes over its top row (docs/ELECTROJET.md, \"How the pictures join\")."
   },
   {
    "file": "ItmTsHeaterBarrelOff",
@@ -7215,7 +7215,7 @@
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "As the author chose it on 26 December 2026. Alone: the pipes of a heater with neighbours are put together in the game from this and the pipe columns."
+   "notes": "The author's choice of 26 December 2026, standing alone. Beside or facing other heaters the game lays other pipes over its top row (docs/ELECTROJET.md, \"How the pictures join\")."
   },
   {
    "file": "ItmTsHeaterModuleOff",
@@ -7341,7 +7341,7 @@
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "As the author chose it on 26 December 2026. Alone: the pipes of a heater with neighbours are put together in the game from this and the pipe columns."
+   "notes": "The author's choice of 26 December 2026, standing alone. Beside or facing other heaters the game lays other pipes over its top row (docs/ELECTROJET.md, \"How the pictures join\")."
   },
   {
    "file": "ItmTsHeaterKilnOff",
@@ -7467,7 +7467,7 @@
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "As the author chose it on 26 December 2026. Alone: the pipes of a heater with neighbours are put together in the game from this and the pipe columns."
+   "notes": "The author's choice of 26 December 2026, standing alone. Beside or facing other heaters the game lays other pipes over its top row (docs/ELECTROJET.md, \"How the pictures join\")."
   },
   {
    "file": "ItmTsHeaterOrochiOff",
@@ -7593,7 +7593,7 @@
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "As the author chose it on 26 December 2026. Alone: the pipes of a heater with neighbours are put together in the game from this and the pipe columns."
+   "notes": "The author's choice of 26 December 2026, standing alone. Beside or facing other heaters the game lays other pipes over its top row (docs/ELECTROJET.md, \"How the pictures join\")."
   },
   {
    "file": "ItmTsHeaterCompressoreOff",
@@ -7702,6 +7702,42 @@
    "placeholder": null,
    "art_priority": 1,
    "notes": "For loose and damaged-loose."
+  },
+  {
+   "file": "ItmTsHeaterPipes",
+   "part": "Pipes between heaters",
+   "milestone": 8,
+   "footprint_tiles": [
+    16,
+    9
+   ],
+   "pixels": [
+    256,
+    144
+   ],
+   "kind": "sheet",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "No picture of a part: 62 columns of 16x28 (what stands between two rows of heaters head to head), 14 of 16x18 from y 112 (two Compressores over one row; the last, both outlets in one tile, by the same script as the others), and from y 130 the top of the Orochi without its pipe. Torch/PipeModel.cs says which goes where."
+  },
+  {
+   "file": "ItmTsHeaterPipesn",
+   "part": "Pipes between heaters, normal map",
+   "milestone": 8,
+   "footprint_tiles": [
+    16,
+    9
+   ],
+   "pixels": [
+    256,
+    144
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The same for the light."
   }
  ]
 }
