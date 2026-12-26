@@ -8,7 +8,7 @@ using System.Reflection;
 //     15.1 The pictures are in the DLL. 15.2 Coming down: the planet only grows, nothing jumps, each view gives way to the next
 //     where neither shows an edge. 15.3 The light: from the sun's side, dark on the other, and a lit ring with the sun behind.
 //     15.4 Air and light (0.17.0), on the game's own bodies and air: no jump at any height or hour, no change at the height
-//     where the game swaps its lights, each world's own colours. 15.5 Moonlight and bare sunlight.
+//     where the game swaps its lights, each world's own colours. 15.5 Moonlight and bare sunlight. 15.7 No sunlight in the ship editor.
 internal static class ViewTests
 {
     internal static void Run(Assembly mod, Action<bool, string> check)
@@ -252,5 +252,23 @@ internal static class ViewTests
         check(shine(0.5, 1070400 / 69812.0, 1) > 0.0015 && shine(0.5, 421700 / 69812.0, 1) > 0.008, "a little from Jupiter at Ganymede, more at Io");
         double[] white = bare(0), stock = bare(1);
         check(Math.Abs(white[0] - white[2]) < 1e-9 && Math.Abs(stock[2] / stock[0] - 80 / 127.0) < 0.001 && Math.Abs(stock[1] / stock[0] - 1) < 1e-9, "bare sunlight should run from white to the game's yellow");
+
+        // 15.7 The ship editor (0.22.1). The game sets its ship down by the middle of the sun, so there must be no sunlight there.
+        MethodInfo bearing = mod.GetType("AdAspera.Sun", true).GetMethod("Bearing", any);
+        var hull = (Ship)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Ship));
+        typeof(Ship).GetFields(any).First(x => x.FieldType == typeof(ShipSitu) && x.Name.Contains("objSS")).SetValue(hull, System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(ShipSitu)));
+        hull.objSS.vPosx = -0.0009; hull.objSS.vPosy = -0.0013;
+        StarSystem was2 = CrewSim.system; bool editing = CrewSim.bShipEdit;
+        try
+        {
+            CrewSim.system = (StarSystem)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(StarSystem));
+            CrewSim.system.aBOs = new System.Collections.Generic.Dictionary<string, BodyOrbit> { { "Sol", (BodyOrbit)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(BodyOrbit)) } };
+            object[] ask = { hull, 0.0, 0.0, 0.0 };
+            CrewSim.bShipEdit = false;
+            check((bool)bearing.Invoke(null, ask) && Math.Abs((double)ask[3] - Math.Sqrt(0.0009 * 0.0009 + 0.0013 * 0.0013)) < 1e-9, "in play a ship should find the sun, however close");
+            CrewSim.bShipEdit = true;
+            check(!(bool)bearing.Invoke(null, ask) && (double)ask[3] == 0.0, "in the ship editor there should be no sun to find");
+        }
+        finally { CrewSim.system = was2; CrewSim.bShipEdit = editing; }
     }
 }

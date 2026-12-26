@@ -60,7 +60,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.22.0";
+        public const string Version = "0.22.1";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -3165,6 +3165,8 @@ namespace AdAspera
         public static bool Bearing(Ship ship, out double wx, out double wy, out double r)
         {
             wx = wy = r = 0.0;
+            // The game's ship editor sets its ship down at the middle of the sun, where sunlight would cook it.
+            if (CrewSim.bShipEdit) return false;
             StarSystem system = CrewSim.system;
             BodyOrbit sol;
             if (ship == null || system == null || system.aBOs == null || ship.objSS == null

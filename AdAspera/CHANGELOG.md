@@ -4,7 +4,7 @@ What changed for players in each version, newest first. For game version 1.1.0.1
 
 A note on settings: when a version changes a standard value, a config file you already have keeps your old value. Press "std" beside the setting in the tuning window (F8) to pick up the new one.
 
-## 0.22.0
+## 0.22.1
 
 Everything since 0.12.0, the last version on the Workshop. Now for game version 1.1.0.13 only.
 
@@ -36,6 +36,7 @@ Everything since 0.12.0, the last version on the Workshop. Now for game version 
 - **The refuel kiosk leaves your gas alone** when you press Accept without buying any, and no longer takes gas out of a tank that is over its rating.
 - **The big nitrogen tank is lighter:** 4.0 t empty, not 6.7 t.
 - **Fix: air through a door no longer makes or loses heat** in a long step, such as a time skip.
+- **Fix: ships no longer cook in the game's ship editor.** It puts them at the middle of the sun; sunlight is now left out there.
 
 ## 0.12.0
 
