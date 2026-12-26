@@ -7745,17 +7745,17 @@
    "milestone": 9,
    "footprint_tiles": [
     1,
-    3
+    4
    ],
    "pixels": [
     16,
-    48
+    64
    ],
    "kind": "installed",
    "form": "installed, on",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Its lamp green: shown while gas moves. Drawn by studies/extractor-art/oxy3 (26 Dec 2026), as drawn."
+   "notes": "Its lamp green: shown while gas moves. Drawn by studies/extractor-art/oxy4 (26 Dec 2026), as drawn."
   },
   {
    "file": "ItmTsOxygen",
@@ -7763,17 +7763,17 @@
    "milestone": 9,
    "footprint_tiles": [
     1,
-    3
+    4
    ],
    "pixels": [
     16,
-    48
+    64
    ],
    "kind": "installed",
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Its lamp dark: off, without power, or with nothing to move. Drawn by studies/extractor-art/oxy3 (26 Dec 2026), as drawn."
+   "notes": "Its lamp dark: off, without power, or with nothing to move. Drawn by studies/extractor-art/oxy4 (26 Dec 2026), as drawn."
   },
   {
    "file": "ItmTsOxygenStop",
@@ -7781,17 +7781,17 @@
    "milestone": 9,
    "footprint_tiles": [
     1,
-    3
+    4
    ],
    "pixels": [
     16,
-    48
+    64
    ],
    "kind": "installed",
    "form": "installed, fault",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Its lamp amber: the pressure valve has stopped it. Drawn by studies/extractor-art/oxy3 (26 Dec 2026), as drawn."
+   "notes": "Its lamp amber: the pressure valve has stopped it. Drawn by studies/extractor-art/oxy4 (26 Dec 2026), as drawn."
   },
   {
    "file": "ItmTsOxygenDmg",
@@ -7799,17 +7799,17 @@
    "milestone": 9,
    "footprint_tiles": [
     1,
-    3
+    4
    ],
    "pixels": [
     16,
-    48
+    64
    ],
    "kind": "damaged",
    "form": "damaged",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Keeps the installed outline. Drawn by studies/extractor-art/oxy3 (26 Dec 2026), as drawn."
+   "notes": "Keeps the installed outline. Drawn by studies/extractor-art/oxy4 (26 Dec 2026), as drawn."
   },
   {
    "file": "ItmTsOxygenLoose",
@@ -7817,17 +7817,17 @@
    "milestone": 9,
    "footprint_tiles": [
     1,
-    2
+    3
    ],
    "pixels": [
     16,
-    32
+    48
    ],
    "kind": "loose",
    "form": "loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Packed. Drawn by studies/extractor-art/oxy3 (26 Dec 2026), as drawn."
+   "notes": "Packed. Drawn by studies/extractor-art/oxy4 (26 Dec 2026), as drawn."
   },
   {
    "file": "ItmTsOxygenDmgLoose",
@@ -7835,21 +7835,39 @@
    "milestone": 9,
    "footprint_tiles": [
     1,
-    2
+    3
    ],
    "pixels": [
     16,
-    32
+    48
    ],
    "kind": "damaged",
    "form": "damaged-loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Packed, with the damaged picture's damage. Drawn by studies/extractor-art/oxy3 (26 Dec 2026), as drawn."
+   "notes": "Packed, with the damaged picture's damage. Drawn by studies/extractor-art/oxy4 (26 Dec 2026), as drawn."
   },
   {
    "file": "ItmTsOxygenn",
    "part": "Oxygen extractor normal map (installed and damaged)",
+   "milestone": 9,
+   "footprint_tiles": [
+    1,
+    4
+   ],
+   "pixels": [
+    16,
+    64
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The yellow and red floor marks are flat. Drawn by studies/extractor-art/oxy4 (26 Dec 2026), as drawn."
+  },
+  {
+   "file": "ItmTsOxygenLoosen",
+   "part": "Oxygen extractor loose normal map",
    "milestone": 9,
    "footprint_tiles": [
     1,
@@ -7860,28 +7878,10 @@
     48
    ],
    "kind": "normal",
-   "form": "installed",
-   "placeholder": null,
-   "art_priority": 1,
-   "notes": "The yellow and red floor marks are flat. Drawn by studies/extractor-art/oxy3 (26 Dec 2026), as drawn."
-  },
-  {
-   "file": "ItmTsOxygenLoosen",
-   "part": "Oxygen extractor loose normal map",
-   "milestone": 9,
-   "footprint_tiles": [
-    1,
-    2
-   ],
-   "pixels": [
-    16,
-    32
-   ],
-   "kind": "normal",
    "form": "loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Drawn by studies/extractor-art/oxy3 (26 Dec 2026), as drawn."
+   "notes": "Drawn by studies/extractor-art/oxy4 (26 Dec 2026), as drawn."
   },
   {
    "file": "ItmTsExtractorOn",

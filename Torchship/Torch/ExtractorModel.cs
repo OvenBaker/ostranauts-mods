@@ -15,16 +15,16 @@ namespace Torchship
     {
         // ---------------------------------------------------------------- the figures
 
-        // Names, mass, price and power are the brief's proposals, the author's to check. Work and toughness are placeholders:
-        // the oxygen extractor's is the stock contaminant scrubber's (one solid tile each); the gas extractor's is the stock
+        // Names, mass, price and power are the brief's proposals, the author's to check; the oxygen extractor's 1,000 W is the author's. Work and toughness are placeholders:
+        // the oxygen extractor's is the stock contaminant scrubber's, though that has one solid tile to its two; the gas extractor's is the stock
         // CO2 scrubber's 900 for three solid tiles, by its own eight, with the atmosphere scoop's repair and toughness.
-        internal static readonly PartFigures Oxygen = new PartFigures("Oxygen", "Kang Oxygen Extractor", 28, 5200, 450, 1000, 5,
+        internal static readonly PartFigures Oxygen = new PartFigures("Oxygen", "Kang Oxygen Extractor", 45, 5200, 450, 1000, 5,
             "mass and price proposed in the brief; work and toughness the stock contaminant scrubber's");
         internal static readonly PartFigures Gas = new PartFigures("Extractor", "Gas Extractor", 320, 65000, 2400, 1500, 10,
             "mass and price proposed in the brief; work the stock CO2 scrubber's by solid tiles, repair and toughness the atmosphere scoop's");
 
         /// <summary>Full draw, W, while gas moves. With none moving Ad Aspera idles them, as it does a stock pump.</summary>
-        internal const double OxygenWatts = 400.0, GasWatts = 4500.0;
+        internal const double OxygenWatts = 1000.0, GasWatts = 4500.0;
 
         /// <summary>The oxygen extractor: 1 g/s from ordinary cabin air (oxygen at 21 kPa), in proportion to that pressure, 4 g/s at most.</summary>
         internal const double OxygenKgS = 0.001, OxygenMostKgS = 0.004, CabinKpa = 21.0;

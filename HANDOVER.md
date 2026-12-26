@@ -48,6 +48,7 @@ A stray `TinkerTailor.dll.new` sits in `BepInEx/plugins`; BepInEx ignores it.
 
 **Torchship 0.20.0, oxygen extractor and gas extractor** (branch `torchships-extractors`, from 0.19.0 on `torchships-thrusters`; built 26 Dec 2026; **not installed, untested in play, waits on the author**). Two machines made from the stock contaminant scrubber: one takes oxygen from the room or a bottle, one sorts a mixture into two chosen gases and waste.
 - *Waiting on the author:* the names, figures and prices (the table in `Torchship/docs/EXTRACTORS.md`, section 2, with those we chose listed under it), the shops, the pictures in the game, and leave to install.
+- *The author's changes after the first pictures:* the oxygen extractor is 1x4, not 1x3, and draws 1,000 W, not 400. Its 45 kg (was 28) is a proposal. The pictures are in as drawn; the author will have them tuned after the build.
 - *The author's rules:* no stop when full without a pressure valve; no vessel means into the room; the intake may be room or bottle; nothing lost in the sorting.
 - *To know:* a time skip moves nothing through them, as with the stock pumps. In auto with no sensor picked they run, where a stock scrubber stands still.
 - *Mended on the way:* a family copied from a stock part now also copies the list of bits the part drops as it breaks, where that list has the part's name (`Family.CopyLoot`). No earlier part needed it.

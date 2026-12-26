@@ -26,7 +26,7 @@ internal static partial class EquipmentTests
             string key = stem.Substring(5), mark = gas ? "IsTsExtractor" : "IsTsOxygen";
             object fig = model.GetField(gas ? "Gas" : "Oxygen", any).GetValue(null);
             Func<string, double> figure = n => Convert.ToDouble(fig.GetType().GetField(n, any).GetValue(fig));
-            string tiles = gas ? "o..##.##o##o##.o.." : "o#o";
+            string tiles = gas ? "o..##.##o##o##.o.." : "o##o";
             foreach (string f in forms)
             {
                 JsonCondOwner co = cos[stem + f];
@@ -38,7 +38,7 @@ internal static partial class EquipmentTests
                     && Conds(co).Select(Head).Distinct().Count() == Conds(co).Length && undefined.Count == 0 && Has(co, "IsPowered") == (f == "") && Has(co, "IsReadyPumpAir") == (f == "") && Has(co, "IsOff") == (Has(cos[scrubber + f], "IsOff"));
                 bool figures = Amount(co, "StatMass") == figure("Mass") && (dmg || Amount(co, "StatBasePrice") == figure("Price")) && Amount(co, "StatInstallProgressMax") == figure("Install") && Amount(co, "StatDamageMax") == (dmg ? Amount(cos[scrubber + f], "StatDamageMax") : figure("Damage"));
                 int w = it.nCols, h = it.aSocketAdds.Length / it.nCols;
-                bool size = w == (gas ? loose ? 2 : 3 : 1) && h == (gas ? loose ? 4 : 6 : loose ? 2 : 3) && it.aSocketReqs.Length == (w + 2) * (h + 2) && it.aSocketForbids.Length == (w + 2) * (h + 2);
+                bool size = w == (gas ? loose ? 2 : 3 : 1) && h == (gas ? loose ? 4 : 6 : loose ? 3 : 4) && it.aSocketReqs.Length == (w + 2) * (h + 2) && it.aSocketForbids.Length == (w + 2) * (h + 2);
                 bool deck = loose ? it.aSocketAdds.All(t => t == "TILItemAdds") : it.aSocketAdds.Length == tiles.Length && Enumerable.Range(0, tiles.Length).All(i =>
                 {
                     int border = (i / w + 1) * (w + 2) + i % w + 1;
@@ -50,7 +50,7 @@ internal static partial class EquipmentTests
                     && acts.Contains("GUITs" + key) == !loose && !acts.Any(a => a.Contains("AtmoScrubber"));
                 bool works = (co.jsonPI == "Ts" + key) == working && !commands.Any(c => c.StartsWith("Heater", StringComparison.Ordinal)) && (commands.Contains("GasRespire2,Ts" + key + ",Panel A")) == (f == "")
                     && !commands.Concat(co.mapGUIPropMaps ?? new string[0]).Any(c => c.Contains("AtmoScrubber")) && co.mapChargeProfiles == null
-                    && (loose ? Join(co.mapPoints) == "[use,0,0]" : working ? Join(co.mapPoints) == (gas ? "[use,-16,8, GasInput,-16,40, GasOutput,16,8, GasOutputB,16,-8, GasOutputWaste,-16,-40, PowerA,-16,-24]" : "[use,0,0, GasInput,0,16, GasOutput,0,-16, PowerA,0,0]") : co.mapPoints.Length == 2);
+                    && (loose ? Join(co.mapPoints) == "[use,0,0]" : working ? Join(co.mapPoints) == (gas ? "[use,-16,8, GasInput,-16,40, GasOutput,16,8, GasOutputB,16,-8, GasOutputWaste,-16,-40, PowerA,-16,-24]" : "[use,0,-8, GasInput,0,24, GasOutput,0,-24, PowerA,0,-8]") : co.mapPoints.Length == 2);
                 Check(stem + f + ": " + w + "x" + h + (loose ? " packed" : ", solid on its case alone") + ", marked, its own figures, pictures, points, menu and power", marked && figures && size && deck && looks && menu && works,
                     (marked ? "" : "marks ") + (figures ? "" : "figures ") + (size ? "" : "size ") + (deck ? "" : "tiles ") + (looks ? "" : "looks ") + (menu ? "" : "menu ") + (works ? "" : "works ") + Join(undefined) + Join(Conds(co)) + Join(acts) + Join(commands) + Join(co.mapPoints) + " " + it.strImg + " " + it.strImgNorm + " " + co.jsonPI);
             }
@@ -67,7 +67,7 @@ internal static partial class EquipmentTests
                 jobs.Count + ": " + string.Join("; ", jobs.Select(j => j.strActionCO + " > " + j.strStartInstall + " " + Join(j.aLootCOs)).ToArray()));
 
             JsonPowerInfo pi = DataHandler.dictPowerInfo["Ts" + key], spi = DataHandler.dictPowerInfo["AtmoScrubber02"];
-            Check("  it draws " + (gas ? 4500 : 400) + " W, switched on and off by power as the stock scrubber is", Math.Abs(pi.fAmount * 3.6e6 - (gas ? 4500.0 : 400.0)) < 1e-6 && pi.strUsePowerCT == spi.strUsePowerCT && Join(pi.aInputPts) == Join(spi.aInputPts)
+            Check("  it draws " + (gas ? 4500 : 1000) + " W, switched on and off by power as the stock scrubber is", Math.Abs(pi.fAmount * 3.6e6 - (gas ? 4500.0 : 1000.0)) < 1e-6 && pi.strUsePowerCT == spi.strUsePowerCT && Join(pi.aInputPts) == Join(spi.aInputPts)
                 && new[] { pi.strIntPowerOn, pi.strIntPowerOff }.All(n => n.Contains("Ts" + key) && DataHandler.dictInteractions.ContainsKey(n)));
             JsonGasRespire gr = DataHandler.dictGasRespires["Ts" + key], sgr = DataHandler.dictGasRespires["AtmoScrubber02"];
             Check("  the game's own pump on it moves no gas itself and keeps the stock scrubber's clock, test and sound", gr.aGases.Length == 0 && gr.fSignalCheckRate == 1f && gr.strSignalCTMain == sgr.strSignalCTMain && gr.strAudioEmitterAir == sgr.strAudioEmitterAir

@@ -184,7 +184,7 @@ Bottles air while the ship flies through a planet's atmosphere. Test build: unte
 
 Two machines that take a gas mixture apart. Test build: untested in play. Names, figures and prices are proposals.
 
-- **Kang Oxygen Extractor.** One tile wide and three long: a nozzle, the case, and a ring for a bottle. It takes oxygen, and nothing else, from the vessel at its nozzle, or from the room if none stands there. From ordinary cabin air that is 1 g a second; from richer gas more, up to 4. 400 W, 28 kg, $5,200.
+- **Kang Oxygen Extractor.** One tile wide and four long: a nozzle, two tiles of case, and a ring for a bottle. It takes oxygen, and nothing else, from the vessel at its nozzle, or from the room if none stands there. From ordinary cabin air that is 1 g a second; from richer gas more, up to 4. 1,000 W, 45 kg, $5,200.
 - **Gas Extractor.** Its case is two tiles by four. It draws 8 mol a second from the vessel, coupler or hose on its top ring, never from the room. Two gases of your choice come out pure by the two rings on its right side, and everything else by the waste ring at the bottom. 4.5 kW, 320 kg, $65,000.
 - **Choosing the products.** Product A and product B each have a menu item that names the gas now and the next: nitrogen, oxygen, carbon dioxide, methane, ammonia, off. A new one gives A oxygen and B nitrogen. The same gas on both goes to A. The choice stays when you take the machine out.
 - **Where gas goes.** Into the vessel on the outlet's tile, or the one a coupler or hose there leads to; overboard by a vent target; with nothing there, into the room.

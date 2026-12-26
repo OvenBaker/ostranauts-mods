@@ -33,12 +33,12 @@ namespace Torchship
         internal static string Def(PartFigures fig, string form) { return Equipment.Prefix + fig.Key + form; }
 
         // Where things are, from the middle of the footprint, 16 to a tile, +y up. The oxygen extractor is one tile wide: the
-        // intake, the case, the ring. The gas extractor's case is the left two columns of three, rows 2 to 5 of six.
-        internal static readonly string[] OxygenPoints = { "use,0,0", In + ",0,16", OutA + ",0,-16", "PowerA,0,0" };
+        // intake, two of case with the socket under the lower, the ring. The gas extractor's case is the left two columns of three, rows 2 to 5 of six.
+        internal static readonly string[] OxygenPoints = { "use,0,-8", In + ",0,24", OutA + ",0,-24", "PowerA,0,-8" };
         internal static readonly string[] GasPoints = { "use,-16,8", In + ",-16,40", OutA + ",16,8", OutB + ",16,-8", OutWaste + ",-16,-40", "PowerA,-16,-24" };
 
         // The tiles, a row at a time from the top: # the case, o a tile left open for a bottle or fitting, and the rest not claimed.
-        internal static readonly string[] OxygenTiles = { "o", "#", "o" };
+        internal static readonly string[] OxygenTiles = { "o", "#", "#", "o" };
         internal static readonly string[] GasTiles = { "o..", "##.", "##o", "##o", "##.", "o.." };
 
         private static string[] Tiles(string[] rows, bool border, string solid, string open)
@@ -106,7 +106,7 @@ namespace Torchship
             foreach (string m in marks) if (conds.ContainsKey(m)) return "the condition " + m + " is already in the game's data";
             foreach (string t in tests) if (DataHandler.dictCTs.ContainsKey(t)) return "the test " + t + " is already in the game's data";
 
-            string why = Make(b, ExtractorModel.Oxygen, OxygenMark, true, OxygenTiles, 2, OxygenPoints, ExtractorModel.OxygenWatts, stockPower, stockGas,
+            string why = Make(b, ExtractorModel.Oxygen, OxygenMark, true, OxygenTiles, 3, OxygenPoints, ExtractorModel.OxygenWatts, stockPower, stockGas,
                 "Takes oxygen, and nothing else, from the vessel standing at its nozzle, or from the room if none is there, and presses it into the vessel on its ring. With no vessel on the ring the oxygen goes back into the room. "
                 + "From ordinary cabin air it gives about a gram a second; from richer gas, up to four. It cannot tell when a vessel is full and goes on filling until the vessel bursts, unless a pressure valve is fitted.");
             if (why != null) return why;

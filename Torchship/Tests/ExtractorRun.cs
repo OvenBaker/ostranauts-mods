@@ -91,7 +91,7 @@ internal static partial class PeroxideRun
     private static GasPump pump;
     private static CondOwner Machine(bool gas, string form = "")
     {
-        Vector2 mid = gas ? Tile(1.0, 2.5) : Tile(0.0, 1.0);
+        Vector2 mid = gas ? Tile(1.0, 2.5) : Tile(0.0, 1.5);
         return Runs(Part((gas ? "ItmTsExtractor" : "ItmTsOxygen") + form, mid.x, mid.y, faces));
     }
     /// <summary>Sets a machine going as the game does when it is put in: its pump, from its own definition.</summary>
@@ -188,7 +188,7 @@ internal static partial class PeroxideRun
         for (int q = 0; q < 4; q++)
         {
             Cabin(1e6, q);
-            CondOwner ox = Machine(false), full = Bottled(0, 2, 0.2);
+            CondOwner ox = Machine(false), full = Bottled(0, 3, 0.2);
             double had = Mol(cabin, "O2"), n2 = Mol(cabin, "N2");
             Goes(3600);
             bool room = Alike(Mol(full, "O2"), 3600 * gram, 1e-3) && Mols(full) == Mol(full, "O2") && Alike(had - Mol(cabin, "O2"), Mol(full, "O2"), 1e-6) && Mol(cabin, "N2") == n2 && Lamp(ox) == "On";
@@ -201,7 +201,7 @@ internal static partial class PeroxideRun
                 room + " " + Mol(full, "O2") + " " + had + " " + Mol(mixed, "O2") + " " + Lamp(ox) + " " + said);
         }
         // The same hour in a small room, a second at a time, in frames, and in fast time.
-        double[] got = new[] { 1.0, 0.25, 7.5, 30.0, 90.0, 3600.0 }.Select(frame => { Cabin(60.0, 0); Machine(false); CondOwner b = Bottled(0, 2, 0.2); Goes(3600, frame); return Mol(b, "O2"); }).ToArray();
+        double[] got = new[] { 1.0, 0.25, 7.5, 30.0, 90.0, 3600.0 }.Select(frame => { Cabin(60.0, 0); Machine(false); CondOwner b = Bottled(0, 3, 0.2); Goes(3600, frame); return Mol(b, "O2"); }).ToArray();
         Check("a small room drawn down for an hour: the same total at a second a step, four steps a second, and in fast time to an hour a step", got[0] > 20.0 && got.All(g => Alike(g, got[0], 1e-6)), string.Join(", ", got.Select(g => g.ToString("R")).ToArray()));
 
         Cabin(60.0, 0); CondOwner m = Machine(false);
@@ -211,11 +211,11 @@ internal static partial class PeroxideRun
         CondOwner source = Bottled(0, 0, 0.1, "O2", 5.0, "N2", 5.0);
         Goes(600);
         Check("a bottle at the nozzle and none on the ring: its oxygen goes into the room, all but the last tenth of a kPa, and then it stops, its lamp out: \"" + RowOf(m, "Doing") + "\"", source.GetCondAmount("StatGasPpO2") < 0.1 && Mol(source, "O2") > 0.0 && Mol(source, "N2") == 5.0 && Lamp(m) == "" && RowOf(m, "Doing") == "no oxygen at its intake" && Alike(Mol(cabin, "O2") + Mol(source, "O2"), oxygen + 5.0, 1e-9), Mol(source, "O2") + " " + Lamp(m));
-        Cabin(60.0, 0, "N2", 2000.0); m = Machine(false); Bottled(0, 2, 0.2);
+        Cabin(60.0, 0, "N2", 2000.0); m = Machine(false); Bottled(0, 3, 0.2);
         Goes(60);
         Check("no oxygen in the room: nothing moves and the lamp is out", Lamp(m) == "" && RowOf(m, "Doing") == "no oxygen at its intake" && Mol(cabin, "N2") == 2000.0, RowOf(m, "Doing"));
 
-        Cabin(1e6, 0); m = Machine(false); CondOwner into = Bottled(0, 2, 0.001);
+        Cabin(1e6, 0); m = Machine(false); CondOwner into = Bottled(0, 3, 0.001);
         Bottled(0, 0, 50.0, "O2", 100000.0);
         Goes(3600);
         Check("no valve: it does not know the bottle is full and presses on past its rating (" + (Kpa(into) / 41400.0).ToString("0.0") + " times it)", Kpa(into) > 41400.0 * 2.0 && Lamp(m) == "On", Kpa(into).ToString());
@@ -226,7 +226,7 @@ internal static partial class PeroxideRun
             double most = setting == "300kPa" ? 300.0 : setting == "5MPa" ? 5000.0 : 41400.0;
             foreach (double frame in new[] { 1.0, 90.0 })
             {
-                Cabin(1e6, 0); m = Machine(false); into = Bottled(0, 2, 0.01); source = Bottled(0, 0, 50.0, "O2", 100000.0);
+                Cabin(1e6, 0); m = Machine(false); into = Bottled(0, 3, 0.01); source = Bottled(0, 0, 50.0, "O2", 100000.0);
                 Valve(m, key.Substring("IsTsRegulator".Length));
                 Goes(18000, frame);
                 bool there = Kpa(into) <= most * (1 + 1e-9) && Kpa(into) > most * 0.97 && Lamp(m) == "Stop" && RowOf(m, "Doing").StartsWith("STOPPED", StringComparison.Ordinal) && Alike(100000.0 - Mol(source, "O2"), Mol(into, "O2"), 1e-6);
@@ -238,7 +238,7 @@ internal static partial class PeroxideRun
         }
 
         // The knob, the sensor, and a time skip.
-        Cabin(1e6, 0); m = Machine(false); into = Bottled(0, 2, 0.2);
+        Cabin(1e6, 0); m = Machine(false); into = Bottled(0, 3, 0.2);
         Action<string> knob = k => { m.mapGUIPropMaps["Panel A"]["nKnobBus"] = k; pump.bUpdateRemote = true; };
         Func<double> gives = () => { double before = Mol(into, "O2"); Goes(10); return Mol(into, "O2") - before; };
         knob("0"); double off = gives(); string saidOff = RowOf(m, "Doing"); knob("2"); double on = gives(); knob("1"); double auto = gives();
@@ -367,7 +367,7 @@ internal static partial class PeroxideRun
             List<CondOwner> there = new List<CondOwner> { cabin };
             CondOwner source = null;
             if (gas || rnd.Next(3) > 0) there.Add(source = Bottled(0, 0, 0.5 + rnd.NextDouble() * 5.0, mix));
-            CondOwner[] outs = (gas ? new[] { new[] { 2, 2 }, new[] { 2, 3 }, new[] { 0, 5 } } : new[] { new[] { 0, 2 } }).Select(p => rnd.Next(4) == 0 ? null : Bottled(p[0], p[1], 0.02 + rnd.NextDouble() * 5.0)).ToArray();
+            CondOwner[] outs = (gas ? new[] { new[] { 2, 2 }, new[] { 2, 3 }, new[] { 0, 5 } } : new[] { new[] { 0, 3 } }).Select(p => rnd.Next(4) == 0 ? null : Bottled(p[0], p[1], 0.02 + rnd.NextDouble() * 5.0)).ToArray();
             there.AddRange(outs.Where(o => o != null));
             string[] on = { "O2", "N2" };
             if (gas) { on = new[] { MenuGases[rnd.Next(6)], MenuGases[rnd.Next(6)] }; SetTo(m, 'A', on[0]); SetTo(m, 'B', on[1]); }
@@ -397,7 +397,7 @@ internal static partial class PeroxideRun
     // ---------------------------------------------------------------- where they go
 
     /// <summary>Their tiles, written out again: # solid, o left open for a bottle, . not its own; and the tile with the socket.</summary>
-    private static readonly Dictionary<string, object[]> Extracts = new Dictionary<string, object[]> { { "Oxygen", new object[] { "o/#/o", 0, 1 } }, { "Extractor", new object[] { "o../##./##o/##o/##./o..", 0, 4 } } };
+    private static readonly Dictionary<string, object[]> Extracts = new Dictionary<string, object[]> { { "Oxygen", new object[] { "o/#/#/o", 0, 2 } }, { "Extractor", new object[] { "o../##./##o/##o/##./o..", 0, 4 } } };
 
     private static void Extracted()
     {

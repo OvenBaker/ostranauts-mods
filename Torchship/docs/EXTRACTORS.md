@@ -8,9 +8,9 @@ Test build. Not installed, untested in play. The author has yet to check the nam
 
 ## 1. Who decided what
 
-**The author:** "Stop when full require a regulator. No tank means vent to room. Intake can be room or bottle. If you make a mistake and are running room air through yourself in a loop, you made a choice." Of the gas extractor: "do pure extraction", so nothing is lost and the products are pure.
+**The author:** "Stop when full require a regulator. No tank means vent to room. Intake can be room or bottle. If you make a mistake and are running room air through yourself in a loop, you made a choice." Of the gas extractor: "do pure extraction", so nothing is lost and the products are pure. Of the oxygen extractor, on seeing the first pictures: a tile longer, because it looked like a toy beside the stock machines, and 1,000 W where the brief had 400.
 
-**The brief's proposals, for the author to check:** the names, rates, power, weights and prices in section 2.
+**The brief's proposals, for the author to check:** the names, rates, power, weights and prices in section 2, less that 1,000 W. The oxygen extractor's 45 kg goes with its longer body; it was 28.
 
 **Ours:** the figures listed under the table, and everything marked as ours below.
 
@@ -22,21 +22,21 @@ In `Torch/ExtractorModel.cs`, at the top. Shop lines are in `Torch/AvailabilityM
 |---|---|---|
 | Called | Kang Oxygen Extractor | Gas Extractor |
 | Key | `Oxygen` | `Extractor` |
-| Tiles, in its picture | 1x3 | 3x6 |
-| Solid | 1, the middle one | 8, two wide and four long |
-| Packed | 1x2 | 2x4 |
+| Tiles, in its picture | 1x4 | 3x6 |
+| Solid | 2, the middle ones | 8, two wide and four long |
+| Packed | 1x3 | 2x4 |
 | Takes | oxygen alone: 1 g/s with oxygen at 21 kPa, in proportion to its pressure, 4 g/s at most | 8 mol/s of whatever is there |
-| Power | 400 W | 4,500 W |
-| Weight | 28 kg | 320 kg |
+| Power | 1,000 W | 4,500 W |
+| Weight | 45 kg | 320 kg |
 | Price | $5,200 ($947 damaged) | $65,000 ($11,834 damaged) |
 | Work to fit, to mend; toughness | 450, 1,000; 5 | 2,400, 1,500; 10 |
 
 ```
 Oxygen extractor    Gas extractor
  o  nozzle           o..  inlet
- #  case, socket     ##.
- o  ring             ##o  product A
-                     ##o  product B
+ #  case             ##.
+ #  case, socket     ##o  product A
+ o  ring             ##o  product B
                      ##.  socket under the left tile
                      o..  waste
 ```
@@ -45,7 +45,7 @@ Oxygen extractor    Gas extractor
 
 **Figures we chose** because the brief has none:
 
-- *Work and toughness.* The oxygen extractor has the stock contaminant scrubber's. The gas extractor's work to fit is the stock CO2 scrubber's, by the solid tiles of each; its work to mend and its toughness are the atmosphere scoop's.
+- *Work and toughness.* The oxygen extractor has the stock contaminant scrubber's, unchanged since it grew to two solid tiles; the scrubber has one. The gas extractor's work to fit is the stock CO2 scrubber's, by the solid tiles of each; its work to mend and its toughness are the atmosphere scoop's.
 - *Damaged prices* follow the rule every part of ours has.
 - *Packed sizes* are those of the packed pictures.
 - *Too little to count:* a stream or a vessel of a millionth of a mole; oxygen under 0.1 kPa at the oxygen extractor's intake.
