@@ -1,6 +1,6 @@
 # The peroxide generator, its tank, its recovery condenser, and the peroxide intake for jets
 
-Working notes for Torchship 0.13.0. The intake for jets is section 13. Since 0.15.0 the peroxide jet is the HTP Thruster, one of the jets for hot gas, in [ELECTROJET.md](ELECTROJET.md). They carry on from [STAGE-A.md](STAGE-A.md) (how our parts are made at load, how jobs find a part) and [STAGE-B.md](STAGE-B.md) (radiators and the coolant link). The spec is the vault's power page ("Take 1") and its equipment pages for power, tanks and heat; where they differ from this, this is what was built.
+Working notes for Torchship 0.13.0. The intake for jets is section 13. Since 0.19.0 the peroxide jet is the Osei-Brandt Cob, one of the jets for hot gas, in [ELECTROJET.md](ELECTROJET.md). They carry on from [STAGE-A.md](STAGE-A.md) (how our parts are made at load, how jobs find a part) and [STAGE-B.md](STAGE-B.md) (radiators and the coolant link). The spec is the vault's power page ("Take 1") and its equipment pages for power, tanks and heat; where they differ from this, this is what was built.
 
 Each statement is marked:
 
@@ -171,7 +171,7 @@ Freezing; bleeding oxygen when hot; spills and fire; a control panel for the gen
 
 ## 13. The intake for jets
 
-**The author** (24 Dec): "HTP decomposes into hot gas. Perhaps we should just fold it into this as specific intake + heater combination. The gas is hot like any other." And: "our HTP thrusters can become an option in our hot gas line." So there is one system in place of two, and the peroxide jet is a jet for hot gas like the others. The intake is intake and catalyst in one, and its gas goes into the stream that every jet that takes hot gas burns from ([ELECTROJET.md](ELECTROJET.md) section 5). Factor 1.8 and 50 W are from the spec; that an intake has gas for strength 3.5, two HTP Thrusters, is a placeholder. The author accepted the 3x2 intake, catalyst in it and tank on its upper right tile (24 Dec: "Okay").
+**The author** (24 Dec): "HTP decomposes into hot gas. Perhaps we should just fold it into this as specific intake + heater combination. The gas is hot like any other." And: "our HTP thrusters can become an option in our hot gas line." So there is one system in place of two, and the peroxide jet is a jet for hot gas like the others. The intake is intake and catalyst in one, and its gas goes into the stream that every jet that takes hot gas burns from ([ELECTROJET.md](ELECTROJET.md) section 5). Factor 1.8 and 50 W are from the spec; that an intake has gas for strength 3.5, two Cobs, is a placeholder. The author accepted the 3x2 intake, catalyst in it and tank on its upper right tile (24 Dec: "Okay").
 
 > **Balance concern, marked by the author ("Mark this as a balance concern on RCS pricing").** At $2.40 a kilogram peroxide cost $1.33 for the push that takes $4.10 of cold nitrogen, or $2.28 of nitrogen at the same heat. At the trial price of $5 it is $2.78: between the two. Nitrogen and peroxide are all a player can buy. The whole table is in ELECTROJET.md section 10, and so is what this does to a narrow jet on peroxide.
 >
@@ -197,13 +197,13 @@ Freezing; bleeding oxygen when hot; spills and fire; a control panel for the gen
 | A plotted course on RCS | kilograms of both as they burn. It ends with the game's alarm if the peroxide it counted on runs out |
 
 - **Saves and ships held as a record:** the file has the kilograms of both and the jets cold, by the game's own sums. What a record used comes out of both when it is loaded [tested]. Refuelling a record fills only that number, not its tanks: the game's own habit [code].
-- **One of the two running out while braking,** with the game's own routine for hand-flying at a point 20 km off, two S-Lifts and two HTP Thrusters, 7,830 to 60,000 kg: 3 to 13 m past the point [tested]. Without peroxide those jets go on cold.
+- **One of the two running out while braking,** with the game's own routine for hand-flying at a point 20 km off, two S-Lifts and two Cobs, 7,830 to 60,000 kg: 3 to 13 m past the point [tested]. Without peroxide those jets go on cold.
 - **A ship with no electrojet and no Chimera is not touched,** whatever intakes it has. 60 stock ships flown at random through 1,800 orders gave the same numbers to the last bit with our hooks and without [tested].
 - **The kiosk's RCS row,** a computer pilot that takes fuel from a docked ship, and a pirate that steals it all see and take gas alone [tested]. Otherwise they would pay for, or make nitrogen out of, peroxide.
 
 ### A peroxide jet in a save of 0.13.0
 
-- It becomes an **HTP Thruster**: the same part on the same tiles, its wear kept, and it needs no power. When it is read its strength is set to 1.75 and its price to $12,000 [the reading of a part tested; a real save untested]. On peroxide it gives 3.15 where it gave 1.8, for as much more peroxide.
+- It becomes an **Osei-Brandt Cob**: the same part on the same tiles, its wear kept, and it needs no power. When it is read its strength is set to 1.75 and its price to $12,000 [the reading of a part tested; a real save untested]. On peroxide it gives 3.15 where it gave 1.8, for as much more peroxide.
 - New to it: with no peroxide it burns ordinary gas at 1.0, and gas heaters heat it.
 - That version wrote the 1.8 on the jet itself, where it now comes from the gas. It is set to 1.0 when the ship is read. That also marks such a save: the ship's figure for its propellant was no true kilograms then, so that once it is taken as full, and nothing goes out of the tanks for flying done as a record [tested].
 

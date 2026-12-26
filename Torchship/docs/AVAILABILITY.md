@@ -137,6 +137,7 @@ So a player who buys at K-Leg's Scrap Kiosk and the furnishings kiosks, and not 
 | Peroxide generator, condenser | supply x16 13-17% | supply x16 11-13% |
 | Peroxide tank | supply x16 34-37% | supply x16 48-52% |
 | Peroxide jet (two at a time) | supply x16 23-26% | the same |
+| Peroxide jet, now the Osei-Brandt Cob (0.19.0) | as above | no longer at the supply kiosks; with the other jets, below |
 | Peroxide intake | supply x16 19-22% | supply x16 23-27% |
 | Damaged peroxide parts | K-Leg scrap 5-12% | generator, condenser 3%; tank, jet, intake 11-15% |
 | Atmosphere scoop | supply x16, furnishings x8: 13-16% | only at the atmospheric docks: the supply kiosks of Long Beach Terminal, Cloudbreak and Porto do Encantado 18-20%, the Kang trader at the San Diego Mall 20% |
@@ -144,6 +145,9 @@ So a player who buys at K-Leg's Scrap Kiosk and the furnishings kiosks, and not 
 | Rail reactor: breech, crossing, chamber (0.18.0) | not made | the railgun's seller (`ItmFactionKioskBCRSInv`) and the San Diego Mall's reactor counter (`ItmTraderSanDiegoSulaimanInv`) 12% each, each on a line of its own |
 | Rail section (0.18.0) | not made | the same two, 12%, two to four at a time |
 | Damaged rail reactor parts (0.18.0) | not made | K-Leg scrap 3% |
+| Ordinary electrojets and heaters (0.19.0): Jiko, Saettas, Cob, Barrel Heater, Heater Module, Compressore | not made | wherever the stock jet each is made from is sold, 27% each |
+| Specialist ones (0.19.0): Serenade, Nue, Nue Pro, Shire, Kiln, Orochi | not made | the same places, 12% each |
+| Damaged electrojets and heaters (0.19.0) | not made | K-Leg scrap 10% each of the ordinary, 3% of the specialist |
 | Two-panel console | Polaris always, one or two; K-Leg fixer 10% | the same |
 | Damaged two-panel console | Flotilla broker 27%; K-Leg scrap 5% | the same |
 | Tandem console | Polaris always, one | the same |
