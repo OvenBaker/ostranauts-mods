@@ -397,7 +397,7 @@ internal static class AvailabilityRun
             if (at == null) unsold.Add(n.Substring(3));
         }
         Console.WriteLine("    shops: " + string.Join("; ", shops.Where(s => chance.Values.Any(c => c.ContainsKey(s.List))).Select(s => s.List + " (" + string.Join(", ", s.Where.Take(4).ToArray()) + (s.Where.Count > 4 ? ", ..." : "") + ")").ToArray()));
-        Check("every part of ours that comes loose, whole or damaged, is in the stock of a shop a player reaches, but the damaged tandem console, which no shop sells", unsold.SequenceEqual(new[] { "TsStationNavTandemDmgLoose" }), unsold.Count + ": " + string.Join(", ", unsold.ToArray()));
+        Check("every part of ours that comes loose, whole or damaged, is in the stock of a shop a player reaches, but the damaged tandem console and the damaged Gong parts, which no shop sells", unsold.OrderBy(n => n, StringComparer.Ordinal).SequenceEqual(new[] { "TsRailBreechDmgLoose", "TsRailChamberDmgLoose", "TsRailCrossingDmgLoose", "TsRailSectionDmgLoose", "TsStationNavTandemDmgLoose" }), unsold.Count + ": " + string.Join(", ", unsold.ToArray()));
 
         // The table itself: every part it names is one the mod makes, each in a list of its own where a list names it.
         Type model = torch.GetType("Torchship.AvailabilityModel", true);

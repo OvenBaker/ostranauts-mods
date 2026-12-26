@@ -246,7 +246,7 @@ namespace Torchship
             // shelf. A rail wants six sections, so they come a few at a time. Nothing of it at K-Leg, whole or damaged
             // (the author: "It won't be at OKLG"); damaged ones will come from wrecks of ships that fly it.
             add(Shop.Railguns, "rail", "ItmTsRailBreechLoose=" + Chance(Ordinary) + "x1");
-            add(Shop.Railguns, "rail", "ItmTsRailSectionLoose=" + Chance(Everyday) + "x1-4");
+            add(Shop.Railguns, "rail", "ItmTsRailSectionLoose=" + Chance(Everyday) + "x1-5");      // one to four: the game rounds the count down
             add(Shop.Railguns, "rail", "ItmTsRailCrossingLoose=" + Chance(Ordinary) + "x1");
             add(Shop.Railguns, "rail", "ItmTsRailChamberLoose=" + Chance(Ordinary) + "x1");
 
