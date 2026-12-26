@@ -193,7 +193,7 @@ namespace Torchship
             if (!s.Line.Sound || !bus) Put(core, "chkAlign", "false");
             if (!bus) { Put(core, ChargeKey, "false"); s.ShotAt = -1.0; s.Passed = 0.0; }
 
-            if (!s.Lit) Pump(core, s, bus, dt);
+            Pump(core, s, bus, dt);
             s.Pressure = Math.Max(Pressure(core, false), Pressure(core, true));
             if (!s.Lit) core.SetCondAmount("StatICPressureA", s.Pressure);
             s.Charge = core.GetCondAmount("StatICCapA");
@@ -219,6 +219,7 @@ namespace Torchship
         {
             string knob = core.GetGPMInfo("Panel A", "knobPump");
             bool on = bus && (knob == "1" || knob == "2");
+            if (s.Lit && !on) return;               // a burning reactor keeps itself empty
             double chamber = RailStart.Pressure(Pressure(core, false), on, false, dt), bore = RailStart.Pressure(Pressure(core, true), on, true, dt);
             core.SetCondAmount(RailParts.ChamberDrawn, 1.0 - chamber);
             core.SetCondAmount(RailParts.BoreDrawn, 1.0 - bore);

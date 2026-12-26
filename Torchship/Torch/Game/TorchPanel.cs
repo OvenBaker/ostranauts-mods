@@ -740,7 +740,7 @@ namespace Torchship
         {
             try
             {
-                if (coSelf == null || dict == null || strCOKey == null || coSelf.mapGUIPropMaps == null) return;
+                if (coSelf == null || dict == null || strCOKey == null || coSelf.mapGUIPropMaps == null || TorchFit.OnRail(coSelf)) return;       // a rail reactor has its own: RailPanels
                 if (coSelf.ship == null || TorchDrive.ForShip(coSelf.ship) == null)        // only ships on the new drive
                 {
                     // A save that has gone back to the game's drive: take the tab to our screen off again.

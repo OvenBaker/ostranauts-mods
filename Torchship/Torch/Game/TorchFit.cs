@@ -29,7 +29,7 @@ namespace Torchship
         internal struct Reading
         {
             public PlantFit Fit;                                      // what is switched in and working
-            public int FeedersFitted, LasersFitted, PumpsFitted, CapacitorsFitted, RegulatorsFitted;
+            public int FeedersFitted, LasersFitted, PumpsFitted, CapacitorsFitted, RegulatorsFitted, PumpsWorking, Generators;
             public List<CondOwner> Feeders, Lasers;                   // every one fitted, in the game's order, switched in or not
         }
 
@@ -94,7 +94,8 @@ namespace Torchship
             fit.Feeders = feed.ToArray(); fit.Lasers = heads.ToArray();
             foreach (CondOwner c in caps) if (c != null) fit.HeadsPowered += Rating(c, "StatICHeads", 2.0);
             foreach (CondOwner g in regs) if (g != null) fit.FeedersSupplied += Rating(g, "StatICFeeders", 2.0);
-            foreach (CondOwner p in pumps) if (p != null) fit.Cooling += Rating(p, "StatICCooling", 1.0) * Health(p);
+            foreach (CondOwner p in pumps) if (p != null) { double v = Rating(p, "StatICCooling", 1.0) * Health(p); fit.Cooling += v; if (v > 0.0) r.PumpsWorking++; }
+            r.Generators = Parts(core, "aMHDs").Count;
             if (reactor != null) { fit.Cycle = Rating(reactor, "StatICCycle", 1.0); fit.Coils = Rating(reactor, "StatICCoils", 1.0); }
             fit.OnRail = OnRail(reactor);
             if (fit.OnRail)

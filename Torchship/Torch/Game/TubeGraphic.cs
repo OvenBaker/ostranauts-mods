@@ -32,8 +32,16 @@ namespace Torchship
 
         public bool Degauss() { return art.Degauss(Time.unscaledTime); }
 
+        /// <summary>
+        /// A picture to show in place of the laser plant's. It says when it has changed, and only then is it laid down again;
+        /// it brings its own glow, so none is worked out for it.
+        /// </summary>
+        internal interface IPicture { bool Step(); void Draw(ITubeSink to, Rect r); }
+        internal IPicture Picture;
+
         private void Update()
         {
+            if (Picture != null) { if (Picture.Step()) SetVerticesDirty(); return; }
             // The running plant's picture keeps the game's time, so it stops when the game is paused. A trial is only a picture, and runs regardless.
             art.Tick(Time.unscaledTime, !art.Trial && CrewSim.Paused);
             SetVerticesDirty();
@@ -41,7 +49,7 @@ namespace Torchship
 
         private void LateUpdate()
         {
-            if (glowBroken) return;
+            if (glowBroken || Picture != null) return;
             try { Glow(); }
             catch (Exception e) { glowBroken = true; Hide(); Report.Once("The tube's glow could not be drawn, so it is left out", e); }
         }
@@ -52,7 +60,7 @@ namespace Torchship
         {
             vh.Clear();
             into = vh;
-            try { art.Draw(this, rectTransform.rect); }
+            try { if (Picture != null) Picture.Draw(this, rectTransform.rect); else art.Draw(this, rectTransform.rect); }
             finally { into = null; }
         }
 

@@ -418,6 +418,7 @@ internal static class RailRun
     // ---------------------------------------------------------------- putting it down
 
     private static readonly Dictionary<string, Tile> Tiles = new Dictionary<string, Tile>();
+    private static Powered battery;             // on the reactor's supply, wherever it is asked for
     private static Tile TileOf(string key)
     {
         HashSet<string> marks;
@@ -427,7 +428,10 @@ internal static class RailRun
         {
             Tiles[key] = t = WatchTests.Alive<Tile>();
             t.coProps = WatchTests.Alive<CondOwner>();
+            t.aConnectedPowerCOs = new List<Powered>();
         }
+        t.aConnectedPowerCOs.Clear();
+        if (battery != null) t.aConnectedPowerCOs.Add(battery);
         t.coProps.mapConds = marks.ToDictionary(m => m, m => Cond(m, 1.0));
         return t;
     }
@@ -543,6 +547,97 @@ internal static class RailRun
 
     private delegate float FloatFn();
     private delegate float RangeFn(float a, float b);
+    // ---------------------------------------------------------------- by hand, at the panel
+
+    private static object panel, face;
+    /// <summary>The mod's own start-up panel at this reactor, less its pictures: what it reads and what its levers do.</summary>
+    private static void Sit()
+    {
+        Type t = torch.GetType("Torchship.RailStartPanel", true), f = torch.GetType("Torchship.StartFace", true);
+        panel = typeof(WatchTests).GetMethod("Alive", Any).MakeGenericMethod(t).Invoke(null, null);
+        foreach (string list in new[] { "batteries" }) t.GetField(list, Any).SetValue(panel, Activator.CreateInstance(t.GetField(list, Any).FieldType));
+        face = Activator.CreateInstance(f, Any, null, new object[] { "" }, null);
+        t.GetField("face", Any).SetValue(panel, face);
+        WatchTests.Set(panel, "dictPropMap", new Dictionary<string, string>()); WatchTests.Set(panel, "strCOKey", "Panel A");
+        Look();
+    }
+    private static void At()
+    {
+        WatchTests.Set(panel, "strCoSelfID", core.strID); WatchTests.Set(panel, "coSelfTemp", core);
+    }
+    private static object Scene { get { return face.GetType().GetField("Now", Any).GetValue(face); } }
+    private static void Look() { At(); panel.GetType().GetMethod("Read", Any).Invoke(panel, null); panel.GetType().GetMethod("Move", Any).Invoke(panel, new object[] { 0.27f }); }
+    private static void Press(string control)
+    {
+        At();
+        panel.GetType().GetMethod("Press", Any).Invoke(panel, new object[] { face.GetType().GetField(control, Any).GetRawConstantValue() });
+        // The game takes the core out of its cold form as its supply comes on.
+        if (control == "Bus" && Panel("knobBus") == "2" && core.strCODef != Stem + "ChamberBatt") Become("Batt");
+        Look();
+    }
+    private static bool Shows(string what) { return Of<bool>(Scene, what); }
+    private static int Done { get { MethodInfo m = Scene.GetType().GetMethod("Done", Any); return Enumerable.Range(0, 10).Count(i => (bool)m.Invoke(Scene, new object[] { i })); } }
+    private static int RefusedStep { get { return Of<int>(face, "refused"); } }
+
+    private static void Hands()
+    {
+        Console.WriteLine("Starting it by hand, on the mod's own panel");
+        WatchTests.Set(CrewSim.objInstance, "fTimeCoeffPause", 1f);
+        CondOwner store = Place("ItmCanisterLHe01", 230, 200);
+        battery = WatchTests.Alive<Powered>(); battery.co = store; WatchTests.Set(battery, "fMaxStored", 80.0);
+        Build(0); Turn(); Sit();
+        Check("cold: nothing done, both spaces full of air, and the ship's own weight, tanks and pull at full thrust", Done == 0 && !Shows("On") && Near(Of<double>(Scene, "Bore"), 1.0, 0.01) && Near(Of<double>(Scene, "Tonnes"), 350.0, 0.1) && Near(Of<double>(Scene, "Pull"), 3.15e6 / 350000.0 / 9.80665, 0.01));
+        Press("Purge"); Press("Charge");
+        Check("with the bus open no other lever moves, and step 1 is pointed to", Panel("knobPump") == "0" && Panel("aaRailCharge") != "true" && RefusedStep == 0);
+        Press("Bus");
+        Check("bus closed, as the game's knob does it: the off mark is gone from the core and its setting is written", Panel("knobBus") == "2" && !core.mapConds.ContainsKey("IsOverrideOff") && Shows("On"));
+        Set(store, "StatPower", 60.0); Look();
+        Check("  and the first meter reads the battery on its supply, the second nothing", Near(Of<double>(Scene, "Battery1"), 0.75, 1e-6) && Of<double>(Scene, "Battery2") == 0.0, Of<double>(Scene, "Battery1").ToString());
+        Turn(); foreach (string k in new[] { "Purge", "Cryo", "Coils", "Regulator", "Charge" }) Press(k);
+        Check("five more levers thrown: the game's own settings follow", Panel("knobPump") == "2" && new[] { "chkCryo", "chkCoilFwd", "chkCoilRear", "chkFuelReg", "aaRailCharge" }.All(k => Panel(k) == "true"));
+        Press("Shot"); Check("a test shot too soon is refused, and its own lamp says so", RefusedStep == 6 && !Of<bool>(State, "Shooting"));
+        Press("Cap"); Press("Ignite");
+        Check("so is the igniter, and unlike the stock panel nothing is shut down for it", RefusedStep == 9 && Panel("chkIgnition") != "true" && Panel("knobBus") == "2");
+        Pass(60); Look();
+        Check("a minute later six steps are done", Done == 6 && Of<double>(Scene, "Charged") == 1.0, Done.ToString());
+        Press("Shot"); Turn(); Turn(); Look();
+        double at = Of<double>(Scene, "Passed");
+        Check("the test shot is fired and its slug is on the panel", at > 0.0 && at < 7.0, at.ToString());
+        Pass(4); Look(); Check("  and the rail is proved", Shows("Proved") && Of<double>(Scene, "Passed") < 0.0);
+        Press("Target"); Press("Generator"); Pass(30); Look();
+        Check("target and generator in, the rail charged again: ready", Done == 9 && Of<bool>(Scene, "Ready"), Done.ToString());
+        Press("Ignite"); Turn(); Turn(); Look(); bool early = Shows("Able"); Pass(30); Look();
+        Check("lit, all ten steps done, the generator carrying the ship", Lit && Done == 10 && Shows("Lit") && Shows("Generating") && Of<double>(Scene, "Load") == 0.0, Done + " " + Shows("Generating"));
+        Check("  and able to thrust once its core is warm", !early && Shows("Able"));
+        Press("Thrust"); Pass(3); Look();
+        Check("THRUST: the enable and the lever go over together and she is under way", Panel("knobRatio") == "1" && Panel("slidCycle") == "1" && thrust > 0.0 && Shows("Firing") && Shows("Thrust"), thrust.ToString());
+        Press("Thrust"); Pass(1); Look();
+        Check("  and off", Panel("slidCycle") == "0" && !Shows("Firing") && Shows("Lit"));
+        mass = 90000.0; Pass(1); Look();
+        Press("Thrust"); Check("at 90 t she is too light, and the lever stays where it is", Shows("TooLight") && Panel("slidCycle") == "0");
+        Press("Guard"); Press("Safety"); Pass(1); Look();
+        Check("the safety off is the reactor's own setting, the nav console's too, and the limit is the crew's 8 g", Panel("aaTorchSafetyOff") == "1" && Of<double>(Scene, "Limit") == 8.0 && !Shows("TooLight"));
+        var console = new Dictionary<string, string> { { "bTorchSafety", "true" } };
+        CondOwner desk = WatchTests.Alive<CondOwner>(); desk.ship = ship;
+        torch.GetType("Torchship.RailPanels", true).GetMethod("NavInitPre", Any).Invoke(null, new object[] { desk, console });
+        Check("  and the nav console opens on it as the reactor has it, not as it last had it itself", console["bTorchSafety"] == "false");
+        Press("Thrust"); Pass(1); Look(); Check("  and she flies at 3.6 g", Shows("Firing") && Near(Of<double>(Scene, "Pull"), 3.57, 0.02), Of<double>(Scene, "Pull").ToString());
+        Press("Guard"); Pass(1); Look();
+        Check("shutting its cap puts the safety back on, and that takes the thrust off", Panel("aaTorchSafetyOff") == "0" && !Shows("Firing") && Shows("Lit"));
+        mass = 350000.0; Panel("bNWZ", "true"); Press("Thrust");
+        Check("inside a station's no-wake zone THRUST does not move", Panel("slidCycle") == "0"); Panel("bNWZ", "false");
+        Press("Cap"); Turn(); Turn(); Look();
+        Check("shutting the igniter's cap puts it out and everything back to rest", !Lit && !Shows("On") && Done <= 1 && !Shows("CapUp") && new[] { "chkCryo", "chkCoilFwd", "chkFuelReg", "chkPellet", "chkMHDOn", "chkIgnition", "aaRailCharge" }.All(k => Panel(k) == "false"), Done.ToString());
+
+        Build(0); Turn(); StartUp(); Sit();
+        Check("the panel opened on a reactor already lit shows it lit, with the igniter's cap up", Shows("Lit") && Shows("CapUp") && Done == 10);
+        Build(0); Turn(); Sit(); Press("Bus"); Set(core, "IsOff", 1.0);
+        for (int i = 0; i < 30; i++) { At(); panel.GetType().GetMethod("Move", Any).Invoke(panel, new object[] { 0.27f }); }
+        bool held = Panel("knobBus") == "2";
+        for (int i = 0; i < 10; i++) { At(); panel.GetType().GetMethod("Move", Any).Invoke(panel, new object[] { 0.27f }); }
+        Check("closed on a ship with no power, the bus drops out again after ten seconds", held && Panel("knobBus") == "0");
+    }
+
     private static readonly System.Random dice = new System.Random(20261226);
     private static readonly RangeFn Range = (a, b) => a + (b - a) * (float)dice.NextDouble();
     private static readonly FloatFn Realtime = () => realtime, Frame = () => 0.27f, Speed = () => 1f;
@@ -577,6 +672,8 @@ internal static class RailRun
         Action<MethodBase, string> stub = (m, name) => { if (m == null) throw new Exception("no such routine for " + name); stubs.Patch(m, new HarmonyMethod(typeof(Stubs).GetMethod(name, Any)) { priority = Priority.Last }); };
         Action<MethodBase> parts = m => stubs.Patch(m, transpiler: new HarmonyMethod(typeof(Stubs).GetMethod("Parts", Any)));
         parts(AccessTools.Method(typeof(FusionIC), "ShutDown")); parts(AccessTools.Method(drive, "Core")); parts(rail.GetMethods(Any).Single(m => m.Name == "StateOf" && m.GetParameters()[0].ParameterType == typeof(CondOwner)));
+        Type desk = torch.GetType("Torchship.RailStartPanel", true);
+        parts(AccessTools.Method(desk, "Read")); parts(AccessTools.Method(desk, "Open", new[] { typeof(CondOwner), typeof(bool) }));
         stub(typeof(Ship).GetMethods(Any).Single(m => m.Name == "GetCOsAtWorldCoords1"), "Here");
         stub(AccessTools.PropertyGetter(typeof(Ship), "Reactor"), "First");
         stub(AccessTools.Method(typeof(CondOwner), "AddCondAmount", new[] { typeof(string), typeof(double), typeof(double), typeof(float) }), "Adds");
@@ -602,11 +699,14 @@ internal static class RailRun
         try { n = mods.CreateClassProcessor(rail).Patch().Count; } catch (Exception e) { bad = e.ToString(); }
         Check("Harmony fits the rail to the reactor's routine", bad == null && n == 1, bad ?? n.ToString());
         drive.GetMethod("Install", Any).Invoke(null, new object[] { mods });
+        bad = null;
+        try { torch.GetType("Torchship.RailPanels", true).GetMethod("Install", Any).Invoke(null, new object[] { mods }); } catch (Exception e) { bad = e.ToString(); }
+        Check("Harmony fits the rail reactor's panels to the game's", bad == null, bad);
         Check("and the drive", (bool)drive.GetField("_on", Any).GetValue(null));
 
         clock = (Condowner.Utils.Clock)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Condowner.Utils.Clock));
         WatchTests.Set(clock, "_isDisposed", true);        // it then gives the time it was last set to
-        try { Fitting(); Lighting(); Flying(); Faulty(); Laser(); }
+        try { Fitting(); Lighting(); Flying(); Faulty(); Laser(); Hands(); }
         catch (Exception e) { Exception x = e; while (x is TargetInvocationException && x.InnerException != null) x = x.InnerException; Check("the scenes ran", false, x.ToString()); }
         Console.WriteLine(failed == 0 ? "All " + passed + " rail reactor checks passed." : failed + " of " + (passed + failed) + " rail reactor checks FAILED.");
         return failed == 0 ? 0 : 1;

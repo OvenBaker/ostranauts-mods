@@ -24,7 +24,7 @@ namespace Torchship
         internal const double MetresPerAU = 149597870700.0;
         internal const double AccelToGame = 6.6845869117759804E-12;   // m/s2 to the game's AU/s2
         private const string RouteKey = "aaTorchRoute";
-        private const string SafetyKey = "aaTorchSafetyOff";
+        internal const string SafetyKey = "aaTorchSafetyOff";
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
         internal static readonly TorchConfig Cfg = new TorchConfig();     // its own copy: the thrust figure is the player's setting
 
@@ -360,6 +360,21 @@ namespace Torchship
             catch (Exception e) { Report.Once("Torch fuel count failed", e); }
         }
 
+        /// <summary>The torch safety as it is set on the reactor, whichever panel set it.</summary>
+        internal static bool SafetyIsOff(CondOwner reactor) { return reactor.GetGPMInfo("Panel A", SafetyKey) == "1"; }
+
+        /// <summary>The fuel this ship's tanks hold when full, kg, both sorts together: by the densities the game's fuel station fills them to.</summary>
+        internal static double TankRoom(Ship ship)
+        {
+            double kg = 0.0;
+            FusionIC fic = Core(ship);
+            if (fic == null || CrewSim.objInstance == null) return kg;
+            List<CondOwner> a = D2OTanks(fic.CTReactantA), b = CrewSim.objInstance.coDicts.GetTriggeredCOListByType(fic.CTReactantB, "ItmCanisterLHe02");
+            if (a != null) foreach (CondOwner co in a) if (co != null && co.ship == ship) kg += co.GetCondAmount("StatVolume") * 1107.0;
+            if (b != null) foreach (CondOwner co in b) if (co != null && co.ship == ship) kg += co.GetCondAmount("StatVolume") * 129.11;
+            return kg;
+        }
+
         /// <summary>Reads the reactor as fitted: working lasers, feeders and pumps, scaled by their wear as the game has it.</summary>
         private static void Fit(Ship ship, Rec rec)
         {
@@ -387,7 +402,7 @@ namespace Torchship
                     health = 1.0;
                 }
                 rec.Health = health;
-                rec.SafetyOff = reactor.GetGPMInfo("Panel A", SafetyKey) == "1";
+                rec.SafetyOff = SafetyIsOff(reactor);
                 rec.Rated = TorchModel.RatedThrust(hw, Cfg) * health;
                 rec.HeRate = TorchLedger.He3Rate(hw, Cfg) * health;
                 rec.MassRate = TorchModel.MassRate(hw, Cfg) * health;

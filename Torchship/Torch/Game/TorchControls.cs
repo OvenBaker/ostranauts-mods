@@ -200,7 +200,7 @@ namespace Torchship
         {
             try
             {
-                if (__instance == null || coSelf == null || coSelf.ship == null || TorchDrive.ForShip(coSelf.ship) == null) return;
+                if (__instance == null || coSelf == null || coSelf.ship == null || TorchDrive.ForShip(coSelf.ship) == null || TorchFit.OnRail(coSelf)) return;
                 Transform p = __instance.transform.Find("pnlPower");
                 if (p == null || p.Find("aaIsolate") != null) return;
                 TMP_Text small = Words(p, "lblFlowMax");
