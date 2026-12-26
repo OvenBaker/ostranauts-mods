@@ -336,9 +336,10 @@ internal static partial class EquipmentTests
         for (int i = 0; i < roomTests.Length; i++)
         {
             List<string> now = takes(roomTests[i]);
-            foreach (string intake in new[] { "ItmTsPeroxideIntake", "ItmTsElectrojetIntake" })         // each counts for a room wherever the stock intake it is copied from does
+            foreach (string both in new[] { "ItmTsPeroxideIntake|ItmRCSDistro02", "ItmTsHeaterCompressore|ItmRCSDistro02", "ItmTsHeaterOrochi|ItmRCSDistro01" })         // each counts for a room wherever the stock intake it is copied from does
             {
-                Check("rooms: " + roomTests[i] + " takes " + intake + " where it takes the Kang", now.Where(n => n.StartsWith(intake, StringComparison.Ordinal)).Select(n => n.Substring(intake.Length)).SequenceEqual(now.Where(n => n.StartsWith("ItmRCSDistro02", StringComparison.Ordinal)).Select(n => n.Substring(14))));
+                string intake = both.Split('|')[0], like = both.Split('|')[1];
+                Check("rooms: " + roomTests[i] + " takes " + intake + " where it takes " + like, now.Where(n => n.StartsWith(intake, StringComparison.Ordinal)).Select(n => n.Substring(intake.Length)).SequenceEqual(now.Where(n => n.StartsWith(like, StringComparison.Ordinal)).Select(n => n.Substring(like.Length))));
                 now.RemoveAll(n => n.StartsWith(intake, StringComparison.Ordinal));
             }
             Check("rooms: " + roomTests[i] + " takes all " + sound.Count + " fitted tanks of ours, none loose or damaged", sound.Count == 20 && now.Where(n => n.StartsWith("ItmTs", StringComparison.Ordinal)).SequenceEqual(sound), Join(now.Where(n => n.StartsWith("ItmTs", StringComparison.Ordinal)).Except(sound)));

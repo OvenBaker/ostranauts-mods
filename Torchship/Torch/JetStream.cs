@@ -7,8 +7,8 @@ namespace Torchship
     /// A ship's manoeuvring jets and the gas they burn, as sums. All heat is counted in kilojoules for a kilogram of gas,
     /// whatever it comes from, and a jet's exhaust factor follows from it (Factor). The jets that take hot gas share one
     /// stream: hot gas from peroxide first, as large a part of it as the intakes are rated for, ordinary gas for the rest,
-    /// and what the ship's heaters put in. A jet with a heater of its own makes that a little hotter. The other jets burn
-    /// ordinary gas as it comes.
+    /// and what the ship's heaters put in. A jet's own heater adds to what comes to it. Heat adds up, whichever heater it is
+    /// from, and none takes ordinary gas past one limit. The other jets burn ordinary gas as it comes.
     ///
     /// Heaters and intakes are rated for full thrust on one axis, and the stream is as hot as that on any order: what is
     /// fitted and working decides, not how the ship is flown. A burn on three axes only uses three times as much of everything.
@@ -23,10 +23,8 @@ namespace Torchship
         internal const double Dregs = 0.01;
         /// <summary>The exhaust factor of the gas that peroxide turns into.</summary>
         internal const double Peroxided = 1.8;
-        /// <summary>The factor the ship's gas heaters bring the stream to when there are enough of them; more do nothing.</summary>
-        internal const double Heated = 1.6;
-        /// <summary>What a jet with a heater of its own makes of the stream's factor, if that is more than it gives alone.</summary>
-        internal const double Second = 1.1;
+        /// <summary>The factor no heater takes gas past, 897 K, in a jet or standing. Peroxide's gas comes hotter and is left as it is.</summary>
+        internal const double Limit = 1.75;
 
         /// <summary>The heat in a kilogram of gas that leaves at this factor, kJ. The factor is a speed, and the speed goes with the root of the temperature.</summary>
         internal static double Heat(double factor) { return GasHeat * GasTemp * (factor * factor - 1.0); }
@@ -36,7 +34,7 @@ namespace Torchship
         internal struct Jet
         {
             internal double Strength, Cold;     // Cold: its exhaust factor on ordinary gas
-            internal double Own, Gain;          // the factor its own heater gives, 1 for none or no power; and what that heater adds on top of everything
+            internal double Own, Gain;          // the factor its own heater gives cold gas, 1 for none or no power; and what its nozzle multiplies the result by, which costs nothing
             internal bool Takes;                // hot gas
         }
 
@@ -82,19 +80,20 @@ namespace Torchship
             f.Gas = Math.Min(wanted, gas);
             part = wanted > 0.0 ? f.Gas / wanted : 0.0;                     // gas that runs short is short for every jet alike
             double stream = f.Peroxide + (hot - f.Peroxide) * part;
-            double carried = stream > 0.0 ? f.Peroxide / stream * Heat(Brings) : 0.0;
+            double hotter = stream > 0.0 ? f.Peroxide / stream : 0.0, carried = hotter * Heat(Brings);
             for (int i = 0; i < Jets.Length; i++) f.Each[i] = Jets[i].Takes ? stream * Jets[i].Strength / taking : all > taking ? (kg - hot) * part * Jets[i].Strength / (all - taking) : 0.0;
 
-            if (stream > 0.0) f.Warmed = Math.Max(0.0, Math.Min(Kw / (Rate * taking), Heat(Heated) - carried));
+            // The ship's heaters heat the ordinary gas in the stream, up to the limit; the peroxide's has heat of its own.
+            if (stream > 0.0) f.Warmed = Math.Min(Kw / (Rate * taking), (1.0 - hotter) * Heat(Limit));
             f.Common = f.Warmed * stream;
             double sum = 0.0;
             f.Arrives = Factor(carried + f.Warmed);
             for (int i = 0; i < Jets.Length; i++)
             {
                 Jet j = Jets[i];
-                double was = j.Takes ? f.Arrives : 1.0, now = j.Own > 1.0 ? Math.Max(j.Own, Second * was) * j.Gain : was;
-                f.Own[i] = f.Each[i] * (Heat(now) - Heat(was));
-                f.Factors[i] = j.Cold * now;
+                double was = j.Takes ? carried + f.Warmed : 0.0, now = j.Own > 1.0 ? Math.Max(was, Math.Min(Heat(Limit), was + Heat(j.Own))) : was;
+                f.Own[i] = f.Each[i] * (now - was);
+                f.Factors[i] = j.Cold * Factor(now) * j.Gain;
                 f.Push += f.Each[i] * f.Factors[i];
                 sum += f.Factors[i];
             }

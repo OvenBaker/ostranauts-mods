@@ -103,7 +103,7 @@ internal static partial class PeroxideRun
         foreach (System.Reflection.MethodInfo m in typeof(MathUtils).GetMethods(Any).Where(m => m.Name == "Rand" && m.ReturnType == typeof(double))) stand.Patch(m, new HarmonyMethod(typeof(PeroxideRun).GetMethod("Least", Any)));      // the marks are certain; the game rolls for them all the same
         stand.Patch(typeof(Ship).GetMethods(Any).Single(m => m.Name == "IsDocked"), new HarmonyMethod(typeof(PeroxideRun).GetMethod("NotDocked", Any)));
         stand.Patch(AccessTools.PropertyGetter(typeof(Transform), "parent"), new HarmonyMethod(typeof(PeroxideRun).GetMethod("NoParent", Any)));
-        try { Shaped(); Nested(); Tanked(); }
+        try { Shaped(); Nested(); Tanked(); Stood(); }
         finally { stand.UnpatchSelf(); grid = null; CrewSim.blocks = new HashSet<Block>(); }
     }
     private static bool Least(double __0, ref double __result) { __result = __0; return false; }
@@ -226,6 +226,69 @@ internal static partial class PeroxideRun
             }
         Check("the other straight jets go side by side along a wall with no tile between, the middle one last", apart.Count == 0, string.Join("; ", apart.ToArray()));
         Check("  two of a kind do not go that close, nor one of each a tile apart", !wrong.Any(x => x.StartsWith("two of") || x.StartsWith("one of")));
+    }
+
+    /// <summary>The standing heaters on the deck: r solid, b where a bottle stands, "." open; and the tile with the socket.</summary>
+    private static readonly Dictionary<string, object[]> Floors = new Dictionary<string, object[]>
+    {
+        { "HeaterBarrel", new object[] { "r/r/r", 0, 2 } }, { "HeaterModule", new object[] { "r/r/r", 0, 2 } }, { "HeaterKiln", new object[] { "rr/rr/rr", 1, 2 } },
+        { "HeaterOrochi", new object[] { ".../brb/.b.", 1, 1 } }, { "HeaterCompressore", new object[] { "../rr/.b", 1, 1 } },
+    };
+
+    private static void Stood()
+    {
+        foreach (KeyValuePair<string, object[]> s in Floors)
+        {
+            string name = "ItmTs" + s.Key; string[] rows = ((string)s.Value[0]).Split('/');
+            int w = rows[0].Length, h = rows.Length, solid = 0, bottles = 0; List<string> wrong = new List<string>();
+            for (int q = 0; q < 4; q++)
+            {
+                Action<string, bool> must = (what, ok) => { if (!ok) wrong.Add("turned " + 90 * q + ": " + what); };
+                Hull(q, false);
+                Laying part = Ready(name, 2, -3);
+                must("goes in", Fits(part));
+                for (int r = -1; r <= h; r++)
+                    for (int c = -1; c <= w; c++)
+                    {
+                        bool own = r >= 0 && r < h && c >= 0 && c < w && rows[r][c] == 'r';
+                        Stamp(At(2 + c, -3 - r), "TILFixtureAdds", 1);
+                        must("a fixture at " + c + "," + r, Fits(part) == !own);
+                        Stamp(At(2 + c, -3 - r), "TILFixtureAdds", -1);
+                        if (own) solid++;
+                    }
+                Lay(part, true);
+                must("goes in twice", !Fits(part));
+                CondOwner co = Part(name, Spot(part.X, part.Y).x, Spot(part.X, part.Y).y, q);
+                Func<string, string> point = p => { Vector2 v = co.GetPos(p); return Key(v.x, v.y); };
+                Func<int, int, string> tile = (c, r) => { Vector2 v = Spot(2 + c, -3 - r); return Key(v.x, v.y); };
+                must("its power at " + point("Power"), point("Power") == tile((int)s.Value[1], (int)s.Value[2]));
+                must("no conduit there", Fits(Ready("ItmConduit00", 2 + (int)s.Value[1], -3 - (int)s.Value[2])));
+                List<string> inputs = co.mapPoints.Keys.Where(p => p.StartsWith("GasInput")).Select(point).ToList();
+                for (int r = 0; r < h; r++)
+                    for (int c = 0; c < w; c++)
+                    {
+                        must("walkable at " + c + "," + r, At(2 + c, -3 - r).bPassable == (rows[r][c] != 'r'));
+                        if (rows[r][c] != 'b') { must("a bottle's place at " + c + "," + r, !inputs.Contains(tile(c, r))); continue; }
+                        bottles++;
+                        must("no bottle at " + c + "," + r, inputs.Remove(tile(c, r)) && Fits(Ready("ItmRTAN2", 2 + c, -3 - r)));
+                    }
+                must("a bottle elsewhere", inputs.Count == 0);
+            }
+            Check(name + " (" + s.Value[0] + "), turned four ways: goes on the floor and is solid on its " + solid / 4 + " tiles alone; a conduit reaches its socket" + (bottles > 0 ? "; a bottle goes on each of its " + bottles / 4 + " inputs, and nowhere else" : ""), wrong.Count == 0, string.Join("; ", wrong.Distinct().Take(8).ToArray()));
+        }
+        // Heads together over one row that both have their outlets on, by the author: "a 3x2 with top intake left, empty space to right, 2 across, then output row bottom right".
+        List<string> no = new List<string>();
+        for (int q = 0; q < 4; q++)
+        {
+            Hull(q, false);
+            Laying low = Ready("ItmTsHeaterCompressore", 2, -5), beside = Ready("ItmTsHeaterCompressore", 4, -5);
+            turned = (q + 2) % 4;
+            // Turned about: the same tiles from the other side. Its outlet row is the row the lower one has its own on.
+            Laying high = Ready("ItmTsHeaterCompressore", 0, 0);
+            turned = q; high.X = 2.5; high.Y = -4;
+            foreach (Laying l in new[] { low, high, beside }) { if (!Fits(l)) no.Add("turned " + 90 * q); Lay(l, true); }
+        }
+        Check("two Compressores facing each other over one row that both have their outlets on, and a third beside them: they go in, all four ways round", no.Count == 0, string.Join("; ", no.ToArray()));
     }
 
     /// <summary>The peroxide intake with its tank on its open corner, alone and on the generator's tank.</summary>

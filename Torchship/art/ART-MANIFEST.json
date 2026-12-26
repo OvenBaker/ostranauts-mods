@@ -4915,7 +4915,7 @@
   },
   {
    "file": "ItmTsPeroxideJet",
-   "part": "HTP Thruster",
+   "part": "Osei-Brandt Cob",
    "milestone": 8,
    "footprint_tiles": [
     2,
@@ -4933,7 +4933,7 @@
   },
   {
    "file": "ItmTsPeroxideJetDmg",
-   "part": "HTP Thruster, damaged",
+   "part": "Osei-Brandt Cob, damaged",
    "milestone": 8,
    "footprint_tiles": [
     2,
@@ -4951,7 +4951,7 @@
   },
   {
    "file": "ItmTsPeroxideJetLoose",
-   "part": "HTP Thruster, loose",
+   "part": "Osei-Brandt Cob, loose",
    "milestone": 8,
    "footprint_tiles": [
     2,
@@ -4969,7 +4969,7 @@
   },
   {
    "file": "ItmTsPeroxideJetDmgLoose",
-   "part": "HTP Thruster, loose and damaged",
+   "part": "Osei-Brandt Cob, loose and damaged",
    "milestone": 8,
    "footprint_tiles": [
     2,
@@ -4987,7 +4987,7 @@
   },
   {
    "file": "ItmTsPeroxideJetn",
-   "part": "HTP Thruster, normal map",
+   "part": "Osei-Brandt Cob, normal map",
    "milestone": 8,
    "footprint_tiles": [
     2,
@@ -5005,7 +5005,7 @@
   },
   {
    "file": "ItmTsPeroxideJetLoosen",
-   "part": "HTP Thruster, loose normal map",
+   "part": "Osei-Brandt Cob, loose normal map",
    "milestone": 8,
    "footprint_tiles": [
     2,
@@ -6585,7 +6585,7 @@
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "The set chosen by the author, 24 December 2026."
+   "notes": "The set chosen by the author, 24 December 2026. Drawn again on 26 December without its gauge."
   },
   {
    "file": "ItmTsSerenadeOff",
@@ -6603,7 +6603,7 @@
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "The same with its heater dark."
+   "notes": "The same with its heater dark. Drawn again on 26 December without its gauge."
   },
   {
    "file": "ItmTsSerenadeDmg",
@@ -6621,7 +6621,7 @@
    "form": "damaged",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Of the same set."
+   "notes": "Of the same set. Drawn again on 26 December without its gauge."
   },
   {
    "file": "ItmTsSerenadeLoose",
@@ -6639,7 +6639,7 @@
    "form": "loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Of the same set."
+   "notes": "Of the same set. Drawn again on 26 December without its gauge."
   },
   {
    "file": "ItmTsSerenadeDmgLoose",
@@ -6657,7 +6657,7 @@
    "form": "damaged-loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Of the same set."
+   "notes": "Of the same set. Drawn again on 26 December without its gauge."
   },
   {
    "file": "ItmTsSerenaden",
@@ -6675,7 +6675,7 @@
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "For every fitted form."
+   "notes": "For every fitted form. Drawn again on 26 December without its gauge."
   },
   {
    "file": "ItmTsSerenadeLoosen",
@@ -6693,7 +6693,7 @@
    "form": "loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "For loose and damaged-loose."
+   "notes": "For loose and damaged-loose. Drawn again on 26 December without its gauge."
   },
   {
    "file": "ItmTsNue",
@@ -6963,7 +6963,7 @@
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "The set chosen by the author, 24 December 2026."
+   "notes": "The set chosen by the author, 24 December 2026. Drawn again on 26 December without its gauge."
   },
   {
    "file": "ItmTsShireOff",
@@ -6981,7 +6981,7 @@
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "The same with its heater dark."
+   "notes": "The same with its heater dark. Drawn again on 26 December without its gauge."
   },
   {
    "file": "ItmTsShireDmg",
@@ -6999,7 +6999,7 @@
    "form": "damaged",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Of the same set."
+   "notes": "Of the same set. Drawn again on 26 December without its gauge."
   },
   {
    "file": "ItmTsShireLoose",
@@ -7017,7 +7017,7 @@
    "form": "loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Of the same set."
+   "notes": "Of the same set. Drawn again on 26 December without its gauge."
   },
   {
    "file": "ItmTsShireDmgLoose",
@@ -7035,7 +7035,7 @@
    "form": "damaged-loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Of the same set."
+   "notes": "Of the same set. Drawn again on 26 December without its gauge."
   },
   {
    "file": "ItmTsShiren",
@@ -7053,7 +7053,7 @@
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "For every fitted form."
+   "notes": "For every fitted form. Drawn again on 26 December without its gauge."
   },
   {
    "file": "ItmTsShireLoosen",
@@ -7071,155 +7071,191 @@
    "form": "loose",
    "placeholder": null,
    "art_priority": 1,
+   "notes": "For loose and damaged-loose. Drawn again on 26 December without its gauge."
+  },
+  {
+   "file": "ItmTsHeaterBarrel",
+   "part": "Bellandi Barrel Heater",
+   "milestone": 8,
+   "footprint_tiles": [
+    1,
+    3
+   ],
+   "pixels": [
+    16,
+    48
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "As the author chose it on 26 December 2026. Alone: the pipes of a heater with neighbours are put together in the game from this and the pipe columns."
+  },
+  {
+   "file": "ItmTsHeaterBarrelOff",
+   "part": "Bellandi Barrel Heater, off",
+   "milestone": 8,
+   "footprint_tiles": [
+    1,
+    3
+   ],
+   "pixels": [
+    16,
+    48
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The same with its lamp dark, where it has one."
+  },
+  {
+   "file": "ItmTsHeaterBarrelDmg",
+   "part": "Bellandi Barrel Heater, damaged",
+   "milestone": 8,
+   "footprint_tiles": [
+    1,
+    3
+   ],
+   "pixels": [
+    16,
+    48
+   ],
+   "kind": "installed",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Of the same set."
+  },
+  {
+   "file": "ItmTsHeaterBarrelLoose",
+   "part": "Bellandi Barrel Heater, loose",
+   "milestone": 8,
+   "footprint_tiles": [
+    1,
+    2
+   ],
+   "pixels": [
+    16,
+    32
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Of the same set."
+  },
+  {
+   "file": "ItmTsHeaterBarrelDmgLoose",
+   "part": "Bellandi Barrel Heater, loose and damaged",
+   "milestone": 8,
+   "footprint_tiles": [
+    1,
+    2
+   ],
+   "pixels": [
+    16,
+    32
+   ],
+   "kind": "loose",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Of the same set."
+  },
+  {
+   "file": "ItmTsHeaterBarreln",
+   "part": "Bellandi Barrel Heater, normal map",
+   "milestone": 8,
+   "footprint_tiles": [
+    1,
+    3
+   ],
+   "pixels": [
+    16,
+    48
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For every fitted form."
+  },
+  {
+   "file": "ItmTsHeaterBarrelLoosen",
+   "part": "Bellandi Barrel Heater, loose normal map",
+   "milestone": 8,
+   "footprint_tiles": [
+    1,
+    2
+   ],
+   "pixels": [
+    16,
+    32
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
    "notes": "For loose and damaged-loose."
   },
   {
-   "file": "ItmTsElectrojetIntake",
-   "part": "Heating intake",
+   "file": "ItmTsHeaterModule",
+   "part": "Tsukuyo Heater Module",
    "milestone": 8,
    "footprint_tiles": [
-    2,
-    2
+    1,
+    3
    ],
    "pixels": [
-    32,
-    32
+    16,
+    48
    ],
    "kind": "installed",
    "form": "installed",
-   "placeholder": "plain stand-in",
+   "placeholder": null,
    "art_priority": 1,
-   "notes": "Plain stand-in until the picture is ready."
+   "notes": "As the author chose it on 26 December 2026. Alone: the pipes of a heater with neighbours are put together in the game from this and the pipe columns."
   },
   {
-   "file": "ItmTsElectrojetIntakeDmg",
-   "part": "Heating intake, damaged",
+   "file": "ItmTsHeaterModuleOff",
+   "part": "Tsukuyo Heater Module, off",
    "milestone": 8,
    "footprint_tiles": [
-    2,
-    2
+    1,
+    3
    ],
    "pixels": [
-    32,
-    32
+    16,
+    48
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The same with its lamp dark, where it has one."
+  },
+  {
+   "file": "ItmTsHeaterModuleDmg",
+   "part": "Tsukuyo Heater Module, damaged",
+   "milestone": 8,
+   "footprint_tiles": [
+    1,
+    3
+   ],
+   "pixels": [
+    16,
+    48
    ],
    "kind": "installed",
    "form": "damaged",
-   "placeholder": "plain stand-in",
+   "placeholder": null,
    "art_priority": 1,
-   "notes": "Plain stand-in until the picture is ready."
+   "notes": "Of the same set."
   },
   {
-   "file": "ItmTsElectrojetIntakeLoose",
-   "part": "Heating intake, loose",
-   "milestone": 8,
-   "footprint_tiles": [
-    2,
-    1
-   ],
-   "pixels": [
-    32,
-    16
-   ],
-   "kind": "loose",
-   "form": "loose",
-   "placeholder": "plain stand-in",
-   "art_priority": 1,
-   "notes": "Plain stand-in until the picture is ready."
-  },
-  {
-   "file": "ItmTsElectrojetIntakeDmgLoose",
-   "part": "Heating intake, loose and damaged",
-   "milestone": 8,
-   "footprint_tiles": [
-    2,
-    1
-   ],
-   "pixels": [
-    32,
-    16
-   ],
-   "kind": "loose",
-   "form": "damaged-loose",
-   "placeholder": "plain stand-in",
-   "art_priority": 1,
-   "notes": "Plain stand-in until the picture is ready."
-  },
-  {
-   "file": "ItmTsElectrojetIntaken",
-   "part": "Heating intake, normal map",
-   "milestone": 8,
-   "footprint_tiles": [
-    2,
-    2
-   ],
-   "pixels": [
-    32,
-    32
-   ],
-   "kind": "normal",
-   "form": "installed",
-   "placeholder": "plain stand-in",
-   "art_priority": 1,
-   "notes": "Plain stand-in until the picture is ready."
-  },
-  {
-   "file": "ItmTsElectrojetIntakeLoosen",
-   "part": "Heating intake, loose normal map",
-   "milestone": 8,
-   "footprint_tiles": [
-    2,
-    1
-   ],
-   "pixels": [
-    32,
-    16
-   ],
-   "kind": "normal",
-   "form": "loose",
-   "placeholder": "plain stand-in",
-   "art_priority": 1,
-   "notes": "Plain stand-in until the picture is ready."
-  },
-  {
-   "file": "ItmTsElectrojetHeater",
-   "part": "Gas heater",
-   "milestone": 8,
-   "footprint_tiles": [
-    1,
-    2
-   ],
-   "pixels": [
-    16,
-    32
-   ],
-   "kind": "installed",
-   "form": "installed",
-   "placeholder": "plain stand-in",
-   "art_priority": 1,
-   "notes": "Plain stand-in until the picture is ready."
-  },
-  {
-   "file": "ItmTsElectrojetHeaterDmg",
-   "part": "Gas heater, damaged",
-   "milestone": 8,
-   "footprint_tiles": [
-    1,
-    2
-   ],
-   "pixels": [
-    16,
-    32
-   ],
-   "kind": "installed",
-   "form": "damaged",
-   "placeholder": "plain stand-in",
-   "art_priority": 1,
-   "notes": "Plain stand-in until the picture is ready."
-  },
-  {
-   "file": "ItmTsElectrojetHeaterLoose",
-   "part": "Gas heater, loose",
+   "file": "ItmTsHeaterModuleLoose",
+   "part": "Tsukuyo Heater Module, loose",
    "milestone": 8,
    "footprint_tiles": [
     1,
@@ -7231,13 +7267,13 @@
    ],
    "kind": "loose",
    "form": "loose",
-   "placeholder": "plain stand-in",
+   "placeholder": null,
    "art_priority": 1,
-   "notes": "Plain stand-in until the picture is ready."
+   "notes": "Of the same set."
   },
   {
-   "file": "ItmTsElectrojetHeaterDmgLoose",
-   "part": "Gas heater, loose and damaged",
+   "file": "ItmTsHeaterModuleDmgLoose",
+   "part": "Tsukuyo Heater Module, loose and damaged",
    "milestone": 8,
    "footprint_tiles": [
     1,
@@ -7249,31 +7285,31 @@
    ],
    "kind": "loose",
    "form": "damaged-loose",
-   "placeholder": "plain stand-in",
+   "placeholder": null,
    "art_priority": 1,
-   "notes": "Plain stand-in until the picture is ready."
+   "notes": "Of the same set."
   },
   {
-   "file": "ItmTsElectrojetHeatern",
-   "part": "Gas heater, normal map",
+   "file": "ItmTsHeaterModulen",
+   "part": "Tsukuyo Heater Module, normal map",
    "milestone": 8,
    "footprint_tiles": [
     1,
-    2
+    3
    ],
    "pixels": [
     16,
-    32
+    48
    ],
    "kind": "normal",
    "form": "installed",
-   "placeholder": "plain stand-in",
+   "placeholder": null,
    "art_priority": 1,
-   "notes": "Plain stand-in until the picture is ready."
+   "notes": "For every fitted form."
   },
   {
-   "file": "ItmTsElectrojetHeaterLoosen",
-   "part": "Gas heater, loose normal map",
+   "file": "ItmTsHeaterModuleLoosen",
+   "part": "Tsukuyo Heater Module, loose normal map",
    "milestone": 8,
    "footprint_tiles": [
     1,
@@ -7285,49 +7321,67 @@
    ],
    "kind": "normal",
    "form": "loose",
-   "placeholder": "plain stand-in",
+   "placeholder": null,
    "art_priority": 1,
-   "notes": "Plain stand-in until the picture is ready."
+   "notes": "For loose and damaged-loose."
   },
   {
-   "file": "ItmTsElectrojetHeaterLarge",
-   "part": "Large gas heater",
+   "file": "ItmTsHeaterKiln",
+   "part": "Obuya Kiln",
    "milestone": 8,
    "footprint_tiles": [
     2,
-    2
+    3
    ],
    "pixels": [
     32,
-    32
+    48
    ],
    "kind": "installed",
    "form": "installed",
-   "placeholder": "plain stand-in",
+   "placeholder": null,
    "art_priority": 1,
-   "notes": "Plain stand-in until the picture is ready."
+   "notes": "As the author chose it on 26 December 2026. Alone: the pipes of a heater with neighbours are put together in the game from this and the pipe columns."
   },
   {
-   "file": "ItmTsElectrojetHeaterLargeDmg",
-   "part": "Large gas heater, damaged",
+   "file": "ItmTsHeaterKilnOff",
+   "part": "Obuya Kiln, off",
    "milestone": 8,
    "footprint_tiles": [
     2,
-    2
+    3
    ],
    "pixels": [
     32,
-    32
+    48
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The same with its lamp dark, where it has one."
+  },
+  {
+   "file": "ItmTsHeaterKilnDmg",
+   "part": "Obuya Kiln, damaged",
+   "milestone": 8,
+   "footprint_tiles": [
+    2,
+    3
+   ],
+   "pixels": [
+    32,
+    48
    ],
    "kind": "installed",
    "form": "damaged",
-   "placeholder": "plain stand-in",
+   "placeholder": null,
    "art_priority": 1,
-   "notes": "Plain stand-in until the picture is ready."
+   "notes": "Of the same set."
   },
   {
-   "file": "ItmTsElectrojetHeaterLargeLoose",
-   "part": "Large gas heater, loose",
+   "file": "ItmTsHeaterKilnLoose",
+   "part": "Obuya Kiln, loose",
    "milestone": 8,
    "footprint_tiles": [
     2,
@@ -7339,13 +7393,13 @@
    ],
    "kind": "loose",
    "form": "loose",
-   "placeholder": "plain stand-in",
+   "placeholder": null,
    "art_priority": 1,
-   "notes": "Plain stand-in until the picture is ready."
+   "notes": "Of the same set."
   },
   {
-   "file": "ItmTsElectrojetHeaterLargeDmgLoose",
-   "part": "Large gas heater, loose and damaged",
+   "file": "ItmTsHeaterKilnDmgLoose",
+   "part": "Obuya Kiln, loose and damaged",
    "milestone": 8,
    "footprint_tiles": [
     2,
@@ -7357,31 +7411,31 @@
    ],
    "kind": "loose",
    "form": "damaged-loose",
-   "placeholder": "plain stand-in",
+   "placeholder": null,
    "art_priority": 1,
-   "notes": "Plain stand-in until the picture is ready."
+   "notes": "Of the same set."
   },
   {
-   "file": "ItmTsElectrojetHeaterLargen",
-   "part": "Large gas heater, normal map",
+   "file": "ItmTsHeaterKilnn",
+   "part": "Obuya Kiln, normal map",
    "milestone": 8,
    "footprint_tiles": [
     2,
-    2
+    3
    ],
    "pixels": [
     32,
-    32
+    48
    ],
    "kind": "normal",
    "form": "installed",
-   "placeholder": "plain stand-in",
+   "placeholder": null,
    "art_priority": 1,
-   "notes": "Plain stand-in until the picture is ready."
+   "notes": "For every fitted form."
   },
   {
-   "file": "ItmTsElectrojetHeaterLargeLoosen",
-   "part": "Large gas heater, loose normal map",
+   "file": "ItmTsHeaterKilnLoosen",
+   "part": "Obuya Kiln, loose normal map",
    "milestone": 8,
    "footprint_tiles": [
     2,
@@ -7393,9 +7447,261 @@
    ],
    "kind": "normal",
    "form": "loose",
-   "placeholder": "plain stand-in",
+   "placeholder": null,
    "art_priority": 1,
-   "notes": "Plain stand-in until the picture is ready."
+   "notes": "For loose and damaged-loose."
+  },
+  {
+   "file": "ItmTsHeaterOrochi",
+   "part": "Tsukuyo Orochi",
+   "milestone": 8,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "As the author chose it on 26 December 2026. Alone: the pipes of a heater with neighbours are put together in the game from this and the pipe columns."
+  },
+  {
+   "file": "ItmTsHeaterOrochiOff",
+   "part": "Tsukuyo Orochi, off",
+   "milestone": 8,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The same with its lamp dark, where it has one."
+  },
+  {
+   "file": "ItmTsHeaterOrochiDmg",
+   "part": "Tsukuyo Orochi, damaged",
+   "milestone": 8,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "installed",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Of the same set."
+  },
+  {
+   "file": "ItmTsHeaterOrochiLoose",
+   "part": "Tsukuyo Orochi, loose",
+   "milestone": 8,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Of the same set."
+  },
+  {
+   "file": "ItmTsHeaterOrochiDmgLoose",
+   "part": "Tsukuyo Orochi, loose and damaged",
+   "milestone": 8,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "loose",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Of the same set."
+  },
+  {
+   "file": "ItmTsHeaterOrochin",
+   "part": "Tsukuyo Orochi, normal map",
+   "milestone": 8,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For every fitted form."
+  },
+  {
+   "file": "ItmTsHeaterOrochiLoosen",
+   "part": "Tsukuyo Orochi, loose normal map",
+   "milestone": 8,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For loose and damaged-loose."
+  },
+  {
+   "file": "ItmTsHeaterCompressore",
+   "part": "Bellandi Compressore",
+   "milestone": 8,
+   "footprint_tiles": [
+    2,
+    3
+   ],
+   "pixels": [
+    32,
+    48
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "As the author chose it on 26 December 2026. Alone: the pipes of a heater with neighbours are put together in the game from this and the pipe columns."
+  },
+  {
+   "file": "ItmTsHeaterCompressoreOff",
+   "part": "Bellandi Compressore, off",
+   "milestone": 8,
+   "footprint_tiles": [
+    2,
+    3
+   ],
+   "pixels": [
+    32,
+    48
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The same with its lamp dark, where it has one."
+  },
+  {
+   "file": "ItmTsHeaterCompressoreDmg",
+   "part": "Bellandi Compressore, damaged",
+   "milestone": 8,
+   "footprint_tiles": [
+    2,
+    3
+   ],
+   "pixels": [
+    32,
+    48
+   ],
+   "kind": "installed",
+   "form": "damaged",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Of the same set."
+  },
+  {
+   "file": "ItmTsHeaterCompressoreLoose",
+   "part": "Bellandi Compressore, loose",
+   "milestone": 8,
+   "footprint_tiles": [
+    2,
+    1
+   ],
+   "pixels": [
+    32,
+    16
+   ],
+   "kind": "loose",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Of the same set."
+  },
+  {
+   "file": "ItmTsHeaterCompressoreDmgLoose",
+   "part": "Bellandi Compressore, loose and damaged",
+   "milestone": 8,
+   "footprint_tiles": [
+    2,
+    1
+   ],
+   "pixels": [
+    32,
+    16
+   ],
+   "kind": "loose",
+   "form": "damaged-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Of the same set."
+  },
+  {
+   "file": "ItmTsHeaterCompressoren",
+   "part": "Bellandi Compressore, normal map",
+   "milestone": 8,
+   "footprint_tiles": [
+    2,
+    3
+   ],
+   "pixels": [
+    32,
+    48
+   ],
+   "kind": "normal",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For every fitted form."
+  },
+  {
+   "file": "ItmTsHeaterCompressoreLoosen",
+   "part": "Bellandi Compressore, loose normal map",
+   "milestone": 8,
+   "footprint_tiles": [
+    2,
+    1
+   ],
+   "pixels": [
+    32,
+    16
+   ],
+   "kind": "normal",
+   "form": "loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "For loose and damaged-loose."
   }
  ]
 }

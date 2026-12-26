@@ -883,6 +883,7 @@ namespace Torchship
                 else if (name.StartsWith(CoolantParts.EvapAction, StringComparison.Ordinal)) Coolant.Done(__instance);
                 else if (name.StartsWith(CoolantParts.PickAction, StringComparison.Ordinal)) CoolantPick.Done(__instance);
                 else if (name.StartsWith(PeroxideParts.Action, StringComparison.Ordinal)) Peroxide.Done(__instance);
+                else if (name.StartsWith(ElectrojetParts.Mode, StringComparison.Ordinal)) Electrojets.Done(__instance);
                 else if (name.StartsWith(ScoopParts.Action, StringComparison.Ordinal)) Scoops.Done(__instance);
                 else Fittings.Done(__instance);
             }

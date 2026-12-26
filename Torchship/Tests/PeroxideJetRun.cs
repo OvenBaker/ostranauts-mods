@@ -88,7 +88,9 @@ internal static partial class PeroxideRun
     private static CondOwner Intake(double kg, bool gas, string kind = null)
     {
         int x = 5 + 3 * (place++ % 25), y = 30 + 5 * (place / 25 % 10);
-        CondOwner co = Part(kind ?? (gas ? "ItmRCSDistro02" : "ItmTsPeroxideIntake"), (kind ?? (gas ? "" : "ItmTsPeroxideIntake")).StartsWith("ItmTsPeroxideIntake") ? x : x + 0.5, y + 0.5), t = null;
+        kind = kind ?? (gas ? "ItmRCSDistro02" : "ItmTsPeroxideIntake");
+        // So that its first bottle is on the tile right of and above x, y: the Compressore's is at its foot.
+        CondOwner co = Part(kind, kind.StartsWith("ItmTsPeroxideIntake") ? x : x + 0.5, kind.StartsWith("ItmTsHeaterCompressore") ? y + 2.0 : y + 0.5), t = null;
         if (kg >= 0.0)
         {
             t = Part(gas ? "ItmRTAN2" : "ItmTsPeroxideTank", x + 1, y + 1);
@@ -205,7 +207,7 @@ internal static partial class PeroxideRun
         CondOwner p = Intake(500.0, false);
         Frame();
         double thrust = Push(1.0);
-        Check("two HTP Thrusters on one intake: 6.3 S-Lifts' thrust, 2.548 kg/s, off the ship's mass", Near(thrust, 6.3, 1e-5) && Near(In(p), 500.0 - 3.5 * Rate, 1e-6) && Near(ship.Mass, 7000.0 + In(p), 1e-9), thrust + " " + In(p) + " " + ship.Mass);
+        Check("two Cobs on one intake: 6.3 S-Lifts' thrust, 2.548 kg/s, off the ship's mass", Near(thrust, 6.3, 1e-5) && Near(In(p), 500.0 - 3.5 * Rate, 1e-6) && Near(ship.Mass, 7000.0 + In(p), 1e-9), thrust + " " + In(p) + " " + ship.Mass);
         Check("  the game's own sums agree: acceleration, kilograms, delta-v", Near(ship.RCSAccelMax * ship.Mass / (Unit * Rate), 6.3, 1e-5) && Near(ship.GetRCSRemain(), In(p), 1e-9) && ship.GetRCSMax() == 1094.0 && Near(ship.DeltaVRemainingRCS * ship.Mass / Unit / (1.8 * In(p)), 1.0, 1e-6), ship.GetRCSRemain() + " " + ship.GetRCSMax());
         Check("  no gas canister to the game, and nitrogen for the jets all comes back", ship.GetRCSCans().Count == 0 && ship.RefuelRCS(100f) == 100f && In(p) < 499.0);
 
@@ -216,7 +218,7 @@ internal static partial class PeroxideRun
         CondOwner g = Intake(50.0, true); p = Intake(500.0, false);
         Frame();
         thrust = Push(1.0);
-        Check("three S-Lifts and two HTP Thrusters: 3 + 6.3, the one lot on gas and the other on peroxide, at 0.728 kg/s a unit", Near(thrust, 9.3, 1e-5) && Near(In(g), 50.0 - 3 * Rate, 1e-5) && Near(In(p), 500.0 - 3.5 * Rate, 1e-5), thrust + " " + In(g) + " " + In(p));
+        Check("three S-Lifts and two Cobs: 3 + 6.3, the one lot on gas and the other on peroxide, at 0.728 kg/s a unit", Near(thrust, 9.3, 1e-5) && Near(In(g), 50.0 - 3 * Rate, 1e-5) && Near(In(p), 500.0 - 3.5 * Rate, 1e-5), thrust + " " + In(g) + " " + In(p));
         Check("  strength 6.5, and an acceleration to match", Strength == 6.5 && Near(ship.RCSAccelMax * ship.Mass / (Unit * Rate), 9.3, 1e-5));
         Check("  propellant is the kilograms of both", Near(ship.GetRCSRemain(), In(g) + In(p), 1e-9) && ship.GetRCSMax() > 1094.0);
         double half = Push(0.5, 0.3, 0.2);
@@ -261,7 +263,7 @@ internal static partial class PeroxideRun
         Frame();
         thrust = Push(1.0);
         double mixed = Math.Sqrt(1.0 + 2.24 / 2);
-        Check("four HTP Thrusters on one intake, with gas: the peroxide of two, gas for the rest, and all four at " + mixed.ToString("0.000"), Near(thrust, 7 * mixed, 1e-4) && Near(500.0 - In(p), 3.5 * Rate, 1e-5) && Near(200.0 - In(g), 3.5 * Rate, 1e-5), thrust.ToString());
+        Check("four Cobs on one intake, with gas: the peroxide of two, gas for the rest, and all four at " + mixed.ToString("0.000"), Near(thrust, 7 * mixed, 1e-4) && Near(500.0 - In(p), 3.5 * Rate, 1e-5) && Near(200.0 - In(g), 3.5 * Rate, 1e-5), thrust.ToString());
         Check("  the panel and the console: \"" + Row(Thrusters[0], "Heat") + "\", \"" + Words() + "\"", Row(Thrusters[0], "Heat") == "1.45 times plain gas: too little hot gas" && Words() == "jet gas x1.45");
         thrust = Push(1.0, 0.0, 0.5);
         Check("  at half thrust: the same mixture, half of each", Near(thrust, 3.5 * mixed, 1e-4) && Near(500.0 - In(p), 5.25 * Rate, 1e-5) && Near(200.0 - In(g), 5.25 * Rate, 1e-5), thrust.ToString());
