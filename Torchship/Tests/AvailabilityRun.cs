@@ -273,20 +273,21 @@ internal static class AvailabilityRun
             Check(whole + " is sold only by the railgun's seller, never at the Sulaiman counter, " + (part == "Section" ? "on half its restocks" : "on about one restock in four") + "; broken nowhere, and nothing of it at K-Leg", listsOf(whole).SequenceEqual(counters) && listsOf(broken).Length == 0
                 && counters.All(c => Math.Abs(of(draw(c, 20000), whole) - each) < (part == "Section" ? 0.05 : 0.02)), string.Join(", ", listsOf(whole).Concat(listsOf(broken)).ToArray()));
         }
-        foreach (object[] pile in new[] { new object[] { counters[0], "ItmTsRailSectionLoose", 0.5, 4 }, new object[] { "ItmTraderSanDiegoPolarisInv", Ours + "Loose", 1.0, 2 }, new object[] { "ItmOKLGSupplyKioskInv", "ItmTsCouplerCrossDmgLoose", 0.2, 2 }, new object[] { "ItmOKLGSupplyKioskInv", "ItmTsPressureValveDmgLoose", 0.2, 2 } })
+        foreach (object[] pile in new[] { new object[] { counters[0], "ItmTsRailSectionLoose", 0.5, 4 }, new object[] { "ItmTraderSanDiegoPolarisInv", Ours + "Loose", 1.0, 2 }, new object[] { "ItmOKLGSupplyKioskInv", "ItmTsCouplerCrossDmgLoose", 0.2, 2 }, new object[] { "ItmOKLGSupplyKioskInv", "ItmTsPressureValveDmgLoose", 0.2, 2 }, new object[] { "ItmSupplyKioskInv", "ItmTsPeroxideJetLoose", 0.25, 2 } })
         {
             var piles = new int[8];
             int most = (int)pile[3];
             for (int i = 0; i < 8000; i++) piles[Math.Min(7, DataHandler.GetLoot((string)pile[0]).GetLootNames().Count(n => n == (string)pile[1]))]++;
             Check((string)pile[0] + ": a restock with any " + (string)pile[1] + " has one to " + most + " of them, each number as often as the next", piles.Skip(1).Take(most).All(n => Math.Abs(n / 8000.0 - (double)pile[2] / most) < 0.02) && piles.Skip(1 + most).Sum() == 0, string.Join(", ", piles.Select(n => n.ToString()).ToArray()));
         }
-        // The jets for hot gas and the heaters: only at the furnishings kiosks, which sell every maker's goods, never at one maker's own counter (the author, of Sulaiman's: "Their reactor counter won't be selling a competitors gear").
-        string[] small = { "Jiko" }, strong = { "SaettaNeedle", "SaettaSpike", "Serenade", "Nue", "NuePro", "Shire", "PeroxideJet" }, warm = { "HeaterBarrel", "HeaterModule", "HeaterKiln", "HeaterOrochi", "HeaterCompressore" };
-        string[] twos = { "Jiko", "SaettaNeedle", "SaettaSpike", "PeroxideJet", "HeaterBarrel", "HeaterModule" }, usual = twos.Concat(new[] { "HeaterCompressore" }).ToArray();
-        string[] all13 = listsOf("ItmTsJikoLoose"), ten = listsOf("ItmTsNueLoose");
-        Check("the Jiko and the five heaters are at the " + all13.Length + " furnishings kiosks that have the S-Lift, the other jets at the " + ten.Length + " of them that have the CL-03, and none at a maker's own counter",
+        // The jets for hot gas and the heaters: only at the furnishings kiosks, and the Cob beside the peroxide intake and tank at the supply kiosks. Both sell every maker's goods; never at one maker's own counter (the author, of Sulaiman's: "Their reactor counter won't be selling a competitors gear").
+        string[] small = { "Jiko" }, strong = { "SaettaNeedle", "SaettaSpike", "Serenade", "Nue", "NuePro", "Shire" }, warm = { "HeaterBarrel", "HeaterModule", "HeaterKiln", "HeaterOrochi", "HeaterCompressore" };
+        string[] twos = { "Jiko", "SaettaNeedle", "SaettaSpike", "HeaterBarrel", "HeaterModule" }, usual = twos.Concat(new[] { "HeaterCompressore" }).ToArray();
+        string[] all13 = listsOf("ItmTsJikoLoose"), ten = listsOf("ItmTsNueLoose"), cob = listsOf("ItmTsPeroxideJetLoose");
+        Check("the Jiko and the five heaters are at the " + all13.Length + " furnishings kiosks that have the S-Lift, the other jets at the " + ten.Length + " of them that have the CL-03 but for the Cob, and none at a maker's own counter",
             all13.Length == 13 && ten.Length == 10 && all13.Concat(ten).All(l => l.Contains("FurnishingsKiosk")) && small.Concat(warm).All(k => listsOf("ItmTs" + k + "Loose").SequenceEqual(all13)) && strong.All(k => listsOf("ItmTs" + k + "Loose").SequenceEqual(ten)), string.Join(", ", all13.Concat(ten).Distinct().ToArray()));
-        Check("  damaged only at K-Leg's scrap kiosk", small.Concat(strong).Concat(warm).All(k => listsOf("ItmTs" + k + "DmgLoose").SequenceEqual(new[] { "ItmOKLGSupplyKioskInv" })));
+        Check("the Cob is at the " + cob.Length + " supply kiosk lists that have the peroxide intake and tank, and at no furnishings kiosk", cob.Length > 0 && cob.SequenceEqual(listsOf("ItmTsPeroxideIntakeLoose")) && cob.SequenceEqual(listsOf("ItmTsPeroxideTankLoose")) && cob.All(l => l.Contains("SupplyKiosk") || l == "ItmOKLGProspectorInv"), string.Join(", ", cob));
+        Check("  damaged only at K-Leg's scrap kiosk, the Cob too", small.Concat(strong).Concat(warm).Concat(new[] { "PeroxideJet" }).All(k => listsOf("ItmTs" + k + "DmgLoose").SequenceEqual(new[] { "ItmOKLGSupplyKioskInv" })));
         var counted = small.Concat(strong).Concat(warm).ToDictionary(k => "ItmTs" + k + "Loose", k => new int[8]);
         for (int i = 0; i < 8000; i++) { var got = DataHandler.GetLoot(ten[0]).GetLootNames().GroupBy(n => n).ToDictionary(g => g.Key, g => g.Count()); foreach (var c in counted) { int n; got.TryGetValue(c.Key, out n); c.Value[Math.Min(7, n)]++; } }
         foreach (string k in small.Concat(strong).Concat(warm))

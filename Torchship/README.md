@@ -114,7 +114,7 @@ The generator's peroxide can also drive the ship: a peroxide intake turns it int
 - **What the console shows.** Propellant is the kilograms of gas and peroxide together. Delta-v is what they can really give, so go by that before a long burn.
 - **Out of gas,** the jets for hot gas fly on alone, as strong as the intakes can feed. **Out of peroxide,** they burn gas, as hot as your heaters make it.
 - **Fuel** comes from the peroxide row at the refuel kiosk. The RCS row sells only gas, and never counts, charges for or fills a peroxide tank. What is in the tank counts in the ship's mass, and leaves it as you burn.
-- **Osei-Brandt Cob.** The peroxide jet of earlier test builds, stronger. Two tiles wide, through the hull where a CL-03 would go, and it needs no power. On peroxide it has 3.15 times an S-Lift's thrust. Without peroxide it burns ordinary gas at 1.75, or hotter with gas heaters aboard. $12,000, sold where the CL-03 is.
+- **Osei-Brandt Cob.** The peroxide jet of earlier test builds, stronger. Two tiles wide, through the hull where a CL-03 would go, and it needs no power. On peroxide it has 3.15 times an S-Lift's thrust. Without peroxide it burns ordinary gas at 1.75, or hotter with gas heaters aboard. $12,000, sold at the supply kiosks beside the peroxide intake and tank, damaged ones at K-Leg's Scrap Kiosk.
 - **The intake** is sold where the fittings are, damaged ones at K-Leg's Scrap Kiosk. $2,500; price, work and shop chance are placeholders for tuning.
 
 ## Electrojets
@@ -165,7 +165,7 @@ Thrust is an S-Lift's being 1, at full thrust in one direction. "On its own" is 
 - **A course plotted on the jets** counts on the heat you had when you plotted it. If the power or the peroxide runs out on the way, the course ends with the autopilot alarm.
 - **Computer pilots** always get a Chimera's 1.35, and only cold thrust from the others.
 - **Info panel.** What a jet gets out of a kilogram now, or why it is cold; on a Saetta whether it is paired; on a gas heater what it last drew, what all those aboard are rated for and what your jets need.
-- **Sold** where the S-Lift is (the Jiko) or the CL-03 (the others), the gas heaters with them, damaged ones at K-Leg's Scrap Kiosk. Masses, prices, work and shop chances are placeholders for tuning.
+- **Sold** at the furnishings kiosks: the Jiko and the gas heaters where the S-Lift is, the other jets where the CL-03 is. The Cob is at the supply kiosks, with the peroxide parts. Damaged ones of all are at K-Leg's Scrap Kiosk. Masses, prices, work and shop chances are placeholders for tuning.
 
 ## Atmosphere Scoop
 

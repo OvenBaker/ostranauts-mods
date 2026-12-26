@@ -245,7 +245,7 @@ namespace Torchship
 
         // ---------------------------------------------------------------- shops
 
-        /// <summary>A head is sold where the stock jet it is made from is, and the heaters wherever a head with none of its own is. Returns how many lists.</summary>
+        /// <summary>A head is sold where the stock jet it is made from is, and the heaters wherever a head with none of its own is; the Cob with the peroxide parts instead (AvailabilityModel). Returns how many lists.</summary>
         internal static int Sell()
         {
             Dictionary<string, Loot> loot = DataHandler.dictLoot;
@@ -253,7 +253,7 @@ namespace Torchship
             foreach (KeyValuePair<string, Loot> l in loot)
             {
                 if (l.Value == null || l.Key == null || !l.Key.EndsWith("Inv", StringComparison.Ordinal)) continue;
-                List<ElectrojetModel.Part> here = new List<ElectrojetModel.Part>(Array.FindAll(ElectrojetModel.Ours, h => Equipment.Gives(loot, l.Value, "Itm" + h.Stock + "Loose", 0)));
+                List<ElectrojetModel.Part> here = new List<ElectrojetModel.Part>(Array.FindAll(ElectrojetModel.Ours, h => Name(h, "") != Peroxide && Equipment.Gives(loot, l.Value, "Itm" + h.Stock + "Loose", 0)));
                 if (here.Exists(p => ((ElectrojetModel.Head)p).Own <= 1.0)) here.AddRange(ElectrojetModel.Heaters);
                 if (here.Count == 0 || here.Exists(p => Equipment.Gives(loot, l.Value, Name(p, "Loose"), 3))) continue;
                 l.Value.aLoots = PeroxideParts.Plus(l.Value.aLoots ?? new string[0], here.ConvertAll(p => Name(p, "Loose") + "=" + PartFigures.Text(p.Odds) + (p.Most > 1 ? "x0-" + p.Most : "x1")).ToArray());       // the game rounds up: x0-2 is one or two

@@ -137,7 +137,7 @@ So a player who buys at K-Leg's Scrap Kiosk and the furnishings kiosks, and not 
 | Peroxide generator, condenser | supply x16 13-17% | supply x16 11-13% |
 | Peroxide tank | supply x16 34-37% | supply x16 48-52% |
 | Peroxide jet (two at a time) | supply x16 23-26% | the same |
-| Peroxide jet, now the Osei-Brandt Cob (0.19.0) | as above | no longer at the supply kiosks; with the other jets, below |
+| Peroxide jet, now the Osei-Brandt Cob (0.19.0) | as above | the same supply kiosks, 25%, one or two at a time (it was always two); not at the furnishings kiosks. The author wants it beside the peroxide intake and tank |
 | Peroxide intake | supply x16 19-22% | supply x16 23-27% |
 | Damaged peroxide parts | K-Leg scrap 5-12% | generator, condenser 3%; tank, jet, intake 11-15% |
 | Atmosphere scoop | supply x16, furnishings x8: 13-16% | only at the atmospheric docks: the supply kiosks of Long Beach Terminal, Cloudbreak and Porto do Encantado 18-20%, the Kang trader at the San Diego Mall 20% |
@@ -146,8 +146,8 @@ So a player who buys at K-Leg's Scrap Kiosk and the furnishings kiosks, and not 
 | Rail section (0.18.0) | not made | the same, 50%, one to four at a time |
 | Damaged rail reactor parts (0.18.0) | not made | nowhere (the author: "It won't be at OKLG") |
 | Jiko, the five heaters (0.19.0) | not made | the 13 furnishings kiosk lists with an S-Lift, K-Leg's too: Jiko, Barrel Heater, Heater Module, Compressore 27% each; Kiln, Orochi 12% each |
-| The other jets for hot gas (0.19.0) | not made | the 10 furnishings kiosk lists with a CL-03: Saetta N, Saetta S, Cob 27% each; Serenade, Nue, Nue Pro, Shire 12% each |
-| Damaged jets for hot gas and heaters (0.19.0) | not made | K-Leg scrap 10% each of those at 27%, 3% of those at 12% |
+| The other jets for hot gas (0.19.0) | not made | the 10 furnishings kiosk lists with a CL-03: Saetta N, Saetta S 27% each; Serenade, Nue, Nue Pro, Shire 12% each |
+| Damaged jets for hot gas and heaters (0.19.0) | not made | K-Leg scrap 10% each of those at 27% and the Cob, 3% of those at 12% |
 | Two-panel console | Polaris always, one or two; K-Leg fixer 10% | the same |
 | Damaged two-panel console | Flotilla broker 27%; K-Leg scrap 5% | the same |
 | Tandem console | Polaris always, one | the same |
@@ -161,7 +161,7 @@ Not changed: radiator pumps, evaporators and the ammonia stay at the supply kios
 
 **Loose finds** (`AvailabilityModel.FindIn`): couplers, a splitter, a switching connector, a pressure valve and two hoses (`ItmTsFindSmall`); O2 and N2 canisters, a peroxide tank, a damaged peroxide generator and a narrow radiator (`ItmTsFindBig`). They come beside whatever a list gave already: 4 in 100 small and 1 in 100 big for each draw on the game's list of things lying about ships, 3 in 100 small for each draw on a locked crate's. That makes 3.6 in 100 for a spot in a wreck, 5.3 for a spot in engineering, 11.8 for a bulk cargo spot, 7.3 for a locked crate. A ship file with such spots has about ten. Loose stock coolers lying about now give a cooler and a radiator of any size.
 
-**No maker's parts at another maker's counter.** The author, of Sulaiman's counter: "Their reactor counter won't be selling a competitors gear." The jets and heaters are by Obuya, Bellandi, Halcyon-Reyes, Tsukuyo and Osei-Brandt, and only the furnishings kiosks have them, which sell every maker's goods. The counters at the San Diego Mall that sell stock jets and intakes (Miura's, Halvorson's and Kang's) have none [tested].
+**No maker's parts at another maker's counter.** The author, of Sulaiman's counter: "Their reactor counter won't be selling a competitors gear." The jets and heaters are by Obuya, Bellandi, Halcyon-Reyes, Tsukuyo and Osei-Brandt, and only the furnishings kiosks have them, and the supply kiosks the Cob. Both sell every maker's goods. The counters at the San Diego Mall that sell stock jets and intakes (Miura's, Halvorson's and Kang's) have none [tested].
 
 ## Left out: peroxide jets on ordinary ships
 

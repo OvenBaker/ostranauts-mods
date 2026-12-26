@@ -211,6 +211,8 @@ namespace Torchship
             add(Shop.Canisters, "peroxide", "ItmTsPeroxideGenOffLoose=0.12x1|ItmTsPeroxideCondOffLoose=0.12x1");
             add(Shop.Canisters, "peroxide", "ItmTsPeroxideTankLoose=" + Chance(Everyday) + "x1");
             add(Shop.Canisters, "peroxide", "ItmTsPeroxideIntakeLoose=0.25x1");
+            // The Osei-Brandt Cob, beside what it burns, by the author; the other jets are sold where the stock jets are (ElectrojetParts.Sell).
+            add(Shop.Canisters, "peroxide", "ItmTsPeroxideJetLoose=0.25x0-2");
             add(Shop.Canisters, "sleeve", "ItmTsSleeve1x1OffLoose=" + Chance(Ordinary) + "x1");
             // The supply kiosks and the Kang trader, where the stock air pumps are.
             add(Shop.AirPumps, "pump", "ItmTsLPumpROffLoose=0.12x1|ItmTsLPumpLOffLoose=0.12x1");

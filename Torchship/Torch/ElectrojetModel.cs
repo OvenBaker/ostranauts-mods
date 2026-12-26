@@ -107,6 +107,7 @@ namespace Torchship
             new Head("Shire", "RCSCluster03", "Osei-Brandt Shire",
                 "A tug's jet, with the push of four and a half S-Lifts before its heater adds a little more: {0} times as much out of a kilogram. It wants three tiles of straight wall, room three deep and {1} kW while it fires, and is a plain gas jet without the power.",
                 "ooo/www/rrr/r../rrr", new[] { 2, 4 }, new[] { 2, 5 }, 4.5, 1.35, 0.0033, 180, 38000, AvailabilityModel.Specialist, 1, packed: 3),
+            // Whole ones are sold beside the peroxide intake, by a line of their own (AvailabilityModel): the chance here only sorts the damaged ones.
             new Head("PeroxideJet", "RCSCluster03", "Osei-Brandt Cob",
                 "A strong jet by Osei-Brandt for hot gas from a peroxide intake, with valves that need no power. It wants two tiles of wall and a peroxide intake aboard, or {2} kW of gas heaters, and is a plain gas jet without.",
                 "oo/ww/rr", null, new[] { 1, 3 }, 1.75, 1.0, 0, 50, 12000, AvailabilityModel.Ordinary, 2),

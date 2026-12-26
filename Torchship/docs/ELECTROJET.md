@@ -4,7 +4,7 @@ Working notes for Torchship 0.19.0. 0.15.0, the first with the author's jets, wa
 
 Marks: **[code]** read in the game's code (decompiled 1.1.0.13), or Ad Aspera's where it says so. **[data]** read in the game's data. **[tested]** what our code does, tested outside the game. **[untested]** needs a running game.
 
-Test build, not installed: it waits for the author's look at the pictures and the figures.
+Test build, untested in play. The author approved the pictures, the figures and the list of shops on 26 December 2026.
 
 ## 1. Who decided what
 
@@ -25,13 +25,13 @@ Test build, not installed: it waits for the author's look at the pictures and th
 - **Heat adds up** (26 Dec): "Heat adds up is our current model. Thrusters with heaters are space efficient and an immediately useful boost and reach max utility with a modest heating plant." The most any heater gives is 1.75. It takes the place of 0.15.0's rules: 1.6 from the ship's heaters, and a tenth on top from a jet's own.
 - **The Serenade's two modes** (26 Dec): "I'd let you configure it. It can run in stock or performance mode. Performance mode can do 1.75 alone but leaks more heat into compartment."
 - **Joined heaters** (26 Dec): "allow pipes to connect? So you could share one output point, or run two rows of heaters both facing in to the pipe. Like conduits, appropriate art based on connections", and "I don't want to have to manually lay pipe. It's part of the heater system and is ultimately cosmetic."
-- **The five heaters** (26 Dec), with their makers, names, tiles and pictures, and the figures in section 2 as proposals to check before anything is installed.
+- **The five heaters** (26 Dec), with their makers, names, tiles and pictures, and the figures in section 2.
 
 **Ours:** the rest. The figures we had to choose are listed at the end of section 2.
 
 ## 2. The table
 
-One line for each part, in `Torch/ElectrojetModel.cs`. **Every figure is a proposal** until the author has checked it.
+One line for each part, in `Torch/ElectrojetModel.cs`. The author has approved the figures; how they feel is for play to show.
 
 | Jet | Key | Strength | Its own heater's factor | For, kW | Nozzle's gain | Into its room, on top | kg | $ |
 |---|---|---|---|---|---|---|---|---|
@@ -73,7 +73,7 @@ The Orochi is made from the stock Hydra and the Compressore from the stock Kang.
 
 **Figures we chose** because the author's table has none:
 
-- *Shop odds,* on the scale in [AVAILABILITY.md](AVAILABILITY.md). Ordinary (27% of restocks): Jiko, both Saettas, Cob, Barrel Heater, Heater Module, Compressore. Specialist (12%): Serenade, both Nues, Shire, Kiln, Orochi. One or two at a time, each as often, of the Jiko, the Saettas, the Cob, the barrel and the module; one of the others [tested]. Which shops: [AVAILABILITY.md](AVAILABILITY.md). Damaged at K-Leg's Scrap Kiosk: 10% and 3%.
+- *Shop odds,* on the scale in [AVAILABILITY.md](AVAILABILITY.md). Ordinary (27% of restocks): Jiko, both Saettas, Barrel Heater, Heater Module, Compressore. The Cob has the 25% it had in 0.18.0. Specialist (12%): Serenade, both Nues, Shire, Kiln, Orochi. One or two at a time, each as often, of the Jiko, the Saettas, the Cob, the barrel and the module; one of the others [tested]. Which shops: [AVAILABILITY.md](AVAILABILITY.md). Damaged at K-Leg's Scrap Kiosk: 10% and 3%.
 - *Work, toughness and valve power* are the stock part's.
 - *The socket* is on the tile where the picture has it: barrel and module at the bottom, kiln bottom right, Orochi in the middle, Compressore on its right body tile.
 
@@ -89,7 +89,7 @@ Nothing else: tile lists, jobs, conditions, work, toughness, valve power, texts,
 - **1.75 is 897 K,** and 458 kW for each unit of strength.
 - **Full thrust** is a full order on one axis, 0.728 kg/s for each unit of strength. The game adds the size of a forward, a sideways and a turning order [code], so all three at once burn three times the gas, and take three times the heat.
 - **Electricity for each kilogram of gas:** 0.070 kWh at 1.35, 0.081 at 1.4, 0.106 at 1.5, 0.132 at 1.6, 0.175 at 1.75. A full 81 kWh battery, less the tenth it keeps, heats 1,047, 897, 689, 552 or 417 kg. A stock canister holds about 375 kg of nitrogen.
-- **Shops.** A jet is sold wherever the stock jet it is made from is: the Jiko with the S-Lift, the others with the CL-03, the Nues too, since only one shop has a Chimera [data]. The heaters are sold wherever the Jiko or the Cob is. These are furnishings kiosks: the Cob is no longer at the supply kiosks, where 0.17.0 had it. Damaged ones at K-Leg's Scrap Kiosk [tested].
+- **Shops.** A jet is sold wherever the stock jet it is made from is: the Jiko with the S-Lift, the others with the CL-03, the Nues too, since only one shop has a Chimera [data]. The heaters are sold wherever the Jiko is. These are furnishings kiosks. The Cob is the exception, by the author: at the supply kiosks beside the peroxide intake and tank, as before, 25% of restocks, one or two at a time (`AvailabilityModel`). Damaged ones at K-Leg's Scrap Kiosk [tested].
 
 ## 3. The parts
 
@@ -284,7 +284,7 @@ Push at full thrust on one axis, an S-Lift's being 1. "Alone" is on its own heat
 
 ## 13. Play test
 
-**Before installing:** look at the pictures and at the tables in section 2. **Take a peroxide intake out before updating** (PEROXIDE.md, section 13).
+**Take a peroxide intake out before updating** (PEROXIDE.md, section 13).
 
 *The pipes*
 

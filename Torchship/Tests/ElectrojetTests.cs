@@ -126,6 +126,7 @@ internal static partial class EquipmentTests
         foreach (object h in heads)
         {
             List<string> at = sells("ItmTs" + get(h, "Key") + "Loose");
+            if ((string)get(h, "Key") == "PeroxideJet") { Check("the Cob is sold where the peroxide intake and tank are, and not where the stock jets are (" + at.Count + " lists)", at.Count > 0 && at.SequenceEqual(sells("ItmTsPeroxideIntakeLoose")) && at.SequenceEqual(sells("ItmTsPeroxideTankLoose")) && !at.Intersect(sells("ItmRCSCluster03Loose")).Any(), Join(at)); continue; }
             Check(get(h, "Key") + " is sold where the stock jet it is made from is (" + at.Count + " lists)" + (num(h, "Own") == 1 ? ", and the heaters with it" : ""), at.Count > 0 && at.SequenceEqual(sells("Itm" + get(h, "Stock") + "Loose")) && (num(h, "Own") > 1 || heaters.All(i => at.All(sells("ItmTs" + get(i, "Key") + "Loose").Contains))), Join(at));
         }
         string[] scrap = (string[])parts.GetMethod("ScrapLines", any).Invoke(null, null);
