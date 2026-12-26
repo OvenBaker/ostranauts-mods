@@ -155,7 +155,7 @@ The Brave New World 'Great Gong 大锣' Reactor: a fusion torch for heavy ships 
 - **Wear.** Thrust wears every section, at ten times a stock laser array's rate. The whole rail performs as its worst section does. A section broken, taken out or out of line puts a lit reactor out at once. So does switching off the cryo pumps, coils, regulator or feeder.
 - **A broken chamber** behaves as a broken stock core does, its explosion included.
 - **Weight and price**, with seven sections: 559 kg and $162,500 for our parts (chamber 269 kg, $70,000; breech 80 kg, $36,000; section 30 kg, $8,000; crossing 30 kg, $8,500), and 800 kg with five cryo pumps, a feeder, a regulator and a generator on it.
-- **Sold** loose, only at the CCRE faction kiosk that sells BNW's railgun, in the CCRE Government Offices at Ceres, for CCRE scrip: rail sections on half its restocks, up to four at a time, each other part on about one in four. Damaged, about three restocks in a hundred each at K-Leg's Scrap Kiosk. No ship is made with one.
+- **Sold** loose, only at the CCRE faction kiosk that sells BNW's railgun, in the CCRE Government Offices at Ceres (it takes dollars or CCRE scrip): rail sections on half its restocks, up to four at a time, each other part on about one in four. Damaged, about three restocks in a hundred each at K-Leg's Scrap Kiosk. No ship is made with one.
 - **It needs this mod's own drive.** With `FixedRates` off, or the new torch switched off for a save, it will not light.
 - **Before you remove the mod**, shut it down and sell it: a save opened without the mod will not have its parts.
 
