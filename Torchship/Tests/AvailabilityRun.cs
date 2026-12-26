@@ -295,6 +295,21 @@ internal static class AvailabilityRun
             int most = twos.Contains(k) ? 2 : 1; double each = (usual.Contains(k) ? 0.27 : 0.12) / most; int[] n = counted["ItmTs" + k + "Loose"];
             Check("  " + k + ": " + (most == 2 ? "one or two, each as often" : "one") + ", on " + Math.Round(100 * each * most) + "% of restocks", n.Skip(1).Take(most).All(x => Math.Abs(x / 8000.0 - each) < 0.02) && n.Skip(1 + most).Sum() == 0, string.Join(", ", n.Select(x => x.ToString()).ToArray()));
         }
+        // The two extractors: where the stock scrubbers are sold; the gas extractor not at Kang's own counter, which sells Kang's things.
+        string[] scrubs = DataHandler.dictLoot.Values.Where(l => l != null && l.strName != null && l.strName.EndsWith("Inv", StringComparison.Ordinal) && (l.aLoots ?? new string[0]).Any(x => x.Split('|').Any(p => p.StartsWith("ItmAtmoScrubber01OffLoose=", StringComparison.Ordinal) || p.StartsWith("ItmAtmoScrubber02OffLoose=", StringComparison.Ordinal)))).Select(l => l.strName).OrderBy(n => n, StringComparer.Ordinal).ToArray();
+        string[] oxygens = listsOf("ItmTsOxygenOffLoose"), sorters = listsOf("ItmTsExtractorOffLoose");
+        Check("the oxygen extractor is in the " + scrubs.Length + " lists that name a stock scrubber, and the gas extractor in all of them but Kang's own counter: " + string.Join(", ", scrubs.Select(l => l.Replace("Inv", "")).ToArray()), scrubs.Length == 18 && oxygens.SequenceEqual(scrubs) && sorters.SequenceEqual(scrubs.Where(l => l != "ItmTraderSanDiegoKangInv")));
+        Check("  damaged only at K-Leg's scrap kiosk", listsOf("ItmTsOxygenDmgLoose").SequenceEqual(new[] { "ItmOKLGSupplyKioskInv" }) && listsOf("ItmTsExtractorDmgLoose").SequenceEqual(new[] { "ItmOKLGSupplyKioskInv" }));
+        foreach (string where in new[] { sorters[0], "ItmOKLGSupplyKioskInv" })
+        {
+            bool scrapped = where == "ItmOKLGSupplyKioskInv"; string form = scrapped ? "DmgLoose" : "OffLoose";
+            int[] ox = new int[8], sort = new int[8];
+            for (int i = 0; i < 20000; i++) { List<string> got = DataHandler.GetLoot(where).GetLootNames(); ox[Math.Min(7, got.Count(n => n == "ItmTsOxygen" + form))]++; sort[Math.Min(7, got.Count(n => n == "ItmTsExtractor" + form))]++; }
+            Func<int[], string> says = n => string.Join("/", n.Take(4).Select(x => (x / 200.0).ToString("0.0")).ToArray());
+            Check("  a restock of " + where + ", none/one/two/three in 100: oxygen extractor " + says(ox) + ", gas extractor " + says(sort),
+                (scrapped ? Math.Abs(ox[1] / 20000.0 - 0.15) < 0.01 && ox[2] == 0 : Math.Abs(ox[1] / 20000.0 - 0.135) < 0.01 && Math.Abs(ox[2] / 20000.0 - 0.135) < 0.01) && ox.Skip(3).Sum() == 0
+                && Math.Abs(sort[1] / 20000.0 - (scrapped ? 0.03 : 0.12)) < 0.01 && sort.Skip(2).Sum() == 0);
+        }
         foreach (string find in new[] { "ItmTsFindSmall", "ItmTsFindBig" })
         {
             List<string> names = DataHandler.GetLoot(find).GetAllLootNames();

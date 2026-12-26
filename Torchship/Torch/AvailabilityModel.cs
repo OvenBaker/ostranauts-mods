@@ -59,6 +59,8 @@ namespace Torchship
         AtmosphericScrap,
         /// <summary>The faction kiosk that sells Brave New World's railgun (the game's ItmFactionKioskBCRSInv).</summary>
         Railguns,
+        /// <summary>Every trader's list that sells a stock scrubber by name: the furnishings kiosks, two at Venus, and Kang's own counter (ExtractorParts.Sell).</summary>
+        Scrubbers,
     }
 
     /// <summary>
@@ -68,7 +70,7 @@ namespace Torchship
     internal sealed class StockLine
     {
         internal readonly Shop Shop;
-        /// <summary>Whose line it is, so each family adds its own: tanks, fittings, pump, hoses, coolant, peroxide, sleeve, console, tandem, scoop, rail.</summary>
+        /// <summary>Whose line it is, so each family adds its own: tanks, fittings, pump, hoses, coolant, peroxide, sleeve, console, tandem, scoop, rail, oxygen, extractor.</summary>
         internal readonly string Of;
         internal readonly string Line;
         internal StockLine(Shop shop, string of, string line) { Shop = shop; Of = of; Line = line; }
@@ -250,6 +252,11 @@ namespace Torchship
             add(Shop.Railguns, "rail", "ItmTsRailSectionLoose=" + Chance(Everyday) + "x0-4");
             add(Shop.Railguns, "rail", "ItmTsRailCrossingLoose=" + Chance(Ordinary) + "x1");
             add(Shop.Railguns, "rail", "ItmTsRailChamberLoose=" + Chance(Ordinary) + "x1");
+
+            // The two extractors, where the stock scrubbers are sold; the gas extractor not at Kang's own counter. Damaged, at K-Leg.
+            add(Shop.Scrubbers, "oxygen", "ItmTsOxygenOffLoose=" + Chance(Ordinary) + "x0-2");
+            add(Shop.Scrubbers, "extractor", "ItmTsExtractorOffLoose=" + Chance(Specialist) + "x1");
+            add(Shop.KLegScrap, "extractor", "ItmTsOxygenDmgLoose=" + Chance(DamagedCommon) + "x1|ItmTsExtractorDmgLoose=" + Chance(DamagedRare) + "x1");
 
             // In place of the stock cooler, loose and damaged: one cooler and one radiator each time.
             add(Shop.StockCooler, "coolant", Each(k => "ItmTs" + k + "OffLoose", CoolerEach));

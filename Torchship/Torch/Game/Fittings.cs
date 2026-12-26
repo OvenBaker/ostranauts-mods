@@ -696,6 +696,16 @@ namespace Torchship
         /// <summary>The vessel that something putting gas out on this tile fills: the one standing there, or one a fitting or hose end there leads to.</summary>
         internal static CondOwner Filled(Ship ship, Vector2 at) { return Reached(ship, at, FittingModel.Side.Fill); }
 
+        /// <summary>What the game's own pump would find on this tile for that test, through any fitting there: a vessel, a vent target's outside, or the room. Null for nothing.</summary>
+        internal static CondOwner At(Ship ship, Vector2 at, CondTrigger ct, FittingModel.Side side)
+        {
+            List<CondOwner> found = new List<CondOwner>();
+            Push(new Frame { Active = true, Side = side });
+            try { ship.GetCOsAtWorldCoords1(at, ct, true, false, found); }
+            finally { Pop(); }
+            return found.Count > 0 ? found[0] : null;
+        }
+
         private static CondOwner Reached(Ship ship, Vector2 at, FittingModel.Side side)
         {
             CondOwner v = VesselAt(ship, at);

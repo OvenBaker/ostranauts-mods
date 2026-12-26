@@ -448,7 +448,7 @@ internal static partial class PeroxideRun
         foreach (string p in new[] { "IsWall", "IsShipTileOrSub" }) WatchTests.Set(wall, "<" + p + ">k__BackingField", true);
         room = (Room)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Room));
 
-        try { Scenes(); Jets(stubs); }
+        try { Scenes(); Extracting(); Jets(stubs); }
         catch (Exception e) { Exception x = e; while (x is TargetInvocationException && x.InnerException != null) x = x.InnerException; Check("the scenes ran", false, x.ToString()); }
         Console.WriteLine(failed == 0 ? "All " + passed + " peroxide checks passed." : failed + " of " + (passed + failed) + " peroxide checks FAILED.");
         return failed == 0 ? 0 : 1;

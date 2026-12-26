@@ -100,6 +100,8 @@ namespace Torchship
             internal readonly Dictionary<string, JsonGasRespire> Respires = new Dictionary<string, JsonGasRespire>(StringComparer.Ordinal);
             internal readonly Dictionary<string, JsonPowerInfo> Power = new Dictionary<string, JsonPowerInfo>(StringComparer.Ordinal);
             internal readonly Dictionary<string, JsonLight> Lights = new Dictionary<string, JsonLight>(StringComparer.Ordinal);
+            /// <summary>Control panels' settings, as the game reads them from its guipropmaps.</summary>
+            internal readonly Dictionary<string, Dictionary<string, string>> Panels = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
             /// <summary>Stock definitions given more actions: name to the whole new list.</summary>
             internal readonly Dictionary<string, string[]> StockActs = new Dictionary<string, string[]>(StringComparer.Ordinal);
             /// <summary>Stock tests changed to refuse something of ours: name to the new test.</summary>
@@ -249,6 +251,9 @@ namespace Torchship
             // The atmosphere scoop, from the stock Kang intake.
             string notScoop = ScoopParts.Prepare(b);
             if (notScoop != null) return notScoop;
+            // The oxygen extractor and the gas extractor, from the stock contaminant scrubber.
+            string notExtractors = ExtractorParts.Prepare(b);
+            if (notExtractors != null) return notExtractors;
             // The rail reactor's four parts, from the stock fusion core and laser array.
             string notRail = RailParts.Prepare(b);
             if (notRail != null) return notRail;
@@ -306,6 +311,7 @@ namespace Torchship
             foreach (KeyValuePair<string, JsonGasRespire> r in b.Respires) DataHandler.dictGasRespires[r.Key] = r.Value;
             foreach (KeyValuePair<string, JsonPowerInfo> p in b.Power) DataHandler.dictPowerInfo[p.Key] = p.Value;
             foreach (KeyValuePair<string, JsonLight> l in b.Lights) DataHandler.dictLights[l.Key] = l.Value;
+            foreach (KeyValuePair<string, Dictionary<string, string>> p in b.Panels) DataHandler.dictGUIPropMaps[p.Key] = p.Value;
             foreach (Family fam in b.Families)
             {
                 foreach (JsonCondOwner c in fam.Cos) { DataHandler.dictCOs[c.strName] = c; Made++; }

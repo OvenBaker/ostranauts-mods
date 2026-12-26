@@ -103,7 +103,7 @@ internal static partial class PeroxideRun
         foreach (System.Reflection.MethodInfo m in typeof(MathUtils).GetMethods(Any).Where(m => m.Name == "Rand" && m.ReturnType == typeof(double))) stand.Patch(m, new HarmonyMethod(typeof(PeroxideRun).GetMethod("Least", Any)));      // the marks are certain; the game rolls for them all the same
         stand.Patch(typeof(Ship).GetMethods(Any).Single(m => m.Name == "IsDocked"), new HarmonyMethod(typeof(PeroxideRun).GetMethod("NotDocked", Any)));
         stand.Patch(AccessTools.PropertyGetter(typeof(Transform), "parent"), new HarmonyMethod(typeof(PeroxideRun).GetMethod("NoParent", Any)));
-        try { Shaped(); Nested(); Tanked(); Stood(); }
+        try { Shaped(); Nested(); Tanked(); Stood(); Extracted(); }
         finally { stand.UnpatchSelf(); grid = null; CrewSim.blocks = new HashSet<Block>(); }
     }
     private static bool Least(double __0, ref double __result) { __result = __0; return false; }

@@ -2,7 +2,7 @@
 
 A fusion drive for Ostranauts that runs at four fixed firing rates and reads its performance from the parts fitted. Fuel has weight. Not yet released.
 
-Version 0.19.0, for game version 1.1.0.7 (also runs on 1.1.0.4). The new gas tanks, fittings, L-pump, hoses, coolers, radiators, peroxide generator, peroxide intake, electrojets, gas heaters, atmosphere scoop, Great Gong reactor, two-panel and tandem nav consoles and refitted ships were built and checked against 1.1.0.13; on 1.1.0.4 the game's data lacks parts of the stock canister they are copied from, so they are all left out, the refitted ships with them, and the rest of the mod runs as before.
+Version 0.20.0, for game version 1.1.0.7 (also runs on 1.1.0.4). The new gas tanks, fittings, L-pump, hoses, coolers, radiators, peroxide generator, peroxide intake, electrojets, gas heaters, atmosphere scoop, oxygen extractor, gas extractor, Great Gong reactor, two-panel and tandem nav consoles and refitted ships were built and checked against 1.1.0.13; on 1.1.0.4 the game's data lacks parts of the stock canister they are copied from, so they are all left out, the refitted ships with them, and the rest of the mod runs as before.
 
 The nav console's course limiter is a lever with a scale engraved in g (marks at 1, 1.5, 2, 3, 4, 5, 6 and 8 as standard, evenly spaced; the setting `LimiterPositions` takes 2 to 10 values from 0.1 to 20 g). It moves smoothly and stays wherever it is put; between two marks the limit runs straight from one to the next, so halfway from 6 to 8 is 7 g. A course is plotted to stay within the limit it stands at, and the torch safety holds it to 2 g (3 g on a ship with a Great Gong reactor) whatever the lever says. With the reactor off, for an RCS course, the game's own slider is shown instead. `ThrottleTopG` now only sets the continuous drive's throttle (FixedRates off) and carries limiter settings from before 0.1.6 over to the lever.
 
@@ -179,6 +179,21 @@ Bottles air while the ship flies through a planet's atmosphere. Test build: unte
 - **The mouth lever** is in its menu: Shut Mouth and Open Mouth. Shut, it draws nothing.
 - **Info panel.** Mouth open or shut; the catch in kg/s, or why nothing is coming in (mouth shut, no power, HOT AIR, no airspeed, no air outside, no vessel on its outlet, vessel full); the airspeed and the temperature of the air reaching it; the vessel's pressure against its rating.
 - **Sold** loose only at the atmospheric docks, the Venus cloud cities: one restock in five at the supply kiosks of Long Beach Terminal, Cloudbreak and Porto do Encantado and at the Kang trader in the San Diego Mall; damaged, about three restocks in a hundred at the Aerostat scrap kiosk (Cloudbreak and Porto do Encantado). 1,200 kg, $80,000 ($10,341 damaged). Its running picture is the author's design; the other forms (off, damaged, loose) are made from it by script.
+
+## Oxygen Extractor and Gas Extractor
+
+Two machines that take a gas mixture apart. Test build: untested in play. Names, figures and prices are proposals.
+
+- **Kang Oxygen Extractor.** One tile wide and three long: a nozzle, the case, and a ring for a bottle. It takes oxygen, and nothing else, from the vessel at its nozzle, or from the room if none stands there. From ordinary cabin air that is 1 g a second; from richer gas more, up to 4. 400 W, 28 kg, $5,200.
+- **Gas Extractor.** Its case is two tiles by four. It draws 8 mol a second from the vessel, coupler or hose on its top ring, never from the room. Two gases of your choice come out pure by the two rings on its right side, and everything else by the waste ring at the bottom. 4.5 kW, 320 kg, $65,000.
+- **Choosing the products.** Product A and product B each have a menu item that names the gas now and the next: nitrogen, oxygen, carbon dioxide, methane, ammonia, off. A new one gives A oxygen and B nitrogen. The same gas on both goes to A. The choice stays when you take the machine out.
+- **Where gas goes.** Into the vessel on the outlet's tile, or the one a coupler or hose there leads to; overboard by a vent target; with nothing there, into the room.
+- **Neither knows when a vessel is full.** It goes on until the vessel bursts, unless you fit a pressure valve to the machine. On the gas extractor one valve guards all three outlets: when one is at the setting the whole machine stops and says which.
+- **Lamp.** Green while gas moves, amber when the valve has stopped it.
+- **Control panel.** The stock scrubber's: off, auto, on, and a sensor input. With no sensor picked, auto runs.
+- **Time.** They run in fast time. In a time skip they move nothing, like the stock pumps and scrubbers.
+- **Bottles** can stand on every ring's tile before you fit the machine or after.
+- **Sold** where the stock scrubbers are, mostly the furnishings kiosks: the oxygen extractor on about one restock in four, one or two at a time, the gas extractor on one in eight. Kang's trader at the San Diego Mall has only the oxygen extractor. Damaged ones at K-Leg's Scrap Kiosk.
 
 ## Great Gong Reactor
 

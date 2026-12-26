@@ -148,6 +148,9 @@ So a player who buys at K-Leg's Scrap Kiosk and the furnishings kiosks, and not 
 | Jiko, the five heaters (0.19.0) | not made | the 13 furnishings kiosk lists with an S-Lift, K-Leg's too: Jiko, Barrel Heater, Heater Module, Compressore 27% each; Kiln, Orochi 12% each |
 | The other jets for hot gas (0.19.0) | not made | the 10 furnishings kiosk lists with a CL-03: Saetta N, Saetta S 27% each; Serenade, Nue, Nue Pro, Shire 12% each |
 | Damaged jets for hot gas and heaters (0.19.0) | not made | K-Leg scrap 10% each of those at 27% and the Cob, 3% of those at 12% |
+| Oxygen extractor (0.20.0) | not made | where the stock scrubbers are named: furnishings x8, the supply kiosk of Cloudbreak and the Aerostat scrap kiosk (Cloudbreak, Porto do Encantado), Kang trader: 27%, one or two at a time |
+| Gas extractor (0.20.0) | not made | the same but not the Kang trader, whose counter sells Kang's things: 12%, one |
+| Damaged extractors (0.20.0) | not made | K-Leg scrap: oxygen extractor 15%, gas extractor 3% |
 | Two-panel console | Polaris always, one or two; K-Leg fixer 10% | the same |
 | Damaged two-panel console | Flotilla broker 27%; K-Leg scrap 5% | the same |
 | Tandem console | Polaris always, one | the same |

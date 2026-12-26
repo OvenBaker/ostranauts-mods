@@ -4,6 +4,16 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
+## 0.20.0
+
+Test build. Not released. Needs Ad Aspera 0.15.0.
+
+- **Kang Oxygen Extractor.** Takes oxygen, and nothing else, out of the room or out of a bottle at its nozzle, and presses it into the bottle on its ring. One gram a second from cabin air, up to four from richer gas. One tile by three, 400 W, $5,200.
+- **Gas Extractor.** Sorts the mixture from a bottle, coupler or hose. Two gases of your choice, among nitrogen, oxygen, carbon dioxide, methane and ammonia, come out pure on its right side, and everything else by the waste ring at the bottom. Choose them in its menu; it remembers when you take it out. 4.5 kW, 320 kg, $65,000.
+- **Neither knows when a bottle is full.** Fit a pressure valve to the machine, or it goes on until the bottle bursts. One valve guards all three of the gas extractor's outlets. An outlet with no bottle on it vents into the room.
+- **They follow a wall sensor** if you pick one on their panel, as the stock scrubbers do. In a time skip they stand still, like the stock pumps.
+- **Sold** where the stock scrubbers are, mostly the furnishings kiosks. The gas extractor is the rarer. Damaged ones are at K-Leg's Scrap Kiosk.
+
 ## 0.19.0
 
 Test build. Not released. Needs Ad Aspera 0.15.0.

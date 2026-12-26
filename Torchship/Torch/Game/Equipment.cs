@@ -289,12 +289,12 @@ namespace Torchship
                         if (why == null) why = CopyLoot(copy.objLootModeSwitchThem, depth + 1);
                         if (why != null) return why;
                     }
-                    else if (stock.strType != "item")
+                    // A form named among an item list's things is made with the rest; a list it draws on (the parts a scrubber drops as it breaks) is copied too.
+                    else if (stock.strType != "item" || list == mine.aLoots && !Cos.Exists(c => c.strName == head))
                     {
                         string why = CopyLoot(head, depth + 1);
                         if (why != null) return why;
                     }
-                    // an item list naming one of our forms: that form is made with the rest
                 }
             return null;
         }
@@ -348,7 +348,7 @@ namespace Torchship
                 JsonCondOwner have;
                 if (first != null && DataHandler.dictCOs.TryGetValue(first.strName, out have) && ReferenceEquals(have, first)) return;
                 string why = Make(true);
-                if (why != null) { Made = 0; Sold = 0; HoseParts.Made = 0; CoolantParts.Made = 0; PeroxideParts.Made = 0; ElectrojetParts.Clear(); ScoopParts.Made = 0; RailParts.Made = 0; ConsoleParts.Made = ConsoleParts.Sold = 0; Plugin.Log.LogWarning("Torchship's tanks are unavailable, and station fill is the game's own: " + why); return; }
+                if (why != null) { Made = 0; Sold = 0; HoseParts.Made = 0; CoolantParts.Made = 0; PeroxideParts.Made = 0; ElectrojetParts.Clear(); ScoopParts.Made = 0; ExtractorParts.Made = ExtractorParts.Sold = 0; RailParts.Made = 0; ConsoleParts.Made = ConsoleParts.Sold = 0; Plugin.Log.LogWarning("Torchship's tanks are unavailable, and station fill is the game's own: " + why); return; }
                 first = DataHandler.dictCOs[Name(TankModel.Sizes[0], TankModel.Designations[0], "")];
                 foreach (string c in NewConds) Words(DataHandler.dictConds[c]);
                 foreach (string ia in new[] { MarkAction, UnmarkAction }) Words(DataHandler.dictInteractions[ia]);
@@ -360,6 +360,7 @@ namespace Torchship
                 Plugin.Log.LogInfo("Peroxide generator, tank, condenser and intake: " + PeroxideParts.Made + " forms made from the stock cooler's, N2 canister's and Kang's.");
                 Plugin.Log.LogInfo("Electrojets: " + ElectrojetParts.Made + " forms made from the stock jets' and Kang's; sold by " + ElectrojetParts.Sold + " traders. The stock Chimera is one of them now.");
                 Plugin.Log.LogInfo("Atmosphere scoop: " + ScoopParts.Made + " forms made from the stock Kang's.");
+                Plugin.Log.LogInfo("Oxygen extractor and gas extractor: " + ExtractorParts.Made + " forms made from the stock contaminant scrubber's; sold by " + ExtractorParts.Sold + " traders.");
                 Plugin.Log.LogInfo("The " + RailName.Full + ": " + RailParts.Made + " forms of its parts made from the stock fusion core's and laser array's.");
                 ShipVariations.Define();
                 Availability.Define();
@@ -562,6 +563,7 @@ namespace Torchship
             Defs.Clear(); foreach (KeyValuePair<string, string> k in defs) Defs[k.Key] = k.Value;
             Sold = sell ? Sell() + FittingParts.Sell() : 0;
             ElectrojetParts.Sold = sell ? ElectrojetParts.Sell() : 0;
+            ExtractorParts.Sold = sell ? ExtractorParts.Sell() : 0;
             ConsoleParts.Sold = sell ? ConsoleParts.Sell() : 0;
             return null;
         }
@@ -887,6 +889,7 @@ namespace Torchship
                 else if (name.StartsWith(PeroxideParts.Action, StringComparison.Ordinal)) Peroxide.Done(__instance);
                 else if (name.StartsWith(ElectrojetParts.Mode, StringComparison.Ordinal)) Electrojets.Done(__instance);
                 else if (name.StartsWith(ScoopParts.Action, StringComparison.Ordinal)) Scoops.Done(__instance);
+                else if (name.StartsWith(ExtractorParts.Action, StringComparison.Ordinal)) Extractors.Done(__instance);
                 else Fittings.Done(__instance);
             }
             catch (Exception e) { Report.Once("One of Torchship's tank actions failed", e); }
