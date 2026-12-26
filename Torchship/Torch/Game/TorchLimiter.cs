@@ -146,7 +146,7 @@ namespace Torchship
                     Plugin.Log.LogWarning("The course limiter could not be fitted to the planner; courses plot at the game's own limit.");
                     return;
                 }
-                h.Patch(plan, prefix: new HarmonyMethod(typeof(TorchLimiter), nameof(PlanPre)), finalizer: new HarmonyMethod(typeof(TorchLimiter), nameof(PlanFinal)));
+                h.Patch(plan, prefix: new HarmonyMethod(typeof(TorchLimiter), nameof(PlanPre)), postfix: new HarmonyMethod(typeof(TorchLimiter), nameof(PlanPost)), finalizer: new HarmonyMethod(typeof(TorchLimiter), nameof(PlanFinal)));
                 if (plot != null) h.Patch(plot, prefix: new HarmonyMethod(typeof(TorchLimiter), nameof(PlotPre)), finalizer: new HarmonyMethod(typeof(TorchLimiter), nameof(PlotFinal)));
                 else Plugin.Log.LogWarning("The course limiter could not tell consoles apart; each ship plots at its first console's limit.");
                 _coSelf = AccessTools.FieldRefAccess<NavModBase, CondOwner>("COSelf");
@@ -168,10 +168,15 @@ namespace Torchship
         /// changed: any other warning in the same message (the cryo one) still shows, and ships not on our drive get the
         /// game's warning as before.
         /// </summary>
-        private static bool WarnPre(ref string strMessageName, bool bSkipDH)
+        private static bool WarnPre(ref string strMessageName, ref bool bSkipDH)
         {
             try
             {
+                if (refusal != null && !bSkipDH && strMessageName == "GUI_ORBIT_WARN_AUTOPILOT_NOPLOT")
+                {
+                    strMessageName = "<color=#AA2200>ERROR: " + refusal + "</color>"; bSkipDH = true; refusal = null;      // the game's own colour for a course it cannot give
+                    return true;
+                }
                 if (!quietFlow || !bSkipDH || string.IsNullOrEmpty(strMessageName)) return true;
                 string flow = DataHandler.GetString("GUI_ORBIT_WARN_FLOW_MAX");
                 if (string.IsNullOrEmpty(flow)) return true;
@@ -190,6 +195,7 @@ namespace Torchship
 
         private static void PlotPre(NavModCoursePlot __instance)
         {
+            refusal = null;
             try { console = _coSelf != null && __instance != null ? _coSelf(__instance) : null; }
             catch (Exception) { console = null; }
             try { quietFlow = console != null && console.ship != null && TorchDrive.ForShip(console.ship) != null; }
@@ -202,6 +208,7 @@ namespace Torchship
         private static void PlanPre(object __instance)
         {
             if (depth++ > 0) return;
+            refusal = null;
             try
             {
                 Ship ship = TorchDrive.ShipOf(__instance);
@@ -210,6 +217,27 @@ namespace Torchship
                 planShip = ship;
             }
             catch (Exception e) { planShip = null; Report.Once("Course limit could not be read; the plot used the game's limit", e); }
+        }
+
+        private static string refusal;          // why the last course planned was not given, until it is shown
+
+        /// <summary>
+        /// The whole course is planned. A rail plant has no gentler thrust to fall back on, so a course on which the ship would pass
+        /// the limit at any point as its tanks empty, or which the cooling will not carry with the safety on, is not given, and the
+        /// console says why.
+        /// </summary>
+        private static void PlanPost(ref Ostranauts.ShipGUIs.Utilities.NavData __result)
+        {
+            if (depth != 1 || __result == null || planShip == null) return;
+            try
+            {
+                TorchDrive.Rec rec = TorchDrive.ForShip(planShip);
+                double peak;
+                if (rec == null || !rec.Plant.OnRail || !TorchDrive.PlannedPeak(__result, double.NegativeInfinity, out peak)) return;
+                refusal = RailModel.Refusal(rec.Plant, peak * TorchDrive.Cfg.G0 / TorchPlant.G0, planG, !rec.SafetyOff, TorchDrive.PlantCfg);
+                if (refusal != null) __result = null;
+            }
+            catch (Exception e) { __result = null; Report.Once("A rail plant's course could not be judged, so it was not given", e); }
         }
 
         private static void PlanFinal()

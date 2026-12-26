@@ -11,7 +11,23 @@ namespace Torchship
     /// </summary>
     public static class TorchLever
     {
-        /// <summary>Every rate that fires, lowest first: its name on the console and where the lever rests for it (0 to 1).</summary>
+        /// <summary>
+        /// Every rate this ship's torch fires at, lowest first. A laser plant has the three of Rates(); a rail plant has one, ON, at the
+        /// top of the lever's travel. A ship without a reactor of ours to read is given the three.
+        /// </summary>
+        public static IList<KeyValuePair<string, double>> Rates(Ship ship)
+        {
+            if (!TorchFit.OnRail(ship != null ? ship.Reactor : null)) return Rates();
+            return new List<KeyValuePair<string, double>> { new KeyValuePair<string, double>(TorchDrive.RateName(TorchRate.Full, true), TorchDrive.LeverAt(TorchRate.Full)) };
+        }
+
+        /// <summary>What this ship's torch safety holds it to, in g, whether or not it is switched on now.</summary>
+        public static double SafetyGees(Ship ship)
+        {
+            return TorchFit.OnRail(ship != null ? ship.Reactor : null) ? RailModel.SafetyGees : TorchPlant.SafetyGees;
+        }
+
+        /// <summary>Every rate that fires on a laser plant, lowest first: its name on the console and where the lever rests for it (0 to 1). For a particular ship ask Rates(ship).</summary>
         public static IList<KeyValuePair<string, double>> Rates()
         {
             List<KeyValuePair<string, double>> all = new List<KeyValuePair<string, double>>();

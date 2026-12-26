@@ -604,7 +604,7 @@ namespace Torchship
             double mass = Math.Max(1.0, ship.Mass);
             c.DragPerMass = size * k / mass;
             TorchDrive.Rec rec = TorchDrive.ForShip(ship);
-            double g = TorchDrive.Cfg.SafetyG;
+            double g = rec != null && TorchDrive.FixedRates ? rec.Plant.SafetyGees : TorchDrive.Cfg.SafetyG;
             if (rec != null && rec.SafetyOff)
             {
                 double plan = TorchDrive.FixedRates ? TorchLimiter.PlanG(ship) : 0.0;

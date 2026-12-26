@@ -73,8 +73,9 @@ namespace Torchship
         /// The four positions, read off the game's one sliding control: closed is STANDBY, and QUARTER, HALF and
         /// FULL stand at a quarter, a half and the whole of its travel. Anywhere else counts as the nearest.
         /// </summary>
-        internal static TorchRate RateFor(double amount)
+        internal static TorchRate RateFor(double amount, PlantFit plant)
         {
+            if (plant.OnRail) return amount >= 0.5 ? TorchRate.Full : TorchRate.Standby;      // two stops: STANDBY, and ON at the top
             if (!(amount >= 0.125)) return TorchRate.Standby;
             return amount < 0.375 ? TorchRate.Quarter : (amount < 0.75 ? TorchRate.Half : TorchRate.Full);
         }
@@ -84,8 +85,9 @@ namespace Torchship
 
         internal const double CoreReady = 0.70;       // the game's core temperature from which the plant will burn; its pumps hold it at 0.725
 
-        internal static string RateName(TorchRate rate)
+        internal static string RateName(TorchRate rate, bool rail = false)
         {
+            if (rail && rate == TorchRate.Full) return "ON";
             switch (rate) { case TorchRate.Quarter: return "QUARTER"; case TorchRate.Half: return "HALF"; case TorchRate.Full: return "FULL"; default: return "STANDBY"; }
         }
 
@@ -367,7 +369,8 @@ namespace Torchship
                 CondOwner reactor = ship.Reactor;
                 if (fic == null || reactor == null) return;
                 int lasers = _lasers(fic), feeders = _feeders(fic);
-                if (lasers <= 0 || feeders <= 0) return;      // not counted yet this tick, or shut down: keep the last reading
+                rec.Plant.OnRail = TorchFit.OnRail(reactor);
+                if (!rec.Plant.OnRail && (lasers <= 0 || feeders <= 0)) return;      // not counted yet this tick, or shut down: keep the last reading
                 Cfg.RatedThrustPerFeeder = Math.Max(1.0, Plugin.TorchThrust.Value * 1000000.0);
                 rec.MaxOutput = Setting(reactor, MaxOutputKey, Cfg.MechanicalX, 0.1, Cfg.MechanicalX);
                 rec.HeatLimit = 1.0;         // a plotted burn is held to what the cooling sustains, and that is not the engineer's to change
@@ -600,7 +603,8 @@ namespace Torchship
                     if (!(throttle > 0.0)) return 0.0;
                     limit = Math.Min(throttle, 1.0) * TorchLimiter.TopG;
                 }
-                if (!rec.SafetyOff) limit = Math.Min(limit, TorchPlant.SafetyGees);
+                if (rec.Plant.OnRail) return TorchPlant.Evaluate(rec.Plant, TorchRate.Full, PlantCfg).Thrust / mass;      // all or nothing: no limit makes it gentler, and a course too much for the ship is refused when it is planned
+                if (!rec.SafetyOff) limit = Math.Min(limit, rec.Plant.SafetyGees);
                 return Math.Min(limit * Cfg.G0, TorchPlant.Evaluate(rec.Plant, TorchRate.Full, PlantCfg).Thrust / mass);
             }
             return Math.Min(RequestG(throttle) * Cfg.G0, OutputCap(rec) * rec.Rated / mass);
@@ -812,9 +816,9 @@ namespace Torchship
                 {
                     double lever = 0.0;
                     try { double.TryParse(co.GetGPMInfo("Panel A", "slidCycle"), NumberStyles.Float, Inv, out lever); } catch (Exception) { }
-                    rec.Selected = RateFor(lever);
+                    rec.Selected = RateFor(lever, rec.Plant);
                     rec.Lever = lever;
-                    // The lever has four positions and comes to rest in one of them: both consoles follow the reactor's value.
+                    // The lever has four positions (two on a rail plant) and comes to rest in one of them: both consoles follow the reactor's value.
                     double rest = LeverAt(rec.Selected);
                     if (Math.Abs(rest - lever) > 1e-4)
                         try { co.ApplyGPMChanges(new string[] { "Panel A,slidCycle," + rest.ToString("0.####", Inv) }); } catch (Exception) { }
@@ -831,6 +835,13 @@ namespace Torchship
                     if ((double.IsNaN(rec.CoreBefore) ? rec.CoreWas : rec.CoreBefore) < CoreReady) rec.Selected = TorchRate.Standby;
                     TorchRate running;
                     PlantOutput now = PlantAt(ship, rec, rec.Selected, out running);
+                    if (rec.Plant.OnRail && rec.Selected == TorchRate.Full && running == TorchRate.Standby && !OnCourse(ship))
+                    {
+                        // The safety, or the ceiling with it off, has cut the thrust. There is no lower rate to fall to, so the lever goes back to
+                        // STANDBY: a ship that takes on mass later must not find itself under thrust again unasked.
+                        rec.Selected = TorchRate.Standby; rec.Lever = 0.0;
+                        try { co.ApplyGPMChanges(new string[] { "Panel A,slidCycle,0" }); } catch (Exception) { }
+                    }
                     rec.Running = running; rec.RunThrust = now.Thrust; rec.RunHe = now.He3; rec.RunLoad = now.CryoLoad;
                 }
                 rec.TankCos.Clear();

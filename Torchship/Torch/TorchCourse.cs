@@ -63,7 +63,7 @@ namespace Torchship
             TorchState e = r.State;
             double m = e.WetMass;
             double want = Math.Max(0.0, cmd.RequestG) * cfg.G0;
-            if (limits.TorchSafety) want = Math.Min(want, cfg.SafetyG * cfg.G0);
+            if (limits.TorchSafety) want = Math.Min(want, (h.UsePlant ? h.Plant.SafetyGees : cfg.SafetyG) * cfg.G0);
             double a = m > 0.0 ? Math.Min(want, ceil * rated / m) : 0.0;
             PlantOutput o = new PlantOutput();
             if (h.UsePlant && a > 0.0)

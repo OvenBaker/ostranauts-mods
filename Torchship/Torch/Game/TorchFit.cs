@@ -33,6 +33,15 @@ namespace Torchship
             public List<CondOwner> Feeders, Lasers;                   // every one fitted, in the game's order, switched in or not
         }
 
+        internal const string RailCore = "IsTsRailCore";            // on a rail reactor's chamber, which is its core
+
+        /// <summary>This reactor is a rail plant's: it has its own model, panels and safety.</summary>
+        internal static bool OnRail(CondOwner reactor)
+        {
+            try { return reactor != null && reactor.HasCond(RailCore); }
+            catch (Exception) { return false; }
+        }
+
         private static double Rating(CondOwner part, string stat, double stock)
         {
             try { double v = part.GetCondAmount(stat); return v > 0.0 ? v : stock; }
@@ -87,6 +96,7 @@ namespace Torchship
             foreach (CondOwner g in regs) if (g != null) fit.FeedersSupplied += Rating(g, "StatICFeeders", 2.0);
             foreach (CondOwner p in pumps) if (p != null) fit.Cooling += Rating(p, "StatICCooling", 1.0) * Health(p);
             if (reactor != null) { fit.Cycle = Rating(reactor, "StatICCycle", 1.0); fit.Coils = Rating(reactor, "StatICCoils", 1.0); }
+            fit.OnRail = OnRail(reactor);
             r.Fit = fit;
             return r;
         }

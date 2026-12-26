@@ -86,6 +86,8 @@ namespace Torchship
 
         private static readonly string[] Names = { "STBY", "1/4", "1/2", "FULL" };
         private static readonly float[] Stops = { 0f, 0.25f, 0.5f, 1f };
+        private static readonly string[] RailNames = { "STBY", "ON" };
+        private static readonly float[] RailStops = { 0f, 1f };
 
         private static void Click(Transform lever)
         {
@@ -344,13 +346,18 @@ namespace Torchship
                 if (small != null) small.gameObject.SetActive(false);
                 TMP_Text cycle = Words(p, "lblCycle");
                 if (cycle != null) { cycle.text = "THRUST\nRATE"; cycle.enableWordWrapping = false; }      // two lines, as THRUST LIMITER and THRUST CYCLE beside it
-                Click(p.Find("SliderCycle"));
-                // The four positions, engraved in the room FLOW leaves, against the lever's own marks.
-                for (int i = 0; i < 4; i++)
+                bool rail = TorchFit.OnRail(co.ship.Reactor);
+                string[] names = rail ? RailNames : Names;
+                float[] stops = rail ? RailStops : Stops;
+                Transform lever = p.Find("SliderCycle");
+                Click(lever);
+                if (rail && lever != null && lever.GetComponent<Detents>() != null) lever.GetComponent<Detents>().Use(stops, lever.GetComponent<Slider>().value);
+                // The four positions (two on a rail plant), engraved in the room FLOW leaves, against the lever's own marks.
+                for (int i = 0; i < stops.Length; i++)
                 {
-                    float y = 0.164f + 0.524f * Travel(Stops[i]);
+                    float y = 0.164f + 0.524f * Travel(stops[i]);
                     Mark(p, "aaTick" + i, 0.132f, y - 0.003f, 0.148f, y + 0.003f);
-                    TMP_Text mark = Letter(small, p, "aaRate" + i, Names[i], 0.040f, y - 0.025f, 0.128f, y + 0.025f);
+                    TMP_Text mark = Letter(small, p, "aaRate" + i, names[i], 0.040f, y - 0.025f, 0.128f, y + 0.025f);
                     if (mark != null) mark.alignment = TextAlignmentOptions.Right;
                 }
             }

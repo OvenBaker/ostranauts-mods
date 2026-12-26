@@ -24,7 +24,7 @@ namespace Torchship
         public double D2OPerHe3 = PlantConfig.Default.HeavyWaterPerHe3;            // kg heavy water drawn per kg helium-3
         public double OxygenPerHe3 = PlantConfig.Default.OxygenPerHe3;             // kg oxygen vented per kg helium-3, outside the chamber
         public double MassPerHe3 = PlantConfig.Default.MassPerHe3;                 // kg leaving the ship per kg helium-3
-        public double SafetyG = 2.0;                     // torch safety ceiling
+        public double SafetyG = 2.0;                     // torch safety ceiling of the continuous drive; a fixed-rate plant has its own (PlantFit.SafetyGees)
         public double HeatFeed = 0.25;                   // Q = F * (HeatFeed * y + HeatDrive * E * x^2 / y)
         public double HeatDrive = 0.75;
         public double CoolPerPump = 1.2;                 // Q a working cryo pump carries
@@ -83,7 +83,7 @@ namespace Torchship
     /// <summary>The restrictions the pilot has set. Each is checked on every step, plotted or not.</summary>
     public struct TorchLimits
     {
-        public bool TorchSafety;   // hold acceleration to SafetyG
+        public bool TorchSafety;   // hold acceleration to SafetyG, or to the plant's own figure
         public bool Overdrive;     // permit output above rated
         public double OutputCap;   // FLOW: highest output fraction the pilot allows
 
@@ -435,7 +435,7 @@ namespace Torchship
             bool burn = cmd.Mode == TorchMode.Burn && dt > 0.0 && len > 0.0 && limitG > 0.0 && m0 > 0.0 && h.Rate != TorchRate.Standby;
             TorchRate run = burn ? TorchPlant.Allowed(h.Plant, h.Rate, m0, limitG, limits.TorchSafety, pc) : TorchRate.Standby;
             PlantOutput o = burn ? TorchPlant.Evaluate(h.Plant, run, pc) : new PlantOutput();
-            if (burn && !(o.Thrust > 0.0 && o.MassLost > 0.0)) { burn = false; r.Limit = TorchLimit.NoHardware; }
+            if (burn && !(o.Thrust > 0.0 && o.MassLost > 0.0)) { burn = false; r.Limit = run != TorchRate.Standby || !h.AtRate.Valid ? TorchLimit.NoHardware : (limits.TorchSafety ? TorchLimit.TorchSafety : TorchLimit.Request); }
 
             double he = Math.Max(0.0, s.He3 - Math.Max(0.0, cmd.ReserveHe3)), d2o = Math.Max(0.0, s.D2O - Math.Max(0.0, cmd.ReserveD2O));
             double budgetHe = he * cfg.MassPerHe3, budgetD = d2o * cfg.MassPerHe3 / cfg.D2OPerHe3;
@@ -449,12 +449,13 @@ namespace Torchship
             }
 
             double thrust = o.Thrust, rate = o.MassLost, ve = thrust / rate;
-            double held = limits.TorchSafety ? Math.Min(limitG, TorchPlant.SafetyGees) : limitG;
+            double held = limits.TorchSafety ? Math.Min(limitG, h.Plant.SafetyGees) : limitG;
             double t = dt;
             TorchBoundary end = TorchBoundary.None;
             Earlier(ref t, ref end, budget / rate, dry);
             // The next step down falls due when the ship is light enough for this rate to reach the limit. At QUARTER there is nothing lower.
-            if (run != TorchRate.Quarter) Earlier(ref t, ref end, (m0 - thrust / (held * cfg.G0)) / rate, TorchBoundary.RegimeChange);
+            // A rail plant goes out there, so its limit is taken at the same g that Allowed judges it by.
+            if (run != TorchRate.Quarter) Earlier(ref t, ref end, (m0 - thrust / (held * (h.Plant.OnRail ? TorchPlant.G0 : cfg.G0))) / rate, TorchBoundary.RegimeChange);
             if (cmd.StopAtDeltaV > 0.0) Earlier(ref t, ref end, m0 * (1.0 - Math.Exp(-cmd.StopAtDeltaV / ve)) / rate, TorchBoundary.DeltaVReached);
             if (t < 0.0) t = 0.0;
             if (end == TorchBoundary.RegimeChange && t <= 0.0) t = Math.Min(dt, 1e-3);      // never stand still on a boundary

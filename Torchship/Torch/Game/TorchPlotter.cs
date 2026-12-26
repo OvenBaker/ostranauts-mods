@@ -17,6 +17,7 @@ namespace Torchship
     internal static class TorchPlotter
     {
         private const double AU = TorchDrive.MetresPerAU;
+        private const double NoLimit = 1e6;        // g
 
         private sealed class Draft
         {
@@ -42,7 +43,7 @@ namespace Torchship
                 Ship ship = TorchDrive.ShipOf(__instance);
                 TorchDrive.Rec rec = ship == null ? null : TorchDrive.ForShip(ship);
                 if (rec == null || !(rec.Rated > 0.0) || !(rec.HeRate > 0.0)) return true;
-                if (!(rec.Hw.Pumps > 0.0)) return true;      // nothing to cool with: the model would plot no thrust at all, so leave it to the game's plot and the heat gauge
+                if (!(rec.Hw.Pumps > 0.0) && !rec.Plant.OnRail) return true;      // nothing to cool with: the model would plot no thrust at all, so leave it to the game's plot and the heat gauge (a rail plant's course is refused for it instead)
                 __result = Build(ship, rec, navOrigin, navDestination, fLimiter, fDurationEst, bInAtmo, ___fTorchSpeedLimit, ref ___LastSpeedMax);
                 return false;
             }
@@ -77,6 +78,12 @@ namespace Torchship
                 // below QUARTER: a limit under what QUARTER gives is exceeded, there being no gentler torch.
                 hw = hw.OnPlant(rec.Plant, TorchRate.Full, TorchDrive.PlantCfg);
                 limits.OutputCap = 1.0;
+                if (rec.Plant.OnRail)
+                {
+                    // All or nothing. The course is worked as though nothing held the plant, so that its peak is what the ship would really
+                    // pull; TorchLimiter then refuses it if that is too much. (Refusing here, part-way through the game's planning, throws.)
+                    g = NoLimit; limits.TorchSafety = false;
+                }
             }
 
             Draft d = Begin(ship, rec, navOrigin, fLimiter, bInAtmo, cfg);

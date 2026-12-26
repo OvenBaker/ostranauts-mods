@@ -2,7 +2,7 @@ using System;
 
 namespace Torchship
 {
-    /// <summary>The four rates the plant runs at. Nothing between them.</summary>
+    /// <summary>The four rates the plant runs at. Nothing between them. A rail plant (PlantFit.OnRail) has two of them: Standby, and Full, which its lever calls ON.</summary>
     public enum TorchRate { Standby = 0, Quarter = 1, Half = 2, Full = 3 }
 
     /// <summary>
@@ -20,6 +20,21 @@ namespace Torchship
         public double Cooling;             // the working pumps' cooling, added up
         public double Cycle;               // how fast the core turns its whole pulse cycle over: 1 for the stock core (0 reads as 1). A fast-cycling field raises it; the heat rises with it.
         public double Coils;               // how well the core's field turns the burn into thrust: 1 for the stock core (0 reads as 1)
+
+        public bool OnRail;                // a rail plant (RailModel), not a laser one. It has one setting, on, and its own torch safety.
+        public int RailSections;           // sections in the line, the crossing among them
+        public double RailWorst;           // the worst section's condition, 1 new. 0: the rail is broken or wrongly laid, and will not fire.
+
+        /// <summary>What this plant's torch safety holds a ship to, in g.</summary>
+        public double SafetyGees { get { return OnRail ? RailModel.SafetyGees : TorchPlant.SafetyGees; } }
+
+        /// <summary>A rail plant with a sound rail, its target feeder and its regulator.</summary>
+        public static PlantFit Rail(int sections, double worst, double pumps)
+        {
+            PlantFit f = Stock(1, 0, 0, 0, 1);
+            f.OnRail = true; f.RailSections = sections; f.RailWorst = worst; f.Cooling = pumps;
+            return f;
+        }
 
         /// <summary>A plant of stock parts, by count.</summary>
         public static PlantFit Stock(int feeders, int lasers, int pumps, int capacitors = -1, int regulators = -1)
@@ -95,6 +110,7 @@ namespace Torchship
     {
         public static PlantOutput Evaluate(PlantFit fit, TorchRate rate, PlantConfig cfg)
         {
+            if (fit.OnRail) return Rail(fit, rate, cfg);
             PlantOutput o = new PlantOutput();
             int m = (int)rate;
             int feeders = fit.Feeders != null ? fit.Feeders.Length : 0, heads = fit.Lasers != null ? fit.Lasers.Length : 0;
@@ -127,16 +143,7 @@ namespace Torchship
                 shots++;
             }
 
-            if (m == 0)
-            {
-                // One cold shot for the whole plant, one head, exhaust closed.
-                o.PelletRate = 1.0 / cfg.StandbyInterval;
-                o.He3 = o.PelletRate * cfg.PelletHe3; o.HeavyWater = o.PelletRate * cfg.PelletHeavyWater;
-                o.MassLost = o.He3 + o.HeavyWater;
-                o.BaseLoad = fit.Cooling > 0.0 ? cfg.StandbyHeat / fit.Cooling : double.PositiveInfinity;
-                o.CryoLoad = o.BaseLoad;
-                return o;
-            }
+            if (m == 0) { Standby(ref o, fit, cfg); return o; }
 
             double share = (m == 1 ? 0.25 : (m == 2 ? 0.5 : 1.0)) * (fit.Cycle > 0.0 ? fit.Cycle : 1.0);
             double extra = cfg.Extra(o.Ignition), slow = 1.0 / (1.0 + cfg.IgnitionTime * extra);
@@ -151,23 +158,62 @@ namespace Torchship
             return o;
         }
 
-        /// <summary>Acceleration in g for a ship of this mass, now. It rises as the tanks empty: thrust does not change.</summary>
-        public static double Gees(PlantOutput o, double massKg) { return massKg > 0.0 ? o.Thrust / massKg / 9.80665 : 0.0; }
+        /// <summary>One cold shot for the whole plant, exhaust closed.</summary>
+        private static void Standby(ref PlantOutput o, PlantFit fit, PlantConfig cfg)
+        {
+            o.PelletRate = 1.0 / cfg.StandbyInterval;
+            o.He3 = o.PelletRate * cfg.PelletHe3; o.HeavyWater = o.PelletRate * cfg.PelletHeavyWater;
+            o.MassLost = o.He3 + o.HeavyWater;
+            o.BaseLoad = fit.Cooling > 0.0 ? cfg.StandbyHeat / fit.Cooling : double.PositiveInfinity;
+            o.CryoLoad = o.BaseLoad;
+        }
 
-        public const double SafetyGees = 2.0;       // what the torch safety holds a ship to, as in the stock game
+        /// <summary>The rail plant: standby, or all of it. It has no quarter and no half, so asked for either it gives nothing.</summary>
+        private static PlantOutput Rail(PlantFit fit, TorchRate rate, PlantConfig cfg)
+        {
+            PlantOutput o = new PlantOutput();
+            o.Order = new PlantBeat[8];
+            for (int i = 0; i < 8; i++) o.Order[i].Feeder = -1;
+            double effective = RailModel.Effective(fit.RailSections, fit.RailWorst);
+            o.Valid = effective > 0.0 && fit.Feeders != null && fit.Feeders.Length > 0 && fit.FeedersSupplied >= 1.0 - 1e-9;
+            if (!o.Valid) return o;
+            if (rate == TorchRate.Standby) { Standby(ref o, fit, cfg); return o; }
+            if (rate != TorchRate.Full) { o.Valid = false; return o; }
+            o.FeedersRunning = 1;
+            o.PelletRate = RailModel.ShotsPerSecond;
+            o.He3 = RailModel.He3PerHour / 3600.0; o.HeavyWater = o.He3 * cfg.HeavyWaterPerHe3;
+            o.MassLost = o.He3 + o.HeavyWater;
+            o.ExhaustSpeed = RailModel.Exhaust(effective);
+            o.Thrust = RailModel.Thrust(effective);
+            o.BaseLoad = o.CryoLoad = fit.Cooling > 0.0 ? RailModel.Heat / fit.Cooling : double.PositiveInfinity;
+            return o;
+        }
+
+        public const double G0 = 9.80665;
+
+        /// <summary>Acceleration in g for a ship of this mass, now. It rises as the tanks empty: thrust does not change.</summary>
+        public static double Gees(PlantOutput o, double massKg) { return massKg > 0.0 ? o.Thrust / massKg / G0 : 0.0; }
+
+        public const double SafetyGees = 2.0;       // what the torch safety holds a ship to, as in the stock game. A plant may have its own: ask PlantFit.SafetyGees.
 
         /// <summary>
         /// The rate the plant actually runs at: the highest, no higher than the one selected, that keeps a ship of
         /// this mass within the acceleration allowed, stepping down as the tanks empty.
         ///
-        /// With the safety on, that is 2 g at most, whatever the crew can take, and a rate the cooling cannot hold
+        /// With the safety on, that is the plant's own figure at most (2 g; 3 g on a rail plant), whatever the crew can take, and a rate the cooling cannot hold
         /// is passed over as well. With it off, only the limit given applies and nothing is held back for heat:
-        /// off is off. It never steps below QUARTER while burning: there is no gentler torch than that.
+        /// off is off. It never steps below QUARTER while burning: there is no gentler torch than that. A rail plant
+        /// has nothing between all and nothing, so where it may not run at all it is held on STANDBY.
         /// </summary>
         public static TorchRate Allowed(PlantFit fit, TorchRate selected, double massKg, double limitGees, bool safety, PlantConfig cfg)
         {
             if (selected == TorchRate.Standby) return TorchRate.Standby;
-            double limit = safety ? Math.Min(limitGees, SafetyGees) : limitGees;
+            double limit = safety ? Math.Min(limitGees, fit.SafetyGees) : limitGees;
+            if (fit.OnRail)
+            {
+                PlantOutput on = Evaluate(fit, TorchRate.Full, cfg);
+                return on.Thrust > 0.0 && Gees(on, massKg) <= limit * (1.0 + 1e-9) && (!safety || on.CryoLoad <= 1.0 + 1e-9) ? TorchRate.Full : TorchRate.Standby;
+            }
             for (int m = (int)selected; m > (int)TorchRate.Quarter; m--)
             {
                 PlantOutput o = Evaluate(fit, (TorchRate)m, cfg);
