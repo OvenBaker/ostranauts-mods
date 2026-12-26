@@ -59,8 +59,6 @@ namespace Torchship
         AtmosphericScrap,
         /// <summary>The faction kiosk that sells Brave New World's railgun (the game's ItmFactionKioskBCRSInv).</summary>
         Railguns,
-        /// <summary>The reactor counter at the San Diego Mall (the game's ItmTraderSanDiegoSulaimanInv).</summary>
-        ReactorCounter,
     }
 
     /// <summary>
@@ -243,15 +241,13 @@ namespace Torchship
             add(Shop.AtmosphericDocks, "scoop", "ItmTsScoopLoose=0.2x1");
             add(Shop.AtmosphericScrap, "scoop", "ItmTsScoopDmgLoose=" + Chance(DamagedRare) + "x1");
 
-            // The rail reactor's parts, each on a line of its own at each shop: a whole one is too much for one shelf. A rail wants
-            // six sections, so they come a few at a time. Damaged, one line of all four at K-Leg's Scrap Kiosk.
-            foreach (Shop shop in new[] { Shop.Railguns, Shop.ReactorCounter })
-            {
-                add(shop, "rail", "ItmTsRailBreechLoose=" + Chance(Specialist) + "x1");
-                add(shop, "rail", "ItmTsRailSectionLoose=" + Chance(Specialist) + "x1-4");
-                add(shop, "rail", "ItmTsRailCrossingLoose=" + Chance(Specialist) + "x1");
-                add(shop, "rail", "ItmTsRailChamberLoose=" + Chance(Specialist) + "x1");
-            }
+            // The rail reactor's parts, only where the maker's railgun is sold, never at the Sulaiman counter (the author: "Their
+            // reactor counter won't be selling a competitors gear"). Each has a line of its own: a whole one is too much for one
+            // shelf. A rail wants six sections, so they come a few at a time. Damaged, one line of all four at K-Leg's Scrap Kiosk.
+            add(Shop.Railguns, "rail", "ItmTsRailBreechLoose=" + Chance(Ordinary) + "x1");
+            add(Shop.Railguns, "rail", "ItmTsRailSectionLoose=" + Chance(Everyday) + "x1-4");
+            add(Shop.Railguns, "rail", "ItmTsRailCrossingLoose=" + Chance(Ordinary) + "x1");
+            add(Shop.Railguns, "rail", "ItmTsRailChamberLoose=" + Chance(Ordinary) + "x1");
             add(Shop.KLegScrap, "rail", Each(k => "ItmTsRail" + k + "DmgLoose", new[] { "Breech", "Section", "Crossing", "Chamber" }, DamagedRare));
 
             // In place of the stock cooler, loose and damaged: one cooler and one radiator each time.

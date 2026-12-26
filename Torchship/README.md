@@ -2,7 +2,7 @@
 
 A fusion drive for Ostranauts that runs at four fixed firing rates and reads its performance from the parts fitted. Fuel has weight. Not yet released.
 
-Version 0.18.0, for game version 1.1.0.7 (also runs on 1.1.0.4). The new gas tanks, fittings, L-pump, hoses, coolers, radiators, peroxide generator, peroxide jets, atmosphere scoop, Great Gong reactor, two-panel and tandem nav consoles and refitted ships were built and checked against 1.1.0.13; on 1.1.0.4 the game's data lacks parts of the stock canister they are copied from, so they are all left out, the refitted ships with them, and the rest of the mod runs as before.
+Version 0.18.1, for game version 1.1.0.7 (also runs on 1.1.0.4). The new gas tanks, fittings, L-pump, hoses, coolers, radiators, peroxide generator, peroxide jets, atmosphere scoop, Great Gong reactor, two-panel and tandem nav consoles and refitted ships were built and checked against 1.1.0.13; on 1.1.0.4 the game's data lacks parts of the stock canister they are copied from, so they are all left out, the refitted ships with them, and the rest of the mod runs as before.
 
 The nav console's course limiter is a lever with a scale engraved in g (marks at 1, 1.5, 2, 3, 4, 5, 6 and 8 as standard, evenly spaced; the setting `LimiterPositions` takes 2 to 10 values from 0.1 to 20 g). It moves smoothly and stays wherever it is put; between two marks the limit runs straight from one to the next, so halfway from 6 to 8 is 7 g. A course is plotted to stay within the limit it stands at, and the torch safety holds it to 2 g (3 g on a ship with a Great Gong reactor) whatever the lever says. With the reactor off, for an RCS course, the game's own slider is shown instead. `ThrottleTopG` now only sets the continuous drive's throttle (FixedRates off) and carries limiter settings from before 0.1.6 over to the lever.
 
@@ -155,7 +155,7 @@ The Brave New World 'Great Gong 大锣' Reactor: a fusion torch for heavy ships 
 - **Wear.** Thrust wears every section, at ten times a stock laser array's rate. The whole rail performs as its worst section does. A section broken, taken out or out of line puts a lit reactor out at once. So does switching off the cryo pumps, coils, regulator or feeder.
 - **A broken chamber** behaves as a broken stock core does, its explosion included.
 - **Weight and price**, with seven sections: 559 kg and $162,500 for our parts (chamber 269 kg, $70,000; breech 80 kg, $36,000; section 30 kg, $8,000; crossing 30 kg, $8,500), and 800 kg with five cryo pumps, a feeder, a regulator and a generator on it.
-- **Sold** loose, each part on about one restock in eight, at the kiosk that sells BNW's railgun and at the reactor counter in the San Diego Mall; rail sections up to four at a time. Damaged, about three restocks in a hundred each at K-Leg's Scrap Kiosk. No ship is made with one.
+- **Sold** loose, only at the CCRE faction kiosk that sells BNW's railgun, in the CCRE Government Offices at Ceres, for CCRE scrip: rail sections on half its restocks, up to four at a time, each other part on about one in four. Damaged, about three restocks in a hundred each at K-Leg's Scrap Kiosk. No ship is made with one.
 - **It needs this mod's own drive.** With `FixedRates` off, or the new torch switched off for a save, it will not light.
 - **Before you remove the mod**, shut it down and sell it: a save opened without the mod will not have its parts.
 

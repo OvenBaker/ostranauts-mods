@@ -4,7 +4,7 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
-## 0.18.0
+## 0.18.1
 
 Test build. Not released. Needs Ad Aspera 0.15.0.
 
@@ -14,7 +14,7 @@ Test build. Not released. Needs Ad Aspera 0.15.0.
 - **Its own start-up panel**, ten steps from left to right, with a cut-out of the rail as you built it: which section is charged, which is worn and which is broken. A shot is played back 100,000 times slower than life, as the plate beside it says.
 - **Its own engineering panel**, to the right of the first, with a green tube: the slug, the rail, performance and cooling, for the ship as it is or for one you set up yourself.
 - **The rail wears** as it burns fuel, ten times as fast as a stock laser. The worst section holds back all the others, so mend that one first. A broken section, or a crossing out of place, puts the reactor out.
-- **Sold in parts**, each about one restock in eight, at the kiosk that sells Brave New World's railgun and at the reactor counter in the San Diego Mall. Rail sections come up to four at a time. Damaged parts turn up now and then at K-Leg's Scrap Kiosk. No ship is made with one. Prices and the parts' own weights are placeholders.
+- **Sold in parts**, only at the CCRE faction kiosk that sells Brave New World's railgun, in the CCRE Government Offices at Ceres, for CCRE scrip. Rail sections are there on half its restocks, up to four at a time; each other part on about one in four. Damaged parts turn up now and then at K-Leg's Scrap Kiosk. No ship is made with one. Prices and the parts' own weights are placeholders.
 - Every other reactor, and its 2 g safety, works as before.
 
 ## 0.17.1

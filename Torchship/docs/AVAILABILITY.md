@@ -141,8 +141,8 @@ So a player who buys at K-Leg's Scrap Kiosk and the furnishings kiosks, and not 
 | Damaged peroxide parts | K-Leg scrap 5-12% | generator, condenser 3%; tank, jet, intake 11-15% |
 | Atmosphere scoop | supply x16, furnishings x8: 13-16% | only at the atmospheric docks: the supply kiosks of Long Beach Terminal, Cloudbreak and Porto do Encantado 18-20%, the Kang trader at the San Diego Mall 20% |
 | Damaged atmosphere scoop | K-Leg scrap 5% | only the Aerostat scrap kiosk (Cloudbreak, Porto do Encantado) 3% |
-| Rail reactor: breech, crossing, chamber (0.18.0) | not made | the railgun's seller (`ItmFactionKioskBCRSInv`) and the San Diego Mall's reactor counter (`ItmTraderSanDiegoSulaimanInv`) 12% each, each on a line of its own |
-| Rail section (0.18.0) | not made | the same two, 12%, two to four at a time |
+| Rail reactor: breech, crossing, chamber (0.18.0) | not made | only the railgun's seller, the CCRE faction kiosk (`ItmFactionKioskBCRSInv`), 27% each, each on a line of its own |
+| Rail section (0.18.0) | not made | the same, 50%, one to four at a time |
 | Damaged rail reactor parts (0.18.0) | not made | K-Leg scrap 3% |
 | Two-panel console | Polaris always, one or two; K-Leg fixer 10% | the same |
 | Damaged two-panel console | Flotilla broker 27%; K-Leg scrap 5% | the same |
