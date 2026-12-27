@@ -10,17 +10,34 @@ namespace FlightPlan
     internal struct AirLayer
     {
         internal readonly double TopKm, Kpa, TempK;
-        internal AirLayer(double topKm, double kpa, double tempK) { TopKm = topKm; Kpa = kpa; TempK = tempK; }
+        internal readonly double[] Gases;       // kPa of each, in AirModel.Gases' order
+
+        internal AirLayer(double topKm, double tempK, params double[] gases)
+        {
+            TopKm = topKm;
+            TempK = tempK;
+            Gases = gases;
+            Kpa = 0.0;
+            foreach (double g in gases) Kpa += g;
+        }
     }
 
-    /// <summary>The six figures. NaN where there is nothing true to say: no air, or a ship held still in it.</summary>
+    /// <summary>One gas and its share of the pressure, 0 to 1.</summary>
+    internal struct AirShare
+    {
+        internal string Gas;
+        internal double Share;
+    }
+
+    /// <summary>The figures. NaN where there is nothing true to say: no air, or a ship held still in it.</summary>
     internal struct AirReading
     {
-        internal double AltitudeKm;         // the ship's centre above the body's radius
+        internal double AltitudeKm;         // from the ship's edge to the body's radius, as Target Data's RNG: nought is a crash
         internal double Climb;              // m/s, up is plus
         internal double Airspeed;           // m/s
         internal double Kpa, TempK;
         internal double AboveAirKm;         // minus inside the air
+        internal AirShare[] Mix;            // the largest gases first, AirModel.Shown of them at most; null outside the air
     }
 
     /// <summary>A body as the air sums see it. Distances from its centre, in km as the game counts them (AirModel.KmPerAu).</summary>
@@ -47,15 +64,46 @@ namespace FlightPlan
         internal void At(double km, out double kpa, out double tempK)
         {
             kpa = tempK = 0.0;
+            AirLayer lo, hi;
+            double t;
+            if (!Between(km, out lo, out hi, out t)) return;
+            kpa = lo.Kpa + (hi.Kpa - lo.Kpa) * t;
+            tempK = lo.TempK + (hi.TempK - lo.TempK) * t;
+        }
+
+        /// <summary>What the air at this distance is made of, the largest gases first, by their share of the pressure.</summary>
+        internal AirShare[] Mix(double km)
+        {
+            List<AirShare> all = new List<AirShare>();
+            AirLayer lo, hi;
+            double t, sum = 0.0;
+            if (!Between(km, out lo, out hi, out t)) return all.ToArray();
+            for (int i = 0; i < hi.Gases.Length; i++)
+            {
+                double kpa = lo.Gases[i] + (hi.Gases[i] - lo.Gases[i]) * t;
+                if (kpa <= 0.0) continue;
+                sum += kpa;
+                all.Add(new AirShare { Gas = AirModel.Gases[i], Share = kpa });
+            }
+            all.Sort((a, b) => b.Share.CompareTo(a.Share));
+            if (all.Count > AirModel.Shown) all.RemoveRange(AirModel.Shown, all.Count - AirModel.Shown);
+            for (int i = 0; i < all.Count; i++) all[i] = new AirShare { Gas = all[i].Gas, Share = all[i].Share / sum };
+            return all.ToArray();
+        }
+
+        private bool Between(double km, out AirLayer lo, out AirLayer hi, out double t)
+        {
             for (int i = 0; i < air.Length; i++)
             {
                 if (km > air[i].TopKm) continue;
-                AirLayer hi = air[i], lo = i == 0 ? hi : air[i - 1];
-                double t = i == 0 ? 0.0 : (km - lo.TopKm) / (hi.TopKm - lo.TopKm);
-                kpa = lo.Kpa + (hi.Kpa - lo.Kpa) * t;
-                tempK = lo.TempK + (hi.TempK - lo.TempK) * t;
-                return;
+                hi = air[i];
+                lo = i == 0 ? hi : air[i - 1];
+                t = i == 0 ? 0.0 : (km - lo.TopKm) / (hi.TopKm - lo.TopKm);
+                return true;
             }
+            lo = hi = new AirLayer();
+            t = 0.0;
+            return false;
         }
 
         // Not BodyOrbit.RadiusAtmo: that stops at the highest row still above the line, and so leaves out the stretch above it
@@ -79,10 +127,14 @@ namespace FlightPlan
         internal const double Line = 0.05;                                  // kPa: BodyOrbit.AtmoKPaThreshold
         internal const double Least = 0.01;                                 // kPa: below this stock's Flight Dynamics shows a dash
         internal const double WarmK = 440.0;                                // ram temperature turns amber; Torchship's scoop shuts at 450 K
+        internal const int Shown = 3;                                       // gases named: no air in the game has more
+        /// <summary>The gases of the game's air tables, by the names its own gas readout gives them.</summary>
+        internal static readonly string[] Gases = { "CO2", "CH4", "NH3", "N2", "H2SO4", "O2", "H2O", "H2", "He2", "CO", "Smoke" };
 
         /// <summary>
         /// The figures for a ship at x, y (AU) from the body's centre, moving at vx, vy (AU/s) against the body's own motion.
-        /// sizeKm is the ship's size as the game counts it (ShipSitu.Size, metres / 1000): it takes the air that much further out.
+        /// sizeKm is the ship's size as the game counts it (ShipSitu.Size, metres / 1000): it takes the air that much
+        /// further out, and counts a crash that much sooner.
         /// held: fixed to a station, the ground or an orbit, where its speed through the air means nothing.
         /// </summary>
         internal static AirReading Read(AirBody body, double x, double y, double vx, double vy, double sizeKm, bool held)
@@ -92,13 +144,14 @@ namespace FlightPlan
             bool air = kpa >= Least;
             return new AirReading
             {
-                AltitudeKm = km - body.RadiusKm,
+                AltitudeKm = Math.Max(0.0, km - body.RadiusKm - sizeKm),
                 Climb = r > 0.0 ? (x * vx + y * vy) / r * MetresPerAu : 0.0,
                 // The game's air does not turn with the planet: drag and Ad Aspera's heating both go by the speed against the body itself.
                 Airspeed = air && !held ? Math.Sqrt(vx * vx + vy * vy) * MetresPerAu : double.NaN,
                 Kpa = air ? kpa : double.NaN,
                 TempK = air ? temp : double.NaN,
-                AboveAirKm = km + sizeKm - body.EdgeKm
+                AboveAirKm = km + sizeKm - body.EdgeKm,
+                Mix = kpa >= Line ? body.Mix(km + sizeKm) : null
             };
         }
     }
@@ -106,22 +159,28 @@ namespace FlightPlan
     /// <summary>Where things go on the Air Data panel, in shares of it. The plate's corners, with their screws, take 0.05 by 0.17 each.</summary>
     internal static class AirLayout
     {
-        internal const int Rows = 4, Ram = 7;
-        internal static readonly string[] Labels = { "Altitude", "Climb Rate", "Airspeed", "Above Air", "Nearest", "Pressure", "Air Temp", "Ram Temp" };
+        internal const int Rows = 6, Ram = 5, Mix = 8;
+        // Down the left side, then the right. The mix is one window four rows high; the ram temperature is the last on its
+        // side, so that leaving it out leaves no hole.
+        internal static readonly string[] Labels = { "Nearest", "Altitude", "Above Air", "Climb Rate", "Airspeed", "Ram Temp", "Pressure", "Air Temp", "Air Mix" };
         internal static readonly Layout.Box Title = new Layout.Box(0f, 0.85f, 1f, 0.98f);
 
-        private static float Bottom(int i) { return 0.67f - i % Rows * 0.185f; }
+        private const float Pitch = 0.132f, High = 0.116f;
+        private static float Bottom(int i) { return 0.715f - i % Rows * Pitch; }
 
         internal static Layout.Box Label(int i)
         {
             float x = i < Rows ? 0.055f : 0.515f, y = Bottom(i);
-            return new Layout.Box(x, y + 0.015f, x + 0.165f, y + 0.145f);
+            return new Layout.Box(x, y, x + 0.165f, y + High);
         }
 
         internal static Layout.Box Well(int i)
         {
             float x = i < Rows ? 0.225f : 0.685f, y = Bottom(i);
-            return new Layout.Box(x, y, x + 0.255f, y + 0.16f);
+            return new Layout.Box(x, i == Mix ? Bottom(Rows - 1) : y, x + 0.255f, y + High);
         }
+
+        /// <summary>The names' and the shares' halves of the mix window, in shares of that window.</summary>
+        internal static Layout.Box MixPart(bool shares) { return shares ? new Layout.Box(0.5f, 0.06f, 0.95f, 0.94f) : new Layout.Box(0.06f, 0.06f, 0.62f, 0.94f); }
     }
 }

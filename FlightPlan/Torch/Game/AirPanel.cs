@@ -1,5 +1,5 @@
-// The Air Data module's panel: Flight Dynamics' own plate, title, small lettering and black windows, set out as four
-// windows a side. Nothing is drawn. Where things go is in AirLayout (AirModel.cs), where the checks can see it.
+// The Air Data module's panel: Flight Dynamics' own plate, title, small lettering and black windows, set out in
+// two columns. Nothing is drawn. Where things go is in AirLayout (AirModel.cs), where the checks can see it.
 using System;
 using System.Globalization;
 using HarmonyLib;
@@ -62,6 +62,11 @@ namespace FlightPlan
                 v.name = "value";
                 v.text = "";
                 v.enableWordWrapping = false;
+                if (i != AirLayout.Mix) continue;
+                TMP_Text names = Panels.Copy(v.transform, v.transform.parent, "names", AirLayout.MixPart(false)).GetComponent<TMP_Text>();
+                Panels.Size(names, TextAlignmentOptions.Left, 5f, 10f);
+                Panels.Place(v.transform, AirLayout.MixPart(true));
+                Panels.Size(v, TextAlignmentOptions.Right, 5f, 10f);
             }
             UnityEngine.Object.DestroyImmediate(label.gameObject);
             UnityEngine.Object.DestroyImmediate(well.gameObject);
@@ -76,6 +81,7 @@ namespace FlightPlan
         private static readonly Color Pale = new Color(0.8275f, 0.8275f, 0.8275f), Amber = new Color(1f, 0.8471f, 0f);
 
         private readonly TMP_Text[] values = new TMP_Text[AirLayout.Labels.Length];
+        private TMP_Text names;
         private bool wired;
         private float next;
 
@@ -84,6 +90,8 @@ namespace FlightPlan
             base.Init();
             Transform box = transform.Find("Container");
             for (int i = 0; i < values.Length; i++) values[i] = box.Find("well" + i + "/value").GetComponent<TMP_Text>();
+            names = box.Find("well" + AirLayout.Mix + "/names").GetComponent<TMP_Text>();
+            names.color = Pale;
             box.Find("label" + AirLayout.Ram).gameObject.SetActive(AirData.HasRam);
             box.Find("well" + AirLayout.Ram).gameObject.SetActive(AirData.HasRam);
             wired = true;
@@ -95,9 +103,11 @@ namespace FlightPlan
             if (!wired || Time.unscaledTime < next) return;
             next = Time.unscaledTime + 0.2f;
             string[] now;
+            string gases;
             bool hot = false;
-            try { now = Lines(COSelf == null ? null : COSelf.ship, out hot); }
-            catch (Exception e) { Report.Once("Reading the air failed", e); now = Lines(null, out hot); }
+            try { now = Lines(COSelf == null ? null : COSelf.ship, out hot, out gases); }
+            catch (Exception e) { Report.Once("Reading the air failed", e); now = Lines(null, out hot, out gases); }
+            if (names.text != gases) names.text = gases;
             for (int i = 0; i < values.Length; i++)
             {
                 if (values[i].text != now[i]) values[i].text = now[i];
@@ -106,26 +116,28 @@ namespace FlightPlan
             }
         }
 
-        /// <summary>What each window says, in AirLayout's order, and whether the ram temperature is near what shuts a scoop.</summary>
-        internal static string[] Lines(Ship ship, out bool hot)
+        /// <summary>What each window says, in AirLayout's order, whether the ram temperature is near what shuts a scoop, and the names beside the mix window's shares.</summary>
+        internal static string[] Lines(Ship ship, out bool hot, out string gases)
         {
             AirReading a;
             BodyOrbit body;
             hot = false;
             string[] s = new string[AirLayout.Labels.Length];
             for (int i = 0; i < s.Length; i++) s[i] = "-";
+            Mix(null, out gases, out s[AirLayout.Mix]);
             if (!AirData.Read(ship, out a, out body)) return s;
             double ram = AirData.HasRam ? AirData.RamK(ship, body) : double.NaN;
             ram = Math.Max(ram, a.TempK);       // Ad Aspera works its distance in floats and can come out a hair under; no ram, still no figure
             hot = ram >= AirModel.WarmK;
-            s[0] = Far(a.AltitudeKm, false);
-            s[1] = Fast(a.Climb, true);
-            s[2] = Fast(a.Airspeed, false);
-            s[3] = Far(a.AboveAirKm, true);
-            s[4] = body.strName;
-            s[5] = double.IsNaN(a.Kpa) ? "-" : a.Kpa.ToString("F2", CultureInfo.InvariantCulture) + " kPa";
-            s[6] = Warm(a.TempK);
-            s[7] = Warm(ram);
+            s[0] = body.strName;
+            s[1] = Far(a.AltitudeKm, false);
+            s[2] = Far(a.AboveAirKm, true);
+            s[3] = Fast(a.Climb);
+            s[4] = double.IsNaN(a.Airspeed) ? "-" : MathUtils.GetDistUnits(a.Airspeed / AirModel.MetresPerAu) + "/s";     // as Target Data writes VREL
+            s[5] = Warm(ram);
+            s[6] = double.IsNaN(a.Kpa) ? "-" : a.Kpa.ToString("F2", CultureInfo.InvariantCulture) + " kPa";
+            s[7] = Warm(a.TempK);
+            Mix(a.Mix, out gases, out s[AirLayout.Mix]);
             return s;
         }
 
@@ -134,12 +146,27 @@ namespace FlightPlan
             return double.IsNaN(km) ? "-" : (sign && km > 0.0 ? "+" : "") + MathUtils.GetDistUnits(km / AirModel.KmPerAu);
         }
 
-        private static string Fast(double v, bool sign)
+        /// <summary>A line for each gas, always as many: two columns, the names and the shares.</summary>
+        private static void Mix(AirShare[] mix, out string names, out string shares)
+        {
+            string[] n = new string[AirModel.Shown], p = new string[AirModel.Shown];
+            for (int i = 0; i < n.Length; i++)
+            {
+                double c = mix != null && i < mix.Length ? mix[i].Share * 100.0 : 0.0;
+                bool some = c >= 0.005;
+                n[i] = some ? mix[i].Gas : "-";
+                p[i] = some ? c.ToString(c < 0.995 ? "0.00" : c < 9.95 ? "0.0" : "0", CultureInfo.InvariantCulture) + "%" : "-";
+            }
+            names = string.Join("\n", n);
+            shares = string.Join("\n", p);
+        }
+
+        private static string Fast(double v)
         {
             if (double.IsNaN(v)) return "-";
             string s = v.ToString(Math.Abs(v) < 99.95 ? "0.0" : "0", CultureInfo.InvariantCulture);
             if (s == "-0.0") s = "0.0";
-            return (sign && v > 0.0 && s != "0.0" ? "+" : "") + s + " m/s";
+            return (v > 0.0 && s != "0.0" ? "+" : "") + s + " m/s";
         }
 
         private static string Warm(double k) { return double.IsNaN(k) ? "-" : MathUtils.GetTemperatureString(k); }

@@ -13,7 +13,7 @@ namespace FlightPlan
         internal const string Panel = "NavModAirData", Item = "Itm" + Panel;
         private const string Stock = "ItmNavModFlightDynamics", StockPanel = "NavModFlightDynamics", Folder = "navmod/";
         private const string Words = "A hot-swappable control module for the Polaris \"Standard Navigation Console\" (PSNC).\n\n"
-            + "Reads altitude, climb rate, airspeed, outside pressure and temperature, and how far the ship is above or below the edge of the air. "
+            + "Reads altitude, climb rate, airspeed, outside pressure and temperature, what the air is made of, and how far the ship is above or below the edge of the air. "
             + "A dash means there is nothing out there to measure. Polaris recommends reading it before the dive.";
 
         /// <summary>Makes the module. Null, or why it could not be. Plain code with no Unity in it, so the tests can run it on the game's own data.</summary>

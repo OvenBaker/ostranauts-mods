@@ -13,6 +13,7 @@ using BepInEx.Configuration;
 using FlightPlan;
 using HarmonyLib;
 using Ostranauts.Inventory;
+using Ostranauts.ShipGUIs.NavStation;
 using Ostranauts.Core.Models;
 using SolarSystem;
 using UnityEngine;
@@ -68,11 +69,15 @@ internal static class AirTests
 
     private static BodyOrbit Bo(string name) { return sky.aBOs[name]; }
 
+    /// <summary>The size of the ships here, in km: ten tiles long, as the game counts it.</summary>
+    private const double Size = 0.2;
+    private static ShipSitu Situ() { ShipSitu s = new ShipSitu(); s.SetSize(10); return s; }
+
     /// <summary>A ship this far above a body's radius, at this angle round it, moving so against it (m/s: outward, along).</summary>
     private static Ship At(BodyOrbit b, double upKm, double outward = 0, double along = 0, double angle = 0.7)
     {
         Ship s = Blank<Ship>();
-        typeof(Ship).GetFields(Any).First(f => f.FieldType == typeof(ShipSitu) && f.Name.Contains("objSS")).SetValue(s, new ShipSitu());
+        typeof(Ship).GetFields(Any).First(f => f.FieldType == typeof(ShipSitu) && f.Name.Contains("objSS")).SetValue(s, Situ());
         double r = (b.fRadiusKM + upKm) / Au, c = Math.Cos(angle), n = Math.Sin(angle);
         s.objSS.vPosx = b.dXReal + r * c; s.objSS.vPosy = b.dYReal + r * n;
         s.objSS.vVelX = b.dVelX + (outward * c - along * n) * Metre; s.objSS.vVelY = b.dVelY + (outward * n + along * c) * Metre;
@@ -94,13 +99,13 @@ internal static class AirTests
     {
         Console.WriteLine("Known heights, sums done by hand from the game's table");
         // The game takes the air a ship's size further out than its middle, so a ship is put that much lower here.
-        double size = new ShipSitu().GetRadiusAU() * Au;
+        double size = Size;
         foreach (object[] k in new[] {
             new object[] { "Venus", 50.0, 148.75, 340.5 }, new object[] { "Venus", 7.5, 6974.5, 696.5 },
             new object[] { "Titan", 22.5, 65.0, 67.5 }, new object[] { "Jupiter", 125.0, 1800.0, 313.0 }, new object[] { "Jupiter", 60.0, 3500.0, 426.0 } })
         {
             AirReading a = Of(At(Bo((string)k[0]), (double)k[1] - size), (string)k[0]);
-            Check(k[0] + " at " + k[1] + " km: " + k[2] + " kPa, " + k[3] + " K", Near(a.Kpa, (double)k[2], (double)k[2] * 1e-3) && Near(a.TempK, (double)k[3], 0.1) && Near(a.AltitudeKm + size, (double)k[1], 0.01), Say(a));
+            Check(k[0] + " at " + k[1] + " km: " + k[2] + " kPa, " + k[3] + " K", Near(a.Kpa, (double)k[2], (double)k[2] * 1e-3) && Near(a.TempK, (double)k[3], 0.1) && Near(a.AltitudeKm + 2 * size, (double)k[1], 0.01), Say(a));
         }
 
         Console.WriteLine("Every height: the same air as the game's own table gives");
@@ -138,17 +143,112 @@ internal static class AirTests
         Check("edges by hand: Venus 345.83, Titan 457.89, Jupiter 588", Near(AirData.Of(Bo("Venus")).EdgeKm - 6052, 345.833, 0.01) && Near(AirData.Of(Bo("Titan")).EdgeKm - 2575, 457.895, 0.01) && Near(AirData.Of(Bo("Jupiter")).EdgeKm - 69812, 588, 0.01));
     }
 
+    private static double Share(AirShare[] m, string gas) { return m.Where(x => x.Gas == gas).Sum(x => x.Share) * 100; }
+
+    private static void Mixes()
+    {
+        Console.WriteLine("What the air is made of, shares by hand from the game's table");
+        double size = Size;
+        // Between two rows each gas goes its own straight way: at 50 km on Venus CO2 is half way from 190 to 96 of 148.75 kPa.
+        foreach (object[] k in new[] {
+            new object[] { "Venus", 50.0, "CO2 96.134, N2 3.529, H2SO4 0.336" }, new object[] { "Venus", 60.0, "CO2 96.232, N2 3.494, H2SO4 0.273" }, new object[] { "Venus", 80.0, "CO2 96.514, N2 3.486" },
+            new object[] { "Titan", 22.5, "N2 93.000, CH4 7.000" }, new object[] { "Jupiter", 125.0, "NH3 100.000" }, new object[] { "Earth", 10.0, "N2 79.010, O2 20.950, CO2 0.040" } })
+        {
+            AirReading a = Of(At(Bo((string)k[0]), (double)k[1] - size), (string)k[0]);
+            string[] want = ((string)k[2]).Split(new[] { ", " }, StringSplitOptions.None);
+            Check(k[0] + " at " + k[1] + " km: " + k[2], a.Mix.Length == want.Length && Enumerable.Range(0, want.Length).All(i => want[i].Split(' ')[0] == a.Mix[i].Gas && Near(double.Parse(want[i].Split(' ')[1]), a.Mix[i].Share * 100, 0.002)), string.Join(", ", a.Mix.Select(m => m.Gas + " " + (m.Share * 100).ToString("0.000")).ToArray()));
+        }
+        BodyOrbit venus = Bo("Venus");
+        string acid = string.Join(", ", new[] { 48.0, 52, 60, 64, 67, 69 }.Select(km => km + " km: " + Lines(At(venus, km - size)).Split('|')[AirLayout.Mix].Split(',').Last().Trim()).ToArray());
+        Check("climbing out of Venus's acid cloud can be read off the panel", acid == "48 km: H2SO4 0.25%, 52 km: H2SO4 0.50%, 60 km: H2SO4 0.27%, 64 km: H2SO4 0.14%, 67 km: H2SO4 0.04%, 69 km: -", acid);
+        AirReading edge = Of(At(venus, 345.5 - size), "Venus"), past = Of(At(venus, 346.2 - size), "Venus");
+        Check("named down to the 0.05 kPa edge, dashes past it", edge.Mix != null && past.Mix == null);
+
+        // If the game ever has air of four gases, three lines are no longer enough. Its gases are read off its own class, so a new one counts too.
+        PropertyInfo[] gases = typeof(JsonAtmosphere).GetProperties().Where(f => f.PropertyType == typeof(float) && !new[] { "fTemp", "fMaxAltitude", "fMicrometeoroidChance" }.Contains(f.Name)).ToArray();
+        Check("the names are the game's gases", new HashSet<string>(gases.Select(g => g.Name.Substring(1))).SetEquals(AirModel.Gases), string.Join(", ", gases.Select(g => g.Name).ToArray()));
+        foreach (BodyOrbit b in sky.aBOs.Values.Where(b => b.aAtmospheres != null && b.aAtmospheres.Length > 0))
+        {
+            int most = 0;
+            double out1 = 0, edgeKm = AirData.Of(b).EdgeKm;
+            // Every row and the middle of every gap, where both rows' gases are there, and each kilometre besides.
+            List<double> at = b.aAtmospheres.Select(l => (double)l.fMaxAltitude).ToList();
+            at.AddRange(at.Zip(at.Skip(1), (x, y) => (x + y) / 2).ToArray());
+            for (double km = b.fRadiusKM; km <= edgeKm; km++) at.Add(km);
+            foreach (double km in at.Where(x => x <= edgeKm))
+            {
+                JsonAtmosphere g = b.GetAtmosphereAtDistance(km / Au);
+                Dictionary<string, double> has = gases.ToDictionary(x => x.Name.Substring(1), x => (double)(float)x.GetValue(g, null));
+                most = Math.Max(most, has.Values.Count(x => x > 0));
+                AirShare[] m = AirData.Of(b).Mix(km);
+                foreach (AirShare x in m) out1 = Math.Max(out1, Math.Abs(x.Share - has[x.Gas] / has.Values.Sum()));
+                if (!m.SequenceEqual(m.OrderByDescending(x => x.Share)) || (has.Values.Count(x => x > 0) <= 3 && !Near(m.Sum(x => x.Share), 1, 1e-9))) out1 = 1;
+            }
+            Check(b.strName + ": never more than three gases above the edge pressure, and the shares are the game's", most <= AirModel.Shown && out1 < 1e-3, most + " at most, " + at.Count(x => x <= edgeKm) + " heights");
+        }
+    }
+
+    /// <summary>What stock's Target Data writes under Point of Ref for this ship, by its own code.</summary>
+    private static string[] TargetData(Ship s, string body)
+    {
+        s.objSS.strBOPORShip = body;
+        CondOwner desk = Alive<CondOwner>();
+        Set(desk, "_objShip", s);
+        NavModTargetData stock = Alive<NavModTargetData>();
+        Set(stock, "COSelf", desk);
+        FieldInfo temp = typeof(NavModTargetData).GetField("tempData", Any);
+        Array lines = Array.CreateInstance(temp.FieldType.GetElementType(), 15);
+        for (int i = 0; i < lines.Length; i++) lines.SetValue(Activator.CreateInstance(temp.FieldType.GetElementType(), true), i);
+        temp.SetValue(stock, lines);
+        typeof(NavModTargetData).GetMethod("SetPointOfReferenceUI", Any).Invoke(stock, new object[] { false });
+        return new[] { 1, 2, 3 }.Select(i => { object l = lines.GetValue(i); return (string)l.GetType().GetField("Data").GetValue(l); }).ToArray();
+    }
+
+    private static void Agree()
+    {
+        Console.WriteLine("Beside stock's Target Data, run on the same ship");
+        Harmony h = new Harmony("target");
+        foreach (MethodInfo m in typeof(Ship).GetMethods(Any).Where(m => m.Name == "IsDocked" && m.GetParameters().Length == 0)) h.Patch(m, new HarmonyMethod(typeof(AirTests).GetMethod("NotDocked", Any)));
+        typeof(GUIOrbitDraw).GetField("_instance", Any).SetValue(null, Alive<GUIOrbitDraw>());
+        foreach (object[] k in new[] { new object[] { "Venus", 50.0, 0.0, 37.0 }, new object[] { "Venus", 60.0, -180.0, 620.0 }, new object[] { "Titan", 80.0, 35.0, 1900.0 }, new object[] { "Jupiter", 300.0, -700.0, 21000.0 }, new object[] { "Venus", 0.1, 0.0, 5.0 } })
+        {
+            Ship s = At(Bo((string)k[0]), (double)k[1], (double)k[2], (double)k[3], (string)k[0] == "Jupiter" ? 4.0 : 0.7);
+            foreach (double tiles in new[] { 10.0, 60 })
+            {
+                s.objSS.SetSize((int)tiles);
+                string[] td = TargetData(s, (string)k[0]), ours = Lines(s).Split(new[] { " | " }, StringSplitOptions.None);
+                Check(k[0] + ", " + k[1] + " km, size " + s.objSS.Size + " m: ALTITUDE is its RNG and AIRSPEED its VREL", ours[0] == td[0] && Same(ours[1], td[2]) && Same(ours[4], td[1]), "RNG " + td[2] + ", VREL " + td[1] + "; ours " + ours[1] + ", " + ours[4]);
+            }
+        }
+        typeof(GUIOrbitDraw).GetField("_instance", Any).SetValue(null, null);
+    }
+
+    /// <summary>The same words, the last digit at most one out: Target Data rounds its distance to a float on the way.</summary>
+    private static bool Same(string a, string b)
+    {
+        string[] x = a.Split(' '), y = b.Split(' ');
+        return x.Length == 2 && y.Length == 2 && x[1] == y[1] && Near(double.Parse(x[0]), double.Parse(y[0]), 0.0101);
+    }
+    private static bool NotDocked(ref bool __result) { __result = false; return false; }
+
     // ------------------------------------------------------------- motion
 
-    private static void Motion()
+    /// <summary>Ad Aspera with the settings its reading of the air needs, as it is before Flight Plan loads.</summary>
+    private static void AdAsperaOn()
     {
-        Console.WriteLine("Climb rate and airspeed");
         Assembly ad = typeof(AdAspera.OrbitFrame).Assembly;
         Type plugin = ad.GetType("AdAspera.Plugin", true);
         plugin.GetField("Log", Any).SetValue(null, Said());
         Setting(plugin, "AtmoEnabled", true);
         Setting(plugin, "BrakingHeat", 1.0);
         Setting(plugin, "Convection", 10.0);
+    }
+
+    private static void Motion()
+    {
+        Console.WriteLine("Climb rate and airspeed");
+        Assembly ad = typeof(AdAspera.OrbitFrame).Assembly;
+        double size = Size;
         foreach (object[] k in new[] { new object[] { "Venus", 60.0, -120.0, 900.0 }, new object[] { "Titan", 80.0, 35.0, 200.0 }, new object[] { "Saturn", 300.0, -700.0, 21000.0 }, new object[] { "Luna", 100.0, -3.0, 1600.0 } })
         {
             BodyOrbit b = Bo((string)k[0]);
@@ -166,13 +266,14 @@ internal static class AirTests
             double stepped = (off(dt) - off(-dt)) / (2 * dt) / Metre;
             b.UpdateTime(Epoch);
             Check(b.strName + ", " + k[1] + " km up: the climb rate is what a second's step makes it", Near(a.Climb, stepped, 0.5) && Near(a.Climb, (double)k[2], 0.5), a.Climb.ToString("0.00") + " against " + stepped.ToString("0.00") + " m/s");
-            if (b.strName == "Luna") { Check("  no air: height and climb stand, the rest is blank", double.IsNaN(a.Airspeed) && double.IsNaN(a.Kpa) && double.IsNaN(a.TempK) && double.IsNaN(a.AboveAirKm) && Near(a.AltitudeKm, 100, 0.01), Say(a)); continue; }
+            if (b.strName == "Luna") { Check("  no air: height and climb stand, the rest is blank", double.IsNaN(a.Airspeed) && double.IsNaN(a.Kpa) && double.IsNaN(a.TempK) && double.IsNaN(a.AboveAirKm) && Near(a.AltitudeKm, 100 - size, 0.01) && a.Mix == null, Say(a)); continue; }
             s.objSS.vAccDrag = new Vector2(1e-12f, 0f);
             object o = ad.GetType("AdAspera.Outside", true).GetMethod("For", Any).Invoke(null, new object[] { s });
             double speed = (double)o.GetType().GetField("Speed").GetValue(o), kpa = (double)o.GetType().GetField("Pressure").GetValue(o), driving = (double)o.GetType().GetField("Driving").GetValue(o);
             Check("  airspeed, pressure and temperature agree with Ad Aspera's", Near(a.Airspeed, speed, speed * 1e-3 + 0.1) && Near(a.Kpa, kpa, kpa * 1e-3), a.Airspeed.ToString("0.0") + " against " + speed.ToString("0.0") + " m/s, " + a.Kpa.ToString("0.00") + " against " + kpa.ToString("0.00") + " kPa");
             bool hot;
-            string[] line = AirPanel.Lines(s, out hot);
+            string gases;
+            string[] line = AirPanel.Lines(s, out hot, out gases);
             Check("  the ram line is Ad Aspera's own figure, amber from 440 K", AirData.HasRam && Near(AirData.RamK(s, b), driving, 1e-6) && hot == driving >= 440, line[AirLayout.Ram] + (hot ? " amber" : ""));
         }
 
@@ -207,14 +308,22 @@ internal static class AirTests
 
     // ------------------------------------------------------------- which body, and held ships
 
-    private static string Lines(Ship s) { bool hot; return string.Join(" | ", AirPanel.Lines(s, out hot)); }
+    private static string Lines(Ship s)
+    {
+        bool hot;
+        string gases;
+        string[] l = AirPanel.Lines(s, out hot, out gases), n = gases.Split('\n'), p = l[AirLayout.Mix].Split('\n');
+        if (n.Length != 3 || p.Length != 3) Check("the mix has three lines", false);
+        l[AirLayout.Mix] = string.Join(", ", n.Select((g, i) => g == "-" ? "-" : g + " " + p[i]).ToArray());
+        return string.Join(" | ", l);
+    }
 
     private static void Bodies()
     {
         Console.WriteLine("Which body, and a ship that is held");
         BodyOrbit jupiter = Bo("Jupiter"), metis = Bo("Metis");
         double toward = Math.Atan2(metis.dYReal - jupiter.dYReal, metis.dXReal - jupiter.dXReal);
-        Ship under = At(jupiter, 100, angle: toward), far = At(jupiter, 100, angle: toward + Math.PI);
+        Ship under = At(jupiter, 100, angle: toward), far = At(jupiter, 90, angle: toward + Math.PI);
         AirReading a;
         BodyOrbit b;
         AirData.Read(under, out a, out b);
@@ -228,11 +337,11 @@ internal static class AirTests
         sky.AddBO(city, venus);
         city.UpdateTime(Epoch);
         Ship docked = Blank<Ship>();
-        typeof(Ship).GetFields(Any).First(f => f.FieldType == typeof(ShipSitu) && f.Name.Contains("objSS")).SetValue(docked, new ShipSitu());
+        typeof(Ship).GetFields(Any).First(f => f.FieldType == typeof(ShipSitu) && f.Name.Contains("objSS")).SetValue(docked, Situ());
         docked.objSS.vPosx = city.dXReal; docked.objSS.vPosy = city.dYReal; docked.objSS.vVelX = city.dVelX; docked.objSS.vVelY = city.dVelY;
         docked.objSS.bBOLocked = true;
         a = Of(docked, "Venus");
-        Check("held at Long Beach: Venus's air about 50 km up, no climb, no airspeed", Near(a.AltitudeKm, 50.25, 0.2) && a.Kpa > 130 && a.Kpa < 160 && Near(a.Climb, 0, 0.5) && double.IsNaN(a.Airspeed), Lines(docked));
+        Check("held at Long Beach: Venus's air about 50 km up, no climb, no airspeed", Near(a.AltitudeKm, 50.05, 0.01) && a.Kpa > 130 && a.Kpa < 160 && Near(a.Climb, 0, 0.5) && double.IsNaN(a.Airspeed), Lines(docked));
         docked.objSS.BOGreatestGrav = docked.objSS.BOClosest = venus;
         Check("  the same once the game has fixed its body", Near(Of(docked, "Venus").Kpa, a.Kpa, 1e-9));
         foreach (string held in new[] { "bIsBO", "bBOLocked", "bOrbitLocked" })
@@ -251,13 +360,13 @@ internal static class AirTests
         Check("  docked to one that is held: no airspeed", double.IsNaN(Of(free, "Venus").Airspeed));
 
         Console.WriteLine("What the windows say");
-        Check("no ship: dashes, never noughts", Lines(null) == "- | - | - | - | - | - | - | -", Lines(null));
+        Check("no ship: dashes, never noughts", Lines(null) == "- | - | - | - | - | - | - | - | -, -, -", Lines(null));
         Ship diver = At(venus, 60, -180, 620);
         diver.objSS.vAccDrag = new Vector2(1e-12f, 0f);
         string dive = Lines(diver), above = Lines(At(venus, 360, 12.34, 7000)), luna = Lines(At(Bo("Luna"), 100, 0, 1600));
-        Check("a dive at Venus", dive.StartsWith("60.00 km | -180 m/s | 64") && dive.Contains(" m/s | -285.83 km | Venus | 91.44 kPa | 269.00K | 44"), dive);
-        Check("just above the air: dashes for the air alone", above.StartsWith("360.00 km | +12.3 m/s | - | +14") && above.EndsWith("| Venus | - | - | -"), above);
-        Check("a moon with no air", luna == "100.00 km | 0.0 m/s | - | - | Luna | - | - | -" || luna == "100.00 km | -0.0 m/s | - | - | Luna | - | - | -", luna);
+        Check("a dive at Venus", dive == "Venus | 59.80 km | -285.63 km | -180 m/s | " + MathUtils.GetDistUnits(Of(diver, "Venus").Airspeed * Metre) + "/s | 445.16K | 91.23 kPa | 268.03K | CO2 96%, N2 3.5%, H2SO4 0.27%", dive);
+        Check("just above the air: dashes for the air alone", above == "Venus | 359.80 km | +14.37 km | +12.3 m/s | - | - | - | - | -, -, -", above);
+        Check("a moon with no air", luna == "Luna | 99.80 km | - | 0.0 m/s | - | - | - | - | -, -, -", luna);
     }
 
     // ------------------------------------------------------------- the board
@@ -378,9 +487,6 @@ internal static class AirTests
         Check("  and the built mod holds all four", new[] { "", "n", "Dmg", "Dmgn" }.All(e => built.GetManifestResourceNames().Contains(item + e + ".png")));
 
         Console.WriteLine("In and out of the console, and the workbench, by the game's own tests");
-        mono_add_internal_call("UnityEngine.Object::GetOffsetOfInstanceIDInCPlusPlusObject", Marshal.GetFunctionPointerForDelegate(Offset));
-        native = Marshal.AllocHGlobal(64);
-        for (int i = 0; i < 64; i++) Marshal.WriteByte(native, i, 0);
         Harmony h = new Harmony("air");
         Action<Type, string, string> stub = (t, m, s) => { foreach (MethodInfo x in t.GetMethods(Any | BindingFlags.DeclaredOnly).Where(x => x.Name == m)) h.Patch(x, new HarmonyMethod(typeof(Stubs).GetMethod(s, Any))); };
         stub(typeof(Container), "AddCOSimple", "Into");
@@ -444,8 +550,9 @@ internal static class AirTests
             if (p.X0 < (i == 0 ? 0 : 0.05f) || p.Y0 < 0.03f || p.X1 > (i == 0 ? 1 : 0.95f) || p.Y1 > 0.99f || p.X1 <= p.X0 || p.Y1 <= p.Y0) wrong += all[i].Key + " is off the edge ";
             for (int j = i + 1; j < all.Count; j++) { Layout.Box q = all[j].Value; if (p.X0 < q.X1 - 1e-5f && q.X0 < p.X1 - 1e-5f && p.Y0 < q.Y1 - 1e-5f && q.Y0 < p.Y1 - 1e-5f) wrong += all[i].Key + " over " + all[j].Key + " "; }
         }
-        Check("nothing overlaps, runs off or lies on a screw", wrong == "" && AirLayout.Labels.Length == 2 * AirLayout.Rows, wrong);
-        Check("the ram temperature is the last window, so leaving it out leaves no gap", AirLayout.Labels[AirLayout.Ram] == "Ram Temp" && AirLayout.Ram == AirLayout.Labels.Length - 1);
+        for (int side = 0; side < 2; side++) { Layout.Box m = AirLayout.MixPart(side == 1); if (m.X0 < 0 || m.X1 > 1 || m.Y0 < 0 || m.Y1 > 1) wrong += "mix off its window "; }
+        Check("nothing overlaps, runs off or lies on a screw", wrong == "" && AirLayout.Mix == AirLayout.Labels.Length - 1, wrong);
+        Check("the ram temperature is the last on its side, so leaving it out leaves no hole", AirLayout.Labels[AirLayout.Ram] == "Ram Temp" && AirLayout.Ram == AirLayout.Rows - 1);
     }
 
     private static int Main(string[] args)
@@ -457,9 +564,15 @@ internal static class AirTests
         JsonUserSettings kelvin = Blank<JsonUserSettings>();
         kelvin.strTemperatureUnit = "K";
         DataHandler.dictSettings = new Dictionary<string, JsonUserSettings> { ["UserSettings"] = kelvin };
+        mono_add_internal_call("UnityEngine.Object::GetOffsetOfInstanceIDInCPlusPlusObject", Marshal.GetFunctionPointerForDelegate(Offset));
+        native = Marshal.AllocHGlobal(64);
+        for (int i = 0; i < 64; i++) Marshal.WriteByte(native, i, 0);
+        AdAsperaOn();
         Sky(args[0]);
         Heights();
+        Mixes();
         Motion();
+        Agree();
         Bodies();
         Places();
         Board(args[0]);

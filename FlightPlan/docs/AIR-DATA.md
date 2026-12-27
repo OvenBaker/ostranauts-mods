@@ -1,6 +1,6 @@
 # The air sums, and how Flight Plan can use them
 
-`AirModel` (`Torch/AirModel.cs`) works out the Air Data module's six figures from plain numbers. It has no game code and no Unity in it, so it can be asked about any point of a path as well as about the ship now. Nothing in Flight Plan uses it for a plan yet; the author's idea is to show a plan's lowest altitude and highest pressure (27 Dec 2026).
+`AirModel` (`Torch/AirModel.cs`) works out the Air Data module's figures from plain numbers. It has no game code and no Unity in it, so it can be asked about any point of a path as well as about the ship now. Nothing in Flight Plan uses it for a plan yet; the author's idea is to show a plan's lowest altitude and highest pressure (27 Dec 2026).
 
 **Asking it about one point**
 
@@ -10,7 +10,7 @@ AirReading a = AirModel.Read(air, x, y, vx, vy, sizeKm, held);
 ```
 
 - `x`, `y`: the point less the body's centre, in AU. `vx`, `vy`: the velocity less the body's, in AU a second. `sizeKm`: `ShipSitu.GetRadiusAU() * AirModel.KmPerAu`. `held`: false along a plan.
-- Back come `AltitudeKm`, `Climb` and `Airspeed` (m/s), `Kpa`, `TempK` and `AboveAirKm`. A figure with nothing true to say is NaN, so `Math.Max` and `Math.Min` need a check for that first.
+- Back come `AltitudeKm`, `Climb` and `Airspeed` (m/s), `Kpa`, `TempK`, `AboveAirKm` and `Mix` (the three largest gases with their shares, null outside the air). `AltitudeKm` is Target Data's RNG: the ship's size is taken off, and it stops at nought. The air is read at the point's distance plus the ship's size, as the game does. A figure with nothing true to say is NaN, so `Math.Max` and `Math.Min` need a check for that first.
 
 **Asking it about a plan**
 

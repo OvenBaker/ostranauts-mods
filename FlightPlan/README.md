@@ -74,21 +74,24 @@ The Polaris Navigation Air Data Module is an instrument, for dives and scooping.
 
 | Window | What it says |
 |---|---|
-| ALTITUDE | How high the middle of the ship is above the body's radius. |
-| CLIMB RATE | Metres a second straight up. Minus is down. |
-| AIRSPEED | Metres a second through the air. The game's air does not turn with the planet. |
-| ABOVE AIR | How far the ship is from the edge of the air: minus inside it, plus above it. The edge is where the pressure is 0.05 kPa, the game's own line for air. |
 | NEAREST | The body all this is about. |
+| ALTITUDE | How far the ship is from the surface. The same figure as Target Data's RNG under Point of Ref. |
+| ABOVE AIR | How far the ship is from the edge of the air: minus inside it, plus above it. The edge is where the pressure is 0.05 kPa, the game's own line for air. |
+| CLIMB RATE | Metres a second straight up. Minus is down. |
+| AIRSPEED | Speed through the air. The same figure as Target Data's VREL: the game's air does not turn with the planet. |
 | PRESSURE, AIR TEMP | The air outside. |
+| AIR MIX | The three largest gases in it, by share of the pressure. No air in the game has more. One decimal under 10%, two under 1%, so that you can watch Venus's sulphuric acid thin out as you climb. |
 | RAM TEMP | How hot the air runs against the hull at this speed, from Ad Aspera. Amber from 440 K: Torchship's atmosphere scoop shuts itself at 450. |
 
-**A dash** means there is nothing true to say. The pressure and temperature need at least 0.01 kPa outside, and the ram temperature 0.05. A ship held to a station, the ground or an orbit has no airspeed.
+**A dash** means there is nothing true to say. The pressure and temperature need at least 0.01 kPa outside, and the ram temperature and the mix 0.05. A ship held to a station, the ground or an orbit has no airspeed.
 
-**At a giant** there is no ground. The altitude is the height above the radius the game gives it, which is also where the game counts you as having crashed, or a little above, by the size of your ship.
+**At a giant** there is no ground. The altitude is the height above the radius the game gives it. There, as anywhere, the game counts you as having crashed when it reaches nought.
 
 **Between two bodies** the figures are for the nearest by its centre, because that is where the game takes a ship's air from. Pass close to a moon and they change to the moon's. Deep in Jupiter's air right under Metis, the game counts Metis as nearer than Jupiter, and Metis has no air: the module shows dashes there, and the ship really is in a vacuum.
 
-**Flight Dynamics' pressure** is a little different. The game reads a ship's outside air a ship's size further up than its middle, and so does this module. Flight Dynamics reads it at the middle.
+**Beside Target Data.** ALTITUDE and RNG take off the ship's own size, so they reach nought when the game says you have hit. They part only where the nearest body is not the one that pulls hardest, which is the one Target Data goes by, and while station keeping, when Target Data shows the other ship. VREL also carries on where there is no air, and while the ship is held.
+
+**Where the air is read.** The game takes a ship's outside air the ship's size further up than its middle, and so does this module. The pressure, the temperatures, the mix and ABOVE AIR are therefore for a point twice the ship's size above the ALTITUDE shown: 40 m for each tile of its length, so 1.2 km for a ship of 30 tiles. Flight Dynamics reads its pressure at the ship's middle, so it shows a little more.
 
 A damaged module shows nothing until it is repaired.
 
