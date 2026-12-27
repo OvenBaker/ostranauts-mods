@@ -26,7 +26,7 @@ namespace FlightPlan
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.flightplan";
-        public const string Version = "0.1.1";
+        public const string Version = "0.1.3";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Shops;

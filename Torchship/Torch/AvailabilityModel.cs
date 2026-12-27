@@ -59,6 +59,10 @@ namespace Torchship
         AtmosphericScrap,
         /// <summary>The faction kiosk that sells Brave New World's railgun (the game's ItmFactionKioskBCRSInv).</summary>
         Railguns,
+        /// <summary>The supply kiosks that sell the stock Course Plot module.</summary>
+        NavModules,
+        /// <summary>The Polaris trader at the San Diego Mall.</summary>
+        Polaris,
         /// <summary>Every trader's list that sells a stock scrubber by name: the furnishings kiosks, two at Venus, and Kang's own counter (ExtractorParts.Sell).</summary>
         Scrubbers,
     }
@@ -70,7 +74,7 @@ namespace Torchship
     internal sealed class StockLine
     {
         internal readonly Shop Shop;
-        /// <summary>Whose line it is, so each family adds its own: tanks, fittings, pump, hoses, coolant, peroxide, sleeve, console, tandem, scoop, rail, oxygen, extractor.</summary>
+        /// <summary>Whose line it is, so each family adds its own: tanks, fittings, pump, hoses, coolant, peroxide, sleeve, console, tandem, scoop, rail, oxygen, extractor, airdata.</summary>
         internal readonly string Of;
         internal readonly string Line;
         internal StockLine(Shop shop, string of, string line) { Shop = shop; Of = of; Line = line; }
@@ -243,6 +247,12 @@ namespace Torchship
             // The atmosphere scoop: only at the atmospheric docks, from their sellers of equipment; damaged at their scrap kiosk.
             add(Shop.AtmosphericDocks, "scoop", "ItmTsScoopLoose=0.2x1");
             add(Shop.AtmosphericScrap, "scoop", "ItmTsScoopDmgLoose=" + Chance(DamagedRare) + "x1");
+
+            // The Air Data module, on the same odds as the stock nav modules beside it. It goes with the scoop, so it is wherever the
+            // scoop is: three of those shops are supply kiosks that sell Course Plot, and at the San Diego Mall it is at Polaris's
+            // counter, its maker's, and not at Kang's (the author: a maker's counter "won't be selling a competitors gear").
+            add(Shop.NavModules, "airdata", "ItmNavModAirData=" + Chance(Everyday) + "x1");
+            add(Shop.Polaris, "airdata", "ItmNavModAirData=" + Chance(Everyday) + "x1");
 
             // The rail reactor's parts, only where the maker's railgun is sold, never at the Sulaiman counter (the author: "Their
             // reactor counter won't be selling a competitors gear"). Each has a line of its own: a whole one is too much for one

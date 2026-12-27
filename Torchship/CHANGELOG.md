@@ -4,11 +4,21 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
-## 0.22.1
+## 0.23.1
 
 Test build. Not released. Needs Ad Aspera 0.15.0.
 
 - **The Great Gong shows its wear.** Its breech, rail, crossing and chamber now scuff, scorch and lose paint as they wear, in the crate too, and past half worn the light falls on them differently. A part that still works no longer shows a hole. Broken ones have new pictures.
+
+## 0.23.0
+
+Test build. Not released. Needs Ad Aspera 0.15.0.
+
+**If you have Flight Plan 0.1.2, update it to 0.1.3 at the same time.**
+
+- **The Air Data module is part of Torchship now,** to go with the atmosphere scoop. It came with Flight Plan 0.1.2. One you already bought stays where it is and keeps working.
+- **It shows the air your ship is really in.** Before, it read the game's own table, not Ad Aspera's smooth air. So the pressure was too high between the table's heights, and the edge of the air too far up: 346 km over Venus where it is 261.
+- **Also sold** by San Diego's Polaris trader, besides the supply kiosks that have the Course Plot module. So every station that sells the scoop has it. Setting: Console, `AirDataModule`.
 
 ## 0.22.0
 

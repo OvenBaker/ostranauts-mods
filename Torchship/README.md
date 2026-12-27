@@ -2,7 +2,7 @@
 
 A fusion drive for Ostranauts that runs at four fixed firing rates and reads its performance from the parts fitted. Fuel has weight. Not yet released.
 
-Version 0.22.1, for game version 1.1.0.7 (also runs on 1.1.0.4). The new gas tanks, fittings, L-pump, hoses, coolers, radiators, peroxide generator, peroxide intake, electrojets, gas heaters, atmosphere scoop, oxygen extractor, gas extractor, Great Gong reactor, two-panel and tandem nav consoles, refitted ships and Huygens Drydock were built and checked against 1.1.0.13; on 1.1.0.4 the game's data lacks parts of the stock canister they are copied from, so they are all left out, the refitted ships and the drydock with them, and the rest of the mod runs as before.
+Version 0.23.1, for game version 1.1.0.7 (also runs on 1.1.0.4). The new gas tanks, fittings, L-pump, hoses, coolers, radiators, peroxide generator, peroxide intake, electrojets, gas heaters, atmosphere scoop, oxygen extractor, gas extractor, Great Gong reactor, two-panel and tandem nav consoles, refitted ships and Huygens Drydock were built and checked against 1.1.0.13; on 1.1.0.4 the game's data lacks parts of the stock canister they are copied from, so they are all left out, the refitted ships and the drydock with them, and the rest of the mod runs as before.
 
 The nav console's course limiter is a lever with a scale engraved in g (marks at 1, 1.5, 2, 3, 4, 5, 6 and 8 as standard, evenly spaced; the setting `LimiterPositions` takes 2 to 10 values from 0.1 to 20 g). It moves smoothly and stays wherever it is put; between two marks the limit runs straight from one to the next, so halfway from 6 to 8 is 7 g. A course is plotted to stay within the limit it stands at, and the torch safety holds it to 2 g (3 g on a ship with a Great Gong reactor) whatever the lever says. With the reactor off, for an RCS course, the game's own slider is shown instead. `ThrottleTopG` now only sets the continuous drive's throttle (FixedRates off) and carries limiter settings from before 0.1.6 over to the lever.
 
@@ -177,8 +177,32 @@ Bottles air while the ship flies through a planet's atmosphere. Test build: unte
 - **When nothing comes in.** Docked, held to a station, hovering or landed: no airspeed. In vacuum: no air. Above about 450 K of ram-heated air, about 726 m/s in the cold cloud layer or 518 m/s near Long Beach, it shuts its mouth by itself (HOT AIR) and opens it again once the air reaching it is below 440 K.
 - **Power.** 5.5 kW while it bottles gas, a trickle otherwise; with no power it takes nothing. Its heat leaves with the cooling air, so it does not warm the room it stands in (it needs Ad Aspera, which Torchship requires, for the air outside).
 - **The mouth lever** is in its menu: Shut Mouth and Open Mouth. Shut, it draws nothing.
-- **Info panel.** Mouth open or shut; the catch in kg/s, or why nothing is coming in (mouth shut, no power, HOT AIR, no airspeed, no air outside, no vessel on its outlet, vessel full); the share of acid in the air outside, open or shut; the airspeed and the temperature of the air reaching it; the vessel's pressure against its rating.
+- **Info panel.** Mouth open or shut; the catch in kg/s, or why nothing is coming in (mouth shut, no power, HOT AIR, no airspeed, no air outside, no vessel on its outlet, vessel full); the share of acid in the air outside, open or shut; the airspeed and the temperature of the air reaching it; the vessel's pressure against its rating. The Air Data module below shows the air on the nav console as you fly.
 - **Sold** loose only at the atmospheric docks, the Venus cloud cities: one restock in five at the supply kiosks of Long Beach Terminal, Cloudbreak and Porto do Encantado and at the Kang trader in the San Diego Mall; damaged, about three restocks in a hundred at the Aerostat scrap kiosk (Cloudbreak and Porto do Encantado). 1,200 kg, $80,000 ($10,341 damaged). Its running picture is the author's design; the other forms (off, damaged, loose) are made from it by script.
+
+## Air Data module
+
+The Polaris Navigation Air Data Module is an instrument for dives, to go with the scoop. It goes in the nav console. Its panel is the size of Flight Dynamics' and goes in the same place, so it can stand in for that one, Mooring Control or the Transponder. It came with Flight Plan 0.1.2; one you bought then is this one, as long as both mods are updated together. Test build: untested in play.
+
+| Window | What it says |
+|---|---|
+| ALTITUDE | How far the ship is from the surface. The same figure as Target Data's RNG under Point of Ref. |
+| ABOVE AIR | How far the ship is from the edge of the air: minus inside it, plus above it. The edge is where the pressure is 0.05 kPa, the game's own line for air. |
+| CLIMB RATE | Metres a second straight up. Minus is down. |
+| AIRSPEED | Speed through the air. The same figure as Target Data's VREL: the game's air does not turn with the planet. |
+| AIR TEMP | The temperature of the air outside. |
+| RAM TEMP | How hot the air runs against the hull at this speed. Amber from 440 K: the scoop shuts its mouth at 450, and opens it again below 440. |
+| PRESSURE | The pressure outside. |
+| AIR MIX | The three largest gases in it, by share of the pressure. No air in the game has more. One decimal under 10%, two under 1%, so that you can watch Venus's sulphuric acid thin out as you climb. |
+
+- **The air is the ship's own:** the same the scoop works in, as Ad Aspera has it, smooth between the game's heights. With Ad Aspera's `RealHeights` on, the module shows that air, and the edge is where the air first slows a ship.
+- **A dash** means there is nothing true to say. The pressure and temperature need at least 0.01 kPa outside, and the ram temperature and the mix 0.05. A ship held to a station, the ground or an orbit has no airspeed.
+- **At a giant** there is no ground. The altitude is the height above the radius the game gives it. There, as anywhere, the game counts you as having crashed when it reaches nought.
+- **Beside a small moon** with no air, everything about the air goes to dashes, even if a planet's air is close by. The game takes a ship's air from the nearest body by its centre, so the ship really is in a vacuum there, and a scoop takes nothing in. It happens low in Jupiter's air right under Metis. The altitude and climb rate stay the planet's. Far out from everything the two can part as well: ABOVE AIR is always for the nearest body, and ALTITUDE for the one that pulls hardest.
+- **Beside Target Data.** ALTITUDE and RNG take off the ship's own size, so they reach nought when the game says you have hit. Both go by the body that pulls hardest. They part only while station keeping, when Target Data shows the other ship. VREL also carries on where there is no air, and while the ship is held.
+- **Where the air is read.** The game takes a ship's outside air the ship's size further up than its middle, and so does this module. The pressure, the temperatures, the mix and ABOVE AIR are therefore for a point twice the ship's size above the ALTITUDE shown: 40 m for each tile of its length, so 1.2 km for a ship of 30 tiles. Flight Dynamics reads its pressure at the ship's middle, so it shows a little more.
+- **Damaged,** it shows nothing until it is repaired.
+- **Sold** on every other restock at the supply kiosks that have the Course Plot module, and by San Diego's Polaris trader. So it is at every station that sells the scoop. $280 on top of a bare module board. **Setting**: `AirDataModule` in the `Console` section. Off, it is not sold, and any you have keep working.
 
 ## What your jets burn
 
