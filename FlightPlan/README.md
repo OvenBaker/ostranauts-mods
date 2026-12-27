@@ -1,12 +1,12 @@
 # Flight Plan
 
-A nav console module that flies a short list of steps by the clock: turn, burn, wait, light the torch. Not yet released.
+Two nav console modules. **Flight Plan** flies a short list of steps by the clock: turn, burn, wait, light the torch. **Cruise** holds a ship's altitude and airspeed in air. Not yet released.
 
-Version 0.1.3, for game version 1.1.0.13. Needs [Torchship](../Torchship/) 0.10.1 and [Ad Aspera Per Ostra](../AdAspera/) 0.14.1 or later.
+Version 0.2.0, for game version 1.1.0.13. Needs [Torchship](../Torchship/) 0.10.1 and [Ad Aspera Per Ostra](../AdAspera/) 0.14.1 or later.
 
-It is a manual autopilot. It does not know where the ship is, where it is going or what is in the way, and it corrects nothing. If your ship has taken on cargo, the burn does less. If you were pointing the wrong way, you still are.
+Flight Plan is a manual autopilot. It does not know where the ship is, where it is going or what is in the way, and it corrects nothing. If your ship has taken on cargo, the burn does less. If you were pointing the wrong way, you still are.
 
-## The module
+## The Flight Plan module
 
 The Polaris Navigation Flight Plan Module goes in the nav console like any other. Kiosks that stock the Course Plot module may have one. Its panel is the same size as Course Plot's and goes in the same place, under the time slider and beside the map, so you mount one or the other there.
 
@@ -68,12 +68,41 @@ A plan runs through a skip: turns, burns and torch included, using gas and fuel 
 
 The skip screen looks ahead along the plan, and refuses the skip if it ends in a planet or its air. It does not look for ships or stations.
 
+## The Cruise module
+
+The Polaris Navigation Cruise Module holds your ship where she is in the air: same altitude, same airspeed. It does it by tuning your thrust, and nothing else.
+
+**Press ENGAGE** and it holds the altitude and airspeed you have at that moment. Engaged in a dive or a climb, it levels off and comes back to that altitude. If you are hardly moving, it hovers. Then tune:
+
+| | - and + | -- and ++ |
+|---|---|---|
+| Altitude | 0.1 km | to the next whole km |
+| Airspeed | 1 m/s | to the next 10 m/s |
+
+Hold a key down and it repeats; after two seconds the - and + go in the larger steps. It climbs and descends at up to 50 m/s.
+
+- **SET and NOW:** what it is holding, and what you are doing. Off, SET is dashes. Both go by the same planet as Target Data. NOW is your whole speed, so on the way up it is more than the level speed you set.
+- **The two bars** show the thrust it is using, forward or back and to the side, out from the middle. At the end of the bar is full thrust. A light ship on big rotors shows only a sliver.
+- **It keeps the ship's angle to the horizon** as it was when you engaged. Any angle will do.
+- **Rotors or gas** as the engine mode on your console says. On gas it burns your tanks to stay up. Rotors need their electricity.
+- **Your throttle** stays where you set it, and does not limit Cruise.
+- **Not enough thrust?** It gives the altitude all it can, and the airspeed what is left. The one it cannot hold turns amber. It does not let go: in air too thin for your rotors you sink until they bite.
+- **With another ship docked** it holds the pair.
+
+**It lets go** if you press OFF, touch a thrust or turn key, start another autopilot or a flight plan, or dock or moor. Also if the console loses power, the module is taken out or damaged, or another planet or moon becomes the nearest. It tells you once, and why.
+
+**Super fast-forward is refused** while it is on: the game would take you through hours in one step, and nothing would hold you up. Up to 16x is fine. A saved game carries on holding.
+
+It goes in the Transponder's place on the console, so you mount one or the other there. It sits beside Air Data, Flight Dynamics, the engine panel, the controls, Course Plot and Flight Plan. Kiosks that stock the Course Plot module may have one.
+
+How it works, and which choices are ours: [docs/CRUISE.md](docs/CRUISE.md).
+
 ## Settings
 
 | Setting | Default | |
 |---|---|---|
-| `General/Shops` | on | Kiosks that sell the Course Plot module may also have this one. Off: nobody sells it; modules already bought keep working. Read when the game starts. |
+| `General/Shops` | on | Kiosks that sell the Course Plot module may also have the Flight Plan module. Off: nobody sells it; modules already bought keep working. Read when the game starts. |
 
 ## Removing it
 
-Take the module out of the console and sell it before removing the mod.
+Take the modules out of the console and sell them before removing the mod.

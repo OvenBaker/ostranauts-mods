@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds and runs Flight Plan's checks, outside the game. First its step timing, written plans and look ahead (no game needed). Then,
 # with GAME set and after ./build.sh, the same plan flown in play and through a skip by the game's own ship step with Ad
-# Aspera's orbit work, every hook fitted to the game's routines, and the module made from the game's own data.
+# Aspera's orbit work, every hook fitted to the game's routines, and the module made from the game's own data; and Cruise flown
+# over the game's own Venus by the game's own ship step, lift and drag and Ship.Maneuver, with Ad Aspera's air.
 # Usage: [GAME="/path/to/Ostranauts"] ./tools/flightplan-tests.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -23,6 +24,11 @@ for f in "$M"/*.dll; do case "$(basename "$f")" in Mono.*.dll) ;; *) refs+=("-r:
 dotnet "$CSC" -nologo -nostdlib -noconfig -target:exe -main:SkipTests -optimize+ -langversion:7.3 -nowarn:0618 -out:"$T/skip-tests.exe" \
   "${refs[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" -r:out/AdAspera.dll -r:out/Torchship.dll \
   FlightPlan/Tests/SkipTests.cs FlightPlan/FlightPlan.cs FlightPlan/Torch/*.cs FlightPlan/Torch/Game/*.cs
+res=()
+for f in FlightPlan/res/*; do res+=("-res:$f,$(basename "$f")"); done
+dotnet "$CSC" -nologo -nostdlib -noconfig -target:exe -main:CruiseTests -optimize+ -langversion:7.3 -nowarn:0618 -out:"$T/cruise-tests.exe" \
+  "${refs[@]}" "${res[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" -r:out/AdAspera.dll -r:out/Torchship.dll \
+  FlightPlan/Tests/CruiseTests.cs FlightPlan/FlightPlan.cs FlightPlan/Torch/*.cs FlightPlan/Torch/Game/*.cs
 dotnet "$CSC" -nologo -nostdlib -noconfig -target:exe -optimize+ -langversion:7.3 -out:"$T/no-engine.exe" \
   -r:$L/mscorlib.dll -r:$L/System.dll -r:$L/System.Core.dll -r:"$B/Mono.Cecil.dll" Torchship/Tests/NoEngine.cs
 cp out/AdAspera.dll out/Torchship.dll "$B"/*.dll "$T"/
@@ -31,9 +37,21 @@ for f in "$M"/*.dll; do
 done
 # A copy, never the game's own file.
 mono "$T/no-engine.exe" "$T/UnityEngine.CoreModule.dll"
+DATA="$GAME/Ostranauts_Data/StreamingAssets/data"
+# Mono grumbles about each Unity routine there is no engine to answer. Each part of Cruise's flying is a run of its own, all at once.
+parts=(places keys holding clocks changing weak jets wings company go saved)
+for p in "${parts[@]}"; do
+  ( rc=0; mono "$T/cruise-tests.exe" "$DATA" "$p" > "$T/cruise-$p.log" 2> "$T/cruise-$p.noise" || rc=$?; echo $rc > "$T/cruise-$p.exit" ) &
+done
 bad=0
 wait $first || bad=1
 cat out/flightplan-tests.log
-# Mono grumbles about each Unity routine there is no engine to answer.
-mono "$T/skip-tests.exe" "$GAME/Ostranauts_Data/StreamingAssets/data" 2> "$T/noise.log" || { bad=1; grep -A12 "Unhandled" "$T/noise.log" || true; }
+mono "$T/skip-tests.exe" "$DATA" 2> "$T/noise.log" || { bad=1; grep -A12 "Unhandled" "$T/noise.log" || true; }
+wait
+echo
+echo "Cruise"
+for p in "${parts[@]}"; do
+  grep -aE '^[A-Z]|^ +(ok|FAIL|panel)|FAILED|all good' "$T/cruise-$p.log" | grep -avE '^(Your mono|The out of sync|When you update|Do not report|If you see)' | if [ "$p" = places ]; then cat; else sed -n '/a full console takes no more/,$p' | sed 1d; fi
+  [ "$(cat "$T/cruise-$p.exit")" = 0 ] || { bad=1; grep -aA12 "Unhandled" "$T/cruise-$p.noise" || true; }
+done
 exit $bad

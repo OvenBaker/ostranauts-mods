@@ -1,0 +1,488 @@
+// Cruise being flown: engaging, letting go, and each tick of play. What thrust to order is CruiseModel.cs's business; this
+// tells it what the ship is about to feel and hands its orders to the game.
+//
+// Like a plan (Flights.cs) it flies just before the game moves the solar system, once for each move, through the game's own
+// Ship.Maneuver, so gas, rotor power, wear and noise are as if the pilot had done it, and it does not matter whether the console
+// is open or how fast time runs. It never touches the ship's speed or place.
+//
+// A skip is another matter. The game takes one as a single step of hours, and asks the rotors for their electricity only
+// frame by frame: a ship held up through one would fly for nothing. So the skip screen says no while Cruise is on, and any
+// other long jump makes it let go and say so.
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Reflection;
+using HarmonyLib;
+using SolarSystem;
+using UnityEngine;
+
+namespace FlightPlan
+{
+    internal sealed class Cruising
+    {
+        internal Ship Ship;
+        internal CondOwner Nav;             // the console whose module is flying
+        internal string NavId;              // its name, for when losing power has put another in its place
+        internal CruiseSet Set;
+        internal CruiseOrder Last;          // what was ordered for the step just flown, as it went out
+        internal Amber High, Fast;
+        internal double Jets = 1.0;         // what the thrusters really give, over what the ship's figures say
+        internal readonly HashSet<string> Alongside = new HashSet<string>();        // what was docked when it began
+    }
+
+    internal static class Cruise
+    {
+        internal const string OnKey = "crOn", SayKey = "crSay";
+        internal const double Metres = 1.0 / 6.6845869117759804E-12;        // in an AU: the game's figure, for speeds
+        private const double KmPerAu = 149597872.0;                         // and for bodies' sizes
+
+        internal static bool Ours;
+        private static readonly List<Cruising> All = new List<Cruising>();
+        private static StarSystem system;
+        private static float nextLook;
+
+        internal static bool Any { get { return All.Count > 0; } }
+
+        internal static Cruising On(Ship ship)
+        {
+            for (int i = 0; i < All.Count; i++) if (ReferenceEquals(All[i].Ship, ship)) return All[i];
+            return null;
+        }
+
+        internal static Cruising From(CondOwner nav)
+        {
+            for (int i = 0; i < All.Count; i++) if (ReferenceEquals(All[i].Nav, nav)) return All[i];
+            return null;
+        }
+
+        /// <summary>The one flying this ship, or one docked to it: they move as one.</summary>
+        private static Cruising Over(Ship ship)
+        {
+            Cruising c = On(ship);
+            if (c != null || ship == null || ship.objSS == null || ship.objSS._dockGroup == null) return c;
+            for (int i = 0; i < All.Count; i++) if (ReferenceEquals(All[i].Ship.objSS._dockGroup, ship.objSS._dockGroup)) return All[i];
+            return null;
+        }
+
+        // ------------------------------------------------------------- what the ship is over, and what it feels
+
+        /// <summary>The body Target Data and Air Data give range and speed against, or null in open space.</summary>
+        internal static BodyOrbit Body(Ship ship)
+        {
+            ShipSitu at = ship == null ? null : ship.objSS;
+            BodyOrbit b = at == null || string.IsNullOrEmpty(at.strBOPORShip) || CrewSim.system == null ? null : CrewSim.system.GetBO(at.strBOPORShip);
+            if (b != null && b.IsPlaceholder()) b = b.boParent;
+            return b == null || b.boParent == null || b.IsAsteroidField ? null : b;
+        }
+
+        /// <summary>From the body's middle to where the ship would touch its ground, m.</summary>
+        internal static double Ground(Ship ship, BodyOrbit body) { return (body.fRadiusKM / KmPerAu + ship.objSS.GetRadiusAU()) * Metres; }
+
+        private static double Weight(Ship s) { double m = s.Mass; return m > 0.0 && !double.IsInfinity(m) ? m : 0.0; }
+
+        /// <summary>The lift and drag of the coming step, m/s2: the ship's own, or shared out by mass among all that are docked, as DockGroup has it.</summary>
+        private static void Air(Ship ship, out double x, out double y)
+        {
+            DockGroup g = ship.DockGroup;
+            double sum = 0.0;
+            x = y = 0.0;
+            if (g != null)
+                foreach (DockGroupMember m in g.DockedShips)
+                {
+                    if (m == null || m.Ship == null || m.Ship.bDestroyed || m.Ship.objSS == null) continue;
+                    double w = Weight(m.Ship);
+                    ShipSitu s = m.Ship.objSS;
+                    x += w * (s.vAccLift.x + s.vAccDrag.x);
+                    y += w * (s.vAccLift.y + s.vAccDrag.y);
+                    sum += w;
+                }
+            if (!(sum > 0.0)) { x = ship.objSS.vAccLift.x + ship.objSS.vAccDrag.x; y = ship.objSS.vAccLift.y + ship.objSS.vAccDrag.y; sum = 1.0; }
+            x *= Metres / sum;
+            y *= Metres / sum;
+        }
+
+        private static readonly Func<Ship, float> Momentum = Find();
+        private static Func<Ship, float> Find()
+        {
+            MethodInfo m = AccessTools.Method(typeof(Ship), "GetRotorMomentum");
+            return m == null ? null : (Func<Ship, float>)Delegate.CreateDelegate(typeof(Func<Ship, float>), null, m, false);
+        }
+
+        private static readonly AccessTools.FieldRef<Ship, double> Skill = AccessTools.FieldRefAccess<Ship, double>("fFuelEfficiencyMod");
+
+        /// <summary>What a full order on one axis gives, m/s2, as Ship.Maneuver works it out: the rotors' part and the thrusters'. The mode is settled if it was AUTO.</summary>
+        private static void Power(Ship ship, ref Ship.EngineMode mode, out double rotors, out double jets)
+        {
+            double strength = ship.LiftRotorsThrustStrength, grip = ship.CurrentRotorEfficiency, mass = Weight(ship);
+            if (mode == Ship.EngineMode.AUTO) mode = strength > 0.0 && grip > 0.0 ? Ship.EngineMode.MIXED : Ship.EngineMode.RCS;
+            IReadOnlyList<Ship> docked = ship.GetAllDockedShips();
+            if (docked != null) foreach (Ship d in docked) if (d != null) mass += Weight(d);
+            rotors = mode == Ship.EngineMode.RCS ? 0.0 : strength * grip / KmPerAu / Math.Max(mass, 0.01) * Metres;
+            jets = mode == Ship.EngineMode.ROTOR ? 0.0 : ship.RCSAccelMax * Skill(ship) * Metres;
+            if (!(rotors > 0.0) || double.IsInfinity(rotors)) rotors = 0.0;
+            if (!(jets > 0.0) || double.IsInfinity(jets)) jets = 0.0;
+        }
+
+        /// <summary>The console's engine mode, as the game's own hold-thrust button reads it.</summary>
+        private static Ship.EngineMode Mode(CondOwner nav)
+        {
+            Dictionary<string, string> map = Flights.Memory(nav);
+            string s;
+            int n;
+            return map != null && map.TryGetValue("nKnobEngineMode", out s) && int.TryParse(s, out n) && n >= 0 && n <= 3 ? (Ship.EngineMode)n : Ship.EngineMode.RCS;
+        }
+
+        private static CruiseSight See(Ship ship, BodyOrbit body, double dt)
+        {
+            ShipSitu at = ship.objSS;
+            double ax, ay;
+            Air(ship, out ax, out ay);
+            Vector2 pull = CrewSim.system.GetGravAccel(body, at);
+            return new CruiseSight
+            {
+                X = (at.vPosx - body.dXReal) * Metres, Y = (at.vPosy - body.dYReal) * Metres,
+                VX = (at.vVelX - body.dVelX) * Metres, VY = (at.vVelY - body.dVelY) * Metres,
+                Rot = at.fRot, Spin = at.fW, Dt = dt,
+                PullX = (pull.x + at.vAccIn.x) * Metres + ax, PullY = (pull.y + at.vAccIn.y) * Metres + ay,
+                Floor = Ground(ship, body) + CruiseKeys.LowestKm * 500.0
+            };
+        }
+
+        /// <summary>The orders for the stretch of dt seconds about to be flown.</summary>
+        private static void Fly(Cruising c, BodyOrbit body, double dt)
+        {
+            Ship ship = c.Ship;
+            ShipSitu at = ship.objSS;
+            Ship.EngineMode mode = Mode(c.Nav);
+            double rotors, jets;
+            Power(ship, ref mode, out rotors, out jets);
+            CruiseSight s = See(ship, body, dt);
+            s.Full = rotors + jets * c.Jets;
+            s.Twist = mode == Ship.EngineMode.RCS || Momentum == null ? 0.0 : Momentum(ship);
+            CruiseOrder o = CruiseLaw.Step(c.Set, s);
+            c.High.Tell(o.HighShort, dt);
+            c.Fast.Tell(o.SpeedShort, dt);
+            at.vAccRCS = Vector2.zero;
+            at.fA = 0f;
+            Ours = true;
+            try { ship.Maneuver((float)o.X, (float)o.Y, (float)o.R, 0, (float)dt, mode); }
+            finally { Ours = false; }
+            // A sputtering thruster, in the one mode that fires both, leaves the game dividing nothing by nothing.
+            if (float.IsNaN(at.vAccRCS.x) || float.IsNaN(at.vAccRCS.y)) at.vAccRCS = Vector2.zero;
+            double got = at.vAccRCS.magnitude * Metres, asked = Math.Sqrt(o.X * o.X + o.Y * o.Y);
+            if (rotors + jets <= 0.0) o.X = o.Y = 0.0;
+            // Hot-gas jets push harder than the ship's figures say, worn or empty ones less.
+            else if (jets > 0.0 && asked > 0.02) c.Jets += (Math.Max(0.02, Math.Min(5.0, (got / asked - rotors) / jets)) - c.Jets) * dt / (dt + 2.0);
+            c.Last = o;
+        }
+
+        // ------------------------------------------------------------- engaging, tuning and letting go
+
+        internal static string Said(CondOwner nav)
+        {
+            Dictionary<string, string> map = Flights.Memory(nav);
+            string v;
+            return map != null && map.TryGetValue(SayKey, out v) ? v : "";
+        }
+
+        /// <summary>Holds this console's ship as it goes now. Null if it does, else why not, in the panel's words.</summary>
+        internal static string Engage(CondOwner nav)
+        {
+            Ship ship = nav == null ? null : nav.ship;
+            if (ship == null || ship.objSS == null) return "NO SHIP";
+            if (Over(ship) != null) return "ANOTHER CRUISE IS ON";
+            if (Flights.Held(ship)) return "SHIP HELD: UNDOCK FIRST";
+            if (Flights.On(ship) != null) return "FLIGHT PLAN IS RUNNING";
+            if (Piloted(ship)) return "AUTOPILOT IS ON";
+            BodyOrbit body = Body(ship);
+            if (body == null) return "NO PLANET TO HOLD TO";
+            CruiseSight s = See(ship, body, 1.0);
+            double r = Math.Sqrt(s.X * s.X + s.Y * s.Y), along = (s.VY * s.X - s.VX * s.Y) / r, lean = CruiseLaw.Lean(s.X, s.Y, s.Rot);
+            bool hover = Math.Abs(along) < CruiseLaw.Hover;
+            Cruising c = new Cruising { Ship = ship, Nav = nav, NavId = nav.strID };
+            // From a hover, a speed set later goes the way the nose leans, or anticlockwise with the nose straight up or down.
+            c.Set = new CruiseSet { Body = body.strName, Radius = Math.Max(r, Ground(ship, body) + CruiseKeys.LowestKm * 1000.0), Speed = hover ? 0.0 : Math.Abs(along), Angle = lean,
+                Way = hover ? (Math.Sin(lean) < -0.05 ? -1 : 1) : along < 0.0 ? -1 : 1 };
+            Begin(c);
+            Dictionary<string, string> map = Flights.Memory(nav);
+            if (map != null) map.Remove(SayKey);
+            return null;
+        }
+
+        private static void Begin(Cruising c)
+        {
+            foreach (Ship d in c.Ship.GetAllDockedShips()) if (d != null) c.Alongside.Add(d.strRegID);
+            All.Add(c);         // first, so the ship cannot be put back on rails
+            if (c.Ship.objSS.bOrbitLocked) c.Ship.UnlockFromOrbit();
+        }
+
+        internal static double AltitudeKm(Cruising c)
+        {
+            BodyOrbit body = Body(c.Ship);
+            return body == null ? double.NaN : (c.Set.Radius - Ground(c.Ship, body)) / 1000.0;
+        }
+
+        /// <summary>A press of a key: row 0 is altitude, 1 airspeed.</summary>
+        internal static void Tune(Cruising c, int row, bool coarse, int way, bool fast)
+        {
+            BodyOrbit body = Body(c.Ship);
+            if (body == null) return;
+            if (row == 0) c.Set.Radius = CruiseKeys.Altitude(AltitudeKm(c), coarse, way, fast) * 1000.0 + Ground(c.Ship, body);
+            else c.Set.Speed = CruiseKeys.Speed(c.Set.Speed, coarse, way, fast);
+        }
+
+        /// <summary>Another pilot has the ship, or one docked to it: station keeping, hold thrust, a plotted course.</summary>
+        private static bool Piloted(Ship ship)
+        {
+            if (ship.objSS.HasNavData() || AIShipManager.GetAIShipByRegID(ship.strRegID) != null) return true;
+            IReadOnlyList<Ship> docked = ship.GetAllDockedShips();
+            if (docked != null) foreach (Ship d in docked) if (d != null && d.objSS != null && d.objSS.HasNavData()) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// Lets go, and says why once: on the panel and in the ship's log, and unless it was the pilot's own hand on the
+        /// console, on the console with its alarm and to the crew. idle: nobody else is thrusting, so the thrusters stop.
+        /// </summary>
+        internal static void Drop(Cruising c, string why, bool own = false, bool idle = true)
+        {
+            if (!All.Remove(c)) return;
+            CondOwner nav = c.Nav;
+            // A console that loses its power is a new thing under the old one's name.
+            if (nav == null || nav.bDestroyed) { nav = null; if (DataHandler.mapCOs != null && c.NavId != null) DataHandler.mapCOs.TryGetValue(c.NavId, out nav); }
+            Dictionary<string, string> map = Flights.Memory(nav);
+            if (map != null) { map.Remove(OnKey); map[SayKey] = "OFF: " + why; }
+            if (c.Ship == null || c.Ship.bDestroyed || c.Ship.objSS == null) return;
+            if (idle)
+            {
+                Ours = true;
+                try { c.Ship.Maneuver(0f, 0f, 0f, 0, 0.01f); }
+                finally { Ours = false; }
+            }
+            string say = "Cruise is off: " + why.ToLowerInvariant() + ".";
+            c.Ship.LogAdd(say, StarSystem.fEpoch, true);
+            if (own) return;
+            Say.Alarm(c.Ship, say);
+        }
+
+        // ------------------------------------------------------------- each tick
+
+        /// <summary>Before the game moves the solar system on by dt.</summary>
+        internal static void Before(StarSystem sys, double dt)
+        {
+            if (!ReferenceEquals(sys, system)) { system = sys; All.Clear(); nextLook = 0f; }        // another save
+            if (!(dt > 0.0)) return;
+            if (Time.unscaledTime >= nextLook || dt >= Flights.SkipFrom) { nextLook = Time.unscaledTime + 1f; Look(); }
+            Step(sys, dt);
+        }
+
+        internal static void Step(StarSystem sys, double dt)
+        {
+            for (int i = All.Count - 1; i >= 0; i--)
+            {
+                Cruising c = All[i];
+                bool own, idle;
+                string why = Trouble(c, dt, out own, out idle);
+                if (why != null) { Drop(c, why, own, idle); continue; }
+                if (c.Ship.objSS.bOrbitLocked) c.Ship.UnlockFromOrbit();
+                Fly(c, Body(c.Ship), dt);
+            }
+        }
+
+        /// <summary>Why it must let go now, or null.</summary>
+        private static string Trouble(Cruising c, double dt, out bool own, out bool idle)
+        {
+            own = false;
+            idle = true;
+            Ship ship = c.Ship;
+            if (ship == null || ship.bDestroyed || ship.objSS == null) return "SHIP LOST";
+            CondOwner nav = c.Nav;
+            if (nav == null || nav.bDestroyed || nav.HasCond("IsOff")) return "CONSOLE HAS NO POWER";
+            if (!ReferenceEquals(nav.ship, ship)) return "CONSOLE REMOVED";
+            if (Say.Hand(ship)) { own = true; idle = false; return "HAND ON THE CONTROLS"; }
+            if (Flights.On(ship) != null) { own = true; idle = false; return "FLIGHT PLAN RUNNING"; }
+            if (Piloted(ship)) { own = true; idle = false; return "AUTOPILOT HAS THE SHIP"; }
+            if (Flights.Held(ship)) return "SHIP DOCKED OR MOORED";
+            foreach (Ship d in ship.GetAllDockedShips()) if (d != null && !c.Alongside.Contains(d.strRegID)) return "SHIP DOCKED";
+            BodyOrbit body = Body(ship);
+            if (body == null || body.strName != c.Set.Body) return body == null ? "NO PLANET TO HOLD TO" : "NEARER " + body.strName.ToUpperInvariant() + " NOW";
+            if (dt >= Flights.SkipFrom) return "CANNOT HOLD THROUGH A TIME SKIP";
+            return null;
+        }
+
+        /// <summary>Once a second: a module that has gone lets go, and one that a loaded save had engaged is taken up again.</summary>
+        internal static void Look()
+        {
+            for (int i = All.Count - 1; i >= 0; i--)
+                if (All[i].Nav != null && !All[i].Nav.bDestroyed && !CruiseChip.In(All[i].Nav, false)) Drop(All[i], CruiseChip.In(All[i].Nav, true) ? "MODULE DAMAGED" : "MODULE REMOVED");
+            if (CrewSim.coPlayer == null || CrewSim.coPlayer.ship == null) return;
+            Resume(CrewSim.coPlayer.ship);
+            foreach (Ship s in CrewSim.coPlayer.ship.GetAllDockedShips()) Resume(s);
+        }
+
+        private static void Resume(Ship ship)
+        {
+            if (ship == null || ship.objSS == null || ship.aNavs == null) return;
+            foreach (CondOwner nav in ship.aNavs)
+            {
+                Dictionary<string, string> map = Flights.Memory(nav);
+                string at;
+                CruiseSet set;
+                if (map == null || !map.TryGetValue(OnKey, out at)) continue;
+                map.Remove(OnKey);
+                if (Over(ship) != null || !CruiseSet.Read(at, out set) || !CruiseChip.In(nav, false)) continue;
+                Begin(new Cruising { Ship = ship, Nav = nav, NavId = nav.strID, Set = set });
+                return;
+            }
+        }
+
+        /// <summary>The game is about to save this console, or has: what is held goes in for the save alone, so a console that changes its form in play does not carry it over.</summary>
+        internal static void Saving(CondOwner nav, bool done)
+        {
+            Cruising c = All.Count == 0 ? null : From(nav);
+            Dictionary<string, string> map = c == null ? null : Flights.Memory(nav);
+            if (map == null) return;
+            if (done) map.Remove(OnKey); else map[OnKey] = c.Set.Write();
+        }
+
+        /// <summary>The ships on Cruise, for the skip screen, or null if there are none; and what one of them is over.</summary>
+        internal static string Names()
+        {
+            List<string> all = new List<string>();
+            foreach (Cruising c in All) if (c.Ship != null && !c.Ship.bDestroyed) all.Add(c.Ship.strRegID);
+            return all.Count == 0 ? null : string.Join(", ", all.ToArray());
+        }
+
+        internal static BodyOrbit Under()
+        {
+            foreach (Cruising c in All) { BodyOrbit b = Body(c.Ship); if (b != null) return b; }
+            return null;
+        }
+
+        /// <summary>Something calls for thrust on a ship. False to drop the call.</summary>
+        internal static bool Asked(Ship ship, float x, float y, float r)
+        {
+            if (Ours || All.Count == 0) return true;
+            Cruising c = Over(ship);
+            if (c == null) return true;
+            if (!Flights.Ours && Math.Abs(x) + Math.Abs(y) + Math.Abs(r) <= 1E-05f) return false;        // the console, with nothing pressed
+            Drop(c, Flights.Ours ? "FLIGHT PLAN RUNNING" : Piloted(ship) ? "AUTOPILOT HAS THE SHIP" : "HAND ON THE CONTROLS", true, false);
+            return true;
+        }
+    }
+
+    /// <summary>The console's screens: whether the pilot has a thrust or turn key down, and the alarm.</summary>
+    internal static class Say
+    {
+        /// <summary>A key down on the nav or docking screen of this ship or one docked to it. With the throttle at 0 the key orders nothing, and it is still a hand on the controls.</summary>
+        internal static bool Hand(Ship ship)
+        {
+            GUIOrbitDraw nav = GUIOrbitDraw.Instance;
+            if (!ReferenceEquals(nav, null) && nav != null && nav.PlayerThrusting && Same(nav.COSelfBase(), ship)) return true;
+            GUIDockSys dock = CrewSim.goUI == null ? null : CrewSim.goUI.GetComponent<GUIDockSys>();
+            return dock != null && dock.PlayerThrusting && Same(dock.COSelf, ship);
+        }
+
+        private static bool Same(CondOwner nav, Ship ship)
+        {
+            return nav != null && nav.ship != null && (ReferenceEquals(nav.ship, ship) || (ship.objSS._dockGroup != null && nav.ship.objSS != null && ReferenceEquals(nav.ship.objSS._dockGroup, ship.objSS._dockGroup)));
+        }
+
+        /// <summary>To the crew aboard, and on the console with its alarm if its screen is open.</summary>
+        internal static void Alarm(Ship ship, string say)
+        {
+            CondOwner crew = CrewSim.coPlayer;
+            if (crew != null && ReferenceEquals(crew.ship, ship)) crew.LogMessage(say, "Bad", crew.strName);
+            GUIOrbitDraw nav = GUIOrbitDraw.Instance;
+            if (!ReferenceEquals(nav, null) && nav != null && Same(nav.COSelfBase(), ship)) nav.CGClampWarning(say.ToUpperInvariant(), true);
+        }
+    }
+
+    // ------------------------------------------------------------- hooks
+
+    [HarmonyPatch(typeof(StarSystem), "Update", new Type[] { typeof(double) })]
+    internal static class CruiseTickPatch
+    {
+        [HarmonyPriority(Priority.First)]
+        private static void Prefix(StarSystem __instance, double fTimeDelta)
+        {
+            try { Cruise.Before(__instance, fTimeDelta); }
+            catch (Exception e) { Report.Once("Flying on Cruise failed", e); }
+        }
+    }
+
+    [HarmonyPatch(typeof(Ship), "Maneuver")]
+    internal static class CruiseHandsPatch
+    {
+        [HarmonyPriority(Priority.First)]
+        private static bool Prefix(Ship __instance, float fX, float fY, float fR)
+        {
+            try { return Cruise.Asked(__instance, fX, fY, fR); }
+            catch (Exception e) { Report.Once("Watching the controls for Cruise failed", e); return true; }
+        }
+    }
+
+    // The game puts a ship that is not thrusting on rails, where thrust does nothing. Not one on Cruise, nor what is docked to it.
+    [HarmonyPatch(typeof(Ship), "CanFollowOrbit")]
+    internal static class CruiseNoRailsPatch
+    {
+        private static void Postfix(Ship __instance, ref bool __result) { if (__result && Cruise.Any && Cruise.On(__instance) != null) __result = false; }
+    }
+
+    [HarmonyPatch(typeof(DockGroup), "CanFollowOrbit")]
+    internal static class CruiseNoGroupRailsPatch
+    {
+        private static void Postfix(DockGroup __instance, ref bool __result)
+        {
+            if (!__result || !Cruise.Any) return;
+            foreach (DockGroupMember m in __instance.DockedShips) if (m != null && Cruise.On(m.Ship) != null) { __result = false; return; }
+        }
+    }
+
+    [HarmonyPatch(typeof(Ship), "LockToOrbit")]
+    internal static class CruiseNoLockPatch
+    {
+        private static bool Prefix(Ship __instance, ref BodyOrbit __result)
+        {
+            if (!Cruise.Any || Cruise.On(__instance) == null) return true;
+            __result = null;
+            return false;
+        }
+    }
+
+    [HarmonyPatch(typeof(CondOwner), "GetJSONSave")]
+    internal static class CruiseSavePatch
+    {
+        private static void Prefix(CondOwner __instance) { Put(__instance, false); }
+        private static Exception Finalizer(CondOwner __instance, Exception __exception) { Put(__instance, true); return __exception; }
+        private static void Put(CondOwner nav, bool done)
+        {
+            try { Cruise.Saving(nav, done); }
+            catch (Exception e) { Report.Once("Saving Cruise failed", e); }
+        }
+    }
+
+    /// <summary>The skip screen refuses a skip that it sees end in something now, so while any ship is on Cruise that is what it is told.</summary>
+    [HarmonyPatch(typeof(GUIFFWD), "GetCollisionInfo")]
+    internal static class CruiseNoSkipPatch
+    {
+        private static readonly AccessTools.FieldRef<GUIFFWD, BodyOrbit> Struck = AccessTools.FieldRefAccess<GUIFFWD, BodyOrbit>("boCollision");
+        private static readonly AccessTools.FieldRef<GUIFFWD, double> When = AccessTools.FieldRefAccess<GUIFFWD, double>("fCollisionTime");
+
+        [HarmonyPriority(Priority.Last)]
+        private static void Postfix(GUIFFWD __instance, ref string __result)
+        {
+            try
+            {
+                string who = Cruise.Names();
+                if (who == null) return;
+                BodyOrbit body = Cruise.Under();
+                if (body == null) return;
+                Struck(__instance) = body;
+                When(__instance) = 0.0;
+                __result = "Checking flight path... CRUISE IS ON (" + who + "). It cannot hold a ship up through a time skip. Turn it off, and leave the ship where it will not fall.\n";
+            }
+            catch (Exception e) { Report.Once("Telling the skip screen about Cruise failed", e); }
+        }
+    }
+}

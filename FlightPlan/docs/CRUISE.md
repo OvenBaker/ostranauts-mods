@@ -1,0 +1,51 @@
+# The Cruise module
+
+A second Polaris module in this mod, new in 0.2.0. It holds a ship at the altitude and airspeed she has when it is engaged, by thrust alone. What the player is told is in the README.
+
+| File | What is in it |
+|---|---|
+| `Torch/CruiseModel.cs` | The sums: the thrust that holds her, when a figure turns amber, the keys, the panel's layout. No game code |
+| `Torch/Game/Cruise.cs` | Engaging, letting go, each tick, the save, and the hooks |
+| `Torch/Game/CruiseChip.cs` | The module as a thing: definition, price, shops, pictures (`res/`) |
+| `Torch/Game/CruisePanel.cs` | The panel, made from Flight Dynamics' plate and Course Plot's keys |
+| `Tests/CruiseTests.cs` | Run by `tools/flightplan-tests.sh` |
+
+**The names must not change.** The item is `ItmNavModCruise` (damaged, `ItmNavModCruiseDmg`), its panel `NavModCruise`, and the console keeps `crOn` (what is held, in the save alone) and `crSay` (why it last let go) under "Panel A".
+
+## The author's rulings (27 December 2026)
+
+- "Cruise is probably flight plan, it's the atmo equivalent for flight plan."
+- "Engage first, it then holds current level and speed. You tune those after you turn it on."
+- "It just tunes your throttle", with different forward/back and sideways amounts. A split thrust control for the pilot is an idea for later, not built.
+- "You hold on rotors, not gas. Usually. If you do it on gas, erm, well done? Cruise will let you regardless."
+- "Why would you steer? You're in horizontal flight at a set altitude. There is no steering to do." So it keeps the nose's angle to the horizon by itself.
+- "If I turn the ship, I'm assuming manual control and the cruise control disengages."
+- "No need for settings switch to turn it off. If you opt in, you're in."
+
+## Ours, not rulings
+
+- **The airspeed held is the level part.** Diving at 180 m/s with 620 along, it holds 620. A straight fall becomes a hover. Under 1 m/s along is a hover.
+- **The slider does not cap it.** She would sink, and nothing on the panel would say why.
+- **Steps:** altitude 0.1 km, or to the next whole km; airspeed 1 m/s, or to the next ten. No lower than 100 m.
+- **Changes:** at most 50 m/s up or down, gathering way at 2 m/s2 and stopping a dive or climb at 10, or harder close to the ground. The airspeed changes at 2 m/s2, or faster if drag does it.
+- **Height first,** but never at the price of running away. Thrust for height may slow her to a stop, but not push her past the airspeed that is set, nor backwards. Without that rule a ship lying nearly level in thin air got 15% more lift by accelerating along the horizon, to 3.5 km/s.
+- **From a hover,** an airspeed set later goes the way the nose leans, or anticlockwise with the nose straight up or down.
+- **A super fast-forward is refused** while any ship is on Cruise. The game takes one as a single step of hours, and does not charge the rotors' electricity for it. Any other jump of a minute or more makes it let go and say so. 2x to 16x are held.
+- **NOW shows her whole speed,** as Air Data and Target Data do, so on a climb it is more than the level speed that is set.
+- **Two ways of letting go:** by the pilot's own hand it is written on the panel and in the ship's log. Anything else also sounds the console's alarm and tells the crew.
+- The price ($380, damaged $80), the shops, the Transponder's place on the console, the pictures.
+
+## How it holds
+
+Every tick, just before the game moves the solar system on, it reads what the ship is about to feel: the body's pull, the lift and drag the game has worked out (shared out by mass among docked ships, as `DockGroup` has it), and the curve of the path. The thrust is what cancels that, plus a small correction for what is off. So nothing builds up, and the length of the step hardly matters. The thrust goes through `Ship.Maneuver`; no speed or position is ever written.
+
+- What full thrust gives is worked out as `Ship.Maneuver` does it, from `Ship.CurrentRotorEfficiency`, which is where Ad Aspera puts its own figure (`Rotors.Efficiency`), and `Ship.RCSAccelMax`. What the thrusters really gave is measured each tick and carried into the next, so worn or hot-gas jets are allowed for.
+- A turn order adds its amount times the step to the spin, and the ship's step the same again. Running rotors add `Ship.GetRotorMomentum()` to every order, so it is taken off first.
+- The climb is held to what 20 seconds of the thrust to spare could stop. Without that a ship bobs at its ceiling.
+- The game puts a ship that is not thrusting on rails, where thrust does nothing; `CanFollowOrbit` and `LockToOrbit` are told no while it is on.
+
+On a game update look again at `Ship.Maneuver`, `StarSystem.UpdateShip`, `DockGroup`'s lift and drag, `GUIFFWD.GetCollisionInfo` and `SetSlider`.
+
+## Tested outside the game only
+
+The ships are real ones by their figures, but they are not the game's own ship objects: the mass, the tank of gas and the spinning up of rotors are stood in for. The panel has never been drawn by the game. Not known until played: whether the rotors' electricity lasts (they draw five times their idle power, ten with turbo, all the while it holds), how the rotors sound held on for an hour, and what the crew do in the changing pull.

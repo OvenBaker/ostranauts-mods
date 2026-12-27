@@ -4,6 +4,19 @@ What changed for players in each version, newest first. For game version 1.1.0.1
 
 Nothing has been released yet.
 
+## 0.2.0
+
+Test build. Not released.
+
+**New: the Polaris Navigation Cruise Module,** for flying in air.
+
+- **ENGAGE** holds the altitude and airspeed you have at that moment. Then tune them with the keys. It keeps the ship's angle to the horizon by itself.
+- **It only tunes your thrust,** forward and back and sideways, on rotors or gas as your engine mode says.
+- **Short of thrust,** it puts the altitude first and shows what it cannot hold in amber.
+- **Touch a thrust or turn key** and it lets go. It also lets go, and says why, when you dock, start another autopilot, or lose the console's power.
+- **It works up to 16x.** Super fast-forward is refused while it is on.
+- It takes the Transponder's place on the console, and fits beside Air Data and the engine panel. Sold where Flight Plan is.
+
 ## 0.1.3
 
 Test build. Not released.

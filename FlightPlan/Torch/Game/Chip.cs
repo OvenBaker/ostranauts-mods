@@ -34,7 +34,7 @@ namespace FlightPlan
             DataHandler.dictGUIPropMaps[Panel] = mine;
             Copy(good, "", "Polaris Navigation Flight Plan Module", "Flight Plan", 340);
             Copy(bad, Dmg, "Polaris Navigation Flight Plan Module (Damaged)", "Flight Plan (Dmg)", 70);
-            if (shops) sold = Sell(loot);
+            if (shops) sold = Sell(loot, Item);
             // The ship editor's console has one of everything.
             Loot every;
             if (loot.TryGetValue("ItmNavStationModsAll", out every)) every.aCOs = With(every.aCOs, Item + "=1.0x1");
@@ -64,15 +64,15 @@ namespace FlightPlan
         }
 
         /// <summary>Half the visits to any kiosk that stocks the Course Plot module.</summary>
-        private static int Sell(Dictionary<string, Loot> loot)
+        internal static int Sell(Dictionary<string, Loot> loot, string item)
         {
             int sold = 0;
             foreach (KeyValuePair<string, Loot> l in loot)
             {
                 if (l.Value == null || !l.Key.StartsWith("ItmSupplyKiosk", StringComparison.Ordinal) || !l.Key.EndsWith("Inv", StringComparison.Ordinal)) continue;
                 bool co = Lists(l.Value.aCOs), sub = !co && Lists(l.Value.aLoots);
-                if (co) l.Value.aCOs = With(l.Value.aCOs, Item + "=0.5x1");
-                else if (sub) l.Value.aLoots = With(l.Value.aLoots, Item + "=0.5x1");
+                if (co) l.Value.aCOs = With(l.Value.aCOs, item + "=0.5x1");
+                else if (sub) l.Value.aLoots = With(l.Value.aLoots, item + "=0.5x1");
                 else continue;
                 sold++;
             }
@@ -85,7 +85,7 @@ namespace FlightPlan
             return false;
         }
 
-        private static string[] With(string[] lines, string more)
+        internal static string[] With(string[] lines, string more)
         {
             List<string> all = new List<string>(lines ?? new string[0]);
             if (!all.Contains(more)) all.Add(more);
@@ -97,13 +97,15 @@ namespace FlightPlan
         /// <summary>The console holds a working Flight Plan module.</summary>
         internal static bool In(CondOwner nav) { return Has(nav, false); }
 
-        internal static bool Has(CondOwner nav, bool damagedToo)
+        internal static bool Has(CondOwner nav, bool damagedToo) { return Has(nav, Panel, damagedToo); }
+
+        internal static bool Has(CondOwner nav, string panel, bool damagedToo)
         {
             if (nav == null) return false;
             foreach (CondOwner co in nav.GetCOsSafe(true, DataHandler.GetCondTrigger("TIsFitContainerNavMod")))
             {
                 if (co == null) continue;
-                if (co.GetGPMInfo("NavMod", "strGUIPrefab") == Panel && (damagedToo || !co.HasCond("IsDamaged"))) return true;
+                if (co.GetGPMInfo("NavMod", "strGUIPrefab") == panel && (damagedToo || !co.HasCond("IsDamaged"))) return true;
             }
             return false;
         }

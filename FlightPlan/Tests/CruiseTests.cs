@@ -1,0 +1,968 @@
+// Cruise, flown outside the game round a real Venus. The bodies come from the game's own star system file; the ship's step, the
+// choice of body, its pull, lift, drag, the docked group and Ship.Maneuver itself are the game's own code, with Ad Aspera's hooks
+// on the air, the rotors and the step fitted by the real Harmony. Stood in for: a ship's mass (the saved mass with Ad Aspera's
+// tanks), its tank of jet gas, how its rotors spin up, the void room that holds the outside air, and what the ship's step does
+// besides moving it (wear, sparks, skills). Also: the board, made from the game's own data and put through the game's own tests
+// for the console, the hand and the workbench. Not tried here: the drawing of the panel, which needs the engine. Run by
+// tools/flightplan-tests.sh.
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Runtime.Serialization;
+using FlightPlan;
+using HarmonyLib;
+using Ostranauts.Inventory;
+using Ostranauts.Core.Models;
+using SolarSystem;
+using UnityEngine;
+
+internal static class CruiseTests
+{
+    private const BindingFlags Any = BindingFlags.Static | BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+    private const double Epoch = 65627498854.0278, Km = 149597872.0, Metre = 1.0 / Cruise.Metres;
+    private static int bad, ran;
+
+    private static void Check(string what, bool ok, string saw = "")
+    {
+        ran++;
+        if (!ok) bad++;
+        Console.WriteLine((ok ? "  ok    " : "  FAIL  ") + what + (saw == "" ? "" : "   (" + saw + ")"));
+    }
+
+    private static T Blank<T>() { return (T)FormatterServices.GetUninitializedObject(typeof(T)); }
+
+    private static FieldInfo Field(Type t, string name)
+    {
+        for (; t != null; t = t.BaseType) { FieldInfo f = t.GetField(name, Any | BindingFlags.DeclaredOnly); if (f != null) return f; }
+        throw new Exception("no field " + name);
+    }
+    private static void Set(object o, string field, object v) { Field(o.GetType(), field).SetValue(o, v); }
+
+    private static void Read<T>(string root, string kind, Dictionary<string, T> into)
+    {
+        foreach (string f in Directory.GetFiles(Path.Combine(root, kind), "*.json", SearchOption.AllDirectories)) DataHandler.JsonToData(f, into);
+    }
+
+    private static void Setting(Type plugin, string name, object to)
+    {
+        FieldInfo f = plugin.GetField(name, Any);
+        if (f == null) throw new Exception("Ad Aspera has no setting " + name);
+        object e = FormatterServices.GetUninitializedObject(f.FieldType);
+        FieldInfo v = f.FieldType.GetField("_typedValue", Any);
+        v.SetValue(e, Convert.ChangeType(to, v.FieldType));
+        f.SetValue(null, e);
+    }
+
+    // ------------------------------------------------------------- a thing Unity would take for alive
+
+    [DllImport("__Internal")] private static extern void mono_add_internal_call(string name, IntPtr method);
+    private delegate int OffsetFn();
+    private static readonly OffsetFn Offset = () => 0;
+    private static readonly FieldInfo Ptr = typeof(UnityEngine.Object).GetField("m_CachedPtr", Any);
+    private static IntPtr native;
+    private static int ids;
+
+    private static T Alive<T>() { object o = Blank<T>(); Ptr.SetValue(o, native); return (T)o; }
+
+    private static void Give(CondOwner co, string cond, double amount)
+    {
+        Condition k = Blank<Condition>();
+        k.strName = cond; k.fCount = amount;
+        co.mapConds[cond] = k;
+    }
+
+    // ------------------------------------------------------------- ships
+
+    /// <summary>A real ship, from the game's own files. None of these has a reactor, so there is no reactor fuel and it is as heavy wet as dry.</summary>
+    private sealed class Kind
+    {
+        internal string Name;
+        internal double Dry, Wet, Wings, Gas;       // kg; Wings is the lift of its aerodynamic walls, in the game's figure
+        internal int Cols, Rows, Distros;
+        internal float Rotors, Jets;                // strength of its lift rotors, count of its thrusters
+        internal double Twist;                      // what its rotors put on it while they run: they cancel in pairs
+        internal string Says { get { return Name + " (" + (Dry / 1000).ToString("0.0") + " t dry, " + (Wet / 1000).ToString("0.0") + " t wet)"; } }
+    }
+
+    private static readonly Kind
+        Squall = new Kind { Name = "Squall", Dry = 5778.4, Wet = 5778.4, Wings = 11300, Gas = 749, Cols = 26, Rows = 31, Distros = 2, Rotors = 900, Jets = 6 },
+        Tricorn = new Kind { Name = "Tricorn", Dry = 1856.5, Wet = 1856.5, Wings = 2600, Gas = 375, Cols = 15, Rows = 16, Distros = 1, Rotors = 900, Jets = 2, Twist = 1.0 },
+        Sundancer = new Kind { Name = "Sundancer", Dry = 1073.2, Wet = 1073.2, Wings = 1000, Cols = 17, Rows = 12, Rotors = 450 },
+        Boomerang = new Kind { Name = "Boomerang", Dry = 2864.2, Wet = 2864.2, Wings = 8350, Gas = 375, Cols = 24, Rows = 15, Distros = 1, Rotors = 900, Jets = 2 },
+        Myna = new Kind { Name = "Myna Mk. I", Dry = 12697, Wet = 18511, Cols = 40, Rows = 20 },
+        Rf72 = new Kind { Name = "RF-72m", Dry = 65456, Wet = 123596, Cols = 80, Rows = 30 };
+
+    private sealed class Extra { internal Kind Kind; internal double Gas, Kpa, Grip, Seen = double.NegativeInfinity, Mass; internal bool Turning; internal float Sputter = 1f; }
+    private static readonly Dictionary<Ship, Extra> extras = new Dictionary<Ship, Extra>();
+    private static readonly List<string> log = new List<string>(), crewLog = new List<string>(), alarm = new List<string>();
+    private static readonly HashSet<string> pilots = new HashSet<string>();
+    private static bool fitted = true;
+    private static CondOwner board;
+
+    private static class Stubs
+    {
+        internal static bool Mass(Ship __instance, ref double __result) { __result = extras[__instance].Mass; return false; }
+        internal static bool Grip(Ship __instance, ref float __result) { __result = (float)extras[__instance].Grip; return false; }
+        internal static bool Twist(Ship __instance, ref float __result) { Extra e = extras[__instance]; __result = e.Turning ? (float)e.Kind.Twist : 0f; return false; }
+        internal static bool Gas(Ship __instance, float fMassNeeded, ref float __result)
+        {
+            Extra e = extras[__instance];
+            __result = (float)Math.Min(fMassNeeded, e.Gas);
+            e.Gas -= __result;
+            __result *= e.Sputter;
+            return false;
+        }
+        // Rotors speed up when the ship is told to do something, and idle when it is not (Rotor.OnPlayerManeuver).
+        internal static void Told(Ship __instance, float fX, float fY, float fR, Ship.EngineMode engineMode)
+        {
+            Extra e;
+            if (extras.TryGetValue(__instance, out e)) e.Turning = engineMode != Ship.EngineMode.RCS && Math.Abs(fX) + Math.Abs(fY) + Math.Abs(fR) > 1e-5f;
+        }
+        internal static bool Air(Ship __instance, BodyOrbit boGrav, BodyOrbit boAtmo, Vector2 ptPORGrav)
+        {
+            Extra e = extras[__instance];
+            if (boGrav == null || StarSystem.fEpoch - e.Seen < 0.33000001311302185) return false;
+            e.Seen = StarSystem.fEpoch;
+            BodyOrbit b = boAtmo ?? boGrav;
+            JsonAtmosphere a = b.GetAtmosphereAtDistance((double)__instance.objSS.GetRadiusAU() + __instance.objSS.GetDistance(b.dXReal, b.dYReal));
+            e.Kpa = a.GetTotalKPA();
+            e.Grip = Math.Max(0.0, Math.Min(1.5, e.Kpa / 100.0));       // Ship.CurrentRotorEfficiency; Ad Aspera's hook does the rest
+            LiftDrag.Invoke(__instance, new object[] { ptPORGrav });
+            return false;
+        }
+        internal static bool Skip() { return false; }
+        internal static bool No(ref bool __result) { __result = false; return false; }
+        internal static bool Least(ref float __result, float __0) { __result = __0; return false; }
+        internal static bool LeastD(ref double __result, double __0) { __result = __0; return false; }
+        internal static bool Log(string strEntry) { log.Add(strEntry); return false; }
+        internal static bool Crew(string strMsg) { crewLog.Add(strMsg); return false; }
+        internal static bool Alarm(string strMessageName) { alarm.Add(strMessageName); return false; }
+        internal static bool Pilot(string shipId, ref Ostranauts.Ships.AIPilots.AIShip __result) { __result = pilots.Contains(shipId) ? Blank<Ostranauts.Ships.AIPilots.AIShip>() : null; return false; }
+        internal static bool Within(CondOwner __instance, CondTrigger objCondTrig, ref List<CondOwner> __result)
+        {
+            __result = __instance.objContainer != null ? Inside(__instance.objContainer).Where(c => objCondTrig == null || objCondTrig.Triggered(c)).ToList() : fitted ? new List<CondOwner> { board } : new List<CondOwner>();
+            return false;
+        }
+        // Container.AddCOSimple and RemoveCOSimple without moving anything on screen.
+        internal static bool Into(Container __instance, CondOwner objCO, PairXY pairXY)
+        {
+            Inside(__instance).Insert(objCO);
+            CruiseTests.Set(objCO, "_objCOParent", __instance.CO);
+            Give(objCO, "IsInContainer", 1);
+            __instance.gridLayout.gridID[pairXY.x, pairXY.y] = objCO.strID;
+            return false;
+        }
+        internal static bool OutOf(Container __instance, CondOwner objCO)
+        {
+            Inside(__instance).Remove(objCO);
+            CruiseTests.Set(objCO, "_objCOParent", null);
+            objCO.mapConds.Remove("IsInContainer");
+            __instance.gridLayout.Remove(objCO.strID);
+            return false;
+        }
+    }
+
+    private static readonly MethodInfo LiftDrag = typeof(Ship).GetMethod("CalculateLiftDrag", Any);
+
+    // ------------------------------------------------------------- the world
+
+    private static StarSystem sky;
+    private static readonly System.Random dice = new System.Random(7);
+
+    private static void Sky(string data)
+    {
+        Dictionary<string, JsonStarSystemSave> all = new Dictionary<string, JsonStarSystemSave>();
+        Read(data, "star_systems", all);
+        StarSystem.fEpoch = Epoch;
+        sky = Blank<StarSystem>();
+        foreach (string f in new[] { "aBOs", "dictBOHierarchy", "dictShips", "_dockingGroups", "_updatedGroups" }) Set(sky, f, Activator.CreateInstance(typeof(StarSystem).GetField(f, Any).FieldType));
+        Set(sky, "fGravAccelConstant", 2E-44f);
+        MethodInfo spawn = typeof(StarSystem).GetMethod("SpawnBO", Any);
+        foreach (JsonSpawnBodyOrbit b in all["NewGame"].aSpawnBodies) spawn.Invoke(sky, new object[] { b });
+        foreach (BodyOrbit b in sky.aBOs.Values) if (b.boParent == null) Set(sky, "boStar", b);
+        CrewSim.system = sky;
+        foreach (BodyOrbit b in sky.aBOs.Values) b.UpdateTime(Epoch);
+    }
+
+    private sealed class World
+    {
+        internal Ship Ship;
+        internal readonly List<Ship> Others = new List<Ship>();
+        internal CondOwner Nav;
+        internal BodyOrbit Body;
+        internal bool Open;         // the console's screen is up, and calls for nothing every frame as the game's does
+
+        /// <summary>lean: the nose from straight up, degrees, plus anticlockwise; so with a plus speed, -90 is nose into the wind... as the map has it, along is anticlockwise.</summary>
+        internal World(Kind kind, double upKm, double rise, double along, double lean, int mode = 3, string body = "Venus", double angle = 0.7, params Kind[] tow)
+        {
+            ((List<Cruising>)typeof(Cruise).GetField("All", Any).GetValue(null)).Clear();
+            ((List<Flight>)typeof(Flights).GetField("All", Any).GetValue(null)).Clear();
+            extras.Clear(); log.Clear(); crewLog.Clear(); alarm.Clear(); pilots.Clear();
+            fitted = true;
+            board = Thing(CruiseChip.Item);
+            StarSystem.fEpoch = Epoch;
+            foreach (BodyOrbit b in sky.aBOs.Values) b.UpdateTime(Epoch);
+            Body = sky.aBOs[body];
+            sky.dictShips.Clear();
+            Ship = Make("H-US", kind, upKm, rise, along, lean, angle);
+            for (int i = 0; i < tow.Length; i++) Others.Add(Make("H-TOW" + i, tow[i], upKm + 0.03, rise, along, lean, angle));
+            if (tow.Length > 0) Dock(Others.ToArray());
+            Nav = Alive<CondOwner>();
+            Nav.strName = "ItmStationNav";
+            Set(Nav, "_strID", "nav." + ids++);
+            Nav.mapConds = new Dictionary<string, Condition>();
+            Nav.mapGUIPropMaps = new Dictionary<string, Dictionary<string, string>> { { "Panel A", new Dictionary<string, string> { { "nKnobEngineMode", mode.ToString() }, { "slidThrottle", "0.1" } } } };
+            Set(Nav, NavShip, Ship);
+            DataHandler.mapCOs = new Dictionary<string, CondOwner> { { Nav.strID, Nav } };
+            // As the game leaves a ship that has been here a while: its body known, its air felt.
+            Feel();
+        }
+
+        private static string NavShip { get { return typeof(CondOwner).GetFields(Any).First(f => f.FieldType == typeof(Ship)).Name; } }
+
+        internal void Dock(params Ship[] with)
+        {
+            DockGroup g = Ship.objSS._dockGroup;
+            if (g == null) { g = new DockGroup(); g.AddShip(Ship); }
+            Dictionary<string, Ship> docked = (Dictionary<string, Ship>)Field(typeof(Ship), "aDocked").GetValue(Ship);
+            foreach (Ship o in sky.dictShips.Values) Set(o, "CachedAllDockedShips", null);     // as the game does
+            foreach (Ship o in with) { docked[o.strRegID] = o; ((Dictionary<string, Ship>)Field(typeof(Ship), "aDocked").GetValue(o))[Ship.strRegID] = Ship; g.AddShip(o); }
+        }
+
+        internal Ship Make(string id, Kind kind, double upKm, double rise, double along, double lean, double angle)
+        {
+            Ship s = Blank<Ship>();
+            s.strRegID = id;
+            s.aWPs = new List<WaypointShip>();
+            s.aNavs = new List<CondOwner>();
+            Set(s, "aDocked", new Dictionary<string, Ship>());
+            typeof(Ship).GetFields(Any).First(f => f.FieldType == typeof(ShipSitu) && f.Name.Contains("objSS")).SetValue(s, new ShipSitu());
+            s.objSS.SetSize(Math.Max(kind.Cols, kind.Rows) / 3);
+            Set(s, "nCols", kind.Cols); Set(s, "nRows", kind.Rows);
+            Set(s, "fShallowRotorStrength", kind.Rotors);
+            Set(s, "fRCSCount", kind.Jets); Set(s, "nRCSDistroCount", kind.Distros);
+            Set(s, "fFuelEfficiencyMod", 1.0);
+            Set(s, "fAeroCoefficient", (float)(1.0 + kind.Wings));
+            extras[s] = new Extra { Kind = kind, Mass = kind.Wet, Gas = kind.Gas };
+            double r = Body.fRadiusKM / Km + s.objSS.GetRadiusAU() + upKm / Km, c = Math.Cos(angle), n = Math.Sin(angle);
+            s.objSS.vPosx = Body.dXReal + r * c; s.objSS.vPosy = Body.dYReal + r * n;
+            s.objSS.vVelX = Body.dVelX + (rise * c - along * n) * Metre; s.objSS.vVelY = Body.dVelY + (rise * n + along * c) * Metre;
+            s.objSS.fRot = (float)(angle - Math.PI / 2 + lean * Math.PI / 180);
+            s.objSS.strBOPORShip = Body.strName;
+            sky.dictShips[id] = s;
+            return s;
+        }
+
+        internal void Feel()
+        {
+            foreach (Ship s in sky.dictShips.Values)
+            {
+                extras[s].Seen = double.NegativeInfinity;
+                Vector2 pull = sky.GetGravAccel(Body, s.objSS);
+                Stubs.Air(s, Body, null, pull);
+            }
+        }
+
+        /// <summary>StarSystem.Update, the parts that move things, with Cruise's own step before it.</summary>
+        internal void Tick(double dt)
+        {
+            Cruise.Step(sky, dt);
+            Skips.Clear();
+            Flights.Step(sky, dt);
+            Move(dt);
+            if (Open) Ship.Maneuver(0f, 0f, 0f, 0, (float)dt, (Ship.EngineMode)3);
+        }
+
+        internal void Move(double dt)
+        {
+            AdAspera.OrbitFrame.Open();
+            StarSystem.fEpoch += dt;
+            foreach (BodyOrbit b in sky.aBOs.Values) b.UpdateTime(StarSystem.fEpoch);
+            List<Ship> docking = (List<Ship>)typeof(StarSystem).GetField("_dockingGroups", Any).GetValue(sky);
+            docking.Clear();
+            foreach (Ship s in sky.dictShips.Values)
+            {
+                One.Invoke(sky, new object[] { dt, s });
+                if (s.HasDockGroup) docking.Add(s);
+            }
+            if (docking.Count > 0) Groups.Invoke(sky, new object[] { dt });
+            AdAspera.OrbitFrame.Close();
+        }
+
+        private static readonly MethodInfo One = typeof(StarSystem).GetMethod("UpdateShip", Any), Groups = typeof(StarSystem).GetMethod("UpdateDockingGroups", Any);
+
+        internal void Engage() { string why = Cruise.Engage(Nav); if (why != null) throw new Exception("not engaged: " + why); }
+        internal Cruising On { get { return Cruise.On(Ship); } }
+        internal Dictionary<string, string> Memory { get { return Nav.mapGUIPropMaps["Panel A"]; } }
+
+        private double X { get { return (Ship.objSS.vPosx - Body.dXReal) / Metre; } }
+        private double Y { get { return (Ship.objSS.vPosy - Body.dYReal) / Metre; } }
+        private double VX { get { return (Ship.objSS.vVelX - Body.dVelX) / Metre; } }
+        private double VY { get { return (Ship.objSS.vVelY - Body.dVelY) / Metre; } }
+        private double R { get { return Math.Sqrt(X * X + Y * Y); } }
+        internal double Up { get { return R - Cruise.Ground(Ship, Body); } }        // m
+        internal double Rise { get { return (X * VX + Y * VY) / R; } }
+        internal double Along { get { return (X * VY - Y * VX) / R; } }
+        internal double Lean { get { return CruiseLaw.Lean(X, Y, Ship.objSS.fRot) * 180 / Math.PI; } }
+        internal string Lines { get { return string.Join(" | ", CruisePanel.Lines(Ship, On, Cruise.Said(Nav))); } }
+    }
+
+    /// <summary>A frame's worth of time, uneven as real frames are.</summary>
+    private static double Frame(double about) { return about * (0.7 + 0.6 * dice.NextDouble()); }
+
+    /// <summary>The largest errors over a stretch.</summary>
+    private struct Worst
+    {
+        internal double High, Fast, Lean;
+        internal double Gas;
+        public override string ToString() { return "at most " + High.ToString("0.0000") + " m, " + Fast.ToString("0.00000") + " m/s and " + Lean.ToString("0.0000") + " deg out"; }
+    }
+
+    private static double Off(double a, double b) { return Math.Abs(Math.IEEERemainder(a - b, 360)); }
+
+    private static Worst Hold(World w, double seconds, double step, double up, double along, double lean, double after = 0)
+    {
+        Worst e = new Worst();
+        double gas = extras[w.Ship].Gas;
+        for (double t = 0; t < seconds;)
+        {
+            double dt = Frame(step);
+            w.Tick(dt);
+            t += dt;
+            if (t < after) continue;
+            e.High = Math.Max(e.High, Math.Abs(w.Up - up));
+            e.Fast = Math.Max(e.Fast, Math.Abs(w.Along - along));
+            e.Lean = Math.Max(e.Lean, Off(w.Lean, lean));
+        }
+        e.Gas = gas - extras[w.Ship].Gas;
+        return e;
+    }
+
+    private const double Play = 1.0 / 30;
+
+    private static bool real;
+    private static string Air { get { return "RealHeights " + (real ? "on" : "off"); } }
+    private static void Real(bool on) { real = on; Setting(typeof(AdAspera.OrbitFrame).Assembly.GetType("AdAspera.Plugin", true), "RealHeights", on); }
+
+    // ------------------------------------------------------------- flying
+
+    private static void Holding()
+    {
+        Console.WriteLine("Left alone, the same ship in the same air");
+        {
+            World w = new World(Squall, 50, 0, 60, -45);
+            Hold(w, 10, Play, 0, 0, 0);
+            Check("she falls, slows and is turned by nothing: it is Cruise that holds her", w.Rise < -20 && w.Along < 50, "after 10 s " + (50000 - w.Up).ToString("0") + " m down, falling at " + (-w.Rise).ToString("0") + " m/s, " + w.Along.ToString("0") + " m/s along");
+        }
+        foreach (bool on in new[] { false, true })
+        {
+            Real(on);
+            Console.WriteLine("An hour at Long Beach's height, 50 km over Venus, on rotors, RealHeights " + (real ? "on" : "off"));
+            foreach (double lean in new[] { 0.0, -90, 180, 45 })
+                foreach (double v in new[] { 0.0, 60 })
+                {
+                    World w = new World(Squall, 50, 0, v, lean) { Open = true };
+                    w.Engage();
+                    Worst e = Hold(w, 3600, Play, 50000, v, lean);
+                    Check(Squall.Says + ", nose " + (lean == 0 ? "up" : lean == 180 ? "down" : lean == 45 ? "at 45 degrees" : "along the horizon") + ", " + (v == 0 ? "hover" : v + " m/s"), w.On != null && e.High < 0.5 && e.Fast < 0.1 && e.Lean < 0.05 && !w.On.High.On && !w.On.Fast.On && e.Gas == 0, e.ToString());
+                    if (lean == 0 && v == 0 && !real) Console.WriteLine("        panel: " + w.Lines + ", thrust " + w.On.Last.Y.ToString("0.000") + " forward " + w.On.Last.X.ToString("0.000") + " side");
+                }
+            foreach (Kind k in new[] { Tricorn, Sundancer, Boomerang })
+            {
+                World w = new World(k, 50, 0, 60, -45);
+                w.Engage();
+                Worst e = Hold(w, 3600, Play, 50000, 60, -45);
+                Check(k.Says + (k.Twist != 0 ? ", an odd rotor turning her all the while" : "") + ", 60 m/s", w.On != null && e.High < 0.5 && e.Fast < 0.1 && e.Lean < 0.2, e.ToString());
+            }
+        }
+        Real(false);
+    }
+
+    private static void Clocks()
+    {
+        Console.WriteLine("Any clock rate: ten minutes at 50 km and 60 m/s, " + Air + ", in steps of");
+        foreach (double[] k in new[] { new[] { 1.0, 60 }, new[] { 1.0, 30 }, new[] { 2.0, 30 }, new[] { 4.0, 30 }, new[] { 8.0, 30 }, new[] { 16.0, 30 }, new[] { 16.0, 10 } })
+        {
+            World w = new World(Squall, 50, 0, 60, -30) { Open = true };
+            w.Engage();
+            Worst e = Hold(w, 600, k[0] / k[1], 50000, 60, -30);
+            Check(k[0] + "x at " + k[1] + " frames a second", w.On != null && e.High < 2 && e.Fast < 1 && e.Lean < 0.2, e.ToString());
+        }
+    }
+
+    /// <summary>Flies until it is as set and has been for a minute. How long it took, how far past it went, how fast it changed height.</summary>
+    private static double Until(World w, double up, double along, double step, double most, out double past, out double quick)
+    {
+        double from = Math.Sign(up - w.Up), t = 0, good = 0;
+        past = quick = 0;
+        while (t < most && good < 60)
+        {
+            double dt = Frame(step);
+            w.Tick(dt);
+            t += dt;
+            past = Math.Max(past, from * (w.Up - up));
+            quick = Math.Max(quick, Math.Abs(w.Rise));
+            good = Math.Abs(w.Up - up) < 5 && Math.Abs(w.Along - along) < 1 ? good + dt : 0;
+        }
+        return good >= 60 ? t - 60 : -1;
+    }
+
+    private static void Changing()
+    {
+        Console.WriteLine("Changes, " + Squall.Says + ", " + Air);
+        double past, quick;
+        foreach (double step in new[] { Play, 16.0 / 30 })
+        {
+            string at = step == Play ? "" : ", at 16x";
+            World w = new World(Squall, 50, 0, 60, -20);
+            w.Engage();
+            for (int i = 0; i < 5; i++) Cruise.Tune(w.On, 0, true, 1, false);
+            Hold(w, 40, step, 0, 0, 0);
+            if (step == Play) Console.WriteLine("        panel, climbing: " + w.Lines + ", thrust " + w.On.Last.Y.ToString("0.000") + " forward " + w.On.Last.X.ToString("0.000") + " side");
+            double t = Until(w, 55000, 60, step, 1200, out past, out quick);
+            Check("5 km up" + at, t > 0 && past < 2 && quick <= 50.5, (t + 40).ToString("0") + " s, at most " + quick.ToString("0.0") + " m/s, " + past.ToString("0.00") + " m past it");
+            for (int i = 0; i < 10; i++) Cruise.Tune(w.On, 0, true, -1, false);
+            t = Until(w, 45000, 60, step, 1200, out past, out quick);
+            Check("10 km down again" + at, t > 0 && past < 2 && quick <= 50.5, t.ToString("0") + " s, at most " + quick.ToString("0.0") + " m/s, " + past.ToString("0.00") + " m past it");
+            for (int i = 0; i < 4; i++) Cruise.Tune(w.On, 1, true, 1, false);
+            t = Until(w, 45000, 100, step, 1200, out past, out quick);
+            Worst e = Hold(w, 300, step, 45000, 100, -20);
+            Check("60 to 100 m/s" + at, t > 0 && e.High < 2 && e.Fast < 1, t.ToString("0") + " s; then " + e);
+            for (int i = 0; i < 10; i++) Cruise.Tune(w.On, 1, true, -1, false);
+            t = Until(w, 45000, 0, step, 1200, out past, out quick);
+            e = Hold(w, 300, step, 45000, 0, -20);
+            Check("to a stop" + at, t > 0 && e.High < 2 && e.Fast < 1, t.ToString("0") + " s; then " + e);
+        }
+
+        Console.WriteLine("Engaged while climbing, diving or turning, " + Air);
+        foreach (double[] k in new[] { new[] { 60, -180, 620.0 }, new[] { 60, -300, 0.0 }, new[] { 55, 150, 100.0 }, new[] { 90, -100, -400.0 } })
+        {
+            World w = new World(Squall, k[0], k[1], k[2], -90 * Math.Sign(k[2]));
+            w.Ship.objSS.fW = 0.4f;
+            w.Engage();
+            double low = 1e9, high = 0, g = 0, t = 0, along = k[2], good = 0;
+            double was = w.Rise, wasAlong = w.Along;
+            while (t < 1800 && good < 60)
+            {
+                double dt = Frame(Play);
+                w.Tick(dt);
+                t += dt;
+                low = Math.Min(low, w.Up); high = Math.Max(high, w.Up);
+                ShipSitu at = w.Ship.objSS;
+                if (t > 1) g = Math.Max(g, (at.vAccRCS + at.vAccLift + at.vAccDrag).magnitude / Metre);
+                good = Math.Abs(w.Up - k[0] * 1000) < 5 && Math.Abs(w.Along - along) < 1 ? good + dt : 0;
+            }
+            bool level = Math.Abs(along) < 500;     // the fastest it cannot keep: the air is too thick
+            Check(k[0] + " km, " + k[1] + " m/s of climb, " + k[2] + " along: back to the height it was engaged at" + (level ? " and the speed" : ""), good >= 60 && Off(w.Lean, -90 * Math.Sign(k[2])) < 0.05,
+                (t - 60).ToString("0") + " s, " + (k[0] - low / 1000).ToString("0.00") + " km below and " + (high / 1000 - k[0]).ToString("0.00") + " above on the way, those aboard feel at most " + (g / 9.81).ToString("0.0") + " g");
+        }
+    }
+
+    private static void Weak()
+    {
+        foreach (bool on in new[] { false, true })
+        {
+            Real(on);
+            Console.WriteLine("Short of thrust: " + Squall.Says + " with " + Rf72.Says + " in tow, at 68 km, RealHeights " + (real ? "on" : "off"));
+            World w = new World(Squall, 68, 0, 40, 0, 3, "Venus", 0.7, Rf72);
+            w.Engage();
+            double amber = -1, t = 0, fastest = 0, firstMax = 1;
+            for (; t < 5400;)
+            {
+                double dt = Frame(0.1), was = w.Up;
+                w.Tick(dt);
+                t += dt;
+                if (amber < 0 && w.On.High.On) amber = t;
+                if (t > 3 && t < 60) firstMax = Math.Min(firstMax, w.On.Last.Y);
+                fastest = Math.Max(fastest, -w.Rise);
+                if (Math.Abs(t - 120) < dt / 2) Console.WriteLine("        panel, two minutes on: " + w.Lines + ", altitude " + (w.On.High.On ? "amber" : "pale") + ", airspeed " + (w.On.Fast.On ? "amber" : "pale") + ", thrust " + w.On.Last.Y.ToString("0.000") + " forward " + w.On.Last.X.ToString("0.000") + " side");
+            }
+            double end = w.Up;
+            Check("the altitude turns amber within two seconds, and it stays engaged", amber > 0 && amber < 2 && w.On != null && w.On.High.On, amber.ToString("0.0") + " s");
+            Check("all the thrust goes to the height: full forward, nose up", firstMax > 0.999, firstMax.ToString("0.000"));
+            Hold(w, 300, 0.1, 0, 0, 0);
+            Check("it sinks until the air holds it, and stays there without bobbing", end < 67000 && Math.Abs(w.Up - end) < 30 && Math.Abs(w.Rise) < 0.2, (end / 1000).ToString("0.00") + " km after an hour and a half, sinking at most " + fastest.ToString("0") + " m/s, " + extras[w.Ship].Kpa.ToString("0") + " kPa");
+        }
+        Real(false);
+
+        Console.WriteLine("Short of thrust along: a speed the air will not let her have");
+        {
+            World w = new World(Tricorn, 45, 0, 60, 0);     // nose up: one axis for each
+            w.Engage();
+            for (int i = 0; i < 60; i++) Cruise.Tune(w.On, 1, true, 1, false);
+            Hold(w, 300, Play, 0, 0, 0);
+            double v = w.Along;
+            Worst e = Hold(w, 60, Play, 45000, v, 0);
+            Check(Tricorn.Says + " set to " + w.On.Set.Speed + " m/s: the height is held, the airspeed is amber, the altitude is not", e.High < 5 && w.On.Fast.On && !w.On.High.On && v > 60 && v < 659, v.ToString("0") + " m/s; " + e.High.ToString("0.0") + " m out");
+        }
+    }
+
+    private static void Jets()
+    {
+        Console.WriteLine("On gas, " + Air);
+        foreach (int mode in new[] { 1, 2, 0 })
+        {
+            World w = new World(Squall, 50, 0, 20, 10, mode) { Open = true };
+            w.Engage();
+            // The rotors stop turning her once they stop; the gas is the game's own charge.
+            Worst e = Hold(w, 40, Play, 50000, 20, 10);
+            Check(Squall.Says + (mode == 1 ? ", thrusters alone" : mode == 2 ? ", mixed" : ", auto") + ": 40 s at 50 km and 20 m/s", w.On != null && e.High < 0.5 && e.Fast < 0.2 && e.Lean < 0.05 && e.Gas > 0, e + ", " + e.Gas.ToString("0.0") + " kg of gas");
+        }
+        {
+            World w = new World(Squall, 50, 0, 0, 0, 1);
+            w.Engage();
+            Worst e = Hold(w, 30, Play, 50000, 0, 0);
+            double per = e.Gas / 30, least = 0.728 * 6 * 8.73 / (0.728 * 6 * 100 * 5.26077E-09 / Squall.Wet * Cruise.Metres);
+            Check("nose up it burns what holding her weight takes and no more", per < least * 1.02 && per > least * 0.98, per.ToString("0.00") + " kg a second");
+            extras[w.Ship].Gas = 0;
+            Hold(w, 5, Play, 0, 0, 0);
+            Check("out of gas: amber, still engaged, falling honestly", w.On != null && w.On.High.On && w.Rise < -20, w.Rise.ToString("0") + " m/s");
+            extras[w.Ship].Gas = 1e6;
+            double past, quick, t = Until(w, 50000, 0, Play, 600, out past, out quick);
+            Check("  with gas again she goes back up", t > 0, t.ToString("0") + " s");
+        }
+        {
+            World w = new World(Squall, 50, 0, 20, 10, 1);
+            extras[w.Ship].Gas = 1e6;
+            extras[w.Ship].Sputter = 0.6f;
+            w.Engage();
+            Hold(w, 60, Play, 0, 0, 0);
+            Worst e = Hold(w, 60, Play, 50000, 20, 10);
+            Check("thrusters that give 60% of their figure: found out, and held", e.High < 1 && e.Fast < 0.2, e + "; reckoned at " + w.On.Jets.ToString("0.000"));
+        }
+    }
+
+    private static void Wings()
+    {
+        Console.WriteLine("Wings at speed: " + Boomerang.Says + " and " + Squall.Says + ", " + Air);
+        foreach (Kind k in new[] { Boomerang, Squall })
+            foreach (double[] c in new[] { new[] { 68.0, 100 }, new[] { 68.0, 200 }, new[] { 100.0, 150 }, new[] { 100.0, 500 }, new[] { 150.0, 1500 } })
+            {
+                World w = new World(k, c[0], 0, c[1], -80);         // nose 10 degrees above the way she goes
+                w.Engage();
+                Worst e = Hold(w, 5, Play, c[0] * 1000, c[1], -80);
+                bool high = w.On.High.On, fast = w.On.Fast.On;
+                double fastest = 0, slowest = 0;
+                Worst then = new Worst();
+                for (int i = 0; i < 360; i++)
+                {
+                    Worst b = Hold(w, 5, Play, c[0] * 1000, c[1], -80);
+                    then.High = Math.Max(then.High, b.High); then.Fast = Math.Max(then.Fast, b.Fast); then.Lean = Math.Max(then.Lean, b.Lean);
+                    fastest = Math.Max(fastest, w.Along);
+                    slowest = Math.Min(slowest, w.Along);
+                    high |= w.On.High.On; fast |= w.On.Fast.On;
+                }
+                e.High = Math.Max(e.High, then.High); e.Fast = Math.Max(e.Fast, then.Fast); e.Lean = Math.Max(e.Lean, then.Lean);
+                double lift = w.Ship.objSS.vAccLift.magnitude / Metre, drag = w.Ship.objSS.vAccDrag.magnitude / Metre;
+                bool kept = !w.On.Fast.On && !w.On.High.On && !high && !fast;
+                double away = Math.Abs(w.Up - c[0] * 1000);
+                Check(k.Name + " at " + c[0] + " km and " + c[1] + " m/s for half an hour", w.On != null && (kept ? e.High < 1 && e.Fast < 0.5 : fastest < c[1] + 1 && slowest > -1 && (away < 5 || w.On.High.On)),
+                    (kept ? e.ToString() : "short of thrust: " + (high ? "altitude" : "") + (high && fast ? " and " : "") + (fast ? "airspeed" : "") + " amber; at the end " + w.Along.ToString("0") + " m/s along, " + (w.Up / 1000).ToString("0.00") + " km up, never faster than " + fastest.ToString("0") + (slowest < 0 ? ", " + (-slowest).ToString("0.0") + " backwards" : "")) + "; lift " + lift.ToString("0.0") + ", drag " + drag.ToString("0.0") + " m/s2");
+            }
+    }
+
+    private static void Company()
+    {
+        Console.WriteLine("With another ship docked, " + Air);
+        World w = new World(Squall, 50, 0, 30, 20, 3, "Venus", 0.7, Myna) { Open = true };
+        w.Engage();
+        double was = w.Ship.objSS.GetDistance(w.Others[0].objSS) / Metre;
+        Worst e = Hold(w, 1800, Play, 50000, 30, 20);
+        double gap = w.Ship.objSS.GetDistance(w.Others[0].objSS) / Metre;
+        Check("half an hour with " + Myna.Says + " in tow", w.On != null && e.High < 2 && e.Fast < 0.2 && e.Lean < 0.05 && Math.Abs(gap - was) < 3, e + ", the two still " + gap.ToString("0.0") + " m apart");
+        e = Hold(w, 600, 16.0 / 30, 50000, 30, 20);
+        Check("  and ten minutes at 16x", w.On != null && e.High < 3 && e.Fast < 0.5 && e.Lean < 0.1, e.ToString());
+        extras[w.Others[0]].Mass *= 1.3;
+        e = Hold(w, 120, Play, 50000, 30, 20);
+        Check("  cargo loaded into her meanwhile makes no odds", e.High < 2, e.ToString());
+        w.Others[0].Maneuver(0.5f, 0f, 0f, 0, 0.03f, Ship.EngineMode.RCS);
+        Check("  a hand on the other ship's controls lets go too: they move as one", w.On == null, Cruise.Said(w.Nav));
+    }
+
+    // ------------------------------------------------------------- letting go
+
+    private static void Lets(string what, Action<World> how, string says, bool alarmed, bool thrustLeft = false)
+    {
+        World w = new World(Squall, 50, 0, 30, 20) { Open = false };
+        CondOwner crew = Alive<CondOwner>();
+        crew.strName = "crew";
+        Set(crew, typeof(CondOwner).GetFields(Any).First(f => f.FieldType == typeof(Ship)).Name, w.Ship);
+        CrewSim.coPlayer = crew;
+        w.Engage();
+        Hold(w, 5, Play, 0, 0, 0);
+        log.Clear();
+        how(w);
+        for (int i = 0; i < 5; i++) w.Tick(Play);
+        string said = Cruise.Said(w.Nav);
+        bool off = w.On == null, once = log.Count == 1 && crewLog.Count == (alarmed ? 1 : 0);
+        Check(what, off && said == "OFF: " + says && once && (thrustLeft || w.Ship.objSS.vAccRCS == Vector2.zero), said + (once ? "" : "; ship's log " + log.Count + ", crew " + crewLog.Count));
+        CrewSim.coPlayer = null;
+    }
+
+    private static void Hand(bool down, World w)
+    {
+        GUIOrbitDraw od = Alive<GUIOrbitDraw>();
+        Set(od, "<PlayerThrusting>k__BackingField", down);
+        foreach (Type t in new[] { typeof(GUIOrbitDraw), typeof(GUIData) }) foreach (FieldInfo f in t.GetFields(Any | BindingFlags.DeclaredOnly)) if (f.FieldType == typeof(CondOwner) && f.Name.ToLowerInvariant().Contains("coself")) f.SetValue(od, w.Nav);
+        typeof(GUIOrbitDraw).GetField("_instance", Any).SetValue(null, down ? od : null);
+    }
+
+    private static void LettingGo()
+    {
+        Console.WriteLine("It lets go, and says so once");
+        Lets("OFF", w => Cruise.Drop(w.On, "SWITCHED OFF", true), "SWITCHED OFF", false);
+        Lets("a thrust key", w => w.Ship.Maneuver(0f, 0.3f, 0f, 0, 0.03f, Ship.EngineMode.ROTOR), "HAND ON THE CONTROLS", false, true);
+        Lets("a turn key", w => w.Ship.Maneuver(0f, 0f, 0.3f, 0, 0.03f, Ship.EngineMode.ROTOR), "HAND ON THE CONTROLS", false, true);
+        Lets("a key with the throttle at 0, which orders nothing", w => { Hand(true, w); w.Tick(Play); Hand(false, w); }, "HAND ON THE CONTROLS", false, true);
+        Lets("docking", w => w.Dock(w.Make("H-NEW", Myna, 50.03, 0, 30, 20, 0.7)), "SHIP DOCKED", true);
+        Lets("mooring, or docking to something fixed", w => { Ship s = w.Make("H-STN", Myna, 50.03, 0, 30, 20, 0.7); w.Dock(s); w.Ship.objSS._dockGroup.DockedShips.Last().Ship.objSS.bBOLocked = true; }, "SHIP DOCKED OR MOORED", true, true);
+        Lets("station keeping, or the hold thrust button", w => pilots.Add(w.Ship.strRegID), "AUTOPILOT HAS THE SHIP", false, true);
+        Lets("Flight Plan's RUN", w => { Flights.Keep(w.Nav, Plan.Read("0 90 0 1;1 10 0 1")); if (Start(w) != null) throw new Exception("no plan"); }, "FLIGHT PLAN RUNNING", false, true);
+        Lets("a plan that begins with a wait", w => { Flights.Keep(w.Nav, Plan.Read("2 60 0 1")); if (Start(w) != null) throw new Exception("no plan"); }, "FLIGHT PLAN RUNNING", false, true);
+        Lets("the console without power", w => Give(w.Nav, "IsOff", 1), "CONSOLE HAS NO POWER", true);
+        Lets("  or put in its dead form by the game, a new thing under the same name", w =>
+        {
+            CondOwner dead = Alive<CondOwner>();
+            Set(dead, "_strID", w.Nav.strID);
+            dead.mapGUIPropMaps = w.Nav.mapGUIPropMaps;
+            DataHandler.mapCOs[w.Nav.strID] = dead;
+            w.Nav.bDestroyed = true;
+        }, "CONSOLE HAS NO POWER", true);
+        Lets("the module taken out", w => { fitted = false; Cruise.Look(); }, "MODULE REMOVED", true);
+        Lets("the module damaged", w => { Give(board, "IsDamaged", 1); Cruise.Look(); }, "MODULE DAMAGED", true);
+        Lets("over another body", w => w.Ship.objSS.strBOPORShip = "Earth", "NEARER EARTH NOW", true);
+        Lets("a jump of hours", w => { double was = w.Rise; w.On.Ship = w.Ship; Cruise.Step(sky, 3600); }, "CANNOT HOLD THROUGH A TIME SKIP", true);
+
+        World x = new World(Squall, 50, 0, 30, 20);
+        x.Engage();
+        x.Dock(x.Make("H-WAS", Myna, 50.03, 0, 30, 20, 0.7));
+        x.On.Alongside.Add("H-WAS");
+        x.Tick(Play);
+        bool held = x.On != null;
+        x.Ship.objSS._dockGroup.UndockShip(x.Others.Count > 0 ? x.Others[0] : sky.dictShips["H-WAS"]);
+        ((Dictionary<string, Ship>)Field(typeof(Ship), "aDocked").GetValue(x.Ship)).Clear();
+        Hold(x, 5, Play, 0, 0, 0);
+        Check("undocking does not make it let go", held && x.On != null);
+
+        Console.WriteLine("It will not engage");
+        World n = new World(Squall, 50, 0, 30, 20);
+        n.Ship.objSS.bBOLocked = true;
+        Check("held by a station", Cruise.Engage(n.Nav) == "SHIP HELD: UNDOCK FIRST");
+        n.Ship.objSS.bBOLocked = false;
+        pilots.Add(n.Ship.strRegID);
+        Check("with an autopilot on", Cruise.Engage(n.Nav) == "AUTOPILOT IS ON");
+        pilots.Clear();
+        n.Ship.objSS.strBOPORShip = "Sol";
+        Check("with no planet", Cruise.Engage(n.Nav) == "NO PLANET TO HOLD TO");
+        n.Ship.objSS.strBOPORShip = "Venus";
+        Flights.Keep(n.Nav, Plan.Read("2 60 0 1"));
+        Start(n);
+        Check("while a flight plan runs", Cruise.Engage(n.Nav) == "FLIGHT PLAN IS RUNNING");
+        Flights.Stop(Flights.On(n.Ship), "STOPPED");
+        Check("  and does once there is nothing in the way", Cruise.Engage(n.Nav) == null && n.On != null && Cruise.Engage(n.Nav) == "ANOTHER CRUISE IS ON");
+
+        Console.WriteLine("The skip screen");
+        GUIFFWD skip = Alive<GUIFFWD>();
+        object[] a = { skip, "Checking flight path...ALL CLEAR\n" };
+        MethodInfo no = typeof(CruiseNoSkipPatch).GetMethod("Postfix", Any);
+        no.Invoke(null, a);
+        Check("with Cruise on it refuses every skip, and says why", ((string)a[1]).Contains("CRUISE IS ON (H-US)") && Field(typeof(GUIFFWD), "boCollision").GetValue(skip) == n.Body && (double)Field(typeof(GUIFFWD), "fCollisionTime").GetValue(skip) == 0.0, ((string)a[1]).Trim());
+        Cruise.Drop(n.On, "SWITCHED OFF", true);
+        skip = Alive<GUIFFWD>();
+        a = new object[] { skip, "clear" };
+        no.Invoke(null, a);
+        Check("with it off the screen is the game's own", (string)a[1] == "clear" && Field(typeof(GUIFFWD), "boCollision").GetValue(skip) == null);
+    }
+
+    private static string Start(World w) { return Flights.Start(w.Nav); }
+
+    private static void Saved()
+    {
+        Console.WriteLine("Saved and loaded while engaged");
+        World w = new World(Squall, 50, 0, 60, -20);
+        w.Engage();
+        Cruise.Tune(w.On, 0, false, 1, false);
+        Cruise.Tune(w.On, 1, false, -1, false);
+        Hold(w, 120, Play, 0, 0, 0);
+        CruiseSet set = w.On.Set;
+        Cruise.Saving(w.Nav, false);
+        string kept = w.Memory[Cruise.OnKey];
+        Cruise.Saving(w.Nav, true);
+        Check("what is held goes into the save, and nowhere else", !w.Memory.ContainsKey(Cruise.OnKey), kept);
+        CultureInfo here = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+        CruiseSet back;
+        bool same = CruiseSet.Read(set.Write(), out back) && back.Radius == set.Radius && back.Speed == set.Speed && back.Way == set.Way && back.Angle == set.Angle && back.Body == set.Body;
+        CultureInfo.CurrentCulture = here;
+        Check("  the same to the last digit, whatever the computer's decimal comma", same);
+        // A load: nothing is on, the console has the words.
+        ((List<Cruising>)typeof(Cruise).GetField("All", Any).GetValue(null)).Clear();
+        w.Memory[Cruise.OnKey] = kept;
+        w.Ship.aNavs.Add(w.Nav);
+        CondOwner crew = Alive<CondOwner>();
+        Set(crew, typeof(CondOwner).GetFields(Any).First(f => f.FieldType == typeof(Ship)).Name, w.Ship);
+        CrewSim.coPlayer = crew;
+        w.Ship.objSS.vAccRCS = Vector2.zero;
+        w.Move(Play);           // a frame before the console is found
+        Cruise.Look();
+        CrewSim.coPlayer = null;
+        Check("engaged again on loading", w.On != null && !w.Memory.ContainsKey(Cruise.OnKey));
+        Hold(w, 30, Play, 0, 0, 0);
+        Worst e = Hold(w, 300, Play, 50100, 59, -20);
+        Check("  and holds the same height, speed and angle", e.High < 1 && e.Fast < 0.1 && e.Lean < 0.05, e.ToString());
+        foreach (string s in new[] { "", null, "1|2|3", "x|0|1|0|Venus", "6100000|-5|1|0|Venus", "6100000|5|0|0|Venus", "NaN|5|1|0|Venus", "6100000|5|1|0|" }) if (CruiseSet.Read(s, out back)) Check("a spoilt line is not flown: " + s, false);
+        Check("spoilt lines are not flown", true);
+    }
+
+    private static void Keys()
+    {
+        Console.WriteLine("The keys");
+        Func<double, double, bool> near = (a, b) => Math.Abs(a - b) < 1e-9;
+        Check("altitude: a tenth of a km, a whole one with the outer keys, and with one held down", near(CruiseKeys.Altitude(49.83, false, 1, false), 49.9) && near(CruiseKeys.Altitude(49.83, false, -1, false), 49.8) && near(CruiseKeys.Altitude(49.9, false, 1, false), 50) && near(CruiseKeys.Altitude(49.83, true, 1, false), 50) && near(CruiseKeys.Altitude(50, true, -1, false), 49) && near(CruiseKeys.Altitude(50, false, 1, true), 51));
+        Check("  never below 100 m", near(CruiseKeys.Altitude(0.15, false, -1, false), 0.1) && near(CruiseKeys.Altitude(0.1, true, -1, false), 0.1));
+        Check("airspeed: one, or to the next ten", near(CruiseKeys.Speed(61.4, false, 1, false), 62) && near(CruiseKeys.Speed(61.4, true, -1, false), 60) && near(CruiseKeys.Speed(60, true, 1, false), 70) && near(CruiseKeys.Speed(0.4, false, -1, false), 0) && near(CruiseKeys.Speed(0, true, -1, false), 0));
+        World w = new World(Squall, 50, 0, 0.5, -30);
+        w.Engage();
+        Check("next to nothing is a hover", w.On.Set.Speed == 0 && w.On.Set.Way == -1, w.Lines);
+        w = new World(Squall, 50, 0, -0.2, -30);
+        w.Engage();
+        w.On.Set.Speed = 20;
+        Hold(w, 60, Play, 0, 0, 0);
+        Check("  from which a speed goes the way the nose leans", w.Along * Math.Sin(-30) != 0 && Math.Sign(w.Along) == w.On.Set.Way && Math.Abs(Math.Abs(w.Along) - 20) < 0.5, w.Along.ToString("0.0"));
+        w = new World(Squall, 0.05, -3, 0, 0);
+        w.Engage();
+        Hold(w, 60, Play, 0, 0, 0);
+        Check("engaged 50 m up and sinking she goes no lower than she must", Math.Abs(w.Up - 100) < 1, w.Up.ToString("0") + " m");
+        w = new World(Squall, 3, -250, 0, 0);
+        w.Engage();
+        double low = 1e9;
+        for (double t = 0; t < 120; t += Play) { w.Tick(Play); low = Math.Min(low, w.Up); }
+        Check("a dive at 3 km and 250 m/s is stopped before the ground", low > 0, low.ToString("0") + " m at the lowest");
+    }
+
+    // ------------------------------------------------------------- the panel
+
+    private static void Places()
+    {
+        Console.WriteLine("The panel");
+        List<KeyValuePair<string, Layout.Box>> all = new List<KeyValuePair<string, Layout.Box>>();
+        Action<string, Layout.Box> put = (n, b) => all.Add(new KeyValuePair<string, Layout.Box>(n, b));
+        put("title", CruiseLayout.Title); put("set", CruiseLayout.Set); put("now", CruiseLayout.Now); put("hazard", CruiseLayout.Hazard); put("foot", CruiseLayout.Foot);
+        for (int r = 0; r < 2; r++)
+        {
+            put("label " + r, CruiseLayout.Label(r)); put("bar label " + r, CruiseLayout.BarLabel(r)); put("bar " + r, CruiseLayout.Bar(r));
+            for (int i = 0; i < 2; i++) put("window " + r + i, CruiseLayout.Well(r, i));
+            for (int i = 0; i < 4; i++) put("key " + r + i, CruiseLayout.Press(r, i));
+        }
+        string wrong = "";
+        for (int i = 0; i < all.Count; i++)
+        {
+            Layout.Box p = all[i].Value;
+            if (p.X0 < (i == 0 ? 0 : 0.05f) || p.Y0 < 0.03f || p.X1 > (i == 0 ? 1 : 0.955f) || p.Y1 > 0.99f || p.X1 <= p.X0 || p.Y1 <= p.Y0) wrong += all[i].Key + " is off the edge ";
+            for (int j = i + 1; j < all.Count; j++) { Layout.Box q = all[j].Value; if (p.X0 < q.X1 - 1e-5f && q.X0 < p.X1 - 1e-5f && p.Y0 < q.Y1 - 1e-5f && q.Y0 < p.Y1 - 1e-5f) wrong += all[i].Key + " over " + all[j].Key + " "; }
+        }
+        Layout.Box h = CruiseLayout.Hazard, g = CruiseLayout.Engage;
+        Check("nothing overlaps, runs off or lies on a screw; the engage key is inside its stripes", wrong == "" && g.X0 > h.X0 && g.X1 < h.X1 && g.Y0 > h.Y0 && g.Y1 < h.Y1, wrong);
+        float a, b2;
+        CruiseLayout.Lit(0, out a, out b2);
+        bool none = a == b2;
+        CruiseLayout.Lit(-1, out a, out b2);
+        float s0, s1;
+        CruiseLayout.Lit(0.01, out s0, out s1);
+        Check("a thrust bar is as long as the order, out from the middle, a sliver for very little and nothing at none", none && s0 == 0.5f && s1 > 0.52f && s1 < 0.53f && Math.Abs(a - 0.03f) < 1e-4 && b2 == 0.5f);
+        World w = new World(Squall, 50, 0, 60, -20);
+        string off = w.Lines;
+        w.Engage();
+        w.Tick(Play);
+        Check("off, the set figures are dashes; on, they are what it took", off == "- | 50.00 km | - | 60.0 m/s | " && w.Lines == "50.00 km | 50.00 km | 60.0 m/s | 60.0 m/s | ", off + " then " + w.Lines);
+        CruiseOrder o = w.On.Last;
+        double c = Math.Cos(w.Ship.objSS.fRot);
+        double got = w.Ship.objSS.vAccRCS.magnitude / Metre, full = 900.0 * ((Ship)w.Ship).CurrentRotorEfficiency / Km * Cruise.Metres / Squall.Wet;
+        Check("the bars show what the ship was really given", Math.Abs(got - full * Math.Sqrt(o.X * o.X + o.Y * o.Y)) < 0.01 * got, got.ToString("0.00") + " m/s2 from " + o.Y.ToString("0.0000") + " forward, " + o.X.ToString("0.0000") + " side");
+    }
+
+    // ------------------------------------------------------------- the board
+
+    /// <summary>One of these as the game would make it: the base's conditions, then the overlay's name, windows and price.</summary>
+    private static CondOwner Thing(string name)
+    {
+        JsonCOOverlay over;
+        DataHandler.dictCOOverlays.TryGetValue(name, out over);
+        JsonCondOwner j = DataHandler.dictCOs[over == null ? name : over.strCOBase];
+        CondOwner co = Alive<CondOwner>();
+        co.strName = co.strCODef = name;
+        Set(co, "_strID", name + "." + ids++);
+        co.mapConds = new Dictionary<string, Condition>();
+        foreach (string c in j.aStartingConds) Give(co, c.Split('=')[0], double.Parse(c.Substring(c.LastIndexOf('x') + 1)));
+        co.mapGUIPropMaps = new Dictionary<string, Dictionary<string, string>>();
+        if (over != null) co.mapGUIPropMaps["NavMod"] = DataHandler.dictGUIPropMaps[over.mapGUIPropMaps[1]];
+        co.tf = Alive<Transform>();
+        co.aStack = new TrackingCollection<CondOwner>();
+        co.nStackLimit = 1;
+        foreach (string f in new[] { "bTriedGettingItemRef", "bTriedGettingCrewRef" }) Set(co, f, true);
+        return co;
+    }
+
+    private static TrackingCollection<CondOwner> Inside(Container c) { return (TrackingCollection<CondOwner>)typeof(Container).GetField("aCOs", Any).GetValue(c); }
+    private static bool Passes(string test, CondOwner co) { return DataHandler.GetCondTrigger(test).Triggered(co); }
+
+    private static Dictionary<string, JsonInstallable> jobs;
+    private static Dictionary<string, JsonInteraction> acts;
+
+    /// <summary>The game's own data, as when it has just been read.</summary>
+    private static void Fresh(string data)
+    {
+        DataHandler.dictCOs = new Dictionary<string, JsonCondOwner>();
+        DataHandler.dictItemDefs = new Dictionary<string, JsonItemDef>();
+        DataHandler.dictLoot = new Dictionary<string, Loot>();
+        DataHandler.dictCOOverlays = new Dictionary<string, JsonCOOverlay>();
+        DataHandler.dictGUIPropMaps = new Dictionary<string, Dictionary<string, string>>();
+        DataHandler.dictDataCOs = new Dictionary<string, Ostranauts.Trading.DataCO>();
+        DataHandler.dictCTs = new Dictionary<string, CondTrigger>();
+        DataHandler.dictConds = new Dictionary<string, JsonCond>();
+        DataHandler.mapCOs = new Dictionary<string, CondOwner>();
+        Dictionary<string, JsonGUIPropMap> maps = new Dictionary<string, JsonGUIPropMap>();
+        jobs = new Dictionary<string, JsonInstallable>();
+        acts = new Dictionary<string, JsonInteraction>();
+        Read(data, "condowners", DataHandler.dictCOs);
+        Read(data, "items", DataHandler.dictItemDefs);
+        Read(data, "loot", DataHandler.dictLoot);
+        Read(data, "cooverlays", DataHandler.dictCOOverlays);
+        Read(data, "guipropmaps", maps);
+        Read(data, "condtrigs", DataHandler.dictCTs);
+        Read(data, "conditions", DataHandler.dictConds);
+        Read(data, "installables", jobs);
+        Read(data, "interactions", acts);
+        foreach (KeyValuePair<string, JsonGUIPropMap> m in maps) DataHandler.dictGUIPropMaps[m.Key] = DataHandler.ConvertStringArrayToDict(m.Value.dictGUIPropMap);
+    }
+
+    private static string Of(string part)
+    {
+        return string.Join("\n", DataHandler.dictLoot.Values.OrderBy(l => l.strName, StringComparer.Ordinal).Select(l => l.strName + ": " + string.Join(" ", (l.aCOs ?? new string[0]).Concat(l.aLoots ?? new string[0]).Where(x => x.Contains(part)).ToArray())).Where(x => x.Contains(part)).ToArray());
+    }
+
+    private static void Board(string data)
+    {
+        Console.WriteLine("The board, made from the game's own data");
+        Fresh(data);
+        int sold, kiosks;
+        Chip.Make(true, out kiosks);
+        string planWas = Of("NavModFlightPlan");
+        const string item = CruiseChip.Item, stock = "ItmNavModCoursePlot";
+        string why = CruiseChip.Make(out sold);
+        Check("it is made", why == null, why ?? "");
+        Check("sold where Flight Plan is, as often", sold == kiosks && sold > 10 && Of("NavModCruise").Replace("Cruise", "FlightPlan").Split('\n').Where(l => l.Contains("Kiosk")).SequenceEqual(planWas.Split('\n').Where(l => l.Contains("Kiosk"))) && Of("NavModFlightPlan") == planWas, sold + " kiosks");
+        JsonCOOverlay c = DataHandler.dictCOOverlays[item], d = DataHandler.dictCOOverlays[item + "Dmg"];
+        Check("worn out it becomes its own damaged form, and mended its own whole one", new[] { c, d }.All(o => o.GetModeSwitch("ItmNavModMobo") == item && o.GetModeSwitch("ItmNavModMoboDmg") == item + "Dmg"));
+        Check("Course Plot and the Transponder are unchanged", DataHandler.dictCOOverlays[stock].GetModeSwitch("ItmNavModMobo") == stock && DataHandler.dictCOOverlays[stock].strImg == "navmod/" + stock && DataHandler.dictGUIPropMaps["NavModTransponder"]["strGUIPrefab"] == "NavModTransponder");
+        Check("its panel goes where the Transponder's would", DataHandler.dictGUIPropMaps[CruiseChip.Panel]["strGUIPrefab"] == CruiseChip.Panel && DataHandler.dictGUIPropMaps[CruiseChip.Panel]["strDefaultPos"] == "0.65|0.6|0.9|0.8");
+        Func<string, string> price = n => DataHandler.dictLoot[DataHandler.dictCOOverlays[n].strCondLoot].aCOs[0];
+        Check("380 whole and 80 damaged", price(item) == "StatBasePrice=1.0x380" && price(item + "Dmg") == "StatBasePrice=1.0x80");
+        Check("the traders' register has it", DataHandler.dictDataCOs.ContainsKey(item) && DataHandler.dictDataCOs.ContainsKey(item + "Dmg"));
+        string was = Of("NavModCruise");
+        CruiseChip.Make(out sold);
+        Check("made twice, sold once", Of("NavModCruise") == was);
+        foreach (string f in new[] { c.strImg, c.strImgNorm, d.strImg, d.strImgNorm })
+        {
+            byte[] png = CruiseChip.Picture(f + ".png");
+            Check(f + ".png is built in, 16 by 16", png != null && png.Length > 24 && png[1] == 'P' && png[19] == 16 && png[23] == 16);
+        }
+        Check("nobody else's picture is answered for", CruiseChip.Picture("navmod/ItmNavModCoursePlot.png") == null && CruiseChip.Picture(null) == null);
+
+        Console.WriteLine("In and out of the console, and the workbench, by the game's own tests");
+        JsonCondOwner desk = DataHandler.dictCOs["ItmStationNav"];
+        CondOwner nav = Thing("ItmStationNav");
+        Container box = Alive<Container>();
+        Set(box, "aCOs", new TrackingCollection<CondOwner>());
+        Set(box, "co", nav);
+        box.gridLayout = new Ostranauts.Inventory.GridLayout(desk.nContainerWidth, desk.nContainerHeight);
+        box.ctAllowed = DataHandler.GetCondTrigger(desk.strContainerCT);
+        Set(nav, "objContainer", box);
+        string pick = acts["PickupItem"].CTTestThem, drop = acts["DropItem"].CTTestThem;
+        foreach (string n in new[] { item, item + "Dmg" })
+        {
+            bool broken = n != item;
+            CondOwner one = Thing(n), like = Thing(broken ? stock + "Dmg" : stock);
+            JsonCondOwner b = DataHandler.dictCOs[DataHandler.dictCOOverlays[n].strCOBase];
+            if (!broken) Check("a shop puts it down and trades in it, by the game's own tests", Passes("TIsLootSpawnOK", one) && Passes("TIsBarter", one));
+            Check((broken ? "damaged" : "whole") + ", loose: it can be picked up", b.aInteractions.Contains("PickupItem") && Passes(pick, one));
+            Check("  the console takes it: allowed, room for it", box.AllowedCO(one) && box.CanFit(one, false, false, false));
+            Check("  put in by the game's own routine, nothing is left over", box.AddCO(one) == null && Inside(box).Contains(one) && one.objCOParent == nav);
+            Check("  its panel comes up: " + (broken ? "the damaged one, and not as working" : "working"), CruiseChip.In(nav, true) && CruiseChip.In(nav, false) == !broken);
+            Check("  in the console: no job touches it, and it can be picked up out of it", !Passes("TCanBeDismantled", one) && !Passes("TIsUndamageableNotContained", one) && !Passes("TIsRepairableNotContained", one) && Passes(pick, one));
+            box.RemoveCOSimple(one);
+            Check("  taken out by the game's own routine", Inside(box).Count == 0 && !CruiseChip.In(nav, true) && one.objCOParent == null);
+            Give(one, "IsCarried", 1);
+            Check("  carried, it can be put down", Passes(drop, one));
+            one.mapConds.Remove("IsCarried");
+            Give(one, "StatDamage", 1);
+            Give(like, "StatDamage", 1);
+            Func<CondOwner, string> bench = o => string.Join(", ", jobs.Values.Where(j => j.strActionCO == b.strName && j.CTThem != null && Passes(j.CTThem, o)).Select(j => j.strName).ToArray());
+            Check("  on the bench, worn: " + (broken ? "mended" : "restored or taken apart") + ", by the same jobs as Course Plot", bench(one).Contains(broken ? "Repair" : "Undamage") && (broken || bench(one).Contains("Dismantle")) && bench(one) == bench(like), bench(one));
+        }
+        CondOwner[] full = Enumerable.Range(0, desk.nContainerWidth * desk.nContainerHeight).Select(i => Thing(item)).ToArray();
+        Check("a full console takes no more", full.All(x => box.AddCO(x) == null) && !box.CanFit(Thing(item), false, false, false));
+    }
+
+    // ------------------------------------------------------------- fitting it together
+
+    private static void Hooks()
+    {
+        Harmony h = new Harmony("tests");
+        Action<Type, string, string> stub = (t, m, s) => { int n = 0; foreach (MethodInfo x in t.GetMethods(Any | BindingFlags.DeclaredOnly).Where(x => x.Name == m && !x.IsAbstract && (s != "Air" || x.GetParameters().Length > 0))) { h.Patch(x, new HarmonyMethod(typeof(Stubs).GetMethod(s, Any)) { priority = Priority.Last }); n++; } if (n == 0) throw new Exception("no " + t.Name + "." + m); };
+        h.Patch(AccessTools.Method(typeof(MathUtils), "Rand", new[] { typeof(float), typeof(float), typeof(MathUtils.RandType), typeof(string) }), new HarmonyMethod(typeof(Stubs).GetMethod("Least", Any)));     // Unity's dice
+        h.Patch(AccessTools.Method(typeof(MathUtils), "Rand", new[] { typeof(double), typeof(double), typeof(MathUtils.RandType), typeof(string) }), new HarmonyMethod(typeof(Stubs).GetMethod("LeastD", Any)));
+        foreach (string m in new[] { "Log", "LogWarning", "LogError" }) stub(typeof(Debug), m, "Skip");
+        Assembly ad = typeof(AdAspera.OrbitFrame).Assembly;
+        Type plugin = ad.GetType("AdAspera.Plugin", true);
+        BepInEx.Logging.ManualLogSource says = new BepInEx.Logging.ManualLogSource("tests");
+        says.LogEvent += (o, e) => { if (e.Level == BepInEx.Logging.LogLevel.Error || e.Level == BepInEx.Logging.LogLevel.Warning) Check("nothing goes wrong inside a mod", false, Convert.ToString(e.Data)); };
+        plugin.GetField("Log", Any).SetValue(null, says);
+        Plugin.Log = says;
+        foreach (string s in new[] { "AtmoEnabled", "CarriedGravity", "AccurateStep", "OrbitFresh" }) Setting(plugin, s, true);
+        Setting(plugin, "RealHeights", false);
+        Setting(plugin, "RotorThinAir", 0.3);
+        foreach (string c in new[] { "RailVelocityPatch", "CarryShipPatch", "CarryGroupsPatch", "CarryGroupPatch", "CarryStepPatch", "RealAirPatch", "RealDensityPatch", "RealAirEdgePatch", "RotorThinAirPatch" }) h.CreateClassProcessor(ad.GetType("AdAspera." + c, true)).Patch();
+        int hooks = 0;
+        foreach (Type t in typeof(Cruise).Assembly.GetTypes().Where(t => t.GetCustomAttributes(typeof(HarmonyPatch), false).Length > 0)) { h.CreateClassProcessor(t).Patch(); if (t.Name.StartsWith("Cruise")) hooks++; }
+        Check("Cruise's hooks fit the game's routines", hooks == 10, hooks.ToString());
+
+        stub(typeof(Ship), "get_Mass", "Mass");
+        stub(typeof(Ship), "get_CurrentRotorEfficiency", "Grip");
+        stub(typeof(Ship), "GetRotorMomentum", "Twist");
+        stub(typeof(Ship), "RemoveGasMass", "Gas");
+        stub(typeof(Ship), "UpdateGravAndAtmo", "Air");
+        h.Patch(AccessTools.Method(typeof(Ship), "Maneuver"), null, new HarmonyMethod(typeof(Stubs).GetMethod("Told", Any)));
+        foreach (string s in new[] { "DamageOverTime", "Sparks", "UpdateCrewSkills", "GravApplyCrew", "PostUpdate", "AccrueTowGroupLoad", "set_Gravity", "get_Reactor" }) stub(typeof(Ship), s, "Skip");
+        stub(typeof(Ship), "IsStation", "No");
+        stub(typeof(Ship), "LogAdd", "Log");
+        stub(typeof(CondOwner), "LogMessage", "Crew");
+        stub(typeof(GUIOrbitDraw), "CGClampWarning", "Alarm");
+        stub(typeof(CondOwner), "GetCOsSafe", "Within");
+        stub(typeof(Container), "AddCOSimple", "Into");
+        stub(typeof(Container), "RemoveCOSimple", "OutOf");
+        stub(typeof(Container), "Redraw", "Skip");
+        h.Patch(AccessTools.Method(typeof(AIShipManager), "GetAIShipByRegID"), new HarmonyMethod(typeof(Stubs).GetMethod("Pilot", Any)));
+        CrewSim.bPoolShipUpdates = true;
+    }
+
+    private static int Main(string[] args)
+    {
+        mono_add_internal_call("UnityEngine.Object::GetOffsetOfInstanceIDInCPlusPlusObject", Marshal.GetFunctionPointerForDelegate(Offset));
+        native = Marshal.AllocHGlobal(64);
+        for (int i = 0; i < 64; i++) Marshal.WriteByte(native, i, 0);
+        Hooks();
+        Board(args[0]);
+        Sky(args[0]);
+        string[] both = { "clocks", "changing", "jets", "wings", "company" };       // Ad Aspera's two readings of the air
+        string only = args.Length > 1 ? args[1] : "";
+        foreach (KeyValuePair<string, Action> t in new Dictionary<string, Action> { { "places", Places }, { "keys", Keys }, { "holding", Holding }, { "clocks", Clocks }, { "changing", Changing }, { "weak", Weak }, { "jets", Jets }, { "wings", Wings }, { "company", Company }, { "go", LettingGo }, { "saved", Saved } })
+            if (only == "" || only == t.Key) { Real(false); t.Value(); if (Array.IndexOf(both, t.Key) >= 0) { Real(true); t.Value(); } }
+        Console.WriteLine(bad == 0 ? ran + " checks, all good" : bad + " of " + ran + " FAILED");
+        return bad == 0 ? 0 : 1;
+    }
+}

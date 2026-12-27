@@ -16,7 +16,7 @@ namespace FlightPlan
 {
     internal static class Panels
     {
-        private const float KeyLo = 0.22f, KeyHi = 0.78f;       // the lit face of the stock key: its own legend sits at 0.218 to 0.782
+        internal const float KeyLo = 0.22f, KeyHi = 0.78f;       // the lit face of the stock key: its own legend sits at 0.218 to 0.782
         private static GameObject holder, good, bad;
 
         /// <summary>Puts this console's Flight Plan panel where the console will find it.</summary>
@@ -28,7 +28,7 @@ namespace FlightPlan
             Put(console, bad);
         }
 
-        private static void Put(GUIOrbitDraw console, GameObject from)
+        internal static void Put(GUIOrbitDraw console, GameObject from)
         {
             if (from == null || console.transform.Find(from.name) != null) return;
             GameObject go = UnityEngine.Object.Instantiate(from, console.transform, false);
@@ -116,7 +116,7 @@ namespace FlightPlan
             return go;
         }
 
-        private static void Word(Transform t, string text)
+        internal static void Word(Transform t, string text)
         {
             TMP_Text w = t == null ? null : t.GetComponent<TMP_Text>();
             if (w == null) return;
@@ -125,17 +125,17 @@ namespace FlightPlan
         }
 
         /// <summary>A stock key with nothing of its old work left on it.</summary>
-        private static void Plain(Transform k)
+        internal static void Plain(Transform k)
         {
             k.GetComponent<Button>().onClick = new Button.ButtonClickedEvent();
             foreach (GUIPointerListener l in k.GetComponents<GUIPointerListener>()) UnityEngine.Object.DestroyImmediate(l);
         }
 
-        private static void Put(Transform t, Layout.Box b) { t.gameObject.SetActive(true); Place(t, b.X0, b.Y0, b.X1, b.Y1); }
+        internal static void Put(Transform t, Layout.Box b) { t.gameObject.SetActive(true); Place(t, b.X0, b.Y0, b.X1, b.Y1); }
 
         internal static void Place(Transform t, Layout.Box b) { Place(t, b.X0, b.Y0, b.X1, b.Y1); }
 
-        private static void Place(Transform t, float x0, float y0, float x1, float y1)
+        internal static void Place(Transform t, float x0, float y0, float x1, float y1)
         {
             RectTransform r = (RectTransform)t;
             r.anchorMin = new Vector2(x0, y0);
@@ -144,7 +144,7 @@ namespace FlightPlan
             r.localScale = Vector3.one;
         }
 
-        private static Transform Copy(Transform from, Transform to, string name, Layout.Box b)
+        internal static Transform Copy(Transform from, Transform to, string name, Layout.Box b)
         {
             GameObject go = UnityEngine.Object.Instantiate(from.gameObject, to, false);
             go.name = name;
@@ -159,7 +159,7 @@ namespace FlightPlan
             t.text = "";
         }
 
-        private static void Size(TMP_Text t, TextAlignmentOptions align, float least, float most)
+        internal static void Size(TMP_Text t, TextAlignmentOptions align, float least, float most)
         {
             t.alignment = align;
             t.margin = Vector4.zero;
