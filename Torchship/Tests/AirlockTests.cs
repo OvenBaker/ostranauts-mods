@@ -5,7 +5,7 @@ using System.Linq;
 using System.Reflection;
 using Ostranauts.Trading;
 
-// Quartermaster 0.4.10: the Primary Exterior Airlock can be uninstalled and installed.
+// The Primary Exterior Airlock can be uninstalled and installed (Torchship/Torch/Game/Airlocks.cs; Quartermaster's until its 0.6.3).
 // The game's own data files are read with the game's own loader (DataHandler.JsonToData), the mod's definitions are
 // made from them by the mod's own code (Airlocks.Define, from the built DLL), and the game's own Installables.Create
 // then turns every job into actions, as it does at load. What is checked is what the game would get.
@@ -16,7 +16,7 @@ using Ostranauts.Trading;
 //   5 Where it fits: the secondary's place rules.
 //   6 The game's own wiring of the jobs into actions, the build menu and the uninstall tool.
 //   7 The last-airlock rule: the actions it covers, by the names the game gives them.
-//   8 With the setting off; and a second definition refused.
+//   8 A second definition refused, which is what an older Quartermaster beside this mod meets.
 internal static class AirlockTests
 {
     private static int passed, failed;
@@ -57,10 +57,10 @@ internal static class AirlockTests
         return d;
     }
 
-    private static string Define(Data d, bool removable)
+    private static string Define(Data d)
     {
         MethodInfo m = airlocks.GetMethod("Define", BindingFlags.Static | BindingFlags.NonPublic);
-        return (string)m.Invoke(null, new object[] { d.Cos, d.Items, d.Jobs, d.Cts, d.Loot, removable });
+        return (string)m.Invoke(null, new object[] { d.Cos, d.Items, d.Jobs, d.Cts, d.Loot });
     }
 
     private static T Field<T>(string name)
@@ -87,8 +87,8 @@ internal static class AirlockTests
 
     private static int Main(string[] args)
     {
-        if (args.Length < 2) { Console.WriteLine("usage: airlock-tests.exe <Quartermaster.dll> <StreamingAssets/data>"); return 2; }
-        airlocks = Assembly.LoadFrom(args[0]).GetType("Quartermaster.Airlocks", true);
+        if (args.Length < 3) { Console.WriteLine("usage: airlock-tests.exe <Torchship.dll> <StreamingAssets/data> <Quartermaster.dll>"); return 2; }
+        airlocks = Assembly.LoadFrom(args[0]).GetType("Torchship.Airlocks", true);
         string data = args[1];
         const string Closed = "ItmDockSys02Closed", Open = "ItmDockSys02Open", Loose = "ItmDockSys02Loose";
 
@@ -99,7 +99,7 @@ internal static class AirlockTests
         string[] stockClosedConds = (string[])stockClosed.aStartingConds.Clone();
         string[] stockForbids = (string[])d.Items[Closed].aSocketForbids.Clone();
 
-        string why = Define(d, true);
+        string why = Define(d);
         Check("the mod defines the primary airlock from the stock data", why == null, why);
         if (why != null) return Finish();
 
@@ -110,8 +110,9 @@ internal static class AirlockTests
         Check("it has a picture definition", loose.strItemDef != null && d.Items.ContainsKey(loose.strItemDef));
         Check("its picture is the loose airlock's", d.Items[loose.strItemDef].strImg == d.Items[likeLoose.strItemDef].strImg, d.Items[loose.strItemDef].strImg);
         Check("it is called \"Primary Exterior Airlock (Loose)\", short \"Primary Airlock\"", loose.strNameFriendly == "Primary Exterior Airlock (Loose)" && loose.strNameShort == "Primary Airlock", loose.strNameFriendly + " / " + loose.strNameShort);
-        var want = new HashSet<string>(Conds(likeLoose).Where(c => !c.StartsWith("IsTypeB=", StringComparison.Ordinal)));
-        Check("it carries the loose secondary's conditions, less the secondary's IsTypeB", want.SetEquals(Conds(loose)), Join(Conds(loose)));
+        var want = new HashSet<string>(Conds(likeLoose).Where(c => !c.StartsWith("IsTypeB=", StringComparison.Ordinal) && !c.StartsWith("StatBasePrice=", StringComparison.Ordinal)).Concat(new[] { "IsIndestructable=1.0x1" }).Concat(stockClosedConds.Where(c => c.StartsWith("StatBasePrice=", StringComparison.Ordinal))));
+        Check("it lists at what the fitted primary does, as the loose secondary does at the fitted secondary's", Amount(loose, "StatBasePrice") == Amount(stockClosed, "StatBasePrice") && Amount(likeLoose, "StatBasePrice") == Amount(d.Cos["ItmDockSys03Closed"], "StatBasePrice"), Amount(loose, "StatBasePrice") + ", " + Amount(likeLoose, "StatBasePrice"));
+        Check("it carries the loose secondary's other conditions, less the secondary's IsTypeB, and the fitted primary's mark that it cannot be destroyed", Has(stockClosed, "IsIndestructable") && want.SetEquals(Conds(loose)), Join(Conds(loose)));
         Check("it is a dock system, not installed, not type B", Has(loose, "IsDockSys") && !Has(loose, "IsInstalled") && !Has(loose, "IsTypeB"));
         Check("it has no damage command (the fitted primary has no damaged form either)", loose.aUpdateCommands != null && loose.aUpdateCommands.Length == 0, Join(loose.aUpdateCommands));
         Check("it can be picked up, dropped and dragged like the loose secondary", Join(loose.aInteractions) == Join(likeLoose.aInteractions) && Join(loose.mapSlotEffects) == Join(likeLoose.mapSlotEffects));
@@ -132,6 +133,7 @@ internal static class AirlockTests
 
         Console.WriteLine("3. The jobs");
         JsonInstallable install = d.Jobs["DockSys02ClosedInstall"], outShut = d.Jobs["DockSys02ClosedUninstall"], outOpen = d.Jobs["DockSys02OpenUninstall"];
+        Check("the only job on a loose one is to fit it: none dismantles, scraps or takes it apart", d.Jobs.Values.Where(j => j.strActionCO == Loose).All(j => j.strJobType == "install"));
         Check("install works on the loose primary and gives the stock fitted primary", install.strActionCO == Loose && install.strStartInstall == Closed && Join(install.aLootCOs) == Join(new[] { Closed }), install.strActionCO + " -> " + Join(install.aLootCOs));
         Check("install takes one loose primary as its part", Join(install.aInputs) == "[TIsDockSys02Uninstalled=1.0x1]" && install.CTThem == "TIsDockSys02Uninstalled", Join(install.aInputs));
         Check("install is offered in the build menu with the hull, as the secondary's is", install.strBuildType == d.Jobs["DockSys03ClosedInstall"].strBuildType && install.strJobType == "install");
@@ -194,6 +196,30 @@ internal static class AirlockTests
             Check(co + ": every progress check the game wired up has its limit (none finishes the moment it looks)", bad.Count == 0, Join(bad));
         }
 
+        Console.WriteLine("6b. Quartermaster's finishwork: every install and uninstall in the game leads to its own finishing step");
+        MethodInfo known = Assembly.LoadFrom(args[2]).GetType("Quartermaster.FinishWork", true).GetMethod("Job", BindingFlags.NonPublic | BindingFlags.Static);
+        Func<string, JsonInstallable> behind = a => (JsonInstallable)known.Invoke(null, new object[] { a });
+        var unknown = new List<string>(); var noParts = new List<string>(); var noEnd = new List<string>(); var others = new List<string>();
+        int jobs = 0;
+        foreach (JsonInstallable ji in d.Jobs.Values)
+        {
+            string act = "ACT" + ji.strName;
+            if (!DataHandler.dictInstallables2.ContainsKey(act + "Allow")) continue;
+            if (ji.strJobType != "install" && ji.strJobType != "uninstall") { if (behind(act) != null || behind(act + "Allow") != null) others.Add(ji.strName); continue; }
+            jobs++;
+            if (behind(act) != ji || behind(act + "Allow") != ji) unknown.Add(ji.strName);
+            if (ji.strJobType == "install" && (!d.Loot.ContainsKey("FeedItmCT" + act) || !d.Loot["FeedItmCT" + act].aCOs.SequenceEqual(ji.aInputs))) noParts.Add(ji.strName);
+            JsonCondOwner on;
+            if (!d.Cos.TryGetValue(ji.strActionCO, out on)) continue;           // a make of something: its base is checked
+            string[] full = (on.aUpdateCommands ?? new string[0]).Select(c => c.Split(',')).FirstOrDefault(c => c[0] == "Destructable" && c[1] == ji.strProgressStat);
+            if (full == null || !d.Loot.ContainsKey(full[2]) || !d.Loot[full[2]].aCOs.All(c => d.Ias.ContainsKey(c.Split('=')[0]) && !string.IsNullOrEmpty(d.Ias[c.Split('=')[0]].objLootModeSwitch))) noEnd.Add(ji.strName);
+        }
+        Check(jobs + " jobs: each is known from its first step and from the work itself", jobs > 900 && unknown.Count == 0, Join(unknown));
+        Check("the primary airlock's own three are among them", new[] { install, outShut, outOpen }.All(j => behind("ACT" + j.strName) == j && behind("ACT" + j.strName + "Allow") == j));
+        Check("scrap, dismantle, repair and the rest are not", others.Count == 0 && behind("ACTHaulItem") == null && behind(null) == null, Join(others));
+        Check("each install has its list of parts", noParts.Count == 0, Join(noParts));
+        Check("each has a finishing step that turns it into something", noEnd.Count == 0, Join(noEnd));
+
         Console.WriteLine("7. The last-airlock rule");
         var removals = Field<HashSet<string>>("Removals");
         string[] covered = { "DockSys02ClosedUninstall", "DockSys02OpenUninstall", "DockSys03ClosedUninstall", "DockSys03OpenUninstall", "DockSys03ClosedDmgUninstall",
@@ -203,13 +229,8 @@ internal static class AirlockTests
         var unmade = removals.Where(n => !d.Ias.ContainsKey(n)).ToList();
         Check("every action it covers is one the game made, by the same name", unmade.Count == 0, Join(unmade));
 
-        Console.WriteLine("8. Setting off, and defining twice");
-        Check("defining again on the same data is refused and changes nothing", Define(d, true) != null && d.Jobs["DockSys02ClosedUninstall"] == outShut);
-        Data off = Load(data);
-        string offWhy = Define(off, false);
-        Check("off: still defines the loose primary and its install, so one already loose is not stranded", offWhy == null && off.Cos.ContainsKey(Loose) && off.Jobs.ContainsKey("DockSys02ClosedInstall"), offWhy);
-        Check("off: no uninstall job, no change to the fitted primary, no last-airlock rule", !off.Jobs.ContainsKey("DockSys02ClosedUninstall") && !off.Jobs.ContainsKey("DockSys02OpenUninstall")
-            && off.Cos[Closed].aStartingConds.SequenceEqual(stockClosedConds) && Field<HashSet<string>>("Removals").Count == 0 && Field<System.Collections.IDictionary>("Limits").Count == 0);
+        Console.WriteLine("8. Defining twice");
+        Check("defining again on the same data is refused and changes nothing", Define(d) != null && d.Jobs["DockSys02ClosedUninstall"] == outShut && d.Cos[Loose] == loose);
         return Finish();
     }
 

@@ -61,6 +61,8 @@ The part is changed in that copy, before anything aboard exists. The item keeps 
 
 ## Shops and finds
 
+Huygens Drydock's two counters (0.22.0) are not in the tables here. Their goods are fixed lists of our own, always in stock: `YARDS.md`.
+
 Every figure is a placeholder for the author, all in `Torch/AvailabilityModel.cs`. In 0.17.0 they follow one scale, the author's (25 December 2026) from the stock game's own chance-based sellers, as the share of restocks with at least one at each of a part's own shops (`Everyday`, `Ordinary`, `Specialist`, `DamagedCommon`, `DamagedRare`):
 
 | Kind | Share of restocks | Parts |
@@ -80,6 +82,8 @@ Each line of a shop's list is one roll at a restock, and at most one of its part
 Which shops a player reaches: a kiosk that stands in a station's ship file, or a trader a person spec gives [code]. That is 16 supply kiosk lists (with K-Leg's prospector, which shares the supply kiosk's stock), 8 furnishings kiosk lists, 12 scrap kiosk lists besides K-Leg's (their damaged parts come from the game's `ItmRandomDamagedParts`), K-Leg's Scrap Kiosk (the game's `ItmOKLGSupplyKioskInv`, "OKLG Scrap Kiosk"), K-Leg's fixer, the Flotilla's broker, San Diego's Polaris and Kang traders. Every part passes each of its shops' own tests for being put down, listed and offered for sale (`TIsLootSpawnOK`, `TIsBarter`, and every sell test the trader may pick) [tested].
 
 ### Why no hose was seen
+
+**Found in 0.22.0: this section missed the cause.** The lists were right, but loose hoses, splitters and vent targets lacked the game's mark for solid things, and a kiosk's shelf refuses anything without it. Every one was thrown away at the restock. Mended in 0.22.0: see `YARDS.md`, section 8. The figures below are what the lists roll, not what reached a shelf.
 
 Not a fault in the lists. In the author's own log, Torchship 0.13.1 made all 72 hose forms and put them on its traders' lists ("72 of them hoses ... sold by 51 traders") [read in the game's log]. By the game's own loot code, before this change [tested]:
 

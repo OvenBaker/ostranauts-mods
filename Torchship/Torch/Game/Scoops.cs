@@ -25,6 +25,7 @@ namespace Torchship
             internal double Kg;                 // kg/s that went into the vessel
             internal double Speed;              // m/s through the air
             internal double CoolerK;            // K, the air reaching its coolers
+            internal double Acid;               // of what it would bottle from the air outside, by weight
             internal CondOwner Into;            // the vessel on its outlet
         }
 
@@ -57,6 +58,7 @@ namespace Torchship
             s.Bottling = false; s.Kg = 0.0; s.Into = null;
             s.Speed = air != null ? air.Speed : 0.0;
             s.CoolerK = air != null ? Math.Max(air.TempK, air.DrivingK) : 0.0;
+            s.Acid = ScoopModel.Acid(air);
             // The overspeed watches the air whether or not the mouth is open: it opens again only once the air has cooled.
             ScoopModel.Catch c = ScoopModel.Take(air, s.Hot);
             s.Hot = c.Hot;
@@ -159,8 +161,10 @@ namespace Torchship
             {
                 Peroxide.Row("Mouth", "The mouth lever, in the scoop's menu. Shut, the compressor stops and draws nothing. The scoop also shuts its mouth by itself when ram-heated air passes 450 K, and opens it again below 440 K.",
                     () => co.HasCond(ScoopParts.Off) ? "SHUT" : Of(co) != null && Of(co).Hot ? "SHUT: HOT AIR" : "OPEN"),
-                Peroxide.Row("Catch", "Gas the scoop is bottling now. It takes a share of the air crossing its 4 m2 mouth, about 3.9% of it in cold air and 3.1% in warm, so more speed and thicker air bring more. Its sulphuric acid and smoke are knocked out and go overboard.",
+                Peroxide.Row("Catch", "Gas the scoop is bottling now. It takes a share of the air crossing its 4 m2 mouth, about 3.9% of it in cold air and 3.1% in warm, so more speed and thicker air bring more. Smoke is knocked out and goes overboard; everything else is kept, sulphuric acid too.",
                     () => { State s = Of(co); return s == null ? "-" : s.Why ?? s.Kg.ToString("0.0") + " kg/s"; }),
+                Peroxide.Row("Acid", "Sulphuric acid in the air outside, by weight of what the scoop would bottle.",
+                    () => { State s = Of(co); return s == null ? "-" : AcidModel.Outside(s.Acid); }),
                 Peroxide.Row("Airspeed", "Speed through the air, and the temperature the rammed air reaches the coolers at. Docked, held to a station or hovering, there is no airspeed and nothing comes in.",
                     () => { State s = Of(co); return s == null || !(s.Speed >= ScoopModel.LeastSpeed) ? "no airspeed" : s.Speed.ToString("0") + " m/s, air at the coolers " + s.CoolerK.ToString("0") + " K"; }),
                 Peroxide.Row("Vessel", "The vessel the outlet fills: one standing behind the second tile from the left on the back edge, or one a coupler or hose end there leads to. The scoop stops at its rating.",

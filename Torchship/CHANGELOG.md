@@ -4,6 +4,32 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
+## 0.22.0
+
+Test build. Not released. Needs Ad Aspera 0.15.0.
+
+- **Huygens Drydock:** a new level of Cassini Spaceport at Titan, with a berth of its own. In new games and in saves you already have. Ask Cassini for a dock and pick it from the list, or take the lift.
+- **It costs $5,000 to dock there,** once each time, on top of Cassini's usual fees. You are told before you commit. Coming by the lift is free.
+- **Or lie in the open berth:** the same charge, but the ship is moored out on the deck, 12 tiles clear of the corridor, with her airlock free. You need suits to get in and out. Take the airlock out, build forward, and fit it at the new front.
+- **The Primary Exterior Airlock can be moved,** anywhere, as long as the ship has another exterior airlock fitted. In the open berth the last one comes out too, but the port lets no ship leave without one. This was in Quartermaster until its 0.6.3: update both mods together. A loose primary you already have goes on working, and no longer breaks when it is hit.
+- **An open deck under your ship:** Titanmax, 101 by 112 tiles, marked and lit, with no walls, at the end of a corridor from the hall and with a suit lock at each side. Walk round the hull in a suit, build outwards over it, and leave things on it. Goods left where a ship would lie keep her from docking.
+- **Build straight from the racks:** hull parts bought there go into a delivery bay for 4,000 pieces, and your crew fit them to the ship in the berth without hauling them first. Everything else arrives in a marked zone in front of it.
+- **Langdon-Phillips Hull Counter:** plain Testudo walls and floors and conduit by the hundred, enough for a 20x30 hull in one visit for $17,000 to $36,000. Langdon-Phillips' own plate stands beside them, at ten times the price or more, with doors, windows, both kinds of exterior airlock, vents, lights and patches.
+- **Titan Shipyards Refit Counter:** everything for a Sulaiman reactor or a full set of jets, always in stock. Halcyon-Reyes and Osei-Brandt jets, tanks, couplers, hoses, coolers and radiators. Nothing by Titan's rivals, so no gas heaters: only they make them.
+- **It takes your old equipment,** any maker's, worn or broken, for an eighth of its worth. Put it in the Trade-in zone and sell it from there, or haul it home and do better.
+- **Testudo prices** at both counters, about half what a furnishings kiosk charges. They restock once a day.
+- **Fuel, air and power** from a kiosk by the lift, at Cassini's prices.
+- **Loose hull walls pile in fives,** like floors, everywhere in the game. Aerodynamic walls stay single.
+- **The atmosphere scoop can be installed at last.** It had no Install, and one fitted by other means had no Uninstall. Scoops you already bought work too.
+- **Damaged two-panel and tandem nav consoles can be installed** without mending them first.
+- **Hoses and splitters are really for sale now.** Shops threw them away as they stocked their shelves. They go into crates and lockers too. Loose ones you already have need fitting and taking up once first.
+
+## 0.21.0
+
+Test build. Not released. Needs Ad Aspera 0.15.0.
+
+- **What you burn in your jets now matters.**
+
 ## 0.20.0
 
 Test build. Not released. Needs Ad Aspera 0.15.0.

@@ -572,7 +572,7 @@ internal static partial class EquipmentTests
                 Check(n + ": " + w + "x" + h + ", " + (loose ? "loose on the floor" : k.Head ? "a head under a bottle, on floor" : k.Vent ? "on floor against a wall to the north" : "a floor fixture") + ", as the canister sits", foot && place, Join(it.aSocketAdds) + " " + Join(it.aSocketReqs) + " " + Join(it.aSocketForbids));
                 bool marked = Has(co, "IsTs" + k.Key) && Has(co, "IsTsFitting") && Has(co, "IsInstalled") == !loose && Has(co, "IsDamaged") == dmg
                     && !Has(co, "IsAirtight") && !Has(co, "StatVolume") && !Conds(co).Any(c => c.StartsWith("StatGas")) && !Has(co, "IsRTA") && !Has(co, "IsVesselN2") && !Has(co, "IsVesselO2") && !Has(co, "IsOversized")
-                    && Has(co, "IsSolid") == !(k.Head || k.Vent) && Has(co, "IsCumbersome") == (loose && k.W > 1);
+                    && Has(co, "IsSolid") == (loose || !(k.Head || k.Vent)) && Has(co, "IsCumbersome") == (loose && k.W > 1);
                 Check(n + ": marked as a fitting of its kind, holds no gas and is no vessel", marked, Join(Conds(co)));
                 bool stats = Amount(co, "StatMass") == fig(figs, "Mass") && Amount(co, "StatBasePrice") == (dmg ? Math.Round(fig(figs, "Price") * 53.0 / 410.0) : fig(figs, "Price"))
                     && Amount(co, "StatInstallProgressMax") == fig(figs, "Install") && Amount(co, "StatUninstallProgressMax") == fig(figs, "Install") && Amount(co, "StatRepairProgressMax") == fig(figs, "Repair") && Amount(co, "StatDamageMax") == fig(figs, "Damage");
@@ -822,7 +822,7 @@ internal static partial class EquipmentTests
                     Check(n + ": 1x1, " + (loose ? "a coil on the floor" : "its first end: a head as the splitter, on free floor or under a bottle, drawn at the fittings' depth"), place, Join(it.aSocketAdds) + " " + Join(it.aSocketReqs) + " " + Join(it.aSocketForbids) + " z " + it.fZScale);
                     bool marked = Has(co, anyHose) && Has(co, anyHose + l.Key + c.Key) && Has(co, laid) == !loose && Has(co, "IsInstalled") == !loose && Has(co, "IsDamaged") == dmg
                         && !Has(co, "IsAirtight") && !Has(co, "StatVolume") && !Conds(co).Any(x => x.StartsWith("StatGas")) && !Has(co, "IsRTA") && !Has(co, "IsVesselN2") && !Has(co, "IsVesselO2")
-                        && !Has(co, "IsSolid") && !Has(co, "IsCumbersome") && !Has(co, "IsTsFitting") && !Has(co, pathStat) && !Has(co, orderStat);
+                        && Has(co, "IsSolid") == loose && !Has(co, "IsCumbersome") && !Has(co, "IsTsFitting") && !Has(co, pathStat) && !Has(co, orderStat);
                     Check(n + ": a hose of its length and colour, " + (loose ? "not laid" : "laid") + ", holding no gas, no vessel, walked over, with no path until laid", marked, Join(Conds(co)));
                     object lf = l.Fig;
                     bool stats = Amount(co, "StatMass") == fig(lf, "Mass") && Amount(co, "StatBasePrice") == (dmg ? Math.Round(fig(lf, "Price") * 53.0 / 410.0) : fig(lf, "Price"))

@@ -101,6 +101,18 @@ namespace Torchship
             return f;
         }
 
+        /// <summary>The ordinary gas each jet had of a burn, without the peroxide, kg; for one that was only added up (Spend), of a second at full thrust.</summary>
+        internal double[] Gassed(Fired f)
+        {
+            if (f.Each == null) f = Full();
+            double stream = 0.0;
+            for (int i = 0; i < Jets.Length; i++) if (Jets[i].Takes) stream += f.Each[i];
+            double plain = stream > 0.0 ? Math.Max(0.0, 1.0 - f.Peroxide / stream) : 0.0;
+            double[] gas = new double[Jets.Length];
+            for (int i = 0; i < gas.Length; i++) gas[i] = Jets[i].Takes ? f.Each[i] * plain : f.Each[i];
+            return gas;
+        }
+
         /// <summary>The mean factor of a burn had each jet had this one.</summary>
         internal double Mean(Fired f, double[] factors)
         {

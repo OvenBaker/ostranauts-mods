@@ -32,6 +32,9 @@ namespace Torchship
         private static Reading now;
         private static double step;             // and for how long, s
 
+        /// <summary>The jets the game counts: fitted, whole and switched on.</summary>
+        internal static List<CondOwner> Thrusters(Ship ship) { return thrusters(ship); }
+
         private static bool Has(Ship ship) { return Ours.Count > 0 && ship != null && Ours.Contains(ship) && ship.LoadState > Ship.Loaded.Shallow; }
 
         /// <summary>A ship's jets as the game lists them, and the stream they burn from.</summary>
@@ -136,8 +139,9 @@ namespace Torchship
                     Drawn.Add(feed.Key);
                 }
             TorchDrive.FuelChanged(ship, peroxide - f.Peroxide);
-            if (!burn && !course) return f.Kg;
+            if (!burn && !course) { if (Acid.Sour) Acid.By(Electrojets.Drew(ship, s, r.Parts, f, false)); return f.Kg; }
             f = Electrojets.Pay(ship, s, r.Parts, f, kg, seconds, course);
+            if (Acid.Sour) Acid.By(Electrojets.Drew(ship, s, r.Parts, f, true));
             if (burn) return mean > 0.0 ? f.Push / mean : 0.0;
             // A course counted on its heat. For what it did not get the gas goes that a cooler jet would have needed, and it is told that there is none, which ends it with the game's own alarm.
             double want = s.Mean(f, meant), got = s.Mean(f, f.Factors);

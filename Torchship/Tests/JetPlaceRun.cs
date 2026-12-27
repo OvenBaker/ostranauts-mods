@@ -103,12 +103,37 @@ internal static partial class PeroxideRun
         foreach (System.Reflection.MethodInfo m in typeof(MathUtils).GetMethods(Any).Where(m => m.Name == "Rand" && m.ReturnType == typeof(double))) stand.Patch(m, new HarmonyMethod(typeof(PeroxideRun).GetMethod("Least", Any)));      // the marks are certain; the game rolls for them all the same
         stand.Patch(typeof(Ship).GetMethods(Any).Single(m => m.Name == "IsDocked"), new HarmonyMethod(typeof(PeroxideRun).GetMethod("NotDocked", Any)));
         stand.Patch(AccessTools.PropertyGetter(typeof(Transform), "parent"), new HarmonyMethod(typeof(PeroxideRun).GetMethod("NoParent", Any)));
-        try { Shaped(); Nested(); Tanked(); Stood(); Extracted(); }
+        try { Shaped(); Nested(); Tanked(); Stood(); Extracted(); Scooped(); }
         finally { stand.UnpatchSelf(); grid = null; CrewSim.blocks = new HashSet<Block>(); }
     }
     private static bool Least(double __0, ref double __result) { __result = __0; return false; }
     private static bool NotDocked(ref bool __result) { __result = false; return false; }
     private static bool NoParent(ref Transform __result) { __result = null; return false; }
+
+    /// <summary>The atmosphere scoop, whole and damaged, on open deck: four tiles by five through the deck, with the tile behind its control box kept clear.</summary>
+    private static void Scooped()
+    {
+        foreach (string name in new[] { "ItmTsScoopOff", "ItmTsScoopDmg" })
+        {
+            List<string> wrong = new List<string>();
+            for (int q = 0; q < 4; q++)
+            {
+                Hull(q, false);
+                Laying scoop = Ready(name, 0, -3);
+                if (!Fits(scoop)) wrong.Add("turned " + 90 * q + ": does not go on open deck");
+                for (int x = -1; x <= 4; x++)
+                    for (int y = -8; y <= -2; y++)
+                    {
+                        bool minds = x >= 0 && x <= 3 && y >= -7 && y <= -3 || x == 2 && y == -8;
+                        Stamp(At(x, y), "TILFixtureAdds", 1);
+                        if (Fits(scoop) == minds) wrong.Add("turned " + 90 * q + ": a fixture at " + x + "," + y + (minds ? " is not minded" : " keeps it out"));
+                        Stamp(At(x, y), "TILFixtureAdds", -1);
+                    }
+                if (Fits(Ready(name, 0, 0))) wrong.Add("turned " + 90 * q + ": goes in the hull's wall");
+            }
+            Check(name + ": the game lets it be fitted on open deck, each way round, on its own twenty tiles and with the tile behind its control box clear", wrong.Count == 0, string.Join("; ", wrong.ToArray()));
+        }
+    }
 
     private static void Shaped()
     {

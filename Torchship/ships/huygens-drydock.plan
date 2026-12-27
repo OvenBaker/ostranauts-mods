@@ -1,0 +1,192 @@
+# Huygens Drydock: our level of Cassini Spaceport at Titan (SVIR|Huygens), with a berth of its own. tools/station-plan.py makes the game's ship file from this and checks it.
+# One character of the map is one tile (0.32 m). Tiles are counted from the top left corner, 0,0: across, then down.
+# The open deck under the berth is no part of the level's floor and has its own file, made with the ship file from these lines here:
+# class (the largest ships it takes whole, in the game's own classes), size (tiles across, and from the berth outwards) and corridor (how
+# far the corridor to the berth reaches out over it). open is how much further out the bow of a ship in the open berth lies (DockModel.Clear).
+
+name      Station_TsHuygens
+public    Huygens Drydock
+about     A working berth off Cassini: buy it, stack it, bolt it on.
+origin    Titan
+parallax  TitanGrav
+topleft   -47,14
+designation  Outpost
+deck      Torchship/res/TsHuygensDeck.txt
+class     Titanmax
+size      101,112
+corridor  12
+open      12
+
+[legend]
+#  wall     ItmWallLDPH01
+o  wall     ItmWallWindow1x1
+.  floor    ItmFloorLDPH03A
+:  floor    ItmFloorTSDO01
+/  floor    ItmFloorAERO01
+!  floor    ItmFloorTSDO05
+,  floor    ItmFloorTSDO46_04
+%  floor    ItmFloorAERO05
+b  wall     ItmTsBridgeWall
+f  floor    ItmTsBridgeFloor
+
+[map]
+
+                           #############              ##############
+                           #%%%%%%%%%%%#              #%%%%%%%%%%%%#
+                           #%%%%%%%%%%%#              #%%%%%%%%%%%%#
+                           #%%%%%%%%%%%#              #%%%%%%%%%%%%#
+                           #%%%%%%%%%%%#              #%%%%%%%%%%%%#
+                           ############################%%%%%%%%%%%%#
+                           #,,,,,,,#...............................#
+                           #,,,,,,,#..../////.../////...//////////.#
+                           #,,,,,,,#...............................#
+                           #,,,,,,,...!!!!!!!!!!..////////////////.#
+                           #,,,,,,,...!::::::::!../::::::::::::::/.#
+                           #%%%%,,,...!::::::::!../::::::::::::::/.#
+                           #%%%%,,,...!::::::::!../::::::::::::::/.#
+                           #%%%%,,,...!::::::::!../::::::::::::::/.#
+                           #%%%%,,,...!::::::::!../::::::::::::::/.#
+                           #,,,,,,,#..!::::::::!../::::::::::::::/.#
+                           #,,,,,,,#..!::::::::!../::::::::::::::/.#
+                           #,,,,,,,#..!!!!!!!!!!..////////////////.#
+                           #,,,,,,,#...............................#
+                           #########################################
+                                    #,,,,,,,#  #,,,,,,,#  #,,,,,,,#
+                                    #,,,,,,,#  #,,,,,,,#  #,,,,,,,#
+                                    ##,,,,,##  #,,,,,,,#  ##,,,,,##
+                                    #,,,,,,,#  ##,,,,,##  #,,,,,,,#
+                                    #########  #,,,,,,,#  #########
+                                               ##,,,,,##
+                                                bfffffb
+                                                bfffffb
+                                                bfffffb
+                                                bfffffb
+                                                bfffffb
+                                                bfffffb
+                                                bfffffb
+                                                bfffffb
+                                                bfffffb
+                                                bfffffb
+                                                bfffffb
+                                                bfffffb
+                                                  ,,,
+
+# Conduits run in every wall, which is enough here. More could go under the floor: from tile to tile ("25,6 > 25,20").
+[conduits]
+
+# part  centre  turn  what it is for ("turn" as in ship files; a wall part at turn 0 has its back to the wall above it)
+[parts]
+ItmDockSys02Closed        51,39.5    180   the berth
+ItmDoor01ClosedOn         51,20      0     the berth's airlock, inner door
+ItmRTAN2                  48,25      0
+ItmRTAO2                  54,25      0
+ItmAirPump01OnG           48,24      180   from=n2
+ItmAirPump01OnG           54,24      180   from=o2
+ItmAlarmN2OnG             49,24      90    id=n2
+ItmAlarmO2OnG             53,24      270   id=o2
+ItmLitWall1x0White        49,21      0
+ItmLitWall1x0White        53,21      0
+ItmLitWall1x0White        49,26      90
+ItmLitWall1x0White        53,26      270
+
+ItmDoor01ClosedOn         62,20      0     the suit lock, inner door
+ItmDoor01ClosedOn         62,25      0     the suit lock, outer door to the deck
+ItmRTAN2                  59,24      0
+ItmRTAO2                  65,24      0
+ItmAirPump01OnG           59,23      180   from=n2s
+ItmAirPump01OnG           65,23      180   from=o2s
+ItmAlarmN2OnG             60,23      90    id=n2s
+ItmAlarmO2OnG             64,23      270   id=o2s
+ItmLitWall1x0White        60,21      0
+ItmLitWall1x0White        64,21      0
+ItmLitWall1x0White        59,26      0
+ItmLitWall1x0White        65,26      0
+
+# The second suit lock, the first one turned over: the corridor and the ship cut the deck in two.
+ItmDoor01ClosedOn         40,20      0     the second suit lock, inner door
+ItmDoor01ClosedOn         40,25      0     the second suit lock, outer door to the deck
+ItmRTAN2                  43,24      0
+ItmRTAO2                  37,24      0
+ItmAirPump01OnG           43,23      180   from=n2w
+ItmAirPump01OnG           37,23      180   from=o2w
+ItmAlarmN2OnG             42,23      270   id=n2w
+ItmAlarmO2OnG             38,23      90    id=o2w
+ItmLitWall1x0White        42,21      0
+ItmLitWall1x0White        38,21      0
+ItmLitWall1x0White        43,26      0
+ItmLitWall1x0White        37,26      0
+
+ItmTsKioskTitanYards      42,7       0     refit counter
+ItmTsKioskLangdonPhillips 50,7       0     hull counter
+ItmTsDeliveryBay          58,4.5     0     the delivery bay's two racking units, in an open recess
+ItmTsDeliveryBay          63,4.5     0
+ItmFloorLabelLoading      58,14.5    0     in the middle of Deliveries
+ItmFloorLabelArrow01      40,9       0     from Trade-in to the refit counter
+ItmFloorLabelArrow01      42,9       0
+ItmFloorLabelArrow01      44,9       0
+ItmLitWall1x0White        55,4       90    beside the racking, not over it
+ItmLitWall1x0White        66,4       270
+
+ItmTsDeckCorner           1,151      0     the deck's far corners: nothing there, but tiles reach as far as they do
+ItmTsDeckCorner           101,151    0
+
+ItmKioskTransit03b        29.5,13.5  0     the lift
+ItmKiosk01                33.5,16.5  270   fuel, power and docking fees
+ItmChair02                28.5,18.5  0     waiting corner
+ItmChair02                30.5,18.5  0
+ItmTable02                32.5,18.5  0
+
+ItmDoor01ClosedOn         31,6       0     the plant room
+ItmReactorIC02IgnitionMini 35,2       0     power
+ItmCooler01On             39,3.5     270   from=heat
+ItmHeater01               32.5,2.5   270   from=heat
+ItmAtmoScrubber01         28.5,4     270   from=co2
+ItmRTACO2                 29,5       0
+ItmVent01Open             34,6       0     the plant room breathes the hall's air
+ItmRTAO2                  36,5       0
+ItmRTAN2                  37,5       0
+ItmAirPump03OnG           36,6       0     from=o2h
+ItmAirPump03OnG           37,6       0     from=n2h
+ItmAlarmO2OnG             38,7       0     id=o2h
+ItmAlarmN2OnG             39,7       0     id=n2h
+ItmAlarmCO2OnG            66,12      270   id=co2
+ItmAlarmTempOnW           66,13      270   id=heat
+ItmLitWall1x0White        30,2       0
+
+ItmLitWall1x0White        28,10      90    the hall's lights
+ItmLitWall1x0White        28,16      90
+ItmLitWall1x0White        34,8       270
+ItmLitWall1x0White        28,19      90
+ItmLitWall1x0White        46,7       0
+ItmLitWall1x0White        54,7       0
+ItmLitWall1x0White        66,9       270
+ItmLitWall1x0White        66,16      270
+ItmLitWall1x0White        36,19      180
+ItmLitWall1x0White        46,19      180
+ItmLitWall1x0White        56,19      180
+ItmLitWall1x0White        36,8       90
+
+# name | whose goods may be sent to it | what it takes, by the game's categories (- for anything) | its tiles: left,top,right,bottom
+[zones]
+Deliveries   | ZoneCaptainAndCrew | - | 50,10,65,18
+Trade-in     | ZoneCaptainAndCrew | - | 38,10,47,18
+Delivery Bay | ZoneCaptainAndCrew | IsCategoryHull | 56,2,65,7
+
+# side (or above) | row the words stand at | the tile the line points at | words (for the picture only)
+[labels]
+left  | 1.5  | 30,3.5   | Plant room: power, heat, air
+left  | 13.5 | 29.5,13.5 | Lift to Cassini, the yard and the homes
+left  | 18.5 | 29,18.5  | Waiting corner
+above | 4    | 42,7     | Refit counter
+left  | 24   | 51,23    | Airlock to the berth
+right | 4.5  | 63,4.5   | Delivery bay: two racking units, 4,000 pieces
+above | 4    | 50,7     | Hull counter
+right | 13.5 | 59,13.5  | Deliveries: 144 marked tiles
+above | 12.5 | 42.5,15  | Trade-in: 90 marked tiles
+left  | 16.5 | 33.5,16.5 | Fuel and docking fees
+right | 23   | 62,23    | Suit lock
+left  | 21   | 40,23    | Second suit lock
+left  | 34   | 48,34    | Corridor, 12 tiles: a ship can dock at its end
+left  | 47   | 47,47    | Open berth: 12 clear tiles between the corridor and her airlock
+right | 31   | 79,31    | Titanmax deck, open to space: 101 tiles wide, 112 from the corridor
+right | 82   | 60,82    | Halberd, 24.8 t dry, 70.0 t wet, in the open berth

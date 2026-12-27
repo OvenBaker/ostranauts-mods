@@ -142,8 +142,8 @@ namespace Torchship
         }
 
         /// <summary>
-        /// A hose's starting conditions: the stock canister's without its gas, not solid (crew walk over it), not
-        /// cumbersome, with our mass, price and family marks; fitted forms marked as laid.
+        /// A hose's starting conditions: the stock canister's without its gas, not solid once laid (crew walk over
+        /// it; a coil is, or no crate, locker or shop shelf would take it), not cumbersome, with our mass, price and family marks; fitted forms marked as laid.
         /// </summary>
         private static string[] Starting(string[] stock, HoseLength l, bool loose, bool damaged)
         {
@@ -155,7 +155,7 @@ namespace Torchship
                 string head = TankModel.Head(line);
                 if (head == null || !seen.Add(head)) continue;
                 if (head == "IsAirtight" || head == "IsGasMolChanged" || head == "StatVolume" || head == "StatRef" || head.StartsWith("StatGas", StringComparison.Ordinal)) continue;
-                if (head == "IsCumbersome" || head == "IsSolid") continue;
+                if (head == "IsCumbersome" || head == "IsSolid" && !loose) continue;
                 switch (head)
                 {
                     case "StatMass": mine.Add(TankModel.Line(head, fig.Mass)); break;

@@ -36,7 +36,9 @@ internal static partial class EquipmentTests
         CondOwner co = Thing(kind);
         foreach (FieldInfo f in typeof(CondOwner).GetFields(all))
             if (f.GetValue(co) == null && f.FieldType.IsGenericType && !f.FieldType.IsInterface && f.FieldType.GetConstructor(Type.EmptyTypes) != null) f.SetValue(co, Activator.CreateInstance(f.FieldType));
-        foreach (string line in DataHandler.dictCOs[kind].aStartingConds) co.mapConds[Head(line)].fCount = double.Parse(line.Substring(line.LastIndexOf('x') + 1), System.Globalization.CultureInfo.InvariantCulture);
+        // A line with a minus takes a condition away, and a new part has none of it to lose.
+        foreach (string gone in co.mapConds.Keys.Where(c => c.StartsWith("-", StringComparison.Ordinal)).ToList()) co.mapConds.Remove(gone);
+        foreach (string line in DataHandler.dictCOs[kind].aStartingConds.Where(l => !l.StartsWith("-", StringComparison.Ordinal))) co.mapConds[Head(line)].fCount = double.Parse(line.Substring(line.LastIndexOf('x') + 1), System.Globalization.CultureInfo.InvariantCulture);
         // Worn and switched by hand are there from the start, at nothing: the game draws a face for a condition that is new.
         foreach (string c in new[] { "StatDamage", "IsOverrideOn" }) if (!co.mapConds.ContainsKey(c)) { co.mapConds[c] = Bare<Condition>(); co.mapConds[c].strName = c; }
         foreach (Condition c in co.mapConds.Values)

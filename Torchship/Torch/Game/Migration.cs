@@ -43,7 +43,10 @@ namespace Torchship
             if (CrewSim.bShipEdit) { arrivals.Forget(); return; }
             bool playing = CrewSim.objInstance != null && CrewSim.objInstance.FinishedLoading && CrewSim.system != null && CrewSim.coPlayer != null;
             List<Ship> ships = arrivals.Ready(playing, s => s.bDestroyed || s.LoadState < Ship.Loaded.Full, s => s.bCheckRooms);
-            if (ships == null || ships.Count == 0 || !TorchSwitch.On || CoolantParts.Made == 0) return;
+            if (ships == null || ships.Count == 0) return;
+            try { Drydock.Open(); }        // in every save, whichever drive it flies on, like the rest of the equipment
+            catch (Exception e) { Report.Once(DockModel.Name + " could not be made", e); }
+            if (!TorchSwitch.On || CoolantParts.Made == 0) return;
             List<string> own = CrewSim.system.GetShipsForOwner(CrewSim.coPlayer.strID);
             int swapped = 0, left = 0;
             foreach (Ship ship in ships)
@@ -215,7 +218,7 @@ namespace Torchship
             Coolant.Pair(cooler, radiator);
         }
 
-        private static void Stand(CondOwner co, MigrationModel.Spot at)
+        internal static void Stand(CondOwner co, MigrationModel.Spot at)
         {
             co.Item.fLastRotation = (float)at.Turn;
             co.tf.position = new Vector3((float)at.X, (float)at.Y, co.Item.GetZPos());
@@ -254,7 +257,7 @@ namespace Torchship
         }
 
         /// <summary>Destroys a part that is on no ship, without telling what is wired to its id that it has gone.</summary>
-        private static void Discard(CondOwner co)
+        internal static void Discard(CondOwner co)
         {
             if (co == null) return;
             try
@@ -262,7 +265,7 @@ namespace Torchship
                 if (co.Electrical != null) co.Electrical.CleanUp(false);
                 co.Destroy();
             }
-            catch (Exception e) { Plugin.Log.LogError("A part left over from a cooler swap could not be cleared away: " + e); }
+            catch (Exception e) { Plugin.Log.LogError("A part left over from a swap could not be cleared away: " + e); }
         }
 
         /// <summary>A job is marked on it, or one of the crew has an action on it under way or waiting.</summary>

@@ -54,9 +54,9 @@ namespace Torchship
         private string[] Marked(string[] conds)
         {
             if (conds == null) return null;
-            string[] mine = new string[conds.Length];
-            for (int i = 0; i < conds.Length; i++) { string m; mine[i] = conds[i] != null && Marks.TryGetValue(conds[i], out m) ? m : conds[i]; }
-            return mine;
+            List<string> mine = new List<string>();        // two of theirs may be one of ours: asked for once
+            foreach (string c in conds) { string m; string ours = c != null && Marks.TryGetValue(c, out m) ? m : c; if (!mine.Contains(ours)) mine.Add(ours); }
+            return mine.ToArray();
         }
 
         /// <summary>Starting condition lines ("IsRTA=1.0x1") with our marks for theirs.</summary>
@@ -203,6 +203,8 @@ namespace Torchship
             mine.strName = t;
             mine.aReqs = Marked(stock.aReqs);
             mine.aForbids = Marked(stock.aForbids);
+            // The game's test for fitting a damaged nav console both asks for the damage and forbids it, so nothing ever passes. What a test asks for, ours does not forbid.
+            if (mine.aReqs != null && mine.aForbids != null) mine.aForbids = Array.FindAll(mine.aForbids, c => Array.IndexOf(mine.aReqs, c) < 0);
             Cts[t] = mine;
             return null;
         }
@@ -366,6 +368,8 @@ namespace Torchship
                 Plugin.Log.LogInfo("The " + RailName.Full + ": " + RailParts.Made + " forms of its parts made from the stock fusion core's and laser array's.");
                 ShipVariations.Define();
                 Availability.Define();
+                Yards.Define();
+                Drydock.Define();
             }
             catch (Exception e) { Report.Once("Making Torchship's tanks failed", e); }
         }
@@ -802,8 +806,8 @@ namespace Torchship
             if (!OurPicture(asked) || DataHandler.dictImages == null) return;
             Texture2D had;
             if (DataHandler.dictImages.TryGetValue(asked, out had) && had != null) return;
-            Texture2D piped = HeaterPipes.Picture(asked, norm);
-            if (piped != null) { piped.name = asked; DataHandler.dictImages[asked] = piped; return; }
+            Texture2D made = HeaterPipes.Picture(asked, norm) ?? DrydockDeck.Picture(asked, norm);
+            if (made != null) { made.name = asked; DataHandler.dictImages[asked] = made; return; }
             byte[] data = Art(asked);
             // A hose's coil and path pieces in its colour: made from the grey art, multiplied by the colour.
             string file = null; HoseColour colour = null; double shade = 1.0;
@@ -853,13 +857,20 @@ namespace Torchship
 
     /// <summary>
     /// When the game has read its data, make the equipment. After Ad Aspera's own step here, which reweighs the stock gas
-    /// vessels: a refit's mass counts the ones it takes out at those weights.
+    /// vessels: a refit's mass counts the ones it takes out at those weights. Before Quartermaster's, which up to its version
+    /// 0.6.3 made the primary airlock's loose form itself, and lets it be when it finds one.
     /// </summary>
     [HarmonyPatch(typeof(DataHandler), "PrepareInteractionInflections")]
     [HarmonyAfter("com.badmojo.ostranauts.adaspera")]
+    [HarmonyBefore("com.badmojo.ostranauts.quartermaster")]
     internal static class EquipmentData
     {
-        private static void Postfix() { Equipment.Define(); }
+        private static void Postfix()
+        {
+            try { Airlocks.Ready(); }
+            catch (Exception e) { Report.Once("Setting up the primary airlock at load failed", e); }
+            Equipment.Define();
+        }
     }
 
     /// <summary>Our pictures, as the game loads them.</summary>
