@@ -47,6 +47,11 @@ A second Polaris module in this mod, new in 0.2.0. It holds a ship at the altitu
 - **The same goes for everything printed on the panel.** No label changes its words or its colour, and only the figures in the four windows change. The checks run both panels' own code and fail if it writes anywhere but in Cruise's windows or on Flight Plan's screen.
 - **A lit button is made the game's way.** Course Plot's COURSE ENGAGE, Mooring Control's TETHER and the Diagnostics keys each carry one word twice, in dark letters and in lit ones. The game's `GUIBtnLitRim` shows the lit half, and a bright rim, while the key is on. ENGAGE and RUN are printed by one routine (`Panels.Print`) that does the same. It adds a soft glow behind the lit word, the game's own lamp picture dimmed, because at game size the rim alone is hard to tell from dark, and it makes the dark letters a lighter grey than the game's so they can be read.
 - **Why it let go is never on the panel.** It is written once in the ship's log and once in the crew's. If it was not the pilot's own doing, the console's alarm sounds too and its screen says so. The same goes for why ENGAGE was refused: the button stays dark.
+- **ENGAGE is never refused for want of thrust, nor for the engine mode.** With no gas, no rotors or far too much cargo she engages, tries and falls short.
+- **ENGAGE is refused** only when: the ship is held by a station or a mooring; an autopilot has her, or one docked to her (a plotted course, station keeping, hold thrust); a flight plan is running; Cruise is already on from another console or a docked ship; or there is no planet or moon to hold to.
+- **It lets go** only when:
+  - the pilot does something: the button, a thrust or turn key, an autopilot, a flight plan. These go in the logs without an alarm.
+  - the ship docks or moors, the console loses its power or leaves the ship, the module is damaged or taken out, another body becomes the nearest or there is none, or time jumps a minute or more in one step. These sound the alarm too.
 - The price ($380, damaged $80), the shops, the place on the console, the pictures.
 
 ## Its place on the console

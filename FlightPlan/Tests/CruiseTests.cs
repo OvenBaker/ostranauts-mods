@@ -739,6 +739,39 @@ internal static class CruiseTests
         CrewSim.coPlayer = null;
         Check("  the reason goes in the ship's log and the crew's, once", log.Count == 1 && log[0] == "Cruise did not engage: autopilot is on." && crewLog.SequenceEqual(log), string.Join(" / ", crewLog));
 
+        Console.WriteLine("It engages whatever thrust there is, in every engine mode, and tries");
+        Kind none = new Kind { Name = "a Squall with no thrusters and no rotors", Dry = 5778.4, Wet = 5778.4, Wings = 11300, Cols = 26, Rows = 31 };
+        Kind dry = new Kind { Name = "a Squall out of gas, her rotors gone", Dry = 5778.4, Wet = 5778.4, Wings = 11300, Cols = 26, Rows = 31, Distros = 2, Jets = 6 };
+        Kind heavy = new Kind { Name = "a Squall with 2,000 t of cargo", Dry = 5778.4, Wet = 5778.4, Cargo = 2e6, Wings = 11300, Gas = 749, Cols = 26, Rows = 31, Distros = 2, Rotors = 900, Jets = 6 };
+        foreach (Kind k in new[] { none, dry, heavy, Sundancer })
+        {
+            List<string> bad = new List<string>();
+            double low = double.PositiveInfinity, high = 0;
+            foreach (Ship.EngineMode mode in Enum.GetValues(typeof(Ship.EngineMode)))
+            {
+                World f = new World(k, 50, 0, 60, -20, (int)mode);
+                string why = Cruise.Engage(f.Nav);
+                CruiseSet set = f.On == null ? new CruiseSet() : f.On.Set;
+                Hold(f, 30, Play, 0, 0, 0);
+                double fell = 50000 - f.Up;
+                low = Math.Min(low, fell); high = Math.Max(high, fell);
+                bool power = ReferenceEquals(k, Sundancer) && mode != Ship.EngineMode.RCS;
+                if (why != null || f.On == null || f.On.Set.Write() != set.Write() || log.Count + crewLog.Count + alarm.Count > 0 || !(power ? Math.Abs(fell) < 1 : fell > 100)) bad.Add(mode + ": " + (why ?? "engaged") + ", fell " + fell.ToString("0"));
+            }
+            Check((ReferenceEquals(k, Sundancer) ? k.Says + ", which has rotors alone" : k.Name), bad.Count == 0, bad.Count > 0 ? string.Join("; ", bad) : "never refused, still on after half a minute with nothing said, " + low.ToString("0") + " to " + high.ToString("0") + " m lower");
+        }
+        {
+            World f = new World(none, 50, 0, 60, -20);
+            f.Engage();
+            Hold(f, 30, Play, 0, 0, 0);
+            double least = f.Up;
+            Set(f.Ship, "fShallowRotorStrength", 900f);
+            double t = Until(f, 50000, 60, Play, 1800, out double past, out double quick);
+            Check("  given rotors on the way down, she goes back up by herself", t > 0 && log.Count + crewLog.Count + alarm.Count == 0, "from " + (least / 1000).ToString("0.00") + " km in " + t.ToString("0") + " s");
+        }
+        n = new World(Squall, 50, 0, 30, 20);
+        n.Engage();
+
         Console.WriteLine("The skip screen");
         GUIFFWD skip = Alive<GUIFFWD>();
         object[] a = { skip, "Checking flight path...ALL CLEAR\n" };
