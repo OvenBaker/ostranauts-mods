@@ -48,11 +48,14 @@ internal static class YardsRun
     private delegate IntPtr Upward(IntPtr a);
     private static readonly Upward NoParent = a => IntPtr.Zero;
     private static readonly Nothing2 NoMove = (a, b) => { };
+    private static readonly Nothing2 LifeSize = (a, v) => Marshal.Copy(new[] { 1f, 1f, 1f }, 0, v, 3);
 
     // ---------------------------------------------------------------- the stand-ins
 
     private static readonly Dictionary<Ship, List<CondOwner>> Aboard = new Dictionary<Ship, List<CondOwner>>();
-    private static readonly List<string> Said = new List<string>();
+    private static readonly List<string> Said = new List<string>(), Stored = new List<string>();
+    /// <summary>From section K on the game itself says which ships are docked or moored to which.</summary>
+    private static bool real;
     private static int ids;
 
     private static class Stubs
@@ -63,12 +66,43 @@ internal static class YardsRun
         internal static bool Into(Container __instance, CondOwner co) { co.objCOParent = __instance.CO; return false; }
         internal static bool OutOf(CondOwner co) { co.objCOParent = null; return false; }
         internal static bool MakeOne(string __0, ref CondOwner __result) { __result = Thing(__0); return false; }
+        internal static bool MakeNamed(string __0, string __1, ref CondOwner __result)
+        {
+            __result = Bodied(Thing(__0));
+            if (__1 != null) { DataHandler.mapCOs.Remove(__result.strID); WatchTests.Set(__result, "_strID", __1); DataHandler.mapCOs[__1] = __result; }
+            return false;
+        }
+        /// <summary>Ship.MoveShip and Ship.RotateCW as far as where things are: what is aboard and every tile. The game moves the level under them all.</summary>
+        internal static bool Shoves(Ship __instance, Vector2 ptOffset)
+        {
+            Vector3 by = new Vector3(ptOffset.x, ptOffset.y, 0f);
+            foreach (CondOwner c in __instance.GetMappedCos().Values) c.tf.position += by;
+            foreach (Tile t in __instance.aTiles) t.tf.position += by;
+            __instance.vShipPos += ptOffset;
+            return false;
+        }
+        internal static bool Spins(Ship __instance)
+        {
+            Ship s = __instance;
+            foreach (CondOwner c in s.GetMappedCos().Values) { c.Item.RotateCW(); Vector3 p = c.tf.position; c.tf.position = new Vector3(p.y, -p.x, p.z); }
+            foreach (Tile t in s.aTiles) { Vector3 p = t.tf.position; t.tf.position = new Vector3(p.y, -p.x, p.z); }
+            s.aTiles = s.aTiles.OrderByDescending(t => Math.Round(t.tf.position.y)).ThenBy(t => Math.Round(t.tf.position.x)).ToList();
+            for (int i = 0; i < s.aTiles.Count; i++) WatchTests.Set(s.aTiles[i], "nIndex", i);
+            int n = s.nCols; s.nCols = s.nRows; s.nRows = n;
+            WatchTests.Set(s, "nGridRotation", (s.nGridRotation + 90) % 360);
+            s.vShipPos = new Vector2(s.aTiles[0].tf.position.x, s.aTiles[0].tf.position.y);
+            return false;
+        }
+        internal static bool Spawns(string __0, ref Ship __result) { if (!real) return true; __result = stars.GetShipByRegID(__0); return false; }
+        internal static bool Wires(string strDef) { if (recording) Wired.Add(strDef); return !recording; }
+        internal static bool Untrimmed() { return !real; }        // section J trims in earnest; here nothing may, there being no way to take a tile away
+        internal static bool Saves(Ship __0) { Stored.Add(__0.strRegID); return false; }
         internal static bool Gone(CondOwner __instance) { __instance.bDestroyed = true; return false; }
         internal static bool Text(string __0, ref string __result) { __result = __0; return false; }
         internal static bool Log(string strMsg) { Said.Add(strMsg); return false; }
         internal static bool Zero(ref float __result) { __result = 0f; return false; }
         internal static bool ShipOf(CondOwner __instance, Ship value) { WatchTests.Set(__instance, "_objShip", value); return false; }
-        internal static bool ShipsAt(Ship __instance, ref IReadOnlyList<Ship> __result) { List<Ship> l; __result = At.TryGetValue(__instance, out l) ? l : new List<Ship>(); return false; }
+        internal static bool ShipsAt(Ship __instance, ref IReadOnlyList<Ship> __result) { if (real) return true; List<Ship> l; __result = At.TryGetValue(__instance, out l) ? l : new List<Ship>(); return false; }
         // Item.RotateCW without the picture: the game's own turning of the socket lists.
         internal static bool Turn(Item __instance, ref float ___fRotLast)
         {
@@ -78,6 +112,7 @@ internal static class YardsRun
             i.aSocketForbids = TileUtils.RotateTilesCW(i.aSocketForbids, i.nWidthInTiles + 2);
             i.aSocketAdds = TileUtils.RotateTilesCW(i.aSocketAdds, i.nWidthInTiles);
             int w = i.nWidthInTiles; i.nWidthInTiles = i.nHeightInTiles; i.nHeightInTiles = w;
+            if (real) i.TF.rotation = Quaternion.Euler(0f, 0f, i.TF.rotation.eulerAngles.z - 90f);
             return false;
         }
         internal static bool Joins(Ship __instance, CondOwner __0, bool __1, bool __runOriginal)
@@ -87,7 +122,17 @@ internal static class YardsRun
             if (!Aboard[__instance].Contains(co)) Aboard[__instance].Add(co);
             foreach (CondOwner c in co.StackAsList) { WatchTests.Set(c, "_objShip", __instance); __instance.GetMappedCos()[c.strID] = c; }
             if (__1) Lay(__instance, co.Item, co.tf.position.x, co.tf.position.y, 1);
+            if (real) Port(__instance, co, true);
             return false;
+        }
+        /// <summary>A ship's list of her airlocks and docking ports, as Ship.AddICO and RemoveICO keep it.</summary>
+        private static void Port(Ship s, CondOwner co, bool on)
+        {
+            if (!DataHandler.GetCondTrigger("TIsDockSysInstalled").Triggered(co)) return;
+            List<string> ports = (List<string>)AccessTools.Field(typeof(Ship), "aDockingPorts").GetValue(s);
+            if (!on) { s.aDocksys.Remove(co); ports.Remove(co.strID); }
+            else if (co.HasCond("IsTypeB")) { s.aDocksys.Add(co); ports.Add(co.strID); }
+            else { s.aDocksys.Insert(0, co); ports.Insert(0, co.strID); }
         }
         internal static bool Leaves(Ship __instance, CondOwner __0)
         {
@@ -96,6 +141,7 @@ internal static class YardsRun
             Aboard[__instance].Remove(co);
             if (co.coStackHead != null) { co.coStackHead.aStack.Remove(co); co.coStackHead = null; }      // as the game does for one taken out of the middle of a pile
             foreach (CondOwner c in co.StackAsList) __instance.GetMappedCos().Remove(c.strID);
+            if (real) Port(__instance, co, false);
             WatchTests.Set(co, "_objShip", null);
             return false;
         }
@@ -490,14 +536,14 @@ internal static class YardsRun
         reply.aInverse = reply.aInverse.Where(x => x.Contains("|")).ToArray();
         List<string> offers = ((List<Interaction>)AccessTools.Method(typeof(MFDComms), "BuildInvIas").Invoke(page, new object[] { reply, cassini.ShipCO })).Select(i => i.strTitle).ToList();
         Console.WriteLine("    Cassini's reply offers: " + string.Join("; ", offers.ToArray()));
-        Check("asked for a dock, Cassini offers itself and Huygens Drydock with its charge, each once", offers.Count(o => o.StartsWith("Huygens Drydock (Titanmax), $5,000 - ", StringComparison.Ordinal)) == 1 && offers.Count(o => o.StartsWith("SVIR - ", StringComparison.Ordinal)) == 1 && !offers.Any(o => o.Contains(Id)));
+        Check("asked for a dock, Cassini offers itself and the drydock's two ways to lie, each once and with its charge, and that the open berth needs suits", offers.Count(o => o == "Huygens Drydock corridor, $5,000") == 1 && offers.Count(o => o == "Huygens Drydock open berth, suits, $5,000") == 1 && offers.Count(o => o.StartsWith("SVIR - ", StringComparison.Ordinal)) == 1 && !offers.Any(o => o.Contains(Id)));
 
         // What the drydock says before a port is picked.
         WatchTests.Set(stars, "_messagesEnRoute", new Dictionary<string, ShipMessage>());
         Func<Ship, string, string> says = (from, what) => { Interaction ia = DataHandler.GetInteraction(what); ia.objUs = from.ShipCO; ia.objThem = mine.ShipCO; return from.Comms.SendMessage(ia, "").MessageText; };
         string answer = says(dock, "SHIPMultiDockSelectAllow");
         Console.WriteLine("    and the drydock answers: " + answer);
-        Check("the drydock's own answer gives the charge before a port is picked; Cassini's does not", answer.EndsWith("The berth charge is $5,000, on top of Cassini's docking fees.", StringComparison.Ordinal) && !says(cassini, "SHIPMultiDockSelectAllow").Contains("5,000"));
+        Check("the drydock's own answer gives the charge before a port is picked; Cassini's does not", answer.EndsWith("We take ships up to Titanmax. The berth charge is $5,000, on top of Cassini's docking fees.", StringComparison.Ordinal) && !answer.Contains("suit") && !says(cassini, "SHIPMultiDockSelectAllow").Contains("5,000"));
         MethodInfo named = torch.GetType("Torchship.DockModel", true).GetMethod("Named", Any);
         Check("screens show its name for its registration, in capitals too", (string)named.Invoke(null, new object[] { "DOCKED WITH SVIR|HUYGENS" }) == "DOCKED WITH HUYGENS DRYDOCK" && (string)named.Invoke(null, new object[] { "<SVIR|Huygens - Docking" }) == "<Huygens Drydock - Docking");
         Check("and leave the yard's and a home's alone", (string)named.Invoke(null, new object[] { "SVIR_Shipyard SVIR|RES_1" }) == "SVIR_Shipyard SVIR|RES_1");
@@ -795,7 +841,7 @@ internal static class YardsRun
         JsonItem port = js.aItems.First(i => i.strName.StartsWith("ItmDockSys", StringComparison.Ordinal));
 
         // The picture.
-        Check("Titanmax: 101 tiles wide, centred on the berth, and 100 deep from it, with 48 lamps, none in the approach lane", plan.Class == "Titanmax" && plan.Wide == 101 && plan.Left + 50 == port.fX - js.vShipPos.x && plan.Top + plan.High - 1 - (js.vShipPos.y - port.fY) == 99.5 && plan.Lamps.Count == 48 && plan.Lamps.All(l => Math.Abs(l[0] - 51) > 4), plan.Wide + ", " + (plan.Top + plan.High - 1 - (js.vShipPos.y - port.fY)) + ", " + plan.Lamps.Count);
+        Check("Titanmax: 101 tiles wide, centred on the berth, and 112 deep from it, with 54 lamps, none in the approach lane", plan.Class == "Titanmax" && plan.Wide == 101 && plan.Left + 50 == port.fX - js.vShipPos.x && plan.Top + plan.High - 1 - (js.vShipPos.y - port.fY) == 111.5 && plan.Lamps.Count == 54 && plan.Lamps.All(l => Math.Abs(l[0] - 51) > 4), plan.Wide + ", " + (plan.Top + plan.High - 1 - (js.vShipPos.y - port.fY)) + ", " + plan.Lamps.Count);
         Func<string, KeyValuePair<int, byte[]>> art = n =>
         {
             byte[] b = new byte[16 * 16 * 4];
@@ -804,7 +850,7 @@ internal static class YardsRun
         };
         byte[] flat = plan.Compose(art, false), relief = plan.Compose(art, true);
         Func<byte[], int, int, int, int, int> px = (img, col, row, x, y) => { int at = 4 * (((row - plan.Top) * 16 + y) * plan.Wide * 16 + (col - plan.Left) * 16 + x); return img[at] * 1000 + img[at + 1]; };
-        Check("its picture is one, of the game's plates, with nothing left open; the lane's right edge is the left one turned round, and its relief with it", flat.Length == 4 * 1616 * 1920 && Enumerable.Range(0, 1616 * 1920).All(i => flat[4 * i + 3] == 255)
+        Check("its picture is one, of the game's plates, with nothing left open; the lane's right edge is the left one turned round, and its relief with it", flat.Length == 4 * 1616 * 2112 && Enumerable.Range(0, 1616 * 2112).All(i => flat[4 * i + 3] == 255)
             && px(flat, 47, 63, 3, 5) == 30050 && px(flat, 55, 63, 3, 5) == 120100 && px(relief, 47, 63, 3, 5) == 30050 && px(relief, 55, 63, 3, 5) == (255 - 120) * 1000 + 255 - 100);
         Check("the mod asks the game for no picture but the plates, the lamps' and the lettering's, all of which it has", plan.Plates.Values.SelectMany(p => new[] { p.Picture, p.Picture + "n", p.Over }).Concat(plan.Signs.Select(x => x.Picture)).Where(x => x != null).All(x => System.IO.File.Exists(roots0 + "/../images/" + x + ".png")));
 
@@ -837,10 +883,10 @@ internal static class YardsRun
             Grounds.Clear(); mod.GetField("laid", Any).SetValue(null, null);
             call("Lay", new object[] { dock });
             Item deck = Grounds.Single(g => g.Key == "ItmTsDeck").Value;
-            double[] mid = game(js.vShipPos.x + plan.Left + 50, js.vShipPos.y - plan.Top - 59.5);
+            double[] mid = game(js.vShipPos.x + plan.Left + 50, js.vShipPos.y - plan.Top - 65.5);
             List<Vector3> lit = Grounds.Where(g => g.Key == "ItmTsDeckLamp").Select(g => g.Value.TF.position).ToList();
             bool lamps = plan.Lamps.All(l => { double[] at = game(js.vShipPos.x + l[0], js.vShipPos.y - l[1]); return lit.Any(v => Math.Abs(v.x - at[0]) < 0.01 && Math.Abs(v.y - at[1]) < 0.01); });
-            Check("laid with the level turned " + q + " quarters" + (q == 0 ? "" : " and moved") + ": the deck and its lamps lie by the berth as planned", Math.Abs(deck.TF.position.x - mid[0]) < 0.01 && Math.Abs(deck.TF.position.y - mid[1]) < 0.01 && lit.Count == 50 && lamps && Math.Abs(Mathf.DeltaAngle(deck.TF.rotation.eulerAngles.z, -90f * q)) < 0.1);
+            Check("laid with the level turned " + q + " quarters" + (q == 0 ? "" : " and moved") + ": the deck and its lamps lie by the berth as planned", Math.Abs(deck.TF.position.x - mid[0]) < 0.01 && Math.Abs(deck.TF.position.y - mid[1]) < 0.01 && lit.Count == 56 && lamps && Math.Abs(Mathf.DeltaAngle(deck.TF.rotation.eulerAngles.z, -90f * q)) < 0.1);
             JsonItem[] walls = js.aItems.Where(i => i.strName == "ItmTsBridgeWall").ToArray();
             Item[] parts = Grounds.Where(g => g.Key == "ItmTsBridge").Select(g => g.Value).ToArray();
             // Every wall of the corridor has one of the pictures' outer columns under it: three tiles from the middle, and within the two either way that a section is long.
@@ -850,20 +896,20 @@ internal static class YardsRun
                 return q % 2 == 0 ? Math.Abs(dx - 3) < 0.01 && dy < 2 : Math.Abs(dy - 3) < 0.01 && dx < 2;
             }) == 1);
             Check("  and the corridor's three sections lie under its walls, end to end", under);
-            double[] edge = game(js.vShipPos.x + 1, js.vShipPos.y - 139), off = game(js.vShipPos.x + 1, js.vShipPos.y - 140);
+            double[] edge = game(js.vShipPos.x + 1, js.vShipPos.y - 151), off = game(js.vShipPos.x + 1, js.vShipPos.y - 152);
             Check("  and is walked on to its far corner and no further", (bool)call("On", new object[] { new Vector3((float)edge[0], (float)edge[1], 0f) }) && !(bool)call("On", new object[] { new Vector3((float)off[0], (float)off[1], 0f) }));
         }
         call("Lay", new object[] { dock });
-        Check("spawned again while it lies there, it is not laid twice", Grounds.Count == 54);
+        Check("spawned again while it lies there, it is not laid twice", Grounds.Count == 60);
 
         // Walking and lying about on it.
         Func<int, int, Vector3> spot = (c, r) => new Vector3(js.vShipPos.x + 51 + c, js.vShipPos.y - 40 - r, 0f);      // from the first row past the port
         Func<int, int, Tile> tile = (c, r) => dock.GetTileAtWorldCoords1(js.vShipPos.x + 51 + c, js.vShipPos.y - 40 - r, false);
         foreach (Tile t in dock.aTiles) WatchTests.Set(t.coProps, "_objShip", dock);
-        Check("the deck is no floor: bare tiles, open to space", new[] { tile(-20, 12), tile(0, 32), tile(50, 99) }.All(t => t.coProps.mapConds.Count == 0) && js.aRooms.Single(x => x.bVoid).aTiles.Contains(139 * js.nCols + 101));
+        Check("the deck is no floor: bare tiles, open to space", new[] { tile(-20, 12), tile(0, 32), tile(50, 111) }.All(t => t.coProps.mapConds.Count == 0) && js.aRooms.Single(x => x.bVoid).aTiles.Contains(151 * js.nCols + 101));
         PathResult way = new PathResult(true);
         dock.objSS.bGrounded = false;
-        Check("crew can stand on any of it, walking as on a floor; past its edge they float", new[] { tile(-20, 12), tile(0, 32), tile(50, 99) }.All(t => t.IsWalkable(player, way) && !Tile.IsFloatTile(t)) && Tile.IsFloatTile(tile(51, 12)) && Tile.IsFloatTile(tile(20, -23)));
+        Check("crew can stand on any of it, walking as on a floor; past its edge they float", new[] { tile(-20, 12), tile(0, 32), tile(50, 111) }.All(t => t.IsWalkable(player, way) && !Tile.IsFloatTile(t)) && Tile.IsFloatTile(tile(51, 12)) && Tile.IsFloatTile(tile(20, -23)));
         Check("the corridor is walked from the lock to the port between walls, and is one airlock with the lock", Enumerable.Range(-13, 12).All(r => Enumerable.Range(-2, 5).All(c => tile(c, r).IsWalkable(player, way)) && !tile(-3, r).IsWalkable(player, way) && !tile(3, r).IsWalkable(player, way))
             && js.aRooms.Single(x => x.aTiles.Contains(27 * js.nCols + 51)) == js.aRooms.Single(x => x.aTiles.Contains(23 * js.nCols + 51)) && js.aRooms.Single(x => x.aTiles.Contains(38 * js.nCols + 51)) == js.aRooms.Single(x => x.aTiles.Contains(23 * js.nCols + 51)));
         foreach (string[] k in new[] { new[] { "ItmTsBridgeWall", "ItmWall1x1" }, new[] { "ItmTsBridgeFloor", "ItmFloorGrate01" } })
@@ -924,6 +970,267 @@ internal static class YardsRun
         At.Clear();
     }
 
+    // ---------------------------------------------------------------- the open berth
+
+    private static readonly List<GCHandle> Kept_ = new List<GCHandle>();
+    private static readonly Dictionary<IntPtr, IntPtr> Bodies = new Dictionary<IntPtr, IntPtr>();
+    private static readonly Upward Body = a => { IntPtr h; return Bodies.TryGetValue(a, out h) ? h : IntPtr.Zero; };
+    /// <summary>Lets the game find where a thing is by asking the thing, as well as by the shortcut it keeps.</summary>
+    private static CondOwner Bodied(CondOwner co)
+    {
+        GCHandle h = GCHandle.Alloc(co.tf); Kept_.Add(h);
+        IntPtr self_ = Marshal.AllocHGlobal(64);
+        Marshal.Copy(new byte[64], 0, self_, 64);
+        Marshal.WriteInt32(self_, 1000000 + Kept_.Count);
+        AccessTools.Field(typeof(UnityEngine.Object), "m_CachedPtr").SetValue(co, self_);
+        Bodies[self_] = GCHandle.ToIntPtr(h);
+        WatchTests.Set(co.Item, "_tf", co.tf);
+        return co;
+    }
+    private static ShipSitu Orbit(bool station)
+    {
+        ShipSitu o = new ShipSitu(false);
+        o.bIsBO = station; o.bIsNoFees = false; o.vPosx = 5.0; o.Size = 10;
+        return o;
+    }
+
+    private static void Moored()
+    {
+        Console.WriteLine("K. The open berth (the game's own docking, mooring, account books and building rules)");
+        real = true;
+        CrewSim.objInstance = CrewSim.objInstance ?? WatchTests.Alive<CrewSim>();
+        dock = Dock();
+        JsonShip js = DataHandler.dictShips[File];
+        JsonItem port = js.aItems.First(i => i.strName.StartsWith("ItmDockSys", StringComparison.Ordinal));
+        Func<string, string, float, float, float, Ship, CondOwner> fit = (kind, name, x, y, turned, to) =>
+        {
+            CondOwner co = Bodied(Thing(kind));
+            DataHandler.mapCOs.Remove(co.strID); WatchTests.Set(co, "_strID", name); DataHandler.mapCOs[name] = co;
+            co.tf.position = new Vector3(x, y, 0f);
+            co.Item.fLastRotation = turned; co.tf.rotation = Quaternion.Euler(0f, 0f, turned);
+            to.AddCO(co, true);
+            return co;
+        };
+        WatchTests.Set(dock, "aDockingPorts", new List<string>());
+        CondOwner stands = fit(port.strName, "berth-1", port.fX, port.fY, port.fRotation, dock);
+        dock.json = new JsonShip { strName = Id, strRegID = Id, aItems = new JsonItem[0] };
+        Ship hers = Berth(Deck<Ship>("MINE", 14, 24, 200f, 100f), false, false);
+        hers.json = new JsonShip { strName = "MINE", strRegID = "MINE", aItems = new JsonItem[0] };
+        WatchTests.Set(hers, "aDockingPorts", new List<string>());
+        CondOwner primary = fit("ItmDockSys02Closed", "hers-1", 206f, 90.5f, 0f, hers);
+        Check("her primary airlock is among her airlocks by the game's own test", hers.aDocksys.Contains(primary) && hers.PrimaryDockingPortID == "hers-1");
+        for (int i = 0; i < 60; i++) { CondOwner w = Bodied(Thing("ItmWallTSDO01")); w.tf.position = new Vector3(202f + i % 10, 89f - i / 10, 0f); hers.AddCO(w, true); }
+        foreach (Ship s in new[] { dock, hers }) AccessTools.Property(typeof(Ship), "objSS").SetValue(s, Orbit(s == dock), null);
+        stars = Sky(cassini, yard, dock, home, hers);
+        foreach (Ship x in new[] { dock, hers }) foreach (Tile t in x.aTiles) WatchTests.Set(t.coProps, "_objShip", x);
+        Type deckOf = torch.GetType("Torchship.DrydockDeck", true);
+        deckOf.GetField("laid", Any).SetValue(null, null);
+        deckOf.GetMethod("Lay", Any).Invoke(null, new object[] { dock });
+        AccessTools.Field(typeof(CrewSim), "aLoadedShips").SetValue(null, new List<Ship> { hers, dock });
+        stars.aBOs = new Dictionary<string, BodyOrbit>();
+        mine = hers;
+        WatchTests.Set(player, "_objShip", hers);
+        Type berth = torch.GetType("Torchship.OpenBerth", true), locks = torch.GetType("Torchship.Airlocks", true);
+        Func<Ship, bool> holds = x => (bool)berth.GetMethod("Holds", Any).Invoke(null, new object[] { x });
+        List<string> actions = ((HashSet<string>)locks.GetField("Removals", Any).GetValue(null)).ToList();
+        MethodInfo rule = torch.GetType("Torchship.AirlockLastOne", true).GetMethod("Postfix", Any);
+        // Asks the mod's rule about one action on one airlock, the game having allowed it.
+        Func<string, CondOwner, string> takeOut = (action, co) =>
+        {
+            Interaction ia = DataHandler.GetInteraction("Wait") ?? new Interaction(); ia.strName = action;
+            ia.AddFailReason("main", " ");        // as the game leaves it on one it allows
+            object[] a = { ia, co, true };
+            rule.Invoke(null, a);
+            return (bool)a[2] ? null : ia.FailReasons(true, true, false).Trim();
+        };
+        Func<string, Ship, float, float, float, bool> may = (kind, from, x, y, turned) => { CondOwner part = Bodied(Thing(kind)); part.tf.position = new Vector3(x, y, 0f); part.Item.fLastRotation = turned; WatchTests.Set(part.Item, "_co", part); return part.Item.CheckFit(new Vector3(x, y, 0f), from); };
+
+        // Out in space first.
+        string alone = takeOut("ACTDockSys02ClosedUninstall", primary);
+        CondOwner second = fit("ItmDockSys03Closed", "hers-2", 208f, 83.5f, 180f, hers);
+        Check("in space the last exterior airlock stays, for every way of taking one out (" + actions.Count / 2 + "), and either comes out while she has the other", alone != null && actions.Count >= 12 && actions.All(a => takeOut(a, primary) == null && takeOut(a, second) == null), alone);
+        hers.RemoveCO(second);
+        Check("and once that one is gone the primary is the last again", actions.All(a => takeOut(a, primary) != null));
+
+        // The replies, as the player goes through them.
+        object page = FormatterServices.GetUninitializedObject(typeof(MFDComms));
+        WatchTests.Set(player, "_objShip", hers);
+        Func<string, bool, List<Interaction>> picks = (what, open) =>
+        {
+            Interaction reply = DataHandler.GetInteraction(what);
+            if (open) reply.strTitle = "Huygens Drydock open berth, suits, $5,000";
+            return (List<Interaction>)AccessTools.Method(typeof(MFDComms), "BuildInvIas").Invoke(page, new object[] { reply, dock.ShipCO });
+        };
+        Interaction asked = DataHandler.GetInteraction("SHIPMultiDockSelect"); asked.strTitle = "Huygens Drydock open berth, suits, $5,000";
+        Func<Interaction, bool> about = i => (bool)berth.GetMethod("About", Any).Invoke(null, new object[] { i });
+        Check("what the player asks is told apart by the line picked", about(asked) && !about(DataHandler.GetInteraction("SHIPMultiDockSelect")));
+        Func<string, bool, Interaction, string> says = (what, open, answer) =>
+        {
+            MethodInfo set = berth.GetNestedType("Asked", Any).GetMethod("Prefix", Any), end = berth.GetNestedType("Asked", Any).GetMethod("Finalizer", Any);
+            Interaction ask = DataHandler.GetInteraction("SHIPMultiDockSelect"); if (open) ask.strTitle = asked.strTitle;
+            set.Invoke(null, new object[] { dock, new ShipMessage { Interaction = ask } });
+            answer.objUs = dock.ShipCO; answer.objThem = hers.ShipCO;
+            string said = dock.Comms.SendMessage(answer, "").MessageText;
+            end.Invoke(null, null);
+            return said;
+        };
+        WatchTests.Set(stars, "_messagesEnRoute", new Dictionary<string, ShipMessage>());
+        Interaction yes = DataHandler.GetInteraction("SHIPMultiDockSelectAllow");
+        string words = says("SHIPMultiDockSelectAllow", true, yes);
+        Console.WriteLine("    asked for the open berth the drydock answers: " + words);
+        Check("the answer says she will be moored in the open, that it takes suits, and the charge, and is marked for the list of ports", words.Contains("needs a suit") && words.Contains("$5,000") && about(yes));
+        Interaction plain = DataHandler.GetInteraction("SHIPMultiDockSelectAllow");
+        Check("and asked for the corridor it says none of that", !says("SHIPMultiDockSelectAllow", false, plain).Contains("suit") && !about(plain));
+        List<Interaction> ports = picks("SHIPMultiDockSelectAllow", true), usual = picks("SHIPMultiDockSelectAllow", false);
+        Console.WriteLine("    ports offered: " + string.Join("; ", ports.Select(i => i.strTitle + " = " + i.LootCTsThem.aCOs[0]).ToArray()) + " | " + string.Join("; ", usual.Select(i => i.strTitle + " = " + i.LootCTsThem.aCOs[0]).ToArray()));
+        Check("the ports are then offered by the game's own look at whether she fits, as the open berth or as the port", ports.Count == 1 && usual.Count == 1 && ports[0].strTitle == "OPEN BERTH BER" && !usual[0].strTitle.Contains("OPEN") && about(ports[0]) && !about(usual[0]));
+        string id = ports.Count == 0 ? "berth-1~open" : ports[0].LootCTsThem.aCOs[0].Split('=')[0].Split('#')[1];
+        Check("the clearance keeps which it was, and its page calls it by name", id == "berth-1~open" && dock.GetPortName(id) == "OPEN BERTH", id + " " + dock.GetPortName(id));
+
+        // Docking.
+        cassini.objSS.bIsRegion = true;
+        AccessTools.Method(typeof(Ledger), "Init").Invoke(null, AccessTools.Method(typeof(Ledger), "Init").GetParameters().Select(x => (object)null).ToArray());
+        string owes = "SVIR" + DataHandler.GetString("GUI_REFUEL_PORT_SUFFIX");
+        Func<List<LedgerLI>> bill = () => Ledger.GetUnpaidLIs(owes, "player", null, false, "MINE");
+        Vector3 before = primary.tf.position; Vector2 deck = dock.vShipPos;
+        Action<string> come = with => { hers.Comms.Clearance = new Clearance { TargetRegId = Id, DockID = with }; };
+        come("berth-1");
+        CrewSim.DockShip(hers, Id, null, null, hers.Comms.Clearance);
+        float atPort = bill().Sum(l => l.fAmount);
+        Check("asked for the corridor she docks at the port as before, moored to nothing", !holds(hers) && hers.GetDockedShipsAndPortIDs().Keys.Single() == "hers-1" && (stands.tf.position - primary.tf.position).magnitude == 2f && primary.HasCond("IsDockSysInUse"), string.Join(" ", hers.GetDockedShipsAndPortIDs().Keys.ToArray()) + " " + stands.tf.position + primary.tf.position + primary.HasCond("IsDockSysInUse"));
+        CrewSim.UndockShip(hers, dock, false);
+        AccessTools.Method(typeof(Ledger), "Init").Invoke(null, AccessTools.Method(typeof(Ledger), "Init").GetParameters().Select(x => (object)null).ToArray());
+        come(id);
+        Ship at = CrewSim.DockShip(hers, Id, null, null, hers.Comms.Clearance);
+        Vector3 gap = stands.tf.position - primary.tf.position;
+        Func<Ship, List<string>> moorings = x => x.GetMappedCos().Values.Where(c => c.strID.StartsWith("MP|", StringComparison.Ordinal)).Select(c => c.strID).ToList();
+        Check("asked for the open berth she is held by one of the game's moorings on each side, and by nothing else", at == dock && holds(hers) && holds(dock) && hers.GetDockedShipsAndPortIDs().Count == 1 && dock.GetDockedShipsAndPortIDs().Count == 1 && moorings(hers).Single() == hers.GetDockedShipsAndPortIDs().Keys.Single() && moorings(dock).Single() == dock.GetDockedShipsAndPortIDs().Keys.Single());
+        Check("in line with the berth, with twelve clear tiles between the corridor's end and her airlock, which faces it and is joined to nothing", gap.x == 0f && gap.y == 14f && primary.tf.position == before && !primary.HasCond("IsDockSysInUse") && !stands.HasCond("IsDockSysInUse"), gap.ToString());
+        Check("a mooring is no airlock of either's", hers.aDocksys.Single() == primary && dock.aDocksys.Single() == stands && !DataHandler.GetCondTrigger("TIsDockSysInstalled").Triggered(Thing("MooringPort")));
+        Check("billed once, as at the port, the $5,000 with it", bill().Sum(l => l.fAmount) == atPort && atPort > 5000f && bill().Count(l => l.fAmount == 5000f) == 1, bill().Sum(l => l.fAmount) + " / " + atPort);
+
+        // Held as a docked ship is.
+        Check("the game takes her for docked at the drydock and not for moored: clearance, clamps and warnings go by it", hers.IsDocked(true) && dock.IsDocked(true) && hers.IsDockedWith(dock) && !hers.IsMooredWith(dock) && !dock.IsMooredWith(hers) && !hers.IsMoored() && !dock.IsMoored() && hers.GetDockedBO() == dock);
+        Check("her place is fixed to the station's, so jets, torch and autopilots have nothing to move", hers.objSS.bBOLocked);
+        CrewSim.UnMoorShip(hers, dock); hers.UnMoorFrom(dock); dock.UnMoorFrom(hers);
+        Check("nothing that undoes a mooring lets her go", holds(hers) && holds(dock) && moorings(hers).Count == 1);
+        Check("no other ship is offered the berth while she lies there, either way", dock.GetOpenDockingPorts().Count == 0);
+
+        // The job: the airlock out, hull ahead of where it stood, an airlock at the new front.
+        float bow = primary.tf.position.y, mid = primary.tf.position.x;
+        Check("while it is fitted the game lets nothing be built past her airlock", !may("ItmWallTSDO01", hers, mid + 4, bow + 4, 0f) && !may("ItmWallTSDO01", dock, mid + 4, bow + 4, 0f));
+        Check("here her last airlock comes out, by every way", actions.All(a => takeOut(a, primary) == null));
+        Check("but the drydock's own port does not", actions.All(a => takeOut(a, stands) != null));
+
+        // Leaving, asked of the port's own look at bills.
+        Interaction granted = DataHandler.GetInteraction("SHIPUndockAllow");
+        granted.objUs = dock.ShipCO; granted.objThem = hers.ShipCO;
+        MethodInfo fees = AccessTools.Method(typeof(Comms), "CheckDockingFees");
+        Func<Ship, Interaction> leave = from => { Interaction ask = DataHandler.GetInteraction("Wait"); ask.objUs = player; return (Interaction)fees.Invoke(from.Comms, new object[] { new ShipMessage { SenderRegId = "MINE", Interaction = ask }, granted }); };
+        WatchTests.Set(hers.ShipCO, "_objShip", hers);
+        player.AddCondAmount("TutorialDockingFeesStart", 1.0);
+        Check("departure is refused while the bill is unpaid", leave(dock).strName == "SHIPUndockDenyUnpaidFee", leave(dock).strName);
+        hers.RemoveCO(primary);
+        Check("with no airlock as well she hears of the bill first", hers.aDocksys.Count == 0 && leave(dock).strName == "SHIPUndockDenyUnpaidFee");
+        foreach (LedgerLI l in Ledger.GetUnpaidLIs(null, "player", null, true)) l.fTimePaid = 1.0;
+        Interaction denied = leave(dock);
+        Console.WriteLine("    paid, with no airlock: " + denied.strTitle + ": " + denied.strDesc);
+        Check("paid up and with no airlock she is refused as not up to code, with no clearance", denied.strName == "SHIPTsUndockDenyNoAirlock" && denied.strDesc.StartsWith("Departure clearance denied. Your ship is not up to code: no exterior airlock fitted.", StringComparison.Ordinal) && !Comms.ContainsClearance(denied.LootCTsThem));
+        Check("her docking port reads as none rather than the one she had, and looks up as none", hers.PrimaryDockingPortID == "" && hers.PrimaryDockingPortIDFriendly == "NONE" && !hers.HasDockingPorts);
+        // A clearance got first, and the airlock taken out after.
+        object clamps = FormatterServices.GetUninitializedObject(typeof(GUIDockSys));
+        self = hers.ShipCO; hers.Comms.Clearance = new Clearance { TargetRegId = Id };
+        berth.GetNestedType("StillUpToCode", Any).GetMethod("Prefix", Any).Invoke(null, new[] { clamps });
+        Check("a clearance got before the airlock came out does not open the clamps", hers.Comms.Clearance == null);
+
+        for (int r = 0; r < 2; r++) foreach (float c in new[] { -4f, 4f }) Check((r + 1) * 4 + " tiles ahead of where it stood, hull goes on " + (c < 0 ? "to port" : "to starboard"), may("ItmWallTSDO01", hers, mid + c, bow + 4 + 4 * r, 0f) && may("ItmFloorTSDO01", dock, mid + c, bow + 4 + 4 * r, 0f));
+        Check("and right where it stood, the mooring's own tile and every one beside it", Enumerable.Range(-1, 3).All(c => Enumerable.Range(-1, 3).All(r => may("ItmWallTSDO01", hers, mid + c, (float)Math.Floor(bow) + 1 + r, 0f) && may("ItmFloorTSDO01", dock, mid + c, (float)Math.Floor(bow) + 1 + r, 0f))));
+        for (int y = 0; y < 9; y++) for (int x = -4; x <= 4; x++) if (Math.Abs(x) == 4 || y == 0 && false) { CondOwner w = Bodied(Thing("ItmWallTSDO01")); w.tf.position = new Vector3((float)Math.Floor(mid) + x, (float)Math.Floor(bow) + y, 0f); hers.AddCO(w, true); }
+
+        // A save made with no airlock, and loaded.
+        Func<Vector3> between = () => stands.tf.position - hers.GetCOByID(moorings(hers).Single()).tf.position;
+        Vector3 was = between(); int unpaid = bill().Count;
+        foreach (bool herFirst in new[] { true, false })
+        {
+            foreach (Ship x in new[] { hers, dock }) { WatchTests.Set(x, "aDocked", new Dictionary<string, Ship>()); x.ResetDockedCache(); x.objSS._dockGroup = null; }
+            Dictionary<string, string> hersWere = hers.json.aDocked, docksWere = dock.json.aDocked;
+            dock.MoveShip(new Vector2(40f, 17f));        // the level comes back where its file has it
+            (herFirst ? hers : dock).InitDocking(Ship.Loaded.Full);
+            Check("saved with no airlock and loaded, " + (herFirst ? "the player aboard her" : "the player out on the deck") + ": held in the same place, to the station, at no new charge", holds(hers) && holds(dock) && between() == was && hers.objSS.bBOLocked && hers.IsDocked(true) && !hers.IsMoored() && bill().Count == unpaid && moorings(hers).Count == 1 && moorings(dock).Count == 1, between() + " was " + was);
+        }
+        denied = leave(dock);
+        Check("and still refused departure", denied.strName == "SHIPTsUndockDenyNoAirlock");
+
+        // The new front.
+        mid = stands.tf.position.x; bow = stands.tf.position.y - 14f;        // loaded with the player on the deck, it was she who came to the level
+        int reach = Enumerable.Range(0, 14).Where(n => may("ItmDockSys02Closed", hers, mid, bow + n, 0f)).DefaultIfEmpty(-1).Max(), second_ = Enumerable.Range(0, 14).Where(n => may("ItmDockSys03Closed", hers, mid, bow + n, 0f)).DefaultIfEmpty(-1).Max();
+        Console.WriteLine("    the furthest ahead of the old one the game lets an airlock be fitted: " + reach + " tiles, a secondary " + second_);
+        Check("the game lets a primary be fitted eleven tiles ahead of the old one, facing the corridor, with a tile between, and a secondary too", reach == 11 && second_ == 11);
+        CondOwner fitted = fit("ItmDockSys02Closed", "hers-3", mid, bow + 11f, 0f, hers);
+        Check("a primary fitted at the new front, right up to the corridor, is her docking port, and the port clears her", hers.PrimaryDockingPortID == "hers-3" && leave(dock) == granted);
+        CrewSim.UndockShip(hers, dock, false);
+        Check("undocked, she and the drydock have no mooring left, in play or in what a save keeps", !hers.IsDocked() && !dock.IsDocked() && !holds(hers) && !holds(dock) && moorings(hers).Count == 0 && moorings(dock).Count == 0 && !hers.objSS.bBOLocked
+            && new[] { hers, dock }.All(x => !((List<string>)AccessTools.Field(typeof(Ship), "aDockingPorts").GetValue(x)).Any(n => n.StartsWith("MP|", StringComparison.Ordinal)) && !(x.json.aDockingPorts ?? new string[0]).Any(n => n.StartsWith("MP|", StringComparison.Ordinal))));
+        Check("the drydock is kept as any station left behind is", Stored.Contains(Id));
+        cassini = Berth(Deck<Ship>("SVIR", 6, 6, -300f, 0f), true, false);
+        cassini.json = new JsonShip { strName = "SVIR", strRegID = "SVIR", aItems = new JsonItem[0] };
+        AccessTools.Property(typeof(Ship), "objSS").SetValue(cassini, Orbit(true), null);
+        WatchTests.Set(cassini, "aDockingPorts", new List<string>());
+        CondOwner theirs = fit("ItmDockSys02Closed", "svir-1", -297f, -2.5f, 180f, cassini);
+        stars.dictShips["SVIR"] = cassini;
+        hers.Comms.Clearance = new Clearance { TargetRegId = "SVIR", DockID = "svir-1" };
+        Check("she docks at Cassini by the airlock at her new front", CrewSim.DockShip(hers, "SVIR", null, null, hers.Comms.Clearance) == cassini && hers.GetDockedShipsAndPortIDs().Keys.Single() == "hers-3" && (theirs.tf.position - fitted.tf.position).magnitude == 2f);
+        Check("where her last airlock stays put", takeOut("ACTDockSys02ClosedUninstall", fitted) != null);
+        CrewSim.UndockShip(hers, cassini, false);
+
+        // Her first lost there: a secondary does as well.
+        come("berth-1~open");
+        CrewSim.DockShip(hers, Id, null, null, hers.Comms.Clearance);
+        hers.RemoveCO(fitted);
+        foreach (LedgerLI l in Ledger.GetUnpaidLIs(null, "player", null, true)) l.fTimePaid = 1.0;
+        bool stuck = leave(dock).strName == "SHIPTsUndockDenyNoAirlock";
+        fit("ItmDockSys03Closed", "hers-4", mid, bow + 11f, 0f, hers);
+        Check("one lost there, a secondary bought at the counter does as well", stuck && leave(dock) == granted && hers.PrimaryDockingPortID == "hers-4");
+
+        // Sold from there, far off: the game undocks two records.
+        foreach (Ship x in new[] { hers, dock }) { x.json.aItems = moorings(x).Select(m => new JsonItem { strName = "MooringPort", strID = m }).ToArray(); WatchTests.Set(x, "nLoadState", Ship.Loaded.Shallow); }
+        hers.Undock(dock);
+        Check("undocked while only a record, as a ship sold at a broker is, nothing of the mooring stays in either's", new[] { hers, dock }.All(x => x.json.aItems.Length == 0 && !(x.json.aDockingPorts ?? new string[0]).Any(n => n.StartsWith("MP|", StringComparison.Ordinal)) && x.json.aDocked.Count == 0));
+        real = false;
+    }
+    // ---------------------------------------------------------------- the loose primary airlock
+
+    private static readonly List<string> Wired = new List<string>();
+    private static bool recording;
+
+    private static void Unbreakable()
+    {
+        Console.WriteLine("L. The loose primary airlock, which nothing may destroy");
+        const string Loose = "ItmDockSys02Loose", Second = "ItmDockSys03ClosedLoose";
+        MethodInfo setUp = AccessTools.Method(typeof(CondOwner), "SetUpBehaviours");
+        CondTrigger blown = DataHandler.GetCondTrigger("TIsExplosionTarget"), fits = DataHandler.GetCondTrigger("TIsDockSys02Uninstalled");
+        recording = true;
+        Func<CondOwner, string> wires = co => { Wired.Clear(); setUp.Invoke(co, null); return string.Join("; ", Wired.ToArray()); };
+        Check("the game gives a part with a damage limit and no way to break one that turns it to scrap", wires(Thing("ItmDockSys02Closed")) == "" && Unmarked("ItmDockSys02Closed").Any(x => wires(x).Contains("ACTMechDestroy")));
+        CondOwner made = Thing(Loose);
+        Check("a new loose primary gets none, so no blow, shot, fire or blast has anything to break: all go by that", wires(made) == "", string.Join("; ", Wired.ToArray()));
+        Check("and no blast picks it out as a target", !blown.Triggered(made));
+        CondOwner old = Thing(Loose);
+        old.ZeroCondAmount("IsIndestructable"); old.AddCondAmount("IsDestructable", 1.0); old.AddCondAmount("StatDamage", 24.0);
+        Check("nor does one from a save made with Quartermaster's, worn nearly through", wires(old) == "" && old.HasCond("IsIndestructable") && !blown.Triggered(old), string.Join("; ", Wired.ToArray()));
+        old.AddCondAmount("StatDamage", 500.0);
+        Check("worn twenty times past its limit it can still be fitted", fits.Triggered(old));
+        recording = false;
+        CondOwner furnace = Thing("ItmCrate01");
+        furnace.objContainer.gridLayout = new Ostranauts.Inventory.GridLayout(3, 3); furnace.objContainer.ctAllowed = DataHandler.GetCondTrigger("TIsFitContainerSolid");
+        CondOwner trash = Thing("ItmScrapTrash");
+        Check("it does not go into a garbage furnace's three by three squares, where scrap does", furnace.objContainer.AddCO(made) == made && furnace.objContainer.AddCO(trash) == null);
+        Dictionary<string, int> shelf = Counts(HullList);
+        Check("the hull counter sells both exterior airlocks, two of each", shelf[Loose] == 2 && shelf[Second] == 2);
+    }
+    /// <summary>A part as it would be without the game's mark that it cannot be destroyed.</summary>
+    private static IEnumerable<CondOwner> Unmarked(string kind) { CondOwner co = Thing(kind); co.ZeroCondAmount("IsIndestructable"); yield return co; }
+
     private static string roots0;
     private static CondOwner self;
     private static int shorted;
@@ -979,6 +1286,7 @@ internal static class YardsRun
         WatchTests.mono_add_internal_call("UnityEngine.Component::GetComponentFastPath_Injected", Marshal.GetFunctionPointerForDelegate(NoComponent));
         WatchTests.mono_add_internal_call("UnityEngine.Time::get_realtimeSinceStartup", Marshal.GetFunctionPointerForDelegate(Value));
         WatchTests.mono_add_internal_call("UnityEngine.Transform::GetParent_Injected", Marshal.GetFunctionPointerForDelegate(NoParent));
+        WatchTests.mono_add_internal_call("UnityEngine.Transform::get_localScale_Injected", Marshal.GetFunctionPointerForDelegate(LifeSize));
         WatchTests.mono_add_internal_call("UnityEngine.Transform::set_localPosition_Injected", Marshal.GetFunctionPointerForDelegate(NoMove));
         Debug.unityLogger.logHandler = new GameLog();
         string[] roots = args[1].Split(':');
@@ -1002,6 +1310,7 @@ internal static class YardsRun
         Check("the mod makes its parts", why == null, why);
         torch.GetType("Torchship.Plugin", true).GetField("Log", Any).SetValue(null, log);
         // In the order Equipment.Define has them, and twice, as a reload of the data would.
+        torch.GetType("Torchship.Airlocks", true).GetMethod("Ready", Any).Invoke(null, null);
         foreach (string t in new[] { "Availability", "Yards", "Drydock", "Yards", "Drydock" }) torch.GetType("Torchship." + t, true).GetMethod("Define", Any).Invoke(null, null);
 
         Harmony h = new Harmony("test.stubs");
@@ -1021,7 +1330,7 @@ internal static class YardsRun
         stub(AccessTools.Method(typeof(CondOwner), "Destroy"), "Gone");
         stub(AccessTools.Method(typeof(CondOwner), "LogMessage"), "Log");
         stub(AccessTools.Method(typeof(DataHandler), "GetCondOwner", new[] { typeof(string) }), "MakeOne");
-        stub(typeof(DataHandler).GetMethods().First(m => m.Name == "GetCondOwner" && m.GetParameters().Length == 8), "MakeOne");
+        stub(typeof(DataHandler).GetMethods().First(m => m.Name == "GetCondOwner" && m.GetParameters().Length == 8), "MakeNamed");
         stub(AccessTools.Method(typeof(DataHandler), "GetString", new[] { typeof(string), typeof(bool) }) ?? typeof(DataHandler).GetMethods().First(m => m.Name == "GetString"), "Text");
         stub(AccessTools.Method(typeof(Item), "RotateCW"), "Turn");
         stub(AccessTools.Method(typeof(Item), "GetZPos"), "Zero");
@@ -1034,6 +1343,18 @@ internal static class YardsRun
         stub(AccessTools.Method(typeof(Ship), "GetAllDockedShips"), "ShipsAt");
         stub(AccessTools.Method(typeof(Ship), "LogAdd"), "Skip");
         stub(AccessTools.Method(typeof(DataHandler), "GetBackground"), "Ground");
+        WatchTests.mono_add_internal_call("UnityEngine.Component::get_transform_Injected", Marshal.GetFunctionPointerForDelegate(Body));
+        stub(AccessTools.Method(typeof(CondOwner), "AddCommand"), "Wires");
+        stub(AccessTools.Method(typeof(Ship), "MoveShip"), "Shoves");
+        stub(AccessTools.Method(typeof(Ship), "RotateCW"), "Spins");
+        stub(AccessTools.Method(typeof(StarSystem), "SpawnShip", new[] { typeof(string), typeof(Ship.Loaded) }), "Spawns");
+        stub(AccessTools.Method(typeof(CrewSim), "SaveToShallow"), "Saves");
+        stub(AccessTools.Method(typeof(AudioManager), "SuggestMusic"), "Skip"); stub(AccessTools.Method(typeof(AudioManager), "PlayAudioEmitter"), "Skip"); AudioManager.am = WatchTests.Alive<AudioManager>();
+        typeof(MonoSingleton<AsyncShipLoader>).GetFields(Any).First(f => f.FieldType == typeof(AsyncShipLoader)).SetValue(null, WatchTests.Alive<AsyncShipLoader>());
+        foreach (MethodInfo m in typeof(AsyncShipLoader).GetMethods(Any).Where(m => m.Name == "Unload")) stub(m, "Skip");
+        stub(AccessTools.Method(typeof(TileUtils), "TrimAllSides"), "Skip"); stub(AccessTools.Method(typeof(TileUtils), "TrimTiles"), "Untrimmed");
+        foreach (string n in new[] { "SyncFuelDelayed", "DockingSetVisibility", "DockingCheckTutorials", "ForceUpdateAnimators", "DockingUpdateNavStations", "TryFirstDerelictEncounter" }) stub(AccessTools.Method(typeof(CrewSim), n), "Skip");
+        stub(AccessTools.Method(typeof(CrimeManager), "ClearCrimeFlags"), "Skip");
         foreach (MethodInfo m in typeof(CrewSim).GetMethods(Any).Where(m => m.Name == "ShowBlocksAndLights")) stub(m, "Skip");
         stub(AccessTools.Method(typeof(Trader), "RemoveOwnedShips"), "Skip");
         stub(AccessTools.PropertyGetter(typeof(StarSystem), "sUTCEpoch"), "Skip");
@@ -1050,7 +1371,7 @@ internal static class YardsRun
         Sets();
         // The mod's own hooks on the game, as Plugin.Awake puts them on.
         Harmony mod = new Harmony("mod");
-        foreach (Type t in new[] { "Torchship.Drydock", "Torchship.DrydockDeck" }.SelectMany(n => torch.GetType(n, true).GetNestedTypes(Any)).Where(t => t.GetCustomAttributes(typeof(HarmonyPatch), false).Length > 0)) mod.CreateClassProcessor(t).Patch();
+        foreach (Type t in new[] { "Torchship.Drydock", "Torchship.DrydockDeck", "Torchship.OpenBerth" }.SelectMany(n => torch.GetType(n, true).GetNestedTypes(Any)).Where(t => t.GetCustomAttributes(typeof(HarmonyPatch), false).Length > 0).Concat(new[] { torch.GetType("Torchship.AirlockUnbroken", true) })) mod.CreateClassProcessor(t).Patch();
         if (StarSystem.OnNewShipCommsMessage == null) StarSystem.OnNewShipCommsMessage = new Ostranauts.Events.OnNewShipCommsMessageEvent();
         FieldInfo social = AccessTools.Field(typeof(DataHandler), "dictSocialStats"); if (social.GetValue(null) == null) social.SetValue(null, Activator.CreateInstance(social.FieldType));
         DataHandler.dictTransit = new Dictionary<string, JsonTransit>(); EquipmentTests.Read(roots, "transit", DataHandler.dictTransit);
@@ -1069,6 +1390,8 @@ internal static class YardsRun
         Stop(roots);
         Kept();
         Outside();
+        Moored();
+        Unbreakable();
         Check("the game itself logged nothing wrong", GameLog.Bad.Count == 0, List(GameLog.Bad));
         Console.WriteLine(passed + " passed, " + failed + " failed");
         return failed == 0 ? 0 : 1;

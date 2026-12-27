@@ -15,7 +15,7 @@ namespace Torchship
 {
     /// <summary>
     /// Huygens Drydock (DockModel; docs/YARDS.md): a level of Cassini Spaceport with a berth of its own over an open
-    /// deck (DrydockDeck.cs), a delivery bay and the two counters (Yards.cs). The game already knows levels of a station, by the bar in their registration:
+    /// deck (DrydockDeck.cs, OpenBerth.cs), a delivery bay and the two counters (Yards.cs). The game already knows levels of a station, by the bar in their registration:
     /// it offers their docks when Cassini gives clearance, keeps them off the nav map and lets the lift reach them. This
     /// makes the level, in a new game and in an old save alike, and mends the few places where the game takes every such
     /// level for a private home, or for a port of its own.
@@ -47,6 +47,7 @@ namespace Torchship
             using (StreamReader r = new StreamReader(s, Encoding.UTF8))
                 DataHandler.dictShips[DockModel.File] = JsonMapper.ToObject<JsonShip[]>(r.ReadToEnd())[0];
             DrydockDeck.Define();
+            OpenBerth.Define();
         }
 
         /// <summary>A unit of the bay: on the floor and filling every tile of it, as stock's racks fill theirs.</summary>
@@ -106,14 +107,29 @@ namespace Torchship
 
         // ---------------------------------------------------------------- docking
 
-        /// <summary>The list Cassini's clearance opens: the drydock by name, with its charge.</summary>
+        /// <summary>The list Cassini's clearance opens: the drydock by name and with its charge, at the corridor or in the open berth (OpenBerth.cs).</summary>
         [HarmonyPatch(typeof(MFDComms), "BuildInvIas")]
         internal static class Choice
         {
-            private static void Postfix(List<Interaction> __result) { if (__result != null) foreach (Interaction i in __result) i.strTitle = DockModel.Offer(i.strTitle, DrydockDeck.Plan.Class); }
+            private static void Postfix(List<Interaction> __result)
+            {
+                if (__result == null) return;
+                for (int n = __result.Count - 1; n >= 0; n--)
+                {
+                    Interaction i = __result[n];
+                    string offer = DockModel.Offer(i.strTitle);
+                    if (offer == i.strTitle) continue;
+                    i.strTitle = offer;
+                    Interaction open = DataHandler.GetInteraction(i.strName);
+                    open.objUs = i.objUs;
+                    open.objThem = i.objThem;
+                    open.strTitle = DockModel.OpenOffer;
+                    __result.Insert(n + 1, open);
+                }
+            }
         }
 
-        /// <summary>What the drydock answers: its name for its registration, and the charge again before a port is picked.</summary>
+        /// <summary>What the drydock answers: its name for its registration, and before a port is picked what it takes and costs. An answer about the open berth is marked as one, for the list of ports.</summary>
         [HarmonyPatch(typeof(Comms), "SendMessage", new[] { typeof(Interaction), typeof(string) })]
         internal static class Answer
         {
@@ -121,8 +137,13 @@ namespace Torchship
             {
                 if (__result == null) return;
                 __result.MessageText = DockModel.Named(__result.MessageText);
-                if (__result.SenderRegId == DockModel.Id && ia.strName == "SHIPMultiDockSelectAllow") __result.MessageText += DockModel.Warning;
-                if (__result.SenderRegId == DockModel.Id && ia.strName.Contains("DoesNotFit") && DrydockDeck.Littered(CrewSim.system.GetShipByRegID(DockModel.Id))) __result.MessageText += DockModel.InTheWay;
+                if (__result.SenderRegId != DockModel.Id) return;
+                if (ia.strName == "SHIPMultiDockSelectAllow")
+                {
+                    if (OpenBerth.Asking) ia.strTitle = DockModel.OpenOffer;
+                    __result.MessageText += DockModel.Warning(DrydockDeck.Plan.Class, OpenBerth.Asking);
+                }
+                if (ia.strName.Contains("DoesNotFit") && DrydockDeck.Littered(CrewSim.system.GetShipByRegID(DockModel.Id))) __result.MessageText += DockModel.InTheWay;
             }
         }
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds and runs Torchship's checks on its stage A equipment (milestone 1: the tanks, their designations, station fill
 # marks, shop stock and regional lookups; milestone 2: the gas fittings and the pressure valve; the L-pump; milestone 4:
-# the ship variations and K-Leg's counter; the nav console with two panels): the game's own data files, read with the game's own loader, the parts and
+# the ship variations and K-Leg's counter; the nav console with two panels; the movable primary airlock): the game's own data files, read with the game's own loader, the parts and
 # the variations made from them by the built DLL, and the game's own wiring of jobs into actions. Then
 # tools/ship-variations.py builds every variation again on its own and checks what the mod cannot check at load
 # (placing, rooms, doors, power, reach, what each fitting feeds, what cools each room), compares it with the mod's build and draws it, and
@@ -71,6 +71,7 @@ start build-peroxide compile peroxide-run -main:PeroxideRun -nowarn:0618 "${refs
 start build-rail compile rail-run -main:RailRun -nowarn:0618 "${refs[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/RailRun.cs Torchship/Tests/WatchTests.cs "${PARTS[@]}" "${MODELS[@]}"
 start build-availability compile availability-run -main:AvailabilityRun -nowarn:0618 "${refs[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/AvailabilityRun.cs Torchship/Tests/WatchTests.cs "${PARTS[@]}" "${MODELS[@]}"
 start build-yards compile yards-run -main:YardsRun -nowarn:0618 "${refs[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/YardsRun.cs Torchship/Tests/WatchTests.cs "${PARTS[@]}" "${MODELS[@]}"
+start build-airlock compile airlock-tests "${ENGINE[@]}" Torchship/Tests/AirlockTests.cs
 start build-no-engine compile no-engine "${SYS[@]}" -r:"$B/Mono.Cecil.dll" Torchship/Tests/NoEngine.cs
 cp out/Torchship.dll out/AdAspera.dll out/AbleSpacer.dll "$B"/*.dll "$T"/
 for f in "$M"/*.dll; do
@@ -99,6 +100,7 @@ swapping() {
   python3 tools/migration_check.py check --game "$SA" --parts "$T/ships/parts" --answers "$T/ships/migration-answers.json"
 }
 start equipment mono "$T/equipment-tests.exe" "$T/Torchship.dll" "$DATA" Torchship/art/ART-MANIFEST.json ${EXPECT:-}
+[ -n "${EXPECT:-}" ] || start airlock mono "$T/airlock-tests.exe" "$T/Torchship.dll" "$DATA"
 start ship mono "$T/ship-tests.exe" "$T/Torchship.dll" "$DATA" "$T/ships" ${EXPECT:-}
 if [ -z "${EXPECT:-}" ]; then
   start watch watching

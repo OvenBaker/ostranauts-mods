@@ -137,7 +137,7 @@ namespace Torchship
         {
             private static void Postfix(Ship __instance)
             {
-                try { if (Drydock.Here(__instance) && __instance.LoadState > Ship.Loaded.Shallow && CrewSim.system.GetShipByRegID(DockModel.Id) == __instance) Lay(__instance); }
+                try { if (Drydock.Here(__instance) && __instance.LoadState > Ship.Loaded.Shallow && CrewSim.system.GetShipByRegID(DockModel.Id) == __instance) { OpenBerth.Sweep(__instance); Lay(__instance); } }
                 catch (Exception e) { Report.Once("The drydock's deck could not be laid", e); }
             }
         }

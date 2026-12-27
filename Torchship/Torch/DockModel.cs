@@ -20,8 +20,26 @@ namespace Torchship
         /// <summary>Charged once on docking, over what the port charges any ship. A placeholder, the author's to change.</summary>
         internal const float BerthCharge = 5000f;
         internal const string ChargeText = "$5,000", ChargeLine = Name + ": berth charge";
+        /// <summary>
+        /// The two ways to lie here, as the docking list has them. A line of that list holds some 44 letters, or 17 when the list runs to a second
+        /// column, so the two differ by the seventeenth.
+        /// </summary>
+        internal const string Corridor = Name + " corridor, " + ChargeText, OpenOffer = Name + " open berth, suits, " + ChargeText;
+        /// <summary>Tiles between the corridor's end and the bow of a ship in the open berth: as far as she can be built forward.</summary>
+        internal const int Clear = 12;
+        /// <summary>The open berth's name among the docking ports, and its mark on the port's own name in a clearance.</summary>
+        internal const string OpenPort = "OPEN BERTH", OpenTag = "~open";
+
         /// <summary>Added to what the drydock answers when it is picked, before a docking port is chosen.</summary>
-        internal const string Warning = " The berth charge is " + ChargeText + ", on top of Cassini's docking fees.";
+        internal static string Warning(string takes, bool open)
+        {
+            return (open ? " You will be moored out on the deck, clear of the corridor. There is no air on the way in, so everyone needs a suit." : "")
+                + " We take ships up to " + takes + ". The berth charge is " + ChargeText + ", on top of Cassini's docking fees.";
+        }
+
+        /// <summary>What a port says to a ship that asks to leave with nothing to dock by.</summary>
+        internal const string DenyAirlock = "SHIPTsUndockDenyNoAirlock", DenyTitle = "Undocking Denied - Not Up To Code",
+            DenyText = "Departure clearance denied. Your ship is not up to code: no exterior airlock fitted. The hull counter at " + Name + " sells them.";
 
         /// <summary>Added when it answers that a ship does not fit, and goods or people are out on the deck, which the game counts against her.</summary>
         internal const string InTheWay = ". There are goods or people on the deck. If they are where you would lie, take the lift from Cassini and clear them.";
@@ -50,8 +68,8 @@ namespace Torchship
             return line.Replace(Id, Name).Replace(Id.ToUpperInvariant(), Name.ToUpperInvariant());
         }
 
-        /// <summary>The docking list's line for it: the name, the class of ship the deck takes and the charge in place of the registration.</summary>
-        internal static string Offer(string title, string takes) { return title == null || !title.StartsWith(Id, StringComparison.Ordinal) ? title : Name + " (" + takes + "), " + ChargeText + title.Substring(Id.Length); }
+        /// <summary>The docking list's line for the corridor in place of the registration; any other port's is left alone.</summary>
+        internal static string Offer(string title) { return title == null || !title.StartsWith(Id, StringComparison.Ordinal) ? title : Corridor; }
 
         /// <summary>The port's account: what is owed for a berth here is owed to Cassini Spaceport. The game makes an account's name from a registration and these words.</summary>
         internal static string Payee(string payee) { return payee != null && payee.StartsWith(Id, StringComparison.Ordinal) ? Port + payee.Substring(Id.Length) : payee; }

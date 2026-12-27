@@ -65,7 +65,7 @@ namespace Torchship
                 // Langdon-Phillips' other decking, a few of each, to match or to mend.
                 Of("ItmFloorLDPH01bLoose", 5), Of("ItmFloorLDPH02Loose", 5), Of("ItmFloorLDPH02bLoose", 5), Of("ItmFloorLDPH03BLoose", 5), Of("ItmFloorLDPH03CLoose", 5),
                 Of("ItmFloorLDPH03DLoose", 5), Of("ItmFloorLDPH04Loose", 5), Of("ItmFloorLDPH04bLoose", 5), Of("ItmFloorLDPH04cLoose", 5),
-                Of("ItmDoor05ClosedLoose", 6), Of("ItmDoor01ClosedLoose", 12), Of("ItmHatch01Loose", 6), Of("ItmDockSys03ClosedLoose", 2),
+                Of("ItmDoor05ClosedLoose", 6), Of("ItmDoor01ClosedLoose", 12), Of("ItmHatch01Loose", 6), Of("ItmDockSys03ClosedLoose", 2), Of("ItmDockSys02Loose", 2),
                 Of("ItmWallWindow1x1Loose", 20), Of("ItmWallWindow1x1SqLoose", 20),
                 Of("ItmWallThin1x1Loose", 40),      // Testudo's outer framework: Langdon-Phillips makes none
                 Of("ItmHullPatch01", 30), Of("ItmSealTemp01Loose", 20),

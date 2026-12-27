@@ -853,13 +853,20 @@ namespace Torchship
 
     /// <summary>
     /// When the game has read its data, make the equipment. After Ad Aspera's own step here, which reweighs the stock gas
-    /// vessels: a refit's mass counts the ones it takes out at those weights.
+    /// vessels: a refit's mass counts the ones it takes out at those weights. Before Quartermaster's, which up to its version
+    /// 0.6.2 made the primary airlock's loose form itself, and lets it be when it finds one.
     /// </summary>
     [HarmonyPatch(typeof(DataHandler), "PrepareInteractionInflections")]
     [HarmonyAfter("com.badmojo.ostranauts.adaspera")]
+    [HarmonyBefore("com.badmojo.ostranauts.quartermaster")]
     internal static class EquipmentData
     {
-        private static void Postfix() { Equipment.Define(); }
+        private static void Postfix()
+        {
+            try { Airlocks.Ready(); }
+            catch (Exception e) { Report.Once("Setting up the primary airlock at load failed", e); }
+            Equipment.Define();
+        }
     }
 
     /// <summary>Our pictures, as the game loads them.</summary>

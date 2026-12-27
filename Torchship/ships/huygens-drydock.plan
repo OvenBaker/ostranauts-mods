@@ -1,8 +1,8 @@
 # Huygens Drydock: our level of Cassini Spaceport at Titan (SVIR|Huygens), with a berth of its own. tools/station-plan.py makes the game's ship file from this and checks it.
 # One character of the map is one tile (0.32 m). Tiles are counted from the top left corner, 0,0: across, then down.
-# The open deck under the berth is no part of the level's floor and has its own file, made with the ship file from three lines here:
+# The open deck under the berth is no part of the level's floor and has its own file, made with the ship file from these lines here:
 # class (the largest ships it takes whole, in the game's own classes), size (tiles across, and from the berth outwards) and corridor (how
-# far the corridor to the berth reaches out over it).
+# far the corridor to the berth reaches out over it). open is how much further out the bow of a ship in the open berth lies (DockModel.Clear).
 
 name      Station_TsHuygens
 public    Huygens Drydock
@@ -13,8 +13,9 @@ topleft   -47,14
 designation  Outpost
 deck      Torchship/res/TsHuygensDeck.txt
 class     Titanmax
-size      101,100
+size      101,112
 corridor  12
+open      12
 
 [legend]
 #  wall     ItmWallLDPH01
@@ -126,8 +127,8 @@ ItmFloorLabelArrow01      44,9       0
 ItmLitWall1x0White        55,4       90    beside the racking, not over it
 ItmLitWall1x0White        66,4       270
 
-ItmTsDeckCorner           1,139      0     the deck's far corners: nothing there, but tiles reach as far as they do
-ItmTsDeckCorner           101,139    0
+ItmTsDeckCorner           1,151      0     the deck's far corners: nothing there, but tiles reach as far as they do
+ItmTsDeckCorner           101,151    0
 
 ItmKioskTransit03b        29.5,13.5  0     the lift
 ItmKiosk01                33.5,16.5  270   fuel, power and docking fees
@@ -185,6 +186,7 @@ above | 12.5 | 42.5,15  | Trade-in: 90 marked tiles
 left  | 16.5 | 33.5,16.5 | Fuel and docking fees
 right | 23   | 62,23    | Suit lock
 left  | 21   | 40,23    | Second suit lock
-left  | 34   | 48,34    | Corridor, 12 tiles
-right | 31   | 79,31    | Titanmax deck, open to space: 101 tiles wide, 100 from the berth
-right | 70   | 60,70    | Halberd, 24.8 t dry, 70.0 t wet
+left  | 34   | 48,34    | Corridor, 12 tiles: a ship can dock at its end
+left  | 47   | 47,47    | Open berth: 12 clear tiles between the corridor and her airlock
+right | 31   | 79,31    | Titanmax deck, open to space: 101 tiles wide, 112 from the corridor
+right | 82   | 60,82    | Halberd, 24.8 t dry, 70.0 t wet, in the open berth

@@ -372,8 +372,8 @@ def ports(world, placed):
     return out
 
 
-def docked(world, s, ship, port=None):
-    """The ship's parts as they stand at the station's berth, port to port, with what clashes. The best of its ports, or None if it has none."""
+def docked(world, s, ship, out=0):
+    """The ship's parts as they stand at the station's berth, port to port or so many tiles further out, with what clashes. The best of its ports, or None if it has none."""
     ours = overlay(world, s.grid.placed)
     mine = ports(world, s.grid.placed)[0]
     best = None
@@ -388,6 +388,7 @@ def docked(world, s, ship, port=None):
         else:
             continue
         dx, dy = int(round(mine["b"][0] - theirs["a"][0])), int(round(mine["b"][1] - theirs["a"][1]))
+        dx, dy = dx + mine["d"][0] * out, dy + mine["d"][1] * out
         clash = []
         for (x, y), v in overlay(world, placed).items():
             u = ours.get((x + dx, y + dy))
@@ -513,33 +514,40 @@ def check(world, s):
     lamps += [(s.left + c, s.top - r, 18.0) for c, r in s.deck.inside] if s.deck else []
     dark = [t for t in walk if not any(math.hypot(t[0] - x, t[1] - y) < 0.8 * r for x, y, r in lamps)]
     said.append("light: %d of the %d tiles one can walk on are further from a lamp than four fifths of its reach" % (len(dark), len(walk)))
-    fits, not_, whole, cuts = [], [], 0, []
     locks = {s.tile(t) for p in g.placed if not p.kind.system for t in sr.footprint(p)} | {s.tile((s.left + t % s.nc, s.top - t // s.nc)) for r in s.rooms if not r["void"] for t in r["tiles"]}
-    for name, ship in every_ship(world):
-        d = docked(world, s, ship)
-        if d is None:
-            continue
-        if d["clash"]:
-            not_.append("%s (%d tiles clash)" % (name, len(d["clash"])))
-            continue
-        beside, steps, hull = outline(world, s, d["items"])
-        missed = [t for t in beside if t not in steps]
-        fits.append((name, len(beside), len(missed), max([steps[t] for t in beside if t in steps] or [0]), len(steps)))
+    far = int(s.plan["head"].get("open", 0))
+    for out, name_ in [(0, "berth")] + ([(far, "open berth, %d tiles further out" % far)] if far else []):
+        fits, not_, whole, cuts = [], [], 0, []
+        for name, ship in every_ship(world):
+            d = docked(world, s, ship, out)
+            if d is None:
+                continue
+            if d["clash"]:
+                not_.append("%s (%d tiles clash)" % (name, len(d["clash"])))
+                continue
+            beside, steps, hull = outline(world, s, d["items"])
+            missed = [t for t in beside if t not in steps]
+            fits.append((name, len(beside), len(missed), max([steps[t] for t in beside if t in steps] or [0]), len(steps)))
+            if s.deck:
+                stood = {s.tile(t) for t in hull}
+                whole += stood <= s.deck.tiles
+                cut = [t for t in s.deck.tiles - stood if t not in locks and (s.left + t[0], s.top - t[1]) not in steps]
+                if cut:
+                    cuts.append("%s (%d)" % (name, len(cut)))
+                # from the locks to her own airlock over the open deck: the tile in front of it, in line with the berth
+                port = ports(world, g.placed)[0]
+                front = (math.floor(port["b"][0] + port["d"][0] * (out - 1) + 0.5), math.ceil(port["b"][1] + port["d"][1] * (out - 1) - 0.5))
+                if out and front not in steps:
+                    bad.append("%s in the open berth: nobody can walk to her airlock, at %s" % (name, spot(front)))
+        said.append("%s: %d stock ships fit; %d do not%s" % (name_, len(fits), len(not_), ": " + ", ".join(not_) if not_ else ""))
+        said.append("  outside: at %d of those every tile beside the hull can be walked to from a suit lock; the longest walk is %d tiles (%s), the most tiles searched %d (%s)" % (
+            sum(1 for f in fits if not f[2]), max(f[3] for f in fits), max(fits, key=lambda f: f[3])[0], max(f[4] for f in fits), max(fits, key=lambda f: f[4])[0]))
         if s.deck:
-            stood = {s.tile(t) for t in hull}
-            whole += stood <= s.deck.tiles
-            cut = [t for t in s.deck.tiles - stood if t not in locks and (s.left + t[0], s.top - t[1]) not in steps]
-            if cut:
-                cuts.append("%s (%d)" % (name, len(cut)))
-    said.append("berth: %d stock ships fit; %d do not%s" % (len(fits), len(not_), ": " + ", ".join(not_) if not_ else ""))
-    said.append("outside: at %d of those every tile beside the hull can be walked to from a suit lock; the longest walk is %d tiles (%s), the most tiles searched %d (%s)" % (
-        sum(1 for f in fits if not f[2]), max(f[3] for f in fits), max(fits, key=lambda f: f[3])[0], max(f[4] for f in fits), max(fits, key=lambda f: f[4])[0]))
-    if s.deck:
-        said.append("deck: %s, %d by %d tiles from %d,%d, %d lamps; %d of those ships lie wholly on it, the rest reach over its edges" % (s.deck.kind, s.deck.wide, s.deck.high, s.deck.left, s.deck.top, len(s.deck.lamps), whole))
-        said.append("  every tile of it a docked ship does not cover can be walked to from a suit lock%s" % (", but for these, shut in by the ship herself: " + ", ".join(cuts) if cuts else ""))
-    for f in fits:
-        if f[2]:
-            said.append("  %s: %d of %d tiles beside the hull not reached" % (f[0], f[2], f[1]))
+            said.append("  deck: %s, %d by %d tiles from %d,%d, %d lamps; %d of those ships lie wholly on it, the rest reach over its edges" % (s.deck.kind, s.deck.wide, s.deck.high, s.deck.left, s.deck.top, len(s.deck.lamps), whole))
+            said.append("  every tile of it a ship there does not cover can be walked to from a suit lock%s" % (", but for these, shut in by the ship herself: " + ", ".join(cuts) if cuts else ""))
+        for f in fits:
+            if f[2]:
+                said.append("  %s: %d of %d tiles beside the hull not reached" % (f[0], f[2], f[1]))
     return bad, said
 
 
@@ -577,9 +585,9 @@ def stand_ins(game):
                dict(plain, strName="ItmTsDeck", strItemDef="ItmTsDeck", aStartingConds=[])], open(os.path.join(STAND_INS, "data/condowners/ours.json"), "w"))
 
 
-def picture(world, s, ship, out, scale):
+def picture(world, s, ship, out, scale, far):
     from PIL import ImageDraw, ImageFont
-    d = docked(world, s, ship)
+    d = docked(world, s, ship, far)
     if d is None:
         die("that ship has no docking port")
     items = s.ship["aItems"] + d["items"]
@@ -632,6 +640,7 @@ def main():
     ap.add_argument("--scale", type=int, default=2)
     ap.add_argument("-o", "--out")
     ap.add_argument("--deck")
+    ap.add_argument("--open", action="store_true", help="the picture's ship in the open berth, not at the corridor")
     o = ap.parse_args()
     if not o.game:
         die("say where the game is: --game or GAME")
@@ -652,7 +661,7 @@ def main():
             with open(o.deck or os.path.join(REPO, s.plan["head"]["deck"]), "w", encoding="utf-8") as fh:
                 fh.write(deck_text(s.plan))
     if o.mode == "picture":
-        picture(world, s, world.data.ship(o.ship or die("say which ship: --ship NAME")), o.out or die("say where: -o PNG"), o.scale)
+        picture(world, s, world.data.ship(o.ship or die("say which ship: --ship NAME")), o.out or die("say where: -o PNG"), o.scale, int(s.plan["head"].get("open", 0)) if o.open else 0)
     return 0
 
 
