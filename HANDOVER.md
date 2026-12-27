@@ -35,6 +35,9 @@ A stray `TinkerTailor.dll.new` sits in `BepInEx/plugins`; BepInEx ignores it.
 
 ## Recent work to watch in play
 
+**Ad Aspera 0.23.0, lift from the hull** (branch `adaspera-lift`, from 0.22.1; built 27 Dec 2026; untested in play). `RealLift`, off as standard until the author has flown it. What it does, the author's rulings and how Cruise gets on with it: `AdAspera/docs/LIFT.md`.
+- *To check in play:* nose up holds height on far less thrust; letting go no longer brakes hard; side on still does; docked ships; hold station beside a Venus cloud city; ships of others near the player in air.
+
 **Flight Plan 0.1.0** (22 Dec 2026; installed 23 Dec 2026). The author asked for "a manual autopilot": a Polaris module with up to ten steps, flown "without modification", that depends on Torchship and works "through a long skip". The author expects it to end up in Able Spacer, as a quality of life improvement, and wants it standalone "as we decide if we like it or not". The item's name (`ItmNavModFlightPlan`) and the console's keys (`fpPlan`, `fpRun`, `fpSay`) do not name the mod, so a move keeps saves; Able Spacer does not need Torchship, so the torch steps would have to be left out where Torchship is absent.
 - *The panel:* the author ruled "No manual typing. + and - keys", and that it must share a panel with the time slider and the map. A screen with five keys down each side, like the game's Comms unit; two pages, plan and step. Where things go is `Layout` in `PlanModel.cs`.
 - *The map* (`Torch/Game/MapPath.cs`): the plan's path and the slider's ghost, only while `NavPanels.InView` has both the map and the module. Worked out by the same forecast as the skip screen's, 2 ms of each frame at most. If drawing ever fails it stays off until the game is restarted, and says so in the log.

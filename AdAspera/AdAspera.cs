@@ -60,7 +60,7 @@ namespace AdAspera
     {
         public const string Guid = "com.badmojo.ostranauts.adaspera";
         public const string Title = "Ad Aspera Per Ostra";
-        public const string Version = "0.22.1";
+        public const string Version = "0.23.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> FlowEnabled, ThermalEnabled;
@@ -73,7 +73,7 @@ namespace AdAspera
         internal static ConfigEntry<float> SolarRatio;
         internal static ConfigEntry<bool> AtmoEnabled;
         internal static ConfigEntry<float> HullAirU, BrakingHeat, RotorThinAir;
-        internal static ConfigEntry<bool> RealHeights;
+        internal static ConfigEntry<bool> RealHeights, RealLift;
         internal static ConfigEntry<bool> PlanetViews;
         internal static ConfigEntry<bool> CrewEnabled, CrewOthers, SuitHeat, GravityAtrophy;
         internal static ConfigEntry<float> AtrophyFreeG;
@@ -176,6 +176,8 @@ namespace AdAspera
                 "A ship inside a planet's atmosphere trades heat with the air outside: through its hull, and off its radiators, which also stop radiating to cold space. Moving fast through air heats both. Off = every ship is treated as being in vacuum. Stations are not affected.");
             RealHeights = Flag("Atmosphere", "RealHeights", false,
                 "How deep each planet's air is. Off = as deep as the game has it (350 km over Venus). On = as deep as measured, which is far less for Venus (about 118 km), Earth, Mars and Titan: ships start to brake much lower and much harder, rotor ships cannot climb as high, and a drop from high up can kill the crew. Venus, Earth, Mars, Titan and the giant planets are covered. The nav map's band of air follows. Either way the air thins smoothly with height. Best changed before a game is loaded.");
+            RealLift = Flag("Atmosphere", "RealLift", false,
+                "Air pushes on a tilted hull. On = with the nose above your direction of travel the air lifts the ship, more so with aerodynamic walls, and a small tilt costs little drag; nose level there is no lift and the rotors carry you; side on is as hard a brake as ever. Off = the game's own: a small tilt costs a great deal of drag, heavy ships get no lift, and light winged ships get theirs with the nose level. For ships you can see; the rest fly without air either way.");
             RotorThinAir = Num("Atmosphere", "RotorThinAir", 0.3f, 0.2f, 1f,
                 "How well lift rotors hold up in air thinner than 100 kPa, while RealHeights is on: efficiency is the pressure over 100 kPa raised to this power. Lower = more lift high up. At 0.3 rotor ships reach roughly 100 km above Venus. 1 = the game's own rule, which at real heights stops them at about 70 km.");
             PlanetViews = Flag("Planets", "TrueViews", true,
@@ -6747,6 +6749,8 @@ namespace AdAspera
         }
 
         internal static bool Framed { get { return framed; } }
+        /// <summary>The clock at the start of the step, while Framed.</summary>
+        internal static double Start { get { return frameStart; } }
         internal static void Groups(bool on) { inGroups = on && framed; }
         internal static bool InGroups { get { return inGroups; } }
 
@@ -7404,6 +7408,8 @@ namespace AdAspera
             if (string.IsNullOrEmpty(me.strBOPORShip) || CrewSim.system.aBOs == null || !CrewSim.system.aBOs.TryGetValue(me.strBOPORShip, out bo) || bo == null) return;
             HoldLaw.Pull(OrbitGravityPatch.Raw() * bo.fMass * MetresPerAU * MetresPerAU * MetresPerAU, (me.vPosx - bo.dXReal) * MetresPerAU, (me.vPosy - bo.dYReal) * MetresPerAU,
                 (it.vVelX - bo.dVelX) * MetresPerAU, (it.vVelY - bo.dVelY) * MetresPerAU, out ax, out ay);
+            // The cities go round Venus at 37 m/s and its air stands still: up to half a g on a 50 t ship side on, more on a light one.
+            if (RealLiftAir.On && me._dockGroup == null) { ax += (me.vAccLift.x + me.vAccDrag.x) * MetresPerAU; ay += (me.vAccLift.y + me.vAccDrag.y) * MetresPerAU; }
         }
 
         /// <summary>

@@ -1,6 +1,6 @@
 # Ad Aspera Per Ostra
 
-**Realistic gas, heat and sunlight for Ostranauts.** Version 0.22.1, for game version 1.1.0.13.
+**Realistic gas, heat and sunlight for Ostranauts.** Version 0.23.0, for game version 1.1.0.13.
 
 "Per aspera ad astra" turned round: to hardship, through Ostra. Your ship's air, tanks, hull and batteries follow physics, and keeping them alive takes more care.
 
@@ -17,7 +17,7 @@ You need BepInEx 5 (x64) in the Ostranauts game folder.
 - **Steam Workshop:** subscribe to [this mod](https://steamcommunity.com/sharedfiles/filedetails/?id=3851671729) and to [BepInEx Mod Loader](https://steamcommunity.com/sharedfiles/filedetails/?id=3741030124), which copies the mod's DLL into BepInEx when the game starts.
 - **By hand:** put `AdAspera.dll` in `Ostranauts\BepInEx\plugins`.
 
-It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Ad Aspera Per Ostra 0.22.1 loaded" and F8 opens the tuning window in game.
+It has loaded if the BepInEx log (`BepInEx\LogOutput.log`) contains "Ad Aspera Per Ostra 0.23.0 loaded" and F8 opens the tuning window in game.
 
 To remove it, delete the DLL. See [Saves and compatibility](#saves-and-compatibility).
 
@@ -135,6 +135,8 @@ A ship inside a planet's atmosphere trades heat with the air outside. The air's 
 - **Smooth air** (new in 0.15.0, not yet played). The game keeps each planet's air pressure at a few heights and draws straight lines between them, which leaves the air between too thick and ends it, for most planets, in a wall. Now it thins by a constant factor per km from one of the game's heights to the next, and fades out at the top. The air is as deep as the game has it. Drag and heating come on gently and build.
 - **Realistic heights** (`RealHeights`, off as standard). The air of Venus, Earth, Mars, Titan and the giant planets is as deep as measured by probes and spacecraft: about 118 km over Venus, where the game has 350. The nav map's band of air shows it. Ships brake lower and harder, so a drop from high up can kill the crew. Sources: [docs/AIR.md](docs/AIR.md).
 - **Rotors in thin air.** Rotors hold up a little better in thin air than the game's rule, so that smoothing the air costs them little height. At realistic heights the game's rule would stop them about 70 km above Venus; `RotorThinAir` lets them reach roughly 100.
+
+- **Lift from the hull** (`RealLift`, new in 0.23.0, off as standard, not yet played). Put the nose above your direction of travel and the air lifts the ship, more so with aerodynamic walls, whatever it weighs. A small tilt costs little drag, where the game's own rule makes 14 degrees cost ten times as much. With the nose level there is no lift and the rotors carry you, as strong as ever. Side on is as hard a brake as before. Light winged ships no longer get lift for nothing with the nose level. How it works: [docs/LIFT.md](docs/LIFT.md).
 
 - **The hull.** Insulation made for vacuum works poorly with gas in it. The hull passes `HullAirU` (2 W per square metre per kelvin at one atmosphere, scaled by the outside pressure) to or from the air, far more than it loses to space. A ship at a Venus cloud city drifts towards the outside temperature over some hours, and its heaters or coolers have to carry the difference.
 - **The sky.** Under a thick atmosphere the hull glows at the air's own temperature, not at deep space.
@@ -409,24 +411,30 @@ This table is generated from the source by `tools/settings_table.py`, so it matc
 |---|---|---|---|
 | `Enabled` | on | on / off | Sunlight warms outer walls that face the sun and are not in shadow. Off = the hull only ever loses heat. |
 | `MatchLight` | on | on / off | The game's own sun lighting comes from where the sun really is, and goes out in a planet's shadow. Off = the game's fixed sun direction. |
-| `AirLight` | on | on / off | Air colours the sunlight on your ship, and it fades at sunset. Off = the game's own light colours. Needs MatchLight on. |
-| `SpaceSunWarmth` | 0.35 | 0 to 1.5 | The colour of bare sunlight. 0 = white, 1 = the game's yellow. The brightness stays the same. Needs AirLight on. |
-| `SpaceSunBrightness` | 1 | 0.25 to 2.5 | How bright sunlight on your ship is. 1 = the game's. Does not change how much it heats the hull. Needs AirLight on. |
-| `Moonlight` | 1 | 0 to 3 | Sunlight thrown back onto your ship by a planet or moon close by. 1 = roughly as strong as it would be, 0 = none. Needs MatchLight on. |
-
-### [Planets]
-
-| Setting | Standard | Range | What it does |
-|---|---|---|---|
-| `TrueViews` | on | on / off | Planets and large moons are drawn as they would look from where you are. Off = the game's own pictures. |
+| `AirLight` | on | on / off | Air colours the sunlight on your ship: warm yellow in the clouds of Venus, orange when the sun is low, and so on for each world. The light changes smoothly on the way down, and fades at sunset. Off = the game's own light colours, with a sudden change where its scene changes. Needs MatchLight on. |
+| `SpaceSunWarmth` | 0.35 | 0 to 1.5 | The colour of bare sunlight in space. 0 = pure white, 1 = the game's yellow, more = yellower still. The brightness stays the same. The light under a planet's air starts from this colour too. Needs AirLight on. |
+| `SpaceSunBrightness` | 1 | 0.25 to 2.5 | How bright sunlight on your ship is, in space and under air. 1 = as bright as the game's. Only the picture: it does not change how much sunlight heats the hull. Needs AirLight on. |
+| `Moonlight` | 1 | 0 to 3 | Sunlight thrown back onto your ship by a planet or moon close by, in its own colour. 1 = roughly as strong as it would be, 0 = none. Needs MatchLight on. |
 
 ### [Atmosphere]
 
 | Setting | Standard | Range | What it does |
 |---|---|---|---|
 | `Enabled` | on | on / off | A ship inside a planet's atmosphere trades heat with the air outside: through its hull, and off its radiators, which also stop radiating to cold space. Moving fast through air heats both. Off = every ship is treated as being in vacuum. Stations are not affected. |
-| `RealHeights` | off | on / off | On = each planet's air is as deep as measured. Off = as deep as in the game. Either way it thins smoothly. |
-| `RotorThinAir` | 0.3 | 0.2 to 1 | How well lift rotors hold up below 100 kPa, while `RealHeights` is on. Lower = more lift high up. 1 = the game's own rule, which stops them about 70 km above Venus. |
+| `RealHeights` | off | on / off | How deep each planet's air is. Off = as deep as the game has it (350 km over Venus). On = as deep as measured, which is far less for Venus (about 118 km), Earth, Mars and Titan: ships start to brake much lower and much harder, rotor ships cannot climb as high, and a drop from high up can kill the crew. Venus, Earth, Mars, Titan and the giant planets are covered. The nav map's band of air follows. Either way the air thins smoothly with height. Best changed before a game is loaded. |
+| `RealLift` | off | on / off | Air pushes on a tilted hull. On = with the nose above your direction of travel the air lifts the ship, more so with aerodynamic walls, and a small tilt costs little drag; nose level there is no lift and the rotors carry you; side on is as hard a brake as ever. Off = the game's own: a small tilt costs a great deal of drag, heavy ships get no lift, and light winged ships get theirs with the nose level. For ships you can see; the rest fly without air either way. |
+| `RotorThinAir` | 0.3 | 0.2 to 1 | How well lift rotors hold up in air thinner than 100 kPa, while RealHeights is on: efficiency is the pressure over 100 kPa raised to this power. Lower = more lift high up. At 0.3 rotor ships reach roughly 100 km above Venus. 1 = the game's own rule, which at real heights stops them at about 70 km. |
+
+### [Planets]
+
+| Setting | Standard | Range | What it does |
+|---|---|---|---|
+| `TrueViews` | on | on / off | Planets are drawn as they would look from where you are: growing as you come closer, lit from where the sun really is, with a lit ring of haze on the night side, Saturn's rings, a view of the clouds or ground from low orbit, and haze that closes in as you go down into drifting clouds. Only the picture changes. Off = the game's own pictures. |
+
+### [Atmosphere]
+
+| Setting | Standard | Range | What it does |
+|---|---|---|---|
 | `HullAirU` | 2 | 0 to 20 | How much heat the hull passes to or from outside air, in watts per square metre per kelvin at one atmosphere. Hull insulation is made for vacuum and works poorly with gas in it, so this is far more than the hull loses to space. It scales down with outside pressure. Higher = the ship follows the outside temperature faster. |
 | `BrakingHeat` | 1 | 0 to 5 | Air heating from speed. Air brought to rest against the hull is hotter than the air around it, by about 0.4 K at 30 m/s, 425 K at 1 km/s and far more above that. 1 = as worked out, 0 = speed does not heat anything, higher = harsher. |
 

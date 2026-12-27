@@ -4,7 +4,7 @@ What changed for players in each version, newest first. For game version 1.1.0.1
 
 A note on settings: when a version changes a standard value, a config file you already have keeps your old value. Press "std" beside the setting in the tuning window (F8) to pick up the new one.
 
-## 0.22.1
+## 0.23.0
 
 Everything since 0.12.0, the last version on the Workshop. Now for game version 1.1.0.13 only.
 
@@ -19,6 +19,7 @@ Everything since 0.12.0, the last version on the Workshop. Now for game version 
 **Flying**
 
 - **Smooth air.** Every planet's air thins steadily with height, where the game's ended in a wall, so drag and heating start faintly and build. It is as deep as before, and rotor ceilings are about the same. `RealHeights` (Atmosphere, off as standard) makes the air as deep as measured instead: harder flying.
+- **Lift from the hull, if you want it.** With `RealLift` on (Atmosphere, off as standard), pointing the nose above your direction of travel makes the air lift the ship, more so with aerodynamic walls. Heavy ships can fly on it and glide, a small tilt no longer costs a great deal of drag, and letting go of the throttle no longer brakes you so hard. Turning side on still does. Rotors are unchanged. Light winged ships lose the lift they had with the nose level.
 - **Ships stay with stations and moons.** A ship flying free near a planet or moon is carried along with it, and stepped accurately at any time speed. Before, a ship left beside a station slid tens or hundreds of kilometres off it in an hour. Settings: Orbits, `CarriedGravity` and `AccurateStep`.
 - **Hold station flies the ship.** The autopilot matches the target's speed with your thrusters or rotors, then keeps the ship within about 2 m in orbit. Beside a Venus cloud city it holds you up against gravity, given the thrust: the throttle slider is its limit, so turn it up. Holding costs gas, about 20 kg an hour for an 85 t ship in low orbit. Setting: Orbits, `HoldStation`.
 - **True velocities, and clean releases.** Speeds shown beside a station no longer flicker, and coming off an orbit no longer kicks the ship. Settings: Orbits, `FreshVelocity`, `ConsistentGravity` and `CleanRelease`.
