@@ -2,7 +2,7 @@
 
 A fusion drive for Ostranauts that runs at four fixed firing rates and reads its performance from the parts fitted. Fuel has weight. Not yet released.
 
-Version 0.22.0, for game version 1.1.0.7 (also runs on 1.1.0.4). The new gas tanks, fittings, L-pump, hoses, coolers, radiators, peroxide generator, peroxide intake, electrojets, gas heaters, atmosphere scoop, oxygen extractor, gas extractor, Great Gong reactor, two-panel and tandem nav consoles, refitted ships and Titan Shipyards' two counters were built and checked against 1.1.0.13; on 1.1.0.4 the game's data lacks parts of the stock canister they are copied from, so they are all left out, the refitted ships and the counters with them, and the rest of the mod runs as before.
+Version 0.22.0, for game version 1.1.0.7 (also runs on 1.1.0.4). The new gas tanks, fittings, L-pump, hoses, coolers, radiators, peroxide generator, peroxide intake, electrojets, gas heaters, atmosphere scoop, oxygen extractor, gas extractor, Great Gong reactor, two-panel and tandem nav consoles, refitted ships and Huygens Drydock were built and checked against 1.1.0.13; on 1.1.0.4 the game's data lacks parts of the stock canister they are copied from, so they are all left out, the refitted ships and the drydock with them, and the rest of the mod runs as before.
 
 The nav console's course limiter is a lever with a scale engraved in g (marks at 1, 1.5, 2, 3, 4, 5, 6 and 8 as standard, evenly spaced; the setting `LimiterPositions` takes 2 to 10 values from 0.1 to 20 g). It moves smoothly and stays wherever it is put; between two marks the limit runs straight from one to the next, so halfway from 6 to 8 is 7 g. A course is plotted to stay within the limit it stands at, and the torch safety holds it to 2 g (3 g on a ship with a Great Gong reactor) whatever the lever says. With the reactor off, for an RCS course, the game's own slider is shown instead. `ThrottleTopG` now only sets the continuous drive's throttle (FixedRates off) and carries limiter settings from before 0.1.6 over to the lever.
 
@@ -318,15 +318,19 @@ Mass of each, in kg, without and with its reactor fuel (the LB-77a and TU-76a ca
 
 Needs the BepInEx Mod Loader and [Ad Aspera Per Ostra](../AdAspera/) (0.15.0 or later). Without it, BepInEx leaves Torchship out and says so in its log. The weights of the new tanks and of the refitted ships are worked out beside the ones Ad Aspera gives the game's own gas vessels, and the wall coolers are run by its cooler.
 
-## Titan Shipyards' two counters
+## Huygens Drydock
 
-Two new kiosks in the public hall of Titan Shipyards, on the wall north-west of the lift from Cassini Spaceport. New games and old saves both have them, whichever drive the save flies on. No setting turns them off.
+A new level of Cassini Spaceport at Titan, with a berth of its own: a working berth to buy hull parts and reactors at and fit them on the spot. New games and old saves both have it, whichever drive the save flies on. No setting turns it off. Titan Shipyards is as the game has it.
 
+- **Getting there.** Ask Cassini Spaceport for a dock and pick Huygens Drydock from its list, or take the lift from Cassini or Titan Shipyards. Nearly every ship in the game fits the berth.
+- **Fees.** $5,000 each time you dock, on top of Cassini's usual charges. The list and the drydock's answer both say so before you commit. As at Cassini, you cannot undock until you have paid. Coming by the lift is free.
+- **The delivery bay.** Hull parts bought here go into two stores in the wall, 4,000 pieces in all. Your crew build from them on a ship in the berth, with nothing carried over first. Reactor parts, jets and tanks arrive in the marked Deliveries zone in front.
 - **Langdon-Phillips Hull Counter.** Hull in bulk: 130 plain Testudo walls, 350 plain Testudo floors and 150 conduits at every restock, enough for the largest 20x30 hull in one visit, for about $35,000. Beside them 60 walls and 195 floors of Langdon-Phillips' own, at about $830 a wall and $710 a floor. Also doors, hatches, windows, an exterior airlock, vents, alarms, lights, switches and patches.
-- **Titan Shipyards Refit Counter.** Everything for two Sulaiman reactors, and jets for a heavy tug: eight Serenades, eight Cobs and four Shires, with intakes, canisters, peroxide parts, tanks, couplers, hoses, pumps, coolers and radiators. Always in stock. Tanks are sold empty. The yard sells only what its friends make, so there is nothing by Great Gong, Obuya, Tsukuyo or Bellandi, and no gas heater, since only those last three make them. The Serenade and the Shire heat their own gas, and the Cob takes hot gas from the peroxide intake.
-- **Prices** are 1.2 to 1.3 times the list price, as at a Testudo kiosk; a furnishings kiosk asks 2 to 3 times. New goods cost a quarter more on top, as everywhere. Both restock once a day, and buy nothing, like the Testudo kiosks at the ports.
-- **Send it to your ship.** With your ship docked at Cassini Spaceport and a trade zone on it, tick the zone in the trade window. 100 walls and 200 floors take 60 clear tiles.
+- **Titan Shipyards Refit Counter.** Everything for two Sulaiman reactors, and jets for a heavy tug: eight Serenades, eight Cobs and four Shires, with intakes, canisters, peroxide parts, tanks, couplers, hoses, pumps, coolers and radiators. Always in stock. Tanks are sold empty. It sells only what the yard's friends make, so there is nothing by Great Gong, Obuya, Tsukuyo or Bellandi, and no gas heater, since only those last three make them. The Serenade and the Shire heat their own gas, and the Cob takes hot gas from the peroxide intake.
+- **Old equipment.** The refit counter buys any ship's part, any maker's, worn or broken, for 7% of its worth: less than anybody else. Put what you want to sell in the marked Trade-in zone and pick it in the trade window. K-Leg and Venus pay five times as much or more.
+- **Prices** at both counters are 1.2 to 1.3 times the list price, as at a Testudo kiosk; a furnishings kiosk asks 2 to 3 times. New goods cost a quarter more on top, as everywhere. Both restock once a day.
+- **Fuel, air and power** come from a kiosk by the lift, at Cassini's prices.
 - **Loose hull walls now pile in fives,** like floors: every maker's plain metal or plastic wall, everywhere in the game. Aerodynamic walls stay single. Fitted walls are as before.
-- **If you take the mod out**, the two kiosks and what is on their shelves are gone from the save, and nothing else in the station changes. Walls you have in piles stay in them until you take them apart.
+- **If you take the mod out**, leave the drydock first. Its counters and bay are gone from the save with what is in them. Walls you have in piles stay in them until you take them apart.
 
-Stock lists, prices and reasons: `docs/YARDS.md`.
+The layout, stock lists, prices and reasons: `docs/YARDS.md`.

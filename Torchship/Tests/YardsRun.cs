@@ -1,7 +1,8 @@
-// The two counters at Titan Shipyards (Torchship/Torch/Game/Yards.cs): Torchship's own code as built, with the game's own
-// data, station file, loot lists, trader, trade window and stacking. Stood in for: the engine (where things are, what is
-// drawn), making a part (a bare one with its definition's conditions and stack size), a ship's list of what is aboard and what
-// stands on each tile, which are laid here from the same definitions the game lays them from. Run by tools/torchship-tests.sh.
+// Huygens Drydock and its two counters (Torchship/Torch/Game/Drydock.cs and Yards.cs): Torchship's own code as built, with the
+// game's own data, station making, docking replies, ledger, lift, trader, trade window, containers and stacking. Stood in for: the
+// engine (where things are, what is drawn), making a part (a bare one with its definition's conditions, stack size and container),
+// and a ship's list of what is aboard and what stands on each tile, which are laid here from the same definitions the game lays
+// them from. Run by tools/torchship-tests.sh.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -10,11 +11,14 @@ using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
 using BepInEx.Logging;
 using HarmonyLib;
-using Ostranauts.Core;
 using Ostranauts.Core.Models;
 using Ostranauts.Inventory;
+using Ostranauts.Core;
+using Ostranauts.ShipGUIs.MFD;
 using Ostranauts.ShipGUIs.Trade;
 using Ostranauts.Ships;
+using Ostranauts.Trading;
+using Ostranauts.Ships.Comms;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -49,7 +53,6 @@ internal static class YardsRun
 
     private static readonly Dictionary<Ship, List<CondOwner>> Aboard = new Dictionary<Ship, List<CondOwner>>();
     private static readonly List<string> Said = new List<string>();
-    private static bool breakNext;
     private static int ids;
 
     private static class Stubs
@@ -65,7 +68,7 @@ internal static class YardsRun
         internal static bool Log(string strMsg) { Said.Add(strMsg); return false; }
         internal static bool Zero(ref float __result) { __result = 0f; return false; }
         internal static bool ShipOf(CondOwner __instance, Ship value) { WatchTests.Set(__instance, "_objShip", value); return false; }
-        internal static bool NoShips(ref IReadOnlyList<Ship> __result) { __result = Docked; return false; }
+        internal static bool ShipsAt(Ship __instance, ref IReadOnlyList<Ship> __result) { List<Ship> l; __result = At.TryGetValue(__instance, out l) ? l : new List<Ship>(); return false; }
         // Item.RotateCW without the picture: the game's own turning of the socket lists.
         internal static bool Turn(Item __instance, ref float ___fRotLast)
         {
@@ -83,7 +86,6 @@ internal static class YardsRun
             if (!Aboard[__instance].Contains(co)) Aboard[__instance].Add(co);
             foreach (CondOwner c in co.StackAsList) { WatchTests.Set(c, "_objShip", __instance); __instance.GetMappedCos()[c.strID] = c; }
             if (__1) Lay(__instance, co.Item, co.tf.position.x, co.tf.position.y, 1);
-            if (breakNext) { breakNext = false; throw new InvalidOperationException("as if the game had failed here"); }
             return false;
         }
         internal static bool Leaves(Ship __instance, CondOwner __0)
@@ -99,7 +101,7 @@ internal static class YardsRun
         internal static bool Here(Ship __instance, Vector2 __0, CondTrigger __1, List<CondOwner> __4)
         {
             foreach (CondOwner c in Aboard[__instance])
-                if (c.objCOParent == null && c.coStackHead == null && Math.Abs(c.tf.position.x - __0.x) < c.Item.nWidthInTiles / 2f && Math.Abs(c.tf.position.y - __0.y) < c.Item.nHeightInTiles / 2f && (__1 == null || __1.Triggered(c))) __4.Add(c);
+                if (ReferenceEquals(c.objCOParent, null) && ReferenceEquals(c.coStackHead, null) && Math.Abs(c.tf.position.x - __0.x) < c.Item.nWidthInTiles / 2f && Math.Abs(c.tf.position.y - __0.y) < c.Item.nHeightInTiles / 2f && (__1 == null || __1.Triggered(c))) __4.Add(c);
             return false;
         }
         internal static bool Sold(GUITradeBase __instance) { WatchTests.Set(__instance, "bFits", true); return false; }
@@ -111,7 +113,8 @@ internal static class YardsRun
         public void LogFormat(LogType t, UnityEngine.Object o, string format, params object[] a) { string s = string.Format(format, a); if (t == LogType.Error || t == LogType.Exception || s.Contains("ERROR") || s.Contains("Unable to load")) Bad.Add(s); }
         public void LogException(Exception e, UnityEngine.Object o) { Bad.Add(e.ToString()); }
     }
-    private static List<Ship> Docked = new List<Ship>();
+    /// <summary>Which ships are docked at which.</summary>
+    private static readonly Dictionary<Ship, List<Ship>> At = new Dictionary<Ship, List<Ship>>();
 
     private static JsonCondOwner Base(string kind)
     {
@@ -152,13 +155,14 @@ internal static class YardsRun
             for (int i = 0; over.mapGUIPropMaps != null && i + 1 < over.mapGUIPropMaps.Length; i += 2)
                 if (DataHandler.dictGUIPropMaps.ContainsKey(over.mapGUIPropMaps[i + 1])) co.mapGUIPropMaps[over.mapGUIPropMaps[i]] = new Dictionary<string, string>(DataHandler.dictGUIPropMaps[over.mapGUIPropMaps[i + 1]]);
         }
-        if (co.HasCond("IsInfiniteContainer"))
+        if (co.HasCond("IsInfiniteContainer") || b.nContainerWidth > 1 && b.nContainerHeight > 1)
         {
             Container c = WatchTests.Alive<Container>();
             WatchTests.Set(c, "aCOs", Activator.CreateInstance(typeof(Container).GetField("aCOs", Any).FieldType));
             WatchTests.Set(c, "co", co);
-            c.gridLayout = new Ostranauts.Inventory.GridLayout(1, 1);
+            c.gridLayout = new Ostranauts.Inventory.GridLayout(Math.Max(1, b.nContainerWidth), Math.Max(1, b.nContainerHeight));
             c.bAllowStacking = true;
+            if (b.strContainerCT != null) c.ctAllowed = DataHandler.GetCondTrigger(b.strContainerCT);
             co.objContainer = c; co.HasSubCOs = true;
             FieldInfo asks = AccessTools.Field(typeof(CondOwner), "temp_vHash");
             asks.SetValue(co, Activator.CreateInstance(asks.FieldType));
@@ -217,33 +221,57 @@ internal static class YardsRun
         return l.aCOs.Concat(l.aLoots).ToDictionary(x => x.Substring(0, x.IndexOf('=')), x => int.Parse(x.Substring(x.LastIndexOf('x') + 1)));
     }
 
-    /// <summary>Titan Shipyards as its file has it: everything's marks on the tiles, and the lift itself.</summary>
-    private static Ship Yard(Func<JsonItem, bool> skip = null)
+    private const string Id = "SVIR|Huygens", File = "Station_TsHuygens", Bay = "ItmTsDeliveryBay", Fuel = "ItmKiosk01", Lift = "ItmKioskTransit03b";
+
+    /// <summary>The drydock as its ship file has it: everything's marks on the tiles, its zones, and its bay, kiosks and lift themselves.</summary>
+    private static Ship Dock()
     {
-        JsonShip file = DataHandler.dictShips["Station_SVIR_Shipyard"];
-        List<JsonItem> all = file.aItems.Where(i => i.strParentID == null && i.strSlotParentID == null && Base(i.strName) != null && (skip == null || !skip(i))).ToList();
-        int left = (int)Math.Floor(all.Min(i => i.fX)) - 6, right = (int)Math.Ceiling(all.Max(i => i.fX)) + 6, low = (int)Math.Floor(all.Min(i => i.fY)) - 6, top = (int)Math.Ceiling(all.Max(i => i.fY)) + 6;
-        Ship s = Deck<Ship>("SVIR_Shipyard", right - left + 1, top - low + 1, left, top);
-        foreach (JsonItem i in all)
+        JsonShip js = DataHandler.dictShips[File];
+        Ship s = Deck<Ship>(Id, js.nCols, js.nRows, js.vShipPos.x, js.vShipPos.y);
+        foreach (JsonItem i in js.aItems)
         {
             JsonCondOwner b = Base(i.strName);
-            if (b.strItemDef == null || !DataHandler.dictItemDefs.ContainsKey(b.strItemDef)) continue;
+            if (b == null || b.strItemDef == null || !DataHandler.dictItemDefs.ContainsKey(b.strItemDef)) continue;
             Item shape = Shape(b.strItemDef);
             shape.fLastRotation = i.fRotation;
             Lay(s, shape, i.fX, i.fY, 1);
-            if (i.strName != "ItmKioskTransit03b") continue;
-            CondOwner lift = Thing(i.strName);
-            lift.tf.position = new Vector3(i.fX, i.fY, 0f);
-            WatchTests.Set(lift, "_objShip", s);
-            s.GetMappedCos()[lift.strID] = lift; Aboard[s].Add(lift);
+            if (!new[] { Bay, Hull, Refit, Fuel, Lift }.Contains(i.strName)) continue;
+            CondOwner co = Thing(i.strName);
+            co.tf.position = new Vector3(i.fX, i.fY, 0f);
+            WatchTests.Set(co, "_objShip", s);
+            s.GetMappedCos()[co.strID] = co; Aboard[s].Add(co);
         }
+        s.mapZones = js.aZones.ToDictionary(z => z.strName, z => z.Clone());
+        foreach (JsonZone z in s.mapZones.Values) z.strRegID = Id;
+        return Berth(s, true, true);
+    }
+    private static CondOwner One(Ship s, string kind) { return Aboard[s].First(c => c.strCODef == kind); }
+
+    /// <summary>Gives a ship what the game's traffic, radio and account books ask of it.</summary>
+    private static Ship Berth(Ship s, bool station, bool port)
+    {
+        AccessTools.Property(typeof(Ship), "objSS").SetValue(s, FormatterServices.GetUninitializedObject(typeof(ShipSitu)), null);
+        s.objSS.bIsBO = station; s.objSS.vPosx = 5.0;
+        WatchTests.Set(s, "nLoadState", Ship.Loaded.Full);
+        if (port) WatchTests.Set(s, "aDockingPorts", new List<string> { "port" });
+        CondOwner co = Thing("ItmCrate01"); WatchTests.Set(co, "_strID", s.strRegID); WatchTests.Set(co, "_objShip", s);
+        AccessTools.Property(typeof(Ship), "ShipCO").SetValue(s, co, null);
+        AccessTools.Property(typeof(Ship), "Comms").SetValue(s, new Comms(s), null);
+        if (s.strRegID.Contains("|")) { s.HideFromSystem = true; WatchTests.Set(s, "_subStation", true); }
         return s;
     }
+    private static Ship Place(string id, bool station, bool port) { return Berth(Deck<Ship>(id, 1, 1, 0f, 0f), station, port); }
 
-    private static MethodInfo goOver;
-    private static void Visit(Ship s) { goOver.Invoke(null, new object[] { s }); }
-    private static List<CondOwner> Kiosks(Ship s, string kind = null) { return Aboard[s].Where(c => kind == null ? c.strCODef == Hull || c.strCODef == Refit : c.strCODef == kind).ToList(); }
-    private static string Where(CondOwner c) { return c.tf.position.x.ToString("0.#") + "," + c.tf.position.y.ToString("0.#") + " turned " + c.Item.fLastRotation.ToString("0"); }
+    private static Ship cassini, yard, dock, home, mine;
+    private static StarSystem stars;
+    private static CondOwner player;
+    private static StarSystem Sky(params Ship[] ships)
+    {
+        StarSystem s = (StarSystem)FormatterServices.GetUninitializedObject(typeof(StarSystem));
+        s.dictShips = ships.ToDictionary(x => x.strRegID);
+        WatchTests.Set(s, "dictShipOwners", new Dictionary<string, string> { { "SVIR", "Titan" }, { "MINE", "player" }, { "SVIR|RES_1", "player" } });
+        return CrewSim.system = s;
+    }
 
     // ---------------------------------------------------------------- the checks
 
@@ -258,8 +286,8 @@ internal static class YardsRun
             string list = hull ? HullList : RefitList, name = hull ? "The hull counter" : "The refit counter";
             JsonCOOverlay o = DataHandler.dictCOOverlays[k];
             var map = DataHandler.dictGUIPropMaps[o.mapGUIPropMaps.Last()];
-            Check(name + " is stock's supply kiosk with its own sign, restocked, buying and selling as stock's Testudo kiosk is", o.strCOBase == DataHandler.dictCOOverlays["ItmKioskTestudo01SVIR"].strCOBase && o.strImg == k && o.strCondLoot == "Blank"
-                && map["strLoot"] == list && new[] { "strRestockCond", "strTicker", "strLootCTsBuy", "strLootCTsSell" }.All(x => map[x] == testudo[x]), string.Join(" ", map.Select(p => p.Key + "=" + p.Value).ToArray()));
+            Check(name + " is stock's supply kiosk with its own sign, restocked and selling as stock's Testudo kiosk is" + (hull ? ", and buying nothing" : ""), o.strCOBase == DataHandler.dictCOOverlays["ItmKioskTestudo01SVIR"].strCOBase && o.strImg == k && o.strCondLoot == "Blank"
+                && map["strLoot"] == list && new[] { "strRestockCond", "strTicker", "strLootCTsSell" }.All(x => map[x] == testudo[x]) && (map["strLootCTsBuy"] == testudo["strLootCTsBuy"]) == hull, string.Join(" ", map.Select(p => p.Key + "=" + p.Value).ToArray()));
             Check(name + "'s kiosk is five tiles wide", Shape(Base(k).strItemDef).nWidthInTiles == 5);
             Dictionary<string, int> n = Counts(list);
             List<string> parts = DataHandler.GetLoot(list).aCOs.Select(x => x.Substring(0, x.IndexOf('='))).ToList();
@@ -328,22 +356,18 @@ internal static class YardsRun
         Check("four Shires for a big ship", shelf["ItmTsShireLoose"] >= 4);
     }
 
-    private static CondOwner shop;
-    private static Trader trader;
     private static void Restocks()
     {
         Console.WriteLine("D. A restock (the game's own trader), and what a player pays");
-        shop = Thing(Hull);
-        WatchTests.Set(shop, "_objShip", Yard0);
         foreach (string k in new[] { Hull, Refit })
         {
-            CondOwner kiosk = k == Hull ? shop : Thing(Refit);
-            WatchTests.Set(kiosk, "_objShip", Yard0);
+            CondOwner kiosk = One(dock, k);
+            WatchTests.Set(kiosk, "_objShip", dock);
             Trader t = WatchTests.Alive<Trader>();
             WatchTests.Set(t, "COSelf", kiosk);
             WatchTests.Set(t, "mapZonesUs", new Dictionary<JsonZone, Ship>());
             Check(k + ": the trader takes its settings", t.UpdateGPMs());
-            Check(k + ": it buys nothing, as a Testudo kiosk", !t.CTBuy.Triggered(Thing(Wall)) && t.CTSell.Triggered(Thing(Wall)));
+            Check(k + (k == Hull ? ": it buys nothing, as a Testudo kiosk" : ": it sells, and buys"), t.CTBuy.Triggered(Thing(Wall)) == (k == Refit) && t.CTSell.Triggered(Thing(Wall)));
             Dictionary<string, int> wants = Counts(k == Hull ? HullList : RefitList);
             foreach (string which in new[] { "first", "second" })
             {
@@ -357,7 +381,7 @@ internal static class YardsRun
             Check(k + ": it charges 1.2 to 1.3 times (" + lo.ToString("0.00") + " to " + hi.ToString("0.00") + " in 200 restocks)", lo >= 1.2 - 1e-6 && hi <= 1.3 + 1e-6 && hi - lo > 0.05);
             List<CondOwner> piles = kiosk.objContainer.ContainedCOs.Where(c => c.coStackHead == null).ToList();
             Console.WriteLine("    " + k + ": " + piles.Sum(c => c.StackCount) + " pieces lie in " + piles.Count + " piles");
-            if (k == Hull) trader = t;
+            shops[k] = kiosk; traders[k] = t;
         }
         CondTrigger none = DataHandler.GetCondTrigger("TNever");
         Console.WriteLine("    paid for one, new, at 1.2 and at 1.3 times:");
@@ -369,139 +393,398 @@ internal static class YardsRun
             if (p == Wall) Check("a new wall is a quarter over its own price before the counter's factor", Math.Abs(one - 1.25 * c.GetCondAmount("StatBasePrice")) < 0.01, one.ToString());
         }
     }
-    private static Ship Yard0;
+    // ---------------------------------------------------------------- the drydock itself
 
-    private static void Stands()
+    private static JsonShip spawned;
+    private static class Spawn
     {
-        Console.WriteLine("C. Standing them in the hall (the station's own file)");
-        Ship s = Yard();
-        Visit(s);
-        Check("a new game, or an old save visited: one of each", Kiosks(s, Hull).Count == 1 && Kiosks(s, Refit).Count == 1);
-        foreach (CondOwner k in Kiosks(s)) Console.WriteLine("    " + k.strCODef + " at " + Where(k));
-        List<string> before = Kiosks(s).Select(c => c.strID).ToList();
-        Visit(s);
-        Check("a second visit, or the save loaded again, adds none", Kiosks(s).Select(c => c.strID).SequenceEqual(before));
-        CondOwner gone = Kiosks(s, Refit)[0];
-        s.RemoveCO(gone);
-        Visit(s);
-        Check("with one gone, only that one comes back, in the same place", Kiosks(s, Hull).Count == 1 && Kiosks(s, Refit).Count == 1 && Kiosks(s, Hull)[0].strID == before.First(b => b.StartsWith(Hull, StringComparison.Ordinal)) && Where(Kiosks(s, Refit)[0]) == Where(gone));
-        Visit(s = Yard());
-        Check("the station made anew has both again", Kiosks(s).Count == 2);
-        Ship other = Deck<Ship>("SVIR", 40, 40, -20f, 20f);
-        Visit(other);
-        Check("no other station gets one", Kiosks(other).Count == 0);
-
-        // Each place taken in turn by something left on its middle tile.
-        Vector3 lift = Aboard[s].First(c => c.strCODef == "ItmKioskTransit03b").tf.position;
-        s = Yard();
-        HashSet<string> used = new HashSet<string>();
-        int found = 0;
-        for (int i = 0; i < 9; i++)
+        /// <summary>The ship object the game would build; everything before it, and what is set on it after, is the game's and the mod's own.</summary>
+        internal static bool Init(Ship __instance, string strRegIDNew)
         {
-            Visit(s);
-            List<CondOwner> now = Kiosks(s);
-            if (now.Count == 0) break;
-            foreach (CondOwner k in now)
-            {
-                if (used.Add(Where(k))) found++;
-                Vector3 at = k.tf.position;
-                s.RemoveCO(k);
-                CondOwner crate = Thing("ItmCrate01"); crate.tf.position = at;
-                s.AddCO(crate, false);
-            }
+            spawned = __instance.json;
+            foreach (FieldInfo f in typeof(Ship).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+                if (f.GetValue(__instance) == null && f.FieldType.IsGenericType && !f.FieldType.IsInterface && f.FieldType.GetConstructor(Type.EmptyTypes) != null) f.SetValue(__instance, Activator.CreateInstance(f.FieldType));
+            __instance.strRegID = strRegIDNew;
+            Berth(__instance, false, true);
+            __instance.publicName = __instance.json.publicName;
+            WatchTests.Set(__instance, "nLoadState", Ship.Loaded.Shallow);
+            return false;
         }
-        Check("with its first place taken a counter goes to the next: all seven places do", found == 7, found + ": " + string.Join("; ", used.ToArray()));
-        Check("with every place taken there is none, and nothing is left behind", Kiosks(s).Count == 0 && s.GetMappedCos().Values.All(c => c.strCODef != Hull && c.strCODef != Refit));
-        Aboard[s].Where(c => c.strCODef == "ItmCrate01").ToList().ForEach(c => s.RemoveCO(c));
-        Visit(s);
-        Check("once there is room they stand", Kiosks(s).Count == 2);
-
-        s = Yard();
-        string tiles = Marks(s);
-        breakNext = true;
-        wantError = true;
-        Visit(s);
-        wantError = false;
-        Check("when the game fails halfway, that counter is taken away whole and the other still stands", Kiosks(s).Count == 1 && errors == 1);
-        s.RemoveCO(Kiosks(s)[0]);
-        Check("and the tiles are as they were", Marks(s) == tiles);
-        Visit(s);
-        Check("and the next visit stands both", Kiosks(s).Count == 2);
-
-        s = Yard(i => i.strName.StartsWith("ItmWall", StringComparison.Ordinal));
-        Visit(s);
-        Check("with no wall behind them they do not stand", Kiosks(s).Count == 0);
-        Yard0 = Yard();
-        Visit(Yard0);
+        internal static bool Make(StarSystem __instance, JsonShip json, string strOwner, bool bTemplate, ref Ship __result)
+        {
+            Ship s = (Ship)FormatterServices.GetUninitializedObject(typeof(Ship));
+            s.json = json;
+            Init(s, json.strRegID);
+            __instance.dictShips[json.strRegID] = s;
+            owner = strOwner;
+            __result = s;
+            return false;
+        }
+        internal static string owner;
     }
-    private static bool wantError;
-    private static int errors;
-    private static string Marks(Ship s) { return string.Join("|", s.aTiles.Select(t => string.Join(",", t.coProps.mapConds.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Key + p.Value.fCount).ToArray())).ToArray()); }
+
+    private static void Opens()
+    {
+        Console.WriteLine("C. Huygens Drydock is made, once, in any game");
+        JsonShip js = DataHandler.dictShips[File];
+        Check("its ship file is read by the game's own reader: " + js.aItems.Length + " parts, " + js.aRooms.Length + " rooms, " + js.aZones.Length + " zones, one docking port", js.aItems.Length > 1000 && js.aZones.Length == 3 && js.aDockingPorts.Length == 1);
+        List<string> unknown = js.aItems.Where(i => i.strName != "Compartment" && Base(i.strName) == null).Select(i => i.strName).ToList();
+        Check("every part in it is one the game or the mod has", unknown.Count == 0, List(unknown));
+        Func<string, int> of = k => js.aItems.Count(i => i.strName == k);
+        Check("one of each counter, the fuel and docking kiosk, a lift, and two doors to the bay", of(Hull) == 1 && of(Refit) == 1 && of(Fuel) == 1 && of(Lift) == 1 && of(Bay) == 2);
+        Func<string> shape = () => LitJson.JsonMapper.ToJson(js.aItems) + LitJson.JsonMapper.ToJson(js.aRooms) + LitJson.JsonMapper.ToJson(js.aZones);
+        string before = shape();
+
+        Harmony h = new Harmony("test.spawn");
+        h.Patch(AccessTools.Method(typeof(StarSystem), "_SpawnShip"), new HarmonyMethod(typeof(Spawn).GetMethod("Make", Any)) { priority = Priority.Last });
+        h.Patch(AccessTools.Method(typeof(Ship), "ToggleVis"), new HarmonyMethod(typeof(Stubs).GetMethod("Skip", Any)));
+        h.Patch(AccessTools.Method(typeof(ShipSitu), "UpdateTime"), new HarmonyMethod(typeof(Stubs).GetMethod("Skip", Any)));
+        Type migration = torch.GetType("Torchship.Migration", true);
+        object arrivals = migration.GetField("arrivals", Any).GetValue(null);
+        CrewSim sim = WatchTests.Alive<CrewSim>();
+        CrewSim.objInstance = sim;
+        WatchTests.Set(sim, "_finishedLoading", true);
+        player = CrewSim.coPlayer = Thing("ItmCrate01"); WatchTests.Set(player, "_strID", "player"); player.strName = "player"; player.AddCondAmount("IsPlayer", 1.0); player.bAlive = true;
+        Action<Ship> arrives = s =>
+        {
+            WatchTests.Set(s, "nLoadState", Ship.Loaded.Full);
+            arrivals.GetType().GetMethod("Spawned", Any).Invoke(arrivals, new object[] { s, false, true });
+            for (int i = 0; i < 5; i++) migration.GetMethod("Tick", Any).Invoke(null, null);
+        };
+        bool torchOn = (bool)AccessTools.Property(torch.GetType("Torchship.TorchSwitch", true), "On").GetValue(null, null);
+        Ship port = Place("SVIR", true, true), kleg = Place("OKLG", true, true);
+        port.objSS.strBOPORShip = "SVIR"; port.strLaw = "SVIR"; port.publicName = "Cassini Spaceport"; port.ShipCO.AddCondAmount("StationMaintLvl", 0.9);
+        StarSystem sky = Sky(kleg);
+        arrives(kleg);
+        Check("a system with no Cassini gets none", sky.dictShips.Count == 1);
+        sky = Sky(port, kleg);
+        arrives(kleg);
+        Ship made; sky.dictShips.TryGetValue(Id, out made);
+        Check("in a new game or an old save, wherever the player is and with the game's own torch: one, a few quiet frames after loading", !torchOn && made != null && sky.dictShips.Count == 3);
+        if (made == null) return;
+        Check("it rides Cassini's own orbit, is under Titan's law and owner, and is named Huygens Drydock", made.objSS.bIsBO && made.objSS.strBOPORShip == "SVIR" && made.strLaw == "SVIR" && Spawn.owner == "Titan" && made.publicName == "Huygens Drydock");
+        Check("it charges docking fees, is no region of its own, and is hidden from the nav map", !made.objSS.bIsNoFees && !made.objSS.bIsRegion && made.HideFromSystem);
+        Check("the port's crew keep it in repair", made.ShipCO.GetCondAmount("StationMaintLvl") == 0.9);
+        Check("its parts are the file's, untouched by the mod's changes to new ships", spawned.aItems.Length == js.aItems.Length && spawned.aItems.Select(i => i.strName).SequenceEqual(js.aItems.Select(i => i.strName)));
+        arrives(port);
+        Check("a second visit, or the save loaded again, adds none and changes none", sky.dictShips.Count == 3 && sky.dictShips[Id] == made);
+        Check("the file's own parts, rooms and zones are as they were", before == shape());
+        h.UnpatchSelf();
+    }
+
+    private static void Stop(string[] roots)
+    {
+        Console.WriteLine("H. Docking, fees, the lift and other ships (the game's own replies, account books and timetable)");
+        WatchTests.Set(player, "_objShip", mine);
+
+        // The list Cassini's reply opens.
+        object page = FormatterServices.GetUninitializedObject(typeof(MFDComms));
+        Interaction reply = DataHandler.GetInteraction("STATIONMultiDockingStartAllow");
+        reply.aInverse = reply.aInverse.Where(x => x.Contains("|")).ToArray();
+        List<string> offers = ((List<Interaction>)AccessTools.Method(typeof(MFDComms), "BuildInvIas").Invoke(page, new object[] { reply, cassini.ShipCO })).Select(i => i.strTitle).ToList();
+        Console.WriteLine("    Cassini's reply offers: " + string.Join("; ", offers.ToArray()));
+        Check("asked for a dock, Cassini offers itself and Huygens Drydock with its charge, each once", offers.Count(o => o.StartsWith("Huygens Drydock, $5,000 - ", StringComparison.Ordinal)) == 1 && offers.Count(o => o.StartsWith("SVIR - ", StringComparison.Ordinal)) == 1 && !offers.Any(o => o.Contains(Id)));
+
+        // What the drydock says before a port is picked.
+        WatchTests.Set(stars, "_messagesEnRoute", new Dictionary<string, ShipMessage>());
+        Func<Ship, string, string> says = (from, what) => { Interaction ia = DataHandler.GetInteraction(what); ia.objUs = from.ShipCO; ia.objThem = mine.ShipCO; return from.Comms.SendMessage(ia, "").MessageText; };
+        string answer = says(dock, "SHIPMultiDockSelectAllow");
+        Console.WriteLine("    and the drydock answers: " + answer);
+        Check("the drydock's own answer gives the charge before a port is picked; Cassini's does not", answer.EndsWith("The berth charge is $5,000, on top of Cassini's docking fees.", StringComparison.Ordinal) && !says(cassini, "SHIPMultiDockSelectAllow").Contains("5,000"));
+        MethodInfo named = torch.GetType("Torchship.DockModel", true).GetMethod("Named", Any);
+        Check("screens show its name for its registration, in capitals too", (string)named.Invoke(null, new object[] { "DOCKED WITH SVIR|HUYGENS" }) == "DOCKED WITH HUYGENS DRYDOCK" && (string)named.Invoke(null, new object[] { "<SVIR|Huygens - Docking" }) == "<Huygens Drydock - Docking");
+        Check("and leave the yard's and a home's alone", (string)named.Invoke(null, new object[] { "SVIR_Shipyard SVIR|RES_1" }) == "SVIR_Shipyard SVIR|RES_1");
+
+        // Clearance.
+        Action<string> clear = id => WatchTests.Set(mine.Comms, AccessTools.Field(typeof(Comms), "Clearance") != null ? "Clearance" : "<Clearance>k__BackingField", id == null ? null : new Clearance { TargetRegId = id });
+        clear(Id);
+        Check("cleared for the drydock, Cassini's page and the drydock's both have the DOCKING button; the yard's has not", mine.Comms.HasClearanceWithTarget("SVIR") && mine.Comms.HasClearanceWithTarget(Id) && !mine.Comms.HasClearanceWithTarget("SVIR_Shipyard"));
+        clear("SVIR");
+        Check("cleared for Cassini it is as before", mine.Comms.HasClearanceWithTarget("SVIR") && !mine.Comms.HasClearanceWithTarget(Id));
+        clear(null);
+        Check("and with no clearance there is none", !mine.Comms.HasClearanceWithTarget("SVIR"));
+
+        // Fees.
+        GUIStationRefuel.dictPrices = new Dictionary<string, float> { { "rowFuelConnect", 28.8f }, { "rowLifeExchange", 112.33f }, { "rowPowerHookup", 28.8f }, { "rowDock", 28.8f }, { "rowDockFacilities", 11.83f } };
+        cassini.objSS.bIsRegion = true;
+        string port = "SVIR" + DataHandler.GetString("GUI_REFUEL_PORT_SUFFIX"), ours = Id + DataHandler.GetString("GUI_REFUEL_PORT_SUFFIX");
+        MethodInfo bill = AccessTools.Method(typeof(Ship), "AddDockingFees");
+        Func<List<LedgerLI>> owed = () => Ledger.GetUnpaidLIs(port, "player", null, false, "MINE");
+        Action fresh = () => AccessTools.Method(typeof(Ledger), "Init").Invoke(null, AccessTools.Method(typeof(Ledger), "Init").GetParameters().Select(x => (object)null).ToArray());
+        fresh();
+        bill.Invoke(mine, new object[] { cassini });
+        float asCassini = owed().Sum(l => l.fAmount);
+        Check("a berth at Cassini costs what it did, with no berth charge", owed().Count > 0 && !owed().Any(l => l.strDesc.Contains("Huygens")), string.Join("; ", owed().Select(l => l.strDesc + " " + l.fAmount).ToArray()));
+        fresh();
+        bill.Invoke(mine, new object[] { dock });
+        List<LedgerLI> lines = owed();
+        Console.WriteLine("    billed on docking: " + string.Join("; ", lines.Select(l => l.strDesc + " " + l.fAmount.ToString("#,0.00")).ToArray()));
+        Check("a berth at the drydock costs the same and $5,000 more, on a line of its own, owed to Cassini", lines.Count(l => l.strDesc == "Huygens Drydock: berth charge" && l.fAmount == 5000f) == 1 && Math.Abs(lines.Sum(l => l.fAmount) - asCassini - 5000f) < 0.01);
+        Check("the undocking check, which asks in the drydock's name, finds it owed", Ledger.HasUnpaidDockingFees(Id, player));
+        Check("the fuel kiosk there finds the same bill in either name", Ledger.GetUnpaidLIs(ours, "player", null, false).Count == lines.Count && Ledger.GetUnpaidAmount(ours, "player", null, null) == Ledger.GetUnpaidAmount(port, "player", null, null));
+        Ledger.AddLI(new LedgerLI(ours, "player", 77f, "Fuel", "MINE"));
+        Check("and what it sells goes on that bill", owed().Any(l => l.fAmount == 77f));
+        foreach (LedgerLI l in Ledger.GetUnpaidLIs(ours, "player", null, false)) l.fTimePaid = 1.0;
+        Check("paid, the ship may leave", !Ledger.HasUnpaidDockingFees(Id, player));
+        int all = owed().Count;
+        WatchTests.Set(player, "_objShip", dock);
+        bill.Invoke(mine, new object[] { dock });
+        Check("a ship that docks without the player aboard is not billed, nor is the player for coming by the lift", owed().Count == all && !Ledger.HasUnpaidDockingFees(Id, player));
+        WatchTests.Set(player, "_objShip", mine);
+        List<string> callers = typeof(Ship).Assembly.GetTypes().SelectMany(t => t.GetMethods(Any | BindingFlags.DeclaredOnly)).Where(m => m != bill && Calls(m, bill)).Select(m => m.DeclaringType.Name + "." + m.Name).ToList();
+        Check("the game bills from one routine only, a ship's docking, which loading a save goes through without billing", callers.SequenceEqual(new[] { "Ship.Dock" }), List(callers));
+
+        // The lift.
+        Func<string, string, List<string>> stops = (id, kind) =>
+        {
+            CondOwner kiosk = Thing(kind); WatchTests.Set(kiosk, "_objShip", stars.GetShipByRegID(id));
+            return DataHandler.GetTransitConnections(id).GetConnectionsForKiosk(kiosk).Where(c => !c.bHide).Select(c => c.strLabelNameOptional + " > " + c.strTargetRegID).ToList();
+        };
+        foreach (string[] l in new[] { new[] { "SVIR", "ItmKioskTransit03" }, new[] { "SVIR_Shipyard", Lift } })
+            Check("the lift at " + l[0] + " has one stop for Huygens Drydock, and a home is still a home", stops(l[0], l[1]).Count(x => x.EndsWith("> " + Id, StringComparison.Ordinal)) == 1 && stops(l[0], l[1]).Contains("Huygens Drydock > " + Id) && stops(l[0], l[1]).Count(x => x.StartsWith("Private Residence | SVIR|RES_1", StringComparison.Ordinal)) == 1, List(stops(l[0], l[1])));
+        Check("from the drydock it goes to Cassini and to the yard, and not to where it is", stops(Id, Lift).Count(x => x.EndsWith("> SVIR", StringComparison.Ordinal) || x.EndsWith("> SVIR_Shipyard", StringComparison.Ordinal)) == 2 && !stops(Id, Lift).Any(x => x.EndsWith(Id, StringComparison.Ordinal)), List(stops(Id, Lift)));
+        Check("a home's lift does not take it for another home", !stops("SVIR|RES_1", Lift).Any(x => x.Contains(Id)));
+        Check("crew left on either level find their own way to the other", new[] { "SVIR", "SVIR_Shipyard" }.All(x => JsonTransit.IsTransitConnected(x, Id) && JsonTransit.IsTransitConnected(Id, x)) && !JsonTransit.IsTransitConnected("OKLG", Id));
+
+        // Computer ships.
+        cassini.objSS.vPosx = 5.0000001;
+        Check("the station nearest to it is Cassini, even when Cassini's place lags a hair", stars.GetNearestStation(5.0, 0.0).strRegID == "SVIR");
+        cassini.objSS.vPosx = 5.0;
+        Check("computer ships are never given it to fly to", !stars.GetStations().Contains(dock) && stars.GetStations().Contains(cassini));
+    }
+
+    /// <summary>Whether a routine's code has a call to another, by its token.</summary>
+    private static bool Calls(MethodInfo from, MethodInfo to)
+    {
+        MethodBody body = from.GetMethodBody();
+        if (body == null || from.Module != to.Module) return false;
+        byte[] il = body.GetILAsByteArray(), token = BitConverter.GetBytes(to.MetadataToken);
+        for (int i = 0; i + 4 < il.Length; i++) if ((il[i] == 0x28 || il[i] == 0x6f) && il[i + 1] == token[0] && il[i + 2] == token[1] && il[i + 3] == token[2] && il[i + 4] == token[3]) return true;
+        return false;
+    }
+
+    // ---------------------------------------------------------------- the trade window at the drydock
+
+    private static readonly Dictionary<string, CondOwner> shops = new Dictionary<string, CondOwner>();
+    private static readonly Dictionary<string, Trader> traders = new Dictionary<string, Trader>();
+    private static CondOwner crew;
+
+    /// <summary>A trade window as opened by one of the crew at a counter, with the game's own look for zones and list of places.</summary>
+    private static GUITrade Window_(string shop, bool selling)
+    {
+        GUITrade w = WatchTests.Alive<GUITrade>();
+        self = shops[shop];
+        foreach (string f in new[] { "chkSell", "chkBuy", "chkSellToZone" }) AccessTools.Field(typeof(GUITrade), f).SetValue(w, WatchTests.Alive<Toggle>());
+        WatchTests.Set(w.chkSell, "m_IsOn", selling); WatchTests.Set(AccessTools.Field(typeof(GUITrade), "chkBuy").GetValue(w), "m_IsOn", !selling); WatchTests.Set(w.chkSellToZone, "m_IsOn", true);
+        Dropdown places = WatchTests.Alive<Dropdown>(); WatchTests.Set(places, "m_Options", new Dropdown.OptionDataList());
+        AccessTools.Field(typeof(GUITradeBase), "ddShipSelection").SetValue(w, places);
+        AccessTools.Field(typeof(GUITradeBase), "_coUser").SetValue(w, crew);
+        foreach (string f in new[] { "_mapZonesUser", "_mapZonesSelf" }) AccessTools.Field(typeof(GUITradeBase), f).SetValue(w, new Dictionary<JsonZone, Ship>());
+        Look(w);
+        return w;
+    }
+    private static void Look(GUITrade w) { AccessTools.Method(typeof(GUITradeBase), "GetZones").Invoke(w, null); AccessTools.Method(typeof(GUITradeBase), "SetShipDropDown").Invoke(w, null); }
+    private static Dictionary<JsonZone, Ship> ZonesOf(GUITrade w) { return (Dictionary<JsonZone, Ship>)AccessTools.Field(typeof(GUITradeBase), "_mapZonesUser").GetValue(w); }
+    private static List<string> Places(GUITrade w) { return ((Dropdown)AccessTools.Field(typeof(GUITradeBase), "ddShipSelection").GetValue(w)).options.Select(o => o.text).ToList(); }
+    private static string Buy(GUITrade w, List<string> ids)
+    {
+        shorted = 0;
+        try { AccessTools.Method(typeof(GUITradeBase), "BuyItems").Invoke(w, new object[] { ids, 1f, ZonesOf(w) }); return null; } catch (TargetInvocationException e) { return e.InnerException.ToString().Replace("\n", " "); }
+    }
+    private static List<string> Shelf(string shop, Func<string, bool> want) { return shops[shop].objContainer.ContainedCOs.Where(c => c.coStackHead == null && want(c.strCODef)).SelectMany(c => new[] { c }.Concat(c.aStack)).Select(c => c.strID).ToList(); }
+    private static Dictionary<string, int> Sum(IEnumerable<CondOwner> l) { return l.Where(c => c.coStackHead == null).GroupBy(c => c.strCODef).ToDictionary(g => g.Key, g => g.Sum(c => c.StackCount)); }
+    private static List<CondOwner> Bays() { return Aboard[dock].Where(c => c.strCODef == Bay).ToList(); }
+    private static Dictionary<string, int> InBay() { return Sum(Bays().SelectMany(b => b.objContainer.ContainedCOs)); }
+    private static List<CondOwner> OnFloor(string zone)
+    {
+        HashSet<int> tiles = new HashSet<int>(dock.mapZones[zone].aTiles);
+        return Aboard[dock].Where(c => c.objCOParent == null && c.coStackHead == null && !c.HasCond("IsInstalled") && tiles.Contains(dock.GetTileIndexAtWorldCoords(c.tf.position.x, c.tf.position.y))).ToList();
+    }
+
+    private static readonly string[] Plant =
+    {
+        "ItmFusionReactorCore01Loose*4", "ItmFusionFieldCoils01Loose*2", "ItmFusionCorePump01Loose", "ItmFusionPelletFeeder01Loose*2", "ItmFusionLaserArray01Loose*4", "ItmFusionCryoPump01Loose*4", "ItmFusionFuelRegulator01Loose",
+        "ItmFusionMHDGenerator01Loose", "ItmCapacitor01Loose", "ItmCanisterLHe01Loose", "ItmCanisterLHe02Loose", "ItmCanisterLH02Loose",
+    }, Jets = { "ItmTsPeroxideJetLoose*8", "ItmTsShireLoose*4" };
 
     private static void Delivers()
     {
-        Console.WriteLine("E. Testudo walls and floors sent to a trade zone on a ship at Cassini (the game's own trade window and stacking)");
-        CondOwner buyer = Thing(Wall);
-        WatchTests.Set(buyer, "_strID", "player");
-        // Where they lie: the yard and Cassini Spaceport ride one orbit round Titan, in star_system.json, so they are at one place.
-        Ship cassini = Deck<Ship>("SVIR", 1, 1, 0f, 0f), mine = Deck<Ship>("MINE", 1, 1, 0f, 0f);
-        foreach (Ship x in new[] { cassini, Yard0, mine }) { AccessTools.Property(typeof(Ship), "objSS").SetValue(x, FormatterServices.GetUninitializedObject(typeof(ShipSitu)), null); x.objSS.bIsBO = x != mine; }
-        WatchTests.Set(cassini, "aDockingPorts", new List<string> { "port" });
-        StarSystem stars = (StarSystem)FormatterServices.GetUninitializedObject(typeof(StarSystem));
-        stars.dictShips = new Dictionary<string, Ship> { { "SVIR", cassini }, { "SVIR_Shipyard", Yard0 }, { "MINE", mine } };
-        WatchTests.Set(stars, "dictShipOwners", new Dictionary<string, string> { { "MINE", "player" } });
-        CrewSim.system = stars;
-        Docked = new List<Ship> { mine };
-        List<string> ships = Ship.GetOwnedDockedShips(buyer, Yard0, true);
-        Docked = new List<Ship>();
-        Check("the window at the yard offers the player's ship docked at Cassini", ships.SequenceEqual(new[] { "MINE" }) || ships.Distinct().SequenceEqual(new[] { "MINE" }), List(ships));
+        Console.WriteLine("E. Buying at the drydock: the bay and the Deliveries zone (the game's own trade window, containers and stacking)");
+        foreach (CondOwner b in Bays()) Check("a bay door holds 400 piles, takes hull parts and conduit, and nobody can take it out or break it up", b.objContainer.gridLayout.gridID.Length == 400 && b.objContainer.AllowedCO(Thing(PlainWall)) && b.objContainer.AllowedCO(Thing(Conduit)) && !b.objContainer.AllowedCO(Thing("ItmFusionReactorCore01Loose")) && b.HasCond("IsIndestructable")
+            && !DataHandler.dictInstallables.Values.Any(i => (i.strJobType == "uninstall" || i.strJobType == "dismantle") && i.CTThem != null && DataHandler.dictCTs.ContainsKey(i.CTThem) && DataHandler.GetCondTrigger(i.CTThem).Triggered(b)));
+        At.Clear(); At[dock] = new List<Ship> { mine }; At[mine] = new List<Ship> { dock };
+        foreach (Ship x in new[] { cassini, yard, dock }) Check("a counter at " + x.strRegID + " offers the player's ship docked at the drydock as a place to send to", Ship.GetOwnedDockedShips(player, x, true).Distinct().SequenceEqual(new[] { "MINE" }));
+        CondOwner stranger = Thing("ItmCrate01"); stranger.bAlive = true;
+        Check("the zones are the player's crew's, not a counter's nor a stranger's", dock.GetZones("IsZoneBarter", crew, false).Count == 3 && dock.GetZones("IsZoneBarter", shops[Hull], false).Count == 0 && dock.GetZones("IsZoneBarter", stranger, false).Count == 0);
 
-        // The ship's own floor, and a trade zone of so many clear tiles on it.
-        foreach (int[] order in new[] { new[] { 100, 200, 0, 60 }, new[] { 100, 200, 0, 59 }, new[] { 120, 333, 123, 116 } })
+        GUITrade w = Window_(Hull, false);
+        Check("buying: goods go to the Delivery Bay and to Deliveries, never to Trade-in", ZonesOf(w).Keys.Select(z => z.strName).OrderBy(x => x).SequenceEqual(new[] { "Deliveries", "Delivery Bay" }), List(ZonesOf(w).Keys.Select(z => z.strName)));
+        Check("the drydock is picked when the window opens, with the ship below it", Places(w).SequenceEqual(new[] { "Huygens Drydock", "MINE" }) && w.chkSellToZone.isOn && (string)AccessTools.Method(typeof(GUITradeBase), "GetSelectedBarterZoneShipId").Invoke(w, null) == Id, List(Places(w)));
+        WatchTests.Set(w.chkSellToZone, "m_IsOn", false); Look(w);
+        Check("switched off by the player it stays off", !w.chkSellToZone.isOn);
+        At.Clear();
+        w = Window_(Hull, false);
+        Check("with no ship docked goods can still be sent, to the drydock", Places(w).SequenceEqual(new[] { "Huygens Drydock" }) && w.chkSellToZone.isOn);
+        Look(w);
+        Check("and still when the list is built again", w.chkSellToZone.isOn);
+
+        traders[Hull].DebugRestock(); traders[Refit].DebugRestock();
+        string why = Buy(w, Shelf(Hull, k => k == PlainWall || k == PlainFloor || k == Conduit));
+        Check("130 walls, 350 floors and 150 conduits go into the bay, none on the floor", why == null && InBay().Count == 3 && InBay()[PlainWall] == 130 && InBay()[PlainFloor] == 350 && InBay()[Conduit] == 150 && OnFloor("Deliveries").Count == 0, why);
+        foreach (string[] load in new[] { Plant, Jets })
         {
-            int tiles = order[3];
-            trader.DebugRestock();
-            BarterZoneShip ship = Deck<BarterZoneShip>("MINE", 12, 12, 0f, 0f);
-            Item floor = Shape(Base("ItmFloorLDPH01").strItemDef);
-            for (int i = 0; i < ship.aTiles.Count; i++) { Vector2 at = ship.GetWorldCoordsAtTileIndex1(i); Lay(ship, floor, at.x, at.y, 1); }
-            JsonZone zone = new JsonZone { strName = "Trade", strRegID = "MINE", aTiles = Enumerable.Range(0, tiles).Select(i => i + 12).ToArray() };
-            GUITrade window = WatchTests.Alive<GUITrade>();
-            Toggle on = WatchTests.Alive<Toggle>();
-            WatchTests.Set(on, "m_IsOn", true);
-            AccessTools.Field(typeof(GUITradeBase), "chkSellToZone").SetValue(window, on);
-            AccessTools.Field(typeof(GUITradeBase), "_coUser").SetValue(window, buyer);
-            self = shop;
-            AccessTools.Field(typeof(GUITradeBase), "ctLootSpawnOK").SetValue(null, DataHandler.GetCondTrigger("TIsLootSpawnOK"));
-            // A row of the window holds its goods in this order: the piles from the last, each its top one and then the rest from the bottom.
-            Func<string, int, List<string>> cart = (kind, n) => shop.objContainer.ContainedCOs.Where(c => c.coStackHead == null && c.strCODef == kind).Reverse().SelectMany(c => new[] { c }.Concat(c.aStack)).Take(n).Select(c => c.strID).ToList();
-            List<string> ids = cart(PlainWall, order[0]).Concat(cart(PlainFloor, order[1])).Concat(cart(Conduit, order[2])).ToList();
-            shorted = 0;
-            object[] args = { ids, 1f, new Dictionary<JsonZone, Ship> { { zone, ship } } };
-            string why = null;
-            try { AccessTools.Method(typeof(GUITradeBase), "BuyItems").Invoke(window, args); } catch (TargetInvocationException e) { why = e.InnerException.ToString(); }
-            List<CondOwner> heads = Aboard[ship].Where(c => c.coStackHead == null).ToList();
-            Func<string, int> came = kind => heads.Where(c => c.strCODef == kind).Sum(c => c.StackCount), piles = kind => heads.Count(c => c.strCODef == kind);
-            string said = came(PlainWall) + " walls in " + piles(PlainWall) + " piles, " + came(PlainFloor) + " floors in " + piles(PlainFloor) + ", " + came(Conduit) + " conduits in " + piles(Conduit) + ", " + shorted + " refusals. " + why;
-            if (tiles != 59)
-            {
-                Check(order[0] + " walls, " + order[1] + " floors and " + order[2] + " conduits all arrive in a zone of " + tiles + " tiles, in fives", why == null && came(PlainWall) == order[0] && came(PlainFloor) == order[1] && came(Conduit) == order[2]
-                    && piles(PlainWall) == (order[0] + 4) / 5 && piles(PlainFloor) == (order[1] + 4) / 5 && piles(Conduit) == (order[2] + 4) / 5, said);
-                Check("each pile on a tile of its own inside the zone", heads.Select(c => ship.GetTileIndexAtWorldCoords(c.tf.position.x, c.tf.position.y)).Distinct().Count(i => zone.aTiles.Contains(i)) == tiles);
-                Check("the shelf is that much shorter", shop.objContainer.ContainedCOs.Where(c => c.coStackHead == null && c.strCODef == PlainWall).Sum(c => c.StackCount) == Counts(HullList)[PlainWall] - order[0]);
-            }
-            // The window has no line of text here to say so in, and stops at that.
-            else Check("one tile short, 295 arrive and the window stops at the next floor to say there is no room", shorted == 1 && came(PlainWall) == 100 && came(PlainFloor) == 195 && why != null && why.Contains("NullReferenceException") && heads.Count == 59, said);
+            w = Window_(Refit, false);
+            List<string> goods = load.SelectMany(p => Shelf(Refit, k => k == p.Split('*')[0]).Take(p.Contains("*") ? int.Parse(p.Split('*')[1]) : 1)).ToList();
+            why = Buy(w, goods);
+            Check((load == Plant ? "a whole reactor plant" : "eight Cobs and four Shires") + " (" + goods.Count + " pieces) all stand in Deliveries", why == null && OnFloor("Deliveries").Sum(c => c.StackCount) == goods.Count && OnFloor("Trade-in").Count == 0, why + " " + OnFloor("Deliveries").Count + ", refused " + shorted);
+            foreach (CondOwner c in OnFloor("Deliveries")) dock.RemoveCO(c);
         }
+
+        // To the brim.
+        int sent = 630, rounds = 0;
+        w = Window_(Hull, false);
+        Func<int> spilled = () => OnFloor("Deliveries").Where(c => c.strCODef == PlainWall || c.strCODef == PlainFloor).Sum(c => c.StackCount);
+        while (rounds < 14 && spilled() == 0 && why == null)
+        {
+            traders[Hull].DebugRestock();
+            List<string> ids = Shelf(Hull, k => k == PlainWall || k == PlainFloor);
+            why = Buy(w, ids);
+            sent += ids.Count; rounds++;
+        }
+        int cells = Bays().Sum(b => b.objContainer.gridLayout.gridID.Cast<string>().Count(x => !string.IsNullOrEmpty(x)));
+        List<CondOwner> piles = Bays().SelectMany(b => b.objContainer.ContainedCOs.Where(c => c.coStackHead == null)).ToList();
+        Console.WriteLine("    " + rounds + " more shelves of 480 bought: the bay holds " + InBay().Values.Sum() + " pieces in " + piles.Count + " piles");
+        Check("the bay fills to its 800 piles, the rest goes on to Deliveries, and nothing is lost", cells == 800 && piles.Count == 800 && spilled() > 0 && (why == null ? InBay().Values.Sum() + spilled() == sent : shorted > 0), InBay().Values.Sum() + " + " + spilled() + " of " + sent + " " + why);
+        CondOwner one = piles[100], from = one.objCOParent;
+        from.objContainer.RemoveCO(one);
+        Check("a pile taken out frees its place", from.objContainer.gridLayout.gridID.Cast<string>().Count(x => string.IsNullOrEmpty(x)) == 1);
+
+        // Crew at work on a ship in the berth, with nothing carried over first.
+        Console.WriteLine("    Building on the docked ship from the bay (the game's own search for what a job needs)");
+        At[dock] = new List<Ship> { mine }; At[mine] = new List<Ship> { dock };
+        foreach (string fit in new[] { "ItmWallTSDO01", "ItmFloorTSDO01", "ItmConduit01" })
+        {
+            JsonInstallable job = DataHandler.dictInstallables.Values.First(i => i.strJobType == "install" && i.aLootCOs != null && i.aLootCOs.Contains(fit));
+            CondTrigger need = DataHandler.GetCondTrigger(job.aInputs[0].Split('=')[0]);
+            List<CondOwner> found = new List<CondOwner>();
+            mine.VisitCOs(need, true, true, false, c => found.Add(c));
+            Check(fit + ": the crew's search from their own ship finds " + found.Count + " in the bay, reached at its door", found.Count > 100 && found.Where(c => c.objCOParent != null).All(c => c.objCOParent.strCODef == Bay && Walkable(c.GetPos("use"))));
+        }
+        At.Clear();
     }
+    private static bool Walkable(Vector2 p) { Tile t = dock.GetTileAtWorldCoords1(p.x, p.y, false); return t != null && t.coProps.HasCond("IsFloor") && !t.coProps.HasCond("IsWall") && !t.coProps.HasCond("IsObstruction"); }
+
+    // ---------------------------------------------------------------- trade-ins
+
+    /// <summary>A part with so much wear, or broken outright where the game has a broken form of it.</summary>
+    private static CondOwner Worn(string kind, double share) { CondOwner c = Thing(kind); if (share > 0) c.AddCondAmount("StatDamage", share * c.GetCondAmount("StatDamageMax")); return c; }
+
+    private static void TradesIn(string[] roots)
+    {
+        Console.WriteLine("F. The refit counter buys old equipment");
+        Trader t = traders[Refit];
+        t.DebugRestock();
+        double pays = shops[Refit].GetCondAmount("DiscountBuy");
+        Check("at 0.07 times its own price, the same at every restock", Math.Abs(pays - 0.07) < 1e-6 && DataHandler.dictLoot["CONDTsYardTradeIn"].aCOs[0] == "DiscountBuy=1.0x0.07");
+        Check("the hull counter buys nothing", !traders[Hull].CTBuy.Triggered(Thing(Wall)) && !traders[Hull].CTBuy.Triggered(Thing("ItmFusionReactorCore01Loose")));
+
+        // Everything a ship can be stripped of.
+        List<string> loose = DataHandler.dictInstallables.Values.Where(i => i.strJobType == "uninstall" && i.aLootCOs != null).SelectMany(i => i.aLootCOs).Distinct().Where(n => Base(n) != null).ToList();
+        CondTrigger barter = DataHandler.GetCondTrigger("TIsBarter"), pod = DataHandler.GetCondTrigger("TIsCargoPodUninstalled");
+        List<string> no = loose.Where(n => { CondOwner c = Thing(n); return barter.Triggered(c) && !c.HasCond("IsCargoPod") && !t.CTBuy.Triggered(c); }).ToList();
+        Check("it takes all " + loose.Count + " things the game's own jobs take out of a ship, any maker's, whole or broken, but cargo pods", loose.Count > 300 && no.Count == 0, List(no));
+        string[] takes = { "ItmWall1x1Loose", "ItmScrapSteel", "ItmScrapAluminum", "ItmHullPatch01", "ItmNavModTorchDrive", "ItmPartsMechSmall01", "ItmShipWeaponPDC01Loose" }, leaves = { "ItmPDACart01", "ItmPillAntibiotic01", "ItmCigViceroy01", "ItmTrencherKungPaoChicken", "ItmShirt01", "ItmAmmo9mm", "ItmWeaponPistol01", "OutfitEVA01", "ItmCargoPod01Loose" };
+        Check("scrap, hull patches, console modules, small machine parts and ship's guns too", takes.All(n => t.CTBuy.Triggered(Thing(n))), List(takes.Where(n => !t.CTBuy.Triggered(Thing(n)))));
+        Check("no cartridges, medicine, cigarettes, food, clothes, suits, hand weapons, ammunition or cargo", !leaves.Any(n => t.CTBuy.Triggered(Thing(n))), List(leaves.Where(n => t.CTBuy.Triggered(Thing(n)))));
+
+        // Against every buyer in the game, read from its files.
+        var raw = new Dictionary<string, Loot>(); EquipmentTests.Read(roots, "loot", raw);
+        var maps = new Dictionary<string, JsonGUIPropMap>(); EquipmentTests.Read(roots, "guipropmaps", maps);
+        double least = 99; string who = null; int buyers = 0;
+        foreach (JsonGUIPropMap m in maps.Values)
+        {
+            Dictionary<string, string> d = DataHandler.ConvertStringArrayToDict(m.dictGUIPropMap);
+            string list, cut;
+            if (d == null || !d.TryGetValue("strLootCTsBuy", out list) || !raw.ContainsKey(list) || raw[list].aCOs.All(x => x.StartsWith("TNever", StringComparison.Ordinal)) || !d.TryGetValue("strLootBuyDiscount", out cut) || !raw.ContainsKey(cut)) continue;
+            double low = double.Parse(raw[cut].aCOs[0].Substring(raw[cut].aCOs[0].LastIndexOf('x') + 1).Split('-')[0], System.Globalization.CultureInfo.InvariantCulture);
+            buyers++;
+            if (low < least) { least = low; who = m.strName; }
+        }
+        Check("less than any of stock's " + buyers + " buyers ever pays, before local markets: the meanest is " + who + " at " + least, buyers > 50 && least > pays);
+
+        // The table for the notes.
+        string[] factors = { "K-Leg licensed", "TIsBarterChargen", "0.41", "0.6", "K-Leg unlicensed", "TIsBarterOKLGSupplyKiosk", "0.4", "0.5", "Venus VORB", "TIsBarterVORBScrapKiosk", "0.4", "0.5" };
+        Console.WriteLine("    paid for one, as it stands: here; then " + factors[0] + ", " + factors[4] + ", " + factors[8]);
+        Action<string, string, int, double> row = (label, kind, n, wear) =>
+        {
+            CondOwner c = Worn(kind, wear);
+            double own = c.GetTotalPrice(DataHandler.GetCondTrigger("TNever"), false, null) * n;
+            List<string> cells = new List<string> { (own * pays).ToString("#,0") };
+            for (int i = 0; i < factors.Length; i += 4) cells.Add(!DataHandler.GetCondTrigger(factors[i + 1]).Triggered(c) ? "no" : (own * double.Parse(factors[i + 2], System.Globalization.CultureInfo.InvariantCulture)).ToString("#,0") + " to " + (own * double.Parse(factors[i + 3], System.Globalization.CultureInfo.InvariantCulture)).ToString("#,0"));
+            Console.WriteLine("      | " + label + " | " + string.Join(" | ", cells.ToArray()) + " |");
+        };
+        foreach (string[] k in new[] { new[] { "Sulaiman reactor core (4 pieces)", "ItmFusionReactorCore01", "4" }, new[] { "S-Lift", "ItmRCSCluster01", "1" }, new[] { "Kang intake", "ItmRCSDistro02", "1" } })
+        {
+            row(k[0], k[1] + "Loose", int.Parse(k[2]), 0);
+            row(k[0] + ", broken", k[1] + "DmgLoose", int.Parse(k[2]), 0.95);
+        }
+        row("Wall, Testudo", PlainWall, 1, 0); row("Wall, Testudo, worn to its last", PlainWall, 1, 0.95);
+        row("Wall, Langdon-Phillips", Wall, 1, 0); row("Wall, Langdon-Phillips, worn to its last", Wall, 1, 0.95);
+
+        // Sold off the floor.
+        foreach (CondOwner c in OnFloor("Deliveries")) dock.RemoveCO(c);
+        CondOwner core = Thing("ItmFusionReactorCore01Loose"), broken = Worn("ItmRCSCluster01DmgLoose", 0.95), left = Thing("ItmRCSDistro02Loose");
+        Vector2 a = dock.GetWorldCoordsAtTileIndex1(dock.mapZones["Trade-in"].aTiles[12]), b = dock.GetWorldCoordsAtTileIndex1(dock.mapZones["Trade-in"].aTiles[35]), d2 = dock.GetWorldCoordsAtTileIndex1(dock.mapZones["Deliveries"].aTiles[20]);
+        core.tf.position = new Vector3(a.x, a.y, 0f); broken.tf.position = new Vector3(b.x, b.y, 0f); left.tf.position = new Vector3(d2.x, d2.y, 0f);
+        foreach (CondOwner c in new[] { core, broken, left }) dock.AddCO(c, false);
+        GUITrade w = Window_(Refit, true);
+        Check("selling: the window looks in Trade-in and in Deliveries, not in the bay", ZonesOf(w).Keys.Select(z => z.strName).OrderBy(x => x).SequenceEqual(new[] { "Deliveries", "Trade-in" }), List(ZonesOf(w).Keys.Select(z => z.strName)));
+        CondTrigger sellable = DataHandler.GetCondTrigger("TIsBarter");
+        Dictionary<string, List<CondOwner>> rows = ZonesOf(w).ToDictionary(z => z.Key.strName, z => z.Value.GetCOsInZone(z.Key, sellable, true));
+        Check("each lists what lies in it", rows["Trade-in"].Count == 2 && rows["Trade-in"].Contains(core) && rows["Trade-in"].Contains(broken) && rows["Deliveries"].SequenceEqual(new[] { left }), List(rows.SelectMany(r => r.Value.Select(c => r.Key + ":" + c.strCODef))));
+        MarketManager markets = WatchTests.Alive<MarketManager>();
+        AccessTools.Field(typeof(MonoSingleton<MarketManager>), "_instance").SetValue(null, markets); WatchTests.Set(markets, "_market", new Dictionary<string, ShipMarket>());
+        double price = core.GetTotalPrice(t.CTBuy, false, Id), was = core.GetTotalPrice(t.CTBuy, false, null);
+        Check("the drydock has no market of its own to move prices", price == was);
+        dock.RemoveCO(core); dock.RemoveCO(broken);
+        Check("the counter takes both, onto its own shelf", shops[Refit].AddCO(core, false, true, true) == null && shops[Refit].AddCO(broken, false, true, true) == null && shops[Refit].objContainer.ContainedCOs.Contains(core));
+        double back = core.GetTotalPrice(t.CTSell, false, Id) * shops[Refit].GetCondAmount("DiscountSell");
+        Check("until the next restock it is for sale there as the used part it is, at " + (back / (price * pays)).ToString("0") + " times what was paid for it, and not as new", back >= 1.2 * price - 0.01 && back > 17 * price * pays && !core.HasCond("IsPristine"));
+        Check("a broken one is not for sale at all", !t.CTSell.Triggered(broken));
+        double cheapest = Counts(RefitList).Keys.Where(k => Base(k) != null).Min(k => { CondOwner n = Thing(k); double p = n.GetTotalPrice(t.CTBuy, false, null); return p <= 0 ? 99 : p * 1.2 / (p * pays); });
+        Check("nothing sold here can be sold back for more than a sixteenth of what it cost", cheapest > 16);
+        t.DebugRestock();
+        Check("a restock clears them away with the rest of the shelf", !shops[Refit].objContainer.ContainedCOs.Contains(core) && core.bDestroyed && broken.bDestroyed);
+        Check("what was left on the floor is still there", OnFloor("Deliveries").Contains(left) && !left.bDestroyed);
+    }
+
+    private static void Kept()
+    {
+        Console.WriteLine("I. Saved and loaded");
+        JsonShip js = DataHandler.dictShips[File];
+        JsonShip back = LitJson.JsonMapper.ToObject<JsonShip>(LitJson.JsonMapper.ToJson(js));
+        Check("the level's record survives the game's own writer and reader: parts, zones, their owners and tiles", back.aItems.Length == js.aItems.Length && back.aZones.Length == 3 && back.aZones.Select(z => z.strName + z.strTargetPSpec + z.aTiles.Length).SequenceEqual(js.aZones.Select(z => z.strName + z.strTargetPSpec + z.aTiles.Length)));
+        // A full bay as a save puts it back: each pile straight into the place it had (Ship.SpawnItems), not through the door.
+        CondOwner was = Bays()[0], now = Thing(Bay);
+        foreach (CondOwner c in was.objContainer.ContainedCOs.Where(x => x.coStackHead == null).ToList()) { PairXY at = c.pairInventoryXY; was.objContainer.RemoveCOSimple(c); now.objContainer.AddCOSimple(c, at); }
+        int cells = now.objContainer.gridLayout.gridID.Cast<string>().Count(x => !string.IsNullOrEmpty(x)), piles = now.objContainer.ContainedCOs.Count(c => c.coStackHead == null);
+        Check("a loaded bay has every pile in the place it had (" + piles + ")", piles >= 399 && cells == piles);
+        CondOwner more = Thing("ItmDoor01ClosedLoose");
+        Check("and once full still refuses at the door", cells < 400 || now.objContainer.AddCO(more) == more);
+    }
+
     private static CondOwner self;
     private static int shorted;
     private static class Window
     {
+        internal static bool Set(Toggle __instance, bool __0) { WatchTests.Set(__instance, "m_IsOn", __0); return false; }
+        internal static bool Able(Selectable __instance, bool __0) { WatchTests.Set(__instance, "m_Interactable", __0); return false; }
+        internal static bool Drawn() { return false; }
         internal static bool Self(ref CondOwner __result) { __result = self; return false; }
         /// <summary>The buyer's own hands and pockets are full: only the zone takes goods. The kiosk is itself.</summary>
         internal static bool Hands(CondOwner __instance, CondOwner __0, ref CondOwner __result)
         {
-            if (__instance.strID != "player") return true;
+            if (__instance != crew) return true;
             shorted++; __result = __0;
             return false;
         }
@@ -532,29 +815,10 @@ internal static class YardsRun
         Check("without the mod a pile left in a save takes no more, and still comes apart one by one", rest.CanStackOnItem(head) == 0 && rest.PopHeadFromStack().StackCount == 3);
     }
 
-    // ---------------------------------------------------------------- through the game's own frame
-
-    private static void Frame()
-    {
-        Console.WriteLine("G. In every save, whichever drive it flies on");
-        Type migration = torch.GetType("Torchship.Migration", true);
-        Ship s = Yard();
-        WatchTests.Set(s, "nLoadState", Ship.Loaded.Full);
-        object arrivals = migration.GetField("arrivals", Any).GetValue(null);
-        arrivals.GetType().GetMethod("Spawned", Any).Invoke(arrivals, new object[] { s, false, true });
-        CrewSim sim = WatchTests.Alive<CrewSim>();
-        CrewSim.objInstance = sim;
-        WatchTests.Set(sim, "_finishedLoading", true);
-        CrewSim.coPlayer = Thing(Wall);
-        bool torchOn = (bool)AccessTools.Property(torch.GetType("Torchship.TorchSwitch", true), "On").GetValue(null, null);
-        for (int i = 0; i < 5; i++) migration.GetMethod("Tick", Any).Invoke(null, null);
-        Check("with the torch off, both stand a few quiet frames after the yard has loaded", !torchOn && Kiosks(s).Count == 2, "torch " + torchOn + ", " + Kiosks(s).Count + " counters");
-    }
-
     private static int Main(string[] args)
     {
         torch = Assembly.LoadFrom(args[0]);
-        Console.WriteLine("The two counters at Titan Shipyards");
+        Console.WriteLine("Huygens Drydock and its two counters");
         WatchTests.Engine();
         WatchTests.Home("ts-yards-run");
         WatchTests.mono_add_internal_call("UnityEngine.Random::get_value", Marshal.GetFunctionPointerForDelegate(Value));
@@ -578,15 +842,13 @@ internal static class YardsRun
         ManualLogSource log = new ManualLogSource("Torchship");
         log.LogEvent += (o, e) =>
         {
-            if ((e.Level & (LogLevel.Error | LogLevel.Fatal)) != 0 && wantError) errors++;
-            else if ((e.Level & (LogLevel.Error | LogLevel.Fatal | LogLevel.Warning)) != 0) Check("nothing goes wrong inside the mod", false, Convert.ToString(e.Data));
+            if ((e.Level & (LogLevel.Error | LogLevel.Fatal | LogLevel.Warning)) != 0) Check("nothing goes wrong inside the mod", false, Convert.ToString(e.Data));
         };
         string why = (string)torch.GetType("Torchship.Equipment", true).GetMethod("Make", Any).Invoke(null, new object[] { true });
         Check("the mod makes its parts", why == null, why);
         torch.GetType("Torchship.Plugin", true).GetField("Log", Any).SetValue(null, log);
         // In the order Equipment.Define has them, and twice, as a reload of the data would.
-        foreach (string t in new[] { "Availability", "Yards", "Yards" }) torch.GetType("Torchship." + t, true).GetMethod("Define", Any).Invoke(null, null);
-        goOver = torch.GetType("Torchship.Yards", true).GetMethod("GoOver", Any);
+        foreach (string t in new[] { "Availability", "Yards", "Drydock", "Yards", "Drydock" }) torch.GetType("Torchship." + t, true).GetMethod("Define", Any).Invoke(null, null);
 
         Harmony h = new Harmony("test.stubs");
         Action<Type, MethodBase, string> put = (from, m, name) => { if (m == null) throw new Exception("no such routine for " + name); h.Patch(m, new HarmonyMethod(from.GetMethod(name, Any)) { priority = Priority.Last }); };
@@ -615,7 +877,7 @@ internal static class YardsRun
         stub(AccessTools.Method(typeof(Ship), "RemoveCO"), "Leaves");
         stub(AccessTools.Method(typeof(BarterZoneShip), "RemoveCO"), "Leaves");
         stub(AccessTools.Method(typeof(Ship), "GetCOsAtWorldCoords1"), "Here");
-        stub(AccessTools.Method(typeof(Ship), "GetAllDockedShips"), "NoShips");
+        stub(AccessTools.Method(typeof(Ship), "GetAllDockedShips"), "ShipsAt");
         stub(AccessTools.Method(typeof(Ship), "LogAdd"), "Skip");
         stub(AccessTools.Method(typeof(Trader), "RemoveOwnedShips"), "Skip");
         stub(AccessTools.PropertyGetter(typeof(StarSystem), "sUTCEpoch"), "Skip");
@@ -623,15 +885,33 @@ internal static class YardsRun
         stub(AccessTools.Method(typeof(GUIInventory), "RemoveAndDestroy"), "Skip");
         stub(AccessTools.Method(typeof(GUITrade), "RecordTransaction"), "Sold");
         put(typeof(Window), AccessTools.PropertyGetter(typeof(GUIData), "COSelf"), "Self");
+        put(typeof(Window), AccessTools.PropertySetter(typeof(Toggle), "isOn"), "Set");
+        put(typeof(Window), AccessTools.PropertySetter(typeof(Selectable), "interactable"), "Able");
+        put(typeof(Window), AccessTools.Method(typeof(Dropdown), "RefreshShownValue"), "Drawn");
         put(typeof(Window), AccessTools.Method(typeof(CondOwner), "AddCO"), "Hands");
 
         Defined(roots);
         Sets();
-        Stands();
+        // The mod's own hooks on the game, as Plugin.Awake puts them on.
+        Harmony mod = new Harmony("mod");
+        foreach (Type t in torch.GetType("Torchship.Drydock", true).GetNestedTypes(Any).Where(t => t.GetCustomAttributes(typeof(HarmonyPatch), false).Length > 0)) mod.CreateClassProcessor(t).Patch();
+        if (StarSystem.OnNewShipCommsMessage == null) StarSystem.OnNewShipCommsMessage = new Ostranauts.Events.OnNewShipCommsMessageEvent();
+        FieldInfo social = AccessTools.Field(typeof(DataHandler), "dictSocialStats"); if (social.GetValue(null) == null) social.SetValue(null, Activator.CreateInstance(social.FieldType));
+        DataHandler.dictTransit = new Dictionary<string, JsonTransit>(); EquipmentTests.Read(roots, "transit", DataHandler.dictTransit);
+        DataHandler.dictShipSpecs = new Dictionary<string, JsonShipSpec>(); EquipmentTests.Read(roots, "shipspecs", DataHandler.dictShipSpecs);
+        DataHandler.dictPersonSpecs = new Dictionary<string, JsonPersonSpec>(); EquipmentTests.Read(roots, "personspecs", DataHandler.dictPersonSpecs);
+        List<string> shut = DataHandler.dictCOs.Keys.Where(k => k.StartsWith("ItmTs", StringComparison.Ordinal) && k.EndsWith("Loose", StringComparison.Ordinal) && !DataHandler.GetCondTrigger("TIsFitContainerUnlimited").Triggered(Thing(k))).ToList();
+        Check("every loose part of the mod's can lie on a shop's shelf", shut.Count == 0, List(shut));
+        Opens();
+        dock = Dock(); cassini = Place("SVIR", true, true); yard = Place("SVIR_Shipyard", true, false); home = Place("SVIR|RES_1", true, false); mine = Place("MINE", false, true);
+        stars = Sky(cassini, yard, dock, home, mine);
+        crew = player; crew.AddCondAmount("IsPlayerCrew", 1.0);
         Restocks();
         Delivers();
+        TradesIn(roots);
         Piles();
-        Frame();
+        Stop(roots);
+        Kept();
         Check("the game itself logged nothing wrong", GameLog.Bad.Count == 0, List(GameLog.Bad));
         Console.WriteLine(passed + " passed, " + failed + " failed");
         return failed == 0 ? 0 : 1;

@@ -3,19 +3,26 @@ using System.Collections.Generic;
 namespace Torchship
 {
     /// <summary>
-    /// The two counters at Titan Shipyards, with nothing of the game in them: what each sells and how much of it, what
-    /// it charges, and where in the public hall it stands. docs/YARDS.md has the reasons. Every figure is a placeholder,
-    /// the author's to change, except the price factor, which is stock's own for a Testudo kiosk.
+    /// The two counters at Huygens Drydock (DockModel), with nothing of the game in them: what each sells and how much of it,
+    /// what it charges, and what the refit counter pays for old equipment. docs/YARDS.md has the reasons. Every figure is a
+    /// placeholder, the author's to change, except the price factor, which is stock's own for a Testudo kiosk.
     /// </summary>
     internal static class YardModel
     {
-        /// <summary>The station's registration, the same in every game.</summary>
-        internal const string Station = "SVIR_Shipyard";
-        /// <summary>The lift from Cassini Spaceport. Places are told from it, so they hold wherever the station lies in the world.</summary>
-        internal const string Lift = "ItmKioskTransit03b";
-
         /// <summary>What both counters charge, times a thing's own price, picked anew at each restock. New goods are priced a quarter higher by the game, on top.</summary>
         internal const string PriceFactor = "1.2-1.3";
+        /// <summary>
+        /// What the refit counter pays for old equipment, times a thing's own price as it stands, worn or broken. Under the
+        /// 0.08 that the meanest buyer in the game, a furnishings kiosk, ever pays: hauling it away is always worth more.
+        /// </summary>
+        internal const string TradeInFactor = "0.07";
+        /// <summary>What it buys: whatever a ship's crew can fit or take out, console modules, conduit, hull patches, machine parts and scrap, any maker's.</summary>
+        internal static readonly string[] TradeIns =
+        {
+            "StatInstallProgressMax", "StatUninstallProgressMax", "IsCategoryControlSystems", "IsCategoryIndustrialProducts", "IsPowerConduit", "IsHullPatch", "IsScrap",
+        };
+        /// <summary>And not, whatever else it is: what stock's scrap kiosks refuse, and cargo.</summary>
+        internal static readonly string[] NotTradeIns = { "IsBodyPart", "IsAmmo", "IsDataItem", "IsPermitOKLGSalvage", "IsAntiHypoVMed", "IsCargoPod" };
 
         /// <summary>One kind of goods: always on the shelf at a restock, always this many.</summary>
         internal struct Goods
@@ -32,32 +39,17 @@ namespace Torchship
             /// <summary>The kiosk itself and its sign, the list it restocks from, and its trader's settings.</summary>
             internal readonly string Kiosk, List, Map;
             internal readonly string Name, Desc;
-            /// <summary>Where it may stand, best first: the kiosk's centre from the lift's, in tiles.</summary>
-            internal readonly MigrationModel.Spot[] Places;
             internal readonly Goods[] Stock;
-            internal Counter(string key, string name, string desc, MigrationModel.Spot[] places, Goods[] stock)
+            /// <summary>Whether it takes trade-ins.</summary>
+            internal readonly bool Buys;
+            internal Counter(string key, string name, string desc, bool buys, Goods[] stock)
             {
                 Kiosk = "ItmTsKiosk" + key; List = "ItmTsYard" + key; Map = "TraderTsYard" + key;
-                Name = name; Desc = desc; Places = places; Stock = stock;
+                Name = name; Desc = desc; Buys = buys; Stock = stock;
             }
         }
 
-        private static MigrationModel.Spot At(double x, double y, int rightX, int rightY = 0) { return new MigrationModel.Spot { X = x, Y = y, RightX = rightX, RightY = rightY }; }
         private static Goods Of(string part, int count) { return new Goods(part, count); }
-
-        // Side by side on the hall's north wall. The rest is for a hall that has been built up: the south wall, the west
-        // wall and the two sides of the windows, each clear of what stands there in the game's own station.
-        private static readonly MigrationModel.Spot West = At(-19.5, 14.5, 1), East = At(-13.5, 14.5, 1);
-        private static readonly MigrationModel.Spot[] Else =
-        {
-            At(-13.5, -12.5, -1), At(-17.5, -12.5, -1), At(-27.5, 10.5, 0, 1), At(-13.5, 8.5, -1), At(-13.5, -6.5, 1),
-        };
-        private static MigrationModel.Spot[] First(MigrationModel.Spot one, MigrationModel.Spot two)
-        {
-            List<MigrationModel.Spot> all = new List<MigrationModel.Spot> { one, two };
-            all.AddRange(Else);
-            return all.ToArray();
-        }
 
         /// <summary>
         /// Hull parts in bulk. One visit is a 20x30 hull: up to 120 walls, 333 floors and 123 conduits in the game's own
@@ -66,7 +58,7 @@ namespace Torchship
         /// </summary>
         internal static readonly Counter Hull = new Counter("LangdonPhillips", "Langdon-Phillips Hull Counter",
             "Hull by the pallet. Testudo's plate for people who pay for their own ships, Langdon-Phillips' for people who don't.",
-            First(West, East), new[]
+            false, new[]
             {
                 Of("ItmWallTSDO01Loose", 130), Of("ItmFloorTSDO01Loose", 350), Of("ItmConduit01Loose", 150),
                 Of("ItmWallLDPH01Loose", 60), Of("ItmFloorLDPH01Loose", 100), Of("ItmFloorLDPH03ALoose", 50),
@@ -90,8 +82,8 @@ namespace Torchship
         /// takes its heat from the peroxide intake.
         /// </summary>
         internal static readonly Counter Refit = new Counter("TitanYards", "Titan Shipyards Refit Counter",
-            "Everything a torch or a set of jets needs, crated and in stock, so long as it was built by friends of Titan. Fitting it is your problem.",
-            First(East, West), new[]
+            "Everything a torch or a set of jets needs, crated and in stock, so long as it was built by friends of Titan. Fitting it is your problem. Old equipment taken off your hands, any maker's, any state, for next to nothing.",
+            true, new[]
             {
                 // The core goes together from four, its coils from two.
                 Of("ItmFusionReactorCore01Loose", 8), Of("ItmFusionFieldCoils01Loose", 4), Of("ItmFusionPelletFeeder01Loose", 4), Of("ItmFusionLaserArray01Loose", 8),
@@ -123,9 +115,6 @@ namespace Torchship
             foreach (Goods g in counter.Stock) if (g.Module == modules) lines.Add(g.Part + "=1.0x" + g.Count);
             return lines.ToArray();
         }
-
-        /// <summary>The kiosk's centre, given the lift's.</summary>
-        internal static MigrationModel.Spot From(double liftX, double liftY, MigrationModel.Spot place) { place.X += liftX; place.Y += liftY; return place; }
 
         // ---------------------------------------------------------------- walls in stacks
 

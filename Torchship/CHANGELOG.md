@@ -8,12 +8,16 @@ Nothing has been released yet.
 
 Test build. Not released. Needs Ad Aspera 0.15.0.
 
-- **Titan Shipyards has two shops,** near the lift from Cassini Spaceport, in new games and in saves you already have.
+- **Huygens Drydock:** a new level of Cassini Spaceport at Titan, with a berth of its own. In new games and in saves you already have. Ask Cassini for a dock and pick it from the list, or take the lift.
+- **It costs $5,000 to dock there,** once each time, on top of Cassini's usual fees. You are told before you commit. Coming by the lift is free.
+- **Build straight from the wall:** hull parts bought there go into a delivery bay for 4,000 pieces, and your crew fit them to the ship in the berth without hauling them first. Everything else arrives in a marked zone in front of it.
 - **Langdon-Phillips Hull Counter:** plain Testudo walls and floors and conduit by the hundred, enough for a 20x30 hull in one visit for $17,000 to $36,000. Langdon-Phillips' own plate stands beside them, at ten times the price or more, with doors, windows, an airlock, vents, lights and patches.
 - **Titan Shipyards Refit Counter:** everything for a Sulaiman reactor or a full set of jets, always in stock. Halcyon-Reyes and Osei-Brandt jets, tanks, couplers, hoses, coolers and radiators. Nothing by Titan's rivals, so no gas heaters: only they make them.
-- **Testudo prices** at both, about half what a furnishings kiosk charges. They restock once a day and buy nothing.
-- **Have it sent to your ship:** dock at Cassini, mark a trade zone aboard, and tick it in the trade window. 100 walls and 200 floors take 60 clear tiles.
+- **It takes your old equipment,** any maker's, worn or broken, for less than anybody else pays. Put it in the Trade-in zone and sell it from there, or haul it home and do better.
+- **Testudo prices** at both counters, about half what a furnishings kiosk charges. They restock once a day.
+- **Fuel, air and power** from a kiosk by the lift, at Cassini's prices.
 - **Loose hull walls pile in fives,** like floors, everywhere in the game. Aerodynamic walls stay single.
+- **Hoses and splitters are really for sale now.** Shops threw them away as they stocked their shelves. They go into crates and lockers too. Loose ones you already have need fitting and taking up once first.
 
 ## 0.21.0
 

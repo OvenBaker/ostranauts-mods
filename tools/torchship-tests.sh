@@ -86,6 +86,12 @@ running() { mono "$T/peroxide-run.exe" "$T/Torchship.dll" "$DATA" 2>"$T/peroxide
 lighting() { mono "$T/rail-run.exe" "$T/Torchship.dll" "$DATA" 2>"$T/rail.err" || { tail -20 "$T/rail.err"; return 1; }; }
 finding() { mono "$T/availability-run.exe" "$T/Torchship.dll" "$DATA" 2>"$T/availability.err" || { tail -20 "$T/availability.err"; return 1; }; }
 standing() { mono "$T/yards-run.exe" "$T/Torchship.dll" "$DATA" 2>"$T/yards.err" || { tail -20 "$T/yards.err"; return 1; }; }
+# Huygens Drydock's plan by the game's rules, and that the ship file in the DLL is the one made from it.
+drawing() {
+  python3 -B tools/station-plan.py check Torchship/ships/huygens-drydock.plan --game "$GAME" &&
+  python3 -B tools/station-plan.py build Torchship/ships/huygens-drydock.plan --game "$GAME" -o "$T/Station_TsHuygens.json" &&
+  { cmp "$T/Station_TsHuygens.json" Torchship/res/Station_TsHuygens.json || { echo "the ship file is not the plan's: build it again with tools/station-plan.py"; return 1; }; }
+}
 # The swap of stock coolers when a ship is spawned, over every stock ship that has one.
 swapping() {
   python3 tools/migration_check.py lay-out --game "$SA" --parts "$T/ships/parts" --to "$T/ships/migration-ships.json" &&
@@ -100,6 +106,7 @@ if [ -z "${EXPECT:-}" ]; then
   start rail lighting
   start availability finding
   start yards standing
+  start drydock-plan drawing
   # The rest read the parts, and the last of them the variations too, that ship-tests writes.
   until [ -e "$T/ships/parts.ready" ] || [ -e "$T/logs/ship.exit" ]; do sleep 0.2; done
   if [ -e "$T/ships/parts.ready" ]; then

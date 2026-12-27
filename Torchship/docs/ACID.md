@@ -4,7 +4,7 @@ Working notes for Torchship 0.21.0. The atmosphere scoop keeps the sulphuric aci
 
 Marks: **[code]** read in the game's code (decompiled 1.1.0.13), or Ad Aspera's where it says so. **[data]** read in the game's data. **[tested]** tested outside the game, on the game's own code. **[untested]** needs a running game.
 
-Test build. Not installed, untested in play. The rate is on trial. It first ships in 0.22.0, with Titan Shipyards' two counters (`YARDS.md`): 0.21.0 was never installed by itself.
+Test build. Not installed, untested in play. The rate is on trial. It first ships in 0.22.0, with Huygens Drydock (`YARDS.md`): 0.21.0 was never installed by itself.
 
 ## 1. Who decided what
 

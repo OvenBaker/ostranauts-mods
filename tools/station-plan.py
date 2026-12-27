@@ -173,11 +173,11 @@ class Station:
 
     def file(self, h, items):
         ship = {
-            "strName": h["name"], "strRegID": "TS-DOCK", "nCurrentWaypoint": -1, "fTimeEngaged": 0.0, "fWearManeuver": 0.0, "fWearAccrued": 0.0,
+            "strName": h["name"], "strRegID": "SVIR|Huygens", "nCurrentWaypoint": -1, "fTimeEngaged": 0.0, "fWearManeuver": 0.0, "fWearAccrued": 0.0,
             "aItems": items, "vShipPos": {"x": float(self.left), "y": float(self.top)},
-            "objSS": {"boPORShip": "Sol", "vPosx": 0.0, "vPosy": 0.0, "bIsBO": False, "bIsRegion": False, "bIsNoFees": True, "bGrounded": False, "size": 2 * max(self.nc, self.nr)},
+            "objSS": {"boPORShip": "Sol", "vPosx": 0.0, "vPosy": 0.0, "bIsBO": False, "bIsRegion": False, "bIsNoFees": False, "bGrounded": False, "size": 2 * max(self.nc, self.nr)},
             "aRooms": [], "aZones": [], "DMGStatus": 0, "strParallax": h.get("parallax"), "make": "n/a", "model": "n/a", "year": "2079", "origin": h.get("origin", ""),
-            "description": "", "designation": h.get("designation", ""), "publicName": h.get("public", ""),
+            "description": h.get("about", ""), "designation": h.get("designation", ""), "publicName": h.get("public", ""),
             "dimensions": "%.2fm x %.2fm" % (self.nc * 0.32, self.nr * 0.32),
             "aDockingPorts": [q["item"]["strID"] for q in self.plan["parts"] if q["name"].startswith("ItmDockSys")],
             "nO2PumpCount": sum(1 for i in items if i["strName"].startswith("ItmAirPump")) // 2, "nConstructionProgress": 100, "nRows": self.nr, "nCols": self.nc,
@@ -420,36 +420,27 @@ def check(world, s):
 # ---------------------------------------------------------------- parts of ours not yet made, and the picture
 
 def stand_ins(game):
-    """The two counters and the bay's shutter as the game would have them, for the checks and the picture only. The shutter's picture is put
-    together from the game's own floor slats until its own is painted. Written under out/, never kept."""
-    from PIL import Image, ImageEnhance
+    """Our two counters and the bay's doors as the game would have them (the mod makes them at load), for the checks and the picture.
+    Written under out/, never kept."""
+    from PIL import Image
     data = sr.Data(game, [])
     for d in ("data/items", "data/cooverlays", "data/condowners", "images"):
         os.makedirs(os.path.join(STAND_INS, d), exist_ok=True)
     overlays = []
-    for n in ("ItmTsKioskTitanYards", "ItmTsKioskLangdonPhillips"):
+    for n in ("ItmTsKioskTitanYards", "ItmTsKioskLangdonPhillips", "ItmTsDeliveryBay", "ItmTsDeliveryBayn"):
         Image.open(os.path.join(REPO, "Torchship", "res", n + ".png")).save(os.path.join(STAND_INS, "images", n + ".png"))
-        overlays.append({"strName": n, "strCOBase": "ItmKioskSupplies01", "strImg": n, "strImgNorm": "ItmKioskFurnishings01n"})
+        if "Kiosk" in n:
+            overlays.append({"strName": n, "strCOBase": "ItmKioskSupplies01", "strImg": n, "strImgNorm": "ItmKioskFurnishings01n"})
     json.dump(overlays, open(os.path.join(STAND_INS, "data/cooverlays/ours.json"), "w"))
-    wide = 10
+    wide = 5
     like = data.t["condowners"]["ItmStorageBin3x101"]
     item = dict(data.t["items"][like["strItemDef"]])
     grow = lambda ring, w: [v for r in range(len(ring) // w) for v in [ring[r * w]] + [ring[r * w + w // 2]] * (wide + w - 5) + [ring[r * w + w - 1]]]
-    item.update(strName="ItmTsDeliveryBay", strImg="ItmTsDeliveryBay", strImgNorm="blank", nCols=wide, fZScale=1.03, aSocketAdds=["Blank"] * wide + ["TILWallDecoAdds"] * wide,
-                aSocketReqs=grow(item["aSocketReqs"], 5), aSocketForbids=grow(item["aSocketForbids"], 5), aShadowBoxes=[], objAnimation=None)
-    bay = dict(like, strName="ItmTsDeliveryBay", strNameFriendly="Delivery Bay", strItemDef="ItmTsDeliveryBay", nContainerWidth=32, nContainerHeight=24)
+    item.update(strName="ItmTsDeliveryBay", strImg="ItmTsDeliveryBay", strImgNorm="ItmTsDeliveryBayn", strImgDamaged=None, nCols=wide, aSocketAdds=["Blank"] * wide + ["TILWallDecoAdds"] * wide,
+                aSocketReqs=grow(item["aSocketReqs"], 5), aSocketForbids=grow(item["aSocketForbids"], 5))
+    bay = dict(like, strName="ItmTsDeliveryBay", strNameFriendly="Delivery Bay", strItemDef="ItmTsDeliveryBay", nContainerWidth=20, nContainerHeight=20)
     json.dump([item], open(os.path.join(STAND_INS, "data/items/ours.json"), "w"))
     json.dump([bay], open(os.path.join(STAND_INS, "data/condowners/ours.json"), "w"))
-    slat = ImageEnhance.Brightness(data.png(data.kind("ItmFloorAERO03").img).convert("RGBA").crop((0, 0, 16, 16))).enhance(1.9)
-    edge = data.png(data.kind("ItmFloorAERO01").img).convert("RGBA").crop((0, 0, 16, 16))
-    door = data.png(data.kind("ItmDoor01ClosedOn").img).convert("RGBA")
-    im = Image.new("RGBA", (16 * wide, 32), (0, 0, 0, 0))
-    for c in range(wide):
-        im.paste(slat, (16 * c, 0))
-        im.paste(edge.crop((0, 0, 16, 6)), (16 * c, 16))
-    im.paste(door.crop((0, 0, 16, 16)), (0, 0))
-    im.paste(door.crop((door.width - 16, 0, door.width, 16)), (16 * wide - 16, 0))
-    im.save(os.path.join(STAND_INS, "images", "ItmTsDeliveryBay.png"))
 
 
 def picture(world, s, ship, out, scale):
@@ -513,7 +504,8 @@ def main():
         return 1 if bad else 0
     if o.mode == "build":
         with open(o.out or die("say where: -o FILE"), "w", encoding="utf-8") as fh:
-            json.dump([s.ship], fh, indent=1)
+            json.dump([s.ship], fh, separators=(",", ":"))
+            fh.write("\n")
     if o.mode == "picture":
         picture(world, s, world.data.ship(o.ship or die("say which ship: --ship NAME")), o.out or die("say where: -o PNG"), o.scale)
     return 0

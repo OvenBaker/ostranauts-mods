@@ -460,7 +460,8 @@ namespace Torchship
 
         /// <summary>
         /// A floor fitting's starting conditions: the stock canister's without its gas, with our mass, price and family
-        /// marks. Small fittings are not cumbersome; heads and the vent target are walked over.
+        /// marks. Small fittings are not cumbersome; heads and the vent target are walked over once fitted
+        /// (loose they are solid, or no crate, locker or shop shelf would take them).
         /// </summary>
         private static string[] FloorStarting(string[] stock, Kind k, bool loose, bool damaged)
         {
@@ -472,7 +473,7 @@ namespace Torchship
                 if (head == null || !seen.Add(head)) continue;
                 if (head == "IsAirtight" || head == "IsGasMolChanged" || head == "StatVolume" || head == "StatRef" || head.StartsWith("StatGas", StringComparison.Ordinal)) continue;
                 if (head == "IsCumbersome" && !k.Cumbersome) continue;
-                if (head == "IsSolid" && (k.Head || k.Vent)) continue;
+                if (head == "IsSolid" && !loose && (k.Head || k.Vent)) continue;
                 switch (head)
                 {
                     case "StatMass": mine.Add(TankModel.Line(head, k.Figures.Mass)); break;

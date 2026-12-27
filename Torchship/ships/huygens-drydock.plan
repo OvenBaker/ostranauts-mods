@@ -1,8 +1,9 @@
-# Our refit dock: a level of Cassini Spaceport at Titan (SVIR|Refit), with a berth of its own. tools/station-plan.py makes the game's ship file from this and checks it.
+# Huygens Drydock: our level of Cassini Spaceport at Titan (SVIR|Huygens), with a berth of its own. tools/station-plan.py makes the game's ship file from this and checks it.
 # One character of the map is one tile (0.32 m). Tiles are counted from the top left corner, 0,0: across, then down.
 
-name      Station_TsTitanDock
-public    Refit Dock
+name      Station_TsHuygens
+public    Huygens Drydock
+about     A working berth off Cassini: buy it, stack it, bolt it on.
 origin    Titan
 parallax  TitanGrav
 topleft   -21,14
@@ -14,6 +15,7 @@ o  wall     ItmWallWindow1x1
 .  floor    ItmFloorLDPH03A
 :  floor    ItmFloorTSDO01
 /  floor    ItmFloorAERO01
+!  floor    ItmFloorTSDO05
 ,  floor    ItmFloorTSDO46_04
 %  floor    ItmFloorAERO05
 x  floor    ItmFloorMSSLFWhite01
@@ -29,15 +31,15 @@ x  floor    ItmFloorMSSLFWhite01
  #,,,,,,,#...............................#
  #,,,,,,,#...............................#
  #,,,,,,,#...............................#
- #,,,,,,,...////////////...////////////..#
- #,,,,,,,.../::::::::::/.../::::::::::/..#
- #%%%%,,,.../::::::::::/.../::::::::::/..#
- #%%%%,,,.../::::::::::/.../::::::::::/..#
- #%%%%,,,.../::::::::::/.../::::::::::/..#
- #%%%%,,,.../::::::::::/.../::::::::::/..#
- #,,,,,,,#../::::::::::/.../::::::::::/..#
- #,,,,,,,#..////////////...////////////..#
- #,,,,,,,#...............................#
+ #,,,,,,,...!!!!!!!!!!..////////////////.#
+ #,,,,,,,...!::::::::!../::::::::::::::/.#
+ #%%%%,,,...!::::::::!../::::::::::::::/.#
+ #%%%%,,,...!::::::::!../::::::::::::::/.#
+ #%%%%,,,...!::::::::!../::::::::::::::/.#
+ #%%%%,,,...!::::::::!../::::::::::::::/.#
+ #,,,,,,,#..!::::::::!../::::::::::::::/.#
+ #,,,,,,,#..!::::::::!../::::::::::::::/.#
+ #,,,,,,,#..!!!!!!!!!!..////////////////.#
  #,,,,,,,#...............................#
  #########################################
                      #,,,,,,,#  #,,,,,,,#
@@ -81,9 +83,13 @@ ItmLitWall1x0White        39,26    0
 
 ItmTsKioskTitanYards      16,7     0     refit counter
 ItmTsKioskLangdonPhillips 24,7     0     hull counter
-ItmTsDeliveryBay          34.5,6.5 0     the delivery bay's shutter, over the wall
-ItmFloorLabelLoading      34,8.5   0
-ItmRack1x401              30,3.5   0     the store behind the shutter, seen through its windows
+ItmTsDeliveryBay          32,6.5   0     the delivery bay's two shutters, over the wall
+ItmTsDeliveryBay          37,6.5   0
+ItmFloorLabelLoading      34.5,8.5 0     over Deliveries
+ItmFloorLabelArrow01      14,9     0     from Trade-in to the refit counter
+ItmFloorLabelArrow01      16,9     0
+ItmFloorLabelArrow01      18,9     0
+ItmRack1x401              30,3.5   0     the store behind the shutters, seen through its windows
 ItmRack1x401              32,3.5   0
 ItmRack1x401              34,3.5   0
 ItmRack1x401              36,3.5   0
@@ -92,6 +98,7 @@ ItmLitWall1x0White        33,2     0
 ItmLitWall1x0White        37,2     0
 
 ItmKioskTransit03b        3.5,13.5 0     the lift
+ItmKiosk01                7.5,16.5 270   fuel, power and docking fees
 ItmChair02                2.5,18.5 0     waiting corner
 ItmChair02                4.5,18.5 0
 ItmTable02                6.5,18.5 0
@@ -116,7 +123,7 @@ ItmLitWall1x0White        4,2      0
 ItmLitWall1x0White        2,10     90    the hall's lights
 ItmLitWall1x0White        2,16     90
 ItmLitWall1x0White        8,8      270
-ItmLitWall1x0White        8,17     270
+ItmLitWall1x0White        2,19     90
 ItmLitWall1x0White        20,7     0
 ItmLitWall1x0White        28,7     0
 ItmLitWall1x0White        40,9     270
@@ -128,7 +135,8 @@ ItmLitWall1x0White        10,8     90
 
 # name | whose goods may be sent to it | what it takes, by the game's categories (- for anything) | its tiles: left,top,right,bottom
 [zones]
-Pallet Floor | ZoneCaptainAndCrew | - | 12,10,23,17 27,10,38,17
+Deliveries   | ZoneCaptainAndCrew | - | 24,10,39,18
+Trade-in     | ZoneCaptainAndCrew | - | 12,10,21,18
 Delivery Bay | ZoneCaptainAndCrew | IsCategoryHull | 30,6,39,6
 
 # side (or above) | row the words stand at | the tile the line points at | words (for the picture only)
@@ -139,9 +147,11 @@ left  | 18.5 | 3,18.5   | Waiting corner
 above | 4    | 16,7     | Refit counter
 left  | 24   | 25,23    | Airlock to the berth
 right | 3.5  | 36,3.5   | The bay's store, seen through its windows
-right | 6.5  | 35,6.5   | Delivery bay: shutter in the wall
+right | 6.5  | 35,6.5   | Delivery bay: two shutters in the wall
 above | 4    | 24,7     | Hull counter
-right | 13.5 | 33,13.5  | Pallet floor: 192 marked tiles
+right | 13.5 | 33,13.5  | Deliveries: 144 marked tiles
+left  | 10.5 | 13,10.5  | Trade-in: 90 marked tiles
+left  | 16.5 | 7.5,16.5 | Fuel and docking fees
 right | 23   | 36,23    | Suit lock
 right | 27   | 38,26.5  | Staging, open to space
 right | 45   | 31,52    | Halberd, 24.8 t dry, 70.0 t wet

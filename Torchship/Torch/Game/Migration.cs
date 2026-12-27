@@ -44,9 +44,8 @@ namespace Torchship
             bool playing = CrewSim.objInstance != null && CrewSim.objInstance.FinishedLoading && CrewSim.system != null && CrewSim.coPlayer != null;
             List<Ship> ships = arrivals.Ready(playing, s => s.bDestroyed || s.LoadState < Ship.Loaded.Full, s => s.bCheckRooms);
             if (ships == null || ships.Count == 0) return;
-            foreach (Ship ship in ships)        // in every save, whichever drive it flies on, like the rest of the equipment
-                try { Yards.GoOver(ship); }
-                catch (Exception e) { Plugin.Log.LogError("Titan Shipyards could not be gone over for its counters: " + e); }
+            try { Drydock.Open(); }        // in every save, whichever drive it flies on, like the rest of the equipment
+            catch (Exception e) { Report.Once(DockModel.Name + " could not be made", e); }
             if (!TorchSwitch.On || CoolantParts.Made == 0) return;
             List<string> own = CrewSim.system.GetShipsForOwner(CrewSim.coPlayer.strID);
             int swapped = 0, left = 0;
