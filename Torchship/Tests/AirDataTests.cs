@@ -481,7 +481,7 @@ internal static class AirDataTests
         int sold;
         // The scoop's lines go in first, as in the game.
         foreach (KeyValuePair<string, string> l in Availability.NamedShops("scoop")) Availability.Add(l);
-        string why = AirDataChip.Make(true, out sold);
+        string why = AirDataChip.Make(out sold);
         Check("it is made", why == null, why ?? "");
         Func<string, string[]> sellers = n => DataHandler.dictLoot.Values.Where(l => l.strName.EndsWith("Inv") && (l.aLoots ?? new string[0]).Any(s => s.StartsWith(n + "="))).Select(l => l.strName).OrderBy(x => x, StringComparer.Ordinal).ToArray();
         string[] counters = sellers(item), polaris = { "ItmTraderSanDiegoPolarisInv" };
@@ -496,7 +496,7 @@ internal static class AirDataTests
         Check("280 whole and 60 damaged, as Flight Plan 0.1.2 had it", price(item) == 280 && price(item + "Dmg") == 60);
         Check("the traders' register has it", DataHandler.dictDataCOs.ContainsKey(item) && DataHandler.dictDataCOs.ContainsKey(item + "Dmg"));
         int lines = DataHandler.dictLoot["ItmSupplyKioskInv"].aLoots.Length;
-        AirDataChip.Make(true, out sold);
+        AirDataChip.Make(out sold);
         Check("made twice, sold once", DataHandler.dictLoot["ItmSupplyKioskInv"].aLoots.Length == lines);
 
         foreach (string f in new[] { c.strImg, c.strImgNorm, d.strImg, d.strImgNorm })
@@ -519,7 +519,7 @@ internal static class AirDataTests
             int n;
             foreach (char w in order)
             {
-                string bad = w == 'T' ? AirDataChip.Make(true, out n) : (string)other.Invoke(null, new object[] { true, 0 });
+                string bad = w == 'T' ? AirDataChip.Make(out n) : (string)other.Invoke(null, new object[] { true, 0 });
                 if (bad != null) return bad;
             }
             return string.Join("\n", DataHandler.dictCOOverlays.Keys.Concat(DataHandler.dictDataCOs.Keys).Concat(DataHandler.dictGUIPropMaps.Keys).Where(k => k.Contains("AirData")).OrderBy(k => k, StringComparer.Ordinal).ToArray())
@@ -530,7 +530,7 @@ internal static class AirDataTests
         Check("the same module, made once and sold in the same shops, with Flight Plan absent, loaded after us or loaded before us", alone.Contains("Polaris Navigation Air Data Module") && first == alone && last == alone);
         Check("  and Flight Plan alone makes none", DataHandler.dictCOOverlays.ContainsKey("ItmNavModFlightPlan") && !Without(data, other));
         Fresh(data);
-        AirDataChip.Make(true, out sold);
+        AirDataChip.Make(out sold);
         c = DataHandler.dictCOOverlays[item]; d = DataHandler.dictCOOverlays[item + "Dmg"];
 
         Console.WriteLine("In and out of the console, and the workbench, by the game's own tests");
@@ -571,10 +571,13 @@ internal static class AirDataTests
         CondOwner[] full = Enumerable.Range(0, desk.nContainerWidth * desk.nContainerHeight).Select(i => Thing(item)).ToArray();
         Check("a full console takes no more", full.All(x => box.AddCO(x) == null) && !box.CanFit(Thing(item), false, false, false));
 
-        DataHandler.dictLoot = new Dictionary<string, Loot>();
-        Read(data, "loot", DataHandler.dictLoot);
-        AirDataChip.Make(false, out sold);
-        Check("with the setting off it is made and sold nowhere", sold == 0 && sellers(item).Length == 0 && DataHandler.dictCOOverlays.ContainsKey(item));
+        // 0.23.0 had a switch for it. Its line stays in a settings file; the real BepInEx reads the file with no word against it.
+        string old = Path.GetTempFileName();
+        File.WriteAllText(old, "[Console]\n\nAirDataModule = false\n\nTwoPanelConsole = false\n");
+        BepInEx.Configuration.ConfigFile kept = new BepInEx.Configuration.ConfigFile(old, true);
+        bool twoPanel = kept.Bind("Console", "TwoPanelConsole", true, "").Value;
+        File.Delete(old);
+        Check("a line left by its old switch does no harm: the rest of the file is read, and nothing asks for that one", !twoPanel && !typeof(AirDataChip).Assembly.GetType("Torchship.Plugin", true).GetFields(Any).Any(f => f.Name == "AirData"));
     }
 
     private static bool Out(Container box, CondOwner co) { box.RemoveCOSimple(co); return true; }

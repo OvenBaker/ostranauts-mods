@@ -1,6 +1,6 @@
 # The Air Data module, and the air it shares with the scoop
 
-A nav console module that shows a ship's height, motion and outside air. It was made for Flight Plan (0.1.2, 27 Dec 2026) and moved here the same day in 0.23.0. The author: "Air data is part of Torchships, to accompany the scoop." What each window says is in the README.
+A nav console module that shows a ship's height, motion and outside air. It was made for Flight Plan (0.1.2, 27 Dec 2026) and moved here the same day in 0.23.0. The author: "Air data is part of Torchships, to accompany the scoop." What each window says is in the README. It has no setting (0.24.0 took it out). The author: "No need for settings switch to turn it off. If you opt in, you're in."
 
 | File | What is in it |
 |---|---|

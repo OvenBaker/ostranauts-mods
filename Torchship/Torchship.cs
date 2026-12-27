@@ -35,13 +35,13 @@ namespace Torchship
     {
         public const string Guid = "com.badmojo.ostranauts.torchship";
         public const string Title = "Torchship";
-        public const string Version = "0.23.0";
+        public const string Version = "0.24.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> TraceTorch, NewTorch, TorchPanelOn, TorchLiner, TorchRates, TorchNoWake;
         internal static ConfigEntry<float> TorchIdle, TorchThrust, TorchTopG, TubeGlow;
         internal static ConfigEntry<string> LimiterList;
-        internal static ConfigEntry<bool> FuelPrices, WreckHelium, TwoPanel, Tandem, AirData;
+        internal static ConfigEntry<bool> FuelPrices, WreckHelium, TwoPanel, Tandem;
         internal static ConfigEntry<float> PriceHe3, PriceHeavyWater, PricePeroxide, SealedOdds, VentedMost, SealedLeast, FuelBuyback;
         internal static ConfigEntry<bool> PilotEntry, PilotAvoid;
         internal static ConfigEntry<float> PilotEntryKm, PilotEntryRealKm, PilotMargin, PilotSunAU;
@@ -113,9 +113,6 @@ namespace Torchship
 
             Tandem = Flag("Console", "TandemConsole", true,
                 "San Diego's Polaris trader sells the Tandem Nav Console. Off = it is not sold; one you already have keeps working. Takes effect at the next start.");
-
-            AirData = Flag("Console", "AirDataModule", true,
-                "The Air Data module is sold: at the supply kiosks that have the Course Plot module, and by San Diego's Polaris trader. Off = it is not sold; one you already have keeps working. Takes effect at the next start.");
 
             PilotEntry = Flag("Pilot", "EntryPoints", true,
                 "With a qualified pilot at the nav console (Spaceship Operations), a torch ship's nav map shows an entry point straight above every station that lies inside a planet's air: plot to it, arrive at rest above the station, and drop in from there. Without a pilot it is not shown.");

@@ -23,13 +23,13 @@ namespace Torchship
         internal static void Define()
         {
             int sold;
-            string why = Make(Plugin.AirData == null || Plugin.AirData.Value, out sold);
+            string why = Make(out sold);
             if (why != null) Plugin.Log.LogWarning("The Air Data module is unavailable: " + why + ".");
             else Plugin.Log.LogInfo("Air Data module made; sold by " + sold + " traders.");
         }
 
         /// <summary>Null, or why it could not be made.</summary>
-        internal static string Make(bool shops, out int sold)
+        internal static string Make(out int sold)
         {
             sold = 0;
             JsonCOOverlay good, bad;
@@ -50,7 +50,7 @@ namespace Torchship
                 if (!all.Contains(Item + "=1.0x1")) all.Add(Item + "=1.0x1");
                 every.aCOs = all.ToArray();
             }
-            if (shops) foreach (KeyValuePair<string, string> l in Availability.NamedShops("airdata")) if (Availability.Add(l)) sold++;
+            foreach (KeyValuePair<string, string> l in Availability.NamedShops("airdata")) if (Availability.Add(l)) sold++;
             return null;
         }
 
