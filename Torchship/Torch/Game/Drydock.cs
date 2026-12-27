@@ -14,8 +14,8 @@ using UnityEngine.UI;
 namespace Torchship
 {
     /// <summary>
-    /// Huygens Drydock (DockModel; docs/YARDS.md): a level of Cassini Spaceport with a berth of its own, a delivery bay in its
-    /// wall and the two counters (Yards.cs). The game already knows levels of a station, by the bar in their registration:
+    /// Huygens Drydock (DockModel; docs/YARDS.md): a level of Cassini Spaceport with a berth of its own over an open
+    /// deck (DrydockDeck.cs), a delivery bay and the two counters (Yards.cs). The game already knows levels of a station, by the bar in their registration:
     /// it offers their docks when Cassini gives clearance, keeps them off the nav map and lets the lift reach them. This
     /// makes the level, in a new game and in an old save alike, and mends the few places where the game takes every such
     /// level for a private home, or for a port of its own.
@@ -26,50 +26,54 @@ namespace Torchship
 
         // ---------------------------------------------------------------- the definitions
 
-        /// <summary>The bay's door and the level's ship file. Called once the equipment is made.</summary>
+        /// <summary>The bay's racking, the deck and the level's ship file. Called once the equipment is made.</summary>
         internal static void Define()
         {
             JsonCondOwner bin;
             JsonItemDef shape;
             if (DataHandler.dictShips == null || !DataHandler.dictCOs.TryGetValue(Bin, out bin) || !DataHandler.dictItemDefs.TryGetValue(bin.strItemDef, out shape)) return;
             DataHandler.dictCTs[DockModel.BayHolds] = new CondTrigger(DockModel.BayHolds, new[] { "IsCategoryHull", "IsPowerConduit" }, new[] { "IsInstalled" }, null, null) { bAND = false, fChance = 1f, fCount = 1f };
-            DataHandler.dictItemDefs[DockModel.Bay] = Door(shape);
+            DataHandler.dictItemDefs[DockModel.Bay] = Racking(shape);
             JsonCondOwner bay = Family.Copy(bin);
             bay.strName = bay.strItemDef = bay.strPortraitImg = DockModel.Bay;
             bay.strNameShort = "Bay"; bay.strNameFriendly = DockModel.BayName; bay.strDesc = DockModel.BayDesc;
             // Part of the building, as the game's kiosks are: nobody takes it out, breaks it or breaks it up.
             bay.aStartingConds = new[] { "IsHiddenInv=1.0x1", "IsInstalled=1.0x1", "IsIndestructable=1.0x1", "IsContainer=1.0x1", "IsOversized=1.0x1", "IsSolid=1.0x1", "IsRigid=1.0x1", "StatMass=1.0x400", "StatDamageMax=1.0x70" };
             bay.aUpdateCommands = new string[0];
+            bay.mapPoints = new[] { "use,0,-56" };        // from the tile before the middle of the rollers
             bay.strContainerCT = DockModel.BayHolds; bay.nContainerWidth = DockModel.BayWide; bay.nContainerHeight = DockModel.BayHigh;
             DataHandler.dictCOs[DockModel.Bay] = bay;
             using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream(DockModel.Resource))
             using (StreamReader r = new StreamReader(s, Encoding.UTF8))
                 DataHandler.dictShips[DockModel.File] = JsonMapper.ToObject<JsonShip[]>(r.ReadToEnd())[0];
+            DrydockDeck.Define();
         }
 
-        /// <summary>Stock's three-wide wall bin, drawn out to five, with our picture.</summary>
-        private static JsonItemDef Door(JsonItemDef bin)
+        /// <summary>A unit of the bay: on the floor and filling every tile of it, as stock's racks fill theirs.</summary>
+        private static JsonItemDef Racking(JsonItemDef bin)
         {
-            const int wide = 5;
+            const int wide = 5, deep = 6;
             JsonItemDef d = Family.Copy(bin);
             d.strName = d.strImg = DockModel.Bay; d.strImgNorm = DockModel.Bay + "n"; d.strImgDamaged = null;
+            d.fZScale = 0.5f;
             d.nCols = wide;
-            d.aSocketAdds = Wider(bin.aSocketAdds, bin.nCols, wide - bin.nCols);
-            d.aSocketReqs = Wider(bin.aSocketReqs, bin.nCols + 2, wide - bin.nCols);
-            d.aSocketForbids = Wider(bin.aSocketForbids, bin.nCols + 2, wide - bin.nCols);
+            d.aSocketAdds = new string[wide * deep];
+            for (int i = 0; i < d.aSocketAdds.Length; i++) d.aSocketAdds[i] = "TILFixtureAdds";
+            d.aSocketReqs = Ringed("TILFloor", wide, deep);
+            d.aSocketForbids = Ringed("TILObstruction", wide, deep);
             return d;
         }
 
-        /// <summary>A socket list so many tiles wider: the middle one of each row again.</summary>
-        private static string[] Wider(string[] list, int cols, int more)
+        /// <summary>What every tile of a part wants, with nothing wanted of the tiles round it.</summary>
+        private static string[] Ringed(string list, int wide, int deep)
         {
-            List<string> all = new List<string>();
-            for (int i = 0; i < list.Length; i++)
+            string[] all = new string[(wide + 2) * (deep + 2)];
+            for (int i = 0; i < all.Length; i++)
             {
-                all.Add(list[i]);
-                if (i % cols == cols / 2) for (int n = 0; n < more; n++) all.Add(list[i]);
+                int c = i % (wide + 2), r = i / (wide + 2);
+                all[i] = c == 0 || c > wide || r == 0 || r > deep ? "Blank" : list;
             }
-            return all.ToArray();
+            return all;
         }
 
         // ---------------------------------------------------------------- the level itself
@@ -98,7 +102,7 @@ namespace Torchship
             Plugin.Log.LogInfo(DockModel.Name + " is open at " + port.publicName + ".");
         }
 
-        private static bool Here(Ship ship) { return ship != null && ship.strRegID == DockModel.Id; }
+        internal static bool Here(Ship ship) { return ship != null && ship.strRegID == DockModel.Id; }
 
         // ---------------------------------------------------------------- docking
 
@@ -118,6 +122,7 @@ namespace Torchship
                 if (__result == null) return;
                 __result.MessageText = DockModel.Named(__result.MessageText);
                 if (__result.SenderRegId == DockModel.Id && ia.strName == "SHIPMultiDockSelectAllow") __result.MessageText += DockModel.Warning;
+                if (__result.SenderRegId == DockModel.Id && ia.strName.Contains("DoesNotFit") && DrydockDeck.Littered(CrewSim.system.GetShipByRegID(DockModel.Id))) __result.MessageText += DockModel.InTheWay;
             }
         }
 

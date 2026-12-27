@@ -8065,39 +8065,39 @@
   },
   {
    "file": "ItmTsDeliveryBay",
-   "part": "Delivery Bay shutter",
+   "part": "Delivery Bay racking unit",
    "milestone": 10,
    "footprint_tiles": [
     5,
-    2
+    6
    ],
    "pixels": [
     80,
-    32
+    96
    ],
    "kind": "installed",
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "Two doors stand in the wall of Huygens Drydock. Drawn by studies/titan-dock/shutter (27 Dec 2026); the author has not seen it in the game."
+   "notes": "Two units stand side by side in an open recess of Huygens Drydock. Drawn by studies/titan-dock/racking (27 Dec 2026); the author approved the picture and has not seen it in the game."
   },
   {
    "file": "ItmTsDeliveryBayn",
-   "part": "Delivery Bay shutter, normal map",
+   "part": "Delivery Bay racking unit, normal map",
    "milestone": 10,
    "footprint_tiles": [
     5,
-    2
+    6
    ],
    "pixels": [
     80,
-    32
+    96
    ],
    "kind": "installed",
    "form": "installed",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "The shutter's own normal map. Two doors stand in the wall of Huygens Drydock. Drawn by studies/titan-dock/shutter (27 Dec 2026); the author has not seen it in the game."
+   "notes": "The racking's own normal map. Two units stand side by side in an open recess of Huygens Drydock. Drawn by studies/titan-dock/racking (27 Dec 2026); the author approved the picture and has not seen it in the game."
   }
  ]
 }

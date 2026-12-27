@@ -1,0 +1,122 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+
+namespace Torchship
+{
+    /// <summary>
+    /// The drydock's open deck, with nothing of the game in it: what lies where, from Torchship/res/TsHuygensDeck.txt, its one
+    /// picture put together from the game's own floor plates, and where that picture comes when the game has turned and moved
+    /// the level to meet a ship. The game's side is Game/DrydockDeck.cs; tools/station-plan.py draws the same deck from the
+    /// same file, and docs/YARDS.md has the reasons.
+    /// </summary>
+    internal sealed class DeckModel
+    {
+        /// <summary>The deck's picture and its lamps, as the game knows them, and the file the deck is read from.</summary>
+        internal const string Deck = "ItmTsDeck", Norm = Deck + "n", Lamp = "ItmTsDeckLamp", Resource = "TsHuygensDeck.txt";
+        /// <summary>What holds the level's grid out to the deck's far corners: see DrydockDeck.</summary>
+        internal const string Corner = "ItmTsDeckCorner";
+        /// <summary>The light each lamp gives: stock's ceiling light's.</summary>
+        internal const string Light = "Ceiling1x1White";
+        internal const int Px = 16;
+
+        internal struct Plate { internal string Picture, Over; internal bool Turned; }
+        internal struct Sign { internal string Picture; internal double X, Y; }
+
+        /// <summary>The top left tile of the deck, counted as the station's plan counts them, and its size in tiles.</summary>
+        internal int Left, Top, Wide, High;
+        internal readonly Dictionary<char, Plate> Plates = new Dictionary<char, Plate>();
+        internal readonly List<Sign> Signs = new List<Sign>();
+        internal readonly List<string> Rows = new List<string>();
+        /// <summary>The tiles with a lamp in them, counted like the rest.</summary>
+        internal readonly List<int[]> Lamps = new List<int[]>();
+
+        internal DeckModel(string text)
+        {
+            bool map = false;
+            foreach (string raw in text.Replace("\r", "").Split('\n'))
+            {
+                if (map) { if (raw.Length > 0) Rows.Add(raw); continue; }
+                string[] w = raw.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                if (w.Length == 0 || w[0] == "#") continue;
+                if (w[0] == "map") { map = true; Left = int.Parse(w[1]); Top = int.Parse(w[2]); }
+                else if (w[0] == "plate") Plates[w[1][0]] = new Plate { Picture = w[2], Turned = w.Length > 3 && w[3] == "turned" };
+                else if (w[0] == "lamp") Plates[w[1][0]] = new Plate { Picture = Plates[w[2][0]].Picture, Over = w[3] };
+                else if (w[0] == "sign") Signs.Add(new Sign { Picture = w[1], X = Number(w[2]), Y = Number(w[3]) });
+                else throw new FormatException("the deck's file has a line that is not understood: " + raw);
+            }
+            High = Rows.Count;
+            Wide = Rows[0].Length;
+            for (int r = 0; r < High; r++)
+            {
+                if (Rows[r].Length != Wide) throw new FormatException("row " + r + " of the deck is " + Rows[r].Length + " tiles long, not " + Wide);
+                for (int c = 0; c < Wide; c++) if (Plates[Rows[r][c]].Over != null) Lamps.Add(new[] { Left + c, Top + r });
+            }
+        }
+
+        private static double Number(string s) { return double.Parse(s, CultureInfo.InvariantCulture); }
+
+        /// <summary>
+        /// The whole deck as one picture, red, green, blue and alpha from the top left. "pixels" gives a picture of the game's in the
+        /// same way, with its width. Lettering and lamps lie flat, so the relief (norm) is the plates' alone.
+        /// </summary>
+        internal byte[] Compose(Func<string, KeyValuePair<int, byte[]>> pixels, bool norm)
+        {
+            int wide = Wide * Px;
+            byte[] into = new byte[4 * wide * High * Px];
+            for (int r = 0; r < High; r++)
+                for (int c = 0; c < Wide; c++)
+                {
+                    Plate p = Plates[Rows[r][c]];
+                    Lay(into, wide, c * Px, r * Px, pixels(p.Picture + (norm ? "n" : "")), p.Turned, norm);
+                    if (!norm && p.Over != null) Lay(into, wide, c * Px, r * Px, pixels(p.Over), false, false);
+                }
+            if (norm) return into;
+            foreach (Sign s in Signs)
+            {
+                KeyValuePair<int, byte[]> art = pixels(s.Picture);
+                int w = art.Key, h = art.Value.Length / 4 / w;
+                Lay(into, wide, (int)Math.Round((s.X - Left + 0.5) * Px - w / 2.0), (int)Math.Round((s.Y - Top + 0.5) * Px - h / 2.0), art, false, false);
+            }
+            return into;
+        }
+
+        /// <summary>One picture onto the deck's at x, y, by its own transparency. Half a turn also turns the way a relief leans.</summary>
+        private static void Lay(byte[] into, int wide, int x, int y, KeyValuePair<int, byte[]> art, bool turned, bool norm)
+        {
+            byte[] from = art.Value;
+            int n = from.Length / 4;
+            for (int i = 0; i < n; i++)
+            {
+                int at = 4 * (turned ? n - 1 - i : i), to = 4 * ((y + i / art.Key) * wide + x + i % art.Key), a = from[at + 3];
+                for (int k = 0; k < 3; k++)
+                {
+                    int v = from[at + k];
+                    if (norm && turned && k < 2) v = 255 - v;
+                    into[to + k] = (byte)((v * a + into[to + k] * (255 - a) + 127) / 255);
+                }
+                into[to + 3] = (byte)Math.Max(into[to + 3], a);
+            }
+        }
+
+        /// <summary>
+        /// Where something comes that the plan has so far right of and above the berth's docking port, when that port stands at
+        /// portX, portY and has been turned clockwise by so many quarters, as the game turns a whole ship (Ship.RotateCW).
+        /// </summary>
+        internal static double[] Placed(double right, double up, int quarters, double portX, double portY)
+        {
+            for (int i = 0; i < Quarters(quarters); i++) { double was = right; right = up; up = -was; }
+            return new[] { portX + right, portY + up };
+        }
+
+        /// <summary>0 to 3.</summary>
+        internal static int Quarters(int n) { return (n % 4 + 4) % 4; }
+
+        /// <summary>Whether a place is on a deck of this size whose middle is here, turned so.</summary>
+        internal bool On(double x, double y, double midX, double midY, int quarters)
+        {
+            bool side = Quarters(quarters) % 2 == 1;
+            return Math.Abs(x - midX) <= (side ? High : Wide) / 2.0 && Math.Abs(y - midY) <= (side ? Wide : High) / 2.0;
+        }
+    }
+}

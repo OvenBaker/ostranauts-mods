@@ -10,7 +10,8 @@ Test build. Not released. Needs Ad Aspera 0.15.0.
 
 - **Huygens Drydock:** a new level of Cassini Spaceport at Titan, with a berth of its own. In new games and in saves you already have. Ask Cassini for a dock and pick it from the list, or take the lift.
 - **It costs $5,000 to dock there,** once each time, on top of Cassini's usual fees. You are told before you commit. Coming by the lift is free.
-- **Build straight from the wall:** hull parts bought there go into a delivery bay for 4,000 pieces, and your crew fit them to the ship in the berth without hauling them first. Everything else arrives in a marked zone in front of it.
+- **An open deck under your ship:** 49 by 60 tiles, marked and lit, with no walls. Walk round the hull in a suit, build outwards over it, and leave things on it. Goods left where a ship would lie keep her from docking.
+- **Build straight from the racks:** hull parts bought there go into a delivery bay for 4,000 pieces, and your crew fit them to the ship in the berth without hauling them first. Everything else arrives in a marked zone in front of it.
 - **Langdon-Phillips Hull Counter:** plain Testudo walls and floors and conduit by the hundred, enough for a 20x30 hull in one visit for $17,000 to $36,000. Langdon-Phillips' own plate stands beside them, at ten times the price or more, with doors, windows, an airlock, vents, lights and patches.
 - **Titan Shipyards Refit Counter:** everything for a Sulaiman reactor or a full set of jets, always in stock. Halcyon-Reyes and Osei-Brandt jets, tanks, couplers, hoses, coolers and radiators. Nothing by Titan's rivals, so no gas heaters: only they make them.
 - **It takes your old equipment,** any maker's, worn or broken, for less than anybody else pays. Put it in the Trade-in zone and sell it from there, or haul it home and do better.

@@ -1,6 +1,6 @@
 # Huygens Drydock
 
-Working notes for Torchship 0.22.0. A level of Cassini Spaceport at Titan with a berth of its own: dock there, buy hull parts and reactors at two counters, and fit them from a bay in the hall's wall. Loose hull walls pile in fives.
+Working notes for Torchship 0.22.0. A level of Cassini Spaceport at Titan with a berth of its own: dock there, buy hull parts and reactors at two counters, and fit them from a racking bay in the hall. An open deck lies under the ship. Loose hull walls pile in fives.
 
 Marks: **[code]** read in the game's code (decompiled 1.1.0.13). **[data]** read in the game's data. **[tested]** tested outside the game, on the game's own code and data. **[untested]** needs a running game.
 
@@ -12,7 +12,7 @@ Test build. Not installed, untested in play. Every figure is a placeholder. The 
 
 **The brief:** a berth charge of $5,000, said before you commit; about a tenth for old equipment, and always less than any stock buyer pays; the hull counter need not buy; a fuel kiosk; the counters move here from Titan Shipyards, which stays as the game has it.
 
-**Ours, to be checked:** the bay's size, 0.07 for old equipment, the zones' sizes and floors, the texts, and the counts in section 6.
+**Ours, to be checked:** the bay's size, 0.07 for old equipment, the zones' sizes and floors, the texts, and the counts in section 7.
 
 **The name.** Christiaan Huygens found Titan in 1655. The probe Huygens rode there with Cassini, and the port is named for Cassini.
 
@@ -39,18 +39,36 @@ A level of Cassini Spaceport, as Titan Shipyards and the homes are, with the reg
 
 | Place | Size | What it is for |
 |---|---|---|
-| Delivery Bay | two shutters in the wall, 400 piles each | Hull parts bought here go straight in. 4,000 pieces when full **[tested]** |
+| Delivery Bay | two racking units of 5x6 in an open recess, 400 piles each | Hull parts bought here go straight in. 4,000 pieces when full **[tested]** |
 | Deliveries | 144 tiles, amber edge, "LOADING" on the floor | Everything else bought here, and hull parts once the bay is full |
 | Trade-in | 90 tiles, striped edge, arrows to the refit counter | Put here what you want to sell |
 
 - **The trade window opens with Huygens Drydock picked** as the place to send to, and your ship below it **[tested]**. Sending to a trade zone aboard works as before.
 - **Building from the bay.** A job on a ship in the berth finds walls, floors and conduit in the bay without anybody hauling them first **[tested]** by the game's own search. The walk there and back is the crew's.
 - **A whole reactor** stands in Deliveries at once, and so do eight Cobs with four Shires, but not both together **[tested]**. When there is no room the window says so, and the piece stays on the shelf.
-- **Why two doors of 20 by 20.** The game draws a store at 40 pixels a cell on a screen 1,080 high. One of 32 by 24 would run off it.
+- **Why two units of 20 by 20.** The game draws a store at 40 pixels a cell on a screen 1,080 high. One of 32 by 24 would run off it.
+- **The racking** is a machine nobody walks on, used from the tile before its rollers. The one-tile gaps at its sides are open to the hall **[tested]**.
 - **The bay cannot be taken out, broken or broken up** **[tested]**.
 - **Goods left lying there stay.** A restock clears the counters' shelves and nothing else **[tested]**. Nothing on the floor is sold until you pick it in the trade window.
 
-## 5. Old equipment
+## 5. The open deck
+
+A flat open deck under the berth, with nothing round it: 49 tiles wide, centred on the berth, and 60 deep from it (15.7 by 19.2 m). The author: "it's a large flat area so you can walk on deck (assumedly with magboots). Danger markings on space edge, and guidelines for airlock approach and vendor counter keep-clear areas. No wall. Your ship can extend beyond the back and side edges." 82 of the 127 stock ships that fit the berth lie wholly on it; the rest hang over an edge.
+
+A two-tile orange hazard edge on the three sides toward space, a seven-wide approach lane edged in yellow with arrows to the airlock, "AIRLOCK" before the suit lock's outer door, and 42 lamps. In the hall, hazard strips keep the ground clear before each counter and the bay's rollers. The layout is `res/TsHuygensDeck.txt`; `Torch/DeckModel.cs` reads it, `Torch/Game/DrydockDeck.cs` lays it.
+
+- **It is a picture, not floor.** Real floor would stop ships docking and stop hull being built out over it. Ours lies on the game's layer of backgrounds, at the height of the ground at stock's landing pads, under every floor **[data]** **[code]**. No tile has anything of it, so the berth takes the same 127 ships as without it **[tested]**.
+- **One picture, made at load** from the game's own floor plates, 784 by 1,104 pixels. None of the game's picture is in the DLL, and a mod that redraws the plates redraws the deck.
+- **It is laid by the mod, not kept in the ship file.** To dock a ship the game turns and moves the *station* to meet her. It saves a background's first place, not where that left it, so a deck from a save would lie off by as much **[code]**. Ours is measured from the berth's docking port each time the level is brought in whole, and never saved: it cannot double **[tested]**.
+- **The corners.** Nobody can walk where a ship has no tiles, and her tiles reach one past her outermost parts. Two invisible parts at the far corners hold the level at 51 by 90 tiles. The game's own mark for such works (IsSystem) makes docking and building pass them over **[tested]**. The game trims bare rows at a save and an undocking; it does not trim this level's **[tested]**.
+- **Walking.** Crew reach every part of it from the suit lock and walk round every one of the 127 ships **[tested]**. They walk as on a floor; stock would have them float along at half the pace. It is open space: the rules for suits and airlocks are the game's own for any step outside **[code]**.
+- **Building out from your ship.** Walls and floors can be ordered over the deck, by crew aboard or out on it, and the order is the ship's **[tested]**. Stock would refuse anything beyond the station's docking line, and would give the order to the station **[code]**. Crew and loose goods beside the hull do not block it; nothing can be built touching the drydock itself.
+- **Things put down on it** are the drydock's. They do not drift off, and they stay when you leave and through a save **[code]**. The game refuses to put a thing down right beside another ship's hull. What a crew member aboard your ship drops beside her belongs to her, and goes with her.
+- **Goods in the way.** The game counts loose goods and people when it looks whether a ship fits a berth. So a crate left where a ship would lie, or against her hull, keeps her out. The refusal then says: "There are goods or people on the deck. If they are where you would lie, take the lift from Cassini and clear them." **[tested]**
+- **Lamps** are stock's white ceiling light. One with a ship over it goes out, or it would light her cabins from below. Stock's stations hold 200 to 829 lights **[data]**.
+- **Cost.** 4,590 tiles and about 1,100 parts, against 12,320 to 27,889 tiles at stock's larger stations **[data]**. What the picture and lamps cost a frame is **[untested]**.
+
+## 6. Old equipment
 
 The refit counter pays **0.07** times a thing's own price in the state it is in (`YardModel.TradeInFactor`). It buys anything the game lets a crew take out of a ship, any maker's, whole or broken: 472 kinds. Also hull parts, patches, console modules, machine parts, ship's guns and scrap. No cargo pods, food, medicine, clothes, suits, hand weapons or ammunition **[tested]**. The hull counter buys nothing.
 
@@ -72,7 +90,7 @@ What each pays for one, at its own figures:
 - **Less than anybody.** The meanest of stock's 75 buyers is K-Leg's furnishings kiosk, at 0.08 on its worst day **[tested]**. A tenth would have been more than that. A port with a market of its own can move its prices up or down, so in a deep slump there one could pay less **[code]**.
 - **No profit in it.** What the counter buys stands on its shelf until the next restock, once a day, and is then gone. Until then it is for sale as the used part it is, at 17 times or more what was paid for it. Broken things are not for sale. Nothing bought here can be sold back for more than a sixteenth of its price **[tested]**.
 
-## 6. What the counters sell
+## 7. What the counters sell
 
 Prices are what a player pays for one new piece: from 1.2 times to 1.3 times, with the quarter the game adds for new goods **[tested]**. The drydock has no market of its own, so nothing else moves them **[code]**. The figure is `YardModel.PriceFactor`.
 
@@ -188,7 +206,7 @@ One visit is enough for either in Testudo, and for the smallest in Langdon-Phill
 
 The tables are in `Torch/YardModel.cs`, the game side in `Torch/Game/Yards.cs`. Each is stock's supply kiosk with another sign, name, stock list and prices, defined as stock defines its Testudo kiosks **[data]** **[tested]**. Restock, trade, delivery and saving are the game's own. The whole list comes back once a day **[tested]**. The hull counter holds 1,159 pieces in 379 piles, the refit counter 288 in 239 **[tested]**; stock's Testudo kiosk at the mall holds about 1,150 **[data]**. Any trader that sells reactor parts can give a player who is one short of a reactor the missing piece **[code]**, and these can too.
 
-## 7. Walls in fives
+## 8. Walls in fives
 
 Every maker's plain loose wall, metal or plastic: 21 kinds, made from two stock parts **[tested]**. A pile is five, as for floors and Whipple framework. Fitted walls are another part and nothing about them changes.
 
@@ -208,35 +226,39 @@ Every place that could have taken a wall for single:
 
 **Left alone:** the aerodynamic walls. Their menu turns a loose one into its slanted form where it lies, which would not do for a pile.
 
-## 8. Hoses and splitters on the shelf
+## 9. Hoses and splitters on the shelf
 
 Found by this work. A shop's shelf, a crate and a locker take only what the game marks as solid **[data]**. Our loose hoses, splitters and vent targets were not marked, so every shop threw them away as it restocked: no hose was ever for sale, though the lists had them. Loose ones are marked now; fitted ones are walked over, as before **[tested]**. A loose one already in a save stays as it was until it is fitted and taken up again **[code]**.
 
-## 9. The mod taken out
+## 10. The mod taken out
 
 The level stays in the save as a record the game keeps for any ship. Our counters and the bay are parts the game no longer knows: it leaves them out, with what was in them, and says so in its log **[code]**. The lift's stop goes. Leave the drydock before taking the mod out **[untested]**.
 
-## 10. Pictures and texts
+## 11. Pictures and texts
 
-`res/ItmTsKioskLangdonPhillips.png` and `res/ItmTsKioskTitanYards.png` are the signs, 80x16, with the stock kiosks' own relief. `res/ItmTsDeliveryBay.png` and `ItmTsDeliveryBayn.png` are the shutter and its relief, 80x32, used twice. A new picture under the same name in `BepInEx/plugins/Torchship/` is used at the next start, without a build. The floors, lettering and arrows are stock's.
+`res/ItmTsKioskLangdonPhillips.png` and `res/ItmTsKioskTitanYards.png` are the signs, 80x16, with the stock kiosks' own relief. `res/ItmTsDeliveryBay.png` and `ItmTsDeliveryBayn.png` are a racking unit and its relief, 80x96, used twice. A new picture under the same name in `BepInEx/plugins/Torchship/` is used at the next start, without a build. The floors, lettering and arrows are stock's.
 
 - **Huygens Drydock.** "A working berth off Cassini: buy it, stack it, bolt it on."
-- **Delivery Bay.** "A shutter in the wall, and a store behind it. Hull parts bought here are racked in it, and a crew building on a ship in the berth takes them straight from it."
+- **Delivery Bay.** "A floor-to-ceiling rack with a picker on rails, and rollers at the front. Hull parts bought here are racked in it, and a crew building on a ship in the berth takes them straight from it."
 - **Langdon-Phillips Hull Counter.** "Hull by the pallet. Testudo's plate for people who pay for their own ships, Langdon-Phillips' for people who don't."
 - **Titan Shipyards Refit Counter.** "Everything a torch or a set of jets needs, crated and in stock, so long as it was built by friends of Titan. Fitting it is your problem. Old equipment taken off your hands, any maker's, any state, for next to nothing."
 
-## 11. Play test, riskiest first
+## 12. Play test, riskiest first
 
 1. On a copy of a save, load. The log says "Huygens Drydock is open". Fly to Cassini, ask for a dock, and pick the drydock. Does the list show the charge? Does the ship line up and dock, with nothing overlapping?
-2. Walk in. Is there air, light and warmth? Is everything drawn in its place, and does the pause on arrival stay short?
-3. Buy 20 walls and 20 floors at the hull counter. They are in the bay. Open both shutters: does the whole window fit on your screen? Then buy the whole shelf: how long does the game stop?
-4. Order a wall and a floor on your ship. Does a crew member fetch them from the bay, with no hauling first?
-5. Save there, load, and look again: bay, floor, counters, bill.
-6. Buy a reactor core piece and a Cob. They stand in Deliveries, inside the edge.
-7. Take something off your ship, drop it in Trade-in, and sell it at the refit counter. Does the window list it, and pay next to nothing?
-8. Try to undock without paying. Then pay at the fuel kiosk: is the berth charge on a line of its own, and does the kiosk's name fit?
-9. Leave, and come back a day later: what you left is there, the shelves are full, and the charge is asked again.
-10. Take the lift to Cassini and to Titan Shipyards and back. Leave a crew member behind on another level and call them.
-11. Do the zones' edges and the signs read? Titan Shipyards itself is as it always was.
-12. Pick up a pile of five walls, drag it, put it down, and fit one from it: four are left.
-13. Look at any other supply kiosk over a few days: hoses and splitters are on sale.
+2. Look at the deck. Is it under the ship, the crew and loose things, lit, its lane running to the airlock? Is anything of it showing inside the ship?
+3. Save in the berth and load. Undock, and dock again, if you can with another ship too. Is the deck in its place each time, and only one of it?
+4. Walk in. Is there air, light and warmth? Is everything drawn in its place, and does the pause on arrival stay short? Does the game run as smoothly as at Cassini?
+5. Suit up and go out by the suit lock, round the ship and to a far corner. Do crew walk, not float? Try to send somebody without a suit.
+6. Order a wall and a floor on the ship, then a wall outwards from her hull over the deck. Does a crew member fetch them from the bay, with no hauling first? Undock: does the new wall come with you?
+7. Put a crate down in the middle of the deck. Leave and come back: is it there? Put one where the ship lies, by the lift, and ask for the berth: is the refusal clear?
+8. Buy 20 walls and 20 floors at the hull counter. They are in the bay. Open both racking units: does the whole window fit on your screen? Then buy the whole shelf: how long does the game stop?
+9. Save there, load, and look again: bay, floor, counters, bill.
+10. Buy a reactor core piece and a Cob. They stand in Deliveries, inside the edge.
+11. Take something off your ship, drop it in Trade-in, and sell it at the refit counter. Does the window list it, and pay next to nothing?
+12. Try to undock without paying. Then pay at the fuel kiosk: is the berth charge on a line of its own, and does the kiosk's name fit?
+13. Leave, and come back a day later: what you left is there, the shelves are full, and the charge is asked again.
+14. Take the lift to Cassini and to Titan Shipyards and back. Leave a crew member behind on another level and call them.
+15. Do the racking, the zones' edges, the keep-clear strips and the signs read? Titan Shipyards itself is as it always was.
+16. Pick up a pile of five walls, drag it, put it down, and fit one from it: four are left.
+17. Look at any other supply kiosk over a few days: hoses and splitters are on sale.

@@ -23,9 +23,12 @@ namespace Torchship
         /// <summary>Added to what the drydock answers when it is picked, before a docking port is chosen.</summary>
         internal const string Warning = " The berth charge is " + ChargeText + ", on top of Cassini's docking fees.";
 
-        /// <summary>One of the delivery bay's two doors: a container of so many cells a side, a pile of hull parts to a cell.</summary>
+        /// <summary>Added when it answers that a ship does not fit, and goods or people are out on the deck, which the game counts against her.</summary>
+        internal const string InTheWay = ". There are goods or people on the deck. If they are where you would lie, take the lift from Cassini and clear them.";
+
+        /// <summary>One of the delivery bay's two racking units: a container of so many cells a side, a pile of hull parts to a cell.</summary>
         internal const string Bay = "ItmTsDeliveryBay", BayHolds = "TIsTsFitDeliveryBay", BayName = "Delivery Bay",
-            BayDesc = "A shutter in the wall, and a store behind it. Hull parts bought here are racked in it, and a crew building on a ship in the berth takes them straight from it.";
+            BayDesc = "A floor-to-ceiling rack with a picker on rails, and rollers at the front. Hull parts bought here are racked in it, and a crew building on a ship in the berth takes them straight from it.";
         internal const int BayWide = 20, BayHigh = 20;
 
         /// <summary>The marked zones, as the plan names them.</summary>

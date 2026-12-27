@@ -80,8 +80,9 @@ internal static class YardsRun
             int w = i.nWidthInTiles; i.nWidthInTiles = i.nHeightInTiles; i.nHeightInTiles = w;
             return false;
         }
-        internal static bool Joins(Ship __instance, CondOwner __0, bool __1)
+        internal static bool Joins(Ship __instance, CondOwner __0, bool __1, bool __runOriginal)
         {
+            if (!__runOriginal) return false;        // the mod has already seen to it
             CondOwner co = __0;
             if (!Aboard[__instance].Contains(co)) Aboard[__instance].Add(co);
             foreach (CondOwner c in co.StackAsList) { WatchTests.Set(c, "_objShip", __instance); __instance.GetMappedCos()[c.strID] = c; }
@@ -98,12 +99,15 @@ internal static class YardsRun
             WatchTests.Set(co, "_objShip", null);
             return false;
         }
-        internal static bool Here(Ship __instance, Vector2 __0, CondTrigger __1, List<CondOwner> __4)
+        internal static bool Here(Ship __instance, Vector2 __0, CondTrigger __1, bool __2, List<CondOwner> __4)
         {
-            foreach (CondOwner c in Aboard[__instance])
+            List<Ship> docked;
+            foreach (CondOwner c in __2 && At.TryGetValue(__instance, out docked) ? Aboard[__instance].Concat(docked.SelectMany(d => Aboard[d])).ToList() : Aboard[__instance])
                 if (ReferenceEquals(c.objCOParent, null) && ReferenceEquals(c.coStackHead, null) && Math.Abs(c.tf.position.x - __0.x) < c.Item.nWidthInTiles / 2f && Math.Abs(c.tf.position.y - __0.y) < c.Item.nHeightInTiles / 2f && (__1 == null || __1.Triggered(c))) __4.Add(c);
             return false;
         }
+        /// <summary>A background as DataHandler.GetBackground makes it, but for the drawing.</summary>
+        internal static bool Ground(string __0, ref Item __result) { __result = Shape(DataHandler.dictCOs[__0].strItemDef); Grounds.Add(new KeyValuePair<string, Item>(__0, __result)); return false; }
         internal static bool Sold(GUITradeBase __instance) { WatchTests.Set(__instance, "bFits", true); return false; }
     }
     /// <summary>The game's own log: what it calls an error, or says went wrong, fails the test.</summary>
@@ -113,6 +117,7 @@ internal static class YardsRun
         public void LogFormat(LogType t, UnityEngine.Object o, string format, params object[] a) { string s = string.Format(format, a); if (t == LogType.Error || t == LogType.Exception || s.Contains("ERROR") || s.Contains("Unable to load")) Bad.Add(s); }
         public void LogException(Exception e, UnityEngine.Object o) { Bad.Add(e.ToString()); }
     }
+    private static readonly List<KeyValuePair<string, Item>> Grounds = new List<KeyValuePair<string, Item>>();
     /// <summary>Which ships are docked at which.</summary>
     private static readonly Dictionary<Ship, List<Ship>> At = new Dictionary<Ship, List<Ship>>();
 
@@ -143,6 +148,8 @@ internal static class YardsRun
         CondOwner co = EquipmentTests.Live(b.strName, kind + " " + ++ids);
         co.strCODef = kind; co.strName = kind; co.strNameFriendly = kind;
         co.nStackLimit = b.nStackLimit;
+        co.mapPoints = new Dictionary<string, Vector2>();
+        foreach (string m in b.mapPoints ?? new string[0]) { string[] v = m.Split(','); co.mapPoints[v[0]] = new Vector2(float.Parse(v[1]), float.Parse(v[2])); }
         co.aStack = new TrackingCollection<CondOwner>(x => { });
         co.aLot = new TrackingCollection<CondOwner>(x => { });
         WatchTests.Set(co, "tf", WatchTests.Alive<Transform>());
@@ -431,7 +438,7 @@ internal static class YardsRun
         List<string> unknown = js.aItems.Where(i => i.strName != "Compartment" && Base(i.strName) == null).Select(i => i.strName).ToList();
         Check("every part in it is one the game or the mod has", unknown.Count == 0, List(unknown));
         Func<string, int> of = k => js.aItems.Count(i => i.strName == k);
-        Check("one of each counter, the fuel and docking kiosk, a lift, and two doors to the bay", of(Hull) == 1 && of(Refit) == 1 && of(Fuel) == 1 && of(Lift) == 1 && of(Bay) == 2);
+        Check("one of each counter, the fuel and docking kiosk, a lift, and the bay's two racking units", of(Hull) == 1 && of(Refit) == 1 && of(Fuel) == 1 && of(Lift) == 1 && of(Bay) == 2);
         Func<string> shape = () => LitJson.JsonMapper.ToJson(js.aItems) + LitJson.JsonMapper.ToJson(js.aRooms) + LitJson.JsonMapper.ToJson(js.aZones);
         string before = shape();
 
@@ -610,7 +617,7 @@ internal static class YardsRun
     private static void Delivers()
     {
         Console.WriteLine("E. Buying at the drydock: the bay and the Deliveries zone (the game's own trade window, containers and stacking)");
-        foreach (CondOwner b in Bays()) Check("a bay door holds 400 piles, takes hull parts and conduit, and nobody can take it out or break it up", b.objContainer.gridLayout.gridID.Length == 400 && b.objContainer.AllowedCO(Thing(PlainWall)) && b.objContainer.AllowedCO(Thing(Conduit)) && !b.objContainer.AllowedCO(Thing("ItmFusionReactorCore01Loose")) && b.HasCond("IsIndestructable")
+        foreach (CondOwner b in Bays()) Check("a racking unit holds 400 piles, takes hull parts and conduit, and nobody can take it out or break it up", b.objContainer.gridLayout.gridID.Length == 400 && b.objContainer.AllowedCO(Thing(PlainWall)) && b.objContainer.AllowedCO(Thing(Conduit)) && !b.objContainer.AllowedCO(Thing("ItmFusionReactorCore01Loose")) && b.HasCond("IsIndestructable")
             && !DataHandler.dictInstallables.Values.Any(i => (i.strJobType == "uninstall" || i.strJobType == "dismantle") && i.CTThem != null && DataHandler.dictCTs.ContainsKey(i.CTThem) && DataHandler.GetCondTrigger(i.CTThem).Triggered(b)));
         At.Clear(); At[dock] = new List<Ship> { mine }; At[mine] = new List<Ship> { dock };
         foreach (Ship x in new[] { cassini, yard, dock }) Check("a counter at " + x.strRegID + " offers the player's ship docked at the drydock as a place to send to", Ship.GetOwnedDockedShips(player, x, true).Distinct().SequenceEqual(new[] { "MINE" }));
@@ -668,7 +675,7 @@ internal static class YardsRun
             CondTrigger need = DataHandler.GetCondTrigger(job.aInputs[0].Split('=')[0]);
             List<CondOwner> found = new List<CondOwner>();
             mine.VisitCOs(need, true, true, false, c => found.Add(c));
-            Check(fit + ": the crew's search from their own ship finds " + found.Count + " in the bay, reached at its door", found.Count > 100 && found.Where(c => c.objCOParent != null).All(c => c.objCOParent.strCODef == Bay && Walkable(c.GetPos("use"))));
+            Check(fit + ": the crew's search from their own ship finds " + found.Count + " in the bay, reached from the tile before its rollers", found.Count > 100 && found.Where(c => c.objCOParent != null).All(c => c.objCOParent.strCODef == Bay && Walkable(c.objCOParent.GetPos("use"))), string.Join(" ", Bays().Select(b => b.tf.position + " " + b.GetPos("use")).ToArray()));
         }
         At.Clear();
     }
@@ -764,15 +771,141 @@ internal static class YardsRun
         JsonShip js = DataHandler.dictShips[File];
         JsonShip back = LitJson.JsonMapper.ToObject<JsonShip>(LitJson.JsonMapper.ToJson(js));
         Check("the level's record survives the game's own writer and reader: parts, zones, their owners and tiles", back.aItems.Length == js.aItems.Length && back.aZones.Length == 3 && back.aZones.Select(z => z.strName + z.strTargetPSpec + z.aTiles.Length).SequenceEqual(js.aZones.Select(z => z.strName + z.strTargetPSpec + z.aTiles.Length)));
-        // A full bay as a save puts it back: each pile straight into the place it had (Ship.SpawnItems), not through the door.
+        // A full bay as a save puts it back: each pile straight into the place it had (Ship.SpawnItems), not through its opening.
         CondOwner was = Bays()[0], now = Thing(Bay);
         foreach (CondOwner c in was.objContainer.ContainedCOs.Where(x => x.coStackHead == null).ToList()) { PairXY at = c.pairInventoryXY; was.objContainer.RemoveCOSimple(c); now.objContainer.AddCOSimple(c, at); }
         int cells = now.objContainer.gridLayout.gridID.Cast<string>().Count(x => !string.IsNullOrEmpty(x)), piles = now.objContainer.ContainedCOs.Count(c => c.coStackHead == null);
         Check("a loaded bay has every pile in the place it had (" + piles + ")", piles >= 399 && cells == piles);
         CondOwner more = Thing("ItmDoor01ClosedLoose");
-        Check("and once full still refuses at the door", cells < 400 || now.objContainer.AddCO(more) == more);
+        Check("and once full still refuses more", cells < 400 || now.objContainer.AddCO(more) == more);
     }
 
+    // ---------------------------------------------------------------- the open deck
+
+    private static void Outside()
+    {
+        Console.WriteLine("J. The open deck (the game's own fitting, trimming and walking rules)");
+        Type mod = torch.GetType("Torchship.DrydockDeck", true);
+        Func<string, object> held = n => mod.GetField(n, Any).GetValue(null);
+        Func<string, object[], object> call = (n, a) => mod.GetMethod(n, Any).Invoke(null, a);
+        string text = new System.IO.StreamReader(torch.GetManifestResourceStream("TsHuygensDeck.txt")).ReadToEnd();
+        Torchship.DeckModel plan = new Torchship.DeckModel(text);
+        JsonShip js = DataHandler.dictShips[File];
+        JsonItem port = js.aItems.First(i => i.strName.StartsWith("ItmDockSys", StringComparison.Ordinal));
+
+        // The picture.
+        Check("49 tiles wide, centred on the berth, and 60 deep from it, with 42 lamps, none in the approach lane", plan.Wide == 49 && plan.Left + 24 == port.fX - js.vShipPos.x && plan.Top + plan.High - 1 - (js.vShipPos.y - port.fY) == 60.5 && plan.Lamps.Count == 42 && plan.Lamps.All(l => Math.Abs(l[0] - 25) > 4), plan.Wide + ", " + (plan.Top + plan.High - 1 - (js.vShipPos.y - port.fY)) + ", " + plan.Lamps.Count);
+        Func<string, KeyValuePair<int, byte[]>> art = n =>
+        {
+            byte[] b = new byte[16 * 16 * 4];
+            for (int i = 0; i < 256; i++) { b[4 * i] = (byte)(i % 16 * 10); b[4 * i + 1] = (byte)(i / 16 * 10); b[4 * i + 2] = (byte)n.Length; b[4 * i + 3] = (byte)(n.StartsWith("Itm", StringComparison.Ordinal) || n.StartsWith("lights", StringComparison.Ordinal) ? 0 : 255); }
+            return new KeyValuePair<int, byte[]>(16, b);
+        };
+        byte[] flat = plan.Compose(art, false), relief = plan.Compose(art, true);
+        Func<byte[], int, int, int, int, int> px = (img, col, row, x, y) => { int at = 4 * (((row - plan.Top) * 16 + y) * plan.Wide * 16 + (col - plan.Left) * 16 + x); return img[at] * 1000 + img[at + 1]; };
+        Check("its picture is one, of the game's plates, with nothing left open; the lane's right edge is the left one turned round, and its relief with it", flat.Length == 4 * 784 * 1104 && Enumerable.Range(0, 784 * 1104).All(i => flat[4 * i + 3] == 255)
+            && px(flat, 21, 40, 3, 5) == 30050 && px(flat, 29, 40, 3, 5) == 120100 && px(relief, 21, 40, 3, 5) == 30050 && px(relief, 29, 40, 3, 5) == (255 - 120) * 1000 + 255 - 100);
+        Check("the mod asks the game for no picture but the plates, the lamps' and the lettering's, all of which it has", plan.Plates.Values.SelectMany(p => new[] { p.Picture, p.Picture + "n", p.Over }).Concat(plan.Signs.Select(x => x.Picture)).Where(x => x != null).All(x => System.IO.File.Exists(roots0 + "/../images/" + x + ".png")));
+
+        // The station's tiles, as Ship.UpdateTiles counts them out: every part's own and one round it.
+        float left = 999, right = -999, top = -999, low = 999;
+        foreach (JsonItem i in js.aItems.Where(i => Base(i.strName) != null && i.strName != "Compartment"))
+        {
+            JsonItemDef d = DataHandler.dictItemDefs[Base(i.strName).strItemDef];
+            int w = d.nCols, h = d.aSocketAdds.Length / d.nCols;
+            if (Math.Round(i.fRotation / 90.0) % 2 != 0) { int was = w; w = h; h = was; }
+            left = Math.Min(left, i.fX - (w - 1) / 2f - 1); right = Math.Max(right, i.fX + (w - 1) / 2f + 1); top = Math.Max(top, i.fY + (h - 1) / 2f + 1); low = Math.Min(low, i.fY - (h - 1) / 2f - 1);
+        }
+        Check("the level's own tiles reach the deck's far corners, and are the " + js.nCols + " by " + js.nRows + " its file counts its zones by", left == js.vShipPos.x && top == js.vShipPos.y && right - left + 1 == js.nCols && top - low + 1 == js.nRows && js.nCols > plan.Left + plan.Wide && js.nRows > plan.Top + plan.High, left + ".." + right + ", " + top + ".." + low);
+        CondOwner corner = Thing("ItmTsDeckCorner");
+        Check("what holds them out is nothing one meets: two parts of one tile that put nothing on it, passed over by docking and building", js.aItems.Count(i => i.strName == "ItmTsDeckCorner") == 2 && corner.HasCond("IsSystem") && corner.HasCond("IsInstalled") && corner.Item.nWidthInTiles == 1 && corner.Item.aSocketAdds.All(l => l.GetLootNames().Count == 0));
+        int rows = dock.nRows;
+        for (int i = 0; i < 4; i++) TileUtils.TrimTiles(dock);
+        Check("and a save or a casting off does not trim them away", dock.nRows == rows && dock.aTiles.Count == rows * dock.nCols && dock.nRows == js.nRows);
+
+        // Laid under the berth however the level has been turned and moved to meet a ship.
+        Check("the file has no background of its own, so a save cannot put a second one down", (js.aBGNames ?? new string[0]).Length == 0 && Grounds.Count == 0);
+        CondOwner stands = Thing(port.strName);
+        WatchTests.Set(dock, "aDocksys", new List<CondOwner> { stands });
+        for (int q = 3; q >= 0; q--)
+        {
+            Func<double, double, double[]> game = (x, y) => { for (int i = 0; i < q; i++) { double was = x; x = y; y = -was; } return q == 0 ? new[] { x, y } : new[] { x + 7, y - 31 }; };      // Ship.RotateCW, then MoveShip
+            double[] p = game(port.fX, port.fY);
+            stands.tf.position = new Vector3((float)p[0], (float)p[1], 0f);
+            stands.tf.rotation = Quaternion.Euler(0f, 0f, port.fRotation - 90f * q);
+            Grounds.Clear(); mod.GetField("laid", Any).SetValue(null, null);
+            call("Lay", new object[] { dock });
+            Item deck = Grounds.Single(g => g.Key == "ItmTsDeck").Value;
+            double[] mid = game(js.vShipPos.x + plan.Left + 24, js.vShipPos.y - plan.Top - 34);
+            List<Vector3> lit = Grounds.Where(g => g.Key == "ItmTsDeckLamp").Select(g => g.Value.TF.position).ToList();
+            bool lamps = plan.Lamps.All(l => { double[] at = game(js.vShipPos.x + l[0], js.vShipPos.y - l[1]); return lit.Any(v => Math.Abs(v.x - at[0]) < 0.01 && Math.Abs(v.y - at[1]) < 0.01); });
+            Check("laid with the level turned " + q + " quarters" + (q == 0 ? "" : " and moved") + ": the deck and its lamps lie by the berth as planned", Math.Abs(deck.TF.position.x - mid[0]) < 0.01 && Math.Abs(deck.TF.position.y - mid[1]) < 0.01 && lit.Count == 42 && lamps && Math.Abs(Mathf.DeltaAngle(deck.TF.rotation.eulerAngles.z, -90f * q)) < 0.1);
+            double[] edge = game(js.vShipPos.x + 1, js.vShipPos.y - 88), off = game(js.vShipPos.x + 1, js.vShipPos.y - 89);
+            Check("  and is walked on to its far corner and no further", (bool)call("On", new object[] { new Vector3((float)edge[0], (float)edge[1], 0f) }) && !(bool)call("On", new object[] { new Vector3((float)off[0], (float)off[1], 0f) }));
+        }
+        call("Lay", new object[] { dock });
+        Check("spawned again while it lies there, it is not laid twice", Grounds.Count == 43);
+
+        // Walking and lying about on it.
+        Func<int, int, Vector3> spot = (c, r) => new Vector3(js.vShipPos.x + c, js.vShipPos.y - r, 0f);
+        Func<int, int, Tile> tile = (c, r) => dock.GetTileAtWorldCoords1(js.vShipPos.x + c, js.vShipPos.y - r, false);
+        foreach (Tile t in dock.aTiles) WatchTests.Set(t.coProps, "_objShip", dock);
+        Check("the deck is no floor: bare tiles, open to space", new[] { tile(5, 40), tile(25, 60), tile(49, 88) }.All(t => t.coProps.mapConds.Count == 0) && js.aRooms.Single(x => x.bVoid).aTiles.Contains(88 * js.nCols + 49));
+        PathResult way = new PathResult(true);
+        dock.objSS.bGrounded = false;
+        Check("crew can stand on any of it, walking as on a floor; past its edge they float", new[] { tile(5, 40), tile(25, 60), tile(49, 88) }.All(t => t.IsWalkable(player, way) && !Tile.IsFloatTile(t)) && Tile.IsFloatTile(tile(50, 40)) && Tile.IsFloatTile(tile(45, 5)));
+        CondOwner crate = Thing("ItmCrate01"); Vector3 lies; WatchTests.Set(crate.Item, "_co", crate);
+        bool fits = TileUtils.TryFitItem(crate.Item, dock, new JsonZone { aTiles = new[] { 60 * js.nCols + 40, 60 * js.nCols + 41, 59 * js.nCols + 40, 59 * js.nCols + 41 }, strRegID = Id }, out lies);
+        Check("a crate can be put down there and does not drift off, the level being weightless", fits && lies.x == spot(40, 60).x + 0.5f && lies.y == spot(40, 60).y + 0.5f && !tile(40, 60).IsEvaTileWithGravitation(), fits + " " + lies);
+        Check("and the level's docking port is on its books again afterwards", dock.aDocksys.Single() == stands);
+        MethodInfo says = torch.GetType("Torchship.Drydock", true).GetNestedType("Answer", Any).GetMethod("Postfix", Any);
+        Func<string> told = () => { ShipMessage m = new ShipMessage { SenderRegId = Id, MessageText = "Your ship does not fit at our docking facility" }; says.Invoke(null, new object[] { DataHandler.GetInteraction("SHIPDockWithShipDenyDoesNotFit"), m }); return m.MessageText; };
+        string clear = told();
+        crate.tf.position = lies; dock.AddCO(crate, true);
+        string littered = told();
+        Console.WriteLine("    with goods out on the deck a refused ship hears: " + littered);
+        Check("a ship refused for want of room is told of goods on the deck, and only when there are some", clear.EndsWith("facility", StringComparison.Ordinal) && littered.Contains("goods or people on the deck"));
+        dock.RemoveCO(crate);
+        JsonShip was_ = dock.json; JsonShip far = js.Clone();
+        far.aItems = js.aItems.Concat(new[] { new JsonItem { strName = "ItmCrate01", strID = "far", fX = lies.x, fY = lies.y } }).ToArray();
+        WatchTests.Set(dock, "nLoadState", Ship.Loaded.Shallow);
+        WatchTests.Set(dock, "json", js); clear = told(); WatchTests.Set(dock, "json", far); littered = told();
+        WatchTests.Set(dock, "json", was_); WatchTests.Set(dock, "nLoadState", Ship.Loaded.Full);
+        Check("the same when she is still far off and the level is only a record", clear.EndsWith("facility", StringComparison.Ordinal) && littered.Contains("goods or people on the deck"));
+
+        // A ship of ten by ten in the berth, and hull built out from her.
+        Ship hers = Deck<Ship>("HERS", 12, 12, js.vShipPos.x + 19, js.vShipPos.y - 29);
+        foreach (Tile t in hers.aTiles) WatchTests.Set(t.coProps, "_objShip", hers);
+        CondOwner lock_ = Thing(port.strName); lock_.tf.position = spot(25, 29); lock_.tf.rotation = Quaternion.Euler(0f, 0f, port.fRotation + 180f);
+        WatchTests.Set(hers, "aDocksys", new List<CondOwner> { lock_ });
+        for (int i = 0; i < 100; i++) { CondOwner w = Thing("ItmWallTSDO01"); w.tf.position = spot(20 + i % 10, 30 + i / 10); hers.AddCO(w, true); }
+        At[dock] = new List<Ship> { hers }; At[hers] = new List<Ship> { dock };
+        WatchTests.Set(dock, "aDocked", new Dictionary<string, Ship> { { "a", hers } }); WatchTests.Set(hers, "aDocked", new Dictionary<string, Ship> { { "b", dock } });
+        Func<string, Ship, int, int, bool> may = (kind, from, c, r) => { CondOwner part = Thing(kind); part.tf.position = spot(c, r); WatchTests.Set(part.Item, "_co", part); return part.Item.CheckFit(spot(c, r), from); };
+        foreach (string kind in new[] { "ItmWallTSDO01", "ItmFloorTSDO01" })
+            Check(kind + " can be ordered against her hull, two and ten tiles out over the deck, by crew aboard her and by crew out on the deck", new[] { hers, dock }.All(from => may(kind, from, 30, 35) && may(kind, from, 31, 35) && may(kind, from, 40, 35) && may(kind, from, 25, 40)));
+        Check("but not past her docking line, beside the drydock's own locks", !may("ItmWallTSDO01", dock, 5, 24) && !may("ItmWallTSDO01", hers, 5, 24));
+        CondOwner goods = Thing("ItmCrate01"); goods.tf.position = spot(31, 36); dock.AddCO(goods, true);
+        crew.tf.position = spot(31, 34); Aboard[dock].Add(crew); WatchTests.Set(crew, "_objShip", dock);
+        Check("goods and crew standing beside the hull do not stop it", may("ItmWallTSDO01", hers, 30, 35) && may("ItmWallTSDO01", dock, 30, 35));
+        Aboard[dock].Remove(crew);
+        CondOwner fixedThere = Thing(Fuel); fixedThere.tf.position = spot(32, 38) - new Vector3(0.5f, 0.5f, 0f); dock.AddCO(fixedThere, true);
+        Check("a part of the drydock's own there would, as the game has it", !may("ItmWallTSDO01", hers, 30, 38));
+        dock.RemoveCO(fixedThere);
+        foreach (int c in new[] { 30, 40 })
+        {
+            CondOwner sign = Thing("ItmWallTSDO01"); sign.AddCondAmount("IsPlaceholder", 1.0); sign.tf.position = spot(c, 38);
+            dock.AddCO(sign, true);
+            Check("the order " + (c - 29) + " out from her hull is hers, not the drydock's", sign.ship == hers && Aboard[hers].Contains(sign) && !Aboard[dock].Contains(sign));
+        }
+        CondOwner loose = Thing("ItmCrate01"); loose.tf.position = spot(45, 45); dock.AddCO(loose, true);
+        Check("a crate put down on the deck is the drydock's, and stays when she leaves", loose.ship == dock);
+        Check("a lamp under her is out and one beside her lit", (bool)call("Covered", new object[] { spot(20, 32) }) && !(bool)call("Covered", new object[] { spot(12, 32) }));
+        WatchTests.Set(dock, "aDocked", new Dictionary<string, Ship>());
+        At.Clear();
+    }
+
+    private static string roots0;
     private static CondOwner self;
     private static int shorted;
     private static class Window
@@ -830,11 +963,13 @@ internal static class YardsRun
         WatchTests.mono_add_internal_call("UnityEngine.Transform::set_localPosition_Injected", Marshal.GetFunctionPointerForDelegate(NoMove));
         Debug.unityLogger.logHandler = new GameLog();
         string[] roots = args[1].Split(':');
+        roots0 = roots[0];
         EquipmentTests.Load(roots);
         EquipmentTests.AdAspera(args[0]);
         DataHandler.dictCOOverlays = new Dictionary<string, JsonCOOverlay>();
         EquipmentTests.Read(roots, "cooverlays", DataHandler.dictCOOverlays);
         DataHandler.dictShips = new Dictionary<string, JsonShip>();
+        DataHandler.dictDataCOs = new Dictionary<string, Ostranauts.Trading.DataCO>();
         EquipmentTests.Read(roots, "ships", DataHandler.dictShips);
         DataHandler.dictTickers = new Dictionary<string, JsonTicker>();
         EquipmentTests.Read(roots, "tickers", DataHandler.dictTickers);
@@ -879,6 +1014,8 @@ internal static class YardsRun
         stub(AccessTools.Method(typeof(Ship), "GetCOsAtWorldCoords1"), "Here");
         stub(AccessTools.Method(typeof(Ship), "GetAllDockedShips"), "ShipsAt");
         stub(AccessTools.Method(typeof(Ship), "LogAdd"), "Skip");
+        stub(AccessTools.Method(typeof(DataHandler), "GetBackground"), "Ground");
+        foreach (MethodInfo m in typeof(CrewSim).GetMethods(Any).Where(m => m.Name == "ShowBlocksAndLights")) stub(m, "Skip");
         stub(AccessTools.Method(typeof(Trader), "RemoveOwnedShips"), "Skip");
         stub(AccessTools.PropertyGetter(typeof(StarSystem), "sUTCEpoch"), "Skip");
         CrewSim.inventoryGUI = GUIInventory.instance = WatchTests.Alive<GUIInventory>();
@@ -894,7 +1031,7 @@ internal static class YardsRun
         Sets();
         // The mod's own hooks on the game, as Plugin.Awake puts them on.
         Harmony mod = new Harmony("mod");
-        foreach (Type t in torch.GetType("Torchship.Drydock", true).GetNestedTypes(Any).Where(t => t.GetCustomAttributes(typeof(HarmonyPatch), false).Length > 0)) mod.CreateClassProcessor(t).Patch();
+        foreach (Type t in new[] { "Torchship.Drydock", "Torchship.DrydockDeck" }.SelectMany(n => torch.GetType(n, true).GetNestedTypes(Any)).Where(t => t.GetCustomAttributes(typeof(HarmonyPatch), false).Length > 0)) mod.CreateClassProcessor(t).Patch();
         if (StarSystem.OnNewShipCommsMessage == null) StarSystem.OnNewShipCommsMessage = new Ostranauts.Events.OnNewShipCommsMessageEvent();
         FieldInfo social = AccessTools.Field(typeof(DataHandler), "dictSocialStats"); if (social.GetValue(null) == null) social.SetValue(null, Activator.CreateInstance(social.FieldType));
         DataHandler.dictTransit = new Dictionary<string, JsonTransit>(); EquipmentTests.Read(roots, "transit", DataHandler.dictTransit);
@@ -912,6 +1049,7 @@ internal static class YardsRun
         Piles();
         Stop(roots);
         Kept();
+        Outside();
         Check("the game itself logged nothing wrong", GameLog.Bad.Count == 0, List(GameLog.Bad));
         Console.WriteLine(passed + " passed, " + failed + " failed");
         return failed == 0 ? 0 : 1;

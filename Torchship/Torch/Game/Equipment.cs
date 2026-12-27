@@ -802,8 +802,8 @@ namespace Torchship
             if (!OurPicture(asked) || DataHandler.dictImages == null) return;
             Texture2D had;
             if (DataHandler.dictImages.TryGetValue(asked, out had) && had != null) return;
-            Texture2D piped = HeaterPipes.Picture(asked, norm);
-            if (piped != null) { piped.name = asked; DataHandler.dictImages[asked] = piped; return; }
+            Texture2D made = HeaterPipes.Picture(asked, norm) ?? DrydockDeck.Picture(asked, norm);
+            if (made != null) { made.name = asked; DataHandler.dictImages[asked] = made; return; }
             byte[] data = Art(asked);
             // A hose's coil and path pieces in its colour: made from the grey art, multiplied by the colour.
             string file = null; HoseColour colour = null; double shade = 1.0;
