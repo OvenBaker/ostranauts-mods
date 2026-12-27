@@ -54,9 +54,9 @@ namespace Torchship
         private string[] Marked(string[] conds)
         {
             if (conds == null) return null;
-            string[] mine = new string[conds.Length];
-            for (int i = 0; i < conds.Length; i++) { string m; mine[i] = conds[i] != null && Marks.TryGetValue(conds[i], out m) ? m : conds[i]; }
-            return mine;
+            List<string> mine = new List<string>();        // two of theirs may be one of ours: asked for once
+            foreach (string c in conds) { string m; string ours = c != null && Marks.TryGetValue(c, out m) ? m : c; if (!mine.Contains(ours)) mine.Add(ours); }
+            return mine.ToArray();
         }
 
         /// <summary>Starting condition lines ("IsRTA=1.0x1") with our marks for theirs.</summary>
@@ -203,6 +203,8 @@ namespace Torchship
             mine.strName = t;
             mine.aReqs = Marked(stock.aReqs);
             mine.aForbids = Marked(stock.aForbids);
+            // The game's test for fitting a damaged nav console both asks for the damage and forbids it, so nothing ever passes. What a test asks for, ours does not forbid.
+            if (mine.aReqs != null && mine.aForbids != null) mine.aForbids = Array.FindAll(mine.aForbids, c => Array.IndexOf(mine.aReqs, c) < 0);
             Cts[t] = mine;
             return null;
         }

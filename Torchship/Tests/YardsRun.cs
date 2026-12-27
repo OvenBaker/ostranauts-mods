@@ -1248,6 +1248,74 @@ internal static class YardsRun
     /// <summary>A part as it would be without the game's mark that it cannot be destroyed.</summary>
     private static IEnumerable<CondOwner> Unmarked(string kind) { CondOwner co = Thing(kind); co.ZeroCondAmount("IsIndestructable"); yield return co; }
 
+    /// <summary>What every scoop made by 0.17.0 to 0.20.0, the builds that have been played, carries: written down from the parts as those builds make them, before the mend.</summary>
+    private static readonly string[][] ScoopsKept =
+    {
+        new[] { "ItmTsScoopLoose", "IsTsScoop", "IsOff", "IsSalvageValueHigh", "IsShipSpecialItem", "IsSolid", "IsCumbersome", "StatBasePrice", "StatDismantleProgressMax", "StatInstallProgressMax", "StatUninstallProgressMax", "StatMass", "StatDamageMax", "IsMechanical", "IsCategoryControlSystems" },
+        new[] { "ItmTsScoopDmgLoose", "IsDamaged", "IsTsScoop", "IsOff", "IsShipSpecialItem", "IsSolid", "IsCumbersome", "StatBasePrice", "StatDismantleProgressMax", "StatInstallProgressMax", "StatUninstallProgressMax", "StatRepairProgressMax", "StatMass", "StatDamageMax", "IsMechanical", "IsCategoryControlSystems" },
+        new[] { "ItmTsScoop", "IsHiddenInv", "IsInstalled", "IsTsScoop", "IsSalvageValueHigh", "IsShipSpecialItem", "IsSolid", "StatBasePrice", "StatDismantleProgressMax", "StatInstallProgressMax", "StatUninstallProgressMax", "StatMass", "IsPowered", "StatDamageMax", "IsMechanical", "IsCategoryControlSystems", "IsSignalable" },
+        new[] { "ItmTsScoopOff", "IsHiddenInv", "IsInstalled", "IsTsScoop", "IsOff", "IsSalvageValueHigh", "IsShipSpecialItem", "IsSolid", "StatBasePrice", "StatDismantleProgressMax", "StatInstallProgressMax", "StatUninstallProgressMax", "StatMass", "StatDamageMax", "IsMechanical", "IsCategoryControlSystems", "IsSignalable" },
+        new[] { "ItmTsScoopDmg", "IsDamaged", "IsHiddenInv", "IsInstalled", "IsTsScoop", "IsOff", "IsShipSpecialItem", "IsSolid", "StatBasePrice", "StatDismantleProgressMax", "StatInstallProgressMax", "StatUninstallProgressMax", "StatRepairProgressMax", "StatMass", "StatDamageMax", "IsMechanical", "IsCategoryControlSystems" },
+    };
+    /// <summary>The game's own parts and jobs, before the mod makes its own.</summary>
+    private static HashSet<string> stockParts, stockJobs;
+
+    private static void InAndOut()
+    {
+        Console.WriteLine("M. Every part we make can be fitted, taken out and mended, by the game's own look at a real one");
+        List<string> parts = DataHandler.dictCOs.Keys.Where(k => !stockParts.Contains(k)).OrderBy(k => k, StringComparer.Ordinal).ToList();
+        List<JsonInstallable> jobs = DataHandler.dictInstallables.Values.Where(j => !stockJobs.Contains(j.strName)).ToList();
+        Func<string, CondTrigger> test = n => DataHandler.GetCondTrigger(n);
+        int asked = 0;
+        Func<string, List<string>> refused = type =>
+        {
+            List<string> no = new List<string>();
+            foreach (JsonInstallable j in jobs.Where(j => j.strJobType == type))
+            {
+                CondOwner on = Thing(j.strActionCO);
+                if (on == null) { no.Add(j.strName + ": no " + j.strActionCO); continue; }
+                foreach (string there in new[] { "StatDamage", "StatICABLWall", "IsDamagedSoftware" }) if (j.strProgressStat != "StatRepairProgress" && type == "repair") on.AddCondAmount(there, 1.0);        // a job that takes off wear, scorching or a fault wants some there
+                asked++;
+                CondTrigger them = test(j.CTThem);
+                if (!them.Triggered(on)) no.Add(j.strName + ": " + j.CTThem + " refuses " + j.strActionCO);
+                if (type == "install" && !(j.aInputs ?? new string[0]).Any(i => test(i.Split('=')[0]).Triggered(on))) no.Add(j.strName + ": takes no " + j.strActionCO + " as its part, " + string.Join(" ", j.aInputs ?? new string[0]));
+            }
+            return no;
+        };
+        foreach (string[] t in new[] { new[] { "install", "every loose form passes its own install job's tests" }, new[] { "uninstall", "every fitted form its own uninstall job's" }, new[] { "repair", "every damaged or worn form its repair's" }, new[] { "dismantle", "and whatever can be dismantled its dismantling's" } })
+        {
+            asked = 0;
+            List<string> no = refused(t[0]);
+            Check(t[1] + " (" + asked + " jobs)", asked > 0 && no.Count == 0, no.Count + ": " + string.Join("; ", no.ToArray()));
+        }
+        // And no form is without the job it should have.
+        Func<string, string, bool> has = (part, type) => DataHandler.dictInstallables.Values.Any(j => j.strActionCO == part && j.strJobType == type && (type != "repair" || j.strProgressStat != "StatDamage"));
+        Func<string, string, bool> marked = (part, cond) => (DataHandler.dictCOs[part].aStartingConds ?? new string[0]).Any(c => c.StartsWith(cond + "=", StringComparison.Ordinal));
+        List<string> none = new List<string>();
+        foreach (string p in parts)
+        {
+            bool fitted = marked(p, "IsInstalled");
+            if (!has(p, fitted ? "uninstall" : "install")) none.Add(p + (fitted ? " uninstall" : " install"));
+            if (marked(p, "IsDamaged") && !has(p, "repair")) none.Add(p + " repair");
+        }
+        // The drydock's own fittings stay where they are; a valve is clipped on from its menu; a core that runs is shut down first, as the game's is.
+        string[] rightly = { "ItmTsBridge uninstall", "ItmTsBridgeFloor uninstall", "ItmTsBridgeWall uninstall", "ItmTsDeck uninstall", "ItmTsDeckCorner uninstall", "ItmTsDeckLamp uninstall", "ItmTsDeliveryBay uninstall",
+            "ItmTsPressureValveDmgLoose install", "ItmTsPressureValveOffLoose install", "ItmTsRailChamberBatt uninstall", "ItmTsRailChamberIgnition uninstall" };
+        Check("none of our " + parts.Count + " forms is without a job it should have (" + rightly.Length + " are so by design)", none.SequenceEqual(rightly), string.Join(", ", none.Except(rightly).Concat(rightly.Except(none).Select(x => "not " + x)).ToArray()));
+
+        // A save keeps a thing's conditions; its menu, jobs and their tests are the data's. So a scoop bought or left lying with an earlier build has what that build gave it.
+        foreach (string[] kept in ScoopsKept)
+        {
+            CondOwner old = Thing(kept[0]);
+            foreach (string c in old.mapConds.Keys.Except(kept.Skip(1)).ToList()) old.mapConds.Remove(c);
+            bool all = kept.Skip(1).All(old.HasCond);
+            List<string> not = jobs.Where(j => j.strActionCO == kept[0] && (j.strJobType == "install" || j.strJobType == "uninstall" || j.strProgressStat == "StatRepairProgress")).Where(j => !test(j.CTThem).Triggered(old) || j.strJobType == "install" && !test(j.aInputs[0].Split('=')[0]).Triggered(old)).Select(j => j.strName).ToList();
+            Check(kept[0] + " as an earlier build's save has it can be " + (kept[0].EndsWith("Loose") ? "fitted" : "taken out") + (kept[0].Contains("Dmg") ? " and mended" : ""), all && not.Count == 0 && old.mapConds.Count == kept.Length - 1, all + " " + string.Join(", ", not.ToArray()));
+        }
+        Check("no condition of the scoop's is there twice, in its forms or its tests", ScoopsKept.All(k => DataHandler.dictCOs[k[0]].aStartingConds.Select(c => c.Split('=')[0]).Distinct().Count() == DataHandler.dictCOs[k[0]].aStartingConds.Length)
+            && DataHandler.dictCTs.Where(t => t.Key.Contains("TsScoop")).All(t => (t.Value.aReqs ?? new string[0]).Distinct().Count() == (t.Value.aReqs ?? new string[0]).Length));
+    }
+
     private static string roots0;
     private static CondOwner self;
     private static int shorted;
@@ -1323,6 +1391,7 @@ internal static class YardsRun
         {
             if ((e.Level & (LogLevel.Error | LogLevel.Fatal | LogLevel.Warning)) != 0) Check("nothing goes wrong inside the mod", false, Convert.ToString(e.Data));
         };
+        stockParts = new HashSet<string>(DataHandler.dictCOs.Keys); stockJobs = new HashSet<string>(DataHandler.dictInstallables.Keys);
         string why = (string)torch.GetType("Torchship.Equipment", true).GetMethod("Make", Any).Invoke(null, new object[] { true });
         Check("the mod makes its parts", why == null, why);
         torch.GetType("Torchship.Plugin", true).GetField("Log", Any).SetValue(null, log);
@@ -1409,6 +1478,7 @@ internal static class YardsRun
         Outside();
         Moored();
         Unbreakable();
+        InAndOut();
         Check("the game itself logged nothing wrong", GameLog.Bad.Count == 0, List(GameLog.Bad));
         Console.WriteLine(passed + " passed, " + failed + " failed");
         return failed == 0 ? 0 : 1;

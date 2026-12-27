@@ -64,7 +64,9 @@ namespace Torchship
             Family fam = new Family("RCSDistro02", "Ts" + fig.Key, Forms);
             string why = fam.Read();
             if (why != null) return why;
+            // Both of the Kang's marks, as its jobs' tests ask for both: it is no thruster intake to the game.
             fam.Marks["IsKang"] = Mark;
+            fam.Marks["IsRCSReg"] = Mark;
             int w = ScoopModel.W, h = ScoopModel.H;
             foreach (string f in Forms)
             {
@@ -81,9 +83,8 @@ namespace Torchship
                     + "the second tile from the left on its back edge: into a tank standing there, or through a coupler or hose end there. It stops at that vessel's rating. Colder air and more speed bring more; docked or hovering, nothing comes in, and it shuts its mouth by itself when ram-heated air passes 450 K. "
                     + "It draws 5.5 kW while it bottles gas, and its heat leaves with the cooling air. The mouth lever is in its menu.");
                 if (f == "Off") co.strNameFriendly = fig.Called + " (Off)";
-                // The Kang's mark is ours on every form (the family's own swap); it is no thruster intake to the game.
                 co.aStartingConds = Array.FindAll(CoolantParts.Starting(co.aStartingConds, fig, 500.0, damaged, new string[0]),
-                    l => TankModel.Head(l) != "IsRCSReg" && TankModel.Head(l) != "IsNonHighlightable");
+                    l => TankModel.Head(l) != "IsNonHighlightable");
                 co.mapPoints = loose ? null : working ? Points : new[] { Points[0], Points[1] };
                 List<string> acts = new List<string>(co.aInteractions ?? new string[0]);
                 if (working) { acts.Add(OpenAction); acts.Add(ShutAction); }

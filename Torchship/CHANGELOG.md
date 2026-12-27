@@ -20,6 +20,8 @@ Test build. Not released. Needs Ad Aspera 0.15.0.
 - **Testudo prices** at both counters, about half what a furnishings kiosk charges. They restock once a day.
 - **Fuel, air and power** from a kiosk by the lift, at Cassini's prices.
 - **Loose hull walls pile in fives,** like floors, everywhere in the game. Aerodynamic walls stay single.
+- **The atmosphere scoop can be installed at last.** It had no Install, and one fitted by other means had no Uninstall. Scoops you already bought work too.
+- **Damaged two-panel and tandem nav consoles can be installed** without mending them first.
 - **Hoses and splitters are really for sale now.** Shops threw them away as they stocked their shelves. They go into crates and lockers too. Loose ones you already have need fitting and taking up once first.
 
 ## 0.21.0
