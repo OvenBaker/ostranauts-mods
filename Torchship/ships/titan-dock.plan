@@ -1,0 +1,147 @@
+# Torchship's own dock at Titan. tools/station-plan.py makes the game's ship file from this and checks it.
+# One character of the map is one tile (0.32 m). Tiles are counted from the top left corner, 0,0: across, then down.
+
+name      Station_TsTitanDock
+public    Huygens Drydock
+origin    Titan
+parallax  TitanGrav
+topleft   -21,14
+designation  Outpost
+
+[legend]
+#  wall     ItmWallLDPH01
+o  wall     ItmWallWindow1x1
+.  floor    ItmFloorLDPH03A
+:  floor    ItmFloorTSDO01
+/  floor    ItmFloorAERO01
+,  floor    ItmFloorTSDO46_04
+%  floor    ItmFloorAERO05
+x  floor    ItmFloorMSSLFWhite01
+
+[map]
+
+ #############              ##############
+ #%%%%%%%%%%%#              #%%%%%%%%%%%%#
+ #%%%%%%%%%%%#              #%%%%%%%%%%%%#
+ #%%%%%%%%%%%#              #%%%%%%%%%%%%#
+ #%%%%%%%%%%%#              #%%%%%%%%%%%%#
+ ############################o##########o#
+ #,,,,,,,#...............................#
+ #,,,,,,,#...............................#
+ #,,,,,,,#...............................#
+ #,,,,,,,...////////////...////////////..#
+ #,,,,,,,.../::::::::::/.../::::::::::/..#
+ #%%%%,,,.../::::::::::/.../::::::::::/..#
+ #%%%%,,,.../::::::::::/.../::::::::::/..#
+ #%%%%,,,.../::::::::::/.../::::::::::/..#
+ #%%%%,,,.../::::::::::/.../::::::::::/..#
+ #,,,,,,,#../::::::::::/.../::::::::::/..#
+ #,,,,,,,#..////////////...////////////..#
+ #,,,,,,,#...............................#
+ #,,,,,,,#...............................#
+ #########################################
+                     #,,,,,,,#  #,,,,,,,#
+                     #,,,,,,,#  #,,,,,,,#
+                     #,,,,,,,#  ##,,,,,##
+                     ##,,,,,##  #,,,,,,,#
+                     #,,,,,,,#  #########
+                     ##,,,,,## xxxxxxxxxxx
+                        ,,,    xxxxxxxxxxx
+
+# Conduits run in every wall, which is enough here. More could go under the floor: from tile to tile ("25,6 > 25,20").
+[conduits]
+
+# part  centre  turn  what it is for ("turn" as in ship files; a wall part at turn 0 has its back to the wall above it)
+[parts]
+ItmDockSys02Closed        25,27.5  180   the berth
+ItmDoor01ClosedOn         25,20    0     the berth's airlock, inner door
+ItmRTAN2                  22,25    0
+ItmRTAO2                  28,25    0
+ItmAirPump01OnG           22,24    180   from=n2
+ItmAirPump01OnG           28,24    180   from=o2
+ItmAlarmN2OnG             23,24    90    id=n2
+ItmAlarmO2OnG             27,24    270   id=o2
+ItmLitWall1x0White        23,21    0
+ItmLitWall1x0White        27,21    0
+ItmLitWall1x0White        23,26    90
+ItmLitWall1x0White        27,26    270
+
+ItmDoor01ClosedOn         36,20    0     the suit lock, inner door
+ItmDoor01ClosedOn         36,25    0     the suit lock, outer door to the staging
+ItmRTAN2                  33,24    0
+ItmRTAO2                  39,24    0
+ItmAirPump01OnG           33,23    180   from=n2s
+ItmAirPump01OnG           39,23    180   from=o2s
+ItmAlarmN2OnG             34,23    90    id=n2s
+ItmAlarmO2OnG             38,23    270   id=o2s
+ItmLitWall1x0White        34,21    0
+ItmLitWall1x0White        38,21    0
+ItmLitWall1x0White        33,26    0
+ItmLitWall1x0White        39,26    0
+
+ItmTsKioskTitanYards      16,7     0     refit counter
+ItmTsKioskLangdonPhillips 24,7     0     hull counter
+ItmTsDeliveryBay          34.5,6.5 0     the delivery bay's shutter, over the wall
+ItmFloorLabelLoading      34,8.5   0
+ItmRack1x401              30,3.5   0     the store behind the shutter, seen through its windows
+ItmRack1x401              32,3.5   0
+ItmRack1x401              34,3.5   0
+ItmRack1x401              36,3.5   0
+ItmRack1x401              38,3.5   0
+ItmLitWall1x0White        33,2     0
+ItmLitWall1x0White        37,2     0
+
+ItmKioskTransit03b        3.5,13.5 0     the lift
+ItmChair02                2.5,18.5 0     waiting corner
+ItmChair02                4.5,18.5 0
+ItmTable02                6.5,18.5 0
+
+ItmDoor01ClosedOn         5,6      0     the plant room
+ItmReactorIC02IgnitionMini 9,2     0     power
+ItmCooler01On             13,3.5   270   from=heat
+ItmHeater01               6.5,2.5  270   from=heat
+ItmAtmoScrubber01         2.5,4    270   from=co2
+ItmRTACO2                 3,5      0
+ItmVent01Open             8,6      0     the plant room breathes the hall's air
+ItmRTAO2                  10,5     0
+ItmRTAN2                  11,5     0
+ItmAirPump03OnG           10,6     0     from=o2h
+ItmAirPump03OnG           11,6     0     from=n2h
+ItmAlarmO2OnG             12,7     0     id=o2h
+ItmAlarmN2OnG             13,7     0     id=n2h
+ItmAlarmCO2OnG            40,12    270   id=co2
+ItmAlarmTempOnW           40,13    270   id=heat
+ItmLitWall1x0White        4,2      0
+
+ItmLitWall1x0White        2,10     90    the hall's lights
+ItmLitWall1x0White        2,16     90
+ItmLitWall1x0White        8,8      270
+ItmLitWall1x0White        8,17     270
+ItmLitWall1x0White        20,7     0
+ItmLitWall1x0White        28,7     0
+ItmLitWall1x0White        40,9     270
+ItmLitWall1x0White        40,16    270
+ItmLitWall1x0White        12,19    180
+ItmLitWall1x0White        20,19    180
+ItmLitWall1x0White        30,19    180
+ItmLitWall1x0White        10,8     90
+
+# name | whose goods may be sent to it | what it takes, by the game's categories (- for anything) | its tiles: left,top,right,bottom
+[zones]
+Pallet Floor | ZoneCaptainAndCrew | - | 12,10,23,17 27,10,38,17
+Delivery Bay | ZoneCaptainAndCrew | IsCategoryHull | 30,6,39,6
+
+# side (or above) | row the words stand at | the tile the line points at | words (for the picture only)
+[labels]
+left  | 1.5  | 4,3.5    | Plant room: power, heat, air
+left  | 13.5 | 3.5,13.5 | Lift to Cassini, the yard and the homes
+left  | 18.5 | 3,18.5   | Waiting corner
+above | 4    | 16,7     | Refit counter
+left  | 24   | 25,23    | Airlock to the berth
+right | 3.5  | 36,3.5   | The bay's store, seen through its windows
+right | 6.5  | 35,6.5   | Delivery bay: shutter in the wall
+above | 4    | 24,7     | Hull counter
+right | 13.5 | 33,13.5  | Pallet floor: 192 marked tiles
+right | 23   | 36,23    | Suit lock
+right | 27   | 38,26.5  | Staging, open to space
+right | 45   | 31,52    | Halberd, 24.8 t dry, 70.0 t wet
