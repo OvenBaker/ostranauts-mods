@@ -8,9 +8,8 @@ using UnityEngine;
 namespace Torchship
 {
     /// <summary>
-    /// The atmosphere scoop at work, once a second from Fittings.Tick: the air outside as Ad Aspera has it (its speed, the
-    /// temperature it reaches the coolers at) and the game's own mixture for it, what ScoopModel says that brings in, and
-    /// that gas put into the vessel its outlet fills, as a pump would put it there. Its info rows, its lever, its draw.
+    /// The atmosphere scoop at work, once a second from Fittings.Tick: the air outside (OutsideAir), what ScoopModel says
+    /// that brings in, and that gas put into the vessel its outlet fills, as a pump would put it there. Its info rows, its lever, its draw.
     /// </summary>
     internal static class Scoops
     {
@@ -48,7 +47,7 @@ namespace Torchship
                 State s;
                 if (!States.TryGetValue(scoop, out s)) { s = new State(); States[scoop] = s; }
                 double seconds = Math.Min(LongestStep, Fittings.Elapsed(scoop));
-                if (!read) { air = Outside(ship); read = true; }
+                if (!read) { BodyOrbit body; air = OutsideAir.Of(ship, out body); read = true; }
                 Run(scoop, s, air, seconds);
             }
         }
@@ -89,56 +88,6 @@ namespace Torchship
             List<CondOwner> gone = new List<CondOwner>();
             foreach (CondOwner c in States.Keys) if (c == null || c.bDestroyed || c.ship == null || !c.HasCond("IsInstalled")) gone.Add(c);
             foreach (CondOwner c in gone) States.Remove(c);
-        }
-
-        // ---------------------------------------------------------------- the air
-
-        private static Func<Ship, object> outside;
-        private static FieldInfo any, speed, driving;
-        private static bool tried;
-        internal static string Missing;
-
-        private static bool Known()
-        {
-            if (tried) return outside != null;
-            tried = true;
-            try
-            {
-                const BindingFlags all = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-                Type air = typeof(Radiators).Assembly.GetType("AdAspera.Outside", true), state = air.GetNestedType("State", all);
-                any = state.GetField("Any", all); speed = state.GetField("Speed", all); driving = state.GetField("Driving", all);
-                if (any == null || speed == null || driving == null) throw new MissingFieldException("AdAspera.Outside.State", "Any, Speed or Driving");
-                outside = (Func<Ship, object>)Delegate.CreateDelegate(typeof(Func<Ship, object>), air.GetMethod("For", all));
-            }
-            catch (Exception e)
-            {
-                outside = null;
-                Missing = e.Message;
-                if (Plugin.Log != null) Plugin.Log.LogError("The atmosphere scoop cannot work: Ad Aspera's outside air was not found. " + e.Message);
-            }
-            return outside != null;
-        }
-
-        /// <summary>
-        /// The air outside this ship: Ad Aspera's speed and ram temperature, and each gas's own pressure from the game's
-        /// atmosphere at the ship's height (Ad Aspera's smoothed one, the same it reads). Null with no air.
-        /// </summary>
-        private static ScoopModel.Air Outside(Ship ship)
-        {
-            if (!Known()) return null;
-            object st = outside(ship);
-            // Ad Aspera has no air for a station, or a ship landed at one: the air is there, the airspeed is not.
-            bool moving = st != null && (bool)any.GetValue(st);
-            ShipSitu situ = ship.objSS;
-            if (situ == null || CrewSim.system == null) return null;
-            BodyOrbit body = CrewSim.system.GetNearestBO(situ, StarSystem.fEpoch, false);
-            if (body == null) return null;
-            JsonAtmosphere a = body.GetAtmosphereAtDistance((double)situ.GetRadiusAU() + situ.GetDistance(body.dXReal, body.dYReal));
-            if (a == null || !(a.fTemp > 1f)) return null;
-            ScoopModel.Air air = new ScoopModel.Air { TempK = a.fTemp, Speed = moving ? (double)speed.GetValue(st) : 0.0, DrivingK = moving ? (double)driving.GetValue(st) : a.fTemp };
-            air.With("CO2", a.fCO2).With("CH4", a.fCH4).With("NH3", a.fNH3).With("N2", a.fN2).With("H2SO4", a.fH2SO4).With("O2", a.fO2)
-                .With("H2O", a.fH2O).With("H2", a.fH2).With("He2", a.fHe2).With("CO", a.fCO).With("Smoke", a.fSmoke);
-            return air;
         }
 
         // ---------------------------------------------------------------- the lever

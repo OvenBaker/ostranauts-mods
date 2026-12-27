@@ -202,7 +202,17 @@ namespace Torchship
             new KeyValuePair<string, string[]>("ItmCooler01DmgLoose", AvailabilityModel.For(Shop.StockCoolerDamaged, "coolant")),
         };
 
-        /// <summary>The game's lists for each shop that is named lists, by name; none for a shop found by what it sells.</summary>
+        /// <summary>The supply kiosks' lists with a line for this thing.</summary>
+        private static string[] Kiosks(string thing)
+        {
+            List<string> lists = new List<string>();
+            foreach (KeyValuePair<string, Loot> l in DataHandler.dictLoot)
+                if (l.Value != null && l.Key.StartsWith("ItmSupplyKiosk", StringComparison.Ordinal) && l.Key.EndsWith("Inv", StringComparison.Ordinal)
+                    && Array.Exists(l.Value.aLoots ?? new string[0], x => TankModel.Head(x) == thing)) lists.Add(l.Key);
+            return lists.ToArray();
+        }
+
+        /// <summary>The game's lists for each shop that is named lists, by name; none for the other shops found by what they sell.</summary>
         internal static string[] ListsOf(Shop shop)
         {
             switch (shop)
@@ -212,12 +222,14 @@ namespace Torchship
                 case Shop.KLegScrap: return new[] { ShipVariations.Counter };
                 case Shop.AtmosphericDocks: return AvailabilityModel.AtmosphericDocks;
                 case Shop.AtmosphericScrap: return AvailabilityModel.AtmosphericScrap;
+                case Shop.Polaris: return new[] { "ItmTraderSanDiegoPolarisInv" };
+                case Shop.NavModules: return Kiosks("ItmNavModCoursePlot");
                 case Shop.Railguns: return new[] { "ItmFactionKioskBCRSInv" };
                 default: return new string[0];
             }
         }
 
-        /// <summary>A family's lines in named lists (the consoles' besides Polaris, which always has them, ConsoleParts.Sell; the scoop's): the list, and the line it gets.</summary>
+        /// <summary>A family's lines in named lists (the consoles' besides Polaris, which always has them, ConsoleParts.Sell; the scoop's; the Air Data module's): the list, and the line it gets.</summary>
         internal static IEnumerable<KeyValuePair<string, string>> NamedShops(string of)
         {
             foreach (StockLine l in AvailabilityModel.Stock)
@@ -282,7 +294,7 @@ namespace Torchship
         }
 
         /// <summary>One more line at the end of a list, once. False if there is no such list.</summary>
-        private static bool Add(KeyValuePair<string, string> line)
+        internal static bool Add(KeyValuePair<string, string> line)
         {
             Loot list;
             if (!DataHandler.dictLoot.TryGetValue(line.Key, out list) || list == null) return false;

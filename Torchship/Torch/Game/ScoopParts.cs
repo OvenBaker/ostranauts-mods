@@ -81,7 +81,7 @@ namespace Torchship
                 Made++;
                 CoolantParts.Describe(co, fig, loose, damaged, "A broad duct through the deck to a 4 m2 mouth under the hull, rising into a compressor at the back. In flight through air it bottles part of the air crossing its mouth, cooled by the rest, and delivers it behind its outlet, "
                     + "the second tile from the left on its back edge: into a tank standing there, or through a coupler or hose end there. It stops at that vessel's rating. Colder air and more speed bring more; docked or hovering, nothing comes in, and it shuts its mouth by itself when ram-heated air passes 450 K. "
-                    + "It draws 5.5 kW while it bottles gas, and its heat leaves with the cooling air. The mouth lever is in its menu.");
+                    + "It draws 5.5 kW while it bottles gas, and its heat leaves with the cooling air. The mouth lever is in its menu. A Polaris Air Data module on the nav console shows the air it has to work with.");
                 if (f == "Off") co.strNameFriendly = fig.Called + " (Off)";
                 co.aStartingConds = Array.FindAll(CoolantParts.Starting(co.aStartingConds, fig, 500.0, damaged, new string[0]),
                     l => TankModel.Head(l) != "IsNonHighlightable");

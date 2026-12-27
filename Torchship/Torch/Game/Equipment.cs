@@ -801,12 +801,12 @@ namespace Torchship
         /// </summary>
         internal static void Picture(string asked, bool norm)
         {
-            if (!OurPicture(asked) || DataHandler.dictImages == null) return;
+            if (DataHandler.dictImages == null || !OurPicture(asked)) return;
             Texture2D had;
             if (DataHandler.dictImages.TryGetValue(asked, out had) && had != null) return;
             Texture2D made = HeaterPipes.Picture(asked, norm) ?? DrydockDeck.Picture(asked, norm);
             if (made != null) { made.name = asked; DataHandler.dictImages[asked] = made; return; }
-            byte[] data = Art(asked);
+            byte[] data = Art(asked.StartsWith(AirDataChip.Folder, StringComparison.Ordinal) ? asked.Substring(AirDataChip.Folder.Length) : asked);
             // A hose's coil and path pieces in its colour: made from the grey art, multiplied by the colour.
             string file = null; HoseColour colour = null; double shade = 1.0;
             bool tint = data == null && !norm && HoseModel.Untint(asked, out file, out colour, out shade) && (data = Art(file + ".png")) != null;
@@ -830,8 +830,8 @@ namespace Torchship
             DataHandler.dictImages[asked] = tex;
         }
 
-        /// <summary>A name of ours: a part's picture, or the glow laid over one.</summary>
-        internal static bool OurPicture(string asked) { return asked != null && (asked.StartsWith(Prefix, StringComparison.Ordinal) || asked.StartsWith(Glow, StringComparison.Ordinal)); }
+        /// <summary>A name of ours: a part's picture, the glow laid over one, or the Air Data module's.</summary>
+        internal static bool OurPicture(string asked) { return asked != null && (asked.StartsWith(Prefix, StringComparison.Ordinal) || asked.StartsWith(Glow, StringComparison.Ordinal) || asked.StartsWith(AirDataChip.Folder + AirDataChip.Item, StringComparison.Ordinal)); }
 
         private static readonly Dictionary<string, byte[]> art = new Dictionary<string, byte[]>(StringComparer.Ordinal);
 
@@ -868,6 +868,8 @@ namespace Torchship
             try { Airlocks.Ready(); }
             catch (Exception e) { Report.Once("Setting up the primary airlock at load failed", e); }
             Equipment.Define();
+            try { AirDataChip.Define(); }
+            catch (Exception e) { Report.Once("Making the Air Data module failed", e); }
         }
     }
 

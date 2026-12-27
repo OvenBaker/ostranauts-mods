@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds and runs Torchship's checks on its stage A equipment (milestone 1: the tanks, their designations, station fill
 # marks, shop stock and regional lookups; milestone 2: the gas fittings and the pressure valve; the L-pump; milestone 4:
-# the ship variations and K-Leg's counter; the nav console with two panels; the movable primary airlock): the game's own data files, read with the game's own loader, the parts and
+# the ship variations and K-Leg's counter; the nav console with two panels; the movable primary airlock; the Air Data module): the game's own data files, read with the game's own loader, the parts and
 # the variations made from them by the built DLL, and the game's own wiring of jobs into actions. Then
 # tools/ship-variations.py builds every variation again on its own and checks what the mod cannot check at load
 # (placing, rooms, doors, power, reach, what each fitting feeds, what cools each room), compares it with the mod's build and draws it, and
@@ -71,6 +71,7 @@ start build-peroxide compile peroxide-run -main:PeroxideRun -nowarn:0618 "${refs
 start build-rail compile rail-run -main:RailRun -nowarn:0618 "${refs[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/RailRun.cs Torchship/Tests/WatchTests.cs "${PARTS[@]}" "${MODELS[@]}"
 start build-availability compile availability-run -main:AvailabilityRun -nowarn:0618 "${refs[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/AvailabilityRun.cs Torchship/Tests/WatchTests.cs "${PARTS[@]}" "${MODELS[@]}"
 start build-yards compile yards-run -main:YardsRun -nowarn:0618 "${refs[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/YardsRun.cs Torchship/Tests/WatchTests.cs "${PARTS[@]}" "${MODELS[@]}"
+start build-air-data compile air-data-tests -main:AirDataTests -nowarn:0618 "${refs[@]}" $(for f in Torchship/res/ItmNavModAirData*; do echo "-res:$f,$(basename "$f")"; done) -r:out/AdAspera.dll -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/AirDataTests.cs Torchship/Torchship.cs Torchship/Torch/*.cs Torchship/Torch/Game/*.cs
 start build-airlock compile airlock-tests "${ENGINE[@]}" Torchship/Tests/AirlockTests.cs
 start build-no-engine compile no-engine "${SYS[@]}" -r:"$B/Mono.Cecil.dll" Torchship/Tests/NoEngine.cs
 cp out/Torchship.dll out/AdAspera.dll out/AbleSpacer.dll out/Quartermaster.dll "$B"/*.dll "$T"/
@@ -87,6 +88,7 @@ running() { mono "$T/peroxide-run.exe" "$T/Torchship.dll" "$DATA" 2>"$T/peroxide
 lighting() { mono "$T/rail-run.exe" "$T/Torchship.dll" "$DATA" 2>"$T/rail.err" || { tail -20 "$T/rail.err"; return 1; }; }
 finding() { mono "$T/availability-run.exe" "$T/Torchship.dll" "$DATA" 2>"$T/availability.err" || { tail -20 "$T/availability.err"; return 1; }; }
 standing() { mono "$T/yards-run.exe" "$T/Torchship.dll" "$DATA" 2>"$T/yards.err" || { tail -20 "$T/yards.err"; return 1; }; }
+reading() { mono "$T/air-data-tests.exe" "$DATA" 2>"$T/air-data.err" || { grep -A12 "Unhandled" "$T/air-data.err" || tail -20 "$T/air-data.err"; return 1; }; }
 # Huygens Drydock's plan by the game's rules, and that the ship file in the DLL is the one made from it.
 drawing() {
   python3 -B tools/station-plan.py check Torchship/ships/huygens-drydock.plan --game "$GAME" &&
@@ -108,6 +110,7 @@ if [ -z "${EXPECT:-}" ]; then
   start rail lighting
   start availability finding
   start yards standing
+  start air-data reading
   start drydock-plan drawing
   # The rest read the parts, and the last of them the variations too, that ship-tests writes.
   until [ -e "$T/ships/parts.ready" ] || [ -e "$T/logs/ship.exit" ]; do sleep 0.2; done
