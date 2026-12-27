@@ -50,9 +50,8 @@ namespace Torchship
         internal static bool Clean(double share) { return !(share >= Least); }
         internal static string Percent(double share) { return (share * 100.0).ToString("0.00") + "%"; }
 
-        /// <summary>wears: whether it does the jets any harm (the setting AcidWear).</summary>
-        internal static string Outside(double share, bool wears) { return Clean(share) ? "none outside" : Percent(share) + (wears ? ": WEARS THE JETS. Climb above it, or clean the gas" : ""); }
-        internal static string Inside(double share, bool wears) { return Clean(share) ? "none" : Percent(share) + (wears ? ": WEARS THE JETS. Clean the gas, or vent it" : ""); }
+        internal static string Outside(double share) { return Clean(share) ? "none outside" : Percent(share) + ": WEARS THE JETS. Climb above it, or clean the gas"; }
+        internal static string Inside(double share) { return Clean(share) ? "none" : Percent(share) + ": WEARS THE JETS. Clean the gas, or vent it"; }
 
         internal const string First = "Sulphuric acid in the jet gas is eating the jets. Clean the gas with a gas extractor, or vent the tank and refill it.";
         /// <summary>called: the one jet's name; many: how many there are, when more than one.</summary>

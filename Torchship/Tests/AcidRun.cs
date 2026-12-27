@@ -224,12 +224,6 @@ internal static partial class PeroxideRun
         Check("gas taken by a transfer, by theft, or to match the ship's record, and the jets' noise alone: acid goes, nothing wears", taken && synced && AcidIn(b) == had && Damage(jet) == 0.0, taken + " " + synced + " " + Damage(jet));
         Push(1.0);
         Check("  and the next burn does", Damage(jet) > 0.0);
-        Sea(20000.0); jet = Jet("ItmRCSCluster01"); b = Sour(0.787, "N2", 9000.0, "H2SO4", 1000.0);
-        BepInEx.Configuration.ConfigEntry<bool> flag = new BepInEx.Configuration.ConfigFile(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "ts-acid-test-" + System.Diagnostics.Process.GetCurrentProcess().Id + ".cfg"), false).Bind("Jets", "AcidWear", false);
-        FieldInfo setting = torch.GetType("Torchship.Plugin", true).GetField("AcidWear", Any);
-        setting.SetValue(null, flag); Push(1.0); bool off = Damage(jet) == 0.0 && AcidRow(ship.aRCSDistros[0]) == (100 * AcidIn(b) / KgIn(b)).ToString("0.00") + "%"; flag.Value = true; Push(1.0);
-        Check("the setting off: no wear, and the intake gives the share without the warning; on again: wear", off && Damage(jet) > 0.0);
-        setting.SetValue(null, null);
     }
 
     private static void HotGas()

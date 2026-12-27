@@ -34,15 +34,13 @@ namespace Torchship
         }
         private static Burn now;                // Ship null: nothing is burning
 
-        internal static bool On { get { return Plugin.AcidWear == null || Plugin.AcidWear.Value; } }
-
         // ---------------------------------------------------------------- counting
 
         private static void Begin(Ship ship, out Burn outer)
         {
             outer = now;
             outer.Mine = true;
-            now = new Burn { Ship = On ? ship : null };
+            now = new Burn { Ship = ship };
         }
 
         private static void End(Burn outer)
@@ -193,7 +191,7 @@ namespace Torchship
         {
             if (co == null || !co.HasCond("IsRCSReg") || !co.HasCond("IsInstalled") || AcidModel.Clean(Fed(co))) return rows;
             List<Radiators.Row> all = rows == null ? new List<Radiators.Row>() : new List<Radiators.Row>(rows);
-            all.Add(Peroxide.Row("Acid", IntakeHelp, () => AcidModel.Inside(Fed(co), On)));
+            all.Add(Peroxide.Row("Acid", IntakeHelp, () => AcidModel.Inside(Fed(co))));
             return all;
         }
 

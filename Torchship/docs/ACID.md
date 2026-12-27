@@ -12,7 +12,9 @@ Test build. Not installed, untested in play. The rate is on trial.
 
 **The brief:** the rate (25 kg of acid is the whole life of one unit of a jet's strength), the same for every gas jet, stock or ours, hot or cold; only burning counts; only jets wear; peroxide carries none; one alert the first time, one at half a jet's life, one when it breaks.
 
-**Ours, to be checked:** every text the player reads; 0.01% by weight as the least that is shown or spoken of (less still wears); the first alert once in a save; one alert for all the jets that reach half or break at the same moment; the setting `AcidWear`.
+**The author, on a switch for it:** "No need for settings switch to turn it off. If you opt in, you're in."
+
+**Ours, to be checked:** every text the player reads; 0.01% by weight as the least that is shown or spoken of (less still wears); the first alert once in a save; one alert for all the jets that reach half or break at the same moment.
 
 ## 2. How it works
 
@@ -63,7 +65,7 @@ All the jets of a ship wear at the same pace, so an untended set breaks nearly t
   - half: `Acid in the jet gas has worn RCS Thruster Assembly: Testudo "S-Lift" to half its life. Restore it, and burn clean gas.`, or `... has worn 4 jets to half their life. Restore them, and burn clean gas.`
   - broken: `Acid in the jet gas has broken RCS Thruster Assembly: Testudo "S-Lift". Repair it, and burn clean gas.`, or `... has broken 4 jets. Repair them, and burn clean gas.`
 
-With `AcidWear` off the rows give the share alone, and there are no messages. Restore and Repair are the names of the game's own jobs for a worn and a broken part **[data]**.
+Restore and Repair are the names of the game's own jobs for a worn and a broken part **[data]**.
 
 ## 6. Things to know
 

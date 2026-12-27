@@ -20,7 +20,7 @@ internal static partial class TorchTests
         Near("  by the game's own names", AcidModel.Share(Gas("StatGasMolCO2", 90.0, "StatGasMolN2", 9.0, "StatGasMolH2SO4", 1.0, "StatGasMolTotal", 100.0), Gas("StatGasMolCO2", 0.0), 10), 0.0980785 / all, 1e-12);
         True("  none in clean gas, nothing or acid on its way out", AcidModel.Share(Gas("N2", 5.0)) == 0.0 && AcidModel.Share(Gas()) == 0.0 && AcidModel.Share(gas, Gas("H2SO4", -1.0)) == 0.0);
         True("  all of it when there is nothing else", AcidModel.Share(Gas(), Gas("H2SO4", 2.0)) == 1.0);
-        True("spoken of from a hundredth of a percent", AcidModel.Clean(0.00009) && !AcidModel.Clean(0.0001) && AcidModel.Clean(double.NaN) && AcidModel.Outside(0.0, true) == "none outside" && AcidModel.Outside(0.0079, true).StartsWith("0.79%: WEARS THE JETS") && AcidModel.Outside(0.0079, false) == "0.79%" && AcidModel.Inside(0.0079, false) == "0.79%");
+        True("spoken of from a hundredth of a percent", AcidModel.Clean(0.00009) && !AcidModel.Clean(0.0001) && AcidModel.Clean(double.NaN) && AcidModel.Outside(0.0) == "none outside" && AcidModel.Outside(0.0079).StartsWith("0.79%: WEARS THE JETS"));
 
         Console.WriteLine("Acid by height over Venus, in the game's table");
         double top = 0.0, most = 0.0;

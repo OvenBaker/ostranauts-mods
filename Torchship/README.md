@@ -189,7 +189,6 @@ Venus's air holds sulphuric acid below about 68 km, up to 1.1% by weight, and th
 - **Seeing it.** The scoop shows the share of acid in the air outside before you open its mouth. A tank with acid in it shows the share beside the H2SO4 in its gas list, and a thruster intake says when the gas it draws has any. The message log tells you the first time you burn some, then when a jet is at half its life and when one breaks.
 - **Getting rid of it.** Climb above the acid before you scoop. Run the gas through a gas extractor: the acid goes out by its waste ring. Or vent the tank overboard and refill it.
 - **Keep it out of the cabin.** A pump that draws on raw Venus air, or a gas extractor with nothing on its waste ring, puts the acid in the room with your crew. A stock contaminants alarm warns of it, and a stock contaminant scrubber takes it out.
-- **Setting:** `AcidWear` in the `Jets` section. Off, acid does the jets no harm. The scoop still bottles it.
 
 ## Oxygen Extractor and Gas Extractor
 
