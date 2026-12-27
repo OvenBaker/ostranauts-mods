@@ -47,6 +47,7 @@ namespace FlightPlan
         internal double FeltX, FeltY;   // what they felt through the last step, thrust and all
         internal double HadX, HadY;     // the thrust in that
         internal double Borne;          // the most they have had to feel ever since it was engaged
+        internal bool Levelling;        // still coming out of the climb or dive it was engaged in
         internal double Full;           // what a full order on one axis gives, m/s2
         internal double Twist;          // the turn its running rotors put on it, in the units of a turn order
         internal double Floor;          // the lowest Radius it may be sent to
@@ -57,16 +58,19 @@ namespace FlightPlan
     internal struct CruiseOrder
     {
         internal double X, Y, R;        // sideways (right is plus), forward, turn (anticlockwise is plus)
-        internal bool HighShort, SpeedShort;
+        internal bool HighShort, SpeedShort, Levelling;
     }
 
     internal static class CruiseLaw
     {
         internal const double Climb = 50.0;                     // m/s: the fastest it changes height
         internal const double Gravity = 9.81;                   // m/s2 in a g, the game's figure
-        internal const double Gentle = 2.0, Firm = 2.4;         // m/s2: gathering way, and stopping a dive or a climb: under a quarter g more or less than level flight
+        internal const double Gentle = 2.0, Firm = 2.4;         // m/s2: gathering way, and coming to a stop at a height that was tuned: under a quarter g more or less than level flight
         // The game knocks down whoever is on their feet when what they feel changes by more than 1 g from one step to the next, and shakes the view at 0.2.
         internal const double Ease = 2.0 * Gravity, EaseStep = 0.19 * Gravity;      // the most it may change in a second, and in one step however long
+        // Levelling off after ENGAGE: a g more than level flight in a dive, and thrust enough for a tenth of a g at the end of a climb. The game warns of passing out
+        // from 4 g, and from 2.5 for somebody feeble, fragile and unfit at once; injury starts at more than twice that.
+        internal const double Pull = Gravity, Light = 0.1 * Gravity, Bear = 2.4 * Gravity;
         internal const double EaseAir = 0.5 * Gravity;          // the most in a step when it is hard air letting up
         private const double Spare = 1.0, Share = 0.1;          // the thrust kept in hand for the height before any goes to gathering speed: m/s2, or this much of it all if that is more
         internal const double Brake = 1.0;                      // m/s2: how it comes up to the height it wants
@@ -102,10 +106,14 @@ namespace FlightPlan
             if (2.0 * brake * far < v * v) { v = Math.Sqrt(2.0 * brake * far); bend = brake / v; }
             if (off > 0.0 && v > 20.0 * spare) { v = Math.Max(0.0, 20.0 * spare); bend = 0.0; }        // no faster up than the thrust to spare can stop: near its ceiling a ship would bob
             double hi = rise < 0.0 ? Firm : Gentle, lo = rise > 0.0 ? -Firm : -Gentle;
+            double weight = fall - s.AirX * ux - s.AirY * uy, free = 0.0;       // minus what they feel in level flight
+            o.Levelling = s.Levelling && (rise < Math.Min(-1.0, way * v) || rise > Math.Max(1.0, way * v));      // until she does what it wants of her
+            if (o.Levelling && rise < 0.0) hi = Math.Max(hi, Math.Min(Pull, Bear + weight));
+            else if (o.Levelling) lo = Math.Min(lo, Math.Max(-Pull, weight + Light));
             // Harder only if she would hit the ground.
             if (rise < 0.0) hi = Math.Max(hi, 0.6 * rise * rise / Math.Max(1.0, r - s.Floor));
             // Engaged in a dive or a climb faster than any of its own, hard air may go on slowing her as hard as they feel already, but no harder.
-            double want = kv * (way * v - rise) - bend * rise, weight = fall - s.AirX * ux - s.AirY * uy, free = 0.0;
+            double want = kv * (way * v - rise) - bend * rise;
             if (rise < -Climb - 1.0) free = Math.Min(fall, s.Borne + weight);
             else if (rise > Climb + 1.0) free = Math.Max(fall, weight - s.Borne);
             double lift = Within(want, lo, hi, free) - fall;

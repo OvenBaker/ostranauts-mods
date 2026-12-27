@@ -81,7 +81,7 @@ The Polaris Navigation Cruise Module holds your ship where she is in the air: sa
 
 Hold a key down and it repeats; after two seconds the - and + go in the larger steps. It climbs and descends at up to 50 m/s.
 
-**It is gentle.** Changes come on smoothly, and the crew feel no more than about a quarter of a g beyond level flight, so nobody is thrown off their feet. The price is room: coming out of a steep dive can take many kilometres. Close to the ground it pulls harder if it must. If you engage while the air is already braking you hard, it cannot spare you that.
+**It is gentle.** Changes come on smoothly, so nobody is thrown off their feet, and the crew feel no more than about a quarter of a g beyond level flight. Levelling off from a dive you engaged in is firmer: up to 1 g more than level flight, about 1.9 g at Venus. That hurts nobody, but anyone walking about with a heavy load, or in a suit, will be slow on their feet until it is over. It still takes room: a 300 m/s fall costs about 5 km. Close to the ground it pulls harder if it must. If you engage while the air is already braking you hard, it cannot spare you that.
 
 - **SET and NOW:** what it is holding, and what you are doing. Off, SET is dashes. Both go by the same planet as Target Data. AIRSPEED is the part along the horizon, both what is set and what is so, since that is what it holds. Air Data and Target Data show your whole speed: the same in level flight, more while you climb or descend.
 - **The two bars** show the thrust it is using, forward or back and to the side, out from the middle. At the end of the bar is full thrust. A light ship on big rotors shows only a sliver.

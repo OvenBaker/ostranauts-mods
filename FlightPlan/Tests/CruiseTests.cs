@@ -477,29 +477,40 @@ internal static class CruiseTests
 
         Console.WriteLine("Engaged coasting, with no thrust on: level, climbing, diving, and turning, " + Air);
         foreach (double step in new[] { Play, 16.0 / 30 })
-        foreach (double[] k in new[] { new[] { 50, 0, 60.0 }, new[] { 68, 0, 200.0 }, new[] { 60, -180, 620.0 }, new[] { 60, -300, 0.0 }, new[] { 55, 150, 100.0 }, new[] { 90, -100, -400.0 }, new[] { 70, -60, 60.0 } })
+        foreach (double[] k in new[] { new[] { 50, 0, 60.0 }, new[] { 68, 0, 200.0 }, new[] { 60, -180, 620.0 }, new[] { 60, -300, 0.0 }, new[] { 60, -60, 0.0 }, new[] { 50, 200, 0.0 }, new[] { 55, 150, 100.0 }, new[] { 90, -100, -400.0 }, new[] { 70, -60, 60.0 } })
         {
             World w = new World(Squall, k[0], k[1], k[2], -90 * Math.Sign(k[2]));
             w.Ship.objSS.fW = 0.4f;
             double before = extras[w.Ship].G;
             World alone = null;
             double lone = 0;
-            { alone = w; for (int i = 0; i < 60; i++) alone.Tick(Frame(step)); lone = extras[alone.Ship].Jump; w = new World(Squall, k[0], k[1], k[2], -90 * Math.Sign(k[2])); w.Ship.objSS.fW = 0.4f; }
+            double[] frames = Enumerable.Range(0, 60).Select(i => Frame(step)).ToArray();       // the same for both
+            { alone = w; foreach (double f in frames) alone.Tick(f); lone = extras[alone.Ship].Jump; w = new World(Squall, k[0], k[1], k[2], -90 * Math.Sign(k[2])); w.Ship.objSS.fW = 0.4f; }
             w.Engage();
-            double slowest = 1e9, level = -1, levelAt = 0;
+            double slowest = 1e9, level = -1, levelAt = 0, later = 0, lightest = 1e9;
             double low = 1e9, high = 0, t = 0, along = k[2], good = 0;
+            int n = 0;
             while (t < 3600 && good < 60)
             {
-                double dt = Frame(step);
+                double dt = n < 60 ? frames[n++] : Frame(step);
                 w.Tick(dt);
                 t += dt;
                 low = Math.Min(low, w.Up); high = Math.Max(high, w.Up);
                 slowest = Math.Min(slowest, w.Along * Math.Sign(along + 1e-9));
                 if (level < 0 && w.Rise * k[1] <= 0) { level = t; levelAt = w.Up / 1000; }
+                if (level >= 0 && t > level + 6) later = Math.Max(later, extras[w.Ship].G);
+                if (level < 0 && t > 6) lightest = Math.Min(lightest, extras[w.Ship].G);
                 good = Math.Abs(w.Up - k[0] * 1000) < 5 && Math.Abs(w.Along - along) < 1 ? good + dt : 0;
             }
-            Check(k[0] + " km, " + k[1] + " m/s of climb, " + k[2] + " along" + (step == Play ? "" : ", at 16x") + ": back to the height and speed it was engaged at", good >= 60 && Off(w.Lean, -90 * Math.Sign(k[2])) < 0.05 && extras[w.Ship].Jump < (before > 5 ? 1.25 * lone : 0.75) && w.Felt < Math.Max(before, 1.16) + 0.01,
+            Check(k[0] + " km, " + k[1] + " m/s of climb, " + k[2] + " along" + (step == Play ? "" : ", at 16x") + ": back to the height and speed it was engaged at", good >= 60 && Off(w.Lean, -90 * Math.Sign(k[2])) < 0.05 && extras[w.Ship].Jump < (before > 5 ? 1.25 * lone : 0.8) && w.Felt < Math.Max(before, k[1] < 0 ? 1.95 : 1.16) + 0.01,
                 (k[1] == 0 ? "" : "level after " + level.ToString("0") + " s and " + Math.Abs(k[0] - levelAt).ToString("0.00") + " km, back after ") + (t - 60).ToString("0") + " s, " + (k[0] - low / 1000).ToString("0.00") + " km below and " + (high / 1000 - k[0]).ToString("0.00") + " above on the way, " + (Math.Abs(along) - slowest).ToString("0") + " m/s lost at first; before ENGAGE they felt " + before.ToString("0.00") + " g from the air, after it " + w.Crew + (w.Calm ? "" : " (left alone " + lone.ToString("0.00") + ")"));
+            if (k[1] == 0) continue;
+            Check("  six seconds after she is level the harder pull is over", level >= 0 && later < 1.16 && !w.On.Levelling, "at most " + later.ToString("0.00") + " g from then on" + (k[1] > 0 && lightest < 9 ? "; at least " + lightest.ToString("0.00") + " while she was still climbing" : ""));
+            if (k[1] != -300) continue;
+            extras[w.Ship].Jump = extras[w.Ship].Felt = 0;
+            for (int i = 0; i < 2; i++) Cruise.Tune(w.On, 0, true, -1, false);
+            t = Until(w, Cruise.AltitudeKm(w.On) * 1000, along, step, 1200, out past, out quick);
+            Check("  and going lower, tuned after that, is as gentle as ever", t > 0 && calm, "to " + Cruise.AltitudeKm(w.On).ToString("0") + " km; " + crew);
         }
     }
 

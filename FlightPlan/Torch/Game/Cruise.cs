@@ -29,6 +29,7 @@ namespace FlightPlan
         internal double Jets = 1.0;         // what the thrusters really give, over what the ship's figures say
         internal double FeltX = double.NaN, FeltY, HadX, HadY;      // what those aboard felt through the last step and the thrust in it, m/s2; NaN before the first
         internal double Borne = double.PositiveInfinity;            // the most they have had to feel ever since it was engaged, m/s2
+        internal bool Levelling = true;     // it has yet to come out of the climb or dive it was engaged in
         internal bool Dead;                 // there was no thrust to be had
         internal Ship.EngineMode Mode;      // the console's, as last read
         internal bool Off;                  // it has let go, and its thrust is dying away
@@ -178,9 +179,11 @@ namespace FlightPlan
             s.FeltY = c.FeltY;
             c.Borne = Math.Min(c.Borne, Math.Sqrt(c.FeltX * c.FeltX + c.FeltY * c.FeltY));
             s.Borne = c.Borne;
+            s.Levelling = c.Levelling;
             s.HadX = c.HadX;
             s.HadY = c.HadY;
             CruiseOrder o = c.Off ? CruiseLaw.Fade(s) : CruiseLaw.Step(c.Set, s);
+            c.Levelling = o.Levelling;
             c.High.Tell(o.HighShort || c.Dead, dt);
             c.Fast.Tell(o.SpeedShort, dt);
             at.vAccRCS = Vector2.zero;
