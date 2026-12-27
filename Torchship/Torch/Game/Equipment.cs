@@ -364,6 +364,7 @@ namespace Torchship
                 Plugin.Log.LogInfo("The " + RailName.Full + ": " + RailParts.Made + " forms of its parts made from the stock fusion core's and laser array's.");
                 ShipVariations.Define();
                 Availability.Define();
+                Yards.Define();
             }
             catch (Exception e) { Report.Once("Making Torchship's tanks failed", e); }
         }

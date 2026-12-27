@@ -4,6 +4,17 @@ What changed for players in each version, newest first. For game version 1.1.0.7
 
 Nothing has been released yet.
 
+## 0.22.0
+
+Test build. Not released. Needs Ad Aspera 0.15.0.
+
+- **Titan Shipyards has two shops,** near the lift from Cassini Spaceport, in new games and in saves you already have.
+- **Langdon-Phillips Hull Counter:** walls, floors and conduits by the hundred, enough for a 20x30 hull in one visit, with doors, windows, an airlock, vents, lights and patches.
+- **Titan Shipyards Refit Counter:** everything for a Sulaiman reactor or a full set of jets, always in stock. Halcyon-Reyes and Osei-Brandt jets, tanks, couplers, hoses, coolers and radiators. Nothing by Titan's rivals, so no gas heaters: only they make them.
+- **Testudo prices** at both, about half what a furnishings kiosk charges. They restock once a day and buy nothing.
+- **Have it sent to your ship:** dock at Cassini, mark a trade zone aboard, and tick it in the trade window. 100 walls and 200 floors take 60 clear tiles.
+- **Loose hull walls pile in fives,** like floors, everywhere in the game. Aerodynamic walls stay single.
+
 ## 0.21.0
 
 Test build. Not released. Needs Ad Aspera 0.15.0.

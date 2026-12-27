@@ -61,6 +61,8 @@ The part is changed in that copy, before anything aboard exists. The item keeps 
 
 ## Shops and finds
 
+Titan Shipyards' two counters (0.22.0) are not in the tables here. Their goods are fixed lists of our own, always in stock: `YARDS.md`.
+
 Every figure is a placeholder for the author, all in `Torch/AvailabilityModel.cs`. In 0.17.0 they follow one scale, the author's (25 December 2026) from the stock game's own chance-based sellers, as the share of restocks with at least one at each of a part's own shops (`Everyday`, `Ordinary`, `Specialist`, `DamagedCommon`, `DamagedRare`):
 
 | Kind | Share of restocks | Parts |
