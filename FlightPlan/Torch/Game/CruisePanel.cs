@@ -95,7 +95,7 @@ namespace FlightPlan
             Panels.Word(run.Find("Background/lblOff"), "ENGAGE");
             run.Find("Background/lblOff").GetComponent<TMP_Text>().color = Grey;       // the stock key's own dark grey cannot be read at this size
             Panels.Word(run.Find("Background/Checkmark/lblOn"), "ENGAGED");
-            foreach (string s in new[] { "Background/lblOff", "Background/Checkmark/lblOn" }) Panels.Place(run.Find(s), 0.13f, 0.2f, 0.87f, 0.8f);
+            foreach (string s in new[] { "Background/lblOff", "Background/Checkmark/lblOn" }) Panels.Place(run.Find(s), 0.218f, 0.2f, 0.782f, 0.8f);       // clear of the lamp's glow at either end
             UnityEngine.Object.DestroyImmediate(label.gameObject);
             UnityEngine.Object.DestroyImmediate(well.gameObject);
             if (works) go.AddComponent<CruisePanel>();
