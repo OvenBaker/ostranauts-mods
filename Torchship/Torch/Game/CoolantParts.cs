@@ -384,10 +384,15 @@ namespace Torchship
         /// <summary>The picture of a form: our pictures are named off, On, Dmg, Loose and DmgLoose whatever the stock family calls its forms.</summary>
         internal static string Suffix(string form) { return form == "Off" ? "" : form == "On" || form == "OnG" ? "On" : form == "OffLoose" ? "Loose" : form; }
 
-        internal static JsonCondOwner Form(FittingParts.Batch b, Family fam, string f, int w, int h, string picture, string pic, string[] adds, string[] reqs, string[] forbids)
+        /// <summary>
+        /// One form with its pictures. What a working one shows through its own picture as it wears is the broken one's, unless the
+        /// part has pictures of its wear (hasWorn): then that is Worn, WornLoose in its crate, and a fitted one has the normal map
+        /// Wornn from half worn (WornNormals). The broken forms' own pictures are the same either way.
+        /// </summary>
+        internal static JsonCondOwner Form(FittingParts.Batch b, Family fam, string f, int w, int h, string picture, string pic, string[] adds, string[] reqs, string[] forbids, bool hasWorn = false)
         {
             bool loose = f.EndsWith("Loose", StringComparison.Ordinal);
-            string normal = pic + (loose ? "Loosen" : "n"), worn = pic + (loose ? "DmgLoose" : "Dmg");
+            string normal = pic + (loose ? "Loosen" : "n"), worn = pic + (hasWorn ? "Worn" : "Dmg") + (loose ? "Loose" : "");
             string[] blank = new string[h], floor = new string[h];
             for (int i = 0; i < h; i++) { blank[i] = "Blank"; floor[i] = "TILItemForbids"; }
             JsonCondOwner co = fam.Form(f, w, h, picture, normal, worn, adds ?? TankModel.Footprint(w, h, "TILItemAdds"), reqs ?? Bordered(w, blank), forbids ?? Bordered(w, floor));
@@ -395,6 +400,11 @@ namespace Torchship
             item.aLights = new string[0];       // empty, never null: Item.SetData walks it unasked. The stock lamp is placed for the stock picture; ours is lit in the picture
             b.Pictures.Add(picture + ".png"); b.Pictures.Add(normal + ".png");
             if (!string.IsNullOrEmpty(item.strImgDamaged)) b.Pictures.Add(worn + ".png");
+            if (hasWorn && !loose && !f.StartsWith("Dmg", StringComparison.Ordinal))
+            {
+                Equipment.WornNormal[item.strName] = pic + "Wornn";
+                b.Pictures.Add(pic + "Wornn.png");
+            }
             return co;
         }
 

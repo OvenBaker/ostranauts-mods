@@ -638,9 +638,135 @@ internal static class RailRun
         Check("closed on a ship with no power, the bus drops out again after ten seconds", held && Panel("knobBus") == "0");
     }
 
+    // ---------------------------------------------------------------- the look of wear
+
+    private static readonly List<Item> Painted = new List<Item>();
+    private static int refreshes;
+
+    private static class WearStubs
+    {
+        /// <summary>In place of the game's own refresh, which wants its screens and a shader; the mod's hook behind it still runs.</summary>
+        internal static bool Refresh() { refreshes++; return false; }
+        internal static void Paint(Item __instance) { Painted.Add(__instance); }
+        internal static bool Made(ref Material __result) { __result = null; return false; }
+        internal static bool Skip() { return false; }
+    }
+
+    /// <summary>Gives a part its picture as the game does when it has just made it (Item.SetData), then asks for its wear to be shown, as the game does once the part's conditions are on it.</summary>
+    private static Item Dress(CondOwner co, bool show = true)
+    {
+        JsonItemDef d = Laid(co);
+        Item it = WatchTests.Alive<Item>();
+        it.jid = d; it.rend = WatchTests.Alive<Renderer>();
+        WatchTests.Set(it, "strImgOverride", d.strImg); WatchTests.Set(it, "strImgNormOverride", d.strImgNorm); WatchTests.Set(it, "strImgDamagedOverride", d.strImgDamaged);
+        WatchTests.Set(it, "_co", co); WatchTests.Set(co, "_itemComponentReference", it);
+        if (show) it.VisualizeOverlays();
+        return it;
+    }
+
+    private static string Normal(Item it) { return (string)typeof(Item).GetField("strImgNormOverride", Any).GetValue(it); }
+    private static string Under(Item it) { return (string)typeof(Item).GetField("strImgDamagedOverride", Any).GetValue(it); }
+    private static void Worn(CondOwner co, double share) { Set(co, "StatDamage", share * Get(co, "StatDamageMax")); }
+
+    private static readonly Dictionary<CondOwner, Destructable> Checks = new Dictionary<CondOwner, Destructable>();
+    /// <summary>A part worn this far, seen by the game's own check of its damage, which it makes whenever the damage has changed and which asks for the wear to be shown again.</summary>
+    private static void Hurt(CondOwner co, double share)
+    {
+        Worn(co, share);
+        Destructable d;
+        if (!Checks.TryGetValue(co, out d))
+        {
+            d = WatchTests.Alive<Destructable>();
+            WatchTests.Set(d, "co", co); d.aChecks = new List<DestCheck>();
+            d.SetData(DataHandler.dictCOs[co.strCODef].aUpdateCommands.First(c => c.StartsWith("Destructable,StatDamage,")).Split(','));
+            Checks[co] = d;
+        }
+        d.DamageCheck();
+    }
+
+    private static void Wearing()
+    {
+        Console.WriteLine("Wear, on the parts' pictures");
+        Harmony stand = new Harmony("test.wear");
+        stand.Patch(AccessTools.Method(typeof(Item), "VisualizeOverlays"), new HarmonyMethod(typeof(WearStubs).GetMethod("Refresh", Any)));
+        stand.Patch(AccessTools.Method(typeof(DataHandler), "GetMaterial"), new HarmonyMethod(typeof(WearStubs).GetMethod("Made", Any)));
+        stand.Patch(AccessTools.PropertySetter(typeof(Renderer), "sharedMaterial"), new HarmonyMethod(typeof(WearStubs).GetMethod("Skip", Any)));
+        MethodInfo alt = typeof(Item).GetMethods(Any).Single(m => m.Name == "SetAlt" && m.GetParameters().Length > 1);
+        stand.Patch(alt, null, new HarmonyMethod(typeof(WearStubs).GetMethod("Paint", Any)));
+        try
+        {
+            Build(0);
+            string[] fitted = { "Breech", "Section", "Crossing", "ChamberOff", "ChamberBatt", "ChamberIgnition" };
+            List<string> bad = new List<string>();
+            foreach (string f in fitted)
+            {
+                string pic = Stem + (f.StartsWith("Chamber") ? "Chamber" : f), n = pic + "n", w = pic + "Wornn";
+                CondOwner co = Place(Stem + f, 300 + 10 * bad.Count, 300);
+                Item it = Dress(co);
+                Action<double, string> at = (share, want) =>
+                {
+                    Hurt(co, share);
+                    if (Normal(it) != want || it.ImgOverride != pic || Under(it) != pic + "Worn") bad.Add(f + " at " + share + ": " + it.ImgOverride + " " + Normal(it) + " " + Under(it));
+                };
+                if (Normal(it) != n) bad.Add(f + " new: " + Normal(it));
+                at(0.3, n); at(0.45, n); at(0.5, n); at(0.51, w); at(0.9, w); at(0.45, w); at(0.4, w); at(0.51, w); at(0.45, w); at(0.39, n); at(0.45, n); at(0.6, w); at(0.0, n);
+            }
+            Check("each fitted working form: its worn normal above 0.5, its own again below 0.4, whichever it had between; its picture its own throughout, with the worn one, never the broken one, to show through it", bad.Count == 0, string.Join("; ", bad.Take(4).ToArray()));
+
+            CondOwner part = Place(Stem + "Section", 400, 300);
+            Item look = Dress(part);
+            Painted.Clear(); refreshes = 0;
+            for (int i = 0; i < 200; i++) { Worn(part, 0.55 + 0.001 * (i % 40)); look.VisualizeOverlays(); }
+            Check("  asked two hundred times at more than half worn, it is painted once", refreshes == 200 && Painted.Count == 1, refreshes + " " + Painted.Count);
+
+            // As a save is read: a new thing is made with its definition's pictures, its conditions are put back on it, then its wear is shown.
+            foreach (string f in new[] { "Section", "ChamberIgnition" })
+            {
+                CondOwner was = Place(Stem + f, 410, 300), back = Place(Stem + f, 420, 300);
+                Worn(was, 0.7);
+                Item fresh = Dress(back, false);
+                bool first = Normal(fresh) == Laid(back).strImgNorm;
+                foreach (var c in was.mapConds) if (c.Value.bPersists) back.mapConds[c.Key] = Cond(c.Key, c.Value.fCount);
+                fresh.VisualizeOverlays();
+                Check(Stem + f + " saved at 0.7 and read back has its worn normal before anything else happens to it", first && was.mapConds["StatDamage"].bPersists && Normal(fresh) == Stem + (f == "Section" ? f : "Chamber") + "Wornn", Normal(fresh));
+            }
+            var made = PatchProcessor.GetOriginalInstructions(typeof(DataHandler).GetMethods(Any).Where(m => m.Name == "GetCondOwner").OrderByDescending(m => m.GetParameters().Length).First());
+            Func<string, Type, int> call = (name, on) => made.FindIndex(i => i.operand is MethodInfo && ((MethodInfo)i.operand).Name == name && ((MethodInfo)i.operand).DeclaringType == on);
+            Check("  and the game does it in that order: its conditions put back, then its wear shown", call("SetData", typeof(CondOwner)) >= 0 && call("VisualizeOverlays", typeof(Item)) > call("SetData", typeof(CondOwner)), call("SetData", typeof(CondOwner)) + " " + call("VisualizeOverlays", typeof(Item)));
+
+            // The broken and crated forms, and anything else, are left as they are.
+            bad.Clear();
+            foreach (string f in new[] { Stem + "SectionDmg", Stem + "ChamberDmg", Stem + "SectionLoose", Stem + "BreechDmgLoose", "ItmFusionLaserArray01", "ItmTsTank1x2O2" })
+            {
+                CondOwner co = Place(f, 430, 300);
+                Item it = Dress(co);
+                Painted.Clear();
+                Worn(co, 0.9); it.VisualizeOverlays(); Worn(co, 0.1); it.VisualizeOverlays();
+                if (Painted.Count != 0 || it.ImgOverride != Laid(co).strImg || Normal(it) != Laid(co).strImgNorm) bad.Add(f + " " + Normal(it));
+            }
+            Check("broken and crated ones, the stock laser and a tank keep their own normals however worn", bad.Count == 0, string.Join("; ", bad.ToArray()));
+            CondOwner other = Place(Stem + "Breech", 440, 300);
+            Item dressed = Dress(other);
+            dressed.SetAlt("SomeoneElses", "SomeoneElsesn", "blank");
+            Painted.Clear(); Worn(other, 0.9); dressed.VisualizeOverlays();
+            Check("one that something else has given a picture is left in it", Painted.Count == 0 && dressed.ImgOverride == "SomeoneElses");
+
+            // Thrust wears the rail, and that alone brings the normal.
+            Build(0); Turn();
+            CondOwner s1 = Sections[0], s2 = Sections[1];
+            Item i1 = Dress(s1), i2 = Dress(s2);
+            Worn(s1, 0.4999); Worn(s2, 0.1); i1.VisualizeOverlays(); i2.VisualizeOverlays();
+            bool before = Normal(i1) == Stem + "Sectionn";
+            for (int i = 0; i < 20; i++) rail.GetMethod("Wear", Any).Invoke(null, new object[] { core, 400.0 * 10 });
+            Check("a section at the edge of half worn gets its worn normal from thrust's own wear, and its neighbour at a tenth does not", before && Get(s1, "StatDamage") / Get(s1, "StatDamageMax") > 0.5 && Normal(i1) == Stem + "SectionWornn" && Normal(i2) == Stem + "Sectionn", Normal(i1) + " " + Normal(i2) + " " + Get(s1, "StatDamage") / Get(s1, "StatDamageMax"));
+            Check("  and nothing went wrong inside the hook", Told.Count == 0, string.Join("; ", Told.Take(3).ToArray()));
+        }
+        finally { stand.UnpatchSelf(); }
+    }
+
     private static readonly System.Random dice = new System.Random(20261226);
     private static readonly RangeFn Range = (a, b) => a + (b - a) * (float)dice.NextDouble();
-    private static readonly FloatFn Realtime = () => realtime, Frame = () => 0.27f, Speed = () => 1f;
+    private static readonly FloatFn Chance = () => (float)dice.NextDouble(), Realtime = () => realtime, Frame = () => 0.27f, Speed = () => 1f;
 
     private static int Main(string[] args)
     {
@@ -653,6 +779,7 @@ internal static class RailRun
         WatchTests.mono_add_internal_call("UnityEngine.Time::get_deltaTime", Marshal.GetFunctionPointerForDelegate(Frame));
         WatchTests.mono_add_internal_call("UnityEngine.Time::get_timeScale", Marshal.GetFunctionPointerForDelegate(Speed));
         WatchTests.mono_add_internal_call("UnityEngine.Random::Range", Marshal.GetFunctionPointerForDelegate(Range));
+        WatchTests.mono_add_internal_call("UnityEngine.Random::get_value", Marshal.GetFunctionPointerForDelegate(Chance));
         EquipmentTests.Load(args[1].Split(':'));
         EquipmentTests.AdAspera(args[0]);
         string why = (string)torch.GetType("Torchship.Equipment", true).GetMethod("Make", Any).Invoke(null, new object[] { true });
@@ -698,6 +825,9 @@ internal static class RailRun
         int n = 0;
         try { n = mods.CreateClassProcessor(rail).Patch().Count; } catch (Exception e) { bad = e.ToString(); }
         Check("Harmony fits the rail to the reactor's routine", bad == null && n == 1, bad ?? n.ToString());
+        bad = null; n = 0;
+        try { n = mods.CreateClassProcessor(torch.GetType("Torchship.WornNormals", true)).Patch().Count; } catch (Exception e) { bad = e.ToString(); }
+        Check("and the worn normal to the game's own refresh of a part's wear", bad == null && n == 1, bad ?? n.ToString());
         drive.GetMethod("Install", Any).Invoke(null, new object[] { mods });
         bad = null;
         try { torch.GetType("Torchship.RailPanels", true).GetMethod("Install", Any).Invoke(null, new object[] { mods }); } catch (Exception e) { bad = e.ToString(); }
@@ -706,7 +836,7 @@ internal static class RailRun
 
         clock = (Condowner.Utils.Clock)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Condowner.Utils.Clock));
         WatchTests.Set(clock, "_isDisposed", true);        // it then gives the time it was last set to
-        try { Fitting(); Lighting(); Flying(); Faulty(); Laser(); Hands(); }
+        try { Fitting(); Lighting(); Flying(); Faulty(); Laser(); Hands(); Wearing(); }
         catch (Exception e) { Exception x = e; while (x is TargetInvocationException && x.InnerException != null) x = x.InnerException; Check("the scenes ran", false, x.ToString()); }
         Console.WriteLine(failed == 0 ? "All " + passed + " rail reactor checks passed." : failed + " of " + (passed + failed) + " rail reactor checks FAILED.");
         return failed == 0 ? 0 : 1;

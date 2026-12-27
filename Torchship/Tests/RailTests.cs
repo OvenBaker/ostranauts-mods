@@ -33,6 +33,10 @@ internal static partial class EquipmentTests
             && kinds.Select(k => name(k.Key)).SequenceEqual(new[] { "Gong Breech", "Gong Rail Section", "Gong Crossing", "Gong Chamber" }) && kinds.All(k => cos.Where(c => c.Key.StartsWith(stem + k.Key, StringComparison.Ordinal)).All(c => c.Value.strNameFriendly.StartsWith(name(k.Key)))));
 
         HashSet<string> plain = new HashSet<string>(loot["TILFixtureAdds"].GetAllLootNames());
+        // A working part wears with its worn picture, never the broken one's hole, which only the broken item shows; and no other part of ours has the two pictures.
+        Dictionary<string, string> normals = WornNormals(dll);
+        Check("only these four parts have worn pictures: six fitted working forms with a worn normal, and no other part's definition names one", normals.Count == 6 && normals.Keys.All(all.Contains)
+            && cos.Keys.Where(n => n.StartsWith("ItmTs", StringComparison.Ordinal) && !all.Contains(n)).Select(laid).All(i => new[] { i.strImg, i.strImgNorm, i.strImgDamaged }.All(p => p == null || !p.Contains("Worn"))), Join(normals.Keys));
         foreach (var k in kinds)
             foreach (string f in k.Key == "Chamber" ? coreForms : forms)
             {
@@ -66,6 +70,7 @@ internal static partial class EquipmentTests
                     tiles &= points.SequenceEqual(dmg ? new string[0] : sockets.Select(s => (16 * s[0] - 8 * (w - 1)) + "," + (8 * (h - 1) - 16 * s[1])).ToArray());
                 }
                 bool looks = it.strImg == stem + k.Key + (chamber && !loose && !dmg ? "" : f) && it.strImgNorm == stem + k.Key + (loose ? "Loosen" : dmg ? "Dmgn" : "n")
+                    && (dmg ? string.IsNullOrEmpty(it.strImgDamaged) : it.strImgDamaged == stem + k.Key + (loose ? "WornLoose" : "Worn")) && normals.ContainsKey(n) == (!loose && !dmg) && (loose || dmg || normals[n] == stem + k.Key + "Wornn")
                     && Join(it.aLights) == (f == "Batt" || f == "Ignition" ? "[TsRailChamberOn]" : "[]");
                 bool works = (co.jsonPI == null) == (!chamber || loose || dmg) && (co.jsonPI == null || co.jsonPI == "TsRailChamber" + f && DataHandler.dictPowerInfo.ContainsKey(co.jsonPI))
                     && (chamber || (co.mapGUIPropMaps ?? new string[0]).Length == 0 && (co.aTickers ?? new string[0]).Length == 0 && (co.aUpdateCommands ?? new string[0]).All(c => c.StartsWith("Destructable,")))

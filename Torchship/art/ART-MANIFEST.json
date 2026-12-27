@@ -5649,7 +5649,7 @@
    "form": "damaged",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "The approved picture after a hit: torn holes, soot and one split plate; keeps the installed outline. Copied unchanged from studies/beamline-art/production/breechDmg.png on the design site."
+   "notes": "The broken part, drawn over the worn picture; only the broken item shows it. Copied unchanged from studies/beamline-art/wear/gong/breechDmg.png on the design site."
   },
   {
    "file": "ItmTsRailBreechDmgn",
@@ -5667,7 +5667,7 @@
    "form": "damaged",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "The damaged picture's own, its holes shown as pits. Copied unchanged from studies/beamline-art/production/breechDmgn.png on the design site."
+   "notes": "The broken picture's own. Copied unchanged from studies/beamline-art/wear/gong/breechDmgn.png on the design site."
   },
   {
    "file": "ItmTsRailBreechLoose",
@@ -5721,7 +5721,61 @@
    "form": "damaged-loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "The same crop of the damaged part, crated. Copied unchanged from studies/beamline-art/production/breechDmgLoose.png on the design site."
+   "notes": "The crop of the broken part, crated. Copied unchanged from studies/beamline-art/wear/gong/breechDmgLoose.png on the design site."
+  },
+  {
+   "file": "ItmTsRailBreechWorn",
+   "part": "Gong Breech, worn",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "worn",
+   "form": "worn",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Scuffs, scorching, rubbed paint and grease, nothing open: what a working part shows through its own picture as it wears. Copied unchanged from studies/beamline-art/wear/gong/breechWorn.png on the design site."
+  },
+  {
+   "file": "ItmTsRailBreechWornn",
+   "part": "Gong Breech, worn normal map",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "normal",
+   "form": "worn",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The worn picture's own. A working part has it when it is more than half worn, until it is mended to less than 0.4. Copied unchanged from studies/beamline-art/wear/gong/breechWornn.png on the design site."
+  },
+  {
+   "file": "ItmTsRailBreechWornLoose",
+   "part": "Gong Breech, loose and worn",
+   "milestone": 9,
+   "footprint_tiles": [
+    2,
+    2
+   ],
+   "pixels": [
+    32,
+    32
+   ],
+   "kind": "worn",
+   "form": "worn-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The crop of the worn part, crated: what a working part shows through its crate as it wears. Copied unchanged from studies/beamline-art/wear/gong/breechWornLoose.png on the design site."
   },
   {
    "file": "ItmLitTsRailBreechOn",
@@ -5793,7 +5847,7 @@
    "form": "damaged",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "The approved picture after a hit: torn holes, soot and one split plate; keeps the installed outline. Copied unchanged from studies/beamline-art/production/railDmg.png on the design site."
+   "notes": "The broken part, drawn over the worn picture; only the broken item shows it. Copied unchanged from studies/beamline-art/wear/gong/railDmg.png on the design site."
   },
   {
    "file": "ItmTsRailSectionDmgn",
@@ -5811,7 +5865,7 @@
    "form": "damaged",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "The damaged picture's own, its holes shown as pits. Copied unchanged from studies/beamline-art/production/railDmgn.png on the design site."
+   "notes": "The broken picture's own. Copied unchanged from studies/beamline-art/wear/gong/railDmgn.png on the design site."
   },
   {
    "file": "ItmTsRailSectionLoose",
@@ -5865,7 +5919,61 @@
    "form": "damaged-loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "The same crop of the damaged part, crated. Copied unchanged from studies/beamline-art/production/railDmgLoose.png on the design site."
+   "notes": "The crop of the broken part, crated. Copied unchanged from studies/beamline-art/wear/gong/railDmgLoose.png on the design site."
+  },
+  {
+   "file": "ItmTsRailSectionWorn",
+   "part": "Gong Rail Section, worn",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "worn",
+   "form": "worn",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Scuffs, scorching, rubbed paint and grease, nothing open: what a working part shows through its own picture as it wears. Copied unchanged from studies/beamline-art/wear/gong/railWorn.png on the design site."
+  },
+  {
+   "file": "ItmTsRailSectionWornn",
+   "part": "Gong Rail Section, worn normal map",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "normal",
+   "form": "worn",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The worn picture's own. A working part has it when it is more than half worn, until it is mended to less than 0.4. Copied unchanged from studies/beamline-art/wear/gong/railWornn.png on the design site."
+  },
+  {
+   "file": "ItmTsRailSectionWornLoose",
+   "part": "Gong Rail Section, loose and worn",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "worn",
+   "form": "worn-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The crop of the worn part, crated: what a working part shows through its crate as it wears. Copied unchanged from studies/beamline-art/wear/gong/railWornLoose.png on the design site."
   },
   {
    "file": "ItmLitTsRailSectionOn",
@@ -5955,7 +6063,7 @@
    "form": "damaged",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "The approved picture after a hit: torn holes, soot and one split plate; keeps the installed outline. Copied unchanged from studies/beamline-art/production/crossingDmg.png on the design site."
+   "notes": "The broken part, drawn over the worn picture; only the broken item shows it. Copied unchanged from studies/beamline-art/wear/gong/crossingDmg.png on the design site."
   },
   {
    "file": "ItmTsRailCrossingDmgn",
@@ -5973,7 +6081,7 @@
    "form": "damaged",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "The damaged picture's own, its holes shown as pits. Copied unchanged from studies/beamline-art/production/crossingDmgn.png on the design site."
+   "notes": "The broken picture's own. Copied unchanged from studies/beamline-art/wear/gong/crossingDmgn.png on the design site."
   },
   {
    "file": "ItmTsRailCrossingLoose",
@@ -6027,7 +6135,61 @@
    "form": "damaged-loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "The same crop of the damaged part, crated. Copied unchanged from studies/beamline-art/production/crossingDmgLoose.png on the design site."
+   "notes": "The crop of the broken part, crated. Copied unchanged from studies/beamline-art/wear/gong/crossingDmgLoose.png on the design site."
+  },
+  {
+   "file": "ItmTsRailCrossingWorn",
+   "part": "Gong Crossing, worn",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "worn",
+   "form": "worn",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Scuffs, scorching, rubbed paint and grease, nothing open: what a working part shows through its own picture as it wears. Copied unchanged from studies/beamline-art/wear/gong/crossingWorn.png on the design site."
+  },
+  {
+   "file": "ItmTsRailCrossingWornn",
+   "part": "Gong Crossing, worn normal map",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "normal",
+   "form": "worn",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The worn picture's own. A working part has it when it is more than half worn, until it is mended to less than 0.4. Copied unchanged from studies/beamline-art/wear/gong/crossingWornn.png on the design site."
+  },
+  {
+   "file": "ItmTsRailCrossingWornLoose",
+   "part": "Gong Crossing, loose and worn",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    1
+   ],
+   "pixels": [
+    48,
+    16
+   ],
+   "kind": "worn",
+   "form": "worn-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The crop of the worn part, crated: what a working part shows through its crate as it wears. Copied unchanged from studies/beamline-art/wear/gong/crossingWornLoose.png on the design site."
   },
   {
    "file": "ItmLitTsRailCrossingOn",
@@ -6117,7 +6279,7 @@
    "form": "damaged",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "The approved picture after a hit: torn holes, soot and one split plate; keeps the installed outline. Copied unchanged from studies/beamline-art/production/chamberDmg.png on the design site."
+   "notes": "The broken part, drawn over the worn picture; only the broken item shows it. Copied unchanged from studies/beamline-art/wear/gong/chamberDmg.png on the design site."
   },
   {
    "file": "ItmTsRailChamberDmgn",
@@ -6135,7 +6297,7 @@
    "form": "damaged",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "The damaged picture's own, its holes shown as pits. Copied unchanged from studies/beamline-art/production/chamberDmgn.png on the design site."
+   "notes": "The broken picture's own. Copied unchanged from studies/beamline-art/wear/gong/chamberDmgn.png on the design site."
   },
   {
    "file": "ItmTsRailChamberLoose",
@@ -6189,7 +6351,61 @@
    "form": "damaged-loose",
    "placeholder": null,
    "art_priority": 1,
-   "notes": "The same crop of the damaged part, crated. Copied unchanged from studies/beamline-art/production/chamberDmgLoose.png on the design site."
+   "notes": "The crop of the broken part, crated. Copied unchanged from studies/beamline-art/wear/gong/chamberDmgLoose.png on the design site."
+  },
+  {
+   "file": "ItmTsRailChamberWorn",
+   "part": "Gong Chamber, worn",
+   "milestone": 9,
+   "footprint_tiles": [
+    5,
+    3
+   ],
+   "pixels": [
+    80,
+    48
+   ],
+   "kind": "worn",
+   "form": "worn",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Scuffs, scorching, rubbed paint and grease, nothing open: what a working part shows through its own picture as it wears. Copied unchanged from studies/beamline-art/wear/gong/chamberWorn.png on the design site."
+  },
+  {
+   "file": "ItmTsRailChamberWornn",
+   "part": "Gong Chamber, worn normal map",
+   "milestone": 9,
+   "footprint_tiles": [
+    5,
+    3
+   ],
+   "pixels": [
+    80,
+    48
+   ],
+   "kind": "normal",
+   "form": "worn",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The worn picture's own. A working part has it when it is more than half worn, until it is mended to less than 0.4. Copied unchanged from studies/beamline-art/wear/gong/chamberWornn.png on the design site."
+  },
+  {
+   "file": "ItmTsRailChamberWornLoose",
+   "part": "Gong Chamber, loose and worn",
+   "milestone": 9,
+   "footprint_tiles": [
+    3,
+    3
+   ],
+   "pixels": [
+    48,
+    48
+   ],
+   "kind": "worn",
+   "form": "worn-loose",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The crop of the worn part, crated: what a working part shows through its crate as it wears. Copied unchanged from studies/beamline-art/wear/gong/chamberWornLoose.png on the design site."
   },
   {
    "file": "ItmLitTsRailChamberOn",
