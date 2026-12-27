@@ -26,7 +26,7 @@ namespace Quartermaster
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.quartermaster";
-        public const string Version = "0.6.3";
+        public const string Version = "0.6.4";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, Docked;

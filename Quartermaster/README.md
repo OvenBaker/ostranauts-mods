@@ -2,7 +2,7 @@
 
 A BepInEx mod for Ostranauts. Tell a container what to hold, and your crew keep it stocked.
 
-Version 0.6.3, for game version 1.1.0.7 (also runs on 1.1.0.4).
+Version 0.6.4, for game version 1.1.0.7 (also runs on 1.1.0.4).
 
 > **Early version.** Keep Stocked and restocking have been played. Mark for Salvage being limited to derelicts is new in 0.4.6 and has not been played. Salvage Parts, the contents list and Put Away by crew you have not selected have had little play. Planned haul trips are new in 0.5.0 and have not been played. Mining jobs from inside the ship are new in 0.5.1 and have not been played. Haul Valuables is new in 0.5.2 and has not been played. Miners bringing in their ore is new in 0.5.4 and has not been played. Planned trips were first played in 0.5.4 and carried one thing at a time; filling the bag did not work in 0.5.5 and is mended in 0.5.6, whose first trips in play were clean. Keeping room for what is on its way, finishing broken-off trips and restocking on the haul planner (`Reserve`) are new in 0.6.0 and have not been played. Rubbish going to the garbage furnace is new in 0.6.1 and has not been played. Reports welcome.
 
@@ -186,6 +186,17 @@ With `OtherSides` on, when the game's pick cannot be walked to, the crew member 
 
 Some other mods also change how crew pick or batch their work: Smart Orders and Smarter Hauling are two. Two mods reordering the same job list fight, so when Quartermaster finds one it leaves **nearest job first**, **fuller haul trips** and **planned haul trips** to that mod and says so in the BepInEx log (the fix that keeps haul jobs as hauls stays on). Keep Stocked, Put Away, Salvage Parts, Contents and Find Aboard carry on. It recognises those two mods by name, and any other by the game routines it has patched. `GiveWay` under Compatibility overrides it: `Auto` (the default), `Always`, or `Never`.
 
+## Finishing ordered work at once
+
+A console command, for when you would rather not wait. Open the game's console (F3), type `finishwork` and press Enter.
+
+- Every uninstall you have ordered on your own ships, and on derelicts docked to them, is done at once.
+- Each part that comes loose goes straight into a build waiting for that kind. After that, loose parts on those ships are used: on deck, in unlocked storage, and last what your crew carry.
+- No parts are made. A build with no part stays ordered, and the console says how many are left.
+- Parts keep their wear and their make. Crew working on one of these jobs stop. Nobody gains skill, and no tools are needed.
+- Scrap, dismantle, repair and haul jobs are left alone, and nothing is touched on stations or on other people's ships.
+- There is no undo. Save first.
+
 ## Settings
 
 `BepInEx\config\com.badmojo.ostranauts.quartermaster.cfg`
@@ -226,7 +237,7 @@ Some other mods also change how crew pick or batch their work: Smart Orders and 
 
 ## Saves
 
-Code only. The stock list is stored on the container and saved with the game. Which ore a miner mined, and what a crew member on a haul trip is carrying or was sent for, is stored on them in the same way. If you remove the mod, the lists and notes are ignored and nothing else changes. The loose Primary Exterior Airlock that versions 0.4.10 to 0.6.2 could make now belongs to Torchship (0.22.0 or later). If you have one and do not use Torchship, install it before you update.
+Code only. The stock list is stored on the container and saved with the game. Which ore a miner mined, and what a crew member on a haul trip is carrying or was sent for, is stored on them in the same way. If you remove the mod, the lists and notes are ignored and nothing else changes. The loose Primary Exterior Airlock that versions 0.4.10 to 0.6.3 could make now belongs to Torchship (0.22.0 or later). If you have one and do not use Torchship, install it before you update.
 
 ## Install
 

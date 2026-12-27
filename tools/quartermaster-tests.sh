@@ -13,6 +13,7 @@
 #   Hooks: the mod's own hand-over hooks fitted by the real Harmony to the game's own routines and run, with what needs the
 #   engine stood in for (Quartermaster/Tests/HookTests.cs says what). Compiled together with the mod's sources. Then whole
 #   haul and restocking trips with Hauling/Reserve on a small paper ship (Quartermaster/Tests/ReserveTests.cs).
+#   finishwork over every install and uninstall there is, Torchship's with them, is checked in tools/torchship-tests.sh.
 # Usage: GAME="/path/to/Ostranauts" ./tools/quartermaster-tests.sh   (after ./build.sh, which makes out/Quartermaster.dll)
 #        CORE=/other/BepInEx/core if the one in GAME lacks MonoMod.Utils.dll (the hook checks need it).
 #        DATA=/other/StreamingAssets/data to check against another copy of the game's data.

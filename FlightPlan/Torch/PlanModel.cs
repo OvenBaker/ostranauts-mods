@@ -23,7 +23,7 @@ namespace FlightPlan
         {
             switch (kind)
             {
-                case StepKind.Turn: return new Step { Kind = kind, Value = 90.0 };
+                case StepKind.Turn: return new Step { Kind = kind, Value = -90.0 };
                 case StepKind.Burn: return new Step { Kind = kind, Value = 10.0 };
                 case StepKind.Torch: return new Step { Kind = kind, Value = 60.0, Rate = Plan.TorchRates[0].Lever };
                 default: return new Step { Kind = kind, Value = 60.0 };
@@ -111,14 +111,17 @@ namespace FlightPlan
             }
         }
 
+        /// <summary>A turn as the panel shows it: left is minus, right is plus (the author: "a left turn is -n degrees"). The game counts the other way.</summary>
+        private static double Shown(double turn) { return turn == 0.0 ? 0.0 : -turn; }
+
         internal static string Amount(Step s)
         {
-            return s.Kind == StepKind.Turn ? Math.Abs(s.Value).ToString("0.#", Inv) + "°" : Clock(s.Value);
+            return s.Kind == StepKind.Turn ? Shown(s.Value).ToString("+0.#;-0.#;0", Inv) + "°" : Clock(s.Value);
         }
 
         /// <summary>For the plan page: what the step is, and beside it how much.</summary>
         internal static string Label(Step s) { return s.Kind == StepKind.Turn ? "TURN" : Name(s); }
-        internal static string Sized(Step s) { return s.Kind == StepKind.Turn ? (s.Value < 0.0 ? "RIGHT " : "LEFT ") + Amount(s) : Amount(s); }
+        internal static string Sized(Step s) { return s.Kind == StepKind.Turn ? Amount(s) + "  " + Clock(Length(new[] { s })) : Amount(s); }
 
         internal static string RateName(double lever)
         {
@@ -128,15 +131,20 @@ namespace FlightPlan
 
         /// <summary>
         /// One press of a - or + key: a second or a degree. Of a double key: on to the next whole minute, or the next 15 degrees.
-        /// Held a while (fast), times go ten times as far. A turn keeps its direction; nothing goes below one.
+        /// Held a while (fast), times go ten times as far and stop at one second. A turn goes through nothing and out the other side.
         /// </summary>
         internal static double Press(StepKind kind, double v, bool big, int way, bool fast)
         {
             bool turn = kind == StepKind.Turn;
-            double unit = (turn ? (big ? 15.0 : 1.0) : (big ? 60.0 : 1.0) * (fast ? 10.0 : 1.0)), size = Math.Abs(v);
+            double unit = (turn ? (big ? 15.0 : 1.0) : (big ? 60.0 : 1.0) * (fast ? 10.0 : 1.0)), size = turn ? Shown(v) : v;
             double to = way > 0 ? (Math.Floor(size / unit + 1e-9) + 1.0) * unit : (Math.Ceiling(size / unit - 1e-9) - 1.0) * unit;
-            to = Math.Max(1.0, to);
-            return Limit(kind, turn && v < 0.0 ? -to : to);
+            return Limit(kind, turn ? Shown(to) : Math.Max(1.0, to));
+        }
+
+        /// <summary>The step whose end the map is put to, from the plan page's keys: - and + go a step, the double keys to the present (-1) and to the plan's end.</summary>
+        internal static int Look(int at, int steps, bool big, int way)
+        {
+            return big ? (way < 0 ? -1 : steps - 1) : Math.Max(-1, Math.Min(steps - 1, Math.Min(at, steps - 1) + way));
         }
 
         /// <summary>The next kind of step. Seconds carry over from one timed step to another.</summary>
@@ -159,10 +167,13 @@ namespace FlightPlan
         }
 
         /// <summary>About how long a plan takes, from a ship that is not spinning.</summary>
-        internal static double Length(IList<Step> steps)
+        internal static double Length(IList<Step> steps) { return Length(steps, steps.Count); }
+
+        /// <summary>The same for the first so many steps.</summary>
+        internal static double Length(IList<Step> steps, int first)
         {
             double t = 0.0;
-            foreach (Step s in steps) t += s.Kind == StepKind.Turn ? (s.Value == 0.0 ? 0.0 : Math.Abs(s.Value) / 6.0 + 0.5) : s.Value;
+            for (int i = 0; i < first; i++) { Step s = steps[i]; t += s.Kind == StepKind.Turn ? (s.Value == 0.0 ? 0.0 : Math.Abs(s.Value) / 6.0 + 0.5) : s.Value; }
             return t;
         }
     }
@@ -536,7 +547,8 @@ namespace FlightPlan
 
         internal const int Rows = 5;
         internal static readonly Box Title = new Box(0.2f, 0.92f, 0.8f, 0.98f), Screen = new Box(0.135f, 0.205f, 0.865f, 0.91f);
-        internal static readonly Box Hazard = new Box(0.835f, 0.02f, 0.972f, 0.19f), RunKey = new Box(0.852f, 0.034f, 0.957f, 0.176f);
+        // The keys under the screen start at its left edge and RUN ends at its right one, clear of the plate's corner screws.
+        internal static readonly Box Hazard = new Box(0.74f, 0.028f, 0.865f, 0.182f), RunKey = new Box(0.7555f, 0.041f, 0.8495f, 0.169f);
         internal static readonly string[] Presses = { "--", "-", "+", "++" };
 
         /// <summary>The key beside a line of the screen; side 0 is the left.</summary>
@@ -546,14 +558,23 @@ namespace FlightPlan
             return new Box(x, mid - 0.05f, x + 0.105f, mid + 0.05f);
         }
 
-        internal static Box Press(int i) { return new Box(0.03f + i * 0.15f, 0.035f, 0.165f + i * 0.15f, 0.175f); }
+        internal static Box Press(int i) { return new Box(0.135f + i * 0.14f, 0.04f, 0.26f + i * 0.14f, 0.17f); }
 
         // On the screen, in shares of the screen.
         internal static readonly Box Head = new Box(0.03f, 0.905f, 0.97f, 0.985f), Foot = new Box(0.03f, 0.015f, 0.97f, 0.09f);
 
+        private static float Mid(int row) { return (0.773f - row * 0.112f - Screen.Y0) / (Screen.Y1 - Screen.Y0); }
+
+        /// <summary>Words with no label over them: level with their key.</summary>
+        internal static Box Alone(int side, int row)
+        {
+            float mid = Mid(row), x = side == 0 ? 0.025f : 0.51f;
+            return new Box(x, mid - 0.0425f, x + 0.465f, mid + 0.0425f);
+        }
+
         internal static Box Cell(int side, int row, bool label)
         {
-            float mid = (0.773f - row * 0.112f - Screen.Y0) / (Screen.Y1 - Screen.Y0), x = side == 0 ? 0.025f : 0.51f;
+            float mid = Mid(row), x = side == 0 ? 0.025f : 0.51f;
             return label ? new Box(x, mid + 0.01f, x + 0.465f, mid + 0.07f) : new Box(x, mid - 0.075f, x + 0.465f, mid + 0.01f);
         }
     }

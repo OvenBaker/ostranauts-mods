@@ -73,7 +73,7 @@ start build-availability compile availability-run -main:AvailabilityRun -nowarn:
 start build-yards compile yards-run -main:YardsRun -nowarn:0618 "${refs[@]}" -r:"$B/BepInEx.dll" -r:"$B/0Harmony.dll" Torchship/Tests/YardsRun.cs Torchship/Tests/WatchTests.cs "${PARTS[@]}" "${MODELS[@]}"
 start build-airlock compile airlock-tests "${ENGINE[@]}" Torchship/Tests/AirlockTests.cs
 start build-no-engine compile no-engine "${SYS[@]}" -r:"$B/Mono.Cecil.dll" Torchship/Tests/NoEngine.cs
-cp out/Torchship.dll out/AdAspera.dll out/AbleSpacer.dll "$B"/*.dll "$T"/
+cp out/Torchship.dll out/AdAspera.dll out/AbleSpacer.dll out/Quartermaster.dll "$B"/*.dll "$T"/
 for f in "$M"/*.dll; do
   case "$(basename "$f")" in mscorlib.dll|System.dll|System.*.dll|Mono.*.dll) ;; *) cp --update=none "$f" "$T"/ ;; esac
 done
@@ -100,7 +100,7 @@ swapping() {
   python3 tools/migration_check.py check --game "$SA" --parts "$T/ships/parts" --answers "$T/ships/migration-answers.json"
 }
 start equipment mono "$T/equipment-tests.exe" "$T/Torchship.dll" "$DATA" Torchship/art/ART-MANIFEST.json ${EXPECT:-}
-[ -n "${EXPECT:-}" ] || start airlock mono "$T/airlock-tests.exe" "$T/Torchship.dll" "$DATA"
+[ -n "${EXPECT:-}" ] || start airlock mono "$T/airlock-tests.exe" "$T/Torchship.dll" "$DATA" "$T/Quartermaster.dll"
 start ship mono "$T/ship-tests.exe" "$T/Torchship.dll" "$DATA" "$T/ships" ${EXPECT:-}
 if [ -z "${EXPECT:-}" ]; then
   start watch watching

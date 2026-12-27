@@ -856,7 +856,7 @@ namespace Torchship
     /// <summary>
     /// When the game has read its data, make the equipment. After Ad Aspera's own step here, which reweighs the stock gas
     /// vessels: a refit's mass counts the ones it takes out at those weights. Before Quartermaster's, which up to its version
-    /// 0.6.2 made the primary airlock's loose form itself, and lets it be when it finds one.
+    /// 0.6.3 made the primary airlock's loose form itself, and lets it be when it finds one.
     /// </summary>
     [HarmonyPatch(typeof(DataHandler), "PrepareInteractionInflections")]
     [HarmonyAfter("com.badmojo.ostranauts.adaspera")]

@@ -14,7 +14,7 @@ namespace Torchship
     /// drydock's open berth it can, where the port then lets no ship go without one (OpenBerth.cs). The loose primary is
     /// sold there too, and nothing destroys it, so a ship is not stranded for want of one.
     ///
-    /// Until version 0.6.2 this was part of Quartermaster, and has the same names, so that a loose primary in a save goes on working.
+    /// Until version 0.6.3 this was part of Quartermaster, and has the same names, so that a loose primary in a save goes on working.
     /// Beside a Quartermaster that still has it, this one goes first and that one leaves everything alone.
     /// </summary>
     internal static class Airlocks

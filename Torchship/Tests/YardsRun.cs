@@ -1303,6 +1303,20 @@ internal static class YardsRun
             "ItmTsPressureValveDmgLoose install", "ItmTsPressureValveOffLoose install", "ItmTsRailChamberBatt uninstall", "ItmTsRailChamberIgnition uninstall" };
         Check("none of our " + parts.Count + " forms is without a job it should have (" + rightly.Length + " are so by design)", none.SequenceEqual(rightly), string.Join(", ", none.Except(rightly).Concat(rightly.Except(none).Select(x => "not " + x)).ToArray()));
 
+        // Quartermaster's finishwork ends a job by the step the game ends it with: it must know the job, and the part must have that step.
+        MethodInfo known = Assembly.LoadFrom(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(torch.Location), "Quartermaster.dll")).GetType("Quartermaster.FinishWork", true).GetMethod("Job", Any);
+        List<JsonInstallable> inOut = jobs.Where(j => j.strJobType == "install" || j.strJobType == "uninstall").ToList();
+        if (DataHandler.dictInstallables2 == null) DataHandler.dictInstallables2 = new Dictionary<string, JsonInstallable>();
+        foreach (JsonInstallable j in inOut) Installables.Create(j);        // what the game does with every job once the data is in
+        List<string> stuck = inOut.Where(j =>
+        {
+            string[] full = (DataHandler.dictCOs[j.strActionCO].aUpdateCommands ?? new string[0]).Select(c => c.Split(',')).FirstOrDefault(c => c[0] == "Destructable" && c[1] == j.strProgressStat);
+            Loot end; JsonInteraction ia = null;
+            return !ReferenceEquals(known.Invoke(null, new object[] { "ACT" + j.strName }), j) || full == null || !DataHandler.dictLoot.TryGetValue(full[2], out end)
+                || !end.aCOs.All(c => DataHandler.dictInteractions.TryGetValue(c.Split('=')[0], out ia) && !string.IsNullOrEmpty(ia.objLootModeSwitch));
+        }).Select(j => j.strName).ToList();
+        Check("Quartermaster's finishwork can finish each of them (" + inOut.Count + ")", inOut.Count > 300 && stuck.Count == 0, string.Join(", ", stuck.ToArray()));
+
         // A save keeps a thing's conditions; its menu, jobs and their tests are the data's. So a scoop bought or left lying with an earlier build has what that build gave it.
         foreach (string[] kept in ScoopsKept)
         {

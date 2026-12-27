@@ -14,7 +14,7 @@ Three BepInEx mods for [Ostranauts](https://store.steampowered.com/app/1022980/O
 | [Torchship](Torchship/) | 0.1.0, not released | A fusion drive with four fixed firing rates whose thrust and economy come from the feeders, laser heads and cooling pumps fitted. Fuel has weight. Split out of Ad Aspera in December 2026. Not on the Workshop yet. |
 | [Flight Plan](FlightPlan/) | 0.1.0, not released | A nav console module that flies up to ten written steps by the clock: turns, thruster burns, waits and torch burns. It corrects nothing. Needs Torchship. Not on the Workshop yet. |
 
-All are code only and safe to add to or remove from an existing save, with one exception: Torchship adds parts of its own, and a loose form of the Primary Exterior Airlock (Quartermaster's, in versions 0.4.10 to 0.6.2), so install any loose one before removing that mod.
+All are code only and safe to add to or remove from an existing save, with one exception: Torchship adds parts of its own, and a loose form of the Primary Exterior Airlock (Quartermaster's, in versions 0.4.10 to 0.6.3), so install any loose one before removing that mod.
 
 ## Documentation
 

@@ -5,7 +5,7 @@ using System.Linq;
 using System.Reflection;
 using Ostranauts.Trading;
 
-// The Primary Exterior Airlock can be uninstalled and installed (Torchship/Torch/Game/Airlocks.cs; Quartermaster's until its 0.6.2).
+// The Primary Exterior Airlock can be uninstalled and installed (Torchship/Torch/Game/Airlocks.cs; Quartermaster's until its 0.6.3).
 // The game's own data files are read with the game's own loader (DataHandler.JsonToData), the mod's definitions are
 // made from them by the mod's own code (Airlocks.Define, from the built DLL), and the game's own Installables.Create
 // then turns every job into actions, as it does at load. What is checked is what the game would get.
@@ -87,7 +87,7 @@ internal static class AirlockTests
 
     private static int Main(string[] args)
     {
-        if (args.Length < 2) { Console.WriteLine("usage: airlock-tests.exe <Torchship.dll> <StreamingAssets/data>"); return 2; }
+        if (args.Length < 3) { Console.WriteLine("usage: airlock-tests.exe <Torchship.dll> <StreamingAssets/data> <Quartermaster.dll>"); return 2; }
         airlocks = Assembly.LoadFrom(args[0]).GetType("Torchship.Airlocks", true);
         string data = args[1];
         const string Closed = "ItmDockSys02Closed", Open = "ItmDockSys02Open", Loose = "ItmDockSys02Loose";
@@ -195,6 +195,30 @@ internal static class AirlockTests
             }
             Check(co + ": every progress check the game wired up has its limit (none finishes the moment it looks)", bad.Count == 0, Join(bad));
         }
+
+        Console.WriteLine("6b. Quartermaster's finishwork: every install and uninstall in the game leads to its own finishing step");
+        MethodInfo known = Assembly.LoadFrom(args[2]).GetType("Quartermaster.FinishWork", true).GetMethod("Job", BindingFlags.NonPublic | BindingFlags.Static);
+        Func<string, JsonInstallable> behind = a => (JsonInstallable)known.Invoke(null, new object[] { a });
+        var unknown = new List<string>(); var noParts = new List<string>(); var noEnd = new List<string>(); var others = new List<string>();
+        int jobs = 0;
+        foreach (JsonInstallable ji in d.Jobs.Values)
+        {
+            string act = "ACT" + ji.strName;
+            if (!DataHandler.dictInstallables2.ContainsKey(act + "Allow")) continue;
+            if (ji.strJobType != "install" && ji.strJobType != "uninstall") { if (behind(act) != null || behind(act + "Allow") != null) others.Add(ji.strName); continue; }
+            jobs++;
+            if (behind(act) != ji || behind(act + "Allow") != ji) unknown.Add(ji.strName);
+            if (ji.strJobType == "install" && (!d.Loot.ContainsKey("FeedItmCT" + act) || !d.Loot["FeedItmCT" + act].aCOs.SequenceEqual(ji.aInputs))) noParts.Add(ji.strName);
+            JsonCondOwner on;
+            if (!d.Cos.TryGetValue(ji.strActionCO, out on)) continue;           // a make of something: its base is checked
+            string[] full = (on.aUpdateCommands ?? new string[0]).Select(c => c.Split(',')).FirstOrDefault(c => c[0] == "Destructable" && c[1] == ji.strProgressStat);
+            if (full == null || !d.Loot.ContainsKey(full[2]) || !d.Loot[full[2]].aCOs.All(c => d.Ias.ContainsKey(c.Split('=')[0]) && !string.IsNullOrEmpty(d.Ias[c.Split('=')[0]].objLootModeSwitch))) noEnd.Add(ji.strName);
+        }
+        Check(jobs + " jobs: each is known from its first step and from the work itself", jobs > 900 && unknown.Count == 0, Join(unknown));
+        Check("the primary airlock's own three are among them", new[] { install, outShut, outOpen }.All(j => behind("ACT" + j.strName) == j && behind("ACT" + j.strName + "Allow") == j));
+        Check("scrap, dismantle, repair and the rest are not", others.Count == 0 && behind("ACTHaulItem") == null && behind(null) == null, Join(others));
+        Check("each install has its list of parts", noParts.Count == 0, Join(noParts));
+        Check("each has a finishing step that turns it into something", noEnd.Count == 0, Join(noEnd));
 
         Console.WriteLine("7. The last-airlock rule");
         var removals = Field<HashSet<string>>("Removals");

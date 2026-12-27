@@ -49,6 +49,16 @@ namespace FlightPlan
             return double.IsNaN(t) ? -1.0 : t;
         }
 
+        /// <summary>A path is being worked out for this map, or is about to be.</summary>
+        internal static bool Coming(GUIOrbitDraw gui)
+        {
+            CondOwner nav = gui.COSelfBase();
+            return Showing && nav != null && nav.ship != null && nav.ship.objSS != null && Free(nav.ship) && !MapPatch.Failed;
+        }
+
+        /// <summary>Not held, and nothing else is flying it: a plan could start from here.</summary>
+        private static bool Free(Ship ship) { return !Flights.Held(ship) && !ship.objSS.HasNavData() && Flights.On(ship) == null; }
+
         internal static void Draw(GUIOrbitDraw gui)
         {
             CondOwner nav = gui.COSelfBase();
@@ -56,7 +66,7 @@ namespace FlightPlan
             if (ship == null || ship.objSS == null || !Showing) { Drop(); return; }
             Flight f = Flights.From(nav);
             List<Step> steps = f != null ? f.Run.Steps : Flights.PlanOf(nav);
-            if (steps.Count == 0 || (f != null && f.Run.Done) || (f == null && (Flights.Held(ship) || ship.objSS.HasNavData() || Flights.On(ship) != null))) { Drop(); return; }
+            if (steps.Count == 0 || (f != null && f.Run.Done) || (f == null && !Free(ship))) { Drop(); return; }
 
             double now = StarSystem.fEpoch, ahead = Math.Max(0.0, TimeOf(gui) - now);
             Work(gui, ship, f, steps, now, ahead);
@@ -260,6 +270,7 @@ namespace FlightPlan
     internal static class MapPatch
     {
         private static bool failed;
+        internal static bool Failed { get { return failed; } }
 
         private static void Postfix(GUIOrbitDraw __instance)
         {
