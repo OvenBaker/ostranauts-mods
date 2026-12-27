@@ -128,7 +128,6 @@ namespace Torchship
             JetStream.Fired f = fire();
             double gas = Gas(ship, f.Gas);
             if (gas < f.Gas * 0.9999) { s.Gas = gas; f = fire(); }          // the tanks had less than they showed
-            Acid.By(r.Parts, () => s.Gassed(f));
             double peroxide = f.Peroxide;
             foreach (double each in new[] { f.Peroxide / Math.Max(1, r.Feeds.Count), double.MaxValue })      // from each intake alike, and what one could not give from the others
                 foreach (KeyValuePair<CondOwner, CondOwner> feed in r.Feeds)
@@ -140,8 +139,9 @@ namespace Torchship
                     Drawn.Add(feed.Key);
                 }
             TorchDrive.FuelChanged(ship, peroxide - f.Peroxide);
-            if (!burn && !course) return f.Kg;
+            if (!burn && !course) { if (Acid.Sour) Acid.By(Electrojets.Drew(ship, s, r.Parts, f, false)); return f.Kg; }
             f = Electrojets.Pay(ship, s, r.Parts, f, kg, seconds, course);
+            if (Acid.Sour) Acid.By(Electrojets.Drew(ship, s, r.Parts, f, true));
             if (burn) return mean > 0.0 ? f.Push / mean : 0.0;
             // A course counted on its heat. For what it did not get the gas goes that a cooler jet would have needed, and it is told that there is none, which ends it with the game's own alarm.
             double want = s.Mean(f, meant), got = s.Mean(f, f.Factors);

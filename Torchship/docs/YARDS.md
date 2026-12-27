@@ -4,7 +4,7 @@ Working notes for Torchship 0.22.0. Two kiosks at Titan Shipyards: one sells hul
 
 Marks: **[code]** read in the game's code (decompiled 1.1.0.13). **[data]** read in the game's data. **[tested]** tested outside the game, on the game's own code and data. **[untested]** needs a running game.
 
-Test build. Not installed, untested in play. Every count is a placeholder.
+Test build. Not installed, untested in play. Every count is a placeholder. The same build holds 0.21.0's work, which was never installed by itself: see `ACID.md`.
 
 ## 1. Who decided what
 

@@ -240,6 +240,22 @@ namespace Torchship
             return unpaid ? s.Burn(kg) : f;
         }
 
+        /// <summary>Which jets had the ordinary gas of a burn, and which heaters, a jet's own or the ship's, were heating it. paid: after Pay; otherwise nothing was heated but a computer pilot's Chimera, which always is.</summary>
+        internal static Acid.Drawn Drew(Ship ship, JetStream s, List<CondOwner> jets, JetStream.Fired f, bool paid)
+        {
+            bool flown = Flown(ship);
+            Acid.Drawn d = new Acid.Drawn { Jets = jets, Gas = s.Gassed(f), Heating = new bool[jets.Count], Hot = new bool[jets.Count] };
+            for (int i = 0; i < jets.Count; i++)
+            {
+                d.Heating[i] = flown ? Of(jets[i]) == ElectrojetModel.Chimera : paid && f.Own[i] > 0.0;
+                d.Hot[i] = s.Jets[i].Takes;
+            }
+            if (flown || !paid || !(f.Common > 0.0)) return d;
+            d.Heaters = Working(ship).FindAll(c => States.GetOrCreateValue(c).Kw > 0.0);
+            d.Need = f.Warmed * JetStream.Rate * s.Taking;
+            return d;
+        }
+
         // ---------------------------------------------------------------- a plotted course
 
         private sealed class Plan { internal GasStream.Reading Was; internal double At; }         // the ship's jets and heat when it was plotted; when the game last moved the ship along it

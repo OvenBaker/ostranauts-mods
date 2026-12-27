@@ -173,22 +173,16 @@ Bottles air while the ship flies through a planet's atmosphere. Test build: unte
 
 - **The part.** Four tiles wide and five long, standing on floor anywhere: its duct goes through the deck to a 4 m2 mouth on the hull's underside. The mouth faces the top of its picture. Its one outlet is on the back edge, on the second tile from the left, with the control box beside it; it is worked from the tile behind the control box, which has to be clear. Loose, it packs down to four tiles by three.
 - **Where the gas goes.** Into the vessel behind its outlet, the way a pump delivers: a tank standing there, or the vessel a coupler or hose end there leads to. A 4x4 bulk tank lined up edge to edge behind it takes the outlet on its top row. It stops at that vessel's rating (41.4 MPa for our tanks); with no vessel, or a full one, what it takes in goes back out with the cooling air.
-- **What comes in.** The air outside, as it is, cooled to about room temperature: on Venus mostly carbon dioxide with a little nitrogen. Smoke is knocked out and goes overboard. Sulphuric acid is kept with the rest: see [Acid in the jet gas](#acid-in-the-jet-gas). It takes a share of the air crossing its mouth, 3.9% in cold air and 3.1% in warm, so thicker air and more speed bring more: about 43 kg a second at 150 m/s in Venus's 80 kPa layer, 280 kg for every kilometre flown. A 4x4 tank fills in about four minutes there.
+- **What comes in.** The air outside, as it is, cooled to about room temperature: on Venus mostly carbon dioxide with a little nitrogen. Smoke is knocked out and goes overboard. Sulphuric acid is kept with the rest. It takes a share of the air crossing its mouth, 3.9% in cold air and 3.1% in warm, so thicker air and more speed bring more: about 43 kg a second at 150 m/s in Venus's 80 kPa layer, 280 kg for every kilometre flown. A 4x4 tank fills in about four minutes there.
 - **When nothing comes in.** Docked, held to a station, hovering or landed: no airspeed. In vacuum: no air. Above about 450 K of ram-heated air, about 726 m/s in the cold cloud layer or 518 m/s near Long Beach, it shuts its mouth by itself (HOT AIR) and opens it again once the air reaching it is below 440 K.
 - **Power.** 5.5 kW while it bottles gas, a trickle otherwise; with no power it takes nothing. Its heat leaves with the cooling air, so it does not warm the room it stands in (it needs Ad Aspera, which Torchship requires, for the air outside).
 - **The mouth lever** is in its menu: Shut Mouth and Open Mouth. Shut, it draws nothing.
 - **Info panel.** Mouth open or shut; the catch in kg/s, or why nothing is coming in (mouth shut, no power, HOT AIR, no airspeed, no air outside, no vessel on its outlet, vessel full); the share of acid in the air outside, open or shut; the airspeed and the temperature of the air reaching it; the vessel's pressure against its rating.
 - **Sold** loose only at the atmospheric docks, the Venus cloud cities: one restock in five at the supply kiosks of Long Beach Terminal, Cloudbreak and Porto do Encantado and at the Kang trader in the San Diego Mall; damaged, about three restocks in a hundred at the Aerostat scrap kiosk (Cloudbreak and Porto do Encantado). 1,200 kg, $80,000 ($10,341 damaged). Its running picture is the author's design; the other forms (off, damaged, loose) are made from it by script.
 
-## Acid in the jet gas
+## What your jets burn
 
-Venus's air holds sulphuric acid below about 68 km, up to 1.1% by weight, and the scoop bottles it with the rest. Burn that gas and it wears your jets. Test build: untested in play, and the rate is on trial.
-
-- **What it does.** 25 kg of acid is the whole life of an S-Lift, and a stronger jet lasts in proportion. It is the same for stock jets and ours, with the gas hot or cold. A 4x4 bulk tank of raw Long Beach air holds 77 kg of acid: about a quarter of the life of a set of twelve S-Lifts. The wear is the game's own: it shows, it breaks the jet in the end, and crew restore and repair it as usual. Nothing but the jets wears.
-- **What counts.** Gas burnt, by hand, on autopilot, docking or holding station, at any speed of time. Selling, moving or venting it does no harm. Peroxide carries no acid. Other ships follow the same rule, if they have acid in their tanks.
-- **Seeing it.** The scoop shows the share of acid in the air outside before you open its mouth. A tank with acid in it shows the share beside the H2SO4 in its gas list, and a thruster intake says when the gas it draws has any. The message log tells you the first time you burn some, then when a jet is at half its life and when one breaks.
-- **Getting rid of it.** Climb above the acid before you scoop. Run the gas through a gas extractor: the acid goes out by its waste ring. Or vent the tank overboard and refill it.
-- **Keep it out of the cabin.** A pump that draws on raw Venus air, or a gas extractor with nothing on its waste ring, puts the acid in the room with your crew. A stock contaminants alarm warns of it, and a stock contaminant scrubber takes it out.
+What you burn in your jets now matters.
 
 ## Oxygen Extractor and Gas Extractor
 

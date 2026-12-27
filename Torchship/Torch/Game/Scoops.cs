@@ -163,7 +163,7 @@ namespace Torchship
                     () => co.HasCond(ScoopParts.Off) ? "SHUT" : Of(co) != null && Of(co).Hot ? "SHUT: HOT AIR" : "OPEN"),
                 Peroxide.Row("Catch", "Gas the scoop is bottling now. It takes a share of the air crossing its 4 m2 mouth, about 3.9% of it in cold air and 3.1% in warm, so more speed and thicker air bring more. Smoke is knocked out and goes overboard; everything else is kept, sulphuric acid too.",
                     () => { State s = Of(co); return s == null ? "-" : s.Why ?? s.Kg.ToString("0.0") + " kg/s"; }),
-                Peroxide.Row("Acid", "Sulphuric acid in the air outside, by weight of what the scoop would bottle. It goes into the tank with the rest, and burnt as jet gas it wears the jets. On Venus it lies below about 68 km. A gas extractor sends it out by its waste ring: lead that to a vessel or overboard, not into the cabin.",
+                Peroxide.Row("Acid", "Sulphuric acid in the air outside, by weight of what the scoop would bottle.",
                     () => { State s = Of(co); return s == null ? "-" : AcidModel.Outside(s.Acid); }),
                 Peroxide.Row("Airspeed", "Speed through the air, and the temperature the rammed air reaches the coolers at. Docked, held to a station or hovering, there is no airspeed and nothing comes in.",
                     () => { State s = Of(co); return s == null || !(s.Speed >= ScoopModel.LeastSpeed) ? "no airspeed" : s.Speed.ToString("0") + " m/s, air at the coolers " + s.CoolerK.ToString("0") + " K"; }),
