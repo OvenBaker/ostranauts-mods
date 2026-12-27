@@ -11,7 +11,7 @@ using UnityEngine;
 
 internal static partial class PeroxideRun
 {
-    private const double AcidKg = 0.0980785, Life = 25.0;          // kg a mole; kg of acid for a unit of strength, written out again
+    private const double AcidKg = 0.0980785, Life = 0.65;          // kg a mole; kg of acid for a unit of strength, written out again
     private static Type acid;
     private static string queued;
 
@@ -35,7 +35,9 @@ internal static partial class PeroxideRun
     private static double Damage(CondOwner jet) { return jet.GetCondAmount("StatDamage") / jet.GetCondAmount("StatDamageMax"); }
     private static double Strong_(CondOwner jet) { return jet.HasCond("StatThrustStrength") ? jet.GetCondAmount("StatThrustStrength") : 1.0; }
     /// <summary>The acid that the wear on the ship's jets stands for, kg.</summary>
-    private static double Worn(IEnumerable<CondOwner> jets) { return jets.Sum(j => Damage(j) * Strong_(j) * Life); }
+    private static double Worn(IEnumerable<CondOwner> jets) { return jets.Sum(j => Damage(j) * Strong_(j) * Life / Luck(j)); }
+    /// <summary>How fast acid goes at this part.</summary>
+    private static double Luck(CondOwner co) { return (double)torch.GetType("Torchship.AcidModel", true).GetMethod("Luck", Any).Invoke(null, new object[] { co.strID }); }
     private static double AcidIn(CondOwner bottle) { return Mol(bottle, "H2SO4") * AcidKg; }
     private static double KgIn(CondOwner bottle) { return Gases.Sum(g => GasContainer.GetGasMass(g, Mol(bottle, g))); }
 
@@ -57,7 +59,7 @@ internal static partial class PeroxideRun
         acid = torch.GetType("Torchship.Acid", true);
         Console.WriteLine("Acid in the jet gas, in the game's own flying and gas code");
         Type model = torch.GetType("Torchship.AcidModel", true);
-        Check("25 kg of acid for a unit of strength", (double)model.GetField("KgPerStrength", Any).GetRawConstantValue() == Life);
+        Check("650 g of acid for a unit of strength", (double)model.GetField("KgPerStrength", Any).GetRawConstantValue() == Life);
         // Real gas from here on.
         foreach (MethodBase m in new MethodBase[] { typeof(GasContainer).GetMethods(Any).Single(x => x.Name == "RemoveGasMass"), AccessTools.PropertyGetter(typeof(GasContainer), "Mass"), typeof(GasContainer).GetMethods(Any).Single(x => x.Name == "AddGasMols") })
             stubs.Unpatch(m, HarmonyPatchType.Prefix, "test.stubs");
@@ -70,7 +72,7 @@ internal static partial class PeroxideRun
         stand.Patch(AccessTools.Method(typeof(DataHandler), "GetInteraction"), with(typeof(AcidStubs), "Job"));
         stand.Patch(typeof(MathUtils).GetMethods(Any).Single(m => m.Name == "Rand" && m.ReturnType == typeof(double)), with(typeof(PeroxideRun), "Least"));       // the break is certain; the game rolls for it all the same
         List<string> plain = Flights(false);
-        string[] hooks = { "DrawnPatch", "ManeuverPatch", "CoursePatch", "TripPatch", "VesselPatch" };
+        string[] hooks = { "DrawnPatch", "WearPatch", "ManeuverPatch", "CoursePatch", "TripPatch", "VesselPatch" };
         Check("every hook of the acid is listed here", new HashSet<string>(acid.GetNestedTypes(Any).Where(t => t.GetCustomAttributes(typeof(HarmonyPatch), false).Length > 0).Select(t => t.Name)).SetEquals(hooks));
         foreach (string h in hooks)
         {
@@ -84,7 +86,7 @@ internal static partial class PeroxideRun
             Callers();
             List<string> after = Flights(true);
             Check("30 ships on real gas, clean and sour, flown at random without our hooks and with them: every number the game gives is the same to the last bit, " + plain.Count + " orders", plain.Count == 600 && plain.SequenceEqual(after), plain.Zip(after, (a, b) => a == b ? 0 : 1).Sum() + " differ");
-            Burning(); NotBurning(); HotGas(); Breaking(); Telling(); Cures(); Scooping();
+            Burning(); NotBurning(); HotGas(); Heaters_(); Breaking(); Falling(); Telling(); Cures(); Scooping();
         }
         finally { stand.UnpatchSelf(); mods.UnpatchSelf(); CrewSim.coPlayer = null; CrewSim.aPatchesApplied = null; }
     }
@@ -140,8 +142,8 @@ internal static partial class PeroxideRun
             for (double t = 0; t < 60.0 - 1e-6; t += step) Push(step);
             double gone = had - AcidIn(b);
             each.Add(gone);
-            Check("a minute at full thrust, " + (step < 0.1 ? "sixty frames" : step + " s") + (step < 0.1 ? " a second" : " a step") + ": " + (kg - KgIn(b)).ToString("0") + " kg of gas with " + gone.ToString("0.000") + " kg of acid, all of it on the jets, each losing the same part of its life",
-                gone > 1.0 && Alike(Worn(all), gone, 1e-6) && all.All(j => Alike(Damage(j), gone / (Life * 5.25), 1e-6)), Worn(all) + " of " + gone + "; " + string.Join(" ", all.Select(j => Damage(j).ToString("R")).ToArray()));
+            Check("a minute at full thrust, " + (step < 0.1 ? "sixty frames" : step + " s") + (step < 0.1 ? " a second" : " a step") + ": " + (kg - KgIn(b)).ToString("0") + " kg of gas with " + gone.ToString("0.000") + " kg of acid, all of it on the jets, each by its strength and its luck",
+                gone > 1.0 && Alike(Worn(all), gone, 1e-6) && all.All(j => Alike(Damage(j), gone * Luck(j) / (Life * 5.25), 1e-6)), Worn(all) + " of " + gone + "; " + string.Join(" ", all.Select(j => Damage(j).ToString("R")).ToArray()));
         }
         Check("  the same total whatever the step", each.All(g => Alike(g, each[0], 1e-4)), string.Join(", ", each.Select(g => g.ToString("R")).ToArray()));
 
@@ -155,10 +157,10 @@ internal static partial class PeroxideRun
         // ---- more than one vessel, the first clean
         Sea(20000.0);
         jet = Jet("ItmRCSCluster01");
-        CondOwner clean = Sour(0.1, "N2", 100.0), sour = Sour(0.1, "N2", 900.0, "H2SO4", 100.0);
+        CondOwner clean = Sour(0.1, "N2", 100.0), sour = Sour(0.1, "N2", 900.0, "H2SO4", 10.0);
         Push(3.0); bool none = Damage(jet) == 0.0 && Mols(clean) < 100.0;
         for (int i = 0; i < 3; i++) Push(1.0);
-        was = 100.0 * AcidKg - AcidIn(sour);
+        was = 10.0 * AcidKg - AcidIn(sour);
         Check("two bottles, the first clean: no wear until it is empty, then the second's acid", none && Mols(clean) < 1e-6 && was > 0.0 && Alike(Worn(new[] { jet }), was, 1e-6), none + " " + was + " " + Worn(new[] { jet }));
 
         // ---- gas on its way into the vessel
@@ -180,9 +182,9 @@ internal static partial class PeroxideRun
                 CondOwner[] two = { Jet("ItmRCSCluster01"), Jet("ItmRCSCluster02") };
                 CondOwner b = Sour(0.787, Raw(13000));
                 was = AcidIn(b);
-                double used; Fly(3600.0, step, 200.0, out used, tankless);
+                double used; Fly(3600.0, step, 80.0, out used, tankless);
                 each.Add(was - AcidIn(b));
-                Check("a plotted burn of 200 kg in an hour, " + step + " s a step: its " + each.Last().ToString("0.000") + " kg of acid on the jets", each.Last() > 1.0 && Alike(Worn(two), each.Last(), 1e-6), Worn(two).ToString());
+                Check("a plotted burn of 80 kg in an hour, " + step + " s a step: its " + each.Last().ToString("0.000") + " kg of acid on the jets", each.Last() > 0.5 && Alike(Worn(two), each.Last(), 1e-6), Worn(two).ToString());
             }
             Check("  the same total at every speed", each.All(g => Alike(g, each[0], 1e-3)), string.Join(", ", each.Select(g => g.ToString("R")).ToArray()));
         }
@@ -201,11 +203,11 @@ internal static partial class PeroxideRun
     }
     private static CondOwner tankless { get { CondOwner c = Intake(0.0, true); Count(c, false); return c; } }      // for Fly, which measures a bottle of its own kind
 
-    private static object Trip()
+    private static object Trip(double kg = 100.0)
     {
         Type fly = typeof(Ostranauts.Ships.Commands.FlyTo);
         object trip = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(fly), dto = Activator.CreateInstance(fly.GetNestedType("TripFuelDTO", Any));
-        dto.GetType().GetField("FuelCost").SetValue(dto, 100.0);
+        dto.GetType().GetField("FuelCost").SetValue(dto, kg);
         fly.GetField("_tripFuelDTO", Any).SetValue(trip, dto);
         fly.BaseType.GetProperty("ShipUs").GetSetMethod(true).Invoke(trip, new object[] { ship });
         return trip;
@@ -240,22 +242,77 @@ internal static partial class PeroxideRun
         b = Sour(0.787, "N2", 9000.0, "H2SO4", 1000.0); Intake(500.0, false); Frame();
         had = AcidIn(b);
         Push(1.0);
-        Check("four Cobs whose peroxide is half their gas: they wear half as fast as the S-Lifts beside them, and it all adds up", Alike(Damage(cobs[0]), Damage(cold[0]) / 2, 1e-5) && Alike(Worn(cold.Concat(cobs)), had - AcidIn(b), 1e-6), Damage(cobs[0]) + " " + Damage(cold[0]));
+        Check("four Cobs whose peroxide is half their gas: they wear half as fast as the S-Lifts beside them, and it all adds up", Alike(Damage(cobs[0]) / Luck(cobs[0]), Damage(cold[0]) / Luck(cold[0]) / 2, 1e-5) && Alike(Worn(cold.Concat(cobs)), had - AcidIn(b), 1e-6), Damage(cobs[0]) + " " + Damage(cold[0]));
         had = AcidIn(b); double before = Worn(cold.Concat(cobs));
         WatchTests.Set(ship, "nLoadState", Ship.Loaded.Edit);
-        object trip = Trip(); trip.GetType().GetMethod("ApplyTripFuel", Any).Invoke(trip, new object[] { 0.5 });
-        Check("  and on a computer pilot's trip", had - AcidIn(b) > 1.0 && Alike(Worn(cold.Concat(cobs)) - before, had - AcidIn(b), 1e-5), (Worn(cold.Concat(cobs)) - before) + " of " + (had - AcidIn(b)));
-        // ---- heated: the same rate
-        double[] worn = new double[2];
-        for (int i = 0; i < 2; i++)
+        object trip = Trip(2.0); trip.GetType().GetMethod("ApplyTripFuel", Any).Invoke(trip, new object[] { 0.5 });
+        Check("  and on a computer pilot's trip", had - AcidIn(b) > 0.1 && Alike(Worn(cold.Concat(cobs)) - before, had - AcidIn(b), 1e-5), (Worn(cold.Concat(cobs)) - before) + " of " + (had - AcidIn(b)));
+        // ---- a jet that heats its own gas: twice the wear, while it does
+        double[] worn = new double[3];
+        for (int i = 0; i < 3; i++)
         {
             Sea(20000.0);
-            CondOwner battery2 = Store(i == 0 ? 0.0 : 80.0), head = Head(2, battery2);
-            b = Sour(0.787, "N2", 9000.0, "H2SO4", 1000.0); Second(); had = AcidIn(b);
-            Push(1.0); worn[i] = Damage(head);
-            Check("a Serenade " + (i == 0 ? "cold" : "hot") + ": " + (100 * worn[i]).ToString("0.00") + "% for " + (had - AcidIn(b)).ToString("0.000") + " kg", Alike(Worn(new[] { head }), had - AcidIn(b), 1e-6) && worn[i] > 0.0, Row(head, "Heat"));
+            CondOwner battery2 = Store(i == 0 ? 0.0 : 80.0), head = Head(2, battery2), kiln = i < 2 ? null : Four(battery2);
+            b = Sour(1.0, "N2", 9000.0, "H2SO4", 300.0); Second(); had = AcidIn(b);
+            Push(1.0); worn[i] = Worn(new[] { head }) / (had - AcidIn(b));
+            Check("a Serenade " + new[] { "without power", "heating its own gas", "whose gas comes hot from a kiln, its own heater idle" }[i] + ": " + worn[i].ToString("0.000") + " times the ordinary wear (\"" + Row(head, "Heat") + "\")", Alike(worn[i], i == 1 ? 2.0 : 1.0, 1e-5), Row(head, "Heat"));
         }
-        Check("  the same hot as cold", Alike(worn[0], worn[1], 1e-6), worn[0] + " " + worn[1]);
+        // ---- the stock Chimera: twice with power, and always on a computer pilot's ship, where it is always hot
+        foreach (string how in new[] { "without power", "with power", "a computer pilot's" })
+        {
+            Sea(20000.0);
+            CondOwner head = Head(0, Store(how == "with power" ? 80.0 : 0.0));
+            if (how[0] == 'a') { ship.strRegID = "TEST"; ship.IsAIShip = true; }
+            b = Sour(1.0, "N2", 9000.0, "H2SO4", 300.0); Second(); had = AcidIn(b);
+            Push(1.0); double times = Worn(new[] { head }) / (had - AcidIn(b));
+            Check("a Chimera, " + how + ": " + times.ToString("0.000"), Alike(times, how == "without power" ? 1.0 : 2.0, 1e-5));
+        }
+    }
+
+    /// <summary>What a gas heater's wear stands for, kg of acid: its strength is what it can bring to full heat, and it goes twice as fast as a cold jet.</summary>
+    private static double Boiled(CondOwner h, double kw) { return Damage(h) * kw / (Rate * Gas1 * 2.0625) * Life / 2 / Luck(h); }
+
+    private static void Heaters_()
+    {
+        foreach (string kind in new[] { "Barrel", "Module", "Kiln", "Orochi", "Compressore" })
+        {
+            double kw = new Dictionary<string, double> { { "Barrel", 700 }, { "Module", 900 }, { "Kiln", 1700 }, { "Orochi", 1050 }, { "Compressore", 350 } }[kind];
+            List<double> got = new List<double>();
+            foreach (string how in new[] { "on", "unpowered", "off" })
+            {
+                Sea(20000.0);
+                CondOwner jiko = Fed(), h = Heats(kind, -1.0, Store(how == "unpowered" ? 0.0 : 80.0)), b = Sour(1.0, "N2", 9000.0, "H2SO4", 100.0);
+                if (how == "off") { Count(h, false); h.mapConds["IsOff"] = Cond("IsOff", 1.0); Count(h, true); }
+                Second(); double had = AcidIn(b);
+                Push(1.0);
+                got.Add(Boiled(h, kw) / (had - AcidIn(b)));
+                if (!Alike(Worn(new[] { jiko }), had - AcidIn(b), 1e-5)) got.Add(double.NaN);        // the jet it feeds goes at the cold rate, hot or not
+            }
+            Check("the " + kind + " heating a Jiko's gas wears by all the acid in it, and the Jiko at the cold rate; without power, or switched off, the heater does not wear", got.Count == 3 && Alike(got[0], 1.0, 1e-4) && got[1] == 0.0 && got[2] == 0.0, string.Join(" ", got.Select(g => g.ToString()).ToArray()));
+        }
+        {
+            Sea(20000.0);
+            CondOwner store = Store(80.0), barrel = Two(store), kiln = Four(store), s = Jet("ItmRCSCluster01"), j = Fed(), b = Sour(1.0, "N2", 9000.0, "H2SO4", 100.0); Second(); double had = AcidIn(b);
+            Push(1.0);
+            double half = (had - AcidIn(b)) / 2;
+            Check("a barrel and a kiln, with a Jiko and an S-Lift: only the Jiko's gas passes them, shared by their kilowatts", Alike(Boiled(barrel, 700), half * 700 / 2400, 1e-4) && Alike(Boiled(kiln, 1700), half * 1700 / 2400, 1e-4) && Alike(Worn(new[] { s }), half, 1e-4) && Alike(Worn(new[] { j }), half, 1e-4), Boiled(barrel, 700) + " " + Boiled(kiln, 1700) + " " + half);
+            Sea(20000.0);
+            store = Store(80.0); kiln = Four(store); j = Fed(); Intake(500.0, false); b = Sour(1.0, "N2", 9000.0, "H2SO4", 100.0); Second();
+            Push(1.0);
+            Check("all its gas from peroxide: neither the kiln nor the Jiko wears", Damage(kiln) == 0.0 && Damage(j) == 0.0, Damage(kiln) + " " + Damage(j));
+        }
+        List<string> wrong = new List<string>();
+        foreach (string kind in new[] { "Barrel", "Module", "Kiln", "Orochi", "Compressore" })
+            foreach (double step in new[] { 0.05, 1000.0 })
+            {
+                Sea(1e6); CrewSim.coPlayer = null;
+                CondOwner h = Heats(kind, -1.0, Store(1e6)); Fed().mapConds["StatDamageMax"].fCount = 0.0; Sour(1e6, "N2", 1e8, "H2SO4", 1e7); Second();
+                double life = h.GetCondAmount("StatDamageMax"); int n = 0; string job = null;
+                while (job == null && n++ < 500) { Push(step); job = Breaks(h); }
+                string into = Becomes(job);
+                if (into != "ItmTsHeater" + kind + "Dmg" || !DataHandler.dictCOs.ContainsKey(into) || h.GetCondAmount("StatDamage") > life * 1e-6 || h.GetCondAmount("StatDamage") < 0.0 || step > 1 && n != 1 || step < 1 && n < 5) wrong.Add(kind + " " + step + ": " + n + " " + job + " " + into);
+            }
+        Check("each of the five heaters, worn through slowly and in one enormous burn: the game's own check breaks it into its own damaged form, with nothing over", wrong.Count == 0, string.Join("; ", wrong.ToArray()));
     }
 
     /// <summary>The game's own check of a worn part, from its own definition: what it then does to itself, or null.</summary>
@@ -283,7 +340,7 @@ internal static partial class PeroxideRun
                 CondOwner jet = Jet(kind), b; Frame();
                 double life = jet.GetCondAmount("StatDamageMax"), strong = Strong_(jet);
                 b = Sour(1e6, "H2SO4", 1e9);
-                float step = (float)(dose * Life / Rate); int burns = 0;
+                float step = (float)(dose * Life / Rate / Luck(jet)); int burns = 0;
                 string job = null;
                 while (job == null && burns++ < 200) { Push(step); job = Breaks(jet); }
                 double left = jet.GetCondAmount("StatDamage");
@@ -291,16 +348,150 @@ internal static partial class PeroxideRun
                 bool ok = into == kind + "Dmg" && DataHandler.dictCOs.ContainsKey(into) && left >= 0.0 && left < life * 1e-6 && burns >= (dose < 1 ? 99 : 1) && burns <= (dose < 1 ? 102 : 2);
                 if (!ok) wrong.Add(kind + " at " + dose + ": " + burns + " burns, " + job + " to " + into + ", " + left + " left of " + life);
             }
-        Check("each of the " + kinds.Count + " gas jets, " + string.Join(", ", kinds.ToArray()) + ", worn through a hundredth at a time, in one burn, and in one ten thousand times too big: it lasts its 25 kg a unit, the game's own check breaks it into its own damaged form, and nothing is left over to go on to that", kinds.Count >= 11 && wrong.Count == 0, string.Join("; ", wrong.ToArray()));
+        Check("each of the " + kinds.Count + " gas jets, " + string.Join(", ", kinds.ToArray()) + ", worn through a hundredth at a time, in one burn, and in one ten thousand times too big: it lasts its 650 g a unit by its luck, the game's own check breaks it into its own damaged form, and nothing is left over to go on to that", kinds.Count >= 11 && wrong.Count == 0, string.Join("; ", wrong.ToArray()));
 
         // At its end and not yet broken, it is left alone; damaged jets are not in the game's list.
         Sea(20000.0);
         CondOwner one = Jet("ItmRCSCluster01"), two = Jet("ItmRCSCluster01");
         one.mapConds["StatDamage"].fCount = 5.99;
         Sour(1e3, "H2SO4", 1e6);
-        for (int i = 0; i < 20; i++) Push(1.0);
+        for (int i = 0; i < 20; i++) Push(0.02);
         double end = one.GetCondAmount("StatDamage");
         Check("a jet at its end waits there for the game to break it, while the other goes on wearing", end >= 6.0 && end < 6.0 + 1e-7 && Damage(two) > 0.2 && Damage(two) < 1.0, end + " " + Damage(two));
+    }
+
+    // ---------------------------------------------------------------- jets that break part way
+
+    private static double[] when;                   // the second each jet of the ship broke at
+    private static List<CondOwner> fleet;
+
+    /// <summary>What the game does in the next frame: parts at their end break, and are no longer the ship's.</summary>
+    private static void Settle(double at)
+    {
+        foreach (CondOwner j in fleet.Where(j => Thrusters.Contains(j)).ToList()) if (Breaks(j) != null) { Count(j, false); when[fleet.IndexOf(j)] = at; }
+        Frame();
+    }
+    private static CondOwner Set_(int jets, string kind = "ItmRCSCluster01", double volume = 1000.0)
+    {
+        Sea(20000.0); ship.aNavs = new List<CondOwner>(); ship.strRegID = "TEST"; CrewSim.coPlayer = null;
+        int from = ids; ids = 5000;                 // the same jets, with the same luck, every time
+        fleet = Enumerable.Range(0, jets).Select(i => Jet(kind)).ToList();
+        ids = Math.Max(from, 6000);
+        when = fleet.Select(j => 0.0).ToArray();
+        return Sour(volume, Raw(1e6));
+    }
+
+    private static void Falling()
+    {
+        // ---- by hand or an autopilot: twelve S-Lifts at full thrust on raw gas, at every length of step, the game breaking them in between
+        const double raw = 0.0035 * AcidKg / (0.9616 * 0.04401 + 0.0349 * 0.0280134 + 0.0035 * AcidKg);
+        List<string> wrong = new List<string>();
+        double worstGas = 0.0, worstTime = 0.0;
+        foreach (double seconds in new[] { 100.0, 150.0, 230.0, 400.0 })
+            foreach (double step in new[] { 0.05, 1.0, 10.0, 50.0, 1e9 })
+            {
+                CondOwner b = Set_(12); double had = KgIn(b), sour = AcidIn(b), thrust = 12.0;
+                double[] due = fleet.Select(j => Life / raw / Rate / Luck(j)).ToArray();         // when each is due, s
+                for (double t = 0.0; t < seconds - 1e-6; )
+                {
+                    double dt = Math.Min(step, seconds - t);
+                    int firing = Thrusters.Count; double was = KgIn(b), got = Push(dt);
+                    t += dt;
+                    if (Math.Abs(got - firing) > 1e-4 || Math.Abs(was - KgIn(b) - firing * Rate * dt) > 1e-3 * firing * dt * Rate) wrong.Add(step + " s steps at " + t + ": push " + got + " of " + firing + " jets for " + (was - KgIn(b)) + " kg");
+                    Settle(t);
+                }
+                for (int i = 0; i < 12; i++)
+                {
+                    bool broken = when[i] > 0.0;
+                    if (broken != due[i] < seconds - 0.01 && Math.Abs(due[i] - seconds) > 0.1) wrong.Add(step + " s steps, " + seconds + " s: jet " + i + (broken ? " broke" : " did not break") + ", due at " + due[i]);
+                    if (broken) worstTime = Math.Max(worstTime, step < 2 ? Math.Abs(when[i] - due[i]) : 0.0);
+                    else if (!Alike(Damage(fleet[i]), seconds / due[i], 1e-3)) wrong.Add(step + " s steps, " + seconds + " s: jet " + i + " at " + Damage(fleet[i]) + " and not " + seconds / due[i]);
+                }
+                worstGas = Math.Max(worstGas, step < 0.1 ? Math.Abs(had - KgIn(b) - Rate * due.Sum(d => Math.Min(d, seconds))) : 0.0);
+            }
+        Check("twelve S-Lifts flat out on raw Long Beach gas for 100, 150, 230 and 400 s, in steps from a twentieth of a second to one of the whole: the same jets break and the rest are worn the same, the push and the gas are those of the jets that fire (within " + worstTime.ToString("0.00") + " s, " + worstGas.ToString("0.0") + " kg)", wrong.Count == 0 && worstTime <= 1.01 && worstGas < 5.0, string.Join("; ", wrong.Take(8).ToArray()));
+
+        // ---- the last one gone
+        CondOwner last = Set_(2); for (int i = 0; i < 300; i++) { Push(1.0); Settle(i); }
+        double kg = KgIn(last), pushed = Push(1.0);
+        Check("with every jet broken: no push, and no gas drawn", Thrusters.Count == 0 && pushed == 0.0 && KgIn(last) == kg, pushed + " " + (kg - KgIn(last)));
+
+        // ---- a plotted course of the player's, long enough to break them all
+        Harmony h = new Harmony("test.acid.courses");
+        h.Patch(AccessTools.Method(typeof(AIShipManager), "GetAIShipByRegID"), new HarmonyMethod(typeof(CourseStubs).GetMethod("NoPilot", Any)));
+        h.Patch(typeof(Ship).GetMethods(Any).Single(m => m.Name == "StopManeuver"), new HarmonyMethod(typeof(CourseStubs).GetMethod("Note", Any)));
+        h.Patch(typeof(Ship).GetMethods(Any).Single(m => m.Name == "LogAdd"), new HarmonyMethod(typeof(CourseStubs).GetMethod("Note", Any)));
+        if (DataHandler.dictStrings == null) DataHandler.dictStrings = new Dictionary<string, string>();
+        DataHandler.dictStrings["NAV_LOG_AP_DISABLED"] = DataHandler.dictStrings["OBJV_NAV_AUTOPILOT_DESC"] = "stopped";
+        try
+        {
+            wrong.Clear(); double[] first = null; List<string> spent = new List<string>();
+            foreach (double step in new[] { 0.5, 5.0, 60.0, 3600.0, 21600.0 })
+            {
+                CondOwner b = Set_(12); double had = KgIn(b), used;
+                string how = Fly(21600.0, step, 5000.0, out used, tankless, n => Settle(n + 1));
+                used = had - KgIn(b); Settle(1e6);
+                double[] worn = fleet.Select((j, i) => when[i] > 0.0 ? 1.0 : Damage(j)).ToArray();
+                if (first == null) first = worn;
+                spent.Add(used.ToString("0") + " kg at " + step + " s");
+                double most = fleet.Max(j => Luck(j)), breaks = 12 * Life / raw / most;
+                if (how != "ended" || when.Count(w => w > 0.0) != 1 || !worn.Zip(first, (x, y) => Alike(x, y, 1e-6)).All(x => x) || used < breaks * 0.999 || used > breaks + 5000.0 * step / 21600.0 + 1.0) wrong.Add(step + " s: " + how + ", " + when.Count(w => w > 0.0) + " broken, " + used + " kg, " + string.Join(" ", worn.Select(w => w.ToString("0.000")).ToArray()));
+            }
+            Check("a plotted six-hour burn of 5,000 kg of raw gas, enough for the twelve four times over, in steps of half a second to one time skip of six hours: every time one jet breaks, the console ends the course there as the game does with a jet gone, and the eleven are worn alike (" + string.Join(", ", spent.ToArray()) + ")", wrong.Count == 0, string.Join("; ", wrong.ToArray()));
+
+            // ---- a computer pilot flies its course to the end whatever breaks, as the game has it
+            wrong.Clear(); first = null;
+            foreach (double part in new[] { 900.0, 1400.0, 5000.0 })
+            {
+                first = null;
+                foreach (double step in new[] { 2.0, 60.0, 3600.0, 21600.0 })
+                {
+                    CondOwner b = Set_(12); ship.IsAIShip = true; double had = KgIn(b), used;
+                    string how = Fly(21600.0, step, part, out used, tankless, n => Settle(n + 1)); Settle(1e6);
+                    double[] worn = fleet.Select((j, i) => when[i] > 0.0 ? 1.0 : Damage(j)).ToArray();
+                    if (first == null) first = worn;
+                    if (how != "flown" || !Alike(had - KgIn(b), part, 1e-3) || !worn.Zip(first, (x, y) => Math.Abs(x - y) < 0.01).All(x => x)) wrong.Add(part + " kg, " + step + " s: " + how + " " + (had - KgIn(b)) + " " + string.Join(" ", worn.Select(w => w.ToString("0.000")).ToArray()));
+                }
+                if (part < 1000 && (first.All(w => w == 1.0) || first.All(w => w < 1.0))) wrong.Add("nothing to see at " + part);
+            }
+            Check("a computer pilot's course on 900, 1,400 and 5,000 kg: flown to its end on the gas set for it, those left taking the share of those that break, and the same jets broken at every step from 2 s to six hours", wrong.Count == 0, string.Join("; ", wrong.ToArray()));
+
+            // ---- a course that counts on heat, and the heater that gives it breaks
+            wrong.Clear();
+            foreach (double step in new[] { 0.5, 60.0, 3600.0 })
+            {
+                CondOwner b = Set_(6, "ItmTsJiko"), store = Store(1e6), kiln = Four(store), barrel = Four(store); Second(); Second();
+                WatchTests.Set(kiln, "_strID", "first"); WatchTests.Set(barrel, "_strID", "second"); foreach (CondOwner x in fleet) x.mapConds["StatDamageMax"].fCount *= 10.0;      // the kilns go first
+                double used; string how = Fly(3600.0, step, 3000.0, out used, tankless, n => { if (Breaks(kiln) != null) Count(kiln, false); if (Breaks(barrel) != null) Count(barrel, false); Settle(n + 1); });
+                int gone = new[] { kiln, barrel }.Count(k => Damage(k) >= 1.0 || Breaks(k) != null || !((List<CondOwner>)electro.GetMethod("Fitted", Any).Invoke(null, new object[] { ship })).Contains(k));
+                if (how != "ended" || gone != 1 || Thrusters.Count != 6 || fleet.Any(j => Damage(j) >= 1.0)) wrong.Add(step + " s: " + how + ", " + gone + " heaters gone, " + Thrusters.Count + " jets, " + used + " kg, " + Damage(kiln) + " " + Damage(barrel) + " " + string.Join(" ", fleet.Select(j => Damage(j).ToString("0.00")).ToArray()));
+            }
+            Check("a course plotted hot for six Jikos on two kilns: when the first kiln breaks there is not the heat for it, and it ends there at any step, with one kiln and all six jets left", wrong.Count == 0, string.Join("; ", wrong.ToArray()));
+        }
+        finally { h.UnpatchSelf(); }
+
+        // ---- a mixture of everything, at random: no exception, nothing past its end, no wear on what is broken
+        wrong.Clear(); System.Random r = new System.Random(9);
+        for (int n = 0; n < 60; n++)
+        {
+            CondOwner b = Set_(1 + r.Next(5), r.Next(2) == 0 ? "ItmRCSCluster01" : "ItmTsJiko"), store = Store(1e6);
+            fleet.Add(Head(r.Next(HeadNames.Length), store)); fleet.Add(Jet()); when = new double[fleet.Count];
+            List<CondOwner> hot = new List<CondOwner>(); for (int i = r.Next(3); i > 0; i--) hot.Add(r.Next(2) == 0 ? Two(store) : Four(store));
+            if (r.Next(2) == 0) Intake(50.0 * r.NextDouble(), false);
+            Second(); Dictionary<CondOwner, double> gone = new Dictionary<CondOwner, double>();
+            for (int s = 0; s < 40; s++)
+            {
+                double dt = Math.Pow(10, r.NextDouble() * 5 - 2), was = KgIn(b), firing = Thrusters.Sum(j => Strong_(j));
+                double got = Push(dt);
+                if (double.IsNaN(got) || got < 0.0 || got > firing * 2.1 || was - KgIn(b) > firing * Rate * dt * 1.001) wrong.Add("ship " + n + ": " + got + " from " + firing);
+                foreach (CondOwner c in fleet.Concat(hot)) if (Damage(c) > 1.0 + 1e-8 || gone.ContainsKey(c) && Damage(c) != gone[c]) wrong.Add("ship " + n + ": " + c.strCODef + " at " + Damage(c));
+                foreach (CondOwner c in hot) if (!gone.ContainsKey(c) && Breaks(c) != null) { Count(c, false); gone[c] = Damage(c); }
+                Settle(s + 1);
+                for (int i = 0; i < fleet.Count; i++) if (when[i] == s + 1) gone[fleet[i]] = Damage(fleet[i]);
+                Second();
+            }
+        }
+        Check("60 ships of mixed jets and heaters, with peroxide or without, 40 burns each of a hundredth of a second to a quarter of an hour, breaking as they go: nothing goes wrong, no push without gas, and what is broken wears no more", wrong.Count == 0, string.Join("; ", wrong.Take(6).ToArray()));
     }
 
     private static CondOwner Person(string id) { CondOwner p = Part("ItmBattery02", 90, 90); WatchTests.Set(p, "_strID", id); WatchTests.Set(p, "aMyShips", new HashSet<string>()); p.mapConds["IsHuman"] = Cond("IsHuman", 1.0); return p; }
@@ -325,26 +516,55 @@ internal static partial class PeroxideRun
         Check("the first acid burnt: one line, \"" + string.Join(" / ", Said.ToArray()) + "\"", Said.SequenceEqual(new[] { first }));
         j = set(2); Sour(0.787, Raw(13000)); Push(1.0);
         Check("  and not again in that save", Said.Count == 0);
-        // Half, and the end.
-        Action<CondOwner[], double, int> burn = (jets2, kg, burns) => { for (int i = 0; i < burns; i++) Push((float)(kg / burns / (Rate * jets2.Length))); };
-        string called = DataHandler.dictCOs["ItmRCSCluster01"].strNameFriendly;
+        // Half, and the end. part: of the life of the first of them.
+        Action<CondOwner[], double> burn = (jets2, part) => { for (int i = 0; i < 20; i++) Push((float)(part / 20 * Life / Rate / Luck(jets2[0]))); };
+        string called = DataHandler.dictCOs["ItmRCSCluster01"].strNameFriendly, half = "Acid in the jet gas has worn " + called + " to half its life. Restore it, and burn clean gas.";
+        StarSystem.fEpoch = 1e6;
         j = set(1); foreach (CondOwner x in j) x.strNameFriendly = called;
-        Sour(1e4, "H2SO4", 1e6); burn(j, 12.0, 12);
-        bool quiet = Said.Count == 0; burn(j, 1.0, 1);
-        string half = "Acid in the jet gas has worn " + called + " to half its life. Restore it, and burn clean gas.", end = "Acid in the jet gas has broken " + called + ". Repair it, and burn clean gas.";
+        Sour(1e4, "H2SO4", 1e6); burn(j, 0.48);
+        bool quiet = Said.Count == 0; burn(j, 0.04);
         Check("one jet at half its life, one line: \"" + string.Join(" / ", Said.ToArray()) + "\"", quiet && Said.SequenceEqual(new[] { half }), Damage(j[0]).ToString());
-        burn(j, 11.0, 11); quiet = Said.Count == 1; burn(j, 1.1, 1); burn(j, 5.0, 5);
-        Check("  and when it breaks, one more: \"" + Said.Last() + "\"", quiet && Said.SequenceEqual(new[] { half, end }), string.Join(" / ", Said.ToArray()));
-        j = set(4); Sour(1e4, "H2SO4", 1e6); burn(j, 52.0, 52); burn(j, 50.0, 50);
-        Check("four at once: \"" + string.Join("\", \"", Said.ToArray()) + "\"", Said.SequenceEqual(new[] { "Acid in the jet gas has worn 4 jets to half their life. Restore them, and burn clean gas.", "Acid in the jet gas has broken 4 jets. Repair them, and burn clean gas." }));
+        burn(j, 0.46); quiet = Said.Count == 1; burn(j, 0.04); burn(j, 0.3);
+        Check("  and when it breaks, one more: \"" + Said.Last() + "\"", quiet && Said.SequenceEqual(new[] { half, "Acid in the jet gas has broken " + called + ": no jets left. Repair it, and burn clean gas." }), string.Join(" / ", Said.ToArray()));
+
+        j = set(11); foreach (CondOwner x in j) x.strNameFriendly = called;
+        CondOwner wreck = Part("ItmRCSCluster01Dmg", 60, 20), dark = Part("ItmRCSCluster01Off", 63, 20), loose = Part("ItmRCSCluster01Loose", 66, 20);
+        foreach (CondOwner x in new[] { wreck, dark, loose }) Stand(x, x.tf.position);
+        CondOwner[] order = j.OrderByDescending(x => Luck(x)).ToArray();
+        Sour(1e4, "H2SO4", 1e6); burn(order, 1.0001);
+        Check("the first of eleven, with one broken before and one switched off: \"" + Said.Last() + "\"", Said.Count == 2 && Said[1] == "Acid in the jet gas has broken " + called + ": 11 of 13 jets left. Repair it, and burn clean gas.", string.Join(" / ", Said.ToArray()));
+
+        // One warning of a half life an hour, while crew restore them as they go.
+        j = set(3); foreach (CondOwner x in j) x.strNameFriendly = called; Sour(1e4, "H2SO4", 1e6);
+        List<int> told = new List<int>();
+        for (int t = 0; t < 180; t++)
+        {
+            StarSystem.fEpoch = 2e6 + 60 * t; int was = Said.Count;
+            burn(j, 0.6 * Luck(j[0]) / j.Max(x => Luck(x)));
+            if (Said.Count > was) told.Add(t);
+            foreach (CondOwner x in j) x.mapConds["StatDamage"].fCount = 0.0;
+        }
+        Check("jets worn past half and restored every minute for three hours: told at minutes " + string.Join(", ", told.Select(t => t.ToString()).ToArray()), told.SequenceEqual(new[] { 0, 60, 120 }) && Said.All(l => l.Contains("half")), Said.Count.ToString());
+
+        // Several at the same moment, and heaters.
+        j = set(4); foreach (CondOwner x in j) WatchTests.Set(x, "_strID", "twins");
+        Sour(1e4, "H2SO4", 1e6); burn(j, 0.6); burn(j, 0.6);
+        Check("four at once: \"" + string.Join("\", \"", Said.ToArray()) + "\"", Said.SequenceEqual(new[] { "Acid in the jet gas has worn 4 jets to half their life. Restore them, and burn clean gas.", "Acid in the jet gas has broken 4 jets: no jets left. Repair them, and burn clean gas." }));
+        Sea(1e6); ship.strRegID = "MINE"; CrewSim.coPlayer = Person("player"); Said.Clear();
+        CondOwner cells = Store(1e6), kiln = Four(cells), other = Four(cells); kiln.strNameFriendly = other.strNameFriendly = "Obuya Kiln"; j = new[] { kiln, other }.OrderByDescending(x => Luck(x)).ToArray();
+        for (int i = 0; i < 6; i++) Jet("ItmTsShire").strNameFriendly = "Shire"; foreach (CondOwner x in Thrusters) x.mapConds["StatDamageMax"].fCount = 1e9; fleet = Thrusters.ToList();
+        Sour(1e4, "N2", 1e6, "H2SO4", 1e4); Second();
+        // Shires heat their own gas as well; on two kilns the stream passes the kilns first.
+        for (int i = 0; i < 4000 && !Said.Any(l => l.Contains("broken")); i++) { Push(0.01); if (i % 50 == 0) Second(); }
+        Check("gas heaters: \"" + string.Join("\", \"", Said.ToArray()) + "\"", Said.SequenceEqual(new[] { "Acid in the jet gas has worn Obuya Kiln to half its life. Restore it, and burn clean gas.", "Acid in the jet gas has broken Obuya Kiln: 1 of 2 gas heaters left. Repair it, and burn clean gas." }), string.Join(" / ", Said.ToArray()) + " " + Damage(kiln) + " " + Damage(other));
         // Somebody else's.
         CrewSim.aPatchesApplied.Clear();
-        j = set(1); WatchTests.Set(CrewSim.coPlayer, "_objShip", null); Sour(1e4, "H2SO4", 1e6); burn(j, 30.0, 30);
+        j = set(1); WatchTests.Set(CrewSim.coPlayer, "_objShip", null); Sour(1e4, "H2SO4", 1e6); burn(j, 1.2);
         Check("another's ship: the same wear, and not a word", Said.Count == 0 && Damage(j[0]) >= 1.0 && CrewSim.aPatchesApplied.Count == 0, string.Join(" / ", Said.ToArray()));
-        j = set(1); ship.IsAIShip = true; Sour(1e4, "H2SO4", 1e6); burn(j, 30.0, 30);
+        j = set(1); ship.IsAIShip = true; Sour(1e4, "H2SO4", 1e6); burn(j, 1.2);
         bool riding = Said.Count == 0; CrewSim.coPlayer.GetShipsOwned().Add("MINE"); Push(1.0);
         CondOwner fresh = Jet("ItmRCSCluster01"); Push(1.0);
-        Check("aboard a ship a computer pilot flies: not a word; aboard one the player owns: told", riding && Said.SequenceEqual(new[] { first }) && Damage(fresh) > 0.0, riding + " " + string.Join(" / ", Said.ToArray()));
+        Check("aboard a ship a computer pilot flies: not a word; aboard one the player owns: told", riding && Said.Count > 0 && Said[0] == first && Damage(fresh) > 0.0, riding + " " + string.Join(" / ", Said.ToArray()));
         CrewSim.coPlayer = null; CrewSim.aPatchesApplied = null;
 
         // ---- before it hurts
@@ -442,8 +662,8 @@ internal static partial class PeroxideRun
             if (!jobs.Any(i => i.strActionCO == kind + "Dmg" && i.strProgressStat == "StatRepairProgress" && i.aLootCOs != null && i.aLootCOs.Contains(kind))) wrong.Add(kind + "Dmg cannot be repaired");
         }
         Check("the game has a job to restore each worn jet, and one to repair each broken one back into itself", wrong.Count == 0, string.Join("; ", wrong.ToArray()));
-        Sea(20000.0); jet = Jet("ItmRCSCluster01"); Sour(1e3, "H2SO4", 1e6); Push(10.0);
-        double worn = Damage(jet); jet.AddCondAmount("StatDamage", -jet.GetCondAmount("StatDamage")); Push(10.0);
+        Sea(20000.0); jet = Jet("ItmRCSCluster01"); Sour(1e3, "H2SO4", 1e6); Push(0.4);
+        double worn = Damage(jet); jet.AddCondAmount("StatDamage", -jet.GetCondAmount("StatDamage")); Push(0.4);
         Check("restored, it is as new, and acid wears it again at the same rate", worn > 0.2 && Alike(Damage(jet), worn, 1e-3), worn + " " + Damage(jet));
     }
 
@@ -486,9 +706,6 @@ internal static partial class PeroxideRun
         into = Holds(into, 13.2, 293.0, 41400.0); for (int i = 0; i < 40; i++) second(beach, 60.0);
         sour = AcidIn(into);
         Console.WriteLine("      a Bulk Tank of Long Beach air: " + KgIn(into).ToString("#,0") + " kg, " + sour.ToString("0.0") + " kg of acid, its acid worth $" + (sour * PriceOf("H2SO4")).ToString("#,0") + " in the game's table, and the same weight of carbon dioxide $" + (sour * PriceOf("CO2")).ToString("#,0"));
-        double can = sour * 0.787 / 13.2;
-        foreach (KeyValuePair<string, double> s in new Dictionary<string, double> { { "Halberd, 24.8 t dry, 70.0 t wet", 12 }, { "RF-72m, 65.5 t dry, 123.6 t wet", 11 }, { "Argute Rapid Courier, 7.2 t dry and wet", 28 } })
-            Console.WriteLine("      " + s.Key + ", strength " + s.Value + ": " + (sour / Life / s.Value * 100).ToString("0") + "% a Bulk Tank, " + (Life * s.Value / sour).ToString("0.0") + " of them; " + (can / Life / s.Value * 100).ToString("0.0") + "% a canister, " + (Life * s.Value / can).ToString("0") + " of them");
         states.Remove(scoop);
     }
 }

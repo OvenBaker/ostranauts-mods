@@ -182,11 +182,14 @@ Bottles air while the ship flies through a planet's atmosphere. Test build: unte
 
 ## Acid in the jet gas
 
-Venus's air holds sulphuric acid below about 68 km, up to 1.1% by weight, and the scoop bottles it with the rest. Burn that gas and it wears your jets. Test build: untested in play, and the rate is on trial.
+Venus's air holds sulphuric acid below about 68 km, up to 1.1% by weight, and the scoop bottles it with the rest. Burn that gas and it wrecks your jets. Test build: untested in play, and the rate is on trial.
 
-- **What it does.** 25 kg of acid is the whole life of an S-Lift, and a stronger jet lasts in proportion. It is the same for stock jets and ours, with the gas hot or cold. A 4x4 bulk tank of raw Long Beach air holds 77 kg of acid: about a quarter of the life of a set of twelve S-Lifts. The wear is the game's own: it shows, it breaks the jet in the end, and crew restore and repair it as usual. Nothing but the jets wears.
+- **What it does.** About 650 g of acid is the whole life of an S-Lift, and a stronger jet lasts in proportion. Flat out on raw Long Beach air, your jets start to break after about 80 seconds: some 700 kg of gas for a set of twelve S-Lifts, and by 1,100 kg none is left. The wear is the game's own: it shows, it breaks the jet in the end, and crew restore and repair it as usual.
+- **Not all at once.** Some jets stand it up to three times as long as others, so you lose them one by one and can limp home on the rest. With only two or three jets, they may go close together.
+- **Heat makes it worse.** A jet that heats its own gas wears twice as fast while its heater is on. Gas heaters wear too, twice as fast as a cold jet, while they are heating; one that is off or has no power does not. A plain jet fed by a separate heater wears at the ordinary rate.
+- **On a plotted course** the console ends the course when a jet breaks, as it does whenever a jet is lost. Plot it again with what you have left.
 - **What counts.** Gas burnt, by hand, on autopilot, docking or holding station, at any speed of time. Selling, moving or venting it does no harm. Peroxide carries no acid. Other ships follow the same rule, if they have acid in their tanks.
-- **Seeing it.** The scoop shows the share of acid in the air outside before you open its mouth. A tank with acid in it shows the share beside the H2SO4 in its gas list, and a thruster intake says when the gas it draws has any. The message log tells you the first time you burn some, then when a jet is at half its life and when one breaks.
+- **Seeing it.** The scoop shows the share of acid in the air outside before you open its mouth. A tank with acid in it shows the share beside the H2SO4 in its gas list, and a thruster intake says when the gas it draws has any. The message log tells you the first time you burn some, then when a jet or a gas heater is at half its life (once an hour at most), and each time one breaks, with how many are left.
 - **Getting rid of it.** Climb above the acid before you scoop. Run the gas through a gas extractor: the acid goes out by its waste ring. Or vent the tank overboard and refill it.
 - **Keep it out of the cabin.** A pump that draws on raw Venus air, or a gas extractor with nothing on its waste ring, puts the acid in the room with your crew. A stock contaminants alarm warns of it, and a stock contaminant scrubber takes it out.
 
