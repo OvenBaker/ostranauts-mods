@@ -17,5 +17,5 @@ AirReading a = AirModel.Read(air, x, y, vx, vy, sizeKm, held);
 - `Track` (the path the map draws, in `Torch/PlanModel.cs`) gives positions as the solar system has them, and `Track.At` one for any time. Subtract where the body will be *then*: move it with `BodyOrbit.UpdateTime(when)`, and put every body back to `StarSystem.fEpoch` when done, as `Skips` and `MapPath` do.
 - The lowest altitude is seldom at one of the path's points. Where `Climb` goes from minus to plus between two of them, halve the time between them until it is near enough nought: that is the low point.
 - The highest pressure is at the lowest altitude, since on every body in the game the pressure only falls with height. One search gives both.
-- Which body: the game takes the air from the nearest by its centre (`AirData.BodyFor`). A plan that passes from one to another needs the figures for each.
+- Which body: the game takes the air from the nearest by its centre (`AirData.BodyFor`). The height is from the one that pulls hardest, as Target Data has it; `AirData.Read` puts the two together. In any air they are the same body. They differ beside a small moon, and far out from everything.
 - `air.EdgeKm` is where the air ends, from the body's centre. It is higher than the game's `BodyOrbit.RadiusAtmo`, which the skip screen's look ahead goes by: see the README.

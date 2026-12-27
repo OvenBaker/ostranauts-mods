@@ -35,9 +35,9 @@ A stray `TinkerTailor.dll.new` sits in `BepInEx/plugins`; BepInEx ignores it.
 
 ## Recent work to watch in play
 
-**Flight Plan 0.1.2: the Air Data module** (27 Dec 2026, branch `air-data`; not installed, the author approves the art and figures first). A nav module for dives and scooping, the author's idea of 27 Dec 2026: "altitude, climb rate, outside pressure and temperature, and height above the atmosphere". And "Air mix?", then "first 3 only, player can notice they don't add up to 99%."
+**Flight Plan 0.1.2: the Air Data module** (27 Dec 2026, branch `air-data`; not installed, the author approves the art and figures first). A nav module for dives and scooping, the author's idea of 27 Dec 2026: "altitude, climb rate, outside pressure and temperature, and height above the atmosphere". And "Air mix?", then "first 3 only, player can notice they don't add up to 99%." It does not name the body: "I don't think we need it to mention the body."
 
-- *Ours, not rulings:* airspeed, the body's name and the ram temperature as extra windows; amber at 440 K; $280 on top of the bare board's price, $60 damaged; its place on the console (Flight Dynamics'); its wording; the art.
+- *Ours, not rulings:* airspeed and the ram temperature as extra windows; amber at 440 K; $280 on top of the bare board's price, $60 damaged; its place on the console (Flight Dynamics'); its wording; the art.
 - *The top of the air* is worked out from the table, not `BodyOrbit.RadiusAtmo`, which is too low (root README, stock quirks). `Skips.cs` still uses `RadiusAtmo`, so the skip screen passes a plan that dips into Venus's air between 200 and 346 km: thin (1.1 kPa and less), and left for the author to decide.
 - *For the plan's lowest altitude and highest pressure*, not built: `FlightPlan/docs/AIR-DATA.md`.
 - *Three gases* are enough for every air in 1.1.0.13; a test fails if a game update brings a fourth.

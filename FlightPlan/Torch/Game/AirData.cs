@@ -48,17 +48,37 @@ namespace FlightPlan
 
         private static bool Fixed(ShipSitu s) { return s != null && (s.bIsBO || s.bBOLocked || s.bOrbitLocked); }
 
-        /// <summary>The figures for this ship now. False if there is no saying.</summary>
+        /// <summary>The body Target Data gives a ship's range and speed against: the one that pulls hardest, or a station's parent.</summary>
+        private static BodyOrbit Reference(ShipSitu at)
+        {
+            BodyOrbit b = string.IsNullOrEmpty(at.strBOPORShip) ? null : CrewSim.system.GetBO(at.strBOPORShip);
+            return b != null && b.IsPlaceholder() ? b.boParent : b;
+        }
+
+        private static AirReading Seen(BodyOrbit from, ShipSitu at, bool held)
+        {
+            from.UpdateTime(StarSystem.fEpoch);
+            return AirModel.Read(Of(from), at.vPosx - from.dXReal, at.vPosy - from.dYReal, at.vVelX - from.dVelX, at.vVelY - from.dVelY, at.GetRadiusAU() * AirModel.KmPerAu, held);
+        }
+
+        /// <summary>The figures for this ship now, and the body whose air it is in. False if there is no saying.</summary>
         internal static bool Read(Ship ship, out AirReading now, out BodyOrbit body)
         {
             now = new AirReading();
             body = null;
             ShipSitu at = ship == null ? null : ship.objSS;
             if (at == null || CrewSim.system == null || (body = BodyFor(at)) == null) return false;
-            body.UpdateTime(StarSystem.fEpoch);
             bool held = Fixed(at) || (at._dockGroup != null && Fixed(at._dockGroup.Anchor));
-            now = AirModel.Read(Of(body), at.vPosx - body.dXReal, at.vPosy - body.dYReal, at.vVelX - body.dVelX, at.vVelY - body.dVelY, at.GetRadiusAU() * AirModel.KmPerAu, held);
-            if (body.IsAsteroidField) now.AltitudeKm = now.Climb = double.NaN;     // a cloud of rocks: it has no surface
+            now = Seen(body, at, held);
+            // Beside a small moon the air is the moon's, though the planet still pulls harder. The height and climb stay the planet's, as Target Data's do.
+            BodyOrbit by = Reference(at) ?? body;
+            if (by != body)
+            {
+                AirReading r = Seen(by, at, held);
+                now.AltitudeKm = r.AltitudeKm;
+                now.Climb = r.Climb;
+            }
+            if (by.IsAsteroidField) now.AltitudeKm = now.Climb = double.NaN;     // a cloud of rocks: it has no surface
             return true;
         }
 

@@ -159,24 +159,25 @@ namespace FlightPlan
     /// <summary>Where things go on the Air Data panel, in shares of it. The plate's corners, with their screws, take 0.05 by 0.17 each.</summary>
     internal static class AirLayout
     {
-        internal const int Rows = 4, Ram = 7, Mix = 8, Windows = Mix + AirModel.Shown;
-        // Down the left side, down the right, and the mix in a row of its own under both: a window for each gas.
-        internal static readonly string[] Labels = { "Altitude", "Climb Rate", "Airspeed", "Above Air", "Nearest", "Pressure", "Air Temp", "Ram Temp", "Air Mix" };
+        internal const int Rows = 3, AirTemp = 2, Ram = 5, Pressure = 6, Mix = 7, Windows = Mix + AirModel.Shown;
+        // Down the left side, down the right, then two rows across both: the pressure, and the mix with a window for each gas.
+        internal static readonly string[] Labels = { "Altitude", "Climb Rate", "Air Temp", "Above Air", "Airspeed", "Ram Temp", "Pressure", "Air Mix" };
         internal static readonly Layout.Box Title = new Layout.Box(0f, 0.85f, 1f, 0.98f);
 
         private const float Pitch = 0.155f, High = 0.135f, Left = 0.225f, Right = 0.94f, Gap = 0.01f;
-        private static float Bottom(int i) { return 0.695f - (i < Mix ? i % Rows : Rows) * Pitch; }
+        private static float Bottom(int i) { return 0.695f - (i < Pressure ? i % Rows : i < Mix ? Rows : Rows + 1) * Pitch; }
 
         internal static Layout.Box Label(int i)
         {
-            float x = i < Rows || i == Mix ? 0.055f : 0.515f, y = Bottom(i);
+            float x = i < Rows || i >= Pressure ? 0.055f : 0.515f, y = Bottom(i);
             return new Layout.Box(x, y, x + 0.165f, y + High);
         }
 
-        internal static Layout.Box Well(int i)
+        /// <summary>A figure's window. ram: whether there is a ram temperature; without one the air's takes its room.</summary>
+        internal static Layout.Box Well(int i, bool ram = true)
         {
-            float wide = i < Mix ? 0.255f : (Right - Left - (AirModel.Shown - 1) * Gap) / AirModel.Shown;
-            float x = i < Rows ? Left : i < Mix ? Right - wide : Left + (i - Mix) * (wide + Gap), y = Bottom(i);
+            float all = Right - Left, wide = i >= Mix ? (all - (AirModel.Shown - 1) * Gap) / AirModel.Shown : i == Pressure || (i == AirTemp && !ram) ? all : 0.255f;
+            float x = i >= Mix ? Left + (i - Mix) * (wide + Gap) : i < Rows || i == Pressure ? Left : Right - wide, y = Bottom(i);
             return new Layout.Box(x, y, x + wide, y + High);
         }
     }

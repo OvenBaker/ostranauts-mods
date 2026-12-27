@@ -1,5 +1,5 @@
 // The Air Data module's panel: Flight Dynamics' own plate, title, small lettering and black windows, set out in
-// two columns, with the air's mix in a row under them. Nothing is drawn. Where things go is in AirLayout (AirModel.cs), where the checks can see it.
+// two columns, with the pressure and the air's mix across both under them. Nothing is drawn. Where things go is in AirLayout (AirModel.cs), where the checks can see it.
 using System;
 using System.Globalization;
 using HarmonyLib;
@@ -90,6 +90,7 @@ namespace FlightPlan
             for (int i = 0; i < values.Length; i++) values[i] = box.Find("well" + i + "/value").GetComponent<TMP_Text>();
             box.Find("label" + AirLayout.Ram).gameObject.SetActive(AirData.HasRam);
             box.Find("well" + AirLayout.Ram).gameObject.SetActive(AirData.HasRam);
+            Panels.Place(box.Find("well" + AirLayout.AirTemp), AirLayout.Well(AirLayout.AirTemp, AirData.HasRam));
             wired = true;
             next = 0f;
         }
@@ -124,12 +125,11 @@ namespace FlightPlan
             hot = ram >= AirModel.WarmK;
             s[0] = Far(a.AltitudeKm, false);
             s[1] = Fast(a.Climb);
-            s[2] = double.IsNaN(a.Airspeed) ? "-" : MathUtils.GetDistUnits(a.Airspeed / AirModel.MetresPerAu) + "/s";     // as Target Data writes VREL
+            s[AirLayout.AirTemp] = Warm(a.TempK);
             s[3] = Far(a.AboveAirKm, true);
-            s[4] = body.strName;
-            s[5] = double.IsNaN(a.Kpa) ? "-" : a.Kpa.ToString("F2", CultureInfo.InvariantCulture) + " kPa";
-            s[6] = Warm(a.TempK);
+            s[4] = double.IsNaN(a.Airspeed) ? "-" : MathUtils.GetDistUnits(a.Airspeed / AirModel.MetresPerAu) + "/s";     // as Target Data writes VREL
             s[AirLayout.Ram] = Warm(ram);
+            s[AirLayout.Pressure] = double.IsNaN(a.Kpa) ? "-" : a.Kpa.ToString("F2", CultureInfo.InvariantCulture) + " kPa";
             for (int i = 0; a.Mix != null && i < a.Mix.Length; i++) s[AirLayout.Mix + i] = Part(a.Mix[i]);
             return s;
         }

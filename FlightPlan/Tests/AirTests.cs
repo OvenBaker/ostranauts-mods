@@ -217,7 +217,7 @@ internal static class AirTests
             {
                 s.objSS.SetSize((int)tiles);
                 string[] td = TargetData(s, (string)k[0]), ours = Lines(s).Split(new[] { " | " }, StringSplitOptions.None);
-                Check(k[0] + ", " + k[1] + " km, size " + s.objSS.Size + " m: ALTITUDE is its RNG and AIRSPEED its VREL", ours[4] == td[0] && Same(ours[0], td[2]) && Same(ours[2], td[1]), "RNG " + td[2] + ", VREL " + td[1] + "; ours " + ours[0] + ", " + ours[2]);
+                Check(k[0] + ", " + k[1] + " km, size " + s.objSS.Size + " m: ALTITUDE is its RNG and AIRSPEED its VREL", Same(ours[0], td[2]) && Same(ours[4], td[1]), "RNG " + td[2] + ", VREL " + td[1] + "; ours " + ours[0] + ", " + ours[4]);
             }
         }
         typeof(GUIOrbitDraw).GetField("_instance", Any).SetValue(null, null);
@@ -321,6 +321,8 @@ internal static class AirTests
         Vector2 pull = Vector2.zero;
         BodyOrbit atmo = null, strongest = sky.GetGreatestGravBO(under.objSS, Epoch, ref pull, ref atmo);
         Check("100 km up at Jupiter right under Metis the game itself takes the air from Metis, which has none", b == metis && atmo == metis && strongest == jupiter && double.IsNaN(a.Kpa), Lines(under));
+        under.objSS.strBOPORShip = "Jupiter";       // as the game's own step leaves it: the body that pulls hardest
+        Check("  its height is still Jupiter's, as Target Data's is, and the air is dashes", Lines(under) == "99.80 km | 0.0 m/s | - | - | - | - | - | - | - | -", Lines(under));
         Check("  on the far side it is Jupiter's", Near(Of(far, "Jupiter").Kpa, 3500, 4), Lines(far));
 
         JsonSpawnStation lb = made.aSpawnStations.First(x => x.strName == "VNCA");
@@ -351,13 +353,13 @@ internal static class AirTests
         Check("  docked to one that is held: no airspeed", double.IsNaN(Of(free, "Venus").Airspeed));
 
         Console.WriteLine("What the windows say");
-        Check("no ship: dashes, never noughts", Lines(null) == "- | - | - | - | - | - | - | - | - | - | -", Lines(null));
+        Check("no ship: dashes, never noughts", Lines(null) == "- | - | - | - | - | - | - | - | - | -", Lines(null));
         Ship diver = At(venus, 60, -180, 620);
         diver.objSS.vAccDrag = new Vector2(1e-12f, 0f);
         string dive = Lines(diver), above = Lines(At(venus, 360, 12.34, 7000)), luna = Lines(At(Bo("Luna"), 100, 0, 1600));
-        Check("a dive at Venus", dive == "59.80 km | -180 m/s | 645.60 m/s | -285.63 km | Venus | 91.23 kPa | 268.03K | 445.16K | CO2 96% | N2 3.5% | H2SO4 0.27%", dive);
-        Check("just above the air: dashes for the air alone", above == "359.80 km | +12.3 m/s | - | +14.37 km | Venus | - | - | - | - | - | -", above);
-        Check("a moon with no air", luna == "99.80 km | 0.0 m/s | - | - | Luna | - | - | - | - | - | -", luna);
+        Check("a dive at Venus", dive == "59.80 km | -180 m/s | 268.03K | -285.63 km | 645.60 m/s | 445.16K | 91.23 kPa | CO2 96% | N2 3.5% | H2SO4 0.27%", dive);
+        Check("just above the air: dashes for the air alone", above == "359.80 km | +12.3 m/s | - | +14.37 km | - | - | - | - | - | -", above);
+        Check("a moon with no air", luna == "99.80 km | 0.0 m/s | - | - | - | - | - | - | - | -", luna);
     }
 
     // ------------------------------------------------------------- the board
@@ -543,7 +545,7 @@ internal static class AirTests
             for (int j = i + 1; j < all.Count; j++) { Layout.Box q = all[j].Value; if (p.X0 < q.X1 - 1e-5f && q.X0 < p.X1 - 1e-5f && p.Y0 < q.Y1 - 1e-5f && q.Y0 < p.Y1 - 1e-5f) wrong += all[i].Key + " over " + all[j].Key + " "; }
         }
         Check("nothing overlaps, runs off or lies on a screw", wrong == "" && AirLayout.Mix == AirLayout.Labels.Length - 1, wrong);
-        Check("the ram temperature is the last on its side, so leaving it out leaves no hole", AirLayout.Labels[AirLayout.Ram] == "Ram Temp" && AirLayout.Ram == 2 * AirLayout.Rows - 1);
+        Check("with no ram temperature the air's takes its room, so there is no hole", AirLayout.Labels[AirLayout.Ram] == "Ram Temp" && AirLayout.Labels[AirLayout.AirTemp] == "Air Temp" && Math.Abs(AirLayout.Well(AirLayout.AirTemp, false).X1 - AirLayout.Well(AirLayout.Ram).X1) < 1e-5f && AirLayout.Well(AirLayout.AirTemp, false).X0 == AirLayout.Well(AirLayout.AirTemp).X0);
     }
 
     private static int Main(string[] args)
