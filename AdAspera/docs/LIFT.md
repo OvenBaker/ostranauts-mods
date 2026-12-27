@@ -35,7 +35,7 @@ u is the velocity through the air, w its part across the hull, n that direction.
 
 ## With Cruise (Flight Plan 0.2.0, branch `torchships-yards`)
 
-Its whole suite was run with RealLift on, 27 December 2026. It holds height and speed everywhere it did. Five of the 128 dive and climb checks fail on how hard the change of g is for the crew: four at 16x or in air already pulling 21 g, and one climb at 200 m/s at 16x that misses by a hair. A sixth fails because it expects a falling ship not to drift sideways, which with lift it does. Not changed here: Cruise belongs to that branch.
+Its whole suite was run with RealLift on, 27 December 2026. It holds height and speed everywhere it did. Five of the 128 dive and climb checks fail on how hard the change of g is for the crew: four at 16x or in air already pulling 21 g, and one climb at 200 m/s at 16x that misses by a hair. A sixth fails because it expects a falling ship not to drift sideways, which with lift it does. A seventh wants a 1.1 t ship on rotors alone, engaged at 60 m/s and sinking, within a metre after half a minute: she is 6 m low then, 1 m at 45 s and exact from 90 s. Not changed here: Cruise belongs to that branch.
 
 ## Known and left
 
