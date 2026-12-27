@@ -37,9 +37,32 @@ A second Polaris module in this mod, new in 0.2.0. It holds a ship at the altitu
 - **Height first,** but never at the price of running away. Thrust for height may slow her to a stop, but not push her past the airspeed that is set, nor backwards. Without that rule a ship lying nearly level in thin air got 15% more lift by accelerating along the horizon, to 3.5 km/s.
 - **From a hover,** an airspeed set later goes the way the nose leans, or anticlockwise with the nose straight up or down.
 - **A super fast-forward is refused** while any ship is on Cruise. The game takes one as a single step of hours, and does not charge the rotors' electricity for it. Any other jump of a minute or more makes it let go and say so. 2x to 16x are held.
-- **NOW shows her whole speed,** as Air Data and Target Data do, so on a climb it is more than the level speed that is set.
+- **AIRSPEED NOW is the level part,** the thing that is held, so that SET and NOW can be compared. Air Data and Target Data show her whole speed. The two agree in level flight. Climbing at 50 m/s with 60 along, Cruise shows 60.0 and Air Data 78.1. A minus means she is going the other way.
+- **The button says ENGAGE, dark, or ENGAGED, lit.** A lit OFF could be read as "it is off".
 - **Two ways of letting go:** by the pilot's own hand it is written on the panel and in the ship's log. Anything else also sounds the console's alarm and tells the crew.
-- The price ($380, damaged $80), the shops, the Transponder's place on the console, the pictures.
+- The price ($380, damaged $80), the shops, the place on the console, the pictures.
+
+## Its place on the console
+
+The game never mounts a module that is newly put in: it waits in the tray, and the pilot drags it to any free space. So what a module has is a size and a usual place, not a slot. Cruise is 0.25 wide and 0.2 high, and its usual place is `0|0.2|0.25|0.4`, at the lower left.
+
+What the stock consoles hold there, by the game's 1.1.0.13 data (the consoles in its ship files, stations and test ships included):
+
+| Place | Stock module | On which stock consoles |
+|---|---|---|
+| Lower left, 0.4 high | Torch Drive | torch ships |
+| | Sensors | pods, armed ships, a few torch ships |
+| | nothing | **all ten built for air:** Squall, Tricorn, Sundancer, Boomerang, Air Racer, Ostrich A4R and A8R, Volatile Aero, Hand of God, one of the Ibexes |
+| Left, 0.4 high | Course Plot (Flight Plan's too) | torch ships |
+| | Weapons | armed ships |
+| Right, middle | Flight Dynamics (Air Data's too) | the ships built for air, a few torch ships |
+| | Mooring Control | pods, armed ships |
+| Right, above it | Transponder | nearly all |
+| Top right | Warnings | nearly all |
+
+So on a ship built for air it costs nothing, with Air Data below it and Flight Dynamics still in. No stock pod or torch ship of the usual sort has a free space of its size.
+
+**The Transponder is only a switch and a label.** With the module out, the ship's transponder goes on as it was, sending or silent, and the setting stays in the save. It can still be read and switched at the transponder itself (`GUIXPDR`). What is lost is doing that from the console. So giving it up does no harm, but there is no need to.
 
 ## How it holds
 

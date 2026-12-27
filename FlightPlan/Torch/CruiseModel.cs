@@ -247,17 +247,19 @@ namespace FlightPlan
     internal static class CruiseLayout
     {
         internal static readonly string[] Labels = { "Altitude", "Airspeed" }, Presses = { "--", "-", "+", "++" }, Bars = { "Fwd / Back", "Side" };
-        internal static readonly Layout.Box Title = new Layout.Box(0f, 0.85f, 1f, 0.98f), Set = new Layout.Box(0.2f, 0.735f, 0.392f, 0.825f), Now = new Layout.Box(0.4f, 0.735f, 0.592f, 0.825f);
-        internal static readonly Layout.Box Hazard = new Layout.Box(0.785f, 0.055f, 0.935f, 0.365f), Engage = new Layout.Box(0.8f, 0.09f, 0.92f, 0.33f), Foot = new Layout.Box(0.06f, 0.055f, 0.765f, 0.175f);
+        internal static readonly Layout.Box Title = new Layout.Box(0f, 0.85f, 1f, 0.98f), Set = new Layout.Box(0.2f, 0.735f, 0.4125f, 0.825f), Now = new Layout.Box(0.42f, 0.735f, 0.6325f, 0.825f);
+        internal static readonly Layout.Box Hazard = new Layout.Box(0.78f, 0.055f, 0.94f, 0.365f), Engage = new Layout.Box(0.793f, 0.09f, 0.927f, 0.33f), Foot = new Layout.Box(0.06f, 0.055f, 0.765f, 0.175f);
+
+        internal const float Lettering = 11.5f;     // the figures: small enough that any of up to 999.99 km or 999.9 m/s has room round it, so all four are of one size
 
         private static float Bottom(int row) { return 0.575f - row * 0.18f; }
 
         internal static Layout.Box Label(int row) { return new Layout.Box(0.055f, Bottom(row), 0.195f, Bottom(row) + 0.15f); }
 
         /// <summary>A figure's window: 0 what is set, 1 what is so.</summary>
-        internal static Layout.Box Well(int row, int which) { float x = which == 0 ? 0.2f : 0.4f; return new Layout.Box(x, Bottom(row), x + 0.192f, Bottom(row) + 0.15f); }
+        internal static Layout.Box Well(int row, int which) { float x = which == 0 ? 0.2f : 0.42f; return new Layout.Box(x, Bottom(row), x + 0.2125f, Bottom(row) + 0.15f); }
 
-        internal static Layout.Box Press(int row, int i) { float x = 0.604f + i * 0.0865f; return new Layout.Box(x, Bottom(row) - 0.005f, x + 0.085f, Bottom(row) + 0.155f); }
+        internal static Layout.Box Press(int row, int i) { float x = 0.642f + i * 0.0785f; return new Layout.Box(x, Bottom(row) - 0.005f, x + 0.077f, Bottom(row) + 0.155f); }
 
         internal static Layout.Box BarLabel(int i) { float x = i == 0 ? 0.055f : 0.455f; return new Layout.Box(x, 0.215f, x + (i == 0 ? 0.14f : 0.065f), 0.335f); }
         internal static Layout.Box Bar(int i) { return i == 0 ? new Layout.Box(0.2f, 0.225f, 0.44f, 0.325f) : new Layout.Box(0.525f, 0.225f, 0.765f, 0.325f); }

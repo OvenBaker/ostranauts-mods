@@ -16,7 +16,7 @@ Test build. Not released.
 - **Short of thrust,** it puts the altitude first and shows what it cannot hold in amber.
 - **Touch a thrust or turn key** and it lets go. It also lets go, and says why, when you dock, start another autopilot, or lose the console's power.
 - **It works up to 16x.** Super fast-forward is refused while it is on.
-- It takes the Transponder's place on the console, and fits beside Air Data and the engine panel. Sold where Flight Plan is.
+- On a stock ship built for air it goes in the empty space at the console's lower left, with room beside it for Air Data. Sold where Flight Plan is.
 
 ## 0.1.3
 

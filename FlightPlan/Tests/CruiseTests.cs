@@ -459,6 +459,7 @@ internal static class CruiseTests
             for (int i = 0; i < 5; i++) Cruise.Tune(w.On, 0, true, 1, false);
             Hold(w, 40, step, 0, 0, 0);
             if (step == Play) Console.WriteLine("        panel, climbing: " + w.Lines + ", thrust " + w.On.Last.Y.ToString("0.000") + " forward " + w.On.Last.X.ToString("0.000") + " side");
+            if (step == Play) Check("on the way up the airspeed shown is the part that is held, and off it is what ENGAGE would take", w.Lines.Split('|')[3].Trim() == "60.0 m/s" && w.Rise > 49 && CruisePanel.Lines(w.Ship, null, "").ElementAt(3) == "60.0 m/s", w.Lines);
             double t = Until(w, 55000, 60, step, 1200, out past, out quick);
             Check("5 km up" + at, t > 0 && past < 2 && quick <= 50.5 && calm, (t + 40).ToString("0") + " s, at most " + quick.ToString("0.0") + " m/s, " + past.ToString("0.00") + " m past it; " + crew);
             for (int i = 0; i < 10; i++) Cruise.Tune(w.On, 0, true, -1, false);
@@ -485,7 +486,7 @@ internal static class CruiseTests
             double lone = 0;
             { alone = w; for (int i = 0; i < 60; i++) alone.Tick(Frame(step)); lone = extras[alone.Ship].Jump; w = new World(Squall, k[0], k[1], k[2], -90 * Math.Sign(k[2])); w.Ship.objSS.fW = 0.4f; }
             w.Engage();
-            double slowest = 1e9;
+            double slowest = 1e9, level = -1, levelAt = 0;
             double low = 1e9, high = 0, t = 0, along = k[2], good = 0;
             while (t < 3600 && good < 60)
             {
@@ -494,10 +495,11 @@ internal static class CruiseTests
                 t += dt;
                 low = Math.Min(low, w.Up); high = Math.Max(high, w.Up);
                 slowest = Math.Min(slowest, w.Along * Math.Sign(along + 1e-9));
+                if (level < 0 && w.Rise * k[1] <= 0) { level = t; levelAt = w.Up / 1000; }
                 good = Math.Abs(w.Up - k[0] * 1000) < 5 && Math.Abs(w.Along - along) < 1 ? good + dt : 0;
             }
             Check(k[0] + " km, " + k[1] + " m/s of climb, " + k[2] + " along" + (step == Play ? "" : ", at 16x") + ": back to the height and speed it was engaged at", good >= 60 && Off(w.Lean, -90 * Math.Sign(k[2])) < 0.05 && extras[w.Ship].Jump < (before > 5 ? 1.25 * lone : 0.75) && w.Felt < Math.Max(before, 1.16) + 0.01,
-                (t - 60).ToString("0") + " s, " + (k[0] - low / 1000).ToString("0.00") + " km below and " + (high / 1000 - k[0]).ToString("0.00") + " above on the way, " + (Math.Abs(along) - slowest).ToString("0") + " m/s lost at first; before ENGAGE they felt " + before.ToString("0.00") + " g from the air, after it " + w.Crew + (w.Calm ? "" : " (left alone " + lone.ToString("0.00") + ")"));
+                (k[1] == 0 ? "" : "level after " + level.ToString("0") + " s and " + Math.Abs(k[0] - levelAt).ToString("0.00") + " km, back after ") + (t - 60).ToString("0") + " s, " + (k[0] - low / 1000).ToString("0.00") + " km below and " + (high / 1000 - k[0]).ToString("0.00") + " above on the way, " + (Math.Abs(along) - slowest).ToString("0") + " m/s lost at first; before ENGAGE they felt " + before.ToString("0.00") + " g from the air, after it " + w.Crew + (w.Calm ? "" : " (left alone " + lone.ToString("0.00") + ")"));
         }
     }
 
@@ -910,7 +912,16 @@ internal static class CruiseTests
         JsonCOOverlay c = DataHandler.dictCOOverlays[item], d = DataHandler.dictCOOverlays[item + "Dmg"];
         Check("worn out it becomes its own damaged form, and mended its own whole one", new[] { c, d }.All(o => o.GetModeSwitch("ItmNavModMobo") == item && o.GetModeSwitch("ItmNavModMoboDmg") == item + "Dmg"));
         Check("Course Plot and the Transponder are unchanged", DataHandler.dictCOOverlays[stock].GetModeSwitch("ItmNavModMobo") == stock && DataHandler.dictCOOverlays[stock].strImg == "navmod/" + stock && DataHandler.dictGUIPropMaps["NavModTransponder"]["strGUIPrefab"] == "NavModTransponder");
-        Check("its panel goes where the Transponder's would", DataHandler.dictGUIPropMaps[CruiseChip.Panel]["strGUIPrefab"] == CruiseChip.Panel && DataHandler.dictGUIPropMaps[CruiseChip.Panel]["strDefaultPos"] == "0.65|0.6|0.9|0.8");
+        Check("its panel is its own", DataHandler.dictGUIPropMaps[CruiseChip.Panel]["strGUIPrefab"] == CruiseChip.Panel && DataHandler.dictGUIPropMaps[CruiseChip.Panel]["strGUIPrefabDmg"] == CruiseChip.Panel + "Dmg");
+        Func<string, float[]> at = s => s.Split('|').Select(x => float.Parse(x, CultureInfo.InvariantCulture)).ToArray();
+        Func<string, string, string> under = (set, place) => string.Join(" ", DataHandler.dictLoot[set].aCOs.Select(x => x.Split('=')[0].Substring(3)).Where(m =>
+        {
+            float[] p = at(DataHandler.dictGUIPropMaps["NavModConfig"][m]), q = at(place);
+            return p[0] < q[2] && q[0] < p[2] && p[1] < q[3] && q[1] < p[3];
+        }).ToArray());
+        string mine = DataHandler.dictGUIPropMaps[CruiseChip.Panel]["strDefaultPos"], below = "0|0|0.25|0.2";
+        Check("on a stock console made for air its place is empty, and there is as much again below it for Air Data", under("ItmNavStationModsAtmo", mine) == "" && under("ItmNavStationModsAtmo", below) == "");
+        Check("  on a stock torch ship it is part of the torch drive's, on a pod of the sensors'", under("ItmNavStationModsTorchShip", mine) == "NavModTorchDrive" && under("ItmNavStationModsPod", mine) == "NavModSensorsMFD");
         Func<string, string> price = n => DataHandler.dictLoot[DataHandler.dictCOOverlays[n].strCondLoot].aCOs[0];
         Check("380 whole and 80 damaged", price(item) == "StatBasePrice=1.0x380" && price(item + "Dmg") == "StatBasePrice=1.0x80");
         Check("the traders' register has it", DataHandler.dictDataCOs.ContainsKey(item) && DataHandler.dictDataCOs.ContainsKey(item + "Dmg"));

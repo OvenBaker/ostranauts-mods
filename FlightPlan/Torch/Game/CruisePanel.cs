@@ -63,7 +63,12 @@ namespace FlightPlan
             for (int row = 0; row < 2; row++)
             {
                 Word(label, box, "label" + row, CruiseLayout.Labels[row], CruiseLayout.Label(row), TextAlignmentOptions.Left);
-                for (int i = 0; i < 2; i++) Window(well, box, "well" + row + i, CruiseLayout.Well(row, i));
+                for (int i = 0; i < 2; i++)
+                {
+                    TMP_Text v = Window(well, box, "well" + row + i, CruiseLayout.Well(row, i));
+                    Panels.Place(v.transform, 0.03f, 0f, 0.97f, 1f);
+                    v.fontSizeMax = CruiseLayout.Lettering;
+                }
                 for (int i = 0; i < 4; i++)
                 {
                     Transform k = Panels.Copy(keys.Find("btnCrsPlot"), box, "press" + row + i, CruiseLayout.Press(row, i));
@@ -89,8 +94,8 @@ namespace FlightPlan
             run.GetComponent<Toggle>().onValueChanged = new Toggle.ToggleEvent();
             Panels.Word(run.Find("Background/lblOff"), "ENGAGE");
             run.Find("Background/lblOff").GetComponent<TMP_Text>().color = Grey;       // the stock key's own dark grey cannot be read at this size
-            Panels.Place(run.Find("Background/lblOff"), 0.16f, 0.2f, 0.84f, 0.8f);
-            Panels.Word(run.Find("Background/Checkmark/lblOn"), "OFF");
+            Panels.Word(run.Find("Background/Checkmark/lblOn"), "ENGAGED");
+            foreach (string s in new[] { "Background/lblOff", "Background/Checkmark/lblOn" }) Panels.Place(run.Find(s), 0.13f, 0.2f, 0.87f, 0.8f);
             UnityEngine.Object.DestroyImmediate(label.gameObject);
             UnityEngine.Object.DestroyImmediate(well.gameObject);
             if (works) go.AddComponent<CruisePanel>();
@@ -253,7 +258,7 @@ namespace FlightPlan
             if (t.color != c) t.color = c;
         }
 
-        /// <summary>The altitude set and present, the airspeed set and present, and the line at the foot.</summary>
+        /// <summary>The altitude set and present, the airspeed set and present, and the line at the foot. Both airspeeds are the part along the horizon, which is what is held.</summary>
         internal static string[] Lines(Ship ship, Cruising c, string said)
         {
             string[] s = { "-", "-", "-", "-", c == null ? said ?? "" : "" };
@@ -261,9 +266,9 @@ namespace FlightPlan
             if (body == null) return s;
             ShipSitu at = ship.objSS;
             double x = at.vPosx - body.dXReal, y = at.vPosy - body.dYReal, vx = at.vVelX - body.dVelX, vy = at.vVelY - body.dVelY;
-            double km = (Math.Sqrt(x * x + y * y) * Cruise.Metres - Cruise.Ground(ship, body)) / 1000.0, v = Math.Sqrt(vx * vx + vy * vy) * Cruise.Metres;
+            double r = Math.Sqrt(x * x + y * y), km = (r * Cruise.Metres - Cruise.Ground(ship, body)) / 1000.0, v = r > 0.0 ? (x * vy - y * vx) / r * Cruise.Metres : 0.0;
             s[1] = Far(Math.Max(0.0, km));
-            s[3] = Fast(v);
+            s[3] = Fast(c == null || c.Set.Speed < CruiseLaw.Hover || Math.Abs(v) < 0.05 ? Math.Abs(v) : c.Set.Way * v);      // minus: going the other way
             if (c == null) return s;
             s[0] = Far(Cruise.AltitudeKm(c));
             s[2] = Fast(c.Set.Speed);
@@ -271,7 +276,7 @@ namespace FlightPlan
             return s;
         }
 
-        // As Target Data and Air Data write them, with a plain 0 where they would have ".00".
+        // Written as Target Data and Air Data write theirs, with a plain 0 where they would have ".00".
         private static string Far(double km) { return double.IsNaN(km) ? "-" : km < 1000.0 ? km.ToString("0.00", CultureInfo.InvariantCulture) + " km" : km.ToString("0", CultureInfo.InvariantCulture) + " km"; }
         private static string Fast(double v) { return v < 1000.0 ? v.ToString("0.0", CultureInfo.InvariantCulture) + " m/s" : (v / 1000.0).ToString("0.000", CultureInfo.InvariantCulture) + " km/s"; }
     }

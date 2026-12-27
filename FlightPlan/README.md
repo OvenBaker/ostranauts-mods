@@ -83,7 +83,7 @@ Hold a key down and it repeats; after two seconds the - and + go in the larger s
 
 **It is gentle.** Changes come on smoothly, and the crew feel no more than about a quarter of a g beyond level flight, so nobody is thrown off their feet. The price is room: coming out of a steep dive can take many kilometres. Close to the ground it pulls harder if it must. If you engage while the air is already braking you hard, it cannot spare you that.
 
-- **SET and NOW:** what it is holding, and what you are doing. Off, SET is dashes. Both go by the same planet as Target Data. NOW is your whole speed, so on the way up it is more than the level speed you set.
+- **SET and NOW:** what it is holding, and what you are doing. Off, SET is dashes. Both go by the same planet as Target Data. AIRSPEED is the part along the horizon, both what is set and what is so, since that is what it holds. Air Data and Target Data show your whole speed: the same in level flight, more while you climb or descend.
 - **The two bars** show the thrust it is using, forward or back and to the side, out from the middle. At the end of the bar is full thrust. A light ship on big rotors shows only a sliver.
 - **It keeps the ship's angle to the horizon** as it was when you engaged. Any angle will do.
 - **Rotors or gas** as the engine mode on your console says. On gas it burns your tanks to stay up. Rotors need their electricity.
@@ -91,11 +91,11 @@ Hold a key down and it repeats; after two seconds the - and + go in the larger s
 - **Not enough thrust?** It gives the altitude all it can, and the airspeed what is left. The one it cannot hold turns amber. It does not let go: in air too thin for your rotors you sink until they bite.
 - **With another ship docked** it holds the pair.
 
-**It lets go** if you press OFF, touch a thrust or turn key, start another autopilot or a flight plan, or dock or moor. Also if the console loses power, the module is taken out or damaged, or another planet or moon becomes the nearest. It tells you once, and why.
+**It lets go** if you press the lit ENGAGED button, touch a thrust or turn key, start another autopilot or a flight plan, or dock or moor. Also if the console loses power, the module is taken out or damaged, or another planet or moon becomes the nearest. It tells you once, and why.
 
 **Super fast-forward is refused** while it is on: the game would take you through hours in one step, and nothing would hold you up. Up to 16x is fine. A saved game carries on holding.
 
-It goes in the Transponder's place on the console, so you mount one or the other there. It sits beside Air Data, Flight Dynamics, the engine panel, the controls, Course Plot and Flight Plan. Kiosks that stock the Course Plot module may have one.
+**Where to mount it:** a stock ship built for air has an empty space at the console's lower left. Cruise takes half of it, and Air Data fits in the other half, so you give up nothing. On a ship with a torch that space is the Torch Drive module's, and on most small ships the Sensors module's. There, take out what you need least in air: Course Plot on a torch ship, Sensors on a small one. Either makes room for both. Like any module, it can go wherever it fits. Kiosks that stock the Course Plot module may have one.
 
 How it works, and which choices are ours: [docs/CRUISE.md](docs/CRUISE.md).
 

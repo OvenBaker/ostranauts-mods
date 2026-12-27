@@ -1,5 +1,7 @@
 // The Cruise module as a thing: made as the Flight Plan module is (Chip.cs), from the game's Course Plot module, and sold beside
-// it. Its panel goes where the game's Transponder panel does. Its pictures are its own, built into the mod from res/.
+// it. Its panel is at the console's lower left, the upper half of the room the torch drive
+// or the sensors have on other ships: a stock ship made for air has neither, and nothing there. Its pictures are its own, built
+// into the mod from res/.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -12,7 +14,8 @@ namespace FlightPlan
     internal static class CruiseChip
     {
         internal const string Panel = "NavModCruise", Item = "Itm" + Panel, Dmg = "Dmg";
-        private const string Stock = "ItmNavModCoursePlot", Place = "NavModTransponder", Mobo = "ItmNavModMobo", Folder = "navmod/";
+        private const string Stock = "ItmNavModCoursePlot", Mobo = "ItmNavModMobo", Folder = "navmod/";
+        internal const string Place = "0|0.2|0.25|0.4";
         private const string Words = "A hot-swappable control module for the Polaris \"Standard Navigation Console\" (PSNC).\n\n"
             + "On ENGAGE it holds the altitude and airspeed the ship has, by thrust alone, and then lets you change them. It keeps the nose at the angle it finds it. "
             + "Runs on lift rotors or on gas, whichever the engine mode says. Touch the controls and it lets go. Polaris does not say how long a tank of gas will hold a ship up.";
@@ -27,14 +30,12 @@ namespace FlightPlan
         {
             sold = 0;
             JsonCOOverlay good, bad;
-            Dictionary<string, string> panel;
             Loot every;
             if (DataHandler.dictCOOverlays == null || DataHandler.dictLoot == null || DataHandler.dictGUIPropMaps == null) return "the game's data is not loaded";
             if (!DataHandler.dictCOOverlays.TryGetValue(Stock, out good) || !DataHandler.dictCOOverlays.TryGetValue(Stock + Dmg, out bad)) return "the Course Plot module it is copied from is not in this version of the game";
-            if (!DataHandler.dictGUIPropMaps.TryGetValue(Place, out panel)) return "the Transponder panel's settings are not in this version of the game";
             if (!DataHandler.dictCOs.ContainsKey(good.strCOBase) || !DataHandler.dictCOs.ContainsKey(bad.strCOBase)) return "the module board is not in this version of the game";
             if (Register == null) return "the traders' register is not as it was in this version of the game";
-            DataHandler.dictGUIPropMaps[Panel] = new Dictionary<string, string>(panel) { ["strGUIPrefab"] = Panel, ["strGUIPrefabDmg"] = Panel + Dmg };
+            DataHandler.dictGUIPropMaps[Panel] = new Dictionary<string, string> { ["strGUIPrefab"] = Panel, ["strGUIPrefabDmg"] = Panel + Dmg, ["strDefaultPos"] = Place };
             Copy(good, "", "Polaris Navigation Cruise Module", "Cruise", 380);
             Copy(bad, Dmg, "Polaris Navigation Cruise Module (Damaged)", "Cruise (Dmg)", 80);
             sold = Chip.Sell(DataHandler.dictLoot, Item);
