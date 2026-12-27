@@ -8,6 +8,11 @@
 //  - Torch/Game/Chip.cs: the module as a thing: its definition, its price, who sells it.
 //  - Torch/Game/PlanPanel.cs: its panel on the nav console.
 //
+// And a second module, Air Data, which only reads: height, climb, speed through the air, and the air outside.
+//
+//  - Torch/AirModel.cs: its sums. No game code.
+//  - Torch/Game/AirData.cs, AirChip.cs, AirPanel.cs: what it reads from the game, the module as a thing, its panel. Pictures in res/.
+//
 // Requires Torchship, whose firing rates the torch steps set (Torchship.TorchLever), and so Ad Aspera, whose orbit work
 // a plan flown through a skip steps through (AdAspera.OrbitFrame).
 using System;
@@ -26,7 +31,7 @@ namespace FlightPlan
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.flightplan";
-        public const string Version = "0.1.1";
+        public const string Version = "0.1.2";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Shops;
@@ -34,7 +39,7 @@ namespace FlightPlan
         private void Awake()
         {
             Log = Logger;
-            Shops = Config.Bind("General", "Shops", true, "Kiosks that sell the Course Plot module may also have the Flight Plan module. Off = nobody sells it; modules already bought keep working. Read when the game starts.");
+            Shops = Config.Bind("General", "Shops", true, "Kiosks that sell the Course Plot module may also have the Flight Plan and Air Data modules. Off = nobody sells them; modules already bought keep working. Read when the game starts.");
             // Test builds from before these two ways in may have the right version and not the classes.
             try { Ways(); }
             catch (Exception e) { Log.LogError("Flight Plan is off: it needs a newer build of Torchship and Ad Aspera Per Ostra. " + e.Message); return; }

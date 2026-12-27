@@ -28,7 +28,7 @@ namespace FlightPlan
             Put(console, bad);
         }
 
-        private static void Put(GUIOrbitDraw console, GameObject from)
+        internal static void Put(GUIOrbitDraw console, GameObject from)
         {
             if (from == null || console.transform.Find(from.name) != null) return;
             GameObject go = UnityEngine.Object.Instantiate(from, console.transform, false);
@@ -144,7 +144,7 @@ namespace FlightPlan
             r.localScale = Vector3.one;
         }
 
-        private static Transform Copy(Transform from, Transform to, string name, Layout.Box b)
+        internal static Transform Copy(Transform from, Transform to, string name, Layout.Box b)
         {
             GameObject go = UnityEngine.Object.Instantiate(from.gameObject, to, false);
             go.name = name;
@@ -159,7 +159,7 @@ namespace FlightPlan
             t.text = "";
         }
 
-        private static void Size(TMP_Text t, TextAlignmentOptions align, float least, float most)
+        internal static void Size(TMP_Text t, TextAlignmentOptions align, float least, float most)
         {
             t.alignment = align;
             t.margin = Vector4.zero;

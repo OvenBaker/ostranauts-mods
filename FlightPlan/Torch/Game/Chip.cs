@@ -10,7 +10,8 @@ namespace FlightPlan
     internal static class Chip
     {
         internal const string Item = "ItmNavModFlightPlan", Panel = "NavModFlightPlan";
-        private const string Stock = "ItmNavModCoursePlot", StockPanel = "NavModCoursePlot", Mobo = "ItmNavModMobo", Dmg = "Dmg";
+        internal const string Dmg = "Dmg";
+        private const string Stock = "ItmNavModCoursePlot", StockPanel = "NavModCoursePlot", Mobo = "ItmNavModMobo";
         private const string Words = "A hot-swappable control module for the Polaris \"Standard Navigation Console\" (PSNC).\n\n"
             + "Holds up to ten steps: turns, thruster burns, waits and torch burns. On RUN it stops the ship's spin, then works down the list by the clock. "
             + "It does not know where the ship is, where it is going, or what is in the way. Polaris accepts no liability for arithmetic.";
@@ -32,47 +33,55 @@ namespace FlightPlan
             mine["strGUIPrefab"] = Panel;
             mine["strGUIPrefabDmg"] = Panel + Dmg;
             DataHandler.dictGUIPropMaps[Panel] = mine;
-            Copy(good, "", "Polaris Navigation Flight Plan Module", "Flight Plan", 340);
-            Copy(bad, Dmg, "Polaris Navigation Flight Plan Module (Damaged)", "Flight Plan (Dmg)", 70);
-            if (shops) sold = Sell(loot);
-            // The ship editor's console has one of everything.
-            Loot every;
-            if (loot.TryGetValue("ItmNavStationModsAll", out every)) every.aCOs = With(every.aCOs, Item + "=1.0x1");
+            Copy(good, Panel, "", "Polaris Navigation Flight Plan Module", "Flight Plan", Words, 340);
+            Copy(bad, Panel, Dmg, "Polaris Navigation Flight Plan Module (Damaged)", "Flight Plan (Dmg)", Words, 70);
+            sold = Stocked(loot, Item, shops);
             return null;
         }
 
-        private static readonly MethodInfo Register = typeof(DataHandler).GetMethod("BuildDataCO", BindingFlags.Static | BindingFlags.NonPublic);
+        /// <summary>Puts a module in the ship editor's console, which has one of everything, and with shops in the kiosks: how many.</summary>
+        internal static int Stocked(Dictionary<string, Loot> loot, string item, bool shops)
+        {
+            Loot every;
+            if (loot.TryGetValue("ItmNavStationModsAll", out every)) every.aCOs = With(every.aCOs, item + "=1.0x1");
+            return shops ? Sell(loot, item) : 0;
+        }
+
+        internal static readonly MethodInfo Register = typeof(DataHandler).GetMethod("BuildDataCO", BindingFlags.Static | BindingFlags.NonPublic);
         private static readonly MethodInfo Clone = typeof(object).GetMethod("MemberwiseClone", BindingFlags.Instance | BindingFlags.NonPublic);
 
-        private static void Copy(JsonCOOverlay from, string end, string name, string shortName, int price)
+        /// <summary>A stock module's overlay again as one of ours: "Itm" and its panel's name. The price is on top of the bare board's, as stock's are.</summary>
+        internal static JsonCOOverlay Copy(JsonCOOverlay from, string panel, string end, string name, string shortName, string words, int price)
         {
             JsonCOOverlay c = (JsonCOOverlay)Clone.Invoke(from, null);
             foreach (FieldInfo f in typeof(JsonCOOverlay).GetFields(BindingFlags.Instance | BindingFlags.NonPublic))
                 if (f.Name.StartsWith("map", StringComparison.Ordinal)) f.SetValue(c, null);       // what it has already looked up belongs to the stock module
-            c.strName = Item + end;
+            string item = "Itm" + panel;
+            c.strName = item + end;
             c.strNameFriendly = name;
             c.strNameShort = shortName;
-            c.strDesc = Words;
-            c.strCondLoot = "CNDOLNavModFlightPlan" + end;
-            c.mapGUIPropMaps = new[] { "NavMod", Panel };
-            c.mapModeSwitches = new[] { Mobo, Item, Mobo + Dmg, Item + Dmg };
+            c.strDesc = words;
+            c.strCondLoot = "CNDOL" + panel + end;
+            c.mapGUIPropMaps = new[] { "NavMod", panel };
+            c.mapModeSwitches = new[] { Mobo, item, Mobo + Dmg, item + Dmg };
             DataHandler.dictCOOverlays[c.strName] = c;
             DataHandler.dictLoot[c.strCondLoot] = new Loot { strName = c.strCondLoot, strType = "condition", aCOs = new[] { "StatBasePrice=1.0x" + price }, aLoots = new string[0] };
             DataHandler.dictLoot[c.strName] = new Loot { strName = c.strName, strType = "item", aCOs = new[] { c.strName + "=1.0x1" }, aLoots = new string[0] };
             // The traders' register, filled by the game's own step for it. Not GetDataCO, which files a module it does not know under its board's name.
             Register.Invoke(null, new object[] { c.strName, c, null });
+            return c;
         }
 
         /// <summary>Half the visits to any kiosk that stocks the Course Plot module.</summary>
-        private static int Sell(Dictionary<string, Loot> loot)
+        private static int Sell(Dictionary<string, Loot> loot, string item)
         {
             int sold = 0;
             foreach (KeyValuePair<string, Loot> l in loot)
             {
                 if (l.Value == null || !l.Key.StartsWith("ItmSupplyKiosk", StringComparison.Ordinal) || !l.Key.EndsWith("Inv", StringComparison.Ordinal)) continue;
                 bool co = Lists(l.Value.aCOs), sub = !co && Lists(l.Value.aLoots);
-                if (co) l.Value.aCOs = With(l.Value.aCOs, Item + "=0.5x1");
-                else if (sub) l.Value.aLoots = With(l.Value.aLoots, Item + "=0.5x1");
+                if (co) l.Value.aCOs = With(l.Value.aCOs, item + "=0.5x1");
+                else if (sub) l.Value.aLoots = With(l.Value.aLoots, item + "=0.5x1");
                 else continue;
                 sold++;
             }
@@ -97,13 +106,15 @@ namespace FlightPlan
         /// <summary>The console holds a working Flight Plan module.</summary>
         internal static bool In(CondOwner nav) { return Has(nav, false); }
 
-        internal static bool Has(CondOwner nav, bool damagedToo)
+        internal static bool Has(CondOwner nav, bool damagedToo) { return Has(nav, Panel, damagedToo); }
+
+        internal static bool Has(CondOwner nav, string panel, bool damagedToo)
         {
             if (nav == null) return false;
             foreach (CondOwner co in nav.GetCOsSafe(true, DataHandler.GetCondTrigger("TIsFitContainerNavMod")))
             {
                 if (co == null) continue;
-                if (co.GetGPMInfo("NavMod", "strGUIPrefab") == Panel && (damagedToo || !co.HasCond("IsDamaged"))) return true;
+                if (co.GetGPMInfo("NavMod", "strGUIPrefab") == panel && (damagedToo || !co.HasCond("IsDamaged"))) return true;
             }
             return false;
         }

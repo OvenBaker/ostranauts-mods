@@ -1,8 +1,8 @@
 # Flight Plan
 
-A nav console module that flies a short list of steps by the clock: turn, burn, wait, light the torch. Not yet released.
+A nav console module that flies a short list of steps by the clock: turn, burn, wait, light the torch. With it comes a second module, Air Data, for dives and scooping. Not yet released.
 
-Version 0.1.1, for game version 1.1.0.13. Needs [Torchship](../Torchship/) 0.10.1 and [Ad Aspera Per Ostra](../AdAspera/) 0.14.1 or later.
+Version 0.1.2, for game version 1.1.0.13. Needs [Torchship](../Torchship/) 0.10.1 and [Ad Aspera Per Ostra](../AdAspera/) 0.14.1 or later.
 
 It is a manual autopilot. It does not know where the ship is, where it is going or what is in the way, and it corrects nothing. If your ship has taken on cargo, the burn does less. If you were pointing the wrong way, you still are.
 
@@ -68,12 +68,36 @@ A plan runs through a skip: turns, burns and torch included, using gas and fuel 
 
 The skip screen looks ahead along the plan, and refuses the skip if it ends in a planet or its air. It does not look for ships or stations.
 
+## The Air Data module
+
+The Polaris Navigation Air Data Module is an instrument, for dives and scooping. It goes in the nav console and is sold where the Flight Plan module is. Its panel is the size of Flight Dynamics' and goes in the same place, so it can stand in for that one, Mooring Control or the Transponder.
+
+| Window | What it says |
+|---|---|
+| ALTITUDE | How high the middle of the ship is above the body's radius. |
+| CLIMB RATE | Metres a second straight up. Minus is down. |
+| AIRSPEED | Metres a second through the air. The game's air does not turn with the planet. |
+| ABOVE AIR | How far the ship is from the edge of the air: minus inside it, plus above it. The edge is where the pressure is 0.05 kPa, the game's own line for air. |
+| NEAREST | The body all this is about. |
+| PRESSURE, AIR TEMP | The air outside. |
+| RAM TEMP | How hot the air runs against the hull at this speed, from Ad Aspera. Amber from 440 K: Torchship's atmosphere scoop shuts itself at 450. |
+
+**A dash** means there is nothing true to say. The pressure and temperature need at least 0.01 kPa outside, and the ram temperature 0.05. A ship held to a station, the ground or an orbit has no airspeed.
+
+**At a giant** there is no ground. The altitude is the height above the radius the game gives it, which is also where the game counts you as having crashed, or a little above, by the size of your ship.
+
+**Between two bodies** the figures are for the nearest by its centre, because that is where the game takes a ship's air from. Pass close to a moon and they change to the moon's. Deep in Jupiter's air right under Metis, the game counts Metis as nearer than Jupiter, and Metis has no air: the module shows dashes there, and the ship really is in a vacuum.
+
+**Flight Dynamics' pressure** is a little different. The game reads a ship's outside air a ship's size further up than its middle, and so does this module. Flight Dynamics reads it at the middle.
+
+A damaged module shows nothing until it is repaired.
+
 ## Settings
 
 | Setting | Default | |
 |---|---|---|
-| `General/Shops` | on | Kiosks that sell the Course Plot module may also have this one. Off: nobody sells it; modules already bought keep working. Read when the game starts. |
+| `General/Shops` | on | Kiosks that sell the Course Plot module may also have these two. Off: nobody sells them; modules already bought keep working. Read when the game starts. |
 
 ## Removing it
 
-Take the module out of the console and sell it before removing the mod.
+Take the modules out of the console and sell them before removing the mod.
