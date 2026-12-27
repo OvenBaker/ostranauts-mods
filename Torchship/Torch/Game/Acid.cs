@@ -22,8 +22,6 @@ namespace Torchship
     internal static class Acid
     {
         private const string Mol = "StatGasMol", Mine = Mol + AcidModel.Gas;
-        /// <summary>In the save's own list of what has been done to it: the player has had the first warning.</summary>
-        private const string Told = TorchSwitch.Key + "=acid told";
 
         private struct Burn
         {
@@ -31,7 +29,7 @@ namespace Torchship
             internal Ship Ship;
             internal AcidModel.Flown How;
             internal int Depth;                 // of RemoveGasMass, which GasStream answers by asking it again
-            internal double Kg, All;            // of acid, and of gas with acid in it
+            internal double Kg;                 // of acid
             internal Drawn By;                  // null: by strength, and cold
         }
         /// <summary>How the gas of a burn went, from GasStream.</summary>
@@ -44,7 +42,7 @@ namespace Torchship
         }
         private static Burn now;                // Ship null: nothing is burning
 
-        private sealed class State { internal double Half = double.NegativeInfinity; }        // when the player was last told of a part at half its life
+        private sealed class State { internal double Warned = double.NegativeInfinity; }        // when the player was last warned
         private static readonly ConditionalWeakTable<Ship, State> States = new ConditionalWeakTable<Ship, State>();
 
         // ---------------------------------------------------------------- counting
@@ -72,9 +70,9 @@ namespace Torchship
             {
                 if (now.Ship == null || now.Ship != __instance || --now.Depth > 0 || !(now.Kg > 0.0)) return;
                 Burn done = now;
-                now.Kg = now.All = 0.0; now.By = null;
+                now.Kg = 0.0; now.By = null;
                 // The game ends a plotted course of the player's when it gets no gas, as it does when a jet is gone: the gas for this step is spent.
-                try { if (Wear(done)) __result = 0f; } catch (Exception e) { Report.Once("Acid could not wear the jets", e); }
+                try { if (Wear(done)) __result = 0f; } catch (Exception e) { Report.Once("What a burn did to its parts could not be worked out", e); }
             }
         }
 
@@ -90,7 +88,6 @@ namespace Torchship
             {
                 if (!(__state > 0.0) || now.Ship == null) return;
                 now.Kg += __result * __state;
-                now.All += __result;
             }
         }
 
@@ -151,7 +148,7 @@ namespace Torchship
                 heaters.Add(new AcidModel.Part { Takes = kw, PerKg = PerKg(h, AcidModel.Brings(kw), true), Left = Life(h) });
             }
             bool over = AcidModel.Burn(b.Kg, jets, heaters, d.Need, b.How);
-            List<CondOwner> half = new List<CondOwner>(), broken = new List<CondOwner>();
+            List<CondOwner> worn = new List<CondOwner>(), broken = new List<CondOwner>();
             for (int i = 0; i < cos.Count; i++)
             {
                 AcidModel.Part p = i < jets.Count ? jets[i] : heaters[i - jets.Count];
@@ -160,9 +157,9 @@ namespace Torchship
                 // No further than its end, or what is over would go on to the broken part, which the next break destroys.
                 cos[i].AddCondAmount("StatDamage", p.Broke ? life * (1.0 + 1e-9) - had : life * p.Used);
                 if (p.Broke) broken.Add(cos[i]);
-                else if (p.Left <= 0.5 && p.Left + p.Used > 0.5) half.Add(cos[i]);
+                else if (AcidModel.Warns(p)) worn.Add(cos[i]);
             }
-            Tell(b, half, broken);
+            Tell(b.Ship, worn, broken);
             return over;
         }
         /// <summary>None for a part the game gives no end.</summary>
@@ -176,27 +173,23 @@ namespace Torchship
             return crew != null && crew.ship == ship;
         }
 
-        private static void Tell(Burn b, List<CondOwner> half, List<CondOwner> broken)
+        private static void Tell(Ship ship, List<CondOwner> worn, List<CondOwner> broken)
         {
-            List<string> save = CrewSim.aPatchesApplied;
-            bool first = save != null && !save.Contains(Told) && !AcidModel.Clean(b.Kg / b.All);
-            if (!first && half.Count == 0 && broken.Count == 0 || !Players(b.Ship)) return;
+            if (worn.Count == 0 && broken.Count == 0 || !Players(ship)) return;
             CondOwner reader = CrewSim.GetSelectedCrew() ?? CrewSim.coPlayer;
             if (reader == null) return;
             Action<string> say = text => reader.LogMessage(text, "Bad", reader.strID);
-            if (first) { save.Add(Told); say(AcidModel.First); }
-            State s = States.GetOrCreateValue(b.Ship);
-            if (half.Count > 0 && !(Math.Abs(StarSystem.fEpoch - s.Half) < AcidModel.HalfEvery))
+            State s = States.GetOrCreateValue(ship);
+            if (worn.Count > 0 && !(Math.Abs(StarSystem.fEpoch - s.Warned) < AcidModel.WarnEvery))
             {
-                int heaters = half.FindAll(Electrojets.IsHeater).Count;
-                s.Half = StarSystem.fEpoch;
-                say(AcidModel.Half(half[0].FriendlyName, half.Count - heaters, heaters));
+                s.Warned = StarSystem.fEpoch;
+                say(AcidModel.Warning(worn.Exists(c => !Electrojets.IsHeater(c)), worn.Exists(Electrojets.IsHeater)));
             }
             foreach (bool heater in new[] { false, true })
             {
                 List<CondOwner> gone = broken.FindAll(c => Electrojets.IsHeater(c) == heater);
                 if (gone.Count == 0) continue;
-                List<CondOwner> fitted = heater ? Electrojets.Fitted(b.Ship) : Jets(b.Ship);
+                List<CondOwner> fitted = heater ? Electrojets.Fitted(ship) : Jets(ship);
                 say(AcidModel.Broken(gone[0].FriendlyName, gone.Count, fitted.FindAll(c => !c.HasCond("IsDamaged") && Life(c) > 0.0).Count, fitted.Count, heater));
             }
         }
@@ -236,14 +229,14 @@ namespace Torchship
             return all > 0.0 ? acid / all : 0.0;
         }
 
-        private const string IntakeHelp = "Sulphuric acid in the gas this intake draws, by weight. Burning it wears out every gas jet that fires on it, and the gas heaters it passes: about 650 g of acid is the life of an S-Lift, and half that where the gas is heated. A gas extractor sends it out by its waste ring: lead that to a vessel or overboard, not into the cabin.";
+        private const string IntakeHelp = "Sulphuric acid in the gas this intake draws, by weight.";
 
         /// <summary>These rows, and for a fitted thruster intake whose gas holds acid one more that says so.</summary>
         internal static IEnumerable<Radiators.Row> With(CondOwner co, IEnumerable<Radiators.Row> rows)
         {
             if (co == null || !co.HasCond("IsRCSReg") || !co.HasCond("IsInstalled") || AcidModel.Clean(Fed(co))) return rows;
             List<Radiators.Row> all = rows == null ? new List<Radiators.Row>() : new List<Radiators.Row>(rows);
-            all.Add(Peroxide.Row("Acid", IntakeHelp, () => AcidModel.Inside(Fed(co))));
+            all.Add(Peroxide.Row("Acid", IntakeHelp, () => AcidModel.Percent(Fed(co))));
             return all;
         }
 

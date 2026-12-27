@@ -19,8 +19,10 @@ namespace Torchship
         internal const double Heated = 2.0;
         /// <summary>One jet or heater goes up to this much faster or slower than the ordinary, so that a set does not fail all at once.</summary>
         internal const double Spread = 0.5;
-        /// <summary>A ship tells of a part at half its life at most this often, s. Crew who restore the jets as they go would have it repeat for ever.</summary>
-        internal const double HalfEvery = 3600.0;
+        /// <summary>How much of its life acid has to have brought a part to before the player is warned: 33%, they are not told why (the author, 27 December 2026).</summary>
+        internal const double WarnAt = 1.0 / 3.0;
+        /// <summary>A ship warns at most this often, s. Crew who restore the jets as they go would have it repeat for ever.</summary>
+        internal const double WarnEvery = 3600.0;
 
         /// <summary>Gas with less acid than this, by weight, is shown and spoken of as clean. It wears the jets all the same.</summary>
         internal const double Least = 0.0001;
@@ -128,22 +130,22 @@ namespace Torchship
         internal static bool Clean(double share) { return !(share >= Least); }
         internal static string Percent(double share) { return (share * 100.0).ToString("0.00") + "%"; }
 
-        internal static string Outside(double share) { return Clean(share) ? "none outside" : Percent(share) + ": WEARS THE JETS. Climb above it, or clean the gas"; }
-        internal static string Inside(double share) { return Clean(share) ? "none" : Percent(share) + ": WEARS THE JETS. Clean the gas, or vent it"; }
+        internal static string Outside(double share) { return Clean(share) ? "none outside" : Percent(share); }
 
-        internal const string First = "Sulphuric acid in the jet gas is eating the jets. Clean the gas with a gas extractor, or vent the tank and refill it.";
-        private const string Cure = " and burn clean gas.";
-        /// <summary>called: the one part's name; jets, heaters: how many there are of each.</summary>
-        internal static string Half(string called, int jets, int heaters)
+        // Nothing here, in a tooltip or in a description says what wears the parts or how to stop it: that is for the player to find out
+        // (the author, 27 December 2026). A test goes through every text of the mod for it.
+
+        /// <summary>Whether a burn has brought a part over the line at which the player is warned. One it broke is told as broken.</summary>
+        internal static bool Warns(Part p) { double worn = 1.0 - p.Left; return !p.Broke && worn >= WarnAt && worn - p.Used < WarnAt; }
+        internal static string Warning(bool jets, bool heaters)
         {
-            bool many = jets + heaters > 1;
-            return "Acid in the jet gas has worn " + (many ? (jets + heaters) + (heaters == 0 ? " jets" : jets == 0 ? " gas heaters" : " jets and gas heaters") + " to half their life. Restore them," : called + " to half its life. Restore it,") + Cure;
+            return "Warning: Abnormal wear rate on " + (jets ? "the RCS thrusters" : "") + (jets && heaters ? " and " : "") + (heaters ? "the gas heaters" : "") + ".";
         }
-        /// <summary>broke: how many did, just now; left, of: how many work now, of how many fitted.</summary>
+        /// <summary>called: the one part's name; broke: how many did, just now; left, of: how many work now, of how many fitted.</summary>
         internal static string Broken(string called, int broke, int left, int of, bool heaters)
         {
             string kind = heaters ? "gas heater" : "jet";
-            return "Acid in the jet gas has broken " + (broke > 1 ? broke + " " + kind + "s" : called) + ": " + (left > 0 ? left + " of " + of : "no") + " " + kind + "s left. Repair " + (broke > 1 ? "them," : "it,") + Cure;
+            return (broke > 1 ? broke + " " + kind + "s have" : called + " has") + " broken down: " + (left > 0 ? left + " of " + of : "no") + " " + kind + "s left.";
         }
     }
 }

@@ -23,7 +23,13 @@ internal static partial class TorchTests
         Near("  by the game's own names", AcidModel.Share(Gas("StatGasMolCO2", 90.0, "StatGasMolN2", 9.0, "StatGasMolH2SO4", 1.0, "StatGasMolTotal", 100.0), Gas("StatGasMolCO2", 0.0), 10), 0.0980785 / all, 1e-12);
         True("  none in clean gas, nothing or acid on its way out", AcidModel.Share(Gas("N2", 5.0)) == 0.0 && AcidModel.Share(Gas()) == 0.0 && AcidModel.Share(gas, Gas("H2SO4", -1.0)) == 0.0);
         True("  all of it when there is nothing else", AcidModel.Share(Gas(), Gas("H2SO4", 2.0)) == 1.0);
-        True("spoken of from a hundredth of a percent", AcidModel.Clean(0.00009) && !AcidModel.Clean(0.0001) && AcidModel.Clean(double.NaN) && AcidModel.Outside(0.0) == "none outside" && AcidModel.Outside(0.0079).StartsWith("0.79%: WEARS THE JETS"));
+        True("spoken of from a hundredth of a percent", AcidModel.Clean(0.00009) && !AcidModel.Clean(0.0001) && AcidModel.Clean(double.NaN) && AcidModel.Outside(0.0) == "none outside" && AcidModel.Outside(0.0079) == "0.79%");
+        Func<double, double, bool> warns = (was, now) => AcidModel.Warns(new AcidModel.Part { Left = 1.0 - now, Used = now - was, Broke = now >= 1.0 });
+        True("a warning for the burn that brings a part over a third of its life, whatever wore it before", warns(0.3, 0.34) && warns(0.0, 0.99) && !warns(0.0, 0.33) && !warns(0.34, 0.4) && !warns(0.5, 0.9));
+        True("  none for one that breaks it", !warns(0.0, 1.0) && !warns(0.3, 1.0));
+        True("the warnings", AcidModel.Warning(true, false) == "Warning: Abnormal wear rate on the RCS thrusters." && AcidModel.Warning(false, true) == "Warning: Abnormal wear rate on the gas heaters." && AcidModel.Warning(true, true) == "Warning: Abnormal wear rate on the RCS thrusters and the gas heaters.");
+        True("the breaks", AcidModel.Broken("X", 1, 11, 12, false) == "X has broken down: 11 of 12 jets left." && AcidModel.Broken("X", 4, 7, 11, false) == "4 jets have broken down: 7 of 11 jets left." && AcidModel.Broken("X", 1, 0, 1, false) == "X has broken down: no jets left."
+            && AcidModel.Broken("X", 1, 1, 2, true) == "X has broken down: 1 of 2 gas heaters left." && AcidModel.Broken("X", 2, 0, 2, true) == "2 gas heaters have broken down: no gas heaters left.");
 
         Console.WriteLine("Acid by height over Venus, in the game's table");
         double top = 0.0, most = 0.0;
@@ -89,7 +95,7 @@ internal static partial class TorchTests
             double[] due = strong.Select(s => 0.65 / raw / JetStream.Rate / AcidModel.Luck(id())).ToArray(), sorted = due.OrderBy(d => d).ToArray();
             Func<double, double> kg = t => due.Select((d, i) => JetStream.Rate * strong[i] * Math.Min(d, t)).Sum();
             double a = sorted[0], b = sorted[(strong.Length + 1) / 2 - 1], c = sorted.Last();
-            return new[] { kg(a), kg(b), kg(c), a, b, c, c - a };
+            return new[] { kg(a), kg(b), kg(c), a, b, c, c - a, kg(a / 3), a / 3 };
         };
         foreach (KeyValuePair<string, double[]> ship in new Dictionary<string, double[]> {
             { "Halberd (24.8 t dry, 70.0 t wet), 12 S-Lifts", Enumerable.Repeat(1.0, 12).ToArray() },
@@ -100,7 +106,7 @@ internal static partial class TorchTests
             double[][] fleets = Enumerable.Range(0, 1000).Select(i => fleet(ship.Value)).ToArray();
             Func<int, double, double> at = (k, share) => fleets.Select(f => f[k]).OrderBy(x => x).ElementAt((int)(share * 999));
             Func<int, string> say = k => at(k, 0.5).ToString("#,0") + " (" + at(k, 0.1).ToString("#,0") + "-" + at(k, 0.9).ToString("#,0") + ")";
-            Console.WriteLine("       " + ship.Key + ": kg to the first " + say(0) + ", half " + say(1) + ", last " + say(2) + "; s " + say(3) + ", " + say(4) + ", " + say(5) + "; all within 10 s of each other: " + (fleets.Count(f => f[6] < 10.0) / 10.0).ToString("0.0") + "%, 30 s: " + (fleets.Count(f => f[6] < 30.0) / 10.0).ToString("0.0") + "%");
+            Console.WriteLine("       " + ship.Key + ": warned at " + say(7) + " kg, " + say(8) + " s; kg to the first " + say(0) + ", half " + say(1) + ", last " + say(2) + "; s " + say(3) + ", " + say(4) + ", " + say(5) + "; all within 10 s of each other: " + (fleets.Count(f => f[6] < 10.0) / 10.0).ToString("0.0") + "%, 30 s: " + (fleets.Count(f => f[6] < 30.0) / 10.0).ToString("0.0") + "%");
             if (ship.Value.Length == 12) True("    the Halberd's first jet goes at about 700 kg", Math.Abs(at(0, 0.5) - 700) < 25);
         }
 

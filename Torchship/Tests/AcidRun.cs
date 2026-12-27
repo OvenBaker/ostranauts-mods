@@ -86,7 +86,7 @@ internal static partial class PeroxideRun
             Callers();
             List<string> after = Flights(true);
             Check("30 ships on real gas, clean and sour, flown at random without our hooks and with them: every number the game gives is the same to the last bit, " + plain.Count + " orders", plain.Count == 600 && plain.SequenceEqual(after), plain.Zip(after, (a, b) => a == b ? 0 : 1).Sum() + " differ");
-            Burning(); NotBurning(); HotGas(); Heaters_(); Breaking(); Falling(); Telling(); Cures(); Scooping();
+            Burning(); NotBurning(); HotGas(); Heaters_(); Breaking(); Falling(); Telling(); Secret(); Cures(); Scooping();
         }
         finally { stand.UnpatchSelf(); mods.UnpatchSelf(); CrewSim.coPlayer = null; CrewSim.aPatchesApplied = null; }
     }
@@ -498,7 +498,7 @@ internal static partial class PeroxideRun
 
     private static void Telling()
     {
-        const string first = "Sulphuric acid in the jet gas is eating the jets. Clean the gas with a gas extractor, or vent the tank and refill it.";
+        const string warning = "Warning: Abnormal wear rate on the RCS thrusters.", hot = "Warning: Abnormal wear rate on the gas heaters.";
         CrewSim.aPatchesApplied = new List<string>();
         Func<int, CondOwner[]> set = n =>
         {
@@ -510,31 +510,38 @@ internal static partial class PeroxideRun
         };
         CondOwner[] j = set(2); Sour(0.787, "N2", 13000.0); Push(1.0);
         Check("clean gas: nothing said", Said.Count == 0);
-        j = set(2); Sour(0.787, "N2", 13000.0, "H2SO4", 0.1); Push(1.0);
-        Check("a trace of acid, under a hundredth of a percent: wear, but nothing said yet", Said.Count == 0 && Damage(j[0]) > 0.0);
         j = set(2); Sour(0.787, Raw(13000)); for (int i = 0; i < 10; i++) Push(1.0);
-        Check("the first acid burnt: one line, \"" + string.Join(" / ", Said.ToArray()) + "\"", Said.SequenceEqual(new[] { first }));
-        j = set(2); Sour(0.787, Raw(13000)); Push(1.0);
-        Check("  and not again in that save", Said.Count == 0);
-        // Half, and the end. part: of the life of the first of them.
+        Check("the first acid burnt: wear, and nothing said, nor marked in the save", Said.Count == 0 && Damage(j[0]) > 0.0 && CrewSim.aPatchesApplied.Count == 0, string.Join(" / ", Said.ToArray()));
+        // A third, and the end. part: of the life of the first of them.
         Action<CondOwner[], double> burn = (jets2, part) => { for (int i = 0; i < 20; i++) Push((float)(part / 20 * Life / Rate / Luck(jets2[0]))); };
-        string called = DataHandler.dictCOs["ItmRCSCluster01"].strNameFriendly, half = "Acid in the jet gas has worn " + called + " to half its life. Restore it, and burn clean gas.";
+        string called = DataHandler.dictCOs["ItmRCSCluster01"].strNameFriendly;
         StarSystem.fEpoch = 1e6;
         j = set(1); foreach (CondOwner x in j) x.strNameFriendly = called;
-        Sour(1e4, "H2SO4", 1e6); burn(j, 0.48);
+        Sour(1e4, "H2SO4", 1e6); burn(j, 0.32);
         bool quiet = Said.Count == 0; burn(j, 0.04);
-        Check("one jet at half its life, one line: \"" + string.Join(" / ", Said.ToArray()) + "\"", quiet && Said.SequenceEqual(new[] { half }), Damage(j[0]).ToString());
-        burn(j, 0.46); quiet = Said.Count == 1; burn(j, 0.04); burn(j, 0.3);
-        Check("  and when it breaks, one more: \"" + Said.Last() + "\"", quiet && Said.SequenceEqual(new[] { half, "Acid in the jet gas has broken " + called + ": no jets left. Repair it, and burn clean gas." }), string.Join(" / ", Said.ToArray()));
+        Check("one jet at a third of its life, one line: \"" + string.Join(" / ", Said.ToArray()) + "\"", quiet && Said.SequenceEqual(new[] { warning }), Damage(j[0]).ToString());
+        burn(j, 0.62); quiet = Said.Count == 1; burn(j, 0.04); burn(j, 0.3);
+        Check("  and when it breaks, one more: \"" + Said.Last() + "\"", quiet && Said.SequenceEqual(new[] { warning, called + " has broken down: no jets left." }), string.Join(" / ", Said.ToArray()));
 
-        j = set(11); foreach (CondOwner x in j) x.strNameFriendly = called;
+        j = set(2); foreach (CondOwner x in j) { x.strNameFriendly = called; x.AddCondAmount("StatDamage", 0.3 * x.GetCondAmount("StatDamageMax")); }
+        j[1].AddCondAmount("StatDamage", 0.3 * j[1].GetCondAmount("StatDamageMax")); Sour(1e4, "H2SO4", 1e6); burn(j, 0.02); quiet = Said.Count == 0; burn(j, 0.03);
+        Check("one worn to 30% by something else, that acid takes past a third: warned; another worn past it before, no cause for one", quiet && Said.SequenceEqual(new[] { warning }) && Damage(j[0]) < 0.36, string.Join(" / ", Said.ToArray()));
+        j = set(1); j[0].AddCondAmount("StatDamage", 0.4 * j[0].GetCondAmount("StatDamageMax")); Sour(1e4, "H2SO4", 1e6); burn(j, 0.3);
+        Check("  that one alone: not a word", Said.Count == 0 && Damage(j[0]) > 0.6, string.Join(" / ", Said.ToArray()));
+        j = set(1); foreach (CondOwner x in j) x.strNameFriendly = called; Sour(1e4, "H2SO4", 1e6); Push((float)(2 * Life / Rate / Luck(j[0])));
+        Check("a fresh jet taken past a third and to its end in one step: only the break, \"" + string.Join(" / ", Said.ToArray()) + "\"", Said.SequenceEqual(new[] { called + " has broken down: no jets left." }));
+        j = set(12); Sour(1000.0, Raw(1e6)); double at = 0.0; while (Said.Count == 0 && at < 100.0) { Push(0.05); at += 0.05; }
+        double soon = Life / 0.0078657 / Rate / j.Max(x => Luck(x)) / 3;
+        Check("twelve fresh S-Lifts flat out on raw Long Beach gas: warned after " + at.ToString("0.0") + " s, when the weakest is a third gone", Math.Abs(at - soon) < 0.1 && Said.SequenceEqual(new[] { warning }), soon.ToString());
+
+        j = set(11); for (int i = 0; i < 11; i++) { j[i].strNameFriendly = called; WatchTests.Set(j[i], "_strID", "eleven" + i); }
         CondOwner wreck = Part("ItmRCSCluster01Dmg", 60, 20), dark = Part("ItmRCSCluster01Off", 63, 20), loose = Part("ItmRCSCluster01Loose", 66, 20);
         foreach (CondOwner x in new[] { wreck, dark, loose }) Stand(x, x.tf.position);
         CondOwner[] order = j.OrderByDescending(x => Luck(x)).ToArray();
         Sour(1e4, "H2SO4", 1e6); burn(order, 1.0001);
-        Check("the first of eleven, with one broken before and one switched off: \"" + Said.Last() + "\"", Said.Count == 2 && Said[1] == "Acid in the jet gas has broken " + called + ": 11 of 13 jets left. Repair it, and burn clean gas.", string.Join(" / ", Said.ToArray()));
+        Check("the first of eleven, with one broken before and one switched off: \"" + Said.Last() + "\"", Said.Count == 2 && Said[0] == warning && Said[1] == called + " has broken down: 11 of 13 jets left.", string.Join(" / ", Said.ToArray()));
 
-        // One warning of a half life an hour, while crew restore them as they go.
+        // One warning an hour, while crew restore them as they go.
         j = set(3); foreach (CondOwner x in j) x.strNameFriendly = called; Sour(1e4, "H2SO4", 1e6);
         List<int> told = new List<int>();
         for (int t = 0; t < 180; t++)
@@ -544,34 +551,38 @@ internal static partial class PeroxideRun
             if (Said.Count > was) told.Add(t);
             foreach (CondOwner x in j) x.mapConds["StatDamage"].fCount = 0.0;
         }
-        Check("jets worn past half and restored every minute for three hours: told at minutes " + string.Join(", ", told.Select(t => t.ToString()).ToArray()), told.SequenceEqual(new[] { 0, 60, 120 }) && Said.All(l => l.Contains("half")), Said.Count.ToString());
+        Check("jets worn past a third and restored every minute for three hours: told at minutes " + string.Join(", ", told.Select(t => t.ToString()).ToArray()), told.SequenceEqual(new[] { 0, 60, 120 }) && Said.All(l => l == warning), Said.Count.ToString());
 
         // Several at the same moment, and heaters.
         j = set(4); foreach (CondOwner x in j) WatchTests.Set(x, "_strID", "twins");
         Sour(1e4, "H2SO4", 1e6); burn(j, 0.6); burn(j, 0.6);
-        Check("four at once: \"" + string.Join("\", \"", Said.ToArray()) + "\"", Said.SequenceEqual(new[] { "Acid in the jet gas has worn 4 jets to half their life. Restore them, and burn clean gas.", "Acid in the jet gas has broken 4 jets: no jets left. Repair them, and burn clean gas." }));
+        Check("four at once: \"" + string.Join("\", \"", Said.ToArray()) + "\"", Said.SequenceEqual(new[] { warning, "4 jets have broken down: no jets left." }));
         Sea(1e6); ship.strRegID = "MINE"; CrewSim.coPlayer = Person("player"); Said.Clear();
         CondOwner cells = Store(1e6), kiln = Four(cells), other = Four(cells); kiln.strNameFriendly = other.strNameFriendly = "Obuya Kiln"; j = new[] { kiln, other }.OrderByDescending(x => Luck(x)).ToArray();
         for (int i = 0; i < 6; i++) Jet("ItmTsShire").strNameFriendly = "Shire"; foreach (CondOwner x in Thrusters) x.mapConds["StatDamageMax"].fCount = 1e9; fleet = Thrusters.ToList();
         Sour(1e4, "N2", 1e6, "H2SO4", 1e4); Second();
         // Shires heat their own gas as well; on two kilns the stream passes the kilns first.
         for (int i = 0; i < 4000 && !Said.Any(l => l.Contains("broken")); i++) { Push(0.01); if (i % 50 == 0) Second(); }
-        Check("gas heaters: \"" + string.Join("\", \"", Said.ToArray()) + "\"", Said.SequenceEqual(new[] { "Acid in the jet gas has worn Obuya Kiln to half its life. Restore it, and burn clean gas.", "Acid in the jet gas has broken Obuya Kiln: 1 of 2 gas heaters left. Repair it, and burn clean gas." }), string.Join(" / ", Said.ToArray()) + " " + Damage(kiln) + " " + Damage(other));
+        Check("gas heaters: \"" + string.Join("\", \"", Said.ToArray()) + "\"", Said.SequenceEqual(new[] { hot, "Obuya Kiln has broken down: 1 of 2 gas heaters left." }), string.Join(" / ", Said.ToArray()) + " " + Damage(kiln) + " " + Damage(other));
+        Sea(1e6); ship.strRegID = "MINE"; CrewSim.coPlayer = Person("player"); Said.Clear();
+        kiln = Four(Store(1e6)); CondOwner jiko = Fed(); foreach (CondOwner x in new[] { kiln, jiko }) x.mapConds["StatDamage"].fCount = 0.33 * x.GetCondAmount("StatDamageMax");
+        Sour(1e4, "N2", 1e6, "H2SO4", 1e4); Second(); Push(1.0);
+        Check("both over the line in one step: \"" + string.Join("\", \"", Said.ToArray()) + "\"", Said.SequenceEqual(new[] { "Warning: Abnormal wear rate on the RCS thrusters and the gas heaters." }), Damage(kiln) + " " + Damage(jiko));
         // Somebody else's.
         CrewSim.aPatchesApplied.Clear();
         j = set(1); WatchTests.Set(CrewSim.coPlayer, "_objShip", null); Sour(1e4, "H2SO4", 1e6); burn(j, 1.2);
         Check("another's ship: the same wear, and not a word", Said.Count == 0 && Damage(j[0]) >= 1.0 && CrewSim.aPatchesApplied.Count == 0, string.Join(" / ", Said.ToArray()));
         j = set(1); ship.IsAIShip = true; Sour(1e4, "H2SO4", 1e6); burn(j, 1.2);
         bool riding = Said.Count == 0; CrewSim.coPlayer.GetShipsOwned().Add("MINE"); Push(1.0);
-        CondOwner fresh = Jet("ItmRCSCluster01"); Push(1.0);
-        Check("aboard a ship a computer pilot flies: not a word; aboard one the player owns: told", riding && Said.Count > 0 && Said[0] == first && Damage(fresh) > 0.0, riding + " " + string.Join(" / ", Said.ToArray()));
+        CondOwner fresh = Jet("ItmRCSCluster01"); burn(new[] { fresh }, 0.5);
+        Check("aboard a ship a computer pilot flies: not a word; aboard one the player owns: told", riding && Said.Count > 0 && Said[0] == warning && Damage(fresh) > 0.33, riding + " " + string.Join(" / ", Said.ToArray()));
         CrewSim.coPlayer = null; CrewSim.aPatchesApplied = null;
 
         // ---- before it hurts
         Sea(20000.0); CondOwner intake, b = Sour(out intake, 0.787, Raw(13000)), good, plain = Sour(out good, 0.787, "N2", 13000.0);
         MethodInfo rows = torch.GetType("Torchship.Coolant", true).GetMethod("Rows", Any, null, new[] { typeof(CondOwner) }, null);
         Func<CondOwner, List<string>> shown = c => { System.Collections.IEnumerable all = (System.Collections.IEnumerable)rows.Invoke(null, new object[] { c }); return all == null ? new List<string>() : all.Cast<object>().Select(r => r.GetType().GetField("Label").GetValue(r) + ": " + ((Func<string>)r.GetType().GetField("Value").GetValue(r))()).ToList(); };
-        Check("a stock intake on a sour bottle: \"" + string.Join(", ", shown(intake).ToArray()) + "\"; on a clean one, no line", shown(intake).SequenceEqual(new[] { "Acid: 0.79%: WEARS THE JETS. Clean the gas, or vent it" }) && shown(good).Count == 0, string.Join(", ", shown(good).ToArray()));
+        Check("a stock intake on a sour bottle: \"" + string.Join(", ", shown(intake).ToArray()) + "\"; on a clean one, no line", shown(intake).SequenceEqual(new[] { "Acid: 0.79%" }) && shown(good).Count == 0, string.Join(", ", shown(good).ToArray()));
         Type module = typeof(Ostranauts.UI.MegaToolTip.DataModules.GasModule);
         Func<CondOwner, string, string> line = (c, gas) =>
         {
@@ -582,6 +593,35 @@ internal static partial class PeroxideRun
         Check("the bottle's own gas list: H2SO4 \"" + line(b, "H2SO4") + "\", CO2 \"" + line(b, "CO2") + "\"", line(b, "H2SO4").StartsWith("0.79% |  4.46 kg |  ", StringComparison.Ordinal) && !line(b, "CO2").Contains("%") && !line(plain, "N2").Contains("%"));
         b.mapConds["IsRoom"] = Cond("IsRoom", 1.0);
         Check("  a room's is left as it is", !line(b, "H2SO4").Contains("%"));
+    }
+
+    /// <summary>The player is not told what wears the jets: every text in the mod's code, and every text of its parts in the game's data.</summary>
+    private static void Secret()
+    {
+        HashSet<string> texts = new HashSet<string>(StringComparer.Ordinal); int unread = 0;
+        foreach (Type t in torch.GetTypes())
+            foreach (MethodBase m in t.GetMethods(Any | BindingFlags.DeclaredOnly).Cast<MethodBase>().Concat(t.GetConstructors(Any | BindingFlags.DeclaredOnly)))
+            {
+                if (m.GetMethodBody() == null) continue;
+                try { foreach (KeyValuePair<System.Reflection.Emit.OpCode, object> i in PatchProcessor.ReadMethodBody(m)) if (i.Value is string) texts.Add((string)i.Value); }
+                catch (Exception)
+                {
+                    // Harmony will not read a method of a generic class, or one whose types are not here: look for its strings by hand.
+                    unread++;
+                    byte[] il = m.GetMethodBody().GetILAsByteArray();
+                    for (int i = 0; i + 4 < il.Length; i++) if (il[i] == 0x72 && il[i + 4] == 0x70) try { texts.Add(m.Module.ResolveString(BitConverter.ToInt32(il, i + 1))); } catch (Exception) { }
+                }
+            }
+        int code = texts.Count;
+        foreach (JsonCondOwner c in DataHandler.dictCOs.Values.Where(c => c.strName.StartsWith("ItmTs", StringComparison.Ordinal))) foreach (string s in new[] { c.strNameFriendly, c.strNameShort, c.strDesc }) if (s != null) texts.Add(s);
+        Func<string, string, bool> has = (s, words) => System.Text.RegularExpressions.Regex.IsMatch(s, words, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        List<string> acids = texts.Where(s => has(s, "acid|H2SO4|sul(ph|f)ur|corro|contaminated|impur|sour gas")).OrderBy(s => s, StringComparer.Ordinal).ToList();
+        string[] known = {
+            "Acid", "H2SO4", "StatGasMolH2SO4", "The share of acid in a vessel could not be shown",
+            "Sulphuric acid in the air outside, by weight of what the scoop would bottle.", "Sulphuric acid in the gas this intake draws, by weight.",
+            "Gas the scoop is bottling now. It takes a share of the air crossing its 4 m2 mouth, about 3.9% of it in cold air and 3.1% in warm, so more speed and thicker air bring more. Smoke is knocked out and goes overboard; everything else is kept, sulphuric acid too." };
+        Check(code + " texts in the mod's code and " + (texts.Count - code) + " more of its parts: acid is in these and no others, and none of them speaks of jets, wear or a cure", code > 1000 && texts.Count > code && acids.SequenceEqual(known.OrderBy(s => s, StringComparer.Ordinal)) && !acids.Any(s => has(s, @"\bjets?\b|thruster|RCS|\bwear|\bworn|heater|\bburn|damage|\bbreak|broken|clean|\bvent|climb|extractor|waste")),
+            unread + " read by hand; " + string.Join(" | ", acids.Except(known).Concat(known.Except(acids)).ToArray()));
     }
 
     /// <summary>A part's "Acid" line in its info panel, or null if it has none.</summary>
@@ -647,7 +687,7 @@ internal static partial class PeroxideRun
             foreach (int i in new[] { 1, 2, 3 }) Set(cross, "IsTsTapOpen" + i, 1.0);
             had = AcidIn(far); Push(10.0);
             string says = AcidRow(intake);
-            Check("fed through a coupler: the acid from the bottle beyond it wears the jet, and the intake says \"" + says + "\"", had - AcidIn(far) > 0.05 && Alike(Worn(new[] { jet }), had - AcidIn(far), 1e-6) && says == "0.79%: WEARS THE JETS. Clean the gas, or vent it", had - AcidIn(far) + " " + Worn(new[] { jet }));
+            Check("fed through a coupler: the acid from the bottle beyond it wears the jet, and the intake says \"" + says + "\"", had - AcidIn(far) > 0.05 && Alike(Worn(new[] { jet }), had - AcidIn(far), 1e-6) && says == "0.79%", had - AcidIn(far) + " " + Worn(new[] { jet }));
             foreach (int i in new[] { 1, 2, 3 }) Set(cross, "IsTsTapOpen" + i, 0.0);
             Check("  its taps shut: no line", AcidRow(intake) == null, AcidRow(intake));
         }
@@ -693,9 +733,9 @@ internal static partial class PeroxideRun
         for (int i = 0; i < 60; i++) { second(beach, 1.0); kg += (double)stateT.GetField("Kg", Any).GetValue(state); }
         double ratio = Mol(into, "H2SO4") / Mol(into, "CO2");
         Check("the scoop over Long Beach, a minute at 100 m/s: " + kg.ToString("0") + " kg, the acid in it by its share of the air, all of it in the tank and off nothing else, and no smoke", Alike(KgIn(into), kg, 1e-6) && Alike(ratio, 0.5 / 137.6, 1e-6) && Mol(into, "Smoke") == 0.0 && Mol(into, "H2SO4") > 0.0, KgIn(into) + " " + kg + " " + ratio);
-        Check("  its panel: \"Acid: " + row("Acid") + "\"", row("Acid") == "0.79%: WEARS THE JETS. Climb above it, or clean the gas", row("Acid"));
+        Check("  its panel: \"Acid: " + row("Acid") + "\"", row("Acid") == "0.79%", row("Acid"));
         scoop.mapConds["IsOff"] = Cond("IsOff", 1.0); second(beach, 1.0);
-        Check("  it says so with the mouth shut or no power too, before any is taken in", row("Acid").StartsWith("0.79%: WEARS", StringComparison.Ordinal) && row("Catch") == "no power", row("Catch"));
+        Check("  it says so with the mouth shut or no power too, before any is taken in", row("Acid") == "0.79%" && row("Catch") == "no power", row("Catch"));
         scoop.mapConds.Remove("IsOff");
         double was = Mol(into, "H2SO4"); second(airOf(60.0, 2.2, 0.0, 0.0, 210.0), 60.0);
         Check("  above the acid: \"Acid: " + row("Acid") + "\", and none comes in", row("Acid") == "none outside" && Mol(into, "H2SO4") == was && KgIn(into) > kg);

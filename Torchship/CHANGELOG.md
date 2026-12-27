@@ -8,11 +8,7 @@ Nothing has been released yet.
 
 Test build. Not released. Needs Ad Aspera 0.15.0.
 
-- **The atmosphere scoop keeps the sulphuric acid** in Venus's air, below about 68 km. Smoke is still thrown out.
-- **Acid in the gas your jets burn wrecks them.** About 650 g of it is the whole life of an S-Lift, and stronger jets last in proportion. On raw Long Beach air a set of twelve S-Lifts loses its first jet at about 700 kg of gas and its last at about 1,100. Some jets stand it longer than others, so they go one by one. Worn jets are restored and broken ones repaired as usual.
-- **Heat doubles it.** Jets that heat their own gas wear twice as fast while they do, and gas heaters now wear too, while they are heating.
-- **You can see it coming.** The scoop shows how much acid is in the air outside, a tank shows how much is in its gas, and a thruster intake warns when it draws any. The message log tells you the first time you burn some, when a jet or a gas heater is at half its life, and each time one breaks, with how many are left.
-- **To get rid of it,** climb before you scoop, run the gas through a gas extractor, or vent the tank and refill it. Keep a bottle or a vent target on the extractor's waste ring, or the acid goes into the room.
+- **What you burn in your jets now matters.**
 
 ## 0.20.0
 

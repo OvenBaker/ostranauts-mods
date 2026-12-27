@@ -12,11 +12,13 @@ Test build. Not installed, untested in play. The rate is on trial.
 
 **The author, on the rate,** the same day, after a first version forty times gentler: "Actually we should up the wear rate. A bulk tank is a lot of gas. I would expect jets to get to damaged if you pushed a 1000kg of contaminated gas through them." And: "We can adjust the rate and set it based on acid quantity fed, but it should wreck equipment at a noticeable rate. You make the mistake and catch it, or you break some [jets] and limp home on what you can repair."
 
-**The brief, from that:** 0.65 kg of acid is the life of one unit of strength of an ordinary jet on cold gas. Each jet has its own share, from half to one and a half times. Twice the damage where the gas is heated: in a jet whose own heater is working, and in a gas heater. Only burning counts. Peroxide carries none. One warning the first time, one at half a life (at most one an hour), one at each break with what is left.
+**The brief, from that:** 0.65 kg of acid is the life of one unit of strength of an ordinary jet on cold gas. Each jet has its own share, from half to one and a half times. Twice the damage where the gas is heated: in a jet whose own heater is working, and in a gas heater. Only burning counts. Peroxide carries none.
+
+**The author, on what the player is told:** "I don't think you get an immediate warning. You get a warning at 33% damage alerting you to abnormal wear rate on the jets. You are not told why." So nothing the player reads, in the game, the README or the changelog, says that acid wears jets or how to stop it. **This page does: keep it out of what players are pointed at.**
 
 **The author, on a switch for it:** "No need for settings switch to turn it off. If you opt in, you're in."
 
-**Ours, to be checked:** every text the player reads; 0.01% by weight as the least that is shown or spoken of (less still wears); the first warning once in a save; one message for all the parts that reach half or break at the same moment; gas heaters have their own share too, from half to one and a half, as the jets do.
+**Ours, to be checked:** every text the player reads; 0.01% by weight as the least that is shown or spoken of (less still wears); one message for all the parts that reach a third or break at the same moment; gas heaters have their own share too, from half to one and a half, as the jets do.
 
 ## 2. How it works
 
@@ -55,13 +57,13 @@ The figures and texts are in `Torch/AcidModel.cs`, the game side in `Torch/Game/
 
 Kilograms of raw Long Beach air (0.79% acid) burnt by the whole ship, on a fresh set of jets, nobody mending them. The middle of 1,000 ships with random jets, and in brackets the range for eight in ten **[tested]**.
 
-| Ship | Dry | Wet | Jets | To the first break | To half of them | To the last |
-|---|---|---|---|---|---|---|
-| Halberd | 24.8 t | 70.0 t | 12, strength 12 | 690 kg (670-750) | 880 kg (780-1,030) | 1,090 kg (960-1,220) |
-| RF-72m | 65.5 t | 123.6 t | 8, strength 11 | 640 kg (610-730) | 800 kg (700-970) | 990 kg (850-1,160) |
-| Argute Rapid Courier | 7.2 t | 7.2 t | 20, strength 28 | 1,580 kg (1,550-1,670) | 2,080 kg (1,870-2,310) | 2,540 kg (2,310-2,780) |
+| Ship | Dry | Wet | Jets | To the warning | To the first break | To half of them | To the last |
+|---|---|---|---|---|---|---|---|
+| Halberd | 24.8 t | 70.0 t | 12, strength 12 | 230 kg (220-250) | 690 kg (670-750) | 880 kg (780-1,030) | 1,090 kg (960-1,220) |
+| RF-72m | 65.5 t | 123.6 t | 8, strength 11 | 210 kg (200-240) | 640 kg (610-730) | 800 kg (700-970) | 990 kg (850-1,160) |
+| Argute Rapid Courier | 7.2 t | 7.2 t | 20, strength 28 | 530 kg (520-560) | 1,580 kg (1,550-1,670) | 2,080 kg (1,870-2,310) | 2,540 kg (2,310-2,780) |
 
-In seconds of full push straight ahead: about 80, 110 and 200 for all three ships. A jet lasts 113 s whatever its strength, divided by its own share, so between 75 and 227 s.
+In seconds of full push straight ahead: the warning after about 26, then about 80, 110 and 200, for all three ships. A jet lasts 113 s whatever its strength, divided by its own share, so between 75 and 227 s.
 
 For jets that heat their own gas, half of every figure. None of the three ships has any as sold.
 
@@ -72,19 +74,19 @@ For jets that heat their own gas, half of every figure. None of the three ships 
 
 ## 5. What the player reads
 
-- **Scoop, "Acid" row:** `none outside`, or `0.79%: WEARS THE JETS. Climb above it, or clean the gas`. It shows with the mouth shut and without power.
-- **Thruster intake, "Acid" row**, only when its gas holds some: `0.79%: WEARS THE JETS. Clean the gas, or vent it`.
+- **Scoop, "Acid" row:** `none outside`, or the bare share, `0.79%`. It shows with the mouth shut and without power. Its help: `Sulphuric acid in the air outside, by weight of what the scoop would bottle.`
+- **Scoop, help on the "Catch" row** ends: `Smoke is knocked out and goes overboard; everything else is kept, sulphuric acid too.`
+- **Thruster intake, "Acid" row**, only when its gas holds some: `0.79%`. Its help: `Sulphuric acid in the gas this intake draws, by weight.`
 - **A vessel's own gas list:** the game's H2SO4 line, with the share in front: `0.79% |  4.46 kg |  140.8 kPa`.
 - **Message log**, for a ship the player owns, or flies:
-  - first time (once in a save): `Sulphuric acid in the jet gas is eating the jets. Clean the gas with a gas extractor, or vent the tank and refill it.`
-  - half its life (at most one an hour of game time for a ship; loading a save starts the hour afresh): `Acid in the jet gas has worn RCS Thruster Assembly: Testudo "S-Lift" to half its life. Restore it, and burn clean gas.`, or `... has worn 4 jets to half their life. Restore them, and burn clean gas.`; also `4 gas heaters` and `4 jets and gas heaters`.
-  - each break: `Acid in the jet gas has broken RCS Thruster Assembly: Testudo "S-Lift": 11 of 12 jets left. Repair it, and burn clean gas.`, or `... has broken 4 jets: 7 of 11 jets left. Repair them, and burn clean gas.`, or `...: no jets left. ...`; for heaters `1 of 2 gas heaters left`. The count is of those fitted: broken ones are in the second number, and one switched off counts as left.
+  - when acid brings a jet to a third of its life, whatever wore it before: `Warning: Abnormal wear rate on the RCS thrusters.` For a gas heater `Warning: Abnormal wear rate on the gas heaters.`, for both at once `Warning: Abnormal wear rate on the RCS thrusters and the gas heaters.` At most one an hour of game time for a ship; loading a save starts the hour afresh. A part already past a third when acid first gets to it brings none, nor does one that a single step takes past a third and breaks.
+  - each break: `RCS Thruster Assembly: Testudo "S-Lift" has broken down: 11 of 12 jets left.`, `4 jets have broken down: 7 of 11 jets left.`, `...: no jets left.`; for heaters `Obuya Kiln has broken down: 1 of 2 gas heaters left.` The count is of those fitted: broken ones are in the second number, and one switched off counts as left.
 
-Restore and Repair are the names of the game's own jobs for a worn and a broken part **[data]**.
+A test goes through every text in the mod's code and every name and description of its parts: acid is named in the readings above and nowhere else **[tested]**.
 
 ## 6. Things to know
 
-- **Acid can now reach the crew.** The scoop never vents into the room, but its gas does by the ordinary ways: an air pump drawing from the tank, a leak or a burst, or the gas extractor with nothing on its waste ring. The game holds a room safe below 0.002 kPa of acid and dangerous from 1 kPa **[data]**. In a cabin of 60 m3 that is 5 g and 2.4 kg: less than a kilogram of raw Long Beach air does the first, and a full stock canister of it (4.6 kg of acid) through an extractor with nothing on its waste ring makes 1.9 kPa. What a careless player sees: the stock contaminants alarm, if one is fitted ("Warning: Sensor has detected unsafe levels of H2SO4 and/or NH3."), then crew with "Stinging Throat and Eyes", "Burning Throat and Eyes" and at worst "Lethal Sulfuric Acid Inhalation" **[data]**. The stock contaminant scrubber takes it out again. Nothing of ours says it in the cabin. The help on the scoop's and the intake's rows says to lead the waste somewhere.
+- **Acid can now reach the crew.** The scoop never vents into the room, but its gas does by the ordinary ways: an air pump drawing from the tank, a leak or a burst, or the gas extractor with nothing on its waste ring. The game holds a room safe below 0.002 kPa of acid and dangerous from 1 kPa **[data]**. In a cabin of 60 m3 that is 5 g and 2.4 kg: less than a kilogram of raw Long Beach air does the first, and a full stock canister of it (4.6 kg of acid) through an extractor with nothing on its waste ring makes 1.9 kPa. What a careless player sees: the stock contaminants alarm, if one is fitted ("Warning: Sensor has detected unsafe levels of H2SO4 and/or NH3."), then crew with "Stinging Throat and Eyes", "Burning Throat and Eyes" and at worst "Lethal Sulfuric Acid Inhalation" **[data]**. The stock contaminant scrubber takes it out again. Nothing of ours warns of it, in the cabin, a tooltip or the README.
 - **Selling it.** The game prices gas by weight: acid $3.10 a kg, carbon dioxide $1.30 **[data]**. A bulk tank's 77 kg is worth $238, against $100 for the same weight of carbon dioxide. Acid makes the tank worth a little more, not less.
 - **Old saves** need nothing. Tanks filled by an earlier version have no acid in them. A tank with acid from a pump or a fire wears the jets from now on.
 
@@ -92,10 +94,10 @@ Restore and Repair are the names of the game's own jobs for a worn and a broken 
 
 Use a copy of your save.
 
-1. Fly below 68 km at Venus with a scoop aboard, mouth shut. Its tooltip has an "Acid" row with a share and a warning. Climb: it says `none outside`.
+1. Fly below 68 km at Venus with a scoop aboard, mouth shut. Its tooltip has an "Acid" row with a share and no more. Climb: it says `none outside`.
 2. Fill a tank low down. Select the tank: H2SO4 is in its list with the share in front. See that the line still fits the panel.
-3. Put the tank on a thruster intake. The intake's tooltip has an "Acid" row; one on clean gas has none.
-4. Burn at full push. One message at once. Select the jets: their damage goes up, unevenly. After about 40 seconds one message that a jet is at half its life.
+3. Put the tank on a thruster intake. The intake's tooltip has an "Acid" row with the bare share; one on clean gas has none.
+4. Burn at full push. No message. Select the jets: their damage goes up, unevenly. After about 26 seconds, one line: abnormal wear rate on the RCS thrusters. It gives no reason. See whether a player could work it out from the readings.
 5. Go on. After about 80 seconds the first jet breaks: one message with the number left. It turns into its damaged self and stays in place, the ship pushes less, and you can still fly. The rest go one by one.
 6. On a fresh set, plot a long course on raw gas. When a jet breaks, the course ends with the game's own alarm and message. Try it at high speed and in a time skip.
 7. Repair it, restore a worn one, and fly on.
@@ -103,4 +105,4 @@ Use a copy of your save.
 9. Vent a sour tank overboard, refill at the kiosk, and burn. No wear.
 10. Take the bottle off the waste ring with the crew out of the room. The room's acid goes up and a stock contaminants alarm calls. A contaminant scrubber clears it.
 11. Dock with an autopilot, and hold station, on sour gas. Both wear.
-12. With a Kiln feeding Jikos, burn sour gas. The Kiln wears, and breaks first. Switch it off: it stops wearing.
+12. With a Kiln feeding Jikos, burn sour gas. The Kiln wears, brings a line about the gas heaters, and breaks first. Switch it off: it stops wearing.
