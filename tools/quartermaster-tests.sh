@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
 # Builds and runs Quartermaster's checks outside the game. No Unity needed.
-#   Primary airlock: the game's own data files, read with the game's own loader, the mod's definitions made from them by
-#   the built DLL, and the game's own wiring of jobs into actions.
 #   Hauling: the planner's fill-order model (Quartermaster/Torch/Loadout.cs) built from the game's own data, and compared
 #   with the game's own slot routines run on stand-in game objects.
 #   Reservations: room kept for things on their way, re-plans, rests and the note in a save (Quartermaster/Torch/Ledger.cs,
@@ -16,7 +14,7 @@
 #   engine stood in for (Quartermaster/Tests/HookTests.cs says what). Compiled together with the mod's sources. Then whole
 #   haul and restocking trips with Hauling/Reserve on a small paper ship (Quartermaster/Tests/ReserveTests.cs).
 # Usage: GAME="/path/to/Ostranauts" ./tools/quartermaster-tests.sh   (after ./build.sh, which makes out/Quartermaster.dll)
-#        CORE=/other/BepInEx/core if the one in GAME lacks MonoMod.Utils.dll (the airlock and hook checks need it).
+#        CORE=/other/BepInEx/core if the one in GAME lacks MonoMod.Utils.dll (the hook checks need it).
 #        DATA=/other/StreamingAssets/data to check against another copy of the game's data.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -42,7 +40,6 @@ build() {
 net=(-r:$L/mscorlib.dll -r:$L/System.dll -r:$L/System.Core.dll)
 game=(-r:"$M/netstandard.dll" -r:"$M/Assembly-CSharp.dll" -r:"$M/UnityEngine.CoreModule.dll")
 Q=Quartermaster/Torch
-build airlock "${net[@]}" "${game[@]}" Quartermaster/Tests/AirlockTests.cs
 build haul "${net[@]}" -r:$L/System.Runtime.Serialization.dll "${game[@]}" \
   Quartermaster/Tests/HaulTests.cs $Q/Loadout.cs $Q/Berths.cs $Q/Ledger.cs $Q/Unloading.cs
 build ledger "${net[@]}" Quartermaster/Tests/LedgerTests.cs $Q/Ledger.cs $Q/Berths.cs $Q/Loadout.cs $Q/Replans.cs
@@ -60,10 +57,9 @@ for f in "$M"/*.dll; do
   case "$(basename "$f")" in mscorlib.dll|System.dll|System.*.dll|Mono.*.dll) ;; *) cp --update=none "$f" "$T"/ ;; esac
 done
 # What each prints is kept, and shown whole and in the same order every time.
-suites=(airlock haul ledger sides valuables joborder hook)
+suites=(haul ledger sides valuables joborder hook)
 jobs=()
 run() { local name=$1; shift; mono "$T/$name-tests.exe" "$@" > "$T/$name.txt" 2>&1 & jobs+=($!); }
-run airlock "$T/Quartermaster.dll" "$DATA"
 run haul "$DATA"
 run ledger
 run sides

@@ -1,5 +1,11 @@
 # Quartermaster changelog
 
+## 0.6.3
+
+Test build. Not released.
+
+- **Moving the primary airlock is now part of Torchship** (0.22.0 or later), with its setting `PrimaryRemovable` gone. With both mods updated together, a loose Primary Exterior Airlock you already have goes on working. If you do not use Torchship, install any loose one before you update.
+
 ## 0.6.2
 
 Test build. Not released.

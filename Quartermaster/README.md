@@ -2,9 +2,9 @@
 
 A BepInEx mod for Ostranauts. Tell a container what to hold, and your crew keep it stocked.
 
-Version 0.6.2, for game version 1.1.0.7 (also runs on 1.1.0.4).
+Version 0.6.3, for game version 1.1.0.7 (also runs on 1.1.0.4).
 
-> **Early version.** Keep Stocked and restocking have been played. Mark for Salvage being limited to derelicts is new in 0.4.6 and has not been played. Salvage Parts, the contents list and Put Away by crew you have not selected have had little play. Moving the primary airlock is new in 0.4.10 and has not been played. Planned haul trips are new in 0.5.0 and have not been played. Mining jobs from inside the ship are new in 0.5.1 and have not been played. Haul Valuables is new in 0.5.2 and has not been played. Miners bringing in their ore is new in 0.5.4 and has not been played. Planned trips were first played in 0.5.4 and carried one thing at a time; filling the bag did not work in 0.5.5 and is mended in 0.5.6, whose first trips in play were clean. Keeping room for what is on its way, finishing broken-off trips and restocking on the haul planner (`Reserve`) are new in 0.6.0 and have not been played. Rubbish going to the garbage furnace is new in 0.6.1 and has not been played. Reports welcome.
+> **Early version.** Keep Stocked and restocking have been played. Mark for Salvage being limited to derelicts is new in 0.4.6 and has not been played. Salvage Parts, the contents list and Put Away by crew you have not selected have had little play. Planned haul trips are new in 0.5.0 and have not been played. Mining jobs from inside the ship are new in 0.5.1 and have not been played. Haul Valuables is new in 0.5.2 and has not been played. Miners bringing in their ore is new in 0.5.4 and has not been played. Planned trips were first played in 0.5.4 and carried one thing at a time; filling the bag did not work in 0.5.5 and is mended in 0.5.6, whose first trips in play were clean. Keeping room for what is on its way, finishing broken-off trips and restocking on the haul planner (`Reserve`) are new in 0.6.0 and have not been played. Rubbish going to the garbage furnace is new in 0.6.1 and has not been played. Reports welcome.
 
 ## What it does
 
@@ -25,7 +25,6 @@ Version 0.6.2, for game version 1.1.0.7 (also runs on 1.1.0.4).
 - **The list is shown.** Select a kept-stocked container and the item info panel has a "Keeps stocked" row with the number of kinds. Point at the row for the names. Your log also lists them when you set it.
 - **Stop Stocking.** Clears the list. The container goes back to stock behaviour.
 - **Haul trips that fit.** Hauls to stockpile zones are planned to fill the bag first, then hands and the drag slot, and each thing is walked to a spot of its own in the zone and put down there. See [Planned haul trips](#planned-haul-trips).
-- **Move the primary airlock.** The Primary Exterior Airlock can be uninstalled and installed somewhere else, like the secondary. See [Moving the primary airlock](#moving-the-primary-airlock).
 
 The game's own haul zones and painted Haul jobs work as before. A container does not need to be in a zone.
 
@@ -187,19 +186,6 @@ With `OtherSides` on, when the game's pick cannot be walked to, the crew member 
 
 Some other mods also change how crew pick or batch their work: Smart Orders and Smarter Hauling are two. Two mods reordering the same job list fight, so when Quartermaster finds one it leaves **nearest job first**, **fuller haul trips** and **planned haul trips** to that mod and says so in the BepInEx log (the fix that keeps haul jobs as hauls stays on). Keep Stocked, Put Away, Salvage Parts, Contents and Find Aboard carry on. It recognises those two mods by name, and any other by the game routines it has patched. `GiveWay` under Compatibility overrides it: `Auto` (the default), `Always`, or `Never`.
 
-## Moving the primary airlock
-
-The game fits the Primary Exterior Airlock for good. With Quartermaster it comes out and goes back in like the Secondary Exterior Airlock: uninstall it, carry it, install it somewhere else. Use it to move your bow: take the primary out, build the hull further forward, and fit the primary at the new front.
-
-- **Uninstall** is on the airlock's menu and works with the PDA's Uninstall job tool. It needs a structure cutter, like the secondary. You get a loose Primary Exterior Airlock, a heavy item that is dragged.
-- **Install** is on the loose airlock's menu. The Primary Exterior Airlock is also in the build menu with the hull parts. Installing needs a welder. It fits wherever a secondary would fit.
-- **A ship keeps one airlock.** A ship must always have at least one exterior airlock installed, so the primary comes out only while another one is installed on the ship. The same rule stops you uninstalling, dismantling or scrapping a secondary that is the last airlock on its ship. If you try, the message says the target is the ship's last exterior airlock.
-- **Not while docked.** As with the secondary, an airlock with a ship docked at it cannot be uninstalled.
-- **It leaves a hole.** Taking an airlock out leaves its gap in the hull open to space, as with the secondary. Seal off the room first, or cover the gap.
-- **Building forward.** The game will not let you build past the outer face of the ship's primary airlock. With the primary out, that limit is the secondary's outer face instead, which usually faces another way. With the primary back in, its new face is the limit.
-- **Active port.** While the primary is out, the secondary becomes your ship's active docking port. When the primary is back, comms may still show the secondary as the active port. Choose Active Port in comms to switch it back.
-- Setting: `PrimaryRemovable` under Airlocks. Off: the primary is fitted for good, as in the game. A loose one you already have can still be installed. It is read when the game starts.
-
 ## Settings
 
 `BepInEx\config\com.badmojo.ostranauts.quartermaster.cfg`
@@ -227,7 +213,6 @@ The game fits the Primary Exterior Airlock for good. With Quartermaster it comes
 | `HaulValuables` (Mining) | on | Haul Valuables is offered on loose ore, ice, regolith and gangue on asteroids and derelicts. Off: not offered. |
 | `UnloadOre` (Mining) | on | Crew on auto-task, with the Haul duty, take the ore they mined to your haul zone when they have no room for another piece or no mining job is left for them. Off: they keep it, as in the game. |
 | `ValuablesMinPrice` (Mining) | 50 | What one piece has to be worth, at the game's base price, for Haul Valuables to take it. 0 = everything, gangue included. |
-| `PrimaryRemovable` (Airlocks) | on | The Primary Exterior Airlock can be uninstalled and installed, as long as its ship keeps another exterior airlock. Off: fitted for good, as in the game. Read when the game starts. |
 | `InstalledEquipment` (Find) | on | Find aboard shows the "fitted equipment too" tick (itself off each time the box opens). Off: no tick, only things you can pick up. |
 
 ## Known limits
@@ -241,7 +226,7 @@ The game fits the Primary Exterior Airlock for good. With Quartermaster it comes
 
 ## Saves
 
-Code only, with one new item: the loose Primary Exterior Airlock. The stock list is stored on the container and saved with the game. Which ore a miner mined, and what a crew member on a haul trip is carrying or was sent for, is stored on them in the same way. If you remove the mod, the lists and notes are ignored and nothing else changes. Install any loose primary airlock before removing the mod, because the game does not know the loose form without it.
+Code only. The stock list is stored on the container and saved with the game. Which ore a miner mined, and what a crew member on a haul trip is carrying or was sent for, is stored on them in the same way. If you remove the mod, the lists and notes are ignored and nothing else changes. The loose Primary Exterior Airlock that versions 0.4.10 to 0.6.2 could make now belongs to Torchship (0.22.0 or later). If you have one and do not use Torchship, install it before you update.
 
 ## Install
 

@@ -457,7 +457,7 @@ b7e1  Bryan Owen  15:42  J-SLA
 
 ## 6. Tests
 
-**Outside the game** (`tools/quartermaster-tests.sh`, a new `Quartermaster/Tests/HaulTests.cs`, against the real `Assembly-CSharp.dll` and data, as the airlock checks are):
+**Outside the game** (`tools/quartermaster-tests.sh`, a new `Quartermaster/Tests/HaulTests.cs`, against the real `Assembly-CSharp.dll` and data):
 
 1. **Data is read the game's way.** Condowners, slots, slot effects, triggers and items are loaded with `DataHandler.JsonToData`. The 1.1.0.4 data copy has `slots/slots.json`; check the current install has it too. Slot keys are expanded as `CondOwner.cs:2312` does (secondaries after their primary).
 2. **Paper loadouts.** Bryan as found: Bingham-12 on (back taken), backpack in the left hand, right hand and drag empty. Then a bare crew member; a CDA suit; a tool in each hand; a held helmet; a full backpack; a dolly in the drag slot.
