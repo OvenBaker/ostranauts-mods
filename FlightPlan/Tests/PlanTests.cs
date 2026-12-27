@@ -154,17 +154,26 @@ internal static class PlanTests
             };
             object[][] pressed = {
                 new object[] { StepKind.Wait, 58.0, "+ + +", 61.0 }, new object[] { StepKind.Wait, 61.0, "- - -", 58.0 }, new object[] { StepKind.Burn, 1.0, "-", 1.0 }, new object[] { StepKind.Burn, 10.0, "++ ++", 120.0 },
-                new object[] { StepKind.Wait, 90.0, "--", 60.0 }, new object[] { StepKind.Wait, 60.0, "--", 1.0 }, new object[] { StepKind.Turn, 90.0, "+", 91.0 }, new object[] { StepKind.Turn, 91.0, "++", 105.0 },
-                new object[] { StepKind.Turn, -91.0, "--", -90.0 }, new object[] { StepKind.Turn, -90.0, "+ +", -92.0 }, new object[] { StepKind.Turn, 355.0, "++ ++", 360.0 }, new object[] { StepKind.Turn, -1.0, "- --", -1.0 },
+                new object[] { StepKind.Wait, 90.0, "--", 60.0 }, new object[] { StepKind.Wait, 60.0, "--", 1.0 }, new object[] { StepKind.Turn, 90.0, "-", 91.0 }, new object[] { StepKind.Turn, 91.0, "--", 105.0 },
+                new object[] { StepKind.Turn, -91.0, "--", -90.0 }, new object[] { StepKind.Turn, -1.0, "-", 0.0 }, new object[] { StepKind.Turn, -10.0, "-- --", 15.0 }, new object[] { StepKind.Turn, 12.5, "+", 12.0 }, new object[] { StepKind.Turn, -90.0, "+ +", -92.0 }, new object[] { StepKind.Turn, 355.0, "-- --", 360.0 }, new object[] { StepKind.Turn, -355.0, "++ ++", -360.0 }, new object[] { StepKind.Turn, 1.0, "+ +", -1.0 },
                 new object[] { StepKind.Burn, 4.5, "+", 5.0 }, new object[] { StepKind.Burn, 4.5, "-", 4.0 }, new object[] { StepKind.Wait, 356400.0, "++", 356400.0 } };
             foreach (object[] t in pressed) { double v = press((StepKind)t[0], (double)t[1], (string)t[2], false); Check(t[0] + " " + t[1] + " and " + t[2] + " is " + t[3], v == (double)t[3], v.ToString()); }
             double six = 60; int n = 0; for (; n < 100 && six < 21600; n++) six = Plan.Press(StepKind.Wait, six, true, 1, n >= 16);
             Check("six hours is a few seconds' hold", six == 21600 && n < 60, n + " changes, " + six);
             Step kind = S(StepKind.Burn, 45, 1, 0.5); string kinds = "";
             for (int i = 0; i < 4; i++) { kind = Plan.Other(kind); kinds += kind.Kind + " " + kind.Value + " "; }
-            Check("TYPE goes round the four, and seconds carry over", kinds == "Wait 45 Torch 45 Turn 90 Burn 10 ", kinds);
-            Check("on the plan page", Plan.Label(p[0]) == "TURN" && Plan.Sized(p[0]) == "RIGHT 12.5°" && Plan.Label(p[1]) == "RCS LEFT 25%" && Plan.Sized(p[2]) == "24:00:00");
-            Check("in words", Plan.Name(p[0]) == "TURN RIGHT" && Plan.Amount(p[0]) == "12.5°" && Plan.Name(p[1]) == "RCS LEFT 25%" && Plan.Amount(p[2]) == "24:00:00" && Plan.Name(p[3]) == "TORCH HALF");
+            Check("TYPE goes round the four, and seconds carry over", kinds == "Wait 45 Torch 45 Turn -90 Burn 10 ", kinds);
+            Check("on the plan page", Plan.Label(p[0]) == "TURN" && Plan.Sized(p[0]) == "+12.5°  2.6s" && Plan.Label(p[1]) == "RCS LEFT 25%" && Plan.Sized(p[2]) == "24:00:00");
+            Check("left is minus, right is plus, and nothing has no sign", Plan.Amount(S(StepKind.Turn, 90)) == "-90°" && Plan.Amount(S(StepKind.Turn, -90)) == "+90°" && Plan.Amount(S(StepKind.Turn, Plan.Press(StepKind.Turn, -1, false, -1, false))) == "0°");
+            foreach (double deg in new[] { 1.0, 15.0, -90.0, 360.0, 0.0 })
+            {
+                Runner r = new Runner(new List<Step> { S(StepKind.Turn, deg) });
+                Track t = new Track(new Forecast.Flyer(r, new Forecast.Craft(), l => 0.0, (double at, double x, double y, out double ax, out double ay, out double om) => { ax = ay = om = 0; return false; }, 0.004, 0.25));
+                while (!t.Finished) t.Step(1000);
+                Check("a turn of " + deg + " takes about as long as the panel says", Math.Abs(t.Ends[0] - Plan.Length(r.Steps)) < 0.6, t.Ends[0] + " s, said " + Plan.Length(r.Steps));
+            }
+            Check("a step's end is the sum of those up to it", Plan.Length(p, 0) == 0.0 && Plan.Length(p, p.Count) == Plan.Length(p) && Math.Abs(Plan.Length(p, 2) - Plan.Length(p, 1) - 3.3) < 1e-9);
+            Check("in words", Plan.Name(p[0]) == "TURN RIGHT" && Plan.Amount(p[0]) == "+12.5°" && Plan.Name(p[1]) == "RCS LEFT 25%" && Plan.Amount(p[2]) == "24:00:00" && Plan.Name(p[3]) == "TORCH HALF");
         }
 
         Console.WriteLine("Forecast");
@@ -231,6 +240,15 @@ internal static class PlanTests
                 all.Add(new KeyValuePair<string, Layout.Box>("key" + side + i, Layout.Key(side, i)));
                 text.Add(new KeyValuePair<string, Layout.Box>("label" + side + i, Layout.Cell(side, i, true))); text.Add(new KeyValuePair<string, Layout.Box>("value" + side + i, Layout.Cell(side, i, false)));
             }
+            string off = "";
+            for (int side = 0; side < 2; side++) for (int i = 0; i < Layout.Rows; i++)
+            {
+                Layout.Box k = Layout.Key(side, i), a = Layout.Alone(side, i);
+                float mid = Layout.Screen.Y0 + 0.5f * (a.Y0 + a.Y1) * (Layout.Screen.Y1 - Layout.Screen.Y0);
+                if (Math.Abs(mid - 0.5f * (k.Y0 + k.Y1)) > 1e-4f) off += "line " + side + i + " ";
+            }
+            Check("words with no label are level with their key", off == "", off);
+            Check("the keys under the screen keep to its edges", Math.Abs(Layout.Press(0).X0 - Layout.Screen.X0) < 1e-5f && Math.Abs(Layout.Hazard.X1 - Layout.Screen.X1) < 1e-5f);
             foreach (List<KeyValuePair<string, Layout.Box>> set in new[] { all, text })
             {
                 string wrong = "";

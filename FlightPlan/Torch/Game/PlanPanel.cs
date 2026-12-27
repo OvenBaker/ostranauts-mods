@@ -133,6 +133,8 @@ namespace FlightPlan
 
         private static void Put(Transform t, Layout.Box b) { t.gameObject.SetActive(true); Place(t, b.X0, b.Y0, b.X1, b.Y1); }
 
+        internal static void Place(Transform t, Layout.Box b) { Place(t, b.X0, b.Y0, b.X1, b.Y1); }
+
         private static void Place(Transform t, float x0, float y0, float x1, float y1)
         {
             RectTransform r = (RectTransform)t;
@@ -192,11 +194,13 @@ namespace FlightPlan
         private int down = -1;              // the - or + key being held
         private float since, again;
         private double sent = -1.0;         // where this panel last put the time slider
+        private bool planning, changed;     // the plan has been worked on, so the slider goes with it; and it is not yet where the last key put it
+        private readonly bool[,] alone = new bool[2, Layout.Rows];
 
         protected override void Init()
         {
             base.Init();
-            if (!ReferenceEquals(seen, COSelf)) { seen = COSelf; open = -1; }     // the screen has gone to another console
+            if (!ReferenceEquals(seen, COSelf)) { seen = COSelf; open = -1; planning = false; sent = -1.0; }     // the screen has gone to another console
             Read();
             if (!wired)
             {
@@ -237,6 +241,7 @@ namespace FlightPlan
         {
             if (COSelf == null || Running) return;
             Read();
+            planning = changed = true;
             if (open < 0)
             {
                 int n = side * Layout.Rows + row;
@@ -249,7 +254,6 @@ namespace FlightPlan
             {
                 if (row == 4) { Leave(); return; }
                 if (row == 0) plan[open] = Plan.Other(s);
-                else if (row == 1 && s.Kind == StepKind.Turn) s.Value = -s.Value;
                 else if (row == 1 && s.Kind == StepKind.Burn) s.Dir = (s.Dir + 1) % 4;
                 else if ((row == 1 && s.Kind == StepKind.Torch) || (row == 2 && s.Kind == StepKind.Burn)) s.Rate = Plan.NextRate(s);
                 else return;
@@ -275,16 +279,12 @@ namespace FlightPlan
 
         private void Open(int n) { open = n; Show(); }
 
-        /// <summary>Back to the plan, and the map back to the present if it was this panel that moved it.</summary>
-        private void Leave()
-        {
-            open = -1;
-            Present();
-            Show();
-        }
+        private void Leave() { open = -1; Show(); }
 
+        /// <summary>The map back to the present, if it was this panel that moved it.</summary>
         private void Present()
         {
+            planning = false;
             if (sent > 0.0 && _guiOrbitDraw != null && Math.Abs(_guiOrbitDraw.fTimeFuture - sent) < 0.02 * sent + 1.0) _guiOrbitDraw.ResetTime();
             sent = -1.0;
         }
@@ -308,6 +308,7 @@ namespace FlightPlan
             if (open < 0) return;
             Step s = plan[open];
             s.Value = Plan.Press(s.Kind, s.Value, down == 0 || down == 3, down < 2 ? -1 : 1, fast);
+            planning = changed = true;
             Keep();
             Show();
         }
@@ -316,7 +317,7 @@ namespace FlightPlan
         {
             down = -1;
             foreach (GUIPointerListener l in held) if (l != null) l.bPressed = false;      // a key held as the panel goes out of view never hears the release
-            if (sent > 0.0) Present();
+            Present();
         }
 
         // ------------------------------------------------------------- flying
@@ -352,14 +353,31 @@ namespace FlightPlan
             Slide();
         }
 
-        /// <summary>The map's time slider goes to the end of the step being looked at, and follows as it is changed. Moved by hand, it stays where it is put.</summary>
+        /// <summary>
+        /// Once the plan has been worked on, the map's time slider goes to the end of the step being looked at, or of the whole
+        /// plan on the plan page, and follows as it is changed. Moved by hand, it stays where it is put until the next change.
+        /// </summary>
         private void Slide()
         {
-            if (open < 0 || Running || _guiOrbitDraw == null) return;
-            double t = MapPath.EndOf(Plan.Write(plan), open);
-            if (t <= 0.0 || Math.Abs(t - sent) < 0.5) return;
-            sent = t;
-            _guiOrbitDraw.fTimeFuture = _guiOrbitDraw.fTimeFutureTarget = Math.Max(1.1f, (float)t);
+            if (!planning || Running || _guiOrbitDraw == null) return;
+            if (plan.Count == 0) { if (sent > 0.0) Present(); return; }
+            bool sure;
+            double t = End(out sure);
+            if (changed || Math.Abs(t - sent) >= 0.5)
+            {
+                sent = t;
+                _guiOrbitDraw.fTimeFuture = _guiOrbitDraw.fTimeFutureTarget = Math.Max(1.1f, (float)t);
+            }
+            if (sure || !MapPath.Coming(_guiOrbitDraw)) changed = false;
+        }
+
+        /// <summary>Seconds from now to the end of the step being looked at, or of the plan: from the path on the map if it is there (sure), else by adding up the steps.</summary>
+        private double End(out bool sure)
+        {
+            int n = open >= 0 ? open : plan.Count - 1;
+            double t = MapPath.EndOf(Plan.Write(plan), n);
+            sure = t >= 0.0;
+            return sure ? t : Plan.Length(plan, n + 1);
         }
 
         private void Show()
@@ -387,10 +405,10 @@ namespace FlightPlan
                 {
                     Step s = steps[i];
                     bool now = f != null && i == f.Run.At, over = f != null && i < f.Run.At;
-                    Put(side, row, (i + 1) + " " + Plan.Label(s), now && s.Kind != StepKind.Turn ? Plan.Clock(Math.Ceiling(f.Run.Remaining)) : Plan.Sized(s),
+                    Put(side, row, (i + 1) + " " + Plan.Label(s), now ? (s.Kind == StepKind.Turn ? Plan.Amount(s) + "  " : "") + Plan.Clock(Math.Ceiling(f.Run.Remaining)) : Plan.Sized(s),
                         now ? Amber : over ? Dim : Cyan, now ? Amber : over ? Dim : White);
                 }
-                else if (i == steps.Count && f == null) Put(side, row, (i + 1).ToString(), side == 0 ? "<ADD" : "ADD>", Cyan, White);
+                else if (i == steps.Count && f == null) Put(side, row, "", side == 0 ? "<ADD" : "ADD>", Cyan, White);
                 else Put(side, row, "", "", Cyan, White);
             }
             string say;
@@ -413,25 +431,30 @@ namespace FlightPlan
             Set(head, "STEP " + (open + 1) + " OF " + plan.Count, Cyan);
             Put(0, 0, "TYPE", s.Kind == StepKind.Turn ? "TURN" : s.Kind == StepKind.Burn ? "RCS BURN" : s.Kind == StepKind.Wait ? "WAIT" : "TORCH", Cyan, White);
             int row = 1;
-            if (s.Kind == StepKind.Turn) Put(0, row++, "DIRECTION", s.Value < 0.0 ? "RIGHT" : "LEFT", Cyan, White);
             if (s.Kind == StepKind.Burn) Put(0, row++, "DIRECTION", Plan.DirNames[s.Dir], Cyan, White);
             if (s.Kind == StepKind.Burn) Put(0, row++, "THRUST", Math.Round(s.Rate * 100.0) + "%", Cyan, White);
             if (s.Kind == StepKind.Torch) Put(0, row++, "RATE", Plan.RateName(s.Rate), Cyan, White);
             Put(0, row++, s.Kind == StepKind.Turn ? "ANGLE  - +" : "TIME  - +", Plan.Amount(s), Cyan, Amber);       // the one the - and + keys work
+            if (s.Kind == StepKind.Turn) Put(0, row++, "TAKES", Plan.Clock(Plan.Length(new[] { s })), Cyan, White);
             while (row < 4) Put(0, row++, "", "", Cyan, White);
             Put(0, 4, "", "<PLAN", Cyan, White);
-            Put(1, 0, open > 0 ? "MOVE" : "", open > 0 ? "EARLIER>" : "", Cyan, White);
-            Put(1, 1, open < plan.Count - 1 ? "MOVE" : "", open < plan.Count - 1 ? "LATER>" : "", Cyan, White);
-            Put(1, 2, plan.Count < Plan.Most ? "INSERT" : "", plan.Count < Plan.Most ? "BEFORE>" : "", Cyan, White);
-            Put(1, 3, "REMOVE", "DELETE>", Cyan, White);
+            Put(1, 0, "", open > 0 ? "EARLIER>" : "", Cyan, White);
+            Put(1, 1, "", open < plan.Count - 1 ? "LATER>" : "", Cyan, White);
+            Put(1, 2, "", plan.Count < Plan.Most ? "INSERT>" : "", Cyan, White);
+            Put(1, 3, "", "DELETE>", Cyan, White);
             Put(1, 4, "", "", Cyan, White);
-            Set(foot, "", Amber);
+            bool sure;
+            Set(foot, "ENDS AT " + Plan.Clock(Math.Round(End(out sure))), Amber);
         }
 
         private void Put(int side, int row, string label, string value, Color a, Color b)
         {
             Set(labels[side, row], label, a);
             Set(values[side, row], value, b);
+            bool one = label.Length == 0;
+            if (alone[side, row] == one) return;
+            alone[side, row] = one;
+            Panels.Place(values[side, row].transform, one ? Layout.Alone(side, row) : Layout.Cell(side, row, false));
         }
 
         private static void Set(TMP_Text t, string s, Color c)
