@@ -521,7 +521,7 @@ internal static partial class PeroxideRun
         bool quiet = Said.Count == 0; burn(j, 0.04);
         Check("one jet at a third of its life, one line: \"" + string.Join(" / ", Said.ToArray()) + "\"", quiet && Said.SequenceEqual(new[] { warning }), Damage(j[0]).ToString());
         burn(j, 0.62); quiet = Said.Count == 1; burn(j, 0.04); burn(j, 0.3);
-        Check("  and when it breaks, one more: \"" + Said.Last() + "\"", quiet && Said.SequenceEqual(new[] { warning, called + " has broken down: no jets left." }), string.Join(" / ", Said.ToArray()));
+        Check("  and when it breaks, nothing more", quiet && Damage(j[0]) >= 1.0 && Said.SequenceEqual(new[] { warning }), string.Join(" / ", Said.ToArray()));
 
         j = set(2); foreach (CondOwner x in j) { x.strNameFriendly = called; x.AddCondAmount("StatDamage", 0.3 * x.GetCondAmount("StatDamageMax")); }
         j[1].AddCondAmount("StatDamage", 0.3 * j[1].GetCondAmount("StatDamageMax")); Sour(1e4, "H2SO4", 1e6); burn(j, 0.02); quiet = Said.Count == 0; burn(j, 0.03);
@@ -529,17 +529,10 @@ internal static partial class PeroxideRun
         j = set(1); j[0].AddCondAmount("StatDamage", 0.4 * j[0].GetCondAmount("StatDamageMax")); Sour(1e4, "H2SO4", 1e6); burn(j, 0.3);
         Check("  that one alone: not a word", Said.Count == 0 && Damage(j[0]) > 0.6, string.Join(" / ", Said.ToArray()));
         j = set(1); foreach (CondOwner x in j) x.strNameFriendly = called; Sour(1e4, "H2SO4", 1e6); Push((float)(2 * Life / Rate / Luck(j[0])));
-        Check("a fresh jet taken past a third and to its end in one step: only the break, \"" + string.Join(" / ", Said.ToArray()) + "\"", Said.SequenceEqual(new[] { called + " has broken down: no jets left." }));
+        Check("a fresh jet taken past a third and to its end in one step: not a word", Said.Count == 0 && Damage(j[0]) >= 1.0, string.Join(" / ", Said.ToArray()));
         j = set(12); Sour(1000.0, Raw(1e6)); double at = 0.0; while (Said.Count == 0 && at < 100.0) { Push(0.05); at += 0.05; }
         double soon = Life / 0.0078657 / Rate / j.Max(x => Luck(x)) / 3;
         Check("twelve fresh S-Lifts flat out on raw Long Beach gas: warned after " + at.ToString("0.0") + " s, when the weakest is a third gone", Math.Abs(at - soon) < 0.1 && Said.SequenceEqual(new[] { warning }), soon.ToString());
-
-        j = set(11); for (int i = 0; i < 11; i++) { j[i].strNameFriendly = called; WatchTests.Set(j[i], "_strID", "eleven" + i); }
-        CondOwner wreck = Part("ItmRCSCluster01Dmg", 60, 20), dark = Part("ItmRCSCluster01Off", 63, 20), loose = Part("ItmRCSCluster01Loose", 66, 20);
-        foreach (CondOwner x in new[] { wreck, dark, loose }) Stand(x, x.tf.position);
-        CondOwner[] order = j.OrderByDescending(x => Luck(x)).ToArray();
-        Sour(1e4, "H2SO4", 1e6); burn(order, 1.0001);
-        Check("the first of eleven, with one broken before and one switched off: \"" + Said.Last() + "\"", Said.Count == 2 && Said[0] == warning && Said[1] == called + " has broken down: 11 of 13 jets left.", string.Join(" / ", Said.ToArray()));
 
         // One warning an hour, while crew restore them as they go.
         j = set(3); foreach (CondOwner x in j) x.strNameFriendly = called; Sour(1e4, "H2SO4", 1e6);
@@ -556,14 +549,14 @@ internal static partial class PeroxideRun
         // Several at the same moment, and heaters.
         j = set(4); foreach (CondOwner x in j) WatchTests.Set(x, "_strID", "twins");
         Sour(1e4, "H2SO4", 1e6); burn(j, 0.6); burn(j, 0.6);
-        Check("four at once: \"" + string.Join("\", \"", Said.ToArray()) + "\"", Said.SequenceEqual(new[] { warning, "4 jets have broken down: no jets left." }));
+        Check("four at a third, and then broken, at once: \"" + string.Join("\", \"", Said.ToArray()) + "\"", Said.SequenceEqual(new[] { warning }) && j.All(x => Damage(x) >= 1.0));
         Sea(1e6); ship.strRegID = "MINE"; CrewSim.coPlayer = Person("player"); Said.Clear();
         CondOwner cells = Store(1e6), kiln = Four(cells), other = Four(cells); kiln.strNameFriendly = other.strNameFriendly = "Obuya Kiln"; j = new[] { kiln, other }.OrderByDescending(x => Luck(x)).ToArray();
         for (int i = 0; i < 6; i++) Jet("ItmTsShire").strNameFriendly = "Shire"; foreach (CondOwner x in Thrusters) x.mapConds["StatDamageMax"].fCount = 1e9; fleet = Thrusters.ToList();
         Sour(1e4, "N2", 1e6, "H2SO4", 1e4); Second();
         // Shires heat their own gas as well; on two kilns the stream passes the kilns first.
-        for (int i = 0; i < 4000 && !Said.Any(l => l.Contains("broken")); i++) { Push(0.01); if (i % 50 == 0) Second(); }
-        Check("gas heaters: \"" + string.Join("\", \"", Said.ToArray()) + "\"", Said.SequenceEqual(new[] { hot, "Obuya Kiln has broken down: 1 of 2 gas heaters left." }), string.Join(" / ", Said.ToArray()) + " " + Damage(kiln) + " " + Damage(other));
+        for (int i = 0; i < 4000 && Damage(j[0]) < 1.0; i++) { Push(0.01); if (i % 50 == 0) Second(); }
+        Check("gas heaters, up to the first break: \"" + string.Join("\", \"", Said.ToArray()) + "\"", Said.SequenceEqual(new[] { hot }) && Damage(j[0]) >= 1.0, string.Join(" / ", Said.ToArray()) + " " + Damage(kiln) + " " + Damage(other));
         Sea(1e6); ship.strRegID = "MINE"; CrewSim.coPlayer = Person("player"); Said.Clear();
         kiln = Four(Store(1e6)); CondOwner jiko = Fed(); foreach (CondOwner x in new[] { kiln, jiko }) x.mapConds["StatDamage"].fCount = 0.33 * x.GetCondAmount("StatDamageMax");
         Sour(1e4, "N2", 1e6, "H2SO4", 1e4); Second(); Push(1.0);

@@ -148,7 +148,7 @@ namespace Torchship
                 heaters.Add(new AcidModel.Part { Takes = kw, PerKg = PerKg(h, AcidModel.Brings(kw), true), Left = Life(h) });
             }
             bool over = AcidModel.Burn(b.Kg, jets, heaters, d.Need, b.How);
-            List<CondOwner> worn = new List<CondOwner>(), broken = new List<CondOwner>();
+            List<CondOwner> worn = new List<CondOwner>();
             for (int i = 0; i < cos.Count; i++)
             {
                 AcidModel.Part p = i < jets.Count ? jets[i] : heaters[i - jets.Count];
@@ -156,10 +156,9 @@ namespace Torchship
                 double life = cos[i].GetCondAmount("StatDamageMax"), had = cos[i].GetCondAmount("StatDamage");
                 // No further than its end, or what is over would go on to the broken part, which the next break destroys.
                 cos[i].AddCondAmount("StatDamage", p.Broke ? life * (1.0 + 1e-9) - had : life * p.Used);
-                if (p.Broke) broken.Add(cos[i]);
-                else if (AcidModel.Warns(p)) worn.Add(cos[i]);
+                if (AcidModel.Warns(p)) worn.Add(cos[i]);
             }
-            Tell(b.Ship, worn, broken);
+            Tell(b.Ship, worn);
             return over;
         }
         /// <summary>None for a part the game gives no end.</summary>
@@ -173,34 +172,16 @@ namespace Torchship
             return crew != null && crew.ship == ship;
         }
 
-        private static void Tell(Ship ship, List<CondOwner> worn, List<CondOwner> broken)
+        /// <summary>The one thing the player is told: these parts have been worn past the line. A break is the game's to tell, as for any other part.</summary>
+        private static void Tell(Ship ship, List<CondOwner> worn)
         {
-            if (worn.Count == 0 && broken.Count == 0 || !Players(ship)) return;
+            if (worn.Count == 0 || !Players(ship)) return;
             CondOwner reader = CrewSim.GetSelectedCrew() ?? CrewSim.coPlayer;
             if (reader == null) return;
-            Action<string> say = text => reader.LogMessage(text, "Bad", reader.strID);
             State s = States.GetOrCreateValue(ship);
-            if (worn.Count > 0 && !(Math.Abs(StarSystem.fEpoch - s.Warned) < AcidModel.WarnEvery))
-            {
-                s.Warned = StarSystem.fEpoch;
-                say(AcidModel.Warning(worn.Exists(c => !Electrojets.IsHeater(c)), worn.Exists(Electrojets.IsHeater)));
-            }
-            foreach (bool heater in new[] { false, true })
-            {
-                List<CondOwner> gone = broken.FindAll(c => Electrojets.IsHeater(c) == heater);
-                if (gone.Count == 0) continue;
-                List<CondOwner> fitted = heater ? Electrojets.Fitted(ship) : Jets(ship);
-                say(AcidModel.Broken(gone[0].FriendlyName, gone.Count, fitted.FindAll(c => !c.HasCond("IsDamaged") && Life(c) > 0.0).Count, fitted.Count, heater));
-            }
-        }
-
-        /// <summary>Every gas jet fitted, broken and switched off ones too. The game keeps no list of those; this is asked for only when one breaks.</summary>
-        private static List<CondOwner> Jets(Ship ship)
-        {
-            HashSet<CondOwner> all = new HashSet<CondOwner>(GasStream.Thrusters(ship));
-            all.UnionWith(ship.GetCOs(DataHandler.GetCondTrigger("TIsRCSClusterInstalled"), false, false, true));
-            all.RemoveWhere(c => c == null || c.bDestroyed);
-            return new List<CondOwner>(all);
+            if (Math.Abs(StarSystem.fEpoch - s.Warned) < AcidModel.WarnEvery) return;
+            s.Warned = StarSystem.fEpoch;
+            reader.LogMessage(AcidModel.Warning(worn.Exists(c => !Electrojets.IsHeater(c)), worn.Exists(Electrojets.IsHeater)), "Bad", reader.strID);
         }
 
         // ---------------------------------------------------------------- seeing it

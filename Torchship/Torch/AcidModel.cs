@@ -135,17 +135,11 @@ namespace Torchship
         // Nothing here, in a tooltip or in a description says what wears the parts or how to stop it: that is for the player to find out
         // (the author, 27 December 2026). A test goes through every text of the mod for it.
 
-        /// <summary>Whether a burn has brought a part over the line at which the player is warned. One it broke is told as broken.</summary>
+        /// <summary>Whether a burn has brought a part over the line at which the player is warned. One it broke is not told: the game says no more of any part that breaks (the author, 27 December 2026).</summary>
         internal static bool Warns(Part p) { double worn = 1.0 - p.Left; return !p.Broke && worn >= WarnAt && worn - p.Used < WarnAt; }
         internal static string Warning(bool jets, bool heaters)
         {
             return "Warning: Abnormal wear rate on " + (jets ? "the RCS thrusters" : "") + (jets && heaters ? " and " : "") + (heaters ? "the gas heaters" : "") + ".";
-        }
-        /// <summary>called: the one part's name; broke: how many did, just now; left, of: how many work now, of how many fitted.</summary>
-        internal static string Broken(string called, int broke, int left, int of, bool heaters)
-        {
-            string kind = heaters ? "gas heater" : "jet";
-            return (broke > 1 ? broke + " " + kind + "s have" : called + " has") + " broken down: " + (left > 0 ? left + " of " + of : "no") + " " + kind + "s left.";
         }
     }
 }

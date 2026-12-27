@@ -28,8 +28,6 @@ internal static partial class TorchTests
         True("a warning for the burn that brings a part over a third of its life, whatever wore it before", warns(0.3, 0.34) && warns(0.0, 0.99) && !warns(0.0, 0.33) && !warns(0.34, 0.4) && !warns(0.5, 0.9));
         True("  none for one that breaks it", !warns(0.0, 1.0) && !warns(0.3, 1.0));
         True("the warnings", AcidModel.Warning(true, false) == "Warning: Abnormal wear rate on the RCS thrusters." && AcidModel.Warning(false, true) == "Warning: Abnormal wear rate on the gas heaters." && AcidModel.Warning(true, true) == "Warning: Abnormal wear rate on the RCS thrusters and the gas heaters.");
-        True("the breaks", AcidModel.Broken("X", 1, 11, 12, false) == "X has broken down: 11 of 12 jets left." && AcidModel.Broken("X", 4, 7, 11, false) == "4 jets have broken down: 7 of 11 jets left." && AcidModel.Broken("X", 1, 0, 1, false) == "X has broken down: no jets left."
-            && AcidModel.Broken("X", 1, 1, 2, true) == "X has broken down: 1 of 2 gas heaters left." && AcidModel.Broken("X", 2, 0, 2, true) == "2 gas heaters have broken down: no gas heaters left.");
 
         Console.WriteLine("Acid by height over Venus, in the game's table");
         double top = 0.0, most = 0.0;

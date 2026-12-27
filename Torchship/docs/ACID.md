@@ -14,11 +14,11 @@ Test build. Not installed, untested in play. The rate is on trial.
 
 **The brief, from that:** 0.65 kg of acid is the life of one unit of strength of an ordinary jet on cold gas. Each jet has its own share, from half to one and a half times. Twice the damage where the gas is heated: in a jet whose own heater is working, and in a gas heater. Only burning counts. Peroxide carries none.
 
-**The author, on what the player is told:** "I don't think you get an immediate warning. You get a warning at 33% damage alerting you to abnormal wear rate on the jets. You are not told why." So nothing the player reads, in the game, the README or the changelog, says that acid wears jets or how to stop it. **This page does: keep it out of what players are pointed at.**
+**The author, on what the player is told:** "I don't think you get an immediate warning. You get a warning at 33% damage alerting you to abnormal wear rate on the jets. You are not told why." And on the messages we had for each break: "No break warnings either. You don't get them for micrometeorites." So the warning is the only message of ours, and nothing the player reads, in the game, the README or the changelog, says that acid wears jets or how to stop it. **This page does: keep it out of what players are pointed at.**
 
 **The author, on a switch for it:** "No need for settings switch to turn it off. If you opt in, you're in."
 
-**Ours, to be checked:** every text the player reads; 0.01% by weight as the least that is shown or spoken of (less still wears); one message for all the parts that reach a third or break at the same moment; gas heaters have their own share too, from half to one and a half, as the jets do.
+**Ours, to be checked:** every text the player reads; 0.01% by weight as the least that is shown or spoken of (less still wears); one message for all the parts that reach a third at the same moment; gas heaters have their own share too, from half to one and a half, as the jets do.
 
 ## 2. How it works
 
@@ -80,7 +80,7 @@ For jets that heat their own gas, half of every figure. None of the three ships 
 - **A vessel's own gas list:** the game's H2SO4 line, with the share in front: `0.79% |  4.46 kg |  140.8 kPa`.
 - **Message log**, for a ship the player owns, or flies:
   - when acid brings a jet to a third of its life, whatever wore it before: `Warning: Abnormal wear rate on the RCS thrusters.` For a gas heater `Warning: Abnormal wear rate on the gas heaters.`, for both at once `Warning: Abnormal wear rate on the RCS thrusters and the gas heaters.` At most one an hour of game time for a ship; loading a save starts the hour afresh. A part already past a third when acid first gets to it brings none, nor does one that a single step takes past a third and breaks.
-  - each break: `RCS Thruster Assembly: Testudo "S-Lift" has broken down: 11 of 12 jets left.`, `4 jets have broken down: 7 of 11 jets left.`, `...: no jets left.`; for heaters `Obuya Kiln has broken down: 1 of 2 gas heaters left.` The count is of those fitted: broken ones are in the second number, and one switched off counts as left.
+  - nothing when a part breaks. The player learns of it as of any other broken part, and when a jet breaks on a plotted course from the game's own alarm.
 
 A test goes through every text in the mod's code and every name and description of its parts: acid is named in the readings above and nowhere else **[tested]**.
 
@@ -98,8 +98,8 @@ Use a copy of your save.
 2. Fill a tank low down. Select the tank: H2SO4 is in its list with the share in front. See that the line still fits the panel.
 3. Put the tank on a thruster intake. The intake's tooltip has an "Acid" row with the bare share; one on clean gas has none.
 4. Burn at full push. No message. Select the jets: their damage goes up, unevenly. After about 26 seconds, one line: abnormal wear rate on the RCS thrusters. It gives no reason. See whether a player could work it out from the readings.
-5. Go on. After about 80 seconds the first jet breaks: one message with the number left. It turns into its damaged self and stays in place, the ship pushes less, and you can still fly. The rest go one by one.
-6. On a fresh set, plot a long course on raw gas. When a jet breaks, the course ends with the game's own alarm and message. Try it at high speed and in a time skip.
+5. Go on. After about 80 seconds the first jet breaks. No message of ours. It turns into its damaged self and stays in place, the ship pushes less, and you can still fly. The rest go one by one.
+6. On a fresh set, plot a long course on raw gas. When a jet breaks, the course ends with the game's own alarm and message, and nothing from us. Try it at high speed and in a time skip.
 7. Repair it, restore a worn one, and fly on.
 8. Run the gas through a gas extractor with a bottle on its waste ring. The products have no H2SO4, and burning them wears nothing.
 9. Vent a sour tank overboard, refill at the kiosk, and burn. No wear.
