@@ -1,8 +1,8 @@
-# Torchship's own dock at Titan. tools/station-plan.py makes the game's ship file from this and checks it.
+# Our refit dock: a level of Cassini Spaceport at Titan (SVIR|Refit), with a berth of its own. tools/station-plan.py makes the game's ship file from this and checks it.
 # One character of the map is one tile (0.32 m). Tiles are counted from the top left corner, 0,0: across, then down.
 
 name      Station_TsTitanDock
-public    Huygens Drydock
+public    Refit Dock
 origin    Titan
 parallax  TitanGrav
 topleft   -21,14
