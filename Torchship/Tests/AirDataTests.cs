@@ -574,9 +574,11 @@ internal static class AirDataTests
         // 0.23.0 had a switch for it. Its line stays in a settings file; the real BepInEx reads the file with no word against it.
         string old = Path.GetTempFileName();
         File.WriteAllText(old, "[Console]\n\nAirDataModule = false\n\nTwoPanelConsole = false\n");
+        typeof(BepInEx.Paths).GetProperty("BepInExConfigPath", Any).GetSetMethod(true).Invoke(null, new object[] { old + ".main" });      // the game's start sets this
         BepInEx.Configuration.ConfigFile kept = new BepInEx.Configuration.ConfigFile(old, true);
         bool twoPanel = kept.Bind("Console", "TwoPanelConsole", true, "").Value;
         File.Delete(old);
+        File.Delete(old + ".main");
         Check("a line left by its old switch does no harm: the rest of the file is read, and nothing asks for that one", !twoPanel && !typeof(AirDataChip).Assembly.GetType("Torchship.Plugin", true).GetFields(Any).Any(f => f.Name == "AirData"));
     }
 
