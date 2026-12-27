@@ -28,7 +28,7 @@ namespace FlightPlan
         private static AirBody Make(BodyOrbit bo)
         {
             List<AirLayer> air = new List<AirLayer>();
-            if (bo.aAtmospheres != null) foreach (JsonAtmosphere a in bo.aAtmospheres) 
+            if (bo.aAtmospheres != null) foreach (JsonAtmosphere a in bo.aAtmospheres)
                 air.Add(new AirLayer(a.fMaxAltitude, a.fTemp, a.fCO2, a.fCH4, a.fNH3, a.fN2, a.fH2SO4, a.fO2, a.fH2O, a.fH2, a.fHe2, a.fCO, a.fSmoke));     // in AirModel.Gases' order
             return new AirBody(bo.strName, bo.fRadiusKM, air);
         }

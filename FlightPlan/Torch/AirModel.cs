@@ -159,28 +159,25 @@ namespace FlightPlan
     /// <summary>Where things go on the Air Data panel, in shares of it. The plate's corners, with their screws, take 0.05 by 0.17 each.</summary>
     internal static class AirLayout
     {
-        internal const int Rows = 6, Ram = 5, Mix = 8;
-        // Down the left side, then the right. The mix is one window four rows high; the ram temperature is the last on its
-        // side, so that leaving it out leaves no hole.
-        internal static readonly string[] Labels = { "Nearest", "Altitude", "Above Air", "Climb Rate", "Airspeed", "Ram Temp", "Pressure", "Air Temp", "Air Mix" };
+        internal const int Rows = 4, Ram = 7, Mix = 8, Windows = Mix + AirModel.Shown;
+        // Down the left side, down the right, and the mix in a row of its own under both: a window for each gas.
+        internal static readonly string[] Labels = { "Altitude", "Climb Rate", "Airspeed", "Above Air", "Nearest", "Pressure", "Air Temp", "Ram Temp", "Air Mix" };
         internal static readonly Layout.Box Title = new Layout.Box(0f, 0.85f, 1f, 0.98f);
 
-        private const float Pitch = 0.132f, High = 0.116f;
-        private static float Bottom(int i) { return 0.715f - i % Rows * Pitch; }
+        private const float Pitch = 0.155f, High = 0.135f, Left = 0.225f, Right = 0.94f, Gap = 0.01f;
+        private static float Bottom(int i) { return 0.695f - (i < Mix ? i % Rows : Rows) * Pitch; }
 
         internal static Layout.Box Label(int i)
         {
-            float x = i < Rows ? 0.055f : 0.515f, y = Bottom(i);
+            float x = i < Rows || i == Mix ? 0.055f : 0.515f, y = Bottom(i);
             return new Layout.Box(x, y, x + 0.165f, y + High);
         }
 
         internal static Layout.Box Well(int i)
         {
-            float x = i < Rows ? 0.225f : 0.685f, y = Bottom(i);
-            return new Layout.Box(x, i == Mix ? Bottom(Rows - 1) : y, x + 0.255f, y + High);
+            float wide = i < Mix ? 0.255f : (Right - Left - (AirModel.Shown - 1) * Gap) / AirModel.Shown;
+            float x = i < Rows ? Left : i < Mix ? Right - wide : Left + (i - Mix) * (wide + Gap), y = Bottom(i);
+            return new Layout.Box(x, y, x + wide, y + High);
         }
-
-        /// <summary>The names' and the shares' halves of the mix window, in shares of that window.</summary>
-        internal static Layout.Box MixPart(bool shares) { return shares ? new Layout.Box(0.5f, 0.06f, 0.95f, 0.94f) : new Layout.Box(0.06f, 0.06f, 0.62f, 0.94f); }
     }
 }

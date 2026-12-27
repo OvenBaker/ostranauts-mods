@@ -74,14 +74,14 @@ The Polaris Navigation Air Data Module is an instrument, for dives and scooping.
 
 | Window | What it says |
 |---|---|
-| NEAREST | The body all this is about. |
 | ALTITUDE | How far the ship is from the surface. The same figure as Target Data's RNG under Point of Ref. |
-| ABOVE AIR | How far the ship is from the edge of the air: minus inside it, plus above it. The edge is where the pressure is 0.05 kPa, the game's own line for air. |
 | CLIMB RATE | Metres a second straight up. Minus is down. |
 | AIRSPEED | Speed through the air. The same figure as Target Data's VREL: the game's air does not turn with the planet. |
+| ABOVE AIR | How far the ship is from the edge of the air: minus inside it, plus above it. The edge is where the pressure is 0.05 kPa, the game's own line for air. |
+| NEAREST | The body all this is about. |
 | PRESSURE, AIR TEMP | The air outside. |
-| AIR MIX | The three largest gases in it, by share of the pressure. No air in the game has more. One decimal under 10%, two under 1%, so that you can watch Venus's sulphuric acid thin out as you climb. |
 | RAM TEMP | How hot the air runs against the hull at this speed, from Ad Aspera. Amber from 440 K: Torchship's atmosphere scoop shuts itself at 450. |
+| AIR MIX | The three largest gases in it, by share of the pressure. No air in the game has more. One decimal under 10%, two under 1%, so that you can watch Venus's sulphuric acid thin out as you climb. |
 
 **A dash** means there is nothing true to say. The pressure and temperature need at least 0.01 kPa outside, and the ram temperature and the mix 0.05. A ship held to a station, the ground or an orbit has no airspeed.
 

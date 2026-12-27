@@ -159,7 +159,7 @@ internal static class AirTests
             Check(k[0] + " at " + k[1] + " km: " + k[2], a.Mix.Length == want.Length && Enumerable.Range(0, want.Length).All(i => want[i].Split(' ')[0] == a.Mix[i].Gas && Near(double.Parse(want[i].Split(' ')[1]), a.Mix[i].Share * 100, 0.002)), string.Join(", ", a.Mix.Select(m => m.Gas + " " + (m.Share * 100).ToString("0.000")).ToArray()));
         }
         BodyOrbit venus = Bo("Venus");
-        string acid = string.Join(", ", new[] { 48.0, 52, 60, 64, 67, 69 }.Select(km => km + " km: " + Lines(At(venus, km - size)).Split('|')[AirLayout.Mix].Split(',').Last().Trim()).ToArray());
+        string acid = string.Join(", ", new[] { 48.0, 52, 60, 64, 67, 69 }.Select(km => km + " km: " + Lines(At(venus, km - size)).Split('|').Last().Trim()).ToArray());
         Check("climbing out of Venus's acid cloud can be read off the panel", acid == "48 km: H2SO4 0.25%, 52 km: H2SO4 0.50%, 60 km: H2SO4 0.27%, 64 km: H2SO4 0.14%, 67 km: H2SO4 0.04%, 69 km: -", acid);
         AirReading edge = Of(At(venus, 345.5 - size), "Venus"), past = Of(At(venus, 346.2 - size), "Venus");
         Check("named down to the 0.05 kPa edge, dashes past it", edge.Mix != null && past.Mix == null);
@@ -217,7 +217,7 @@ internal static class AirTests
             {
                 s.objSS.SetSize((int)tiles);
                 string[] td = TargetData(s, (string)k[0]), ours = Lines(s).Split(new[] { " | " }, StringSplitOptions.None);
-                Check(k[0] + ", " + k[1] + " km, size " + s.objSS.Size + " m: ALTITUDE is its RNG and AIRSPEED its VREL", ours[0] == td[0] && Same(ours[1], td[2]) && Same(ours[4], td[1]), "RNG " + td[2] + ", VREL " + td[1] + "; ours " + ours[1] + ", " + ours[4]);
+                Check(k[0] + ", " + k[1] + " km, size " + s.objSS.Size + " m: ALTITUDE is its RNG and AIRSPEED its VREL", ours[4] == td[0] && Same(ours[0], td[2]) && Same(ours[2], td[1]), "RNG " + td[2] + ", VREL " + td[1] + "; ours " + ours[0] + ", " + ours[2]);
             }
         }
         typeof(GUIOrbitDraw).GetField("_instance", Any).SetValue(null, null);
@@ -272,8 +272,7 @@ internal static class AirTests
             double speed = (double)o.GetType().GetField("Speed").GetValue(o), kpa = (double)o.GetType().GetField("Pressure").GetValue(o), driving = (double)o.GetType().GetField("Driving").GetValue(o);
             Check("  airspeed, pressure and temperature agree with Ad Aspera's", Near(a.Airspeed, speed, speed * 1e-3 + 0.1) && Near(a.Kpa, kpa, kpa * 1e-3), a.Airspeed.ToString("0.0") + " against " + speed.ToString("0.0") + " m/s, " + a.Kpa.ToString("0.00") + " against " + kpa.ToString("0.00") + " kPa");
             bool hot;
-            string gases;
-            string[] line = AirPanel.Lines(s, out hot, out gases);
+            string[] line = AirPanel.Lines(s, out hot);
             Check("  the ram line is Ad Aspera's own figure, amber from 440 K", AirData.HasRam && Near(AirData.RamK(s, b), driving, 1e-6) && hot == driving >= 440, line[AirLayout.Ram] + (hot ? " amber" : ""));
         }
 
@@ -308,15 +307,7 @@ internal static class AirTests
 
     // ------------------------------------------------------------- which body, and held ships
 
-    private static string Lines(Ship s)
-    {
-        bool hot;
-        string gases;
-        string[] l = AirPanel.Lines(s, out hot, out gases), n = gases.Split('\n'), p = l[AirLayout.Mix].Split('\n');
-        if (n.Length != 3 || p.Length != 3) Check("the mix has three lines", false);
-        l[AirLayout.Mix] = string.Join(", ", n.Select((g, i) => g == "-" ? "-" : g + " " + p[i]).ToArray());
-        return string.Join(" | ", l);
-    }
+    private static string Lines(Ship s) { bool hot; return string.Join(" | ", AirPanel.Lines(s, out hot)); }
 
     private static void Bodies()
     {
@@ -360,13 +351,13 @@ internal static class AirTests
         Check("  docked to one that is held: no airspeed", double.IsNaN(Of(free, "Venus").Airspeed));
 
         Console.WriteLine("What the windows say");
-        Check("no ship: dashes, never noughts", Lines(null) == "- | - | - | - | - | - | - | - | -, -, -", Lines(null));
+        Check("no ship: dashes, never noughts", Lines(null) == "- | - | - | - | - | - | - | - | - | - | -", Lines(null));
         Ship diver = At(venus, 60, -180, 620);
         diver.objSS.vAccDrag = new Vector2(1e-12f, 0f);
         string dive = Lines(diver), above = Lines(At(venus, 360, 12.34, 7000)), luna = Lines(At(Bo("Luna"), 100, 0, 1600));
-        Check("a dive at Venus", dive == "Venus | 59.80 km | -285.63 km | -180 m/s | " + MathUtils.GetDistUnits(Of(diver, "Venus").Airspeed * Metre) + "/s | 445.16K | 91.23 kPa | 268.03K | CO2 96%, N2 3.5%, H2SO4 0.27%", dive);
-        Check("just above the air: dashes for the air alone", above == "Venus | 359.80 km | +14.37 km | +12.3 m/s | - | - | - | - | -, -, -", above);
-        Check("a moon with no air", luna == "Luna | 99.80 km | - | 0.0 m/s | - | - | - | - | -, -, -", luna);
+        Check("a dive at Venus", dive == "59.80 km | -180 m/s | 645.60 m/s | -285.63 km | Venus | 91.23 kPa | 268.03K | 445.16K | CO2 96% | N2 3.5% | H2SO4 0.27%", dive);
+        Check("just above the air: dashes for the air alone", above == "359.80 km | +12.3 m/s | - | +14.37 km | Venus | - | - | - | - | - | -", above);
+        Check("a moon with no air", luna == "99.80 km | 0.0 m/s | - | - | Luna | - | - | - | - | - | -", luna);
     }
 
     // ------------------------------------------------------------- the board
@@ -542,7 +533,8 @@ internal static class AirTests
     {
         Console.WriteLine("The panel");
         List<KeyValuePair<string, Layout.Box>> all = new List<KeyValuePair<string, Layout.Box>> { new KeyValuePair<string, Layout.Box>("title", AirLayout.Title) };
-        for (int i = 0; i < AirLayout.Labels.Length; i++) { all.Add(new KeyValuePair<string, Layout.Box>("label " + AirLayout.Labels[i], AirLayout.Label(i))); all.Add(new KeyValuePair<string, Layout.Box>("window " + AirLayout.Labels[i], AirLayout.Well(i))); }
+        for (int i = 0; i < AirLayout.Labels.Length; i++) all.Add(new KeyValuePair<string, Layout.Box>("label " + AirLayout.Labels[i], AirLayout.Label(i)));
+        for (int i = 0; i < AirLayout.Windows; i++) all.Add(new KeyValuePair<string, Layout.Box>("window " + i, AirLayout.Well(i)));
         string wrong = "";
         for (int i = 0; i < all.Count; i++)
         {
@@ -550,9 +542,8 @@ internal static class AirTests
             if (p.X0 < (i == 0 ? 0 : 0.05f) || p.Y0 < 0.03f || p.X1 > (i == 0 ? 1 : 0.95f) || p.Y1 > 0.99f || p.X1 <= p.X0 || p.Y1 <= p.Y0) wrong += all[i].Key + " is off the edge ";
             for (int j = i + 1; j < all.Count; j++) { Layout.Box q = all[j].Value; if (p.X0 < q.X1 - 1e-5f && q.X0 < p.X1 - 1e-5f && p.Y0 < q.Y1 - 1e-5f && q.Y0 < p.Y1 - 1e-5f) wrong += all[i].Key + " over " + all[j].Key + " "; }
         }
-        for (int side = 0; side < 2; side++) { Layout.Box m = AirLayout.MixPart(side == 1); if (m.X0 < 0 || m.X1 > 1 || m.Y0 < 0 || m.Y1 > 1) wrong += "mix off its window "; }
         Check("nothing overlaps, runs off or lies on a screw", wrong == "" && AirLayout.Mix == AirLayout.Labels.Length - 1, wrong);
-        Check("the ram temperature is the last on its side, so leaving it out leaves no hole", AirLayout.Labels[AirLayout.Ram] == "Ram Temp" && AirLayout.Ram == AirLayout.Rows - 1);
+        Check("the ram temperature is the last on its side, so leaving it out leaves no hole", AirLayout.Labels[AirLayout.Ram] == "Ram Temp" && AirLayout.Ram == 2 * AirLayout.Rows - 1);
     }
 
     private static int Main(string[] args)
