@@ -105,7 +105,7 @@ namespace Torchship
             foreach (string f in CoreForms)
             {
                 bool loose = f.EndsWith("Loose", StringComparison.Ordinal), damaged = f.StartsWith("Dmg", StringComparison.Ordinal);
-                JsonCondOwner co = CoolantParts.Form(b, fam, f, loose ? 3 : w, h, pic + (loose || damaged ? f : ""), pic, loose ? null : (string[])adds.Clone(), loose ? null : (string[])reqs.Clone(), loose ? null : (string[])forbids.Clone());
+                JsonCondOwner co = CoolantParts.Form(b, fam, f, loose ? 3 : w, h, pic + (loose || damaged ? f : ""), pic, loose ? null : (string[])adds.Clone(), loose ? null : (string[])reqs.Clone(), loose ? null : (string[])forbids.Clone(), true);
                 JsonItemDef item = fam.Items[fam.Items.Count - 1];
                 if (f == "Dmg") Cracked(b, item, pic);
                 if (glow != null && (f == "Batt" || f == "Ignition")) item.aLights = new[] { glow };
@@ -166,7 +166,7 @@ namespace Torchship
             foreach (string f in Family.Forms)
             {
                 bool loose = f.EndsWith("Loose", StringComparison.Ordinal), damaged = f.StartsWith("Dmg", StringComparison.Ordinal);
-                JsonCondOwner co = CoolantParts.Form(b, fam, f, loose ? packedW : w, loose ? packedH : h, pic + f, pic, loose ? null : (string[])adds.Clone(), loose ? null : TankModel.Bordered(w, h, "TILFloor"), loose ? null : TankModel.Bordered(w, h, "TILObstruction"));
+                JsonCondOwner co = CoolantParts.Form(b, fam, f, loose ? packedW : w, loose ? packedH : h, pic + f, pic, loose ? null : (string[])adds.Clone(), loose ? null : TankModel.Bordered(w, h, "TILFloor"), loose ? null : TankModel.Bordered(w, h, "TILObstruction"), true);
                 if (f == "Dmg") Cracked(b, fam.Items[fam.Items.Count - 1], pic);
                 Made++;
                 CoolantParts.Describe(co, fig, loose, damaged, desc);
@@ -215,7 +215,7 @@ namespace Torchship
 
         // ---------------------------------------------------------------- shared
 
-        /// <summary>The damaged picture has a normal map of its own, its holes shown as pits.</summary>
+        /// <summary>The broken picture has a normal map of its own.</summary>
         private static void Cracked(FittingParts.Batch b, JsonItemDef item, string pic)
         {
             item.strImgNorm = pic + "Dmgn";

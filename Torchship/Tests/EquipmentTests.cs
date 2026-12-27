@@ -112,6 +112,7 @@ internal static partial class EquipmentTests
     private static Assembly adAspera;
 
     private static string Make(bool sell) { return (string)equipment.GetMethod("Make", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, new object[] { sell }); }
+    private static Dictionary<string, string> WornNormals(Assembly dll) { return Field<Dictionary<string, string>>(dll.GetType("Torchship.Equipment", true), "WornNormal"); }
     private static T Field<T>(Type t, string name) { return (T)t.GetField(name, BindingFlags.Static | BindingFlags.NonPublic).GetValue(null); }
 
     private static string[] Conds(JsonCondOwner co) { return co == null || co.aStartingConds == null ? new string[0] : co.aStartingConds; }
@@ -469,6 +470,8 @@ internal static partial class EquipmentTests
         foreach (string n in allOurs)       // the glow a light of ours lays over a part
             foreach (string l in items[cos[n].strItemDef].aLights ?? new string[0])
                 if (l.StartsWith("Ts", StringComparison.Ordinal)) asked[DataHandler.dictLights[l].strImg] = new[] { items[cos[n].strItemDef].nCols, items[cos[n].strItemDef].aSocketAdds.Length / items[cos[n].strItemDef].nCols };
+        foreach (KeyValuePair<string, string> n in WornNormals(dll))        // the normal a part gets when more than half worn
+            asked[n.Value] = new[] { items[n.Key].nCols, items[n.Key].aSocketAdds.Length / items[n.Key].nCols };
         string[] built = dll.GetManifestResourceNames().Where(r => r.StartsWith("ItmTs") || r.StartsWith("ItmLitTs")).OrderBy(r => r, StringComparer.Ordinal).ToArray();
         var builtSet = new HashSet<string>(built.Select(r => r.EndsWith(".png") ? r.Substring(0, r.Length - 4) : r));
         // A hose's coil in its colour is made at load from the grey coil (HoseModel.Untint names the file): that file is what must be built in.

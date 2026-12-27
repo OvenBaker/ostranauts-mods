@@ -323,6 +323,8 @@ namespace Torchship
 
         /// <summary>Every picture name (with .png) our definitions ask for: the tanks', the fittings' and the L-pump's.</summary>
         internal static readonly HashSet<string> Pictures = new HashSet<string>(StringComparer.Ordinal);
+        /// <summary>The normal map a fitted working part has when more than half worn, by the name of its picture definition; only parts with one are here (WornNormals).</summary>
+        internal static readonly Dictionary<string, string> WornNormal = new Dictionary<string, string>(StringComparer.Ordinal);
 
         /// <summary>A designatable thing: which group it belongs to, which form it is, and what it is designated for.</summary>
         internal sealed class Kind
