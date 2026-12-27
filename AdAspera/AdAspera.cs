@@ -7408,8 +7408,8 @@ namespace AdAspera
             if (string.IsNullOrEmpty(me.strBOPORShip) || CrewSim.system.aBOs == null || !CrewSim.system.aBOs.TryGetValue(me.strBOPORShip, out bo) || bo == null) return;
             HoldLaw.Pull(OrbitGravityPatch.Raw() * bo.fMass * MetresPerAU * MetresPerAU * MetresPerAU, (me.vPosx - bo.dXReal) * MetresPerAU, (me.vPosy - bo.dYReal) * MetresPerAU,
                 (it.vVelX - bo.dVelX) * MetresPerAU, (it.vVelY - bo.dVelY) * MetresPerAU, out ax, out ay);
-            // The cities go round Venus at 37 m/s and its air stands still: up to half a g on a 50 t ship side on, more on a light one.
-            if (RealLiftAir.On && me._dockGroup == null) { ax += (me.vAccLift.x + me.vAccDrag.x) * MetresPerAU; ay += (me.vAccLift.y + me.vAccDrag.y) * MetresPerAU; }
+            // The cities go round Venus at 37 m/s and its air stands still: up to half a g on a 50 t ship side on, more on a light one. Docked, she has the group's.
+            if (RealLiftAir.On) { ax += (me.vAccLift.x + me.vAccDrag.x) * MetresPerAU; ay += (me.vAccLift.y + me.vAccDrag.y) * MetresPerAU; }
         }
 
         /// <summary>

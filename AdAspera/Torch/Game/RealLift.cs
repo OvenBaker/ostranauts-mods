@@ -26,8 +26,10 @@ namespace AdAspera
 
         private static bool broken;
         private static HullAir.Hull[] hulls = new HullAir.Hull[4];
-        private static Ship armed;
-        private static double groupStep;
+        private const double Long = 2.0;                        // seconds: a step long enough to climb out of the air in, or fall into it
+        private static Ship armed, course;
+        private static double groupStep, courseStep, sharedAt;
+        private static DockGroup shared;
 
         internal static bool On { get { return !broken && Plugin.RealLift != null && Plugin.RealLift.Value; } }
 
@@ -52,8 +54,8 @@ namespace AdAspera
             else if (first && s._dockGroup == null) Alone(ship, 0.0, 0.0);
         }
 
-        internal static void Arm(Ship ship) { armed = ship; }
-        internal static void Disarm() { armed = null; }
+        internal static void Arm(Ship ship) { armed = ship; course = null; }
+        internal static void Disarm() { armed = course = null; }
 
         /// <summary>ShipSitu.TimeAdvance begins. Does something only for the ship StarSystem.UpdateShip is moving by itself.</summary>
         internal static void Step(ShipSitu s, double dt)
@@ -61,8 +63,30 @@ namespace AdAspera
             Ship ship = armed;
             if (ship == null || !ReferenceEquals(s, ship.objSS)) return;
             armed = null;
-            if (!(dt > 0.0) || Held(s) || s._dockGroup != null) return;
-            if (Felt(ship)) Alone(ship, dt, s.HasNavData() ? 0.0 : dt);
+            if (!(dt > 0.0) || Held(s)) return;
+            if (s._dockGroup != null)
+            {
+                // The game steps a ship others are moored to by herself, then the group's anchor, and never brings the two together
+                // again. So both must have the same push, worked out now, before either moves.
+                if (!s._dockGroup.IsMooringTarget(s) || s._dockGroup.Anchor == null || Held(s._dockGroup.Anchor)) return;
+                Share(s._dockGroup, s, dt, dt);
+                shared = s._dockGroup;
+                sharedAt = StarSystem.fEpoch;
+                return;
+            }
+            // Out of play she flies without air. What she had when she was let go must not go on pushing her.
+            if (!Felt(ship)) { s.vAccLift = Vector2.zero; s.vAccDrag = Vector2.zero; return; }
+            bool plotted = s.HasNavData();
+            Alone(ship, dt, plotted ? 0.0 : dt);
+            if (plotted) { course = ship; courseStep = dt; }
+        }
+
+        /// <summary>Her plotted course has run out, so the forces fly this step after all.</summary>
+        internal static void CourseOver(ShipSitu s)
+        {
+            Ship ship = course;
+            course = null;
+            if (ship != null && ReferenceEquals(s, ship.objSS)) Alone(ship, courseStep, courseStep);
         }
 
         /// <summary>
@@ -72,7 +96,7 @@ namespace AdAspera
         private static void Alone(Ship ship, double step, double push)
         {
             ShipSitu s = ship.objSS;
-            hulls[0] = HullOf(ship);
+            hulls[0] = HullOf(ship, s.fRot);
             Vector2 drag, lift;
             Air(s, 1, ship.Mass, step, push, out drag, out lift);
             s.vAccDrag = drag;
@@ -84,9 +108,30 @@ namespace AdAspera
         /// <summary>In place of DockGroup.CalculateAverageLiftDrag. False: leave it to the game (nothing moves, or they are held).</summary>
         internal static bool Together(DockGroup group)
         {
-            double dt = groupStep, push = dt;
+            double dt = groupStep;
             ShipSitu a = group.Anchor;
             if (a == null || !(dt > 0.0) || Held(a)) return false;
+            bool done = ReferenceEquals(shared, group) && sharedAt == StarSystem.fEpoch;
+            shared = null;
+            if (done) return true;
+            bool plotted = false;
+            for (int i = 0; i < group.DockedShips.Count && !plotted; i++)
+            {
+                Ship ship = One(group, i);
+                plotted = ship != null && ship.objSS.HasNavData();
+            }
+            // A plotted course has already put the anchor where the step ends.
+            Share(group, a, plotted ? 0.0 : dt, plotted ? 0.0 : dt);
+            return true;
+        }
+
+        /// <summary>
+        /// All their hulls' push, moving as s does, on every one of them. Each lies as the anchor does and she is docked: by now the
+        /// game has turned some of them on by a step of their own.
+        /// </summary>
+        private static void Share(DockGroup group, ShipSitu s, double step, double push)
+        {
+            ShipSitu a = group.Anchor;
             double mass = 0.0;
             int n = 0;
             for (int i = 0; i < group.DockedShips.Count; i++)
@@ -96,13 +141,12 @@ namespace AdAspera
                 double m = ship.Mass;
                 if (!(m > 0.0) || double.IsInfinity(m)) continue;
                 mass += m;
-                if (ship.objSS.HasNavData()) push = 0.0;
                 if (!Felt(ship)) continue;
                 if (n == hulls.Length) Array.Resize(ref hulls, n * 2);
-                hulls[n++] = HullOf(ship);
+                hulls[n++] = HullOf(ship, a.fRot + ship.objSS._dockOffsetRot);
             }
             Vector2 drag, lift;
-            Air(a, n, mass, dt, push, out drag, out lift);
+            Air(s, n, mass, step, push, out drag, out lift);
             a.vAccDrag = drag;
             a.vAccLift = lift;
             for (int i = 0; i < group.DockedShips.Count; i++)
@@ -112,7 +156,6 @@ namespace AdAspera
                 ship.objSS.vAccDrag = drag;
                 ship.objSS.vAccLift = lift;
             }
-            return true;
         }
 
         private static Ship One(DockGroup group, int i)
@@ -122,7 +165,7 @@ namespace AdAspera
             return ship == null || ship.bDestroyed || ship.objSS == null ? null : ship;
         }
 
-        private static HullAir.Hull HullOf(Ship ship) { return HullAir.Of(ship.nCols, ship.nRows, Points(ship), ship.objSS.fRot); }
+        private static HullAir.Hull HullOf(Ship ship, double rot) { return HullAir.Of(ship.nCols, ship.nRows, Points(ship), rot); }
 
         /// <summary>
         /// The first n hulls, moving as s does. The game moves every body to the end of the step before any ship, and Venus goes 19 km
@@ -140,16 +183,21 @@ namespace AdAspera
                 vx = bo.dVelX; vy = bo.dVelY;
                 x = bo.dXReal - vx * step; y = bo.dYReal - vy * step;
             }
-            double rho = GasContainer.GetGasDensity(bo.GetAtmosphereAtDistance(Math.Sqrt((s.vPosx - x) * (s.vPosx - x) + (s.vPosy - y) * (s.vPosy - y))));
+            double rho = Density(bo, s.vPosx - x, s.vPosy - y);
             if (!(rho > 0.0)) return;
             Vector2 rest = s.vAccIn + s.vAccRCS;
             if (!s.bIgnoreGrav) rest += s.vAccEx;
             double dx, dy, lx, ly;
-            HullAir.Mean(hulls, n, mass, rho, (s.vVelX - vx) / Metre, (s.vVelY - vy) / Metre, rest.x / Metre, rest.y / Metre, s.fW, push, out dx, out dy, out lx, out ly);
+            HullAir.Mean(hulls, n, mass, rho, (s.vVelX - vx) / Metre, (s.vVelY - vy) / Metre, rest.x / Metre, rest.y / Metre, s.fW, push, out dx, out dy, out lx, out ly, push > Long ? Along(bo, s.vPosx - x, s.vPosy - y) : null);
             if (double.IsNaN(dx + dy + lx + ly) || double.IsInfinity(dx + dy + lx + ly)) return;
             drag = new Vector2((float)(dx * Metre), (float)(dy * Metre));
             lift = new Vector2((float)(lx * Metre), (float)(ly * Metre));
         }
+
+        /// <summary>The density as she goes. By itself, so that only a long step pays for it.</summary>
+        private static Func<double, double, double> Along(BodyOrbit bo, double x, double y) { return (mx, my) => Density(bo, x + mx * Metre, y + my * Metre); }
+
+        private static double Density(BodyOrbit bo, double x, double y) { return GasContainer.GetGasDensity(bo.GetAtmosphereAtDistance(Math.Sqrt(x * x + y * y))); }
     }
 
     /// <summary>RealLift: the game's own sum, which is skipped.</summary>
@@ -185,6 +233,18 @@ namespace AdAspera
         {
             if (!RealLiftAir.On) return;
             try { RealLiftAir.Step(__instance, fTime); }
+            catch (Exception e) { RealLiftAir.Fail(e); }
+        }
+    }
+
+    /// <summary>RealLift: a plotted course that turns out to be over (NavData.TimeAdvance says no), so the ship is about to fly on her own.</summary>
+    [HarmonyPatch(typeof(Ostranauts.ShipGUIs.Utilities.NavData), "TimeAdvance")]
+    internal static class RealLiftCoursePatch
+    {
+        private static void Postfix(ShipSitu situUs, bool __result)
+        {
+            if (__result || !RealLiftAir.On) return;
+            try { RealLiftAir.CourseOver(situUs); }
             catch (Exception e) { RealLiftAir.Fail(e); }
         }
     }

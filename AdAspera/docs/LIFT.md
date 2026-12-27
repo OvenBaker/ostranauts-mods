@@ -27,7 +27,10 @@ u is the velocity through the air, w its part across the hull, n that direction.
 - Worked out for every step just before the ship takes it, in short steps of its own (at most a fifth of the speed gone to the air in each), and handed to the game as a mean, in `vAccLift` and `vAccDrag`. Everything that reads those goes on as before. At the 0.33 s of the game's own, an Air Racer at 300 m/s would swing out of control.
 - **The game moves bodies before ships.** Venus goes 19 km in a 16x step. The air must be read from where the body was at the start of the step (`Carry.State`), or a ship climbs by itself, faster the faster the clock.
 - Docked ships: all their hulls' force over all their mass, on every one.
-- A ship on a plotted course is moved by the course, so it only feels the push.
+- A ship on a plotted course is moved by the course, so it only feels the push. In the step where the course runs out it flies on its own again.
+- A ship others are moored to is stepped by herself and never brought back to the group, so the group's push is worked out once, before she moves, for both.
+- In a step longer than two seconds the air is looked up again as she goes. A skip begun while climbing out of the air would otherwise drag her for the whole hour.
+- A ship let go and put out of play loses the push she had; the game would keep it on her for good.
 - Hold station beside a cloud city counts the air's push in advance. The cities go round Venus at 37 m/s and the game's air stands still, so a ship side on beside one meets about half a g (51 t) to 1.7 g (Air Racer).
 
 ## With Cruise (Flight Plan 0.2.0, branch `torchships-yards`)

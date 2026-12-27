@@ -89,9 +89,9 @@ internal static class LiftTests
         Setting("RealHeights", false);
         int ours = 0;
         foreach (Type t in typeof(Plugin).Assembly.GetTypes().Where(t => t.GetCustomAttributes(typeof(HarmonyPatch), false).Length > 0))
-            if (t.Name.StartsWith("RealLift") || new[] { "RailVelocityPatch", "CarryShipPatch", "CarryGroupsPatch", "CarryGroupPatch", "CarryStepPatch", "RealAirPatch", "RealDensityPatch" }.Contains(t.Name))
+            if (t.Name.StartsWith("RealLift") || new[] { "RailVelocityPatch", "CarryShipPatch", "CarryGroupsPatch", "CarryGroupPatch", "CarryStepPatch", "CarryNavPatch", "RealAirPatch", "RealDensityPatch" }.Contains(t.Name))
             { h.CreateClassProcessor(t).Patch(); if (t.Name.StartsWith("RealLift")) ours++; }
-        Check("RealLift's hooks fit the game's routines", ours == 5, ours.ToString());
+        Check("RealLift's hooks fit the game's routines", ours == 6, ours.ToString());
         Action<string, string> stub = (m, s) => { foreach (MethodInfo x in typeof(Ship).GetMethods(Any | BindingFlags.DeclaredOnly).Where(x => x.Name == m && (s != "Air" || x.GetParameters().Length > 0))) h.Patch(x, new HarmonyMethod(typeof(Stubs).GetMethod(s, Any)) { priority = Priority.Last }); };
         stub("get_Mass", "Mass"); stub("set_Gravity", "Feel"); stub("UpdateGravAndAtmo", "Air");
         foreach (string s in new[] { "DamageOverTime", "Sparks", "UpdateCrewSkills", "GravApplyCrew", "PostUpdate", "AccrueTowGroupLoad" }) stub(s, "Skip");
@@ -369,6 +369,106 @@ internal static class LiftTests
         Check("  apart, each its own", !Same(a.objSS.vAccDrag, b.objSS.vAccDrag));
     }
 
+    private static readonly MethodInfo Moment = typeof(RealLiftAir).GetMethod("Alone", Any);
+
+    /// <summary>A course with nothing left of it: the game's own answer is that it does not move her.</summary>
+    private static Ostranauts.ShipGUIs.Utilities.NavData Over()
+    {
+        var nav = Blank<Ostranauts.ShipGUIs.Utilities.NavData>();
+        Set(nav, "_navPoints", new List<Ostranauts.ShipGUIs.Utilities.NavDataPoint> { Blank<Ostranauts.ShipGUIs.Utilities.NavDataPoint>() });
+        return nav;
+    }
+
+    private static DockGroup Join(Ship a, Ship b, bool moored)
+    {
+        DockGroup g = new DockGroup(); g.AddShip(a); g.AddShip(b, moored);
+        Set(a, "aDocked", new Dictionary<string, Ship> { { b.strRegID, b } }); Set(b, "aDocked", new Dictionary<string, Ship> { { a.strRegID, a } });
+        return g;
+    }
+
+    /// <summary>Coming and going: what the first version got wrong, found in Astra's review.</summary>
+    private static void Edges()
+    {
+        Console.WriteLine("Coming and going");
+        Begin();
+        Ship a = Make("A", Tug, 100, 90);
+        Set(a, "aDocked", new Dictionary<string, Ship>());
+        Ship b = Blank<Ship>();                                 // as the game loads a ship it has let go: her last push in the save, and never told of the air
+        b.strRegID = "B"; b.aWPs = new List<WaypointShip>(); b.aNavs = new List<CondOwner>();
+        Set(b, "aDocked", new Dictionary<string, Ship>());
+        ShipSitu sb = new ShipSitu(); sb.CopyFrom(a.objSS, false); sb.strBOPORShip = "Venus"; sb.vAccDrag = a.objSS.vAccDrag; sb.vAccLift = a.objSS.vAccLift;
+        typeof(Ship).GetFields(Any).First(f => f.FieldType == typeof(ShipSitu) && f.Name.Contains("objSS")).SetValue(b, sb);
+        masses[b] = Tug.Mass; seen[b] = double.MaxValue; sky.dictShips["B"] = b;
+        bool had = !None(sb.vAccDrag);
+        Move(0.1);
+        Check("a ship let go and out of play keeps none of the push she had", had && None(sb.vAccDrag) && None(sb.vAccLift));
+
+        foreach (double dt in new[] { 1.0 / 30, 16.0 / 30 })
+        {
+            Begin();
+            a = Make("A", Racer, 100, 90); b = Make("B", Racer, 100, 90);
+            DockGroup g = Join(a, b, true);
+            double x = X(a) - X(b), y = Y(a) - Y(b), far = 0;
+            for (double t = 0; t < 10; t += dt) { Move(dt); far = Math.Max(far, Math.Sqrt(Math.Pow(X(a) - X(b) - x, 2) + Math.Pow(Y(a) - Y(b) - y, 2))); }
+            Check("moored, side on at 100 m/s, steps of " + dt.ToString("0.000") + " s: ten seconds and they are still together", far < 0.5 && Math.Abs(Along(a)) < 60, far.ToString("0.000") + " m apart, at " + Along(a).ToString("0") + " m/s");
+        }
+
+        Begin();
+        a = Make("H", Tug, 0, 0, 1000, 6300);
+        a.objSS.vAccRCS = new Vector2((float)(12 * Metre * Math.Cos(Angle)), (float)(12 * Metre * Math.Sin(Angle)));
+        a.objSS.fRot = (float)(Angle - Math.PI / 2);
+        bool air = Drag(a) > 0;
+        Move(3600);
+        Check("an hour's skip begun climbing out of the air does not drag her all the way", Drag(a) < 0.001, (air ? "" : "no air where she began; ") + Drag(a).ToString("0.00000") + " g");
+
+        foreach (Kind k in new[] { Racer, Tug })
+        {
+            Begin();
+            a = Make("H", k, 200, 90); Move(16.0 / 30); double free = Along(a);
+            Begin();
+            a = Make("H", k, 200, 90); a.objSS.NavData = Over(); Move(16.0 / 30);
+            Check(k.Name + ": the step in which a plotted course ends is flown like any other", Math.Abs(Along(a) - free) < 0.01 && free > 0, Along(a).ToString("0.0") + " m/s, " + free.ToString("0.0") + " without one");
+        }
+
+        Begin();
+        a = Make("A", Racer, 100, 0); a.objSS.fW = 0.25f; Move(16.0 / 30); double alone = Rise(a);
+        Begin();
+        a = Make("A", Racer, 100, 0); b = Make("B", Racer, 100, 0); a.objSS.fW = b.objSS.fW = 0.25f;
+        DockGroup turning = Join(a, b, false); turning.Anchor.fW = 0.25f;
+        Move(16.0 / 30);
+        Check("two of a kind turning together fly as one does", Math.Abs(Rise(a) - alone) < 0.2, Rise(a).ToString("0.0") + " m/s of climb, " + alone.ToString("0.0") + " alone");
+
+        // A tow on a plotted course: the game has put her at the end of the step before the air is read.
+        Begin();
+        double gap = 16.0 / 30;
+        StarSystem.fEpoch += gap;
+        foreach (BodyOrbit o in sky.aBOs.Values) o.UpdateTime(StarSystem.fEpoch);
+        a = Make("A", Racer, 100, 30); b = Make("B", Racer, 100, 30);
+        Moment.Invoke(null, new object[] { a, 0.0, 0.0 }); double one = Drag(a);
+        DockGroup tow = Join(a, b, false); a.objSS.NavData = Over();
+        tow.Anchor.strBOPORShip = "Venus";
+        tow.TimeAdvance(gap);
+        Check("a tow on a plotted course feels the air where she is", Math.Abs(Drag(a) / one - 1) < 0.001, Drag(a).ToString("0.000") + " g, " + one.ToString("0.000") + " alone");
+
+        // The hold's known push beside a city, by herself and docked.
+        MethodInfo held = typeof(HoldStation).GetMethod("HeldUp", Any);
+        double[] known = new double[2];
+        for (int i = 0; i < 2; i++)
+        {
+            Begin();
+            a = Make("A", Tug, 37, 90);
+            Ship city = Make("C", Tug, 37, 0); city.objSS.bIsBO = true;
+            if (i == 1) { b = Make("B", Tug, 37, 90); Join(a, b, false); }
+            sky.dictShips.Remove("C");
+            Move(1.0 / 60);
+            object[] args = { a.objSS, city, 0.0, 0.0 };
+            held.Invoke(null, args);
+            double px = (double)args[2] - a.objSS.vAccEx.x / Metre, py = (double)args[3] - a.objSS.vAccEx.y / Metre;
+            known[i] = px * -Math.Sin(Angle) + py * Math.Cos(Angle);        // along the horizon, where only the air pushes
+        }
+        Check("hold station knows the air's push, docked or not", known[0] < -4 && Math.Abs(known[1] / known[0] - 1) < 0.02, known[0].ToString("0.0") + " and " + known[1].ToString("0.0") + " m/s2");
+    }
+
     // ------------------------------------------------------------- 5
 
     /// <summary>The hold's own law beside a cloud city: 37 m/s of air, the ship turning slowly round, thrust as a second's worth of rotors.</summary>
@@ -416,7 +516,7 @@ internal static class LiftTests
     {
         Hooks();
         Sky(args[0]);
-        Law(); Flying(); Switch(); Docked(); City(); Cost();
+        Law(); Flying(); Switch(); Docked(); Edges(); City(); Cost();
         Console.WriteLine(bad == 0 ? ran + " checks, all good" : bad + " of " + ran + " FAILED");
         return bad == 0 ? 0 : 1;
     }

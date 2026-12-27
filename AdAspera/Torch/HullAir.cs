@@ -23,6 +23,7 @@ namespace AdAspera
         internal const double WingPerPoint = 0.005;     // m2 for each point of the game's StatAeroLift (100 for a square of aerodynamic wall)
         internal const double Most = 2000.0;            // m/s2: the game's own ceiling on drag
         private const double Share = 0.2, Fine = 0.1;   // a step within the step: at most this share of the speed gone to the air, and this many seconds
+        private const double Far = 200.0;               // m: how far she goes before the air is looked up again
         private const int MostSteps = 4000;             // about a millisecond, and only in a skip of a quarter of an hour or more
 
         internal struct Hull
@@ -63,15 +64,17 @@ namespace AdAspera
         /// step; spin: radians a second. The game then moves the ship by a constant acceleration, and with the mean it ends the
         /// step at the speed this worked out. Air at full step length would throw a light, fast ship about: at 300 m/s an Air
         /// Racer's sinking is stopped in a seventh of a second, and a step at 16x is half of one. dt of 0: the push at this moment.
+        /// thin: for a long step, the air's density once she is (x, y) metres from where she began, against the body; null, rho throughout.
         /// </summary>
         internal static void Mean(Hull[] hulls, int count, double mass, double rho, double ux, double uy, double ax, double ay, double spin, double dt,
-                                  out double dragX, out double dragY, out double liftX, out double liftY)
+                                  out double dragX, out double dragY, out double liftX, out double liftY, Func<double, double, double> thin = null)
         {
             dragX = dragY = liftX = liftY = 0.0;
             if (!(mass > 0.0) || !(rho > 0.0)) return;
-            double left = Math.Max(0.0, dt), gone = 0.0, fine = Math.Max(Fine, 2.0 * left / MostSteps);
+            double left = Math.Max(0.0, dt), gone = 0.0, px = 0.0, py = 0.0, ox = 0.0, oy = 0.0, fine = Math.Max(Fine, 2.0 * left / MostSteps);
             for (int i = 0; ; i++)
             {
+                if (thin != null && (px - ox) * (px - ox) + (py - oy) * (py - oy) > Far * Far) { rho = thin(px, py); ox = px; oy = py; }
                 double fx = 0.0, fy = 0.0, slip = 0.0;
                 for (int j = 0; j < count; j++)
                 {
@@ -88,8 +91,9 @@ namespace AdAspera
                 double rate = 0.5 * rho * Math.Sqrt(v2) * slip / mass, h = Math.Min(left, fine);
                 if (rate * h > Share) h = Share / rate;
                 // A skip of hours in thick air: by now she falls or flies steadily, the air holding up whatever pushes her.
-                if (i >= MostSteps) { h = left; dx = fx = -ax; dy = fy = -ay; }
+                if (i >= MostSteps) { h = left; if (rate * left > 1.0) { dx = fx = -ax; dy = fy = -ay; } }
                 dragX += dx * h; dragY += dy * h; liftX += (fx - dx) * h; liftY += (fy - dy) * h;
+                px += (ux + 0.5 * (fx + ax) * h) * h; py += (uy + 0.5 * (fy + ay) * h) * h;
                 ux += (fx + ax) * h; uy += (fy + ay) * h;
                 gone += h; left -= h;
                 if (!(left > 1e-9 * dt)) break;
