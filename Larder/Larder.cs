@@ -20,10 +20,10 @@ namespace Larder
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.badmojo.ostranauts.larder";
-        public const string Version = "0.3.5";
+        public const string Version = "0.4.0";
 
         internal static ManualLogSource Log;
-        internal static ConfigEntry<bool> Enabled, NeedsPower;
+        internal static ConfigEntry<bool> Enabled, NeedsPower, DiscardLeftovers;
         internal static ConfigEntry<float> RoomLife, ChilledLife, HotHours, BurnHours, FridgeWatts, MealPrice, BoxPrice, BoxHours;
         internal static ConfigEntry<int> SpareBoxes;
         internal static ConfigEntry<string> ArtFolder;
@@ -43,6 +43,7 @@ namespace Larder
                 new ConfigDescription("How many provisions meals of one kind stack in a single slot. The game's packaged meals stack four. Takes effect when the game starts.", new AcceptableValueRange<int>(1, 10)));
             NeedsPower = Config.Bind("Fridge", "NeedsPower", true, "A fridge only chills while it can draw power from the wall behind it. Off: every undamaged fridge chills.");
             FridgeWatts = Num("Fridge", "Watts", 120f, 0f, 5000f, "What a fridge draws while it chills.");
+            DiscardLeftovers = Config.Bind("Fridge", "DiscardLeftovers", true, "A fridge on your own ship has Discard Leftovers in its menu: what has spoiled, that and what should be eaten soon, or every provisions meal and street food in it. Packaged meals, snacks and anything else stay. Turning it on takes effect when the game starts. Off: not offered.");
             MealPrice = Num("Kiosk", "MealPrice", 95f, 0f, 5000f, "What a station charges for one provisions meal.");
             BoxPrice = Num("Kiosk", "BoxPrice", 6f, 0f, 500f, "What each provisions box costs. An order comes in boxes when it is bigger than the chilling fridges can take.");
             BoxHours = Num("Kiosk", "BoxHours", 8f, 0f, 200f, "Hours a provisions box holds its contents chilled after delivery.");
@@ -138,7 +139,7 @@ namespace Larder
         internal static bool IsStreet(CondOwner co) { return co != null && co.strCODef != null && co.strCODef.StartsWith("ItmFoodHot", StringComparison.Ordinal); }
         internal static bool Perishable(CondOwner co) { return IsMeal(co) || IsStreet(co); }
 
-        private static T Copy<T>(T of) where T : class
+        internal static T Copy<T>(T of) where T : class
         {
             return (T)AccessTools.Method(typeof(object), "MemberwiseClone").Invoke(of, null);
         }
@@ -251,6 +252,8 @@ namespace Larder
                     };
                     fridge.jsonPI = Plugin.NeedsPower.Value && Plugin.FridgeWatts.Value > 0f ? FridgePower : null;
                 }
+
+                Leftovers.Make();
 
                 // Packaged meals and snacks wherever the stations sell supplies.
                 int shelves = 0;
@@ -501,7 +504,7 @@ namespace Larder
             if (co.strNameFriendly != name) co.strNameFriendly = name;
         }
 
-        private static bool Mine(Ship ship)
+        internal static bool Mine(Ship ship)
         {
             CondOwner player = CrewSim.coPlayer;
             return ship != null && player != null && ship.strRegID != null && player.OwnsShip(ship.strRegID);

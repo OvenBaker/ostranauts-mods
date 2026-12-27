@@ -2,6 +2,12 @@
 
 What changed for players in each version, newest first. For game version 1.1.0.7 (also runs on 1.1.0.4).
 
+## 0.4.0
+
+Test build. Not released.
+
+- A fridge on your own ship has Discard Leftovers in its menu, with three choices: Spoiled; Eat Soon, which takes what has spoiled too; and All, every provisions meal and street food in it, fresh ones included. Each is offered only while there is something for it, and says how many meals would go. The person walks over and clears them out in half a minute, and they are gone for good. Packaged meals, snacks and anything else in the fridge stay. Setting: `DiscardLeftovers` under Fridge.
+
 ## 0.3.5
 
 Test build. Not released.
