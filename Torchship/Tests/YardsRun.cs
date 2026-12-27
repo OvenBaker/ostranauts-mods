@@ -1116,8 +1116,25 @@ internal static class YardsRun
         Check("nothing that undoes a mooring lets her go", holds(hers) && holds(dock) && moorings(hers).Count == 1);
         Check("no other ship is offered the berth while she lies there, either way", dock.GetOpenDockingPorts().Count == 0);
 
+        // Saved and loaded, at each stage of the job, with the player on either side.
+        Func<Vector3> between = () => stands.tf.position - hers.GetCOByID(moorings(hers).Single()).tf.position;
+        float bow = 0f, mid = 0f;
+        Action<string> reload = stage =>
+        {
+            Vector3 was = between(); int unpaid = bill().Count; string airlocks = string.Join(" ", hers.aDocksys.Select(c => c.strID).ToArray()), active = hers.PrimaryDockingPortID;
+            foreach (bool herFirst in new[] { true, false })
+            {
+                foreach (Ship x in new[] { hers, dock }) { WatchTests.Set(x, "aDocked", new Dictionary<string, Ship>()); x.ResetDockedCache(); x.objSS._dockGroup = null; }
+                dock.MoveShip(new Vector2(40f, 17f));        // the level comes back where its file has it
+                (herFirst ? hers : dock).InitDocking(Ship.Loaded.Full);
+                Check("saved " + stage + " and loaded, " + (herFirst ? "the player aboard her" : "the player out on the deck") + ": held in the same place, to the station, at no new charge, her airlocks as they were", holds(hers) && holds(dock) && between() == was && hers.objSS.bBOLocked && hers.IsDocked(true) && !hers.IsMoored() && bill().Count == unpaid && moorings(hers).Count == 1 && moorings(dock).Count == 1
+                    && string.Join(" ", hers.aDocksys.Select(c => c.strID).ToArray()) == airlocks && hers.PrimaryDockingPortID == active && hers.aDocksys.All(c => !c.HasCond("IsDockSysInUse")), between() + " was " + was);
+            }
+            mid = stands.tf.position.x; bow = stands.tf.position.y - 14f;        // loaded with the player on the deck, it was she who came to the level
+        };
+        reload("with her airlock where it was");
+
         // The job: the airlock out, hull ahead of where it stood, an airlock at the new front.
-        float bow = primary.tf.position.y, mid = primary.tf.position.x;
         Check("while it is fitted the game lets nothing be built past her airlock", !may("ItmWallTSDO01", hers, mid + 4, bow + 4, 0f) && !may("ItmWallTSDO01", dock, mid + 4, bow + 4, 0f));
         Check("here her last airlock comes out, by every way", actions.All(a => takeOut(a, primary) == null));
         Check("but the drydock's own port does not", actions.All(a => takeOut(a, stands) != null));
@@ -1147,27 +1164,27 @@ internal static class YardsRun
         Check("and right where it stood, the mooring's own tile and every one beside it", Enumerable.Range(-1, 3).All(c => Enumerable.Range(-1, 3).All(r => may("ItmWallTSDO01", hers, mid + c, (float)Math.Floor(bow) + 1 + r, 0f) && may("ItmFloorTSDO01", dock, mid + c, (float)Math.Floor(bow) + 1 + r, 0f))));
         for (int y = 0; y < 9; y++) for (int x = -4; x <= 4; x++) if (Math.Abs(x) == 4 || y == 0 && false) { CondOwner w = Bodied(Thing("ItmWallTSDO01")); w.tf.position = new Vector3((float)Math.Floor(mid) + x, (float)Math.Floor(bow) + y, 0f); hers.AddCO(w, true); }
 
-        // A save made with no airlock, and loaded.
-        Func<Vector3> between = () => stands.tf.position - hers.GetCOByID(moorings(hers).Single()).tf.position;
-        Vector3 was = between(); int unpaid = bill().Count;
-        foreach (bool herFirst in new[] { true, false })
-        {
-            foreach (Ship x in new[] { hers, dock }) { WatchTests.Set(x, "aDocked", new Dictionary<string, Ship>()); x.ResetDockedCache(); x.objSS._dockGroup = null; }
-            Dictionary<string, string> hersWere = hers.json.aDocked, docksWere = dock.json.aDocked;
-            dock.MoveShip(new Vector2(40f, 17f));        // the level comes back where its file has it
-            (herFirst ? hers : dock).InitDocking(Ship.Loaded.Full);
-            Check("saved with no airlock and loaded, " + (herFirst ? "the player aboard her" : "the player out on the deck") + ": held in the same place, to the station, at no new charge", holds(hers) && holds(dock) && between() == was && hers.objSS.bBOLocked && hers.IsDocked(true) && !hers.IsMoored() && bill().Count == unpaid && moorings(hers).Count == 1 && moorings(dock).Count == 1, between() + " was " + was);
-        }
+        reload("with no airlock and the hull built forward");
         denied = leave(dock);
         Check("and still refused departure", denied.strName == "SHIPTsUndockDenyNoAirlock");
 
         // The new front.
-        mid = stands.tf.position.x; bow = stands.tf.position.y - 14f;        // loaded with the player on the deck, it was she who came to the level
         int reach = Enumerable.Range(0, 14).Where(n => may("ItmDockSys02Closed", hers, mid, bow + n, 0f)).DefaultIfEmpty(-1).Max(), second_ = Enumerable.Range(0, 14).Where(n => may("ItmDockSys03Closed", hers, mid, bow + n, 0f)).DefaultIfEmpty(-1).Max();
         Console.WriteLine("    the furthest ahead of the old one the game lets an airlock be fitted: " + reach + " tiles, a secondary " + second_);
         Check("the game lets a primary be fitted eleven tiles ahead of the old one, facing the corridor, with a tile between, and a secondary too", reach == 11 && second_ == 11);
         CondOwner fitted = fit("ItmDockSys02Closed", "hers-3", mid, bow + 11f, 0f, hers);
         Check("a primary fitted at the new front, right up to the corridor, is her docking port, and the port clears her", hers.PrimaryDockingPortID == "hers-3" && leave(dock) == granted);
+        // Every tile up to the airlock's line filled, eight to each side of it.
+        int laid = 0;
+        for (int y = 0; y < 12; y++) for (int x = -8; x <= 8; x++)
+        {
+            float c = (float)Math.Floor(mid) + x, r = (float)Math.Floor(bow) + y;
+            if (!may("ItmFloorTSDO01", hers, c, r, 0f)) continue;
+            CondOwner f = Bodied(Thing("ItmFloorTSDO01")); f.tf.position = new Vector3(c, r, 0f); hers.AddCO(f, true); laid++;
+        }
+        Check("the twelve rows ahead of the old front take floor on every tile, eight to each side, and with all of it laid she is still cleared", laid == 12 * 17 && leave(dock) == granted, laid.ToString());
+        reload("with the new front built full and its airlock fitted");
+        Check("and is cleared after that load too", leave(dock) == granted);
         CrewSim.UndockShip(hers, dock, false);
         Check("undocked, she and the drydock have no mooring left, in play or in what a save keeps", !hers.IsDocked() && !dock.IsDocked() && !holds(hers) && !holds(dock) && moorings(hers).Count == 0 && moorings(dock).Count == 0 && !hers.objSS.bBOLocked
             && new[] { hers, dock }.All(x => !((List<string>)AccessTools.Field(typeof(Ship), "aDockingPorts").GetValue(x)).Any(n => n.StartsWith("MP|", StringComparison.Ordinal)) && !(x.json.aDockingPorts ?? new string[0]).Any(n => n.StartsWith("MP|", StringComparison.Ordinal))));
