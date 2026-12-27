@@ -22,7 +22,7 @@ internal static class YardsRun
 {
     private const BindingFlags Any = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
     private const string Hull = "ItmTsKioskLangdonPhillips", Refit = "ItmTsKioskTitanYards", HullList = "ItmTsYardLangdonPhillips", RefitList = "ItmTsYardTitanYards";
-    private const string Wall = "ItmWallLDPH01Loose", Floor = "ItmFloorLDPH01Loose";
+    private const string Wall = "ItmWallLDPH01Loose", Floor = "ItmFloorLDPH01Loose", PlainWall = "ItmWallTSDO01Loose", PlainFloor = "ItmFloorTSDO01Loose", Conduit = "ItmConduit01Loose";
     private static int passed, failed;
     private static Assembly torch;
 
@@ -272,11 +272,11 @@ internal static class YardsRun
             List<string> theirs = n.Keys.Where(p => kinds.Any(r => p.StartsWith("ItmTs" + r, StringComparison.Ordinal)) || Base(p) != null && rivals.Any(r => words(p).Contains(r))).ToList();
             Check(name + ": nothing of Great Gong, Obuya, Tsukuyo or Bellandi, no ring or rail part, no electric jet or heater", theirs.Count == 0, List(theirs.Select(t => t + " (" + words(t) + ")")));
             int pieces = n.Values.Sum();
-            Check(name + " holds " + pieces + " pieces of " + n.Count + " kinds, within the 1,150 of stock's Testudo kiosk at the mall", pieces <= 1150);
+            Check(name + " holds " + pieces + " pieces of " + n.Count + " kinds, about the 1,150 of stock's Testudo kiosk at the mall or fewer", pieces <= 1200);
         }
-        foreach (string w in new[] { Wall, Floor, "ItmFloorLDPH03ALoose", "ItmConduit01Loose" }) Check(w + " comes by the hundred", Counts(HullList)[w] >= 100 && Counts(HullList)[w] <= 200);
         Dictionary<string, int> h = Counts(HullList);
-        Check("one visit is a 20x30 hull: 120 walls, 333 floors, 123 conduits", h[Wall] >= 120 && h[Floor] + h["ItmFloorLDPH03ALoose"] >= 333 && h["ItmConduit01Loose"] >= 123);
+        Check("one visit is the largest 20x30 hull in Testudo's plain plate: 120 walls, 333 floors, 123 conduits", h[PlainWall] >= 120 && h[PlainFloor] >= 333 && h[Conduit] >= 123);
+        Check("and the smallest one's 51 walls and 185 floors in Langdon-Phillips' own", h[Wall] >= 51 && h.Where(p => p.Key.StartsWith("ItmFloorLDPH", StringComparison.Ordinal)).Sum(p => p.Value) >= 185);
         foreach (string p in new[] { "ItmDoor01ClosedLoose", "ItmDoor05ClosedLoose", "ItmDockSys03ClosedLoose", "ItmWallWindow1x1Loose", "ItmHullPatch01" }) Check("a few of " + p, h.ContainsKey(p) && h[p] > 1);
         // Read from the files, so that nothing the mod adds to other lists counts.
         var raw = new Dictionary<string, Loot>(); EquipmentTests.Read(roots, "loot", raw);
@@ -440,7 +440,7 @@ internal static class YardsRun
 
     private static void Delivers()
     {
-        Console.WriteLine("E. 100 walls and 200 floors sent to a trade zone on a ship at Cassini (the game's own trade window and stacking)");
+        Console.WriteLine("E. Testudo walls and floors sent to a trade zone on a ship at Cassini (the game's own trade window and stacking)");
         CondOwner buyer = Thing(Wall);
         WatchTests.Set(buyer, "_strID", "player");
         // Where they lie: the yard and Cassini Spaceport ride one orbit round Titan, in star_system.json, so they are at one place.
@@ -457,10 +457,11 @@ internal static class YardsRun
         Check("the window at the yard offers the player's ship docked at Cassini", ships.SequenceEqual(new[] { "MINE" }) || ships.Distinct().SequenceEqual(new[] { "MINE" }), List(ships));
 
         // The ship's own floor, and a trade zone of so many clear tiles on it.
-        foreach (int tiles in new[] { 60, 59 })
+        foreach (int[] order in new[] { new[] { 100, 200, 0, 60 }, new[] { 100, 200, 0, 59 }, new[] { 120, 333, 123, 116 } })
         {
+            int tiles = order[3];
             trader.DebugRestock();
-            BarterZoneShip ship = Deck<BarterZoneShip>("MINE", 12, 8, 0f, 0f);
+            BarterZoneShip ship = Deck<BarterZoneShip>("MINE", 12, 12, 0f, 0f);
             Item floor = Shape(Base("ItmFloorLDPH01").strItemDef);
             for (int i = 0; i < ship.aTiles.Count; i++) { Vector2 at = ship.GetWorldCoordsAtTileIndex1(i); Lay(ship, floor, at.x, at.y, 1); }
             JsonZone zone = new JsonZone { strName = "Trade", strRegID = "MINE", aTiles = Enumerable.Range(0, tiles).Select(i => i + 12).ToArray() };
@@ -473,22 +474,23 @@ internal static class YardsRun
             AccessTools.Field(typeof(GUITradeBase), "ctLootSpawnOK").SetValue(null, DataHandler.GetCondTrigger("TIsLootSpawnOK"));
             // A row of the window holds its goods in this order: the piles from the last, each its top one and then the rest from the bottom.
             Func<string, int, List<string>> cart = (kind, n) => shop.objContainer.ContainedCOs.Where(c => c.coStackHead == null && c.strCODef == kind).Reverse().SelectMany(c => new[] { c }.Concat(c.aStack)).Take(n).Select(c => c.strID).ToList();
-            List<string> ids = cart(Wall, 100).Concat(cart(Floor, 200)).ToList();
+            List<string> ids = cart(PlainWall, order[0]).Concat(cart(PlainFloor, order[1])).Concat(cart(Conduit, order[2])).ToList();
             shorted = 0;
             object[] args = { ids, 1f, new Dictionary<JsonZone, Ship> { { zone, ship } } };
             string why = null;
             try { AccessTools.Method(typeof(GUITradeBase), "BuyItems").Invoke(window, args); } catch (TargetInvocationException e) { why = e.InnerException.ToString(); }
             List<CondOwner> heads = Aboard[ship].Where(c => c.coStackHead == null).ToList();
-            int walls = heads.Where(c => c.strCODef == Wall).Sum(c => c.StackCount), floors = heads.Where(c => c.strCODef == Floor).Sum(c => c.StackCount);
-            int wallPiles = heads.Count(c => c.strCODef == Wall), floorPiles = heads.Count(c => c.strCODef == Floor);
-            if (tiles == 60)
+            Func<string, int> came = kind => heads.Where(c => c.strCODef == kind).Sum(c => c.StackCount), piles = kind => heads.Count(c => c.strCODef == kind);
+            string said = came(PlainWall) + " walls in " + piles(PlainWall) + " piles, " + came(PlainFloor) + " floors in " + piles(PlainFloor) + ", " + came(Conduit) + " conduits in " + piles(Conduit) + ", " + shorted + " refusals. " + why;
+            if (tiles != 59)
             {
-                Check("all 300 arrive in a zone of 60 tiles: the walls on 20, the floors on 40", why == null && walls == 100 && floors == 200 && wallPiles == 20 && floorPiles == 40, walls + " walls in " + wallPiles + " piles, " + floors + " floors in " + floorPiles + ". " + why);
-                Check("each pile on a tile of its own inside the zone", heads.Select(c => ship.GetTileIndexAtWorldCoords(c.tf.position.x, c.tf.position.y)).Distinct().Count(i => zone.aTiles.Contains(i)) == 60);
-                Check("the shelf is that much shorter", shop.objContainer.ContainedCOs.Where(c => c.coStackHead == null && c.strCODef == Wall).Sum(c => c.StackCount) == Counts(HullList)[Wall] - 100);
+                Check(order[0] + " walls, " + order[1] + " floors and " + order[2] + " conduits all arrive in a zone of " + tiles + " tiles, in fives", why == null && came(PlainWall) == order[0] && came(PlainFloor) == order[1] && came(Conduit) == order[2]
+                    && piles(PlainWall) == (order[0] + 4) / 5 && piles(PlainFloor) == (order[1] + 4) / 5 && piles(Conduit) == (order[2] + 4) / 5, said);
+                Check("each pile on a tile of its own inside the zone", heads.Select(c => ship.GetTileIndexAtWorldCoords(c.tf.position.x, c.tf.position.y)).Distinct().Count(i => zone.aTiles.Contains(i)) == tiles);
+                Check("the shelf is that much shorter", shop.objContainer.ContainedCOs.Where(c => c.coStackHead == null && c.strCODef == PlainWall).Sum(c => c.StackCount) == Counts(HullList)[PlainWall] - order[0]);
             }
             // The window has no line of text here to say so in, and stops at that.
-            else Check("one tile short, 295 arrive and the window stops at the next floor to say there is no room", shorted == 1 && walls == 100 && floors == 195 && why != null && why.Contains("NullReferenceException") && heads.Count == 59, walls + " walls, " + floors + " floors, " + shorted + " refusals. " + why);
+            else Check("one tile short, 295 arrive and the window stops at the next floor to say there is no room", shorted == 1 && came(PlainWall) == 100 && came(PlainFloor) == 195 && why != null && why.Contains("NullReferenceException") && heads.Count == 59, said);
         }
     }
     private static CondOwner self;

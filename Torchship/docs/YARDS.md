@@ -10,9 +10,9 @@ Test build. Not installed, untested in play. Every count is a placeholder.
 
 **The author:** "Natural places will emerge, eg the dry docks we add later will likely have well stocked vendors. You go there to build or refit ships." "Easy availability of hull/wall parts in accessible bulk. Reactors. Thrusters. Yards though are factionally affiliated. So you don't get everyone's kit there." Shops and bulk hull parts first, a berth later. No setting ("If you opt in, you're in.").
 
-**The brief:** the two counters, their makers and the ones shut out; a Testudo kiosk's prices; 100 to 200 of a few plain hull parts; walls in fives if it is safe.
+**The brief:** the two counters, their makers and the ones shut out; a Testudo kiosk's prices; Testudo's plain walls and floors by the hundred beside fewer of Langdon-Phillips' own, with their counts; walls in fives if it is safe.
 
-**Ours, to be checked:** every count in section 3, the names and descriptions, the places in section 5, and that they buy nothing.
+**Ours, to be checked:** the other counts in section 3, the names and descriptions, the places in section 5, and that they buy nothing.
 
 ## 2. How they work
 
@@ -21,7 +21,7 @@ The tables are in `Torch/YardModel.cs`, the game side in `Torch/Game/Yards.cs`.
 - **Each is stock's supply kiosk** with another sign, name, stock list and prices, defined as stock defines its Testudo kiosks **[data]** **[tested]**. Restock, trade, delivery and saving are the game's own.
 - **They buy nothing,** and neither do the Testudo kiosks at the ports **[data]** **[tested]**. Only the one at the San Diego mall buys.
 - **Restock** is once a day, the whole list each time: always there, always that many. What is left from the day before is cleared first **[tested]**.
-- **Live objects.** The hull counter holds 1,014 pieces in 350 piles, the refit counter 288 in 239 **[tested]**. The game makes one object for each piece, piled or not, in its own shops too **[code]**; stock's Testudo kiosk at the mall holds about 1,150 **[data]**.
+- **Live objects.** The hull counter holds 1,159 pieces in 379 piles, the refit counter 288 in 239 **[tested]**. The game makes one object for each piece, piled or not, in its own shops too **[code]**; stock's Testudo kiosk at the mall holds about 1,150 **[data]**.
 - **Cost.** Our work runs once when the yard loads. Nothing of ours runs in a frame or at a restock.
 - **The game may add one part.** Any trader that sells reactor parts can give a player who is one short of a reactor the missing piece **[code]**. These can too.
 
@@ -33,11 +33,13 @@ Prices are what a player pays for one new piece: from 1.2 times to 1.3 times, wi
 
 | Goods | Count | Paid for one |
 |---|---|---|
-| Wall, "Glory Series" | 150 | $797 to $863 |
-| Floor, "Liberty" | 200 | $683 to $739 |
-| Floor, "Vanguard" C-1 | 150 | $683 to $739 |
+| Wall, Testudo "55 Series" | 130 | $77 to $83 |
+| Floor, Testudo "96 Series" | 350 | $27 to $29 |
 | Conduit | 150 | $120 to $130 |
-| Nine other Langdon-Phillips floors, each | 10 | $683 to $739 |
+| Wall, Langdon-Phillips "Glory Series" | 60 | $797 to $863 |
+| Floor, Langdon-Phillips "Liberty" | 100 | $683 to $739 |
+| Floor, Langdon-Phillips "Vanguard" C-1 | 50 | $683 to $739 |
+| Nine other Langdon-Phillips floors, each | 5 | $683 to $739 |
 | Door | 12 | $4,005 to $4,339 |
 | Blast door | 6 | $30,000 to $32,500 |
 | Access hatch | 6 | $803 to $869 |
@@ -58,9 +60,16 @@ Prices are what a player pays for one new piece: from 1.2 times to 1.3 times, wi
 | Power switch | 20 | $100 to $108 |
 | Signal box | 10 | $100 to $108 |
 
-Smallest and largest hull of 20x30 among stock's ships, in walls, floors and conduit: 51, 185 and 67 cost $175,000 to $189,000; 120, 333 and 123 cost $338,000 to $366,000.
+The smallest and the largest 20x30 hull among stock's ships, as paid:
 
-- **Langdon-Phillips is dear.** A wall is $531 by the list against $51 for Testudo's, a floor $455 against $18 **[data]**. It also weighs 48 kg against 25. The brief asks for Testudo only where Langdon-Phillips makes none, so the Whipple framework is the only Testudo part here. Plain Testudo walls and floors would be one line each in `YardModel.Hull`.
+| Hull | Walls | Floors | Conduit | In Testudo | In Langdon-Phillips |
+|---|---|---|---|---|---|
+| Smallest | 51 | 185 | 67 | $17,000 to $18,000 | $175,000 to $189,000 |
+| Largest | 120 | 333 | 123 | $33,000 to $36,000 | $338,000 to $366,000 |
+
+One visit is enough for either in Testudo, and for the smallest in Langdon-Phillips if its floors are mixed **[tested]**. The largest in Langdon-Phillips takes two days' stock. In Testudo, conduit is nearly half the bill.
+
+- **Testudo is the plain plate.** It takes no side, so the yard sells it. A wall is $51 by the list and 25 kg, against $531 and 48 kg for Langdon-Phillips'; a floor $18 and 7 kg, against $455 and 13 kg **[data]**.
 - **No primary airlock.** Stock has no loose form of one **[data]**. The secondary exterior airlock is the only docking part that can be sold.
 - Doors, vents, alarms and lights come from makers who take no side, or have no maker named.
 
@@ -132,8 +141,8 @@ Smallest and largest hull of 20x30 among stock's ships, in walls, floors and con
 
 The trade window can send goods to a trade zone on a ship you own at the nearest full station. The yard and Cassini Spaceport ride the same orbit, so a ship docked at Cassini is offered **[data]** **[tested]**. Bought from the hull counter through the game's own window and stacking code **[tested]**:
 
-- 100 walls and 200 floors take **60 clear tiles**: 20 and 40 piles of five.
-- The largest hull of 20x30 would take 116: 24 of walls, 67 of floors, 25 of conduit.
+- 100 Testudo walls and 200 Testudo floors take **60 clear tiles**: 20 and 40 piles of five.
+- The largest hull of 20x30, 120 walls, 333 floors and 123 conduits, takes **116**: 24, 67 and 25.
 - With 59 tiles, 295 pieces arrive and the window stops there and says there is no room.
 - Before walls piled, the same order took 140 tiles.
 
@@ -159,7 +168,7 @@ Every place that could have taken a wall for single:
 |---|---|
 | Fitting one | The job takes one from the pile **[code]**; the pile keeps the rest **[tested]** |
 | Taking one down | It comes off loose and single, and joins a pile when dropped by one **[code]** |
-| Hauling | One is dragged at a time today; a pile is dragged whole, up to 240 kg of Langdon-Phillips' **[code]**. The dragging hand allows piles. No stock thing is both dragged and piled, so this is the one to watch **[untested]** |
+| Hauling | One is dragged at a time today; a pile is dragged whole, 125 kg of Testudo's or 240 kg of Langdon-Phillips' **[code]**. The dragging hand allows piles. No stock thing is both dragged and piled, so this is the one to watch **[untested]** |
 | Quartermaster's haul plans | They read the pile's size from the part **[code]** |
 | Damage | Each piece keeps its own **[tested]** |
 | Crates | Walls still do not go in: that goes by the wall's own marks **[code]** |
@@ -175,15 +184,15 @@ Every place that could have taken a wall for single:
 
 Names and descriptions, all ours:
 
-- **Langdon-Phillips Hull Counter.** "Langdon-Phillips sells hull by the pallet here: walls, decking, conduit and doors. It is the plate they bolt to cruisers, at the price cruisers pay."
+- **Langdon-Phillips Hull Counter.** "Hull by the pallet. Testudo's plate for people who pay for their own ships, Langdon-Phillips' for people who don't."
 - **Titan Shipyards Refit Counter.** "Everything a torch or a set of jets needs, crated and in stock, so long as it was built by friends of Titan. Fitting it is your problem."
 
 ## 8. Play test
 
 1. In a save you have, go to Cassini Spaceport and take the lift to Titan Shipyards. Two kiosks stand on the north wall, to the left of the lift. The log has a line for each.
 2. Do the signs read, lit and in the dark? Does anything overlap the wall or block the way?
-3. Open both. Look for 150 walls and four reactor core pieces, at the prices in section 3.
-4. Dock at Cassini with a trade zone of 60 clear tiles on your ship. Buy 100 walls and 200 floors to the zone. Go back to the ship: 20 piles of walls and 40 of floors.
+3. Open both. Look for 130 Testudo walls, 350 Testudo floors and eight reactor core pieces, at the prices in section 3.
+4. Dock at Cassini with a trade zone of 60 clear tiles on your ship. Buy 100 Testudo walls and 200 Testudo floors to the zone. Go back to the ship: 20 piles of walls and 40 of floors.
 5. Pick up a pile of five walls and drag it. Put it down. Fit one from it: four are left.
 6. Have a crew member build with walls from a pile, and haul a pile to a zone.
 7. Save at the yard, load, and look: still one of each. Leave, come back a day later: restocked, still one of each.

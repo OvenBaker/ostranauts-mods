@@ -48,7 +48,6 @@ A stray `TinkerTailor.dll.new` sits in `BepInEx/plugins`; BepInEx ignores it.
 
 **Torchship 0.22.0, Titan Shipyards' two counters** (branch `torchships-yards`, from 0.21.0 at d8cfcfb; built 27 Dec 2026; **not installed, untested in play, waits on the author's look at the art**). A hull counter by Langdon-Phillips and a refit counter for reactors and jets, both at Titan Shipyards; loose hull walls pile in fives. The author: "You go there to build or refit ships"; "Yards though are factionally affiliated. So you don't get everyone's kit there." No setting turns it off. Notes, stock lists and play test in `Torchship/docs/YARDS.md`.
 - *Waiting on the author:* the two signs (`Torchship/res/ItmTsKioskLangdonPhillips.png` and `ItmTsKioskTitanYards.png`; drop new ones in the plugin folder under those names to try them without a build), the names and descriptions, the counts, and leave to install.
-- *To decide:* whether the hull counter should also sell plain Testudo walls and floors. Langdon-Phillips' cost 10 and 25 times as much, and the brief asked for Testudo only where Langdon-Phillips makes none (YARDS.md, section 3).
 - *Code:* `Torch/YardModel.cs` holds the stock, the places and the one price figure; `Torch/Game/Yards.cs` the rest. `Migration.Tick` now also asks it about each ship spawned whole, before it looks at which drive the save flies on.
 - *Next, by the author:* a berth, later.
 

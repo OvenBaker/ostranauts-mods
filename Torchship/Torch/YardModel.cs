@@ -61,18 +61,18 @@ namespace Torchship
 
         /// <summary>
         /// Hull parts in bulk. One visit is a 20x30 hull: up to 120 walls, 333 floors and 123 conduits in the game's own
-        /// ships of that size. Langdon-Phillips' own wherever it makes the thing.
+        /// ships of that size. Testudo's plain plate for that, at a tenth of the price or less, since Testudo takes no
+        /// side; Langdon-Phillips' own beside it, enough for the parts of a ship that people see.
         /// </summary>
         internal static readonly Counter Hull = new Counter("LangdonPhillips", "Langdon-Phillips Hull Counter",
-            "Langdon-Phillips sells hull by the pallet here: walls, decking, conduit and doors. It is the plate they bolt to cruisers, at the price cruisers pay.",
+            "Hull by the pallet. Testudo's plate for people who pay for their own ships, Langdon-Phillips' for people who don't.",
             First(West, East), new[]
             {
-                Of("ItmWallLDPH01Loose", 150),
-                Of("ItmFloorLDPH01Loose", 200), Of("ItmFloorLDPH03ALoose", 150),
-                Of("ItmConduit01Loose", 150),
-                // Langdon-Phillips' other decking, enough for a cabin or a bridge of each.
-                Of("ItmFloorLDPH01bLoose", 10), Of("ItmFloorLDPH02Loose", 10), Of("ItmFloorLDPH02bLoose", 10), Of("ItmFloorLDPH03BLoose", 10), Of("ItmFloorLDPH03CLoose", 10),
-                Of("ItmFloorLDPH03DLoose", 10), Of("ItmFloorLDPH04Loose", 10), Of("ItmFloorLDPH04bLoose", 10), Of("ItmFloorLDPH04cLoose", 10),
+                Of("ItmWallTSDO01Loose", 130), Of("ItmFloorTSDO01Loose", 350), Of("ItmConduit01Loose", 150),
+                Of("ItmWallLDPH01Loose", 60), Of("ItmFloorLDPH01Loose", 100), Of("ItmFloorLDPH03ALoose", 50),
+                // Langdon-Phillips' other decking, a few of each, to match or to mend.
+                Of("ItmFloorLDPH01bLoose", 5), Of("ItmFloorLDPH02Loose", 5), Of("ItmFloorLDPH02bLoose", 5), Of("ItmFloorLDPH03BLoose", 5), Of("ItmFloorLDPH03CLoose", 5),
+                Of("ItmFloorLDPH03DLoose", 5), Of("ItmFloorLDPH04Loose", 5), Of("ItmFloorLDPH04bLoose", 5), Of("ItmFloorLDPH04cLoose", 5),
                 Of("ItmDoor05ClosedLoose", 6), Of("ItmDoor01ClosedLoose", 12), Of("ItmHatch01Loose", 6), Of("ItmDockSys03ClosedLoose", 2),
                 Of("ItmWallWindow1x1Loose", 20), Of("ItmWallWindow1x1SqLoose", 20),
                 Of("ItmWallThin1x1Loose", 40),      // Testudo's outer framework: Langdon-Phillips makes none
