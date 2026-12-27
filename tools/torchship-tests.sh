@@ -89,8 +89,8 @@ standing() { mono "$T/yards-run.exe" "$T/Torchship.dll" "$DATA" 2>"$T/yards.err"
 # Huygens Drydock's plan by the game's rules, and that the ship file in the DLL is the one made from it.
 drawing() {
   python3 -B tools/station-plan.py check Torchship/ships/huygens-drydock.plan --game "$GAME" &&
-  python3 -B tools/station-plan.py build Torchship/ships/huygens-drydock.plan --game "$GAME" -o "$T/Station_TsHuygens.json" &&
-  { cmp "$T/Station_TsHuygens.json" Torchship/res/Station_TsHuygens.json || { echo "the ship file is not the plan's: build it again with tools/station-plan.py"; return 1; }; }
+  python3 -B tools/station-plan.py build Torchship/ships/huygens-drydock.plan --game "$GAME" -o "$T/Station_TsHuygens.json" --deck "$T/TsHuygensDeck.txt" &&
+  { cmp "$T/Station_TsHuygens.json" Torchship/res/Station_TsHuygens.json && cmp "$T/TsHuygensDeck.txt" Torchship/res/TsHuygensDeck.txt || { echo "the ship file or the deck's is not the plan's: build it again with tools/station-plan.py"; return 1; }; }
 }
 # The swap of stock coolers when a ship is spawned, over every stock ship that has one.
 swapping() {

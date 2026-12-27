@@ -16,6 +16,9 @@ namespace Torchship
         internal const string Deck = "ItmTsDeck", Norm = Deck + "n", Lamp = "ItmTsDeckLamp", Resource = "TsHuygensDeck.txt";
         /// <summary>What holds the level's grid out to the deck's far corners: see DrydockDeck.</summary>
         internal const string Corner = "ItmTsDeckCorner";
+        /// <summary>The corridor to the berth: the picture of one section, four tiles of it, and its walls and floor, which have no picture of their own.</summary>
+        internal const string Bridge = "ItmTsBridge", BridgeWall = "ItmTsBridgeWall", BridgeFloor = "ItmTsBridgeFloor";
+        internal const int Section = 4;
         /// <summary>The light each lamp gives: stock's ceiling light's.</summary>
         internal const string Light = "Ceiling1x1White";
         internal const int Px = 16;
@@ -25,6 +28,10 @@ namespace Torchship
 
         /// <summary>The top left tile of the deck, counted as the station's plan counts them, and its size in tiles.</summary>
         internal int Left, Top, Wide, High;
+        /// <summary>The largest ships it takes whole, in the game's own classes (Ship.CalculateRating).</summary>
+        internal string Class;
+        /// <summary>The corridor: its middle column, its first row and how many rows long it is.</summary>
+        internal int BridgeCol, BridgeRow, BridgeLong;
         internal readonly Dictionary<char, Plate> Plates = new Dictionary<char, Plate>();
         internal readonly List<Sign> Signs = new List<Sign>();
         internal readonly List<string> Rows = new List<string>();
@@ -40,6 +47,8 @@ namespace Torchship
                 string[] w = raw.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
                 if (w.Length == 0 || w[0] == "#") continue;
                 if (w[0] == "map") { map = true; Left = int.Parse(w[1]); Top = int.Parse(w[2]); }
+                else if (w[0] == "class") Class = w[1];
+                else if (w[0] == "bridge") { BridgeCol = int.Parse(w[1]); BridgeRow = int.Parse(w[2]); BridgeLong = int.Parse(w[3]); }
                 else if (w[0] == "plate") Plates[w[1][0]] = new Plate { Picture = w[2], Turned = w.Length > 3 && w[3] == "turned" };
                 else if (w[0] == "lamp") Plates[w[1][0]] = new Plate { Picture = Plates[w[2][0]].Picture, Over = w[3] };
                 else if (w[0] == "sign") Signs.Add(new Sign { Picture = w[1], X = Number(w[2]), Y = Number(w[3]) });

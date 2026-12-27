@@ -12,10 +12,10 @@ namespace Torchship
         /// <summary>What both counters charge, times a thing's own price, picked anew at each restock. New goods are priced a quarter higher by the game, on top.</summary>
         internal const string PriceFactor = "1.2-1.3";
         /// <summary>
-        /// What the refit counter pays for old equipment, times a thing's own price as it stands, worn or broken. Under the
-        /// 0.08 that the meanest buyer in the game, a furnishings kiosk, ever pays: hauling it away is always worth more.
+        /// What the refit counter pays for old equipment, times a thing's own price as it stands, worn or broken. The author:
+        /// "Not the lowest, but you're definitely not getting a good price and you can see it. If money matters, you fly it away."
         /// </summary>
-        internal const string TradeInFactor = "0.07";
+        internal const string TradeInFactor = "0.125";
         /// <summary>What it buys: whatever a ship's crew can fit or take out, console modules, conduit, hull patches, machine parts and scrap, any maker's.</summary>
         internal static readonly string[] TradeIns =
         {
@@ -82,7 +82,7 @@ namespace Torchship
         /// takes its heat from the peroxide intake.
         /// </summary>
         internal static readonly Counter Refit = new Counter("TitanYards", "Titan Shipyards Refit Counter",
-            "Everything a torch or a set of jets needs, crated and in stock, so long as it was built by friends of Titan. Fitting it is your problem. Old equipment taken off your hands, any maker's, any state, for next to nothing.",
+            "Everything a torch or a set of jets needs, crated and in stock, so long as it was built by friends of Titan. Fitting it is your problem. Old equipment taken off your hands, any maker's, any state, at our price.",
             true, new[]
             {
                 // The core goes together from four, its coils from two.

@@ -490,7 +490,7 @@ internal static class YardsRun
         reply.aInverse = reply.aInverse.Where(x => x.Contains("|")).ToArray();
         List<string> offers = ((List<Interaction>)AccessTools.Method(typeof(MFDComms), "BuildInvIas").Invoke(page, new object[] { reply, cassini.ShipCO })).Select(i => i.strTitle).ToList();
         Console.WriteLine("    Cassini's reply offers: " + string.Join("; ", offers.ToArray()));
-        Check("asked for a dock, Cassini offers itself and Huygens Drydock with its charge, each once", offers.Count(o => o.StartsWith("Huygens Drydock, $5,000 - ", StringComparison.Ordinal)) == 1 && offers.Count(o => o.StartsWith("SVIR - ", StringComparison.Ordinal)) == 1 && !offers.Any(o => o.Contains(Id)));
+        Check("asked for a dock, Cassini offers itself and Huygens Drydock with its charge, each once", offers.Count(o => o.StartsWith("Huygens Drydock (Titanmax), $5,000 - ", StringComparison.Ordinal)) == 1 && offers.Count(o => o.StartsWith("SVIR - ", StringComparison.Ordinal)) == 1 && !offers.Any(o => o.Contains(Id)));
 
         // What the drydock says before a port is picked.
         WatchTests.Set(stars, "_messagesEnRoute", new Dictionary<string, ShipMessage>());
@@ -692,7 +692,7 @@ internal static class YardsRun
         Trader t = traders[Refit];
         t.DebugRestock();
         double pays = shops[Refit].GetCondAmount("DiscountBuy");
-        Check("at 0.07 times its own price, the same at every restock", Math.Abs(pays - 0.07) < 1e-6 && DataHandler.dictLoot["CONDTsYardTradeIn"].aCOs[0] == "DiscountBuy=1.0x0.07");
+        Check("at an eighth of its own price, the same at every restock", Math.Abs(pays - 0.125) < 1e-6 && DataHandler.dictLoot["CONDTsYardTradeIn"].aCOs[0] == "DiscountBuy=1.0x0.125");
         Check("the hull counter buys nothing", !traders[Hull].CTBuy.Triggered(Thing(Wall)) && !traders[Hull].CTBuy.Triggered(Thing("ItmFusionReactorCore01Loose")));
 
         // Everything a ship can be stripped of.
@@ -704,22 +704,23 @@ internal static class YardsRun
         Check("scrap, hull patches, console modules, small machine parts and ship's guns too", takes.All(n => t.CTBuy.Triggered(Thing(n))), List(takes.Where(n => !t.CTBuy.Triggered(Thing(n)))));
         Check("no cartridges, medicine, cigarettes, food, clothes, suits, hand weapons, ammunition or cargo", !leaves.Any(n => t.CTBuy.Triggered(Thing(n))), List(leaves.Where(n => t.CTBuy.Triggered(Thing(n)))));
 
-        // Against every buyer in the game, read from its files.
+        // Nothing can be bought anywhere to be sold here at a gain: read from the shops' own price files.
         var raw = new Dictionary<string, Loot>(); EquipmentTests.Read(roots, "loot", raw);
         var maps = new Dictionary<string, JsonGUIPropMap>(); EquipmentTests.Read(roots, "guipropmaps", maps);
-        double least = 99; string who = null; int buyers = 0;
+        List<string> gain = new List<string>(); int sellers = 0;
         foreach (JsonGUIPropMap m in maps.Values)
         {
             Dictionary<string, string> d = DataHandler.ConvertStringArrayToDict(m.dictGUIPropMap);
-            string list, cut;
-            if (d == null || !d.TryGetValue("strLootCTsBuy", out list) || !raw.ContainsKey(list) || raw[list].aCOs.All(x => x.StartsWith("TNever", StringComparison.Ordinal)) || !d.TryGetValue("strLootBuyDiscount", out cut) || !raw.ContainsKey(cut)) continue;
-            double low = double.Parse(raw[cut].aCOs[0].Substring(raw[cut].aCOs[0].LastIndexOf('x') + 1).Split('-')[0], System.Globalization.CultureInfo.InvariantCulture);
-            buyers++;
-            if (low < least) { least = low; who = m.strName; }
+            string cut, stock;
+            if (d == null || !d.TryGetValue("strLootSellDiscount", out cut) || !raw.ContainsKey(cut) || !d.TryGetValue("strLoot", out stock)) continue;
+            sellers++;
+            string x = raw[cut].aCOs[0];
+            if (double.Parse(x.Substring(x.LastIndexOf('x') + 1).Split('-')[0], System.Globalization.CultureInfo.InvariantCulture) > 2 * pays) continue;
+            gain.AddRange(DataHandler.GetLoot(stock).GetLootNames().Where(n => Base(n) != null && t.CTBuy.Triggered(Thing(n))).Select(n => m.strName + ": " + n));
         }
-        Check("less than any of stock's " + buyers + " buyers ever pays, before local markets: the meanest is " + who + " at " + least, buyers > 50 && least > pays);
+        Check("none of the game's " + sellers + " shops sells a thing it takes for as little as twice what it pays", sellers > 50 && gain.Count == 0, List(gain));
 
-        // The table for the notes.
+        // The table for the notes, against what else pays for them.
         string[] factors = { "K-Leg licensed", "TIsBarterChargen", "0.41", "0.6", "K-Leg unlicensed", "TIsBarterOKLGSupplyKiosk", "0.4", "0.5", "Venus VORB", "TIsBarterVORBScrapKiosk", "0.4", "0.5" };
         Console.WriteLine("    paid for one, as it stands: here; then " + factors[0] + ", " + factors[4] + ", " + factors[8]);
         Action<string, string, int, double> row = (label, kind, n, wear) =>
@@ -756,10 +757,10 @@ internal static class YardsRun
         dock.RemoveCO(core); dock.RemoveCO(broken);
         Check("the counter takes both, onto its own shelf", shops[Refit].AddCO(core, false, true, true) == null && shops[Refit].AddCO(broken, false, true, true) == null && shops[Refit].objContainer.ContainedCOs.Contains(core));
         double back = core.GetTotalPrice(t.CTSell, false, Id) * shops[Refit].GetCondAmount("DiscountSell");
-        Check("until the next restock it is for sale there as the used part it is, at " + (back / (price * pays)).ToString("0") + " times what was paid for it, and not as new", back >= 1.2 * price - 0.01 && back > 17 * price * pays && !core.HasCond("IsPristine"));
+        Check("until the next restock it is for sale there as the used part it is, at " + (back / (price * pays)).ToString("0") + " times what was paid for it, and not as new", back >= 1.2 * price - 0.01 && back > 9 * price * pays && !core.HasCond("IsPristine"));
         Check("a broken one is not for sale at all", !t.CTSell.Triggered(broken));
         double cheapest = Counts(RefitList).Keys.Where(k => Base(k) != null).Min(k => { CondOwner n = Thing(k); double p = n.GetTotalPrice(t.CTBuy, false, null); return p <= 0 ? 99 : p * 1.2 / (p * pays); });
-        Check("nothing sold here can be sold back for more than a sixteenth of what it cost", cheapest > 16);
+        Check("nothing sold here can be sold back for more than a ninth of what it cost", cheapest > 9);
         t.DebugRestock();
         Check("a restock clears them away with the rest of the shelf", !shops[Refit].objContainer.ContainedCOs.Contains(core) && core.bDestroyed && broken.bDestroyed);
         Check("what was left on the floor is still there", OnFloor("Deliveries").Contains(left) && !left.bDestroyed);
@@ -794,7 +795,7 @@ internal static class YardsRun
         JsonItem port = js.aItems.First(i => i.strName.StartsWith("ItmDockSys", StringComparison.Ordinal));
 
         // The picture.
-        Check("49 tiles wide, centred on the berth, and 60 deep from it, with 42 lamps, none in the approach lane", plan.Wide == 49 && plan.Left + 24 == port.fX - js.vShipPos.x && plan.Top + plan.High - 1 - (js.vShipPos.y - port.fY) == 60.5 && plan.Lamps.Count == 42 && plan.Lamps.All(l => Math.Abs(l[0] - 25) > 4), plan.Wide + ", " + (plan.Top + plan.High - 1 - (js.vShipPos.y - port.fY)) + ", " + plan.Lamps.Count);
+        Check("Titanmax: 101 tiles wide, centred on the berth, and 100 deep from it, with 48 lamps, none in the approach lane", plan.Class == "Titanmax" && plan.Wide == 101 && plan.Left + 50 == port.fX - js.vShipPos.x && plan.Top + plan.High - 1 - (js.vShipPos.y - port.fY) == 99.5 && plan.Lamps.Count == 48 && plan.Lamps.All(l => Math.Abs(l[0] - 51) > 4), plan.Wide + ", " + (plan.Top + plan.High - 1 - (js.vShipPos.y - port.fY)) + ", " + plan.Lamps.Count);
         Func<string, KeyValuePair<int, byte[]>> art = n =>
         {
             byte[] b = new byte[16 * 16 * 4];
@@ -803,8 +804,8 @@ internal static class YardsRun
         };
         byte[] flat = plan.Compose(art, false), relief = plan.Compose(art, true);
         Func<byte[], int, int, int, int, int> px = (img, col, row, x, y) => { int at = 4 * (((row - plan.Top) * 16 + y) * plan.Wide * 16 + (col - plan.Left) * 16 + x); return img[at] * 1000 + img[at + 1]; };
-        Check("its picture is one, of the game's plates, with nothing left open; the lane's right edge is the left one turned round, and its relief with it", flat.Length == 4 * 784 * 1104 && Enumerable.Range(0, 784 * 1104).All(i => flat[4 * i + 3] == 255)
-            && px(flat, 21, 40, 3, 5) == 30050 && px(flat, 29, 40, 3, 5) == 120100 && px(relief, 21, 40, 3, 5) == 30050 && px(relief, 29, 40, 3, 5) == (255 - 120) * 1000 + 255 - 100);
+        Check("its picture is one, of the game's plates, with nothing left open; the lane's right edge is the left one turned round, and its relief with it", flat.Length == 4 * 1616 * 1920 && Enumerable.Range(0, 1616 * 1920).All(i => flat[4 * i + 3] == 255)
+            && px(flat, 47, 63, 3, 5) == 30050 && px(flat, 55, 63, 3, 5) == 120100 && px(relief, 47, 63, 3, 5) == 30050 && px(relief, 55, 63, 3, 5) == (255 - 120) * 1000 + 255 - 100);
         Check("the mod asks the game for no picture but the plates, the lamps' and the lettering's, all of which it has", plan.Plates.Values.SelectMany(p => new[] { p.Picture, p.Picture + "n", p.Over }).Concat(plan.Signs.Select(x => x.Picture)).Where(x => x != null).All(x => System.IO.File.Exists(roots0 + "/../images/" + x + ".png")));
 
         // The station's tiles, as Ship.UpdateTiles counts them out: every part's own and one round it.
@@ -836,27 +837,45 @@ internal static class YardsRun
             Grounds.Clear(); mod.GetField("laid", Any).SetValue(null, null);
             call("Lay", new object[] { dock });
             Item deck = Grounds.Single(g => g.Key == "ItmTsDeck").Value;
-            double[] mid = game(js.vShipPos.x + plan.Left + 24, js.vShipPos.y - plan.Top - 34);
+            double[] mid = game(js.vShipPos.x + plan.Left + 50, js.vShipPos.y - plan.Top - 59.5);
             List<Vector3> lit = Grounds.Where(g => g.Key == "ItmTsDeckLamp").Select(g => g.Value.TF.position).ToList();
             bool lamps = plan.Lamps.All(l => { double[] at = game(js.vShipPos.x + l[0], js.vShipPos.y - l[1]); return lit.Any(v => Math.Abs(v.x - at[0]) < 0.01 && Math.Abs(v.y - at[1]) < 0.01); });
-            Check("laid with the level turned " + q + " quarters" + (q == 0 ? "" : " and moved") + ": the deck and its lamps lie by the berth as planned", Math.Abs(deck.TF.position.x - mid[0]) < 0.01 && Math.Abs(deck.TF.position.y - mid[1]) < 0.01 && lit.Count == 42 && lamps && Math.Abs(Mathf.DeltaAngle(deck.TF.rotation.eulerAngles.z, -90f * q)) < 0.1);
-            double[] edge = game(js.vShipPos.x + 1, js.vShipPos.y - 88), off = game(js.vShipPos.x + 1, js.vShipPos.y - 89);
+            Check("laid with the level turned " + q + " quarters" + (q == 0 ? "" : " and moved") + ": the deck and its lamps lie by the berth as planned", Math.Abs(deck.TF.position.x - mid[0]) < 0.01 && Math.Abs(deck.TF.position.y - mid[1]) < 0.01 && lit.Count == 50 && lamps && Math.Abs(Mathf.DeltaAngle(deck.TF.rotation.eulerAngles.z, -90f * q)) < 0.1);
+            JsonItem[] walls = js.aItems.Where(i => i.strName == "ItmTsBridgeWall").ToArray();
+            Item[] parts = Grounds.Where(g => g.Key == "ItmTsBridge").Select(g => g.Value).ToArray();
+            // Every wall of the corridor has one of the pictures' outer columns under it: three tiles from the middle, and within the two either way that a section is long.
+            bool under = parts.Length == 3 && walls.Length == 24 && walls.All(w => parts.Count(s =>
+            {
+                double[] at = game(w.fX, w.fY); double dx = Math.Abs(at[0] - s.TF.position.x), dy = Math.Abs(at[1] - s.TF.position.y);
+                return q % 2 == 0 ? Math.Abs(dx - 3) < 0.01 && dy < 2 : Math.Abs(dy - 3) < 0.01 && dx < 2;
+            }) == 1);
+            Check("  and the corridor's three sections lie under its walls, end to end", under);
+            double[] edge = game(js.vShipPos.x + 1, js.vShipPos.y - 139), off = game(js.vShipPos.x + 1, js.vShipPos.y - 140);
             Check("  and is walked on to its far corner and no further", (bool)call("On", new object[] { new Vector3((float)edge[0], (float)edge[1], 0f) }) && !(bool)call("On", new object[] { new Vector3((float)off[0], (float)off[1], 0f) }));
         }
         call("Lay", new object[] { dock });
-        Check("spawned again while it lies there, it is not laid twice", Grounds.Count == 43);
+        Check("spawned again while it lies there, it is not laid twice", Grounds.Count == 54);
 
         // Walking and lying about on it.
-        Func<int, int, Vector3> spot = (c, r) => new Vector3(js.vShipPos.x + c, js.vShipPos.y - r, 0f);
-        Func<int, int, Tile> tile = (c, r) => dock.GetTileAtWorldCoords1(js.vShipPos.x + c, js.vShipPos.y - r, false);
+        Func<int, int, Vector3> spot = (c, r) => new Vector3(js.vShipPos.x + 51 + c, js.vShipPos.y - 40 - r, 0f);      // from the first row past the port
+        Func<int, int, Tile> tile = (c, r) => dock.GetTileAtWorldCoords1(js.vShipPos.x + 51 + c, js.vShipPos.y - 40 - r, false);
         foreach (Tile t in dock.aTiles) WatchTests.Set(t.coProps, "_objShip", dock);
-        Check("the deck is no floor: bare tiles, open to space", new[] { tile(5, 40), tile(25, 60), tile(49, 88) }.All(t => t.coProps.mapConds.Count == 0) && js.aRooms.Single(x => x.bVoid).aTiles.Contains(88 * js.nCols + 49));
+        Check("the deck is no floor: bare tiles, open to space", new[] { tile(-20, 12), tile(0, 32), tile(50, 99) }.All(t => t.coProps.mapConds.Count == 0) && js.aRooms.Single(x => x.bVoid).aTiles.Contains(139 * js.nCols + 101));
         PathResult way = new PathResult(true);
         dock.objSS.bGrounded = false;
-        Check("crew can stand on any of it, walking as on a floor; past its edge they float", new[] { tile(5, 40), tile(25, 60), tile(49, 88) }.All(t => t.IsWalkable(player, way) && !Tile.IsFloatTile(t)) && Tile.IsFloatTile(tile(50, 40)) && Tile.IsFloatTile(tile(45, 5)));
+        Check("crew can stand on any of it, walking as on a floor; past its edge they float", new[] { tile(-20, 12), tile(0, 32), tile(50, 99) }.All(t => t.IsWalkable(player, way) && !Tile.IsFloatTile(t)) && Tile.IsFloatTile(tile(51, 12)) && Tile.IsFloatTile(tile(20, -23)));
+        Check("the corridor is walked from the lock to the port between walls, and is one airlock with the lock", Enumerable.Range(-13, 12).All(r => Enumerable.Range(-2, 5).All(c => tile(c, r).IsWalkable(player, way)) && !tile(-3, r).IsWalkable(player, way) && !tile(3, r).IsWalkable(player, way))
+            && js.aRooms.Single(x => x.aTiles.Contains(27 * js.nCols + 51)) == js.aRooms.Single(x => x.aTiles.Contains(23 * js.nCols + 51)) && js.aRooms.Single(x => x.aTiles.Contains(38 * js.nCols + 51)) == js.aRooms.Single(x => x.aTiles.Contains(23 * js.nCols + 51)));
+        foreach (string[] k in new[] { new[] { "ItmTsBridgeWall", "ItmWall1x1" }, new[] { "ItmTsBridgeFloor", "ItmFloorGrate01" } })
+        {
+            JsonItemDef ours = DataHandler.dictItemDefs[k[0]], stock = DataHandler.dictItemDefs[k[1]];
+            CondOwner part = Thing(k[0]);
+            Check(k[0] + " is stock's " + k[1] + " to everything but the eye, and nobody can take it out, mend it or break it", ours.aSocketAdds.SequenceEqual(stock.aSocketAdds) && ours.aShadowBoxes.SequenceEqual(stock.aShadowBoxes) && ours.strImg == "blank" && !ours.bHasSpriteSheet && stock.strImg != "blank"
+                && part.HasCond("IsIndestructable") && part.HasCond("IsInstalled") && !part.mapConds.Keys.Any(n => n.Contains("Progress")) && DataHandler.dictCOs[k[1]].aUpdateCommands.Length + DataHandler.dictCOs[k[1]].aStartingConds.Length > DataHandler.dictCOs[k[0]].aStartingConds.Length);
+        }
         CondOwner crate = Thing("ItmCrate01"); Vector3 lies; WatchTests.Set(crate.Item, "_co", crate);
-        bool fits = TileUtils.TryFitItem(crate.Item, dock, new JsonZone { aTiles = new[] { 60 * js.nCols + 40, 60 * js.nCols + 41, 59 * js.nCols + 40, 59 * js.nCols + 41 }, strRegID = Id }, out lies);
-        Check("a crate can be put down there and does not drift off, the level being weightless", fits && lies.x == spot(40, 60).x + 0.5f && lies.y == spot(40, 60).y + 0.5f && !tile(40, 60).IsEvaTileWithGravitation(), fits + " " + lies);
+        bool fits = TileUtils.TryFitItem(crate.Item, dock, new JsonZone { aTiles = new[] { 72 * js.nCols + 66, 72 * js.nCols + 67, 71 * js.nCols + 66, 71 * js.nCols + 67 }, strRegID = Id }, out lies);
+        Check("a crate can be put down there and does not drift off, the level being weightless", fits && lies.x == spot(15, 32).x + 0.5f && lies.y == spot(15, 32).y + 0.5f && !tile(15, 32).IsEvaTileWithGravitation(), fits + " " + lies);
         Check("and the level's docking port is on its books again afterwards", dock.aDocksys.Single() == stands);
         MethodInfo says = torch.GetType("Torchship.Drydock", true).GetNestedType("Answer", Any).GetMethod("Postfix", Any);
         Func<string> told = () => { ShipMessage m = new ShipMessage { SenderRegId = Id, MessageText = "Your ship does not fit at our docking facility" }; says.Invoke(null, new object[] { DataHandler.GetInteraction("SHIPDockWithShipDenyDoesNotFit"), m }); return m.MessageText; };
@@ -874,33 +893,33 @@ internal static class YardsRun
         Check("the same when she is still far off and the level is only a record", clear.EndsWith("facility", StringComparison.Ordinal) && littered.Contains("goods or people on the deck"));
 
         // A ship of ten by ten in the berth, and hull built out from her.
-        Ship hers = Deck<Ship>("HERS", 12, 12, js.vShipPos.x + 19, js.vShipPos.y - 29);
+        Ship hers = Deck<Ship>("HERS", 12, 12, js.vShipPos.x + 45, js.vShipPos.y - 41);
         foreach (Tile t in hers.aTiles) WatchTests.Set(t.coProps, "_objShip", hers);
-        CondOwner lock_ = Thing(port.strName); lock_.tf.position = spot(25, 29); lock_.tf.rotation = Quaternion.Euler(0f, 0f, port.fRotation + 180f);
+        CondOwner lock_ = Thing(port.strName); lock_.tf.position = spot(0, 1); lock_.tf.rotation = Quaternion.Euler(0f, 0f, port.fRotation + 180f);
         WatchTests.Set(hers, "aDocksys", new List<CondOwner> { lock_ });
-        for (int i = 0; i < 100; i++) { CondOwner w = Thing("ItmWallTSDO01"); w.tf.position = spot(20 + i % 10, 30 + i / 10); hers.AddCO(w, true); }
+        for (int i = 0; i < 100; i++) { CondOwner w = Thing("ItmWallTSDO01"); w.tf.position = spot(i % 10 - 5, i / 10 + 2); hers.AddCO(w, true); }
         At[dock] = new List<Ship> { hers }; At[hers] = new List<Ship> { dock };
         WatchTests.Set(dock, "aDocked", new Dictionary<string, Ship> { { "a", hers } }); WatchTests.Set(hers, "aDocked", new Dictionary<string, Ship> { { "b", dock } });
         Func<string, Ship, int, int, bool> may = (kind, from, c, r) => { CondOwner part = Thing(kind); part.tf.position = spot(c, r); WatchTests.Set(part.Item, "_co", part); return part.Item.CheckFit(spot(c, r), from); };
         foreach (string kind in new[] { "ItmWallTSDO01", "ItmFloorTSDO01" })
-            Check(kind + " can be ordered against her hull, two and ten tiles out over the deck, by crew aboard her and by crew out on the deck", new[] { hers, dock }.All(from => may(kind, from, 30, 35) && may(kind, from, 31, 35) && may(kind, from, 40, 35) && may(kind, from, 25, 40)));
-        Check("but not past her docking line, beside the drydock's own locks", !may("ItmWallTSDO01", dock, 5, 24) && !may("ItmWallTSDO01", hers, 5, 24));
-        CondOwner goods = Thing("ItmCrate01"); goods.tf.position = spot(31, 36); dock.AddCO(goods, true);
-        crew.tf.position = spot(31, 34); Aboard[dock].Add(crew); WatchTests.Set(crew, "_objShip", dock);
-        Check("goods and crew standing beside the hull do not stop it", may("ItmWallTSDO01", hers, 30, 35) && may("ItmWallTSDO01", dock, 30, 35));
+            Check(kind + " can be ordered against her hull, two and ten tiles out over the deck, by crew aboard her and by crew out on the deck", new[] { hers, dock }.All(from => may(kind, from, 5, 7) && may(kind, from, 6, 7) && may(kind, from, 15, 7) && may(kind, from, 0, 12)));
+        Check("but not past her docking line, beside the corridor: that is the game's rule for every ship", !may("ItmWallTSDO01", dock, -20, -4) && !may("ItmWallTSDO01", hers, -20, -4));
+        CondOwner goods = Thing("ItmCrate01"); goods.tf.position = spot(6, 8); dock.AddCO(goods, true);
+        crew.tf.position = spot(6, 6); Aboard[dock].Add(crew); WatchTests.Set(crew, "_objShip", dock);
+        Check("goods and crew standing beside the hull do not stop it", may("ItmWallTSDO01", hers, 5, 7) && may("ItmWallTSDO01", dock, 5, 7));
         Aboard[dock].Remove(crew);
-        CondOwner fixedThere = Thing(Fuel); fixedThere.tf.position = spot(32, 38) - new Vector3(0.5f, 0.5f, 0f); dock.AddCO(fixedThere, true);
-        Check("a part of the drydock's own there would, as the game has it", !may("ItmWallTSDO01", hers, 30, 38));
+        CondOwner fixedThere = Thing(Fuel); fixedThere.tf.position = spot(7, 10) - new Vector3(0.5f, 0.5f, 0f); dock.AddCO(fixedThere, true);
+        Check("a part of the drydock's own there would, as the game has it", !may("ItmWallTSDO01", hers, 5, 10));
         dock.RemoveCO(fixedThere);
-        foreach (int c in new[] { 30, 40 })
+        foreach (int c in new[] { 5, 15 })
         {
-            CondOwner sign = Thing("ItmWallTSDO01"); sign.AddCondAmount("IsPlaceholder", 1.0); sign.tf.position = spot(c, 38);
+            CondOwner sign = Thing("ItmWallTSDO01"); sign.AddCondAmount("IsPlaceholder", 1.0); sign.tf.position = spot(c, 10);
             dock.AddCO(sign, true);
-            Check("the order " + (c - 29) + " out from her hull is hers, not the drydock's", sign.ship == hers && Aboard[hers].Contains(sign) && !Aboard[dock].Contains(sign));
+            Check("the order " + (c - 4) + " out from her hull is hers, not the drydock's", sign.ship == hers && Aboard[hers].Contains(sign) && !Aboard[dock].Contains(sign));
         }
-        CondOwner loose = Thing("ItmCrate01"); loose.tf.position = spot(45, 45); dock.AddCO(loose, true);
+        CondOwner loose = Thing("ItmCrate01"); loose.tf.position = spot(20, 17); dock.AddCO(loose, true);
         Check("a crate put down on the deck is the drydock's, and stays when she leaves", loose.ship == dock);
-        Check("a lamp under her is out and one beside her lit", (bool)call("Covered", new object[] { spot(20, 32) }) && !(bool)call("Covered", new object[] { spot(12, 32) }));
+        Check("a lamp under her is out and one beside her lit", (bool)call("Covered", new object[] { spot(-5, 4) }) && !(bool)call("Covered", new object[] { spot(-13, 4) }));
         WatchTests.Set(dock, "aDocked", new Dictionary<string, Ship>());
         At.Clear();
     }

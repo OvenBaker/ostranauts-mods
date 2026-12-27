@@ -50,9 +50,18 @@ namespace Torchship
             JsonItemDef lamp = Family.Copy(blank);
             lamp.strName = DeckModel.Lamp;
             lamp.aLights = new[] { DeckModel.Light };
+            JsonItemDef section = Family.Copy(blank);
+            section.strName = section.strImg = DeckModel.Bridge; section.strImgNorm = DeckModel.Bridge + "n";
+            section.nCols = 7;
+            section.aSocketAdds = Enumerable.Repeat(Blank, 7 * DeckModel.Section).ToArray();
+            section.aSocketReqs = section.aSocketForbids = new string[0];
+            section.fZScale = 0.004f;       // over the deck and under every floor
+            DataHandler.dictItemDefs[DeckModel.Bridge] = section;
+            Real(DeckModel.BridgeWall, "ItmWall1x1");
+            Real(DeckModel.BridgeFloor, "ItmFloorGrate01");
             DataHandler.dictItemDefs[DeckModel.Deck] = deck;
             DataHandler.dictItemDefs[DeckModel.Lamp] = lamp;
-            foreach (string name in new[] { DeckModel.Deck, DeckModel.Lamp, DeckModel.Corner })
+            foreach (string name in new[] { DeckModel.Deck, DeckModel.Lamp, DeckModel.Corner, DeckModel.Bridge })
             {
                 JsonCondOwner co = Family.Copy(DataHandler.dictCOs[Plain]);
                 co.strName = name; co.strNameShort = co.strNameFriendly = "Deck"; co.strAudioEmitter = null;
@@ -60,6 +69,22 @@ namespace Torchship
                 co.aStartingConds = new[] { "IsHiddenInv=1.0x1", "IsNonHighlightable=1.0x1", "IsSystem=1.0x1", "IsInstalled=1.0x1", "IsIndestructable=1.0x1" };
                 DataHandler.dictCOs[name] = co;
             }
+        }
+
+        /// <summary>
+        /// The corridor's own wall or floor: stock's in all but looks. It looks like a telescoping bridge, which is three sections' pictures
+        /// under it, so nobody takes a piece out or breaks one: the picture would stay whole.
+        /// </summary>
+        private static void Real(string name, string stock)
+        {
+            JsonCondOwner co = Family.Copy(DataHandler.dictCOs[stock]);
+            JsonItemDef d = Family.Copy(DataHandler.dictItemDefs[co.strItemDef]), none = DataHandler.dictItemDefs[Blank];
+            d.strName = name; d.strImg = none.strImg; d.strImgNorm = none.strImgNorm; d.strImgDamaged = none.strImgDamaged; d.bHasSpriteSheet = false; d.ctSpriteSheet = null;
+            co.strName = co.strItemDef = name;
+            co.aStartingConds = co.aStartingConds.Where(c => !c.Contains("Progress") && !c.StartsWith("StatDamage", StringComparison.Ordinal)).Concat(new[] { "IsIndestructable=1.0x1" }).ToArray();
+            co.aUpdateCommands = new string[0];
+            DataHandler.dictItemDefs[name] = d;
+            DataHandler.dictCOs[name] = co;
         }
 
         // ---------------------------------------------------------------- the picture
@@ -154,6 +179,13 @@ namespace Torchship
             };
             laid = put(DeckModel.Deck, MidCol, MidRow).TF;
             foreach (int[] at in Plan.Lamps) lamps.Add(put(DeckModel.Lamp, at[0], at[1]));
+            int sections = Plan.BridgeLong / DeckModel.Section;
+            for (int i = 0; i < sections; i++)
+            {
+                double row = Plan.BridgeRow - 0.5 + DeckModel.Section * (i + 0.5);
+                put(DeckModel.Bridge, Plan.BridgeCol, row);
+                if (i == 0 || i == sections - 1) put(DeckModel.Lamp, Plan.BridgeCol, row);        // always lit: no ship lies over it
+            }
             next = 0f;
         }
 

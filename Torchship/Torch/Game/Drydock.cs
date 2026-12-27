@@ -110,7 +110,7 @@ namespace Torchship
         [HarmonyPatch(typeof(MFDComms), "BuildInvIas")]
         internal static class Choice
         {
-            private static void Postfix(List<Interaction> __result) { if (__result != null) foreach (Interaction i in __result) i.strTitle = DockModel.Offer(i.strTitle); }
+            private static void Postfix(List<Interaction> __result) { if (__result != null) foreach (Interaction i in __result) i.strTitle = DockModel.Offer(i.strTitle, DrydockDeck.Plan.Class); }
         }
 
         /// <summary>What the drydock answers: its name for its registration, and the charge again before a port is picked.</summary>

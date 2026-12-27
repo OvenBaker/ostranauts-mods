@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """A station of ours, from a readable plan to the game's ship file, checked by the game's own rules and drawn.
 
-  station-plan.py build PLAN [-o FILE]          writes the ship file
+  station-plan.py build PLAN -o FILE [--deck FILE]
+                                                writes the ship file, and the open deck's
   station-plan.py check PLAN                    builds it and checks it: every part placed as the game places it, rooms closed, reach, air,
                                                 power, light, the pallet floor's room, and every stock ship at the berth
   station-plan.py picture PLAN --ship NAME -o PNG [--scale N]
@@ -74,13 +75,67 @@ def read(path):
     return plan
 
 
+DECK = """# %s's open deck, made by tools/station-plan.py from %s: change the plan, not this.
+# One character is one tile, counted as the plan counts them. The game (Torch/Game/DrydockDeck.cs) makes one picture of it from its own
+# floor plates, which are named here and not kept here.
+
+class %s
+# The corridor out to the berth: its middle column, its first row, and how many rows.
+bridge %d %d %d
+
+# The plates: plain deck, the hazard edge toward space, the approach lane and its two yellow edges ("turned" is half a turn).
+plate ~ tiles/FloorGrate10/ItmFloorGrate10Db
+plate / tiles/FloorGrate10/ItmFloorGrate10A
+plate = tiles/FloorGrate10/ItmFloorGrate10B06
+plate [ tiles/FloorGrate10/ItmFloorGrate10I
+plate ] tiles/FloorGrate10/ItmFloorGrate10I turned
+# A deck lamp, on a plate of that kind.
+lamp o ~ lights/ItmLitCeiling_Core
+
+# Lettering, by the middle of it: before each suit lock's outer door, and along the lane toward the berth.
+%s
+
+# Its top left tile, then the deck.
+map %d %d
+%s
+"""
+LAMPS = (10, 28, 46), 14                                  # how far to each side of the lane they stand, and how many rows apart
+
+
+def deck_text(plan):
+    """The deck's file from the plan's class, size and corridor: hazard edge where there is no building beside it, the lane out from the
+    berth, and the lamps."""
+    h, parts = plan["head"], plan["parts"]
+    wide, deep = [int(v) for v in pair(h["size"])]
+    dock = next(q for q in parts if q["name"].startswith("ItmDockSys"))
+    outer = [q for q in parts if q["name"].startswith("ItmDoor") and "outer" in q["what"]]
+    top = int(min(q["y"] for q in parts if q["name"].startswith("ItmDoor") and "inner" in q["what"]))       # the row of the hall's outer wall
+    mid, long = int(dock["x"]), int(h["corridor"])
+    first, left, last = int(dock["y"] - 0.5) - long, mid - wide // 2, int(dock["y"] - 0.5) + deep
+    wall = [c for c, ch in enumerate(plan["map"][top]) if ch != " "]
+    rows = []
+    for r in range(top, last + 1):
+        row = ""
+        for c in range(left, left + wide):
+            off = abs(c - mid)
+            if off > wide // 2 - 2 or r > last - 2 or (r < top + 2 and not wall[0] <= c <= wall[-1]):
+                row += "/"
+            elif r > first + long and off <= 4:
+                row += "[" if c == mid - 4 else "]" if c == mid + 4 else "="
+            else:
+                row += "o" if off in LAMPS[0] and r >= top + 10 and (r - top - 10) % LAMPS[1] == 0 else "~"
+        rows.append(row)
+    signs = ["sign ItmLabelAirlock01 %g %g" % (q["x"], q["y"] + 3) for q in outer] + ["sign ItmLabelArrow01 %d %d" % (mid, r) for r in range(first + long + 9, last - 4, 12)]
+    return DECK % (h["public"], os.path.relpath(plan["path"], REPO), h["class"], mid, first, long, "\n".join(signs), left, top, "\n".join(rows))
+
+
 class Deck:
-    """The open deck, from the file the mod reads (Torch/DeckModel.cs says the same in the mod's words). A picture and lamps, not parts:
+    """The open deck, from the text the mod reads (Torch/DeckModel.cs says the same in the mod's words). A picture and lamps, not parts:
     it is no part of the ship file."""
 
-    def __init__(self, path):
+    def __init__(self, text):
         self.plates, self.signs, self.rows, rows = {}, [], [], False
-        for raw in open(path, encoding="utf-8").read().split("\n"):
+        for raw in text.split("\n"):
             w = raw.split()
             if rows:
                 if raw:
@@ -93,11 +148,18 @@ class Deck:
                 self.plates[w[1]] = (w[2], None, w[3:] == ["turned"])
             elif w[0] == "lamp":
                 self.plates[w[1]] = (self.plates[w[2]][0], w[3], False)
+            elif w[0] == "class":
+                self.kind = w[1]
+            elif w[0] == "bridge":
+                self.bridge = [int(v) for v in w[1:]]
             elif w[0] == "sign":
                 self.signs.append((w[1], float(w[2]), float(w[3])))
         self.wide, self.high = len(self.rows[0]), len(self.rows)
         self.lamps = [(self.left + c, self.top + r) for r, row in enumerate(self.rows) for c, ch in enumerate(row) if self.plates[ch][1]]
         self.tiles = {(self.left + c, self.top + r) for r in range(self.high) for c in range(self.wide)}
+        c, r, n = self.bridge
+        self.sections = [(c, r + 1.5 + 4 * i) for i in range(n // 4)]
+        self.inside = [self.sections[0], self.sections[-1]]           # the corridor's own two lamps
         self.middle = (self.left + (self.wide - 1) / 2, self.top + (self.high - 1) / 2)
 
     def draw(self, png, norm):
@@ -170,7 +232,7 @@ class Station:
                 else:
                     items.append((name, c, r, 0))
                 at[(c, r)] = ch
-        runs = set(walls)
+        runs = {t for t in walls if not plan["legend"][at[t]][1].startswith("ItmTsBridge")}      # none in the corridor: its walls have no picture to run under
         for x0, y0, x1, y1 in plan["conduits"]:
             runs |= {(x, y) for x in range(min(x0, x1), max(x0, x1) + 1) for y in range(min(y0, y1), max(y0, y1) + 1)}
         items += [("ItmConduit01", c, r, 0) for c, r in sorted(runs, key=lambda t: (t[1], t[0]))]
@@ -188,7 +250,7 @@ class Station:
                 it["aGPMSettings"] = [{"strName": "Panel A", "dictGUIPropMap": self.panel(q["name"], self.names[q["from"]])}]
             q["item"] = it
             out.append(it)
-        self.deck = Deck(os.path.join(REPO, h["deck"])) if "deck" in h else None
+        self.deck = Deck(deck_text(plan)) if "deck" in h else None
         self.ship = self.file(h, out)
 
     def id(self, *what):
@@ -339,7 +401,7 @@ def docked(world, s, ship, port=None):
 
 
 def outline(world, s, items):
-    """Crew in suits from the suit lock: the tiles beside the docked ship's hull, and those of them they can walk to. In weightlessness a
+    """Crew in suits from the nearer suit lock: the tiles beside the docked ship's hull, and those of them they can walk to. In weightlessness a
     bare tile of a ship's own grid is walked as decking is (Tile.IsEvaTileWithGravitation); a grid is the hull and one tile round it."""
     placed = [q for q in (sr.place(world.data, i["strName"], i["fX"], i["fY"], i["fRotation"], k, i) for k, i in enumerate(items)) if q and not q.kind.system]
     conds = {}
@@ -371,9 +433,8 @@ def outline(world, s, items):
         todo += [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)]
     door = sr.footprint(s.dock["placed"])                    # the tiles between the two docking systems are the doorway itself
     beside = {t for t in space if t not in door and any((t[0] + a, t[1] + b) in hull for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1))) and walk(t)}
-    lock = [q for q in s.plan["parts"] if q["name"].startswith("ItmDoor") and "outer" in q["what"]][0]
-    start = (s.left + int(lock["x"]), s.top - int(lock["y"]) - 1)
-    steps, line = {start: 0}, collections.deque([start])
+    starts = [(s.left + int(q["x"]), s.top - int(q["y"]) - 1) for q in s.plan["parts"] if q["name"].startswith("ItmDoor") and "outer" in q["what"]]
+    steps, line = {t: 0 for t in starts}, collections.deque(starts)
     while line:
         x, y = line.popleft()
         for t in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
@@ -449,6 +510,7 @@ def check(world, s):
         free = [t for t in z["aTiles"] if not any(g.has((s.left + t % s.nc, s.top - t // s.nc), c) for c in ("IsObstruction", "IsWall"))]
         said.append("zone %s: %d tiles, %d free to stand goods on" % (z["strName"], len(z["aTiles"]), len(free)))
     lamps = [(p.x, p.y, max([float(l.get("fRadius") or 6) for l in p.kind.lights])) for p in g.placed if p.kind.lights and p.kind.name.startswith("ItmLit")]
+    lamps += [(s.left + c, s.top - r, 18.0) for c, r in s.deck.inside] if s.deck else []
     dark = [t for t in walk if not any(math.hypot(t[0] - x, t[1] - y) < 0.8 * r for x, y, r in lamps)]
     said.append("light: %d of the %d tiles one can walk on are further from a lamp than four fifths of its reach" % (len(dark), len(walk)))
     fits, not_, whole, cuts = [], [], 0, []
@@ -470,11 +532,11 @@ def check(world, s):
             if cut:
                 cuts.append("%s (%d)" % (name, len(cut)))
     said.append("berth: %d stock ships fit; %d do not%s" % (len(fits), len(not_), ": " + ", ".join(not_) if not_ else ""))
-    said.append("outside: at %d of those every tile beside the hull can be walked to from the suit lock; the longest walk is %d tiles (%s), the most tiles searched %d (%s)" % (
+    said.append("outside: at %d of those every tile beside the hull can be walked to from a suit lock; the longest walk is %d tiles (%s), the most tiles searched %d (%s)" % (
         sum(1 for f in fits if not f[2]), max(f[3] for f in fits), max(fits, key=lambda f: f[3])[0], max(f[4] for f in fits), max(fits, key=lambda f: f[4])[0]))
     if s.deck:
-        said.append("deck: %d by %d tiles from %d,%d, %d lamps; %d of those ships lie wholly on it, the rest reach over its edges" % (s.deck.wide, s.deck.high, s.deck.left, s.deck.top, len(s.deck.lamps), whole))
-        said.append("  every tile of it a docked ship does not cover can be walked to from the suit lock%s" % (", but for these, shut in by the ship herself: " + ", ".join(cuts) if cuts else ""))
+        said.append("deck: %s, %d by %d tiles from %d,%d, %d lamps; %d of those ships lie wholly on it, the rest reach over its edges" % (s.deck.kind, s.deck.wide, s.deck.high, s.deck.left, s.deck.top, len(s.deck.lamps), whole))
+        said.append("  every tile of it a docked ship does not cover can be walked to from a suit lock%s" % (", but for these, shut in by the ship herself: " + ", ".join(cuts) if cuts else ""))
     for f in fits:
         if f[2]:
             said.append("  %s: %d of %d tiles beside the hull not reached" % (f[0], f[2], f[1]))
@@ -491,7 +553,7 @@ def stand_ins(game):
     for d in ("data/items", "data/cooverlays", "data/condowners", "images"):
         os.makedirs(os.path.join(STAND_INS, d), exist_ok=True)
     overlays = []
-    for n in ("ItmTsKioskTitanYards", "ItmTsKioskLangdonPhillips", "ItmTsDeliveryBay", "ItmTsDeliveryBayn"):
+    for n in ("ItmTsKioskTitanYards", "ItmTsKioskLangdonPhillips", "ItmTsDeliveryBay", "ItmTsDeliveryBayn", "ItmTsBridge", "ItmTsBridgen"):
         Image.open(os.path.join(REPO, "Torchship", "res", n + ".png")).save(os.path.join(STAND_INS, "images", n + ".png"))
         if "Kiosk" in n:
             overlays.append({"strName": n, "strCOBase": "ItmKioskSupplies01", "strImg": n, "strImgNorm": "ItmKioskFurnishings01n"})
@@ -502,12 +564,16 @@ def stand_ins(game):
                 aSocketAdds=["TILFixtureAdds"] * wide * deep, aSocketReqs=ring("TILFloor"), aSocketForbids=ring("TILObstruction"))
     blank = data.t["items"]["Blank"]
     lamp = dict(blank, strName="ItmTsDeckLamp", aLights=["Ceiling1x1White"])
+    bridge = dict(blank, strName="ItmTsBridge", strImg="ItmTsBridge", strImgNorm="ItmTsBridgen", fZScale=0.003)
+    unseen = [dict(data.t["items"][q], strName=n, strImg="blank", strImgNorm="blankn", bHasSpriteSheet=False, ctSpriteSheet=None)
+              for n, q in (("ItmTsBridgeWall", "ItmWall1x1"), ("ItmTsBridgeFloor", "ItmFloorGrate01"))]
     deck = dict(blank, strName="ItmTsDeck", strImg="ItmTsDeck", strImgNorm="ItmTsDeckn", fZScale=0.001)
     bay = dict(data.t["condowners"]["ItmStorageBin3x101"], strName="ItmTsDeliveryBay", strNameFriendly="Delivery Bay", strItemDef="ItmTsDeliveryBay",
                nContainerWidth=20, nContainerHeight=20, mapPoints=["use,0,-56"])
     plain = data.t["condowners"]["AABarTechnoLowPass"]
-    json.dump([item, lamp, deck], open(os.path.join(STAND_INS, "data/items/ours.json"), "w"))
-    json.dump([bay, dict(plain, strName="ItmTsDeckCorner"), dict(plain, strName="ItmTsDeckLamp", strItemDef="ItmTsDeckLamp", aStartingConds=[]),
+    json.dump([item, lamp, deck, bridge] + unseen, open(os.path.join(STAND_INS, "data/items/ours.json"), "w"))
+    json.dump([dict(data.t["condowners"][q], strName=n, strItemDef=n) for n, q in (("ItmTsBridgeWall", "ItmWall1x1"), ("ItmTsBridgeFloor", "ItmFloorGrate01"))] +
+              [dict(plain, strName="ItmTsBridge", strItemDef="ItmTsBridge", aStartingConds=[]), bay, dict(plain, strName="ItmTsDeckCorner"), dict(plain, strName="ItmTsDeckLamp", strItemDef="ItmTsDeckLamp", aStartingConds=[]),
                dict(plain, strName="ItmTsDeck", strItemDef="ItmTsDeck", aStartingConds=[])], open(os.path.join(STAND_INS, "data/condowners/ours.json"), "w"))
 
 
@@ -521,7 +587,8 @@ def picture(world, s, ship, out, scale):
         hers = {t for p in sr.ship_items(world.data, {"aItems": d["items"]}) if not p.kind.system for t in sr.footprint(p)}
         for name, norm in (("ItmTsDeck", False), ("ItmTsDeckn", True)):
             world.data._img[name] = s.deck.draw(world.data.png, norm)
-        items = items + [s.item("ItmTsDeck", *s.deck.middle, 0, "deck")] + [s.item("ItmTsDeckLamp", c, r, 0, "lamp") for c, r in s.deck.lamps if (s.left + c, s.top - r) not in hers]
+        items = items + [s.item("ItmTsDeck", *s.deck.middle, 0, "deck")] + [s.item("ItmTsBridge", c, r, 0, "bridge") for c, r in s.deck.sections] + [
+            s.item("ItmTsDeckLamp", c, r, 0, "lamp") for c, r in s.deck.lamps + s.deck.inside if (s.left + c, s.top - r) not in hers]
     placed = sr.ship_items(world.data, {"aItems": items})
     seen = [t for p in placed if not p.kind.system for t in sr.footprint(p)] + ([(s.left + c, s.top - r) for c, r in s.deck.tiles] if s.deck else [])
     aside = 14 if s.plan["labels"] else 2
@@ -564,6 +631,7 @@ def main():
     ap.add_argument("--ship", default=None)
     ap.add_argument("--scale", type=int, default=2)
     ap.add_argument("-o", "--out")
+    ap.add_argument("--deck")
     o = ap.parse_args()
     if not o.game:
         die("say where the game is: --game or GAME")
@@ -580,6 +648,9 @@ def main():
         with open(o.out or die("say where: -o FILE"), "w", encoding="utf-8") as fh:
             json.dump([s.ship], fh, separators=(",", ":"))
             fh.write("\n")
+        if s.deck:
+            with open(o.deck or os.path.join(REPO, s.plan["head"]["deck"]), "w", encoding="utf-8") as fh:
+                fh.write(deck_text(s.plan))
     if o.mode == "picture":
         picture(world, s, world.data.ship(o.ship or die("say which ship: --ship NAME")), o.out or die("say where: -o PNG"), o.scale)
     return 0

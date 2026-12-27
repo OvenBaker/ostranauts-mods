@@ -50,8 +50,8 @@ namespace Torchship
             return line.Replace(Id, Name).Replace(Id.ToUpperInvariant(), Name.ToUpperInvariant());
         }
 
-        /// <summary>The docking list's line for it: the name and the charge in place of the registration.</summary>
-        internal static string Offer(string title) { return title == null || !title.StartsWith(Id, StringComparison.Ordinal) ? title : Name + ", " + ChargeText + title.Substring(Id.Length); }
+        /// <summary>The docking list's line for it: the name, the class of ship the deck takes and the charge in place of the registration.</summary>
+        internal static string Offer(string title, string takes) { return title == null || !title.StartsWith(Id, StringComparison.Ordinal) ? title : Name + " (" + takes + "), " + ChargeText + title.Substring(Id.Length); }
 
         /// <summary>The port's account: what is owed for a berth here is owed to Cassini Spaceport. The game makes an account's name from a registration and these words.</summary>
         internal static string Payee(string payee) { return payee != null && payee.StartsWith(Id, StringComparison.Ordinal) ? Port + payee.Substring(Id.Length) : payee; }

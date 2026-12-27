@@ -8098,6 +8098,42 @@
    "placeholder": null,
    "art_priority": 1,
    "notes": "The racking's own normal map. Two units stand side by side in an open recess of Huygens Drydock. Drawn by studies/titan-dock/racking (27 Dec 2026); the author approved the picture and has not seen it in the game."
+  },
+  {
+   "file": "ItmTsBridge",
+   "part": "Drydock corridor section",
+   "milestone": 10,
+   "footprint_tiles": [
+    7,
+    4
+   ],
+   "pixels": [
+    112,
+    64
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "Three lie end to end, always out, as Huygens Drydock's corridor to its berth, over walls and floor that have no picture. Drawn by studies/titan-dock/bridge (27 Dec 2026); the author has not seen it in the game."
+  },
+  {
+   "file": "ItmTsBridgen",
+   "part": "Drydock corridor section, normal map",
+   "milestone": 10,
+   "footprint_tiles": [
+    7,
+    4
+   ],
+   "pixels": [
+    112,
+    64
+   ],
+   "kind": "installed",
+   "form": "installed",
+   "placeholder": null,
+   "art_priority": 1,
+   "notes": "The section's own normal map. Three lie end to end, always out, as Huygens Drydock's corridor to its berth, over walls and floor that have no picture. Drawn by studies/titan-dock/bridge (27 Dec 2026); the author has not seen it in the game."
   }
  ]
 }
