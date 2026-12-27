@@ -172,6 +172,8 @@ internal static class PlanTests
                 while (!t.Finished) t.Step(1000);
                 Check("a turn of " + deg + " takes about as long as the panel says", Math.Abs(t.Ends[0] - Plan.Length(r.Steps)) < 0.6, t.Ends[0] + " s, said " + Plan.Length(r.Steps));
             }
+            Check("- and + go through the plan a step at a time, and stop at the present and the end", Plan.Look(-1, 3, false, 1) == 0 && Plan.Look(0, 3, false, -1) == -1 && Plan.Look(-1, 3, false, -1) == -1 && Plan.Look(2, 3, false, 1) == 2
+                && Plan.Look(int.MaxValue, 3, false, -1) == 1 && Plan.Look(int.MaxValue, 3, false, 1) == 2 && Plan.Look(1, 3, true, -1) == -1 && Plan.Look(-1, 3, true, 1) == 2);
             Check("a step's end is the sum of those up to it", Plan.Length(p, 0) == 0.0 && Plan.Length(p, p.Count) == Plan.Length(p) && Math.Abs(Plan.Length(p, 2) - Plan.Length(p, 1) - 3.3) < 1e-9);
             Check("in words", Plan.Name(p[0]) == "TURN RIGHT" && Plan.Amount(p[0]) == "+12.5°" && Plan.Name(p[1]) == "RCS LEFT 25%" && Plan.Amount(p[2]) == "24:00:00" && Plan.Name(p[3]) == "TORCH HALF");
         }

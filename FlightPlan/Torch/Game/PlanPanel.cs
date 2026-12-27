@@ -195,6 +195,7 @@ namespace FlightPlan
         private float since, again;
         private double sent = -1.0;         // where this panel last put the time slider
         private bool planning, changed;     // the plan has been worked on, so the slider goes with it; and it is not yet where the last key put it
+        private int look = -1;              // on the plan page, the step whose end the slider is at; past the last for the plan's end, -1 for the present
         private readonly bool[,] alone = new bool[2, Layout.Rows];
 
         protected override void Init()
@@ -242,6 +243,7 @@ namespace FlightPlan
             if (COSelf == null || Running) return;
             Read();
             planning = changed = true;
+            look = int.MaxValue;
             if (open < 0)
             {
                 int n = side * Layout.Rows + row;
@@ -285,6 +287,7 @@ namespace FlightPlan
         private void Present()
         {
             planning = false;
+            look = -1;
             if (sent > 0.0 && _guiOrbitDraw != null && Math.Abs(_guiOrbitDraw.fTimeFuture - sent) < 0.02 * sent + 1.0) _guiOrbitDraw.ResetTime();
             sent = -1.0;
         }
@@ -303,13 +306,24 @@ namespace FlightPlan
 
         private void Press(bool fast)
         {
-            if (open < 0 || Running) return;
+            if (Running) return;
             Read();
-            if (open < 0) return;
+            if (open < 0) { Project(); return; }
             Step s = plan[open];
             s.Value = Plan.Press(s.Kind, s.Value, down == 0 || down == 3, down < 2 ? -1 : 1, fast);
             planning = changed = true;
             Keep();
+            Show();
+        }
+
+        /// <summary>The plan page's - and + keys take the map through the plan, a step's end at a time.</summary>
+        private void Project()
+        {
+            if (plan.Count == 0 || _guiOrbitDraw == null) return;
+            look = Plan.Look(look, plan.Count, down == 0 || down == 3, down < 2 ? -1 : 1);
+            planning = changed = look >= 0;
+            if (look < 0) { sent = -1.0; _guiOrbitDraw.ResetTime(); }
+            Slide();
             Show();
         }
 
@@ -354,8 +368,8 @@ namespace FlightPlan
         }
 
         /// <summary>
-        /// Once the plan has been worked on, the map's time slider goes to the end of the step being looked at, or of the whole
-        /// plan on the plan page, and follows as it is changed. Moved by hand, it stays where it is put until the next change.
+        /// Once the plan has been worked on, the map's time slider goes to the end of the step being looked at, or on the plan
+        /// page of the whole plan or the step picked with - and +, and follows as it is changed. Moved by hand, it stays where it is put until the next change.
         /// </summary>
         private void Slide()
         {
@@ -374,7 +388,7 @@ namespace FlightPlan
         /// <summary>Seconds from now to the end of the step being looked at, or of the plan: from the path on the map if it is there (sure), else by adding up the steps.</summary>
         private double End(out bool sure)
         {
-            int n = open >= 0 ? open : plan.Count - 1;
+            int n = open >= 0 ? open : Math.Min(look, plan.Count - 1);
             double t = MapPath.EndOf(Plan.Write(plan), n);
             sure = t >= 0.0;
             return sure ? t : Plan.Length(plan, n + 1);
@@ -404,9 +418,9 @@ namespace FlightPlan
                 if (i < steps.Count)
                 {
                     Step s = steps[i];
-                    bool now = f != null && i == f.Run.At, over = f != null && i < f.Run.At;
+                    bool now = f != null && i == f.Run.At, over = f != null && i < f.Run.At, here = f == null && planning && i == Math.Min(look, steps.Count - 1);
                     Put(side, row, (i + 1) + " " + Plan.Label(s), now ? (s.Kind == StepKind.Turn ? Plan.Amount(s) + "  " : "") + Plan.Clock(Math.Ceiling(f.Run.Remaining)) : Plan.Sized(s),
-                        now ? Amber : over ? Dim : Cyan, now ? Amber : over ? Dim : White);
+                        now ? Amber : over ? Dim : Cyan, now || here ? Amber : over ? Dim : White);
                 }
                 else if (i == steps.Count && f == null) Put(side, row, "", side == 0 ? "<ADD" : "ADD>", Cyan, White);
                 else Put(side, row, "", "", Cyan, White);
@@ -414,9 +428,10 @@ namespace FlightPlan
             string say;
             if (f == null)
             {
-                Set(head, plan.Count == 0 ? "PLAN" : "PLAN  " + Plan.Clock(Math.Round(Plan.Length(plan))), Cyan);
+                Set(head, plan.Count == 0 ? "PLAN" : "TOTAL  " + Plan.Clock(Math.Round(Plan.Length(plan))), Cyan);
                 say = Flights.Said(COSelf);
-                if (say.Length == 0) say = plan.Count == 0 ? "NO STEPS" : "READY";
+                if (say.Length == 0) say = plan.Count == 0 ? "NO STEPS" : "READY   - + PROJECT";
+                if (planning && plan.Count > 0) say = (look >= plan.Count - 1 ? "PLAN ENDS  " : "STEP " + (look + 1) + " ENDS  ") + Ends();
             }
             else
             {
@@ -443,8 +458,14 @@ namespace FlightPlan
             Put(1, 2, "", plan.Count < Plan.Most ? "INSERT>" : "", Cyan, White);
             Put(1, 3, "", "DELETE>", Cyan, White);
             Put(1, 4, "", "", Cyan, White);
+            Set(foot, "STEP ENDS  " + Ends(), Amber);
+        }
+
+        /// <summary>When that is, as the map's own time control writes it, so the two can be matched by eye.</summary>
+        private string Ends()
+        {
             bool sure;
-            Set(foot, "ENDS AT " + Plan.Clock(Math.Round(End(out sure))), Amber);
+            return MathUtils.GetTimeUnits((float)End(out sure), "");
         }
 
         private void Put(int side, int row, string label, string value, Color a, Color b)

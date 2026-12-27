@@ -141,6 +141,12 @@ namespace FlightPlan
             return Limit(kind, turn ? Shown(to) : Math.Max(1.0, to));
         }
 
+        /// <summary>The step whose end the map is put to, from the plan page's keys: - and + go a step, the double keys to the present (-1) and to the plan's end.</summary>
+        internal static int Look(int at, int steps, bool big, int way)
+        {
+            return big ? (way < 0 ? -1 : steps - 1) : Math.Max(-1, Math.Min(steps - 1, Math.Min(at, steps - 1) + way));
+        }
+
         /// <summary>The next kind of step. Seconds carry over from one timed step to another.</summary>
         internal static Step Other(Step s)
         {
